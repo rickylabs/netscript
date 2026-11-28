@@ -140,23 +140,81 @@ export function createProcedurePipelineCache(): ProcedurePipelineCache {
   };
 }
 
-/** Links `lifecycle.shutdownSignal` into a cloned procedure's handler `signal`. */
-export function linkLifecycleSignalToProcedure(
+/**
+ * Wraps a cloned procedure's handler boundary so:
+ * 1. `serviceId` is stripped from `context[PIPELINE_EXECUTED_SYMBOL]` and
+ *    `context[HTTP_REQUEST_METADATA_SYMBOL]` is removed before handler code runs,
+ *    preventing same-service nested `call(..., { context })` / `{ ...context }` /
+ *    `createRouterClient(..., { context })` from bypassing authn, authz, rate
+ *    limits, or lifecycle tracking.
+ * 2. When `lifecycle` is present, `lifecycle.shutdownSignal` is linked into the
+ *    handler's `signal` via `AbortSignal.any`.
+ */
+export function wrapProcedureHandlerBoundary(
   procedure: AnyProcedure,
-  lifecycle: ServiceLifecycleTracker,
+  serviceId: symbol,
+  lifecycle: ServiceLifecycleTracker | undefined,
 ): AnyProcedure {
   const originalHandler = procedure['~orpc'].handler;
   return new Procedure({
     ...procedure['~orpc'],
     handler: (handlerOptions) => {
-      const linkedSignal = combineAbortSignals(handlerOptions.signal, lifecycle.shutdownSignal);
-      return originalHandler(
-        linkedSignal === handlerOptions.signal
-          ? handlerOptions
-          : { ...handlerOptions, signal: linkedSignal },
-      );
+      const linkedSignal = lifecycle
+        ? combineAbortSignals(handlerOptions.signal, lifecycle.shutdownSignal)
+        : handlerOptions.signal;
+      const sanitizedContext = stripPipelineMarkers(handlerOptions.context, serviceId);
+      if (linkedSignal === handlerOptions.signal && sanitizedContext === handlerOptions.context) {
+        return originalHandler(handlerOptions);
+      }
+      return originalHandler({
+        ...handlerOptions,
+        context: sanitizedContext,
+        signal: linkedSignal,
+      });
     },
   });
+}
+
+function stripPipelineMarkers(context: unknown, serviceId: symbol): unknown {
+  if (typeof context !== 'object' || context === null) {
+    return context;
+  }
+  const executed = Reflect.get(context, PIPELINE_EXECUTED_SYMBOL);
+  const hasServiceMarker = executed instanceof Set && executed.has(serviceId);
+  const hasHttpMeta = Object.hasOwn(context, HTTP_REQUEST_METADATA_SYMBOL);
+  if (!hasServiceMarker && !hasHttpMeta) {
+    return context;
+  }
+
+  const copy = Object.create(Object.getPrototypeOf(context));
+  const descriptors = Object.getOwnPropertyDescriptors(context);
+  for (const key of Reflect.ownKeys(descriptors)) {
+    if (key === HTTP_REQUEST_METADATA_SYMBOL) {
+      continue;
+    }
+    if (key === PIPELINE_EXECUTED_SYMBOL && hasServiceMarker) {
+      const remaining = new Set<symbol>();
+      for (const id of executed) {
+        if (id !== serviceId) {
+          remaining.add(id);
+        }
+      }
+      if (remaining.size > 0) {
+        Object.defineProperty(copy, PIPELINE_EXECUTED_SYMBOL, {
+          value: remaining,
+          enumerable: true,
+          writable: true,
+          configurable: true,
+        });
+      }
+      continue;
+    }
+    const descriptor = descriptors[key as keyof typeof descriptors];
+    if (descriptor) {
+      Object.defineProperty(copy, key, descriptor);
+    }
+  }
+  return copy;
 }
 
 /** Combines an optional caller `AbortSignal` with an optional service shutdown signal. */

@@ -22,6 +22,7 @@ import type {
   ServiceEnvironment,
   ServiceRouter,
   ShutdownHook,
+  ShutdownReason,
   StartedService,
   StartOptions,
 } from '../types.ts';
@@ -179,6 +180,7 @@ export async function startServiceLifecycle(
       closeController.abort('startup-failed');
     }
     await runCleanupPhase({
+      reason: 'startup-failure',
       shutdownHooks,
       cleanupTimeoutMs,
       disposeDatabases,
@@ -251,6 +253,7 @@ export async function startServiceLifecycle(
     // 3. Run onShutdown hooks in reverse registration order under a dedicated cleanup budget,
     //    then dispose registered databases independently of drain or hook outcomes.
     const cleanup = await runCleanupPhase({
+      reason: 'manual',
       shutdownHooks,
       cleanupTimeoutMs,
       disposeDatabases,
@@ -329,6 +332,7 @@ export async function startServiceLifecycle(
 }
 
 async function runCleanupPhase(params: {
+  readonly reason: ShutdownReason;
   readonly shutdownHooks: readonly ShutdownHook[];
   readonly cleanupTimeoutMs: number;
   readonly disposeDatabases: boolean;
@@ -347,7 +351,7 @@ async function runCleanupPhase(params: {
       break;
     }
     const outcome = await waitWithTimeout(
-      Promise.resolve().then(() => hook({ reason: 'manual' })),
+      Promise.resolve().then(() => hook({ reason: params.reason })),
       budget,
     );
     if (outcome === 'timed-out') {

@@ -105,11 +105,11 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
       rollbackEvents.push('startup-2-throws');
       return Promise.reject(new Error('boom-startup'));
     })
-    .onShutdown(() => {
-      rollbackEvents.push('shutdown-1');
+    .onShutdown(({ reason }) => {
+      rollbackEvents.push(`shutdown-1:${reason}`);
     })
-    .onShutdown(() => {
-      rollbackEvents.push('shutdown-2');
+    .onShutdown(({ reason }) => {
+      rollbackEvents.push(`shutdown-2:${reason}`);
     })
     .withRPC();
 
@@ -117,8 +117,8 @@ Deno.test('Stage 1b lifecycle: start() drains in-flight work, rolls back startup
   assertEquals(rollbackEvents, [
     'startup-1',
     'startup-2-throws',
-    'shutdown-2',
-    'shutdown-1',
+    'shutdown-2:startup-failure',
+    'shutdown-1:startup-failure',
     'db-disconnected',
   ]);
 

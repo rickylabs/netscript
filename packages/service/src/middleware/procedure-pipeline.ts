@@ -51,7 +51,6 @@ import {
   type HttpRequestMetadata,
   isAuthnSideEffectsLike,
   isPrincipalLike,
-  linkLifecycleSignalToProcedure,
   PIPELINE_EXECUTED_SYMBOL,
   PROCEDURE_RESPONSE_HEADERS_SYMBOL,
   type ProcedurePipelineCache,
@@ -62,6 +61,7 @@ import {
   SERVICE_PIPELINE_ERROR_CODES,
   ServicePipelineConfigError,
   type ServicePipelineErrorCode,
+  wrapProcedureHandlerBoundary,
 } from './procedure-pipeline-helpers.ts';
 
 export {
@@ -82,6 +82,7 @@ export type {
 
 const WRAPPED_PROCEDURE_SERVICE = new WeakMap<object, symbol>();
 const CANONICAL_LEAF_PATH = new WeakMap<object, readonly string[]>();
+const PIPELINE_MIDDLEWARE_SERVICE = new WeakMap<AnyMiddleware, symbol>();
 
 /**
  * Wraps every oRPC procedure leaf in `router` with NetScript's procedure pipeline.
@@ -151,9 +152,11 @@ export function wrapRouterWithProcedurePipeline<TRouter extends ServiceRouter>(
       errorMap: {},
       dedupeLeadingMiddlewares: false,
     });
-    const wrappedLeaf = config.lifecycle
-      ? linkLifecycleSignalToProcedure(enhanced, config.lifecycle)
-      : enhanced;
+    const wrappedLeaf = wrapProcedureHandlerBoundary(
+      enhanced,
+      config.serviceId,
+      config.lifecycle,
+    );
 
     WRAPPED_PROCEDURE_SERVICE.set(wrappedLeaf, config.serviceId);
     CANONICAL_LEAF_PATH.set(wrappedLeaf, Object.freeze([...path]));
@@ -265,14 +268,16 @@ function createProcedurePipelineMiddleware(
   rateLimitStages: readonly PreparedProcedureRateLimitStage[],
   lifecycle: ServiceLifecycleTracker | undefined,
 ): AnyMiddleware {
-  return os.$context<ProcedurePipelineContext>().middleware(
+  const middleware: AnyMiddleware = os.$context<ProcedurePipelineContext>().middleware(
     async ({ context, path, procedure, signal, next }) => {
       const executed = context[PIPELINE_EXECUTED_SYMBOL];
       if (executed?.has(serviceId)) {
         return await next();
       }
-      const nextExecuted = new Set(executed);
-      nextExecuted.add(serviceId);
+      const needsReentryMarker = countServiceMiddlewares(procedure, serviceId) > 1;
+      const nextExecuted = needsReentryMarker
+        ? new Set([...(executed ?? []), serviceId])
+        : executed;
 
       const httpMeta = context[HTTP_REQUEST_METADATA_SYMBOL];
       const alreadyAdmittedHttp = httpMeta?.env !== undefined &&
@@ -342,7 +347,7 @@ function createProcedurePipelineMiddleware(
             ...(authConfig ? { principal: verifiedPrincipal } : {}),
             ...(preserveCallerRequestId ? {} : { requestId }),
             [CORRELATION_REQUEST_ID_SYMBOL]: requestId,
-            [PIPELINE_EXECUTED_SYMBOL]: nextExecuted,
+            ...(nextExecuted !== undefined ? { [PIPELINE_EXECUTED_SYMBOL]: nextExecuted } : {}),
             [HTTP_REQUEST_METADATA_SYMBOL]: undefined,
           },
         });
@@ -379,4 +384,16 @@ function createProcedurePipelineMiddleware(
       }
     },
   );
+  PIPELINE_MIDDLEWARE_SERVICE.set(middleware, serviceId);
+  return middleware;
+}
+
+function countServiceMiddlewares(procedure: AnyProcedure, serviceId: symbol): number {
+  let count = 0;
+  for (const mw of procedure['~orpc'].middlewares) {
+    if (PIPELINE_MIDDLEWARE_SERVICE.get(mw) === serviceId) {
+      count += 1;
+    }
+  }
+  return count;
 }
