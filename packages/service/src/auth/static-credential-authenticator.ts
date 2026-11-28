@@ -87,6 +87,49 @@ function cloneAndFreezeValue(value: unknown, seen: WeakMap<object, unknown>): un
     }
     return Object.freeze(cloned);
   }
+  if (value instanceof Date) {
+    const cloned = new Date(value.getTime());
+    seen.set(value, cloned);
+    return Object.freeze(cloned);
+  }
+  if (value instanceof RegExp) {
+    const cloned = new RegExp(value.source, value.flags);
+    seen.set(value, cloned);
+    return Object.freeze(cloned);
+  }
+  if (value instanceof URL) {
+    const cloned = new URL(value.href);
+    seen.set(value, cloned);
+    return Object.freeze(cloned);
+  }
+  if (value instanceof Set) {
+    const cloned = new Set<unknown>();
+    seen.set(value, cloned);
+    for (const item of value) {
+      cloned.add(cloneAndFreezeValue(item, seen));
+    }
+    return Object.freeze(cloned);
+  }
+  if (value instanceof Map) {
+    const cloned = new Map<unknown, unknown>();
+    seen.set(value, cloned);
+    for (const [k, v] of value) {
+      cloned.set(cloneAndFreezeValue(k, seen), cloneAndFreezeValue(v, seen));
+    }
+    return Object.freeze(cloned);
+  }
+  if (ArrayBuffer.isView(value)) {
+    // ArrayBufferView instances with elements throw TypeError on Object.freeze in V8;
+    // return an isolated per-authentication clone so callers cannot share mutable bytes.
+    const cloned = structuredClone(value);
+    seen.set(value, cloned);
+    return cloned;
+  }
+  if (value instanceof ArrayBuffer) {
+    const cloned = value.slice(0);
+    seen.set(value, cloned);
+    return cloned;
+  }
   const proto = Object.getPrototypeOf(value);
   if (proto === Object.prototype || proto === null) {
     const cloned: Record<string, unknown> = proto === null ? Object.create(null) : {};
@@ -101,10 +144,25 @@ function cloneAndFreezeValue(value: unknown, seen: WeakMap<object, unknown>): un
     }
     return Object.freeze(cloned);
   }
-  if (!Object.isFrozen(value)) {
-    Object.freeze(value);
+  try {
+    const cloned = structuredClone(value);
+    seen.set(value, cloned);
+    if (
+      typeof cloned === 'object' &&
+      cloned !== null &&
+      !ArrayBuffer.isView(cloned) &&
+      !(cloned instanceof ArrayBuffer) &&
+      !Object.isFrozen(cloned)
+    ) {
+      Object.freeze(cloned);
+    }
+    return cloned;
+  } catch {
+    if (!Object.isFrozen(value)) {
+      Object.freeze(value);
+    }
+    return value;
   }
-  return value;
 }
 
 function freezeInPlace(value: unknown, seen: WeakSet<object>): void {
@@ -112,6 +170,9 @@ function freezeInPlace(value: unknown, seen: WeakSet<object>): void {
     return;
   }
   seen.add(value);
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return;
+  }
   if (Array.isArray(value)) {
     for (const item of value) {
       freezeInPlace(item, seen);

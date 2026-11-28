@@ -10,14 +10,12 @@
  */
 
 import { type Context, Hono } from 'hono';
-import { ensureLogging, type Logger } from '@netscript/logger';
+import { ensureLogging } from '@netscript/logger';
 import { loggerMiddleware, type LoggerMiddlewareOptions } from '@netscript/logger/middleware';
 import { createHonoTracingMiddleware } from '@netscript/telemetry/hono';
 import { createAuthnMiddleware, createAuthzMiddleware } from '../auth/auth-middleware.ts';
 import {
-  CORRELATION_REQUEST_ID_SYMBOL,
-  HTTP_REQUEST_METADATA_SYMBOL,
-  type HttpRequestMetadata,
+  createProcedurePipelineCache,
   wrapRouterWithProcedurePipeline,
 } from '../middleware/procedure-pipeline.ts';
 import {
@@ -36,7 +34,6 @@ import {
 } from '../auth/contract/procedure-policy-decision.ts';
 import type { AuthnOptions, AuthzOptions } from '../auth/options.ts';
 import type { AuthorizerPort } from '../auth/types.ts';
-import type { ProcedureAuthConfig } from '../middleware/procedure-auth.ts';
 import { type ServiceLifecycleTracker, startServiceLifecycle } from '../runtime/started-service.ts';
 import {
   createBodyLimitMiddleware,
@@ -60,7 +57,6 @@ import type {
   RunningService,
   ServeOptions,
   ServiceApp,
-  ServiceEnvironment,
   ServiceHandler,
   ServiceHandlerContext,
   ServiceMiddleware,
@@ -81,7 +77,12 @@ import type {
 } from '../rate-limit/middleware/options.ts';
 import type { RateLimitStore } from '../rate-limit/ports/rate-limit-store.ts';
 import type { ServiceBuilder, ServiceConfig } from './service-builder.ts';
-import { resolveRpcWiringPaths, type RpcWiringOptions, wireRpc } from './service-rpc.ts';
+import {
+  buildServicePipelineConfig,
+  buildServiceRpcContext,
+  wrapAndWireServiceRpc,
+} from './service-pipeline-wiring.ts';
+import { resolveRpcWiringPaths, type RpcWiringOptions } from './service-rpc.ts';
 import { startServiceListener } from './service-listener.ts';
 import {
   disconnectServiceDatabases,
@@ -151,7 +152,7 @@ export class ServiceBuilderImpl<
   private readonly serviceId: symbol;
   private readonly httpRateLimitStores = new Set<RateLimitStore>();
   private readonly procedureRateLimitStages: PreparedProcedureRateLimitStage[] = [];
-  private readonly wrappedLeavesCache = new WeakMap<object, object>();
+  private readonly pipelineCache = createProcedurePipelineCache();
 
   constructor(router: TRouter, config: ServiceConfig) {
     this.app = new Hono();
@@ -384,57 +385,14 @@ export class ServiceBuilderImpl<
     c: Context,
     traceContext: boolean,
   ): ServiceHandlerContext<TCustom> {
-    let traceHeaders: Readonly<Record<string, string>> | undefined;
-    if (traceContext) {
-      const traceparent = c.req.header('traceparent');
-      const tracestate = c.req.header('tracestate');
-      if (traceparent || tracestate) {
-        traceHeaders = {
-          ...(traceparent ? { traceparent } : {}),
-          ...(tracestate ? { tracestate } : {}),
-        };
-      }
-    }
-
-    const rawRequestId = c.get('requestId') ?? c.req.header('x-request-id');
-    const httpRequestId = typeof rawRequestId === 'string' && rawRequestId.trim().length > 0
-      ? rawRequestId.trim()
-      : undefined;
-    const customContext = this.contextFactory(c);
-    const customRequestId = Reflect.get(customContext, 'requestId');
-    const hasIncompatibleRequestId = customRequestId !== undefined &&
-      typeof customRequestId !== 'string';
-    const hasExplicitStringRequestId = typeof customRequestId === 'string' &&
-      customRequestId.trim().length > 0;
-    const principal = c.get('principal');
-    const rawRequest = 'raw' in c.req && c.req.raw instanceof Request ? c.req.raw : undefined;
-    const rawLogger = c.get('logger');
-    const needsHttpMeta = this.procedureRateLimitStages.length > 0 ||
-      this.authnOptions !== null ||
-      this.authzOptions !== null ||
-      this.lifecycleTracker !== undefined;
-    const httpMeta: HttpRequestMetadata | undefined = rawRequest && needsHttpMeta
-      ? {
-        request: rawRequest,
-        httpContext: c,
-        env: 'env' in c ? c.env as ServiceEnvironment | undefined : undefined,
-        logger: isLoggerLike(rawLogger) ? rawLogger : undefined,
-      }
-      : undefined;
-
-    return {
-      ...customContext,
-      ...(this.database ? { db: this.database } : {}),
-      ...(traceHeaders ? { traceHeaders } : {}),
-      ...(httpRequestId && !hasIncompatibleRequestId && !hasExplicitStringRequestId
-        ? { requestId: httpRequestId }
-        : {}),
-      ...(httpRequestId && hasIncompatibleRequestId
-        ? { [CORRELATION_REQUEST_ID_SYMBOL]: httpRequestId }
-        : {}),
-      ...(principal ? { principal } : {}),
-      ...(httpMeta ? { [HTTP_REQUEST_METADATA_SYMBOL]: httpMeta } : {}),
-    } as ServiceHandlerContext<TCustom>;
+    return buildServiceRpcContext(c, traceContext, {
+      contextFactory: this.contextFactory,
+      database: this.database,
+      needsHttpMeta: this.procedureRateLimitStages.length > 0 ||
+        this.authnOptions !== null ||
+        this.authzOptions !== null ||
+        this.lifecycleTracker !== undefined,
+    });
   }
 
   /**
@@ -725,35 +683,16 @@ export class ServiceBuilderImpl<
     }
 
     if (this.rpcConfigured) {
-      const traceContext = this.rpcOptions?.traceContext !== false;
-      const pipelineConfig = this.buildPipelineConfig();
-      const wrappedRouter = wrapRouterWithProcedurePipeline(
-        this.router,
-        pipelineConfig,
-        this.wrappedLeavesCache,
-      );
-      this.wrappedCanonicalRouter = wrappedRouter;
-      const wrappedRpcRouter = this.rpcOptions?.rpcRouter
-        ? wrapRouterWithProcedurePipeline(
-          this.rpcOptions.rpcRouter,
-          pipelineConfig,
-          this.wrappedLeavesCache,
-        )
-        : undefined;
-      const enableResponseHeaders = this.procedureRateLimitStages.length > 0;
-      wireRpc(
-        this.app,
-        wrappedRouter,
-        this.config.name,
-        (c) => this.buildRpcContext(c, traceContext),
-        this.rpcOptions || enableResponseHeaders
-          ? {
-            ...this.rpcOptions,
-            ...(wrappedRpcRouter ? { rpcRouter: wrappedRpcRouter } : {}),
-            ...(enableResponseHeaders ? { responseHeaders: true } : {}),
-          }
-          : undefined,
-      );
+      this.wrappedCanonicalRouter = wrapAndWireServiceRpc({
+        app: this.app,
+        router: this.router,
+        serviceName: this.config.name,
+        pipelineConfig: this.pipelineConfig(),
+        pipelineCache: this.pipelineCache,
+        rpcOptions: this.rpcOptions,
+        enableResponseHeaders: this.procedureRateLimitStages.length > 0,
+        buildContext: (c, traceContext) => this.buildRpcContext(c, traceContext),
+      });
     }
 
     const routes = [...this.deferredRoutes];
@@ -767,63 +706,25 @@ export class ServiceBuilderImpl<
     this.installedRoutes = routes;
   }
 
-  private buildPipelineConfig(): {
-    readonly serviceId: symbol;
-    readonly serviceName: string;
-    readonly auth?: ProcedureAuthConfig;
-    readonly rateLimitStages: readonly PreparedProcedureRateLimitStage[];
-    readonly lifecycle?: ServiceLifecycleTracker;
-  } {
-    const auth = this.buildProcedureAuthConfig();
-    return {
+  private pipelineConfig() {
+    return buildServicePipelineConfig({
       serviceId: this.serviceId,
       serviceName: this.config.name,
-      ...(auth ? { auth } : {}),
-      rateLimitStages: this.procedureRateLimitStages,
-      ...(this.lifecycleTracker ? { lifecycle: this.lifecycleTracker } : {}),
-    };
+      authnOptions: this.authnOptions,
+      authzOptions: this.authzOptions,
+      boundContractAuth: this.boundContractAuth,
+      procedureRateLimitStages: this.procedureRateLimitStages,
+      lifecycleTracker: this.lifecycleTracker,
+    });
   }
 
-  private buildProcedureAuthConfig(): ProcedureAuthConfig | undefined {
-    const hasAuthn = this.authnOptions !== null;
-    const hasAuthz = this.authzOptions !== null;
-    if (!hasAuthn && !hasAuthz) {
-      return undefined;
-    }
-    return {
-      serviceId: this.serviceId,
-      serviceName: this.config.name,
-      authenticator: this.authnOptions?.authenticator,
-      trustSharedPrincipal: this.authnOptions?.trustSharedPrincipal,
-      trustedVerifiers: this.authnOptions?.trustedVerifiers,
-      maxTrustTtlMs: this.authnOptions?.maxTrustTtlMs,
-      contractAuth: this.boundContractAuth
-        ? {
-          mode: this.boundContractAuth.mode,
-          policiesByPath: this.boundContractAuth.policiesByPath,
-          fallback: this.boundContractAuth.fallback,
-          isInternalCaller: this.boundContractAuth.isInternalCaller,
-          usesDefaultInternalPredicate: this.boundContractAuth.usesDefaultInternalPredicate,
-        }
-        : undefined,
-      hasNonContractAuthz: hasAuthz && this.boundContractAuth === undefined,
-    };
-  }
-
-  /**
-   * Captures a clean composition-root async snapshot, runs startup hooks, and
-   * returns a non-listening {@link StartedService} handle with in-flight
-   * draining and graceful `stop()`.
-   */
+  /** Starts a non-listening {@link StartedService} lifecycle handle. */
   async start(options?: StartOptions): Promise<StartedService> {
-    if (this.started) {
+    if (this.started || this.deferredRoutesInstalled) {
       throw new Error(
-        `[netscript.service] ServiceBuilder.start() was already called for "${this.config.name}".`,
-      );
-    }
-    if (this.deferredRoutesInstalled) {
-      throw new Error(
-        `[netscript.service] ServiceBuilder.start() must be called before build() for "${this.config.name}".`,
+        this.started
+          ? `[netscript.service] ServiceBuilder.start() was already called for "${this.config.name}".`
+          : `[netscript.service] ServiceBuilder.start() must be called before build() for "${this.config.name}".`,
       );
     }
     this.started = true;
@@ -839,11 +740,7 @@ export class ServiceBuilderImpl<
           this.lifecycleTracker = tracker;
           const app = this.build();
           const wrappedRouter = this.wrappedCanonicalRouter ??
-            wrapRouterWithProcedurePipeline(
-              this.router,
-              this.buildPipelineConfig(),
-              this.wrappedLeavesCache,
-            );
+            wrapRouterWithProcedurePipeline(this.router, this.pipelineConfig(), this.pipelineCache);
           this.wrappedCanonicalRouter = wrappedRouter;
           return { app, wrappedRouter };
         },
@@ -886,11 +783,4 @@ function isContractPolicyAuthorizer(
   authorizer: AuthorizerPort,
 ): authorizer is ContractPolicyAuthorizerPort {
   return 'bind' in authorizer && typeof authorizer.bind === 'function';
-}
-
-function isLoggerLike(value: unknown): value is Logger {
-  return typeof value === 'object' &&
-    value !== null &&
-    typeof Reflect.get(value, 'warn') === 'function' &&
-    typeof Reflect.get(value, 'info') === 'function';
 }

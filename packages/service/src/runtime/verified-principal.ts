@@ -50,6 +50,49 @@ export interface VerifiedPrincipalRecord {
   readonly isRevoked?: () => boolean;
   /** Private immutable audience captured at brand minting for internal service principals. */
   readonly internalAudience?: string;
+  /** Immutable snapshot references captured when the principal was sealed at brand minting. */
+  readonly sealedSubject: string;
+  readonly sealedScopes: readonly string[];
+  readonly sealedRoles: readonly string[];
+  readonly sealedScheme: Principal['scheme'];
+  readonly sealedClaims: Readonly<Record<string, unknown>>;
+}
+
+/** Result of validating a principal's expiry and trust ceiling at authentication time. */
+export type PrincipalExpiryValidation =
+  | { readonly ok: true; readonly expiresAtMs: number }
+  | { readonly ok: false; readonly reason: 'invalid-expiry' | 'expired-token' };
+
+/**
+ * Validates `claims.exp` (when present) and computes the finite ambient trust
+ * ceiling `min(claims.exp * 1000, nowMs + maxTrustTtlMs)`.
+ *
+ * Rejects non-finite (`NaN` / `Infinity`), non-numeric, or already-expired
+ * `claims.exp` values fail-closed before access is granted or side effects are emitted.
+ */
+export function validatePrincipalExpiry(
+  principal: Principal,
+  nowMs: number,
+  maxTrustTtlMs: number = DEFAULT_MAX_TRUST_TTL_MS,
+): PrincipalExpiryValidation {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(maxTrustTtlMs) || maxTrustTtlMs <= 0) {
+    return { ok: false, reason: 'invalid-expiry' };
+  }
+  const ceilingMs = nowMs + maxTrustTtlMs;
+  if ('exp' in principal.claims && principal.claims.exp !== undefined) {
+    if (typeof principal.claims.exp !== 'number' || !Number.isFinite(principal.claims.exp)) {
+      return { ok: false, reason: 'invalid-expiry' };
+    }
+    const expMs = principal.claims.exp * 1000;
+    if (!Number.isFinite(expMs)) {
+      return { ok: false, reason: 'invalid-expiry' };
+    }
+    if (!(nowMs < expMs)) {
+      return { ok: false, reason: 'expired-token' };
+    }
+    return { ok: true, expiresAtMs: Math.min(expMs, ceilingMs) };
+  }
+  return { ok: true, expiresAtMs: ceilingMs };
 }
 
 /** Inputs required to brand an authenticated principal for one live request scope. */
@@ -157,6 +200,8 @@ export function createRequestPrincipalScope(
  * `claims`, `scopes`, and `roles` in place, captures `internalAudience` privately,
  * and deletes the brand automatically when `requestScope.end()` runs.
  */
+const SEALED_PRINCIPAL_KEYS = ['subject', 'scopes', 'roles', 'scheme', 'claims'] as const;
+
 export function brandVerifiedPrincipal(
   principal: Principal,
   options: BrandVerifiedPrincipalOptions,
@@ -168,9 +213,24 @@ export function brandVerifiedPrincipal(
     );
   }
 
+  for (const key of SEALED_PRINCIPAL_KEYS) {
+    const desc = Object.getOwnPropertyDescriptor(principal, key);
+    if (!desc || !('value' in desc)) {
+      throw new Error(
+        `[netscript.service.auth] Principal authorization property "${key}" must be an own data property.`,
+      );
+    }
+  }
+
   deepFreezeInPlace(principal.claims);
   deepFreezeInPlace(principal.scopes);
   deepFreezeInPlace(principal.roles);
+  if (!Object.isFrozen(principal)) {
+    Object.freeze(principal);
+  }
+  if (!Object.isFrozen(principal)) {
+    throw new Error('[netscript.service.auth] Principal must be freezable before branding.');
+  }
 
   const maxTrustTtlMs = options.maxTrustTtlMs ?? DEFAULT_MAX_TRUST_TTL_MS;
   const expiresAtMs = computeExpiresAtMs(principal, options.verifiedAtMs, maxTrustTtlMs);
@@ -188,6 +248,11 @@ export function brandVerifiedPrincipal(
     requestScope: options.requestScope,
     isRevoked: options.isRevoked,
     internalAudience,
+    sealedSubject: principal.subject,
+    sealedScopes: principal.scopes,
+    sealedRoles: principal.roles,
+    sealedScheme: principal.scheme,
+    sealedClaims: principal.claims,
   });
 
   if (options.requestScope.active()) {
@@ -216,6 +281,17 @@ export function isVerifiedPrincipalTrusted(
 
   const record = VERIFIED_PRINCIPALS.get(principal);
   if (!record) {
+    return { trusted: false };
+  }
+
+  if (
+    !Object.isFrozen(principal) ||
+    principal.subject !== record.sealedSubject ||
+    principal.scopes !== record.sealedScopes ||
+    principal.roles !== record.sealedRoles ||
+    principal.scheme !== record.sealedScheme ||
+    principal.claims !== record.sealedClaims
+  ) {
     return { trusted: false };
   }
 

@@ -14,7 +14,7 @@ import type { Logger } from '@netscript/logger';
 import {
   isHttpAuthnExemptForService,
   isHttpAuthzVerifiedForService,
-} from '../auth/auth-middleware.ts';
+} from '../runtime/http-auth-edge-state.ts';
 import type {
   InternalCallerPredicate,
   ProcedureAccessPolicy,
@@ -35,6 +35,7 @@ import {
   createRequestPrincipalScope,
   isVerifiedPrincipalTrusted,
   type RequestPrincipalScope,
+  validatePrincipalExpiry,
   type VerifiedPrincipalRecord,
 } from '../runtime/verified-principal.ts';
 import {
@@ -254,6 +255,30 @@ export async function enforceProcedureAuth(
       });
     }
 
+    // Validate expiry BEFORE invoking side-effect sinks or branding so non-finite / expired
+    // credentials fail closed immediately with 401 and never emit Set-Cookie or response headers.
+    const expiryCheck = validatePrincipalExpiry(
+      authnResult.principal,
+      nowMs,
+      config.maxTrustTtlMs,
+    );
+    if (!expiryCheck.ok) {
+      await logInProcessAuthDecision(auditCtx, {
+        stage: 'authn',
+        decision: 'deny',
+        principal: authnResult.principal,
+        reason: expiryCheck.reason,
+      });
+      throw new ORPCError('UNAUTHORIZED', {
+        status: 401,
+        message: expiryCheck.reason,
+        data: {
+          reason: expiryCheck.reason === 'expired-token' ? 'expired_token' : 'invalid_token',
+        },
+        defined: hasContractError(invocation.procedure, 'UNAUTHORIZED'),
+      });
+    }
+
     // Atomic post-authenticate() validation: verify BOTH required sinks BEFORE invoking either.
     const hasSetCookies = Boolean(authnResult.setCookies && authnResult.setCookies.length > 0);
     const hasResponseHeaders = Boolean(
@@ -332,8 +357,9 @@ export async function enforceProcedureAuth(
     }
 
     if (policy === undefined) {
-      // Unmarked procedure: if HTTP edge already authorized via a path-based fallback, allow.
-      if (httpAuthzVerified && !isProcedureAuthorizerPort(contractAuth.fallback)) {
+      // Unmarked procedure: HTTP edge already authorized the matched route (including invoking
+      // any ProcedureAuthorizerPort or MatchAwareAuthorizerPort fallback once).
+      if (httpAuthzVerified) {
         return { principal, ownedScope };
       }
 

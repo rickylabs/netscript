@@ -21,7 +21,6 @@
  */
 
 import type { Context, MiddlewareHandler } from 'hono';
-import { createLogger, type Logger } from '@netscript/logger';
 import type { AnonymousRule, AuthnOptions, AuthzOptions } from './options.ts';
 import type {
   ProcedurePolicyResolution,
@@ -34,43 +33,22 @@ import {
 import type { AuthnRequest, AuthnResult, Principal } from './types.ts';
 import { PROCEDURE_ERROR_CODES } from './types.ts';
 import {
+  logHttpAuthDecision,
+  runWithHttpAuthnExempt,
+  runWithHttpAuthzVerified,
+} from '../runtime/http-auth-edge-state.ts';
+import {
   brandVerifiedPrincipal,
   createRequestPrincipalScope,
   type RequestPrincipalScope,
+  validatePrincipalExpiry,
 } from '../runtime/verified-principal.ts';
-
-/**
- * Private registry tracking live Hono request contexts whose edge authorization
- * already succeeded for a specific `serviceId`. Keyed by Hono `Context` (not
- * `c.req.raw`, which downstream middleware such as `withBodyLimit` may replace)
- * and cleared unconditionally in `finally`.
- */
-const HTTP_AUTHZ_VERIFIED_SERVICES = new WeakMap<object, Set<symbol>>();
-
-/**
- * Private registry tracking live Hono request contexts that `createAuthnMiddleware`
- * explicitly exempted (for example via `allowAnonymous` or unguarded prefixes).
- * Cleared unconditionally in `finally`.
- */
-const HTTP_AUTHN_EXEMPT_SERVICES = new WeakMap<object, Set<symbol>>();
-
-/** Reports whether the live HTTP `context` passed `createAuthzMiddleware` for `serviceId`. */
-export function isHttpAuthzVerifiedForService(context: object, serviceId: symbol): boolean {
-  return HTTP_AUTHZ_VERIFIED_SERVICES.get(context)?.has(serviceId) === true;
-}
-
-/** Reports whether the live HTTP `context` was exempted by `createAuthnMiddleware` for `serviceId`. */
-export function isHttpAuthnExemptForService(context: object, serviceId: symbol): boolean {
-  return HTTP_AUTHN_EXEMPT_SERVICES.get(context)?.has(serviceId) === true;
-}
 
 /** Default path prefixes guarded by auth middleware. */
 export const DEFAULT_PROTECTED_PREFIXES: readonly string[] = ['/api'];
 
 /** Default path prefixes left public even when auth is enabled. */
 export const DEFAULT_ANONYMOUS_PREFIXES: readonly string[] = ['/health'];
-
-const AUTH_LOGGER = createLogger(['netscript', 'service', 'auth']);
 
 const STREAM_AUTHN_ERROR_VARY = 'Authorization, Cookie, Origin, Sec-Fetch-Site, Sec-Fetch-Dest';
 
@@ -118,24 +96,7 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
     const streamState = getStreamProxyRequestState(c.req.raw);
     const policy = resolvePolicy(options.policyResolver, c);
     if (!requiresAuthentication(c, guard, policy, streamState)) {
-      if (options.serviceId === undefined) {
-        return await next();
-      }
-      const serviceId = options.serviceId;
-      let exempt = HTTP_AUTHN_EXEMPT_SERVICES.get(c);
-      if (!exempt) {
-        exempt = new Set<symbol>();
-        HTTP_AUTHN_EXEMPT_SERVICES.set(c, exempt);
-      }
-      exempt.add(serviceId);
-      try {
-        return await next();
-      } finally {
-        exempt.delete(serviceId);
-        if (exempt.size === 0) {
-          HTTP_AUTHN_EXEMPT_SERVICES.delete(c);
-        }
-      }
+      return await runWithHttpAuthnExempt(c, options.serviceId, next);
     }
 
     let outcome:
@@ -151,32 +112,38 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
     try {
       const result = await options.authenticator.authenticate(toAuthnRequest(c, streamState));
       if (result.ok) {
-        if (options.serviceId !== undefined && options.serviceName !== undefined) {
-          principalScope = createRequestPrincipalScope(c.req.raw.signal);
-          brandVerifiedPrincipal(result.principal, {
-            serviceId: options.serviceId,
-            serviceName: options.serviceName,
-            authenticator: options.authenticator,
-            verifiedAtMs: (options.now ?? Date.now)(),
-            maxTrustTtlMs: options.maxTrustTtlMs,
-            requestScope: principalScope,
-          });
+        const nowMs = (options.now ?? Date.now)();
+        const expiry = validatePrincipalExpiry(result.principal, nowMs, options.maxTrustTtlMs);
+        if (!expiry.ok) {
+          outcome = { ok: false, reason: expiry.reason };
+        } else {
+          if (options.serviceId !== undefined && options.serviceName !== undefined) {
+            principalScope = createRequestPrincipalScope(c.req.raw.signal);
+            brandVerifiedPrincipal(result.principal, {
+              serviceId: options.serviceId,
+              serviceName: options.serviceName,
+              authenticator: options.authenticator,
+              verifiedAtMs: nowMs,
+              maxTrustTtlMs: options.maxTrustTtlMs,
+              requestScope: principalScope,
+            });
+          }
+          outcome = streamState !== undefined
+            ? { ok: true, principal: result.principal, raw: result }
+            : {
+              ok: true,
+              principal: result.principal,
+              raw: result,
+              responseHeaders: result.responseHeaders,
+              setCookies: result.setCookies,
+            };
         }
-        outcome = streamState !== undefined
-          ? { ok: true, principal: result.principal, raw: result }
-          : {
-            ok: true,
-            principal: result.principal,
-            raw: result,
-            responseHeaders: result.responseHeaders,
-            setCookies: result.setCookies,
-          };
       } else {
         outcome = { ok: false, reason: result.reason };
       }
     } catch {
       principalScope?.end();
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authn',
         decision: 'deny',
         reason: 'authn.error',
@@ -185,7 +152,7 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
     }
 
     if (!outcome.ok) {
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authn',
         decision: 'deny',
         reason: outcome.reason,
@@ -202,7 +169,7 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
       } else {
         applyAuthnResponse(c, outcome.responseHeaders, outcome.setCookies);
       }
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authn',
         decision: 'allow',
         principal: outcome.principal,
@@ -231,45 +198,20 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
   const guard = normalizeGuard(options);
   const denyByDefault = options.denyByDefault ?? true;
 
-  const runWithVerifiedHttpAuthz = async (
-    context: Context,
-    next: () => Promise<void>,
-  ): Promise<void> => {
-    const serviceId = options.serviceId;
-    if (serviceId === undefined) {
-      await next();
-      return;
-    }
-    let verified = HTTP_AUTHZ_VERIFIED_SERVICES.get(context);
-    if (!verified) {
-      verified = new Set<symbol>();
-      HTTP_AUTHZ_VERIFIED_SERVICES.set(context, verified);
-    }
-    verified.add(serviceId);
-    try {
-      await next();
-    } finally {
-      verified.delete(serviceId);
-      if (verified.size === 0) {
-        HTTP_AUTHZ_VERIFIED_SERVICES.delete(context);
-      }
-    }
-  };
-
   return async (c, next) => {
     const principal = c.get('principal');
     const streamState = getStreamProxyRequestState(c.req.raw);
     try {
       const policy = resolvePolicy(options.policyResolver, c);
       if (isPublicProcedure(policy) && !streamState?.authenticationRequired) {
-        return await runWithVerifiedHttpAuthz(c, next);
+        return await runWithHttpAuthzVerified(c, options.serviceId, next);
       }
       if (!policy?.matched && !streamState?.authenticationRequired && !isGuardedRequest(c, guard)) {
-        return await runWithVerifiedHttpAuthz(c, next);
+        return await runWithHttpAuthzVerified(c, options.serviceId, next);
       }
 
       if (!principal) {
-        await logAuthDecision(c, {
+        await logHttpAuthDecision(c, {
           stage: 'authz',
           decision: 'deny',
           reason: 'missing-principal',
@@ -285,7 +227,7 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
       });
 
       if (!decision.allow) {
-        await logAuthDecision(c, {
+        await logHttpAuthDecision(c, {
           stage: 'authz',
           decision: 'deny',
           principal,
@@ -300,20 +242,22 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
         return forbidden(c, decision.reason);
       }
 
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authz',
         decision: 'allow',
         principal,
       });
-      return await runWithVerifiedHttpAuthz(c, next);
+      return await runWithHttpAuthzVerified(c, options.serviceId, next);
     } catch {
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authz',
         decision: 'deny',
         principal,
         reason: 'authz.error',
       });
-      return denyByDefault ? forbidden(c, 'authz.error') : await runWithVerifiedHttpAuthz(c, next);
+      return denyByDefault
+        ? forbidden(c, 'authz.error')
+        : await runWithHttpAuthzVerified(c, options.serviceId, next);
     }
   };
 }
@@ -506,45 +450,4 @@ function unauthorized(c: Context, message: string): Response {
 
 function forbidden(c: Context, message: string): Response {
   return c.json({ error: 'FORBIDDEN', message }, 403);
-}
-
-async function logAuthDecision(
-  c: Context,
-  event: {
-    readonly stage: 'authn' | 'authz';
-    readonly decision: 'allow' | 'deny';
-    readonly principal?: Principal;
-    readonly reason?: string;
-  },
-): Promise<void> {
-  const logger = readLogger(c);
-  const subjectHash = event.principal ? await hashSubject(event.principal.subject) : undefined;
-  const fields = {
-    stage: event.stage,
-    decision: event.decision,
-    method: c.req.method,
-    path: c.req.path,
-    scheme: event.principal?.scheme,
-    subjectHash,
-    reason: event.reason,
-  };
-  const message = event.decision === 'allow' ? 'auth decision allow' : 'auth decision deny';
-
-  if (event.decision === 'allow') {
-    logger.info(message, fields);
-  } else {
-    logger.warn(message, fields);
-  }
-}
-
-function readLogger(c: Context): Logger {
-  return c.get('logger') ?? AUTH_LOGGER;
-}
-
-async function hashSubject(subject: string): Promise<string> {
-  const bytes = new TextEncoder().encode(subject);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest).slice(0, 8))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
 }

@@ -2,9 +2,10 @@
  * Non-listening service lifecycle handle (`ServiceBuilder.start()` -> `StartedService`).
  *
  * Captures a clean composition-root async snapshot (`captureCleanAsyncRootOrThrow()`),
- * executes `onStartup` hooks, tracks in-flight HTTP/procedure/streaming calls,
- * and coordinates graceful `stop()` draining with reverse-order `onShutdown` hooks
- * and database disposal.
+ * executes `onStartup` hooks (rolling back hooks & DBs if startup throws), tracks
+ * in-flight HTTP/procedure/streaming calls, links `shutdownSignal` cancellation into
+ * procedures, and coordinates reentrant-safe graceful `stop()` draining with
+ * dedicated reverse-order `onShutdown` hook budgets and database disposal.
  *
  * @module
  */
@@ -29,10 +30,12 @@ import {
   type CleanAsyncRootRunner,
 } from './async-context-isolation.ts';
 
+const DEFAULT_HOOK_CLEANUP_TIMEOUT_MS = 5_000;
+
 /**
  * Private environment symbol stamped onto HTTP requests already admitted by
  * `StartedService.app` so nested procedure-pipeline tracking hands off
- * in-flight slots cleanly without rejecting an already-admitted request during draining.
+ * in-flight slots cleanly while draining without re-admitting after closing.
  */
 export const ADMITTED_HTTP_CALL_SYMBOL: unique symbol = Symbol(
   'netscript.service.admitted-http-call',
@@ -45,13 +48,15 @@ export const ADMITTED_HTTP_CALL_SYMBOL: unique symbol = Symbol(
 export interface ServiceLifecycleTracker {
   /** Clean composition-root runner captured during `start()`. */
   readonly cleanAsyncRoot: CleanAsyncRootRunner;
-  /** Aborted as soon as `stop()` begins draining. */
+  /** Aborted immediately when `stop()` begins draining so handlers can cancel cooperatively. */
   readonly shutdownSignal: AbortSignal;
+  /** Aborted when draining completes or times out, strictly before `onShutdown` and DB disposal. */
+  readonly closeSignal: AbortSignal;
   /**
    * Registers one in-flight call or stream and returns an idempotent release
    * callback. Throws `ORPCError('SERVICE_UNAVAILABLE', { status: 503 })` once
-   * the service has begun stopping (unless `alreadyAdmitted` is `true` for a
-   * nested handoff from an already-admitted HTTP request while draining).
+   * the service is no longer accepting calls (`draining` permits only an
+   * `alreadyAdmitted` HTTP handoff; `closing` and `stopped` always reject).
    */
   enterCall(alreadyAdmitted?: boolean): () => void;
   /** Current number of active in-flight calls and streams (for diagnostics/tests). */
@@ -98,11 +103,14 @@ export interface StartServiceLifecycleParams {
 /**
  * Starts a non-listening NetScript service lifecycle handle:
  * 1. Verifies composition-root cleanliness (`captureCleanAsyncRootOrThrow()`).
- * 2. Initializes logging and runs `onStartup` hooks in registration order.
- * 3. Builds the app with in-flight call & stream tracking.
- * 4. Returns a {@link StartedService} whose idempotent `stop()` refuses new calls,
- *    drains in-flight work within `drainTimeoutMs`, runs `onShutdown` hooks in
- *    reverse order, and disposes registered databases.
+ * 2. Initializes logging and runs `onStartup` hooks in registration order; if
+ *    startup or app construction fails, rolls back registered `onShutdown`
+ *    hooks (reverse order) and disconnects databases before rethrowing.
+ * 3. Builds the app with in-flight call & stream tracking and linked shutdown cancellation.
+ * 4. Returns a {@link StartedService} whose reentrant-safe, idempotent `stop()`
+ *    refuses new calls, aborts `shutdownSignal`, drains in-flight work within
+ *    `drainTimeoutMs`, closes admission + timed-out streams, runs `onShutdown`
+ *    hooks in reverse order under a dedicated cleanup budget, and disposes DBs.
  */
 export async function startServiceLifecycle(
   params: StartServiceLifecycleParams,
@@ -110,17 +118,15 @@ export async function startServiceLifecycle(
   const cleanAsyncRoot = captureCleanAsyncRootOrThrow();
   await ensureLogging();
 
-  for (const hook of params.startupHooks) {
-    await hook();
-  }
-
   const serviceLogger = createServiceLogger(params.serviceName);
   const shutdownController = new AbortController();
-  const drainTimeoutMs = normalizeDrainTimeout(params.options?.drainTimeoutMs);
+  const closeController = new AbortController();
+  const drainTimeoutMs = normalizeTimeout(params.options?.drainTimeoutMs, DEFAULT_DRAIN_TIMEOUT_MS);
+  const cleanupTimeoutMs = Math.max(DEFAULT_HOOK_CLEANUP_TIMEOUT_MS, drainTimeoutMs);
   const disposeDatabases = params.options?.disposeDatabases !== false;
   const shutdownHooks = [...params.shutdownHooks];
 
-  let state: 'running' | 'stopping' | 'stopped' = 'running';
+  let state: 'running' | 'draining' | 'closing' | 'stopped' = 'running';
   let inFlight = 0;
   let drainWaiter: PromiseWithResolvers<void> | undefined;
   let stopPromise: Promise<void> | undefined;
@@ -129,10 +135,12 @@ export async function startServiceLifecycle(
   const tracker: ServiceLifecycleTracker = Object.freeze({
     cleanAsyncRoot,
     shutdownSignal: shutdownController.signal,
+    closeSignal: closeController.signal,
     inFlightCount: () => inFlight,
     isRunning: () => state === 'running',
     enterCall(alreadyAdmitted = false): () => void {
-      if (state === 'stopped' || (state === 'stopping' && !alreadyAdmitted)) {
+      const admittedDuringDrain = alreadyAdmitted && state === 'draining';
+      if (state !== 'running' && !admittedDuringDrain) {
         throw new ORPCError('SERVICE_UNAVAILABLE', {
           status: 503,
           message: `Service "${params.serviceName}" is ${state} and no longer accepting calls`,
@@ -153,7 +161,32 @@ export async function startServiceLifecycle(
     },
   });
 
-  const { app: innerApp, wrappedRouter } = params.buildWithLifecycle(tracker);
+  let innerApp: ServiceApp;
+  let wrappedRouter: ServiceRouter;
+  try {
+    for (const hook of params.startupHooks) {
+      await hook();
+    }
+    const built = params.buildWithLifecycle(tracker);
+    innerApp = built.app;
+    wrappedRouter = built.wrappedRouter;
+  } catch (startupError) {
+    state = 'closing';
+    if (!shutdownController.signal.aborted) {
+      shutdownController.abort('startup-failed');
+    }
+    if (!closeController.signal.aborted) {
+      closeController.abort('startup-failed');
+    }
+    await runCleanupPhase({
+      shutdownHooks,
+      cleanupTimeoutMs,
+      disposeDatabases,
+      databaseResources: params.databaseResources,
+    });
+    state = 'stopped';
+    throw startupError;
+  }
 
   const attachAdmittedEnv = (env?: ServiceEnvironment): ServiceEnvironment => {
     const merged: ServiceEnvironment & { [ADMITTED_HTTP_CALL_SYMBOL]?: symbol } = env
@@ -192,16 +225,8 @@ export async function startServiceLifecycle(
     },
   };
 
-  const runStop = async (): Promise<void> => {
-    state = 'stopping';
-    removeSignalListener?.();
-    removeSignalListener = undefined;
-
-    if (!shutdownController.signal.aborted) {
-      shutdownController.abort('manual');
-    }
-
-    const startedAt = performance.now();
+  const executeStop = async (): Promise<void> => {
+    const drainStartedAt = performance.now();
     let timedOut = false;
 
     // 1. Drain in-flight calls and streaming iterators within drainTimeoutMs.
@@ -209,7 +234,7 @@ export async function startServiceLifecycle(
       drainWaiter ??= Promise.withResolvers<void>();
       const drainOutcome = await waitWithTimeout(
         drainWaiter.promise,
-        remainingMs(startedAt, drainTimeoutMs),
+        remainingMs(drainStartedAt, drainTimeoutMs),
       );
       if (drainOutcome === 'timed-out') {
         timedOut = true;
@@ -217,38 +242,21 @@ export async function startServiceLifecycle(
       }
     }
 
-    // 2. Run onShutdown hooks in reverse registration order.
-    const hookErrors: string[] = [];
-    for (let index = shutdownHooks.length - 1; index >= 0; index -= 1) {
-      const hook = shutdownHooks[index];
-      const budget = remainingMs(startedAt, drainTimeoutMs);
-      if (budget <= 0) {
-        timedOut = true;
-        hookErrors.push('shutdown hook timed out');
-        break;
-      }
-      const outcome = await waitWithTimeout(
-        Promise.resolve().then(() => hook({ reason: 'manual' })),
-        budget,
-      );
-      if (outcome === 'timed-out') {
-        timedOut = true;
-        hookErrors.push('shutdown hook timed out');
-        break;
-      }
-      if (outcome.status === 'failed') {
-        hookErrors.push(normalizeErrorMessage(outcome.error));
-      }
+    // 2. Close admission permanently and terminate timed-out streams BEFORE hooks & DB disposal.
+    state = 'closing';
+    if (!closeController.signal.aborted) {
+      closeController.abort('service-closing');
     }
 
-    // 3. Dispose registered databases independently of drain/hook failures.
-    if (disposeDatabases && params.databaseResources.size > 0) {
-      try {
-        await disconnectServiceDatabases(params.databaseResources);
-      } catch (error) {
-        hookErrors.push(normalizeErrorMessage(error));
-      }
-    }
+    // 3. Run onShutdown hooks in reverse registration order under a dedicated cleanup budget,
+    //    then dispose registered databases independently of drain or hook outcomes.
+    const cleanup = await runCleanupPhase({
+      shutdownHooks,
+      cleanupTimeoutMs,
+      disposeDatabases,
+      databaseResources: params.databaseResources,
+    });
+    timedOut = timedOut || cleanup.timedOut;
 
     state = 'stopped';
     const payload = {
@@ -256,10 +264,10 @@ export async function startServiceLifecycle(
       reason: 'manual' as const,
       timedOut,
       hookCount: shutdownHooks.length,
-      failedHookCount: hookErrors.length,
-      hookErrors,
+      failedHookCount: cleanup.hookErrors.length,
+      hookErrors: cleanup.hookErrors,
     };
-    if (timedOut || hookErrors.length > 0) {
+    if (timedOut || cleanup.hookErrors.length > 0) {
       serviceLogger.warn('Started service shutdown completed with issues', payload);
     } else {
       serviceLogger.info('Started service shutdown completed', payload);
@@ -267,7 +275,23 @@ export async function startServiceLifecycle(
   };
 
   const stop = (): Promise<void> => {
-    stopPromise ??= runStop();
+    if (stopPromise) return stopPromise;
+    // Publish the shared promise and enter 'draining' BEFORE dispatching abort so
+    // any synchronous reentrant stop() from an abort listener joins the same run.
+    const completion = Promise.withResolvers<void>();
+    stopPromise = completion.promise;
+    state = 'draining';
+    removeSignalListener?.();
+    removeSignalListener = undefined;
+
+    if (!shutdownController.signal.aborted) {
+      shutdownController.abort('manual');
+    }
+
+    void executeStop().then(
+      () => completion.resolve(),
+      (error: unknown) => completion.reject(error),
+    );
     return stopPromise;
   };
 
@@ -304,6 +328,49 @@ export async function startServiceLifecycle(
   return started;
 }
 
+async function runCleanupPhase(params: {
+  readonly shutdownHooks: readonly ShutdownHook[];
+  readonly cleanupTimeoutMs: number;
+  readonly disposeDatabases: boolean;
+  readonly databaseResources: Set<ServiceDatabaseResource>;
+}): Promise<{ readonly timedOut: boolean; readonly hookErrors: string[] }> {
+  const hookErrors: string[] = [];
+  let timedOut = false;
+  const startedAt = performance.now();
+
+  for (let index = params.shutdownHooks.length - 1; index >= 0; index -= 1) {
+    const hook = params.shutdownHooks[index];
+    const budget = remainingMs(startedAt, params.cleanupTimeoutMs);
+    if (budget <= 0) {
+      timedOut = true;
+      hookErrors.push('shutdown hook timed out');
+      break;
+    }
+    const outcome = await waitWithTimeout(
+      Promise.resolve().then(() => hook({ reason: 'manual' })),
+      budget,
+    );
+    if (outcome === 'timed-out') {
+      timedOut = true;
+      hookErrors.push('shutdown hook timed out');
+      break;
+    }
+    if (outcome.status === 'failed') {
+      hookErrors.push(normalizeErrorMessage(outcome.error));
+    }
+  }
+
+  if (params.disposeDatabases && params.databaseResources.size > 0) {
+    try {
+      await disconnectServiceDatabases(params.databaseResources);
+    } catch (error) {
+      hookErrors.push(normalizeErrorMessage(error));
+    }
+  }
+
+  return { timedOut, hookErrors };
+}
+
 function serviceStoppingResponse(serviceName: string): Response {
   return new Response(
     JSON.stringify({
@@ -317,9 +384,9 @@ function serviceStoppingResponse(serviceName: string): Response {
   );
 }
 
-function normalizeDrainTimeout(value: number | undefined): number {
-  if (value === undefined) return DEFAULT_DRAIN_TIMEOUT_MS;
-  if (!Number.isFinite(value) || value < 0) return DEFAULT_DRAIN_TIMEOUT_MS;
+function normalizeTimeout(value: number | undefined, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (!Number.isFinite(value) || value < 0) return fallback;
   return value;
 }
 
@@ -331,10 +398,9 @@ async function waitWithTimeout(
   promise: Promise<unknown>,
   timeoutMs: number,
 ): Promise<
-  'timed-out' | { readonly status: 'completed' } | {
-    readonly status: 'failed';
-    readonly error: unknown;
-  }
+  | 'timed-out'
+  | { readonly status: 'completed' }
+  | { readonly status: 'failed'; readonly error: unknown }
 > {
   if (timeoutMs <= 0) return 'timed-out';
   let timerId: ReturnType<typeof setTimeout> | undefined;
