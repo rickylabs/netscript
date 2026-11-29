@@ -296,6 +296,7 @@ export async function repairAppliedExecutionOnRedelivery(
         targetExecutionId,
         context.signal,
         true,
+        owner, // the claim already names the applying message, even if its marker has expired
       );
       if (!cleared.settled) {
         await handleUnconfirmedCompletion(
@@ -383,6 +384,7 @@ export async function repairAppliedExecutionOnRedelivery(
       targetExecutionId,
       context.signal,
       true,
+      owner,
     );
     if (!cleared.settled) {
       await handleUnconfirmedCompletion(
@@ -404,6 +406,7 @@ export async function repairAppliedExecutionOnRedelivery(
       targetExecutionId,
       context.signal,
       true,
+      owner,
     );
   }
   if (missing) {

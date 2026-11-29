@@ -186,28 +186,33 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   /**
    * Clear the no-TTL pending-completion guard once the linked execution row commits. With
-   * `recordSettledReceipt`, atomically store a settled-receipt record for the guarded message; when
-   * the guard is already gone, a live applied marker for the same execution names that message.
+   * `recordSettledReceipt`, atomically store a settled-receipt record for the message that applied
+   * the effect: the guard's, else a live applied marker's for the same execution, else
+   * `settledMessageId`. Only the guard is version-checked; the receipt is idempotent proof, so a
+   * marker that expires meanwhile never cancels it.
    */
   async clearPendingCompletion(
     key: string,
     executionId?: string,
-    options?: Readonly<{ recordSettledReceipt?: boolean }>,
+    options?: Readonly<{ recordSettledReceipt?: boolean; settledMessageId?: string }>,
   ): Promise<void> {
     const pendingKey = this.#pendingCompleteKey(key);
     const existing = await this.#kv.get<AppliedMarker>(pendingKey);
-    const marker = existing ??
-      (options?.recordSettledReceipt
-        ? await this.#kv.get<AppliedMarker>(this.#appliedKey(key))
-        : null);
-    if (!marker) return;
-    if (executionId !== undefined && marker.value.executionId !== executionId) return;
-    const owner = options?.recordSettledReceipt ? marker.value.messageId : undefined;
+    const recording = options?.recordSettledReceipt === true;
+    const found = existing ??
+      (recording ? await this.#kv.get<AppliedMarker>(this.#appliedKey(key)) : null);
+    const marker = found && (executionId === undefined || found.value.executionId === executionId)
+      ? found
+      : null;
+    // A guard for another execution belongs to another delivery; leave it alone.
+    if (existing && !marker) return;
+    const owner = recording ? marker?.value.messageId ?? options?.settledMessageId : undefined;
+    const settledExecutionId = marker?.value.executionId ?? executionId;
     const receipt: SettledReceiptRecord | undefined = owner
       ? {
         key,
         messageId: owner,
-        ...(marker.value.executionId ? { executionId: marker.value.executionId } : {}),
+        ...(settledExecutionId ? { executionId: settledExecutionId } : {}),
         settledAt: this.#now().toISOString(),
       }
       : undefined;
@@ -221,8 +226,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         expireIn: this.#receiptTtlMs,
       });
     }
-    const markerKey = existing ? pendingKey : this.#appliedKey(key);
-    await this.#kv.atomic([{ key: markerKey, versionstamp: marker.versionstamp }], mutations);
+    const checks = existing ? [{ key: pendingKey, versionstamp: existing.versionstamp }] : [];
+    await this.#kv.atomic(checks, mutations);
   }
 
   /** Read-only check for existing durable settlement without acquiring a new active claim. */

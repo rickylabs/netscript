@@ -153,11 +153,13 @@ export interface WorkerIdempotencyPort {
    *
    * With `recordSettledReceipt`, the same atomic commit also stores a bounded settled-receipt
    * record for the queue message that applied the guarded effect, so that message's later
-   * redelivery acknowledges without replaying the provider even after the guard is gone.
+   * redelivery acknowledges without replaying the provider even after the guard is gone. The
+   * message is named by the guard, else by a live applied marker for the same execution, else by
+   * `settledMessageId`, which recovery passes when it already knows the applying message.
    */
   clearPendingCompletion?(
     key: string,
     executionId?: string,
-    options?: Readonly<{ recordSettledReceipt?: boolean }>,
+    options?: Readonly<{ recordSettledReceipt?: boolean; settledMessageId?: string }>,
   ): Promise<void>;
 }

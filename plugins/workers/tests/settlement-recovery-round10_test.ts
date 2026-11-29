@@ -92,10 +92,15 @@ class VanishingExecutionState extends KvExecutionState {
   vanishAfterRead = false;
   vanishOnComplete = false;
   failReads = false;
+  /** Runs once after the next read, e.g. to expire a marker at exactly that point. */
+  afterRead?: () => Promise<void>;
 
   override async get(executionId: string) {
     if (this.failReads) throw new Error('execution read refused');
     const row = await super.get(executionId);
+    const afterRead = this.afterRead;
+    this.afterRead = undefined;
+    await afterRead?.();
     if (row && this.vanishAfterRead) {
       this.vanishAfterRead = false;
       await this.delete(executionId);
@@ -381,6 +386,25 @@ for (const concept of ['job', 'task'] as const) {
       await restarted.deliver('M', null);
       assertEquals(calls, ['M'], `${concept}: the identical direct retry never re-runs M`);
       assertEquals((await list(raw, 'pending-complete')).length, 0);
+    });
+  });
+
+  Deno.test(`Round-13: the receipt fence holds when the applied marker expires during repair (${concept})`, async () => {
+    await withKv(async (raw, kv) => {
+      const calls: string[] = [];
+      const w = worker(concept, kv(), kv(), calls, 60_000);
+      await w.deliver('M'); // completes and clears its guard; the applied marker stays live
+      const [completed] = await w.rows('completed');
+      await w.executionState.delete(completed.id); // retention removes the terminal row
+      // N's claim sees M's marker; the marker then expires right after N's repair read.
+      w.executionState.afterRead = async () => {
+        for (const marker of await list(raw, 'applied')) await raw.delete(marker.key);
+      };
+
+      await w.deliver('N');
+      assertEquals(await receiptOwners(raw), ['M'], `${concept}: the claim's owner is fenced`);
+      await w.deliver('M'); // the original receipt is delivered again
+      assertEquals(calls, ['M'], `${concept}: M never runs again`);
     });
   });
 }

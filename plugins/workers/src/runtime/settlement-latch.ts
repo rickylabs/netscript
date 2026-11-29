@@ -469,7 +469,7 @@ export function recordMissingExecutionDiagnostics(
   executionId: string,
 ): void {
   const { concept, targetId } = context;
-  const message = `Execution ${executionId} was removed before completion; receipt fenced.`;
+  const message = `Execution ${executionId} was removed before completion; settled without it.`;
   const base = { concept, targetId, executionId, idempotencyKey };
   tracker.recordIncident(
     context.workerId,

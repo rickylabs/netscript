@@ -409,3 +409,32 @@ Deno.test('resolveWorkerIdempotencyKey canonicalizes ill-formed UTF-16 the way K
   assertEquals(await key('a\uD83D'), await key('a\uFFFD'));
   assertEquals(await key('a\u{1F600}'), 'job:pay:a\u{1F600}');
 });
+
+Deno.test('KvWorkerIdempotencyStore records a known applying message when no guard or marker remains', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const m = await store.claim(input('M'));
+  await store.markApplied(m.key, 0, m.token, { executionId: 'exec-M' });
+  await store.clearPendingCompletion(m.key, 'exec-M'); // guard gone, no marker (TTL 0)
+
+  await store.clearPendingCompletion(m.key, 'exec-M', {
+    recordSettledReceipt: true,
+    settledMessageId: 'M',
+  });
+  const again = await store.claim(input('M'));
+  assertEquals(again.receiptSettled, true, 'M is fenced without any marker left');
+  assertEquals((await store.claim(input('N'))).claimed, true, 'the key stays open for N');
+});
+
+Deno.test('KvWorkerIdempotencyStore never clears another execution guard for a known message', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const key = await strandGuard(store, 'N'); // N's guard for exec-N
+  await store.clearPendingCompletion(key, 'exec-M', {
+    recordSettledReceipt: true,
+    settledMessageId: 'M',
+  });
+  const n = await store.claim(input('N'));
+  assertEquals(n.appliedMessageId, 'N', "N's guard survives");
+  assertEquals((await store.claim(input('M'))).receiptSettled, undefined);
+});
