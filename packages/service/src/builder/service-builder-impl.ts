@@ -49,6 +49,7 @@ import {
 } from '../primitives/health.ts';
 import { createOpenAPISpec, createScalarDocs, createScalarJs } from '../primitives/openapi.ts';
 import { createErrorHandler, createNotFoundHandler } from '../primitives/handlers.ts';
+import { createRpcPathMatcher } from '../primitives/rpc-protocol-guard.ts';
 import type {
   ContextFactory,
   CorsOptions,
@@ -137,6 +138,7 @@ export class ServiceBuilderImpl<
   private bodyLimitInstalled = false;
   private corsOptions: NonNullable<CorsOptions>[] = [];
   private rpcOptions: (RpcWiringOptions & { traceContext?: boolean }) | null = null;
+  private rpcPreflightMatcher: ((requestPath: string) => Promise<boolean>) | null = null;
   private openApiOptions: { title?: string; description?: string } | null = null;
   private docsOptions: { specUrl?: string } | null = null;
   private deferredRoutes: DeferredRoute[] = [];
@@ -170,7 +172,12 @@ export class ServiceBuilderImpl<
   withCors(options?: CorsOptions): ServiceBuilder<TRouter, TCustom> {
     const resolved = resolveServiceCorsOptions(options);
     this.corsOptions.push(resolved);
-    this.use(createServiceCorsMiddleware(resolved));
+    this.use(
+      createServiceCorsMiddleware(
+        resolved,
+        (path) => this.rpcPreflightMatcher?.(path) ?? false,
+      ),
+    );
     return this;
   }
 
@@ -317,7 +324,15 @@ export class ServiceBuilderImpl<
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
     this.rpcConfigured = true;
-    this.rpcOptions = options ?? {};
+    this.rpcOptions = options
+      ? {
+        ...options,
+        ...(options.rpcAliases ? { rpcAliases: [...options.rpcAliases] } : {}),
+        ...(options.deprecatedRpcRoutes
+          ? { deprecatedRpcRoutes: options.deprecatedRpcRoutes.map((route) => ({ ...route })) }
+          : {}),
+      }
+      : {};
 
     return this;
   }
@@ -683,6 +698,11 @@ export class ServiceBuilderImpl<
     }
 
     if (this.rpcConfigured) {
+      const { rpcPath } = resolveRpcWiringPaths(this.rpcOptions ?? undefined);
+      this.rpcPreflightMatcher = createRpcPathMatcher(
+        this.rpcOptions?.rpcRouter ?? this.router,
+        [rpcPath, ...(this.rpcOptions?.rpcAliases ?? [])],
+      );
       this.wrappedCanonicalRouter = wrapAndWireServiceRpc({
         app: this.app,
         router: this.router,

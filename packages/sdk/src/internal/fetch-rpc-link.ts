@@ -151,9 +151,12 @@ export function createTracedRpcFetch(
             headers.set(key, value);
           }
         }
+        // Disallow redirects on RPC calls so contributed credentials and trace headers cannot leak
+        // across origins; placed after `...init` so upstream init options cannot override it.
         const nextInit: RequestInit = {
           ...init,
           headers,
+          redirect: 'error',
         };
         if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
