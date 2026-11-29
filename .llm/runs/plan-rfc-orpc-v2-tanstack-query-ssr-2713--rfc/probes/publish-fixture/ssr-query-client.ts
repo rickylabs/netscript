@@ -115,8 +115,9 @@ export function createSsrQueryClient(
       : (controller.signal.reason ??
         new DOMException('SSR QueryClient aborted', 'AbortError'));
 
-  // Scoped strictly synchronously to the active `query.cancel()` / `controller.abort()` call — NEVER held across `await`!
-  let internalCancelingQuery: object | null = null;
+  // Single-use per-query revert allowance consumed BEFORE calling `origSetState`, so synchronous
+  // `QueryCache` / `QueryObserver` subscribers notified during cancellation ALWAYS see `null`!
+  let pendingCancelRevertQuery: object | null = null;
   let inAbortDispatch = 0;
 
   const dispatchAbort = (reason: unknown): void => {
@@ -274,23 +275,40 @@ export function createSsrQueryClient(
     return wrappedFn;
   };
 
+  const assertSupportedSsrMutationOptions = (
+    opts: { readonly networkMode?: unknown; readonly retry?: unknown } | undefined,
+  ): void => {
+    if (!opts) return;
+    if (opts.networkMode !== undefined && opts.networkMode !== 'always') {
+      throw new TypeError(
+        `SSR QueryClient mutations only support networkMode: 'always' (received ${
+          String(opts.networkMode)
+        })`,
+      );
+    }
+    if (opts.retry !== undefined && opts.retry !== false && opts.retry !== 0) {
+      throw new TypeError(
+        'SSR QueryClient mutations do not support retries (retry must be false, 0, or undefined)',
+      );
+    }
+  };
+
   const wrapMutationOptions = <
-    TOpts extends { mutationFn?: unknown; retry?: unknown },
+    TOpts extends { mutationFn?: unknown; networkMode?: unknown; retry?: unknown },
   >(
     opts: TOpts,
   ): TOpts => {
-    let nextOpts = opts;
+    assertSupportedSsrMutationOptions(opts);
+    let nextOpts: TOpts = {
+      ...opts,
+      networkMode: 'always',
+      retry: false,
+    };
     if (typeof opts.mutationFn === 'function') {
       const origFn = opts.mutationFn as (...args: unknown[]) => unknown;
       const wrapped = wrapMutationFn(origFn);
       if (wrapped !== origFn) {
         nextOpts = { ...nextOpts, mutationFn: wrapped };
-      }
-    }
-    if (nextOpts.retry !== undefined) {
-      const wrappedRetry = wrapRetry(nextOpts.retry);
-      if (wrappedRetry !== nextOpts.retry) {
-        nextOpts = { ...nextOpts, retry: wrappedRetry };
       }
     }
     return nextOpts;
@@ -340,7 +358,13 @@ export function createSsrQueryClient(
 
     const origSetState = query.setState.bind(query);
     query.setState = ((...args: Parameters<typeof query.setState>) => {
-      if (isClosed() && internalCancelingQuery !== query) throw abortReason();
+      if (isClosed()) {
+        if (pendingCancelRevertQuery !== query) throw abortReason();
+        // Consume the single internal revert allowance BEFORE calling `origSetState`, so any
+        // `QueryCache` or `QueryObserver` subscriber invoked synchronously inside
+        // `origSetState -> #dispatch -> cache.notify` sees `null` and fails closed!
+        pendingCancelRevertQuery = null;
+      }
       return origSetState(...args);
     }) as typeof query.setState;
 
@@ -358,7 +382,7 @@ export function createSsrQueryClient(
         // `query.invalidate()` synchronously inside `AbortController.abort()` / `query.cancel()`:
         // suppress state mutation cleanly without throwing out of Web `EventTarget` dispatch;
         // all direct post-closure calls throw `abortReason()` synchronously!
-        if (inAbortDispatch > 0 || internalCancelingQuery === query) return;
+        if (inAbortDispatch > 0) return;
         throw abortReason();
       }
       origInvalidate();
@@ -388,17 +412,22 @@ export function createSsrQueryClient(
       origOnOnline();
     }) as typeof query.onOnline;
 
-    // Synchronous-only bracketing: `origCancel` runs `retryer.cancel` (and its internal `setState`
-    // revert) synchronously before returning the settlement promise, so external same-turn calls to
-    // `query.setState()` immediately after `parent.abort()` or `dispose()` ALWAYS see `null`.
+    // Synchronous-only bracketing: arm `pendingCancelRevertQuery` ONLY when `revert === true`
+    // (the exact condition under which TanStack `onCancel` calls `this.setState(revertState)`),
+    // consume it BEFORE `origSetState` notifies subscribers, and clear in `finally` before returning.
     const origCancel = query.cancel.bind(query);
     query.cancel = ((...args: Parameters<typeof query.cancel>) => {
-      const prev = internalCancelingQuery;
-      internalCancelingQuery = query;
+      const cancelOpts = args[0];
+      const prevRevert = pendingCancelRevertQuery;
+      if (cancelOpts?.revert === true) {
+        pendingCancelRevertQuery = query;
+      }
+      inAbortDispatch += 1;
       try {
         return origCancel(...args);
       } finally {
-        internalCancelingQuery = prev;
+        pendingCancelRevertQuery = prevRevert;
+        inAbortDispatch -= 1;
       }
     }) as typeof query.cancel;
 
@@ -439,16 +468,14 @@ export function createSsrQueryClient(
     guardedMutations.add(mutation);
 
     const ensureMutationOptionsGuarded = (): void => {
+      assertSupportedSsrMutationOptions(mutation.options);
+      mutation.options.networkMode = 'always';
+      mutation.options.retry = false;
       const currentFn = mutation.options.mutationFn;
       if (typeof currentFn === 'function') {
         mutation.options.mutationFn = wrapMutationFn(
           currentFn as (...args: unknown[]) => unknown,
         ) as typeof mutation.options.mutationFn;
-      }
-      if (mutation.options.retry !== undefined) {
-        mutation.options.retry = wrapRetry(
-          mutation.options.retry,
-        ) as typeof mutation.options.retry;
       }
     };
     ensureMutationOptionsGuarded();
@@ -456,7 +483,11 @@ export function createSsrQueryClient(
     const origExecute = mutation.execute.bind(mutation);
     mutation.execute = ((variables: Parameters<typeof mutation.execute>[0]) => {
       if (isClosed()) return Promise.reject(abortReason());
-      ensureMutationOptionsGuarded();
+      try {
+        ensureMutationOptionsGuarded();
+      } catch (err) {
+        return Promise.reject(err);
+      }
       activeMutations.add(mutation);
       const p = origExecute(variables);
       const detachActive = (): void => {
@@ -470,7 +501,11 @@ export function createSsrQueryClient(
     origContinueByMutation.set(mutation, origContinue);
     mutation.continue = (() => {
       if (isClosed()) return Promise.reject(abortReason());
-      ensureMutationOptionsGuarded();
+      try {
+        ensureMutationOptionsGuarded();
+      } catch (err) {
+        return Promise.reject(err);
+      }
       return trackInFlight(origContinue());
     }) as typeof mutation.continue;
 
@@ -510,6 +545,7 @@ export function createSsrQueryClient(
     mutationArg: Parameters<typeof mutationCache.add>[0],
   ) => {
     if (isClosed()) throw abortReason();
+    assertSupportedSsrMutationOptions((mutationArg as BuiltMutation).options);
     guardMutation(mutationArg as BuiltMutation);
     origAddMutation(mutationArg);
   }) as typeof mutationCache.add;
@@ -551,19 +587,32 @@ export function createSsrQueryClient(
       deadlineTimer = undefined;
     }
     options.signal?.removeEventListener('abort', onParentAbort);
-    const pending = (async (): Promise<void> => {
-      await qc.cancelQueries();
-      drainPausedMutations();
-      while (inFlight.size > 0) {
-        await Promise.allSettled([...inFlight]);
-        drainPausedMutations();
-      }
-      qc.unmount();
-      qc.clear();
-    })();
-    disposePromise = pending;
+    // Allocate and cache `disposePromise` BEFORE dispatching abort OR calling `qc.cancelQueries()`,
+    // so reentrant `dispose()` calls from ANY synchronous subscriber (`AbortSignal`, `QueryCache`,
+    // `QueryObserver`, or `MutationCache`) receive the EXACT same Promise (`===`)!
+    let resolveDispose!: () => void;
+    let rejectDispose!: (err: unknown) => void;
+    disposePromise = new Promise<void>((resolve, reject) => {
+      resolveDispose = resolve;
+      rejectDispose = reject;
+    });
     dispatchAbort(abortReason());
-    return pending;
+    void (async (): Promise<void> => {
+      try {
+        await qc.cancelQueries();
+        drainPausedMutations();
+        while (inFlight.size > 0) {
+          await Promise.allSettled([...inFlight]);
+          drainPausedMutations();
+        }
+        qc.unmount();
+        qc.clear();
+        resolveDispose();
+      } catch (err) {
+        rejectDispose(err);
+      }
+    })();
+    return disposePromise;
   };
 
   const origFetchQuery = qc.fetchQuery.bind(qc);
@@ -682,7 +731,16 @@ export function createSsrQueryClient(
     ...args: Parameters<QueryClient['setDefaultOptions']>
   ) => {
     if (isClosed()) throw abortReason();
-    origSetDefaultOptions(...args);
+    const nextDefaults = args[0];
+    assertSupportedSsrMutationOptions(nextDefaults?.mutations);
+    origSetDefaultOptions({
+      ...nextDefaults,
+      mutations: {
+        ...nextDefaults?.mutations,
+        networkMode: 'always',
+        retry: false,
+      },
+    });
   }) as QueryClient['setDefaultOptions'];
   qc.setQueryDefaults = ((
     ...args: Parameters<QueryClient['setQueryDefaults']>
@@ -694,7 +752,12 @@ export function createSsrQueryClient(
     ...args: Parameters<QueryClient['setMutationDefaults']>
   ) => {
     if (isClosed()) throw abortReason();
-    origSetMutationDefaults(...args);
+    assertSupportedSsrMutationOptions(args[1]);
+    origSetMutationDefaults(args[0], {
+      ...args[1],
+      networkMode: 'always',
+      retry: false,
+    });
   }) as QueryClient['setMutationDefaults'];
 
   const adapter: SsrQueryClient = {

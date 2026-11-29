@@ -27,11 +27,13 @@ import {
   dehydrate,
   type DehydratedState as TanStackDehydratedState,
   environmentManager,
+  focusManager,
   hashKey,
   hydrate,
-  type Mutation,
+  Mutation,
   MutationObserver,
   type MutationState,
+  onlineManager,
   QueryClient,
   QueryObserver,
   type QueryState,
@@ -2724,11 +2726,75 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     assertEquals(stDisposeQuery.state.isInvalidated, false);
   }
 
-  // (e) Same-scope paused mutation shutdown & disposal control:
-  //     When two mutations share a TanStack `scope` (second is paused behind first) and `dispose()`
-  //     runs before the first completes, disposal MUST NOT stall: the paused second mutation rejects
-  //     cleanly with 0 `mutationFn` calls, the first completes, both caches clear to `[0, 0]`, and
-  //     `dispose()` resolves promptly!
+  // (e) Synchronous `QueryCache` & `QueryObserver` subscriber controls during cancellation +
+  //     offline/unfocused SSR mutation option enforcement & same-scope paused-mutation shutdown:
+  //     (i) A `QueryCache` subscriber notified during `query.cancel()` revert MUST fail closed if
+  //         it attempts `query.setState(...)`, leaving data unchanged!
+  //     (ii) A `QueryObserver` subscriber reentering `dispose()` during `qc.cancelQueries()` MUST
+  //          receive the EXACT same `Promise` (`===`), never starting a second disposal!
+  {
+    let subClient!: QueryClient;
+    let subQuery!: ReturnType<QueryCacheBuild>;
+    const subSsr = createSsrClientPrototype();
+    await subSsr.fetchQuery({
+      queryKey: ['sub-init'],
+      queryFn: ({ client }) => {
+        subClient = client;
+        subQuery = client.getQueryCache().build(client, {
+          queryKey: ['sub-target'] as readonly unknown[],
+        });
+        subQuery.setData('stable-before-cancel');
+        return 'ok';
+      },
+    });
+    let cacheSubSawClosed = false;
+    let cacheSubError: unknown;
+    const unsubCache = subClient.getQueryCache().subscribe((event) => {
+      if (event.query === subQuery && subSsr.signal.aborted && !cacheSubSawClosed) {
+        cacheSubSawClosed = true;
+        try {
+          subQuery.setState({ data: 'hijacked-during-cancel' } as never);
+        } catch (err) {
+          cacheSubError = err;
+        }
+      }
+    });
+    const observer = new QueryObserver(subClient, {
+      queryKey: ['sub-target'],
+      enabled: false,
+    });
+    let observerReentrantDispose: Promise<void> | undefined;
+    const unsubObs = observer.subscribe(() => {
+      if (subSsr.signal.aborted && observerReentrantDispose === undefined) {
+        observerReentrantDispose = subSsr.dispose();
+      }
+    });
+    const subInFlight = subQuery.fetch({
+      queryKey: ['sub-target'],
+      queryFn: ({ signal }) =>
+        new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    }).catch(() => 'aborted');
+    await Promise.resolve();
+    const outerSubDispose = subSsr.dispose();
+    assertEquals(cacheSubSawClosed, true);
+    assertInstanceOf(cacheSubError, DOMException);
+    assertStrictEquals(observerReentrantDispose, outerSubDispose);
+    assertEquals(subQuery.state.data, 'stable-before-cancel');
+    unsubCache();
+    unsubObs();
+    observer.destroy();
+    await subInFlight;
+    await outerSubDispose;
+    assertEquals(subClient.getQueryCache().getAll().length, 0);
+  }
+
+  //     (iii) Unsupported browser pause options on SSR mutations (`networkMode: 'online' | 'offlineFirst'`
+  //           and truthy/non-zero `retry`) fail closed with `TypeError` BEFORE building/adding/executing,
+  //           leaving caches `[0, 0]`; AND supported same-scope paused mutations + paused queries still
+  //           settle cleanly on `dispose()` even when TanStack `onlineManager` is offline & `focusManager`
+  //           is unfocused!
   {
     let scopedClient!: QueryClient;
     const scopedSsr = createSsrClientPrototype();
@@ -2739,53 +2805,155 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
         return 'ok';
       },
     });
-    let resolveFirstEntered!: () => void;
-    const firstEntered = new Promise<void>((r) => {
-      resolveFirstEntered = r;
-    });
-    let releaseFirst!: () => void;
-    const firstGate = new Promise<void>((r) => {
-      releaseFirst = r;
-    });
-    let secondMutCalls = 0;
-
-    const m1 = scopedClient.getMutationCache().build(scopedClient, {
-      mutationKey: ['scoped-1'],
-      scope: { id: 'shared-scope' },
-      mutationFn: async () => {
-        resolveFirstEntered();
-        await firstGate;
-        return 'first-ok';
-      },
-    });
-    const m2 = scopedClient.getMutationCache().build(scopedClient, {
-      mutationKey: ['scoped-2'],
-      scope: { id: 'shared-scope' },
-      retry: 2,
-      mutationFn: () => {
-        secondMutCalls += 1;
-        return Promise.resolve('second-never');
-      },
-    });
-
-    const p1 = m1.execute(undefined as never);
-    await firstEntered;
-    const p2 = m2.execute(undefined as never);
-    assertEquals(m2.state.isPaused, true);
-
-    const disposeP = scopedSsr.dispose();
-    releaseFirst();
-    assertEquals(await p1, 'first-ok');
-    await assertRejects(() => p2, DOMException);
-    await disposeP;
-    assertEquals(secondMutCalls, 0);
-    assertEquals(
-      [
-        scopedClient.getQueryCache().getAll().length,
-        scopedClient.getMutationCache().getAll().length,
-      ],
-      [0, 0],
+    // Unsupported SSR mutation options rejected BEFORE building, adding, setting defaults, or executing:
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-net-online'],
+          networkMode: 'online',
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
     );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-net-offlineFirst'],
+          networkMode: 'offlineFirst',
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-retry-num'],
+          retry: 1,
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-retry-bool'],
+          retry: true,
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-retry-fn'],
+          retry: () => true,
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () => scopedClient.setDefaultOptions({ mutations: { networkMode: 'online' } }),
+      TypeError,
+    );
+    assertThrows(
+      () => scopedClient.setMutationDefaults(['bad-def'], { retry: 1 }),
+      TypeError,
+    );
+    const badExternalMut = new Mutation({
+      client: scopedClient,
+      mutationId: 9001,
+      mutationCache: scopedClient.getMutationCache(),
+      options: {
+        mutationKey: ['bad-ext-mut'],
+        networkMode: 'online',
+        mutationFn: () => Promise.resolve('nope'),
+      },
+    });
+    assertThrows(() => scopedClient.getMutationCache().add(badExternalMut), TypeError);
+    assertEquals(scopedClient.getMutationCache().getAll().length, 0);
+
+    // Direct mutation of `mutation.options.networkMode` or `.retry` rejected before execution:
+    const tamperedMut = scopedClient.getMutationCache().build(scopedClient, {
+      mutationKey: ['tampered-mut'],
+      mutationFn: () => Promise.resolve('nope'),
+    });
+    assertThrows(() => tamperedMut.setOptions({ networkMode: 'online' }), TypeError);
+    assertThrows(() => tamperedMut.setOptions({ retry: 2 }), TypeError);
+    tamperedMut.options.networkMode = 'online';
+    await assertRejects(() => tamperedMut.execute(undefined as never), TypeError);
+    tamperedMut.options.networkMode = 'always';
+    tamperedMut.options.retry = 1;
+    await assertRejects(() => tamperedMut.execute(undefined as never), TypeError);
+    tamperedMut.options.retry = false;
+    scopedClient.getMutationCache().remove(tamperedMut);
+
+    // Same-scope paused mutation + offline/unfocused paused query BOTH settle cleanly under `dispose()`
+    // even while TanStack `onlineManager` is offline AND `focusManager` is unfocused!
+    const prevOnline = onlineManager.isOnline();
+    const prevFocused = focusManager.isFocused();
+    try {
+      onlineManager.setOnline(false);
+      focusManager.setFocused(false);
+
+      let resolveFirstEntered!: () => void;
+      const firstEntered = new Promise<void>((r) => {
+        resolveFirstEntered = r;
+      });
+      let releaseFirst!: () => void;
+      const firstGate = new Promise<void>((r) => {
+        releaseFirst = r;
+      });
+      let secondMutCalls = 0;
+
+      const m1 = scopedClient.getMutationCache().build(scopedClient, {
+        mutationKey: ['scoped-1'],
+        scope: { id: 'shared-scope' },
+        mutationFn: async () => {
+          resolveFirstEntered();
+          await firstGate;
+          return 'first-ok';
+        },
+      });
+      const m2 = scopedClient.getMutationCache().build(scopedClient, {
+        mutationKey: ['scoped-2'],
+        scope: { id: 'shared-scope' },
+        mutationFn: () => {
+          secondMutCalls += 1;
+          return Promise.resolve('second-never');
+        },
+      });
+      // Offline/unfocused query with explicit `networkMode: 'online'` & `retry: 1` also cancels cleanly!
+      const offlineQueryP = scopedSsr.fetchQuery({
+        queryKey: ['offline-paused-query'],
+        networkMode: 'online',
+        retry: 1,
+        retryDelay: 0,
+        queryFn: () => Promise.reject(new Error('offline-fail')),
+      }).catch(() => 'cancelled-query');
+
+      const p1 = m1.execute(undefined as never);
+      await firstEntered;
+      const p2 = m2.execute(undefined as never);
+      assertEquals(m2.state.isPaused, true);
+
+      const disposeP = scopedSsr.dispose();
+      releaseFirst();
+      assertEquals(await p1, 'first-ok');
+      await assertRejects(() => p2, DOMException);
+      assertEquals(await offlineQueryP, 'cancelled-query');
+      await disposeP;
+      assertEquals(secondMutCalls, 0);
+      assertEquals(
+        [
+          scopedClient.getQueryCache().getAll().length,
+          scopedClient.getMutationCache().getAll().length,
+        ],
+        [0, 0],
+      );
+    } finally {
+      onlineManager.setOnline(prevOnline);
+      focusManager.setFocused(prevFocused);
+    }
   }
 
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:

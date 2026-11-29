@@ -113,10 +113,33 @@ const METHOD_SCOPE_RE = new RegExp(
   `^(?:(?:public|private|protected|static|override|abstract|async|get|set)\\s+)*\\*?\\s*(${IDENT_PATTERN})\\s*(?:<[^>]*>)?\\s*\\([^)]*\\)(?:\\s*:\\s*[^{]+)?$`,
   'u',
 );
+const DEFAULT_CLASS_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}default\\s+(?:abstract\\s+)?class\\s*$`,
+  'u',
+);
+const DEFAULT_FN_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}default\\s+(?:async\\s+)?function\\s*\\*?\\s*(?:<|\\()`,
+  'u',
+);
 const WORD_CHAR_RE = /[\p{ID_Continue}$]/u;
 
+function decodeTsIdentifierEscapes(text: string): string {
+  return text.replace(
+    /\\u(?:\{([0-9A-Fa-f]+)\}|([0-9A-Fa-f]{4}))/g,
+    (full, braced: string | undefined, fourHex: string | undefined) => {
+      const cp = Number.parseInt(braced ?? fourHex!, 16);
+      if (!Number.isFinite(cp) || cp > 0x10ffff) return full;
+      try {
+        return String.fromCodePoint(cp);
+      } catch {
+        return full;
+      }
+    },
+  );
+}
+
 function extractScopeLabel(rawHeader: string, hasNamedParent: boolean): string | null {
-  const header = rawHeader.replace(/\s+/g, ' ').trim();
+  const header = decodeTsIdentifierEscapes(rawHeader).replace(/\s+/g, ' ').trim();
   if (!header) return null;
 
   const nsMatch = header.match(NS_SCOPE_RE);
@@ -127,6 +150,7 @@ function extractScopeLabel(rawHeader: string, hasNamedParent: boolean): string |
 
   const classMatch = header.match(CLASS_SCOPE_RE);
   if (classMatch) return `class ${classMatch[1]}`;
+  if (DEFAULT_CLASS_SCOPE_RE.test(header)) return 'class default';
 
   const enumMatch = header.match(ENUM_SCOPE_RE);
   if (enumMatch) return `enum ${enumMatch[1]}`;
@@ -136,6 +160,7 @@ function extractScopeLabel(rawHeader: string, hasNamedParent: boolean): string |
 
   const fnMatch = header.match(FN_SCOPE_RE);
   if (fnMatch) return `function ${fnMatch[1]}`;
+  if (DEFAULT_FN_SCOPE_RE.test(header)) return 'function default';
 
   const varMatch = header.match(VAR_SCOPE_RE);
   if (varMatch) return `const ${varMatch[1]}`;
@@ -338,32 +363,54 @@ function resolveEnclosingScopeFromSource(
       continue;
     }
 
-    if (WORD_CHAR_RE.test(ch)) {
-      curWord += ch;
+    // TypeScript Unicode identifier escape sequence (`\uXXXX` or `\u{X...}`):
+    // consume as one decoded code point BEFORE `{`/`}` brace tracking so braces inside `\u{c9}`
+    // never push/pop the scope stack!
+    if (ch === '\\' && next === 'u') {
+      const escMatch = source.slice(i).match(/^\\u(?:\{([0-9A-Fa-f]+)\}|([0-9A-Fa-f]{4}))/);
+      if (escMatch) {
+        const rawEsc = escMatch[0];
+        const decoded = decodeTsIdentifierEscapes(rawEsc);
+        headerBuf += decoded;
+        curWord += decoded;
+        for (let k = 0; k < rawEsc.length; k += 1) {
+          advance(rawEsc[k]);
+        }
+        i += rawEsc.length;
+        continue;
+      }
+    }
+
+    // Support astral Unicode identifiers (UTF-16 surrogate pairs) cleanly
+    const codePoint = source.codePointAt(i)!;
+    const tokenChar = codePoint > 0xffff ? String.fromCodePoint(codePoint) : ch;
+
+    if (WORD_CHAR_RE.test(tokenChar)) {
+      curWord += tokenChar;
     } else {
       if (curWord.length > 0) {
         lastWord = curWord;
         curWord = '';
       }
-      if (!/\s/.test(ch)) {
-        lastSigChar = ch;
+      if (!/\s/.test(tokenChar)) {
+        lastSigChar = tokenChar;
         lastWord = '';
       }
     }
 
-    if (ch === '(') {
+    if (tokenChar === '(') {
       parenDepth += 1;
-      headerBuf += ch;
-    } else if (ch === ')') {
+      headerBuf += tokenChar;
+    } else if (tokenChar === ')') {
       if (parenDepth > 0) parenDepth -= 1;
-      headerBuf += ch;
-    } else if (ch === '[') {
+      headerBuf += tokenChar;
+    } else if (tokenChar === '[') {
       bracketDepth += 1;
-      headerBuf += ch;
-    } else if (ch === ']') {
+      headerBuf += tokenChar;
+    } else if (tokenChar === ']') {
       if (bracketDepth > 0) bracketDepth -= 1;
-      headerBuf += ch;
-    } else if (ch === '{') {
+      headerBuf += tokenChar;
+    } else if (tokenChar === '{') {
       const inlineHeaderBlock = parenDepth > 0 ||
         bracketDepth > 0 ||
         unmatchedTypeAngles(headerBuf) > 0;
@@ -375,21 +422,23 @@ function resolveEnclosingScopeFromSource(
         stack.push({ label });
       }
       headerBuf = '';
-    } else if (ch === '}') {
+    } else if (tokenChar === '}') {
       const popped = stack.pop();
       if (popped?.preserveHeader !== undefined) {
         headerBuf = `${popped.preserveHeader}{}`;
       } else {
         headerBuf = '';
       }
-    } else if (ch === ';' && parenDepth === 0 && bracketDepth === 0) {
+    } else if (tokenChar === ';' && parenDepth === 0 && bracketDepth === 0) {
       headerBuf = '';
     } else {
-      headerBuf += ch;
+      headerBuf += tokenChar;
     }
 
-    advance(ch);
-    i += 1;
+    for (let k = 0; k < tokenChar.length; k += 1) {
+      advance(tokenChar[k]);
+    }
+    i += tokenChar.length;
   }
 
   const labels = stack
@@ -794,6 +843,74 @@ async function runSelfTest(): Promise<void> {
       );
     }
 
+    // Control 3d: TypeScript Unicode escape sequences (`\u00c9quipe.dup -> \u00c9cole.dup` AND
+    //             braced `\u{c9}quipe.dup -> \u{c9}cole.dup`) MUST resolve canonical enclosing names and exit 1!
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** Escaped 4-hex 1. */\nexport interface \\u00c9quipe {\n  readonly dup: string;\n}\n/** Escaped 4-hex 2. */\nexport interface \\u00c9cole {\n  /** Documented dup. */\n  readonly dup: string;\n}\n`,
+    );
+    const esc4Base = await collectSnapshot(tmpDir);
+    if (
+      esc4Base.combined.length !== 1 ||
+      esc4Base.combined[0].enclosing !== 'interface Équipe'
+    ) {
+      throw new Error(
+        `Expected \\u00c9quipe baseline enclosing scope 'interface Équipe', got: ${
+          JSON.stringify(esc4Base)
+        }`,
+      );
+    }
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** Escaped 4-hex 1. */\nexport interface \\u00c9quipe {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Escaped 4-hex 2. */\nexport interface \\u00c9cole {\n  readonly dup: string;\n}\n`,
+    );
+    const esc4Swapped = await collectSnapshot(tmpDir);
+    const esc4Diff = evaluateBaselineDiff(esc4Base, esc4Swapped);
+    if (
+      esc4Diff.combinedRegressions.length !== 1 ||
+      (esc4Diff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 1 ||
+      esc4Diff.combinedRegressions[0].enclosing !== 'interface École'
+    ) {
+      throw new Error(
+        `Unicode \\uXXXX member swap (\\u00c9quipe -> \\u00c9cole) failed: ${
+          JSON.stringify(esc4Diff)
+        }`,
+      );
+    }
+
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** Braced escape 1. */\nexport interface \\u{c9}quipe {\n  readonly dup: string;\n}\n/** Braced escape 2. */\nexport interface \\u{c9}cole {\n  /** Documented dup. */\n  readonly dup: string;\n}\n`,
+    );
+    const escBraceBase = await collectSnapshot(tmpDir);
+    if (
+      escBraceBase.combined.length !== 1 ||
+      escBraceBase.combined[0].enclosing !== 'interface Équipe'
+    ) {
+      throw new Error(
+        `Expected \\u{c9}quipe baseline enclosing scope 'interface Équipe', got: ${
+          JSON.stringify(escBraceBase)
+        }`,
+      );
+    }
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** Braced escape 1. */\nexport interface \\u{c9}quipe {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Braced escape 2. */\nexport interface \\u{c9}cole {\n  readonly dup: string;\n}\n`,
+    );
+    const escBraceSwapped = await collectSnapshot(tmpDir);
+    const escBraceDiff = evaluateBaselineDiff(escBraceBase, escBraceSwapped);
+    if (
+      escBraceDiff.combinedRegressions.length !== 1 ||
+      (escBraceDiff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 1 ||
+      escBraceDiff.combinedRegressions[0].enclosing !== 'interface École'
+    ) {
+      throw new Error(
+        `Unicode \\u{...} member swap (\\u{c9}quipe -> \\u{c9}cole) failed: ${
+          JSON.stringify(escBraceDiff)
+        }`,
+      );
+    }
+
     // Control 4: standalone-zero clean passes, dirty fails
     const cleanRun = await runRawDocLint(tmpDir, ['./clean.ts']);
     if (cleanRun.code !== 0) {
@@ -809,7 +926,7 @@ async function runSelfTest(): Promise<void> {
     }
 
     console.log(
-      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file symbol swap=CAUGHT, same-text member swap A.dup->B.dup & Équipe->École/Café->Thé=CAUGHT, same-scope multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
+      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file symbol swap=CAUGHT, same-text member swap A.dup->B.dup & Équipe->École/Café->Thé & \\uXXXX/\\u{X} escapes=CAUGHT, same-scope multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
     );
   } finally {
     await Deno.remove(tmpDir, { recursive: true }).catch(() => undefined);
