@@ -72,40 +72,79 @@ function unmatchedTypeAngles(header: string): number {
   return depth;
 }
 
+const IDENT_PATTERN = '[\\p{ID_Start}_$][\\p{ID_Continue}$\\u200C\\u200D]*';
+const QUALIFIED_IDENT_PATTERN = `${IDENT_PATTERN}(?:\\.${IDENT_PATTERN})*`;
+const KW_BOUNDARY = '(?<![\\p{ID_Continue}$])';
+const ID_END_BOUNDARY = '(?![\\p{ID_Continue}$])';
+
+const NS_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}(?:namespace|module)\\s+(${QUALIFIED_IDENT_PATTERN})\\s*$`,
+  'u',
+);
+const IFACE_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}interface\\s+(${IDENT_PATTERN})${ID_END_BOUNDARY}`,
+  'u',
+);
+const CLASS_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}class\\s+(${IDENT_PATTERN})${ID_END_BOUNDARY}`,
+  'u',
+);
+const ENUM_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}enum\\s+(${IDENT_PATTERN})${ID_END_BOUNDARY}`,
+  'u',
+);
+const TYPE_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}type\\s+(${IDENT_PATTERN})${ID_END_BOUNDARY}[^=]*=[^=]*$`,
+  'u',
+);
+const FN_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}function\\s*\\*?\\s*(${IDENT_PATTERN})\\s*(?:<|\\()`,
+  'u',
+);
+const VAR_SCOPE_RE = new RegExp(
+  `${KW_BOUNDARY}(?:const|let|var)\\s+(${IDENT_PATTERN})${ID_END_BOUNDARY}[^=]*=[^=]*$`,
+  'u',
+);
+const PROP_SCOPE_RE = new RegExp(
+  `^(?:(?:readonly|public|private|protected|static|override|abstract|declare|async|get|set)\\s+)*(${IDENT_PATTERN})\\s*\\??\\s*:\\s*$`,
+  'u',
+);
+const METHOD_SCOPE_RE = new RegExp(
+  `^(?:(?:public|private|protected|static|override|abstract|async|get|set)\\s+)*\\*?\\s*(${IDENT_PATTERN})\\s*(?:<[^>]*>)?\\s*\\([^)]*\\)(?:\\s*:\\s*[^{]+)?$`,
+  'u',
+);
+const WORD_CHAR_RE = /[\p{ID_Continue}$]/u;
+
 function extractScopeLabel(rawHeader: string, hasNamedParent: boolean): string | null {
   const header = rawHeader.replace(/\s+/g, ' ').trim();
   if (!header) return null;
 
-  const nsMatch = header.match(/\b(?:namespace|module)\s+([A-Za-z_$][\w$.]*)\s*$/);
+  const nsMatch = header.match(NS_SCOPE_RE);
   if (nsMatch) return `namespace ${nsMatch[1]}`;
 
-  const ifaceMatch = header.match(/\binterface\s+([A-Za-z_$][\w$]*)\b/);
+  const ifaceMatch = header.match(IFACE_SCOPE_RE);
   if (ifaceMatch) return `interface ${ifaceMatch[1]}`;
 
-  const classMatch = header.match(/\bclass\s+([A-Za-z_$][\w$]*)\b/);
+  const classMatch = header.match(CLASS_SCOPE_RE);
   if (classMatch) return `class ${classMatch[1]}`;
 
-  const enumMatch = header.match(/\benum\s+([A-Za-z_$][\w$]*)\b/);
+  const enumMatch = header.match(ENUM_SCOPE_RE);
   if (enumMatch) return `enum ${enumMatch[1]}`;
 
-  const typeMatch = header.match(/\btype\s+([A-Za-z_$][\w$]*)\b[^=]*=[^=]*$/);
+  const typeMatch = header.match(TYPE_SCOPE_RE);
   if (typeMatch) return `type ${typeMatch[1]}`;
 
-  const fnMatch = header.match(/\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<|\()/);
+  const fnMatch = header.match(FN_SCOPE_RE);
   if (fnMatch) return `function ${fnMatch[1]}`;
 
-  const varMatch = header.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\b[^=]*=[^=]*$/);
+  const varMatch = header.match(VAR_SCOPE_RE);
   if (varMatch) return `const ${varMatch[1]}`;
 
   if (hasNamedParent) {
-    const propMatch = header.match(
-      /^(?:(?:readonly|public|private|protected|static|override|abstract|declare|async|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\??\s*:\s*$/,
-    );
+    const propMatch = header.match(PROP_SCOPE_RE);
     if (propMatch) return `member ${propMatch[1]}`;
 
-    const methodMatch = header.match(
-      /^(?:(?:public|private|protected|static|override|abstract|async|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^)]*\)(?:\s*:\s*[^{]+)?$/,
-    );
+    const methodMatch = header.match(METHOD_SCOPE_RE);
     if (methodMatch && !/^(?:if|for|while|switch|catch|with)$/.test(methodMatch[1])) {
       return `method ${methodMatch[1]}`;
     }
@@ -299,7 +338,7 @@ function resolveEnclosingScopeFromSource(
       continue;
     }
 
-    if (/[A-Za-z0-9_$]/.test(ch)) {
+    if (WORD_CHAR_RE.test(ch)) {
       curWord += ch;
     } else {
       if (curWord.length > 0) {
@@ -718,6 +757,43 @@ async function runSelfTest(): Promise<void> {
       throw new Error(`Same-scope multiset duplicate control failed: ${JSON.stringify(multiDiff)}`);
     }
 
+    // Control 3c: Unicode TypeScript identifiers (`Équipe.dup` -> `École.dup` AND trailing non-ASCII `Café.dup` -> `Thé.dup`)
+    //             -> line shifts PASS (0 regressions), swaps MUST FAIL on BOTH combined and per-entrypoint!
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** First Unicode interface. */\nexport interface Équipe {\n  readonly dup: string;\n}\n/** Second Unicode interface. */\nexport interface École {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Trailing non-ASCII 1. */\nexport interface Café {\n  readonly dup: string;\n}\n/** Trailing non-ASCII 2. */\nexport interface Thé {\n  /** Documented dup. */\n  readonly dup: string;\n}\n`,
+    );
+    const unicodeBase = await collectSnapshot(tmpDir);
+    if (
+      unicodeBase.combined.length !== 2 ||
+      !unicodeBase.combined.some((d) => d.enclosing === 'interface Équipe') ||
+      !unicodeBase.combined.some((d) => d.enclosing === 'interface Café')
+    ) {
+      throw new Error(
+        `Expected Unicode baseline enclosing scopes on Équipe and Café, got: ${
+          JSON.stringify(unicodeBase)
+        }`,
+      );
+    }
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `\n\n/** First Unicode interface. */\nexport interface Équipe {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Second Unicode interface. */\nexport interface École {\n  readonly dup: string;\n}\n/** Trailing non-ASCII 1. */\nexport interface Café {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Trailing non-ASCII 2. */\nexport interface Thé {\n  readonly dup: string;\n}\n`,
+    );
+    const unicodeSwapped = await collectSnapshot(tmpDir);
+    const unicodeDiff = evaluateBaselineDiff(unicodeBase, unicodeSwapped);
+    if (
+      unicodeDiff.combinedRegressions.length !== 2 ||
+      (unicodeDiff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 2 ||
+      !unicodeDiff.combinedRegressions.some((d) => d.enclosing === 'interface École') ||
+      !unicodeDiff.combinedRegressions.some((d) => d.enclosing === 'interface Thé')
+    ) {
+      throw new Error(
+        `Unicode member swap (Équipe->École, Café->Thé) failed to detect regressions: ${
+          JSON.stringify(unicodeDiff)
+        }`,
+      );
+    }
+
     // Control 4: standalone-zero clean passes, dirty fails
     const cleanRun = await runRawDocLint(tmpDir, ['./clean.ts']);
     if (cleanRun.code !== 0) {
@@ -733,7 +809,7 @@ async function runSelfTest(): Promise<void> {
     }
 
     console.log(
-      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file symbol swap=CAUGHT, same-text member swap A.dup->B.dup=CAUGHT, same-scope multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
+      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file symbol swap=CAUGHT, same-text member swap A.dup->B.dup & Équipe->École/Café->Thé=CAUGHT, same-scope multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
     );
   } finally {
     await Deno.remove(tmpDir, { recursive: true }).catch(() => undefined);

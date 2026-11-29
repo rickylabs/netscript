@@ -439,7 +439,7 @@ function prepareDehydratedState(
   serializer?: RPCJsonSerializer,
   client?: QueryClient,
 ): TanStackDehydratedState {
-  if (!isRecord(state) || Array.isArray(state)) {
+  if (!isPlainRecord(state)) {
     throw new TypeError('Invalid dehydrated state: expected a non-null plain object');
   }
   const typedState = state as unknown as NetScriptDehydratedState;
@@ -2638,6 +2638,156 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   assertEquals(ssrClientRegistry.get(failedHandle!)?.isDisposed(), true);
   assertEquals(failedInnerQc!.getQueryCache().getAll().length, 0);
 
+  // (d) Same-turn closure `query.setState()` AND post-closure `query.invalidate()` / `query.reset()` controls:
+  //     Even on the EXACT same turn immediately after `parent.abort()` or `ssr.dispose()` (BEFORE awaiting
+  //     disposal or cancellation), retained Query handles MUST reject `setState()`, `invalidate()`, and `reset()`!
+  {
+    const sameTurnCtrl = new AbortController();
+    const sameTurnReason = new Error('same-turn-parent-abort');
+    let stClient!: QueryClient;
+    let stQuery!: ReturnType<QueryCacheBuild>;
+    const stSsr = createSsrClientPrototype({ signal: sameTurnCtrl.signal });
+    await stSsr.fetchQuery({
+      queryKey: ['st-init'],
+      queryFn: ({ client }) => {
+        stClient = client;
+        stQuery = client.getQueryCache().build(client, {
+          queryKey: ['st-retained'] as readonly unknown[],
+        });
+        stQuery.setData('before-close');
+        return 'ok';
+      },
+    });
+    // Start an in-flight sibling so `qc.cancelQueries()` actually has active cancellation work on abort
+    const inFlightP = stSsr.fetchQuery({
+      queryKey: ['st-inflight'],
+      queryFn: ({ signal }) =>
+        new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    }).catch(() => 'aborted');
+    await Promise.resolve();
+    sameTurnCtrl.abort(sameTurnReason);
+    assertEquals(stSsr.signal.aborted, true);
+    // SAME-TURN synchronous check right after parent.abort() (zero await in between!):
+    assertThrows(
+      () => stQuery.setState({ data: 'after-close' } as never),
+      Error,
+      'same-turn-parent-abort',
+    );
+    assertThrows(() => stQuery.invalidate(), Error, 'same-turn-parent-abort');
+    assertThrows(() => stQuery.reset(), Error, 'same-turn-parent-abort');
+    assertEquals(stQuery.state.data, 'before-close');
+    assertEquals(stQuery.state.isInvalidated, false);
+    await inFlightP;
+    await stSsr.dispose();
+    assertThrows(() => stQuery.invalidate(), DOMException);
+    assertThrows(() => stQuery.reset(), DOMException);
+    assertEquals(stQuery.state.isInvalidated, false);
+    assertEquals(stClient.getQueryCache().getAll().length, 0);
+  }
+  {
+    let stDisposeQuery!: ReturnType<QueryCacheBuild>;
+    const stDisposeSsr = createSsrClientPrototype();
+    await stDisposeSsr.fetchQuery({
+      queryKey: ['st-dispose-init'],
+      queryFn: ({ client }) => {
+        stDisposeQuery = client.getQueryCache().build(client, {
+          queryKey: ['st-dispose-retained'] as readonly unknown[],
+        });
+        stDisposeQuery.setData('before-dispose');
+        return 'ok';
+      },
+    });
+    const inFlightP = stDisposeSsr.fetchQuery({
+      queryKey: ['st-dispose-inflight'],
+      queryFn: ({ signal }) =>
+        new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    }).catch(() => 'aborted');
+    await Promise.resolve();
+    const disposeP = stDisposeSsr.dispose();
+    assertEquals(stDisposeSsr.signal.aborted, true);
+    // SAME-TURN synchronous check immediately after invoking `dispose()` (BEFORE `await disposeP`!):
+    assertThrows(() => stDisposeQuery.setState({ data: 'after-dispose' } as never), DOMException);
+    assertThrows(() => stDisposeQuery.invalidate(), DOMException);
+    assertThrows(() => stDisposeQuery.reset(), DOMException);
+    assertEquals(stDisposeQuery.state.data, 'before-dispose');
+    assertEquals(stDisposeQuery.state.isInvalidated, false);
+    await inFlightP;
+    await disposeP;
+    // Also still rejected after disposal completes
+    assertThrows(() => stDisposeQuery.setState({ data: 'after-settled' } as never), DOMException);
+    assertThrows(() => stDisposeQuery.invalidate(), DOMException);
+    assertThrows(() => stDisposeQuery.reset(), DOMException);
+    assertEquals(stDisposeQuery.state.isInvalidated, false);
+  }
+
+  // (e) Same-scope paused mutation shutdown & disposal control:
+  //     When two mutations share a TanStack `scope` (second is paused behind first) and `dispose()`
+  //     runs before the first completes, disposal MUST NOT stall: the paused second mutation rejects
+  //     cleanly with 0 `mutationFn` calls, the first completes, both caches clear to `[0, 0]`, and
+  //     `dispose()` resolves promptly!
+  {
+    let scopedClient!: QueryClient;
+    const scopedSsr = createSsrClientPrototype();
+    await scopedSsr.fetchQuery({
+      queryKey: ['scoped-mut-init'],
+      queryFn: ({ client }) => {
+        scopedClient = client;
+        return 'ok';
+      },
+    });
+    let resolveFirstEntered!: () => void;
+    const firstEntered = new Promise<void>((r) => {
+      resolveFirstEntered = r;
+    });
+    let releaseFirst!: () => void;
+    const firstGate = new Promise<void>((r) => {
+      releaseFirst = r;
+    });
+    let secondMutCalls = 0;
+
+    const m1 = scopedClient.getMutationCache().build(scopedClient, {
+      mutationKey: ['scoped-1'],
+      scope: { id: 'shared-scope' },
+      mutationFn: async () => {
+        resolveFirstEntered();
+        await firstGate;
+        return 'first-ok';
+      },
+    });
+    const m2 = scopedClient.getMutationCache().build(scopedClient, {
+      mutationKey: ['scoped-2'],
+      scope: { id: 'shared-scope' },
+      retry: 2,
+      mutationFn: () => {
+        secondMutCalls += 1;
+        return Promise.resolve('second-never');
+      },
+    });
+
+    const p1 = m1.execute(undefined as never);
+    await firstEntered;
+    const p2 = m2.execute(undefined as never);
+    assertEquals(m2.state.isPaused, true);
+
+    const disposeP = scopedSsr.dispose();
+    releaseFirst();
+    assertEquals(await p1, 'first-ok');
+    await assertRejects(() => p2, DOMException);
+    await disposeP;
+    assertEquals(secondMutCalls, 0);
+    assertEquals(
+      [
+        scopedClient.getQueryCache().getAll().length,
+        scopedClient.getMutationCache().getAll().length,
+      ],
+      [0, 0],
+    );
+  }
+
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
   // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
   //   the full cooperative async `finally` BEFORE resolving (proven on BOTH `fetchQuery` & `prefetchQuery`).
@@ -3450,7 +3600,23 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       freshMalformedQc.clear();
     }
 
-    for (const badDirect of [null, false, 0, '', [], {}]) {
+    class CustomDehydratedEnvelope {
+      readonly queries = validState.queries;
+      readonly mutations: readonly unknown[] = [];
+    }
+    for (
+      const badDirect of [
+        null,
+        false,
+        0,
+        '',
+        [],
+        {},
+        new CustomDehydratedEnvelope(),
+        new Date(),
+        new Map(),
+      ]
+    ) {
       unmountBoundary();
       const freshDirectBadQc = new QueryClient();
       assertThrows(

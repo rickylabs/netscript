@@ -98,6 +98,11 @@ export function createSsrQueryClient(
         gcTime: options.gcTime ?? Number.POSITIVE_INFINITY,
         retry: options.retry ?? false,
         refetchOnWindowFocus: false,
+        networkMode: 'always',
+      },
+      mutations: {
+        retry: false,
+        networkMode: 'always',
       },
     },
   });
@@ -110,47 +115,69 @@ export function createSsrQueryClient(
       : (controller.signal.reason ??
         new DOMException('SSR QueryClient aborted', 'AbortError'));
 
-  let internalCancelDepth = 0;
-  const origCancelQueries = qc.cancelQueries.bind(qc);
-  const guardedCancelQueries: SsrQueryClient['cancelQueries'] = async (
-    filters,
-    cancelOptions,
-  ) => {
-    internalCancelDepth += 1;
+  // Scoped strictly synchronously to the active `query.cancel()` / `controller.abort()` call — NEVER held across `await`!
+  let internalCancelingQuery: object | null = null;
+  let inAbortDispatch = 0;
+
+  const dispatchAbort = (reason: unknown): void => {
+    if (controller.signal.aborted) return;
+    inAbortDispatch += 1;
     try {
-      await origCancelQueries(filters, cancelOptions);
+      controller.abort(reason);
     } finally {
-      internalCancelDepth -= 1;
+      inAbortDispatch -= 1;
     }
   };
-  qc.cancelQueries = guardedCancelQueries;
+
+  const queryCache = qc.getQueryCache();
+  type BuiltQuery = ReturnType<typeof queryCache.build>;
+  const guardedQueries = new WeakSet<object>();
+
+  const mutationCache = qc.getMutationCache();
+  type BuiltMutation = ReturnType<typeof mutationCache.build>;
+  const guardedMutations = new WeakSet<object>();
+  const origContinueByMutation = new WeakMap<object, () => Promise<unknown>>();
+  const activeMutations = new Set<BuiltMutation>();
+
+  const drainPausedMutations = (): void => {
+    const candidates = new Set<BuiltMutation>([
+      ...activeMutations,
+      ...(mutationCache.getAll() as BuiltMutation[]),
+    ]);
+    for (const mutation of candidates) {
+      if (mutation.state.isPaused) {
+        const resume = origContinueByMutation.get(mutation);
+        if (resume) {
+          void resume().catch(() => undefined);
+        }
+      }
+    }
+  };
 
   const onParentAbort = (): void => {
-    if (!controller.signal.aborted) {
-      controller.abort(
-        options.signal?.reason ?? new DOMException('Aborted', 'AbortError'),
-      );
-    }
+    dispatchAbort(
+      options.signal?.reason ?? new DOMException('Aborted', 'AbortError'),
+    );
     void qc.cancelQueries();
+    drainPausedMutations();
   };
 
   if (options.signal?.aborted) {
-    controller.abort(
+    dispatchAbort(
       options.signal.reason ?? new DOMException('Aborted', 'AbortError'),
     );
   } else {
     options.signal?.addEventListener('abort', onParentAbort, { once: true });
     if (options.deadlineMs !== undefined) {
       deadlineTimer = setTimeout(() => {
-        if (!controller.signal.aborted) {
-          controller.abort(
-            new DOMException(
-              `SSR prefetch deadline (${options.deadlineMs}ms) exceeded`,
-              'TimeoutError',
-            ),
-          );
-        }
+        dispatchAbort(
+          new DOMException(
+            `SSR prefetch deadline (${options.deadlineMs}ms) exceeded`,
+            'TimeoutError',
+          ),
+        );
         void qc.cancelQueries();
+        drainPausedMutations();
       }, options.deadlineMs);
     }
   }
@@ -164,30 +191,64 @@ export function createSsrQueryClient(
     return p;
   };
 
+  const wrappedRetryFns = new WeakSet<(...args: never[]) => unknown>();
+  const wrapRetry = (retry: unknown): unknown => {
+    if (retry === undefined || retry === false || retry === 0) return retry;
+    if (
+      typeof retry === 'function' &&
+      wrappedRetryFns.has(retry as (...args: never[]) => unknown)
+    ) {
+      return retry;
+    }
+    const wrapped = (failureCount: number, error: unknown): boolean => {
+      if (isClosed()) return false;
+      if (typeof retry === 'function') {
+        return Boolean(
+          (retry as (fc: number, err: unknown) => unknown)(failureCount, error),
+        );
+      }
+      if (typeof retry === 'number') return failureCount < retry;
+      if (retry === true) return true;
+      return false;
+    };
+    wrappedRetryFns.add(wrapped as (...args: never[]) => unknown);
+    return wrapped;
+  };
+
   const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
-  const wrapOptions = <TOpts extends { queryFn?: unknown }>(
+  const wrapOptions = <TOpts extends { queryFn?: unknown; retry?: unknown }>(
     opts: TOpts,
   ): TOpts => {
-    if (typeof opts.queryFn !== 'function') return opts;
-    const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
-    if (wrappedQueryFns.has(origFn)) return opts;
-    const wrappedFn = (ctx: { signal?: AbortSignal }): Promise<unknown> => {
-      if (isClosed()) {
-        return Promise.reject(abortReason());
+    let nextOpts = opts;
+    if (typeof opts.queryFn === 'function') {
+      const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
+      if (!wrappedQueryFns.has(origFn)) {
+        const wrappedFn = (ctx: { signal?: AbortSignal }): Promise<unknown> => {
+          if (isClosed()) {
+            return Promise.reject(abortReason());
+          }
+          const combinedSignal = ctx?.signal
+            ? AbortSignal.any([ctx.signal, controller.signal])
+            : controller.signal;
+          const p = Promise.resolve().then(() => {
+            if (isClosed()) {
+              return Promise.reject(abortReason());
+            }
+            return origFn({ ...ctx, signal: combinedSignal });
+          });
+          return trackInFlight(p);
+        };
+        wrappedQueryFns.add(wrappedFn);
+        nextOpts = { ...nextOpts, queryFn: wrappedFn };
       }
-      const combinedSignal = ctx?.signal
-        ? AbortSignal.any([ctx.signal, controller.signal])
-        : controller.signal;
-      const p = Promise.resolve().then(() => {
-        if (isClosed()) {
-          return Promise.reject(abortReason());
-        }
-        return origFn({ ...ctx, signal: combinedSignal });
-      });
-      return trackInFlight(p);
-    };
-    wrappedQueryFns.add(wrappedFn);
-    return { ...opts, queryFn: wrappedFn };
+    }
+    if (nextOpts.retry !== undefined) {
+      const wrappedRetry = wrapRetry(nextOpts.retry);
+      if (wrappedRetry !== nextOpts.retry) {
+        nextOpts = { ...nextOpts, retry: wrappedRetry };
+      }
+    }
+    return nextOpts;
   };
 
   const wrappedMutationFns = new WeakSet<(...args: never[]) => unknown>();
@@ -213,14 +274,26 @@ export function createSsrQueryClient(
     return wrappedFn;
   };
 
-  const wrapMutationOptions = <TOpts extends { mutationFn?: unknown }>(
+  const wrapMutationOptions = <
+    TOpts extends { mutationFn?: unknown; retry?: unknown },
+  >(
     opts: TOpts,
   ): TOpts => {
-    if (typeof opts.mutationFn !== 'function') return opts;
-    const origFn = opts.mutationFn as (...args: unknown[]) => unknown;
-    const wrapped = wrapMutationFn(origFn);
-    if (wrapped === origFn) return opts;
-    return { ...opts, mutationFn: wrapped };
+    let nextOpts = opts;
+    if (typeof opts.mutationFn === 'function') {
+      const origFn = opts.mutationFn as (...args: unknown[]) => unknown;
+      const wrapped = wrapMutationFn(origFn);
+      if (wrapped !== origFn) {
+        nextOpts = { ...nextOpts, mutationFn: wrapped };
+      }
+    }
+    if (nextOpts.retry !== undefined) {
+      const wrappedRetry = wrapRetry(nextOpts.retry);
+      if (wrappedRetry !== nextOpts.retry) {
+        nextOpts = { ...nextOpts, retry: wrappedRetry };
+      }
+    }
+    return nextOpts;
   };
 
   const origDefaultQueryOptions = qc.defaultQueryOptions.bind(qc);
@@ -240,10 +313,6 @@ export function createSsrQueryClient(
   // Guard QueryCache, MutationCache, and every built/added Query & Mutation handle so neither a
   // captured `context.client` nor retained cache/query/mutation handles can mutate caches or run
   // callbacks after parent abort, deadline expiry, or `dispose()`.
-  const queryCache = qc.getQueryCache();
-  type BuiltQuery = ReturnType<typeof queryCache.build>;
-  const guardedQueries = new WeakSet<object>();
-
   const guardQuery = (query: BuiltQuery): BuiltQuery => {
     if (guardedQueries.has(query)) return query;
     guardedQueries.add(query);
@@ -271,7 +340,7 @@ export function createSsrQueryClient(
 
     const origSetState = query.setState.bind(query);
     query.setState = ((...args: Parameters<typeof query.setState>) => {
-      if (isClosed() && internalCancelDepth === 0) throw abortReason();
+      if (isClosed() && internalCancelingQuery !== query) throw abortReason();
       return origSetState(...args);
     }) as typeof query.setState;
 
@@ -281,6 +350,25 @@ export function createSsrQueryClient(
       const guardedOpts = nextOpts ? wrapOptions(nextOpts as { queryFn?: unknown }) : nextOpts;
       return origSetOptions(guardedOpts as Parameters<typeof query.setOptions>[0]);
     }) as typeof query.setOptions;
+
+    const origInvalidate = query.invalidate.bind(query);
+    query.invalidate = (() => {
+      if (isClosed()) {
+        // `@orpc/tanstack-query`'s `liveQuery`/`streamedQuery` `listenAbort` callbacks invoke
+        // `query.invalidate()` synchronously inside `AbortController.abort()` / `query.cancel()`:
+        // suppress state mutation cleanly without throwing out of Web `EventTarget` dispatch;
+        // all direct post-closure calls throw `abortReason()` synchronously!
+        if (inAbortDispatch > 0 || internalCancelingQuery === query) return;
+        throw abortReason();
+      }
+      origInvalidate();
+    }) as typeof query.invalidate;
+
+    const origReset = query.reset.bind(query);
+    query.reset = (() => {
+      if (isClosed()) throw abortReason();
+      origReset();
+    }) as typeof query.reset;
 
     const origAddObserver = query.addObserver.bind(query);
     query.addObserver = ((...args: Parameters<typeof query.addObserver>) => {
@@ -300,13 +388,17 @@ export function createSsrQueryClient(
       origOnOnline();
     }) as typeof query.onOnline;
 
+    // Synchronous-only bracketing: `origCancel` runs `retryer.cancel` (and its internal `setState`
+    // revert) synchronously before returning the settlement promise, so external same-turn calls to
+    // `query.setState()` immediately after `parent.abort()` or `dispose()` ALWAYS see `null`.
     const origCancel = query.cancel.bind(query);
-    query.cancel = (async (...args: Parameters<typeof query.cancel>) => {
-      internalCancelDepth += 1;
+    query.cancel = ((...args: Parameters<typeof query.cancel>) => {
+      const prev = internalCancelingQuery;
+      internalCancelingQuery = query;
       try {
-        return await origCancel(...args);
+        return origCancel(...args);
       } finally {
-        internalCancelDepth -= 1;
+        internalCancelingQuery = prev;
       }
     }) as typeof query.cancel;
 
@@ -342,35 +434,43 @@ export function createSsrQueryClient(
     origCacheOnOnline();
   }) as typeof queryCache.onOnline;
 
-  const mutationCache = qc.getMutationCache();
-  type BuiltMutation = ReturnType<typeof mutationCache.build>;
-  const guardedMutations = new WeakSet<object>();
-
   const guardMutation = (mutation: BuiltMutation): BuiltMutation => {
     if (guardedMutations.has(mutation)) return mutation;
     guardedMutations.add(mutation);
 
-    const ensureMutationFnWrapped = (): void => {
+    const ensureMutationOptionsGuarded = (): void => {
       const currentFn = mutation.options.mutationFn;
       if (typeof currentFn === 'function') {
         mutation.options.mutationFn = wrapMutationFn(
           currentFn as (...args: unknown[]) => unknown,
         ) as typeof mutation.options.mutationFn;
       }
+      if (mutation.options.retry !== undefined) {
+        mutation.options.retry = wrapRetry(
+          mutation.options.retry,
+        ) as typeof mutation.options.retry;
+      }
     };
-    ensureMutationFnWrapped();
+    ensureMutationOptionsGuarded();
 
     const origExecute = mutation.execute.bind(mutation);
     mutation.execute = ((variables: Parameters<typeof mutation.execute>[0]) => {
       if (isClosed()) return Promise.reject(abortReason());
-      ensureMutationFnWrapped();
-      return trackInFlight(origExecute(variables));
+      ensureMutationOptionsGuarded();
+      activeMutations.add(mutation);
+      const p = origExecute(variables);
+      const detachActive = (): void => {
+        activeMutations.delete(mutation);
+      };
+      p.then(detachActive, detachActive);
+      return trackInFlight(p);
     }) as typeof mutation.execute;
 
     const origContinue = mutation.continue.bind(mutation);
+    origContinueByMutation.set(mutation, origContinue);
     mutation.continue = (() => {
       if (isClosed()) return Promise.reject(abortReason());
-      ensureMutationFnWrapped();
+      ensureMutationOptionsGuarded();
       return trackInFlight(origContinue());
     }) as typeof mutation.continue;
 
@@ -414,13 +514,24 @@ export function createSsrQueryClient(
     origAddMutation(mutationArg);
   }) as typeof mutationCache.add;
 
+  const origCanRun = mutationCache.canRun.bind(mutationCache);
+  mutationCache.canRun = ((
+    mutationArg: Parameters<typeof mutationCache.canRun>[0],
+  ) => {
+    // Once closed, `wrappedMutationFn` always rejects immediately without invoking user code, so
+    // unblocking paused scoped mutations lets their pending `execute()` promises settle on shutdown.
+    if (isClosed()) return true;
+    return origCanRun(mutationArg);
+  }) as typeof mutationCache.canRun;
+
   const origRunNext = mutationCache.runNext.bind(mutationCache);
   mutationCache.runNext = ((
     mutationArg: Parameters<typeof mutationCache.runNext>[0],
   ) => {
-    // Return resolved promise on close so Mutation.execute's unawaited `finally` call
-    // never triggers an unhandled rejection while still launching zero queued mutations.
-    if (isClosed()) return Promise.resolve();
+    if (isClosed()) {
+      drainPausedMutations();
+      return Promise.resolve();
+    }
     return origRunNext(mutationArg);
   }) as typeof mutationCache.runNext;
 
@@ -442,12 +553,16 @@ export function createSsrQueryClient(
     options.signal?.removeEventListener('abort', onParentAbort);
     const pending = (async (): Promise<void> => {
       await qc.cancelQueries();
-      if (inFlight.size > 0) await Promise.allSettled([...inFlight]);
+      drainPausedMutations();
+      while (inFlight.size > 0) {
+        await Promise.allSettled([...inFlight]);
+        drainPausedMutations();
+      }
       qc.unmount();
       qc.clear();
     })();
     disposePromise = pending;
-    if (!controller.signal.aborted) controller.abort(abortReason());
+    dispatchAbort(abortReason());
     return pending;
   };
 
@@ -597,7 +712,7 @@ export function createSsrQueryClient(
     resetQueries,
     getQueryData: qc.getQueryData.bind(qc),
     setQueryData,
-    cancelQueries: guardedCancelQueries,
+    cancelQueries: qc.cancelQueries.bind(qc),
     clear: qc.clear.bind(qc),
     dispose,
     [Symbol.asyncDispose]: dispose,
