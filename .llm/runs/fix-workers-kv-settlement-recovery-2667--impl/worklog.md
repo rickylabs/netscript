@@ -408,3 +408,66 @@ Round-9 test for workers with separate execution stores was removed: that topolo
 and its handback behaviour caused finding 4.
 
 Generated carriers were refreshed in `3d2aa67d4`, `368979211` and `191a9271c`.
+
+## Round 11 (capped IMPL-EVAL, Codex gpt-6.2-astra xhigh): CHANGES_REQUESTED on `1da31a2b4`
+
+`1da31a2b4` removed two test helpers left unused in Round 9 (CI lint gate, `no-unused-vars`). The
+review (https://github.com/rickylabs/netscript/pull/2725#issuecomment-7260497385) reproduced four
+P1 findings for jobs and tasks, plus one P2:
+
+1. Retiring an orphan guard without a receipt let the still-outstanding original receipt run again
+   after retention (default settings, day 5, inside the seven-day receipt window).
+2. Case (a) acknowledged, or recorded `receiptSettled` for, an execution whose row disappeared
+   before it completed (initial settlement, repair status read, read-then-null race).
+3. Redis-equivalent prefixes (`['a', 1]` / `['a', '1']`, `['a:b']` / `['a', 'b']`) addressed one
+   durable claim through two recovery scopes.
+4. A caller-owned `Uint8Array` prefix changed after the recovery scope was derived.
+5. (P2) The quarantine logs reported `post_effect_mark_applied_unconfirmed` for a vanished row.
+
+### Owner decision: how to proceed after Round 11 (recorded verbatim)
+
+> "Fix all, one more round (Recommended)"
+
+### Owner decision: missing execution row in Case (a) (recorded verbatim)
+
+> "Fence receipt, keep key open (Recommended)"
+
+- When the applied mark is durable but the execution row is gone, the original receipt is recorded
+  as settled (it never re-runs), the key is released for new work, and a
+  `worker.settlement.execution_missing` warning log and metric are emitted. All three completion
+  paths use this policy, and the reference documents it as defined behaviour.
+
+### Fixes (`d0a2474d1`)
+
+| # | Finding | Fix |
+| - | ------- | --- |
+| 1 | Orphan-guard retirement left the outstanding original receipt unprotected. | The guard is retired with a settled-receipt record for the message that applied the effect (`recordSettledReceipt: true`). That message can never run again, and the key is released for new work. This reverses the Round-10 "without a settled receipt" detail. |
+| 2 | Case (a) with a missing row acknowledged or marked settled without an operator signal. | Per the owner policy, initial settlement (`settleAppliedExecution`), the repair status read and the read-then-null race all fence the applied message's receipt, never report the row repaired, and emit `worker.settlement.execution_missing` (warn) plus `netscript.worker.settlement.executions_missing`. Latch retry and late applied discovery keep the Round-10 `post_effect_execution_missing` quarantine. |
+| 3 | Redis-equivalent prefixes split one durable claim across two recovery scopes. | Prefix parts must be strings without `:`, so every adapter addresses the same keys. |
+| 4 | A caller-owned byte prefix changed after construction. | Byte parts are rejected, and the store keeps a frozen private copy of the prefix. |
+| 5 (P2) | Quarantine logs used the fixed reason. | Failure and success diagnostics, and the retained-receipt error, carry the effective reason. |
+
+Regressions live in `settlement-recovery-round10_test.ts`, which gained four Round-11 tests per
+concept plus stronger Round-10 F3 (logged reason) and F4 (fenced receipt) assertions; the
+`tests/` directory gains no new child. The store scope test asserts the rejected prefixes and the
+private copy, and the telemetry test asserts the new counter. Negative control: with the
+`1da31a2b4` runtime and store sources restored, 12 of the 14 Round-10/11 tests fail (both
+Round-10 F5 tests are unchanged and pass) and the prefix test fails; all pass on `d0a2474d1`.
+
+Carriers refreshed in `9c9df7abd` (prose), `0f9812300` (corpus) and `4d6ba1de5` (publish assets).
+
+### Validation on `4d6ba1de5`
+
+- Repo-wide `run-deno-check.ts --root packages --root plugins --ext ts,tsx`: 4,471 files, 0 errors.
+- CI lint gate (`run-deno-lint.ts`, same roots and exclude): 0 occurrences.
+- Tests: `plugins/workers` 299 passed, 0 failed; `packages/plugin-workers-core` 131/0;
+  `packages/telemetry` 74/0; sagas runtime 42/0; triggers scheduled idempotency 3/0. With
+  `--sanitize-ops --sanitize-resources --trace-leaks`: workers settlement suites 58/0 and
+  workers-core stores 26/0.
+- `quality:gate` 0 (the only F-16 warnings are `packages/ai` and `packages/plugin-triggers-core`
+  `src/ports`, both 13 on `main`); publish dry-runs for queue, telemetry, plugin-workers-core and
+  workers 0; carrier checks, `docs:exports-drift`, `docs:accuracy`, docs build and `check:links`
+  (39,396 links across 345 pages) 0; `deno.lock` unchanged; `git diff --check` clean.
+- Unrelated, pre-existing: `tests/runtime/background-stream-hook_test.ts` reports a
+  `plugin-streams-core` producer backoff timer and database leak under `--sanitize-ops
+  --trace-leaks`. It passes with default flags, and neither the test nor streams-core is touched.
