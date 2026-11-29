@@ -157,9 +157,10 @@ Unmatched paths perform no store IO. Separate policies use separate memory store
 serialization-disjoint KV prefixes unless sharing a quota is intended. Under GCRA, callers sharing a
 store/prefix use one coherent `(limit, windowMs, burst)` tuple, KV writes add a fixed `5_000` ms
 clock-skew retention margin (matched by memory rotating eviction), and startup validation enforces
-the 365-day (`31_536_000_000` ms) retention ceiling synchronously with zero KV IO. Shared-KV
-confirmed-write certification on `RedisKvAdapter` requires Redis `EXEC` command-error rejection
-(`#2648`). CAS retry exhaustion or memory capacity pressure rejects conservatively; store failures
+the 365-day (`31_536_000_000` ms) retention ceiling synchronously with zero KV IO. `RedisKvAdapter`
+validates every `MULTI`/`EXEC` command receipt before certifying a reservation and throws
+`KvAtomicCommitUnconfirmedError` on command errors, malformed replies, or unconfirmed executions.
+CAS retry exhaustion or memory capacity pressure rejects conservatively; store failures
 throw.
 
 `ServiceEnvironment` is exported from the root entrypoint. `ServiceApp.fetch(request, env)` and

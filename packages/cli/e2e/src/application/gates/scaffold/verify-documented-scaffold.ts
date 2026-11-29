@@ -13,13 +13,18 @@ import {
   StreamLinkAcceptanceError,
   waitForDocumentedActivity,
 } from './documented-scaffold-contract.ts';
+import {
+  type DocumentedScaffoldCommandInput,
+  type DocumentedScaffoldCommandSeams,
+  type ObservedCommandOutput as CommandOutput,
+  runDocumentedScaffoldCommandOutput,
+  runObservedCommand,
+} from './runtime/evidence/database-generate-diagnostic.ts';
 import { resolveResourceUrlsFromAppHost } from './generated-app-endpoint.ts';
 import { probeAppHome } from './probe-app-home.ts';
 import { probePluginResource } from './runtime/probe-plugin-resource.ts';
 import { verifyGeneratedCrudAcceptance } from './verify-live-db-endpoint.ts';
 
-const COMMAND_CEILING_MS = 330_000;
-const DEFAULT_ASPIRE_START_TIMEOUT_SECONDS = 300;
 const DIAG = {
   describeStderr: 150,
   ps: 80,
@@ -36,10 +41,6 @@ type Outcome = { readonly passed: true; readonly id: string } | {
   readonly passed: false;
   readonly error: unknown;
 };
-interface CommandOutput {
-  readonly stdout: string;
-  readonly stderr: string;
-}
 interface WorkerPidContext {
   readonly phase: string;
   readonly seed?: Outcome;
@@ -56,40 +57,18 @@ const aspireScope = (appHost: string): readonly string[] => [
   '--nologo',
 ];
 
-async function runCommandOutput(
-  executable: string,
-  args: readonly string[],
-  cwd: string,
-): Promise<CommandOutput> {
-  const startingAspire = executable === 'aspire' && args[0] === 'start';
-  const startTimeout = Deno.env.get('ASPIRE_CLI_START_TIMEOUT') ??
-    String(DEFAULT_ASPIRE_START_TIMEOUT_SECONDS);
-  const ceiling = startingAspire
-    ? Math.max(COMMAND_CEILING_MS, (Number(startTimeout) + 30) * 1_000)
-    : COMMAND_CEILING_MS;
-  const result = await new Deno.Command(executable, {
-    args: [...args],
-    cwd,
-    stdin: 'null',
-    stdout: 'piped',
-    stderr: 'piped',
-    signal: AbortSignal.timeout(ceiling),
-    ...(startingAspire ? { env: { ASPIRE_CLI_START_TIMEOUT: startTimeout } } : {}),
-  }).output();
-  const stdout = new TextDecoder().decode(result.stdout);
-  const stderr = new TextDecoder().decode(result.stderr);
-  if (!result.success) {
-    throw new Error(
-      `${executable} ${args.join(' ')} exited ${result.code}: ${stderr.slice(-6000)}\n${
-        stdout.slice(-6000)
-      }`,
-    );
-  }
-  return { stdout, stderr };
+async function command(executable: string, args: readonly string[], cwd: string): Promise<string> {
+  return (await runObservedCommand(executable, args, cwd)).stdout;
 }
 
-async function command(executable: string, args: readonly string[], cwd: string): Promise<string> {
-  return (await runCommandOutput(executable, args, cwd)).stdout;
+/** Thin stdout helper over `runDocumentedScaffoldCommandOutput` for inert command-boundary controls. */
+export async function documentedScaffoldCommand(
+  words: readonly string[],
+  args: readonly string[],
+  input: DocumentedScaffoldCommandInput,
+  seams: DocumentedScaffoldCommandSeams = {},
+): Promise<string> {
+  return (await runDocumentedScaffoldCommandOutput(words, args, input, seams)).stdout;
 }
 
 async function responseJson(url: string | URL): Promise<unknown> {
@@ -262,7 +241,7 @@ async function captureDetachLogTail(
 }
 
 async function workerPid(appHost: string, cwd: string, context: WorkerPidContext): Promise<number> {
-  const { stdout, stderr } = await runCommandOutput('aspire', [
+  const { stdout, stderr } = await runObservedCommand('aspire', [
     'describe',
     '--format',
     'Json',
@@ -315,11 +294,13 @@ async function cleanup(repoRoot: string, projectRoot: string): Promise<void> {
     '--allow-read',
     '--allow-write',
     '--allow-run=aspire,docker',
+    '--allow-env=HOME,USERPROFILE',
     cleanupScript,
     join(projectRoot, 'aspire/apphost.mts'),
     projectRoot,
     'true',
     receiptPath,
+    repoRoot,
   ], projectRoot);
   const receipt = z.object({
     evaluation: z.object({
@@ -405,14 +386,13 @@ async function runVariant(
         });
       }
       if (words[0] === 'aspire' && args[0] === 'start') appHostStarted = true;
-      const netscriptArgs = cliEntrypoint.startsWith('jsr:')
-        ? ['run', '-A', '--minimum-dependency-age=0', cliEntrypoint, ...args]
-        : ['run', '-A', cliEntrypoint, ...args];
-      const output = await runCommandOutput(
-        words[0] === 'netscript' ? Deno.execPath() : 'aspire',
-        words[0] === 'netscript' ? netscriptArgs : args,
+      const output = await runDocumentedScaffoldCommandOutput(words, args, {
         cwd,
-      );
+        cliEntrypoint,
+        projectRoot,
+        appHost,
+        repoRoot,
+      });
       if (words[0] === 'aspire' && args[0] === 'start') aspireStart = output;
       if (words[0] === 'netscript' && args[0] === 'db' && args[1] === 'seed') dbSeed = output;
     }
