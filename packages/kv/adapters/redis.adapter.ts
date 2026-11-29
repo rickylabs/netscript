@@ -41,6 +41,7 @@ import {
   type WatchMessage,
 } from './redis/codec.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
+import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
 import { keyToRedisKey } from './redis/serialization.ts';
 import { WatchBatchQueue } from './redis/watch-batch-queue.ts';
@@ -353,14 +354,15 @@ export class RedisKvAdapter implements WatchableKv {
       const multi = client.multi();
       const changes = this.queueMutations(multi, mutations, current, versionstamp);
 
-      if ((await multi.exec()) === null) {
-        return 'conflict';
-      }
+      if (await execRedisAtomic(multi, mutations.length) === 'conflict') return 'conflict';
 
       await this.publishChanges(changes, versionstamp);
       return { ok: true, versionstamp };
     } catch (error: unknown) {
-      await client.unwatch();
+      await unwatchRedisSafely(
+        client,
+        () => logger.warn('Redis atomic cleanup failed after an operation failure'),
+      );
       throw error;
     }
   }
@@ -662,10 +664,8 @@ export class RedisKvAdapter implements WatchableKv {
         pipeline.publish(this.getWatchChannel(), encodeEnvelope({ ...message }));
       }
       await pipeline.exec();
-    } catch (error: unknown) {
-      logger.warn('Failed to publish Redis KV watch event', {
-        error: error instanceof Error ? error.message : String(error),
-      });
+    } catch {
+      logger.warn('Redis KV write committed but watch publication is unconfirmed');
     }
   }
 
