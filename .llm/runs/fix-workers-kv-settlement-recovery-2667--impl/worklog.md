@@ -471,3 +471,56 @@ Carriers refreshed in `9c9df7abd` (prose), `0f9812300` (corpus) and `4d6ba1de5` 
 - Unrelated, pre-existing: `tests/runtime/background-stream-hook_test.ts` reports a
   `plugin-streams-core` producer backoff timer and database leak under `--sanitize-ops
   --trace-leaks`. It passes with default flags, and neither the test nor streams-core is touched.
+
+## Round 12 (capped IMPL-EVAL, Codex gpt-6.2-astra xhigh): CHANGES_REQUESTED on `c79373cff`
+
+The review (https://github.com/rickylabs/netscript/pull/2725#issuecomment-7261110277) verified every
+Round-11 fix in its original ordering and reproduced four new P1 findings for jobs and tasks, plus
+one P2:
+
+1. With the guard already cleared, the missing-row path reported a receipt as fenced while writing
+   nothing; a duplicate delivery of an acknowledged M re-ran after its applied TTL.
+2. Redis joins key parts with `:`, so two (caller key, message id) pairs produced one receipt key
+   and N was acknowledged on M's record.
+3. A prefix ending in a lone surrogate and one ending in U+FFFD addressed one durable key through
+   two recovery scopes.
+4. A restarted direct invocation (no message ids) re-ran when its row was missing at the repair
+   read, because that branch used the loose distinct-receipt rule.
+5. (P2) A retained-receipt error on a quarantined redelivery reported the default reason.
+
+### Owner decision: how to proceed after Round 12 (recorded verbatim)
+
+> "Fix all, verify-only Round 13 (Recommended)"
+
+- Fix all five with job and task regressions. Round 13 verifies only these five fixes: it blocks
+  only if a listed fix fails or a fix regresses the existing suites. No new exploratory review.
+
+### Fixes (`36c83d48a`)
+
+| # | Finding | Fix |
+| - | ------- | --- |
+| 1 | Missing-row path claimed a fence it never wrote when the guard was already cleared. | `clearPendingCompletion({ recordSettledReceipt: true })` falls back to a live applied marker for the same execution and records its message's receipt (CAS on the marker's versionstamp), so the warning is always backed by a record. |
+| 2 | Redis receipt keys collided across (caller key, message id) pairs. | The settled-receipt key is `[...prefix, 'settled-receipt', JSON.stringify([key, messageId])]`: one part, so a `:` join is unambiguous. Claim CAS, `inspect()` and quarantine all use the same key builder. |
+| 3 | Lone-surrogate and U+FFFD prefixes split one claim across scopes. | Prefix parts must be well-formed UTF-16; `resolveWorkerIdempotencyKey` canonicalizes the resolved key with `toWellFormed()` so in-process maps match durable keys. |
+| 4 | A receipt-less direct retry re-ran when its row was missing at the repair read. | The missing-row branch returns `retryClaim: provablyDistinctReceipt`, the rule the vanish-inside-`complete()` branch already used. |
+| 5 (P2) | Quarantined redelivery's retained error used the default reason. | `handleQuarantinedClaimOnRedelivery` passes the stored reason to `retainedReceiptError`. |
+
+Regressions: `settlement-recovery-round10_test.ts` adds Round-12 F1 and F4 per concept and extends
+Round-10 F3 with the retained-error reason. The store receipt test adds a colon-joining adapter
+(F2), the lone-surrogate prefix and the key canonicalization (F3). Negative control with the
+`c79373cff` store, key-resolution and repair sources restored: Round-12 F1 and F4 (jobs and
+tasks), the Round-10 F3 reason check, and the F2 and F3 store tests fail; all pass on `36c83d48a`.
+
+Docs `a1f6b7057`; carriers `627ae36b7`, `bc26a0c18`, `c8a2e7904`.
+
+### Validation on `c8a2e7904`
+
+- Repo-wide check 4,471 files / 0 errors; CI lint gate 0 occurrences.
+- Tests: workers 303/0, plugin-workers-core 133/0, telemetry 74/0, sagas runtime 42/0, triggers
+  scheduled idempotency 3/0. Sanitized (`--sanitize-ops --sanitize-resources --trace-leaks`):
+  workers settlement suites 62/0, workers-core stores 28/0.
+- `quality:gate` 0 (F-16 warnings only on `packages/ai/src/ports`,
+  `packages/plugin-triggers-core/src/ports` and `packages/plugin-sagas-core/src/stores`, all
+  unchanged from `main`); four publish dry-runs 0; carrier checks, `docs:exports-drift`,
+  `docs:accuracy`, docs build and `check:links` (39,396 / 345) 0; `deno.lock` unchanged;
+  `git diff --check` clean.
