@@ -230,17 +230,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   /** Read-only check for existing durable settlement without acquiring a new active claim. */
   async inspect(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null> {
     const resolved = await resolveWorkerIdempotencyKey(input);
-    const [pending, applied, quarantined, receipt] = await Promise.all([
-      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(resolved.key)),
-      this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
-      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
-      this.#readSettledReceipt(resolved.key, input.messageId),
-    ]);
-    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
-    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
-    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
-    return null;
+    return await this.#readSettledState(resolved, input.messageId);
   }
 
   /**
@@ -339,17 +329,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         return { ...resolved, claimed: true, alreadyApplied: false, token: marker.token };
       }
     }
-    const [pending, applied, quarantined, receipt] = await Promise.all([
-      this.#kv.get<AppliedMarker>(pendingKey),
-      this.#kv.get<AppliedMarker>(appliedKey),
-      this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
-      this.#readSettledReceipt(resolved.key, input.messageId),
-    ]);
-    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
-    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
-    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
-    return { ...resolved, claimed: false, alreadyApplied: false };
+    return (await this.#readSettledState(resolved, input.messageId)) ??
+      { ...resolved, claimed: false, alreadyApplied: false };
   }
 
   async #sequentialClaim(
@@ -357,19 +338,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
     const activeKey = this.#activeKey(resolved.key);
-    const pendingKey = this.#pendingCompleteKey(resolved.key);
-    const appliedKey = this.#appliedKey(resolved.key);
-    const quarantinedKey = this.#quarantinedKey(resolved.key);
-    const [pending, applied, quarantined, receipt] = await Promise.all([
-      this.#kv.get<AppliedMarker>(pendingKey),
-      this.#kv.get<AppliedMarker>(appliedKey),
-      this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
-      this.#readSettledReceipt(resolved.key, input.messageId),
-    ]);
-    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
-    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
-    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
+    const settled = await this.#readSettledState(resolved, input.messageId);
+    if (settled) return settled;
     if (await this.#kv.has(activeKey)) {
       return { ...resolved, claimed: false, alreadyApplied: false };
     }
@@ -406,6 +376,29 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   #settledReceiptKey(key: string, messageId: string): KvKey {
     return [...this.#prefix, 'settled-receipt', key, messageId];
+  }
+
+  /**
+   * Non-claim response for existing settlement, or `null`. The settled-receipt record is read only
+   * after the key-level markers: recovery clears write that record before deleting the pending
+   * guard, so a guard already gone when read guarantees its record is visible. Without that order a
+   * store with no compare-and-swap could see neither and let a settled receipt claim again.
+   */
+  async #readSettledState(
+    resolved: WorkerResolvedIdempotencyKey,
+    messageId: string | undefined,
+  ): Promise<WorkerIdempotencyClaim | null> {
+    const [pending, applied, quarantined] = await Promise.all([
+      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(resolved.key)),
+      this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
+    ]);
+    const receipt = await this.#readSettledReceipt(resolved.key, messageId);
+    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
+    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
+    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
+    return null;
   }
 
   #readSettledReceipt(

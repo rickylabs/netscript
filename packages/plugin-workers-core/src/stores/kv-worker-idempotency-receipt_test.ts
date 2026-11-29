@@ -114,3 +114,51 @@ Deno.test('KvWorkerIdempotencyStore claim CAS fences a settled receipt committed
   assertEquals(owner.claimed, false);
   assertEquals(owner.receiptSettled, true);
 });
+
+/** Store without compare-and-swap whose pending-guard reads can be held at a gate. */
+class GatedSequentialKv {
+  readonly #inner = new MemoryKvAdapter();
+  pendingGate: Promise<void> | undefined;
+
+  get<T>(key: KvKey): Promise<KvEntry<T> | null> {
+    const gate = key[2] === 'pending-complete' ? this.pendingGate : undefined;
+    return gate ? gate.then(() => this.#inner.get<T>(key)) : this.#inner.get<T>(key);
+  }
+  set(key: KvKey, value: unknown, options?: { expireIn?: number }): Promise<void> {
+    return this.#inner.set(key, value, options);
+  }
+  delete(key: KvKey): Promise<void> {
+    return this.#inner.delete(key);
+  }
+  has(key: KvKey): Promise<boolean> {
+    return this.#inner.has(key);
+  }
+  close(): Promise<void> {
+    return this.#inner.close();
+  }
+}
+
+Deno.test('KvWorkerIdempotencyStore without compare-and-swap never lets a settled receipt claim while a recovery clear races its read', async () => {
+  const kv = new GatedSequentialKv();
+  try {
+    const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+    const key = await strandGuard(store, 'msg-1');
+
+    // The redelivered owner reads the key-level markers while the guard read is held, then a
+    // recovery clear records its settled receipt and deletes the guard before the read resolves.
+    const release = Promise.withResolvers<void>();
+    kv.pendingGate = release.promise;
+    const redelivery = store.claim({ ...input('msg-1'), deliveryCount: 2 });
+    await delay(5);
+    kv.pendingGate = undefined;
+    await store.clearPendingCompletion(key, 'exec-msg-1', { recordSettledReceipt: true });
+    release.resolve();
+
+    const claim = await redelivery;
+    assertEquals(claim.claimed, false);
+    assertEquals(claim.receiptSettled, true);
+    assertEquals(claim.appliedExecutionId, 'exec-msg-1');
+  } finally {
+    await kv.close();
+  }
+});
