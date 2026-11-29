@@ -6,12 +6,7 @@
 
 import type { ClientOptions } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import {
-  ClientRetryPlugin,
-  type ClientRetryPluginContext,
-  DedupeRequestsPlugin,
-} from '@orpc/client/plugins';
-import type { StandardLinkClientInterceptorOptions } from '@orpc/client/standard';
+import { ClientRetryPlugin, type ClientRetryPluginContext } from '@orpc/client/plugins';
 import { SpanNames } from '@netscript/telemetry/attributes';
 import { contextWithSpan, injectContext } from '@netscript/telemetry/context';
 import { getTracer, SpanKind, withSpan } from '@netscript/telemetry/tracer';
@@ -20,11 +15,8 @@ import {
   stableV1PreparedCall,
   type StableV1TransportContext,
 } from './client-contributions/stable-v1-adapter.ts';
-import type {
-  ResolvedCallTransportPolicy,
-  ResolvedTransportCacheGroup,
-  ResolvedTransportPolicy,
-} from './transport-policy.ts';
+import { createPartitionedDedupePlugin } from './partitioned-dedupe-plugin.ts';
+import type { ResolvedCallTransportPolicy, ResolvedTransportPolicy } from './transport-policy.ts';
 import type { ClientLinkPort } from '../ports/client-link-factory.ts';
 
 type FetchRpcRuntimeClientContext =
@@ -72,22 +64,6 @@ function preparedCallFromOptions(
     throw new TypeError('SDK Fetch RPC transport requires a resolved logical call');
   }
   return prepared;
-}
-
-function adaptCacheGroup(
-  group: ResolvedTransportCacheGroup<'force-cache'> | ResolvedTransportCacheGroup<'default'>,
-): Readonly<{
-  readonly condition: (
-    options: StandardLinkClientInterceptorOptions<FetchRpcRuntimeClientContext>,
-  ) => boolean;
-  readonly context: Readonly<{ cache: 'force-cache' }> | Readonly<Record<never, never>>;
-}> {
-  return Object.freeze({
-    condition: (
-      options: StandardLinkClientInterceptorOptions<FetchRpcRuntimeClientContext>,
-    ): boolean => group.condition(preparedCallFromOptions(options).call.transportPolicy),
-    context: group.context,
-  });
 }
 
 function stableV1CodecMethod(
@@ -158,13 +134,18 @@ export function createTracedRpcFetch(
           headers,
           redirect: 'error',
         };
+        const preparedCall = context?.[stableV1PreparedCall];
+        const resolvedCache = context?.cache ?? preparedCall?.call.transportPolicy.cache;
         if (context?.cache !== undefined) {
           nextInit.cache = context.cache;
+        } else if (resolvedCache !== undefined && resolvedCache !== 'default') {
+          nextInit.cache = resolvedCache;
         } else if ('cache' in nextInit && nextInit.cache === undefined) {
           delete nextInit.cache;
         }
-        if (context?.signal !== undefined) {
-          nextInit.signal = context.signal;
+        const resolvedSignal = context?.signal ?? preparedCall?.call.signal;
+        if (resolvedSignal !== undefined) {
+          nextInit.signal = resolvedSignal;
         } else if ('signal' in nextInit && nextInit.signal === undefined) {
           delete nextInit.signal;
         }
@@ -196,7 +177,6 @@ export function createFetchRpcClientLink({
   StableV1TransportContext<object>,
   PreparedSdkClientCall<object>
 > {
-  const [forceCacheGroup, defaultCacheGroup] = transportPolicy.cacheGroups;
   const tracedFetch = createTracedRpcFetch({
     serviceName,
     propagateTraceContext,
@@ -243,15 +223,9 @@ export function createFetchRpcClientLink({
           retry: 0,
         },
       }),
-      new DedupeRequestsPlugin<FetchRpcRuntimeClientContext>({
-        filter: (options) =>
-          transportPolicy.dedupePredicate(
-            preparedCallFromOptions(options).call.transportPolicy,
-          ),
-        groups: [
-          adaptCacheGroup(forceCacheGroup),
-          adaptCacheGroup(defaultCacheGroup),
-        ],
+      createPartitionedDedupePlugin({
+        transportPolicy,
+        resolvePreparedCall: preparedCallFromOptions,
       }),
     ],
     fetch: (request, init, meta) => tracedFetch(request, init, meta),

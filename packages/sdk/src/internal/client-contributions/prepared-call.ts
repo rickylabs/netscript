@@ -21,6 +21,7 @@ import {
   getSdkClientContributionDiagnosticId,
   parseSdkClientContributionDiagnosticId,
 } from './contribution-diagnostic-id.ts';
+import { resolveSdkClientDedupePartition } from './dedupe-partition.ts';
 
 const CONTRIBUTION_FIELDS = new Set([
   'protocol',
@@ -407,23 +408,20 @@ export function resolveSdkClientCachePartition(
   pairs.sort(([left], [right]) => left.localeCompare(right));
   const immutablePairs = Object.freeze([...pairs]);
   if (immutablePairs.length === 0) {
-    const serverSuffix: readonly [] = [];
-    const querySuffix: readonly unknown[] = [];
     return Object.freeze({
       pairs: immutablePairs,
-      serverSuffix: Object.freeze(serverSuffix),
-      querySuffix: Object.freeze(querySuffix),
+      serverSuffix: Object.freeze([] as readonly []),
+      querySuffix: Object.freeze([] as readonly unknown[]),
     });
   }
   const serverSuffix: readonly ['$netscript.sdk-context', string] = [
     '$netscript.sdk-context',
     JSON.stringify(immutablePairs),
   ];
-  const querySuffix: readonly unknown[] = ['$netscript.sdk-context', ...immutablePairs];
   return Object.freeze({
     pairs: immutablePairs,
     serverSuffix: Object.freeze(serverSuffix),
-    querySuffix: Object.freeze(querySuffix),
+    querySuffix: Object.freeze(['$netscript.sdk-context', ...immutablePairs]),
   });
 }
 
@@ -439,6 +437,8 @@ export function createPreparedOutboundHeadersPort(
   contributions: unknown,
 ): PreparedOutboundHeadersPort {
   const tuple = validateSdkClientContributions(contributions);
+  const hasDirectOnly = hasDirectOnlySdkClientContribution(tuple);
+  const hasPartitioned = tuple.some((c) => c.responseCache.mode === 'partitioned');
 
   return {
     async prepare<TContext extends object>(
@@ -476,23 +476,24 @@ export function createPreparedOutboundHeadersPort(
             procedurePath,
           });
         }
-        Object.assign(
-          values,
-          validatePatchHeaders(contribution, patch, procedurePath),
-        );
+        Object.assign(values, validatePatchHeaders(contribution, patch, procedurePath));
       }
 
+      const dedupePartition = resolveSdkClientDedupePartition(
+        call,
+        hasDirectOnly,
+        hasPartitioned,
+        () => resolveSdkClientCachePartition(tuple, callContext, procedure).serverSuffix,
+      );
       const immutableCall = Object.freeze({
         ...call,
         procedurePath: Object.freeze([...call.procedurePath]),
       });
-      const contributedHeaders = Object.freeze({
-        values: Object.freeze({ ...values }),
-      });
       return Object.freeze({
         call: immutableCall,
         procedure,
-        contributedHeaders,
+        contributedHeaders: Object.freeze({ values: Object.freeze({ ...values }) }),
+        dedupePartition,
       });
     },
   };
