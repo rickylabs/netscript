@@ -124,6 +124,19 @@ function mergeFetchHeaders(
   return headers;
 }
 
+function invokeTransportFetch(
+  transportFetch: typeof globalThis.fetch,
+  request: string | URL | Request,
+  init: RequestInit,
+): Promise<Response> {
+  // Bind `globalThis` when invoking the ambient WHATWG fetch so browser `Window.prototype.fetch`
+  // WebIDL brand checks pass, and invoke custom transports unbound so `options` is never `this`.
+  if (transportFetch === globalThis.fetch) {
+    return Reflect.apply(transportFetch, globalThis, [request, init]);
+  }
+  return transportFetch(request, init);
+}
+
 /**
  * Create the traced Fetch callback installed on oRPC's `RPCLink`.
  *
@@ -138,6 +151,7 @@ export function createTracedRpcFetch(
   init: RequestInit | undefined,
   meta: Readonly<{ readonly context?: FetchRpcRuntimeClientContext }>,
 ) => Promise<Response> {
+  const { serviceName, propagateTraceContext, transportFetch } = options;
   return async (request, init, { context }) => {
     const requestUrl = resolveFetchRequestUrl(request);
     return await withSpan(
@@ -145,7 +159,7 @@ export function createTracedRpcFetch(
       SpanNames.RPC_CLIENT,
       async (span) => {
         const headers = mergeFetchHeaders(request, init?.headers);
-        if (options.propagateTraceContext) {
+        if (propagateTraceContext) {
           const injected = injectContext({}, contextWithSpan(span));
           for (const [key, value] of Object.entries(injected)) {
             headers.set(key, value);
@@ -168,13 +182,13 @@ export function createTracedRpcFetch(
         } else if ('signal' in nextInit && nextInit.signal === undefined) {
           delete nextInit.signal;
         }
-        return await options.transportFetch(request, nextInit);
+        return await invokeTransportFetch(transportFetch, request, nextInit);
       },
       {
         kind: SpanKind.CLIENT,
         attributes: {
           'rpc.system': 'orpc',
-          'rpc.service': options.serviceName,
+          'rpc.service': serviceName,
           'netscript.rpc.transport': 'orpc',
           'server.address': new URL(requestUrl).hostname,
         },
