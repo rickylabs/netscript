@@ -50,6 +50,11 @@ export type WorkerIdempotencyQuarantineResult =
     status: 'already_applied';
     appliedExecutionId?: string;
     appliedMetadata?: WorkerIdempotencyAppliedMetadata;
+    /**
+     * True when the proof is this delivery's own settled-receipt record: recovery already completed
+     * its execution row, so the caller must not write that row again.
+     */
+    receiptSettled?: boolean;
   }>;
 
 /** Input used to resolve and claim an applied key for one worker delivery. */

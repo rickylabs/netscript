@@ -54,16 +54,13 @@ export interface PendingExecutionCompletion {
 }
 
 /**
- * In-process reservation for one key, with receipt identity. A delivery takes it when admitted
- * past the pre-claim check and holds it until it finishes. Post-effect settlement reuses it, or
- * reserves its own before its first await when no admission exists.
+ * In-process reservation with receipt identity: either a post-effect settlement reserved before its
+ * first await, or a delivery's admission held from the pre-claim check until it finishes.
  */
 export interface SettlingEffect {
   readonly promise: Promise<void>;
   /** Queue message that holds the reservation. */
   readonly messageId?: string;
-  /** True while the holder is admitted but its post-effect settlement has not started. */
-  admission?: boolean;
   /** Final settlement outcome, set before `promise` resolves. */
   outcome?: 'completed' | 'completion_deferred' | 'quarantined';
 }
@@ -96,6 +93,8 @@ export interface LatchedUnpersistedEffect {
 /** Per-idempotency-store in-process latch and KV-independent health counter tracker. */
 export class WorkerSettlementRecoveryTracker {
   readonly settlingEffects: Map<string, SettlingEffect> = new Map();
+  /** Admitted deliveries per key and receipt, so each receipt's redeliveries serialize. */
+  readonly admissions: Map<string, Map<string | undefined, SettlingEffect>> = new Map();
   readonly unpersistedEffects: Map<string, LatchedUnpersistedEffect> = new Map();
   readonly pendingCompletions: Map<string, PendingExecutionCompletion> = new Map();
   readonly inProcessQuarantined: Set<string> = new Set();

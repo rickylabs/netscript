@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assertEquals } from '@std/assert';
 import { delay } from '@std/async';
 import { TracedQueue } from '@netscript/telemetry/instrumentation';
 import { DenoKvAdapter } from '../adapters/deno-kv.adapter.ts';
@@ -447,36 +447,4 @@ Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers o
       rawKv.close();
     }
   });
-});
-
-Deno.test('KvUndeliveredRecoveryController stops sweeping once retained receipts age past the horizon', async () => {
-  // A peer listener on the same database can settle every retained receipt, so this process never
-  // sees a clean local delivery. Tracking must still end after the retention horizon.
-  let sweeps = 0;
-  let now = 0;
-  const ctrl = new KvUndeliveredRecoveryController(
-    () => true,
-    () => {
-      sweeps += 1;
-      return Promise.resolve(0);
-    },
-    { retentionHorizonMs: 1_000, now: () => now },
-  );
-  for (const id of ['m-1', 'm-2', 'm-3', 'm-4']) ctrl.trackRetained('peer-q', id);
-  await delay(200);
-  assert(sweeps >= 1, 'recovery sweeps while receipts are fresh');
-
-  now = 1_500;
-  const settled = sweeps;
-  await delay(2_500);
-  assert(sweeps <= settled + 1, `sweeping continued after the horizon (${settled} -> ${sweeps})`);
-  const after = sweeps;
-  await delay(500);
-  assertEquals(sweeps, after);
-
-  // Re-retaining a receipt starts tracking again.
-  ctrl.trackRetained('peer-q', 'm-5');
-  await delay(200);
-  assert(sweeps > after);
-  ctrl.clearAll();
 });

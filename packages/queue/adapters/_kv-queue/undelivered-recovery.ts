@@ -13,9 +13,11 @@ const MAX_SWEEP_DELAY_MS = 2_000;
 
 /**
  * How long a retained receipt stays tracked without being retained again or delivered here.
- * Deno KV's default native retry schedule (100 ms to 60 s) is exhausted after about 96 s, so a
- * receipt still unseen well after that was either recovered by an earlier sweep or settled by a
- * peer listener on the same database.
+ * Deno KV's default native retry schedule (100 ms to 60 s) is exhausted after about 96 s, and every
+ * retained native attempt re-arms tracking just before Deno writes its fallback. A receipt is
+ * therefore retired only after a successful sweep that started a full horizon after its last
+ * retention: by then its fallback was either recovered by a sweep or never written because a peer
+ * listener settled it. A failed sweep never retires anything.
  */
 export const RETAINED_RECEIPT_HORIZON_MS: number = 5 * 60_000;
 
@@ -23,7 +25,7 @@ export const RETAINED_RECEIPT_HORIZON_MS: number = 5 * 60_000;
 export type KvUndeliveredRecoveryOptions = Readonly<{
   /** Retention horizon for a tracked receipt; defaults to {@link RETAINED_RECEIPT_HORIZON_MS}. */
   retentionHorizonMs?: number;
-  /** Clock used to age tracked receipts. */
+  /** Monotonic clock used to age tracked receipts; defaults to `performance.now()`. */
   now?: () => number;
 }>;
 
@@ -41,7 +43,7 @@ export class KvUndeliveredRecoveryController {
     options: KvUndeliveredRecoveryOptions = {},
   ) {
     this.#horizonMs = options.retentionHorizonMs ?? RETAINED_RECEIPT_HORIZON_MS;
-    this.#now = options.now ?? Date.now;
+    this.#now = options.now ?? (() => performance.now());
   }
 
   /** Record a retained receipt and arm bounded undelivered recovery for `queueName`. */
@@ -82,17 +84,14 @@ export class KvUndeliveredRecoveryController {
     this.#retainedMessages.clear();
   }
 
-  /** Drop receipts tracked past the horizon; returns whether any remain for `queueName`. */
-  #pruneExpired(queueName: string): boolean {
+  /** Retire receipts last retained a full horizon before a successful sweep started. */
+  #retireSettled(queueName: string, sweepStartedAt: number): void {
     const ids = this.#retainedMessages.get(queueName);
-    if (!ids) return false;
-    const cutoff = this.#now() - this.#horizonMs;
+    if (!ids) return;
     for (const [messageId, retainedAt] of ids) {
-      if (retainedAt <= cutoff) ids.delete(messageId);
+      if (retainedAt + this.#horizonMs <= sweepStartedAt) ids.delete(messageId);
     }
-    if (ids.size > 0) return true;
-    this.#retainedMessages.delete(queueName);
-    return false;
+    if (ids.size === 0) this.#retainedMessages.delete(queueName);
   }
 
   #arm(queueName: string, delayMs: number): void {
@@ -101,9 +100,12 @@ export class KvUndeliveredRecoveryController {
       this.#timers.delete(queueName);
       if (!this.hasRoute(queueName) || !this.#retainedMessages.get(queueName)?.size) return;
       this.#inFlight.add(queueName);
-      void this.recover(queueName).catch(() => 0).finally(() => {
+      const sweepStartedAt = this.#now();
+      void this.recover(queueName).then(() => true, () => false).then((succeeded) => {
         this.#inFlight.delete(queueName);
-        if (this.hasRoute(queueName) && this.#pruneExpired(queueName)) {
+        if (!this.hasRoute(queueName)) return;
+        if (succeeded) this.#retireSettled(queueName, sweepStartedAt);
+        if (this.#retainedMessages.get(queueName)?.size) {
           this.#arm(queueName, Math.min(delayMs * 2, MAX_SWEEP_DELAY_MS));
         }
       });

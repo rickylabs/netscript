@@ -245,6 +245,13 @@ async function finishLateAppliedDiscovery(
   discovered: Extract<WorkerIdempotencyQuarantineResult, { readonly status: 'already_applied' }>,
 ): Promise<PostEffectSettlementResult> {
   entry.appliedMarkerPersisted = true;
+  if (discovered.receiptSettled) {
+    // Recovery already completed this receipt's row and retired its guard: release the latch
+    // without rewriting the row or touching any guard that another receipt may now hold.
+    tracker.deletePendingCompletion(entry.claim.key, entry.executionId);
+    tracker.clearLatch(entry.resolvedKey, context.workerId, entry.claim.token);
+    return { outcome: 'completed' };
+  }
   const targetId = discovered.appliedExecutionId ?? entry.executionId;
   const targetCompletion = resolveCompletionPayload(entry.completion, discovered.appliedMetadata);
   const completed = await settleExecutionCompletion(

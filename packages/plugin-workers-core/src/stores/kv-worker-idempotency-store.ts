@@ -101,20 +101,23 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
     this.#prefix = options.prefix ?? DEFAULT_PREFIX;
-    // KV expiries are whole milliseconds; a fractional expiry can fail one command of a Redis
-    // transaction after the others ran, so every TTL is normalized before any mutation.
-    this.#activeTtlMs = wholeMs(
+    // KV expiries are whole milliseconds within a range every adapter accepts. Redis runs the rest
+    // of a transaction when one command rejects its expiry, so each effective TTL is validated and
+    // normalized here, before any mutation can depend on it.
+    this.#activeTtlMs = expiryMs(
+      'activeTtlMs',
       options.activeTtlMs ?? readTtlEnv(ACTIVE_TTL_ENV) ?? DEFAULT_ACTIVE_TTL_MS,
     );
-    this.#appliedTtlMs = wholeMs(
+    this.#appliedTtlMs = expiryMs(
+      'appliedTtlMs',
       options.appliedTtlMs ?? readTtlEnv(APPLIED_TTL_ENV) ?? DEFAULT_APPLIED_TTL_MS,
     );
-    const receiptTtlMs = options.receiptTtlMs ?? readTtlEnv(RECEIPT_TTL_ENV) ?? 0;
-    if (!Number.isFinite(receiptTtlMs) || receiptTtlMs < 0) {
-      throw new TypeError('receiptTtlMs must be a non-negative finite millisecond value.');
-    }
+    const receiptTtlMs = expiryMs(
+      'receiptTtlMs',
+      options.receiptTtlMs ?? readTtlEnv(RECEIPT_TTL_ENV) ?? 0,
+    );
     this.#receiptTtlMs = Math.max(
-      receiptTtlMs > 0 ? wholeMs(receiptTtlMs) : DEFAULT_RECEIPT_TTL_MS,
+      receiptTtlMs > 0 ? receiptTtlMs : DEFAULT_RECEIPT_TTL_MS,
       this.#appliedTtlMs,
       this.#activeTtlMs,
     );
@@ -133,7 +136,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     token?: string,
     metadata?: WorkerIdempotencyAppliedMetadata,
   ): Promise<void> {
-    const ttlMs = ttl > 0 ? wholeMs(ttl) : 0;
+    const ttlMs = ttl > 0 ? expiryMs('markApplied ttlMs', ttl) : 0;
     const activeKey = this.#activeKey(key);
     const appliedKey = this.#appliedKey(key);
     const pendingKey = this.#pendingCompleteKey(key);
@@ -406,7 +409,19 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   }
 }
 
-/** Round a positive millisecond duration up to the whole milliseconds every KV adapter accepts. */
-function wholeMs(value: number): number {
-  return value > 0 ? Math.ceil(value) : value;
+/** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */
+const MAX_EXPIRY_MS = Number.MAX_SAFE_INTEGER;
+
+/**
+ * Validate a millisecond expiry and round it up to whole milliseconds. Throws for negative,
+ * non-finite, or out-of-range values so an expiry an adapter would reject never reaches a commit.
+ */
+function expiryMs(name: string, value: number): number {
+  const whole = Math.ceil(value);
+  if (!Number.isFinite(value) || value < 0 || whole > MAX_EXPIRY_MS) {
+    throw new TypeError(
+      `${name} must be a finite millisecond value between 0 and ${MAX_EXPIRY_MS}.`,
+    );
+  }
+  return whole;
 }

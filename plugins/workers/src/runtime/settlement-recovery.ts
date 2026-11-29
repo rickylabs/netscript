@@ -87,13 +87,17 @@ export async function handleLatchedUnpersistedEffect(
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
   const receipt = claimInput.messageId;
   while (true) {
+    // Another delivery of this same receipt is still running: wait and take its outcome.
+    const admitted = receipt === undefined
+      ? undefined
+      : tracker.admissions.get(resolved.key)?.get(receipt);
+    if (admitted && admitted.promise !== context.deliveryEnded) {
+      await awaitSettlingEffect(admitted.promise, context, resolved.key);
+      if (admitted.outcome === 'completed') return { intercepted: true, outcome: 'completed' };
+      continue;
+    }
     const settling = tracker.settlingEffects.get(resolved.key);
-    // Wait for any settlement, and for another delivery of this receipt that is still running.
-    // A distinct receipt is not held behind another receipt's admission: its claim conflicts.
-    if (
-      settling && settling.promise !== context.deliveryEnded &&
-      (!settling.admission || isSameReceipt(settling.messageId, receipt))
-    ) {
+    if (settling) {
       await awaitSettlingEffect(settling.promise, context, resolved.key);
       if (isSameReceipt(settling.messageId, receipt) && settling.outcome === 'completed') {
         return { intercepted: true, outcome: 'completed' };
@@ -128,10 +132,11 @@ export async function handleLatchedUnpersistedEffect(
 }
 
 /**
- * Reserve `key` for this delivery from admission until the delivery finishes. This runs in the
- * same synchronous turn as the checks above, so another delivery of the same receipt in this
- * process can never pass them, claim with a higher delivery count, and take over a claim whose
- * effect is still running or awaiting settlement.
+ * Reserve this receipt on `key` from admission until the delivery finishes. This runs in the same
+ * synchronous turn as the checks above, so another delivery of the same receipt in this process can
+ * never pass them, claim with a higher delivery count, and take over a claim whose effect is still
+ * running or awaiting settlement. Each receipt has its own reservation, so a distinct receipt
+ * admitted first on the key never leaves this receipt's redeliveries unguarded.
  */
 function admitDelivery(
   context: WorkerSettlementContext,
@@ -139,12 +144,22 @@ function admitDelivery(
   key: string,
   receipt: string | undefined,
 ): void {
+  // Only queue deliveries can take over a claim with a higher delivery count.
   const ended = context.deliveryEnded;
-  if (!ended || tracker.settlingEffects.has(key)) return;
-  const reservation: SettlingEffect = { promise: ended, messageId: receipt, admission: true };
-  tracker.settlingEffects.set(key, reservation);
+  if (!ended || receipt === undefined) return;
+  let byReceipt = tracker.admissions.get(key);
+  if (!byReceipt) {
+    byReceipt = new Map();
+    tracker.admissions.set(key, byReceipt);
+  }
+  const admission: SettlingEffect = { promise: ended, messageId: receipt };
+  byReceipt.set(receipt, admission);
   void ended.then(() => {
-    if (tracker.settlingEffects.get(key) === reservation) tracker.settlingEffects.delete(key);
+    if (byReceipt.get(receipt) !== admission) return;
+    byReceipt.delete(receipt);
+    if (byReceipt.size === 0 && tracker.admissions.get(key) === byReceipt) {
+      tracker.admissions.delete(key);
+    }
   });
 }
 
@@ -238,23 +253,8 @@ export function settleOrRecoverPostEffect(
   completion: WorkerCompleteExecutionOptions,
 ): Promise<PostEffectSettlementResult> {
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
-  const admitted = tracker.settlingEffects.get(resolvedKey);
-  if (admitted && admitted.promise === context.deliveryEnded) {
-    // This delivery's own admission: keep holding it, now as an in-flight settlement.
-    admitted.admission = false;
-    return runSettleOrRecoverPostEffect(
-      context,
-      tracker,
-      resolvedKey,
-      claim,
-      executionId,
-      completion,
-    )
-      .then((result) => {
-        admitted.outcome = result.outcome;
-        return result;
-      });
-  }
+  const admitted = tracker.admissions.get(resolvedKey)?.get(context.queueContext?.messageId);
+  const ownAdmission = admitted?.promise === context.deliveryEnded ? admitted : undefined;
   const settling = Promise.withResolvers<void>();
   const reservation: SettlingEffect = {
     promise: settling.promise,
@@ -264,6 +264,7 @@ export function settleOrRecoverPostEffect(
   return runSettleOrRecoverPostEffect(context, tracker, resolvedKey, claim, executionId, completion)
     .then((result) => {
       reservation.outcome = result.outcome;
+      if (ownAdmission) ownAdmission.outcome = result.outcome;
       return result;
     })
     .finally(() => {

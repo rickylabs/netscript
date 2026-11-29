@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
+import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@^1';
 import { delay } from 'jsr:@std/async@^1';
 import {
   type AtomicCheck,
@@ -218,4 +218,30 @@ Deno.test('KvWorkerIdempotencyStore validates receiptTtlMs the same way from opt
     else Deno.env.set('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS', previous);
   }
   new KvWorkerIdempotencyStore({ kv, receiptTtlMs: 0 });
+});
+
+Deno.test('KvWorkerIdempotencyStore rejects effective TTLs no KV adapter can represent before any write', async () => {
+  await using kv = new ExpiryRecordingKv();
+  // Redis rejects an expiry beyond its integer range after the other commands of a transaction
+  // ran, so an unrepresentable TTL, or a floor that lifts the receipt TTL into one, must fail here.
+  const invalid: Array<Record<string, number>> = [
+    { receiptTtlMs: 1e19 },
+    { appliedTtlMs: Number.POSITIVE_INFINITY },
+    { activeTtlMs: Number.NaN },
+    { appliedTtlMs: Number.MAX_SAFE_INTEGER + 2 },
+    { appliedTtlMs: -1 },
+  ];
+  for (const options of invalid) {
+    assertThrows(() => new KvWorkerIdempotencyStore({ kv, ...options }), TypeError);
+  }
+
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const claim = await store.claim(input('msg-ttl'));
+  const committedBefore = kv.expiries.length;
+  await assertRejects(
+    () => store.markApplied(claim.key, Number.POSITIVE_INFINITY, claim.token, { executionId: 'x' }),
+    TypeError,
+  );
+  assertEquals(kv.expiries.length, committedBefore, 'markApplied committed nothing');
+  assertEquals(await store.inspect(input('msg-ttl')), null, 'no applied state was written');
 });
