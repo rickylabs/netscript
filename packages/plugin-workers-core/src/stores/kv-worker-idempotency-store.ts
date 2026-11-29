@@ -186,7 +186,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   /**
    * Clear the no-TTL pending-completion guard once the linked execution row commits. With
-   * `recordSettledReceipt`, atomically store a settled-receipt record for the guarded message.
+   * `recordSettledReceipt`, atomically store a settled-receipt record for the guarded message; when
+   * the guard is already gone, a live applied marker for the same execution names that message.
    */
   async clearPendingCompletion(
     key: string,
@@ -195,18 +196,23 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   ): Promise<void> {
     const pendingKey = this.#pendingCompleteKey(key);
     const existing = await this.#kv.get<AppliedMarker>(pendingKey);
-    if (!existing) return;
-    if (executionId !== undefined && existing.value.executionId !== executionId) return;
-    const owner = options?.recordSettledReceipt ? existing.value.messageId : undefined;
+    const marker = existing ??
+      (options?.recordSettledReceipt
+        ? await this.#kv.get<AppliedMarker>(this.#appliedKey(key))
+        : null);
+    if (!marker) return;
+    if (executionId !== undefined && marker.value.executionId !== executionId) return;
+    const owner = options?.recordSettledReceipt ? marker.value.messageId : undefined;
     const receipt: SettledReceiptRecord | undefined = owner
       ? {
         key,
         messageId: owner,
-        ...(existing.value.executionId ? { executionId: existing.value.executionId } : {}),
+        ...(marker.value.executionId ? { executionId: marker.value.executionId } : {}),
         settledAt: this.#now().toISOString(),
       }
       : undefined;
-    const mutations: AtomicMutation[] = [{ type: 'delete', key: pendingKey }];
+    if (!existing && !receipt) return;
+    const mutations: AtomicMutation[] = existing ? [{ type: 'delete', key: pendingKey }] : [];
     if (receipt) {
       mutations.push({
         type: 'set',
@@ -215,7 +221,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         expireIn: this.#receiptTtlMs,
       });
     }
-    await this.#kv.atomic([{ key: pendingKey, versionstamp: existing.versionstamp }], mutations);
+    const markerKey = existing ? pendingKey : this.#appliedKey(key);
+    await this.#kv.atomic([{ key: markerKey, versionstamp: marker.versionstamp }], mutations);
   }
 
   /** Read-only check for existing durable settlement without acquiring a new active claim. */
@@ -351,8 +358,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     return [...this.#prefix, 'quarantined', key];
   }
 
+  /**
+   * Both components share one JSON-encoded key part: Redis joins key parts with `:`, so two parts
+   * would let `('a', 'b:c')` and `('a:b', 'c')` address the same record.
+   */
   #settledReceiptKey(key: string, messageId: string): KvKey {
-    return [...this.#prefix, 'settled-receipt', key, messageId];
+    return [...this.#prefix, 'settled-receipt', JSON.stringify([key, messageId])];
   }
 
   /**
@@ -443,14 +454,16 @@ function sharedRecoveryScope(kv: object, prefix: readonly string[]): object {
 /**
  * Copy a prefix after checking that every adapter addresses it identically. Redis joins key parts
  * with `:` and stringifies them, so `['a', 1]` and `['a', '1']`, or `['a:b']` and `['a', 'b']`, are
- * one Redis key but different Deno KV keys. Only strings without `:` are therefore accepted, which
- * also rules out byte parts that a caller could change after the recovery scope is derived.
+ * one Redis key but different Deno KV keys. Only well-formed strings without `:` are accepted:
+ * stores encode a lone surrogate as U+FFFD, and byte parts could change after the scope is derived.
  */
 function supportedPrefix(prefix: KvKey): readonly string[] {
   const copy = [...prefix];
   for (const part of copy) {
-    if (typeof part !== 'string' || part.includes(':')) {
-      throw new TypeError('Worker idempotency prefix parts must be strings without ":".');
+    if (typeof part !== 'string' || part.includes(':') || !part.isWellFormed()) {
+      throw new TypeError(
+        'Worker idempotency prefix parts must be well-formed strings without ":".',
+      );
     }
   }
   return Object.freeze(copy as string[]);

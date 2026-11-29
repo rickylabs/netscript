@@ -9,13 +9,17 @@ export type WorkerResolvedIdempotencyKey = Readonly<
   Pick<WorkerIdempotencyClaim, 'key' | 'source'>
 >;
 
-/** Resolve the namespaced worker idempotency key for a delivery. */
+/**
+ * Resolve the namespaced worker idempotency key for a delivery. Ill-formed UTF-16 is replaced with
+ * U+FFFD, as KV stores encode it, so in-process state and durable keys agree.
+ */
 export async function resolveWorkerIdempotencyKey(
   input: WorkerIdempotencyInput,
 ): Promise<WorkerResolvedIdempotencyKey> {
   const resolved = await resolveRawKey(input);
   return Object.freeze({
-    key: `${input.concept}:${input.targetId}:${resolved.key}`,
+    // KV stores encode a lone surrogate as U+FFFD; canonicalizing keeps in-process maps aligned.
+    key: `${input.concept}:${input.targetId}:${resolved.key}`.toWellFormed(),
     source: resolved.source,
   });
 }

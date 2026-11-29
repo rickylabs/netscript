@@ -311,7 +311,8 @@ export async function repairAppliedExecutionOnRedelivery(
         return { repaired: false, deferred: true };
       }
       recordMissingExecutionDiagnostics(context, tracker, claim.key, targetExecutionId);
-      return { repaired: false, deferred: false, retryClaim: distinctReceipt };
+      // Same rule as a row that vanishes inside complete(): only a provably different receipt runs.
+      return { repaired: false, deferred: false, retryClaim: provablyDistinctReceipt };
     }
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {
@@ -456,12 +457,13 @@ export async function handleQuarantinedClaimOnRedelivery(
   claim: WorkerIdempotencyClaim,
 ): Promise<void> {
   const quarantine = claim.quarantine;
+  const reason = quarantine?.reason;
   const targetExecutionId = quarantine?.executionId;
   const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
   if (targetExecutionId && typeof readable.get === 'function') {
     const readOutcome = await settleWriteWithVerification(() => readable.get!(targetExecutionId));
     if (!readOutcome.settled) {
-      throw retainedReceiptError(context, targetExecutionId, claim.key, readOutcome.error);
+      throw retainedReceiptError(context, targetExecutionId, claim.key, readOutcome.error, reason);
     }
     const status = readOutcome.value?.status;
     if (status === 'running' || status === 'pending' || status === 'queued') {
@@ -474,7 +476,7 @@ export async function handleQuarantinedClaimOnRedelivery(
         ),
       );
       if (!finalized.settled) {
-        throw retainedReceiptError(context, targetExecutionId, claim.key, finalized.error);
+        throw retainedReceiptError(context, targetExecutionId, claim.key, finalized.error, reason);
       }
     }
   }
@@ -484,7 +486,7 @@ export async function handleQuarantinedClaimOnRedelivery(
     targetId: context.targetId,
     executionId: targetExecutionId,
     idempotencyKey: claim.key,
-    reason: quarantine?.reason ?? WORKER_SETTLEMENT_QUARANTINE_REASON,
+    reason: reason ?? WORKER_SETTLEMENT_QUARANTINE_REASON,
     failureClass: quarantine?.failureClass,
     latchActive: false,
   });

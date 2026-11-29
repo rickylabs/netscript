@@ -8,6 +8,7 @@ import {
   type KvKey,
   MemoryKvAdapter,
 } from '@netscript/kv';
+import { resolveWorkerIdempotencyKey } from '../runtime/worker-idempotency.ts';
 import { KvWorkerIdempotencyStore } from './kv-worker-idempotency-store.ts';
 
 const input = (messageId: string) => ({
@@ -91,8 +92,7 @@ Deno.test('KvWorkerIdempotencyStore receipt TTL never drops below the applied TT
     'workers',
     'idempotency',
     'settled-receipt',
-    claim.key,
-    'msg-1',
+    JSON.stringify([claim.key, 'msg-1']),
   ]);
   assertEquals(receipt?.value.messageId, 'msg-1');
 });
@@ -299,6 +299,7 @@ Deno.test('KvWorkerIdempotencyStore accepts only prefixes every adapter addresse
     ['tenant:a'],
     ['tenant', -0],
     ['tenant', Number.NaN],
+    ['tenant', 'a\uD83D'], // a lone surrogate: stores encode it as U+FFFD
   ];
   for (const prefix of rejected) assertThrows(() => scope(prefix), TypeError, 'without ":"');
   assertEquals(scope(['tenant', 'a']), scope(['tenant', 'a']));
@@ -361,4 +362,50 @@ Deno.test('KvWorkerIdempotencyStore tokenless markApplied never confirms from an
     Error,
     'applied mark refused',
   );
+});
+
+/** Memory store that joins key parts with `:`, as the Redis adapter does. */
+class ColonJoinedKv extends MemoryKvAdapter {
+  static flat(key: KvKey): KvKey {
+    return [key.map(String).join(':')];
+  }
+  override get<T>(key: KvKey) {
+    return super.get<T>(ColonJoinedKv.flat(key));
+  }
+  override set(key: KvKey, value: unknown, options?: { expireIn?: number }) {
+    return super.set(ColonJoinedKv.flat(key), value, options);
+  }
+  override delete(key: KvKey) {
+    return super.delete(ColonJoinedKv.flat(key));
+  }
+  override atomic(checks: AtomicCheck[], mutations: AtomicMutation[]): Promise<AtomicResult> {
+    return super.atomic(
+      checks.map((c) => ({ ...c, key: ColonJoinedKv.flat(c.key) })),
+      mutations.map((m) => ({ ...m, key: ColonJoinedKv.flat(m.key) })),
+    );
+  }
+}
+
+Deno.test('KvWorkerIdempotencyStore receipt records stay distinct when key parts are joined with ":"', async () => {
+  await using kv = new ColonJoinedKv();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const delivery = (idempotencyKey: string, messageId: string) => ({
+    ...input(messageId),
+    idempotencyKey,
+  });
+  const m = await store.claim(delivery('batch', 'region:42'));
+  await store.markApplied(m.key, 0, m.token, { executionId: 'exec-M' });
+  await store.clearPendingCompletion(m.key, 'exec-M', { recordSettledReceipt: true });
+  assertEquals((await store.claim(delivery('batch', 'region:42'))).receiptSettled, true);
+
+  const n = await store.claim(delivery('batch:region', '42'));
+  assertEquals(n.receiptSettled, undefined, "N is never answered from M's record");
+  assertEquals(n.claimed, true);
+});
+
+Deno.test('resolveWorkerIdempotencyKey canonicalizes ill-formed UTF-16 the way KV stores encode it', async () => {
+  const key = async (idempotencyKey: string) =>
+    (await resolveWorkerIdempotencyKey({ ...input('M'), idempotencyKey })).key;
+  assertEquals(await key('a\uD83D'), await key('a\uFFFD'));
+  assertEquals(await key('a\u{1F600}'), 'job:pay:a\u{1F600}');
 });
