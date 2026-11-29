@@ -123,7 +123,13 @@ export function toAlreadyAppliedQuarantineResult(
 
 /** Validate the minimal KV methods required by {@link KvWorkerIdempotencyStore}. */
 export function assertDurableKv(kv: WorkerIdempotencyKvStore): void {
-  const required: readonly (keyof WorkerIdempotencyKvStore)[] = ['get', 'set', 'delete', 'has'];
+  const required: readonly (keyof WorkerIdempotencyKvStore)[] = [
+    'get',
+    'set',
+    'delete',
+    'has',
+    'atomic',
+  ];
   for (const method of required) {
     if (typeof kv[method] !== 'function') {
       throw new TypeError(`Worker idempotency KV store is missing ${method}().`);

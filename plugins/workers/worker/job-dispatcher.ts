@@ -70,7 +70,7 @@ export async function processWorkerJob(
     'job',
     jobId,
     queueContext,
-    lease.signal,
+    lease,
   );
   let attempts = 0;
   let attemptFailed = false;
@@ -347,7 +347,7 @@ export async function processWorkerTask(
     'task',
     taskId,
     queueContext,
-    lease.signal,
+    lease,
   );
 
   try {

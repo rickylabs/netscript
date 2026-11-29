@@ -57,8 +57,11 @@ export interface WorkerIdempotencyKvStore {
   delete(key: KvKey): Promise<void>;
   /** Return whether a key currently exists. */
   has(key: KvKey): Promise<boolean>;
-  /** Optional compare-and-swap operation used for first-wins claims. */
-  atomic?(checks: AtomicCheck[], mutations: AtomicMutation[]): Promise<AtomicResult>;
+  /**
+   * Compare-and-swap commit. Required: claims, settlement, quarantine and recovery clears must each
+   * be all-or-nothing. The Deno KV, Redis and Memory adapters from `@netscript/kv` provide it.
+   */
+  atomic(checks: AtomicCheck[], mutations: AtomicMutation[]): Promise<AtomicResult>;
   /** Optional prefix scan used to list quarantined deliveries for operators. */
   list?<T = unknown>(selector: { prefix: KvKey; limit?: number }): AsyncIterable<KvEntry<T>>;
 }
@@ -75,8 +78,9 @@ export type KvWorkerIdempotencyStoreOptions = Readonly<{
   appliedTtlMs?: number;
   /**
    * Retention in milliseconds for settled-receipt records, which prove that one queue message's
-   * effect was settled while that message was not in hand. Defaults to seven days, never drops
-   * below the applied or active TTL, and falls back to the default when zero or negative.
+   * effect was settled while that message was not in hand. Defaults to seven days and never drops
+   * below the applied or active TTL. Zero selects the default; a negative or non-finite value
+   * throws, as for the environment variable. Fractional values round up to whole milliseconds.
    */
   receiptTtlMs?: number;
   /** Clock used for marker metadata. */
@@ -97,13 +101,20 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
     this.#prefix = options.prefix ?? DEFAULT_PREFIX;
-    this.#activeTtlMs = options.activeTtlMs ?? readTtlEnv(ACTIVE_TTL_ENV) ?? DEFAULT_ACTIVE_TTL_MS;
-    this.#appliedTtlMs = options.appliedTtlMs ?? readTtlEnv(APPLIED_TTL_ENV) ??
-      DEFAULT_APPLIED_TTL_MS;
-    const receiptTtlMs = options.receiptTtlMs ?? readTtlEnv(RECEIPT_TTL_ENV) ??
-      DEFAULT_RECEIPT_TTL_MS;
+    // KV expiries are whole milliseconds; a fractional expiry can fail one command of a Redis
+    // transaction after the others ran, so every TTL is normalized before any mutation.
+    this.#activeTtlMs = wholeMs(
+      options.activeTtlMs ?? readTtlEnv(ACTIVE_TTL_ENV) ?? DEFAULT_ACTIVE_TTL_MS,
+    );
+    this.#appliedTtlMs = wholeMs(
+      options.appliedTtlMs ?? readTtlEnv(APPLIED_TTL_ENV) ?? DEFAULT_APPLIED_TTL_MS,
+    );
+    const receiptTtlMs = options.receiptTtlMs ?? readTtlEnv(RECEIPT_TTL_ENV) ?? 0;
+    if (!Number.isFinite(receiptTtlMs) || receiptTtlMs < 0) {
+      throw new TypeError('receiptTtlMs must be a non-negative finite millisecond value.');
+    }
     this.#receiptTtlMs = Math.max(
-      receiptTtlMs > 0 ? receiptTtlMs : DEFAULT_RECEIPT_TTL_MS,
+      receiptTtlMs > 0 ? wholeMs(receiptTtlMs) : DEFAULT_RECEIPT_TTL_MS,
       this.#appliedTtlMs,
       this.#activeTtlMs,
     );
@@ -112,20 +123,17 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   /** Claim the resolved applied key for a single delivery. */
   async claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim> {
-    const resolved = await resolveWorkerIdempotencyKey(input);
-    if (this.#kv.atomic) {
-      return await this.#atomicClaim(resolved, input);
-    }
-    return await this.#sequentialClaim(resolved, input);
+    return await this.#atomicClaim(await resolveWorkerIdempotencyKey(input), input);
   }
 
   /** Mark a claimed key as applied for the configured or supplied TTL, linking execution metadata. */
   async markApplied(
     key: string,
-    ttlMs: number = this.#appliedTtlMs,
+    ttl: number = this.#appliedTtlMs,
     token?: string,
     metadata?: WorkerIdempotencyAppliedMetadata,
   ): Promise<void> {
+    const ttlMs = ttl > 0 ? wholeMs(ttl) : 0;
     const activeKey = this.#activeKey(key);
     const appliedKey = this.#appliedKey(key);
     const pendingKey = this.#pendingCompleteKey(key);
@@ -148,40 +156,22 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       mutations.push({ type: 'set', key: pendingKey, value: appliedMarker });
     }
 
-    if (this.#kv.atomic) {
-      let result: AtomicResult;
-      try {
-        result = await this.#kv.atomic(
-          token ? [{ key: activeKey, versionstamp: active!.versionstamp }] : [],
-          mutations,
-        );
-      } catch (error) {
-        if (
-          (ttlMs > 0 || trackPending) &&
-          await this.#isCommittedApplied(appliedKey, pendingKey, token)
-        ) {
-          return;
-        }
-        throw error;
+    let result: AtomicResult;
+    try {
+      result = await this.#kv.atomic(
+        token ? [{ key: activeKey, versionstamp: active!.versionstamp }] : [],
+        mutations,
+      );
+    } catch (error) {
+      if (
+        (ttlMs > 0 || trackPending) &&
+        await this.#isCommittedApplied(appliedKey, pendingKey, token)
+      ) {
+        return;
       }
-      if (!result.ok) throw new Error('Worker idempotency claim lost');
-      return;
+      throw error;
     }
-
-    if (trackPending) {
-      await this.#kv.set(pendingKey, appliedMarker);
-    }
-    await this.#kv.delete(activeKey);
-    if (ttlMs > 0) {
-      try {
-        await this.#kv.set(appliedKey, appliedMarker, { expireIn: ttlMs });
-      } catch (error) {
-        if (await this.#isCommittedApplied(appliedKey, pendingKey, token)) return;
-        throw error;
-      }
-    } else {
-      await this.#kv.delete(appliedKey);
-    }
+    if (!result.ok) throw new Error('Worker idempotency claim lost');
   }
 
   /**
@@ -215,16 +205,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         expireIn: this.#receiptTtlMs,
       });
     }
-    if (this.#kv.atomic) {
-      await this.#kv.atomic([{ key: pendingKey, versionstamp: existing.versionstamp }], mutations);
-      return;
-    }
-    if (receipt) {
-      await this.#kv.set(this.#settledReceiptKey(key, receipt.messageId), receipt, {
-        expireIn: this.#receiptTtlMs,
-      });
-    }
-    await this.#kv.delete(pendingKey);
+    await this.#kv.atomic([{ key: pendingKey, versionstamp: existing.versionstamp }], mutations);
   }
 
   /** Read-only check for existing durable settlement without acquiring a new active claim. */
@@ -240,7 +221,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   quarantine(
     record: WorkerIdempotencyQuarantineRecord,
   ): Promise<WorkerIdempotencyQuarantineResult> {
-    return writeQuarantine(this.#kv, this.#quarantineKeys(record.key), record, CLAIM_ATTEMPTS);
+    return writeQuarantine(
+      this.#kv,
+      this.#quarantineKeys(record.key, record.messageId),
+      record,
+      CLAIM_ATTEMPTS,
+    );
   }
 
   /** Read a durable quarantine record for one idempotency key, if present. */
@@ -270,14 +256,10 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     if (!token) return await this.#kv.delete(activeKey);
     const active = await this.#kv.get<ActiveClaim>(activeKey);
     if (active?.value.token !== token) return;
-    if (this.#kv.atomic) {
-      await this.#kv.atomic(
-        [{ key: activeKey, versionstamp: active.versionstamp }],
-        [{ type: 'delete', key: activeKey }],
-      );
-    } else {
-      await this.#kv.delete(activeKey);
-    }
+    await this.#kv.atomic(
+      [{ key: activeKey, versionstamp: active.versionstamp }],
+      [{ type: 'delete', key: activeKey }],
+    );
   }
 
   async #atomicClaim(
@@ -321,7 +303,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         { key: quarantinedKey, versionstamp: null },
       ];
       if (receiptKey) checks.push({ key: receiptKey, versionstamp: null });
-      const result = await this.#kv.atomic!(
+      const result = await this.#kv.atomic(
         checks,
         [{ type: 'set', key: activeKey, value: marker, expireIn: this.#activeTtlMs }],
       );
@@ -331,21 +313,6 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     }
     return (await this.#readSettledState(resolved, input.messageId)) ??
       { ...resolved, claimed: false, alreadyApplied: false };
-  }
-
-  async #sequentialClaim(
-    resolved: WorkerResolvedIdempotencyKey,
-    input: WorkerIdempotencyInput,
-  ): Promise<WorkerIdempotencyClaim> {
-    const activeKey = this.#activeKey(resolved.key);
-    const settled = await this.#readSettledState(resolved, input.messageId);
-    if (settled) return settled;
-    if (await this.#kv.has(activeKey)) {
-      return { ...resolved, claimed: false, alreadyApplied: false };
-    }
-    const marker = this.#marker(resolved, input);
-    await this.#kv.set(activeKey, marker, { expireIn: this.#activeTtlMs });
-    return { ...resolved, claimed: true, alreadyApplied: false, token: marker.token };
   }
 
   #marker(resolved: WorkerResolvedIdempotencyKey, input: WorkerIdempotencyInput): ActiveClaim {
@@ -379,10 +346,10 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   }
 
   /**
-   * Non-claim response for existing settlement, or `null`. The settled-receipt record is read only
-   * after the key-level markers: recovery clears write that record before deleting the pending
-   * guard, so a guard already gone when read guarantees its record is visible. Without that order a
-   * store with no compare-and-swap could see neither and let a settled receipt claim again.
+   * Non-claim response for existing settlement, or `null`, for reads not fenced by a claim CAS
+   * (`inspect()` and the claim's read-only fallback). The settled-receipt record is read after the
+   * key-level markers: a recovery clear commits that record with the guard delete, so a guard
+   * already gone when read guarantees its record is visible to the later read.
    */
   async #readSettledState(
     resolved: WorkerResolvedIdempotencyKey,
@@ -409,12 +376,13 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     return this.#kv.get<SettledReceiptRecord>(this.#settledReceiptKey(key, messageId));
   }
 
-  #quarantineKeys(key: string): QuarantineKeys {
+  #quarantineKeys(key: string, messageId: string | undefined): QuarantineKeys {
     return {
       active: this.#activeKey(key),
       applied: this.#appliedKey(key),
       pending: this.#pendingCompleteKey(key),
       quarantined: this.#quarantinedKey(key),
+      ...(messageId ? { settledReceipt: this.#settledReceiptKey(key, messageId) } : {}),
     };
   }
 
@@ -436,4 +404,9 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       return false;
     }
   }
+}
+
+/** Round a positive millisecond duration up to the whole milliseconds every KV adapter accepts. */
+function wholeMs(value: number): number {
+  return value > 0 ? Math.ceil(value) : value;
 }

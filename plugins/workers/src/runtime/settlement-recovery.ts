@@ -88,7 +88,12 @@ export async function handleLatchedUnpersistedEffect(
   const receipt = claimInput.messageId;
   while (true) {
     const settling = tracker.settlingEffects.get(resolved.key);
-    if (settling) {
+    // Wait for any settlement, and for another delivery of this receipt that is still running.
+    // A distinct receipt is not held behind another receipt's admission: its claim conflicts.
+    if (
+      settling && settling.promise !== context.deliveryEnded &&
+      (!settling.admission || isSameReceipt(settling.messageId, receipt))
+    ) {
       await awaitSettlingEffect(settling.promise, context, resolved.key);
       if (isSameReceipt(settling.messageId, receipt) && settling.outcome === 'completed') {
         return { intercepted: true, outcome: 'completed' };
@@ -117,8 +122,30 @@ export async function handleLatchedUnpersistedEffect(
       });
       return { intercepted: true, outcome: 'quarantined' };
     }
+    admitDelivery(context, tracker, resolved.key, receipt);
     return { intercepted: false, resolvedKey: resolved.key };
   }
+}
+
+/**
+ * Reserve `key` for this delivery from admission until the delivery finishes. This runs in the
+ * same synchronous turn as the checks above, so another delivery of the same receipt in this
+ * process can never pass them, claim with a higher delivery count, and take over a claim whose
+ * effect is still running or awaiting settlement.
+ */
+function admitDelivery(
+  context: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+  key: string,
+  receipt: string | undefined,
+): void {
+  const ended = context.deliveryEnded;
+  if (!ended || tracker.settlingEffects.has(key)) return;
+  const reservation: SettlingEffect = { promise: ended, messageId: receipt, admission: true };
+  tracker.settlingEffects.set(key, reservation);
+  void ended.then(() => {
+    if (tracker.settlingEffects.get(key) === reservation) tracker.settlingEffects.delete(key);
+  });
 }
 
 /**
@@ -211,6 +238,23 @@ export function settleOrRecoverPostEffect(
   completion: WorkerCompleteExecutionOptions,
 ): Promise<PostEffectSettlementResult> {
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
+  const admitted = tracker.settlingEffects.get(resolvedKey);
+  if (admitted && admitted.promise === context.deliveryEnded) {
+    // This delivery's own admission: keep holding it, now as an in-flight settlement.
+    admitted.admission = false;
+    return runSettleOrRecoverPostEffect(
+      context,
+      tracker,
+      resolvedKey,
+      claim,
+      executionId,
+      completion,
+    )
+      .then((result) => {
+        admitted.outcome = result.outcome;
+        return result;
+      });
+  }
   const settling = Promise.withResolvers<void>();
   const reservation: SettlingEffect = {
     promise: settling.promise,

@@ -41,6 +41,8 @@ export interface WorkerSettlementContext {
   readonly queueContext?: MessageContext;
   readonly signal?: AbortSignal;
   readonly shutdownSignal?: AbortSignal;
+  /** Resolves when the delivery that owns this context has finished dispatching. */
+  readonly deliveryEnded?: Promise<void>;
 }
 
 /** Pending Case (a) completion payload retained in-process as fallback for custom stores. */
@@ -51,11 +53,17 @@ export interface PendingExecutionCompletion {
   readonly messageId?: string;
 }
 
-/** In-flight post-effect settlement reserved before its first await, with receipt identity. */
+/**
+ * In-process reservation for one key, with receipt identity. A delivery takes it when admitted
+ * past the pre-claim check and holds it until it finishes. Post-effect settlement reuses it, or
+ * reserves its own before its first await when no admission exists.
+ */
 export interface SettlingEffect {
   readonly promise: Promise<void>;
-  /** Queue message whose post-effect settlement is in flight. */
+  /** Queue message that holds the reservation. */
   readonly messageId?: string;
+  /** True while the holder is admitted but its post-effect settlement has not started. */
+  admission?: boolean;
   /** Final settlement outcome, set before `promise` resolves. */
   outcome?: 'completed' | 'completion_deferred' | 'quarantined';
 }
@@ -338,7 +346,7 @@ export function createWorkerSettlementContext(
   concept: 'job' | 'task',
   targetId: string,
   queueContext: MessageContext | undefined,
-  signal: AbortSignal,
+  lease: Readonly<{ signal: AbortSignal; ended?: Promise<void> }>,
 ): WorkerSettlementContext {
   return {
     workerId: context.workerId,
@@ -347,8 +355,9 @@ export function createWorkerSettlementContext(
     idempotency: context.idempotency,
     executionState: context.executionState,
     queueContext,
-    signal,
+    signal: lease.signal,
     shutdownSignal: context.shutdownSignal,
+    ...(lease.ended ? { deliveryEnded: lease.ended } : {}),
   };
 }
 

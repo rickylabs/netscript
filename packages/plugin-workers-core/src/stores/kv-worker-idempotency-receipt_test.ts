@@ -1,6 +1,13 @@
-import { assertEquals } from 'jsr:@std/assert@^1';
+import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
 import { delay } from 'jsr:@std/async@^1';
-import { type KvEntry, type KvKey, MemoryKvAdapter } from '@netscript/kv';
+import {
+  type AtomicCheck,
+  type AtomicMutation,
+  type AtomicResult,
+  type KvEntry,
+  type KvKey,
+  MemoryKvAdapter,
+} from '@netscript/kv';
 import { KvWorkerIdempotencyStore } from './kv-worker-idempotency-store.ts';
 
 const input = (messageId: string) => ({
@@ -115,50 +122,100 @@ Deno.test('KvWorkerIdempotencyStore claim CAS fences a settled receipt committed
   assertEquals(owner.receiptSettled, true);
 });
 
-/** Store without compare-and-swap whose pending-guard reads can be held at a gate. */
-class GatedSequentialKv {
-  readonly #inner = new MemoryKvAdapter();
+/** Memory KV whose pending-guard reads can be held at a gate. */
+class GatedKv extends MemoryKvAdapter {
   pendingGate: Promise<void> | undefined;
 
-  get<T>(key: KvKey): Promise<KvEntry<T> | null> {
+  override get<T>(key: KvKey): Promise<KvEntry<T> | null> {
     const gate = key[2] === 'pending-complete' ? this.pendingGate : undefined;
-    return gate ? gate.then(() => this.#inner.get<T>(key)) : this.#inner.get<T>(key);
-  }
-  set(key: KvKey, value: unknown, options?: { expireIn?: number }): Promise<void> {
-    return this.#inner.set(key, value, options);
-  }
-  delete(key: KvKey): Promise<void> {
-    return this.#inner.delete(key);
-  }
-  has(key: KvKey): Promise<boolean> {
-    return this.#inner.has(key);
-  }
-  close(): Promise<void> {
-    return this.#inner.close();
+    return gate ? gate.then(() => super.get<T>(key)) : super.get<T>(key);
   }
 }
 
-Deno.test('KvWorkerIdempotencyStore without compare-and-swap never lets a settled receipt claim while a recovery clear races its read', async () => {
-  const kv = new GatedSequentialKv();
-  try {
-    const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
-    const key = await strandGuard(store, 'msg-1');
+Deno.test('KvWorkerIdempotencyStore inspect() never misses a settled receipt while a recovery clear races its read', async () => {
+  await using kv = new GatedKv();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const key = await strandGuard(store, 'msg-1');
 
-    // The redelivered owner reads the key-level markers while the guard read is held, then a
-    // recovery clear records its settled receipt and deletes the guard before the read resolves.
-    const release = Promise.withResolvers<void>();
-    kv.pendingGate = release.promise;
-    const redelivery = store.claim({ ...input('msg-1'), deliveryCount: 2 });
-    await delay(5);
-    kv.pendingGate = undefined;
-    await store.clearPendingCompletion(key, 'exec-msg-1', { recordSettledReceipt: true });
-    release.resolve();
+  // inspect() is not fenced by a claim CAS. Hold its guard read while a recovery clear records the
+  // settled receipt and deletes the guard, so the receipt read must come after the guard read.
+  const release = Promise.withResolvers<void>();
+  kv.pendingGate = release.promise;
+  const inspected = store.inspect(input('msg-1'));
+  await delay(5);
+  kv.pendingGate = undefined;
+  await store.clearPendingCompletion(key, 'exec-msg-1', { recordSettledReceipt: true });
+  release.resolve();
 
-    const claim = await redelivery;
-    assertEquals(claim.claimed, false);
-    assertEquals(claim.receiptSettled, true);
-    assertEquals(claim.appliedExecutionId, 'exec-msg-1');
-  } finally {
-    await kv.close();
+  const state = await inspected;
+  assertEquals(state?.receiptSettled, true);
+  assertEquals(state?.appliedExecutionId, 'exec-msg-1');
+});
+
+Deno.test('KvWorkerIdempotencyStore requires compare-and-swap from its KV store', async () => {
+  await using inner = new MemoryKvAdapter();
+  const withoutAtomic = {
+    get: inner.get.bind(inner),
+    set: inner.set.bind(inner),
+    delete: inner.delete.bind(inner),
+    has: inner.has.bind(inner),
+  };
+  assertThrows(
+    () => new KvWorkerIdempotencyStore({ kv: withoutAtomic as never }),
+    TypeError,
+    'missing atomic',
+  );
+});
+
+/** Memory KV that records every expiry an atomic commit asks for. */
+class ExpiryRecordingKv extends MemoryKvAdapter {
+  readonly expiries: number[] = [];
+
+  override atomic(checks: AtomicCheck[], mutations: AtomicMutation[]): Promise<AtomicResult> {
+    for (const mutation of mutations) {
+      if (mutation.type === 'set' && mutation.expireIn !== undefined) {
+        this.expiries.push(mutation.expireIn);
+      }
+    }
+    return super.atomic(checks, mutations);
   }
+}
+
+Deno.test('KvWorkerIdempotencyStore only ever commits whole-millisecond expiries', async () => {
+  await using kv = new ExpiryRecordingKv();
+  // Redis rejects a fractional expiry after running the other commands of the transaction, so a
+  // fractional receipt TTL must never reach a commit that also deletes the pending guard.
+  const store = new KvWorkerIdempotencyStore({
+    kv,
+    appliedTtlMs: 0,
+    activeTtlMs: 1_000.25,
+    receiptTtlMs: 900_000.5,
+  });
+  const key = await strandGuard(store, 'msg-1');
+  await store.clearPendingCompletion(key, 'exec-msg-1', { recordSettledReceipt: true });
+  const claim = await store.claim(input('msg-2'));
+  await store.markApplied(claim.key, 30_000.75, claim.token, { executionId: 'exec-msg-2' });
+
+  assert(kv.expiries.length >= 3);
+  for (const expireIn of kv.expiries) assertEquals(Number.isInteger(expireIn), true, `${expireIn}`);
+  assert(kv.expiries.includes(900_001));
+  assert(kv.expiries.includes(30_001));
+});
+
+Deno.test('KvWorkerIdempotencyStore validates receiptTtlMs the same way from options and environment', async () => {
+  await using kv = new MemoryKvAdapter();
+  for (const receiptTtlMs of [-1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assertThrows(() => new KvWorkerIdempotencyStore({ kv, receiptTtlMs }), TypeError);
+  }
+  const previous = Deno.env.get('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS');
+  try {
+    Deno.env.set('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS', '-1');
+    assertThrows(() => new KvWorkerIdempotencyStore({ kv }), TypeError);
+    Deno.env.set('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS', '0');
+    new KvWorkerIdempotencyStore({ kv }); // zero selects the default
+  } finally {
+    if (previous === undefined) Deno.env.delete('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS');
+    else Deno.env.set('NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS', previous);
+  }
+  new KvWorkerIdempotencyStore({ kv, receiptTtlMs: 0 });
 });
