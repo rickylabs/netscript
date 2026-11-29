@@ -2,7 +2,7 @@
 
 - **Issue:** `#2713` (`rfc: TanStack Query v2 SSR hydration and streamed queries for @netscript/sdk and @netscript/fresh`)
 - **PR:** `https://github.com/rickylabs/netscript/pull/2720` (Draft, `Refs #2713`)
-- **Branch:** `docs/rfc-orpc-v2-tanstack-query-ssr` (synced with `origin/main` `05c97a7ae639c435c2ec998cd4e223127aa32b34`)
+- **Branch:** `docs/rfc-orpc-v2-tanstack-query-ssr` (synced with `origin/main` `f9617dd7ae5262bf877618db98cf107e13e90e4a`)
 - **Primary Deliverable:** `rfcs/0000-orpc-v2-tanstack-query-ssr.md`
 - **Current Phase:** Round 3 DESIGN-EVAL (`CHANGES_REQUESTED`, 4 surgical items + runner temp-file cleanup) fully remediated with empirical verification; launching independent Round 4 DESIGN-EVAL (`gpt-6.2-sol` `xhigh`).
 
@@ -11,7 +11,7 @@
 - Version-selectable GA drift probe suite (`probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` executing `probes/v2-tanstack-query-ssr-probes.ts` via `probes/orpc-v2-import-map.json`): **17/17 PASS (`325ms`)** under explicit `--sanitize-ops --sanitize-resources`, zero leaks, zero leftover temp maps (exit code propagated after `finally` cleanup), zero workspace edits.
 - Standalone `deno doc --lint` on `@netscript/sdk/query-client/hydration`, package-owned structural `@netscript/fresh/query/ssr`, and `@netscript/fresh/query` inline delta: **0 diagnostics** across all 3 standalone runs; `deno check --no-lock` exit 0 against real `@orpc/tanstack-query@2.0.0-beta.53` (`queryOptions`, `liveOptions`, `streamedOptions`, `infiniteOptions`, `fetchQuery`, `fetchInfiniteQuery`, `query`, `ensureQueryData`).
 - Recipes 1 & 2 type-checked against real workspace `@netscript/fresh/{builders,route,query}` & `@netscript/sdk/query-client` (`deno check --no-lock --unstable-kv --config deno.json`, exit 0); Recipe 4 `defineQueryDataSerializerHandler` type-checked standalone (`deno check --no-lock`, exit 0, zero `TS18046`, zero `any`); inline hook overloads verified across all 10 cases.
-- Measured `run-deno-doc-lint.ts` baselines (`05c97a7ae`): `packages/fresh` (`./query`: 7, combined: 45, `fresh-doc-baseline-2036`); `packages/sdk` (`./query-client`: 15, `./presets`: 3, combined: 3, `db-doc-baseline-2039`). Per-entrypoint diagnostic-identity diff required per slice.
+- Measured `run-deno-doc-lint.ts` baselines (`f9617dd7a`): `packages/fresh` (`./query`: 7, combined: 45, `fresh-doc-baseline-2036`); `packages/sdk` (`./query-client`: 15, `./presets`: 3, combined: 3, `db-doc-baseline-2039`). Per-entrypoint diagnostic-identity diff required per slice.
 - Provenance files: `supervisor.md`, `research.md`, `plan.md`, `worklog.md`, `drift.md`, `context-pack.md`, `plan-eval.md`, `probes/{orpc-v2-import-map.json,run-ga-drift.ts,v2-tanstack-query-ssr-probes.ts}`.
 
 ## Locked Architectural Summary (Post-Round-3 Remediation)

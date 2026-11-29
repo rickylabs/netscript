@@ -8,7 +8,7 @@
 | Branch | `docs/rfc-orpc-v2-tanstack-query-ssr` |
 | Issue | `https://github.com/rickylabs/netscript/issues/2713` |
 | PR | `https://github.com/rickylabs/netscript/pull/2720` (Draft, `Refs #2713`) |
-| Baseline | `05c97a7ae639c435c2ec998cd4e223127aa32b34` (`origin/main`, 2026-11-29; includes RFC 0013 S3 `#2709`) |
+| Baseline | `f9617dd7ae5262bf877618db98cf107e13e90e4a` (`origin/main`, 2026-11-29; includes RFC 0013 S3 `#2709` & RFC 0011 S2 `#2721`) |
 | Archetypes described | Archetype 2 (`@netscript/sdk`), Archetype 4 (`@netscript/fresh`), Archetype 6 (`@netscript/cli`) |
 | Scope overlays | `SCOPE-docs.md`, `SCOPE-frontend.md` |
 
@@ -89,7 +89,7 @@
 | Recipe 1 & 2 public-entrypoint type check | `deno check --no-lock --unstable-kv --config deno.json /tmp/check-rfc-recipes.tsx` | **PASS** | Exit 0 against real `@netscript/fresh/{builders,route,query}` & `@netscript/sdk/query-client` |
 | Recipe 4 `defineQueryDataSerializerHandler` type check | `deno check --no-lock /tmp/check-recipe4.ts` | **PASS** | Exit 0, zero `TS18046`, zero `any` |
 | Overloaded hook 10-case type check | `deno check --no-lock /tmp/test-hook-compat.ts` | **PASS** | Exit 0 across 0–3 explicit type args, DataTag v2, real SDK types, inline tuple `queryKey`, & zero-arg `options.queryFn()` |
-| Measured doc-lint baselines (`05c97a7ae`) | `deno run --allow-read --allow-run .llm/tools/run-deno-doc-lint.ts --root packages/{fresh,sdk} --pretty` | **MEASURED** | `fresh`: `./query` 7, combined 45 (`fresh-doc-baseline-2036`); `sdk`: `./query-client` 15, `./presets` 3, combined 3 (`db-doc-baseline-2039`) |
+| Measured doc-lint baselines (`f9617dd7a`) | `deno run --allow-read --allow-run .llm/tools/run-deno-doc-lint.ts --root packages/{fresh,sdk} --pretty` | **MEASURED** | `fresh`: `./query` 7, combined 45 (`fresh-doc-baseline-2036`); `sdk`: `./query-client` 15, `./presets` 3, combined 3 (`db-doc-baseline-2039`) |
 | Workspace hygiene check | `git diff --exit-code origin/main..HEAD -- packages/ plugins/ deno.json deno.lock` | **PASS** | Exit 0 (zero workspace edits) |
 
 ## Handoff Notes

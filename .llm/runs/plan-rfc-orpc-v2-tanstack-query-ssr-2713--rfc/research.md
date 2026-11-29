@@ -1,17 +1,17 @@
 # Research: TanStack Query v2 SSR Hydration and Streamed Queries (#2713)
 
-- **Baseline:** `origin/main` `05c97a7ae639c435c2ec998cd4e223127aa32b34` (2026-11-29; Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`).
-- **Companion commits already on `origin/main`:** RFC 0013 S1 (`#2704`), S2 (`#2707`), and S3 (`#2709` — RPC-scoped `X-NetScript-RPC-Protocol` readiness in `packages/service/src/primitives/rpc-protocol-guard.ts` and SDK `redirect: 'error'` guard in `packages/sdk/src/internal/fetch-rpc-link.ts`); RFC 0012 Stage 1a (`#2705`) & Stage 1b (`#2711`); RFC 0011 S1 (`#2703`).
-- **Empirical probe suite (version-selectable GA drift runner):** `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` running `probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources` → **`17 passed | 0 failed`** (zero resource/async-op leaks; zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`). Bare `@orpc/*` specifiers map via `probes/orpc-v2-import-map.json`, enabling zero-edit GA drift verification via `--orpc-version 2.0.0`.
+- **Baseline:** `origin/main` `f9617dd7ae5262bf877618db98cf107e13e90e4a` (2026-11-29; Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`).
+- **Companion commits already on `origin/main`:** RFC 0013 S1 (`#2704`), S2 (`#2707`), and S3 (`#2709` — RPC-scoped `X-NetScript-RPC-Protocol` readiness in `packages/service/src/primitives/rpc-protocol-guard.ts` and SDK `redirect: 'error'` guard in `packages/sdk/src/internal/fetch-rpc-link.ts`); RFC 0012 Stage 1a (`#2705`) & Stage 1b (`#2711`); RFC 0011 S1 (`#2703`) and S2 (`#2721` — `@netscript/sdk/in-process` with `createInProcessTransport` & `createInProcessServiceClient`).
+- **Empirical probe suite (version-selectable GA drift runner):** `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` running `probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources` → **`17 passed | 0 failed`** (zero resource/async-op leaks, zero leftover temp maps; zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`). Bare `@orpc/*` specifiers map via `probes/orpc-v2-import-map.json`, enabling zero-edit GA drift verification via `--orpc-version 2.0.0`.
 - **Recipe & serializer public-entrypoint checks:** Recipes 1 & 2 verified against real workspace `@netscript/fresh/{builders,route,query}` & `@netscript/sdk/query-client` (`deno check --no-lock --unstable-kv --config deno.json`, exit 0); Recipe 4 `defineQueryDataSerializerHandler` verified standalone (`deno check --no-lock`, exit 0, zero `TS18046`, zero `any`).
-- **Measured `deno doc --lint` baselines (`05c97a7ae`):**
+- **Measured `deno doc --lint` baselines (`f9617dd7a`):**
   - `packages/fresh`: **45** combined diagnostics (`28` `private-type-ref`, `17` `missing-jsdoc`; `./src/application/query/mod.ts` alone has `7` pre-existing `private-type-ref`), tracked under `fresh-doc-baseline-2036` (`.llm/harness/debt/arch-debt.md:2674`).
-  - `packages/sdk`: **3** combined diagnostics (`3` `private-type-ref`, `0` `missing-jsdoc`), tracked under `db-doc-baseline-2039` (`.llm/harness/debt/arch-debt.md:2689`).
+  - `packages/sdk`: **3** combined diagnostics (`3` `private-type-ref`, `0` `missing-jsdoc`; `./src/query-client/mod.ts`: `15`, `./src/presets/mod.ts`: `3`), tracked under `db-doc-baseline-2039` (`.llm/harness/debt/arch-debt.md:2689`).
   - Verified on Deno `2.9.8` that inline structural object types referencing exported types produce **0** `private-type-ref` and **0** `missing-jsdoc` diagnostics even in single-entrypoint `deno doc --lint`, and sibling-entrypoint exported types produce **0** diagnostics in combined `deno doc --lint`.
 
-## 1. Source-Inspected Baseline Inventory (`05c97a7ae`)
+## 1. Source-Inspected Baseline Inventory (`f9617dd7a`)
 
-| Surface | Location | Verified current state (`05c97a7ae`) |
+| Surface | Location | Verified current state (`f9617dd7a`) |
 | --- | --- | --- |
 | `@netscript/fresh/query` barrel | `packages/fresh/src/application/query/mod.ts` | **50** named exports; folder has **12/12** immediate children (at F-16 cap); parent `packages/fresh/src/application/` has **7/12** immediate children. |
 | `@netscript/fresh/server` barrel | `packages/fresh/src/runtime/server/mod.ts` | **20/20** named exports (at F-5 cap). `definePage` lives on `@netscript/fresh/builders` (`packages/fresh/src/application/builders/mod.ts`). |
