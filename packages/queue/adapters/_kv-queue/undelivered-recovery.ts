@@ -66,6 +66,7 @@ export class KvUndeliveredRecoveryController {
    * already in the undelivered keyspace then reach the queue without another listener restart.
    */
   retryScan(queueName: string): void {
+    if (!this.hasRoute(queueName)) return; // A late failure for a departed route owes nothing.
     this.#owedScans.add(queueName);
     if (!this.#timers.has(queueName) && !this.#inFlight.has(queueName)) {
       this.#arm(queueName, INITIAL_SWEEP_DELAY_MS);
@@ -117,12 +118,19 @@ export class KvUndeliveredRecoveryController {
     if (this.#timers.has(queueName) || this.#inFlight.has(queueName)) return;
     const timer = setTimeout(() => {
       this.#timers.delete(queueName);
-      if (!this.hasRoute(queueName) || !this.#hasWork(queueName)) return;
+      if (!this.hasRoute(queueName)) {
+        this.#owedScans.delete(queueName);
+        return;
+      }
+      if (!this.#hasWork(queueName)) return;
       this.#inFlight.add(queueName);
       const sweepStartedAt = this.#now();
       void this.recover(queueName).then(() => true, () => false).then((succeeded) => {
         this.#inFlight.delete(queueName);
-        if (!this.hasRoute(queueName)) return;
+        if (!this.hasRoute(queueName)) {
+          this.#owedScans.delete(queueName);
+          return;
+        }
         if (succeeded) {
           this.#owedScans.delete(queueName);
           this.#retireSettled(queueName, sweepStartedAt);

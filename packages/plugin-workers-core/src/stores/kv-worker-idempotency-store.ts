@@ -172,7 +172,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     } catch (error) {
       if (
         (ttlMs > 0 || trackPending) &&
-        await this.#isCommittedApplied(appliedKey, pendingKey, token)
+        await this.#isCommittedApplied(appliedKey, pendingKey, token, metadata?.executionId)
       ) {
         return;
       }
@@ -397,15 +397,21 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   async #isCommittedApplied(
     appliedKey: KvKey,
     pendingKey: KvKey,
-    token?: string,
+    token: string | undefined,
+    executionId: string | undefined,
   ): Promise<boolean> {
     try {
       const [pending, applied] = await Promise.all([
         this.#kv.get<AppliedMarker>(pendingKey),
         this.#kv.get<AppliedMarker>(appliedKey),
       ]);
+      // A marker proves this commit only by its claim token, or for a tokenless call by the
+      // execution it links; another receipt's marker never confirms this write.
       const match = (entry: { value: AppliedMarker } | null): boolean =>
-        entry !== null && (token === undefined || entry.value.token === token);
+        entry !== null &&
+        (token !== undefined
+          ? entry.value.token === token
+          : executionId !== undefined && entry.value.executionId === executionId);
       return match(pending) || match(applied);
     } catch {
       return false;
@@ -422,13 +428,21 @@ function sharedRecoveryScope(kv: object, prefix: KvKey): object {
     byPrefix = new Map();
     recoveryScopes.set(kv, byPrefix);
   }
-  const id = JSON.stringify(prefix);
+  const id = JSON.stringify(prefix.map(keyPartIdentity));
   let scope = byPrefix.get(id);
   if (!scope) {
     scope = Object.freeze({ prefix: id });
     byPrefix.set(id, scope);
   }
   return scope;
+}
+
+/** Encode one KV key part so distinct Deno KV parts (`0` and `-0`, bigints, bytes) never collide. */
+function keyPartIdentity(part: Deno.KvKeyPart): string {
+  if (typeof part === 'number') return `n:${Object.is(part, -0) ? '-0' : String(part)}`;
+  if (typeof part === 'bigint') return `b:${part}`;
+  if (part instanceof Uint8Array) return `u:${Array.from(part).join(',')}`;
+  return `${typeof part === 'string' ? 's' : 'z'}:${String(part)}`;
 }
 
 /** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */

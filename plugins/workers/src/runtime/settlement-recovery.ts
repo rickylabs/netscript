@@ -8,6 +8,7 @@
  * @module
  */
 
+import { isQueueReceiptRetainedError } from '@netscript/queue';
 import {
   resolveWorkerIdempotencyKey,
   type WorkerIdempotencyClaim,
@@ -109,10 +110,22 @@ export async function handleLatchedUnpersistedEffect(
     const latches = tracker.latchesFor(resolved.key);
     const own = latches.find((entry) => isSameReceipt(entry.messageId, receipt));
     if (own) return await handleOwnLatch(context, tracker, own, resolved);
-    const foreign = latches[0];
-    if (foreign) {
-      const outcome = await settleForeignLatch(context, tracker, foreign);
-      if (outcome === 'completion_deferred') return { intercepted: true, outcome };
+    if (latches.length > 0) {
+      // One bounded pass over every foreign latch: one may be blocked behind another's guard,
+      // so settling a later latch can unblock an earlier one on the next pass.
+      let firstRetention: unknown;
+      let progressed = false;
+      for (const foreign of latches) {
+        try {
+          const outcome = await settleForeignLatch(context, tracker, foreign);
+          if (outcome === 'completion_deferred') return { intercepted: true, outcome };
+          progressed = true;
+        } catch (error) {
+          if (!isQueueReceiptRetainedError(error)) throw error;
+          firstRetention ??= error;
+        }
+      }
+      if (!progressed) throw firstRetention;
       continue;
     }
     const pending = tracker.pendingCompletions.get(resolved.key);
@@ -326,6 +339,11 @@ async function runSettleOrRecoverPostEffect(
     skipMarkAppliedRetry: settled.failureClass === SETTLEMENT_FAILURE_CLASS.CAS_CONFLICT,
     appliedMarkerPersisted: false,
     quarantineMarkerPersisted: false,
+    origin: {
+      workerId: context.workerId,
+      idempotency: context.idempotency,
+      executionState: context.executionState,
+    },
   };
   return await attemptQuarantineOrLatch(context, tracker, entry);
 }

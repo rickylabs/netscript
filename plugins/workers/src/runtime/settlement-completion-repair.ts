@@ -295,6 +295,21 @@ export async function repairAppliedExecutionOnRedelivery(
       );
       return { repaired: false, deferred: true };
     }
+    if (readOutcome.value === null) {
+      // This worker's execution store cannot see the row (another worker's store, or swept), so
+      // the effect cannot be confirmed settled here: hand back rather than record settlement.
+      await handleUnconfirmedCompletion(
+        context,
+        tracker,
+        claim.key,
+        targetExecutionId,
+        completion,
+        SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
+        new Error(`Execution ${targetExecutionId} is not visible to this worker's execution store`),
+        owner,
+      );
+      return { repaired: false, deferred: true };
+    }
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {
       tracker.deletePendingCompletion(claim.key, targetExecutionId);

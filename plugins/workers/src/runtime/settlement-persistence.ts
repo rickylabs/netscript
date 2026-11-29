@@ -177,11 +177,13 @@ export async function settleRecoveredCompletion(
   const readable = executionState as WorkerExecutionState & ReadableExecutionState;
   if (typeof readable.get === 'function') {
     const read = await settleWriteWithVerification(() => readable.get!(executionId), { signal });
-    const status = read.settled ? read.value?.status : undefined;
+    // An unread status cannot rule out a terminal row: defer rather than risk rewriting it.
+    if (!read.settled) return read;
+    const status = read.value?.status;
     if (status && status !== 'running' && status !== 'pending' && status !== 'queued') {
       return {
         settled: true,
-        value: read.settled ? read.value : null,
+        value: read.value,
         attempts: 0,
         verifiedAfterUnknown: false,
       };

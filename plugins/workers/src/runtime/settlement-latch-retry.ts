@@ -26,6 +26,7 @@ import {
   buildQuarantinedExecutionUpdate,
   formatSettlementError,
   type LatchedUnpersistedEffect,
+  latchOriginContext,
   recordQuarantineFailureDiagnostics,
   recordQuarantineSuccessDiagnostics,
   resolveCompletionPayload,
@@ -85,10 +86,11 @@ export async function drainLatchedEntries(
 }
 
 async function retryLatchedSettlement(
-  context: WorkerSettlementContext,
+  helper: WorkerSettlementContext,
   tracker: WorkerSettlementRecoveryTracker,
   entry: LatchedUnpersistedEffect,
 ): Promise<LatchedRetryOutcome> {
+  const context = latchOriginContext(helper, entry);
   if (!entry.skipMarkAppliedRetry && !entry.quarantineMarkerPersisted) {
     let appliedSettled = entry.appliedMarkerPersisted;
     if (!appliedSettled) {
@@ -157,10 +159,11 @@ async function retryLatchedSettlement(
  * when the quarantine write fails on the same failing store.
  */
 export async function attemptQuarantineOrLatch(
-  context: WorkerSettlementContext,
+  helper: WorkerSettlementContext,
   tracker: WorkerSettlementRecoveryTracker,
   entry: LatchedUnpersistedEffect,
 ): Promise<PostEffectSettlementResult> {
+  const context = latchOriginContext(helper, entry);
   const errorMessage = formatSettlementError(entry.initialError);
   const record: WorkerIdempotencyQuarantineRecord = {
     key: entry.claim.key,

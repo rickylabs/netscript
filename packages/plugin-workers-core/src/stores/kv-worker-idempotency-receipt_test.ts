@@ -286,3 +286,62 @@ Deno.test('KvWorkerIdempotencyStore tokenless quarantine never adopts another re
   assertEquals(own.status, 'already_applied');
   assertEquals(own.status === 'already_applied' ? own.appliedExecutionId : undefined, 'exec-N');
 });
+
+Deno.test('KvWorkerIdempotencyStore recovery scope follows Deno KV key-part equality', async () => {
+  await using kv = new MemoryKvAdapter();
+  const scope = (prefix: KvKey) => new KvWorkerIdempotencyStore({ kv, prefix }).recoveryScope;
+  assert(scope(['tenant', -0]) !== scope(['tenant', 0]), '-0 and 0 are distinct key parts');
+  assert(scope(['tenant', 1n]) !== scope(['tenant', 1]), 'bigint and number parts differ');
+  assert(scope(['tenant', '1']) !== scope(['tenant', 1]), 'string and number parts differ');
+  assertEquals(scope(['tenant', 1n]), scope(['tenant', 1n]));
+  assertEquals(
+    scope(['tenant', new Uint8Array([1, 2])]),
+    scope(['tenant', new Uint8Array([1, 2])]),
+  );
+});
+
+Deno.test('KvWorkerIdempotencyStore tokenless quarantine never releases another receipt claim', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const n = await store.claim(input('N'));
+  assertEquals(n.claimed, true);
+  await store.quarantine({
+    key: n.key,
+    concept: 'job',
+    targetId: 'pay',
+    executionId: 'M-row',
+    messageId: 'M',
+    reason: 'post_effect_mark_applied_unconfirmed',
+    failureClass: 'unknown_commit_outcome',
+    errorMessage: 'unconfirmed',
+    quarantinedAt: new Date().toISOString(),
+  });
+  // N still owns its active claim and can confirm its own effect.
+  await store.markApplied(n.key, 0, n.token, { executionId: 'N-row' });
+});
+
+/** Memory KV that refuses the next applied-mark commit. */
+class RefuseMarkKv extends MemoryKvAdapter {
+  refuseNextMark = false;
+
+  override atomic(checks: AtomicCheck[], mutations: AtomicMutation[]): Promise<AtomicResult> {
+    const marks = mutations.some((m) => m.type === 'set' && m.key[2] === 'pending-complete');
+    if (marks && this.refuseNextMark) {
+      this.refuseNextMark = false;
+      return Promise.reject(new Error('applied mark refused'));
+    }
+    return super.atomic(checks, mutations);
+  }
+}
+
+Deno.test('KvWorkerIdempotencyStore tokenless markApplied never confirms from another receipt marker', async () => {
+  await using kv = new RefuseMarkKv();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const key = await strandGuard(store, 'N');
+  kv.refuseNextMark = true;
+  await assertRejects(
+    () => store.markApplied(key, 0, undefined, { executionId: 'row-M' }),
+    Error,
+    'applied mark refused',
+  );
+});

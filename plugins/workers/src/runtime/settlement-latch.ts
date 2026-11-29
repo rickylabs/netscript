@@ -7,10 +7,8 @@
 
 import { type MessageContext, QueueReceiptRetainedError } from '@netscript/queue';
 import type {
-  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyPort,
-  WorkerSettlementQuarantineReason,
 } from '@netscript/plugin-workers-core/runtime';
 import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import { recordWorkerSettlementMetrics } from '@netscript/telemetry/instrumentation';
@@ -22,12 +20,16 @@ import type {
   WorkerSettlementIncident,
 } from '../../worker/worker-options.ts';
 import type { SettlementFailureClass } from './settlement-persistence.ts';
+import { WORKER_SETTLEMENT_QUARANTINE_REASON } from './settlement-payload.ts';
 
-/** Distinct operator-visible reason persisted on quarantined post-effect deliveries. */
-export const WORKER_SETTLEMENT_QUARANTINE_REASON: WorkerSettlementQuarantineReason =
-  'post_effect_mark_applied_unconfirmed';
+export {
+  boundCompletionForPersistence,
+  boundResultForPersistence,
+  buildQuarantinedExecutionUpdate,
+  resolveCompletionPayload,
+  WORKER_SETTLEMENT_QUARANTINE_REASON,
+} from './settlement-payload.ts';
 
-const MAX_REPAIR_RESULT_BYTES = 16_384;
 const INITIAL_LATCH_PUMP_DELAY_MS = 150;
 const MAX_LATCH_PUMP_DELAY_MS = 2_000;
 
@@ -88,6 +90,23 @@ export interface LatchedUnpersistedEffect {
   appliedMarkerPersisted: boolean;
   quarantineMarkerPersisted: boolean;
   inFlight?: Promise<void>;
+  /** Worker and stores that created the latch; any retry settles through them. */
+  readonly origin?: Readonly<{
+    workerId: string;
+    idempotency: WorkerIdempotencyPort;
+    executionState: WorkerExecutionState;
+  }>;
+}
+
+/** Settle a latch against the stores of the worker that created it, whichever worker retries it. */
+export function latchOriginContext(
+  context: WorkerSettlementContext,
+  entry: LatchedUnpersistedEffect,
+): WorkerSettlementContext {
+  const origin = entry.origin;
+  return origin
+    ? { ...context, idempotency: origin.idempotency, executionState: origin.executionState }
+    : context;
 }
 
 /** Per-idempotency-store in-process latch and KV-independent health counter tracker. */
@@ -127,8 +146,13 @@ export class WorkerSettlementRecoveryTracker {
 
   /** Release the latch held by `claimToken` once its durable completion or quarantine commits. */
   clearLatch(resolvedKey: string, workerId: string, claimToken: string | undefined): void {
-    if (this.unpersistedEffects.delete(latchId(resolvedKey, claimToken))) {
-      emitSettlementMetrics(workerId, { unpersistedEffectLatches: this.unpersistedEffects.size });
+    const id = latchId(resolvedKey, claimToken);
+    const owner = this.unpersistedEffects.get(id)?.origin?.workerId;
+    if (this.unpersistedEffects.delete(id)) {
+      // Update the gauge for the clearing worker and for the worker that owns the latch.
+      for (const worker of new Set([workerId, owner ?? workerId])) {
+        emitSettlementMetrics(worker, { unpersistedEffectLatches: this.unpersistedEffects.size });
+      }
     }
     if (this.unpersistedEffects.size === 0) this.disarmPump();
   }
@@ -258,65 +282,6 @@ export function getWorkerSettlementHealth(
   idempotency: WorkerIdempotencyPort,
 ): WorkerSettlementHealth {
   return getWorkerSettlementRecoveryTracker(idempotency).snapshot();
-}
-
-/** Bound a structured result payload to the KV-safe repair/marker size cap. */
-export function boundResultForPersistence(
-  result: Record<string, unknown> | null | undefined,
-): Record<string, unknown> | undefined {
-  if (result === undefined || result === null) return undefined;
-  try {
-    const encoded = new TextEncoder().encode(JSON.stringify(result));
-    return encoded.byteLength <= MAX_REPAIR_RESULT_BYTES ? result : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Return completion options whose structured result fits within the KV-safe repair size cap. */
-export function boundCompletionForPersistence(
-  completion: WorkerCompleteExecutionOptions,
-): WorkerCompleteExecutionOptions {
-  return {
-    status: completion.status,
-    exitCode: completion.exitCode,
-    result: boundResultForPersistence(completion.result),
-    error: completion.error,
-  };
-}
-
-/** Resolve bounded completion options from durable applied metadata or in-process fallback. */
-export function resolveCompletionPayload(
-  preferred: WorkerCompleteExecutionOptions | undefined,
-  durable: WorkerIdempotencyAppliedMetadata | undefined,
-): WorkerCompleteExecutionOptions {
-  if (
-    durable &&
-    (durable.exitCode !== undefined || durable.result !== undefined || durable.error !== undefined)
-  ) {
-    return {
-      status: 'completed',
-      exitCode: durable.exitCode ?? 0,
-      result: boundResultForPersistence(durable.result),
-      error: durable.error ?? undefined,
-    };
-  }
-  if (preferred) return boundCompletionForPersistence(preferred);
-  return { status: 'completed', exitCode: 0 };
-}
-
-/** Build the execution-row completion options for a durably quarantined post-effect delivery. */
-export function buildQuarantinedExecutionUpdate(
-  failureClass: string,
-  errorMessage: string,
-  completion?: WorkerCompleteExecutionOptions,
-): WorkerCompleteExecutionOptions {
-  return {
-    status: 'quarantined',
-    exitCode: completion?.exitCode ?? 0,
-    result: boundResultForPersistence(completion?.result),
-    error: `${WORKER_SETTLEMENT_QUARANTINE_REASON} (${failureClass}): ${errorMessage}`,
-  };
 }
 
 /** Construct the receipt-retention error propagated to queue adapters when quarantine write fails. */

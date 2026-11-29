@@ -163,3 +163,17 @@ Deno.test('DenoKvAdapter retries a failed resume scan until it recovers an exist
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('KvUndeliveredRecoveryController ignores a late scan failure for a departed queue', () => {
+  // No cleanup on purpose: the op sanitizer fails the test if retryScan armed a timer.
+  let sweeps = 0;
+  const ctrl = new KvUndeliveredRecoveryController(
+    () => false,
+    () => {
+      sweeps += 1;
+      return Promise.resolve(0);
+    },
+  );
+  ctrl.retryScan('departed-q');
+  assertEquals(sweeps, 0);
+});

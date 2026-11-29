@@ -51,7 +51,12 @@ export async function writeQuarantine(
     const mutations: AtomicMutation[] = [
       { type: 'set', key: keys.quarantined, value: record },
     ];
-    if (active && (record.token === undefined || active.value.token === record.token)) {
+    // Release only this delivery's own active claim; another receipt may hold the key by now.
+    const ownsActive = active &&
+      (record.token !== undefined
+        ? active.value.token === record.token
+        : record.messageId !== undefined && active.value.messageId === record.messageId);
+    if (active && ownsActive) {
       checks.push({ key: keys.active, versionstamp: active.versionstamp });
       mutations.push({ type: 'delete', key: keys.active });
     }
