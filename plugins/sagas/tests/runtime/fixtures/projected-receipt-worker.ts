@@ -3,7 +3,10 @@ import { assert, assertEquals } from '@std/assert';
 import type { WatchableKv } from '@netscript/kv';
 import type { JobDefinition } from '@netscript/plugin-workers-core/runtime';
 import { KvExecutionState } from '@netscript/plugin-workers-core/state';
-import { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
+import {
+  KvWorkerIdempotencyStore,
+  type WorkerIdempotencyKvStore,
+} from '@netscript/plugin-workers-core/stores';
 import type { WorkerJobCommandRequest } from '@netscript/plugin-workers-core/integration/commands';
 import { processWorkerJob } from '../../../../workers/worker/job-dispatcher.ts';
 import { createWorkerPool } from '../../../../workers/worker/job-runner-pool.ts';
@@ -22,7 +25,8 @@ export async function withReceiptWorker(
     concurrency: 1,
     registry: { get: () => Promise.resolve(job) },
     executionState: executions,
-    idempotency: new KvWorkerIdempotencyStore({ kv }),
+    // `WatchableKv` types atomic() as optional; the idempotency store requires it and checks it at construction.
+    idempotency: new KvWorkerIdempotencyStore({ kv: kv as WorkerIdempotencyKvStore }),
     workerPool: pool,
     jobsDir: '.',
     activeJobs: new Map(),

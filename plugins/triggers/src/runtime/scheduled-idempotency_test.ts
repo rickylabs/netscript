@@ -18,7 +18,10 @@ import {
 } from '@netscript/plugin-triggers-core/testing';
 import { defineJob } from '@netscript/plugin-workers-core';
 import type { JobMessage } from '@netscript/plugin-workers-core/runtime';
-import { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
+import {
+  KvWorkerIdempotencyStore,
+  type WorkerIdempotencyKvStore,
+} from '@netscript/plugin-workers-core/stores';
 import type { EnqueueOptions, MessageQueue } from '@netscript/queue';
 import { processWorkerJob } from '../../../workers/worker/job-dispatcher.ts';
 import { createWorkerPool } from '../../../workers/worker/job-runner-pool.ts';
@@ -207,7 +210,8 @@ async function scheduledRuntime(kv: KvStore) {
     },
     taskRegistry: { get: () => Promise.resolve(undefined) },
     taskExecutor: { execute: () => Promise.reject(new Error('Unexpected task execution')) },
-    idempotency: new KvWorkerIdempotencyStore({ kv }),
+    // `KvStore` types atomic() as optional; the idempotency store requires it and checks it at construction.
+    idempotency: new KvWorkerIdempotencyStore({ kv: kv as WorkerIdempotencyKvStore }),
     workerPool: pool,
     jobsDir: '.',
     activeJobs: new Map(),
