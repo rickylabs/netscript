@@ -14,6 +14,7 @@ import {
   type WorkerIdempotencyInput,
   type WorkerIdempotencyQuarantineRecord,
   type WorkerIdempotencyQuarantineResult,
+  type WorkerResolvedIdempotencyKey,
 } from '@netscript/plugin-workers-core/runtime';
 import type { WorkerCompleteExecutionOptions } from '../../worker/worker-options.ts';
 import {
@@ -45,12 +46,13 @@ import {
 } from './settlement-latch.ts';
 import {
   type AcquiredDeliveryOutcome,
-  acquireOrRecoverDelivery as runAcquireOrRecoverDelivery,
+  consumableReceipt,
   createDeliveryClaimState,
   type DeliveryClaimState,
   handleQuarantinedClaimOnRedelivery,
   handleUnconfirmedCompletion,
-  recoverExistingSettlementBeforeReject as runRecoverExistingBeforeReject,
+  interceptOwnedPendingCompletion,
+  ownsReceipt,
   repairAppliedExecutionOnRedelivery,
   resolveUnclaimedWorkerDelivery,
 } from './settlement-completion-repair.ts';
@@ -84,7 +86,8 @@ export type PostEffectSettlementResult =
 /**
  * Intercept same-process redeliveries for a latched unpersisted effect BEFORE
  * `idempotency.claim()`, retrying settlement/quarantine only so live-claim takeover
- * and provider replay can never occur.
+ * and provider replay can never occur. A distinct receipt that helps settle another
+ * receipt's effect still falls through to claim its own work.
  */
 export async function handleLatchedUnpersistedEffect(
   context: WorkerSettlementContext,
@@ -96,54 +99,53 @@ export async function handleLatchedUnpersistedEffect(
     await awaitSettlingEffect(tracker.settlingEffects.get(resolved.key)!, context, resolved.key);
   }
   const latched = tracker.unpersistedEffects.get(resolved.key);
-  if (!latched) {
-    if (tracker.pendingCompletions.has(resolved.key)) {
-      const repair = await repairAppliedExecutionOnRedelivery(context, {
-        ...resolved,
-        claimed: false,
-        alreadyApplied: true,
-      });
-      return { intercepted: true, outcome: repair.deferred ? 'completion_deferred' : 'completed' };
-    }
-    if (tracker.inProcessQuarantined.has(resolved.key)) {
-      logStructuredSettlementError(context.workerId, {
-        event: 'worker.settlement.quarantined_skip',
-        concept: context.concept,
-        targetId: context.targetId,
-        idempotencyKey: resolved.key,
-        reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
-        latchActive: false,
-      });
-      return { intercepted: true, outcome: 'quarantined' };
-    }
-    return { intercepted: false, resolvedKey: resolved.key };
-  }
+  if (!latched) return await interceptSettledInProcess(context, tracker, resolved);
+  const owned = ownsReceipt(context, latched.messageId);
 
   if (latched.inFlight) {
     await awaitSettlingEffect(latched.inFlight, context, resolved.key);
-    if (!tracker.unpersistedEffects.has(resolved.key)) {
-      if (tracker.pendingCompletions.has(resolved.key)) {
-        const repair = await repairAppliedExecutionOnRedelivery(context, {
-          ...resolved,
-          claimed: false,
-          alreadyApplied: true,
-        });
-        return {
-          intercepted: true,
-          outcome: repair.deferred ? 'completion_deferred' : 'completed',
-        };
-      }
-      return { intercepted: true, outcome: 'quarantined' };
+    if (tracker.unpersistedEffects.has(resolved.key)) {
+      throw retainedReceiptError(
+        context,
+        latched.executionId,
+        latched.claim.key,
+        latched.initialError,
+      );
     }
-    throw retainedReceiptError(
-      context,
-      latched.executionId,
-      latched.claim.key,
-      latched.initialError,
-    );
+    const repaired = await interceptOwnedPendingCompletion(context, resolved);
+    if (repaired) return { intercepted: true, outcome: repaired };
+    return owned
+      ? { intercepted: true, outcome: 'quarantined' }
+      : { intercepted: false, resolvedKey: resolved.key };
   }
 
-  return { intercepted: true, outcome: await runSerializedLatchedRetry(context, tracker, latched) };
+  const outcome = await runSerializedLatchedRetry(context, tracker, latched);
+  // `completion_deferred` already handed this delivery back without charging an attempt.
+  if (!owned && outcome !== 'completion_deferred') {
+    return { intercepted: false, resolvedKey: resolved.key };
+  }
+  return { intercepted: true, outcome };
+}
+
+async function interceptSettledInProcess(
+  context: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+  resolved: WorkerResolvedIdempotencyKey,
+): Promise<LatchedEffectCheckResult> {
+  const repaired = await interceptOwnedPendingCompletion(context, resolved);
+  if (repaired) return { intercepted: true, outcome: repaired };
+  if (tracker.inProcessQuarantined.has(resolved.key)) {
+    logStructuredSettlementError(context.workerId, {
+      event: 'worker.settlement.quarantined_skip',
+      concept: context.concept,
+      targetId: context.targetId,
+      idempotencyKey: resolved.key,
+      reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
+      latchActive: false,
+    });
+    return { intercepted: true, outcome: 'quarantined' };
+  }
+  return { intercepted: false, resolvedKey: resolved.key };
 }
 
 /**
@@ -178,6 +180,7 @@ async function runSettleOrRecoverPostEffect(
   executionId: string,
   completion: WorkerCompleteExecutionOptions,
 ): Promise<PostEffectSettlementResult> {
+  const messageId = context.queueContext?.messageId;
   const settled = await settleAppliedExecution({
     idempotency: context.idempotency,
     executionState: context.executionState,
@@ -185,6 +188,7 @@ async function runSettleOrRecoverPostEffect(
     executionId,
     completion,
     signal: context.signal,
+    messageId,
   });
   if (settled.settled) {
     tracker.pendingCompletions.delete(claim.key);
@@ -200,6 +204,7 @@ async function runSettleOrRecoverPostEffect(
       completion,
       settled.failureClass,
       settled.error,
+      messageId,
     );
     return { outcome: 'completion_deferred' };
   }
@@ -212,68 +217,12 @@ async function runSettleOrRecoverPostEffect(
     completion: boundCompletionForPersistence(completion),
     failureClass: settled.failureClass,
     initialError: settled.error,
-    messageId: context.queueContext?.messageId,
+    messageId,
     skipMarkAppliedRetry: settled.failureClass === SETTLEMENT_FAILURE_CLASS.CAS_CONFLICT,
     appliedMarkerPersisted: false,
     quarantineMarkerPersisted: false,
   };
   return await attemptQuarantineOrLatch(context, tracker, entry);
-}
-
-/**
- * Run pre-claim latch interception, atomic claim acquisition, and unclaimed
- * quarantine / `alreadyApplied` completion repair for one job or task delivery.
- */
-export function acquireOrRecoverDelivery(
-  context: WorkerSettlementContext,
-  idempotencyKey: string | undefined,
-  payload: Record<string, unknown> | undefined,
-  state: DeliveryClaimState,
-): Promise<AcquiredDeliveryOutcome> {
-  return runAcquireOrRecoverDelivery(context, idempotencyKey, payload, state, {
-    checkLatched: handleLatchedUnpersistedEffect,
-    resolveUnclaimed: resolveUnclaimedWorkerDelivery,
-  });
-}
-
-/** Check in-process and durable settlement state before rejecting a missing/disabled definition. */
-export function recoverExistingSettlementBeforeReject(
-  context: WorkerSettlementContext,
-  idempotencyKey: string | undefined,
-  payload: Record<string, unknown> | undefined,
-  state: DeliveryClaimState,
-): Promise<boolean> {
-  return runRecoverExistingBeforeReject(context, idempotencyKey, payload, state, {
-    checkLatched: handleLatchedUnpersistedEffect,
-    resolveUnclaimed: resolveUnclaimedWorkerDelivery,
-  });
-}
-
-/**
- * Return `def` when present and enabled; otherwise recover any existing settlement state or
- * throw the standard missing/disabled error for a fresh delivery.
- */
-export async function requireEnabledTargetOrRecover<T extends { readonly enabled?: boolean }>(
-  def: T | undefined,
-  label: 'Job' | 'Task',
-  context: WorkerSettlementContext,
-  message: Readonly<{ idempotencyKey?: string; payload?: Record<string, unknown> }>,
-  state: DeliveryClaimState,
-): Promise<T | null> {
-  if (def && def.enabled) return def;
-  if (
-    await recoverExistingSettlementBeforeReject(
-      context,
-      message.idempotencyKey,
-      message.payload,
-      state,
-    )
-  ) return null;
-  throw new Error(
-    def
-      ? `${label} '${context.targetId}' is disabled`
-      : `${label} '${context.targetId}' not found in registry`,
-  );
 }
 
 async function runSerializedLatchedRetry(
@@ -344,6 +293,7 @@ async function retryLatchedSettlement(
           context.idempotency,
           entry.claim.key,
           entry.executionId,
+          consumableReceipt(context, entry.messageId),
         );
         tracker.clearLatch(entry.resolvedKey, context.workerId);
         tracker.recordIncident(
@@ -371,6 +321,7 @@ async function retryLatchedSettlement(
         bounded,
         completed.failureClass,
         completed.error,
+        entry.messageId,
       );
       return 'completion_deferred';
     }
@@ -478,7 +429,12 @@ async function finishLateAppliedDiscovery(
   );
   if (completed.settled) {
     tracker.pendingCompletions.delete(entry.claim.key);
-    await clearPendingCompletionBestEffort(context.idempotency, entry.claim.key, targetId);
+    await clearPendingCompletionBestEffort(
+      context.idempotency,
+      entry.claim.key,
+      targetId,
+      consumableReceipt(context, entry.messageId),
+    );
     tracker.clearLatch(entry.resolvedKey, context.workerId);
     return { outcome: 'completed' };
   }
@@ -492,6 +448,7 @@ async function finishLateAppliedDiscovery(
     targetCompletion,
     completed.failureClass,
     completed.error,
+    entry.messageId,
   );
   return { outcome: 'completion_deferred' };
 }

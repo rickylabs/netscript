@@ -330,10 +330,30 @@ Deno.test('KvWorkerIdempotencyStore protects pending completion across appliedTt
   assertEquals(redelivery.alreadyApplied, true);
   assertEquals(redelivery.appliedExecutionId, 'exec-z1');
 
-  // Once executionState.complete succeeds and clears the pending guard, appliedTtlMs: 0 allows reuse.
+  // A non-owner clear (another receipt or the background pump) removes the caller-key guard, so
+  // appliedTtlMs: 0 allows a distinct receipt to reuse the key, but msg-z1's own proof survives.
   await ttlZeroStore.clearPendingCompletion(first.key, 'exec-z1');
+  const stillProtected = await ttlZeroStore.inspect(input);
+  assertEquals(stillProtected?.receiptApplied, true);
+  assertEquals(stillProtected?.appliedExecutionId, 'exec-z1');
+  const retained = await ttlZeroStore.claim({ ...input, deliveryCount: 3 });
+  assertEquals(retained.claimed, false);
+  assertEquals(retained.receiptApplied, true);
+  const distinct = await ttlZeroStore.claim({ ...input, messageId: 'msg-z2' });
+  assertEquals(distinct.claimed, true);
+  await ttlZeroStore.release(distinct.key, distinct.token);
+
+  // A clear naming another receipt never consumes msg-z1's proof.
+  await ttlZeroStore.clearPendingCompletion(first.key, 'exec-z1', 'msg-z2');
+  assertEquals((await ttlZeroStore.inspect(input))?.receiptApplied, true);
+  // A clear naming a different execution never consumes it either.
+  await ttlZeroStore.clearPendingCompletion(first.key, 'exec-other', 'msg-z1');
+  assertEquals((await ttlZeroStore.inspect(input))?.receiptApplied, true);
+
+  // Only msg-z1 consuming its own proof for the linked execution frees the receipt.
+  await ttlZeroStore.clearPendingCompletion(first.key, 'exec-z1', 'msg-z1');
   assertEquals(await ttlZeroStore.inspect(input), null);
-  const afterClear = await ttlZeroStore.claim({ ...input, deliveryCount: 3 });
+  const afterClear = await ttlZeroStore.claim({ ...input, deliveryCount: 4 });
   assertEquals(afterClear.claimed, true);
 
   // Short appliedTtlMs that expires before repair still blocks replay via durable no-TTL pending guard.

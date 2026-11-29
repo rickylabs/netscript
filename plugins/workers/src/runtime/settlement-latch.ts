@@ -47,6 +47,8 @@ export interface WorkerSettlementContext {
 export interface PendingExecutionCompletion {
   readonly executionId: string;
   readonly completion: WorkerCompleteExecutionOptions;
+  /** Queue receipt that applied this execution; only it may take the in-process repair shortcut. */
+  readonly messageId?: string;
 }
 
 /** Active in-process latch preventing claim takeover or provider replay on same-process redelivery. */

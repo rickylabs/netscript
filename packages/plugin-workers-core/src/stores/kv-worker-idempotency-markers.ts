@@ -56,6 +56,7 @@ export function toAlreadyAppliedClaim(
   resolved: WorkerResolvedIdempotencyKey,
   marker: AppliedMarker,
   pendingCompletionOnly = false,
+  receiptApplied = false,
 ): WorkerIdempotencyClaim {
   const appliedMetadata = extractAppliedMetadata(marker);
   return {
@@ -66,6 +67,7 @@ export function toAlreadyAppliedClaim(
     ...(appliedMetadata ? { appliedMetadata } : {}),
     ...(marker.messageId ? { appliedMessageId: marker.messageId } : {}),
     ...(pendingCompletionOnly ? { pendingCompletionOnly: true } : {}),
+    ...(receiptApplied ? { receiptApplied: true } : {}),
   };
 }
 

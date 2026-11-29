@@ -91,6 +91,11 @@ export type WorkerIdempotencyClaim = Readonly<{
    * (outside or without an active applied deduplication TTL).
    */
   pendingCompletionOnly?: boolean;
+  /**
+   * True when `alreadyApplied` came from the durable applied proof recorded for this exact
+   * queue receipt, which outlives the caller-key guards until that receipt consumes it.
+   */
+  receiptApplied?: boolean;
   /** True when a durable quarantine marker blocks automatic provider replay. */
   quarantined?: boolean;
   /** Durable quarantine details when `quarantined` is true. */
@@ -127,6 +132,8 @@ export interface WorkerIdempotencyPort {
   inspect?(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null>;
   /**
    * Clear the durable no-TTL pending-completion guard after `executionState.complete` commits.
+   * When `messageId` is supplied, also consume that receipt's own durable applied proof. Callers
+   * pass only the message id of the receipt they are delivering, never another receipt's.
    */
-  clearPendingCompletion?(key: string, executionId?: string): Promise<void>;
+  clearPendingCompletion?(key: string, executionId?: string, messageId?: string): Promise<void>;
 }
