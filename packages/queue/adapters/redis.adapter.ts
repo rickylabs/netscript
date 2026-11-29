@@ -351,12 +351,14 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
       await handler(envelope.payload, context);
       if (!settled) await context.ack();
     } catch (error) {
+      if (isQueueReceiptRetainedError(error)) {
+        if (!settled) {
+          await context.nack({ requeue: true, preserveDeliveryCount: true });
+        }
+        return;
+      }
       if (!settled) {
-        await context.nack(
-          isQueueReceiptRetainedError(error)
-            ? { requeue: true, preserveDeliveryCount: true }
-            : { requeue: true },
-        );
+        await context.nack({ requeue: true });
       }
       throw error;
     }

@@ -113,4 +113,13 @@ export interface WorkerIdempotencyPort {
   ): Promise<WorkerIdempotencyQuarantineResult>;
   /** Read a durable quarantine record for an idempotency key, when present. */
   getQuarantined?(key: string): Promise<WorkerIdempotencyQuarantineRecord | null>;
+  /**
+   * Read-only lookup of existing durable settlement state (`quarantined`, pending completion,
+   * or `alreadyApplied`) without acquiring a new active claim.
+   */
+  inspect?(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null>;
+  /**
+   * Clear the durable no-TTL pending-completion guard after `executionState.complete` commits.
+   */
+  clearPendingCompletion?(key: string, executionId?: string): Promise<void>;
 }

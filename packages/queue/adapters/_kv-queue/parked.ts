@@ -17,6 +17,14 @@ import { classifyKvWriteFailure, retryKnownUncommittedWrite } from './write-retr
 /** Internal Deno KV key prefix used to store parked envelopes for paused named queues. */
 export const KV_QUEUE_PARKED_PREFIX = '__netscript_kv_queue_parked';
 
+/** Internal Deno KV key prefix used for envelopes written by native `keysIfUndelivered`. */
+export const KV_QUEUE_UNDELIVERED_PREFIX = '__netscript_kv_queue_undelivered';
+
+/** Compute the durable undelivered destination key for one addressed Deno KV envelope. */
+export function undeliveredQueueKey(envelope: MessageEnvelope<unknown>): Deno.KvKey {
+  return [KV_QUEUE_UNDELIVERED_PREFIX, envelope.queueName ?? 'default', envelope.messageId];
+}
+
 /** Maximum parked entries combined into one atomic Deno KV commit (matches Deno KV's 10-range cap). */
 export const MAX_KV_PARK_BATCH = 10;
 
@@ -106,9 +114,23 @@ export class KvParkedQueueStore {
     return run;
   }
 
+  /** Recover any native-undelivered envelopes for `queueName` back onto the native queue. */
+  async recoverUndelivered(queueName: string): Promise<number> {
+    if (this.#closed || this.#hooks.shouldStayParked(queueName)) {
+      return 0;
+    }
+    const kv = await this.#hooks.getKv();
+    return await this.#drainQueue(
+      kv,
+      queueName,
+      () => this.#closed || this.#hooks.shouldStayParked(queueName),
+      KV_QUEUE_UNDELIVERED_PREFIX,
+    );
+  }
+
   /**
-   * Sweep all parked entries on startup so work orphaned by a prior process crash recovers
-   * automatically without disturbing queues paused in the current process.
+   * Sweep all parked and native-undelivered entries on startup so work orphaned by a prior
+   * crash or native retry exhaustion recovers automatically without disturbing paused queues.
    */
   scheduleStartupRecoverySweep(): Promise<void> {
     const run = this.#sweepUnpausedQueues((queueName) => this.#hooks.shouldStayParked(queueName))
@@ -274,23 +296,25 @@ export class KvParkedQueueStore {
 
   async #sweepUnpausedQueues(shouldSkipQueue: (queueName: string) => boolean): Promise<void> {
     const kv = await this.#hooks.getKv();
-    // Fast path: 0 parked rows across the database finishes in one read-only index lookup.
-    const queueNames = new Set<string>();
-    for await (const entry of kv.list({ prefix: [KV_QUEUE_PARKED_PREFIX] })) {
-      const queueName = entry.key[1];
-      if (typeof queueName === 'string') {
-        if (shouldSkipQueue(queueName)) {
-          this.#everParked = true;
-        } else {
-          queueNames.add(queueName);
+    for (const prefixRoot of [KV_QUEUE_PARKED_PREFIX, KV_QUEUE_UNDELIVERED_PREFIX] as const) {
+      // Fast path: 0 rows across the prefix finishes in one read-only index lookup.
+      const queueNames = new Set<string>();
+      for await (const entry of kv.list({ prefix: [prefixRoot] })) {
+        const queueName = entry.key[1];
+        if (typeof queueName === 'string') {
+          if (shouldSkipQueue(queueName)) {
+            if (prefixRoot === KV_QUEUE_PARKED_PREFIX) this.#everParked = true;
+          } else {
+            queueNames.add(queueName);
+          }
         }
       }
-    }
-    for (const queueName of queueNames) {
-      if (shouldSkipQueue(queueName)) {
-        continue;
+      for (const queueName of queueNames) {
+        if (shouldSkipQueue(queueName)) {
+          continue;
+        }
+        await this.#drainQueue(kv, queueName, () => shouldSkipQueue(queueName), prefixRoot);
       }
-      await this.#drainQueue(kv, queueName, () => shouldSkipQueue(queueName));
     }
   }
 
@@ -298,8 +322,10 @@ export class KvParkedQueueStore {
     kv: Deno.Kv,
     queueName: string,
     shouldStop: () => boolean,
-  ): Promise<void> {
-    const prefix = [KV_QUEUE_PARKED_PREFIX, queueName] as const;
+    prefixRoot: string = KV_QUEUE_PARKED_PREFIX,
+  ): Promise<number> {
+    const prefix = [prefixRoot, queueName] as const;
+    let moved = 0;
     while (!shouldStop()) {
       const page: Deno.KvEntry<AddressedEnvelope>[] = [];
       for await (
@@ -308,19 +334,21 @@ export class KvParkedQueueStore {
         page.push(entry);
       }
       if (page.length === 0) {
-        return;
+        return moved;
       }
       for (let offset = 0; offset < page.length; offset += MAX_KV_PARK_BATCH) {
         if (shouldStop()) {
-          return;
+          return moved;
         }
         const chunk = page.slice(offset, offset + MAX_KV_PARK_BATCH);
         await this.#moveBatchToNativeQueue(kv, chunk);
+        moved += chunk.length;
         if (offset + MAX_KV_PARK_BATCH < page.length || page.length === UNPARK_LIST_PAGE_SIZE) {
           await yieldTurn();
         }
       }
     }
+    return moved;
   }
 
   async #moveBatchToNativeQueue(
@@ -333,7 +361,9 @@ export class KvParkedQueueStore {
     const commitMove = (): Promise<Deno.KvCommitResult | Deno.KvCommitError> => {
       const op = kv.atomic();
       for (const entry of entries) {
-        op.check(entry).delete(entry.key).enqueue(entry.value);
+        op.check(entry).delete(entry.key).enqueue(entry.value, {
+          keysIfUndelivered: [undeliveredQueueKey(entry.value)],
+        });
       }
       return op.commit();
     };

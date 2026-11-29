@@ -19,17 +19,23 @@ import type {
 } from '../../worker/worker-options.ts';
 import {
   buildWorkerClaimInput,
+  clearPendingCompletionBestEffort,
   type ReadableExecutionState,
   requireSettledWrite,
   settleExecutionCompletion,
+  SETTLEMENT_FAILURE_CLASS,
   type SettlementFailureClass,
   settleWriteWithVerification,
 } from './settlement-persistence.ts';
 import {
+  boundCompletionForPersistence,
+  buildQuarantinedExecutionUpdate,
   formatSettlementError,
   getWorkerSettlementRecoveryTracker,
   logStructuredSettlementError,
   resolveCompletionPayload,
+  retainedReceiptError,
+  WORKER_SETTLEMENT_QUARANTINE_REASON,
   type WorkerSettlementContext,
   type WorkerSettlementRecoveryTracker,
 } from './settlement-latch.ts';
@@ -118,7 +124,61 @@ export async function acquireOrRecoverDelivery(
 }
 
 /**
- * Record an unconfirmed `executionState.complete` failure (Case a), retain completion
+ * Check in-process latch/pending state and read-only durable settlement state BEFORE rejecting
+ * a missing or disabled job/task registry entry, so an already-applied or quarantined delivery
+ * is repaired cleanly instead of falsely dead-lettering or stranding its execution row.
+ */
+export async function recoverExistingSettlementBeforeReject(
+  context: WorkerSettlementContext,
+  idempotencyKey: string | undefined,
+  payload: Record<string, unknown> | undefined,
+  state: DeliveryClaimState,
+  hooks: Readonly<{
+    checkLatched: (
+      ctx: WorkerSettlementContext,
+      input: WorkerIdempotencyInput,
+    ) => Promise<
+      Readonly<{ intercepted: false; resolvedKey: string }> | Readonly<{ intercepted: true }>
+    >;
+    resolveUnclaimed: (
+      ctx: WorkerSettlementContext,
+      claim: WorkerIdempotencyClaim,
+    ) => Promise<
+      'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
+    >;
+  }>,
+): Promise<boolean> {
+  const claimInput = buildWorkerClaimInput(
+    context.concept,
+    context.targetId,
+    idempotencyKey,
+    payload,
+    context.queueContext,
+  );
+  state.settlementRecoveryFault = true;
+  const latched = await hooks.checkLatched(context, claimInput);
+  state.settlementRecoveryFault = false;
+  if (latched.intercepted) return true;
+
+  if (typeof context.idempotency.inspect !== 'function') return false;
+  const inspected = await settleWriteWithVerification(
+    () => context.idempotency.inspect!(claimInput),
+    { signal: context.signal },
+  );
+  if (!inspected.settled) {
+    state.preEffectPersistenceFailure = true;
+    throw inspected.error;
+  }
+  if (!inspected.value) return false;
+
+  state.settlementRecoveryFault = true;
+  await hooks.resolveUnclaimed(context, inspected.value);
+  state.settlementRecoveryFault = false;
+  return true;
+}
+
+/**
+ * Record an unconfirmed `executionState.complete` failure (Case a), retain bounded completion
  * fallback metadata in-process, and hand the receipt back without charging an attempt.
  */
 export async function handleUnconfirmedCompletion(
@@ -130,7 +190,10 @@ export async function handleUnconfirmedCompletion(
   failureClass: SettlementFailureClass,
   error: unknown,
 ): Promise<void> {
-  tracker.pendingCompletions.set(claimKey, { executionId, completion });
+  tracker.pendingCompletions.set(claimKey, {
+    executionId,
+    completion: boundCompletionForPersistence(completion),
+  });
   tracker.recordIncident(
     context.workerId,
     {
@@ -155,7 +218,11 @@ export async function handleUnconfirmedCompletion(
     error: formatSettlementError(error),
   });
   if (!context.queueContext) throw error;
-  await context.queueContext.nack({ requeue: true, preserveDeliveryCount: true });
+  try {
+    await context.queueContext.nack({ requeue: true, preserveDeliveryCount: true });
+  } catch (nackError) {
+    throw retainedReceiptError(context, executionId, claimKey, nackError);
+  }
 }
 
 /**
@@ -194,6 +261,7 @@ export async function repairAppliedExecutionOnRedelivery(
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {
       tracker.pendingCompletions.delete(claim.key);
+      await clearPendingCompletionBestEffort(context.idempotency, claim.key, targetExecutionId);
       return { repaired: false, deferred: false };
     }
   } else if (!pending) {
@@ -220,6 +288,7 @@ export async function repairAppliedExecutionOnRedelivery(
   }
 
   tracker.pendingCompletions.delete(claim.key);
+  await clearPendingCompletionBestEffort(context.idempotency, claim.key, targetExecutionId);
   tracker.recordIncident(
     context.workerId,
     {
@@ -234,4 +303,68 @@ export async function repairAppliedExecutionOnRedelivery(
     'repaired',
   );
   return { repaired: true, deferred: false };
+}
+
+/**
+ * Resolve a non-claimed delivery: finalize quarantined or stranded `alreadyApplied` rows
+ * without calling the provider, or return `'active_conflict'` when another worker holds the claim.
+ */
+export async function resolveUnclaimedWorkerDelivery(
+  context: WorkerSettlementContext,
+  claim: WorkerIdempotencyClaim,
+): Promise<
+  'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
+> {
+  if (claim.quarantined) {
+    await handleQuarantinedClaimOnRedelivery(context, claim);
+    return 'quarantined';
+  }
+  if (claim.alreadyApplied) {
+    const repair = await repairAppliedExecutionOnRedelivery(context, claim);
+    return repair.deferred ? 'already_applied_deferred' : 'already_applied_done';
+  }
+  return 'active_conflict';
+}
+
+/**
+ * Handle a redelivery whose idempotency key is durably quarantined (Case b).
+ * Finishes any stranded `running` execution row to `quarantined` without calling the provider.
+ */
+export async function handleQuarantinedClaimOnRedelivery(
+  context: WorkerSettlementContext,
+  claim: WorkerIdempotencyClaim,
+): Promise<void> {
+  const quarantine = claim.quarantine;
+  const targetExecutionId = quarantine?.executionId;
+  const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
+  if (targetExecutionId && typeof readable.get === 'function') {
+    const readOutcome = await settleWriteWithVerification(() => readable.get!(targetExecutionId));
+    if (!readOutcome.settled) {
+      throw retainedReceiptError(context, targetExecutionId, claim.key, readOutcome.error);
+    }
+    const status = readOutcome.value?.status;
+    if (status === 'running' || status === 'pending' || status === 'queued') {
+      const finalized = await settleExecutionCompletion(
+        context.executionState,
+        targetExecutionId,
+        buildQuarantinedExecutionUpdate(
+          quarantine?.failureClass ?? SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
+          quarantine?.errorMessage ?? 'Post-effect markApplied unconfirmed',
+        ),
+      );
+      if (!finalized.settled) {
+        throw retainedReceiptError(context, targetExecutionId, claim.key, finalized.error);
+      }
+    }
+  }
+  logStructuredSettlementError(context.workerId, {
+    event: 'worker.settlement.quarantined_skip',
+    concept: context.concept,
+    targetId: context.targetId,
+    executionId: targetExecutionId,
+    idempotencyKey: claim.key,
+    reason: quarantine?.reason ?? WORKER_SETTLEMENT_QUARANTINE_REASON,
+    failureClass: quarantine?.failureClass,
+    latchActive: false,
+  });
 }

@@ -110,12 +110,17 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   ): Promise<void> {
     const activeKey = this.#activeKey(key);
     const appliedKey = this.#appliedKey(key);
+    const pendingKey = this.#pendingCompleteKey(key);
     const appliedMarker = buildAppliedMarker(this.#now().toISOString(), token, metadata);
+    const trackPending = Boolean(metadata?.executionId);
     const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     if (ttlMs > 0) {
       mutations.push({ type: 'set', key: appliedKey, value: appliedMarker, expireIn: ttlMs });
     } else {
       mutations.push({ type: 'delete', key: appliedKey });
+    }
+    if (trackPending) {
+      mutations.push({ type: 'set', key: pendingKey, value: appliedMarker });
     }
 
     if (this.#kv.atomic) {
@@ -128,7 +133,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
           mutations,
         );
       } catch (error) {
-        if (ttlMs > 0 && await this.#isCommittedApplied(appliedKey, token)) return;
+        if (
+          (ttlMs > 0 || trackPending) &&
+          await this.#isCommittedApplied(appliedKey, pendingKey, token)
+        ) {
+          return;
+        }
         throw error;
       }
       if (!result.ok) throw new Error('Worker idempotency claim lost');
@@ -138,12 +148,15 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     if (token && (await this.#kv.get<ActiveClaim>(activeKey))?.value.token !== token) {
       throw new Error('Worker idempotency claim lost');
     }
+    if (trackPending) {
+      await this.#kv.set(pendingKey, appliedMarker);
+    }
     await this.#kv.delete(activeKey);
     if (ttlMs > 0) {
       try {
         await this.#kv.set(appliedKey, appliedMarker, { expireIn: ttlMs });
       } catch (error) {
-        if (await this.#isCommittedApplied(appliedKey, token)) return;
+        if (await this.#isCommittedApplied(appliedKey, pendingKey, token)) return;
         throw error;
       }
     } else {
@@ -151,28 +164,62 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     }
   }
 
+  /** Clear the no-TTL pending-completion guard once the linked execution row commits. */
+  async clearPendingCompletion(key: string, executionId?: string): Promise<void> {
+    const pendingKey = this.#pendingCompleteKey(key);
+    const existing = await this.#kv.get<AppliedMarker>(pendingKey);
+    if (!existing) return;
+    if (executionId !== undefined && existing.value.executionId !== executionId) return;
+    if (this.#kv.atomic) {
+      await this.#kv.atomic(
+        [{ key: pendingKey, versionstamp: existing.versionstamp }],
+        [{ type: 'delete', key: pendingKey }],
+      );
+    } else {
+      await this.#kv.delete(pendingKey);
+    }
+  }
+
+  /** Read-only check for existing durable settlement without acquiring a new active claim. */
+  async inspect(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null> {
+    const resolved = await resolveWorkerIdempotencyKey(input);
+    const [pending, applied, quarantined] = await Promise.all([
+      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(resolved.key)),
+      this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
+    ]);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
+    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
+    return null;
+  }
+
   /**
    * Durably record a quarantine entry when post-effect `markApplied` could not be confirmed.
-   * Checks for an already-committed applied marker first and stores quarantine without TTL.
+   * Checks for an already-committed applied or pending marker first and stores quarantine without TTL.
    */
   async quarantine(
     record: WorkerIdempotencyQuarantineRecord,
   ): Promise<WorkerIdempotencyQuarantineResult> {
     const activeKey = this.#activeKey(record.key);
     const appliedKey = this.#appliedKey(record.key);
+    const pendingKey = this.#pendingCompleteKey(record.key);
     const quarantinedKey = this.#quarantinedKey(record.key);
 
     if (this.#kv.atomic) {
       for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-        const [active, applied, existing] = await Promise.all([
+        const [active, pending, applied, existing] = await Promise.all([
           this.#kv.get<ActiveClaim>(activeKey),
+          this.#kv.get<AppliedMarker>(pendingKey),
           this.#kv.get<AppliedMarker>(appliedKey),
           this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
         ]);
+        if (pending) return toAlreadyAppliedQuarantineResult(pending.value);
         if (applied) return toAlreadyAppliedQuarantineResult(applied.value);
         if (existing) return { status: 'quarantined', record: existing.value };
 
         const checks: AtomicCheck[] = [
+          { key: pendingKey, versionstamp: null },
           { key: appliedKey, versionstamp: null },
           { key: quarantinedKey, versionstamp: null },
         ];
@@ -188,27 +235,41 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         try {
           result = await this.#kv.atomic(checks, mutations);
         } catch (error) {
-          const verified = await this.#verifyQuarantineAfterError(appliedKey, quarantinedKey);
+          const verified = await this.#verifyQuarantineAfterError(
+            appliedKey,
+            pendingKey,
+            quarantinedKey,
+          );
           if (verified) return verified;
           throw error;
         }
         if (result.ok) return { status: 'quarantined', record };
       }
-      const settled = await this.#verifyQuarantineAfterError(appliedKey, quarantinedKey);
+      const settled = await this.#verifyQuarantineAfterError(
+        appliedKey,
+        pendingKey,
+        quarantinedKey,
+      );
       if (settled) return settled;
       throw new Error('Worker idempotency quarantine conflict');
     }
 
-    const [applied, existing] = await Promise.all([
+    const [pending, applied, existing] = await Promise.all([
+      this.#kv.get<AppliedMarker>(pendingKey),
       this.#kv.get<AppliedMarker>(appliedKey),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
     ]);
+    if (pending) return toAlreadyAppliedQuarantineResult(pending.value);
     if (applied) return toAlreadyAppliedQuarantineResult(applied.value);
     if (existing) return { status: 'quarantined', record: existing.value };
     try {
       await this.#kv.set(quarantinedKey, record);
     } catch (error) {
-      const verified = await this.#verifyQuarantineAfterError(appliedKey, quarantinedKey);
+      const verified = await this.#verifyQuarantineAfterError(
+        appliedKey,
+        pendingKey,
+        quarantinedKey,
+      );
       if (verified) return verified;
       throw error;
     }
@@ -261,14 +322,17 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
     const activeKey = this.#activeKey(resolved.key);
+    const pendingKey = this.#pendingCompleteKey(resolved.key);
     const appliedKey = this.#appliedKey(resolved.key);
     const quarantinedKey = this.#quarantinedKey(resolved.key);
     for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-      const [active, applied, quarantined] = await Promise.all([
+      const [active, pending, applied, quarantined] = await Promise.all([
         this.#kv.get<ActiveClaim>(activeKey),
+        this.#kv.get<AppliedMarker>(pendingKey),
         this.#kv.get<AppliedMarker>(appliedKey),
         this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
       ]);
+      if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
       if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
       if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
       // Only a newer broker lease for this exact message can replace a live marker.
@@ -284,6 +348,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       const result = await this.#kv.atomic!(
         [
           { key: activeKey, versionstamp: active?.versionstamp ?? null },
+          { key: pendingKey, versionstamp: null },
           { key: appliedKey, versionstamp: null },
           { key: quarantinedKey, versionstamp: null },
         ],
@@ -293,10 +358,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         return { ...resolved, claimed: true, alreadyApplied: false, token: marker.token };
       }
     }
-    const [applied, quarantined] = await Promise.all([
+    const [pending, applied, quarantined] = await Promise.all([
+      this.#kv.get<AppliedMarker>(pendingKey),
       this.#kv.get<AppliedMarker>(appliedKey),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
     ]);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
     if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
     if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     return { ...resolved, claimed: false, alreadyApplied: false };
@@ -307,12 +374,15 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
     const activeKey = this.#activeKey(resolved.key);
+    const pendingKey = this.#pendingCompleteKey(resolved.key);
     const appliedKey = this.#appliedKey(resolved.key);
     const quarantinedKey = this.#quarantinedKey(resolved.key);
-    const [applied, quarantined] = await Promise.all([
+    const [pending, applied, quarantined] = await Promise.all([
+      this.#kv.get<AppliedMarker>(pendingKey),
       this.#kv.get<AppliedMarker>(appliedKey),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
     ]);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
     if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
     if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     if (await this.#kv.has(activeKey)) {
@@ -337,6 +407,10 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     return [...this.#prefix, 'active', key];
   }
 
+  #pendingCompleteKey(key: string): KvKey {
+    return [...this.#prefix, 'pending-complete', key];
+  }
+
   #appliedKey(key: string): KvKey {
     return [...this.#prefix, 'applied', key];
   }
@@ -346,11 +420,19 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   }
 
   /** Read-only verification after an ambiguous write failure; preserves original error on read fault. */
-  async #isCommittedApplied(appliedKey: KvKey, token?: string): Promise<boolean> {
+  async #isCommittedApplied(
+    appliedKey: KvKey,
+    pendingKey: KvKey,
+    token?: string,
+  ): Promise<boolean> {
     try {
-      const applied = await this.#kv.get<AppliedMarker>(appliedKey);
-      if (!applied) return false;
-      return token === undefined || applied.value.token === token;
+      const [pending, applied] = await Promise.all([
+        this.#kv.get<AppliedMarker>(pendingKey),
+        this.#kv.get<AppliedMarker>(appliedKey),
+      ]);
+      const match = (entry: { value: AppliedMarker } | null): boolean =>
+        entry !== null && (token === undefined || entry.value.token === token);
+      return match(pending) || match(applied);
     } catch {
       return false;
     }
@@ -358,13 +440,16 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 
   async #verifyQuarantineAfterError(
     appliedKey: KvKey,
+    pendingKey: KvKey,
     quarantinedKey: KvKey,
   ): Promise<WorkerIdempotencyQuarantineResult | null> {
     try {
-      const [applied, quarantined] = await Promise.all([
+      const [pending, applied, quarantined] = await Promise.all([
+        this.#kv.get<AppliedMarker>(pendingKey),
         this.#kv.get<AppliedMarker>(appliedKey),
         this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
       ]);
+      if (pending) return toAlreadyAppliedQuarantineResult(pending.value);
       if (applied) return toAlreadyAppliedQuarantineResult(applied.value);
       if (quarantined) return { status: 'quarantined', record: quarantined.value };
       return null;

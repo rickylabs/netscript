@@ -28,6 +28,7 @@ import {
   acquireOrRecoverDelivery,
   createDeliveryClaimState,
   createWorkerSettlementContext,
+  requireEnabledTargetOrRecover,
   settleOrRecoverPostEffect,
 } from '../src/runtime/settlement-recovery.ts';
 import { workerJobLogger } from './job-logger.ts';
@@ -64,7 +65,7 @@ export async function processWorkerJob(
     claimState.preEffectPersistenceFailure = true;
   };
   const lease = new WorkerDeliveryLease(queueContext, context.shutdownSignal);
-  const settlementContext = createWorkerSettlementContext(
+  const settlement = createWorkerSettlementContext(
     context,
     'job',
     jobId,
@@ -96,9 +97,14 @@ export async function processWorkerJob(
 
   try {
     await lease.start();
-    const jobDef = await context.registry.get(jobId);
-    if (!jobDef) throw new Error(`Job '${jobId}' not found in registry`);
-    if (!jobDef.enabled) throw new Error(`Job '${jobId}' is disabled`);
+    const jobDef = await requireEnabledTargetOrRecover(
+      await context.registry.get(jobId),
+      'Job',
+      settlement,
+      message,
+      claimState,
+    );
+    if (!jobDef) return;
 
     workerJobLogger.debug('Processing job {jobId}', {
       workerId: context.workerId,
@@ -109,7 +115,7 @@ export async function processWorkerJob(
 
     const topic = jobDef.topic ?? message.topic ?? DEFAULT_TOPIC;
     const acquired = await acquireOrRecoverDelivery(
-      settlementContext,
+      settlement,
       message.idempotencyKey,
       payload,
       claimState,
@@ -215,7 +221,7 @@ export async function processWorkerJob(
           executionSucceeded = true;
           claimState.settlementRecoveryFault = true;
           const settled = await settleOrRecoverPostEffect(
-            settlementContext,
+            settlement,
             resolvedKey,
             claim,
             executionId!,
@@ -336,7 +342,7 @@ export async function processWorkerTask(
     claimState.preEffectPersistenceFailure = true;
   };
   const lease = new WorkerDeliveryLease(queueContext, context.shutdownSignal);
-  const settlementContext = createWorkerSettlementContext(
+  const settlement = createWorkerSettlementContext(
     context,
     'task',
     taskId,
@@ -346,9 +352,14 @@ export async function processWorkerTask(
 
   try {
     await lease.start();
-    const taskDef = await context.taskRegistry.get(taskId);
-    if (!taskDef) throw new Error(`Task '${taskId}' not found in registry`);
-    if (!taskDef.enabled) throw new Error(`Task '${taskId}' is disabled`);
+    const taskDef = await requireEnabledTargetOrRecover(
+      await context.taskRegistry.get(taskId),
+      'Task',
+      settlement,
+      message,
+      claimState,
+    );
+    if (!taskDef) return;
 
     workerJobLogger.debug('Processing task {taskId}', {
       workerId: context.workerId,
@@ -358,7 +369,7 @@ export async function processWorkerTask(
     });
 
     const acquired = await acquireOrRecoverDelivery(
-      settlementContext,
+      settlement,
       message.idempotencyKey,
       payload,
       claimState,
@@ -412,18 +423,12 @@ export async function processWorkerTask(
     if (result.success) {
       executionSucceeded = true;
       claimState.settlementRecoveryFault = true;
-      const settled = await settleOrRecoverPostEffect(
-        settlementContext,
-        resolvedKey,
-        claim,
-        executionId,
-        {
-          status: 'completed',
-          exitCode: result.exitCode ?? 0,
-          result: result.result ?? undefined,
-          error: result.error ?? undefined,
-        },
-      );
+      const settled = await settleOrRecoverPostEffect(settlement, resolvedKey, claim, executionId, {
+        status: 'completed',
+        exitCode: result.exitCode ?? 0,
+        result: result.result ?? undefined,
+        error: result.error ?? undefined,
+      });
       claimState.settlementRecoveryFault = false;
       if (settled.outcome !== 'completed') return;
       workerJobLogger.debug('Task {taskId} completed', {

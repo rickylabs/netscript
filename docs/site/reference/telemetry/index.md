@@ -180,6 +180,11 @@ callback to annotate that active span. Plain `MessageQueue` handlers stay compat
 | `startWorkerSpan` | function | `function startWorkerSpan(config): Span` | Start a worker span. |
 | `createWorkerStopSpan` | function | `function createWorkerStopSpan(workerId, activeJobs): Span` | Span for worker shutdown. |
 | `recordWorkerMetrics` | function | `function recordWorkerMetrics(span, metrics): void` | Record worker metrics on a span. |
+| `WorkerSettlementMetricValues` | interface | `interface WorkerSettlementMetricValues` | KV-independent settlement recovery counter and latch gauge values. |
+| `WorkerSettlementMetricInstruments` | interface | `interface WorkerSettlementMetricInstruments` | OpenTelemetry instruments for worker post-effect settlement health. |
+| `createWorkerSettlementMetricInstruments` | function | `function createWorkerSettlementMetricInstruments(): WorkerSettlementMetricInstruments` | Create shared OpenTelemetry instruments for worker settlement recovery. |
+| `getWorkerSettlementMetricInstruments` | function | `function getWorkerSettlementMetricInstruments(): WorkerSettlementMetricInstruments` | Return process-shared worker settlement recovery instruments. |
+| `recordWorkerSettlementMetrics` | function | `function recordWorkerSettlementMetrics(values, attributes?): void` | Record worker settlement recovery counters and per-worker latch gauge values independent of KV. |
 | `traceJobExecution` | function | `async function traceJobExecution<T>(options, fn): Promise<T>` | Trace a job execution. |
 | `createJobSpawnSpan` | function | `function createJobSpawnSpan(job, executionId): Span` | Span for spawning a job subprocess. |
 | `createJobSubprocessEnv` | function | `function createJobSubprocessEnv(additionalEnv): Record<string, string>` | Build the traced subprocess env. |

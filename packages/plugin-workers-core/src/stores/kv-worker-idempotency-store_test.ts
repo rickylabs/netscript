@@ -301,6 +301,61 @@ Deno.test('KvWorkerIdempotencyStore quarantine blocks Option 2 deliveryCount tak
   assertEquals(await store.getQuarantined(second.key), null);
 });
 
+Deno.test('KvWorkerIdempotencyStore protects pending completion across appliedTtlMs=0, TTL expiry, and non-claiming inspect()', async () => {
+  await using kv = new MemoryKvAdapter();
+  const ttlZeroStore = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const input = {
+    concept: 'job' as const,
+    targetId: 'ttl-zero',
+    idempotencyKey: 'pending-zero',
+    messageId: 'msg-z1',
+    deliveryCount: 1,
+  };
+
+  const first = await ttlZeroStore.claim(input);
+  assertEquals(first.claimed, true);
+  await ttlZeroStore.markApplied(first.key, undefined, first.token, {
+    executionId: 'exec-z1',
+    exitCode: 0,
+    result: { ok: true },
+  });
+
+  // Before clearPendingCompletion, inspect() and claim() both return alreadyApplied without taking a claim.
+  const inspected = await ttlZeroStore.inspect(input);
+  assertEquals(inspected?.alreadyApplied, true);
+  assertEquals(inspected?.appliedExecutionId, 'exec-z1');
+
+  const redelivery = await ttlZeroStore.claim({ ...input, deliveryCount: 2 });
+  assertEquals(redelivery.claimed, false);
+  assertEquals(redelivery.alreadyApplied, true);
+  assertEquals(redelivery.appliedExecutionId, 'exec-z1');
+
+  // Once executionState.complete succeeds and clears the pending guard, appliedTtlMs: 0 allows reuse.
+  await ttlZeroStore.clearPendingCompletion(first.key, 'exec-z1');
+  assertEquals(await ttlZeroStore.inspect(input), null);
+  const afterClear = await ttlZeroStore.claim({ ...input, deliveryCount: 3 });
+  assertEquals(afterClear.claimed, true);
+
+  // Short appliedTtlMs that expires before repair still blocks replay via durable no-TTL pending guard.
+  const shortTtlStore = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 15 });
+  const shortInput = { concept: 'task' as const, targetId: 'short-ttl', idempotencyKey: 'short-1' };
+  const sClaim = await shortTtlStore.claim(shortInput);
+  await shortTtlStore.markApplied(sClaim.key, undefined, sClaim.token, {
+    executionId: 'exec-short',
+    exitCode: 0,
+  });
+  await delay(30);
+  const afterExpiry = await shortTtlStore.claim(shortInput);
+  assertEquals(afterExpiry.claimed, false);
+  assertEquals(afterExpiry.alreadyApplied, true);
+  assertEquals(afterExpiry.appliedExecutionId, 'exec-short');
+
+  // Non-claiming inspect() on an untouched key returns null and creates no active marker.
+  const freshInput = { concept: 'job' as const, targetId: 'unknown', idempotencyKey: 'never-seen' };
+  assertEquals(await shortTtlStore.inspect(freshInput), null);
+  assertEquals((await shortTtlStore.claim(freshInput)).claimed, true);
+});
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

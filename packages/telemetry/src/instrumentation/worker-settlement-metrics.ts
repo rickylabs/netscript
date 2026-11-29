@@ -8,6 +8,7 @@
 
 import { metrics } from '@opentelemetry/api';
 import type { Attributes } from '../application/mod.ts';
+import { WorkerAttributes } from '../attributes/mod.ts';
 import type { Counter, ObservableCallback, ObservableGauge } from '../ports/mod.ts';
 
 /** Settlement recovery metric values emitted through shared telemetry instruments. */
@@ -98,9 +99,8 @@ export function recordWorkerSettlementMetrics(
 ): void {
   const instruments = getWorkerSettlementMetricInstruments();
   if (values.unpersistedEffectLatches !== undefined) {
-    const workerKey = typeof attributes['worker.id'] === 'string'
-      ? attributes['worker.id']
-      : 'default';
+    const rawWorkerId = attributes[WorkerAttributes.WORKER_ID] ?? attributes['worker.id'];
+    const workerKey = typeof rawWorkerId === 'string' ? rawWorkerId : 'default';
     if (values.unpersistedEffectLatches <= 0) {
       latchObservationsByWorker.delete(workerKey);
     } else {

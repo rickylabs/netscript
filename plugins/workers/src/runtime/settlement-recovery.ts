@@ -15,13 +15,10 @@ import {
   type WorkerIdempotencyQuarantineRecord,
   type WorkerIdempotencyQuarantineResult,
 } from '@netscript/plugin-workers-core/runtime';
-import type {
-  WorkerCompleteExecutionOptions,
-  WorkerExecutionState,
-} from '../../worker/worker-options.ts';
+import type { WorkerCompleteExecutionOptions } from '../../worker/worker-options.ts';
 import {
   buildAppliedMarkerMetadata,
-  type ReadableExecutionState,
+  clearPendingCompletionBestEffort,
   settleAppliedExecution,
   settleExecutionCompletion,
   SETTLEMENT_FAILURE_CLASS,
@@ -29,6 +26,8 @@ import {
   settleWriteWithVerification,
 } from './settlement-persistence.ts';
 import {
+  awaitSettlingEffect,
+  boundCompletionForPersistence,
   buildQuarantinedExecutionUpdate,
   createWorkerSettlementContext,
   formatSettlementError,
@@ -36,6 +35,8 @@ import {
   getWorkerSettlementRecoveryTracker,
   type LatchedUnpersistedEffect,
   logStructuredSettlementError,
+  recordQuarantineFailureDiagnostics,
+  recordQuarantineSuccessDiagnostics,
   resolveCompletionPayload,
   retainedReceiptError,
   WORKER_SETTLEMENT_QUARANTINE_REASON,
@@ -47,8 +48,11 @@ import {
   acquireOrRecoverDelivery as runAcquireOrRecoverDelivery,
   createDeliveryClaimState,
   type DeliveryClaimState,
+  handleQuarantinedClaimOnRedelivery,
   handleUnconfirmedCompletion,
+  recoverExistingSettlementBeforeReject as runRecoverExistingBeforeReject,
   repairAppliedExecutionOnRedelivery,
+  resolveUnclaimedWorkerDelivery,
 } from './settlement-completion-repair.ts';
 
 export {
@@ -58,7 +62,9 @@ export {
   type DeliveryClaimState,
   getWorkerSettlementHealth,
   getWorkerSettlementRecoveryTracker,
+  handleQuarantinedClaimOnRedelivery,
   repairAppliedExecutionOnRedelivery,
+  resolveUnclaimedWorkerDelivery,
   WORKER_SETTLEMENT_QUARANTINE_REASON,
   type WorkerSettlementContext,
   type WorkerSettlementRecoveryTracker,
@@ -86,9 +92,19 @@ export async function handleLatchedUnpersistedEffect(
 ): Promise<LatchedEffectCheckResult> {
   const resolved = await resolveWorkerIdempotencyKey(claimInput);
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
+  while (tracker.settlingEffects.has(resolved.key)) {
+    await awaitSettlingEffect(tracker.settlingEffects.get(resolved.key)!, context, resolved.key);
+  }
   const latched = tracker.unpersistedEffects.get(resolved.key);
-
   if (!latched) {
+    if (tracker.pendingCompletions.has(resolved.key)) {
+      const repair = await repairAppliedExecutionOnRedelivery(context, {
+        ...resolved,
+        claimed: false,
+        alreadyApplied: true,
+      });
+      return { intercepted: true, outcome: repair.deferred ? 'completion_deferred' : 'completed' };
+    }
     if (tracker.inProcessQuarantined.has(resolved.key)) {
       logStructuredSettlementError(context.workerId, {
         event: 'worker.settlement.quarantined_skip',
@@ -104,8 +120,19 @@ export async function handleLatchedUnpersistedEffect(
   }
 
   if (latched.inFlight) {
-    await latched.inFlight.catch(() => undefined);
+    await awaitSettlingEffect(latched.inFlight, context, resolved.key);
     if (!tracker.unpersistedEffects.has(resolved.key)) {
+      if (tracker.pendingCompletions.has(resolved.key)) {
+        const repair = await repairAppliedExecutionOnRedelivery(context, {
+          ...resolved,
+          claimed: false,
+          alreadyApplied: true,
+        });
+        return {
+          intercepted: true,
+          outcome: repair.deferred ? 'completion_deferred' : 'completed',
+        };
+      }
       return { intercepted: true, outcome: 'quarantined' };
     }
     throw retainedReceiptError(
@@ -116,25 +143,15 @@ export async function handleLatchedUnpersistedEffect(
     );
   }
 
-  let retryOutcome: 'completed' | 'quarantined' | 'completion_deferred' = 'quarantined';
-  const work = (async () => {
-    retryOutcome = await retryLatchedSettlement(context, tracker, latched);
-  })();
-  latched.inFlight = work;
-  try {
-    await work;
-    return { intercepted: true, outcome: retryOutcome };
-  } finally {
-    if (latched.inFlight === work) latched.inFlight = undefined;
-  }
+  return { intercepted: true, outcome: await runSerializedLatchedRetry(context, tracker, latched) };
 }
 
 /**
  * Settle a delivery after its external effect succeeded and lease ownership passed.
- * Handles Case (a) completion handback, Case (b) durable quarantine, and Case (b)
- * quarantine-write failure with in-process latch and native receipt retention.
+ * Synchronously reserves `resolvedKey` before awaiting persistence so concurrent same-process
+ * redeliveries serialize behind settlement/quarantine and can never steal the claim.
  */
-export async function settleOrRecoverPostEffect(
+export function settleOrRecoverPostEffect(
   context: WorkerSettlementContext,
   resolvedKey: string,
   claim: WorkerIdempotencyClaim,
@@ -142,6 +159,25 @@ export async function settleOrRecoverPostEffect(
   completion: WorkerCompleteExecutionOptions,
 ): Promise<PostEffectSettlementResult> {
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
+  const settling = Promise.withResolvers<void>();
+  tracker.settlingEffects.set(resolvedKey, settling.promise);
+  return runSettleOrRecoverPostEffect(context, tracker, resolvedKey, claim, executionId, completion)
+    .finally(() => {
+      if (tracker.settlingEffects.get(resolvedKey) === settling.promise) {
+        tracker.settlingEffects.delete(resolvedKey);
+      }
+      settling.resolve();
+    });
+}
+
+async function runSettleOrRecoverPostEffect(
+  context: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+  resolvedKey: string,
+  claim: WorkerIdempotencyClaim,
+  executionId: string,
+  completion: WorkerCompleteExecutionOptions,
+): Promise<PostEffectSettlementResult> {
   const settled = await settleAppliedExecution({
     idempotency: context.idempotency,
     executionState: context.executionState,
@@ -150,13 +186,11 @@ export async function settleOrRecoverPostEffect(
     completion,
     signal: context.signal,
   });
-
   if (settled.settled) {
     tracker.pendingCompletions.delete(claim.key);
     tracker.clearLatch(resolvedKey, context.workerId);
     return { outcome: 'completed' };
   }
-
   if (settled.phase === 'execution_complete') {
     await handleUnconfirmedCompletion(
       context,
@@ -169,18 +203,18 @@ export async function settleOrRecoverPostEffect(
     );
     return { outcome: 'completion_deferred' };
   }
-
   const entry: LatchedUnpersistedEffect = {
     resolvedKey,
     claim,
     concept: context.concept,
     targetId: context.targetId,
     executionId,
-    completion,
+    completion: boundCompletionForPersistence(completion),
     failureClass: settled.failureClass,
     initialError: settled.error,
     messageId: context.queueContext?.messageId,
     skipMarkAppliedRetry: settled.failureClass === SETTLEMENT_FAILURE_CLASS.CAS_CONFLICT,
+    appliedMarkerPersisted: false,
     quarantineMarkerPersisted: false,
   };
   return await attemptQuarantineOrLatch(context, tracker, entry);
@@ -202,68 +236,81 @@ export function acquireOrRecoverDelivery(
   });
 }
 
-/**
- * Resolve a non-claimed delivery: finalize quarantined or stranded `alreadyApplied` rows
- * without calling the provider, or return `'active_conflict'` when another worker holds the claim.
- */
-export async function resolveUnclaimedWorkerDelivery(
+/** Check in-process and durable settlement state before rejecting a missing/disabled definition. */
+export function recoverExistingSettlementBeforeReject(
   context: WorkerSettlementContext,
-  claim: WorkerIdempotencyClaim,
-): Promise<
-  'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
-> {
-  if (claim.quarantined) {
-    await handleQuarantinedClaimOnRedelivery(context, claim);
-    return 'quarantined';
-  }
-  if (claim.alreadyApplied) {
-    const repair = await repairAppliedExecutionOnRedelivery(context, claim);
-    return repair.deferred ? 'already_applied_deferred' : 'already_applied_done';
-  }
-  return 'active_conflict';
+  idempotencyKey: string | undefined,
+  payload: Record<string, unknown> | undefined,
+  state: DeliveryClaimState,
+): Promise<boolean> {
+  return runRecoverExistingBeforeReject(context, idempotencyKey, payload, state, {
+    checkLatched: handleLatchedUnpersistedEffect,
+    resolveUnclaimed: resolveUnclaimedWorkerDelivery,
+  });
 }
 
 /**
- * Handle a redelivery whose idempotency key is durably quarantined (Case b).
- * Finishes any stranded `running` execution row to `quarantined` without calling the provider.
+ * Return `def` when present and enabled; otherwise recover any existing settlement state or
+ * throw the standard missing/disabled error for a fresh delivery.
  */
-export async function handleQuarantinedClaimOnRedelivery(
+export async function requireEnabledTargetOrRecover<T extends { readonly enabled?: boolean }>(
+  def: T | undefined,
+  label: 'Job' | 'Task',
   context: WorkerSettlementContext,
-  claim: WorkerIdempotencyClaim,
-): Promise<void> {
-  const quarantine = claim.quarantine;
-  const targetExecutionId = quarantine?.executionId;
-  const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
-  if (targetExecutionId && typeof readable.get === 'function') {
-    const readOutcome = await settleWriteWithVerification(() => readable.get!(targetExecutionId));
-    if (!readOutcome.settled) {
-      throw retainedReceiptError(context, targetExecutionId, claim.key, readOutcome.error);
-    }
-    const status = readOutcome.value?.status;
-    if (status === 'running' || status === 'pending' || status === 'queued') {
-      const finalized = await settleExecutionCompletion(
-        context.executionState,
-        targetExecutionId,
-        buildQuarantinedExecutionUpdate(
-          quarantine?.failureClass ?? SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
-          quarantine?.errorMessage ?? 'Post-effect markApplied unconfirmed',
-        ),
-      );
-      if (!finalized.settled) {
-        throw retainedReceiptError(context, targetExecutionId, claim.key, finalized.error);
-      }
-    }
+  message: Readonly<{ idempotencyKey?: string; payload?: Record<string, unknown> }>,
+  state: DeliveryClaimState,
+): Promise<T | null> {
+  if (def && def.enabled) return def;
+  if (
+    await recoverExistingSettlementBeforeReject(
+      context,
+      message.idempotencyKey,
+      message.payload,
+      state,
+    )
+  ) return null;
+  throw new Error(
+    def
+      ? `${label} '${context.targetId}' is disabled`
+      : `${label} '${context.targetId}' not found in registry`,
+  );
+}
+
+async function runSerializedLatchedRetry(
+  context: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+  entry: LatchedUnpersistedEffect,
+): Promise<'completed' | 'quarantined' | 'completion_deferred'> {
+  let retryOutcome: 'completed' | 'quarantined' | 'completion_deferred' = 'quarantined';
+  const work = (async () => {
+    retryOutcome = await retryLatchedSettlement(context, tracker, entry);
+  })();
+  entry.inFlight = work;
+  try {
+    await work;
+    return retryOutcome;
+  } finally {
+    if (entry.inFlight === work) entry.inFlight = undefined;
   }
-  logStructuredSettlementError(context.workerId, {
-    event: 'worker.settlement.quarantined_skip',
-    concept: context.concept,
-    targetId: context.targetId,
-    executionId: targetExecutionId,
-    idempotencyKey: claim.key,
-    reason: quarantine?.reason ?? WORKER_SETTLEMENT_QUARANTINE_REASON,
-    failureClass: quarantine?.failureClass,
-    latchActive: false,
-  });
+}
+
+async function drainLatchedEntries(
+  baseContext: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+): Promise<void> {
+  for (const entry of [...tracker.unpersistedEffects.values()]) {
+    if (entry.inFlight || baseContext.shutdownSignal?.aborted) continue;
+    const pumpContext: WorkerSettlementContext = {
+      workerId: baseContext.workerId,
+      concept: entry.concept,
+      targetId: entry.targetId,
+      idempotency: baseContext.idempotency,
+      executionState: baseContext.executionState,
+      signal: baseContext.shutdownSignal,
+      shutdownSignal: baseContext.shutdownSignal,
+    };
+    await runSerializedLatchedRetry(pumpContext, tracker, entry).catch(() => undefined);
+  }
 }
 
 async function retryLatchedSettlement(
@@ -272,22 +319,33 @@ async function retryLatchedSettlement(
   entry: LatchedUnpersistedEffect,
 ): Promise<'completed' | 'quarantined' | 'completion_deferred'> {
   if (!entry.skipMarkAppliedRetry && !entry.quarantineMarkerPersisted) {
-    const metadata = buildAppliedMarkerMetadata(entry.executionId, entry.completion);
-    const applied = await settleWriteWithVerification(
-      () =>
-        context.idempotency.markApplied(entry.claim.key, undefined, entry.claim.token, metadata),
-      { signal: context.signal },
-    );
-    if (applied.settled) {
-      tracker.clearLatch(entry.resolvedKey, context.workerId);
+    let appliedSettled = entry.appliedMarkerPersisted;
+    if (!appliedSettled) {
+      const metadata = buildAppliedMarkerMetadata(entry.executionId, entry.completion);
+      const applied = await settleWriteWithVerification(
+        () =>
+          context.idempotency.markApplied(entry.claim.key, undefined, entry.claim.token, metadata),
+        { signal: context.signal },
+      );
+      appliedSettled = applied.settled;
+      if (appliedSettled) entry.appliedMarkerPersisted = true;
+    }
+    if (appliedSettled) {
+      const bounded = boundCompletionForPersistence(entry.completion);
       const completed = await settleExecutionCompletion(
         context.executionState,
         entry.executionId,
-        entry.completion,
+        bounded,
         context.signal,
       );
       if (completed.settled) {
         tracker.pendingCompletions.delete(entry.claim.key);
+        await clearPendingCompletionBestEffort(
+          context.idempotency,
+          entry.claim.key,
+          entry.executionId,
+        );
+        tracker.clearLatch(entry.resolvedKey, context.workerId);
         tracker.recordIncident(
           context.workerId,
           {
@@ -297,25 +355,26 @@ async function retryLatchedSettlement(
             idempotencyKey: entry.claim.key,
             phase: 'mark_applied',
             failureClass: 'repaired',
-            message: 'Settled latched unpersisted post-effect delivery on same-process redelivery.',
+            message: 'Settled latched unpersisted post-effect delivery on recovery.',
           },
           'repaired',
         );
         return 'completed';
       }
+      if (!context.queueContext) return 'completion_deferred';
+      tracker.clearLatch(entry.resolvedKey, context.workerId);
       await handleUnconfirmedCompletion(
         context,
         tracker,
         entry.claim.key,
         entry.executionId,
-        entry.completion,
+        bounded,
         completed.failureClass,
         completed.error,
       );
       return 'completion_deferred';
     }
   }
-
   return (await attemptQuarantineOrLatch(context, tracker, entry)).outcome;
 }
 
@@ -337,7 +396,6 @@ async function attemptQuarantineOrLatch(
     token: entry.claim.token,
     messageId: entry.messageId,
   };
-
   let quarantineFailure: Readonly<{ failureClass: SettlementFailureClass; error: unknown }> | null =
     null;
 
@@ -377,33 +435,14 @@ async function attemptQuarantineOrLatch(
 
   if (quarantineFailure) {
     tracker.setLatch(entry, context.workerId);
-    tracker.recordIncident(
-      context.workerId,
-      {
-        concept: entry.concept,
-        targetId: entry.targetId,
-        executionId: entry.executionId,
-        idempotencyKey: entry.claim.key,
-        phase: 'quarantine',
-        failureClass: quarantineFailure.failureClass,
-        message: formatSettlementError(quarantineFailure.error),
-      },
-      'quarantine_failure',
+    tracker.armPump(context.shutdownSignal, () => drainLatchedEntries(context, tracker));
+    recordQuarantineFailureDiagnostics(
+      context,
+      tracker,
+      entry,
+      quarantineFailure.failureClass,
+      quarantineFailure.error,
     );
-    logStructuredSettlementError(context.workerId, {
-      event: 'worker.settlement.quarantine_write_failed',
-      concept: entry.concept,
-      targetId: entry.targetId,
-      executionId: entry.executionId,
-      idempotencyKey: entry.claim.key,
-      reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
-      initialFailureClass: entry.failureClass,
-      quarantineFailureClass: quarantineFailure.failureClass,
-      quarantineWriteFailures: tracker.quarantineWriteFailures,
-      unpersistedEffectLatches: tracker.unpersistedEffects.size,
-      latchActive: true,
-      error: formatSettlementError(quarantineFailure.error),
-    });
     if (!context.queueContext) throw entry.initialError;
     throw retainedReceiptError(
       context,
@@ -417,32 +456,8 @@ async function attemptQuarantineOrLatch(
     tracker.inProcessQuarantined.add(entry.resolvedKey);
   }
   tracker.clearLatch(entry.resolvedKey, context.workerId);
-  tracker.recordIncident(
-    context.workerId,
-    {
-      concept: entry.concept,
-      targetId: entry.targetId,
-      executionId: entry.executionId,
-      idempotencyKey: entry.claim.key,
-      phase: 'quarantine',
-      failureClass: entry.failureClass,
-      message: errorMessage,
-    },
-    'quarantined',
-  );
-  logStructuredSettlementError(context.workerId, {
-    event: 'worker.settlement.quarantined',
-    concept: entry.concept,
-    targetId: entry.targetId,
-    executionId: entry.executionId,
-    idempotencyKey: entry.claim.key,
-    reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
-    failureClass: entry.failureClass,
-    quarantinedDeliveries: tracker.quarantinedDeliveries,
-    latchActive: false,
-    error: errorMessage,
-  });
-  if (!context.queueContext) throw entry.initialError;
+  recordQuarantineSuccessDiagnostics(context, tracker, entry, errorMessage);
+  if (!context.queueContext && !context.shutdownSignal) throw entry.initialError;
   return { outcome: 'quarantined' };
 }
 
@@ -452,7 +467,7 @@ async function finishLateAppliedDiscovery(
   entry: LatchedUnpersistedEffect,
   discovered: Extract<WorkerIdempotencyQuarantineResult, { readonly status: 'already_applied' }>,
 ): Promise<PostEffectSettlementResult> {
-  tracker.clearLatch(entry.resolvedKey, context.workerId);
+  entry.appliedMarkerPersisted = true;
   const targetId = discovered.appliedExecutionId ?? entry.executionId;
   const targetCompletion = resolveCompletionPayload(entry.completion, discovered.appliedMetadata);
   const completed = await settleExecutionCompletion(
@@ -463,8 +478,12 @@ async function finishLateAppliedDiscovery(
   );
   if (completed.settled) {
     tracker.pendingCompletions.delete(entry.claim.key);
+    await clearPendingCompletionBestEffort(context.idempotency, entry.claim.key, targetId);
+    tracker.clearLatch(entry.resolvedKey, context.workerId);
     return { outcome: 'completed' };
   }
+  if (!context.queueContext) return { outcome: 'completion_deferred' };
+  tracker.clearLatch(entry.resolvedKey, context.workerId);
   await handleUnconfirmedCompletion(
     context,
     tracker,

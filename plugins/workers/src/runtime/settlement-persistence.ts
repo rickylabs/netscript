@@ -176,6 +176,20 @@ export function buildAppliedMarkerMetadata(
   };
 }
 
+/** Best-effort removal of the no-TTL pending-completion guard after execution completion commits. */
+export async function clearPendingCompletionBestEffort(
+  idempotency: WorkerIdempotencyPort,
+  key: string,
+  executionId?: string,
+): Promise<void> {
+  if (typeof idempotency.clearPendingCompletion !== 'function') return;
+  try {
+    await idempotency.clearPendingCompletion(key, executionId);
+  } catch {
+    // Remaining pending markers are harmless: redelivery sees a terminal execution row and clears it.
+  }
+}
+
 /**
  * Persist post-effect settlement (`markApplied` followed by `executionState.complete`)
  * using bounded transient retries and read-only verification on ambiguous outcomes.
@@ -204,6 +218,7 @@ export async function settleAppliedExecution(
   if (!completed.settled) {
     return { ...completed, phase: 'execution_complete' };
   }
+  await clearPendingCompletionBestEffort(input.idempotency, input.claim.key, input.executionId);
   return completed;
 }
 
