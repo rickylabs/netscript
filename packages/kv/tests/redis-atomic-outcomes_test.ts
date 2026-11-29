@@ -174,6 +174,11 @@ for (const failed of [0, 1, 2]) {
   });
 }
 
+const sparseTuple: unknown[] = [null];
+sparseTuple.length = 2;
+const sparseOuter: unknown[] = [[null, 1], [null, 1], [null, 1]];
+delete sparseOuter[1];
+
 for (
   const [label, result] of [
     ['missing', undefined],
@@ -181,6 +186,10 @@ for (
     ['short', [[null, 'OK']]],
     ['long', [[null, 1], [null, 1], [null, 1], [null, 1]]],
     ['malformed tuple', [[null, 1], [null], [null, 1]]],
+    ['sparse inner tuple', [[null, 1], sparseTuple, [null, 1]]],
+    ['undefined success detail', [[null, 1], [null, undefined], [null, 1]]],
+    ['ioredis normalized undefined detail', ioredisExecReplies(['OK', undefined, 'OK'])],
+    ['sparse outer array', sparseOuter],
     ['missing error slot', [[null, 1], [undefined, 'OK'], [null, 1]]],
     ['non-error singleton', [[null, 1], ['unexpected'], [null, 1]]],
     ['non-error error slot', [[null, 1], ['unexpected', null], [null, 1]]],

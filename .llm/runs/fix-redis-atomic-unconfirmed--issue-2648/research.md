@@ -31,4 +31,4 @@
 ## 4. Open questions / Arch-debt check
 
 - Existing `packages/kv` debt in `.llm/harness/debt/arch-debt.md` (`bridge_test.ts` LOC, `REDIS-LEGACY-VALUE-FALLBACK`) and `packages/cli` debt are unchanged; zero new architecture debt is introduced.
-- Published-canary verification of `@netscript/kv` against `v0.0.10-canary.9` (for Cockpit PR #1046) happens post-merge after release cuts `canary.9` and is explicitly out of pre-merge scope.
+- Published-canary verification of `@netscript/kv` against `v0.0.10-canary.9` (for downstream consumers) happens post-merge after release cuts `canary.9` and is explicitly out of pre-merge scope.

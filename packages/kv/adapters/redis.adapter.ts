@@ -15,11 +15,7 @@
  */
 
 import { createWatchHandle } from '../application/watch-handle.ts';
-import {
-  KvAtomicCommitUnconfirmedError,
-  KvConnectionError,
-  KvError,
-} from '../application/errors.ts';
+import { KvConnectionError, KvError } from '../application/errors.ts';
 import { createPackageLogger } from '@netscript/logger';
 import { combineAtomicValue } from '../application/atomic-combine.ts';
 import { generateVersionstamp, keyHasPrefix, keyToString } from '../application/keys.ts';
@@ -45,7 +41,7 @@ import {
   type WatchMessage,
 } from './redis/codec.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
-import { assertRedisAtomicResult } from './redis/atomic-result.ts';
+import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
 import { keyToRedisKey } from './redis/serialization.ts';
 import { WatchBatchQueue } from './redis/watch-batch-queue.ts';
@@ -358,25 +354,15 @@ export class RedisKvAdapter implements WatchableKv {
       const multi = client.multi();
       const changes = this.queueMutations(multi, mutations, current, versionstamp);
 
-      let executed: unknown;
-      try {
-        executed = await multi.exec();
-      } catch {
-        throw new KvAtomicCommitUnconfirmedError('execution_unconfirmed');
-      }
-      if (executed === null) {
-        return 'conflict';
-      }
-      assertRedisAtomicResult(executed, mutations.length);
+      if (await execRedisAtomic(multi, mutations.length) === 'conflict') return 'conflict';
 
       await this.publishChanges(changes, versionstamp);
       return { ok: true, versionstamp };
     } catch (error: unknown) {
-      try {
-        await client.unwatch();
-      } catch {
-        logger.warn('Redis atomic cleanup failed after an operation failure');
-      }
+      await unwatchRedisSafely(
+        client,
+        () => logger.warn('Redis atomic cleanup failed after an operation failure'),
+      );
       throw error;
     }
   }

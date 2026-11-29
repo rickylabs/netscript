@@ -2,7 +2,7 @@
 
 ## Scope and Archetype
 
-- **Issue / PR:** Resolves `#2648` via PR `#2649` (`fix/redis-atomic-unconfirmed`), unblocking `v0.0.10-canary.9`, Cockpit PR `#1046`, and RFC 0008 S2 `#2676`.
+- **Issue / PR:** Resolves `#2648` via PR `#2649` (`fix/redis-atomic-unconfirmed`), unblocking `v0.0.10-canary.9`, downstream consumers, and RFC 0008 S2 `#2676`.
 - **Primary archetype:** `ARCHETYPE-2-integration.md` (`packages/kv` Redis adapter ports/adapters/errors).
 - **Secondary archetype:** `ARCHETYPE-6-cli-tooling.md` (`packages/cli/e2e` flat safe-diagnostics staging and `.llm/tools/docs` export-corpus strict mode).
 - **Scope overlay:** `SCOPE-docs.md` (`packages/kv/README.md` and generated MCP export corpus).
@@ -46,4 +46,4 @@
 ## Arch-Debt & Deferred Scope
 
 - **Arch-debt:** Zero new debt introduced; existing `packages/kv` and `packages/cli` entries remain unchanged.
-- **Deferred (post-merge):** Published-canary verification of `jsr:@netscript/kv@0.0.10-canary.9` against `redis-atomic-outcomes_test.ts` and downstream Cockpit PR `#1046` handoff happen after the release captain cuts `v0.0.10-canary.9`.
+- **Deferred (post-merge):** Published-canary verification of `jsr:@netscript/kv@0.0.10-canary.9` against `redis-atomic-outcomes_test.ts` and downstream consumer handoff happen after the release captain cuts `v0.0.10-canary.9`.

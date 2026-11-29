@@ -273,3 +273,43 @@ Deno.test('generated restart reporting refuses foreign names or another host eve
     undefined,
   );
 });
+
+Deno.test('documented observer captures trusted users restart failure while refusing foreign resources and hosts', async () => {
+  const scope = { projectRoot: context.project.projectRoot, appHost, runnerRoot: '/repo' };
+  const makeStderr = (name: string, host: string) =>
+    `Database client generated, but ${name} restart failed (Aspire exit 16).\nRun: aspire resource ${name} restart --apphost ${
+      JSON.stringify(host)
+    }`;
+  for (
+    const [resource, host, expected] of [
+      ['users', appHost, { resource: 'users', exit: 16 }],
+      ['dashboard', appHost, { resource: 'dashboard', exit: 16 }],
+      ['foreign-service', appHost, undefined],
+      ['users', '/foreign/apphost.mts', undefined],
+    ] as const
+  ) {
+    let observed: unknown = 'unset';
+    const observer = documentedDatabaseGenerateEvidence(
+      ['netscript', 'db', 'generate'],
+      scope,
+      (input) => {
+        observed = input.invocation.reportedRestart;
+        return Promise.resolve();
+      },
+    );
+    assert(observer);
+    await observer({
+      result: {
+        code: 1,
+        signal: null,
+        success: false,
+        stdout: new Uint8Array(),
+        stderr: new TextEncoder().encode(makeStderr(resource, host)),
+      },
+      startedAt: '2026-01-01T23:01:18.000Z',
+      completedAt: '2026-01-01T23:01:47.000Z',
+      signalAtSettlement: { abortRequested: false, deadlineExpired: false },
+    });
+    assertEquals(observed, expected);
+  }
+});

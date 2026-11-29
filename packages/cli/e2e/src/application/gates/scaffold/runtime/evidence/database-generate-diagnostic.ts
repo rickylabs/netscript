@@ -1,9 +1,46 @@
+/** Test-only evidence around the original database.generate command; no additional Aspire calls. */
 import type { CommandSignalAtSettlement } from '../../../../../ports/command-executor.ts';
 import type { CommandObservation } from '../../../../../domain/gate-definition.ts';
-/** Test-only evidence around the original database.generate command; no additional Aspire calls. */
 import { saveOwnedInvocationDiagnostics } from './owned-invocation-diagnostic.ts';
 import { type CapturedInvocation, diagnosticResourceName } from './invocation-diagnostic.ts';
 import { generatedAppName } from '../generated-app-name.ts';
+
+const COMMAND_CEILING_MS = 330_000;
+const DEFAULT_ASPIRE_START_TIMEOUT_SECONDS = 300;
+
+/** Trusted resource names provisioned by the documented scaffold walkthrough. */
+export const DOCUMENTED_SCAFFOLD_SCOPED_RESOURCES: readonly string[] = [
+  'users',
+  'dashboard',
+] as const;
+
+/** Decoded stdout/stderr captured from one direct native command execution. */
+export interface ObservedCommandOutput {
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+/** Injectable native command boundary used by inert documented-command controls. */
+export type ObservedCommandExecute = (
+  command: string,
+  options: Deno.CommandOptions,
+) => Promise<Deno.CommandOutput>;
+
+/** Trusted scope passed to the documented walkthrough command boundary. */
+export interface DocumentedScaffoldCommandInput {
+  readonly cwd: string;
+  readonly cliEntrypoint: string;
+  readonly projectRoot: string;
+  readonly appHost: string;
+  readonly repoRoot: string;
+  readonly scopedResources?: readonly string[];
+}
+
+/** Optional inert seams for testing the documented walkthrough command boundary. */
+export interface DocumentedScaffoldCommandSeams {
+  readonly execute?: ObservedCommandExecute;
+  readonly collect?: Parameters<typeof databaseGenerateEvidence>[0];
+}
 
 /** The nested Aspire exit is reported by the CLI, distinct from the captured database CLI exit. */
 export function reportedRestartFailure(
@@ -83,7 +120,12 @@ export function collectDatabaseGenerateExecution(input: {
 /** Select only the actual documented database-generation command, before native execution. */
 export function documentedDatabaseGenerateEvidence(
   words: readonly string[],
-  scope: { readonly projectRoot: string; readonly appHost: string; readonly runnerRoot: string },
+  scope: {
+    readonly projectRoot: string;
+    readonly appHost: string;
+    readonly runnerRoot: string;
+    readonly scopedResources?: readonly string[];
+  },
   collect?: Parameters<typeof databaseGenerateEvidence>[0],
 ):
   | ((
@@ -96,9 +138,11 @@ export function documentedDatabaseGenerateEvidence(
   ) => Promise<void>)
   | undefined {
   if (words[0] !== 'netscript' || words[1] !== 'db' || words[2] !== 'generate') return undefined;
+  const scopedResources = scope.scopedResources ?? DOCUMENTED_SCAFFOLD_SCOPED_RESOURCES;
   return ({ result, startedAt, completedAt, signalAtSettlement }) =>
     collectDatabaseGenerateExecution({
       ...scope,
+      scopedResources,
       startedAt,
       completedAt,
       result: {
@@ -109,6 +153,92 @@ export function documentedDatabaseGenerateEvidence(
         signalAtSettlement,
       },
     }, collect);
+}
+
+/** Run one direct command and invoke an optional post-settlement evidence observer. */
+export async function runObservedCommand(
+  executable: string,
+  args: readonly string[],
+  cwd: string,
+  afterCommand?: (
+    output: {
+      result: Deno.CommandOutput;
+      startedAt: string;
+      completedAt: string;
+      signalAtSettlement: CommandSignalAtSettlement;
+    },
+  ) => Promise<void>,
+  execute: ObservedCommandExecute = (program, options) =>
+    new Deno.Command(program, options).output(),
+): Promise<ObservedCommandOutput> {
+  const startingAspire = executable === 'aspire' && args[0] === 'start';
+  const startTimeout = Deno.env.get('ASPIRE_CLI_START_TIMEOUT') ??
+    String(DEFAULT_ASPIRE_START_TIMEOUT_SECONDS);
+  const ceiling = startingAspire
+    ? Math.max(COMMAND_CEILING_MS, (Number(startTimeout) + 30) * 1_000)
+    : COMMAND_CEILING_MS;
+  const startedAt = new Date().toISOString();
+  const commandSignal = AbortSignal.timeout(ceiling);
+  const result = await execute(executable, {
+    args: [...args],
+    cwd,
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+    signal: commandSignal,
+    ...(startingAspire ? { env: { ASPIRE_CLI_START_TIMEOUT: startTimeout } } : {}),
+  });
+  const signalAtSettlement: CommandSignalAtSettlement = {
+    abortRequested: commandSignal.aborted,
+    deadlineExpired: commandSignal.aborted && commandSignal.reason instanceof DOMException &&
+      commandSignal.reason.name === 'TimeoutError',
+  };
+  if (afterCommand) {
+    try {
+      await afterCommand({
+        result,
+        startedAt,
+        completedAt: new Date().toISOString(),
+        signalAtSettlement,
+      });
+    } catch {
+      console.warn('Documented command diagnostic collection unavailable');
+    }
+  }
+  const stdout = new TextDecoder().decode(result.stdout);
+  const stderr = new TextDecoder().decode(result.stderr);
+  if (!result.success) {
+    throw new Error(
+      `${executable} ${args.join(' ')} exited ${result.code}: ${stderr.slice(-6000)}\n${
+        stdout.slice(-6000)
+      }`,
+    );
+  }
+  return { stdout, stderr };
+}
+
+/** Execute one documented walkthrough command with its trusted database-generate observer. */
+export function runDocumentedScaffoldCommandOutput(
+  words: readonly string[],
+  args: readonly string[],
+  input: DocumentedScaffoldCommandInput,
+  seams: DocumentedScaffoldCommandSeams = {},
+): Promise<ObservedCommandOutput> {
+  const netscriptArgs = input.cliEntrypoint.startsWith('jsr:')
+    ? ['run', '-A', '--minimum-dependency-age=0', input.cliEntrypoint, ...args]
+    : ['run', '-A', input.cliEntrypoint, ...args];
+  return runObservedCommand(
+    words[0] === 'netscript' ? Deno.execPath() : 'aspire',
+    words[0] === 'netscript' ? netscriptArgs : args,
+    input.cwd,
+    documentedDatabaseGenerateEvidence(words, {
+      projectRoot: input.projectRoot,
+      appHost: input.appHost,
+      runnerRoot: input.repoRoot,
+      scopedResources: input.scopedResources,
+    }, seams.collect),
+    seams.execute,
+  );
 }
 
 async function save(
