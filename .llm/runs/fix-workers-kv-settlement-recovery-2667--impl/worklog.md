@@ -101,3 +101,52 @@ audit case) is recorded under "RED re-check" below.
 
 Carrier regeneration and docs checks follow the source commit, because the corpus generator reads
 committed sources. They are recorded below.
+
+### RED re-check (all 8 tests, base sources restored over head `539844477`)
+
+`git checkout 1af461125 -- <the 7 changed source files>`, run, `git checkout HEAD -- <same>`:
+`FAILED | 0 passed | 8 failed`. That covers F1, F2 ×3, F3, the latch audit, the concurrent-duplicate
+audit and the direct-dispatch audit. The working tree was clean afterwards.
+
+### Carriers and docs (after source commit `539844477`)
+
+| Command                            | Exit                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `deno task gen:mcp-export-corpus`  | 0 · `export-surface-corpus.generated.ts` refreshed (2 lines)           |
+| `deno task check:mcp-export-corpus`| 0                                                                      |
+| `deno task check:publish-assets`   | 0                                                                      |
+| `deno task check:agent-docs-prose` | 0                                                                      |
+| `deno task check:assets-barrel`    | 0 (no diff beyond the corpus)                                          |
+| `deno task docs:exports-drift`     | 0                                                                      |
+| `deno task docs:accuracy`          | 0                                                                      |
+
+### Drift: a parallel lane pushed a competing Round-5 fix to the PR branch
+
+`git fetch` at 14:14 CET showed the PR branch at `28e3de126`, not the base `1af461125`:
+
+- `01a9a3dec fix(workers): keep receipt-level settlement proof across Round-4 replay paths`
+- `28e3de126 chore(mcp): refresh export-surface corpus`
+
+Both were authored 14:04–14:06 CET by the same git identity, co-authored by Claude Opus 5.5. That
+lane chose a different mechanism. On every `markApplied` it writes a no-TTL per-receipt proof
+(`[prefix, 'receipt', key, messageId]`), and the owner receipt consumes that proof on its
+normal-path clear or on its recovery skip.
+
+Cross-check (sanitized; checkouts restored afterwards):
+
+| Suite                                                                 | On their head `28e3de126` | On this head `539844477` |
+| --------------------------------------------------------------------- | ------------------------- | ------------------------ |
+| `settlement-receipt-scope_test.ts` (this lane, 8 tests)               | 4 passed, **4 failed**    | 8 passed                 |
+| `settlement-recovery-round4_test.ts` (their lane, 4 tests)            | 4 passed                  | 4 passed                 |
+
+Their failures:
+
+1. **F3, second redelivery after the pump settles.** The first redelivery consumes the proof, so a
+   second copy of the original receipt (lost ack, or a duplicate copy) replays.
+2. **Latch audit, second redelivery.** Same consume-on-use window.
+3. **Concurrent duplicate of the same receipt at TTL 0.** The duplicate replays.
+4. **Direct dispatch, then a queue receipt.** The queue receipt is acked without running.
+
+A fast-forward push is impossible without integrating `01a9a3dec`. Superseding another lane's pushed
+design is the coordinator's decision, so this lane did not push, merge, or comment on the PR. The
+head stays local in this worktree pending that decision.
