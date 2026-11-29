@@ -1,0 +1,7 @@
+# Drift Log — fix-redis-atomic-unconfirmed--issue-2648
+
+Append-only record of divergences from defaults, prior branch baseline, or plan.
+
+1. **2026-11-29 — Owner matrix override (`minor` / authorized):** Implementation lane runs on `antigravity/gemini-4-neon` (`thought_level: xhigh`) per verbatim owner authorization on 2026-11-29 (`worklog.md` § Owner authorization). Separate-session, different-family IMPL-EVAL remains mandatory (`codex/gpt-6.2-sol` `xhigh` or `claudeAgent/claude-fable-5-2` `xhigh`, with `gemini-4-hydrogen` `xhigh` permitted for pass 2).
+2. **2026-11-29 — Aspire 17 `verify-documented-scaffold.ts` merge reconciliation (`minor`):** Current `origin/main` (`80c45587c`) introduced `runCommandOutput()` returning `CommandOutput` (`{ stdout, stderr }`) and `workerPid()` diagnostics (`aspirePs`, `detachLog`, `aspireStart`, `dbSeed`). Merged PR `#2649`'s `afterCommand` / `execute` seam into `runCommandOutput()`, added internal `runDocumentedScaffoldCommandOutput()` for `runVariant`, and preserved exported `documentedScaffoldCommand()` returning `Promise<string>` for `database-generate-diagnostic_test.ts`.
+3. **2026-11-29 — Derived carrier regeneration on `origin/main` (`minor`):** Dropped stale pre-Aspire-17 hunks in `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv` (13.5.3 literals) and `packages/mcp/src/infrastructure/export-surfaces/export-surface-corpus.generated.ts`, regenerating both cleanly on `origin/main` (`1061` Aspire 17.0.0 rows / `0` unmatched; MCP export corpus `37` packages / `314` subpaths / `9503` symbols).
