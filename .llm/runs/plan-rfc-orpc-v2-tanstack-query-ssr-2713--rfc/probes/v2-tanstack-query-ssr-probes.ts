@@ -41,7 +41,12 @@ import {
   useQuery as useTanStackQuery,
   useQueryClient as useTanStackQueryClient,
 } from 'npm:@tanstack/preact-query@5.108.4';
-import { type ComponentChildren, h } from 'npm:preact@10.29.8';
+import {
+  type ComponentChildren,
+  h,
+  options as preactOptions,
+  render as preactRender,
+} from 'npm:preact@10.29.8';
 import { useContext, useEffect, useMemo, useRef } from 'npm:preact@10.29.8/hooks';
 import { render as renderToString } from 'npm:preact-render-to-string@6.8.3';
 
@@ -2703,7 +2708,110 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   assertEquals(httpPrefetchServerAsyncCleanup, true);
 });
 
-Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and repeated-effect mutation dedup', () => {
+Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and component-effect type-tagged canonical mutation dedup', () => {
+  // Type-tagged canonical mutation-snapshot serializer mirroring RFC §3.3:
+  // - Distinct type tags prevent collisions across values preserved as distinct by JSON / Fresh jsonify / RPCJsonSerializer
+  //   (`1n` vs `"1n"`, `Date` vs ISO string, `Set` vs `Array`, `Map` vs plain object, `NaN`/`Infinity`/`-0`/`null`/`undefined`, custom classes).
+  // - Plain objects sort own enumerable keys lexicographically and omit `undefined`-valued own properties (matching JSON &
+  //   `RPCJsonSerializer`'s default `omitUndefinedProperties: true`) so `{ a: 1, b: 2 }` == `{ b: 2, a: 1 }` and cross-channel
+  //   switches (direct `state` prop <-> `<QueryHydrationScript>`) deduplicate cleanly.
+  // - Active-ancestor stack guards cycles without breaking DAG shared-reference equality.
+  function encodeCanonicalMutationValue(value: unknown, ancestors: object[]): unknown {
+    if (value === null) return ['null'];
+    if (value === undefined) return ['undef'];
+    switch (typeof value) {
+      case 'boolean':
+        return ['bool', value];
+      case 'string':
+        return ['str', value];
+      case 'number':
+        if (Number.isNaN(value)) return ['num', 'NaN'];
+        if (Object.is(value, -0)) return ['num', '-0'];
+        if (!Number.isFinite(value)) return ['num', value > 0 ? 'Infinity' : '-Infinity'];
+        return ['num', value];
+      case 'bigint':
+        return ['bigint', value.toString()];
+      case 'symbol':
+        return ['sym', String(value)];
+      case 'function':
+        return ['fn', value.name];
+      case 'object':
+        break;
+    }
+    const obj = value as object;
+    const cycleIdx = ancestors.indexOf(obj);
+    if (cycleIdx !== -1) {
+      return ['cycle', ancestors.length - 1 - cycleIdx];
+    }
+    ancestors.push(obj);
+    try {
+      if (obj instanceof Date) {
+        return ['date', Number.isNaN(obj.getTime()) ? 'Invalid' : obj.toISOString()];
+      }
+      if (obj instanceof URL) return ['url', obj.href];
+      if (obj instanceof RegExp) return ['regexp', obj.source, obj.flags];
+      if (ArrayBuffer.isView(obj)) {
+        const bytes = new Uint8Array(obj.buffer, obj.byteOffset, obj.byteLength);
+        return ['bin', obj.constructor?.name ?? 'TypedArray', Array.from(bytes)];
+      }
+      if (obj instanceof ArrayBuffer) {
+        return ['bin', 'ArrayBuffer', Array.from(new Uint8Array(obj))];
+      }
+      if (obj instanceof Set) {
+        return ['set', [...obj].map((entry) => encodeCanonicalMutationValue(entry, ancestors))];
+      }
+      if (obj instanceof Map) {
+        return [
+          'map',
+          [...obj.entries()].map(([k, v]) => [
+            encodeCanonicalMutationValue(k, ancestors),
+            encodeCanonicalMutationValue(v, ancestors),
+          ]),
+        ];
+      }
+      if (obj instanceof Error) {
+        const cause = (obj as { cause?: unknown }).cause;
+        return ['err', obj.name, obj.message, encodeCanonicalMutationValue(cause, ancestors)];
+      }
+      if (Array.isArray(obj)) {
+        return ['arr', obj.map((item) => encodeCanonicalMutationValue(item, ancestors))];
+      }
+      const proto = Object.getPrototypeOf(obj);
+      const isPlain = proto === Object.prototype || proto === null;
+      const rec = obj as Record<string, unknown>;
+      const keys = Object.keys(rec).sort();
+      if (isPlain) {
+        const entries: unknown[] = [];
+        for (const k of keys) {
+          if (rec[k] !== undefined) {
+            entries.push([k, encodeCanonicalMutationValue(rec[k], ancestors)]);
+          }
+        }
+        return ['obj', entries];
+      }
+      const ctorName = obj.constructor?.name ?? 'Object';
+      const entries = keys.map((k) => [k, encodeCanonicalMutationValue(rec[k], ancestors)]);
+      if (entries.length === 0 && typeof (rec as { toJSON?: unknown }).toJSON === 'function') {
+        return [
+          'inst',
+          ctorName,
+          encodeCanonicalMutationValue((rec as { toJSON: () => unknown }).toJSON(), ancestors),
+        ];
+      }
+      return ['inst', ctorName, entries];
+    } finally {
+      ancestors.pop();
+    }
+  }
+
+  function canonicalMutationsFingerprint(mutations: readonly unknown[]): string {
+    return JSON.stringify(encodeCanonicalMutationValue(mutations, []));
+  }
+
+  // Module-scoped bounded per-client mutation snapshot registry (auto-GC'd with client; LRU cap = 64)
+  const MAX_SEEN_MUTATION_SNAPSHOTS = 64;
+  const seenMutationSnapshotsByClient = new WeakMap<QueryClient, Set<string>>();
+
   // Unconditional-hook resolver prototype mirroring RFC §3.2–3.3
   const createEphemeralSsrClient = () =>
     new QueryClient({
@@ -2722,20 +2830,34 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     return { client: fallbackRef.current, inherited: false };
   }
 
+  function readScriptState(scriptId: string): NetScriptDehydratedState | undefined {
+    const doc = (globalThis as {
+      document?: { getElementById?: (id: string) => { textContent?: string | null } | null };
+    }).document;
+    const raw = doc?.getElementById?.(scriptId)?.textContent;
+    if (!raw) return undefined;
+    return JSON.parse(raw) as NetScriptDehydratedState;
+  }
+
   function PrototypeBoundary(props: {
     state?: NetScriptDehydratedState;
+    scriptId?: string;
+    scriptRevision?: number;
     queryClient?: QueryClient;
     children?: ComponentChildren;
   }) {
     const { client, inherited } = useResolvedClient(props.queryClient);
-    const hydratedMutationsByClientRef = useRef<WeakMap<QueryClient, WeakSet<object>>>(
-      new WeakMap(),
-    );
+
+    const resolvedState = useMemo(() => {
+      if (props.state !== undefined) return props.state;
+      if (props.scriptId) return readScriptState(props.scriptId);
+      return undefined;
+    }, [props.state, props.scriptId, props.scriptRevision]);
 
     const prepared = useMemo(() => {
-      if (!props.state) return undefined;
-      return prepareDehydratedState(props.state, undefined, client);
-    }, [client, props.state]);
+      if (!resolvedState) return undefined;
+      return prepareDehydratedState(resolvedState, undefined, client);
+    }, [client, resolvedState]);
 
     const deferred = useMemo(() => {
       if (!prepared) return undefined;
@@ -2759,22 +2881,41 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     }, [client, prepared]);
 
     useEffect(() => {
-      if (!deferred || !props.state) return;
-      let seenForClient = hydratedMutationsByClientRef.current.get(client);
-      if (!seenForClient) {
-        seenForClient = new WeakSet();
-        hydratedMutationsByClientRef.current.set(client, seenForClient);
+      if (!deferred) return;
+      let shouldHydrateMutations = false;
+      let fingerprint: string | undefined;
+      let seenForClient: Set<string> | undefined;
+
+      if (deferred.mutations.length > 0) {
+        fingerprint = canonicalMutationsFingerprint(deferred.mutations);
+        seenForClient = seenMutationSnapshotsByClient.get(client);
+        if (!seenForClient) {
+          seenForClient = new Set();
+          seenMutationSnapshotsByClient.set(client, seenForClient);
+        }
+        if (seenForClient.has(fingerprint)) {
+          // LRU refresh on hit so active pages remain within the 64-entry retention window
+          seenForClient.delete(fingerprint);
+          seenForClient.add(fingerprint);
+        } else {
+          shouldHydrateMutations = true;
+        }
       }
-      const shouldHydrateMutations = deferred.mutations.length > 0 &&
-        !seenForClient.has(props.state);
+
       if (deferred.queries.length > 0 || shouldHydrateMutations) {
         hydrate(client, {
           queries: deferred.queries,
           mutations: shouldHydrateMutations ? deferred.mutations : [],
         }, { defaultOptions: { deserializeData: (d: unknown) => d } });
-        if (shouldHydrateMutations) seenForClient.add(props.state);
+        if (shouldHydrateMutations && seenForClient && fingerprint !== undefined) {
+          seenForClient.add(fingerprint);
+          if (seenForClient.size > MAX_SEEN_MUTATION_SNAPSHOTS) {
+            const oldest = seenForClient.values().next().value;
+            if (oldest !== undefined) seenForClient.delete(oldest);
+          }
+        }
       }
-    }, [client, deferred, props.state]);
+    }, [client, deferred]);
 
     if (!inherited || props.queryClient) {
       return h(QueryClientProvider, { client }, props.children);
@@ -2870,18 +3011,108 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     TypeError,
   );
 
-  // 7. Unified canonical per-(client, source) mutation deduplication — BOTH direct `state` props
-  //    (including freshly deserialized `<Partial>` clones!) AND `<QueryHydrationScript>` text:
-  //    - Module-scoped `WeakMap<QueryClient, Set<string>>` capped at `MAX_SEEN_MUTATION_SNAPSHOTS = 64`
-  //      entries per destination client (LRU-refreshed on hit; FIFO-evicted past 64; auto-GC'd with client).
-  //    - Fast-path skip when `prepared.mutations.length === 0` (zero cost on SSR `SsrQueryClient` payloads!).
-  //    - Keyed by canonical serialized normalized mutations snapshot (`JSON.stringify(prepared.mutations)`),
-  //      so BOTH same-reference revisits AND freshly-deserialized direct-state revisits (`A1 -> B -> A2`)
-  //      AND script-tag revisits (`A -> B -> A`) produce 2 mutations (never 3!) while retained in the 64-entry
-  //      window, while switching to `clientB` still hydrates `clientB` once and a brand-new mutation `A3` hydrates!
+  // 7. Real Preact component-effect controls exercising `PrototypeBoundary`'s `useEffect` directly!
+  interface MiniDomNode {
+    nodeType: number;
+    localName: string;
+    nodeName: string;
+    childNodes: MiniDomNode[];
+    parentNode: MiniDomNode | null;
+    data: string;
+    style: Record<string, string>;
+    readonly firstChild: MiniDomNode | null;
+    readonly nextSibling: MiniDomNode | null;
+    appendChild(child: MiniDomNode): MiniDomNode;
+    insertBefore(child: MiniDomNode, before: MiniDomNode | null): MiniDomNode;
+    removeChild(child: MiniDomNode): MiniDomNode;
+    setAttribute(name: string, value: string): void;
+    removeAttribute(name: string): void;
+  }
+  const makeMiniDom = () => {
+    const scripts = new Map<string, string>();
+    const mkNode = (nodeType: number, tag = ''): MiniDomNode => {
+      const node: MiniDomNode = {
+        nodeType,
+        localName: tag,
+        nodeName: tag.toUpperCase(),
+        childNodes: [],
+        parentNode: null,
+        data: '',
+        style: {},
+        get firstChild() {
+          return this.childNodes[0] ?? null;
+        },
+        get nextSibling() {
+          if (!this.parentNode) return null;
+          const idx = this.parentNode.childNodes.indexOf(this);
+          return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null;
+        },
+        appendChild(c) {
+          return this.insertBefore(c, null);
+        },
+        insertBefore(c, before) {
+          if (c.parentNode) c.parentNode.removeChild(c);
+          c.parentNode = this;
+          const idx = before ? this.childNodes.indexOf(before) : -1;
+          if (idx >= 0) this.childNodes.splice(idx, 0, c);
+          else this.childNodes.push(c);
+          return c;
+        },
+        removeChild(c) {
+          const idx = this.childNodes.indexOf(c);
+          if (idx >= 0) this.childNodes.splice(idx, 1);
+          c.parentNode = null;
+          return c;
+        },
+        setAttribute() {},
+        removeAttribute() {},
+      };
+      return node;
+    };
+    const g = globalThis as Record<string, unknown>;
+    const prevDoc = g.document;
+    g.document = {
+      createElement: (tag: string) => mkNode(1, tag),
+      createElementNS: (_ns: string, tag: string) => mkNode(1, tag),
+      createTextNode: (t: string) => {
+        const n = mkNode(3);
+        n.data = t;
+        return n;
+      },
+      getElementById: (id: string) => (scripts.has(id) ? { textContent: scripts.get(id)! } : null),
+    };
+    const prevRaf = preactOptions.requestAnimationFrame;
+    const prevDebounce = preactOptions.debounceRendering;
+    const pendingRaf: Array<() => void> = [];
+    preactOptions.requestAnimationFrame = (cb: () => void) => {
+      pendingRaf.push(cb);
+    };
+    preactOptions.debounceRendering = (cb: () => void) => {
+      cb();
+    };
+    return {
+      root: mkNode(1, 'div'),
+      setScript(id: string, text: string) {
+        scripts.set(id, text);
+      },
+      flushEffects() {
+        while (pendingRaf.length > 0) {
+          const cb = pendingRaf.shift()!;
+          cb();
+        }
+      },
+      restore() {
+        preactOptions.requestAnimationFrame = prevRaf;
+        preactOptions.debounceRendering = prevDebounce;
+        if (prevDoc === undefined) delete g.document;
+        else g.document = prevDoc;
+      },
+    };
+  };
+
   const makePausedMutationState = (
     mutationKey: string[],
-    id: number,
+    variables: unknown,
     submittedAt: number,
   ): NetScriptDehydratedState => {
     const tmp = new QueryClient();
@@ -2893,95 +3124,161 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       failureReason: null,
       isPaused: true,
       status: 'pending',
-      variables: { id },
+      variables,
       submittedAt,
     });
     const dehydrated = dehydrateWithCodec(tmp, { isSsrClient: false });
     tmp.clear();
     return dehydrated;
   };
-  const mutStateA1 = makePausedMutationState(['save-a'], 1, 1_700_000_000_001);
-  // Freshly deserialized clone of A1 (simulating Fresh `<Partial>` back-navigation creating a new object!)
-  const mutStateA2Clone = JSON.parse(JSON.stringify(mutStateA1)) as NetScriptDehydratedState;
-  assertFalse(mutStateA1 === mutStateA2Clone);
-  const mutStateB = makePausedMutationState(['save-b'], 2, 1_700_000_000_002);
-  // Distinct new mutation on the same key with a new timestamp/payload -> MUST still hydrate!
-  const mutStateA3Distinct = makePausedMutationState(['save-a'], 3, 1_700_000_000_003);
-  const scriptTextA = JSON.stringify(mutStateA1);
-  const scriptTextB = JSON.stringify(mutStateB);
 
-  const seenSnapshotsByClient = new WeakMap<QueryClient, Set<string>>();
-  const MAX_SEEN_MUTATION_SNAPSHOTS = 64;
+  class ProbeDecimal {
+    constructor(readonly raw: string) {}
+  }
 
-  const canonicalMutationsFingerprint = (mutations: readonly unknown[]): string =>
-    JSON.stringify(mutations, (_key, val) => (typeof val === 'bigint' ? `${val}n` : val));
-
-  const hydrateMutationsOnceForClient = (
-    targetClient: QueryClient,
-    stateObj: NetScriptDehydratedState,
-  ) => {
-    const prep = prepareDehydratedState(stateObj, undefined, targetClient);
-    if (prep.mutations.length === 0) return;
-    const fingerprint = canonicalMutationsFingerprint(prep.mutations);
-    let seen = seenSnapshotsByClient.get(targetClient);
-    if (!seen) {
-      seen = new Set();
-      seenSnapshotsByClient.set(targetClient, seen);
-    }
-    if (seen.has(fingerprint)) {
-      // LRU refresh on hit so active pages remain within the 64-entry retention window
-      seen.delete(fingerprint);
-      seen.add(fingerprint);
-      return;
-    }
-    hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
-      defaultOptions: { deserializeData: (d: unknown) => d },
-    });
-    seen.add(fingerprint);
-    if (seen.size > MAX_SEEN_MUTATION_SNAPSHOTS) {
-      const oldest = seen.values().next().value;
-      if (oldest !== undefined) seen.delete(oldest);
-    }
-  };
-
-  // Direct object prop: same-ref repeat + B + freshly-deserialized A2 clone revisit -> 2 mutations (NOT 3!),
-  // then distinct A3 -> 3 mutations; switching to clientB with A2 clone -> hydrates clientB ONCE!
+  const dom = makeMiniDom();
   const browserQcA = new QueryClient();
   const browserQcB = new QueryClient();
-  hydrateMutationsOnceForClient(browserQcA, mutStateA1);
-  hydrateMutationsOnceForClient(browserQcA, mutStateA1); // repeated same-ref -> still 1
-  hydrateMutationsOnceForClient(browserQcA, mutStateB); // B -> 2
-  hydrateMutationsOnceForClient(browserQcA, mutStateA2Clone); // newly deserialized A2 revisit -> still 2!
-  assertEquals(browserQcA.getMutationCache().getAll().length, 2);
-  hydrateMutationsOnceForClient(browserQcA, mutStateA3Distinct); // distinct new mutation -> 3!
-  assertEquals(browserQcA.getMutationCache().getAll().length, 3);
-  hydrateMutationsOnceForClient(browserQcB, mutStateA2Clone); // switch destination client A -> B -> hydrates B once!
-  hydrateMutationsOnceForClient(browserQcB, mutStateA1); // same content on B -> still 1!
-  assertEquals(browserQcB.getMutationCache().getAll().length, 1);
+  const distinctQc = new QueryClient();
+  const lruQc = new QueryClient();
+  try {
+    const renderBoundary = (props: {
+      state?: NetScriptDehydratedState;
+      scriptId?: string;
+      scriptRevision?: number;
+      queryClient: QueryClient;
+    }) => {
+      preactRender(
+        h(PrototypeBoundary, { ...props, children: h('span', null, 'ok') }),
+        dom.root as unknown as Element,
+      );
+      dom.flushEffects();
+    };
 
-  // Script-tag mode: A -> B -> A revisit on scriptQcA MUST produce 2 mutations (NOT 3!),
-  // AND switching to scriptQcB with scriptTextA MUST hydrate scriptQcB once!
-  const scriptQcA = new QueryClient();
-  const scriptQcB = new QueryClient();
-  const applyScriptSource = (targetClient: QueryClient, rawText: string) => {
-    const parsed = JSON.parse(rawText) as NetScriptDehydratedState;
-    hydrateMutationsOnceForClient(targetClient, parsed);
-  };
-  applyScriptSource(scriptQcA, scriptTextA);
-  applyScriptSource(scriptQcA, scriptTextB);
-  applyScriptSource(scriptQcA, scriptTextA); // revisit A -> still 2!
-  applyScriptSource(scriptQcB, scriptTextA); // client switch -> hydrates B once!
-  applyScriptSource(scriptQcB, scriptTextA); // repeat on B -> still 1!
-  assertEquals(scriptQcA.getMutationCache().getAll().length, 2);
-  assertEquals(scriptQcB.getMutationCache().getAll().length, 1);
+    // 7a. Key-order invariance ({ a: 1, b: 2 } vs { b: 2, a: 1 }) + same-client channel switch + A1 -> B -> A2 clone revisit:
+    const mutKeyOrder1 = makePausedMutationState(['save-order'], { a: 1, b: 2 }, 1_700_000_000_001);
+    const mutKeyOrder2 = makePausedMutationState(['save-order'], { b: 2, a: 1 }, 1_700_000_000_001);
+    const mutKeyOrderClone = freshJsonifyParse<NetScriptDehydratedState>(
+      freshJsonifyStringify(mutKeyOrder1),
+    );
+    assertFalse(mutKeyOrder1 === mutKeyOrderClone);
+    const mutStateB = makePausedMutationState(['save-b'], { id: 2 }, 1_700_000_000_002);
+    const mutStateDistinct = makePausedMutationState(
+      ['save-order'],
+      { a: 1, b: 3 },
+      1_700_000_000_003,
+    );
 
-  serverQc.clear();
-  clientA.clear();
-  clientB.clear();
-  browserQcA.clear();
-  browserQcB.clear();
-  scriptQcA.clear();
-  scriptQcB.clear();
+    renderBoundary({ queryClient: browserQcA, state: mutKeyOrder1 });
+    renderBoundary({ queryClient: browserQcA, state: mutKeyOrder2 }); // reordered keys -> STILL 1!
+    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutKeyOrder2));
+    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 1 }); // cross-channel switch -> STILL 1!
+    assertEquals(browserQcA.getMutationCache().getAll().length, 1);
+
+    renderBoundary({ queryClient: browserQcA, state: mutStateB }); // B -> 2
+    renderBoundary({ queryClient: browserQcA, state: mutKeyOrderClone }); // freshly jsonify-deserialized A2 revisit -> STILL 2!
+    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutStateB));
+    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 2 }); // script B -> STILL 2!
+    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutKeyOrder1));
+    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 3 }); // script A revisit -> STILL 2!
+    assertEquals(browserQcA.getMutationCache().getAll().length, 2);
+
+    renderBoundary({ queryClient: browserQcA, state: mutStateDistinct }); // genuinely distinct payload -> 3!
+    assertEquals(browserQcA.getMutationCache().getAll().length, 3);
+
+    // 7b. Destination client switch (clientA -> clientB) hydrates clientB once!
+    renderBoundary({ queryClient: browserQcB, state: mutKeyOrderClone });
+    renderBoundary({ queryClient: browserQcB, state: mutKeyOrder2 }); // reordered keys on B -> still 1!
+    assertEquals(browserQcB.getMutationCache().getAll().length, 1);
+
+    // 7c. Distinct value preservation through Fresh 2.3.3 `jsonify` & `PrototypeBoundary` effect:
+    //     `1n` vs `"1n"`, `Date` vs ISO string, `Set` vs `Array`, `Map` vs plain object,
+    //     `NaN` vs `null` vs `undefined`, `ProbeDecimal` vs plain `{ raw }` -> ZERO false collapses!
+    const ts = 1_700_000_001_000;
+    const rawBigIntState = makePausedMutationState(['val'], { v: 1n }, ts);
+    const rawStr1nState = makePausedMutationState(['val'], { v: '1n' }, ts);
+    // Round-trip BOTH through real Fresh 2.3.3 jsonify (matching `<Partial>` prop hydration!)
+    const freshBigIntState = freshJsonifyParse<NetScriptDehydratedState>(
+      freshJsonifyStringify(rawBigIntState),
+    );
+    const freshStr1nState = freshJsonifyParse<NetScriptDehydratedState>(
+      freshJsonifyStringify(rawStr1nState),
+    );
+    renderBoundary({ queryClient: distinctQc, state: freshBigIntState });
+    renderBoundary({ queryClient: distinctQc, state: freshStr1nState }); // MUST NOT collapse `1n` and `"1n"`!
+    assertEquals(distinctQc.getMutationCache().getAll().length, 2);
+
+    // Re-rendering `1n` again still deduplicates (stays 2), while Date/ISO/Set/Array/Map/Plain/NaN/null/undef/class are all distinct!
+    renderBoundary({
+      queryClient: distinctQc,
+      state: freshJsonifyParse<NetScriptDehydratedState>(freshJsonifyStringify(rawBigIntState)),
+    });
+    assertEquals(distinctQc.getMutationCache().getAll().length, 2);
+
+    const distinctPayloads: unknown[] = [
+      new Date('2026-01-01T00:00:00.000Z'),
+      '2026-01-01T00:00:00.000Z',
+      new Set([1, 2]),
+      [1, 2],
+      new Map([['a', 1]]),
+      { a: 1 },
+      Number.NaN,
+      null,
+      undefined,
+      new ProbeDecimal('10.00'),
+      { raw: '10.00' },
+    ];
+    for (const payload of distinctPayloads) {
+      renderBoundary({
+        queryClient: distinctQc,
+        state: makePausedMutationState(['distinct'], payload, ts),
+      });
+    }
+    assertEquals(distinctQc.getMutationCache().getAll().length, 2 + distinctPayloads.length);
+
+    // 7d. 64-entry LRU eviction boundary through `PrototypeBoundary` effect:
+    const states65 = Array.from(
+      { length: MAX_SEEN_MUTATION_SNAPSHOTS + 1 },
+      (_, idx) => makePausedMutationState(['lru'], { idx }, ts + idx),
+    );
+    for (let i = 0; i < MAX_SEEN_MUTATION_SNAPSHOTS; i += 1) {
+      renderBoundary({ queryClient: lruQc, state: states65[i] });
+    }
+    assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS);
+    // Touch #0 (refreshes its LRU slot without adding a mutation -> #1 is now oldest!)
+    renderBoundary({ queryClient: lruQc, state: states65[0] });
+    assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS);
+    // Insert #64 -> evicts #1 (NOT #0!)
+    renderBoundary({ queryClient: lruQc, state: states65[MAX_SEEN_MUTATION_SNAPSHOTS] });
+    assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 1);
+    // Revisiting #0 stays deduplicated (still 65), while revisiting evicted #1 re-hydrates (66)!
+    renderBoundary({ queryClient: lruQc, state: states65[0] });
+    assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 1);
+    renderBoundary({ queryClient: lruQc, state: states65[1] });
+    assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 2);
+
+    // 7e. Active-ancestor cycle guard + DAG shared-reference equality:
+    const shared = { k: 1 };
+    assertEquals(
+      canonicalMutationsFingerprint([{ a: shared, b: shared }]),
+      canonicalMutationsFingerprint([{ b: { k: 1 }, a: { k: 1 } }]),
+    );
+    const cyc: Record<string, unknown> = { name: 'loop' };
+    cyc.self = cyc;
+    assertStringIncludes(canonicalMutationsFingerprint([cyc]), '"cycle"');
+
+    preactRender(null, dom.root as unknown as Element);
+    dom.flushEffects();
+  } finally {
+    dom.restore();
+    serverQc.clear();
+    clientA.clear();
+    clientB.clear();
+    browserQcA.clear();
+    browserQcB.clear();
+    distinctQc.clear();
+    lruQc.clear();
+  }
 });
 
 Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery accepts plain, legacy zero-arg queryFn(), SDK, and DataTag v2 options with 0-3 explicit type args', () => {

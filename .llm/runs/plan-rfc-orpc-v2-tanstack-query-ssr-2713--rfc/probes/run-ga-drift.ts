@@ -32,10 +32,12 @@ function parseOrpcVersion(args: readonly string[]): string {
 
 const version = parseOrpcVersion(Deno.args);
 const probeFile = new URL('./v2-tanstack-query-ssr-probes.ts', import.meta.url).pathname;
+const contractCheckFile = new URL('./ssr-query-client-contract-check.ts', import.meta.url).pathname;
 const importMap = {
   imports: {
     '@orpc/client': `npm:@orpc/client@${version}`,
     '@orpc/client/fetch': `npm:@orpc/client@${version}/fetch`,
+    '@orpc/contract': `npm:@orpc/contract@${version}`,
     '@orpc/server': `npm:@orpc/server@${version}`,
     '@orpc/server/fetch': `npm:@orpc/server@${version}/fetch`,
     '@orpc/tanstack-query': `npm:@orpc/tanstack-query@${version}`,
@@ -46,23 +48,40 @@ const tmpMapPath = await Deno.makeTempFile({ prefix: 'orpc-v2-drift-', suffix: '
 let exitCode = 1;
 try {
   await Deno.writeTextFile(tmpMapPath, JSON.stringify(importMap, null, 2));
-  const child = new Deno.Command(Deno.execPath(), {
+  const checkCmd = new Deno.Command(Deno.execPath(), {
     args: [
-      'test',
+      'check',
       '--no-lock',
       '--no-config',
       '--import-map',
       tmpMapPath,
-      '--sanitize-ops',
-      '--sanitize-resources',
-      '-A',
-      probeFile,
+      contractCheckFile,
     ],
     stdout: 'inherit',
     stderr: 'inherit',
   });
-  const status = await child.output();
-  exitCode = status.code;
+  const checkStatus = await checkCmd.output();
+  if (checkStatus.code !== 0) {
+    exitCode = checkStatus.code;
+  } else {
+    const child = new Deno.Command(Deno.execPath(), {
+      args: [
+        'test',
+        '--no-lock',
+        '--no-config',
+        '--import-map',
+        tmpMapPath,
+        '--sanitize-ops',
+        '--sanitize-resources',
+        '-A',
+        probeFile,
+      ],
+      stdout: 'inherit',
+      stderr: 'inherit',
+    });
+    const status = await child.output();
+    exitCode = status.code;
+  }
 } finally {
   await Deno.remove(tmpMapPath).catch(() => undefined);
 }
