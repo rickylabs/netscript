@@ -22,18 +22,29 @@
   packages/sdk/src/in-process/mod.ts packages/sdk/src/client/mod.ts` and the combined package sweep
   of `deno task doc:lint --root packages/sdk`), `./in-process` contributes **0 errors** (`0
   private-type-ref`, `0 missing-jsdoc`, `0 other`), and `deno publish --dry-run` passes with zero
-  slow types.
+  slow types. Adding the dedicated `packages/sdk/src/in-process/` server/host subpath directory
+  (6 immediate children `<= 12`) also deepens `packages/sdk/src/` immediate children from **14 to
+  15** against the F-16 / R-FOLD-CARD cap of 12 (`origin/main` baseline `80c45587c` = 14, tracked
+  under `sdk-stream-source-placement-2100`; `check-doctrine.ts --root packages/sdk` reports
+  `WARN F-16` with `FAIL=0`).
 - **Why deferred / cost:** Decomposing `@netscript/sdk`'s pre-existing root/client/ports/presets
-  barrels to `<= 20` symbols requires a breaking major-version import migration outside RFC 0011.
-  The accepted cost is `+1` browser-safe type export per pre-existing barrel with zero runtime
-  symbol growth, zero `node:*`, `@netscript/kv`, `@netscript/logger`, or `src/in-process/` edges on
+  barrels to `<= 20` symbols and consolidating `packages/sdk/src/` from 15 to `<= 12` immediate
+  children require a broader internal/public reorganization outside RFC 0011. Placing
+  `src/in-process/` directly under `packages/sdk/src/` matches sibling focused subpaths
+  (`src/auto-update/`, `src/desktop/`, `src/discovery/`, `src/telemetry/`) and enforces hard static
+  browser-safety isolation from universal barrels. The accepted cost is `+1` browser-safe type
+  export per pre-existing barrel with zero runtime symbol growth, `+1` immediate directory under
+  `packages/sdk/src/` (`14 -> 15`, extending `sdk-stream-source-placement-2100` for `src/in-process/`
+  only), zero `node:*`, `@netscript/kv`, `@netscript/logger`, or `src/in-process/` edges on
   universal entrypoints, and honoring the accepted `14 <= 20` F-5 cap on `./in-process` while
   verifying zero multi-entrypoint JSR doc-lint errors across `./in-process` + `./client` (retaining
   the unchanged 3 pre-existing combined package diagnostics already tracked under `#2039`).
 - **Owner:** `@netscript/sdk` maintainers.
-- **Target:** Next breaking SDK barrel-consolidation pass (before 1.0 API freeze); do not add new
-  runtime in-process or future-transport helpers to `.`, `./client`, `./presets`, or `./ports`, and
-  do not introduce any new combined `deno doc --lint` diagnostics.
+- **Target:** Next breaking SDK barrel-consolidation / `src/` directory-consolidation pass (before
+  1.0 API freeze, jointly with `sdk-stream-source-placement-2100`); do not add new runtime
+  in-process or future-transport helpers to `.`, `./client`, `./presets`, or `./ports`, do not add
+  further immediate children under `packages/sdk/src/`, and do not introduce any new combined
+  `deno doc --lint` diagnostics.
 - **Linked plan:** `rfcs/0011-in-process-service-link.md` § "Public export delta and bounded F-5
   subpath budget"; `.llm/runs/plan-rfc-in-process-service-link-451--rfc/`; issue #451; issue #2699.
 - **Created:** 2026-11-29.

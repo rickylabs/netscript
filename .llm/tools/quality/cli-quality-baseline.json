@@ -54,7 +54,6 @@
     "packages/cli/src/kernel/application/ui/registry-lifecycle_test.ts": "4aa962285b4099a850613ea78c54efe8c987fa749fe27a46d24023d367184754",
     "packages/cli/src/kernel/constants/version-drift_test.ts": "5d46dc8feb3f801badf4e5b8fcd70c073e78ba505ea13f3f2fbc0b7277b8f976",
     "packages/cli/src/kernel/domain/cache-backend.ts": "9ae56cb019a7c79f7e066d329978bbca4bfeb78f99e2374f679be19c9bb13ac8",
-    "packages/cli/src/kernel/domain/dependency-closures/netscript-web-runtime-closure.ts": "39f96e05d7ff0d99b297b0423762b65edde77727ed30a02d9473da613f26d0ad",
     "packages/cli/src/kernel/domain/deploy/activation-convention_test.ts": "bd6869920bf941934766fc6f6eec8f07f318e359a165e2ff28108762bf915b29",
     "packages/cli/src/kernel/domain/deploy/service-deploy-target.ts": "7b2d9a1244cbcb9b61d0b9f9f03cb8afede728db2dfd675b72105346eacef734",
     "packages/cli/src/kernel/templates/aspire/generate-apphost-package-json_test.ts": "56897b1e76698c6407fd1f0f7933dc77aef0e1b40c88c27afd4c0c5a9eb9ad08",
