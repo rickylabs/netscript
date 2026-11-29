@@ -176,18 +176,23 @@ export function buildAppliedMarkerMetadata(
   };
 }
 
-/** Clear the no-TTL pending-completion guard with bounded transient retry. */
+/**
+ * Clear the no-TTL pending-completion guard with bounded transient retry. Recovery paths pass
+ * `recordSettledReceipt` so the guarded message keeps durable receipt-scoped proof.
+ */
 export async function settleClearPendingCompletion(
   idempotency: WorkerIdempotencyPort,
   key: string,
   executionId?: string,
   signal?: AbortSignal,
+  recordSettledReceipt = false,
 ): Promise<SettlementOutcome<void>> {
   if (typeof idempotency.clearPendingCompletion !== 'function') {
     return { settled: true, value: undefined, attempts: 0, verifiedAfterUnknown: false };
   }
+  const options = recordSettledReceipt ? { recordSettledReceipt: true } : undefined;
   return await settleWriteWithVerification(
-    () => idempotency.clearPendingCompletion!(key, executionId),
+    () => idempotency.clearPendingCompletion!(key, executionId, options),
     { signal },
   );
 }
@@ -198,9 +203,10 @@ export async function clearPendingCompletionBestEffort(
   key: string,
   executionId?: string,
   signal?: AbortSignal,
+  recordSettledReceipt = false,
 ): Promise<void> {
   try {
-    await settleClearPendingCompletion(idempotency, key, executionId, signal);
+    await settleClearPendingCompletion(idempotency, key, executionId, signal, recordSettledReceipt);
   } catch {
     // Remaining pending markers carry messageId provenance and are cleared on the next delivery.
   }
