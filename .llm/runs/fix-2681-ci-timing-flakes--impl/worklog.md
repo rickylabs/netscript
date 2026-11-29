@@ -1,0 +1,126 @@
+# Worklog: Issue #2681 — CI Timing Flakes (`worker-abort-lifecycle_test.ts` & `shutdown-requeue_test.ts`)
+
+## Run Metadata
+
+| Field          | Value                                                            |
+| -------------- | ---------------------------------------------------------------- |
+| Run ID         | `fix-2681-ci-timing-flakes--impl`                                |
+| Branch         | `fix/2681-ci-timing-flakes`                                      |
+| Archetype      | Archetype 5 (`plugins/workers`) + Archetype 2 (`packages/queue`) |
+| Scope overlays | `none`                                                           |
+
+## Owner Authorization (Verbatim)
+
+> Owner confirmed tackling #2667 and #2681 for `0.0.10` on 2026-11-29. Run on **Neon** (`antigravity/gemini-4-neon`, `thought_level: "xhigh"`); keep independent separate-session IMPL-EVAL mandatory (Codex `gpt-6.2-sol` or Claude `claude-fable-5-2` `xhigh`, or Hydrogen `xhigh` for pass 2).
+
+## Plan-Gate Decision
+
+- **`PLAN-EVAL: N/A`** — Recorded prior to implementation per `.llm/harness/workflow/run-loop.md` §4:
+  this leaf is a bounded two-file test-flake repair whose issue body (#2681) and live reproductions
+  already fix the exact contract, scope, acceptance criteria, and gates with zero public-API or
+  product behavior changes. Tier-A slice review and mandatory independent separate-session IMPL-EVAL
+  remain in full force.
+
+## Design
+
+### Public Surface
+
+- None — zero changes to any exported module, package contract, or runtime behavior.
+
+### Domain Vocabulary
+
+- `ManualDrainClock` (test-local in `worker-abort-lifecycle_test.ts`) — deterministic
+  `WorkerDrainClock` implementation with `waitForScheduled()` barrier and `advance(ms)`.
+- `withTempKvPath` (test-local in `shutdown-requeue_test.ts`) — scoped temp SQLite directory helper
+  for file-backed `DenoKvAdapter` restart tests.
+
+### Ports
+
+- Consumes existing `WorkerDrainClock` (`@netscript/plugin-workers-core/shutdown`),
+  `resolveWorkerDrainBudget` (`@netscript/plugin-workers-core/shutdown`), and
+  `MemoryDeadLetterStore` (`@netscript/queue/testing`). No new ports created.
+
+### Constants
+
+- Existing `resolveWorkerDrainBudget({ drainTimeoutMs: 200, abortGracePeriodMs: 5 })` derives
+  `workMs` (`187`) rather than duplicating numeric literals.
+- `TEST_BOUNDED_TIMEOUT_MS = 10_000` (hang-guard only, not a product budget).
+
+### Commit Slices
+
+| # | Slice | Gate | Files |
+| - | ----- | ---- | ----- |
+| 0 | Harness bootstrap (`fix-2681-ci-timing-flakes--impl`) + open draft PR | Artifacts complete & draft PR live | `.llm/runs/fix-2681-ci-timing-flakes--impl/*` |
+| 1 | Prove `worker-abort-lifecycle_test.ts` is drain-clock deterministic and leak-free | 50x isolated `--sanitize-ops --sanitize-resources` + scoped wrappers | `plugins/workers/worker/worker-abort-lifecycle_test.ts`, `.llm/runs/fix-2681-ci-timing-flakes--impl/{worklog,context-pack}.md` |
+| 2 | Prove `shutdown-requeue_test.ts` Deno KV restarts cannot hit 5s `parkDelayMs` race | 50x isolated `--sanitize-ops --sanitize-resources` + full package gates (`quality:scan`, `arch:check`, `audit-jsr-package`) | `packages/queue/tests/shutdown-requeue_test.ts`, `.llm/runs/fix-2681-ci-timing-flakes--impl/{worklog,context-pack}.md` |
+
+### Deferred Scope
+
+- None for #2681. Issue #2667 (workers post-effect KV settlement recovery) is handled in its own
+  separate clean leaf PR after #2681 lands.
+
+### Contributor Path
+
+- Worker drain-lifecycle tests should always inject `MemoryDeadLetterStore` (to avoid opening the
+  global disk SQLite KV store) and `ManualDrainClock` via `WorkerOptions.drainClock` when testing
+  `Worker.stop()` drain boundaries.
+- Deno KV adapter-restart tests should use a temp file-backed `DenoKvAdapter({ path, queueName })`
+  when exercising stop/reopen restarts so `PathKvConnection` closes the dedicated listener cleanly.
+
+## Progress Log
+
+| Time | Slice | Step | Notes |
+| ---- | ----- | ---- | ----- |
+| 2026-11-29T05:55+01:00 | S0 | Bootstrap | Created branch `fix/2681-ci-timing-flakes` from `origin/main` (`80c45587c`), reproduced both root causes, wrote run artifacts and Design checkpoint, recorded `PLAN-EVAL: N/A`. |
+
+## Decisions
+
+| Decision | Reason | Source |
+| -------- | ------ | ------ |
+| `PLAN-EVAL: N/A` | Bounded 2-file test flake fix with zero product changes and explicit issue acceptance criteria. | `workflow/run-loop.md` §4 |
+| Inject `MemoryDeadLetterStore` + `ManualDrainClock` in `worker-abort-lifecycle_test.ts` | Eliminates global disk SQLite `"database"` resource leak and wall-clock drain timeout flake. | `research.md` Finding 1 |
+| Use temp file-backed `DenoKvAdapter` in `shutdown-requeue_test.ts` | Eliminates 5,000 ms `parkDelayMs` vs 5,000 ms `bounded()` race on `:memory:` `withKv` and exercises true dedicated-listener restarts. | `research.md` Finding 2 |
+
+## Drift
+
+| Drift | Severity | Logged in drift.md |
+| ----- | -------- | ------------------ |
+| Owner model override (`antigravity/gemini-4-neon`, `thought_level: "xhigh"`) | minor | yes |
+
+## Gate Results
+
+### Static Gates
+
+| Gate | Command or check | Result | Notes |
+| ---- | ---------------- | ------ | ----- |
+| Check | `run-deno-check.ts` | `NOT_RUN` | Pending S1/S2 |
+| Lint | `run-deno-lint.ts` | `NOT_RUN` | Pending S1/S2 |
+| Fmt | `run-deno-fmt.ts` | `NOT_RUN` | Pending S1/S2 |
+
+### Fitness Gates
+
+| Gate | Result | Evidence | Notes |
+| ---- | ------ | -------- | ----- |
+| `quality:scan` | `NOT_RUN` | Pending S2 | — |
+| `arch:check` | `NOT_RUN` | Pending S2 | — |
+| `audit-jsr-package` | `NOT_RUN` | Pending S2 | — |
+
+### Runtime Gates
+
+| Gate | Result | Evidence | Notes |
+| ---- | ------ | -------- | ----- |
+| 50x `worker-abort-lifecycle_test.ts` | `NOT_RUN` | Pending S1 | With `--sanitize-ops --sanitize-resources` |
+| 50x `shutdown-requeue_test.ts` | `NOT_RUN` | Pending S2 | With `--sanitize-ops --sanitize-resources` |
+| 5 full CI runs | `NOT_RUN` | Pending PR ready | Required by #2681 Acceptance Box 1 |
+
+### Consumer Gates
+
+| Consumer | Result | Evidence | Notes |
+| -------- | ------ | -------- | ----- |
+| Public exports | `N/A` | Test-only diff | Zero exported modules touched |
+
+## Handoff Notes
+
+- Evaluator should verify both test files introduce zero product behavior changes, pass repeated
+  runs with `--sanitize-ops --sanitize-resources`, pass scoped wrappers + `quality:scan` +
+  `arch:check`, and satisfy #2681 acceptance evidence.
