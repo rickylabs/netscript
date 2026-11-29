@@ -71,7 +71,8 @@
 
 | Time | Slice | Step | Notes |
 | ---- | ----- | ---- | ----- |
-| 2026-11-29T05:55+01:00 | S0 | Bootstrap | Created branch `fix/2681-ci-timing-flakes` from `origin/main` (`80c45587c`), reproduced both root causes, wrote run artifacts and Design checkpoint, recorded `PLAN-EVAL: N/A`. |
+| 2026-11-29T05:55+01:00 | S0 | Bootstrap | Created branch `fix/2681-ci-timing-flakes` from `origin/main` (`80c45587c`), reproduced both root causes, wrote run artifacts and Design checkpoint, recorded `PLAN-EVAL: N/A`, opened draft PR #2718 (`c367bd74e`) with milestone `0.0.10`. |
+| 2026-11-29T06:02+01:00 | S1 | Implement + Gate + Reconcile | Injected `MemoryDeadLetterStore` and deterministic `ManualDrainClock` (`waitForScheduled` + `advance(TEST_DRAIN_BUDGET.workMs)`) into both helpers in `plugins/workers/worker/worker-abort-lifecycle_test.ts`. Verified **50/50** consecutive isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) plus `run-deno-{check,lint,fmt}.ts` across `plugins/workers` (165/165 files, 0 findings). Reconcile note: PR #2718 carries `Closes #2681`, milestone `0.0.10`, labels `type:fix`, `area:plugins`, `area:queue`, `priority:p2`, `status:impl`; issue #2681 is open in milestone `0.0.10` with no new comments. |
 
 ## Decisions
 
@@ -93,9 +94,10 @@
 
 | Gate | Command or check | Result | Notes |
 | ---- | ---------------- | ------ | ----- |
-| Check | `run-deno-check.ts` | `NOT_RUN` | Pending S1/S2 |
-| Lint | `run-deno-lint.ts` | `NOT_RUN` | Pending S1/S2 |
-| Fmt | `run-deno-fmt.ts` | `NOT_RUN` | Pending S1/S2 |
+| Check (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165 files, 2 batches, 0 errors |
+| Lint (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165/165 files, 0 findings |
+| Fmt (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165/165 files, 0 findings |
+| Check/Lint/Fmt (`packages/queue`) | `run-deno-{check,lint,fmt}.ts --root packages/queue --ext ts,tsx` | `NOT_RUN` | Pending S2 |
 
 ### Fitness Gates
 
@@ -109,7 +111,7 @@
 
 | Gate | Result | Evidence | Notes |
 | ---- | ------ | -------- | ----- |
-| 50x `worker-abort-lifecycle_test.ts` | `NOT_RUN` | Pending S1 | With `--sanitize-ops --sanitize-resources` |
+| 50x `worker-abort-lifecycle_test.ts` | `PASS` | 50/50 isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) | Zero wall-clock drain races |
 | 50x `shutdown-requeue_test.ts` | `NOT_RUN` | Pending S2 | With `--sanitize-ops --sanitize-resources` |
 | 5 full CI runs | `NOT_RUN` | Pending PR ready | Required by #2681 Acceptance Box 1 |
 

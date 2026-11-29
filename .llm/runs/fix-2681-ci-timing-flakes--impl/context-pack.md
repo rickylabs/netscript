@@ -12,28 +12,27 @@
 
 ## Current State
 
-Run bootstrapped from `origin/main` (`80c45587c8431a54af0e792d9d9c8857f1883754`). Both root causes
-were directly reproduced; `PLAN-EVAL: N/A` and Design checkpoint are locked in `worklog.md`. Ready
-to commit bootstrap, open draft PR (`Closes #2681`), and execute S1 and S2.
+S0 bootstrap committed (`c367bd74e`) and draft PR #2718 opened (`Closes #2681`, milestone `0.0.10`).
+S1 (`plugins/workers/worker/worker-abort-lifecycle_test.ts`) implemented and verified (50/50
+consecutive isolated `--sanitize-ops --sanitize-resources` runs + 165/165 `plugins/workers`
+`check`/`lint`/`fmt` pass). Proceeding to S2 (`packages/queue/tests/shutdown-requeue_test.ts`).
 
 ## Completed
 
-- Root-cause reproduction for `worker-abort-lifecycle_test.ts` (uninjected disk SQLite DLQ leak +
-  wall-clock 200 ms / 5 ms / 8 ms `Worker.drain` race) and `shutdown-requeue_test.ts` (`:memory:`
-  `DenoKvAdapter.withKv` hitting `parkDelayMs = 5_000 ms` against `bounded() = 5_000 ms`).
-- Run artifacts (`supervisor.md`, `research.md`, `plan.md`, `worklog.md`, `context-pack.md`,
-  `drift.md`) created.
+- S0 bootstrap commit (`c367bd74e`) and draft PR #2718 creation with labels + milestone `0.0.10`.
+- S1 deterministic `ManualDrainClock` + `MemoryDeadLetterStore` fix in
+  `plugins/workers/worker/worker-abort-lifecycle_test.ts` (50/50 isolated sanitizer runs green).
 
 ## In Progress
 
-- S0 bootstrap commit and draft PR creation.
+- S1 commit/push/PR comment, then S2 (`packages/queue/tests/shutdown-requeue_test.ts`).
 
 ## Next Steps
 
-1. Commit S0 bootstrap, push `fix/2681-ci-timing-flakes`, and open draft PR (`Closes #2681`).
-2. Execute S1 (`worker-abort-lifecycle_test.ts`) + 50x sanitizer verification + commit/push/comment.
-3. Execute S2 (`shutdown-requeue_test.ts`) + 50x sanitizer verification + full gates + commit/push/comment.
-4. Run mandatory independent separate-session IMPL-EVAL, flip ready for review, verify 5 full green
+1. Commit and push S1, comment on PR #2718.
+2. Execute S2 (`packages/queue/tests/shutdown-requeue_test.ts`) + 50x sanitizer verification + full
+   gates (`quality:scan`, `arch:check`, `audit-jsr-package`) + commit/push/comment.
+3. Run mandatory independent separate-session IMPL-EVAL, flip ready for review, verify 5 full green
    CI runs + close-gate, and squash-merge.
 
 ## Key Decisions
@@ -47,15 +46,16 @@ to commit bootstrap, open draft PR (`Closes #2681`), and execute S1 and S2.
 
 | Path | Status | Notes |
 | ---- | ------ | ----- |
-| `.llm/runs/fix-2681-ci-timing-flakes--impl/*` | `new` | Harness run artifacts |
+| `.llm/runs/fix-2681-ci-timing-flakes--impl/*` | `changed` | Harness run artifacts |
+| `plugins/workers/worker/worker-abort-lifecycle_test.ts` | `changed` | S1: `MemoryDeadLetterStore` + `ManualDrainClock` |
 
 ## Gates
 
 | Gate family | Current status | Evidence |
 | ----------- | -------------- | -------- |
-| Static | `NOT_RUN` | Pending S1/S2 |
+| Static | `PASS` (S1) / `NOT_RUN` (S2) | `plugins/workers` 165/165 `check`/`lint`/`fmt` exit 0 |
 | Fitness | `NOT_RUN` | Pending S2 |
-| Runtime | `NOT_RUN` | Pending S1/S2 |
+| Runtime | `PASS` (S1) / `NOT_RUN` (S2) | 50/50 isolated `--sanitize-ops --sanitize-resources` on `worker-abort-lifecycle_test.ts` |
 | Consumer | `N/A` | Test-only changes |
 
 ## Open Questions
