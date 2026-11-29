@@ -283,17 +283,29 @@ Deno.test('README examples include checked TypeScript fences', async () => {
   try {
     for (const [index, block] of tsBlocks.entries()) {
       const file = `${tempDir}/snippet-${index}.ts`;
-      // The fetch-source example is self-contained: prove its real public imports rather
-      // than extending the legacy ambient prelude with another simulated SDK signature.
+      // Self-contained examples prove their real public imports rather than extending the
+      // legacy ambient prelude with simulated SDK signatures.
       const isFetchSourceExample = block.code.includes('createFetchStreamEventSourceV1');
+      const isInProcessExample = block.code.includes('createInProcessTransport');
+      const useRealImports = isFetchSourceExample || isInProcessExample;
       const code = isFetchSourceExample
         ? block.code.replace(
           "'@netscript/sdk/streams/consumer'",
           JSON.stringify(new URL('../src/client/stream-source/mod.ts', import.meta.url).href),
         )
+        : isInProcessExample
+        ? block.code
+          .replace(
+            "'@netscript/sdk/client'",
+            JSON.stringify(new URL('../src/client/mod.ts', import.meta.url).href),
+          )
+          .replace(
+            "'@netscript/sdk/in-process'",
+            JSON.stringify(new URL('../src/in-process/mod.ts', import.meta.url).href),
+          )
         : `${DOCTEST_PRELUDE}\n{\n${stripImports(block.code)}\n}\n`;
       await Deno.writeTextFile(file, code);
-      const args = isFetchSourceExample
+      const args = useRealImports
         ? [
           'check',
           '--unstable-kv',

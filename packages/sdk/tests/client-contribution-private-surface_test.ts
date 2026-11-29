@@ -3,6 +3,14 @@ import { assert, assertEquals, assertFalse } from '@std/assert';
 
 const PRIVATE_ADAPTER_NAMES = [
   'createHttpClientLink',
+  'createInProcessClientLink',
+  'createInProcessFetch',
+  'resolveInProcessOrigin',
+  'resetInProcessRootSnapshotForTest',
+  'resolveRootAsyncSnapshot',
+  'SDK_CLIENT_TRANSPORT_FACTORY',
+  'getSdkClientTransportFactory',
+  'attachSdkClientTransportFactory',
   'createFetchRpcClientLink',
   'createTracedRpcFetch',
   'ClientLinkPort',
@@ -19,6 +27,22 @@ const PRIVATE_ADAPTER_NAMES = [
   'ResolvedTransportPolicy',
   'ResolvedCallTransportPolicy',
   'ResolvedTransportCacheGroup',
+] as const;
+
+const IN_PROCESS_SERVER_ONLY_SYMBOLS = [
+  'InProcessServiceApp',
+  'InProcessServiceRegistry',
+  'InProcessServiceError',
+  'InProcessServiceErrorCode',
+  'CreateInProcessServiceClientOptions',
+  'captureInProcessRootSnapshot',
+  'createInProcessTransport',
+  'createInProcessServiceClient',
+  'createInProcessServiceRegistry',
+  'registerInProcessService',
+  'unregisterInProcessService',
+  'resolveInProcessService',
+  'clearInProcessServices',
 ] as const;
 
 const CONTRIBUTION_PUBLIC_SYMBOLS = [
@@ -47,6 +71,8 @@ const REJECTED_PACKED_IMPORTS = [
   '@netscript/sdk/client-contributions',
   '@netscript/sdk/internal/transport-policy',
   '@netscript/sdk/internal/fetch-rpc-link',
+  '@netscript/sdk/internal/client-transport-symbol',
+  '@netscript/sdk/in-process/client-link',
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -96,7 +122,9 @@ Deno.test('public SDK entrypoints omit every prohibited link and private adapter
     new URL('../mod.ts', import.meta.url).href,
     new URL('../src/client/mod.ts', import.meta.url).href,
     new URL('../src/ports/mod.ts', import.meta.url).href,
+    new URL('../src/presets/mod.ts', import.meta.url).href,
     new URL('../src/desktop/mod.ts', import.meta.url).href,
+    new URL('../src/in-process/mod.ts', import.meta.url).href,
   ];
 
   for (const entrypoint of entrypoints) {
@@ -108,6 +136,84 @@ Deno.test('public SDK entrypoints omit every prohibited link and private adapter
         documentation.includes(privateName),
         `${entrypoint} leaks private adapter identity ${privateName}`,
       );
+    }
+  }
+});
+
+Deno.test('RFC 0011 F-5 export counts and server-only subpath boundaries stay bounded', async () => {
+  const expectations: ReadonlyArray<{
+    readonly label: string;
+    readonly url: URL;
+    readonly maxSymbols: number;
+    readonly forbidInProcessSymbols: boolean;
+  }> = [
+    {
+      label: './in-process',
+      url: new URL('../src/in-process/mod.ts', import.meta.url),
+      maxSymbols: 14,
+      forbidInProcessSymbols: false,
+    },
+    {
+      label: './ports',
+      url: new URL('../src/ports/mod.ts', import.meta.url),
+      maxSymbols: 97,
+      forbidInProcessSymbols: true,
+    },
+    {
+      label: './presets',
+      url: new URL('../src/presets/mod.ts', import.meta.url),
+      maxSymbols: 95,
+      forbidInProcessSymbols: true,
+    },
+    {
+      label: './client',
+      url: new URL('../src/client/mod.ts', import.meta.url),
+      maxSymbols: 56,
+      forbidInProcessSymbols: true,
+    },
+    {
+      label: '.',
+      url: new URL('../mod.ts', import.meta.url),
+      maxSymbols: 161,
+      forbidInProcessSymbols: true,
+    },
+  ];
+
+  for (const entry of expectations) {
+    const output = await runDeno(['doc', '--frozen', '--json', entry.url.href]);
+    assertEquals(output.code, 0, outputText(output));
+    const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as {
+      readonly nodes?: Record<string, { readonly symbols?: readonly { readonly name?: string }[] }>;
+    };
+    const moduleKey = Object.keys(parsed.nodes ?? {})[0];
+    assert(moduleKey !== undefined, `deno doc --json returned no nodes for ${entry.label}`);
+    const symbols = parsed.nodes?.[moduleKey]?.symbols ?? [];
+    const symbolNames = new Set(symbols.map((s) => s.name).filter((n): n is string => Boolean(n)));
+
+    assert(
+      symbols.length <= entry.maxSymbols,
+      `${entry.label} exported ${symbols.length} symbols (max ${entry.maxSymbols})`,
+    );
+    assert(
+      symbolNames.has('ServiceClientTransport'),
+      `${entry.label} must export ServiceClientTransport`,
+    );
+
+    if (entry.forbidInProcessSymbols) {
+      for (const serverSymbol of IN_PROCESS_SERVER_ONLY_SYMBOLS) {
+        assertFalse(
+          symbolNames.has(serverSymbol),
+          `Universal entrypoint ${entry.label} must not export server-only ${serverSymbol}`,
+        );
+      }
+    } else {
+      assertEquals(symbols.length, 14, './in-process must export exactly the 14 RFC 0011 symbols');
+      for (const serverSymbol of IN_PROCESS_SERVER_ONLY_SYMBOLS) {
+        assert(
+          symbolNames.has(serverSymbol),
+          `./in-process must export ${serverSymbol}`,
+        );
+      }
     }
   }
 });
@@ -167,7 +273,9 @@ Deno.test('packed SDK rejects all client-contribution private subpaths', async (
 
     await Deno.writeTextFile(
       `${consumer}/probe.ts`,
-      "import { createServiceClient } from '@netscript/sdk/client';\nvoid createServiceClient;\n",
+      "import { createServiceClient } from '@netscript/sdk/client';\n" +
+        "import { createInProcessTransport } from '@netscript/sdk/in-process';\n" +
+        'void createServiceClient;\nvoid createInProcessTransport;\n',
     );
     const positive = await checkGeneratedFiles({ args: ['check', 'probe.ts'], cwd: consumer });
     assertEquals(positive.code, 0, outputText(positive));

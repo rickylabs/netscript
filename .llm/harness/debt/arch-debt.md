@@ -1,5 +1,33 @@
 # Architecture Debt Registry
 
+## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
+
+- **ID:** `sdk-in-process-transport-type-closure-451`.
+- **Reason:** RFC 0011 (`#451`, Slice 2 `#2699`) places all 14 in-process runtime/port/error/registry
+  exports on the new focused server/host subpath `@netscript/sdk/in-process` (`14 <= 20` F-5 cap,
+  zero F-5 debt), while adding the single minimal JSR type-closure export `ServiceClientTransport`
+  (`+1` type, `+0` runtime symbols) on the four pre-existing over-cap universal barrels so
+  `CreateServiceClientOptions.transport` and `DefineServiceConfig.transport` remain JSR-closed:
+  `./ports` `96 -> 97`, `./presets` `94 -> 95`, `./client` `55 -> 56`, and `.` `160 -> 161`
+  (baselines measured at `80c45587c` after `#2707` added `getErrorHttpStatus` on `./client` and `.`).
+- **Why deferred / cost:** Decomposing `@netscript/sdk`'s pre-existing root/client/ports/presets
+  barrels to `<= 20` symbols requires a breaking major-version import migration outside RFC 0011.
+  The accepted cost is `+1` browser-safe type export per pre-existing barrel with zero runtime
+  symbol growth and zero `node:*`, `@netscript/kv`, `@netscript/logger`, or `src/in-process/`
+  edges on universal entrypoints.
+- **Owner:** `@netscript/sdk` maintainers.
+- **Target:** Next breaking SDK barrel-consolidation pass (before 1.0 API freeze); do not add new
+  runtime in-process or future-transport helpers to `.`, `./client`, `./presets`, or `./ports`.
+- **Linked plan:** `rfcs/0011-in-process-service-link.md` § "Public export delta and bounded F-5
+  subpath budget"; `.llm/runs/plan-rfc-in-process-service-link-451--rfc/`; issue #451; issue #2699.
+- **Created:** 2026-11-29.
+- **Status:** open, DEBT_ACCEPTED (approved per accepted RFC 0011 Owner decision 2026-11-27).
+- **Gate:** `packages/sdk/tests/client-contribution-private-surface_test.ts` enforces hard upper
+  bounds (`./in-process === 14 <= 20`, `./ports <= 97`, `./presets <= 95`, `./client <= 56`,
+  `. <= 161`) and forbids any `./in-process` runtime/error/registry symbol on universal barrels;
+  `packages/sdk/tests/query/define-services-browser-import_test.ts` enforces zero `node:` / `kv` /
+  `logger` / `src/in-process/` edges on `.`, `./presets`, `./client`, `./ports`.
+
 ## packages/cli — showcase adapter and scaffold-gate cardinality (`cli-showcase-cardinality-2571`)
 
 - **ID:** `cli-showcase-cardinality-2571`.

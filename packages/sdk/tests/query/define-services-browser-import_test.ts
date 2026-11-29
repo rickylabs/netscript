@@ -13,6 +13,9 @@ interface InfoGraph {
 
 const sdkRoot = new URL('../../mod.ts', import.meta.url);
 const sdkPresets = new URL('../../src/presets/mod.ts', import.meta.url);
+const sdkClient = new URL('../../src/client/mod.ts', import.meta.url);
+const sdkPorts = new URL('../../src/ports/mod.ts', import.meta.url);
+const sdkInProcess = new URL('../../src/in-process/mod.ts', import.meta.url);
 const queryEntry = new URL('../../src/query/mod.ts', import.meta.url);
 
 function decode(bytes: Uint8Array): string {
@@ -44,7 +47,8 @@ function findBrowserUnsafeEdges(graph: InfoGraph): readonly string[] {
       module.specifier.startsWith('jsr:@netscript/kv') ||
       module.specifier.startsWith('jsr:/@netscript/kv') ||
       module.specifier.startsWith('node:') ||
-      module.specifier.includes('/packages/logger/')
+      module.specifier.includes('/packages/logger/') ||
+      module.specifier.includes('/src/in-process/')
     ) {
       unsafeEdges.add(module.specifier);
     }
@@ -52,7 +56,8 @@ function findBrowserUnsafeEdges(graph: InfoGraph): readonly string[] {
     for (const dependency of module.dependencies ?? []) {
       if (
         dependency.specifier === '@netscript/kv' ||
-        dependency.specifier.startsWith('node:')
+        dependency.specifier.startsWith('node:') ||
+        dependency.specifier.includes('/in-process/')
       ) {
         unsafeEdges.add(`${module.specifier} -> ${dependency.specifier}`);
       }
@@ -100,12 +105,34 @@ Deno.test('defineServices entries remain browser-safe and do not install the ser
     );
   }
 
-  for (const entry of [sdkRoot, sdkPresets]) {
+  for (const entry of [sdkRoot, sdkPresets, sdkClient, sdkPorts]) {
     const unsafeEdges = findBrowserUnsafeEdges(await readInfoGraph(entry));
     if (unsafeEdges.length > 0) {
       throw new Error(
         `${entry.pathname} reaches server-only browser-unsafe edges:\n${unsafeEdges.join('\n')}`,
       );
     }
+  }
+
+  // @netscript/sdk/in-process is a server/host subpath permitted node:async_hooks and
+  // node:crypto, while staying free of @netscript/kv, @netscript/logger, and hono.
+  const inProcessGraph = await readInfoGraph(sdkInProcess);
+  const disallowedInProcessEdges = new Set<string>();
+  for (const module of inProcessGraph.modules) {
+    if (
+      module.specifier.includes('/packages/kv/') ||
+      module.specifier.startsWith('jsr:@netscript/kv') ||
+      module.specifier.includes('/packages/logger/') ||
+      module.specifier.includes('hono')
+    ) {
+      disallowedInProcessEdges.add(module.specifier);
+    }
+  }
+  if (disallowedInProcessEdges.size > 0) {
+    throw new Error(
+      `${sdkInProcess.pathname} reaches disallowed runtime edges:\n${
+        [...disallowedInProcessEdges].sort().join('\n')
+      }`,
+    );
   }
 });

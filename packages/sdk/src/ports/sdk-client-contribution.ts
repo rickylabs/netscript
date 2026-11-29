@@ -36,6 +36,8 @@ export interface SdkClientTransportDescriptor {
   readonly rpcPath: string;
   /** Whether the origin uses a confidential transport. */
   readonly secure: boolean;
+  /** `true` when dispatched in-process to a mounted service app; omitted for network HTTP(S). */
+  readonly inProcess?: boolean;
 }
 
 /** Immutable values supplied to a contribution before request dispatch. */

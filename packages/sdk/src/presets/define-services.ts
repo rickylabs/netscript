@@ -20,6 +20,7 @@ import type {
   CreateServiceClientOptions,
   ServiceClient,
   ServiceClientContext,
+  ServiceClientTransport,
 } from '../ports/service-client.ts';
 import type { ServiceQueryUtils } from '../ports/service-query-utils.ts';
 
@@ -62,6 +63,8 @@ export interface DefineServiceConfig<
   options?: QueryParams;
   /** TanStack Query path prefix for service query utils; defaults to the map key. */
   queryPath?: string[];
+  /** Client transport mode. Defaults to `{ kind: 'http' }`. */
+  readonly transport?: ServiceClientTransport;
   /** Explicit literal tuple of typed SDK client contributions. */
   contributions?:
     & TContributions
@@ -198,6 +201,7 @@ export function defineServices<const TServices extends DefineServicesConfigMap>(
       port: config.port,
       timeout: config.timeout,
       propagateTraceContext: config.propagateTraceContext,
+      transport: config.transport,
       contributions: config.contributions,
     });
 
