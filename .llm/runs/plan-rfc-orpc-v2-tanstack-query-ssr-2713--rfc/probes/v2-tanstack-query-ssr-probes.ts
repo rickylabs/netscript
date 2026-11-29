@@ -2870,12 +2870,20 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     TypeError,
   );
 
-  // 7. Per-(client, source) mutation deduplication — BOTH direct `state` props AND `<QueryHydrationScript>` text:
-  // - Direct `state` props: WeakMap<QueryClient, WeakSet<object>> remembers every hydrated state object for
-  //   the lifetime of that client; switching clientA -> clientB with identical `mutState` hydrates clientB once.
-  // - Script-tag mode: bounded per-client LRU/FIFO Set<string> (WeakMap<QueryClient, Set<string>>, max 64 entries)
-  //   prevents duplicate mutations on `A -> B -> A` revisit (e.g. partial nav + back) AND hydrates clientB on switch!
-  const makePausedMutationState = (mutationKey: string[], id: number): NetScriptDehydratedState => {
+  // 7. Unified canonical per-(client, source) mutation deduplication — BOTH direct `state` props
+  //    (including freshly deserialized `<Partial>` clones!) AND `<QueryHydrationScript>` text:
+  //    - Module-scoped `WeakMap<QueryClient, Set<string>>` capped at `MAX_SEEN_MUTATION_SNAPSHOTS = 64`
+  //      entries per destination client (LRU-refreshed on hit; FIFO-evicted past 64; auto-GC'd with client).
+  //    - Fast-path skip when `prepared.mutations.length === 0` (zero cost on SSR `SsrQueryClient` payloads!).
+  //    - Keyed by canonical serialized normalized mutations snapshot (`JSON.stringify(prepared.mutations)`),
+  //      so BOTH same-reference revisits AND freshly-deserialized direct-state revisits (`A1 -> B -> A2`)
+  //      AND script-tag revisits (`A -> B -> A`) produce 2 mutations (never 3!) while retained in the 64-entry
+  //      window, while switching to `clientB` still hydrates `clientB` once and a brand-new mutation `A3` hydrates!
+  const makePausedMutationState = (
+    mutationKey: string[],
+    id: number,
+    submittedAt: number,
+  ): NetScriptDehydratedState => {
     const tmp = new QueryClient();
     tmp.getMutationCache().build(tmp, { mutationKey }, {
       context: undefined,
@@ -2886,84 +2894,84 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       isPaused: true,
       status: 'pending',
       variables: { id },
-      submittedAt: Date.now(),
+      submittedAt,
     });
     const dehydrated = dehydrateWithCodec(tmp, { isSsrClient: false });
     tmp.clear();
     return dehydrated;
   };
-  const mutStateA = makePausedMutationState(['save-a'], 1);
-  const mutStateB = makePausedMutationState(['save-b'], 2);
-  const scriptTextA = JSON.stringify(mutStateA);
+  const mutStateA1 = makePausedMutationState(['save-a'], 1, 1_700_000_000_001);
+  // Freshly deserialized clone of A1 (simulating Fresh `<Partial>` back-navigation creating a new object!)
+  const mutStateA2Clone = JSON.parse(JSON.stringify(mutStateA1)) as NetScriptDehydratedState;
+  assertFalse(mutStateA1 === mutStateA2Clone);
+  const mutStateB = makePausedMutationState(['save-b'], 2, 1_700_000_000_002);
+  // Distinct new mutation on the same key with a new timestamp/payload -> MUST still hydrate!
+  const mutStateA3Distinct = makePausedMutationState(['save-a'], 3, 1_700_000_000_003);
+  const scriptTextA = JSON.stringify(mutStateA1);
   const scriptTextB = JSON.stringify(mutStateB);
 
-  const browserQcA = new QueryClient();
-  const browserQcB = new QueryClient();
-  const seenObjectsByClient = new WeakMap<QueryClient, WeakSet<object>>();
-  const seenScriptsByClient = new WeakMap<QueryClient, Set<string>>();
-  const MAX_SEEN_SCRIPT_SOURCES = 64;
+  const seenSnapshotsByClient = new WeakMap<QueryClient, Set<string>>();
+  const MAX_SEEN_MUTATION_SNAPSHOTS = 64;
 
-  const applyObjectSource = (targetClient: QueryClient, stateObj: NetScriptDehydratedState) => {
+  const canonicalMutationsFingerprint = (mutations: readonly unknown[]): string =>
+    JSON.stringify(mutations, (_key, val) => (typeof val === 'bigint' ? `${val}n` : val));
+
+  const hydrateMutationsOnceForClient = (
+    targetClient: QueryClient,
+    stateObj: NetScriptDehydratedState,
+  ) => {
     const prep = prepareDehydratedState(stateObj, undefined, targetClient);
-    let seen = seenObjectsByClient.get(targetClient);
-    if (!seen) {
-      seen = new WeakSet();
-      seenObjectsByClient.set(targetClient, seen);
-    }
-    if (prep.mutations.length > 0 && !seen.has(stateObj)) {
-      hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
-        defaultOptions: { deserializeData: (d: unknown) => d },
-      });
-      seen.add(stateObj);
-    }
-  };
-
-  const applyScriptSource = (targetClient: QueryClient, scriptId: string, rawText: string) => {
-    const cacheKey = `${scriptId}\0${rawText}`;
-    const parsed = JSON.parse(rawText) as NetScriptDehydratedState;
-    const prep = prepareDehydratedState(parsed, undefined, targetClient);
-    let seen = seenScriptsByClient.get(targetClient);
+    if (prep.mutations.length === 0) return;
+    const fingerprint = canonicalMutationsFingerprint(prep.mutations);
+    let seen = seenSnapshotsByClient.get(targetClient);
     if (!seen) {
       seen = new Set();
-      seenScriptsByClient.set(targetClient, seen);
+      seenSnapshotsByClient.set(targetClient, seen);
     }
-    if (seen.has(cacheKey)) {
-      // LRU refresh on hit so active pages are retained ahead of older entries
-      seen.delete(cacheKey);
-      seen.add(cacheKey);
+    if (seen.has(fingerprint)) {
+      // LRU refresh on hit so active pages remain within the 64-entry retention window
+      seen.delete(fingerprint);
+      seen.add(fingerprint);
       return;
     }
-    if (prep.mutations.length > 0) {
-      hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
-        defaultOptions: { deserializeData: (d: unknown) => d },
-      });
-    }
-    seen.add(cacheKey);
-    if (seen.size > MAX_SEEN_SCRIPT_SOURCES) {
+    hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
+      defaultOptions: { deserializeData: (d: unknown) => d },
+    });
+    seen.add(fingerprint);
+    if (seen.size > MAX_SEEN_MUTATION_SNAPSHOTS) {
       const oldest = seen.values().next().value;
       if (oldest !== undefined) seen.delete(oldest);
     }
   };
 
-  // Direct object prop: repeated effect on A + switch A -> B + revisit A -> B -> A!
-  applyObjectSource(browserQcA, mutStateA);
-  applyObjectSource(browserQcA, mutStateA); // repeated -> 1
-  applyObjectSource(browserQcA, mutStateB); // B -> 2
-  applyObjectSource(browserQcA, mutStateA); // revisit A -> still 2 (never 3!)
-  applyObjectSource(browserQcB, mutStateA); // switch destination client A -> B -> hydrates B once!
-  applyObjectSource(browserQcB, mutStateA); // repeated on B -> still 1
+  // Direct object prop: same-ref repeat + B + freshly-deserialized A2 clone revisit -> 2 mutations (NOT 3!),
+  // then distinct A3 -> 3 mutations; switching to clientB with A2 clone -> hydrates clientB ONCE!
+  const browserQcA = new QueryClient();
+  const browserQcB = new QueryClient();
+  hydrateMutationsOnceForClient(browserQcA, mutStateA1);
+  hydrateMutationsOnceForClient(browserQcA, mutStateA1); // repeated same-ref -> still 1
+  hydrateMutationsOnceForClient(browserQcA, mutStateB); // B -> 2
+  hydrateMutationsOnceForClient(browserQcA, mutStateA2Clone); // newly deserialized A2 revisit -> still 2!
   assertEquals(browserQcA.getMutationCache().getAll().length, 2);
+  hydrateMutationsOnceForClient(browserQcA, mutStateA3Distinct); // distinct new mutation -> 3!
+  assertEquals(browserQcA.getMutationCache().getAll().length, 3);
+  hydrateMutationsOnceForClient(browserQcB, mutStateA2Clone); // switch destination client A -> B -> hydrates B once!
+  hydrateMutationsOnceForClient(browserQcB, mutStateA1); // same content on B -> still 1!
   assertEquals(browserQcB.getMutationCache().getAll().length, 1);
 
   // Script-tag mode: A -> B -> A revisit on scriptQcA MUST produce 2 mutations (NOT 3!),
   // AND switching to scriptQcB with scriptTextA MUST hydrate scriptQcB once!
   const scriptQcA = new QueryClient();
   const scriptQcB = new QueryClient();
-  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextA);
-  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextB);
-  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextA); // revisit A -> still 2!
-  applyScriptSource(scriptQcB, 'ns-query-state', scriptTextA); // client switch -> hydrates B once!
-  applyScriptSource(scriptQcB, 'ns-query-state', scriptTextA); // repeat on B -> still 1!
+  const applyScriptSource = (targetClient: QueryClient, rawText: string) => {
+    const parsed = JSON.parse(rawText) as NetScriptDehydratedState;
+    hydrateMutationsOnceForClient(targetClient, parsed);
+  };
+  applyScriptSource(scriptQcA, scriptTextA);
+  applyScriptSource(scriptQcA, scriptTextB);
+  applyScriptSource(scriptQcA, scriptTextA); // revisit A -> still 2!
+  applyScriptSource(scriptQcB, scriptTextA); // client switch -> hydrates B once!
+  applyScriptSource(scriptQcB, scriptTextA); // repeat on B -> still 1!
   assertEquals(scriptQcA.getMutationCache().getAll().length, 2);
   assertEquals(scriptQcB.getMutationCache().getAll().length, 1);
 
