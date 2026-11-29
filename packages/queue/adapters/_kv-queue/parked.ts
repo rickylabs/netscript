@@ -115,17 +115,21 @@ export class KvParkedQueueStore {
   }
 
   /** Recover any native-undelivered envelopes for `queueName` back onto the native queue. */
-  async recoverUndelivered(queueName: string): Promise<number> {
+  recoverUndelivered(queueName: string): Promise<number> {
     if (this.#closed || this.#hooks.shouldStayParked(queueName)) {
-      return 0;
+      return Promise.resolve(0);
     }
-    const kv = await this.#hooks.getKv();
-    return await this.#drainQueue(
-      kv,
-      queueName,
-      () => this.#closed || this.#hooks.shouldStayParked(queueName),
-      KV_QUEUE_UNDELIVERED_PREFIX,
-    );
+    const run = (async (): Promise<number> => {
+      const kv = await this.#hooks.getKv();
+      return await this.#drainQueue(
+        kv,
+        queueName,
+        () => this.#closed || this.#hooks.shouldStayParked(queueName),
+        KV_QUEUE_UNDELIVERED_PREFIX,
+      );
+    })();
+    this.#trackUnpark(run.then(() => undefined, () => undefined));
+    return run;
   }
 
   /**

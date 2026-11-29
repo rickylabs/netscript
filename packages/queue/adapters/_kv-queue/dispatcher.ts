@@ -262,6 +262,7 @@ export class KvQueueDispatcher {
     if (this.#parked.hasActivity) {
       void this.#parked.scheduleUnpark(queueName);
     }
+    void this.#parked.recoverUndelivered(queueName).catch(() => 0);
     return promise;
   }
 

@@ -15,6 +15,7 @@ const MAX_SWEEP_DELAY_MS = 2_000;
 export class KvUndeliveredRecoveryController {
   readonly #retainedMessages = new Map<string, Set<string>>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
+  readonly #inFlight = new Set<string>();
 
   constructor(
     private readonly hasRoute: (queueName: string) => boolean,
@@ -29,7 +30,7 @@ export class KvUndeliveredRecoveryController {
       this.#retainedMessages.set(queueName, ids);
     }
     ids.add(messageId);
-    if (!this.#timers.has(queueName)) {
+    if (!this.#timers.has(queueName) && !this.#inFlight.has(queueName)) {
       this.#arm(queueName, INITIAL_SWEEP_DELAY_MS);
     }
   }
@@ -60,10 +61,13 @@ export class KvUndeliveredRecoveryController {
   }
 
   #arm(queueName: string, delayMs: number): void {
+    if (this.#timers.has(queueName) || this.#inFlight.has(queueName)) return;
     const timer = setTimeout(() => {
       this.#timers.delete(queueName);
       if (!this.hasRoute(queueName) || !this.#retainedMessages.get(queueName)?.size) return;
+      this.#inFlight.add(queueName);
       void this.recover(queueName).catch(() => 0).finally(() => {
+        this.#inFlight.delete(queueName);
         if (this.hasRoute(queueName) && this.#retainedMessages.get(queueName)?.size) {
           this.#arm(queueName, Math.min(delayMs * 2, MAX_SWEEP_DELAY_MS));
         }

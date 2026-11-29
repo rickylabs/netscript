@@ -76,6 +76,7 @@ export class WorkerSettlementRecoveryTracker {
   quarantinedDeliveries = 0;
   repairedCompletions = 0;
   lastIncident: WorkerSettlementIncident | undefined;
+  #pumpArmed = false;
   #pumpTimer: ReturnType<typeof setTimeout> | undefined;
   #pumpCleanup: (() => void) | undefined;
 
@@ -111,27 +112,26 @@ export class WorkerSettlementRecoveryTracker {
    * live workers recover even after native queue retry schedules exhaust.
    */
   armPump(signal: AbortSignal | undefined, runPass: () => Promise<void>): void {
-    if (!signal || signal.aborted || this.#pumpTimer !== undefined) return;
+    if (!signal || signal.aborted || this.#pumpArmed) return;
+    this.#pumpArmed = true;
     const onAbort = (): void => this.disarmPump();
     signal.addEventListener('abort', onAbort, { once: true });
     this.#pumpCleanup = () => signal.removeEventListener('abort', onAbort);
     const schedule = (delayMs: number): void => {
-      if (signal.aborted || this.unpersistedEffects.size === 0) {
+      if (!this.#pumpArmed || signal.aborted || this.unpersistedEffects.size === 0) {
         this.disarmPump();
         return;
       }
       this.#pumpTimer = setTimeout(() => {
         this.#pumpTimer = undefined;
-        if (signal.aborted || this.unpersistedEffects.size === 0) {
+        if (!this.#pumpArmed || signal.aborted || this.unpersistedEffects.size === 0) {
           this.disarmPump();
           return;
         }
         void runPass().catch(() => undefined).finally(() => {
-          if (
-            !signal.aborted && this.unpersistedEffects.size > 0 && this.#pumpTimer === undefined
-          ) {
+          if (this.#pumpArmed && !signal.aborted && this.unpersistedEffects.size > 0) {
             schedule(Math.min(delayMs * 2, MAX_LATCH_PUMP_DELAY_MS));
-          } else if (this.unpersistedEffects.size === 0 || signal.aborted) {
+          } else {
             this.disarmPump();
           }
         });
@@ -142,6 +142,7 @@ export class WorkerSettlementRecoveryTracker {
 
   /** Synchronously stop any armed background latch recovery timer and listener. */
   disarmPump(): void {
+    this.#pumpArmed = false;
     if (this.#pumpTimer !== undefined) {
       clearTimeout(this.#pumpTimer);
       this.#pumpTimer = undefined;

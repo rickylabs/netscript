@@ -2,6 +2,8 @@ import { assertEquals } from '@std/assert';
 import { delay } from '@std/async';
 import { TracedQueue } from '@netscript/telemetry/instrumentation';
 import { DenoKvAdapter } from '../adapters/deno-kv.adapter.ts';
+import { KV_QUEUE_UNDELIVERED_PREFIX } from '../adapters/_kv-queue/parked.ts';
+import { KvUndeliveredRecoveryController } from '../adapters/_kv-queue/undelivered-recovery.ts';
 import { PostgresAdapter, type PostgresQueueClient } from '../adapters/postgres.adapter.ts';
 import { RedisAdapter } from '../adapters/redis.adapter.ts';
 import type { RedisLeases } from '../adapters/_redis-lease.ts';
@@ -312,4 +314,108 @@ Deno.test('RedisAdapter keeps RedisListener alive across QueueReceiptRetainedErr
     { requeue: true, preserveDeliveryCount: true },
     undefined,
   ]);
+});
+
+Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers on concurrent retained receipts during slow sweeps', async () => {
+  // Direct controller race: trackRetained fires while recover() is awaiting, then clearQueue stops cleanly.
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let sweepCalls = 0;
+  let routeOpen = true;
+  const ctrl = new KvUndeliveredRecoveryController(
+    () => routeOpen,
+    async () => {
+      sweepCalls += 1;
+      entered.resolve();
+      await release.promise;
+      return 0;
+    },
+  );
+  ctrl.trackRetained('race-q', 'm-1');
+  await entered.promise;
+  ctrl.trackRetained('race-q', 'm-2');
+  release.resolve();
+  await delay(20);
+  routeOpen = false;
+  ctrl.clearQueue('race-q');
+  assertEquals(sweepCalls, 1);
+
+  // End-to-end file-backed DenoKvAdapter with concurrency 2, slow undelivered list, and sibling re-listen.
+  await withTempKvPath(async (path) => {
+    const rawKv = await Deno.openKv(path);
+    const proxiedKv = new Proxy(rawKv, {
+      get(target, prop, receiver) {
+        if (prop === 'enqueue') {
+          return (value: unknown, options?: Record<string, unknown>) =>
+            target.enqueue(value, { ...options, backoffSchedule: [15] });
+        }
+        if (prop === 'list') {
+          return (selector: Deno.KvListSelector, options?: Deno.KvListOptions) => {
+            const iter = target.list(selector, options);
+            const prefix = 'prefix' in selector ? selector.prefix : undefined;
+            if (prefix?.[0] === KV_QUEUE_UNDELIVERED_PREFIX) {
+              return (async function* () {
+                await delay(60);
+                for await (const entry of iter) yield entry;
+              })();
+            }
+            return iter;
+          };
+        }
+        const member = Reflect.get(target, prop, receiver);
+        return typeof member === 'function' ? member.bind(target) : member;
+      },
+    });
+
+    const adapter = DenoKvAdapter.withKv<string>(proxiedKv, 'race-q');
+    const sibling = DenoKvAdapter.withKv<string>(proxiedKv, 'sibling-q');
+    const siblingCtrl = new AbortController();
+    const siblingListening = sibling.listen(() => Promise.resolve(), {
+      concurrency: 1,
+      signal: siblingCtrl.signal,
+    });
+
+    let attempts = 0;
+    const ctrl1 = new AbortController();
+    const listening1 = adapter.listen(
+      () => {
+        attempts += 1;
+        return Promise.reject(new QueueReceiptRetainedError('concurrent race fault'));
+      },
+      { concurrency: 2, signal: ctrl1.signal },
+    );
+
+    try {
+      await adapter.enqueue('msg-a');
+      await adapter.enqueue('msg-b');
+      await until(() => attempts >= 4, 8_000);
+      await delay(120);
+      ctrl1.abort();
+      await listening1;
+
+      // Re-listen while sibling kept the shared loop alive; undelivered items must recover cleanly.
+      const recovered: string[] = [];
+      const ctrl2 = new AbortController();
+      const listening2 = adapter.listen(
+        (msg) => {
+          recovered.push(msg);
+          return Promise.resolve();
+        },
+        { concurrency: 2, signal: ctrl2.signal },
+      );
+      try {
+        await until(() => recovered.length >= 2, 8_000);
+        assertEquals(recovered.sort(), ['msg-a', 'msg-b']);
+      } finally {
+        ctrl2.abort();
+        await listening2;
+      }
+    } finally {
+      siblingCtrl.abort();
+      await siblingListening;
+      await adapter.stop();
+      await sibling.stop();
+      rawKv.close();
+    }
+  });
 });
