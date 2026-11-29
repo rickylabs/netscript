@@ -3,7 +3,11 @@
  * `createKvRateLimitStore(..., { policy: { kind: 'gcra' } })` over an inert transport.
  */
 import { assert, assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
-import { KvAtomicCommitUnconfirmedError, KvError } from '@netscript/kv';
+import {
+  KvAtomicCommitUnconfirmedError,
+  type KvAtomicCommitUnconfirmedReason,
+  KvError,
+} from '@netscript/kv';
 import { RedisKvAdapter } from '@netscript/kv/redis';
 import { createKvRateLimitStore } from '../src/rate-limit/mod.ts';
 
@@ -29,12 +33,9 @@ function isConfirmedReplies(result: unknown, expectedCount: number): boolean {
     if (!Object.hasOwn(result, i)) return false;
     const entry = result[i];
     if (
-      !Array.isArray(entry) ||
-      entry.length < 2 ||
-      !Object.hasOwn(entry, 0) ||
-      !Object.hasOwn(entry, 1) ||
-      entry[0] !== null ||
-      entry[1] === undefined
+      !Array.isArray(entry) || entry.length < 2 ||
+      !Object.hasOwn(entry, 0) || !Object.hasOwn(entry, 1) ||
+      entry[0] !== null || entry[1] === undefined
     ) {
       return false;
     }
@@ -42,9 +43,26 @@ function isConfirmedReplies(result: unknown, expectedCount: number): boolean {
   return true;
 }
 
+function assertSafeUnconfirmedError(
+  error: KvAtomicCommitUnconfirmedError,
+  expectedReason: KvAtomicCommitUnconfirmedReason,
+  forbiddenDetails: readonly string[],
+): void {
+  assertInstanceOf(error, KvError);
+  assertEquals(error.reason, expectedReason);
+  assertEquals(error.possiblyApplied, true);
+  assertEquals(error.cause, undefined);
+  for (const detail of forbiddenDetails) {
+    assert(
+      !error.message.includes(detail),
+      `error message leaked forbidden detail ${JSON.stringify(detail)}: ${error.message}`,
+    );
+  }
+}
+
 function createInertRedisFixture(
   reply: ExecReply,
-  options: { readonly cleanupFails?: boolean } = {},
+  options: { readonly cleanupErrorDetail?: string } = {},
 ) {
   const backing = new Map<string, string>();
   let execAttempts = 0;
@@ -58,8 +76,8 @@ function createInertRedisFixture(
     watch: () => Promise.resolve('OK'),
     unwatch() {
       unwatches++;
-      return options.cleanupFails
-        ? Promise.reject(new Error('synthetic unwatch cleanup failure'))
+      return options.cleanupErrorDetail !== undefined
+        ? Promise.reject(new Error(options.cleanupErrorDetail))
         : Promise.resolve('OK');
     },
     multi() {
@@ -139,23 +157,17 @@ Deno.test(
   async () => {
     const f = createInertRedisFixture((cmds) => ioredisExecReplies(cmds.map(() => 'OK')));
     try {
-      const first = await f.store.consume({
-        key: 'client-ok',
-        limit: 1,
-        windowMs: 60_000,
-        now: 1_000,
-      });
-      assertEquals(first, { allowed: true, resetAt: 61_000 });
+      assertEquals(
+        await f.store.consume({ key: 'client-ok', limit: 1, windowMs: 60_000, now: 1_000 }),
+        { allowed: true, resetAt: 61_000 },
+      );
       assertEquals(f.execAttempts(), 1);
       assertEquals(f.notifications(), 1);
 
-      const second = await f.store.consume({
-        key: 'client-ok',
-        limit: 1,
-        windowMs: 60_000,
-        now: 1_500,
-      });
-      assertEquals(second, { allowed: false, resetAt: 61_000, retryAt: 61_000 });
+      assertEquals(
+        await f.store.consume({ key: 'client-ok', limit: 1, windowMs: 60_000, now: 1_500 }),
+        { allowed: false, resetAt: 61_000, retryAt: 61_000 },
+      );
       // Quota denial performs zero additional EXEC writes.
       assertEquals(f.execAttempts(), 1);
     } finally {
@@ -169,19 +181,16 @@ Deno.test(
   'GCRA Gate 5b(a): RedisKvAdapter EXEC command error throws KvAtomicCommitUnconfirmedError and never admits',
   async () => {
     const privateDetail = 'WRONGTYPE synthetic private key payload';
+    const key = 'client-err-secret-id';
     const f = createInertRedisFixture((cmds) =>
       ioredisExecReplies(cmds.map(() => new Error(privateDetail)))
     );
     try {
       const error = await assertRejects(
-        () => f.store.consume({ key: 'client-err', limit: 2, windowMs: 60_000, now: 1_000 }),
+        () => f.store.consume({ key, limit: 2, windowMs: 60_000, now: 1_000 }),
         KvAtomicCommitUnconfirmedError,
       );
-      assertInstanceOf(error, KvError);
-      assertEquals(error.reason, 'command_failed');
-      assertEquals(error.possiblyApplied, true);
-      assertEquals(error.cause, undefined);
-      assert(!error.message.includes(privateDetail));
+      assertSafeUnconfirmedError(error, 'command_failed', [privateDetail, key]);
       assertEquals(f.execAttempts(), 1);
       assertEquals(f.notifications(), 0);
     } finally {
@@ -193,27 +202,23 @@ Deno.test(
 Deno.test(
   'GCRA Gate 5b(a): RedisKvAdapter EXEC command error on existing GCRA key update throws without CAS retry',
   async () => {
+    const updateDetail = 'ERR synthetic update command payload';
+    const key = 'client-update-secret-id';
     const f = createInertRedisFixture((cmds, attempt) =>
       attempt === 1
         ? ioredisExecReplies(cmds.map(() => 'OK'))
-        : ioredisExecReplies(cmds.map(() => new Error('ERR synthetic update command failure')))
+        : ioredisExecReplies(cmds.map(() => new Error(updateDetail)))
     );
     try {
-      const initial = await f.store.consume({
-        key: 'client-update',
-        limit: 2,
-        windowMs: 60_000,
-        now: 1_000,
-      });
+      const initial = await f.store.consume({ key, limit: 2, windowMs: 60_000, now: 1_000 });
       assertEquals(initial.allowed, true);
       assertEquals(f.execAttempts(), 1);
 
       const error = await assertRejects(
-        () => f.store.consume({ key: 'client-update', limit: 2, windowMs: 60_000, now: 1_100 }),
+        () => f.store.consume({ key, limit: 2, windowMs: 60_000, now: 1_100 }),
         KvAtomicCommitUnconfirmedError,
       );
-      assertEquals(error.reason, 'command_failed');
-      assertEquals(error.possiblyApplied, true);
+      assertSafeUnconfirmedError(error, 'command_failed', [updateDetail, key]);
       assertEquals(f.execAttempts(), 2);
       assertEquals(f.notifications(), 1);
     } finally {
@@ -223,8 +228,8 @@ Deno.test(
 );
 
 for (
-  const [label, malformedReply] of [
-    ['undefined detail tuple', () => [[null, undefined]]],
+  const [label, malformedReply, forbiddenDetails] of [
+    ['undefined detail tuple', () => [[null, undefined]], ['client-malformed-secret']],
     [
       'sparse inner tuple',
       () => {
@@ -232,8 +237,13 @@ for (
         tuple[0] = null;
         return [tuple];
       },
+      ['client-malformed-secret'],
     ],
-    ['wrong-length reply', () => []],
+    [
+      'wrong-length reply with private payload',
+      () => [[null, 'secret-malformed-reply-payload'], [null, 'extra-secret']],
+      ['secret-malformed-reply-payload', 'extra-secret', 'client-malformed-secret'],
+    ],
   ] as const
 ) {
   Deno.test(
@@ -243,11 +253,15 @@ for (
       try {
         const error = await assertRejects(
           () =>
-            f.store.consume({ key: 'client-malformed', limit: 2, windowMs: 60_000, now: 1_000 }),
+            f.store.consume({
+              key: 'client-malformed-secret',
+              limit: 2,
+              windowMs: 60_000,
+              now: 1_000,
+            }),
           KvAtomicCommitUnconfirmedError,
         );
-        assertEquals(error.reason, 'malformed_result');
-        assertEquals(error.possiblyApplied, true);
+        assertSafeUnconfirmedError(error, 'malformed_result', forbiddenDetails);
         assertEquals(f.execAttempts(), 1);
         assertEquals(f.notifications(), 0);
       } finally {
@@ -260,18 +274,19 @@ for (
 Deno.test(
   'GCRA Gate 5b(a): rejected Redis EXEC with failing unwatch preserves execution_unconfirmed without retry',
   async () => {
+    const execDetail = 'synthetic connection dropped mid-EXEC secret';
+    const cleanupDetail = 'synthetic unwatch cleanup secret';
+    const key = 'client-drop-secret-id';
     const f = createInertRedisFixture(
-      () => Promise.reject(new Error('synthetic connection dropped mid-EXEC')),
-      { cleanupFails: true },
+      () => Promise.reject(new Error(execDetail)),
+      { cleanupErrorDetail: cleanupDetail },
     );
     try {
       const error = await assertRejects(
-        () => f.store.consume({ key: 'client-drop', limit: 2, windowMs: 60_000, now: 1_000 }),
+        () => f.store.consume({ key, limit: 2, windowMs: 60_000, now: 1_000 }),
         KvAtomicCommitUnconfirmedError,
       );
-      assertEquals(error.reason, 'execution_unconfirmed');
-      assertEquals(error.possiblyApplied, true);
-      assertEquals(error.cause, undefined);
+      assertSafeUnconfirmedError(error, 'execution_unconfirmed', [execDetail, cleanupDetail, key]);
       assertEquals(f.execAttempts(), 1);
       assertEquals(f.unwatches(), 1);
       assertEquals(f.notifications(), 0);
@@ -288,13 +303,10 @@ Deno.test(
       attempt === 1 ? null : ioredisExecReplies(cmds.map(() => 'OK'))
     );
     try {
-      const decision = await f.store.consume({
-        key: 'client-conflict',
-        limit: 2,
-        windowMs: 60_000,
-        now: 1_000,
-      });
-      assertEquals(decision, { allowed: true, resetAt: 31_000 });
+      assertEquals(
+        await f.store.consume({ key: 'client-conflict', limit: 2, windowMs: 60_000, now: 1_000 }),
+        { allowed: true, resetAt: 31_000 },
+      );
       assertEquals(f.execAttempts(), 2);
       assertEquals(f.notifications(), 1);
     } finally {
