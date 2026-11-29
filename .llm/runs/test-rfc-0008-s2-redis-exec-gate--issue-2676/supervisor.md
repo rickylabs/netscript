@@ -23,5 +23,5 @@
 
 | Role | Requested Route | Observed Route | Session / Thread ID | Worktree / Head |
 | --- | --- | --- | --- | --- |
-| Builder (`impl`) | transport `antigravity` (T3 ACP), provider `google`, model `gemini-4-neon`, effort `xhigh` (owner matrix override) | transport `antigravity` (T3 ACP), provider `google`, model `gemini-4-neon`, effort `xhigh` | `5ca0ebbe-8375-4460-b78f-590c5bb8da22` | `/home/agent/.t3/worktrees/repo/fix-redis-exec-and-rfc--c17ef2f340f2d4d0` (`S1` pending commit) |
+| Builder (`impl`) | transport `antigravity` (T3 ACP), provider `google`, model `gemini-4-neon`, effort `xhigh` (owner matrix override) | transport `antigravity` (T3 ACP), provider `google`, model `gemini-4-neon`, effort `xhigh` | `5ca0ebbe-8375-4460-b78f-590c5bb8da22` | `/home/agent/.t3/worktrees/repo/fix-redis-exec-and-rfc--c17ef2f340f2d4d0` (`188c17abc` S1, S2 pending commit) |
 | Evaluator R1 (`impl-eval`) | transport `t3-delegate` (`delegate_task`, `isolation: worktree`), provider `codex`, model `gpt-6.2-sol`, effort `xhigh` | pending dispatch after S2 push + hosted CI | pending | isolated worktree at S2 head |

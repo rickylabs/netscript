@@ -2,16 +2,16 @@
 
 ## Current State
 
-- **Branch:** `test/rfc-0008-s2-redis-exec-gate` (based on `origin/main` `13b3906094b030b1ce7687606157502e51545148`)
+- **Branch:** `test/rfc-0008-s2-redis-exec-gate` (PR #2726, `Closes #2676`, `Part of #2653`, milestone `0.0.10`, based on `origin/main` `13b3906094b030b1ce7687606157502e51545148`)
 - **Prerequisite:** #2648 / PR #2649 merged at `13b3906094b030b1ce7687606157502e51545148` (`status:shipped`)
-- **Target:** Close #2676 (`Part of #2653`) and certify RFC 0008 Gate 5b(a) + service doc caveat removal.
+- **Phase:** `impl-eval` (S1 `188c17abc` + S2 complete and locally verified across `714/714` service tests and all doc/carrier gates; awaiting hosted CI and independent non-Google `codex/gpt-6.2-sol` `xhigh` IMPL-EVAL).
 
 ## Key Files
 
-- `packages/service/tests/rate-limit-gcra-redis-exec_test.ts` — new Gate 5b(a) inert-transport regression suite (avoids growing 557-line `rate-limit-gcra-stores_test.ts`).
-- `packages/service/README.md` (lines 842–843) — remove pre-#2648 Redis caveat.
-- `docs/site/reference/service/index.md` (lines 160–162) — remove pre-#2648 Redis caveat.
-- Derived doc/publish carriers (regenerated if changed): `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts`, `packages/cli/src/kernel/assets/agent-docs.generated.ts`, `packages/mcp/src/publish-assets.generated.ts`.
+- `packages/service/tests/rate-limit-gcra-redis-exec_test.ts` (`304` lines, `8` tests) — Gate 5b(a) inert-transport regression suite (keeps 557-line `rate-limit-gcra-stores_test.ts` untouched).
+- `packages/service/README.md` (lines 842–844) — removed pre-#2648 Redis caveat.
+- `docs/site/reference/service/index.md` (lines 160–163) — removed pre-#2648 Redis caveat.
+- Regenerated derived carriers: `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts` (only `pages/reference/service/index.md` row updated) and `packages/mcp/src/publish-assets.generated.ts`.
 
 ## Validation Commands
 
