@@ -40,8 +40,12 @@ Deno.test('transport policy resolves method and cache from the contract-owned de
 Deno.test('explicit supported call cache overrides metadata without redefining other modes', () => {
   const policy = resolveTransportPolicy(contract);
 
-  assertEquals(policy.resolveCall(['cached'], undefined, { cache: 'no-store' }).cache, 'no-store');
-  assertEquals(policy.resolveCall(['cached'], undefined, { cache: 'default' }).cache, 'default');
+  const noStore = policy.resolveCall(['cached'], undefined, { cache: 'no-store' });
+  const defaultCache = policy.resolveCall(['cached'], undefined, { cache: 'default' });
+  assertEquals(noStore.cache, 'no-store');
+  assertEquals(defaultCache.cache, 'default');
+  assertEquals(policy.dedupePredicate(noStore), false);
+  assertEquals(policy.dedupePredicate(defaultCache), true);
   assertEquals(policy.resolveCall(['cached'], undefined, { cache: 'reload' }).cache, 'force-cache');
 });
 

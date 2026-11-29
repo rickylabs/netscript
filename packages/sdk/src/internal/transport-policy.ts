@@ -195,7 +195,8 @@ export function resolveTransportPolicy<TContract extends ContractLike>(
     method: (call: ResolvedCallTransportPolicy): SdkClientHttpMethod => call.method,
     fallbackMethod: 'POST',
     maxUrlLength: 2083,
-    dedupePredicate: (call: ResolvedCallTransportPolicy): boolean => call.method === 'GET',
+    dedupePredicate: (call: ResolvedCallTransportPolicy): boolean =>
+      call.method === 'GET' && call.cache !== 'no-store',
     cacheGroups,
   });
 }

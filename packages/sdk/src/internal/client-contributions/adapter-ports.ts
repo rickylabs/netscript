@@ -32,6 +32,13 @@ export interface PreparedSdkClientCall<TContext extends object = object> {
   readonly call: SdkClientLogicalCall<TContext>;
   readonly procedure: SdkClientProcedureDescriptor;
   readonly contributedHeaders: PreparedOutboundHeaders;
+  /**
+   * Canonical RFC 0001 response-cache partition key for in-flight GET deduplication.
+   * `''` for unpartitioned/invariant tuples, canonical sorted JSON string for valid
+   * partitioned tuples, or `null` when coalescing is disallowed (`direct-only` or
+   * unresolvable partition).
+   */
+  readonly dedupePartition?: string | null;
 }
 
 /** Prepare contributor output exactly once for one logical call epoch. */
