@@ -28,7 +28,6 @@ import { recoveryContext } from '../worker/test_utils/redis-worker-context.ts';
 import type { WorkerDispatchContext, WorkerExecutionState } from '../worker/worker-options.ts';
 
 type Nack = { requeue?: boolean; preserveDeliveryCount?: boolean };
-const HANDBACK: Nack = { requeue: true, preserveDeliveryCount: true };
 const isIdempotency = (key: KvKey, kind?: string) =>
   key[0] === 'workers' && key[1] === 'idempotency' && (kind === undefined || key[2] === kind);
 
@@ -151,12 +150,6 @@ function worker(
 
 const retained = (delivery: Promise<void>) =>
   delivery.then(() => false, isQueueReceiptRetainedError);
-
-async function count(raw: Deno.Kv, kind: string): Promise<number> {
-  let rows = 0;
-  for await (const _ of raw.list({ prefix: ['workers', 'idempotency', kind] })) rows += 1;
-  return rows;
-}
 
 for (const concept of ['job', 'task'] as const) {
   Deno.test(`Round-9 Finding 1: a helper settles a latch through the originating worker's stores (${concept})`, async () => {
