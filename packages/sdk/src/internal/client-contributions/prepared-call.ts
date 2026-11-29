@@ -23,14 +23,9 @@ import {
 } from './contribution-diagnostic-id.ts';
 import { resolveSdkClientDedupePartition } from './dedupe-partition.ts';
 
-const CONTRIBUTION_FIELDS = new Set([
-  'protocol',
-  'id',
-  'context',
-  'headerKeys',
-  'responseCache',
-  'prepare',
-]);
+const CONTRIBUTION_FIELDS = new Set(
+  'protocol id context headerKeys responseCache prepare'.split(' '),
+);
 const PROTOCOL_FIELDS = new Set(['family', 'major']);
 const PATCH_FIELDS = new Set(['headers']);
 const PARTITIONED_CACHE_FIELDS = new Set(['mode', 'partition']);
@@ -48,6 +43,8 @@ const RESERVED_HEADERS = new Set(
 );
 const HEADER_NAME_PATTERN = /^[!#$%&'*+\-.^_`|~0-9a-z]+$/;
 const PRINTABLE_ASCII_PATTERN = /^[\x20-\x7e]{1,64}$/;
+const EMPTY_SERVER_SUFFIX: readonly [] = Object.freeze([]);
+const EMPTY_QUERY_SUFFIX: readonly unknown[] = Object.freeze([]);
 
 type CacheMode = 'invariant' | 'partitioned' | 'direct-only';
 type ContextMode = 'optional' | 'required';
@@ -125,13 +122,9 @@ function validateContextDeclaration(
   value: unknown,
   contributionId: SdkClientContributionId,
 ): Readonly<Record<string, ContextMode>> {
-  if (!isPlainRecord(value)) {
-    fail('SDK_CONTRIBUTION_INVALID', 'construction', { contributionId });
-  }
+  if (!isPlainRecord(value)) fail('SDK_CONTRIBUTION_INVALID', 'construction', { contributionId });
   const entries = Object.entries(value);
-  if (entries.length > 8) {
-    fail('SDK_CONTRIBUTION_LIMIT', 'construction', { contributionId });
-  }
+  if (entries.length > 8) fail('SDK_CONTRIBUTION_LIMIT', 'construction', { contributionId });
   const declaration: Record<string, ContextMode> = {};
   for (const [key, mode] of entries) {
     if (mode !== 'optional' && mode !== 'required') {
@@ -149,12 +142,8 @@ function validateHeaderKeys(
   value: unknown,
   contributionId: SdkClientContributionId,
 ): readonly string[] {
-  if (!Array.isArray(value)) {
-    fail('SDK_CONTRIBUTION_INVALID', 'construction', { contributionId });
-  }
-  if (value.length > 16) {
-    fail('SDK_CONTRIBUTION_LIMIT', 'construction', { contributionId });
-  }
+  if (!Array.isArray(value)) fail('SDK_CONTRIBUTION_INVALID', 'construction', { contributionId });
+  if (value.length > 16) fail('SDK_CONTRIBUTION_LIMIT', 'construction', { contributionId });
   const seen = new Set<string>();
   const keys: string[] = [];
   for (const candidate of value) {
@@ -410,8 +399,8 @@ export function resolveSdkClientCachePartition(
   if (immutablePairs.length === 0) {
     return Object.freeze({
       pairs: immutablePairs,
-      serverSuffix: Object.freeze([] as readonly []),
-      querySuffix: Object.freeze([] as readonly unknown[]),
+      serverSuffix: EMPTY_SERVER_SUFFIX,
+      querySuffix: EMPTY_QUERY_SUFFIX,
     });
   }
   const serverSuffix: readonly ['$netscript.sdk-context', string] = [
@@ -485,12 +474,8 @@ export function createPreparedOutboundHeadersPort(
         hasPartitioned,
         () => resolveSdkClientCachePartition(tuple, callContext, procedure).serverSuffix,
       );
-      const immutableCall = Object.freeze({
-        ...call,
-        procedurePath: Object.freeze([...call.procedurePath]),
-      });
       return Object.freeze({
-        call: immutableCall,
+        call: Object.freeze({ ...call, procedurePath: Object.freeze([...call.procedurePath]) }),
         procedure,
         contributedHeaders: Object.freeze({ values: Object.freeze({ ...values }) }),
         dedupePartition,

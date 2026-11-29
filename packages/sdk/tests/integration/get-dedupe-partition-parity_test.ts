@@ -30,6 +30,24 @@ function deferred<T = void>() {
   return { promise, resolve, reject };
 }
 
+async function waitWithTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  describeTimeout: () => string,
+): Promise<T> {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timerId = setTimeout(() => reject(new Error(describeTimeout())), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timerId !== undefined) clearTimeout(timerId);
+  }
+}
+
 const getContract = {
   readItem: oc
     .route({ method: 'GET' })
@@ -119,27 +137,35 @@ Deno.test('GET deduplication keys by RFC 0001 partition across HTTP and in-proce
     .serve({ port: 0, hostname: 'localhost', handleSignals: false });
 
   const httpOrigin = `http://localhost:${running.addr.port}`;
+  const httpBase = {
+    contract: getContract,
+    serviceName: 'items',
+    propagateTraceContext: false,
+    resolveServiceUrl: () => httpOrigin,
+  };
+  const inProcBase = {
+    contract: getContract,
+    serviceName: 'items',
+    propagateTraceContext: false,
+    app: running.app,
+  };
+  const resetGate = (): void => {
+    entries = 0;
+    holdGate = deferred<void>();
+  };
+  const releaseAfterTick = async (): Promise<void> => {
+    await new Promise((r) => setTimeout(r, 20));
+    holdGate.resolve();
+  };
 
   try {
     for (const mode of ['http', 'in-process'] as const) {
       // 1. Concurrent unsignalled GET from two distinct partitions with identical headers -> 2 entries.
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
+      const partContribs = [sameHeaderPartitionContrib] as const;
       const partClient = mode === 'http'
-        ? createServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          resolveServiceUrl: () => httpOrigin,
-          contributions: [sameHeaderPartitionContrib] as const,
-        })
-        : createInProcessServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          app: running.app,
-          contributions: [sameHeaderPartitionContrib] as const,
-        });
+        ? createServiceClient({ ...httpBase, contributions: partContribs })
+        : createInProcessServiceClient({ ...inProcBase, contributions: partContribs });
 
       const cache = new CacheQuery(new MemoryCacheStore());
       const distinctA = cache.query(
@@ -154,104 +180,61 @@ Deno.test('GET deduplication keys by RFC 0001 partition across HTTP and in-proce
           queryFn: () => partClient.readItem({ id: 'id-1' }, { context: { partition: 'part-B' } }),
         },
       );
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [outA, outB] = await Promise.all([distinctA, distinctB]);
       assertEquals(entries, 2, `${mode}: distinct partitions must execute independently`);
       assertNotEquals(outA.sequence, outB.sequence);
 
       // 2. Concurrent unsignalled GET from the SAME partition with identical headers -> coalesces (1 entry).
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
       const same1 = partClient.readItem({ id: 'id-2' }, { context: { partition: 'part-A' } });
       const same2 = partClient.readItem({ id: 'id-2' }, { context: { partition: 'part-A' } });
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [sameOut1, sameOut2] = await Promise.all([same1, same2]);
       assertEquals(entries, 1, `${mode}: same-partition unsignalled GET should coalesce`);
       assertEquals(sameOut1, sameOut2);
 
       // 3. Canonicalized same-partition locale ('en-US' vs 'en-us') coalesces (1 entry).
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
+      const localeContribs = [createLocaleSdkClientContribution()] as const;
       const localeClient = mode === 'http'
-        ? createServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          resolveServiceUrl: () => httpOrigin,
-          contributions: [createLocaleSdkClientContribution()] as const,
-        })
-        : createInProcessServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          app: running.app,
-          contributions: [createLocaleSdkClientContribution()] as const,
-        });
+        ? createServiceClient({ ...httpBase, contributions: localeContribs })
+        : createInProcessServiceClient({ ...inProcBase, contributions: localeContribs });
       const loc1 = localeClient.readItem({ id: 'loc-1' }, { context: { locale: 'en-US' } });
       const loc2 = localeClient.readItem({ id: 'loc-1' }, { context: { locale: 'en-us' } });
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [locOut1, locOut2] = await Promise.all([loc1, loc2]);
       assertEquals(entries, 1, `${mode}: canonicalized identical locale partition should coalesce`);
       assertEquals(locOut1, locOut2);
 
       // 4. direct-only contribution with identical headers NEVER coalesces (2 entries).
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
+      const directContribs = [directOnlySameHeaderContrib] as const;
       const directClient = mode === 'http'
-        ? createServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          resolveServiceUrl: () => httpOrigin,
-          contributions: [directOnlySameHeaderContrib] as const,
-        })
-        : createInProcessServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          app: running.app,
-          contributions: [directOnlySameHeaderContrib] as const,
-        });
+        ? createServiceClient({ ...httpBase, contributions: directContribs })
+        : createInProcessServiceClient({ ...inProcBase, contributions: directContribs });
       const dir1 = directClient.readItem({ id: 'dir-1' }, { context: { caller: 'alice' } });
       const dir2 = directClient.readItem({ id: 'dir-1' }, { context: { caller: 'bob' } });
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [dirOut1, dirOut2] = await Promise.all([dir1, dir2]);
       assertEquals(entries, 2, `${mode}: direct-only GET calls must never coalesce`);
       assertNotEquals(dirOut1.sequence, dirOut2.sequence);
 
       // 5. Failing partition() fails closed on deduplication (never coalesces, 2 entries).
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
+      const badPartContribs = [failingPartitionContrib] as const;
       const badPartClient = mode === 'http'
-        ? createServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          resolveServiceUrl: () => httpOrigin,
-          contributions: [failingPartitionContrib] as const,
-        })
-        : createInProcessServiceClient({
-          contract: getContract,
-          serviceName: 'items',
-          propagateTraceContext: false,
-          app: running.app,
-          contributions: [failingPartitionContrib] as const,
-        });
+        ? createServiceClient({ ...httpBase, contributions: badPartContribs })
+        : createInProcessServiceClient({ ...inProcBase, contributions: badPartContribs });
       const bad1 = badPartClient.readItem({ id: 'bad-1' }, { context: { tag: 'a' } });
       const bad2 = badPartClient.readItem({ id: 'bad-1' }, { context: { tag: 'b' } });
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [badOut1, badOut2] = await Promise.all([bad1, bad2]);
       assertEquals(entries, 2, `${mode}: unresolvable partition must fail closed on dedupe`);
       assertNotEquals(badOut1.sequence, badOut2.sequence);
 
       // 6. cache: 'no-store' (explicit & metadata) never coalesces; force-cache coalesces within its group.
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
       const ns1 = partClient.readItem(
         { id: 'ns-1' },
         { context: { partition: 'part-A', cache: 'no-store' } },
@@ -260,44 +243,30 @@ Deno.test('GET deduplication keys by RFC 0001 partition across HTTP and in-proce
         { id: 'ns-1' },
         { context: { partition: 'part-A', cache: 'default' } },
       );
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [nsOut1, nsOut2] = await Promise.all([ns1, ns2]);
       assertEquals(entries, 2, `${mode}: no-store must not coalesce with default`);
       assertNotEquals(nsOut1.sequence, nsOut2.sequence);
 
-      entries = 0;
-      holdGate = deferred<void>();
-      const meta1 = partClient.readNoStoreMeta(
-        { id: 'ns-meta' },
-        { context: { partition: 'part-A' } },
-      );
-      const meta2 = partClient.readNoStoreMeta(
-        { id: 'ns-meta' },
-        { context: { partition: 'part-A' } },
-      );
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      resetGate();
+      const meta1 = partClient.readNoStoreMeta({ id: 'ns-meta' }, {
+        context: { partition: 'part-A' },
+      });
+      const meta2 = partClient.readNoStoreMeta({ id: 'ns-meta' }, {
+        context: { partition: 'part-A' },
+      });
+      await releaseAfterTick();
       const [metaOut1, metaOut2] = await Promise.all([meta1, meta2]);
       assertEquals(entries, 2, `${mode}: metadata policy.cache=no-store must not coalesce`);
       assertNotEquals(metaOut1.sequence, metaOut2.sequence);
 
-      entries = 0;
-      holdGate = deferred<void>();
-      const fc1 = partClient.readForceCache(
-        { id: 'fc-1' },
-        { context: { partition: 'part-A' } },
-      );
-      const fc2 = partClient.readForceCache(
-        { id: 'fc-1' },
-        { context: { partition: 'part-A' } },
-      );
-      const fcOtherPart = partClient.readForceCache(
-        { id: 'fc-1' },
-        { context: { partition: 'part-B' } },
-      );
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      resetGate();
+      const fc1 = partClient.readForceCache({ id: 'fc-1' }, { context: { partition: 'part-A' } });
+      const fc2 = partClient.readForceCache({ id: 'fc-1' }, { context: { partition: 'part-A' } });
+      const fcOtherPart = partClient.readForceCache({ id: 'fc-1' }, {
+        context: { partition: 'part-B' },
+      });
+      await releaseAfterTick();
       const [fcOut1, fcOut2, fcOtherOut] = await Promise.all([fc1, fc2, fcOtherPart]);
       assertEquals(
         entries,
@@ -308,8 +277,7 @@ Deno.test('GET deduplication keys by RFC 0001 partition across HTTP and in-proce
       assertNotEquals(fcOut1.sequence, fcOtherOut.sequence);
 
       // 7. Explicit non-default/force-cache directives (e.g. 'reload') bypass dedupe cleanly.
-      entries = 0;
-      holdGate = deferred<void>();
+      resetGate();
       const rel1 = partClient.readItem(
         { id: 'rel-1' },
         { context: { partition: 'part-A', cache: 'reload' } },
@@ -318,13 +286,13 @@ Deno.test('GET deduplication keys by RFC 0001 partition across HTTP and in-proce
         { id: 'rel-1' },
         { context: { partition: 'part-A', cache: 'default' } },
       );
-      await new Promise((r) => setTimeout(r, 20));
-      holdGate.resolve();
+      await releaseAfterTick();
       const [relOut1, relOut2] = await Promise.all([rel1, rel2]);
       assertEquals(entries, 2, `${mode}: cache=reload must not coalesce with default`);
       assertNotEquals(relOut1.sequence, relOut2.sequence);
     }
   } finally {
+    holdGate.resolve();
     await running.stop();
     resetInProcessRootSnapshotForTest();
   }
@@ -425,6 +393,7 @@ Deno.test('GET cache: no-store and AbortSignal reach fetch intact and abort inde
 
   try {
     const httpOrigin = `http://localhost:${running.addr.port}`;
+    const abortContribs = [sameHeaderPartitionContrib] as const;
     for (const mode of ['http', 'in-process'] as const) {
       handlerEntries = 0;
       bothEntered = deferred<void>();
@@ -437,14 +406,14 @@ Deno.test('GET cache: no-store and AbortSignal reach fetch intact and abort inde
           serviceName: 'items-abort',
           propagateTraceContext: false,
           resolveServiceUrl: () => httpOrigin,
-          contributions: [sameHeaderPartitionContrib] as const,
+          contributions: abortContribs,
         })
         : createInProcessServiceClient({
           contract: getContract,
           serviceName: 'items-abort',
           propagateTraceContext: false,
           app: running.app,
-          contributions: [sameHeaderPartitionContrib] as const,
+          contributions: abortContribs,
         });
 
       const ctrl = new AbortController();
@@ -461,28 +430,50 @@ Deno.test('GET cache: no-store and AbortSignal reach fetch intact and abort inde
         { context: { partition: 'part-A' } },
       );
 
-      await bothEntered.promise;
-      assertEquals(
-        handlerEntries,
-        2,
-        `${mode}: signalled GET must not coalesce with unsignalled peer`,
-      );
+      try {
+        await waitWithTimeout(
+          bothEntered.promise,
+          1_500,
+          () =>
+            `${mode}: timed out waiting for 2 independent handler entries (observed ${handlerEntries}; signalled GET may have coalesced)`,
+        );
+        assertEquals(
+          handlerEntries,
+          2,
+          `${mode}: signalled GET must not coalesce with unsignalled peer`,
+        );
 
-      ctrl.abort(abortReason);
-      await anyAborted.promise;
+        ctrl.abort(abortReason);
+        await waitWithTimeout(
+          anyAborted.promise,
+          1_500,
+          () => `${mode}: timed out waiting for server handler abort notification`,
+        );
 
-      // Signalled caller MUST reject BEFORE releaseAll is released.
-      const signalledResult = await signalledCall;
-      assertEquals(signalledResult.isSuccess, false);
-      if (!signalledResult.isSuccess) {
-        assert(String(signalledResult.error).includes(abortReason.message));
+        // Signalled caller MUST reject BEFORE releaseAll is released.
+        const signalledResult = await waitWithTimeout(
+          signalledCall,
+          1_500,
+          () => `${mode}: timed out waiting for signalled GET rejection before peer release`,
+        );
+        assertEquals(signalledResult.isSuccess, false);
+        if (!signalledResult.isSuccess) {
+          assert(String(signalledResult.error).includes(abortReason.message));
+        }
+
+        // Unsignalled peer MUST complete normally once released.
+        releaseAll.resolve();
+        const peerOut = await waitWithTimeout(
+          unsignalledPeer,
+          1_500,
+          () => `${mode}: timed out waiting for unsignalled peer completion`,
+        );
+        assertEquals(peerOut.id, 'same-get');
+        await new Promise((r) => setTimeout(r, 20));
+      } finally {
+        releaseAll.resolve();
+        await Promise.allSettled([signalledCall, unsignalledPeer]);
       }
-
-      // Unsignalled peer MUST complete normally once released.
-      releaseAll.resolve();
-      const peerOut = await unsignalledPeer;
-      assertEquals(peerOut.id, 'same-get');
-      await new Promise((r) => setTimeout(r, 20));
     }
   } finally {
     await running.stop();
