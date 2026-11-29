@@ -1,5 +1,63 @@
 # Architecture Debt Registry
 
+## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
+
+- **ID:** `sdk-in-process-transport-type-closure-451`.
+- **Reason:** RFC 0011 (`#451`, Slice 2 `#2699`) places all 14 in-process runtime/port/error/registry
+  exports on the new focused server/host subpath `@netscript/sdk/in-process` (`14 <= 20` F-5 cap,
+  zero F-5 debt), while adding the single minimal JSR type-closure export `ServiceClientTransport`
+  (`+1` type, `+0` runtime symbols) on the four pre-existing over-cap universal barrels so
+  `CreateServiceClientOptions.transport` and `DefineServiceConfig.transport` remain JSR-closed:
+  `./ports` `96 -> 97`, `./presets` `94 -> 95`, `./client` `55 -> 56`, and `.` `160 -> 161`
+  (baselines measured at `80c45587c` after `#2707` added `getErrorHttpStatus` on `./client` and `.`).
+  In addition, standalone single-entrypoint `deno doc --frozen --lint packages/sdk/src/in-process/mod.ts`
+  emits 5 `private-type-ref` diagnostics for `ContractLike`, `CreateServiceClientOptions`,
+  `ServiceClient`, and `ServiceClientContext` (matching the existing multi-entrypoint subpaths
+  `./query` (44), `./query-client` (15), `./cache` (5), `./presets` (3), `./desktop` (1),
+  `./collections` (1), and `./streams` (1)) because single-file `deno doc --lint` does not inspect
+  sibling exports in `packages/sdk/deno.json`. Closing those 5 in standalone single-file mode would
+  require re-exporting 35 transitive types from `../ports/service-client.ts` and
+  `../ports/sdk-client-contribution.ts`, inflating `./in-process` from **14 to 49 symbols** (+29
+  over F-5's `<= 20` cap). In multi-entrypoint JSR package mode (`deno doc --frozen --lint
+  packages/sdk/src/in-process/mod.ts packages/sdk/src/client/mod.ts` and the combined package sweep
+  of `deno task doc:lint --root packages/sdk`), `./in-process` contributes **0 errors** (`0
+  private-type-ref`, `0 missing-jsdoc`, `0 other`), and `deno publish --dry-run` passes with zero
+  slow types. Adding the dedicated `packages/sdk/src/in-process/` server/host subpath directory
+  (6 immediate children `<= 12`) also deepens `packages/sdk/src/` immediate children from **14 to
+  15** against the F-16 / R-FOLD-CARD cap of 12 (`origin/main` baseline `80c45587c` = 14, tracked
+  under `sdk-stream-source-placement-2100`; `check-doctrine.ts --root packages/sdk` reports
+  `WARN F-16` with `FAIL=0`).
+- **Why deferred / cost:** Decomposing `@netscript/sdk`'s pre-existing root/client/ports/presets
+  barrels to `<= 20` symbols and consolidating `packages/sdk/src/` from 15 to `<= 12` immediate
+  children require a broader internal/public reorganization outside RFC 0011. Placing
+  `src/in-process/` directly under `packages/sdk/src/` matches sibling focused subpaths
+  (`src/auto-update/`, `src/desktop/`, `src/discovery/`, `src/telemetry/`) and enforces hard static
+  browser-safety isolation from universal barrels. The accepted cost is `+1` browser-safe type
+  export per pre-existing barrel with zero runtime symbol growth, `+1` immediate directory under
+  `packages/sdk/src/` (`14 -> 15`, extending `sdk-stream-source-placement-2100` for `src/in-process/`
+  only), zero `node:*`, `@netscript/kv`, `@netscript/logger`, or `src/in-process/` edges on
+  universal entrypoints, and honoring the accepted `14 <= 20` F-5 cap on `./in-process` while
+  verifying zero multi-entrypoint JSR doc-lint errors across `./in-process` + `./client` (retaining
+  the unchanged 3 pre-existing combined package diagnostics already tracked under `#2039`).
+- **Owner:** `@netscript/sdk` maintainers.
+- **Target:** Next breaking SDK barrel-consolidation / `src/` directory-consolidation pass (before
+  1.0 API freeze, jointly with `sdk-stream-source-placement-2100`); do not add new runtime
+  in-process or future-transport helpers to `.`, `./client`, `./presets`, or `./ports`, do not add
+  further immediate children under `packages/sdk/src/`, and do not introduce any new combined
+  `deno doc --lint` diagnostics.
+- **Linked plan:** `rfcs/0011-in-process-service-link.md` § "Public export delta and bounded F-5
+  subpath budget"; `.llm/runs/plan-rfc-in-process-service-link-451--rfc/`; issue #451; issue #2699.
+- **Created:** 2026-11-29.
+- **Status:** open, DEBT_ACCEPTED (approved per accepted RFC 0011 Owner decision 2026-11-27;
+  explicitly reconciles F-5 `14 <= 20` vs standalone single-file `deno doc --lint` for the
+  multi-entrypoint `@netscript/sdk` package).
+- **Gate:** `packages/sdk/tests/client-contribution-private-surface_test.ts` enforces hard upper
+  bounds (`./in-process === 14 <= 20`, `./ports <= 97`, `./presets <= 95`, `./client <= 56`,
+  `. <= 161`), forbids any `./in-process` runtime/error/registry symbol on universal barrels, and
+  asserts `deno doc --frozen --lint packages/sdk/src/in-process/mod.ts packages/sdk/src/client/mod.ts`
+  exits `0`; `packages/sdk/tests/query/define-services-browser-import_test.ts` enforces zero `node:` /
+  `kv` / `logger` / `src/in-process/` edges on `.`, `./presets`, `./client`, `./ports`.
+
 ## packages/cli — showcase adapter and scaffold-gate cardinality (`cli-showcase-cardinality-2571`)
 
 - **ID:** `cli-showcase-cardinality-2571`.

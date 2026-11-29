@@ -116,6 +116,7 @@ export type {
   ServiceClientContract,
   ServiceClientMethod,
   ServiceClientShape,
+  ServiceClientTransport,
   ServiceRequestOptions,
   ServiceRequestRest,
 } from '../ports/service-client.ts';

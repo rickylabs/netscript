@@ -117,6 +117,7 @@ export type {
   ServiceClientContract,
   ServiceClientMethod,
   ServiceClientShape,
+  ServiceClientTransport,
   ServiceRequestOptions,
   ServiceRequestRest,
   ServiceUrlResolver,

@@ -330,6 +330,24 @@ export type ServiceUrlResolver = (
 ) => string | URL;
 
 /**
+ * Transport discriminated union accepted by `createServiceClient()` and `defineServices()`.
+ */
+export type ServiceClientTransport =
+  | {
+    /** Dispatch RPC requests over HTTP(S) using service discovery or `resolveServiceUrl`. */
+    readonly kind: 'http';
+  }
+  | {
+    /**
+     * Dispatch RPC requests to a mounted in-process service app via the Web Fetch link.
+     * Constructed exclusively via `createInProcessTransport()` from `@netscript/sdk/in-process`.
+     */
+    readonly kind: 'in-process';
+    /** Binding mode recorded for diagnostics (`'direct'` or `'registry'`). */
+    readonly mode: 'direct' | 'registry';
+  };
+
+/**
  * Options for creating a discovered service client.
  *
  * @typeParam TContract - Contract used by the service.
@@ -375,6 +393,8 @@ export interface CreateServiceClientOptions<
    * `resolveServiceUrlFromSources` to read an explicit environment bag.
    */
   resolveServiceUrl?: ServiceUrlResolver;
+  /** Client transport mode. Defaults to `{ kind: 'http' }`. */
+  readonly transport?: ServiceClientTransport;
   /** Explicit literal tuple of typed SDK client contributions. */
   contributions?:
     & TContributions

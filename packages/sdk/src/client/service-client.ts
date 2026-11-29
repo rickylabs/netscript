@@ -14,6 +14,10 @@ import {
   type SdkClientCachePartition,
   validateSdkClientContributions,
 } from '../internal/client-contributions/prepared-call.ts';
+import {
+  getSdkClientTransportFactory,
+  type SdkClientTransportFactory,
+} from '../internal/client-transport-symbol.ts';
 import { createStableV1ProcedureMetadataPort } from '../internal/client-contributions/stable-v1-adapter.ts';
 import { resolveTransportPolicy } from '../internal/transport-policy.ts';
 import type {
@@ -21,6 +25,8 @@ import type {
   CreateServiceClientOptions,
   ServiceClient,
   ServiceClientContext,
+  ServiceClientTransport,
+  ServiceUrlResolver,
 } from '../ports/service-client.ts';
 import type { SdkClientContributionContext } from '../ports/sdk-client-contribution.ts';
 
@@ -75,6 +81,78 @@ function getTraceHeaders(): Record<string, string> {
   return headers;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) return false;
+  const proto: unknown = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+const HTTP_FORBIDDEN_TRANSPORT_FIELDS = ['app', 'registry', 'mode'] as const;
+
+type ResolvedTransportBinding =
+  | { readonly kind: 'http' }
+  | { readonly kind: 'factory'; readonly factory: SdkClientTransportFactory };
+
+function resolveTransportBinding(
+  transport: ServiceClientTransport | undefined,
+  resolveServiceUrl: ServiceUrlResolver | undefined,
+): ResolvedTransportBinding {
+  if (transport === undefined) {
+    return { kind: 'http' };
+  }
+  if (!isPlainObject(transport)) {
+    throw new TypeError(
+      "Invalid service client transport: expected an object with kind 'http' or 'in-process'.",
+    );
+  }
+
+  const kind = transport.kind;
+  if (kind === 'http') {
+    for (const field of HTTP_FORBIDDEN_TRANSPORT_FIELDS) {
+      if (Object.hasOwn(transport, field)) {
+        throw new TypeError(
+          `HTTP service client transport does not accept '${field}'. Use createInProcessTransport() from '@netscript/sdk/in-process' for in-process bindings.`,
+        );
+      }
+    }
+    if (getSdkClientTransportFactory(transport) !== undefined) {
+      throw new TypeError(
+        'HTTP service client transport must not carry a custom transport factory.',
+      );
+    }
+    return { kind: 'http' };
+  }
+
+  if (kind === 'in-process') {
+    if (resolveServiceUrl !== undefined) {
+      throw new TypeError(
+        "resolveServiceUrl applies only to HTTP transport and cannot be combined with transport kind 'in-process'.",
+      );
+    }
+    const factory = getSdkClientTransportFactory(transport);
+    if (factory === undefined) {
+      throw new TypeError(
+        "Invalid 'in-process' transport: construct it with createInProcessTransport() or createInProcessServiceClient() from '@netscript/sdk/in-process'.",
+      );
+    }
+    return { kind: 'factory', factory };
+  }
+
+  const factory = getSdkClientTransportFactory(transport);
+  if (typeof kind === 'string' && factory !== undefined) {
+    if (resolveServiceUrl !== undefined) {
+      throw new TypeError(
+        `resolveServiceUrl applies only to HTTP transport and cannot be combined with transport kind '${kind}'.`,
+      );
+    }
+    return { kind: 'factory', factory };
+  }
+
+  throw new TypeError(
+    "Invalid service client transport kind: expected 'http' or 'in-process'.",
+  );
+}
+
 /**
  * Create a type-safe service client using Aspire service discovery and oRPC.
  *
@@ -93,12 +171,14 @@ export function createServiceClient<
   apiVersion = 'v1',
   propagateTraceContext = true,
   resolveServiceUrl,
+  transport,
   contributions,
   transportPolicy: transportPolicyOverride,
 }: CreateServiceClientOptions<TContract, TContributions>): ServiceClient<
   TContract,
   ServiceClientContext & SdkClientContributionContext<TContributions>
 > {
+  const resolvedTransport = resolveTransportBinding(transport, resolveServiceUrl);
   const transportPolicy = resolveTransportPolicy(contract, {
     transportPolicy: transportPolicyOverride,
   });
@@ -110,16 +190,25 @@ export function createServiceClient<
     apiPath,
     apiVersion,
   });
-  const link = createHttpClientLink({
-    transportPolicy,
-    serviceName,
-    protocol,
-    rpcPath,
-    propagateTraceContext,
-    getTraceHeaders,
-    resolveServiceUrl,
-    contributions,
-  });
+  const link = resolvedTransport.kind === 'http'
+    ? createHttpClientLink({
+      transportPolicy,
+      serviceName,
+      protocol,
+      rpcPath,
+      propagateTraceContext,
+      getTraceHeaders,
+      resolveServiceUrl,
+      contributions,
+    })
+    : resolvedTransport.factory({
+      transportPolicy,
+      serviceName,
+      rpcPath,
+      propagateTraceContext,
+      getTraceHeaders,
+      contributions,
+    });
 
   const client = createORPCClient(link) as ServiceClient<
     TContract,

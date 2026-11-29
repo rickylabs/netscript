@@ -46,6 +46,9 @@ and deployed endpoints without a registry or a config file.
 - **Type-safe Desktop RPC** — `./desktop` adapts a per-window Deno bind channel to a real
   MessagePort and oRPC link, preserving the existing service contract without ambient webview
   declarations.
+- **In-process service link** — `./in-process` dispatches typed oRPC calls directly to a mounted
+  `ServiceApp` over Web Platform `Request` / `Response` with HTTP middleware, RFC 0001
+  contributions, W3C tracing, abort lifecycle, and composition-root `AsyncLocalStorage` isolation.
 
 ## Architecture
 
@@ -323,6 +326,73 @@ internal tier chain, a successful operation reports `topology_complete=false` wi
 entry. Migrate such providers to a `CacheStore` with mandatory reports and register a `CacheQuery`
 to produce complete topology.
 
+### In-process service link
+
+On server or single-process hosts, `@netscript/sdk/in-process` dispatches typed oRPC calls directly
+to a mounted `ServiceApp` without opening a TCP socket while preserving HTTP middleware, RFC 0001
+contributions, response-cache partitioning, W3C tracing, abort propagation, and composition-root
+`AsyncLocalStorage.snapshot()` isolation:
+
+```ts
+import { oc } from '@orpc/contract';
+import { implement } from '@orpc/server';
+import { createService } from '@netscript/service';
+import { createServiceClient } from '@netscript/sdk/client';
+import {
+  captureInProcessRootSnapshot,
+  createInProcessServiceClient,
+  createInProcessServiceRegistry,
+  createInProcessTransport,
+} from '@netscript/sdk/in-process';
+import { z } from 'zod';
+
+const ordersContract = {
+  get: oc
+    .route({ method: 'GET' })
+    .input(z.object({ id: z.string() }))
+    .output(z.object({ id: z.string(), status: z.string() })),
+};
+
+const os = implement(ordersContract);
+const ordersApp = createService(
+  os.router({
+    get: os.get.handler(({ input }) => ({ id: input.id, status: 'confirmed' })),
+  }),
+  { name: 'orders' },
+)
+  .withRPC({ rpcPath: '/api/rpc/v1/orders' })
+  .build();
+
+// Capture once at composition-root startup before handling requests.
+captureInProcessRootSnapshot();
+
+const registry = createInProcessServiceRegistry();
+registry.register('orders', ordersApp);
+
+const orders = createServiceClient({
+  contract: ordersContract,
+  serviceName: 'orders',
+  transport: createInProcessTransport({ registry }),
+});
+
+const ordersDirect = createInProcessServiceClient({
+  contract: ordersContract,
+  serviceName: 'orders',
+  app: ordersApp,
+});
+
+const order = await orders.get({ id: 'ord_123' });
+const directOrder = await ordersDirect.get({ id: 'ord_123' });
+void order;
+void directOrder;
+```
+
+Universal browser-safe entrypoints (`.`, `./client`, `./presets`, `./ports`) never import
+`./in-process`, `node:async_hooks`, or `node:crypto`. In-process dispatch refuses HTTP redirect
+statuses `301`, `302`, `303`, `307`, and `308` explicitly (`IN_PROCESS_REDIRECT_UNSUPPORTED`)
+without network fallback and omits socket peer metadata (`remoteAddr`), so services using
+`withRateLimit()` should supply a logical `key`.
+
 ### Desktop RPC bindings
 
 Inside a Deno Desktop webview, reuse the same contract as the runtime router without declaring a
@@ -386,6 +456,7 @@ and Linux apply on relaunch.
 | `./presets`          | Browser-safe `defineServices` and its package-owned type closure                  |
 | `./client`           | service clients, contribution definitions, redacted errors                        |
 | `./discovery`        | `getServiceUrl`, `resolveServiceUrlFromSources`, `getPostgresConnection`, …       |
+| `./in-process`       | `createInProcessTransport`, `createInProcessServiceClient`, registries, snapshot  |
 | `./query`            | `createQueryFactory`, `createQueryFactories`, `createCompositeQuery`              |
 | `./query-client`     | `createNetScriptQueryClient`, `createServiceQueryUtils`, `createKvCachePersister` |
 | `./cache`            | `KvCacheStore`, `cacheQuery`, explicit cache-provider wiring                      |

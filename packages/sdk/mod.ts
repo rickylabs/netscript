@@ -49,6 +49,12 @@
  * MessagePort shim and oRPC link stay a focused subpath and are intentionally
  * not re-exported here.
  *
+ * Use `@netscript/sdk/in-process` on server or host runtimes to dispatch typed
+ * service calls directly to a mounted `ServiceApp` via Web Platform
+ * `Request` / `Response` without opening a network socket. Its `node:async_hooks`
+ * and `node:crypto` isolation boundary stays a focused subpath and is
+ * intentionally not re-exported here.
+ *
  * @module
  */
 

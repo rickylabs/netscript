@@ -33,6 +33,7 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
     './client',
     './collections',
     './discovery',
+    './in-process',
     './ports',
     './presets',
     './query',
@@ -48,8 +49,9 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
 /** A direct telemetry mapping joins the closure, but its subpaths do not. */
 export const NETSCRIPT_WEB_RUNTIME_TELEMETRY = '@netscript/telemetry';
 
-export type NetScriptClosurePackage = keyof typeof NETSCRIPT_WEB_RUNTIME_EXPORTS |
-  typeof NETSCRIPT_WEB_RUNTIME_TELEMETRY;
+export type NetScriptClosurePackage =
+  | keyof typeof NETSCRIPT_WEB_RUNTIME_EXPORTS
+  | typeof NETSCRIPT_WEB_RUNTIME_TELEMETRY;
 
 export type NetScriptClosureSource = 'jsr' | 'local';
 
@@ -158,14 +160,18 @@ function coherenceReasons(identities: readonly NetScriptClosureIdentity[]): stri
     identities.filter((identity) => identity.source === 'jsr').map((identity) => identity.version),
   );
   if (exactVersions.size > 1) {
-    reasons.push(`closure members resolve to different exact versions: ${[...exactVersions].join(', ')}.`);
+    reasons.push(
+      `closure members resolve to different exact versions: ${[...exactVersions].join(', ')}.`,
+    );
   }
 
-  for (const packageName of [
-    '@netscript/fresh',
-    '@netscript/sdk',
-    NETSCRIPT_WEB_RUNTIME_TELEMETRY,
-  ] as const) {
+  for (
+    const packageName of [
+      '@netscript/fresh',
+      '@netscript/sdk',
+      NETSCRIPT_WEB_RUNTIME_TELEMETRY,
+    ] as const
+  ) {
     const roots = new Set(
       identities.filter((identity) => identity.packageName === packageName).map((identity) =>
         identity.originRoot

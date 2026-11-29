@@ -21,6 +21,7 @@ factories and query utils from a single service map, so a component imports read
 | `@netscript/sdk/client` | `./src/client/mod.ts` | [`createServiceClient` and the contract algebra](#service-clients-netscriptsdkclient). |
 | `@netscript/sdk/collections` | `./src/collections/mod.ts` | [TanStack DB collection backed by TanStack Query](#collections-netscriptsdkcollections). |
 | `@netscript/sdk/discovery` | `./src/discovery/mod.ts` | [Aspire service URL and database/KV connection discovery](#service-discovery-netscriptsdkdiscovery). |
+| `@netscript/sdk/in-process` | `./src/in-process/mod.ts` | [Server/host-runtime in-process service link, registries, and composition-root ALS snapshot](#in-process-service-link-netscriptsdkin-process). |
 | `@netscript/sdk/ports` | `./src/ports/mod.ts` | [Package-owned structural ports (upstream-type-free)](#ports-netscriptsdkports). |
 | `@netscript/sdk/presets` | `./src/presets/mod.ts` | [Browser-safe `defineServices` preset and its package-owned type closure](#composition-preset-defineservices). |
 | `@netscript/sdk/query` | `./src/query/mod.ts` | [Server-side cache-aware query factories](#server-side-query-factories-netscriptsdkquery). |
@@ -65,7 +66,8 @@ These symbols are available from the root export and the focused, browser-safe
 | `ServiceClientContext`       | interface  | Per-call service client context.                                                                                                                  |
 | `ServiceClientContract`      | interface  | Compile-time marker that preserves the source contract for inference.                                                                             |
 | `ServiceRequestOptions`      | interface  | Optional second argument passed to service-client methods.                                                                                        |
-| `CreateServiceClientOptions` | interface  | Options for creating a discovered service client, including the optional `resolveServiceUrl` callback that replaces Aspire discovery.             |
+| `CreateServiceClientOptions` | interface  | Options for creating a discovered or in-process service client, including `transport` and optional `resolveServiceUrl` callback.                  |
+| `ServiceClientTransport`     | type alias | Transport discriminated union (`http` or `in-process`) accepted by `createServiceClient()` and `defineServices()`.                                |
 | `ServiceUrlResolver`         | type alias | `(serviceName, protocol) => string \| URL` callback that resolves a service's base URL per call; the client keeps only its origin.                |
 | `ContractLike`               | type alias | Recursive structural representation of an oRPC contract router.                                                                                   |
 | `ContractProcedureLike`      | interface  | Minimal structural representation of an oRPC contract procedure.                                                                                  |
@@ -236,6 +238,31 @@ Without `secret`, it loads `NETSCRIPT_INSTALLATION_SECRET_FILE` once. It derives
 contribution. Procedures declaring `authentication: 'none'` receive no credential. It is
 `direct-only`, so credentialed responses never enter a shared query cache. Non-loopback cleartext
 HTTP is refused unless `allowInsecureTransport` is set.
+
+## In-process service link (`@netscript/sdk/in-process`)
+
+Server/host-runtime subpath for dispatching typed oRPC calls directly to a mounted `ServiceApp` via
+Web Platform `Request` / `Response` without opening a TCP socket. Uses `node:async_hooks` and
+`node:crypto` to enforce composition-root `AsyncLocalStorage.snapshot()` isolation and deterministic
+per-service `.in-process.localhost` synthetic origins; universal browser-safe entrypoints never
+import this subpath.
+
+| Symbol                                | Kind       | Description                                                                                                              |
+| ------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `captureInProcessRootSnapshot`        | function   | Capture the clean composition-root `AsyncLocalStorage.snapshot()` before requests run; fails closed inside active context. |
+| `createInProcessTransport`            | function   | Create a frozen `ServiceClientTransport` handle bound to a direct `app`, scoped `registry`, or default registry.         |
+| `createInProcessServiceClient`        | function   | Create a typed service client bound directly to an in-process app or registry, delegating to `createServiceClient()`.    |
+| `createInProcessServiceRegistry`      | function   | Create an isolated in-process service registry with no global shared state.                                              |
+| `registerInProcessService`            | function   | Register a mounted service app in the default process-scoped registry (rejects duplicates unless `{ replace: true }`).   |
+| `unregisterInProcessService`          | function   | Remove one service registration from the default process-scoped registry.                                                |
+| `resolveInProcessService`             | function   | Resolve a mounted service app from the default process-scoped registry or throw `InProcessServiceError`.                 |
+| `clearInProcessServices`              | function   | Clear all registrations in the default process-scoped registry for registry lookup isolation.                            |
+| `InProcessServiceApp`                 | interface  | Minimal runtime-neutral structural port (`fetch(request: Request)`) accepted by the in-process transport.                |
+| `InProcessServiceRegistry`            | interface  | Isolated lookup table mapping logical service names to mounted `InProcessServiceApp` instances.                          |
+| `ServiceClientTransport`              | type alias | Transport discriminated union accepted by `createServiceClient()` and `defineServices()`.                                |
+| `CreateInProcessServiceClientOptions` | type alias | Options accepted by `createInProcessServiceClient()`.                                                                    |
+| `InProcessServiceError`               | class      | Package-owned error thrown for invalid, duplicate, missing, redirected, unusable-body, or active-context failures.       |
+| `InProcessServiceErrorCode`           | type alias | Stable machine-readable error codes emitted by `InProcessServiceError`.                                                  |
 
 ## Server-side query factories (`@netscript/sdk/query`)
 
