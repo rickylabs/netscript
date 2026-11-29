@@ -10,6 +10,15 @@ import { MemoryDeadLetterStore, MemoryQueueAdapter } from '../testing/memory-que
 import type { MessageQueue } from '../ports/mod.ts';
 import { bounded, leaseBackends } from './_fixtures/redis-lease-harness.ts';
 
+async function withTempKvPath(run: (path: string) => Promise<void>): Promise<void> {
+  const dir = await Deno.makeTempDir({ prefix: 'queue-shutdown-requeue-' });
+  try {
+    await run(`${dir}/kv.sqlite`);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
 async function repeatedHandback(
   create: () => MessageQueue<{ id: string }>,
   preserve: boolean,
@@ -99,9 +108,18 @@ for (const mode of ['shutdown', 'explicit', 'throw'] as const) {
     assertEquals(await deadLetters.depth(), 0);
   });
   Deno.test(`Deno KV ${reason} delivery attempts across adapter restarts`, async () => {
-    await using kv = await Deno.openKv(':memory:');
-    const name = crypto.randomUUID();
-    await repeatedHandback(() => DenoKvAdapter.withKv(kv, name), preserve, rounds, throwFailure);
+    // Use a file-backed database so each adapter restart closes and reopens its dedicated
+    // listener connection instead of sharing a persistent `:memory:` loop that parks unrouted
+    // messages for `DEFAULT_UNROUTABLE_POLICY.parkDelayMs` (5 s) between stop and listen.
+    await withTempKvPath(async (path) => {
+      const name = crypto.randomUUID();
+      await repeatedHandback(
+        () => new DenoKvAdapter({ path, queueName: name }),
+        preserve,
+        rounds,
+        throwFailure,
+      );
+    });
   });
   for (const [backend, url] of leaseBackends) {
     Deno.test({
