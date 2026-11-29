@@ -2,7 +2,7 @@
 
 - **Issue:** `#2713` (`rfc: TanStack Query v2 SSR hydration and streamed queries for @netscript/sdk and @netscript/fresh`)
 - **PR:** `https://github.com/rickylabs/netscript/pull/2720` (Draft, `Refs #2713`)
-- **Branch:** `docs/rfc-orpc-v2-tanstack-query-ssr` (synced with `origin/main` `f9617dd7ae5262bf877618db98cf107e13e90e4a`)
+- **Branch:** `docs/rfc-orpc-v2-tanstack-query-ssr` (synced with `origin/main` `a5eb5e661373af2d78d26b7458dd9981f6575aff`)
 - **Primary Deliverable:** `rfcs/0000-orpc-v2-tanstack-query-ssr.md`
 - **Current Phase:** Round 9 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items; 6-stage GA drift + 17/17 strict-sanitizer probes, standalone 4-file publish fixture, same-turn `setState`/`invalidate`/`reset`, P5d class-instance/`Date`/`Map` envelope `TypeError` + plain/null-proto hydration, ASCII & literal Unicode F-7 swaps & full `packages/sdk`, 3-dot git hygiene & AP-26 all PASS) fully remediated with empirical verification; launching independent Round 10 DESIGN-EVAL (`gpt-6.2-sol` `xhigh`).
 
@@ -12,7 +12,7 @@
   1. `probes/publish-fixture/`: `deno doc --lint ./mod.ts` (exit `0`, **0 diagnostics**), strict+isolatedDeclarations `deno check --no-lock` (exit `0`), `deno publish --dry-run --allow-dirty` (exit `0`, **0 slow-type errors**), AND imported directly by Probe P5c;
   2. `probes/check-doc-lint-identities.ts --self-test` (exit `0` — same-file symbol swap, ASCII `A.dup -> B.dup`, literal Unicode `Équipe -> École`/`Café -> Thé`, Unicode escape `\u00c9quipe -> \u00c9cole`/`\u{c9}quipe -> \u{c9}cole`, and same-scope multiset duplicate exit `1`; line-shift exits `0`);
   3. `probes/ssr-query-client-contract-check.ts` (`deno check` exit `0` — cast-free `.bind(qc)` & arrow forwarding, all 4 real `@orpc/tanstack-query@2.0.0-beta.53` builders, `@netscript/fresh/query` union, all 6 `@ts-expect-error` rejections including `QueryClient & { nonexistentCapability(): number }`);
-  4. `probes/v2-tanstack-query-ssr-probes.ts` (**17/17 PASS**, `335ms`, `--sanitize-ops --sanitize-resources`, 0 leaks, 0 leftover temp maps).
+  4. `probes/v2-tanstack-query-ssr-probes.ts` (**17/17 PASS**, `--sanitize-ops --sanitize-resources`, 0 leaks, 0 leftover temp maps).
 - Signature-only literal RFC excerpts (`§3.1`, `§4.1`, `§4.2 Phase A/B`): standalone `deno doc --lint` exits `0` (**0 diagnostics** each; explicitly distinguished from checked-in `probes/publish-fixture/` used for `check`, `publish --dry-run`, and P5c runtime).
 - Provenance files: `supervisor.md`, `research.md`, `plan.md`, `worklog.md`, `drift.md`, `context-pack.md`, `plan-eval.md`, `probes/{orpc-v2-import-map.json,run-ga-drift.ts,ssr-query-client-contract-check.ts,check-doc-lint-identities.ts,v2-tanstack-query-ssr-probes.ts,publish-fixture/{deno.json,mod.ts,ssr-query-client.ts,_internal.ts}}`.
 

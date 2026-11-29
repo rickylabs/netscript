@@ -2859,6 +2859,37 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       () => scopedClient.setMutationDefaults(['bad-def'], { retry: 1 }),
       TypeError,
     );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-retry-delay-fn'],
+          networkMode: 'always',
+          retry: 0,
+          retryDelay: () => {
+            scopedSsr.signal.throwIfAborted();
+            return 0;
+          },
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () =>
+        scopedClient.getMutationCache().build(scopedClient, {
+          mutationKey: ['bad-retry-delay-num'],
+          retryDelay: 250,
+          mutationFn: () => Promise.resolve('nope'),
+        }),
+      TypeError,
+    );
+    assertThrows(
+      () => scopedClient.setDefaultOptions({ mutations: { retryDelay: () => 10 } }),
+      TypeError,
+    );
+    assertThrows(
+      () => scopedClient.setMutationDefaults(['bad-delay-def'], { retryDelay: 100 }),
+      TypeError,
+    );
     const badExternalMut = new Mutation({
       client: scopedClient,
       mutationId: 9001,
@@ -2870,22 +2901,58 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       },
     });
     assertThrows(() => scopedClient.getMutationCache().add(badExternalMut), TypeError);
+    const badExternalDelayMut = new Mutation({
+      client: scopedClient,
+      mutationId: 9002,
+      mutationCache: scopedClient.getMutationCache(),
+      options: {
+        mutationKey: ['bad-ext-delay-mut'],
+        networkMode: 'always',
+        retry: 0,
+        retryDelay: () => 50,
+        mutationFn: () => Promise.resolve('nope'),
+      },
+    });
+    assertThrows(() => scopedClient.getMutationCache().add(badExternalDelayMut), TypeError);
     assertEquals(scopedClient.getMutationCache().getAll().length, 0);
 
-    // Direct mutation of `mutation.options.networkMode` or `.retry` rejected before execution:
+    // Direct mutation of `mutation.options.{networkMode,retry,retryDelay}` rejected before execution:
     const tamperedMut = scopedClient.getMutationCache().build(scopedClient, {
       mutationKey: ['tampered-mut'],
       mutationFn: () => Promise.resolve('nope'),
     });
     assertThrows(() => tamperedMut.setOptions({ networkMode: 'online' }), TypeError);
     assertThrows(() => tamperedMut.setOptions({ retry: 2 }), TypeError);
+    assertThrows(() => tamperedMut.setOptions({ retryDelay: () => 0 }), TypeError);
     tamperedMut.options.networkMode = 'online';
     await assertRejects(() => tamperedMut.execute(undefined as never), TypeError);
     tamperedMut.options.networkMode = 'always';
     tamperedMut.options.retry = 1;
     await assertRejects(() => tamperedMut.execute(undefined as never), TypeError);
     tamperedMut.options.retry = false;
+    tamperedMut.options.retryDelay = () => {
+      scopedSsr.signal.throwIfAborted();
+      return 0;
+    };
+    await assertRejects(() => tamperedMut.execute(undefined as never), TypeError);
+    tamperedMut.options.retryDelay = 0;
     scopedClient.getMutationCache().remove(tamperedMut);
+
+    // Closed query with throwing `retryDelay` callback also settles cleanly without calling it after close!
+    let closedQueryDelayCalls = 0;
+    const throwingDelayQueryP = scopedSsr.fetchQuery({
+      queryKey: ['query-throwing-delay'],
+      retry: 0,
+      retryDelay: () => {
+        closedQueryDelayCalls += 1;
+        scopedSsr.signal.throwIfAborted();
+        return 0;
+      },
+      queryFn: ({ signal }) =>
+        new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    }).catch(() => 'aborted-delay-query');
 
     // Same-scope paused mutation + offline/unfocused paused query BOTH settle cleanly under `dispose()`
     // even while TanStack `onlineManager` is offline AND `focusManager` is unfocused!
@@ -2941,8 +3008,10 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       assertEquals(await p1, 'first-ok');
       await assertRejects(() => p2, DOMException);
       assertEquals(await offlineQueryP, 'cancelled-query');
+      assertEquals(await throwingDelayQueryP, 'aborted-delay-query');
       await disposeP;
       assertEquals(secondMutCalls, 0);
+      assertEquals(closedQueryDelayCalls, 0);
       assertEquals(
         [
           scopedClient.getQueryCache().getAll().length,
@@ -2954,6 +3023,89 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       onlineManager.setOnline(prevOnline);
       focusManager.setFocused(prevFocused);
     }
+  }
+
+  // (f) Unsubscribing the LAST `QueryObserver` inside `ssr.signal`'s abort listener (during BOTH
+  //     `dispose()` AND `parent.abort()`) MUST succeed cleanly without throwing, while any
+  //     `QueryCache` `observerRemoved` subscriber attempting `query.setState(...)` still fails closed!
+  for (const mode of ['dispose', 'parent-abort'] as const) {
+    const ctrl = new AbortController();
+    const ssrObs = createSsrClientPrototype(
+      mode === 'parent-abort' ? { signal: ctrl.signal } : {},
+    );
+    let innerQc!: QueryClient;
+    await ssrObs.fetchQuery({
+      queryKey: [`unsub-init-${mode}`],
+      queryFn: ({ client }) => {
+        innerQc = client;
+        return 'ok';
+      },
+    });
+    let resolveEntered!: () => void;
+    const entered = new Promise<void>((r) => {
+      resolveEntered = r;
+    });
+    const obs = new QueryObserver(innerQc, {
+      queryKey: [`unsub-active-${mode}`],
+      queryFn: ({ signal }) => {
+        resolveEntered();
+        return new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        });
+      },
+    });
+    const unsubscribe = obs.subscribe(() => {});
+    await entered;
+
+    let observerRemovedSawError: unknown;
+    let observerRemovedInvalidateError: unknown;
+    const unsubCache = innerQc.getQueryCache().subscribe((event) => {
+      if (event.type === 'observerRemoved' && ssrObs.signal.aborted) {
+        try {
+          event.query.setState({ data: 'hijacked-on-observer-removed' } as never);
+        } catch (err) {
+          observerRemovedSawError = err;
+        }
+        try {
+          event.query.invalidate();
+        } catch (err) {
+          observerRemovedInvalidateError = err;
+        }
+      }
+    });
+
+    let abortUnsubThrew: unknown;
+    ssrObs.signal.addEventListener('abort', () => {
+      try {
+        unsubscribe();
+      } catch (err) {
+        abortUnsubThrew = err;
+      }
+    }, { once: true });
+
+    if (mode === 'dispose') {
+      await ssrObs.dispose();
+    } else {
+      ctrl.abort(new Error('parent-abort-unsub'));
+      await ssrObs.dispose();
+    }
+    unsubCache();
+    assertEquals(abortUnsubThrew, undefined);
+    assert(
+      observerRemovedSawError instanceof Error || observerRemovedSawError instanceof DOMException,
+      `Expected observerRemoved subscriber write to throw, got: ${String(observerRemovedSawError)}`,
+    );
+    assert(
+      observerRemovedInvalidateError instanceof Error ||
+        observerRemovedInvalidateError instanceof DOMException,
+      `Expected observerRemoved subscriber invalidate() to throw, got: ${
+        String(observerRemovedInvalidateError)
+      }`,
+    );
+    assertEquals(
+      [innerQc.getQueryCache().getAll().length, innerQc.getMutationCache().getAll().length],
+      [0, 0],
+    );
   }
 
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:

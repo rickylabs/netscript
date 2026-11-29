@@ -8,13 +8,19 @@
 | Branch | `docs/rfc-orpc-v2-tanstack-query-ssr` |
 | Issue | `https://github.com/rickylabs/netscript/issues/2713` |
 | PR | `https://github.com/rickylabs/netscript/pull/2720` (Draft, `Refs #2713`) |
-| Baseline | `f9617dd7ae5262bf877618db98cf107e13e90e4a` (`origin/main`, 2026-11-29; includes RFC 0013 S3 `#2709` & RFC 0011 S2 `#2721`) |
+| Baseline | `a5eb5e661373af2d78d26b7458dd9981f6575aff` (`origin/main`, 2026-11-29; includes RFC 0013 S3 `#2709`, RFC 0011 S2 `#2721`, SDK transport `#2723` & `#2724`) |
 | Archetypes described | Archetype 2 (`@netscript/sdk`), Archetype 4 (`@netscript/fresh`), Archetype 6 (`@netscript/cli`) |
 | Scope overlays | `SCOPE-docs.md`, `SCOPE-frontend.md` |
 
 ## Owner Model Authorization (Verbatim)
 
 > Owner explicitly authorized running this RFC & follow-up lane on **Neon** (`providerInstanceId: "antigravity"`, `model: "gemini-4-neon"`, `options: { "thought_level": "xhigh" }`) via T3 `t3_thread_launch`. Record this verbatim in `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/worklog.md`. Keep evaluator independence mandatory (separate-session evaluation on Codex `gpt-6.2-sol` `xhigh` or Claude `claude-fable-5-2` `xhigh`).
+
+## Author Lane Change (2026-11-29)
+
+- The Neon author session stopped during Round 10 remediation: `Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 93h44m13s.`
+- The owner then sent `Continue` in a Claude Code session on **Claude Opus 5.5** (`claude-opus-5-5`), which verified, completed, and committed the Round 10 remediation.
+- Evaluator independence: the author set now spans Gemini and Claude, so DESIGN-EVAL stays on OpenAI Codex `gpt-6.2-sol` (`xhigh`); `claude-fable-5-2` is no longer a family-independent evaluator for this lane. Details in `drift.md`.
 
 ## Owner Roadmap Constraint
 
@@ -61,7 +67,8 @@
 | 7 | Round 6 remediation (`1fdfafeb1`) | `run-ga-drift.ts` (6 stages PASS, 17/17) + Round 7 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 8 | Round 7 remediation (`6cbe61ab7`) | `run-ga-drift.ts` (6 stages PASS, 17/17) + Round 8 DESIGN-EVAL (`CHANGES_REQUESTED`, 4 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 9 | Round 8 remediation (`be783ace3`) | `run-ga-drift.ts` (6 stages PASS, 17/17) + Round 9 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
-| 10 | Round 9 remediation (deferred pre-cancel `disposePromise` + single-use pre-`origSetState` `pendingCancelRevertQuery` + fail-closed SSR mutation `networkMode: 'always'` / `retry: false` boundary in `probes/publish-fixture/ssr-query-client.ts` & P5c; `\uXXXX`/`\u{X...}` Unicode escape decoding before brace tracking in `probes/check-doc-lint-identities.ts`) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 10 DESIGN-EVAL | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
+| 10 | Round 9 remediation (`36db7dabf`, deferred pre-cancel `disposePromise` + single-use pre-`origSetState` `pendingCancelRevertQuery` + fail-closed SSR mutation `networkMode: 'always'` / `retry: false` boundary in `probes/publish-fixture/ssr-query-client.ts` & P5c; `\uXXXX`/`\u{X...}` Unicode escape decoding before brace tracking in `probes/check-doc-lint-identities.ts`) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 10 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
+| 11 | Round 10 remediation (`origin/main` `a5eb5e661` merge `556f5080f`; last-observer `removeObserver` revert bracketing + `queryCache.notify` allowance zeroing; SSR mutation `retryDelay` rejection + closure-aware query `retryDelay`; `#2723`/`#2724` S3 transport invariants; author lane Neon → Claude Opus 5.5) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 11 DESIGN-EVAL | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 
 **Planned Post-Acceptance Implementation Slices (filed as `Part of #2713` upon RFC acceptance):**
 
@@ -103,16 +110,20 @@
 
 | 2026-11-29 | Eval Round 9 | Independent Codex `gpt-6.2-sol` (`xhigh`) DESIGN-EVAL | Returned `CHANGES_REQUESTED` (3 surgical items; 6-stage GA drift + 17/17 strict-sanitizer probes, standalone 4-file publish fixture, same-turn `setState`/`invalidate`/`reset`, P5d class-instance/`Date`/`Map` envelope `TypeError` + plain/null-proto hydration, ASCII & literal Unicode F-7 swaps & full `packages/sdk`, 3-dot git hygiene & AP-26 all PASS). Recorded verbatim in `plan-eval.md` and posted on PR #2720. |
 | 2026-11-29 | Round 9 Remediation | All 3 items empirically fixed & verified | Cached `disposePromise` via deferred allocation BEFORE `dispatchAbort()` and `qc.cancelQueries()` and consumed single-use `pendingCancelRevertQuery` BEFORE `origSetState` so synchronous `QueryCache` cancellation subscribers fail closed on `setState()` and `QueryObserver` subscribers reentering `dispose()` receive the exact same `Promise` (`===`); enforced fail-closed SSR mutation option boundary (`networkMode: 'always'` only, `retry: false | 0 | undefined` only → `TypeError` before building/adding/executing) while proving same-scope paused mutations & offline/unfocused paused queries settle to `[0, 0]` on `dispose()` even with `onlineManager.setOnline(false)` and `focusManager.setFocused(false)` (P5c Control 2d-iii(e)); added `\uXXXX` & `\u{X...}` Unicode escape token decoding BEFORE `{`/`}` brace tracking in `probes/check-doc-lint-identities.ts` + Control 3d (`\u00c9quipe -> \u00c9cole`, `\u{c9}quipe -> \u{c9}cole`). |
+| 2026-11-29 | Eval Round 10 | Independent Codex `gpt-6.2-sol` (`xhigh`) DESIGN-EVAL | Returned `CHANGES_REQUESTED` (3 surgical items: last-observer `removeObserver` teardown in abort listener, SSR `retryDelay`, baseline sync incl. `#2723`/`#2724`; all Round 9 remediations PASS across 24 stress runs). Recorded in `plan-eval.md` and posted on PR #2720. |
+| 2026-11-29 | Round 10 Remediation | Merged `origin/main` `a5eb5e661`; fixture + P5c controls (Neon) | Neon session hit its quota before committing (see Author Lane Change). |
+| 2026-11-29 | Round 10 Remediation | Verified & committed (Claude Opus 5.5) | Re-ran 6-stage GA drift (17/17 PASS); audited all `#retryer` call sites in `query-core@5.108.4` `query.ts`; verified all `#2723`/`#2724` paths on `origin/main`; dropped volatile ms timings; synced `plan.md`/`context-pack.md` baseline; recorded Round 10 in `plan-eval.md` and `drift.md` #41–#43. |
 
 ## Gate Results
 
 | Gate | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Complete 6-stage GA drift runner | `deno run --allow-read --allow-write --allow-run .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` | **PASS** | `probes/publish-fixture/` (`doc --lint` 0, strict+isolatedDeclarations `check` 0, `publish --dry-run` 0 slow types) + `check-doc-lint-identities.ts --self-test` PASS (`A.dup -> B.dup`, `Équipe -> École`/`Café -> Thé`, `\uXXXX`/`\u{X}` CAUGHT) + `ssr-query-client-contract-check.ts` exit `0` + **17 passed, 0 failed (`335ms`)** directly exercising `./publish-fixture/mod.ts`, zero leaks, zero leftover temp maps |
+| Complete 6-stage GA drift runner | `deno run --allow-read --allow-write --allow-run .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` | **PASS** | `probes/publish-fixture/` (`doc --lint` 0, strict+isolatedDeclarations `check` 0, `publish --dry-run` 0 slow types) + `check-doc-lint-identities.ts --self-test` PASS (`A.dup -> B.dup`, `Équipe -> École`/`Café -> Thé`, `\uXXXX`/`\u{X}` CAUGHT) + `ssr-query-client-contract-check.ts` exit `0` + **17 passed, 0 failed** directly exercising `./publish-fixture/mod.ts`, zero leaks, zero leftover temp maps |
 | Signature-only literal RFC excerpts | Standalone `deno doc --lint` on literal §3.1, §4.1, §4.2 Phase A/B blocks | **PASS** | **0 diagnostics** each (distinct from complete checked-in `probes/publish-fixture/` used for `check`, `publish --dry-run`, & P5c runtime) |
 | Enclosing-declaration F-7 doc-lint identity checker | `probes/check-doc-lint-identities.ts --self-test` + real `packages/sdk` positive/negative controls | **PASS** | Same-file symbol swap, ASCII `A.dup -> B.dup`, literal Unicode `Équipe -> École`/`Café -> Thé`, Unicode escape `\u00c9quipe -> \u00c9cole`/`\u{c9}quipe -> \u{c9}cole`, & same-scope multiset duplicate exit `1`; line-shift exits `0`; `packages/sdk` self-diff & `--standalone-zero` exit `0` |
 | Workspace hygiene check | `git diff --exit-code origin/main...HEAD -- packages/ plugins/ deno.json deno.lock` | **PASS** | Exit 0 (zero workspace edits) |
 
 ## Handoff Notes
 
-- Launching independent separate-session Round 10 DESIGN-EVAL (brand-new `delegate_task` on Codex `gpt-6.2-sol` `xhigh`) against updated commit on PR #2720.
+- Round 10 remediation committed on PR #2720. Next: brand-new separate-session Round 11 DESIGN-EVAL (`delegate_task`, Codex `gpt-6.2-sol` `xhigh`) against the new head.
+- After PASS: mark the RFC ready, then file S1–S5 child issues (`Part of #2713`) per the slice table above.

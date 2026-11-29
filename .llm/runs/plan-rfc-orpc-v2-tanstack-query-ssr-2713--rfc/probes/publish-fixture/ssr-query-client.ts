@@ -102,6 +102,7 @@ export function createSsrQueryClient(
       },
       mutations: {
         retry: false,
+        retryDelay: 0,
         networkMode: 'always',
       },
     },
@@ -216,8 +217,29 @@ export function createSsrQueryClient(
     return wrapped;
   };
 
+  const wrappedRetryDelayFns = new WeakSet<(...args: never[]) => unknown>();
+  const wrapRetryDelay = (retryDelay: unknown): unknown => {
+    if (typeof retryDelay !== 'function') return retryDelay;
+    if (
+      wrappedRetryDelayFns.has(retryDelay as (...args: never[]) => unknown)
+    ) {
+      return retryDelay;
+    }
+    const wrapped = (failureCount: number, error: unknown): number => {
+      if (isClosed()) return 0;
+      return (retryDelay as (fc: number, err: unknown) => number)(
+        failureCount,
+        error,
+      );
+    };
+    wrappedRetryDelayFns.add(wrapped as (...args: never[]) => unknown);
+    return wrapped;
+  };
+
   const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
-  const wrapOptions = <TOpts extends { queryFn?: unknown; retry?: unknown }>(
+  const wrapOptions = <
+    TOpts extends { queryFn?: unknown; retry?: unknown; retryDelay?: unknown },
+  >(
     opts: TOpts,
   ): TOpts => {
     let nextOpts = opts;
@@ -249,6 +271,12 @@ export function createSsrQueryClient(
         nextOpts = { ...nextOpts, retry: wrappedRetry };
       }
     }
+    if (typeof nextOpts.retryDelay === 'function') {
+      const wrappedDelay = wrapRetryDelay(nextOpts.retryDelay);
+      if (wrappedDelay !== nextOpts.retryDelay) {
+        nextOpts = { ...nextOpts, retryDelay: wrappedDelay };
+      }
+    }
     return nextOpts;
   };
 
@@ -276,7 +304,13 @@ export function createSsrQueryClient(
   };
 
   const assertSupportedSsrMutationOptions = (
-    opts: { readonly networkMode?: unknown; readonly retry?: unknown } | undefined,
+    opts:
+      | {
+        readonly networkMode?: unknown;
+        readonly retry?: unknown;
+        readonly retryDelay?: unknown;
+      }
+      | undefined,
   ): void => {
     if (!opts) return;
     if (opts.networkMode !== undefined && opts.networkMode !== 'always') {
@@ -291,10 +325,20 @@ export function createSsrQueryClient(
         'SSR QueryClient mutations do not support retries (retry must be false, 0, or undefined)',
       );
     }
+    if (opts.retryDelay !== undefined && opts.retryDelay !== 0) {
+      throw new TypeError(
+        'SSR QueryClient mutations do not support retryDelay (retries are disabled on SSR; retryDelay must be 0 or undefined)',
+      );
+    }
   };
 
   const wrapMutationOptions = <
-    TOpts extends { mutationFn?: unknown; networkMode?: unknown; retry?: unknown },
+    TOpts extends {
+      mutationFn?: unknown;
+      networkMode?: unknown;
+      retry?: unknown;
+      retryDelay?: unknown;
+    },
   >(
     opts: TOpts,
   ): TOpts => {
@@ -303,6 +347,7 @@ export function createSsrQueryClient(
       ...opts,
       networkMode: 'always',
       retry: false,
+      retryDelay: 0,
     };
     if (typeof opts.mutationFn === 'function') {
       const origFn = opts.mutationFn as (...args: unknown[]) => unknown;
@@ -335,6 +380,20 @@ export function createSsrQueryClient(
     if (guardedQueries.has(query)) return query;
     guardedQueries.add(query);
 
+    const ensureQueryOptionsGuarded = (): void => {
+      const wrapped = wrapOptions(
+        query.options as {
+          queryFn?: unknown;
+          retry?: unknown;
+          retryDelay?: unknown;
+        },
+      );
+      if (wrapped !== query.options) {
+        query.options = wrapped as typeof query.options;
+      }
+    };
+    ensureQueryOptionsGuarded();
+
     const origQueryFetch = query.fetch.bind(query);
     query.fetch = ((
       fetchOpts?: Parameters<typeof query.fetch>[0],
@@ -343,6 +402,7 @@ export function createSsrQueryClient(
       if (isClosed()) {
         return Promise.reject(abortReason());
       }
+      ensureQueryOptionsGuarded();
       const guardedOpts = fetchOpts ? wrapOptions(fetchOpts as { queryFn?: unknown }) : fetchOpts;
       return origQueryFetch(
         guardedOpts as Parameters<typeof query.fetch>[0],
@@ -360,10 +420,17 @@ export function createSsrQueryClient(
     query.setState = ((...args: Parameters<typeof query.setState>) => {
       if (isClosed()) {
         if (pendingCancelRevertQuery !== query) throw abortReason();
-        // Consume the single internal revert allowance BEFORE calling `origSetState`, so any
-        // `QueryCache` or `QueryObserver` subscriber invoked synchronously inside
-        // `origSetState -> #dispatch -> cache.notify` sees `null` and fails closed!
+        // Consume the single internal revert allowance AND zero `inAbortDispatch` BEFORE calling
+        // `origSetState`, so any `QueryCache` or `QueryObserver` subscriber invoked synchronously
+        // inside `origSetState -> #dispatch` fails closed on `setState()`, `invalidate()`, and `reset()`!
         pendingCancelRevertQuery = null;
+        const savedInAbortDispatch = inAbortDispatch;
+        inAbortDispatch = 0;
+        try {
+          return origSetState(...args);
+        } finally {
+          inAbortDispatch = savedInAbortDispatch;
+        }
       }
       return origSetState(...args);
     }) as typeof query.setState;
@@ -400,6 +467,26 @@ export function createSsrQueryClient(
       return origAddObserver(...args);
     }) as typeof query.addObserver;
 
+    // `Query.removeObserver()` invokes `this.#retryer.cancel({ revert: true })` directly when the
+    // last observer unsubscribes from a signal-consuming or paused query, bypassing `query.cancel()`.
+    // Arm the single-use revert allowance only when removing the last observer on an active query;
+    // `queryCache.notify` clears `pendingCancelRevertQuery` before notifying cache subscribers so
+    // `observerRemoved` and `updated` subscribers still fail closed on `query.setState()`.
+    const origRemoveObserver = query.removeObserver.bind(query);
+    query.removeObserver = ((...args: Parameters<typeof query.removeObserver>) => {
+      const prevRevert = pendingCancelRevertQuery;
+      if (query.getObserversCount() === 1 && query.state.fetchStatus !== 'idle') {
+        pendingCancelRevertQuery = query;
+      }
+      inAbortDispatch += 1;
+      try {
+        return origRemoveObserver(...args);
+      } finally {
+        pendingCancelRevertQuery = prevRevert;
+        inAbortDispatch -= 1;
+      }
+    }) as typeof query.removeObserver;
+
     const origOnFocus = query.onFocus.bind(query);
     query.onFocus = (() => {
       if (isClosed()) return;
@@ -433,6 +520,22 @@ export function createSsrQueryClient(
 
     return query;
   };
+
+  const origQueryCacheNotify = queryCache.notify.bind(queryCache);
+  queryCache.notify = ((event: Parameters<typeof queryCache.notify>[0]) => {
+    // Never let any `QueryCache` subscriber (including `updated` or `observerRemoved`) inherit a
+    // pending internal cancellation revert allowance OR abort-dispatch `invalidate()` suppression!
+    const savedRevert = pendingCancelRevertQuery;
+    const savedInAbortDispatch = inAbortDispatch;
+    pendingCancelRevertQuery = null;
+    inAbortDispatch = 0;
+    try {
+      origQueryCacheNotify(event);
+    } finally {
+      pendingCancelRevertQuery = savedRevert;
+      inAbortDispatch = savedInAbortDispatch;
+    }
+  }) as typeof queryCache.notify;
 
   const origBuildQuery = queryCache.build.bind(queryCache);
   queryCache.build = ((
@@ -471,6 +574,7 @@ export function createSsrQueryClient(
       assertSupportedSsrMutationOptions(mutation.options);
       mutation.options.networkMode = 'always';
       mutation.options.retry = false;
+      mutation.options.retryDelay = 0;
       const currentFn = mutation.options.mutationFn;
       if (typeof currentFn === 'function') {
         mutation.options.mutationFn = wrapMutationFn(
@@ -739,6 +843,7 @@ export function createSsrQueryClient(
         ...nextDefaults?.mutations,
         networkMode: 'always',
         retry: false,
+        retryDelay: 0,
       },
     });
   }) as QueryClient['setDefaultOptions'];
@@ -757,6 +862,7 @@ export function createSsrQueryClient(
       ...args[1],
       networkMode: 'always',
       retry: false,
+      retryDelay: 0,
     });
   }) as QueryClient['setMutationDefaults'];
 

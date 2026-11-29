@@ -6,7 +6,7 @@
 | --- | --- |
 | Run ID | `plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc` |
 | Branch | `docs/rfc-orpc-v2-tanstack-query-ssr` |
-| Baseline | `f9617dd7ae5262bf877618db98cf107e13e90e4a` (`origin/main`, includes RFC 0013 S3 `#2709` & RFC 0011 S2 `#2721`) |
+| Baseline | `a5eb5e661373af2d78d26b7458dd9981f6575aff` (`origin/main`, includes RFC 0013 S3 `#2709`, RFC 0011 S2 `#2721`, SDK transport `#2723` & `#2724`) |
 | Phase | `plan` (RFC authoring + DESIGN-EVAL Round 7 after Round 6 remediation) |
 | Target | `rfcs/0000-orpc-v2-tanstack-query-ssr.md` describing `@netscript/sdk` (Archetype 2), `@netscript/fresh` (Archetype 4), `@netscript/cli` (Archetype 6) |
 | Archetype | Archetype 2 (`packages/sdk`), Archetype 4 (`packages/fresh`), Archetype 6 (`packages/cli`) |
