@@ -3465,6 +3465,246 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     }
   }
 
+  // (j) What observers see when the client closes (TanStack semantics, documented in RFC §3.1):
+  //     - a query cancelled by closure reverts to its pre-fetch state (`pending`/`idle`, no error),
+  //       while the imperative `fetchQuery` promise rejects with the abort reason;
+  //     - a `mutationFn` already running settles with its own outcome (TanStack has no mutation
+  //       cancellation): observers and `mutate()` per-call callbacks see it, option-level ones don't;
+  //     - a mutation that had not started (queued behind its scope) settles with the abort reason.
+  for (const mode of ['dispose', 'parent-abort'] as const) {
+    const ctrl = new AbortController();
+    const reason = new Error(`observer-close-${mode}`);
+    const ssrObs = createSsrClientPrototype({ signal: ctrl.signal });
+    let obsQc!: QueryClient;
+    await ssrObs.fetchQuery({
+      queryKey: [`obs-capture-${mode}`],
+      queryFn: ({ client }) => {
+        obsQc = client;
+        return 'ok';
+      },
+    });
+    // Parent abort alone closes the client (no `dispose()` yet), so each mode is observed on its own.
+    const close = () => {
+      if (mode === 'parent-abort') {
+        ctrl.abort(reason);
+        return Promise.resolve();
+      }
+      return ssrObs.dispose();
+    };
+    // Parent abort surfaces the parent's own reason; `dispose()` surfaces the client's AbortError.
+    const assertCloseReason = (err: unknown) => {
+      if (mode === 'parent-abort') {
+        assertStrictEquals(err, reason);
+      } else {
+        assertInstanceOf(err, DOMException);
+        assertEquals([err.name, err.message], ['AbortError', 'SSR QueryClient is disposed']);
+      }
+    };
+
+    let resolveQueryEntered!: () => void;
+    const queryEntered = new Promise<void>((r) => {
+      resolveQueryEntered = r;
+    });
+    const queryObserver = new QueryObserver(obsQc, {
+      queryKey: [`obs-query-${mode}`],
+      queryFn: ({ signal }) =>
+        new Promise<never>((_res, rej) => {
+          resolveQueryEntered();
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    });
+    const querySeen: unknown[] = [];
+    const unsubscribeQuery = queryObserver.subscribe((r) => {
+      if (ssrObs.signal.aborted) querySeen.push([r.status, r.fetchStatus, r.error]);
+    });
+    const imperative = ssrObs.fetchQuery({
+      queryKey: [`obs-imperative-${mode}`],
+      queryFn: ({ signal }) =>
+        new Promise<never>((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+        }),
+    }).then(() => 'resolved', (err: unknown) => err);
+
+    let resolveMutEntered!: () => void;
+    const mutEntered = new Promise<void>((r) => {
+      resolveMutEntered = r;
+    });
+    let releaseMut!: (v: number) => void;
+    const mutWork = new Promise<number>((r) => {
+      releaseMut = r;
+    });
+    const optionCalls: string[] = [];
+    const scope = { id: `obs-scope-${mode}` };
+    const activeObserver = new MutationObserver(obsQc, {
+      scope,
+      mutationFn: () => {
+        resolveMutEntered();
+        return mutWork;
+      },
+      onSuccess: () => {
+        optionCalls.push('active.onSuccess');
+      },
+      onSettled: () => {
+        optionCalls.push('active.onSettled');
+      },
+    });
+    const activeSeen: unknown[] = [];
+    const unsubscribeActive = activeObserver.subscribe((r) => {
+      if (r.isSuccess || r.isError) activeSeen.push([r.status, r.data, r.error]);
+    });
+    const perCall: unknown[] = [];
+    const activeDone = activeObserver.mutate(undefined as never, {
+      onSuccess: (data) => {
+        perCall.push(['success', data]);
+      },
+    });
+    await mutEntered;
+    const queuedObserver = new MutationObserver(obsQc, {
+      scope,
+      mutationFn: () => Promise.resolve(0),
+      onError: () => {
+        optionCalls.push('queued.onError');
+      },
+    });
+    const queuedSeen: unknown[] = [];
+    const unsubscribeQueued = queuedObserver.subscribe((r) => {
+      if (r.isError) queuedSeen.push([r.status, r.error]);
+    });
+    const queuedDone = queuedObserver.mutate(undefined as never).then(
+      () => 'resolved',
+      (err: unknown) => err,
+    );
+    await queryEntered;
+
+    const closing = close();
+    releaseMut(42);
+    assertEquals(await activeDone, 42);
+    const queuedErr = await queuedDone;
+    await closing;
+    const imperativeErr = await imperative;
+    unsubscribeQuery();
+    unsubscribeActive();
+    unsubscribeQueued();
+
+    assertEquals(querySeen, [['pending', 'idle', null]]);
+    assertCloseReason(imperativeErr);
+    assertEquals(activeSeen, [['success', 42, null]]);
+    assertEquals(perCall, [['success', 42]]);
+    assertCloseReason(queuedErr);
+    assertEquals(queuedSeen.length, 1);
+    assertCloseReason((queuedSeen[0] as unknown[])[1]);
+    assertEquals(optionCalls, []);
+    await ssrObs.dispose();
+    assertEquals(
+      [obsQc.getQueryCache().getAll().length, obsQc.getMutationCache().getAll().length],
+      [0, 0],
+    );
+  }
+
+  // (k) The SSR policy is applied when TanStack READS options, so later writes cannot undo it:
+  //     a `mutationFn` replaced inside `onMutate` is never invoked after closure, and neither a
+  //     `behavior.onFetch` nor a `QueryCache` `fetch` notification writing `retry`/`retryDelay` onto
+  //     the live options (or replacing `context.options`) reintroduces a retry.
+  {
+    const ssrRead = createSsrClientPrototype();
+    let readQc!: QueryClient;
+    await ssrRead.fetchQuery({
+      queryKey: ['read-capture'],
+      queryFn: ({ client }) => {
+        readQc = client;
+        return 'ok';
+      },
+    });
+    let replacedCalls = 0;
+    let readClosing: Promise<void> | undefined;
+    const replacedMut = readQc.getMutationCache().build(readQc, {
+      mutationFn: () => Promise.resolve(1),
+      onMutate: () => {
+        replacedMut.options.mutationFn = () => Promise.resolve(++replacedCalls);
+        readClosing = ssrRead.dispose();
+      },
+    });
+    await replacedMut.execute(undefined as never).catch(() => undefined);
+    await readClosing;
+    assertEquals(replacedCalls, 0);
+
+    const ssrPolicy = createSsrClientPrototype();
+    let delayCalls = 0;
+    const attemptsByKey = new Map<string, number>();
+    const failOnce = (key: string) => () => {
+      const attempt = (attemptsByKey.get(key) ?? 0) + 1;
+      attemptsByKey.set(key, attempt);
+      return attempt === 1 ? Promise.reject(new Error(`fail-${key}`)) : Promise.resolve('retried');
+    };
+    const tamper = (options: { retry?: unknown; retryDelay?: unknown }) => {
+      options.retry = 1;
+      options.retryDelay = () => {
+        delayCalls += 1;
+        return 1;
+      };
+    };
+    await assertRejects(() =>
+      ssrPolicy.fetchQuery({
+        queryKey: ['behavior-write'],
+        queryFn: failOnce('behavior-write'),
+        behavior: {
+          onFetch: (context) => tamper(context.options as never),
+        },
+      })
+    );
+    await assertRejects(() =>
+      ssrPolicy.fetchQuery({
+        queryKey: ['behavior-replace'],
+        queryFn: failOnce('behavior-replace'),
+        behavior: {
+          onFetch: (context) => {
+            (context as { options: object }).options = {
+              ...context.options,
+              retry: 1,
+              retryDelay: 1,
+            };
+          },
+        },
+      })
+    );
+    let policyQc!: QueryClient;
+    await ssrPolicy.fetchQuery({
+      queryKey: ['policy-capture'],
+      queryFn: ({ client }) => {
+        policyQc = client;
+        return 'ok';
+      },
+    });
+    const stopTamper = policyQc.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' && event.action.type === 'fetch' &&
+        event.query.queryKey[0] === 'notification-write'
+      ) {
+        tamper(event.query.options as never);
+      }
+    });
+    try {
+      await assertRejects(() =>
+        ssrPolicy.fetchQuery({
+          queryKey: ['notification-write'],
+          queryFn: failOnce('notification-write'),
+        })
+      );
+    } finally {
+      stopTamper();
+    }
+    assertEquals(
+      [
+        attemptsByKey.get('behavior-write'),
+        attemptsByKey.get('behavior-replace'),
+        attemptsByKey.get('notification-write'),
+        delayCalls,
+      ],
+      [1, 1, 1, 0],
+    );
+    await ssrPolicy.dispose();
+  }
+
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
   // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
   //   the full cooperative async `finally` BEFORE resolving (proven on BOTH `fetchQuery` & `prefetchQuery`).

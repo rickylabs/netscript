@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/query-core';
+import { CancelledError, QueryClient } from '@tanstack/query-core';
 import { ssrClientRegistry } from './_internal.ts';
 
 /**
@@ -204,6 +204,17 @@ export function createSsrQueryClient(
     }
   }
 
+  // A fetch already running when the client closes is cancelled by `cancelQueries()`, and TanStack
+  // rejects it with its internal `CancelledError`. Surface the cause that cancelled it instead
+  // (`ssr.signal.reason`: the parent's reason, the deadline's `TimeoutError`, or `dispose()`'s
+  // AbortError) so a loader awaiting `fetchQuery` learns why the request stopped.
+  const translateClosureRejection = (err: unknown): never => {
+    if (isClosed() && err instanceof CancelledError) {
+      throw controller.signal.reason ?? abortReason();
+    }
+    throw err;
+  };
+
   const trackInFlight = <T>(p: Promise<T>): Promise<T> => {
     inFlight.add(p);
     const detach = (): void => {
@@ -213,7 +224,82 @@ export function createSsrQueryClient(
     return p;
   };
 
-  const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
+  type QueryFnLike = (ctx: { signal?: AbortSignal }) => unknown;
+  const wrappedQueryFns = new WeakSet<QueryFnLike>();
+  const queryFnWrappers = new WeakMap<QueryFnLike, QueryFnLike>();
+  const wrapQueryFn = (origFn: QueryFnLike): QueryFnLike => {
+    if (wrappedQueryFns.has(origFn)) return origFn;
+    const cached = queryFnWrappers.get(origFn);
+    if (cached) return cached;
+    const wrappedFn = (ctx: { signal?: AbortSignal }): Promise<unknown> => {
+      if (isClosed()) {
+        return Promise.reject(abortReason());
+      }
+      const combinedSignal = ctx?.signal
+        ? AbortSignal.any([ctx.signal, controller.signal])
+        : controller.signal;
+      const p = Promise.resolve().then(() => {
+        if (isClosed()) {
+          return Promise.reject(abortReason());
+        }
+        return origFn({ ...ctx, signal: combinedSignal });
+      });
+      return trackInFlight(p);
+    };
+    wrappedQueryFns.add(wrappedFn);
+    queryFnWrappers.set(origFn, wrappedFn);
+    return wrappedFn;
+  };
+
+  // SSR queries never retry. TanStack evaluates `retryDelay` before `retry` on every failure and
+  // then sleeps on a timer it never clears, so the policy keeps user callbacks from running and
+  // keeps any retry timer from outliving the request. `query.options` is an accessor over a Proxy
+  // that applies the policy whenever TanStack reads it, so writes made later (by a
+  // `behavior.onFetch`, a cache subscriber, or direct assignment) cannot reintroduce retries.
+  type BehaviorLike = {
+    onFetch: (context: { options: object; fetchFn: () => unknown }, query: unknown) => void;
+  };
+  const wrappedBehaviors = new WeakSet<object>();
+  const behaviorWrappers = new WeakMap<object, BehaviorLike>();
+  const queryPolicyOptions = new WeakSet<object>();
+  const toQueryPolicyOptions = <TOpts extends object>(opts: TOpts): TOpts => {
+    if (queryPolicyOptions.has(opts)) return opts;
+    const proxy = new Proxy(opts, {
+      get(target, key, receiver) {
+        if (key === 'retry') return false;
+        if (key === 'retryDelay') return 0;
+        const value = Reflect.get(target, key, receiver);
+        if (key === 'queryFn' && typeof value === 'function') {
+          return wrapQueryFn(value as QueryFnLike);
+        }
+        if (key === 'behavior' && value !== null && typeof value === 'object') {
+          return wrapBehavior(value as unknown as BehaviorLike);
+        }
+        return value;
+      },
+    });
+    queryPolicyOptions.add(proxy);
+    return proxy;
+  };
+  const wrapBehavior = (behavior: BehaviorLike): BehaviorLike => {
+    if (wrappedBehaviors.has(behavior)) return behavior;
+    const cached = behaviorWrappers.get(behavior);
+    if (cached) return cached;
+    const wrapped: BehaviorLike = {
+      onFetch(context, query) {
+        behavior.onFetch(context, query);
+        // A behavior may replace `context.options` or `context.fetchFn`: re-apply the policy and
+        // never invoke an installed `fetchFn` once the client is closed.
+        context.options = toQueryPolicyOptions(context.options);
+        const fetchFn = context.fetchFn;
+        context.fetchFn = () => (isClosed() ? Promise.reject(abortReason()) : fetchFn());
+      },
+    };
+    wrappedBehaviors.add(wrapped);
+    behaviorWrappers.set(behavior, wrapped);
+    return wrapped;
+  };
+
   const wrapOptions = <
     TOpts extends { queryFn?: unknown; retry?: unknown; retryDelay?: unknown },
   >(
@@ -221,30 +307,9 @@ export function createSsrQueryClient(
   ): TOpts => {
     let nextOpts = opts;
     if (typeof opts.queryFn === 'function') {
-      const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
-      if (!wrappedQueryFns.has(origFn)) {
-        const wrappedFn = (ctx: { signal?: AbortSignal }): Promise<unknown> => {
-          if (isClosed()) {
-            return Promise.reject(abortReason());
-          }
-          const combinedSignal = ctx?.signal
-            ? AbortSignal.any([ctx.signal, controller.signal])
-            : controller.signal;
-          const p = Promise.resolve().then(() => {
-            if (isClosed()) {
-              return Promise.reject(abortReason());
-            }
-            return origFn({ ...ctx, signal: combinedSignal });
-          });
-          return trackInFlight(p);
-        };
-        wrappedQueryFns.add(wrappedFn);
-        nextOpts = { ...nextOpts, queryFn: wrappedFn };
-      }
+      const wrappedFn = wrapQueryFn(opts.queryFn as QueryFnLike);
+      if (wrappedFn !== opts.queryFn) nextOpts = { ...nextOpts, queryFn: wrappedFn };
     }
-    // SSR queries never retry. TanStack evaluates `retryDelay` before `retry` on every failure and
-    // then sleeps on a timer it never clears, so normalizing both keeps user callbacks from running
-    // and keeps any retry timer from outliving the request.
     if (nextOpts.retry !== false || nextOpts.retryDelay !== 0) {
       nextOpts = { ...nextOpts, retry: false, retryDelay: 0 };
     }
@@ -252,12 +317,18 @@ export function createSsrQueryClient(
   };
 
   const wrappedMutationFns = new WeakSet<(...args: never[]) => unknown>();
+  const mutationFnWrappers = new WeakMap<
+    (...args: unknown[]) => unknown,
+    (...args: unknown[]) => Promise<unknown>
+  >();
   const wrapMutationFn = (
     fn: (...args: unknown[]) => unknown,
   ): (...args: unknown[]) => Promise<unknown> => {
     if (wrappedMutationFns.has(fn as (...args: never[]) => unknown)) {
       return fn as (...args: unknown[]) => Promise<unknown>;
     }
+    const cachedWrapper = mutationFnWrappers.get(fn);
+    if (cachedWrapper) return cachedWrapper;
     const wrappedFn = (...args: unknown[]): Promise<unknown> => {
       if (isClosed()) {
         return Promise.reject(abortReason());
@@ -271,12 +342,15 @@ export function createSsrQueryClient(
       return trackInFlight(p);
     };
     wrappedMutationFns.add(wrappedFn as (...args: never[]) => unknown);
+    mutationFnWrappers.set(fn, wrappedFn);
     return wrappedFn;
   };
 
   // Option-level mutation lifecycle callbacks are awaited by `Mutation.execute()`, so once the client
   // is closed they must not run. `mutation.options` becomes an accessor over a Proxy that reads these
-  // keys at call time, which also covers callbacks assigned directly to `mutation.options`.
+  // keys at call time, which also covers callbacks assigned directly to `mutation.options`. The same
+  // Proxy wraps `mutationFn` when TanStack reads it, so a `mutationFn` replaced mid-execution (for
+  // example inside `onMutate`) is still never invoked after closure.
   const mutationLifecycleKeys: ReadonlySet<PropertyKey> = new Set([
     'onMutate',
     'onSuccess',
@@ -289,7 +363,11 @@ export function createSsrQueryClient(
     const proxy = new Proxy(opts, {
       get(target, key, receiver) {
         if (mutationLifecycleKeys.has(key) && isClosed()) return undefined;
-        return Reflect.get(target, key, receiver);
+        const value = Reflect.get(target, key, receiver);
+        if (key === 'mutationFn' && typeof value === 'function') {
+          return wrapMutationFn(value as (...args: unknown[]) => unknown);
+        }
+        return value;
       },
     });
     closureAwareOptions.add(proxy);
@@ -372,6 +450,16 @@ export function createSsrQueryClient(
   const guardQuery = (query: BuiltQuery): BuiltQuery => {
     if (guardedQueries.has(query)) return query;
     guardedQueries.add(query);
+
+    let currentQueryOptions = toQueryPolicyOptions(query.options);
+    Object.defineProperty(query, 'options', {
+      configurable: true,
+      enumerable: true,
+      get: () => currentQueryOptions,
+      set: (next: typeof query.options) => {
+        currentQueryOptions = toQueryPolicyOptions(next);
+      },
+    });
 
     const ensureQueryOptionsGuarded = (): void => {
       const wrapped = wrapOptions(
@@ -745,7 +833,7 @@ export function createSsrQueryClient(
 
   const fetchQuery: SsrQueryClient['fetchQuery'] = (opts) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origFetchQuery(opts);
+    return origFetchQuery(opts).catch(translateClosureRejection);
   };
   const prefetchQuery: SsrQueryClient['prefetchQuery'] = (opts) => {
     if (isClosed()) return Promise.resolve();
@@ -753,11 +841,11 @@ export function createSsrQueryClient(
   };
   const ensureQueryData: SsrQueryClient['ensureQueryData'] = (opts) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origEnsureQueryData(opts);
+    return origEnsureQueryData(opts).catch(translateClosureRejection);
   };
   const fetchInfiniteQuery: SsrQueryClient['fetchInfiniteQuery'] = (opts) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origFetchInfiniteQuery(opts);
+    return origFetchInfiniteQuery(opts).catch(translateClosureRejection);
   };
   const prefetchInfiniteQuery: SsrQueryClient['prefetchInfiniteQuery'] = (
     opts,
@@ -769,15 +857,15 @@ export function createSsrQueryClient(
     opts,
   ) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origEnsureInfiniteQueryData(opts);
+    return origEnsureInfiniteQueryData(opts).catch(translateClosureRejection);
   };
   const query: SsrQueryClient['query'] = (opts) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origQuery(opts);
+    return origQuery(opts).catch(translateClosureRejection);
   };
   const infiniteQuery: SsrQueryClient['infiniteQuery'] = (opts) => {
     if (isClosed()) return Promise.reject(abortReason());
-    return origInfiniteQuery(opts);
+    return origInfiniteQuery(opts).catch(translateClosureRejection);
   };
   const refetchQueries: SsrQueryClient['refetchQueries'] = (
     filters,

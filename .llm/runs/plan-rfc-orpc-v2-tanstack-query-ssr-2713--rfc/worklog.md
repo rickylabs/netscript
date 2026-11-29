@@ -70,6 +70,7 @@
 | 10 | Round 9 remediation (`36db7dabf`, deferred pre-cancel `disposePromise` + single-use pre-`origSetState` `pendingCancelRevertQuery` + fail-closed SSR mutation `networkMode: 'always'` / `retry: false` boundary in `probes/publish-fixture/ssr-query-client.ts` & P5c; `\uXXXX`/`\u{X...}` Unicode escape decoding before brace tracking in `probes/check-doc-lint-identities.ts`) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 10 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 11 | Round 10 remediation (`origin/main` `a5eb5e661` merge `556f5080f`; last-observer `removeObserver` revert bracketing + `queryCache.notify` allowance zeroing; SSR mutation `retryDelay` rejection + closure-aware query `retryDelay`; `#2723`/`#2724` S3 transport invariants; author lane Neon → Claude Opus 5.5) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 11 DESIGN-EVAL run 1 (interrupted, no verdict) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 12 | Round 11 (interrupted run) remediation: last-observer revert arming, closure-aware mutation lifecycle callbacks + frozen cache `config`, SSR queries never retry (`SsrQueryClientOptions.retry` removed), neutral P1f sentinels | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + per-control mutation tests + fresh Round 11 DESIGN-EVAL | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
+| 13 | Round 11 (second interrupted run) remediation: read-time query policy & `mutationFn` wrap, observer semantics corrected, in-flight `fetchQuery` closure reason | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + 8 mutation tests + Round 11 DESIGN-EVAL (evaluator route pending owner decision) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 
 **Planned Post-Acceptance Implementation Slices (filed as `Part of #2713` upon RFC acceptance):**
 
@@ -116,6 +117,8 @@
 | 2026-11-29 | Round 10 Remediation | Verified & committed (Claude Opus 5.5) | Re-ran 6-stage GA drift (17/17 PASS); audited all `#retryer` call sites in `query-core@5.108.4` `query.ts`; verified all `#2723`/`#2724` paths on `origin/main`; dropped volatile ms timings; synced `plan.md`/`context-pack.md` baseline; recorded Round 10 in `plan-eval.md` and `drift.md` #41–#43. |
 | 2026-11-29 | Eval Round 11 (run 1) | Independent Codex `gpt-6.2-sol` (`xhigh`) DESIGN-EVAL on `6b15ae2f7` | Interrupted by the provider content filter before a verdict; gates it ran passed; its extra controls exposed 3 defects. Recorded in `plan-eval.md`. |
 | 2026-11-29 | Round 11 Remediation | Fixed & mutation-tested (Claude Opus 5.5) | Last-observer revert arming (#44), closure-aware mutation lifecycle callbacks + frozen cache `config` (#45), SSR queries never retry (#46), neutral P1f sentinels (#47). P5c Controls 2d-iii(g)–(i); each control fails when its fix is reverted. 6-stage GA drift 17/17 PASS; literal §3.1 snippet `doc --lint` 0. |
+| 2026-11-29 | Eval Round 11 (run 2) | Independent Codex `gpt-6.2-sol` (`xhigh`) DESIGN-EVAL on `9d14a3591` | Interrupted by the provider content filter again before a verdict; its gates passed; 4 of its 20 extra controls failed. Recorded in `plan-eval.md`. |
+| 2026-11-29 | Round 11 Remediation (2) | Fixed & mutation-tested (Claude Opus 5.5) | Read-time query policy (#48), read-time `mutationFn` wrap (#49), corrected observer semantics (#50), in-flight `fetchQuery` → `ssr.signal.reason` (#51), EOF blank lines. P5c Controls 2d-iii(j)–(k); 8 single-fix mutation tests each fail P5c. 6-stage GA drift 17/17. |
 
 ## Gate Results
 
@@ -128,6 +131,6 @@
 
 ## Handoff Notes
 
-- Round 11 run 1 was interrupted by the evaluator provider's content filter; its extra controls exposed 3 defects, now fixed (`drift.md` #44–#47).
-- Next: a fresh separate-session Round 11 DESIGN-EVAL (`delegate_task`, Codex `gpt-6.2-sol` `xhigh`) against the new head.
+- Round 11 runs 1 and 2 (Codex `gpt-6.2-sol` xhigh) were both terminated by the provider content filter before a verdict. Their extra controls found real defects, all fixed (`drift.md` #44–#51).
+- Next: a Round 11 DESIGN-EVAL on the new head. The evaluator route needs an owner decision, because the native Codex route keeps getting filtered (see `plan-eval.md`).
 - After PASS: mark the RFC ready, then file S1–S5 child issues (`Part of #2713`) per the slice table above.

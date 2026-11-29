@@ -219,3 +219,17 @@
   3. A retry `sleep()` timer (60 s `retryDelay`) stayed pending after `dispose()`, both with and without the user `retry` callback aborting the parent. → `drift.md` #46.
 - **Next:** a fresh Round 11 DESIGN-EVAL session against the remediated head; the author's fixes are claims for that session to verify, not a verdict.
 
+---
+
+## Round 11 — Run 2 interrupted (no verdict)
+
+- **Evaluator:** OpenAI Codex (`gpt-6.2-sol`, `reasoningEffort: xhigh`), separate session.
+- **Evaluator Thread:** `[DESIGN-EVAL #2713 Round 11b](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3A246386f8-2b77-4b54-84d7-cf214a1b41b6%3Adelegate-task%3Adesign-eval-2713-round-11b)`
+- **Evaluated Head:** `9d14a3591bf9836d32dc7b5297597b8669519f35` (merge base `a5eb5e661373af2d78d26b7458dd9981f6575aff`)
+- **Outcome:** No verdict; the provider's content filter terminated the session again (this time while it was writing guard-bypass style controls and searching tooling for private/downstream references).
+- **Reported before termination:** all 6 `run-ga-drift.ts` stages passed (17/17); the standalone fixture and the literal §3.1 signatures passed their checks; `#2723`/`#2724` commits are ancestors of `origin/main`; `git diff --check` flagged a trailing blank line at EOF in `drift.md` and `plan-eval.md` (fixed).
+- **Evaluator's additional controls (not a verdict; reproduced by the author):** 16 of 20 passed. Failures:
+  1. Observers did not receive the abort reason as RFC §3.1 claimed (query reverted to `pending`/`idle`; running mutation settled `success`). The claim was wrong; corrected. → `drift.md` #50.
+  2. A `mutationFn` replaced inside `onMutate` ran after disposal. → `drift.md` #49.
+  3. `behavior.onFetch` and a `fetch`-notification subscriber could reintroduce a retry. → `drift.md` #48.
+- **Author follow-up found while fixing:** in-flight `fetchQuery` rejected with TanStack's `CancelledError` rather than the closure reason. → `drift.md` #51.
