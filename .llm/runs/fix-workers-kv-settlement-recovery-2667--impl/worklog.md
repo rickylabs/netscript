@@ -244,3 +244,43 @@ OpenRouter, Sol via Copilot, Neon via OpenRouter, or a narrower Codex retry. Ans
 
 Round 6 is therefore dispatched to Codex `gpt-6.2-astra` at `xhigh` as a separate delegated review
 thread. That reviewer is OpenAI, so it stays cross-family to both builders (Gemini and Claude).
+
+## Round 6 IMPL-EVAL result and fixes
+
+Round 6 (Codex `gpt-6.2-astra`, `xhigh`, on `f5e2f9502`) returned **CHANGES_REQUESTED**. Verdict:
+https://github.com/rickylabs/netscript/pull/2725#issuecomment-7257209977. All four checked-in
+suites and the ported Round-5 suite passed. The independent probes failed 17 times across six
+findings. Fixes are in `2a3118c2a`.
+
+| # | Severity | Finding | Fix |
+| - | -------- | ------- | --- |
+| 1 | P1 | A stale latch quarantined a receipt that a peer had already settled. The completed row became `quarantined` and distinct N was skipped. | `writeQuarantine` reads and fences the quarantined message's settled-receipt record. The latch then finishes through late discovery. |
+| 2 | P1 | A higher-count claim already waiting at its CAS took over a live claim after the latch was set, so the provider ran twice. | In-process admission is reserved from the pre-claim check until the lease's `ended`. Same-receipt redeliveries wait for and are answered from that outcome. |
+| 3 | P2 | A fractional `receiptTtlMs` on Redis let the guard delete run while the receipt write failed. Options and environment handled negative values differently. | All store TTLs are rounded up to whole milliseconds before any mutation. Negative or non-finite values throw from both sources. |
+| 4 | P2 | Custom non-CAS store: a failed applied-marker write was verified as success through the pending guard. | `atomic()` is now required; see the owner decision below. |
+| 5 | P2 | Custom non-CAS store: a delayed old delete erased a newer receipt's guard. | Same as #4. |
+| 6 | P2 | Undelivered recovery kept sweeping after a peer listener settled the retained receipts. | Tracked receipts age out after `RETAINED_RECEIPT_HORIZON_MS` unless they are retained again. |
+
+### Owner decision: stores without compare-and-swap (recorded verbatim)
+
+The owner was asked how `KvWorkerIdempotencyStore` should treat KV stores without `atomic()`,
+given that F4 and F5 exist only on that path and F5 cannot be closed without compare-and-swap.
+Answer:
+
+> "Require atomic() (Recommended)"
+
+`WorkerIdempotencyKvStore.atomic` is now required. The constructor throws `TypeError` ("missing
+atomic()") when it is absent, and every sequential fallback is removed. This is a type-level change
+for custom stores in `@netscript/plugin-workers-core`; first-party code is unaffected.
+
+### Validation of the fixes
+
+- New regressions fail on `f5e2f9502` and pass on `2a3118c2a`:
+  - `plugins/workers/tests/settlement-recovery-round6_test.ts`: 6 cases, F1 with redelivery and
+    pump resume plus F2, for jobs and tasks. All 6 fail on the old source.
+  - `deno-kv-receipt-retention_test.ts`: the F6 horizon case. On the old controller, sweeps went
+    from 1 to 4 after the horizon.
+- New store cases in `kv-worker-idempotency-receipt_test.ts`: F3 whole-millisecond expiries and TTL
+  validation, the `atomic()` requirement, and the `inspect()` read-order race.
+- `plugin-workers-core` store tests: 18 passed. The carrier and docs gates exit 0 without
+  regeneration.

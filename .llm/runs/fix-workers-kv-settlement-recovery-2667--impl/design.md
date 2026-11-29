@@ -56,13 +56,24 @@ proof then conflated two receipts:
    was therefore deliberately not adopted.
 4. **Retention.** `receiptTtlMs` is a store option, or `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`
    (same pattern as the other TTLs). The default is 7 days, and the effective value is
-   `max(receiptTtlMs, appliedTtlMs, activeTtlMs)`. A value ≤ 0 falls back to the default.
+   `max(receiptTtlMs, appliedTtlMs, activeTtlMs)`. *(Round 6.)* Zero selects the default. A negative
+   or non-finite value throws, from options and from the environment alike. Every store TTL is
+   rounded up to whole milliseconds before any mutation. Redis runs the rest of a transaction when
+   one command rejects a fractional expiry, so an unrounded TTL could delete the guard without
+   recording the receipt.
 5. **In-process trackers carry receipt identity.**
    - `pendingCompletions` entries carry the owner `messageId`, and the pre-claim shortcut fires only
      for the same receipt. Deletes are conditional on the execution ID.
    - `settlingEffects` entries carry `messageId` and the final `outcome`. A concurrent duplicate of
      the same receipt is answered `completed` after an in-flight settle completes. Any other
      receipt re-evaluates.
+   - *(Round 6.)* Admission is reserved there too. A delivery that passes the pre-claim checks
+     reserves the key (`admission: true`), in the same synchronous turn as the checks, until its
+     lease's `ended` resolves. A same-receipt redelivery, including one with a higher delivery
+     count, waits and is answered from that outcome. It never claims over a live in-process
+     effect. Distinct receipts are not held; their claim conflicts as before. Settlement reuses the
+     reservation and clears `admission`, so distinct receipts wait during settlement as they did
+     before.
    - `unpersistedEffects` (latch): a distinct receipt helps run the latched receipt's
      settlement-only retry (which writes the receipt record), but is never answered from it:
      - after the latch clears, it re-evaluates and goes on to its own claim;
@@ -128,9 +139,23 @@ Tests: `S` = `plugins/workers/tests/settlement-receipt-scope_test.ts`, `REG` =
 - **Active-claim TTL expiry while latched.** After more than `activeTtlMs` (default 15 min) of KV
   outage while M is latched, N can claim the key. M's later quarantine attempt can then discover N's
   marker as `already_applied`. Unchanged from Rounds 1–4. Not reachable within the active TTL.
-- **Non-KV or custom stores** without `clearPendingCompletion` keep caller-key behaviour.
+- **Custom ports** without `clearPendingCompletion` keep caller-key behaviour.
+- *(Round 6.)* **`KvWorkerIdempotencyStore` requires `atomic()`.** This follows the owner decision
+  recorded in the worklog. The non-CAS fallback could not prevent an old guard delete from erasing a
+  newer guard, and even its claim was a non-atomic has-then-set. The fallback is removed and the
+  constructor rejects a store without `atomic()`. The Deno KV, Redis and Memory adapters all provide
+  it.
+- *(Round 6.)* **Quarantine fences settled receipts.** `writeQuarantine` treats the quarantined
+  message's settled-receipt record as `already_applied` and asserts it absent in the commit. A stale
+  latch therefore finishes through late discovery instead of quarantining a receipt that a peer
+  already settled.
+- *(Round 6.)* **Undelivered-recovery horizon.** A retained receipt is tracked for
+  `RETAINED_RECEIPT_HORIZON_MS` (5 min) unless it is retained again. Deno KV's default native retry
+  schedule ends after about 96 s, so recovery after exhaustion is unaffected. A receipt that a peer
+  listener settled stops being swept.
 - **Open question for the owner (not guessed).** Case (b) durable quarantine is caller-key scoped,
   so a *distinct* receipt reusing a quarantined key is acked as `quarantined_skip`. At TTL 0 that
   reads against a literal I2. The issue's design does not say whether quarantine fences only the
   quarantined delivery or the whole key. Changing it would also change the Round-1–3 takeover
-  fencing (I3). This round leaves it unchanged and asks the owner to decide.
+  fencing (I3). This round leaves it unchanged and asks the owner to decide. **Resolved
+  2026-11-29:** keep it per key, document it, and follow up in #2727 (see the worklog).
