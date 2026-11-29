@@ -34,12 +34,14 @@ Append-only record of divergences from plan, lane-policy defaults, or doctrine.
   zero code/test diff from `299803428`.
 - **Tier-A Advisory A (`shutdown-requeue_test.ts` 5 s `bounded()` default):** Reviewer noted
   `repeatedHandback` retains the shared 5 s `bounded()` default (worst measured round under heavy
-  6-way parallel load was 1.5 s, ~3x headroom) and suggested an optional 30 s override. Intentionally
-  not modified in S4 so the signed-off code stays byte-identical to reviewed head `299803428`;
-  verified across 5 full hosted CI runs.
+  6-way parallel load was 1.5 s, ~3x headroom; strict reading of acceptance box 1 noted) and
+  suggested an optional 30 s override. Intentionally not modified in S4/S5 so the signed-off code
+  stays byte-identical to reviewed head `299803428`; 5 full hosted CI runs on the certified head
+  remain pending prior to merge.
 - **Tier-A Advisory B (pre-existing at-least-once duplicate copy on file-backed Deno KV close):**
   Under heavy concurrent load (Batch A), 4 of 180 probe iterations left extra deliverable copies
   after final ack (hypothesized 0 ms `yieldToAcks()` before dedicated listener close in
-  `packages/queue/adapters/_kv-queue/dispatcher.ts:330-338`), with 0 delivery-count mismatches across
-  836 explicit/throw iterations and 80 full test runs. Existing at-least-once product behavior — not
-  introduced by PR #2718; logged here for owner triage under #2681 Acceptance Box 2.
+  `packages/queue/adapters/_kv-queue/dispatcher.ts:330-338`; Batch A did not record which modes or
+  delivery counts the leftovers had), with 0 delivery-count mismatches across 836 explicit/throw
+  iterations and 80 full test runs. Existing at-least-once product behavior — not introduced by PR
+  #2718; logged here for owner triage under #2681 Acceptance Box 2.

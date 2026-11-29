@@ -283,3 +283,63 @@ violations were deepened.
 `FAIL_FIX` for the remaining harness review and handoff evidence. Five full hosted CI runs,
 `status:ready-merge`, and acceptance-evidence mirroring remain supervisor-owned merge requirements
 after a passing evaluation on the certified head.
+
+## IMPL-EVAL Round 3 — 2026-11-29
+
+| Field | Value |
+| --- | --- |
+| Verdict | `FAIL_FIX` |
+| Evaluated head | `e3140d621de0b86ac9afb6980973c52efffdae48`, verified in the checkout, remote branch, and PR #2718 |
+| Round 2 head and S4 parent | `299803428d4eec75ca809a2d35bf5b032a7c8271` |
+| Generator | Antigravity Gemini 4 Neon, Google family, owner-authorized `xhigh` |
+| Evaluator | Codex `gpt-6.2-sol`, `xhigh`, OpenAI family. [use harness ## SKILL - .agents/skills/netscript-harness/SKILL.md - ....](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3A326a7c21-10f5-47ca-b37b-4723a21c5743%3Adelegate-task%3Aimpl-eval-2681-round-3) |
+| Route | `straightforward` / `IMPL-EVAL`. Round 3 was dispatched as a fresh T3 delegate on the same owner-authorized Codex route. The evaluator is independent of the generator and Tier-A reviewer. |
+| Runtime and profiles | Deno 2.9.8 on Linux x86_64. Archetypes 2 and 5, test fixtures only. |
+
+### Process and scope verification
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Design, Plan-Gate selection, and commit trail | PASS | S0 contains the Design checkpoint and justified `PLAN-EVAL: N/A`. The S1–S4 commits and phase comments match the recorded sequence. [PR #2718](https://github.com/rickylabs/netscript/pull/2718) |
+| S4 file scope | PASS | `git diff --name-status 299803428d4eec75ca809a2d35bf5b032a7c8271...e3140d621de0b86ac9afb6980973c52efffdae48` lists exactly `context-pack.md`, `drift.md`, `evaluate.md`, `supervisor.md`, and `worklog.md` in this run directory. The diff outside the run directory is empty. |
+| Independent Tier-A review and chronology | PASS | T3 reports Claude Fable 5.2 as the executed model. Session `7d773986-7c6d-4e36-9f52-fb258300f580` issued `APPROVED_FOR_SIGNOFF` on `299803428d4eec75ca809a2d35bf5b032a7c8271` at 06:33 UTC, after S1–S3 were pushed and before S4 at 06:35:49 UTC. The reviewer documents the requested `xhigh` effort and inability to self-attest it. |
+| Tier-A report fidelity | FAIL | The [worklog](./worklog.md#independent-tier-a-pre-sign-off-review-verbatim--claude-fable-52-on-299803428) condenses and rewords the source under a “Verbatim” heading. See C2 below. |
+| Handoff and Round 2 record | PASS | `context-pack.md` now shows S3 and S4 complete and identifies the remaining hosted gates. S4 commits the Round 2 section of `evaluate.md`. Issue #2681 is `status:impl-eval`. The handoff's claim of a verbatim review needs the same correction as C2. |
+| Hosted CI and `acceptance-evidence` mirroring | NOT_RUN | Round 3 did not execute these supervisor-owned merge prerequisites. Five linked full runs on the certified head are pending. |
+| Close-gate | FAIL (merge prerequisite) | GitHub reports a failing `close-gate` on the evaluated head, and the PR and issue acceptance checklists remain open. [Issue #2681](https://github.com/rickylabs/netscript/issues/2681) |
+
+### Static, fitness, and runtime gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Whitespace | PASS | `git diff --check` exited 0 for the clean worktree, the Round 2 to S4 range, and the full PR range. |
+| Quality scan | PASS | `deno task quality:scan` exited 0, with `ok: true`, zero findings, and seven allowances. |
+| Architecture fitness | PASS | `deno task arch:check` exited 0. Dependency checks and doctrine fitness passed, with warnings reported by the task. |
+| Combined sanitizer wrapper | PASS | `deno run --frozen --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --frozen --allow-all --unstable-kv --sanitize-ops --sanitize-resources plugins/workers/worker/worker-abort-lifecycle_test.ts packages/queue/tests/shutdown-requeue_test.ts` exited 0, with 16 passed, zero failed, and 12 environment-gated cases ignored. |
+| Scoped static checks, JSR dry runs, and perturbation probes | PASS | Verified the Round 2 evidence above against the S4 diff. S4 changes only run Markdown. |
+| Consumer gates | N/A | The issue changes two test fixtures. Public exports, package manifests, and product behavior are outside the diff. |
+
+### Anti-patterns and architecture debt
+
+The Round 2 findings on AP-1, AP-10, AP-11, AP-12, and AP-25 still apply. The full PR diff leaves
+`deno.lock` and the architecture debt registry unchanged. No new or deepened violations were found.
+
+### Findings
+
+1. **C2 — The sign-off record lacks the required verbatim review.** The original report includes
+   the reviewer's caveat that the shared five-second bound may fall short of a strict reading of
+   acceptance box 1, the uncertainty about which modes produced leftover copies, and a Disclosures
+   section about temporary lockfile churn and an aborted probe batch. These are absent or materially
+   condensed in the committed quote. Preserve the complete original report in `worklog.md` and
+   reconcile the claims about it in the handoff. [use harness ## SKILL - .agents/skills/netscript-harness/SKILL.md - ....](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3Ab2a24fb6-673b-430f-9b4e-0d85a749e09c%3Adelegate-task%3Atier-a-review-2681-s4)
+2. **S4 evidence status — The drift note claims hosted verification is complete.** The [Advisory A
+   entry](./drift.md#2026-11-29--independent-tier-a-pre-sign-off-review--queue-advisories-minor)
+   says “verified across 5 full hosted CI runs.” The context pack and PR list those runs as pending.
+   Record the validation as pending until five linked full-run results exist for the certified head.
+
+### Verdict
+
+`FAIL_FIX` for the sign-off record. The independent review took place before S4, the slice-status
+handoff is current, and all requested local checks on the pinned head passed. Only this evaluator
+record was edited locally. The five hosted CI runs, acceptance-evidence mirroring, and `close-gate`
+remain supervisor-owned merge prerequisites.
