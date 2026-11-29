@@ -200,3 +200,86 @@ for (
   }
 }
 ```
+
+## IMPL-EVAL Round 2 — 2026-11-29
+
+| Field | Value |
+| --- | --- |
+| Verdict | `FAIL_FIX` |
+| Head | `299803428d4eec75ca809a2d35bf5b032a7c8271`, verified in the checkout, remote branch, and PR #2718 |
+| Baseline | `80c45587c8431a54af0e792d9d9c8857f1883754` |
+| Generator | Antigravity Gemini 4 Neon, `xhigh`, Google family. [Generator session](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/mcp:launch:b68c3351f0078b1957589debc2235fbfc23932a2ad6498babc5f7d3fe4069097) |
+| Evaluator | Codex `gpt-6.2-sol`, `xhigh`, OpenAI family. [Round 2 evaluator session](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3Ab2a24fb6-673b-430f-9b4e-0d85a749e09c%3Adelegate-task%3Aimpl-eval-2681-round-2) |
+| Route | `straightforward` / `IMPL-EVAL`, owner-authorized Codex route. Requested and observed identities match. Fallback and paid OpenCode route are inapplicable. |
+| Runtime | Deno 2.9.8, Linux x86_64 |
+| Profiles | Archetypes 2 and 5, test fixtures only. No scope overlay. |
+
+### Process verification
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Design and PLAN-EVAL selection | PASS | Bootstrap `c367bd74e` records the Design checkpoint and `PLAN-EVAL: N/A` before S1. The issue fixes the contract for both bounded test changes. |
+| Slice order and named gates | PASS | S1 `7da71bb3a`, S2 `14e284b96`, S3 `299803428` touch the planned fixtures and run records. The three implementation comments match the commit trail. The local gate evidence is below. [PR #2718](https://github.com/rickylabs/netscript/pull/2718) |
+| Tier-A review and sign-off | FAIL | The new S1–S3 review log is substantive. The same Neon session authored and reviewed the slices. S1/S2 review entries first appear in S3. See C2 below. |
+| Separate-session and cross-family evaluation | PASS | The evaluator and generator identities above are distinct. The Round 2 brief names the requested skills. |
+| Context handoff | FAIL | The refresh records S2 and Round 1. It still lists the S3 commit, push, and PR comment as future actions after they landed. See A1 below. |
+| Close-gate | FAIL (merge prerequisite) | The hosted close-gate is red at the evaluated head. The PR and issue #2681 each have two open checklist boxes. The supervisor owns five full hosted runs and evidence mirroring on the certified head. [Issue #2681](https://github.com/rickylabs/netscript/issues/2681) |
+
+### Static and fitness gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Scoped check | PASS | `run-deno-check.ts --root <root> --ext ts,tsx`, using `deno check --unstable-kv`. Workers 165 files in two batches, queue 88 files in one batch, zero diagnostics and failed batches. |
+| Scoped lint and format | PASS | `run-deno-lint.ts` and `run-deno-fmt.ts` with the same roots and extensions. 165/165 workers and 88/88 queue files processed by each wrapper, zero findings and exit 0. |
+| Quality scan | PASS | `deno task quality:scan` exited 0 with `ok: true`, zero findings, seven existing allowances and zero allowance failures. |
+| Doctrine fitness | PASS | `deno task arch:check` exited 0 with `FAIL=0`. The focused anti-pattern review is below. |
+| JSR audit | PASS | `deno run --allow-read --allow-run --allow-env .llm/tools/fitness/audit-jsr-package.ts --root <root> --text` exited 0 for both roots with `dry-run: OK`. Cardinality warnings are inherited. The scanner counted the Deno progress line “Checking for slow types in the public API...” as one warning per root. |
+| Full diff and paths | PASS | `git diff --check <baseline> <head>` exited 0. The diff contains only the two `_test.ts` files and seven scoped run artifacts. Added test lines contain zero `any`, `deno-lint-ignore`, `quality-allow`, or `as unknown as`. |
+
+### Runtime and consumer gates
+
+| Gate | Result | Evidence |
+| --- | --- | --- |
+| Exact C1 reproduction | PASS | Ran the Round 1 snippet above unchanged with `deno eval --unstable-kv --frozen-lockfile`. `lifecycle-timeout: PASS after 150 ms dispatch pause (1 matched)` and `progress-drain-timeout: PASS after 550 ms dispatch pause (1 matched)`. Exit 0. |
+| Workers isolated | PASS | 50/50 fresh processes using `deno test --frozen --allow-all --unstable-kv --sanitize-ops --sanitize-resources plugins/workers/worker/worker-abort-lifecycle_test.ts`. Seven passed per run and zero failures or sanitizer findings. |
+| Queue isolated | PASS | 50/50 fresh processes with the same flags on `packages/queue/tests/shutdown-requeue_test.ts`. Nine passed and 12 environment-gated backend cases were ignored per run. Zero failures or sanitizer findings. |
+| Combined wrapper | PASS | `run-deno-test.ts` with the same flags and both paths reported exit 0, 16 passed, 0 failed, 12 environment-gated backend cases ignored. |
+| Deno KV handback perturbation | PASS | Ran the three Deno KV test callbacks from the evaluated head with a 100 ms pause after each real `DenoKvAdapter.stop()` and recorded KV enqueue delays. Observed 8, 3, and 3 stops, enqueue delays of 0 or 25 ms, and zero 5,000 ms parks. Tests retained their message ID, header, delivery-count, and final acknowledgement assertions. |
+| Sibling-pause diagnostic | FAIL (advisory) | Filtered the unchanged Deno KV backlog test with both sanitizers. Exit 1 at the resume deadline at `deno-kv-sibling-pause_test.ts:369`, consistent with Round 1. The test and queue adapters are byte-identical to baseline and outside #2681 scope. |
+| Public consumers and release gates | N/A | Public exports, manifests, product source, startup wiring, and scaffold output are outside the diff. |
+| Hosted CI runs | NOT_RUN | Five full hosted runs on the certified head are tracked by the supervisor. |
+
+### Anti-pattern and debt review
+
+AP-1 is clear (356 and 172 test lines). AP-10 and AP-11 are clear in the changed paths because
+unexpected stop failures propagate and the fixtures inject their own memory dead-letter stores.
+AP-12 is clear because job deadline, abort grace, and drain advance under test control. The real
+timers only bound hangs. AP-25 is clear because the SQLite effects stay in a local fixture with
+`finally` cleanup. Public surface, wiring, and other patterns beyond those test seams are out of scope.
+The architecture debt registry diff is empty. Zero entries were added or resolved and zero existing
+violations were deepened.
+
+### Findings
+
+1. **C1 resolved.** Both exact Round 1 stalls pass. `FakeTime` is installed before worker construction.
+   The timeout cases advance the job clock after handler readiness and, for the blocked-progress
+   case, sink entry. The separate drain clock still coordinates shutdown.
+2. **C2 still blocks.** The new [review log](./worklog.md#tier-a-slice-review-log-amendment-a1)
+   and [drift note](./drift.md) record the Neon session's checks. The
+   [supervisor record](./supervisor.md) identifies that session as both generator and supervisor.
+   The owner authorization names the implementation and final-evaluation routes. It supplies no
+   separate pre-sign-off reviewer. Final IMPL-EVAL occurs after sign-off, while
+   [the run loop](../../harness/workflow/run-loop.md#5-implement) requires substantive review before
+   sign-off. Supply contemporaneous independent review evidence if it exists. Otherwise arrange
+   independently reviewed sign-off and record the actual review and sign-off sequence.
+3. **A1 remains partly open.** The [context pack](./context-pack.md#current-state) advances through S2
+   and Round 1. Current State, In Progress, and Next Steps still present the S3 commit, push, and
+   comment as pending. Record their completion and point the handoff to the remaining gates.
+4. **Advisories.** The unchanged sibling-pause timeout reproduced independently (A2). The initial
+   generator brief omitted the required `## SKILL` chapter (A3), as documented in Round 1.
+
+### Verdict
+
+`FAIL_FIX` for the remaining harness review and handoff evidence. Five full hosted CI runs,
+`status:ready-merge`, and acceptance-evidence mirroring remain supervisor-owned merge requirements
+after a passing evaluation on the certified head.

@@ -20,6 +20,26 @@ Append-only record of divergences from plan, lane-policy defaults, or doctrine.
 - **S3 scope extension (C1):** IMPL-EVAL R1 proved that `InProcessJobRunner`'s real 100/500 ms job
   deadlines could still expire before handler readiness under a 150/550 ms scheduler stall. Added S3
   to wrap `worker-abort-lifecycle_test.ts` in `@std/testing/time` `FakeTime` (zero product changes).
-- **Out-of-scope baseline note (A2):** IMPL-EVAL R1 observed the unchanged
+- **Out-of-scope baseline note (A2):** IMPL-EVAL R1/R2 observed the unchanged
   `packages/queue/tests/deno-kv-sibling-pause_test.ts` backlog case timing out locally; left
   untouched as outside #2681 scope.
+
+## 2026-11-29 — Independent Tier-A Pre-Sign-Off Review & Queue Advisories (`minor`)
+
+- **Review & sign-off sequence (C2 remediation):** S1 (`7da71bb3a`), S2 (`14e284b96`), and S3
+  (`299803428`) were pushed prior to independent Tier-A review. Independent separate-session
+  reviewer Claude Fable 5.2 (`claude-fable-5-2`, Anthropic family, session
+  `7d773986-7c6d-4e36-9f52-fb258300f580`) substantively reviewed exact head `299803428` read-only
+  and returned `APPROVED_FOR_SIGNOFF`. S4 is the independently reviewed sign-off commit carrying
+  zero code/test diff from `299803428`.
+- **Tier-A Advisory A (`shutdown-requeue_test.ts` 5 s `bounded()` default):** Reviewer noted
+  `repeatedHandback` retains the shared 5 s `bounded()` default (worst measured round under heavy
+  6-way parallel load was 1.5 s, ~3x headroom) and suggested an optional 30 s override. Intentionally
+  not modified in S4 so the signed-off code stays byte-identical to reviewed head `299803428`;
+  verified across 5 full hosted CI runs.
+- **Tier-A Advisory B (pre-existing at-least-once duplicate copy on file-backed Deno KV close):**
+  Under heavy concurrent load (Batch A), 4 of 180 probe iterations left extra deliverable copies
+  after final ack (hypothesized 0 ms `yieldToAcks()` before dedicated listener close in
+  `packages/queue/adapters/_kv-queue/dispatcher.ts:330-338`), with 0 delivery-count mismatches across
+  836 explicit/throw iterations and 80 full test runs. Existing at-least-once product behavior — not
+  introduced by PR #2718; logged here for owner triage under #2681 Acceptance Box 2.

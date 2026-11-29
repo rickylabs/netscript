@@ -17,9 +17,10 @@ Written at run start per `workflow/lane-policy.md` § Supervisor identity.
 
 | Task lane | Provider / model / effort | Role in this run |
 | --- | --- | --- |
-| `straightforward` / implementation | `antigravity/gemini-4-neon` (`thought_level: "xhigh"`) | Owner-authorized generator / supervisor |
+| `straightforward` / implementation | `antigravity/gemini-4-neon` (`thought_level: "xhigh"`, Google family) | Owner-authorized generator / run coordinator |
 | `straightforward` / `PLAN-EVAL` | `N/A` (risk-selected skip per `workflow/run-loop.md` §4) | Bounded test-only flake repair with explicit issue contract and zero product behavior change |
-| `straightforward` / `IMPL-EVAL` | Separate session on different vendor family (`codex/gpt-6.2-sol` `reasoningEffort: "xhigh"` or `claudeAgent/claude-fable-5-2` `effort: "xhigh"`) | Mandatory independent final evaluator |
+| `straightforward` / Tier-A slice review (Amendment A1) | `claudeAgent/claude-fable-5-2` (`effort: "xhigh"`, Anthropic family; Claude Code session `7d773986-7c6d-4e36-9f52-fb258300f580`, T3 thread `thread:delegated-task:command%3Amcp%3Ab2a24fb6-673b-430f-9b4e-0d85a749e09c%3Adelegate-task%3Atier-a-review-2681-s4`) | Independent separate-session pre-sign-off slice reviewer (distinct from both Google generator and OpenAI IMPL-EVAL) |
+| `straightforward` / `IMPL-EVAL` | `codex/gpt-6.2-sol` (`reasoningEffort: "xhigh"`, OpenAI family) | Mandatory independent separate-session final evaluator |
 
 Reference `.llm/harness/workflow/lane-policy.md`; do not copy its complete route table here.
 
