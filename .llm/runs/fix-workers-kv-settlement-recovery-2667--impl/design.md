@@ -67,13 +67,18 @@ proof then conflated two receipts:
    - `settlingEffects` entries carry `messageId` and the final `outcome`. A concurrent duplicate of
      the same receipt is answered `completed` after an in-flight settle completes. Any other
      receipt re-evaluates.
-   - *(Round 6.)* Admission is reserved there too. A delivery that passes the pre-claim checks
-     reserves the key (`admission: true`), in the same synchronous turn as the checks, until its
-     lease's `ended` resolves. A same-receipt redelivery, including one with a higher delivery
-     count, waits and is answered from that outcome. It never claims over a live in-process
-     effect. Distinct receipts are not held; their claim conflicts as before. Settlement reuses the
-     reservation and clears `admission`, so distinct receipts wait during settlement as they did
-     before.
+   - *(Round 6, revised in Round 7.)* **Admissions are per key and receipt**
+     (`tracker.admissions`).
+     - A queue delivery that passes the pre-claim checks reserves its own receipt on the key. It
+       does this in the same synchronous turn as the checks, and holds the reservation until its
+       lease's `ended` resolves.
+     - A redelivery of that receipt, including one with a higher delivery count, waits and takes the
+       recorded outcome. It never claims over a live in-process effect, even when a distinct
+       receipt was admitted on the key first.
+     - Distinct receipts do not wait on each other's admissions.
+     - Direct (non-queue) dispatch takes no admission, because only queue deliveries can take over
+       a claim by delivery count.
+     - Settlement reservations in `settlingEffects` are unchanged.
    - `unpersistedEffects` (latch): a distinct receipt helps run the latched receipt's
      settlement-only retry (which writes the receipt record), but is never answered from it:
      - after the latch clears, it re-evaluates and goes on to its own claim;
@@ -145,14 +150,24 @@ Tests: `S` = `plugins/workers/tests/settlement-receipt-scope_test.ts`, `REG` =
   newer guard, and even its claim was a non-atomic has-then-set. The fallback is removed and the
   constructor rejects a store without `atomic()`. The Deno KV, Redis and Memory adapters all provide
   it.
-- *(Round 6.)* **Quarantine fences settled receipts.** `writeQuarantine` treats the quarantined
-  message's settled-receipt record as `already_applied` and asserts it absent in the commit. A stale
-  latch therefore finishes through late discovery instead of quarantining a receipt that a peer
-  already settled.
-- *(Round 6.)* **Undelivered-recovery horizon.** A retained receipt is tracked for
-  `RETAINED_RECEIPT_HORIZON_MS` (5 min) unless it is retained again. Deno KV's default native retry
-  schedule ends after about 96 s, so recovery after exhaustion is unaffected. A receipt that a peer
-  listener settled stops being swept.
+- *(Round 6, refined in Round 7.)* **Quarantine fences settled receipts.**
+  - `writeQuarantine` checks the delivery's own settled-receipt record first, reports it as
+    `already_applied` with `receiptSettled`, and asserts it absent in the commit.
+  - A pending or applied marker counts as the delivery's proof only when it carries the delivery's
+    claim token. Another receipt's guard is never adopted.
+  - Late discovery with `receiptSettled` is terminal: the latch is released with no row write and
+    no guard clear.
+- *(Round 6, refined in Round 7.)* **Undelivered-recovery horizon.**
+  - A retained receipt is retired only after a successful sweep that started at least
+    `RETAINED_RECEIPT_HORIZON_MS` (5 min) after its last retention.
+  - Age is measured on a monotonic clock, and a failed scan never retires anything.
+  - Every retained native attempt re-arms tracking just before Deno writes its fallback, so a
+    fallback is visible within the horizon.
+  - Residual: a native rejection delayed in real time by more than the horizon after its last
+    retention. The startup and re-listen sweeps still recover such an entry.
+- *(Round 7.)* **TTL range.** Every effective TTL, floors included, must be a finite millisecond
+  value in `[0, Number.MAX_SAFE_INTEGER]` after rounding up, or the constructor or `markApplied`
+  throws before any mutation.
 - **Open question for the owner (not guessed).** Case (b) durable quarantine is caller-key scoped,
   so a *distinct* receipt reusing a quarantined key is acked as `quarantined_skip`. At TTL 0 that
   reads against a literal I2. The issue's design does not say whether quarantine fences only the

@@ -284,3 +284,26 @@ for custom stores in `@netscript/plugin-workers-core`; first-party code is unaff
   validation, the `atomic()` requirement, and the `inspect()` read-order race.
 - `plugin-workers-core` store tests: 18 passed. The carrier and docs gates exit 0 without
   regeneration.
+
+## Round 7 IMPL-EVAL result and fixes
+
+Round 7 (Codex `gpt-6.2-astra`, `xhigh`) ran on `47d5dae96`, after a steer from `cdedce4fd` for a
+test-only fixture fix. Verdict: **CHANGES_REQUESTED**
+(https://github.com/rickylabs/netscript/pull/2725#issuecomment-7257858555). All 70 checked-in
+settlement tests passed with real Redis. The repository-wide check passed on 4,465 files. Independent
+probes failed 12 assertions across four findings. The fixes are in `a29e5a5d1`.
+
+| # | Severity | Finding | Fix |
+| - | -------- | ------- | --- |
+| 1 | P1 | Receipt A was admitted first and held the key's only admission slot. Receipt M claimed without an admission, and its count-2 redelivery took over M's latched claim, so the provider ran twice. | Admissions are tracked per key and receipt. Each admitted queue delivery guards its own redeliveries. |
+| 2 | P2 | A stale latch adopted another receipt's pending guard ahead of its own settled proof. With only its own proof present, it rewrote its completed row's timestamp and duration. | The receipt check runs first. Markers count as proof only when they carry this claim's token. `receiptSettled` late discovery is terminal, with no row write and no guard clear. |
+| 3 | P2 | A failed scan at the horizon, or a fallback written after the last empty scan, stranded the native receipt. | Receipts are retired only after a successful sweep that started at least one horizon after the last retention, measured on a monotonic clock. |
+| 4 | P2 | `receiptTtlMs: 1e19`, or `appliedTtlMs: Infinity` raising the floor, let Redis delete the guard while the receipt write failed. | Every effective TTL is validated to a finite safe-integer range before any mutation. |
+
+Regressions:
+- `plugins/workers/tests/settlement-recovery-round7_test.ts`: F1, and F2 with and without a foreign
+  guard, for jobs and tasks. All 4 fail on `47d5dae96`.
+- `packages/queue/tests/deno-kv-undelivered-horizon_test.ts`: the horizon cases, moved out of the
+  receipt-retention suite to keep it under the test-size cap. The failed-sweep case fails on the old
+  controller.
+- `kv-worker-idempotency-receipt_test.ts`: the TTL range case.
