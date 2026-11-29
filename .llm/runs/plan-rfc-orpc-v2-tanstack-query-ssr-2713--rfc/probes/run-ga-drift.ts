@@ -57,6 +57,7 @@ const importMap = {
     '@orpc/server': `npm:@orpc/server@${version}`,
     '@orpc/server/fetch': `npm:@orpc/server@${version}/fetch`,
     '@orpc/tanstack-query': `npm:@orpc/tanstack-query@${version}`,
+    '@tanstack/query-core': 'npm:@tanstack/query-core@5.108.4',
   },
 };
 

@@ -1,14 +1,18 @@
 /**
- * Executable declaration-level per-entrypoint and combined `deno doc --lint` diagnostic-identity gate.
+ * Executable enclosing-declaration & declaration-line per-entrypoint and combined `deno doc --lint`
+ * diagnostic-identity gate.
  *
- * Unlike summary-count reports, this script parses raw `deno doc --lint` output into multiset
- * declaration-level identities `(entrypoint, code, file, declaration, message)` (stripping volatile
- * line numbers while preserving the affected source declaration line) and compares against a
- * base-ref baseline so:
- *   - Moving a diagnostic (such as `missing-jsdoc`) from one exported symbol to another in the SAME
- *     file exits non-zero even though the per-file and combined totals are unchanged.
- *   - Adding a second diagnostic with identical declaration text exits non-zero (multiset count).
- *   - Pure line-number shifts above an unchanged pre-existing diagnostic pass cleanly.
+ * Unlike summary-count or single-line reports, this script parses raw `deno doc --lint` output into
+ * multiset identities `(entrypoint, code, file, enclosing, declaration, message)` (stripping
+ * volatile line numbers while capturing BOTH the enclosing TypeScript declaration scope chain AND
+ * the affected source declaration line) and compares against a base-ref baseline so:
+ *   - Moving a diagnostic (such as `missing-jsdoc`) between two symbols in the SAME file exits
+ *     non-zero even when the per-file and combined totals are unchanged — INCLUDING moving between
+ *     identically spelled members in different enclosing declarations (`A.dup` -> `B.dup` where both
+ *     lines read `readonly dup: string;`).
+ *   - Adding a second diagnostic with identical enclosing scope and declaration text exits non-zero
+ *     (multiset counting).
+ *   - Pure line-number shifts above or inside an unchanged pre-existing declaration pass cleanly.
  *
  * Usage:
  *   # 1. Capture baseline on base commit:
@@ -16,13 +20,13 @@
  *     .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/check-doc-lint-identities.ts \
  *     --root packages/fresh --snapshot .llm/tmp/fresh-doc-baseline.json
  *
- *   # 2. Verify zero newly introduced declaration-level diagnostic identities (+ 0 total on new subpaths):
+ *   # 2. Verify zero newly introduced diagnostic identities (+ 0 total on new subpaths):
  *   deno run --allow-read --allow-run \
  *     .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/check-doc-lint-identities.ts \
  *     --root packages/fresh --baseline .llm/tmp/fresh-doc-baseline.json \
  *     --standalone-zero ./src/application/query-ssr/mod.ts
  *
- *   # 3. Run built-in declaration-swap & line-shift regression self-test:
+ *   # 3. Run built-in declaration-swap, same-text member-swap, multiset & line-shift self-test:
  *   deno run --allow-read --allow-write --allow-run \
  *     .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/check-doc-lint-identities.ts \
  *     --self-test
@@ -33,6 +37,7 @@ interface DiagnosticIdentity {
   readonly code: string;
   readonly message: string;
   readonly file: string;
+  readonly enclosing: string;
   readonly declaration: string;
 }
 
@@ -50,7 +55,328 @@ const LOCATION_LINE = /^\s*-->\s+(.+?):(\d+):(\d+)/;
 const SOURCE_LINE = /^\s*\d+\s*\|\s*(.+)$/;
 
 function identityKey(d: DiagnosticIdentity): string {
-  return `${d.entrypoint}\0${d.code}\0${d.file}\0${d.declaration}\0${d.message}`;
+  return `${d.entrypoint}\0${d.code}\0${d.file}\0${d.enclosing}\0${d.declaration}\0${d.message}`;
+}
+
+function unmatchedTypeAngles(header: string): number {
+  let depth = 0;
+  for (let i = 0; i < header.length; i += 1) {
+    const ch = header[i];
+    if (ch === '=' && header[i + 1] === '>') {
+      i += 1;
+      continue;
+    }
+    if (ch === '<') depth += 1;
+    else if (ch === '>' && depth > 0) depth -= 1;
+  }
+  return depth;
+}
+
+function extractScopeLabel(rawHeader: string, hasNamedParent: boolean): string | null {
+  const header = rawHeader.replace(/\s+/g, ' ').trim();
+  if (!header) return null;
+
+  const nsMatch = header.match(/\b(?:namespace|module)\s+([A-Za-z_$][\w$.]*)\s*$/);
+  if (nsMatch) return `namespace ${nsMatch[1]}`;
+
+  const ifaceMatch = header.match(/\binterface\s+([A-Za-z_$][\w$]*)\b/);
+  if (ifaceMatch) return `interface ${ifaceMatch[1]}`;
+
+  const classMatch = header.match(/\bclass\s+([A-Za-z_$][\w$]*)\b/);
+  if (classMatch) return `class ${classMatch[1]}`;
+
+  const enumMatch = header.match(/\benum\s+([A-Za-z_$][\w$]*)\b/);
+  if (enumMatch) return `enum ${enumMatch[1]}`;
+
+  const typeMatch = header.match(/\btype\s+([A-Za-z_$][\w$]*)\b[^=]*=[^=]*$/);
+  if (typeMatch) return `type ${typeMatch[1]}`;
+
+  const fnMatch = header.match(/\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<|\()/);
+  if (fnMatch) return `function ${fnMatch[1]}`;
+
+  const varMatch = header.match(/\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\b[^=]*=[^=]*$/);
+  if (varMatch) return `const ${varMatch[1]}`;
+
+  if (hasNamedParent) {
+    const propMatch = header.match(
+      /^(?:(?:readonly|public|private|protected|static|override|abstract|declare|async|get|set)\s+)*([A-Za-z_$][\w$]*)\s*\??\s*:\s*$/,
+    );
+    if (propMatch) return `member ${propMatch[1]}`;
+
+    const methodMatch = header.match(
+      /^(?:(?:public|private|protected|static|override|abstract|async|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\([^)]*\)(?:\s*:\s*[^{]+)?$/,
+    );
+    if (methodMatch && !/^(?:if|for|while|switch|catch|with)$/.test(methodMatch[1])) {
+      return `method ${methodMatch[1]}`;
+    }
+  }
+
+  return null;
+}
+
+const REGEX_PREV_KEYWORDS = new Set([
+  'return',
+  'throw',
+  'case',
+  'in',
+  'of',
+  'typeof',
+  'void',
+  'delete',
+  'new',
+  'yield',
+  'await',
+]);
+
+function resolveEnclosingScopeFromSource(
+  source: string,
+  targetLine: number,
+  targetCol: number,
+): string {
+  const stack: Array<{ readonly label: string | null; readonly preserveHeader?: string }> = [];
+  const templateBraceDepths: number[] = [];
+  let headerBuf = '';
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let line = 1;
+  let col = 1;
+  let lastSigChar = '';
+  let lastWord = '';
+  let curWord = '';
+  let inTemplate = false;
+
+  const advance = (ch: string): void => {
+    if (ch === '\n') {
+      line += 1;
+      col = 1;
+    } else {
+      col += 1;
+    }
+  };
+
+  let i = 0;
+  while (i < source.length) {
+    if (line > targetLine || (line === targetLine && col >= targetCol)) break;
+    const ch = source[i];
+    const next = source[i + 1] ?? '';
+
+    if (inTemplate) {
+      if (ch === '\\' && i + 1 < source.length) {
+        advance(ch);
+        advance(next);
+        i += 2;
+        continue;
+      }
+      if (ch === '`') {
+        inTemplate = false;
+        lastSigChar = '`';
+        lastWord = '';
+        advance(ch);
+        i += 1;
+        continue;
+      }
+      if (ch === '$' && next === '{') {
+        inTemplate = false;
+        templateBraceDepths.push(0);
+        advance(ch);
+        advance(next);
+        i += 2;
+        continue;
+      }
+      advance(ch);
+      i += 1;
+      continue;
+    }
+
+    // Line comment
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') {
+        advance(source[i]);
+        i += 1;
+      }
+      continue;
+    }
+
+    // Block comment
+    if (ch === '/' && next === '*') {
+      advance(ch);
+      advance(next);
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) {
+        advance(source[i]);
+        i += 1;
+      }
+      if (i + 1 < source.length) {
+        advance(source[i]);
+        advance(source[i + 1]);
+        i += 2;
+      }
+      continue;
+    }
+
+    // String literals
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      headerBuf += ' ';
+      lastSigChar = quote;
+      lastWord = '';
+      curWord = '';
+      advance(ch);
+      i += 1;
+      while (i < source.length) {
+        const c = source[i];
+        if (c === '\\' && i + 1 < source.length) {
+          advance(c);
+          advance(source[i + 1]);
+          i += 2;
+          continue;
+        }
+        advance(c);
+        i += 1;
+        if (c === quote) break;
+      }
+      continue;
+    }
+
+    // Template literal start
+    if (ch === '`') {
+      inTemplate = true;
+      headerBuf += ' ';
+      curWord = '';
+      advance(ch);
+      i += 1;
+      continue;
+    }
+
+    // Regex literal
+    if (
+      ch === '/' &&
+      (lastSigChar === '' ||
+        '([,{;:!=?&|~^+-*%<>'.includes(lastSigChar) ||
+        REGEX_PREV_KEYWORDS.has(lastWord))
+    ) {
+      let inCharClass = false;
+      advance(ch);
+      i += 1;
+      while (i < source.length && source[i] !== '\n') {
+        const c = source[i];
+        if (c === '\\' && i + 1 < source.length) {
+          advance(c);
+          advance(source[i + 1]);
+          i += 2;
+          continue;
+        }
+        if (c === '[') inCharClass = true;
+        else if (c === ']') inCharClass = false;
+        advance(c);
+        i += 1;
+        if (c === '/' && !inCharClass) break;
+      }
+      while (i < source.length && /[a-z]/i.test(source[i])) {
+        advance(source[i]);
+        i += 1;
+      }
+      lastSigChar = '/';
+      lastWord = '';
+      curWord = '';
+      continue;
+    }
+
+    // Inside template `${ ... }` expression
+    if (templateBraceDepths.length > 0) {
+      if (ch === '{') {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      } else if (ch === '}') {
+        if (templateBraceDepths[templateBraceDepths.length - 1] === 0) {
+          templateBraceDepths.pop();
+          inTemplate = true;
+        } else {
+          templateBraceDepths[templateBraceDepths.length - 1] -= 1;
+        }
+      }
+      advance(ch);
+      i += 1;
+      continue;
+    }
+
+    if (/[A-Za-z0-9_$]/.test(ch)) {
+      curWord += ch;
+    } else {
+      if (curWord.length > 0) {
+        lastWord = curWord;
+        curWord = '';
+      }
+      if (!/\s/.test(ch)) {
+        lastSigChar = ch;
+        lastWord = '';
+      }
+    }
+
+    if (ch === '(') {
+      parenDepth += 1;
+      headerBuf += ch;
+    } else if (ch === ')') {
+      if (parenDepth > 0) parenDepth -= 1;
+      headerBuf += ch;
+    } else if (ch === '[') {
+      bracketDepth += 1;
+      headerBuf += ch;
+    } else if (ch === ']') {
+      if (bracketDepth > 0) bracketDepth -= 1;
+      headerBuf += ch;
+    } else if (ch === '{') {
+      const inlineHeaderBlock = parenDepth > 0 ||
+        bracketDepth > 0 ||
+        unmatchedTypeAngles(headerBuf) > 0;
+      if (inlineHeaderBlock) {
+        stack.push({ label: null, preserveHeader: headerBuf });
+      } else {
+        const hasNamedParent = stack.some((s) => s.label !== null);
+        const label = extractScopeLabel(headerBuf, hasNamedParent);
+        stack.push({ label });
+      }
+      headerBuf = '';
+    } else if (ch === '}') {
+      const popped = stack.pop();
+      if (popped?.preserveHeader !== undefined) {
+        headerBuf = `${popped.preserveHeader}{}`;
+      } else {
+        headerBuf = '';
+      }
+    } else if (ch === ';' && parenDepth === 0 && bracketDepth === 0) {
+      headerBuf = '';
+    } else {
+      headerBuf += ch;
+    }
+
+    advance(ch);
+    i += 1;
+  }
+
+  const labels = stack
+    .map((s) => s.label)
+    .filter((label): label is string => label !== null);
+  return labels.length > 0 ? labels.join(' > ') : '<module>';
+}
+
+async function resolveEnclosingScope(
+  rawFilePath: string,
+  targetLine: number,
+  targetCol: number,
+  fileCache: Map<string, string | null>,
+): Promise<string> {
+  const cleanPath = rawFilePath.startsWith('file://') ? new URL(rawFilePath).pathname : rawFilePath;
+  let content = fileCache.get(cleanPath);
+  if (content === undefined) {
+    try {
+      content = await Deno.readTextFile(cleanPath);
+    } catch {
+      content = null;
+    }
+    fileCache.set(cleanPath, content);
+  }
+  if (content === null) return '<unknown>';
+  return resolveEnclosingScopeFromSource(content, targetLine, targetCol);
 }
 
 async function findRepoRoot(absStart: string): Promise<string> {
@@ -77,12 +403,13 @@ function normalizeRelativeFile(rawPath: string, absRoot: string, absRepoRoot: st
   return normalized;
 }
 
-function parseIdentities(
+async function parseIdentities(
   rawOutput: string,
   entrypoint: string,
   absRoot: string,
   absRepoRoot: string,
-): DiagnosticIdentity[] {
+  fileCache: Map<string, string | null>,
+): Promise<DiagnosticIdentity[]> {
   const lines = rawOutput.replace(ANSI_PATTERN, '').split(/\r?\n/);
   const out: DiagnosticIdentity[] = [];
 
@@ -92,12 +419,17 @@ function parseIdentities(
     const code = match[1].trim();
     const message = match[2].trim();
     let file = 'unknown';
+    let enclosing = '<unknown>';
     let declaration = '<unknown-declaration>';
     let locIdx = -1;
     for (let scan = i + 1; scan < Math.min(i + 6, lines.length); scan += 1) {
       const loc = lines[scan].match(LOCATION_LINE);
       if (loc) {
-        file = normalizeRelativeFile(loc[1].trim(), absRoot, absRepoRoot);
+        const rawPath = loc[1].trim();
+        const lineNum = Number.parseInt(loc[2], 10);
+        const colNum = Number.parseInt(loc[3], 10);
+        file = normalizeRelativeFile(rawPath, absRoot, absRepoRoot);
+        enclosing = await resolveEnclosingScope(rawPath, lineNum, colNum, fileCache);
         locIdx = scan;
         break;
       }
@@ -111,7 +443,7 @@ function parseIdentities(
         }
       }
     }
-    out.push({ entrypoint, code, message, file, declaration });
+    out.push({ entrypoint, code, message, file, enclosing, declaration });
   }
   return out.sort((a, b) => identityKey(a).localeCompare(identityKey(b)));
 }
@@ -171,13 +503,14 @@ async function discoverEntrypoints(root: string): Promise<string[]> {
   return [...eps].sort();
 }
 
-function parseRunIdentities(
+async function parseRunIdentities(
   run: { readonly code: number; readonly output: string },
   entrypoint: string,
   absRoot: string,
   absRepoRoot: string,
-): DiagnosticIdentity[] {
-  const ids = parseIdentities(run.output, entrypoint, absRoot, absRepoRoot);
+  fileCache: Map<string, string | null>,
+): Promise<DiagnosticIdentity[]> {
+  const ids = await parseIdentities(run.output, entrypoint, absRoot, absRepoRoot, fileCache);
   if (run.code !== 0 && ids.length === 0) {
     const firstLine = run.output
       .replace(ANSI_PATTERN, '')
@@ -189,6 +522,7 @@ function parseRunIdentities(
       code: 'doc-lint-exec-error',
       message: firstLine,
       file: entrypoint,
+      enclosing: '<exec-error>',
       declaration: '<exec-error>',
     }];
   }
@@ -199,14 +533,21 @@ async function collectSnapshot(root: string): Promise<Snapshot> {
   const absRoot = await Deno.realPath(root);
   const absRepoRoot = await findRepoRoot(absRoot);
   const entrypoints = await discoverEntrypoints(absRoot);
+  const fileCache = new Map<string, string | null>();
 
   const combinedRun = await runRawDocLint(absRoot, entrypoints);
-  const combined = parseRunIdentities(combinedRun, '__combined__', absRoot, absRepoRoot);
+  const combined = await parseRunIdentities(
+    combinedRun,
+    '__combined__',
+    absRoot,
+    absRepoRoot,
+    fileCache,
+  );
 
   const perEntrypoint: Record<string, readonly DiagnosticIdentity[]> = {};
   for (const ep of entrypoints) {
     const run = await runRawDocLint(absRoot, [ep]);
-    perEntrypoint[ep] = parseRunIdentities(run, ep, absRoot, absRepoRoot);
+    perEntrypoint[ep] = await parseRunIdentities(run, ep, absRoot, absRepoRoot, fileCache);
   }
   return { root, entrypoints, combined, perEntrypoint };
 }
@@ -293,38 +634,94 @@ async function runSelfTest(): Promise<void> {
       );
     }
 
-    // Control 3: Duplicate identical declaration diagnostic in same file -> real `deno doc --lint` multiset MUST FAIL
+    // Control 3a: Identically spelled member moved across enclosing declarations (`A.dup` -> `B.dup`,
+    //             total count STILL 1, line text IDENTICAL `readonly dup: string;`) -> MUST FAIL!
+    //             AND line-shifting `A.dup` (above & inside `interface A`) -> MUST PASS!
     await Deno.writeTextFile(
       `${tmpDir}/mod.ts`,
       `/** First interface. */\nexport interface A {\n  readonly dup: string;\n}\n/** Second interface. */\nexport interface B {\n  /** Documented dup. */\n  readonly dup: string;\n}\n`,
     );
     const dupBase = await collectSnapshot(tmpDir);
     if (
-      dupBase.combined.length !== 1 || dupBase.combined[0].declaration !== 'readonly dup: string;'
+      dupBase.combined.length !== 1 ||
+      dupBase.combined[0].enclosing !== 'interface A' ||
+      dupBase.combined[0].declaration !== 'readonly dup: string;'
     ) {
-      throw new Error(`Expected 1 baseline dup diagnostic, got: ${JSON.stringify(dupBase)}`);
+      throw new Error(
+        `Expected 1 baseline dup diagnostic on interface A, got: ${JSON.stringify(dupBase)}`,
+      );
+    }
+
+    // Line-shift inside and above `interface A` -> MUST PASS (0 regressions)
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `\n\n// line shift above\n/** First interface. */\nexport interface A {\n\n  // line shift inside\n  readonly dup: string;\n}\n/** Second interface. */\nexport interface B {\n  /** Documented dup. */\n  readonly dup: string;\n}\n`,
+    );
+    const dupShifted = await collectSnapshot(tmpDir);
+    const dupShiftedDiff = evaluateBaselineDiff(dupBase, dupShifted);
+    if (dupShiftedDiff.total !== 0) {
+      throw new Error(
+        `Enclosing member line-shift unexpectedly failed: ${JSON.stringify(dupShiftedDiff)}`,
+      );
+    }
+
+    // Swap `missing-jsdoc` from `A.dup` to `B.dup` (both literally `readonly dup: string;`) -> MUST FAIL!
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** First interface. */\nexport interface A {\n  /** Documented dup. */\n  readonly dup: string;\n}\n/** Second interface. */\nexport interface B {\n  readonly dup: string;\n}\n`,
+    );
+    const dupSwapped = await collectSnapshot(tmpDir);
+    if (dupSwapped.combined.length !== 1) {
+      throw new Error(
+        `Expected swapped member total count to stay 1, got ${dupSwapped.combined.length}`,
+      );
+    }
+    const dupSwappedDiff = evaluateBaselineDiff(dupBase, dupSwapped);
+    if (
+      dupSwappedDiff.combinedRegressions.length !== 1 ||
+      dupSwappedDiff.combinedRegressions[0].enclosing !== 'interface B' ||
+      (dupSwappedDiff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 1 ||
+      dupSwappedDiff.entrypointRegressions['./mod.ts'][0].enclosing !== 'interface B'
+    ) {
+      throw new Error(
+        `Identically spelled member swap (A.dup -> B.dup) failed to detect regression: ${
+          JSON.stringify(dupSwappedDiff)
+        }`,
+      );
+    }
+
+    // Control 3b: Same-scope multiset duplicate (`interface C` adds a second identical undocumented overload)
+    //             -> real `deno doc --lint` multiset MUST FAIL!
+    await Deno.writeTextFile(
+      `${tmpDir}/mod.ts`,
+      `/** Overloaded interface. */\nexport interface C {\n  ping(x: string): void;\n  /** Documented overload. */\n  ping(x: string): void;\n}\n`,
+    );
+    const multiBase = await collectSnapshot(tmpDir);
+    if (
+      multiBase.combined.length !== 1 ||
+      multiBase.combined[0].enclosing !== 'interface C'
+    ) {
+      throw new Error(
+        `Expected 1 baseline overload diagnostic on interface C, got: ${JSON.stringify(multiBase)}`,
+      );
     }
     await Deno.writeTextFile(
       `${tmpDir}/mod.ts`,
-      `/** First interface. */\nexport interface A {\n  readonly dup: string;\n}\n/** Second interface. */\nexport interface B {\n  readonly dup: string;\n}\n`,
+      `/** Overloaded interface. */\nexport interface C {\n  ping(x: string): void;\n  ping(x: string): void;\n}\n`,
     );
-    const dupHead = await collectSnapshot(tmpDir);
-    const dupDiff = evaluateBaselineDiff(dupBase, dupHead);
+    const multiHead = await collectSnapshot(tmpDir);
+    const multiDiff = evaluateBaselineDiff(multiBase, multiHead);
     if (
-      dupDiff.combinedRegressions.length !== 1 ||
-      (dupDiff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 1
+      multiDiff.combinedRegressions.length !== 1 ||
+      (multiDiff.entrypointRegressions['./mod.ts']?.length ?? 0) !== 1
     ) {
-      throw new Error(`Multiset duplicate control failed: ${JSON.stringify(dupDiff)}`);
+      throw new Error(`Same-scope multiset duplicate control failed: ${JSON.stringify(multiDiff)}`);
     }
 
     // Control 4: standalone-zero clean passes, dirty fails
     const cleanRun = await runRawDocLint(tmpDir, ['./clean.ts']);
     if (cleanRun.code !== 0) {
       throw new Error(`Clean standalone-zero control failed: ${cleanRun.output}`);
-    }
-    const dirtyRun = await runRawDocLint(tmpDir, ['./mod.ts']);
-    if (dirtyRun.code !== 0) {
-      // mod.ts is clean right now; make it dirty to confirm non-zero
     }
     await Deno.writeTextFile(
       `${tmpDir}/clean.ts`,
@@ -336,7 +733,7 @@ async function runSelfTest(): Promise<void> {
     }
 
     console.log(
-      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file declaration swap=CAUGHT, multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
+      'PASS check-doc-lint-identities.ts --self-test (line-shift=PASS, same-file symbol swap=CAUGHT, same-text member swap A.dup->B.dup=CAUGHT, same-scope multiset duplicate=CAUGHT, standalone-zero=PASS/CAUGHT).',
     );
   } finally {
     await Deno.remove(tmpDir, { recursive: true }).catch(() => undefined);
@@ -396,19 +793,19 @@ for (const ep of opts.standaloneZero) {
   const absRoot = await Deno.realPath(opts.root!);
   const absRepoRoot = await findRepoRoot(absRoot);
   const run = await runRawDocLint(absRoot, [ep]);
-  const ids = parseRunIdentities(run, ep, absRoot, absRepoRoot);
+  const ids = await parseRunIdentities(run, ep, absRoot, absRepoRoot, new Map());
   if (run.code !== 0 || ids.length > 0) {
     failures += 1;
     console.error(`FAIL standalone-zero ${ep}: exit=${run.code}, diagnostics=${ids.length}`);
     for (const d of ids) {
-      console.error(`  [${d.code}] ${d.file} (${d.declaration}): ${d.message}`);
+      console.error(`  [${d.code}] ${d.file} [${d.enclosing}] (${d.declaration}): ${d.message}`);
     }
   } else {
     console.log(`PASS standalone-zero ${ep}: 0 diagnostics`);
   }
 }
 
-// 2. Declaration-level multiset per-entrypoint AND combined diagnostic-identity diff against baseline
+// 2. Enclosing-declaration + declaration-line multiset per-entrypoint AND combined diff against baseline
 if (opts.baselinePath) {
   const baseline = JSON.parse(await Deno.readTextFile(opts.baselinePath)) as Snapshot;
   const diff = evaluateBaselineDiff(baseline, current);
@@ -418,14 +815,14 @@ if (opts.baselinePath) {
       `FAIL combined (${opts.root}): ${diff.combinedRegressions.length} new diagnostic identity(s):`,
     );
     for (const d of diff.combinedRegressions) {
-      console.error(`  [${d.code}] ${d.file} (${d.declaration}): ${d.message}`);
+      console.error(`  [${d.code}] ${d.file} [${d.enclosing}] (${d.declaration}): ${d.message}`);
     }
   }
   for (const [ep, regs] of Object.entries(diff.entrypointRegressions)) {
     failures += regs.length;
     console.error(`FAIL entrypoint ${ep}: ${regs.length} new diagnostic identity(s):`);
     for (const d of regs) {
-      console.error(`  [${d.code}] ${d.file} (${d.declaration}): ${d.message}`);
+      console.error(`  [${d.code}] ${d.file} [${d.enclosing}] (${d.declaration}): ${d.message}`);
     }
   }
 }

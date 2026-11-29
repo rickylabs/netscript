@@ -29,11 +29,19 @@ import {
   environmentManager,
   hashKey,
   hydrate,
+  type Mutation,
+  MutationObserver,
   type MutationState,
   QueryClient,
   QueryObserver,
   type QueryState,
 } from 'npm:@tanstack/query-core@5.108.4';
+import {
+  createSsrQueryClient,
+  type SsrQueryClient,
+  withSsrQueryClient,
+} from './publish-fixture/mod.ts';
+import { ssrClientRegistry } from './publish-fixture/_internal.ts';
 import {
   HydrationBoundary as TanStackHydrationBoundary,
   QueryClientContext,
@@ -427,18 +435,22 @@ function dehydrateWithCodec(
 }
 
 function prepareDehydratedState(
-  state: NetScriptDehydratedState,
+  state: unknown,
   serializer?: RPCJsonSerializer,
   client?: QueryClient,
 ): TanStackDehydratedState {
-  if (state.codec !== undefined && state.codec !== ORPC_DEHYDRATED_CODEC) {
-    throw new TypeError(`Unsupported dehydrated state codec: ${String(state.codec)}`);
+  if (!isRecord(state) || Array.isArray(state)) {
+    throw new TypeError('Invalid dehydrated state: expected a non-null plain object');
+  }
+  const typedState = state as unknown as NetScriptDehydratedState;
+  if (typedState.codec !== undefined && typedState.codec !== ORPC_DEHYDRATED_CODEC) {
+    throw new TypeError(`Unsupported dehydrated state codec: ${String(typedState.codec)}`);
   }
 
   // Step 1: Validate full structure (mutations + queries) up front.
-  const normalized = normalizeDehydratedState(state);
+  const normalized = normalizeDehydratedState(typedState);
 
-  if (state.codec !== ORPC_DEHYDRATED_CODEC) {
+  if (typedState.codec !== ORPC_DEHYDRATED_CODEC) {
     return normalized;
   }
 
@@ -2172,337 +2184,15 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   assertEquals(buggyDehydrated.queries[0].queryKey, ['slow']);
   buggyGcZero.clear();
 
-  // 2. Reference implementation of SsrQueryClient & withSsrQueryClient
-  interface SsrClientOptions {
-    readonly signal?: AbortSignal;
-    readonly deadlineMs?: number;
-    readonly staleTime?: number;
-    readonly gcTime?: number;
-    readonly retry?: number | boolean;
-  }
-
-  type SsrClient =
-    & Pick<
-      QueryClient,
-      | 'fetchQuery'
-      | 'prefetchQuery'
-      | 'ensureQueryData'
-      | 'fetchInfiniteQuery'
-      | 'prefetchInfiniteQuery'
-      | 'ensureInfiniteQueryData'
-      | 'query'
-      | 'infiniteQuery'
-      | 'refetchQueries'
-      | 'invalidateQueries'
-      | 'resetQueries'
-      | 'getQueryData'
-      | 'setQueryData'
-      | 'cancelQueries'
-      | 'clear'
-    >
-    & {
-      readonly signal: AbortSignal;
-      dispose(): Promise<void>;
-      [Symbol.asyncDispose](): Promise<void>;
-    };
-
-  const ssrClientRegistry = new WeakMap<
-    object,
-    { readonly queryClient: QueryClient; readonly isDisposed: () => boolean }
-  >();
-  const unwrapSsrClient = (ssr: SsrClient): QueryClient => {
+  // 2. Directly exercise the checked-in `probes/publish-fixture/mod.ts` SsrQueryClient implementation
+  const unwrapSsrClient = (ssr: SsrQueryClient): QueryClient => {
     const entry = ssrClientRegistry.get(ssr);
-    if (!entry) throw new TypeError('Unregistered SsrClient');
+    if (!entry) throw new TypeError('Unregistered SsrQueryClient');
     if (entry.isDisposed()) throw new DOMException('SSR QueryClient is disposed', 'AbortError');
     return entry.queryClient;
   };
-  const disposedClients = new WeakSet<object>();
-
-  function createSsrClientPrototype(options: SsrClientOptions = {}): SsrClient {
-    if (
-      options.deadlineMs !== undefined &&
-      (typeof options.deadlineMs !== 'number' || !Number.isFinite(options.deadlineMs) ||
-        options.deadlineMs <= 0)
-    ) {
-      throw new RangeError('deadlineMs must be a finite positive number');
-    }
-
-    const controller = new AbortController();
-    const inFlight = new Set<Promise<unknown>>();
-    let disposed = false;
-    let disposePromise: Promise<void> | undefined;
-    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-
-    const qc = new QueryClient({
-      defaultOptions: {
-        queries: {
-          staleTime: options.staleTime ?? 30_000,
-          // Default Infinity retains ALL prefetched entries through dehydration; dispose() calls clear().
-          gcTime: options.gcTime ?? Number.POSITIVE_INFINITY,
-          retry: options.retry ?? false,
-          refetchOnWindowFocus: false,
-        },
-      },
-    });
-
-    const onParentAbort = () => {
-      if (!controller.signal.aborted) {
-        controller.abort(options.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
-      }
-      void qc.cancelQueries();
-    };
-
-    if (options.signal?.aborted) {
-      controller.abort(options.signal.reason ?? new DOMException('Aborted', 'AbortError'));
-    } else {
-      options.signal?.addEventListener('abort', onParentAbort, { once: true });
-      if (options.deadlineMs !== undefined) {
-        deadlineTimer = setTimeout(() => {
-          if (!controller.signal.aborted) {
-            controller.abort(
-              new DOMException(
-                `SSR prefetch deadline (${options.deadlineMs}ms) exceeded`,
-                'TimeoutError',
-              ),
-            );
-          }
-          void qc.cancelQueries();
-        }, options.deadlineMs);
-      }
-    }
-
-    const disposedError = () => new DOMException('SSR QueryClient is disposed', 'AbortError');
-    const abortReason = () =>
-      disposed
-        ? disposedError()
-        : (controller.signal.reason ?? new DOMException('SSR QueryClient aborted', 'AbortError'));
-
-    const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
-
-    function wrapOptionsWithTracking<TOpts extends { queryFn?: unknown }>(opts: TOpts): TOpts {
-      if (typeof opts.queryFn !== 'function') return opts;
-      const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
-      if (wrappedQueryFns.has(origFn)) return opts;
-      const wrappedFn = (ctx: { signal?: AbortSignal }) => {
-        if (disposed || controller.signal.aborted) {
-          return Promise.reject(abortReason());
-        }
-        const combinedSignal = ctx?.signal
-          ? AbortSignal.any([ctx.signal, controller.signal])
-          : controller.signal;
-        const p = Promise.resolve().then(() => {
-          // Re-check at microtask invocation so `const p = qc.fetchQuery(...); qc.dispose();`
-          // NEVER invokes `origFn` once aborted/disposed before the microtask runs!
-          if (disposed || controller.signal.aborted) {
-            return Promise.reject(abortReason());
-          }
-          return origFn({ ...ctx, signal: combinedSignal });
-        });
-        inFlight.add(p);
-        const detach = () => {
-          inFlight.delete(p);
-        };
-        p.then(detach, detach);
-        return p;
-      };
-      wrappedQueryFns.add(wrappedFn);
-      return {
-        ...opts,
-        queryFn: wrappedFn,
-      };
-    }
-
-    // Wrap ALL TanStack 5.108.4 execution entrypoints + defaultQueryOptions fallback!
-    const origDefaultQueryOptions = qc.defaultQueryOptions.bind(qc);
-    qc.defaultQueryOptions = ((opts: Parameters<QueryClient['defaultQueryOptions']>[0]) => {
-      const defaulted = origDefaultQueryOptions(opts);
-      return wrapOptionsWithTracking(defaulted);
-    }) as QueryClient['defaultQueryOptions'];
-
-    const origFetchQuery = qc.fetchQuery.bind(qc);
-    const origEnsureQueryData = qc.ensureQueryData.bind(qc);
-    const origQuery = qc.query.bind(qc);
-    const origFetchInfiniteQuery = qc.fetchInfiniteQuery.bind(qc);
-    const origEnsureInfiniteQueryData = qc.ensureInfiniteQueryData.bind(qc);
-    const origInfiniteQuery = qc.infiniteQuery.bind(qc);
-    const origPrefetchQuery = qc.prefetchQuery.bind(qc);
-    const origPrefetchInfiniteQuery = qc.prefetchInfiniteQuery.bind(qc);
-    const origRefetchQueries = qc.refetchQueries.bind(qc);
-
-    qc.fetchQuery = ((opts: Parameters<QueryClient['fetchQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-      return origFetchQuery(opts);
-    }) as QueryClient['fetchQuery'];
-
-    qc.ensureQueryData = ((opts: Parameters<QueryClient['ensureQueryData']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-      return origEnsureQueryData(opts);
-    }) as QueryClient['ensureQueryData'];
-
-    qc.query = ((opts: Parameters<QueryClient['query']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-      return origQuery(opts);
-    }) as QueryClient['query'];
-
-    qc.fetchInfiniteQuery = ((opts: Parameters<QueryClient['fetchInfiniteQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-      return origFetchInfiniteQuery(opts);
-    }) as QueryClient['fetchInfiniteQuery'];
-
-    qc.ensureInfiniteQueryData = (
-      (opts: Parameters<QueryClient['ensureInfiniteQueryData']>[0]) => {
-        if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-        return origEnsureInfiniteQueryData(opts);
-      }
-    ) as QueryClient['ensureInfiniteQueryData'];
-
-    qc.infiniteQuery = ((opts: Parameters<QueryClient['infiniteQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
-      return origInfiniteQuery(opts);
-    }) as QueryClient['infiniteQuery'];
-
-    qc.prefetchQuery = ((opts: Parameters<QueryClient['prefetchQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.resolve(undefined);
-      return origPrefetchQuery(opts);
-    }) as QueryClient['prefetchQuery'];
-
-    qc.prefetchInfiniteQuery = ((opts: Parameters<QueryClient['prefetchInfiniteQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) return Promise.resolve(undefined);
-      return origPrefetchInfiniteQuery(opts);
-    }) as QueryClient['prefetchInfiniteQuery'];
-
-    qc.refetchQueries = ((...args: Parameters<QueryClient['refetchQueries']>) => {
-      if (disposed || controller.signal.aborted) {
-        return args[1]?.throwOnError ? Promise.reject(abortReason()) : Promise.resolve(undefined);
-      }
-      return origRefetchQueries(...args);
-    }) as QueryClient['refetchQueries'];
-
-    // Guard QueryCache.build, Query.fetch, and MutationCache.build so a captured `context.client`
-    // inside `queryFn` CANNOT escape abort/disposal via `client.getQueryCache().build(...).fetch(...)`
-    // or `new QueryObserver(client, ...)` or `client.getMutationCache().build(...)`!
-    const queryCache = qc.getQueryCache();
-    const origQueryBuild = queryCache.build.bind(queryCache);
-    const guardedQueries = new WeakSet<object>();
-    queryCache.build = ((
-      clientArg: QueryClient,
-      buildOpts: Parameters<typeof queryCache.build>[1],
-      state?: Parameters<typeof queryCache.build>[2],
-    ) => {
-      if (disposed || controller.signal.aborted) {
-        throw abortReason();
-      }
-      const query = origQueryBuild(clientArg, buildOpts, state);
-      if (!guardedQueries.has(query)) {
-        guardedQueries.add(query);
-        const origQueryFetch = query.fetch.bind(query);
-        query.fetch = ((
-          fetchOpts?: Parameters<typeof query.fetch>[0],
-          fetchMeta?: Parameters<typeof query.fetch>[1],
-        ) => {
-          if (disposed || controller.signal.aborted) {
-            return Promise.reject(abortReason());
-          }
-          const guardedOpts = fetchOpts
-            ? wrapOptionsWithTracking(fetchOpts as { queryFn?: unknown })
-            : fetchOpts;
-          return origQueryFetch(guardedOpts as Parameters<typeof query.fetch>[0], fetchMeta);
-        }) as typeof query.fetch;
-      }
-      return query;
-    }) as typeof queryCache.build;
-
-    const mutationCache = qc.getMutationCache();
-    const origMutationBuild = mutationCache.build.bind(mutationCache);
-    mutationCache.build = ((
-      clientArg: QueryClient,
-      mutOpts: Parameters<typeof mutationCache.build>[1],
-      state?: Parameters<typeof mutationCache.build>[2],
-    ) => {
-      if (disposed || controller.signal.aborted) {
-        throw abortReason();
-      }
-      return origMutationBuild(clientArg, mutOpts, state);
-    }) as typeof mutationCache.build;
-
-    let adapter!: SsrClient;
-    const dispose = (): Promise<void> => {
-      if (disposePromise) return disposePromise;
-      disposed = true;
-      disposedClients.add(qc);
-      disposedClients.add(adapter);
-      if (deadlineTimer !== undefined) {
-        clearTimeout(deadlineTimer);
-        deadlineTimer = undefined;
-      }
-      options.signal?.removeEventListener('abort', onParentAbort);
-
-      // Cache disposePromise BEFORE dispatching abort so synchronous abort listeners
-      // calling `dispose()` reentrantly receive the EXACT same Promise reference!
-      let finish!: () => void;
-      let fail!: (err: unknown) => void;
-      disposePromise = new Promise<void>((resolve, reject) => {
-        finish = resolve;
-        fail = reject;
-      });
-
-      if (!controller.signal.aborted) {
-        controller.abort(disposedError());
-      }
-
-      (async () => {
-        try {
-          await qc.cancelQueries();
-          // Await cooperative async cleanup in any tracked in-flight queryFn promises!
-          if (inFlight.size > 0) {
-            await Promise.allSettled([...inFlight]);
-          }
-          qc.clear();
-          finish();
-        } catch (err) {
-          fail(err);
-        }
-      })();
-
-      return disposePromise;
-    };
-
-    // Explicit delegation adapter (zero Object.assign, zero unguarded raw QueryClient methods exposed on handle)
-    adapter = {
-      signal: controller.signal,
-      fetchQuery: qc.fetchQuery.bind(qc),
-      prefetchQuery: qc.prefetchQuery.bind(qc),
-      ensureQueryData: qc.ensureQueryData.bind(qc),
-      fetchInfiniteQuery: qc.fetchInfiniteQuery.bind(qc),
-      prefetchInfiniteQuery: qc.prefetchInfiniteQuery.bind(qc),
-      ensureInfiniteQueryData: qc.ensureInfiniteQueryData.bind(qc),
-      query: qc.query.bind(qc),
-      infiniteQuery: qc.infiniteQuery.bind(qc),
-      refetchQueries: qc.refetchQueries.bind(qc),
-      invalidateQueries: qc.invalidateQueries.bind(qc),
-      resetQueries: qc.resetQueries.bind(qc),
-      getQueryData: qc.getQueryData.bind(qc),
-      setQueryData: qc.setQueryData.bind(qc),
-      cancelQueries: qc.cancelQueries.bind(qc),
-      clear: qc.clear.bind(qc),
-      dispose,
-      [Symbol.asyncDispose]: dispose,
-    };
-    ssrClientRegistry.set(adapter, { queryClient: qc, isDisposed: () => disposed });
-    return adapter;
-  }
-
-  async function withSsrClientPrototype<T>(
-    options: SsrClientOptions,
-    run: (qc: SsrClient) => Promise<T>,
-  ): Promise<T> {
-    const qc = createSsrClientPrototype(options);
-    try {
-      return await run(qc);
-    } finally {
-      await qc.dispose();
-    }
-  }
+  const createSsrClientPrototype = createSsrQueryClient;
+  const withSsrClientPrototype = withSsrQueryClient;
 
   // 2a. deadlineMs validation
   for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -2591,7 +2281,7 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   const d2 = ssr.dispose();
   assertStrictEquals(d1, d2);
   await d1;
-  assert(disposedClients.has(ssr));
+  assertEquals(ssrClientRegistry.get(ssr)?.isDisposed(), true);
   // Post-dispose blocks ALL execution entrypoints including `fetchQuery`, `query()`, and `infiniteQuery()`!
   await assertRejects(
     () =>
@@ -2691,15 +2381,20 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   await raceDispose;
   assertEquals(queuedRaceCalls, 0);
 
-  // 2d-iii. Captured `context.client` lifecycle boundary control:
-  // Even when a callback captures the full `QueryClient` passed via `queryFn({ client })`,
-  // calling `client.getQueryCache().build(...)`, `prebuiltQuery.fetch({ queryFn: rawOverride })`,
-  // `new QueryObserver(client, ...)`, `client.fetchQuery(...)`, or `client.getMutationCache().build(...)`
-  // AFTER `dispose()` MUST fail closed with 0 `queryFn` invocations and 0 cache entries added!
+  // 2d-iii. Captured `context.client` AND retained Query/Mutation/cache handle boundary controls
+  // (directly exercising `probes/publish-fixture/mod.ts` after BOTH `dispose()` AND parent abort):
+  type QueryCacheBuild = ReturnType<QueryClient['getQueryCache']>['build'];
+  type MutationCacheBuild = ReturnType<QueryClient['getMutationCache']>['build'];
+
+  // (a) Post-dispose retained handles & cache reinserts (`QueryCache.add`, `MutationCache.add`,
+  //     `prebuiltQuery.*`, `prebuiltMutation.execute/continue/setOptions/addObserver`, observers,
+  //     `setQueryData`/`setQueriesData`, `mount`, `resumePausedMutations`) MUST fail closed!
   let capturedClient: QueryClient | undefined;
   let prebuiltQuery: ReturnType<QueryCacheBuild> | undefined;
-  type QueryCacheBuild = ReturnType<QueryClient['getQueryCache']>['build'];
+  let prebuiltMutation: Mutation<string, unknown, unknown, void> | undefined;
   let escapedCallbackCalls = 0;
+  let escapedMutationCalls = 0;
+  let escapedOnMutateCalls = 0;
   const captureSsr = createSsrClientPrototype();
   await captureSsr.fetchQuery({
     queryKey: ['capture-client'],
@@ -2708,14 +2403,27 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       prebuiltQuery = c.getQueryCache().build(c, {
         queryKey: ['prebuilt-before-dispose'] as readonly unknown[],
       });
+      prebuiltMutation = c.getMutationCache().build(c, {
+        mutationKey: ['prebuilt-mutation-before-dispose'] as readonly unknown[],
+        onMutate: () => {
+          escapedOnMutateCalls += 1;
+        },
+        mutationFn: () => {
+          escapedMutationCalls += 1;
+          return Promise.resolve('escaped-mutation');
+        },
+      });
       return Promise.resolve('captured');
     },
   });
-  assert(capturedClient !== undefined && prebuiltQuery !== undefined);
+  assert(
+    capturedClient !== undefined && prebuiltQuery !== undefined && prebuiltMutation !== undefined,
+  );
   await captureSsr.dispose();
+
   // Post-dispose dehydrate throws AbortError
   assertThrows(() => unwrapSsrClient(captureSsr), DOMException);
-  // 1. Direct queryCache.build() after dispose throws synchronously and adds 0 cache entries
+  // 1. Direct queryCache.build() and queryCache.add(prebuiltQuery) after dispose throw & keep count 0
   assertThrows(
     () =>
       capturedClient!.getQueryCache().build(capturedClient!, {
@@ -2727,7 +2435,11 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       }),
     DOMException,
   );
-  // 2. Previously built Query handle `.fetch({ queryFn: rawOverride })` after dispose rejects and runs 0 callbacks
+  assertThrows(
+    () => capturedClient!.getQueryCache().add(prebuiltQuery!),
+    DOMException,
+  );
+  // 2. Retained Query handle methods (`fetch`, `setData`, `setState`, `setOptions`, `addObserver`) fail closed
   await assertRejects(
     () =>
       prebuiltQuery!.fetch({
@@ -2739,7 +2451,45 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       }),
     DOMException,
   );
-  // 3. new QueryObserver(capturedClient, ...) after dispose throws synchronously
+  assertThrows(() => prebuiltQuery!.setData('escaped-data'), DOMException);
+  assertThrows(
+    () => prebuiltQuery!.setState({ data: 'escaped-state' } as never),
+    DOMException,
+  );
+  assertThrows(
+    () => prebuiltQuery!.setOptions({ queryKey: ['prebuilt-before-dispose'] }),
+    DOMException,
+  );
+  assertThrows(() => prebuiltQuery!.addObserver({} as never), DOMException);
+  // 3. Direct mutationCache.build(), mutationCache.add(prebuiltMutation), and retained Mutation handle
+  //    (`execute`, `continue`, `setOptions`, `addObserver`, `resumePausedMutations`) fail closed
+  assertThrows(
+    () =>
+      capturedClient!.getMutationCache().build(capturedClient!, {
+        mutationKey: ['escaped-mutation'],
+        mutationFn: () => {
+          escapedMutationCalls += 1;
+          return Promise.resolve('escaped');
+        },
+      }),
+    DOMException,
+  );
+  assertThrows(
+    () => capturedClient!.getMutationCache().add(prebuiltMutation!),
+    DOMException,
+  );
+  await assertRejects(() => prebuiltMutation!.execute('vars' as never), DOMException);
+  await assertRejects(() => prebuiltMutation!.continue(), DOMException);
+  assertThrows(
+    () =>
+      prebuiltMutation!.setOptions({
+        mutationKey: ['prebuilt-mutation-before-dispose'],
+      }),
+    DOMException,
+  );
+  assertThrows(() => prebuiltMutation!.addObserver({} as never), DOMException);
+  await assertRejects(() => capturedClient!.resumePausedMutations(), DOMException);
+  // 4. QueryObserver, MutationObserver, setQueryData, setQueriesData, mount, and fetchQuery fail closed
   assertThrows(
     () =>
       new QueryObserver(capturedClient!, {
@@ -2751,7 +2501,21 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       }),
     DOMException,
   );
-  // 4. Direct capturedClient.fetchQuery() and mutationCache.build() fail closed
+  const mutObs = new MutationObserver(capturedClient!, {
+    mutationKey: ['escaped-mut-observer'],
+    mutationFn: () => {
+      escapedMutationCalls += 1;
+      return Promise.resolve('escaped-mut-observer');
+    },
+  });
+  assertThrows(() => mutObs.mutate(undefined as never), DOMException);
+  assertThrows(() => capturedClient!.setQueryData(['escaped-set'], 'val'), DOMException);
+  assertThrows(() => captureSsr.setQueryData(['escaped-set-adapter'], 'val'), DOMException);
+  assertThrows(
+    () => capturedClient!.setQueriesData({ queryKey: ['escaped-set'] }, () => 'val'),
+    DOMException,
+  );
+  assertThrows(() => capturedClient!.mount(), DOMException);
   await assertRejects(
     () =>
       capturedClient!.fetchQuery({
@@ -2763,16 +2527,116 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       }),
     DOMException,
   );
-  assertThrows(
-    () =>
-      capturedClient!.getMutationCache().build(capturedClient!, {
-        mutationKey: ['escaped-mutation'],
-      }),
-    DOMException,
-  );
   assertEquals(escapedCallbackCalls, 0);
-  assertEquals(capturedClient.getQueryCache().getAll().length, 0);
-  assertEquals(capturedClient.getMutationCache().getAll().length, 0);
+  assertEquals(escapedMutationCalls, 0);
+  assertEquals(escapedOnMutateCalls, 0);
+  assertEquals(
+    [
+      capturedClient.getQueryCache().getAll().length,
+      capturedClient.getMutationCache().getAll().length,
+    ],
+    [0, 0],
+  );
+
+  // (b) Post-parent-abort (BEFORE dispose!) retained handles also fail closed with parent reason
+  const parentAbortCtrl = new AbortController();
+  const parentAbortReason = new Error('parent request aborted');
+  let abortCapturedClient: QueryClient | undefined;
+  let abortPrebuiltQuery: ReturnType<QueryCacheBuild> | undefined;
+  let abortPrebuiltMutation: Mutation<string, unknown, unknown, unknown> | undefined;
+  let postParentAbortMutCalls = 0;
+  let postParentAbortQueryCalls = 0;
+  const abortSsr = createSsrClientPrototype({ signal: parentAbortCtrl.signal });
+  await abortSsr.fetchQuery({
+    queryKey: ['abort-capture'],
+    queryFn: ({ client: c }) => {
+      abortCapturedClient = c;
+      abortPrebuiltQuery = c.getQueryCache().build(c, {
+        queryKey: ['abort-prebuilt-q'] as readonly unknown[],
+      });
+      abortPrebuiltMutation = c.getMutationCache().build(c, {
+        mutationKey: ['abort-prebuilt-m'] as readonly unknown[],
+        mutationFn: () => {
+          postParentAbortMutCalls += 1;
+          return Promise.resolve('should-not-run');
+        },
+      });
+      return Promise.resolve('ok-before-abort');
+    },
+  });
+  parentAbortCtrl.abort(parentAbortReason);
+  // Best-effort partial SSR dehydration BEFORE dispose still reads the completed entry!
+  assertEquals(
+    dehydrateWithCodec(unwrapSsrClient(abortSsr), { isSsrClient: true }).queries.length,
+    1,
+  );
+  // Retained Mutation.execute() and Query.fetch()/setData() and cache.add() ALL reject/throw after parent abort!
+  await assertRejects(
+    () => abortPrebuiltMutation!.execute('after-parent-abort' as never),
+    Error,
+    'parent request aborted',
+  );
+  await assertRejects(
+    () => abortPrebuiltMutation!.continue(),
+    Error,
+    'parent request aborted',
+  );
+  await assertRejects(
+    () =>
+      abortPrebuiltQuery!.fetch({
+        queryKey: ['abort-prebuilt-q'],
+        queryFn: () => {
+          postParentAbortQueryCalls += 1;
+          return 'should-not-run';
+        },
+      }),
+    Error,
+    'parent request aborted',
+  );
+  assertThrows(() => abortPrebuiltQuery!.setData('no'), Error, 'parent request aborted');
+  assertThrows(
+    () => abortCapturedClient!.getQueryCache().add(abortPrebuiltQuery!),
+    Error,
+    'parent request aborted',
+  );
+  assertThrows(
+    () => abortCapturedClient!.getMutationCache().add(abortPrebuiltMutation!),
+    Error,
+    'parent request aborted',
+  );
+  assertThrows(
+    () => abortCapturedClient!.setQueryData(['abort-capture'], 'overwritten'),
+    Error,
+    'parent request aborted',
+  );
+  assertEquals(postParentAbortMutCalls, 0);
+  assertEquals(postParentAbortQueryCalls, 0);
+  await abortSsr.dispose();
+  assertEquals(
+    [
+      abortCapturedClient!.getQueryCache().getAll().length,
+      abortCapturedClient!.getMutationCache().getAll().length,
+    ],
+    [0, 0],
+  );
+
+  // (c) `withSsrQueryClient` preserves thrown loader error AND disposes/clears cache in finally
+  let failedHandle: SsrQueryClient | undefined;
+  let failedInnerQc: QueryClient | undefined;
+  await assertRejects(
+    () =>
+      withSsrClientPrototype(async (qc) => {
+        failedHandle = qc;
+        failedInnerQc = unwrapSsrClient(qc);
+        qc.setQueryData(['before-throw'], 'populated');
+        assertEquals(qc.getQueryData(['before-throw']), 'populated');
+        throw new Error('loader boom');
+      }),
+    Error,
+    'loader boom',
+  );
+  assertEquals(ssrClientRegistry.get(failedHandle!)?.isDisposed(), true);
+  assertEquals(failedInnerQc!.getQueryCache().getAll().length, 0);
 
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
   // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
@@ -3077,12 +2941,15 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     return { client: fallbackRef.current, inherited: false };
   }
 
-  function readRawScriptText(scriptId: string): string | undefined {
+  function readScriptElement(
+    scriptId: string,
+  ): { readonly found: false } | { readonly found: true; readonly text: string } {
     const doc = (globalThis as {
       document?: { getElementById?: (id: string) => { textContent?: string | null } | null };
     }).document;
-    const raw = doc?.getElementById?.(scriptId)?.textContent;
-    return raw ? raw : undefined;
+    const el = doc?.getElementById?.(scriptId);
+    if (!el) return { found: false };
+    return { found: true, text: el.textContent ?? '' };
   }
 
   function PrototypeBoundary(props: {
@@ -3094,22 +2961,33 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
   }) {
     const { client, inherited } = useResolvedClient(props.queryClient);
 
-    // Public-props-only script observation: read raw `<script id>` text during render when `state`
-    // is omitted so BOTH mounted re-renders (with a stable `scriptId`) AND unmount/remounts pick up
-    // updated `<script>` text while skipping JSON.parse whenever the text is unchanged!
-    const rawScriptText = props.state === undefined && props.scriptId
-      ? readRawScriptText(props.scriptId)
-      : undefined;
+    // Public-props-only script observation: distinguish absent `<script>` (no-op) from present
+    // `<script>` (parse + validate atomically, throwing `TypeError` on syntax or shape errors)
+    // while memoizing `JSON.parse` on raw text so unchanged renders skip re-parsing!
+    const scriptEntry = props.state === undefined && props.scriptId
+      ? readScriptElement(props.scriptId)
+      : { found: false as const };
+    const scriptFound = scriptEntry.found;
+    const rawScriptText = scriptEntry.found ? scriptEntry.text : undefined;
 
-    const resolvedState = useMemo(() => {
-      if (props.state !== undefined) return props.state;
-      if (rawScriptText !== undefined) return JSON.parse(rawScriptText) as NetScriptDehydratedState;
-      return undefined;
-    }, [props.state, rawScriptText]);
+    const resolvedState = useMemo<
+      { readonly present: false } | { readonly present: true; readonly value: unknown }
+    >(() => {
+      if (props.state !== undefined) return { present: true, value: props.state };
+      if (!scriptFound) return { present: false };
+      try {
+        return { present: true, value: JSON.parse(rawScriptText ?? '') };
+      } catch (err) {
+        throw new TypeError(
+          `Malformed JSON in query hydration script #${props.scriptId}`,
+          { cause: err },
+        );
+      }
+    }, [props.state, props.scriptId, scriptFound, rawScriptText]);
 
     const prepared = useMemo(() => {
-      if (!resolvedState) return undefined;
-      return prepareDehydratedState(resolvedState, undefined, client);
+      if (!resolvedState.present) return undefined;
+      return prepareDehydratedState(resolvedState.value, undefined, client);
     }, [client, resolvedState]);
 
     const deferred = useMemo(() => {
@@ -3512,6 +3390,86 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     dom.setScript('__NS_SCRIPT_REMOUNT__', JSON.stringify(mutKeyOrder2));
     renderBoundary({ queryClient: scriptOnlyRemountQc, scriptId: '__NS_SCRIPT_REMOUNT__' });
     assertEquals(scriptOnlyRemountQc.getMutationCache().getAll().length, 2);
+
+    // 7b-iii. Fresh-client script-only AND direct-prop malformed payload controls (RFC §3.3):
+    //         Absent script is a no-op; present script syntax errors (`{`, empty/whitespace),
+    //         non-object JSON (`null`, `false`, `0`, `123`, `"str"`, `[]`), invalid shapes (`{}`,
+    //         non-array queries/mutations, unknown codec, malformed entry), AND falsy direct props
+    //         (`null`, `false`) MUST all fail closed with `TypeError` and leave BOTH caches `[0, 0]`!
+    unmountBoundary();
+    const absentScriptQc = new QueryClient();
+    renderBoundary({ queryClient: absentScriptQc, scriptId: '__NS_SCRIPT_ABSENT__' });
+    assertEquals(
+      [
+        absentScriptQc.getQueryCache().getAll().length,
+        absentScriptQc.getMutationCache().getAll().length,
+      ],
+      [0, 0],
+    );
+    absentScriptQc.clear();
+
+    const malformedScriptPayloads: ReadonlyArray<{
+      readonly label: string;
+      readonly raw: string;
+      readonly expectSyntaxCause?: boolean;
+    }> = [
+      { label: 'syntax-error', raw: '{', expectSyntaxCause: true },
+      { label: 'empty-present-script', raw: '', expectSyntaxCause: true },
+      { label: 'whitespace-present-script', raw: '   \n\t ', expectSyntaxCause: true },
+      { label: 'json-null', raw: 'null' },
+      { label: 'json-false', raw: 'false' },
+      { label: 'json-zero', raw: '0' },
+      { label: 'json-number', raw: '123' },
+      { label: 'json-string', raw: '"not-an-object"' },
+      { label: 'json-array', raw: '[]' },
+      { label: 'empty-object', raw: '{}' },
+      { label: 'queries-not-array', raw: '{"queries":"bad","mutations":[]}' },
+      { label: 'mutations-not-array', raw: '{"queries":[],"mutations":"bad"}' },
+      { label: 'unknown-codec', raw: '{"codec":"unknown-v99","queries":[],"mutations":[]}' },
+      { label: 'malformed-query-entry', raw: '{"mutations":[],"queries":[{"state":"<unsafe>"}]}' },
+    ];
+    for (const tc of malformedScriptPayloads) {
+      unmountBoundary();
+      const freshMalformedQc = new QueryClient();
+      const scriptId = `__NS_MALFORMED_${tc.label}__`;
+      dom.setScript(scriptId, tc.raw);
+      const err = assertThrows(
+        () => renderBoundary({ queryClient: freshMalformedQc, scriptId }),
+        TypeError,
+      );
+      if (tc.expectSyntaxCause) {
+        assertInstanceOf(err.cause, SyntaxError);
+      }
+      assertEquals(
+        [
+          freshMalformedQc.getQueryCache().getAll().length,
+          freshMalformedQc.getMutationCache().getAll().length,
+        ],
+        [0, 0],
+      );
+      freshMalformedQc.clear();
+    }
+
+    for (const badDirect of [null, false, 0, '', [], {}]) {
+      unmountBoundary();
+      const freshDirectBadQc = new QueryClient();
+      assertThrows(
+        () =>
+          renderBoundary({
+            queryClient: freshDirectBadQc,
+            state: badDirect as unknown as NetScriptDehydratedState,
+          }),
+        TypeError,
+      );
+      assertEquals(
+        [
+          freshDirectBadQc.getQueryCache().getAll().length,
+          freshDirectBadQc.getMutationCache().getAll().length,
+        ],
+        [0, 0],
+      );
+      freshDirectBadQc.clear();
+    }
 
     // 7c. Dedicated FRESH-CLIENT bidirectional cross-channel equivalence (direct <-> script):
     unmountBoundary();
