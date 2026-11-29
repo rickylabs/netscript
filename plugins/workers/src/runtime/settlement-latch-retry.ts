@@ -12,10 +12,12 @@
 import type {
   WorkerIdempotencyQuarantineRecord,
   WorkerIdempotencyQuarantineResult,
+  WorkerSettlementQuarantineReason,
 } from '@netscript/plugin-workers-core/runtime';
 import {
   buildAppliedMarkerMetadata,
   clearPendingCompletionBestEffort,
+  isExecutionRowMissing,
   settleExecutionCompletion,
   type SettlementFailureClass,
   settleRecoveredCompletion,
@@ -36,6 +38,9 @@ import {
   type WorkerSettlementRecoveryTracker,
 } from './settlement-latch.ts';
 import { handleUnconfirmedCompletion } from './settlement-completion-repair.ts';
+
+/** Quarantine reason when an applied effect's execution row no longer exists. */
+const EXECUTION_MISSING: WorkerSettlementQuarantineReason = 'post_effect_execution_missing';
 
 /** Outcome of post-effect settlement or recovery. */
 export type PostEffectSettlementResult =
@@ -111,6 +116,9 @@ async function retryLatchedSettlement(
         bounded,
         context.signal,
       );
+      if (isExecutionRowMissing(completed)) {
+        return (await attemptQuarantineOrLatch(context, tracker, entry, EXECUTION_MISSING)).outcome;
+      }
       if (completed.settled) {
         tracker.deletePendingCompletion(entry.claim.key, entry.executionId);
         await clearPendingCompletionBestEffort(
@@ -162,6 +170,7 @@ export async function attemptQuarantineOrLatch(
   helper: WorkerSettlementContext,
   tracker: WorkerSettlementRecoveryTracker,
   entry: LatchedUnpersistedEffect,
+  reason: WorkerSettlementQuarantineReason = WORKER_SETTLEMENT_QUARANTINE_REASON,
 ): Promise<PostEffectSettlementResult> {
   const context = latchOriginContext(helper, entry);
   const errorMessage = formatSettlementError(entry.initialError);
@@ -170,7 +179,7 @@ export async function attemptQuarantineOrLatch(
     concept: entry.concept,
     targetId: entry.targetId,
     executionId: entry.executionId,
-    reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
+    reason,
     failureClass: entry.failureClass,
     errorMessage,
     quarantinedAt: new Date().toISOString(),
@@ -203,7 +212,8 @@ export async function attemptQuarantineOrLatch(
     }
   }
 
-  if (!quarantineFailure) {
+  // A vanished execution row has nothing to update; the durable quarantine record is the evidence.
+  if (!quarantineFailure && reason !== EXECUTION_MISSING) {
     const rowOutcome = await settleExecutionCompletion(
       context.executionState,
       entry.executionId,
@@ -264,6 +274,9 @@ async function finishLateAppliedDiscovery(
     targetCompletion,
     context.signal,
   );
+  if (isExecutionRowMissing(completed)) {
+    return await attemptQuarantineOrLatch(context, tracker, entry, EXECUTION_MISSING);
+  }
   if (completed.settled) {
     tracker.deletePendingCompletion(entry.claim.key, targetId);
     await clearPendingCompletionBestEffort(

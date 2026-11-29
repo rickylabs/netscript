@@ -290,7 +290,10 @@ Deno.test('KvWorkerIdempotencyStore tokenless quarantine never adopts another re
 Deno.test('KvWorkerIdempotencyStore recovery scope follows Deno KV key-part equality', async () => {
   await using kv = new MemoryKvAdapter();
   const scope = (prefix: KvKey) => new KvWorkerIdempotencyStore({ kv, prefix }).recoveryScope;
-  assert(scope(['tenant', -0]) !== scope(['tenant', 0]), '-0 and 0 are distinct key parts');
+  // Parts whose equality differs between adapters are rejected outright.
+  for (const part of [-0, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assertThrows(() => scope(['tenant', part]), TypeError);
+  }
   assert(scope(['tenant', 1n]) !== scope(['tenant', 1]), 'bigint and number parts differ');
   assert(scope(['tenant', '1']) !== scope(['tenant', 1]), 'string and number parts differ');
   assertEquals(scope(['tenant', 1n]), scope(['tenant', 1n]));

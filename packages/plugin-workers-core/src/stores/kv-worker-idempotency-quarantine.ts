@@ -1,4 +1,4 @@
-import type { AtomicCheck, AtomicMutation, AtomicResult, KvKey } from '@netscript/kv';
+import type { AtomicCheck, AtomicMutation, AtomicResult, KvEntry, KvKey } from '@netscript/kv';
 import type {
   WorkerIdempotencyQuarantineRecord,
   WorkerIdempotencyQuarantineResult,
@@ -21,13 +21,27 @@ export type QuarantineKeys = Readonly<{
   settledReceipt?: KvKey;
 }>;
 
+type Entry<T> = KvEntry<T> | null;
+type Settlement = Readonly<{
+  pending: Entry<AppliedMarker>;
+  applied: Entry<AppliedMarker>;
+  receipt: Entry<SettledReceiptRecord>;
+  quarantined: Entry<WorkerIdempotencyQuarantineRecord>;
+}>;
+
 /**
- * Durably record a quarantine entry when post-effect `markApplied` could not be confirmed.
- * This delivery's settled-receipt record, or a pending or applied marker carrying its claim token,
- * means the effect was confirmed after all, so it is reported as `already_applied` and never
- * quarantined. The
- * commit asserts all of those are still absent, so a peer that settles the same message
- * concurrently cannot be overwritten by a stale quarantine. Quarantine records have no TTL.
+ * Durably record a quarantine entry when post-effect settlement cannot be confirmed.
+ *
+ * For `post_effect_mark_applied_unconfirmed`, this delivery's settled-receipt record, or a pending
+ * or applied marker carrying its claim token, means the effect was confirmed after all. It is then
+ * reported as `already_applied` and never quarantined.
+ *
+ * For `post_effect_execution_missing`, the delivery's own markers prove an applied effect whose
+ * execution row no longer exists, so they cannot be completed. The quarantine replaces the
+ * delivery's own pending guard in the same commit; only a settled-receipt record still wins.
+ *
+ * Another receipt's marker is never taken as this delivery's proof, and while it exists the
+ * commit cannot succeed. Quarantine records have no TTL.
  */
 export async function writeQuarantine(
   kv: WorkerIdempotencyKvStore,
@@ -35,28 +49,38 @@ export async function writeQuarantine(
   record: WorkerIdempotencyQuarantineRecord,
   attempts: number,
 ): Promise<WorkerIdempotencyQuarantineResult> {
+  const vanished = record.reason === 'post_effect_execution_missing';
+  const owns = (entry: { value: { token?: string; messageId?: string } } | null) =>
+    entry !== null &&
+    (record.token !== undefined
+      ? entry.value.token === record.token
+      : record.messageId !== undefined && entry.value.messageId === record.messageId);
+
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const [active, settled] = await Promise.all([
+    const [active, settlement] = await Promise.all([
       kv.get<ActiveClaim>(keys.active),
-      readSettlement(kv, keys, record.token, record.messageId),
+      readSettlement(kv, keys),
     ]);
+    const settled = settledResult(settlement, owns, vanished);
     if (settled) return settled;
 
-    const checks: AtomicCheck[] = [
-      { key: keys.pending, versionstamp: null },
-      { key: keys.applied, versionstamp: null },
-      { key: keys.quarantined, versionstamp: null },
-    ];
+    const checks: AtomicCheck[] = [{ key: keys.quarantined, versionstamp: null }];
+    const mutations: AtomicMutation[] = [{ type: 'set', key: keys.quarantined, value: record }];
     if (keys.settledReceipt) checks.push({ key: keys.settledReceipt, versionstamp: null });
-    const mutations: AtomicMutation[] = [
-      { type: 'set', key: keys.quarantined, value: record },
-    ];
+    if (vanished && owns(settlement.pending)) {
+      // Retire this delivery's own guard: its execution row is gone and can never complete.
+      checks.push({ key: keys.pending, versionstamp: settlement.pending!.versionstamp });
+      mutations.push({ type: 'delete', key: keys.pending });
+    } else {
+      checks.push({ key: keys.pending, versionstamp: null });
+    }
+    if (vanished && owns(settlement.applied)) {
+      checks.push({ key: keys.applied, versionstamp: settlement.applied!.versionstamp });
+    } else {
+      checks.push({ key: keys.applied, versionstamp: null });
+    }
     // Release only this delivery's own active claim; another receipt may hold the key by now.
-    const ownsActive = active &&
-      (record.token !== undefined
-        ? active.value.token === record.token
-        : record.messageId !== undefined && active.value.messageId === record.messageId);
-    if (active && ownsActive) {
+    if (active && owns(active)) {
       checks.push({ key: keys.active, versionstamp: active.versionstamp });
       mutations.push({ type: 'delete', key: keys.active });
     }
@@ -65,39 +89,42 @@ export async function writeQuarantine(
     try {
       result = await kv.atomic(checks, mutations);
     } catch (error) {
-      const verified = await verifyQuarantineAfterError(kv, keys, record.token, record.messageId);
+      const verified = await verifyQuarantineAfterError(kv, keys, owns, vanished);
       if (verified) return verified;
       throw error;
     }
     if (result.ok) return { status: 'quarantined', record };
   }
-  const settled = await verifyQuarantineAfterError(kv, keys, record.token, record.messageId);
+  const settled = await verifyQuarantineAfterError(kv, keys, owns, vanished);
   if (settled) return settled;
   throw new Error('Worker idempotency quarantine conflict');
 }
 
-/**
- * Existing settlement for the quarantined delivery, or `null` when none is durable.
- *
- * The delivery's own settled-receipt record is the most specific proof, so it is checked first and
- * reported with `receiptSettled`: its row was already completed by recovery and must not be
- * written again. A pending or applied marker proves this delivery's commit only when it carries
- * this delivery's claim token, or its message id when no token is given. Another receipt's marker is
- * never taken as this delivery's proof,
- * and while it exists the commit below cannot succeed.
- */
 async function readSettlement(
   kv: WorkerIdempotencyKvStore,
   keys: QuarantineKeys,
-  token: string | undefined,
-  messageId: string | undefined,
-): Promise<WorkerIdempotencyQuarantineResult | null> {
+): Promise<Settlement> {
   const [pending, applied, receipt, quarantined] = await Promise.all([
     kv.get<AppliedMarker>(keys.pending),
     kv.get<AppliedMarker>(keys.applied),
     keys.settledReceipt ? kv.get<SettledReceiptRecord>(keys.settledReceipt) : null,
     kv.get<WorkerIdempotencyQuarantineRecord>(keys.quarantined),
   ]);
+  return { pending, applied, receipt, quarantined };
+}
+
+/**
+ * Existing settlement that makes a quarantine unnecessary, or `null`.
+ *
+ * The delivery's own settled-receipt record is the most specific proof. It is reported with
+ * `receiptSettled`, because recovery already completed that row and it must not be written again.
+ * Ownership of a marker is the claim token, or the message id for a tokenless request.
+ */
+function settledResult(
+  { pending, applied, receipt, quarantined }: Settlement,
+  owns: (entry: { value: { token?: string; messageId?: string } } | null) => boolean,
+  vanished: boolean,
+): WorkerIdempotencyQuarantineResult | null {
   if (receipt) {
     const executionId = receipt.value.executionId;
     return {
@@ -106,15 +133,8 @@ async function readSettlement(
       ...(executionId ? { appliedExecutionId: executionId } : {}),
     };
   }
-  // Ownership is the claim token, or the message id for a tokenless request; with neither, no
-  // marker can be attributed to this delivery.
-  const ownMarker = (entry: { value: AppliedMarker } | null) =>
-    entry !== null &&
-    (token !== undefined
-      ? entry.value.token === token
-      : messageId !== undefined && entry.value.messageId === messageId);
-  if (ownMarker(pending)) return toAlreadyAppliedQuarantineResult(pending!.value);
-  if (ownMarker(applied)) return toAlreadyAppliedQuarantineResult(applied!.value);
+  if (!vanished && owns(pending)) return toAlreadyAppliedQuarantineResult(pending!.value);
+  if (!vanished && owns(applied)) return toAlreadyAppliedQuarantineResult(applied!.value);
   if (quarantined) return { status: 'quarantined', record: quarantined.value };
   return null;
 }
@@ -123,11 +143,11 @@ async function readSettlement(
 async function verifyQuarantineAfterError(
   kv: WorkerIdempotencyKvStore,
   keys: QuarantineKeys,
-  token: string | undefined,
-  messageId: string | undefined,
+  owns: (entry: { value: { token?: string; messageId?: string } } | null) => boolean,
+  vanished: boolean,
 ): Promise<WorkerIdempotencyQuarantineResult | null> {
   try {
-    return await readSettlement(kv, keys, token, messageId);
+    return settledResult(await readSettlement(kv, keys), owns, vanished);
   } catch {
     return null;
   }

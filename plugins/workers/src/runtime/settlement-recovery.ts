@@ -130,6 +130,11 @@ export async function handleLatchedUnpersistedEffect(
     }
     const pending = tracker.pendingCompletions.get(resolved.key);
     if (pending && isSameReceipt(pending.messageId, receipt)) {
+      // Durable proof outranks this cached entry: a peer may already have settled the receipt.
+      if (await settledDurably(context, claimInput)) {
+        tracker.deletePendingCompletion(resolved.key, pending.executionId);
+        return { intercepted: true, outcome: 'completed' };
+      }
       return { intercepted: true, outcome: await repairOwnPendingCompletion(context, resolved) };
     }
     if (tracker.inProcessQuarantined.has(resolved.key)) {
@@ -238,6 +243,19 @@ async function handleOwnLatch(
     return { intercepted: true, outcome: await repairOwnPendingCompletion(context, resolved) };
   }
   return { intercepted: true, outcome: 'quarantined' };
+}
+
+/** Whether durable state already records this exact receipt as settled. */
+async function settledDurably(
+  context: WorkerSettlementContext,
+  claimInput: WorkerIdempotencyInput,
+): Promise<boolean> {
+  if (typeof context.idempotency.inspect !== 'function') return false;
+  try {
+    return (await context.idempotency.inspect(claimInput))?.receiptSettled === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Repair the in-process pending completion that this same receipt left behind. */

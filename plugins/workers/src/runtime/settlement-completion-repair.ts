@@ -296,19 +296,30 @@ export async function repairAppliedExecutionOnRedelivery(
       return { repaired: false, deferred: true };
     }
     if (readOutcome.value === null) {
-      // This worker's execution store cannot see the row (another worker's store, or swept), so
-      // the effect cannot be confirmed settled here: hand back rather than record settlement.
-      await handleUnconfirmedCompletion(
-        context,
-        tracker,
+      // Row gone (deleted or retention-swept; workers sharing a namespace share its execution
+      // store): retire the orphan guard without a settled receipt so the key never blocks.
+      tracker.deletePendingCompletion(claim.key, targetExecutionId);
+      const cleared = await settleClearPendingCompletion(
+        context.idempotency,
         claim.key,
         targetExecutionId,
-        completion,
-        SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
-        new Error(`Execution ${targetExecutionId} is not visible to this worker's execution store`),
-        owner,
+        context.signal,
+        false,
       );
-      return { repaired: false, deferred: true };
+      if (!cleared.settled) {
+        await handleUnconfirmedCompletion(
+          context,
+          tracker,
+          claim.key,
+          targetExecutionId,
+          completion,
+          cleared.failureClass,
+          cleared.error,
+          owner,
+        );
+        return { repaired: false, deferred: true };
+      }
+      return { repaired: false, deferred: false, retryClaim: distinctReceipt };
     }
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {

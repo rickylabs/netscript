@@ -1,8 +1,14 @@
 /** How a worker delivery idempotency key was resolved. */
 export type WorkerIdempotencySource = 'caller' | 'message-id' | 'payload-hash';
 
-/** Distinct operator-visible reason recorded when post-effect settlement is quarantined. */
-export type WorkerSettlementQuarantineReason = 'post_effect_mark_applied_unconfirmed';
+/**
+ * Distinct operator-visible reason recorded when post-effect settlement is quarantined:
+ * `post_effect_mark_applied_unconfirmed` when the applied mark could not be confirmed, and
+ * `post_effect_execution_missing` when an applied effect's execution row no longer exists.
+ */
+export type WorkerSettlementQuarantineReason =
+  | 'post_effect_mark_applied_unconfirmed'
+  | 'post_effect_execution_missing';
 
 /** Completion metadata linked to an applied marker so redelivery can finalize stranded rows. */
 export type WorkerIdempotencyAppliedMetadata = Readonly<{

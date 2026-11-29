@@ -184,31 +184,6 @@ for (const concept of ['job', 'task'] as const) {
     });
   });
 
-  Deno.test(`Round-9 Finding 1: a helper that cannot see the row never records settlement (${concept})`, async () => {
-    await withKv(async (storage, raw, otherKv) => {
-      const calls: string[] = [];
-      const a = worker(concept, storage, storage, calls);
-      const b = worker(concept, storage, otherKv, calls);
-
-      // Case (a): A's applied mark is durable but its completion fails, so A hands M back.
-      storage.completeFails = true;
-      const aHandback: Nack[] = [];
-      await a.deliver('M', 1, aHandback);
-      assertEquals(aHandback, [HANDBACK]);
-      storage.completeFails = false;
-
-      const bHandback: Nack[] = [];
-      await b.deliver('M', 1, bHandback);
-      assertEquals(bHandback, [HANDBACK], `${concept}: B must hand back, not acknowledge`);
-      assertEquals(await count(raw, 'settled-receipt'), 0, `${concept}: no settlement recorded`);
-      assertEquals((await a.rows('running')).length, 1);
-
-      await a.deliver('M');
-      assertEquals((await a.rows('completed')).length, 1);
-      assertEquals(calls, ['M']);
-    });
-  });
-
   Deno.test(`Round-9 Finding 3: a helper tries every foreign latch so one blocked latch never starves the key (${concept})`, async () => {
     await withKv(async (storage, raw) => {
       const calls: string[] = [];

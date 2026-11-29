@@ -23,6 +23,7 @@ import type {
 import {
   type FailedSettlementOutcome,
   requireSettledWrite,
+  SETTLEMENT_FAILURE_CLASS,
   type SettlementCommitVerification,
   type SettlementOutcome,
   settleWriteWithVerification,
@@ -163,6 +164,20 @@ export function settleExecutionCompletion(
   );
 }
 
+/** The execution row a recovery path would complete no longer exists in its execution store. */
+export class ExecutionRowMissingError extends Error {
+  /** Create the error for one missing execution row. */
+  constructor(readonly executionId: string) {
+    super(`Execution ${executionId} no longer exists`);
+    this.name = 'ExecutionRowMissingError';
+  }
+}
+
+/** Whether a recovery completion failed because its execution row no longer exists. */
+export function isExecutionRowMissing(outcome: SettlementOutcome<unknown>): boolean {
+  return !outcome.settled && outcome.error instanceof ExecutionRowMissingError;
+}
+
 /**
  * Complete an execution from a recovery path unless it already reached a terminal status. A peer
  * may have completed the row while this process still held a latch or a cached applied state, and
@@ -179,6 +194,7 @@ export async function settleRecoveredCompletion(
     const read = await settleWriteWithVerification(() => readable.get!(executionId), { signal });
     // An unread status cannot rule out a terminal row: defer rather than risk rewriting it.
     if (!read.settled) return read;
+    if (read.value === null) return missingRow(executionId);
     const status = read.value?.status;
     if (status && status !== 'running' && status !== 'pending' && status !== 'queued') {
       return {
@@ -189,7 +205,21 @@ export async function settleRecoveredCompletion(
       };
     }
   }
-  return await settleExecutionCompletion(executionState, executionId, completion, signal);
+  const done = await settleExecutionCompletion(executionState, executionId, completion, signal);
+  // A store that can read rows returns `null` from complete() only when the row is gone.
+  if (done.settled && done.value === null && typeof readable.get === 'function') {
+    return missingRow(executionId);
+  }
+  return done;
+}
+
+function missingRow(executionId: string): SettlementOutcome<WorkerExecutionRecord | null> {
+  return {
+    settled: false,
+    failureClass: SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
+    error: new ExecutionRowMissingError(executionId),
+    attempts: 0,
+  };
 }
 
 /** Build bounded applied-marker metadata linking a durable applied marker to its execution row. */

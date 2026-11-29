@@ -102,7 +102,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   constructor(options: KvWorkerIdempotencyStoreOptions) {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
-    this.#prefix = options.prefix ?? DEFAULT_PREFIX;
+    this.#prefix = assertSupportedPrefix(options.prefix ?? DEFAULT_PREFIX);
     this.recoveryScope = sharedRecoveryScope(options.kv, this.#prefix);
     // KV expiries are whole milliseconds within a range every adapter accepts. Redis runs the rest
     // of a transaction when one command rejects its expiry, so each effective TTL is validated and
@@ -435,6 +435,20 @@ function sharedRecoveryScope(kv: object, prefix: KvKey): object {
     byPrefix.set(id, scope);
   }
   return scope;
+}
+
+/**
+ * Reject prefix parts whose equality differs across KV adapters. Deno KV distinguishes `-0` from
+ * `0` and distinct `NaN` payloads, while Redis and Memory keys do not, so recovery scopes could
+ * disagree with the backing store.
+ */
+function assertSupportedPrefix(prefix: KvKey): KvKey {
+  for (const part of prefix) {
+    if (typeof part === 'number' && (!Number.isFinite(part) || Object.is(part, -0))) {
+      throw new TypeError('Worker idempotency prefix parts must not be -0, NaN or Infinity.');
+    }
+  }
+  return prefix;
 }
 
 /** Encode one KV key part so distinct Deno KV parts (`0` and `-0`, bigints, bytes) never collide. */
