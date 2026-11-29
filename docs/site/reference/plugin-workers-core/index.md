@@ -128,21 +128,25 @@ effect runs.
 After a handler succeeds, the worker marks the key applied and then completes the execution row.
 The KV idempotency store handles each partial failure without running the handler again:
 
-| Failure                                         | Worker behavior                                                                                                                                      |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Applied mark durable, row update fails          | Hands the delivery back without charging an attempt. Redelivery completes the linked row.                                                           |
-| Applied mark unconfirmed                        | Writes a durable quarantine record with reason `post_effect_mark_applied_unconfirmed` and marks the row `quarantined`.                              |
-| Applied mark and quarantine record both fail    | Keeps the queue receipt and blocks same-process redelivery from running the effect. A background pass retries settlement until the store recovers. |
-| Execution row deleted before settlement resumes | Writes a durable quarantine record with reason `post_effect_execution_missing` instead of recording the delivery as settled.                       |
+| Failure                                                         | Worker behavior                                                                                                                                                                                                                        |
+| --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Applied mark durable, row update fails                          | Hands the delivery back without charging an attempt. Redelivery completes the linked row.                                                                                                                                              |
+| Applied mark durable, execution row removed before it completes | Records the delivery's queue receipt as settled, so it never runs again, and leaves the key open for new work. Emits a `worker.settlement.execution_missing` warning and the `netscript.worker.settlement.executions_missing` counter. |
+| Applied mark unconfirmed                                        | Writes a durable quarantine record with reason `post_effect_mark_applied_unconfirmed` and marks the row `quarantined`.                                                                                                                 |
+| Applied mark and quarantine record both fail                    | Keeps the queue receipt and blocks same-process redelivery from running the effect. A background pass retries settlement until the store recovers.                                                                                     |
+| Execution row of a latched delivery deleted before recovery     | Writes a durable quarantine record with reason `post_effect_execution_missing` instead of recording the delivery as settled.                                                                                                           |
 
-While that last case is unresolved, `worker.healthStatus.settlement` counts the latched deliveries,
+While a delivery is latched, `worker.healthStatus.settlement` counts the latched deliveries,
 the worker reports `degraded`, and `worker.settlement.*` log events record the incident. When
 recovery completes a delivery's row (on its redelivery, through another delivery that reuses the
 key, or in the background pass), its queue receipt keeps a settled-receipt record for
 `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS` (default seven days, never shorter than the applied or
 active TTL). That receipt is not run again if it is redelivered within that window. A pending
-guard whose execution row has since been removed by retention is retired without a settled-receipt
-record, so it never blocks later work on the key.
+guard whose execution row has since been removed, by retention or by deletion, is retired with a
+settled-receipt record for the message that applied the effect. That message never runs again, and
+later work on the key proceeds. The execution store cannot tell a row that completed before
+retention removed it from a running row that was deleted, so a deleted running row stays deleted
+and the `execution_missing` warning and counter are the only record of it.
 
 > [!IMPORTANT]
 > **Workers that share an idempotency namespace must share its execution store and settings.**
@@ -150,7 +154,8 @@ record, so it never blocks later work on the key.
 > and each worker writes settled-receipt records with its own TTL settings. Workers that use the
 > same KV store and key prefix for idempotency must use the same execution-state store and the same
 > `activeTtlMs`, `appliedTtlMs` and `receiptTtlMs`. The default worker runtime builds both stores
-> over one KV store. Key prefixes must not contain `-0`, `NaN` or `Infinity`.
+> over one KV store. Key prefix parts must be strings without `:`, so that every KV adapter
+> addresses the same keys; the store keeps its own copy of the prefix.
 
 > [!WARNING]
 > **A quarantine covers the whole idempotency key.** Later deliveries that reuse a quarantined key
