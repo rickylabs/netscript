@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertInstanceOf, assertStrictEquals } from '@std/assert';
+import { FakeTime } from '@std/testing/time';
 import { MemoryKvAdapter } from '@netscript/kv';
 import { MemoryDeadLetterStore, MemoryQueueAdapter } from '@netscript/queue/testing';
 import { KvWorkerIdempotencyStore } from '@netscript/plugin-workers-core/stores';
@@ -15,9 +16,15 @@ import type {
 import type { WorkerCompleteExecutionOptions, WorkerExecutionState } from './worker-options.ts';
 import { Worker } from './worker.ts';
 
+const realSetTimeout = globalThis.setTimeout.bind(globalThis);
+const realClearTimeout = globalThis.clearTimeout.bind(globalThis);
+
 const TEST_BOUNDED_TIMEOUT_MS = 10_000;
 const TEST_DRAIN_TIMEOUT_MS = 200;
 const TEST_ABORT_GRACE_MS = 5;
+const TEST_JOB_TIMEOUT_MS = 100;
+const TEST_NON_TIMEOUT_DEADLINE_MS = 60_000;
+const TEST_IDLE_POLL_INTERVAL_MS = 60_000;
 const TEST_DRAIN_BUDGET = resolveWorkerDrainBudget({
   drainTimeoutMs: TEST_DRAIN_TIMEOUT_MS,
   abortGracePeriodMs: TEST_ABORT_GRACE_MS,
@@ -70,19 +77,22 @@ async function bounded<T>(promise: Promise<T>, timeoutMs = TEST_BOUNDED_TIMEOUT_
     return await Promise.race([
       promise,
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('Lifecycle did not settle.')), timeoutMs);
+        timer = realSetTimeout(() => reject(new Error('Lifecycle did not settle.')), timeoutMs);
       }),
     ]);
   } finally {
-    clearTimeout(timer);
+    realClearTimeout(timer);
   }
 }
 
 for (const cause of ['timeout', 'cancel', 'shutdown'] as const) {
   Deno.test(`Worker queue-to-Deno handler aborts on ${cause} and records the terminal cause`, async () => {
+    using time = new FakeTime();
     await using kv = new MemoryKvAdapter();
-    const queue = new MemoryQueueAdapter<JobMessage>({ pollInterval: 1 });
-    const taskQueue = new MemoryQueueAdapter<TaskMessage>({ pollInterval: 1 });
+    const queue = new MemoryQueueAdapter<JobMessage>({ pollInterval: TEST_IDLE_POLL_INTERVAL_MS });
+    const taskQueue = new MemoryQueueAdapter<TaskMessage>({
+      pollInterval: TEST_IDLE_POLL_INTERVAL_MS,
+    });
     const deadLetters = new MemoryDeadLetterStore<JobMessage>();
     const drainClock = new ManualDrainClock();
     const idempotency = new KvWorkerIdempotencyStore({ kv });
@@ -106,7 +116,7 @@ for (const cause of ['timeout', 'cancel', 'shutdown'] as const) {
       topic: 'jobs',
       executionType: 'deno',
       entrypoint: import.meta.url,
-      timeout: cause === 'timeout' ? 100 : 60_000,
+      timeout: cause === 'timeout' ? TEST_JOB_TIMEOUT_MS : TEST_NON_TIMEOUT_DEADLINE_MS,
       handler: async (context) => {
         ready.resolve(context);
         await Promise.race([
@@ -133,23 +143,26 @@ for (const cause of ['timeout', 'cancel', 'shutdown'] as const) {
       drainClock,
       workerPoolOptions: { abortGracePeriodMs: TEST_ABORT_GRACE_MS },
     });
+    await queue.enqueue({
+      jobId: job.id,
+      topic: 'jobs',
+      triggeredBy: 'manual',
+      idempotencyKey: 'delivery-1',
+    });
     const started = worker.start();
     void started.catch(() => undefined);
     const claimInput = { concept: 'job' as const, targetId: job.id, idempotencyKey: 'delivery-1' };
     try {
-      await queue.enqueue({
-        jobId: job.id,
-        topic: 'jobs',
-        triggeredBy: 'manual',
-        idempotencyKey: 'delivery-1',
-      });
       const context = await bounded(ready.promise);
       assertInstanceOf(context.signal, AbortSignal);
       assert(typeof context.deadlineAt === 'number');
       assertEquals(worker.activeJobCount, 1);
       assertEquals(worker.cancel('absent'), false);
       let stopped: Promise<void> | undefined;
-      if (cause === 'cancel') {
+      if (cause === 'timeout') {
+        assertEquals(context.signal.aborted, false);
+        await time.tickAsync(TEST_JOB_TIMEOUT_MS);
+      } else if (cause === 'cancel') {
         assertEquals(worker.cancel('execution-1'), true);
         assertEquals(worker.cancel('execution-1'), false);
         assert(context.signal.aborted);
@@ -196,9 +209,12 @@ async function verifyBlockedProgressWorker(
   cause: 'timeout' | 'cancel' | 'shutdown',
   reentrant = false,
 ): Promise<void> {
+  using time = new FakeTime();
   await using kv = new MemoryKvAdapter();
-  const queue = new MemoryQueueAdapter<JobMessage>({ pollInterval: 1 });
-  const taskQueue = new MemoryQueueAdapter<TaskMessage>({ pollInterval: 1 });
+  const queue = new MemoryQueueAdapter<JobMessage>({ pollInterval: TEST_IDLE_POLL_INTERVAL_MS });
+  const taskQueue = new MemoryQueueAdapter<TaskMessage>({
+    pollInterval: TEST_IDLE_POLL_INTERVAL_MS,
+  });
   const deadLetters = new MemoryDeadLetterStore<JobMessage>();
   const drainClock = new ManualDrainClock();
   let queueStops = 0;
@@ -239,7 +255,7 @@ async function verifyBlockedProgressWorker(
     topic: 'jobs',
     executionType: 'deno',
     entrypoint: import.meta.url,
-    timeout: cause === 'timeout' ? 500 : 60_000,
+    timeout: cause === 'timeout' ? TEST_JOB_TIMEOUT_MS : TEST_NON_TIMEOUT_DEADLINE_MS,
     handler: (context) => {
       ready.resolve(context);
       void context.reportProgress?.(10);
@@ -260,6 +276,12 @@ async function verifyBlockedProgressWorker(
     drainClock,
     workerPoolOptions: { abortGracePeriodMs: TEST_ABORT_GRACE_MS },
   });
+  await queue.enqueue({
+    jobId: job.id,
+    topic: 'jobs',
+    triggeredBy: 'manual',
+    idempotencyKey: 'progress-delivery',
+  });
   const started = worker.start();
   void started.catch(() => undefined);
   const claimInput = {
@@ -269,24 +291,23 @@ async function verifyBlockedProgressWorker(
   };
   let nestedStop: Promise<void> | undefined;
   try {
-    await queue.enqueue({
-      jobId: job.id,
-      topic: 'jobs',
-      triggeredBy: 'manual',
-      idempotencyKey: 'progress-delivery',
-    });
     const context = await bounded(ready.promise);
     await bounded(sinkEntered.promise);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await time.runMicrotasks();
     if (reentrant) {
       context.signal.addEventListener('abort', () => {
         nestedStop = worker.stop();
       }, { once: true });
     }
     let stopped: Promise<void> | undefined;
-    if (cause === 'cancel') {
+    if (cause === 'timeout') {
+      assertEquals(context.signal.aborted, false);
+      await time.tickAsync(TEST_JOB_TIMEOUT_MS);
+      await time.tickAsync(TEST_ABORT_GRACE_MS);
+    } else if (cause === 'cancel') {
       assertEquals(worker.cancel('execution-1'), true);
       assertEquals(context.signal.aborted, true);
+      await time.tickAsync(TEST_ABORT_GRACE_MS);
     } else if (cause === 'shutdown') {
       stopped = worker.stop();
       assertEquals(worker.stop(), stopped);
@@ -294,6 +315,7 @@ async function verifyBlockedProgressWorker(
       await bounded(drainClock.waitForScheduled());
       assertEquals(context.signal.aborted, false);
       drainClock.advance(TEST_DRAIN_BUDGET.workMs);
+      await time.tickAsync(TEST_ABORT_GRACE_MS);
     }
     const result = await bounded(terminal.promise);
     if (reentrant) assertStrictEquals(nestedStop, stopped);
