@@ -198,6 +198,14 @@ export function getDefaultInProcessServiceRegistry(): InProcessServiceRegistry {
  * @param serviceName - Non-empty logical service name with no leading or trailing whitespace.
  * @param app - Mounted service app implementing `fetch(request)`.
  * @param options - Optional registration behavior (`{ replace: true }` replaces an existing binding).
+ * @returns Nothing (`void`).
+ * @example
+ * ```ts
+ * import { clearInProcessServices, registerInProcessService } from '@netscript/sdk/in-process';
+ *
+ * registerInProcessService('orders', { fetch: () => new Response('ok') });
+ * clearInProcessServices();
+ * ```
  */
 export function registerInProcessService(
   serviceName: string,
@@ -212,6 +220,13 @@ export function registerInProcessService(
  *
  * @param serviceName - Logical service name to remove.
  * @returns `true` if a registration existed and was removed.
+ * @example
+ * ```ts
+ * import { unregisterInProcessService } from '@netscript/sdk/in-process';
+ *
+ * const removed = unregisterInProcessService('orders');
+ * void removed;
+ * ```
  */
 export function unregisterInProcessService(serviceName: string): boolean {
   return getDefaultInProcessServiceRegistry().unregister(serviceName);
@@ -222,6 +237,14 @@ export function unregisterInProcessService(serviceName: string): boolean {
  *
  * @param serviceName - Logical service name to resolve.
  * @returns Mounted service app registered for `serviceName`.
+ * @example
+ * ```ts
+ * import { registerInProcessService, resolveInProcessService } from '@netscript/sdk/in-process';
+ *
+ * registerInProcessService('orders', { fetch: () => new Response('ok') }, { replace: true });
+ * const app = resolveInProcessService('orders');
+ * void app;
+ * ```
  */
 export function resolveInProcessService(serviceName: string): InProcessServiceApp {
   return getDefaultInProcessServiceRegistry().resolve(serviceName);
@@ -229,6 +252,14 @@ export function resolveInProcessService(serviceName: string): InProcessServiceAp
 
 /**
  * Clear all registrations in the default process-scoped registry for registry lookup isolation.
+ *
+ * @returns Nothing (`void`).
+ * @example
+ * ```ts
+ * import { clearInProcessServices } from '@netscript/sdk/in-process';
+ *
+ * clearInProcessServices();
+ * ```
  */
 export function clearInProcessServices(): void {
   defaultRegistry?.clear();

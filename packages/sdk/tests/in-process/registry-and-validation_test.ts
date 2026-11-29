@@ -21,7 +21,7 @@ import {
 import {
   resetInProcessRootSnapshotForTest,
   resolveInProcessOrigin,
-} from '../../src/in-process/client-link.ts';
+} from '../../src/in-process/root-snapshot.ts';
 import { attachSdkClientTransportFactory } from '../../src/internal/client-transport-symbol.ts';
 
 const echoContract = {
@@ -341,6 +341,9 @@ Deno.test('resolveInProcessOrigin maps distinct service names (including x-, xn-
   const invalidPunycode = resolveInProcessOrigin('xn--zzzz');
   const validPunycode = resolveInProcessOrigin('xn--bcher-kva');
   const longName = resolveInProcessOrigin('a'.repeat(80));
+  const surrogateHigh1 = resolveInProcessOrigin('\uD800');
+  const surrogateHigh2 = resolveInProcessOrigin('\uD801');
+  const replacementChar = resolveInProcessOrigin('\uFFFD');
 
   assertEquals(echo.origin, 'https://echo.in-process.localhost');
   assertEquals(billing.origin, 'https://billing.in-process.localhost');
@@ -351,6 +354,14 @@ Deno.test('resolveInProcessOrigin maps distinct service names (including x-, xn-
   assert(invalidPunycode.hostname.startsWith('x-'));
   assert(validPunycode.hostname.startsWith('x-'));
   assert(longName.hostname.startsWith('x-'));
+  assert(surrogateHigh1.hostname.startsWith('x-'));
+  assert(surrogateHigh2.hostname.startsWith('x-'));
+  assert(replacementChar.hostname.startsWith('x-'));
+
+  // Regression: distinct unpaired UTF-16 surrogates and U+FFFD must never collide.
+  assertNotEquals(surrogateHigh1.origin, surrogateHigh2.origin);
+  assertNotEquals(surrogateHigh1.origin, replacementChar.origin);
+  assertNotEquals(surrogateHigh2.origin, replacementChar.origin);
 
   const all = [
     echo,
@@ -362,6 +373,9 @@ Deno.test('resolveInProcessOrigin maps distinct service names (including x-, xn-
     invalidPunycode,
     validPunycode,
     longName,
+    surrogateHigh1,
+    surrogateHigh2,
+    replacementChar,
   ];
   assertEquals(new Set(all.map((u) => u.origin)).size, all.length);
   for (const url of all) {

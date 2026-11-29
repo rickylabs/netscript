@@ -8,6 +8,8 @@ const PRIVATE_ADAPTER_NAMES = [
   'resolveInProcessOrigin',
   'resetInProcessRootSnapshotForTest',
   'resolveRootAsyncSnapshot',
+  'runDetached',
+  'RootAsyncSnapshot',
   'SDK_CLIENT_TRANSPORT_FACTORY',
   'getSdkClientTransportFactory',
   'attachSdkClientTransportFactory',
@@ -73,6 +75,8 @@ const REJECTED_PACKED_IMPORTS = [
   '@netscript/sdk/internal/fetch-rpc-link',
   '@netscript/sdk/internal/client-transport-symbol',
   '@netscript/sdk/in-process/client-link',
+  '@netscript/sdk/in-process/fetch-adapter',
+  '@netscript/sdk/in-process/root-snapshot',
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -216,6 +220,22 @@ Deno.test('RFC 0011 F-5 export counts and server-only subpath boundaries stay bo
       }
     }
   }
+
+  // Multi-entrypoint JSR package doc-lint across ./in-process + ./client must exit 0.
+  const combinedLint = await runDeno([
+    'doc',
+    '--frozen',
+    '--lint',
+    new URL('../src/in-process/mod.ts', import.meta.url).href,
+    new URL('../src/client/mod.ts', import.meta.url).href,
+  ]);
+  assertEquals(
+    combinedLint.code,
+    0,
+    `Combined deno doc --lint across ./in-process and ./client failed:\n${
+      outputText(combinedLint)
+    }`,
+  );
 });
 
 Deno.test('new SDK client-contribution declarations contain zero oRPC identity', async () => {

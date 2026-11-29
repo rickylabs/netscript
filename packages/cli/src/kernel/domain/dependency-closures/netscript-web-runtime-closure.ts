@@ -33,6 +33,7 @@ export const NETSCRIPT_WEB_RUNTIME_EXPORTS = {
     './client',
     './collections',
     './discovery',
+    './in-process',
     './ports',
     './presets',
     './query',

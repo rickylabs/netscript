@@ -24,7 +24,7 @@
  * @module
  */
 
-export { captureInProcessRootSnapshot } from './client-link.ts';
+export { captureInProcessRootSnapshot } from './root-snapshot.ts';
 export {
   createInProcessServiceClient,
   type CreateInProcessServiceClientOptions,

@@ -14,7 +14,8 @@ import type {
   ServiceClientContext,
   ServiceClientTransport,
 } from '../ports/service-client.ts';
-import { createInProcessClientLink, resolveRootAsyncSnapshot } from './client-link.ts';
+import { createInProcessClientLink } from './client-link.ts';
+import { resolveRootAsyncSnapshot } from './root-snapshot.ts';
 import {
   assertValidInProcessServiceApp,
   getDefaultInProcessServiceRegistry,
