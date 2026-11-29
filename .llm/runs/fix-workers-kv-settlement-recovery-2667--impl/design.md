@@ -147,6 +147,14 @@ Tests: `S` = `plugins/workers/tests/settlement-receipt-scope_test.ts`, `REG` =
   claims then keep their own latch, because latches are keyed per claim token.
   - M's quarantine never treats N's marker as its own proof; proof requires M's token or message ID.
   - M quarantines once N's guard clears, or settles from its own settled-receipt record.
+- *(Round 10.)* **Supported topology.** Workers that share an idempotency namespace (KV store and
+  key prefix) share its execution-state store and TTL settings. Under that constraint, a missing
+  execution row means the row was deleted or removed by retention, never that it lives in another
+  store.
+  - A latch whose row vanished is quarantined with `post_effect_execution_missing`.
+  - A Case (a) repair retires an orphan guard without recording a settled receipt.
+  - A cached own pending completion yields to durable receipt proof.
+  - Prefix parts of `-0`, `NaN` or `Infinity` are rejected.
 - *(Round 9.)* **Latch origin.** Each latch records the worker, idempotency port and execution
   store that created it. Whichever worker retries the latch settles through those stores, so a
   helper never completes the wrong row or applies its own TTL. A Case (a) repair that cannot see

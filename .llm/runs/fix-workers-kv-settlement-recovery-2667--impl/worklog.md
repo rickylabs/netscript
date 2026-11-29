@@ -374,3 +374,37 @@ Regressions that fail on `715bf71e0`:
 
 The F8 regression imports `npm:@opentelemetry/api@^1.9.1`, the range already pinned by the root
 import map; `deno.lock` is unchanged.
+
+## Round 10 IMPL-EVAL result, owner decision, and fixes
+
+Round 10, the planned final round (Codex `gpt-6.2-astra`, `xhigh`, on `65119de12`), returned
+**CHANGES_REQUESTED** with five blocking P1 findings
+(https://github.com/rickylabs/netscript/pull/2725#issuecomment-7260002764). Three trace back to the
+Round-8 shared recovery scope or the Round-9 missing-row handback. One non-blocking P2 was filed as
+#2730.
+
+### Owner decision: how to proceed after Round 10 (recorded verbatim)
+
+> "Constrain topology, fix, 1 round (Recommended)"
+
+- Workers that share an idempotency namespace (KV store and key prefix) must share its
+  execution-state store and its TTL settings. This is documented in the plugin-workers-core
+  reference; the default worker runtime already builds both stores over one KV store.
+- Fix the remaining P1s, then run one more capped review round.
+
+### Fixes (`7255842de`)
+
+| # | P1 finding | Fix |
+| - | ---------- | --- |
+| 1 | A helper wrote another receipt's settled record with its own shorter `receiptTtlMs`. | Topology constraint: workers sharing a namespace use the same TTL settings. |
+| 2 | Recovery scopes disagreed with backing-store key identity for `-0` and `NaN` prefixes. | Prefix parts of `-0`, `NaN` or `Infinity` are rejected at construction. |
+| 3 | A latch whose execution row was deleted recorded `receiptSettled`. | A vanished row is `ExecutionRowMissingError`; latch retry quarantines with `post_effect_execution_missing`, retiring its own guard in the same commit. |
+| 4 | A failed guard cleanup plus retention blocked the key permanently. | A Case (a) repair retires an orphan guard without a settled receipt, then acknowledges or retries the claim (this reverses the Round-9 handback). |
+| 5 | A warm cached pending completion kept handing back a durably settled receipt. | The shortcut checks `inspect().receiptSettled` first. |
+
+Regressions: `settlement-recovery-round10_test.ts` covers findings 3–5 for jobs and tasks, and all
+six fail on `65119de12`. The scope test now asserts that unsupported prefixes are rejected. The
+Round-9 test for workers with separate execution stores was removed: that topology is unsupported,
+and its handback behaviour caused finding 4.
+
+Generated carriers were refreshed in `3d2aa67d4`, `368979211` and `191a9271c`.
