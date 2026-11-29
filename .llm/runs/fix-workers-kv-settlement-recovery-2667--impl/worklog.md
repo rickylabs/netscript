@@ -524,3 +524,41 @@ Docs `a1f6b7057`; carriers `627ae36b7`, `bc26a0c18`, `c8a2e7904`.
   unchanged from `main`); four publish dry-runs 0; carrier checks, `docs:exports-drift`,
   `docs:accuracy`, docs build and `check:links` (39,396 / 345) 0; `deno.lock` unchanged;
   `git diff --check` clean.
+
+## Round 13 (verify-only IMPL-EVAL, Codex gpt-6.2-astra xhigh): CHANGES_REQUESTED on `885f251d6`
+
+The review (https://github.com/rickylabs/netscript/pull/2725#issuecomment-7261477787) verified
+R12-2, R12-3, R12-4 and R12-P2 as fixed, and acceptance boxes 2 and 3. R12-1 still reproduced when
+Redis expired M's applied marker immediately before the fallback read, or between that read and the
+receipt CAS (which returned `{ ok: false }` and was discarded): no receipt was written, the
+`execution_missing` warning still fired, and the outstanding M ran twice.
+
+### Owner decision: how to proceed after Round 13 (recorded verbatim)
+
+> "Fix R12-1 and merge"
+
+- Fix R12-1 with job and task regressions, then merge on green CI without another IMPL-EVAL
+  round. This is an explicit owner override of the PASS requirement for this PR.
+
+### Fix (`c0915ceb8`)
+
+`clearPendingCompletion` gains `settledMessageId`. Both Case (a) repair clears pass the applying
+message id the claim already read (`claim.appliedMessageId`, else the cached pending owner). The
+store records the receipt for the guard's message, else a matching live applied marker's, else
+`settledMessageId`. Only the guard is version-checked, so a marker expiring between the read and
+the commit can no longer cancel the fence. A guard for another execution is still left untouched.
+
+Regressions: `settlement-recovery-round10_test.ts` adds a Round-13 test per concept that expires
+M's applied marker immediately after N's repair read; the store receipt test adds the
+no-guard/no-marker fallback and the other-execution guard control. Negative control with the
+`885f251d6` sources restored: the Round-13 test (jobs and tasks) and the store fallback test fail;
+all pass on `c0915ceb8`. No carrier regeneration was needed (all four checks exit 0).
+
+### Validation on `c0915ceb8`
+
+- Repo-wide check 4,471 files / 0 errors; CI lint gate 0 occurrences.
+- Tests: workers 305/0, plugin-workers-core 135/0, sagas runtime 42/0, triggers scheduled
+  idempotency 3/0. Sanitized: workers settlement suites 64/0, workers-core stores 30/0.
+- `quality:gate` 0; publish dry-runs for plugin-workers-core and workers 0; `docs:exports-drift`
+  and `docs:accuracy` 0; carrier checks 0; `deno.lock` unchanged; `git diff --check` clean.
+- Per the owner decision, no further IMPL-EVAL round runs; merge follows green CI.
