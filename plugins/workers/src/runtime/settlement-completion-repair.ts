@@ -12,7 +12,6 @@
 import type {
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
-  WorkerResolvedIdempotencyKey,
 } from '@netscript/plugin-workers-core/runtime';
 import type {
   WorkerCompleteExecutionOptions,
@@ -27,7 +26,6 @@ import {
   settleExecutionCompletion,
   SETTLEMENT_FAILURE_CLASS,
   type SettlementFailureClass,
-  type SettlementOutcome,
   settleWriteWithVerification,
 } from './settlement-persistence.ts';
 import {
@@ -35,6 +33,7 @@ import {
   buildQuarantinedExecutionUpdate,
   formatSettlementError,
   getWorkerSettlementRecoveryTracker,
+  isSameReceipt,
   logStructuredSettlementError,
   resolveCompletionPayload,
   retainedReceiptError,
@@ -196,54 +195,9 @@ export async function recoverExistingSettlementBeforeReject(
 }
 
 /**
- * True when the current delivery is the queue receipt named by `ownerMessageId`. An unqueued
- * invocation cannot be told apart from its owner and keeps the in-process shortcut.
- */
-export function ownsReceipt(context: WorkerSettlementContext, ownerMessageId?: string): boolean {
-  const current = context.queueContext?.messageId;
-  return current === undefined || current === ownerMessageId;
-}
-
-/**
- * Message id whose durable applied proof this delivery may consume: only its own receipt's, and
- * never from the background pump, which settles without the original receipt in hand.
- */
-export function consumableReceipt(
-  context: WorkerSettlementContext,
-  ownerMessageId?: string,
-): string | undefined {
-  const current = context.queueContext?.messageId;
-  return current !== undefined && current === ownerMessageId ? current : undefined;
-}
-
-/**
- * Repair a same-process Case (a) pending completion only for the receipt that applied it.
- * A distinct receipt returns `null` and falls through to the durable claim path, so it is never
- * acknowledged on the strength of another receipt's settlement.
- */
-export async function interceptOwnedPendingCompletion(
-  context: WorkerSettlementContext,
-  resolved: WorkerResolvedIdempotencyKey,
-): Promise<'completed' | 'completion_deferred' | null> {
-  const pending = getWorkerSettlementRecoveryTracker(context.idempotency).pendingCompletions.get(
-    resolved.key,
-  );
-  if (!pending || !ownsReceipt(context, pending.messageId)) return null;
-  const repair = await repairAppliedExecutionOnRedelivery(context, {
-    ...resolved,
-    claimed: false,
-    alreadyApplied: true,
-    appliedExecutionId: pending.executionId,
-    ...(pending.messageId ? { appliedMessageId: pending.messageId } : {}),
-  });
-  return repair.deferred ? 'completion_deferred' : 'completed';
-}
-
-/**
  * Record an unconfirmed `executionState.complete` failure (Case a), retain bounded completion
- * fallback metadata in-process, and hand the receipt back without charging an attempt.
- * `ownerMessageId` names the receipt that applied `executionId`, which may differ from the
- * receipt being handed back.
+ * fallback metadata in-process under the receipt that applied the effect (`ownerMessageId`),
+ * and hand the in-hand receipt back without charging an attempt.
  */
 export async function handleUnconfirmedCompletion(
   context: WorkerSettlementContext,
@@ -253,7 +207,7 @@ export async function handleUnconfirmedCompletion(
   completion: WorkerCompleteExecutionOptions,
   failureClass: SettlementFailureClass,
   error: unknown,
-  ownerMessageId?: string,
+  ownerMessageId: string | undefined,
 ): Promise<void> {
   tracker.pendingCompletions.set(claimKey, {
     executionId,
@@ -293,7 +247,8 @@ export async function handleUnconfirmedCompletion(
 
 /**
  * Finalize a stranded `running` execution row on `alreadyApplied: true` redelivery (Case a)
- * without invoking the external provider.
+ * without invoking the external provider. Every guard cleared here records a settled-receipt
+ * proof for the message that applied the effect, whichever receipt is in hand.
  */
 export async function repairAppliedExecutionOnRedelivery(
   context: WorkerSettlementContext,
@@ -301,52 +256,26 @@ export async function repairAppliedExecutionOnRedelivery(
 ): Promise<Readonly<{ repaired: boolean; deferred: boolean; retryClaim?: boolean }>> {
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
   const tracked = tracker.pendingCompletions.get(claim.key);
-  // In-process fallback is only valid for the execution this claim names.
   const pending = tracked &&
       (!claim.appliedExecutionId || tracked.executionId === claim.appliedExecutionId)
     ? tracked
     : undefined;
   const targetExecutionId = claim.appliedExecutionId ?? pending?.executionId;
   if (!targetExecutionId) return { repaired: false, deferred: false };
+  const owner = claim.appliedMessageId ?? pending?.messageId;
 
   const completion = resolveCompletionPayload(pending?.completion, claim.appliedMetadata);
   const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
   const currentMessageId = context.queueContext?.messageId;
-  const ownerMessageId = claim.appliedMessageId ?? pending?.messageId;
+  // A settled (terminal) row is new work for any caller that cannot prove it is the owner.
   const distinctReceipt = Boolean(
-    claim.pendingCompletionOnly &&
-      (!claim.appliedMessageId || !currentMessageId || claim.appliedMessageId !== currentMessageId),
+    claim.pendingCompletionOnly && (!owner || !currentMessageId || owner !== currentMessageId),
   );
-  const distinctQueuedReceipt = Boolean(
-    claim.pendingCompletionOnly && claim.appliedMessageId && currentMessageId &&
-      claim.appliedMessageId !== currentMessageId,
+  // A running row is repaired for its owner; only a provably different receipt runs afterwards.
+  // Two absent message IDs (direct re-invocation) stay conservative and never replay.
+  const provablyDistinctReceipt = Boolean(
+    claim.pendingCompletionOnly && !isSameReceipt(owner, currentMessageId),
   );
-  const forgetPending = (): void => {
-    if (tracker.pendingCompletions.get(claim.key)?.executionId === targetExecutionId) {
-      tracker.pendingCompletions.delete(claim.key);
-    }
-  };
-  const defer = (failureClass: SettlementFailureClass, error: unknown): Promise<void> =>
-    handleUnconfirmedCompletion(
-      context,
-      tracker,
-      claim.key,
-      targetExecutionId,
-      completion,
-      failureClass,
-      error,
-      ownerMessageId,
-    );
-  // The store consumes the receipt proof only when it links `targetExecutionId`, so a distinct
-  // receipt repairing another receipt's row can never erase that receipt's proof.
-  const clearGuard = (): Promise<SettlementOutcome<void>> =>
-    settleClearPendingCompletion(
-      context.idempotency,
-      claim.key,
-      targetExecutionId,
-      currentMessageId,
-      context.signal,
-    );
 
   if (typeof readable.get === 'function') {
     const readOutcome = await settleWriteWithVerification(
@@ -354,16 +283,40 @@ export async function repairAppliedExecutionOnRedelivery(
       { signal: context.signal },
     );
     if (!readOutcome.settled) {
-      await defer(readOutcome.failureClass, readOutcome.error);
+      await handleUnconfirmedCompletion(
+        context,
+        tracker,
+        claim.key,
+        targetExecutionId,
+        completion,
+        readOutcome.failureClass,
+        readOutcome.error,
+        owner,
+      );
       return { repaired: false, deferred: true };
     }
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {
-      forgetPending();
+      tracker.deletePendingCompletion(claim.key, targetExecutionId);
       if (claim.pendingCompletionOnly) {
-        const cleared = await clearGuard();
+        const cleared = await settleClearPendingCompletion(
+          context.idempotency,
+          claim.key,
+          targetExecutionId,
+          context.signal,
+          true,
+        );
         if (!cleared.settled) {
-          await defer(cleared.failureClass, cleared.error);
+          await handleUnconfirmedCompletion(
+            context,
+            tracker,
+            claim.key,
+            targetExecutionId,
+            completion,
+            cleared.failureClass,
+            cleared.error,
+            owner,
+          );
           return { repaired: false, deferred: true };
         }
         return { repaired: false, deferred: false, retryClaim: distinctReceipt };
@@ -372,8 +325,8 @@ export async function repairAppliedExecutionOnRedelivery(
         context.idempotency,
         claim.key,
         targetExecutionId,
-        currentMessageId,
         context.signal,
+        true,
       );
       return { repaired: false, deferred: false };
     }
@@ -388,15 +341,39 @@ export async function repairAppliedExecutionOnRedelivery(
     context.signal,
   );
   if (!repaired.settled) {
-    await defer(repaired.failureClass, repaired.error);
+    await handleUnconfirmedCompletion(
+      context,
+      tracker,
+      claim.key,
+      targetExecutionId,
+      completion,
+      repaired.failureClass,
+      repaired.error,
+      owner,
+    );
     return { repaired: false, deferred: true };
   }
 
-  forgetPending();
-  if (distinctQueuedReceipt) {
-    const cleared = await clearGuard();
+  tracker.deletePendingCompletion(claim.key, targetExecutionId);
+  if (provablyDistinctReceipt) {
+    const cleared = await settleClearPendingCompletion(
+      context.idempotency,
+      claim.key,
+      targetExecutionId,
+      context.signal,
+      true,
+    );
     if (!cleared.settled) {
-      await defer(cleared.failureClass, cleared.error);
+      await handleUnconfirmedCompletion(
+        context,
+        tracker,
+        claim.key,
+        targetExecutionId,
+        completion,
+        cleared.failureClass,
+        cleared.error,
+        owner,
+      );
       return { repaired: true, deferred: true };
     }
   } else {
@@ -404,8 +381,8 @@ export async function repairAppliedExecutionOnRedelivery(
       context.idempotency,
       claim.key,
       targetExecutionId,
-      currentMessageId,
       context.signal,
+      true,
     );
   }
   tracker.recordIncident(
@@ -421,7 +398,7 @@ export async function repairAppliedExecutionOnRedelivery(
     },
     'repaired',
   );
-  return { repaired: true, deferred: false, retryClaim: distinctQueuedReceipt };
+  return { repaired: true, deferred: false, retryClaim: provablyDistinctReceipt };
 }
 
 /**
@@ -438,6 +415,8 @@ export async function resolveUnclaimedWorkerDelivery(
   | 'retry_claim'
   | 'active_conflict'
 > {
+  // Durable receipt-scoped proof: this exact message's effect was already applied and settled.
+  if (claim.receiptSettled) return 'already_applied_done';
   if (claim.quarantined) {
     await handleQuarantinedClaimOnRedelivery(context, claim);
     return 'quarantined';

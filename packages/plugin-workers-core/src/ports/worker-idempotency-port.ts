@@ -92,10 +92,11 @@ export type WorkerIdempotencyClaim = Readonly<{
    */
   pendingCompletionOnly?: boolean;
   /**
-   * True when `alreadyApplied` came from the durable applied proof recorded for this exact
-   * queue receipt, which outlives the caller-key guards until that receipt consumes it.
+   * True when a durable settled-receipt record proves that this exact queue message already had
+   * its provider effect applied and its execution row settled by another delivery or by
+   * background recovery. The delivery must acknowledge without invoking the provider.
    */
-  receiptApplied?: boolean;
+  receiptSettled?: boolean;
   /** True when a durable quarantine marker blocks automatic provider replay. */
   quarantined?: boolean;
   /** Durable quarantine details when `quarantined` is true. */
@@ -132,8 +133,14 @@ export interface WorkerIdempotencyPort {
   inspect?(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null>;
   /**
    * Clear the durable no-TTL pending-completion guard after `executionState.complete` commits.
-   * When `messageId` is supplied, also consume that receipt's own durable applied proof. Callers
-   * pass only the message id of the receipt they are delivering, never another receipt's.
+   *
+   * With `recordSettledReceipt`, the same atomic commit also stores a bounded settled-receipt
+   * record for the queue message that applied the guarded effect, so that message's later
+   * redelivery acknowledges without replaying the provider even after the guard is gone.
    */
-  clearPendingCompletion?(key: string, executionId?: string, messageId?: string): Promise<void>;
+  clearPendingCompletion?(
+    key: string,
+    executionId?: string,
+    options?: Readonly<{ recordSettledReceipt?: boolean }>,
+  ): Promise<void>;
 }

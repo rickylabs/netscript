@@ -76,8 +76,6 @@ export interface SettleAppliedExecutionInput {
   readonly executionId: string;
   readonly completion: WorkerCompleteExecutionOptions;
   readonly signal?: AbortSignal;
-  /** Queue receipt being delivered; its own applied proof is consumed once completion commits. */
-  readonly messageId?: string;
 }
 
 /** Build a normalized idempotency claim input for one job or task delivery. */
@@ -179,21 +177,22 @@ export function buildAppliedMarkerMetadata(
 }
 
 /**
- * Clear the no-TTL pending-completion guard with bounded transient retry. `messageId` names the
- * receipt being delivered; only that receipt's own applied proof is consumed.
+ * Clear the no-TTL pending-completion guard with bounded transient retry. Recovery paths pass
+ * `recordSettledReceipt` so the guarded message keeps durable receipt-scoped proof.
  */
 export async function settleClearPendingCompletion(
   idempotency: WorkerIdempotencyPort,
   key: string,
   executionId?: string,
-  messageId?: string,
   signal?: AbortSignal,
+  recordSettledReceipt = false,
 ): Promise<SettlementOutcome<void>> {
   if (typeof idempotency.clearPendingCompletion !== 'function') {
     return { settled: true, value: undefined, attempts: 0, verifiedAfterUnknown: false };
   }
+  const options = recordSettledReceipt ? { recordSettledReceipt: true } : undefined;
   return await settleWriteWithVerification(
-    () => idempotency.clearPendingCompletion!(key, executionId, messageId),
+    () => idempotency.clearPendingCompletion!(key, executionId, options),
     { signal },
   );
 }
@@ -203,14 +202,13 @@ export async function clearPendingCompletionBestEffort(
   idempotency: WorkerIdempotencyPort,
   key: string,
   executionId?: string,
-  messageId?: string,
   signal?: AbortSignal,
+  recordSettledReceipt = false,
 ): Promise<void> {
   try {
-    await settleClearPendingCompletion(idempotency, key, executionId, messageId, signal);
+    await settleClearPendingCompletion(idempotency, key, executionId, signal, recordSettledReceipt);
   } catch {
-    // A leftover pending guard carries messageId provenance and is cleared on the next delivery;
-    // a leftover receipt proof only ever matches a redelivery of that same receipt.
+    // Remaining pending markers carry messageId provenance and are cleared on the next delivery.
   }
 }
 
@@ -242,12 +240,7 @@ export async function settleAppliedExecution(
   if (!completed.settled) {
     return { ...completed, phase: 'execution_complete' };
   }
-  await clearPendingCompletionBestEffort(
-    input.idempotency,
-    input.claim.key,
-    input.executionId,
-    input.messageId,
-  );
+  await clearPendingCompletionBestEffort(input.idempotency, input.claim.key, input.executionId);
   return completed;
 }
 

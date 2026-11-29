@@ -34,6 +34,17 @@ export type AppliedMarker = Readonly<{
   completion?: AppliedCompletionPayload;
 }>;
 
+/**
+ * Bounded proof that one queue message's applied effect was settled by a delivery or recovery pass
+ * that did not hold that message's receipt. Keyed by caller key and message ID.
+ */
+export type SettledReceiptRecord = Readonly<{
+  key: string;
+  messageId: string;
+  executionId?: string;
+  settledAt: string;
+}>;
+
 /** Build an applied marker storing the applying token, execution id, message id, and bounded completion. */
 export function buildAppliedMarker(
   appliedAt: string,
@@ -56,7 +67,6 @@ export function toAlreadyAppliedClaim(
   resolved: WorkerResolvedIdempotencyKey,
   marker: AppliedMarker,
   pendingCompletionOnly = false,
-  receiptApplied = false,
 ): WorkerIdempotencyClaim {
   const appliedMetadata = extractAppliedMetadata(marker);
   return {
@@ -67,7 +77,21 @@ export function toAlreadyAppliedClaim(
     ...(appliedMetadata ? { appliedMetadata } : {}),
     ...(marker.messageId ? { appliedMessageId: marker.messageId } : {}),
     ...(pendingCompletionOnly ? { pendingCompletionOnly: true } : {}),
-    ...(receiptApplied ? { receiptApplied: true } : {}),
+  };
+}
+
+/** Convert a settled-receipt record into a non-claimed claim that acknowledges without replay. */
+export function toReceiptSettledClaim(
+  resolved: WorkerResolvedIdempotencyKey,
+  record: SettledReceiptRecord,
+): WorkerIdempotencyClaim {
+  return {
+    ...resolved,
+    claimed: false,
+    alreadyApplied: true,
+    receiptSettled: true,
+    appliedMessageId: record.messageId,
+    ...(record.executionId ? { appliedExecutionId: record.executionId } : {}),
   };
 }
 

@@ -22,10 +22,12 @@ import {
   assertDurableKv,
   buildAppliedMarker,
   readTtlEnv,
+  type SettledReceiptRecord,
   toAlreadyAppliedClaim,
-  toAlreadyAppliedQuarantineResult,
   toQuarantinedClaim,
+  toReceiptSettledClaim,
 } from './kv-worker-idempotency-markers.ts';
+import { type QuarantineKeys, writeQuarantine } from './kv-worker-idempotency-quarantine.ts';
 
 export type {
   AtomicCheck,
@@ -38,8 +40,10 @@ export type {
 
 const DEFAULT_ACTIVE_TTL_MS = 15 * 60_000;
 const DEFAULT_APPLIED_TTL_MS = 24 * 60 * 60_000;
+const DEFAULT_RECEIPT_TTL_MS = 7 * 24 * 60 * 60_000;
 const ACTIVE_TTL_ENV = 'NETSCRIPT_WORKERS_IDEMPOTENCY_ACTIVE_TTL_MS';
 const APPLIED_TTL_ENV = 'NETSCRIPT_WORKERS_IDEMPOTENCY_APPLIED_TTL_MS';
+const RECEIPT_TTL_ENV = 'NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS';
 const DEFAULT_PREFIX: KvKey = ['workers', 'idempotency'];
 const CLAIM_ATTEMPTS = 3;
 
@@ -69,6 +73,12 @@ export type KvWorkerIdempotencyStoreOptions = Readonly<{
   activeTtlMs?: number;
   /** Applied marker TTL in milliseconds. */
   appliedTtlMs?: number;
+  /**
+   * Retention in milliseconds for settled-receipt records, which prove that one queue message's
+   * effect was settled while that message was not in hand. Defaults to seven days, never drops
+   * below the applied or active TTL, and falls back to the default when zero or negative.
+   */
+  receiptTtlMs?: number;
   /** Clock used for marker metadata. */
   now?: () => Date;
 }>;
@@ -79,6 +89,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   readonly #prefix: KvKey;
   readonly #activeTtlMs: number;
   readonly #appliedTtlMs: number;
+  readonly #receiptTtlMs: number;
   readonly #now: () => Date;
 
   /** Create a store over the shared workers KV handle. */
@@ -89,6 +100,13 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     this.#activeTtlMs = options.activeTtlMs ?? readTtlEnv(ACTIVE_TTL_ENV) ?? DEFAULT_ACTIVE_TTL_MS;
     this.#appliedTtlMs = options.appliedTtlMs ?? readTtlEnv(APPLIED_TTL_ENV) ??
       DEFAULT_APPLIED_TTL_MS;
+    const receiptTtlMs = options.receiptTtlMs ?? readTtlEnv(RECEIPT_TTL_ENV) ??
+      DEFAULT_RECEIPT_TTL_MS;
+    this.#receiptTtlMs = Math.max(
+      receiptTtlMs > 0 ? receiptTtlMs : DEFAULT_RECEIPT_TTL_MS,
+      this.#appliedTtlMs,
+      this.#activeTtlMs,
+    );
     this.#now = options.now ?? (() => new Date());
   }
 
@@ -114,10 +132,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     const trackPending = Boolean(metadata?.executionId);
     const active = (token || trackPending) ? await this.#kv.get<ActiveClaim>(activeKey) : null;
     if (token && active?.value.token !== token) throw new Error('Worker idempotency claim lost');
-    const messageId = active?.value.messageId;
-    // The receipt proof outlives every caller-key guard: only this receipt may consume it.
-    const receiptKey = trackPending && messageId ? this.#receiptKey(key, messageId) : undefined;
-    const appliedMarker = buildAppliedMarker(this.#now().toISOString(), token, metadata, messageId);
+    const appliedMarker = buildAppliedMarker(
+      this.#now().toISOString(),
+      token,
+      metadata,
+      active?.value.messageId,
+    );
     const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     if (ttlMs > 0) {
       mutations.push({ type: 'set', key: appliedKey, value: appliedMarker, expireIn: ttlMs });
@@ -126,9 +146,6 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     }
     if (trackPending) {
       mutations.push({ type: 'set', key: pendingKey, value: appliedMarker });
-    }
-    if (receiptKey) {
-      mutations.push({ type: 'set', key: receiptKey, value: appliedMarker });
     }
 
     if (this.#kv.atomic) {
@@ -141,7 +158,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       } catch (error) {
         if (
           (ttlMs > 0 || trackPending) &&
-          await this.#isCommittedApplied([appliedKey, pendingKey, receiptKey], token)
+          await this.#isCommittedApplied(appliedKey, pendingKey, token)
         ) {
           return;
         }
@@ -154,15 +171,12 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     if (trackPending) {
       await this.#kv.set(pendingKey, appliedMarker);
     }
-    if (receiptKey) {
-      await this.#kv.set(receiptKey, appliedMarker);
-    }
     await this.#kv.delete(activeKey);
     if (ttlMs > 0) {
       try {
         await this.#kv.set(appliedKey, appliedMarker, { expireIn: ttlMs });
       } catch (error) {
-        if (await this.#isCommittedApplied([appliedKey, pendingKey, receiptKey], token)) return;
+        if (await this.#isCommittedApplied(appliedKey, pendingKey, token)) return;
         throw error;
       }
     } else {
@@ -171,96 +185,72 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   }
 
   /**
-   * Clear the no-TTL pending-completion guard once the linked execution row commits, and consume
-   * the applied proof of the receipt named by `messageId` when it links the same execution.
+   * Clear the no-TTL pending-completion guard once the linked execution row commits. With
+   * `recordSettledReceipt`, atomically store a settled-receipt record for the guarded message.
    */
   async clearPendingCompletion(
     key: string,
     executionId?: string,
-    messageId?: string,
+    options?: Readonly<{ recordSettledReceipt?: boolean }>,
   ): Promise<void> {
-    const keys = [this.#pendingCompleteKey(key)];
-    if (messageId) keys.push(this.#receiptKey(key, messageId));
-    const entries = await Promise.all(keys.map((kvKey) => this.#kv.get<AppliedMarker>(kvKey)));
-    const stale: AtomicCheck[] = [];
-    entries.forEach((entry, index) => {
-      if (entry && (executionId === undefined || entry.value.executionId === executionId)) {
-        stale.push({ key: keys[index], versionstamp: entry.versionstamp });
+    const pendingKey = this.#pendingCompleteKey(key);
+    const existing = await this.#kv.get<AppliedMarker>(pendingKey);
+    if (!existing) return;
+    if (executionId !== undefined && existing.value.executionId !== executionId) return;
+    const owner = options?.recordSettledReceipt ? existing.value.messageId : undefined;
+    const receipt: SettledReceiptRecord | undefined = owner
+      ? {
+        key,
+        messageId: owner,
+        ...(existing.value.executionId ? { executionId: existing.value.executionId } : {}),
+        settledAt: this.#now().toISOString(),
       }
-    });
-    if (stale.length === 0) return;
-    if (!this.#kv.atomic) {
-      for (const { key: staleKey } of stale) await this.#kv.delete(staleKey);
+      : undefined;
+    const mutations: AtomicMutation[] = [{ type: 'delete', key: pendingKey }];
+    if (receipt) {
+      mutations.push({
+        type: 'set',
+        key: this.#settledReceiptKey(key, receipt.messageId),
+        value: receipt,
+        expireIn: this.#receiptTtlMs,
+      });
+    }
+    if (this.#kv.atomic) {
+      await this.#kv.atomic([{ key: pendingKey, versionstamp: existing.versionstamp }], mutations);
       return;
     }
-    await this.#kv.atomic(
-      stale,
-      stale.map(({ key: staleKey }): AtomicMutation => ({ type: 'delete', key: staleKey })),
-    );
+    if (receipt) {
+      await this.#kv.set(this.#settledReceiptKey(key, receipt.messageId), receipt, {
+        expireIn: this.#receiptTtlMs,
+      });
+    }
+    await this.#kv.delete(pendingKey);
   }
 
   /** Read-only check for existing durable settlement without acquiring a new active claim. */
   async inspect(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim | null> {
-    return await this.#settledClaim(await resolveWorkerIdempotencyKey(input), input.messageId);
+    const resolved = await resolveWorkerIdempotencyKey(input);
+    const [pending, applied, quarantined, receipt] = await Promise.all([
+      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(resolved.key)),
+      this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
+      this.#readSettledReceipt(resolved.key, input.messageId),
+    ]);
+    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
+    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
+    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
+    return null;
   }
 
   /**
    * Durably record a quarantine entry when post-effect `markApplied` could not be confirmed.
    * Checks for an already-committed applied or pending marker first and stores quarantine without TTL.
    */
-  async quarantine(
+  quarantine(
     record: WorkerIdempotencyQuarantineRecord,
   ): Promise<WorkerIdempotencyQuarantineResult> {
-    const activeKey = this.#activeKey(record.key);
-    const quarantinedKey = this.#quarantinedKey(record.key);
-    const verify = () => this.#verifyQuarantineAfterError(record.key, record.messageId);
-
-    if (this.#kv.atomic) {
-      for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-        const [active, settled] = await Promise.all([
-          this.#kv.get<ActiveClaim>(activeKey),
-          this.#committedSettlement(record.key, record.messageId),
-        ]);
-        if (settled) return settled;
-
-        const checks = this.#absentSettlementChecks(record.key, record.messageId);
-        const mutations: AtomicMutation[] = [
-          { type: 'set', key: quarantinedKey, value: record },
-        ];
-        if (active && (record.token === undefined || active.value.token === record.token)) {
-          checks.push({ key: activeKey, versionstamp: active.versionstamp });
-          mutations.push({ type: 'delete', key: activeKey });
-        }
-
-        let result: AtomicResult;
-        try {
-          result = await this.#kv.atomic(checks, mutations);
-        } catch (error) {
-          const verified = await verify();
-          if (verified) return verified;
-          throw error;
-        }
-        if (result.ok) return { status: 'quarantined', record };
-      }
-      const settled = await verify();
-      if (settled) return settled;
-      throw new Error('Worker idempotency quarantine conflict');
-    }
-
-    const settled = await this.#committedSettlement(record.key, record.messageId);
-    if (settled) return settled;
-    try {
-      await this.#kv.set(quarantinedKey, record);
-    } catch (error) {
-      const verified = await verify();
-      if (verified) return verified;
-      throw error;
-    }
-    const active = await this.#kv.get<ActiveClaim>(activeKey);
-    if (active && (record.token === undefined || active.value.token === record.token)) {
-      await this.#kv.delete(activeKey);
-    }
-    return { status: 'quarantined', record };
+    return writeQuarantine(this.#kv, this.#quarantineKeys(record.key), record, CLAIM_ATTEMPTS);
   }
 
   /** Read a durable quarantine record for one idempotency key, if present. */
@@ -305,12 +295,25 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
     const activeKey = this.#activeKey(resolved.key);
+    const pendingKey = this.#pendingCompleteKey(resolved.key);
+    const appliedKey = this.#appliedKey(resolved.key);
+    const quarantinedKey = this.#quarantinedKey(resolved.key);
+    const receiptKey = input.messageId
+      ? this.#settledReceiptKey(resolved.key, input.messageId)
+      : undefined;
     for (let attempt = 0; attempt < CLAIM_ATTEMPTS; attempt++) {
-      const [active, settled] = await Promise.all([
+      const [active, pending, applied, quarantined, receipt] = await Promise.all([
         this.#kv.get<ActiveClaim>(activeKey),
-        this.#settledClaim(resolved, input.messageId),
+        this.#kv.get<AppliedMarker>(pendingKey),
+        this.#kv.get<AppliedMarker>(appliedKey),
+        this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
+        this.#readSettledReceipt(resolved.key, input.messageId),
       ]);
-      if (settled) return settled;
+      // A settled-receipt record is proof for this exact message and outranks key-level state.
+      if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
+      if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+      if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
+      if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
       // Only a newer broker lease for this exact message can replace a live marker.
       // Caller-key duplicates from other messages must still wait for its owner.
       if (
@@ -321,19 +324,32 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         return { ...resolved, claimed: false, alreadyApplied: false };
       }
       const marker = this.#marker(resolved, input);
+      const checks: AtomicCheck[] = [
+        { key: activeKey, versionstamp: active?.versionstamp ?? null },
+        { key: pendingKey, versionstamp: null },
+        { key: appliedKey, versionstamp: null },
+        { key: quarantinedKey, versionstamp: null },
+      ];
+      if (receiptKey) checks.push({ key: receiptKey, versionstamp: null });
       const result = await this.#kv.atomic!(
-        [
-          { key: activeKey, versionstamp: active?.versionstamp ?? null },
-          ...this.#absentSettlementChecks(resolved.key, input.messageId),
-        ],
+        checks,
         [{ type: 'set', key: activeKey, value: marker, expireIn: this.#activeTtlMs }],
       );
       if (result.ok) {
         return { ...resolved, claimed: true, alreadyApplied: false, token: marker.token };
       }
     }
-    return (await this.#settledClaim(resolved, input.messageId)) ??
-      { ...resolved, claimed: false, alreadyApplied: false };
+    const [pending, applied, quarantined, receipt] = await Promise.all([
+      this.#kv.get<AppliedMarker>(pendingKey),
+      this.#kv.get<AppliedMarker>(appliedKey),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
+      this.#readSettledReceipt(resolved.key, input.messageId),
+    ]);
+    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
+    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
+    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
+    return { ...resolved, claimed: false, alreadyApplied: false };
   }
 
   async #sequentialClaim(
@@ -341,8 +357,19 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     input: WorkerIdempotencyInput,
   ): Promise<WorkerIdempotencyClaim> {
     const activeKey = this.#activeKey(resolved.key);
-    const settled = await this.#settledClaim(resolved, input.messageId);
-    if (settled) return settled;
+    const pendingKey = this.#pendingCompleteKey(resolved.key);
+    const appliedKey = this.#appliedKey(resolved.key);
+    const quarantinedKey = this.#quarantinedKey(resolved.key);
+    const [pending, applied, quarantined, receipt] = await Promise.all([
+      this.#kv.get<AppliedMarker>(pendingKey),
+      this.#kv.get<AppliedMarker>(appliedKey),
+      this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
+      this.#readSettledReceipt(resolved.key, input.messageId),
+    ]);
+    if (receipt) return toReceiptSettledClaim(resolved, receipt.value);
+    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
+    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     if (await this.#kv.has(activeKey)) {
       return { ...resolved, claimed: false, alreadyApplied: false };
     }
@@ -377,82 +404,43 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     return [...this.#prefix, 'quarantined', key];
   }
 
-  /** Durable applied proof for one queue receipt, kept until that receipt consumes it. */
-  #receiptKey(key: string, messageId: string): KvKey {
-    return [...this.#prefix, 'receipt', key, messageId];
+  #settledReceiptKey(key: string, messageId: string): KvKey {
+    return [...this.#prefix, 'settled-receipt', key, messageId];
   }
 
-  /** Read every durable settlement marker for a key, plus the delivering receipt's own proof. */
-  async #readSettlement(key: string, messageId?: string) {
-    const [receipt, applied, pending, quarantined] = await Promise.all([
-      messageId ? this.#kv.get<AppliedMarker>(this.#receiptKey(key, messageId)) : null,
-      this.#kv.get<AppliedMarker>(this.#appliedKey(key)),
-      this.#kv.get<AppliedMarker>(this.#pendingCompleteKey(key)),
-      this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(key)),
-    ]);
-    return { receipt, applied, pending, quarantined };
-  }
-
-  /** Non-claim response for existing settlement; this receipt's own proof takes precedence. */
-  async #settledClaim(
-    resolved: WorkerResolvedIdempotencyKey,
-    messageId?: string,
-  ): Promise<WorkerIdempotencyClaim | null> {
-    const { receipt, applied, pending, quarantined } = await this.#readSettlement(
-      resolved.key,
-      messageId,
-    );
-    if (receipt) return toAlreadyAppliedClaim(resolved, receipt.value, false, true);
-    if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
-    if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
-    return null;
-  }
-
-  /** Committed settlement seen by a quarantine attempt, or `null` when none exists yet. */
-  async #committedSettlement(
+  #readSettledReceipt(
     key: string,
-    messageId?: string,
-  ): Promise<WorkerIdempotencyQuarantineResult | null> {
-    const { receipt, applied, pending, quarantined } = await this.#readSettlement(key, messageId);
-    const marker = receipt ?? pending ?? applied;
-    if (marker) return toAlreadyAppliedQuarantineResult(marker.value);
-    if (quarantined) return { status: 'quarantined', record: quarantined.value };
-    return null;
+    messageId: string | undefined,
+  ): Promise<KvEntry<SettledReceiptRecord> | null> {
+    if (!messageId) return Promise.resolve(null);
+    return this.#kv.get<SettledReceiptRecord>(this.#settledReceiptKey(key, messageId));
   }
 
-  /** Atomic checks asserting that no settlement marker exists for a key or receipt. */
-  #absentSettlementChecks(key: string, messageId?: string): AtomicCheck[] {
-    const keys = [this.#pendingCompleteKey(key), this.#appliedKey(key), this.#quarantinedKey(key)];
-    if (messageId) keys.push(this.#receiptKey(key, messageId));
-    return keys.map((kvKey) => ({ key: kvKey, versionstamp: null }));
+  #quarantineKeys(key: string): QuarantineKeys {
+    return {
+      active: this.#activeKey(key),
+      applied: this.#appliedKey(key),
+      pending: this.#pendingCompleteKey(key),
+      quarantined: this.#quarantinedKey(key),
+    };
   }
 
   /** Read-only verification after an ambiguous write failure; preserves original error on read fault. */
   async #isCommittedApplied(
-    keys: readonly (KvKey | undefined)[],
+    appliedKey: KvKey,
+    pendingKey: KvKey,
     token?: string,
   ): Promise<boolean> {
     try {
-      const entries = await Promise.all(
-        keys.map((kvKey) => kvKey ? this.#kv.get<AppliedMarker>(kvKey) : null),
-      );
-      return entries.some((entry) =>
-        entry !== null && (token === undefined || entry.value.token === token)
-      );
+      const [pending, applied] = await Promise.all([
+        this.#kv.get<AppliedMarker>(pendingKey),
+        this.#kv.get<AppliedMarker>(appliedKey),
+      ]);
+      const match = (entry: { value: AppliedMarker } | null): boolean =>
+        entry !== null && (token === undefined || entry.value.token === token);
+      return match(pending) || match(applied);
     } catch {
       return false;
-    }
-  }
-
-  async #verifyQuarantineAfterError(
-    key: string,
-    messageId?: string,
-  ): Promise<WorkerIdempotencyQuarantineResult | null> {
-    try {
-      return await this.#committedSettlement(key, messageId);
-    } catch {
-      return null;
     }
   }
 }

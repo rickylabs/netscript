@@ -30,7 +30,7 @@ import {
   createWorkerSettlementContext,
   requireEnabledTargetOrRecover,
   settleOrRecoverPostEffect,
-} from '../src/runtime/settlement-delivery.ts';
+} from '../src/runtime/settlement-recovery.ts';
 import { workerJobLogger } from './job-logger.ts';
 import { executeWorkerJob } from './job-execution.ts';
 import type { JobExecutionContext, WorkerDispatchContext } from './worker-options.ts';

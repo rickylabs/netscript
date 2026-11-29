@@ -47,8 +47,25 @@ export interface WorkerSettlementContext {
 export interface PendingExecutionCompletion {
   readonly executionId: string;
   readonly completion: WorkerCompleteExecutionOptions;
-  /** Queue receipt that applied this execution; only it may take the in-process repair shortcut. */
+  /** Queue message whose applied effect produced this pending completion (receipt identity). */
   readonly messageId?: string;
+}
+
+/** In-flight post-effect settlement reserved before its first await, with receipt identity. */
+export interface SettlingEffect {
+  readonly promise: Promise<void>;
+  /** Queue message whose post-effect settlement is in flight. */
+  readonly messageId?: string;
+  /** Final settlement outcome, set before `promise` resolves. */
+  outcome?: 'completed' | 'completion_deferred' | 'quarantined';
+}
+
+/**
+ * Whether two receipt identities name the same queue message. Two absent IDs (direct, non-queue
+ * dispatch) compare equal so non-queue callers keep caller-key-scoped recovery.
+ */
+export function isSameReceipt(a: string | undefined, b: string | undefined): boolean {
+  return a === b;
 }
 
 /** Active in-process latch preventing claim takeover or provider replay on same-process redelivery. */
@@ -70,7 +87,7 @@ export interface LatchedUnpersistedEffect {
 
 /** Per-idempotency-store in-process latch and KV-independent health counter tracker. */
 export class WorkerSettlementRecoveryTracker {
-  readonly settlingEffects: Map<string, Promise<void>> = new Map();
+  readonly settlingEffects: Map<string, SettlingEffect> = new Map();
   readonly unpersistedEffects: Map<string, LatchedUnpersistedEffect> = new Map();
   readonly pendingCompletions: Map<string, PendingExecutionCompletion> = new Map();
   readonly inProcessQuarantined: Set<string> = new Set();
@@ -100,9 +117,14 @@ export class WorkerSettlementRecoveryTracker {
     emitSettlementMetrics(workerId, { unpersistedEffectLatches: this.unpersistedEffects.size });
   }
 
-  /** Release an in-process latch after durable completion or durable quarantine commits. */
-  clearLatch(resolvedKey: string, workerId: string): void {
-    if (this.unpersistedEffects.delete(resolvedKey)) {
+  /**
+   * Release an in-process latch after durable completion or durable quarantine commits. With
+   * `claimToken`, only the latch held by that claim is released.
+   */
+  clearLatch(resolvedKey: string, workerId: string, claimToken?: string): void {
+    const entry = this.unpersistedEffects.get(resolvedKey);
+    if (entry && (claimToken === undefined || entry.claim.token === claimToken)) {
+      this.unpersistedEffects.delete(resolvedKey);
       emitSettlementMetrics(workerId, { unpersistedEffectLatches: this.unpersistedEffects.size });
     }
     if (this.unpersistedEffects.size === 0) {
@@ -148,6 +170,13 @@ export class WorkerSettlementRecoveryTracker {
       }, delayMs);
     };
     schedule(INITIAL_LATCH_PUMP_DELAY_MS);
+  }
+
+  /** Drop the in-process pending completion for `key` only when it tracks `executionId`. */
+  deletePendingCompletion(key: string, executionId: string): void {
+    if (this.pendingCompletions.get(key)?.executionId === executionId) {
+      this.pendingCompletions.delete(key);
+    }
   }
 
   /** Synchronously stop any armed background latch recovery timer and listener. */

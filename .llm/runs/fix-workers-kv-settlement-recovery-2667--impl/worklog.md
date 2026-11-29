@@ -1,0 +1,152 @@
+# Worklog: #2667 post-effect KV settlement recovery (PR #2725)
+
+## Run Metadata
+
+| Field          | Value                                                                         |
+| -------------- | ----------------------------------------------------------------------------- |
+| Run ID         | `fix-workers-kv-settlement-recovery-2667--impl`                               |
+| Branch         | `fix/2667-workers-kv-settlement-recovery` (PR #2725)                          |
+| Archetype      | ARCHETYPE-5 plugin (`plugins/workers`) + `packages/plugin-workers-core` store |
+| Scope overlays | none                                                                          |
+| Owner design   | Option 1 with 1i (issue #2667), unchanged                                     |
+
+## Round 5 (implementation), base head `1af461125`
+
+| Role        | Identity                                                                             |
+| ----------- | ------------------------------------------------------------------------------------ |
+| Implementer | `claudeAgent/claude-opus-5-5` at `xhigh` (T3 child session, local worktree)          |
+| Coordinator | Claude Opus 5.5, main lane (separate session)                                        |
+| Evaluator   | planned `codex/gpt-6.2-sol` at `xhigh` (cross-family, separate session; not run here) |
+
+Scope: the three Round-4 IMPL-EVAL P1 findings on head `1af461125`. All three share one root cause,
+the same one as the Round-3 P1: settlement proof was scoped to the caller idempotency key. The
+invariants, the mechanism and the full ordering table are in [`design.md`](./design.md).
+
+### Design checkpoint
+
+- Settlement proof is now **receipt-scoped**. A durable settled-receipt record
+  `[prefix, 'settled-receipt', callerKey, messageId]` is written atomically with every
+  recovery-path pending-guard clear. `claim()` and `inspect()` check it first (and the claim CAS
+  fences it). In-process trackers carry receipt identity, and their shortcuts fire only for the
+  same receipt.
+- Two deviations from the coordinator's suggested mechanism, both recorded in `design.md`:
+  - the record is **not consumed** on use, because consuming before the native ack would reopen
+    replay on crash; it expires by TTL;
+  - the record is written on **every** recovery-path clear, not only on foreign clears. That also
+    covers concurrent-duplicate and handback copies, and it stays off the hot path.
+- Retention: `receiptTtlMs` option, or env `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`.
+  Default 7 days; floor `max(appliedTtlMs, activeTtlMs)`.
+- File-size discipline (F-1):
+  - the latch-retry machinery moved from `settlement-recovery.ts` (497 lines at base) to the new
+    `settlement-latch-retry.ts`;
+  - the store's quarantine write moved to the new `kv-worker-idempotency-quarantine.ts`;
+  - no touched file exceeds 500 lines. The over-cap queue adapters are untouched this round.
+
+### Audit (step 3)
+
+Every place that clears a pending guard, drops a latch, or answers `alreadyApplied`/`completed` from
+caller-key state:
+
+| Site                                                     | Before                                        | After                                                                      |
+| -------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------- |
+| pre-claim `pendingCompletions` shortcut                  | fired for any receipt (Round-4 F1)            | same receipt only; owner `messageId` stored on the entry                   |
+| pre-claim latch shortcut                                 | answered N from M's retry (audit find)        | N helps settle M, then claims or stays retained; never answered from M     |
+| latch `inFlight` wait → `quarantined`                    | any receipt                                   | same receipt only; others re-evaluate                                      |
+| `settlingEffects` wait                                   | fell through to claim (TTL-0 duplicate replay) | same receipt answered by the in-flight outcome; others re-evaluate        |
+| repair terminal / running clears                         | no receipt proof (Round-4 F2)                 | atomic clear + settled-receipt record for the guard owner                 |
+| latch retry and late-applied clears (pump or N)          | no receipt proof (Round-4 F3)                 | atomic clear + settled-receipt record                                      |
+| running-row repair, owner ID absent vs queue receipt     | queue receipt acked without running           | provably distinct receipt runs its own effect                              |
+| `clearLatch` by key                                      | could drop another claim's latch              | token-guarded                                                              |
+| `pendingCompletions.delete` by key                       | could drop another execution's entry          | execution-ID-guarded                                                       |
+| normal-path clear (first attempt, receipt in hand)       | unchanged                                     | unchanged (no record; TTL-0 ack window documented)                        |
+| Case (b) quarantine vs distinct receipt                  | caller-key fence                              | unchanged; owner question raised (see design.md)                           |
+
+### RED (on `1af461125`, new file `plugins/workers/tests/settlement-receipt-scope_test.ts`)
+
+Command:
+`deno test --allow-all --unstable-kv --sanitize-ops --sanitize-resources --trace-leaks plugins/workers/tests/settlement-receipt-scope_test.ts`
+
+The first run reproduced F1, F2 (TTL 0, live-then-expired), F3 and the latch audit case. The
+`ttl-expired` variant passed only because msg-2's own fresh marker covered msg-1. The test was
+tightened to let every marker expire, then re-run against base:
+
+```text
+Round-4 F1: repeated same-process delivery of a distinct receipt ... FAILED   (job #1: acked, expected handback)
+Round-4 F2: ... (ttl-0) ... FAILED                                            (calls [msg-1, msg-2, msg-1])
+Round-4 F2: ... (ttl-expired) ... FAILED                                      (calls [msg-1, msg-2, msg-1])
+Round-4 F2: ... (ttl-live-then-expired) ... FAILED                            (calls [msg-1, msg-1])
+Round-4 F3: Case (b) background pump settlement ... FAILED                    (calls [msg-1, msg-1, msg-1])
+Round-5 audit: distinct receipt meets another receipt's in-process latch ... FAILED (msg-2 never ran)
+Round-5 audit: concurrent duplicate of the same receipt ... FAILED            (calls [msg-1, msg-1])
+FAILED | 0 passed | 7 failed
+```
+
+A final full-file RED run against the base sources (all 8 tests, including the direct-dispatch
+audit case) is recorded under "RED re-check" below.
+
+### GREEN and validation (head before push)
+
+| Command                                                                                                                                                                                                                                                          | Exit / result                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `deno test ... --sanitize-ops --sanitize-resources --trace-leaks plugins/workers/tests/settlement-receipt-scope_test.ts`                                                                                                                                          | 0 · 8 passed                                                              |
+| `deno test ... packages/plugin-workers-core/src/stores/kv-worker-idempotency-receipt_test.ts`                                                                                                                                                                     | 0 · 5 passed                                                              |
+| Sanitized related set (14 files: receipt-scope, regressions, round3, post-success, kv-settlement-recovery, settlement-persistence, case-ab, store, store concurrency, execution-retention, worker-settlement-metrics, type-refs, queue receipt-retention, queue nack-ambiguity) | 0 · 59 passed, 0 failed, 1 ignored (pre-existing real-Redis test)         |
+| Case (b) polling test `kv-settlement-case-ab-recovery_test.ts` × 5 (sanitized)                                                                                                                                                                                    | 0 × 5 · 3 passed each                                                     |
+| `run-deno-check.ts --root packages/queue --root packages/plugin-workers-core --root packages/telemetry --root plugins/workers --ext ts,tsx` (passes `--unstable-kv`)                                                                                             | 0 · 523 files, 0 findings                                                 |
+| `run-deno-lint.ts` (same roots, `--ext ts,tsx`)                                                                                                                                                                                                                  | 0 · 523 files, 0 findings                                                 |
+| `run-deno-fmt.ts` (same roots, `--ext ts,tsx --ignore-line-endings`)                                                                                                                                                                                             | 0 · 523 files, 0 findings                                                 |
+| `deno task quality:gate` (quality:scan + arch:check)                                                                                                                                                                                                             | 0 · no F-1/F-10/F-16 warning on any touched file                          |
+| `deno publish --dry-run --allow-dirty` in `packages/plugin-workers-core`, `plugins/workers`                                                                                                                                                                      | 0, 0 · no slow types (pre-existing dynamic-import warnings only)          |
+| `git diff origin/main...HEAD -- deno.lock`                                                                                                                                                                                                                       | empty                                                                     |
+
+Carrier regeneration and docs checks follow the source commit, because the corpus generator reads
+committed sources. They are recorded below.
+
+### RED re-check (all 8 tests, base sources restored over head `539844477`)
+
+`git checkout 1af461125 -- <the 7 changed source files>`, run, `git checkout HEAD -- <same>`:
+`FAILED | 0 passed | 8 failed`. That covers F1, F2 ×3, F3, the latch audit, the concurrent-duplicate
+audit and the direct-dispatch audit. The working tree was clean afterwards.
+
+### Carriers and docs (after source commit `539844477`)
+
+| Command                            | Exit                                                                   |
+| ---------------------------------- | ---------------------------------------------------------------------- |
+| `deno task gen:mcp-export-corpus`  | 0 · `export-surface-corpus.generated.ts` refreshed (2 lines)           |
+| `deno task check:mcp-export-corpus`| 0                                                                      |
+| `deno task check:publish-assets`   | 0                                                                      |
+| `deno task check:agent-docs-prose` | 0                                                                      |
+| `deno task check:assets-barrel`    | 0 (no diff beyond the corpus)                                          |
+| `deno task docs:exports-drift`     | 0                                                                      |
+| `deno task docs:accuracy`          | 0                                                                      |
+
+### Drift: a parallel lane pushed a competing Round-5 fix to the PR branch
+
+`git fetch` at 14:14 CET showed the PR branch at `28e3de126`, not the base `1af461125`:
+
+- `01a9a3dec fix(workers): keep receipt-level settlement proof across Round-4 replay paths`
+- `28e3de126 chore(mcp): refresh export-surface corpus`
+
+Both were authored 14:04–14:06 CET by the same git identity, co-authored by Claude Opus 5.5. That
+lane chose a different mechanism. On every `markApplied` it writes a no-TTL per-receipt proof
+(`[prefix, 'receipt', key, messageId]`), and the owner receipt consumes that proof on its
+normal-path clear or on its recovery skip.
+
+Cross-check (sanitized; checkouts restored afterwards):
+
+| Suite                                                                 | On their head `28e3de126` | On this head `539844477` |
+| --------------------------------------------------------------------- | ------------------------- | ------------------------ |
+| `settlement-receipt-scope_test.ts` (this lane, 8 tests)               | 4 passed, **4 failed**    | 8 passed                 |
+| `settlement-recovery-round4_test.ts` (their lane, 4 tests)            | 4 passed                  | 4 passed                 |
+
+Their failures:
+
+1. **F3, second redelivery after the pump settles.** The first redelivery consumes the proof, so a
+   second copy of the original receipt (lost ack, or a duplicate copy) replays.
+2. **Latch audit, second redelivery.** Same consume-on-use window.
+3. **Concurrent duplicate of the same receipt at TTL 0.** The duplicate replays.
+4. **Direct dispatch, then a queue receipt.** The queue receipt is acked without running.
+
+A fast-forward push is impossible without integrating `01a9a3dec`. Superseding another lane's pushed
+design is the coordinator's decision, so this lane did not push, merge, or comment on the PR. The
+head stays local in this worktree pending that decision.
