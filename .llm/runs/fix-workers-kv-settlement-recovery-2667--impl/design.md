@@ -147,6 +147,13 @@ Tests: `S` = `plugins/workers/tests/settlement-receipt-scope_test.ts`, `REG` =
   claims then keep their own latch, because latches are keyed per claim token.
   - M's quarantine never treats N's marker as its own proof; proof requires M's token or message ID.
   - M quarantines once N's guard clears, or settles from its own settled-receipt record.
+- *(Round 9.)* **Latch origin.** Each latch records the worker, idempotency port and execution
+  store that created it. Whichever worker retries the latch settles through those stores, so a
+  helper never completes the wrong row or applies its own TTL. A Case (a) repair that cannot see
+  the execution row hands back rather than recording settlement. One bounded helping pass tries
+  every foreign latch on a key.
+- *(Round 9.)* **Follow-ups.** Pump hand-off between workers in one scope is #2728; a fenced
+  recovery completion is #2729.
 - *(Round 8.)* **Recovery scope.** In-process recovery state is scoped to the port's
   `recoveryScope`. `KvWorkerIdempotencyStore` shares one scope per KV handle and key prefix, so
   two stores over one namespace in a process share latches, admissions and pending completions.

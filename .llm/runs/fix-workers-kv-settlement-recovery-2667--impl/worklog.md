@@ -331,3 +331,46 @@ Each finding has a regression that fails on `35e3055cf`:
 The design notes now mark these Round-8 changes. They also correct the active-claim-TTL residual,
 which had said a foreign marker could serve as proof. The PR body no longer describes the removed
 non-CAS fallback.
+
+## Round 9 IMPL-EVAL result, owner decision, and fixes
+
+Round 9 (Codex `gpt-6.2-astra`, `xhigh`, on `715bf71e0`) returned **CHANGES_REQUESTED**
+(https://github.com/rickylabs/netscript/pull/2725#issuecomment-7258904572) with nine findings: one
+P1, seven P2 and one P3. All 86 checked-in settlement tests passed. Four findings (F1, F2, F4, F8)
+stem from the Round-8 shared recovery scope.
+
+### Owner decision: review-loop cap (recorded verbatim)
+
+The owner was asked how to proceed, given a loop that was not converging and 0.0.10 waiting on
+this PR. Answer:
+
+> "Fix most, final capped round (Recommended)"
+
+- Fixed now: F1 (P1), F2, F3, F5 (read-failure case), F6, F7, F8 and F9.
+- Filed as follow-ups:
+  - #2728: keep latch recovery running when the pump-arming worker stops (F4).
+  - #2729: fence recovery completion against a concurrent terminal transition (the F5 race).
+- Round 10 is the final review. Only a new P0 or P1 finding blocks the merge; new P2 and P3
+  findings become follow-up issues.
+
+### Fixes (`75dc00d10`)
+
+| # | Severity | Finding | Fix |
+| - | -------- | ------- | --- |
+| 1 | P1 | A helper acknowledged a receipt against its own execution store and its own applied TTL. | Latches carry `origin` (the creating worker's stores), and every retry uses it. A Case (a) repair that cannot see the row hands back. |
+| 2 | P2 | `JSON.stringify` merged `-0` and `0` prefixes and threw on bigint prefixes. | The scope id encodes each key part by Deno KV identity. |
+| 3 | P2 | A helper always retried the first latch even when it was blocked by another. | One bounded pass tries every foreign latch. |
+| 4 | P2 | The pump stopped with the arming worker while a sibling stayed live. | Deferred to #2728. |
+| 5 | P2 | Recovery rewrote a terminal row after a failed status read, or across a concurrent completion. | A read failure now defers. The race is deferred to #2729. |
+| 6 | P2 | A tokenless quarantine deleted another receipt's active claim. | The active claim is released only when the message id matches. |
+| 7 | P2 | A refused tokenless `markApplied` confirmed from another receipt's marker. | Readback requires the supplied execution id. |
+| 8 | P2 | The latch gauge stayed stale for the owning worker. | Clearing a latch updates both the owner's and the clearer's gauge. |
+| 9 | P3 | A late scan failure armed a timer for a departed queue. | `retryScan` ignores queues without a route. |
+
+Regressions that fail on `715bf71e0`:
+- `settlement-recovery-round9_test.ts`: 8 cases.
+- `kv-worker-idempotency-receipt_test.ts`: F2, F6 and F7.
+- `deno-kv-undelivered-horizon_test.ts`: F9. The op sanitizer flags the stray timer.
+
+The F8 regression imports `npm:@opentelemetry/api@^1.9.1`, the range already pinned by the root
+import map; `deno.lock` is unchanged.
