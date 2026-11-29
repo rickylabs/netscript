@@ -18,9 +18,11 @@
  */
 
 import { DenoKvMessageQueue } from '@fedify/denokv';
+import { isQueueReceiptRetainedError } from '../../ports/errors.ts';
 import { type MessageEnvelope, toAddressedEnvelope, toDeadLetterRecord } from '../_envelope.ts';
 import { closeQuietly, type KvQueueConnection } from './connection.ts';
-import { KvParkedQueueStore } from './parked.ts';
+import { KvParkedQueueStore, undeliveredQueueKey } from './parked.ts';
+import { KvUndeliveredRecoveryController } from './undelivered-recovery.ts';
 import {
   type KvEnvelopeHandler,
   KvQueueRegistration,
@@ -95,9 +97,9 @@ export class KvQueueDispatcher {
   readonly #inFlight = new Set<Promise<void>>();
   readonly #stopping = new Set<Promise<void>>();
   readonly #parked: KvParkedQueueStore;
+  readonly #undelivered: KvUndeliveredRecoveryController;
   #admittedDeliveries = 0;
   #routingChanged = Promise.withResolvers<void>();
-  #writer: { readonly kv: Deno.Kv; readonly queue: DenoKvMessageQueue } | null = null;
   #loop: KvListenLoop | null = null;
 
   /**
@@ -120,6 +122,10 @@ export class KvQueueDispatcher {
         }
       },
     });
+    this.#undelivered = new KvUndeliveredRecoveryController(
+      (queueName) => this.#routes.has(queueName),
+      (queueName) => this.#parked.recoverUndelivered(queueName),
+    );
   }
 
   /**
@@ -151,12 +157,13 @@ export class KvQueueDispatcher {
       return;
     }
     const kv = await this.kv();
-    if (this.#writer?.kv !== kv) {
-      this.#writer = { kv, queue: new DenoKvMessageQueue(kv) };
-    }
-    const writer = this.#writer.queue;
-    const delay = delayMs ? Temporal.Duration.from({ milliseconds: delayMs }) : undefined;
-    await retryKnownUncommittedWrite(() => writer.enqueue(envelope, { delay }));
+    const options: { delay?: number; keysIfUndelivered: Deno.KvKey[] } = {
+      keysIfUndelivered: [undeliveredQueueKey(envelope)],
+      ...(delayMs ? { delay: Math.max(delayMs, 0) } : {}),
+    };
+    await retryKnownUncommittedWrite(async () => {
+      await kv.enqueue(envelope, options);
+    });
   }
 
   /** Mark `queueName` as paused by an identified live adapter/caller token. */
@@ -218,6 +225,7 @@ export class KvQueueDispatcher {
     }
     const leave = () => {
       this.#routes.remove(queueName, registration);
+      if (!this.#routes.has(queueName)) this.#undelivered.clearQueue(queueName);
       registration.close();
       this.#wakeRoutingWaiters();
       void registration.settle()
@@ -254,11 +262,16 @@ export class KvQueueDispatcher {
     if (this.#parked.hasActivity) {
       void this.#parked.scheduleUnpark(queueName);
     }
+    void this.#parked.recoverUndelivered(queueName).catch(() => {
+      this.#undelivered.retryScan(queueName);
+      return 0;
+    });
     return promise;
   }
 
   /** End registrations, stop dedicated loops, and close owned connections. */
   async close(): Promise<void> {
+    this.#undelivered.clearAll();
     this.#pausedQueues.clear();
     const registrations = this.#routes.drain();
     for (const registration of registrations) {
@@ -276,7 +289,6 @@ export class KvQueueDispatcher {
     }
     await Promise.all([...this.#stopping]);
     await this.#parked.flushAndUnparkAllForClose();
-    this.#writer = null;
     if (await this.#connection.close() && this.#loop) {
       await this.#loop.done;
     }
@@ -347,6 +359,7 @@ export class KvQueueDispatcher {
       return;
     }
     this.#loop = null;
+    this.#undelivered.clearAll();
     for (const registration of this.#routes.drain()) {
       registration.close();
       if (error === undefined) {
@@ -377,12 +390,20 @@ export class KvQueueDispatcher {
     while (true) {
       const registration = this.#routes.next(envelope.queueName);
       if (registration) {
-        const admitted = await registration.deliver(envelope);
-        if (admitted) {
-          return;
+        try {
+          const admitted = await registration.deliver(envelope);
+          if (admitted) {
+            this.#undelivered.clearMessage(envelope.queueName, envelope.messageId);
+            return;
+          }
+          cancelledHandback = true;
+          continue;
+        } catch (error) {
+          if (isQueueReceiptRetainedError(error)) {
+            this.#undelivered.trackRetained(envelope.queueName, envelope.messageId);
+          }
+          throw error;
         }
-        cancelledHandback = true;
-        continue;
       }
       if (this.#routes.isEmpty) {
         if (this.#connection.dedicatedListener) {

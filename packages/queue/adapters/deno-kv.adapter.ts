@@ -14,7 +14,12 @@ import type {
   MessageQueue,
   NackOptions,
 } from '../ports/mod.ts';
-import { QueueConnectionError, QueueError, QueueErrorCode } from '../ports/mod.ts';
+import {
+  isQueueReceiptRetainedError,
+  QueueConnectionError,
+  QueueError,
+  QueueErrorCode,
+} from '../ports/mod.ts';
 import {
   createEnvelope,
   createMessageContext,
@@ -377,7 +382,11 @@ export class DenoKvAdapter<T = unknown> implements MessageQueue<T> {
     try {
       await handler(payload, context);
       await context.ack();
-    } catch {
+    } catch (error) {
+      if (isQueueReceiptRetainedError(error)) {
+        // Retain the native Deno KV receipt without issuing a counted requeue or KV write.
+        throw error;
+      }
       // Reuse any already-attempted settlement or publish one atomic requeue before native
       // acknowledgement; an unresolved failure rejects so native recovery retains the receipt.
       await context.nack({ requeue: true });

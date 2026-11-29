@@ -167,13 +167,17 @@ Deno.test('idempotency commit verification performs zero mutations when marker i
     const rawKv = await Deno.openKv(path);
     try {
       let trackMutations = false;
-      let mutationsDuringVerify = 0;
+      let nonQuarantineMutations = 0;
       class MutationTrackingKv extends DenoKvAdapter {
         override async atomic(
           checks: AtomicCheck[],
           mutations: AtomicMutation[],
         ): Promise<AtomicResult> {
-          if (trackMutations) mutationsDuringVerify += 1;
+          const isQuarantine = mutations.some((m) =>
+            m.type === 'set' && m.key[0] === 'workers' && m.key[1] === 'idempotency' &&
+            m.key[2] === 'quarantined'
+          );
+          if (trackMutations && !isQuarantine) nonQuarantineMutations += 1;
           const isApplied = mutations.some((m) =>
             m.type === 'set' && m.key[0] === 'workers' && m.key[1] === 'idempotency' &&
             m.key[2] === 'applied'
@@ -188,11 +192,14 @@ Deno.test('idempotency commit verification performs zero mutations when marker i
           return await super.atomic(checks, mutations);
         }
         override set(key: KvKey, value: unknown, options?: KvSetOptions): Promise<void> {
-          if (trackMutations) mutationsDuringVerify += 1;
+          const isQuarantinedExecution = key[0] === 'workers' && key[1] === 'executions' &&
+            typeof value === 'object' && value !== null && 'status' in value &&
+            value.status === 'quarantined';
+          if (trackMutations && !isQuarantinedExecution) nonQuarantineMutations += 1;
           return super.set(key, value, options);
         }
         override delete(key: KvKey): Promise<void> {
-          if (trackMutations) mutationsDuringVerify += 1;
+          if (trackMutations) nonQuarantineMutations += 1;
           return super.delete(key);
         }
       }
@@ -217,7 +224,13 @@ Deno.test('idempotency commit verification performs zero mutations when marker i
         Error,
         'ambiguous write outcome',
       );
-      assertEquals(mutationsDuringVerify, 0, 'verification must never mutate KV storage');
+      assertEquals(
+        nonQuarantineMutations,
+        0,
+        'commit verification must never replay applied/claim/release mutations; only Case (b) quarantine may persist',
+      );
+      assertEquals((await executionState.listByStatus('quarantined')).length, 1);
+      assertEquals((await executionState.listByStatus('running')).length, 0);
 
       // Backend without read-only lookup must stay unresolved with zero claim/release calls.
       let claimCalls = 0;

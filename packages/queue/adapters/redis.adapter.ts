@@ -15,7 +15,12 @@ import type {
   MessageContext,
   MessageQueue,
 } from '../ports/mod.ts';
-import { QueueConnectionError, QueueError, QueueErrorCode } from '../ports/mod.ts';
+import {
+  isQueueReceiptRetainedError,
+  QueueConnectionError,
+  QueueError,
+  QueueErrorCode,
+} from '../ports/mod.ts';
 import { createEnvelope, createMessageContext } from './_envelope.ts';
 import { RedisLeases } from './_redis-lease.ts';
 import { RedisListener } from './_redis-listener.ts';
@@ -346,7 +351,15 @@ export class RedisAdapter<T = unknown> implements MessageQueue<T> {
       await handler(envelope.payload, context);
       if (!settled) await context.ack();
     } catch (error) {
-      if (!settled) await context.nack({ requeue: true });
+      if (isQueueReceiptRetainedError(error)) {
+        if (!settled) {
+          await context.nack({ requeue: true, preserveDeliveryCount: true });
+        }
+        return;
+      }
+      if (!settled) {
+        await context.nack({ requeue: true });
+      }
       throw error;
     }
   }

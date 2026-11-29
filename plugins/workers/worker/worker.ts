@@ -15,7 +15,12 @@ import {
   type WorkerDrainOptions,
   type WorkerLifecycleState,
 } from '@netscript/plugin-workers-core/shutdown';
-import { createQueue, type MessageContext, type MessageQueue } from '@netscript/queue';
+import {
+  createQueue,
+  isQueueReceiptRetainedError,
+  type MessageContext,
+  type MessageQueue,
+} from '@netscript/queue';
 import type { JobRunnerClock, WorkerIdempotencyPort } from '@netscript/plugin-workers-core/runtime';
 import type { JobMessage, TaskMessage } from '@netscript/plugin-workers-core/runtime';
 import { createWorkerPool, type WorkerPool } from './job-runner-pool.ts';
@@ -24,6 +29,7 @@ import { describeTelemetryConfig, isTelemetryEnabled } from '@netscript/telemetr
 import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import type { Span } from '@netscript/telemetry/tracer';
 import { processWorkerJob } from './job-dispatcher.ts';
+import { getWorkerSettlementHealth } from '../src/runtime/settlement-recovery.ts';
 import {
   resolveListenerHealthyResetMs,
   type WorkerListenerSnapshot,
@@ -55,6 +61,8 @@ export type {
   WorkerJobRegistry,
   WorkerOptions,
   WorkerPayloadSchema,
+  WorkerSettlementHealth,
+  WorkerSettlementIncident,
   WorkerTaskExecutor,
   WorkerTaskRegistry,
   WorkerTaskResult,
@@ -195,16 +203,21 @@ export class Worker {
       },
       base.lastFatalError,
     );
+    const settlement = getWorkerSettlementHealth(this.idempotency);
+    const hasUnpersistedLatches = settlement.unpersistedEffectLatches > 0;
     const childHealth: ChildHealthSnapshot = Object.freeze({
       ...base,
       state: unhealthy?.childHealth.state ?? base.state,
-      dependencyReady: base.dependencyReady && listeners.every((listener) => listener.healthy),
+      dependencyReady: base.dependencyReady &&
+        !hasUnpersistedLatches &&
+        listeners.every((listener) => listener.healthy),
       restartCount: listeners.reduce((count, listener) => count + listener.restartCount, 0),
       lastFatalError: latestIncident,
     });
     return {
-      status: childHealth.state === 'ready' ? 'healthy' : 'degraded',
+      status: childHealth.state === 'ready' && !hasUnpersistedLatches ? 'healthy' : 'degraded',
       lifecycle: this.lifecycle,
+      settlement,
       childHealth,
       listeners,
     };
@@ -371,10 +384,12 @@ export class Worker {
               context as TracedMessageContext,
             );
           } catch (error) {
-            console.error(
-              `[Worker ${this.workerId}] Unexpected error processing job '${message.jobId}':`,
-              error instanceof Error ? error.message : String(error),
-            );
+            if (!isQueueReceiptRetainedError(error)) {
+              console.error(
+                `[Worker ${this.workerId}] Unexpected error processing job '${message.jobId}':`,
+                error instanceof Error ? error.message : String(error),
+              );
+            }
             throw error;
           }
         },

@@ -116,7 +116,7 @@ export type ListExecutionOptions = Readonly<{
 /** Options for completing a worker execution record. */
 export type CompleteExecutionOptions = Readonly<{
   /** Terminal status assigned to the execution. */
-  status: 'cancelled' | 'completed' | 'failed' | 'timeout';
+  status: 'cancelled' | 'completed' | 'failed' | 'quarantined' | 'timeout';
   /** Process-style exit code for the execution result. */
   exitCode?: number;
   /** Error message recorded for failed executions. */

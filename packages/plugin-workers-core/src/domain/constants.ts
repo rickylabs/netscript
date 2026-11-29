@@ -41,6 +41,7 @@ export const EXECUTION_STATUSES = [
   'failed',
   'cancelled',
   'timeout',
+  'quarantined',
 ] as const;
 
 /** Sources that can own a job definition. */
@@ -109,7 +110,8 @@ export type ExecutionStatus =
   | 'completed'
   | 'failed'
   | 'cancelled'
-  | 'timeout';
+  | 'timeout'
+  | 'quarantined';
 
 /** Source that owns a job definition. */
 export type JobSource = (typeof JOB_SOURCES)[number];

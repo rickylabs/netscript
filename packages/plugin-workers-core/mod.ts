@@ -29,11 +29,15 @@ export { inspectJob, inspectTask, inspectWorkflow } from './src/public/root.ts';
 export type { JobId, TaskId } from './src/public/root.ts';
 export type { CronHelpers, PermissionPresets } from './src/public/root.ts';
 export type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
+  WorkerIdempotencyQuarantineRecord,
+  WorkerIdempotencyQuarantineResult,
   WorkerIdempotencySource,
-} from './src/public/root.ts';
+  WorkerSettlementQuarantineReason,
+} from './src/ports/worker-idempotency-port.ts';
 export type { JobTools, JobToolSpan } from './src/telemetry/job-tools.ts';
 export type {
   JobBuilder,

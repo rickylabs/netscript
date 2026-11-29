@@ -10,6 +10,7 @@ export class WorkerDeliveryLease {
   private renewing?: Promise<void>;
   private stopped = false;
   private ownershipLost = false;
+  readonly #ended = Promise.withResolvers<void>();
   private readonly onShutdown = (): void => {
     this.controller.abort(new DOMException('Worker shutdown began.', 'ShutdownError'));
   };
@@ -24,6 +25,11 @@ export class WorkerDeliveryLease {
 
   get signal(): AbortSignal {
     return this.controller.signal;
+  }
+
+  /** Resolves once this delivery's dispatch has finished, on every outcome. */
+  get ended(): Promise<void> {
+    return this.#ended.promise;
   }
 
   /** Distinguish lost queue ownership from an explicit operator cancellation. */
@@ -49,7 +55,11 @@ export class WorkerDeliveryLease {
     this.stopped = true;
     clearTimeout(this.timer);
     this.shutdown?.removeEventListener('abort', this.onShutdown);
-    await this.renewing;
+    try {
+      await this.renewing;
+    } finally {
+      this.#ended.resolve();
+    }
   }
 
   private async renew(): Promise<void> {

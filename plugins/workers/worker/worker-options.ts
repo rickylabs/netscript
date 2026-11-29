@@ -71,7 +71,7 @@ export type WorkerCreateExecutionOptions = Readonly<{
 /** Options for completing a worker execution record. */
 export type WorkerCompleteExecutionOptions = Readonly<{
   /** Final execution status. */
-  status: 'completed' | 'failed' | 'timeout' | 'cancelled';
+  status: 'completed' | 'failed' | 'timeout' | 'cancelled' | 'quarantined';
   /** Process-style exit code. */
   exitCode?: number;
   /** Structured execution result. */
@@ -265,12 +265,48 @@ export function resolveWorkerQueueTriggers(
   return Object.freeze([...(queueTriggers ?? [])]);
 }
 
+/** Operator-visible summary of the most recent post-effect settlement incident. */
+export interface WorkerSettlementIncident {
+  /** ISO timestamp when the incident was recorded. */
+  readonly timestamp: string;
+  /** Runtime concept affected (`job` or `task`). */
+  readonly concept: 'job' | 'task';
+  /** Job or task identifier. */
+  readonly targetId: string;
+  /** Execution record identifier, if created. */
+  readonly executionId?: string;
+  /** Namespaced idempotency key for the affected delivery. */
+  readonly idempotencyKey: string;
+  /** Settlement phase where the incident occurred. */
+  readonly phase: 'execution_complete' | 'mark_applied' | 'quarantine';
+  /** Failure classification or recovery outcome. */
+  readonly failureClass: string;
+  /** Redacted error or recovery detail. */
+  readonly message: string;
+}
+
+/** In-process, KV-independent health counters for post-effect settlement recovery. */
+export interface WorkerSettlementHealth {
+  /** Active in-process "effect applied, not persisted" latches awaiting settlement/quarantine. */
+  readonly unpersistedEffectLatches: number;
+  /** Cumulative count of post-effect quarantine-write failures (independent of KV). */
+  readonly quarantineWriteFailures: number;
+  /** Cumulative count of deliveries durably quarantined after unconfirmed markApplied. */
+  readonly quarantinedDeliveries: number;
+  /** Cumulative count of stranded running executions repaired to completed on redelivery. */
+  readonly repairedCompletions: number;
+  /** Most recent post-effect settlement incident, if any. */
+  readonly lastIncident?: WorkerSettlementIncident;
+}
+
 /** Health snapshot for a worker runtime. */
 export interface WorkerHealthStatus {
   /** Lifecycle of this worker instance. */
   readonly lifecycle: WorkerLifecycleState;
   /** Durable job dead-letter sample, populated by readHealthStatus(). */
   readonly deadLetters?: Readonly<{ available: boolean; depth: number | null }>;
+  /** KV-independent post-effect settlement recovery counters and active latch count. */
+  readonly settlement?: WorkerSettlementHealth;
   /** Aggregate worker health state. */
   readonly status: 'healthy' | 'degraded';
   /** Shared child health contract for the background health route. */

@@ -176,3 +176,38 @@ export class QueueConfigurationError extends QueueError {
     this.name = 'QueueConfigurationError';
   }
 }
+
+/**
+ * Error thrown by a handler when delivery settlement cannot be persisted and the
+ * queue adapter must retain the native receipt without acknowledging the message
+ * or issuing a counted requeue.
+ */
+export class QueueReceiptRetainedError extends QueueError {
+  /** Marker inspected by queue adapters to retain the receipt without counted requeue. */
+  readonly retainReceipt = true;
+
+  /**
+   * Create a receipt-retention error preserving the underlying settlement failure.
+   *
+   * @param message - Human-readable settlement failure summary.
+   * @param cause - Underlying persistence error, if any.
+   * @param context - Optional structured settlement metadata.
+   */
+  constructor(message: string, cause?: unknown, context?: Record<string, unknown>) {
+    super(message, QueueErrorCode.HANDLER_ERROR, {
+      cause: cause instanceof Error ? cause : undefined,
+      context,
+    });
+    this.name = 'QueueReceiptRetainedError';
+  }
+}
+
+/**
+ * Return whether an error instructs queue adapters to retain the native receipt
+ * without acknowledging the delivery or issuing a counted requeue.
+ */
+export function isQueueReceiptRetainedError(error: unknown): error is QueueReceiptRetainedError {
+  if (error instanceof QueueReceiptRetainedError) return true;
+  if (typeof error !== 'object' || error === null) return false;
+  return 'retainReceipt' in error && (error as { retainReceipt?: unknown }).retainReceipt === true;
+}

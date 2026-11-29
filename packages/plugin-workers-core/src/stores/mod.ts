@@ -14,9 +14,13 @@ export type {
   WorkerIdempotencyKvStore,
 } from './kv-worker-idempotency-store.ts';
 export type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
+  WorkerIdempotencyQuarantineRecord,
+  WorkerIdempotencyQuarantineResult,
   WorkerIdempotencySource,
   WorkerResolvedIdempotencyKey,
+  WorkerSettlementQuarantineReason,
 } from '../runtime/mod.ts';

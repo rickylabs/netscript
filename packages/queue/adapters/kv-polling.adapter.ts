@@ -27,7 +27,7 @@ import type {
   MessageQueue,
   NackOptions,
 } from '../ports/mod.ts';
-import { QueueError, QueueErrorCode } from '../ports/mod.ts';
+import { isQueueReceiptRetainedError, QueueError, QueueErrorCode } from '../ports/mod.ts';
 import {
   KvPrefixes,
   pollingPendingKey,
@@ -611,8 +611,12 @@ export class KvPollingAdapter<T = unknown> implements MessageQueue<T> {
               `[KvPollingAdapter:${this.queueName}] Handler error for message ${message.id}:`,
               error,
             );
-            // Auto-nack with requeue on error
-            await context.nack({ requeue: true });
+            // Auto-nack with requeue on error; never issue a counted requeue on retained receipts.
+            await context.nack(
+              isQueueReceiptRetainedError(error)
+                ? { requeue: true, preserveDeliveryCount: true }
+                : { requeue: true },
+            );
           } finally {
             activeProcessing.delete(delivery);
           }

@@ -251,7 +251,11 @@ export async function startCombinedProcess(
     await scheduler.start();
     options.onStarted?.(async () => {
       const health = await worker.readHealthStatus();
-      return { ...health.childHealth, deadLetters: health.deadLetters };
+      return {
+        ...health.childHealth,
+        deadLetters: health.deadLetters,
+        ...(health.settlement ? { settlement: health.settlement } : {}),
+      };
     });
     if (options.signal?.aborted) return runtimeHandle;
     await worker.start();
@@ -300,4 +304,11 @@ export type {
   WorkerIdempotencyPort,
   WorkerIdempotencySource,
 } from '@netscript/plugin-workers-core/stores';
-export type { ScheduledJobInfo, Scheduler, Worker, WorkerHealthStatus } from '../worker/mod.ts';
+export type {
+  ScheduledJobInfo,
+  Scheduler,
+  Worker,
+  WorkerHealthStatus,
+  WorkerSettlementHealth,
+  WorkerSettlementIncident,
+} from '../worker/mod.ts';

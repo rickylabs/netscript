@@ -8,6 +8,7 @@
  */
 
 import type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
@@ -22,6 +23,7 @@ import type {
 import {
   type FailedSettlementOutcome,
   requireSettledWrite,
+  SETTLEMENT_FAILURE_CLASS,
   type SettlementCommitVerification,
   type SettlementOutcome,
   settleWriteWithVerification,
@@ -42,11 +44,32 @@ export {
 } from './settlement-retry.ts';
 
 /** Internal structural port for read-only execution-state lookups without expanding public types. */
-interface ReadableExecutionState {
+export interface ReadableExecutionState {
   readonly get?: (
     executionId: string,
   ) => Promise<(WorkerExecutionRecord & { readonly status?: string }) | null>;
 }
+
+/** Failure phase distinguishing Case (b) (`mark_applied`) from Case (a) (`execution_complete`). */
+export type AppliedSettlementPhase = 'mark_applied' | 'execution_complete';
+
+/** Discriminated result of settling both `markApplied` and `executionState.complete`. */
+export type AppliedExecutionSettlementOutcome =
+  | Readonly<{
+    settled: true;
+    value: WorkerExecutionRecord | null;
+    attempts: number;
+    verifiedAfterUnknown: boolean;
+    /** The row was removed before completion; the receipt was fenced as settled instead. */
+    executionMissing?: boolean;
+  }>
+  | Readonly<{
+    settled: false;
+    phase: AppliedSettlementPhase;
+    failureClass: FailedSettlementOutcome['failureClass'];
+    error: unknown;
+    attempts: number;
+  }>;
 
 /** Inputs for settling a job or task after its handler reported success. */
 export interface SettleAppliedExecutionInput {
@@ -143,27 +166,165 @@ export function settleExecutionCompletion(
   );
 }
 
+/** The execution row a recovery path would complete no longer exists in its execution store. */
+export class ExecutionRowMissingError extends Error {
+  /** Create the error for one missing execution row. */
+  constructor(readonly executionId: string) {
+    super(`Execution ${executionId} no longer exists`);
+    this.name = 'ExecutionRowMissingError';
+  }
+}
+
+/** Whether a recovery completion failed because its execution row no longer exists. */
+export function isExecutionRowMissing(outcome: SettlementOutcome<unknown>): boolean {
+  return !outcome.settled && outcome.error instanceof ExecutionRowMissingError;
+}
+
+/**
+ * Complete an execution from a recovery path unless it already reached a terminal status. A peer
+ * may have completed the row while this process still held a latch or a cached applied state, and
+ * `complete` rewrites `completedAt` and `duration`, so a terminal row is reported settled as is.
+ */
+export async function settleRecoveredCompletion(
+  executionState: WorkerExecutionState,
+  executionId: string,
+  completion: WorkerCompleteExecutionOptions,
+  signal?: AbortSignal,
+): Promise<SettlementOutcome<WorkerExecutionRecord | null>> {
+  const readable = executionState as WorkerExecutionState & ReadableExecutionState;
+  if (typeof readable.get === 'function') {
+    const read = await settleWriteWithVerification(() => readable.get!(executionId), { signal });
+    // An unread status cannot rule out a terminal row: defer rather than risk rewriting it.
+    if (!read.settled) return read;
+    if (read.value === null) return missingRow(executionId);
+    const status = read.value?.status;
+    if (status && status !== 'running' && status !== 'pending' && status !== 'queued') {
+      return {
+        settled: true,
+        value: read.value,
+        attempts: 0,
+        verifiedAfterUnknown: false,
+      };
+    }
+  }
+  const done = await settleExecutionCompletion(executionState, executionId, completion, signal);
+  // A store that can read rows returns `null` from complete() only when the row is gone.
+  if (done.settled && done.value === null && typeof readable.get === 'function') {
+    return missingRow(executionId);
+  }
+  return done;
+}
+
+function missingRow(executionId: string): SettlementOutcome<WorkerExecutionRecord | null> {
+  return {
+    settled: false,
+    failureClass: SETTLEMENT_FAILURE_CLASS.UNKNOWN_COMMIT_OUTCOME,
+    error: new ExecutionRowMissingError(executionId),
+    attempts: 0,
+  };
+}
+
+/** Build bounded applied-marker metadata linking a durable applied marker to its execution row. */
+export function buildAppliedMarkerMetadata(
+  executionId: string,
+  completion: WorkerCompleteExecutionOptions,
+): WorkerIdempotencyAppliedMetadata {
+  return {
+    executionId,
+    exitCode: completion.exitCode,
+    result: completion.result,
+    error: completion.error,
+  };
+}
+
+/**
+ * Clear the no-TTL pending-completion guard with bounded transient retry. Recovery paths pass
+ * `recordSettledReceipt` so the guarded message keeps durable receipt-scoped proof, and
+ * `settledMessageId` when they already know the message that applied the effect.
+ */
+export async function settleClearPendingCompletion(
+  idempotency: WorkerIdempotencyPort,
+  key: string,
+  executionId?: string,
+  signal?: AbortSignal,
+  recordSettledReceipt = false,
+  settledMessageId?: string,
+): Promise<SettlementOutcome<void>> {
+  if (typeof idempotency.clearPendingCompletion !== 'function') {
+    return { settled: true, value: undefined, attempts: 0, verifiedAfterUnknown: false };
+  }
+  const options = recordSettledReceipt
+    ? { recordSettledReceipt: true, settledMessageId }
+    : undefined;
+  return await settleWriteWithVerification(
+    () => idempotency.clearPendingCompletion!(key, executionId, options),
+    { signal },
+  );
+}
+
+/** Best-effort removal of the no-TTL pending-completion guard after execution completion commits. */
+export async function clearPendingCompletionBestEffort(
+  idempotency: WorkerIdempotencyPort,
+  key: string,
+  executionId?: string,
+  signal?: AbortSignal,
+  recordSettledReceipt = false,
+  settledMessageId?: string,
+): Promise<void> {
+  try {
+    await settleClearPendingCompletion(
+      idempotency,
+      key,
+      executionId,
+      signal,
+      recordSettledReceipt,
+      settledMessageId,
+    );
+  } catch {
+    // Remaining pending markers carry messageId provenance and are cleared on the next delivery.
+  }
+}
+
 /**
  * Persist post-effect settlement (`markApplied` followed by `executionState.complete`)
  * using bounded transient retries and read-only verification on ambiguous outcomes.
+ *
+ * Returns the exact failed phase (`mark_applied` vs `execution_complete`) so callers
+ * can distinguish Case (a) completion repair from Case (b) quarantine.
  */
 export async function settleAppliedExecution(
   input: SettleAppliedExecutionInput,
-): Promise<SettlementOutcome<WorkerExecutionRecord | null>> {
+): Promise<AppliedExecutionSettlementOutcome> {
+  const metadata = buildAppliedMarkerMetadata(input.executionId, input.completion);
   const applied = await settleWriteWithVerification(
-    () => input.idempotency.markApplied(input.claim.key, undefined, input.claim.token),
+    () => input.idempotency.markApplied(input.claim.key, undefined, input.claim.token, metadata),
     { signal: input.signal },
   );
   if (!applied.settled) {
-    return applied;
+    return { ...applied, phase: 'mark_applied' };
   }
 
-  return await settleExecutionCompletion(
+  const completed = await settleExecutionCompletion(
     input.executionState,
     input.executionId,
     input.completion,
     input.signal,
   );
+  if (!completed.settled) {
+    return { ...completed, phase: 'execution_complete' };
+  }
+  // A readable store returns `null` from complete() only when the row is gone. The applied mark
+  // proves the effect ran, so the guard is cleared with a settled receipt that fences redelivery.
+  const executionMissing = completed.value === null &&
+    typeof (input.executionState as ReadableExecutionState).get === 'function';
+  await clearPendingCompletionBestEffort(
+    input.idempotency,
+    input.claim.key,
+    input.executionId,
+    undefined,
+    executionMissing,
+  );
+  return executionMissing ? { ...completed, executionMissing } : completed;
 }
 
 /**
