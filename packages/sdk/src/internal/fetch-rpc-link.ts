@@ -126,12 +126,14 @@ function mergeFetchHeaders(
 
 function invokeTransportFetch(
   transportFetch: typeof globalThis.fetch,
+  bindGlobalThis: boolean,
   request: string | URL | Request,
   init: RequestInit,
 ): Promise<Response> {
-  // Bind `globalThis` when invoking the ambient WHATWG fetch so browser `Window.prototype.fetch`
-  // WebIDL brand checks pass, and invoke custom transports unbound so `options` is never `this`.
-  if (transportFetch === globalThis.fetch) {
+  // Bind `globalThis` when the ambient WHATWG fetch was captured at link creation so browser
+  // `Window.prototype.fetch` WebIDL brand checks pass even if `globalThis.fetch` is later
+  // reassigned, and invoke custom transports unbound so `options` is never `this`.
+  if (bindGlobalThis) {
     return Reflect.apply(transportFetch, globalThis, [request, init]);
   }
   return transportFetch(request, init);
@@ -152,6 +154,7 @@ export function createTracedRpcFetch(
   meta: Readonly<{ readonly context?: FetchRpcRuntimeClientContext }>,
 ) => Promise<Response> {
   const { serviceName, propagateTraceContext, transportFetch } = options;
+  const bindGlobalThis = transportFetch === globalThis.fetch;
   return async (request, init, { context }) => {
     const requestUrl = resolveFetchRequestUrl(request);
     return await withSpan(
@@ -182,7 +185,7 @@ export function createTracedRpcFetch(
         } else if ('signal' in nextInit && nextInit.signal === undefined) {
           delete nextInit.signal;
         }
-        return await invokeTransportFetch(transportFetch, request, nextInit);
+        return await invokeTransportFetch(transportFetch, bindGlobalThis, request, nextInit);
       },
       {
         kind: SpanKind.CLIENT,
