@@ -52,7 +52,7 @@ Sent while Round 11 remediation was in progress:
 - `@netscript/fresh/query`: **50 → 50 (+0)**:
   - S2 (`0.0.11`, +0 top-level exports): inline 4-field context dual-overloaded `useIslandQuery`/`useIslandSuspenseQuery`/`useQuery`/`useSuspenseQuery` (0-break on `options.queryFn()` and 0–3 explicit type args; 0 `private-type-ref`), `TPageParam` fix on `useInfiniteQuery`/`useSuspenseInfiniteQuery`, unconditional-hook `<QueryIsland>` & split render/effect `<HydrationBoundary>` with per-`(client, source)` mutation dedup, S2 outbound SSR sanitization in `dehydrateQueryClient` (scrubbing retained failure fields, omitting `meta`, rejecting `{ includeMutations: true }` on `SsrQueryClient` with `TypeError`), `<QueryHydrationScript>` `<`/`>`/`\u2028`/`\u2029` escaping, fail-closed SSR `throw` on `getIslandQueryClient()` (zero F-14 `console.*`).
   - S4 (`0.1.0`, +0 top-level exports): `DehydratedState.codec`, pre-flight atomic `prepareDehydratedState` with `activeHandlerKeys` validation rejecting missing/disabled named handlers, unify `IslandQueryOptions.queryFn` onto inline 4-field context.
-- **New subpath `@netscript/fresh/query/ssr`** (`packages/fresh/src/application/query-ssr/mod.ts` pure re-export manifest per `05-folder-structure.md:14`, backed by `ssr-query-client.ts`, `_internal.ts`, and S4 `hydration-codec.ts`; **6 exports in S2 → 8 exports in S4 ≤ 20**, standalone `deno doc --lint` = **0 diagnostics**, `publish --dry-run` = **0 slow-type errors**):
+- **New subpath `@netscript/fresh/query/ssr`** (`packages/fresh/src/application/query-ssr/mod.ts` pure re-export manifest per `05-folder-structure.md:14`, backed by `ssr-query-client.ts`, `query-guards.ts`, `mutation-guards.ts`, `_internal.ts`, and S4 `hydration-codec.ts`; **6 exports in S2a → 8 exports in S4 ≤ 20**, standalone `deno doc --lint` = **0 diagnostics**, `publish --dry-run` = **0 slow-type errors**):
   - S2 (`0.0.11`, 6 exports): `SsrQueryFnClient`, `SsrQueryClient`, `SsrQueryClientOptions`, `DehydrateQueryClientOptions`, `createSsrQueryClient`, `withSsrQueryClient`.
   - S4 (`0.1.0`, +2 exports → 8): `DehydratedStateCodec`, `HydrateFromDehydratedOptions` (plus `serializer` option on `SsrQueryClientOptions` & `DehydrateQueryClientOptions`).
 - `@netscript/sdk/query-client`: **39 → 39 (+0)**:
@@ -140,6 +140,8 @@ Sent while Round 11 remediation was in progress:
 | 2026-11-29 | Round 11 Remediation (2) | Fixed & mutation-tested (Claude Opus 5.5) | Read-time query policy (#48), read-time `mutationFn` wrap (#49), corrected observer semantics (#50), in-flight `fetchQuery` → `ssr.signal.reason` (#51), EOF blank lines. P5c Controls 2d-iii(j)–(k); 8 single-fix mutation tests each fail P5c. 6-stage GA drift 17/17. |
 | 2026-11-29 | Eval Round 11 (run 3) | Gemini 4 Neon via OpenRouter (`xhigh`, owner override) on `6b0011d85` | Returned `CHANGES_REQUESTED` (4 blocking: frozen options, behavior `fetchFn`, F-1/S2 split, closure rejections). Recorded in `plan-eval.md`. |
 | 2026-11-29 | Round 11 Remediation (3) | Fixed & mutation-tested (Claude Opus 5.5) | Fixture split into 3 modules ≤ 500 LOC (`check-doctrine.ts` 0 F-1, `quality:scan` 0); S2 → S2a (16 files) + S2b (20 files); frozen options (#53), guarded behavior `fetchFn` (#54), closure rejections (#56), polish (#57). P5c Controls 2d-iii(l)–(n); 14 single-fix mutation tests each fail P5c. 6-stage GA drift 17/17. |
+| 2026-11-29 | Eval Round 12 | Gemini 4 Hydrogen via OpenRouter (`xhigh`, owner instruction) on `790bf3ac0` | **`PASS` (`PASS_PLAN`)**, 0 blocking findings. Independently reproduced all 4 Round 11 fixes, re-ran 5 single-fix reversions (all fail P5c), verified F-1/F-16 and slice sizes (S1 9, S2a 16, S2b 20, S3 19, S4 11, S5 12). Recorded in `plan-eval.md` and posted on PR #2720. |
+| 2026-11-29 | Post-PASS polish | Text-only sync (Claude Opus 5.5) | Applied Round 12 polish item 1: stale `query-ssr/` child counts and the pre-split S2 file count in the RFC (§3 file list, S4 row) and run notes. No fixture, probe, or contract change. Polish item 2 (frozen options passed straight to `*InfiniteQuery` methods) matches TanStack's native behaviour and is left to S2a. |
 
 ## Gate Results
 
@@ -152,6 +154,6 @@ Sent while Round 11 remediation was in progress:
 
 ## Handoff Notes
 
-- Round 11 run 3 (Neon over OpenRouter) returned `CHANGES_REQUESTED` with 4 findings, all fixed (`drift.md` #53–#57).
-- Next: Round 12 DESIGN-EVAL on OpenRouter Gemini 4 Hydrogen `xhigh` per the owner instruction above.
-- After PASS: mark the RFC ready, then file child issues S1, S2a, S2b, S3, S4, S5 (`Part of #2713`) per the slice table.
+- DESIGN-EVAL **PASS** in Round 12 (Gemini 4 Hydrogen over OpenRouter, `xhigh`) on `790bf3ac0`; post-PASS commit is text-only polish from the evaluator's own list.
+- Next (owner/maintainer decision per `rfcs/README.md`): Final Comment Period, then acceptance — assign the next free RFC number (0014 is next on `origin/main`), rename to `rfcs/NNNN-orpc-v2-tanstack-query-ssr.md` with metadata, merge.
+- After acceptance: file child issues S1, S2a, S2b, S3, S4, S5 (`Part of #2713`, blocking links in slice order) per RFC §9; Phase A (S1, S2a, S2b) targets `0.0.11` on `@orpc/*@^1.16.6`; Phase B (S3–S5) waits for oRPC v2 GA + Prisma 8 (`#313`). Implementation slices run on WSL Codex per `CLAUDE.md`.
