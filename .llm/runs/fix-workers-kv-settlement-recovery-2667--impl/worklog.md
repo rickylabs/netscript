@@ -222,3 +222,25 @@ it planned to test:
      is held at a gate. It fails without the fix and passes with it.
 
 A fresh Round-6 session will be dispatched on the new head, with neutral wording in the brief.
+
+### Round 6 rerun interrupted, and the owner chose the next evaluator route
+
+The second Round-6 session also ended on the provider's cybersecurity content filter. It used Codex
+`gpt-6.2-sol` at `xhigh`, a neutrally worded brief, and head `afb802969`, and it produced no verdict.
+By then it had passed the scoped type, lint and format checks and all four publish dry-runs. Its
+last message said it was starting two sequential-store cases:
+
+- a failed applied-marker write;
+- a delayed guard delete that overlaps a second receipt.
+
+Both concern only stores without `atomic()`. All three first-party KV adapters (Deno KV, Redis,
+Memory) implement `atomic()`, so the worker never takes that fallback path by default. On it, even
+the claim is best effort (`has`, then `set`).
+
+The owner was asked which provider should run the fresh Round-6 review. The options were Sol via
+OpenRouter, Sol via Copilot, Neon via OpenRouter, or a narrower Codex retry. Answer, verbatim:
+
+> "Try Astra 6.2 in a separate thread"
+
+Round 6 is therefore dispatched to Codex `gpt-6.2-astra` at `xhigh` as a separate delegated review
+thread. That reviewer is OpenAI, so it stays cross-family to both builders (Gemini and Claude).
