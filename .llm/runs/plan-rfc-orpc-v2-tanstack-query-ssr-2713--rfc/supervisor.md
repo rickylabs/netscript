@@ -10,7 +10,7 @@ Written at run start per `workflow/lane-policy.md` § Supervisor identity.
 | Checkout | `/home/agent/projects/netscript/repo` |
 | Worktree | `/home/agent/.t3/worktrees/repo/docs-rfc-orpc-v2-tansta-1d763e276d3d25a8` |
 | Branch | `docs/rfc-orpc-v2-tanstack-query-ssr` |
-| Baseline | `80c45587c8431a54af0e792d9d9c8857f1883754` (`origin/main`, 2026-11-29; includes RFC 0013 S1 #2704, RFC 0013 S2 #2707, RFC 0012 Stage 1a #2705 & Stage 1b #2711, RFC 0011 S1 #2703) |
+| Baseline | `05c97a7ae639c435c2ec998cd4e223127aa32b34` (`origin/main`, 2026-11-29; includes RFC 0013 S1 #2704, S2 #2707, S3 #2709, RFC 0012 Stage 1a #2705 & Stage 1b #2711, RFC 0011 S1 #2703) |
 | Run ID | `plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc` |
 | Issue | `https://github.com/rickylabs/netscript/issues/2713` |
 | Primary Deliverable | `rfcs/0000-orpc-v2-tanstack-query-ssr.md` |

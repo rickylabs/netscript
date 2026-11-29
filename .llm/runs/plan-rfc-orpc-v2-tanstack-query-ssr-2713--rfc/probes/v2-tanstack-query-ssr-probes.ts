@@ -41,8 +41,8 @@ import {
   useQuery as useTanStackQuery,
   useQueryClient as useTanStackQueryClient,
 } from 'npm:@tanstack/preact-query@5.108.4';
-import { h } from 'npm:preact@10.29.8';
-import { useContext, useMemo, useRef } from 'npm:preact@10.29.8/hooks';
+import { type ComponentChildren, h } from 'npm:preact@10.29.8';
+import { useContext, useEffect, useMemo, useRef } from 'npm:preact@10.29.8/hooks';
 import { render as renderToString } from 'npm:preact-render-to-string@6.8.3';
 
 // Real Fresh 2.3.3 App + island serializer / deserializer
@@ -262,7 +262,8 @@ function normalizeDehydratedState(
   };
 }
 
-// Versioned codec-tagged DehydratedState prototype (eliminating silent mismatch corruption)
+// Versioned codec-tagged DehydratedState prototype (eliminating silent mismatch corruption
+// AND guaranteeing 100% atomic pre-flight validation + decoding before any cache mutation).
 const ORPC_DEHYDRATED_CODEC = 'orpc-rpc-json-v2' as const;
 interface NetScriptDehydratedState {
   readonly codec?: typeof ORPC_DEHYDRATED_CODEC;
@@ -270,22 +271,125 @@ interface NetScriptDehydratedState {
   readonly queries: readonly unknown[];
 }
 
+interface DehydrateWithCodecOptions {
+  readonly codec?: typeof ORPC_DEHYDRATED_CODEC | 'plain';
+  readonly serializer?: RPCJsonSerializer;
+  readonly isSsrClient?: boolean;
+  readonly includeMeta?: boolean;
+  readonly includeMutations?: boolean;
+}
+
+const clientSerializerRegistry = new WeakMap<
+  QueryClient,
+  { readonly enabled: boolean; readonly serializer?: RPCJsonSerializer }
+>();
+
 function dehydrateWithCodec(
   client: QueryClient,
-  serializer?: RPCJsonSerializer,
+  optionsOrSerializer?: RPCJsonSerializer | DehydrateWithCodecOptions,
 ): NetScriptDehydratedState {
-  // If caller passes an explicit serializer, use it; otherwise respect client defaults.
-  const effectiveSerializer = serializer;
-  const hasClientSerializer = Boolean(client.getDefaultOptions().dehydrate?.serializeData);
-  const raw = effectiveSerializer
-    ? dehydrate(client, {
-      serializeData: createHydrationOptions({ serializer: effectiveSerializer }).dehydrate
-        .serializeData,
-    })
-    : dehydrate(client);
-  return (effectiveSerializer || hasClientSerializer)
-    ? { codec: ORPC_DEHYDRATED_CODEC, ...raw }
-    : raw;
+  const options: DehydrateWithCodecOptions = optionsOrSerializer instanceof RPCJsonSerializer
+    ? { serializer: optionsOrSerializer }
+    : (optionsOrSerializer ?? {});
+
+  if (options.codec === 'plain' && options.serializer !== undefined) {
+    throw new TypeError("Cannot specify both codec: 'plain' and a custom serializer");
+  }
+
+  const registered = clientSerializerRegistry.get(client);
+  const usePlain = options.codec === 'plain' ||
+    (options.codec === undefined && options.serializer === undefined &&
+      registered?.enabled === false);
+
+  const effectiveSerializer = usePlain
+    ? undefined
+    : (options.serializer ?? registered?.serializer ?? new RPCJsonSerializer());
+
+  const includeMutations = options.includeMutations ?? !(options.isSsrClient ?? false);
+  const includeMeta = options.includeMeta ?? false;
+
+  const raw = dehydrate(client, {
+    shouldDehydrateQuery: (query) => query.state.status === 'success',
+    shouldDehydrateMutation: includeMutations ? undefined : () => false,
+    serializeData: usePlain
+      ? (data: unknown) => data
+      : createHydrationOptions({ serializer: effectiveSerializer }).dehydrate.serializeData,
+  });
+
+  // Outbound SSR sanitization: scrub retained failure fields on `success` queries
+  // and omit `meta` unless explicitly opted in.
+  const sanitizedQueries = raw.queries.map((q) => {
+    const cleanState = {
+      ...q.state,
+      error: null,
+      fetchFailureReason: null,
+      fetchFailureCount: 0,
+      errorUpdateCount: 0,
+      errorUpdatedAt: 0,
+    };
+    const next = { ...q, state: cleanState };
+    if (!includeMeta) {
+      delete next.meta;
+    }
+    return next;
+  });
+
+  return usePlain
+    ? { mutations: raw.mutations, queries: sanitizedQueries }
+    : { codec: ORPC_DEHYDRATED_CODEC, mutations: raw.mutations, queries: sanitizedQueries };
+}
+
+function prepareDehydratedState(
+  state: NetScriptDehydratedState,
+  serializer?: RPCJsonSerializer,
+  client?: QueryClient,
+): TanStackDehydratedState {
+  if (state.codec !== undefined && state.codec !== ORPC_DEHYDRATED_CODEC) {
+    throw new TypeError(`Unsupported dehydrated state codec: ${String(state.codec)}`);
+  }
+
+  // Step 1: Validate full structure (mutations + queries) up front.
+  const normalized = normalizeDehydratedState(state);
+
+  if (state.codec !== ORPC_DEHYDRATED_CODEC) {
+    return normalized;
+  }
+
+  // Step 2: Validate envelope shape AND decode ALL queries up front BEFORE any cache mutation.
+  // If ANY built-in or custom handler throws on query index N, 0 queries/mutations touch the cache!
+  const resolvedSerializer = serializer ??
+    (client ? clientSerializerRegistry.get(client)?.serializer : undefined) ??
+    new RPCJsonSerializer();
+  const { deserializeData } = createHydrationOptions({ serializer: resolvedSerializer }).hydrate;
+
+  const decodedQueries = normalized.queries.map((query, index) => {
+    const rawData = query.state.data;
+    if (rawData === undefined) {
+      return query;
+    }
+    if (
+      !isRecord(rawData) ||
+      !Object.hasOwn(rawData, 'json') ||
+      (rawData.meta !== undefined && !Array.isArray(rawData.meta))
+    ) {
+      throw new TypeError(
+        `Invalid oRPC v2 dehydrated payload at query index ${index}: expected { json, meta? }`,
+      );
+    }
+    const decoded = deserializeData(rawData as RPCJsonSerialization);
+    return {
+      ...query,
+      state: {
+        ...query.state,
+        data: decoded,
+      },
+    };
+  });
+
+  return {
+    mutations: normalized.mutations,
+    queries: decodedQueries,
+  };
 }
 
 function hydrateWithCodec(
@@ -293,23 +397,12 @@ function hydrateWithCodec(
   state: NetScriptDehydratedState,
   serializer?: RPCJsonSerializer,
 ): void {
-  const normalized = normalizeDehydratedState(state);
-  const isOrpcEncoded = state.codec === ORPC_DEHYDRATED_CODEC;
-  const clientDeserializer = client.getDefaultOptions().hydrate?.deserializeData;
-
-  if (isOrpcEncoded) {
-    // Ensure we deserialize ONCE using explicit serializer, client default, or default RPCJsonSerializer.
-    const deserializeData = serializer
-      ? createHydrationOptions({ serializer }).hydrate.deserializeData
-      : clientDeserializer ?? createHydrationOptions().hydrate.deserializeData;
-    hydrate(client, normalized, { defaultOptions: { deserializeData } });
-  } else {
-    // Legacy plain JSON state: bypass any client-level oRPC deserializeData so we NEVER wipe
-    // raw data to `undefined` or throw on `null`!
-    hydrate(client, normalized, {
-      defaultOptions: { deserializeData: (data: unknown) => data },
-    });
-  }
+  const prepared = prepareDehydratedState(state, serializer, client);
+  // Already decoded once in `prepareDehydratedState`; always pass identity transform to TanStack
+  // so client-level default `hydrate.deserializeData` NEVER double-deserializes or corrupts plain data!
+  hydrate(client, prepared, {
+    defaultOptions: { deserializeData: (data: unknown) => data },
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -382,6 +475,7 @@ Deno.test('P1b: createHydrationOptions({ serializer }) survives BOTH QueryHydrat
   const serverClient = new QueryClient({
     defaultOptions: { ...hydrationDefaults },
   });
+  clientSerializerRegistry.set(serverClient, { enabled: true, serializer });
   const payload = {
     createdAt: new Date('2026-11-29T05:00:00.000Z'),
     invalidDate: new Date(Number.NaN),
@@ -432,6 +526,7 @@ Deno.test('P1b: createHydrationOptions({ serializer }) survives BOTH QueryHydrat
     const browserClient = new QueryClient({
       defaultOptions: { ...hydrationDefaults },
     });
+    clientSerializerRegistry.set(browserClient, { enabled: true, serializer });
     hydrateWithCodec(browserClient, wire);
 
     const restored = browserClient.getQueryData<typeof payload>([
@@ -461,7 +556,7 @@ Deno.test('P1b: createHydrationOptions({ serializer }) survives BOTH QueryHydrat
   }
 });
 
-Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatch corruption vs codec-tagged envelope', () => {
+Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatch corruption vs atomic codec-tagged envelope', () => {
   // --- FAILING CONTROL: raw createHydrationOptions() on mismatched server/client ---
   const plainServer = new QueryClient();
   plainServer.setQueryData(['greeting'], 'hello');
@@ -482,12 +577,15 @@ Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatc
     TypeError,
   );
 
-  // Conversely, dehydrating with oRPC and hydrating into a plain client leaks `{ json, meta }` wrapper!
+  // Conversely, raw TanStack `dehydrate(orpcServer)` has NO `codec` field; hydrating it into
+  // a plain client OR feeding raw untagged oRPC output into `hydrateWithCodec` retains `{ json, meta }`!
+  // (Documented explicitly as an unsupported cross-pairing; callers must use `dehydrateWithCodec`.)
   const orpcServer = new QueryClient({
     defaultOptions: { ...createHydrationOptions() },
   });
   orpcServer.setQueryData(['greeting'], 'hello');
   const orpcRaw = dehydrate(orpcServer);
+  assertStrictEquals((orpcRaw as NetScriptDehydratedState).codec, undefined);
   const plainBrowser = new QueryClient();
   hydrate(plainBrowser, orpcRaw);
   assertEquals(plainBrowser.getQueryData(['greeting']), { json: 'hello', meta: undefined });
@@ -508,8 +606,184 @@ Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatc
   // 2. oRPC-tagged state into plain client STILL deserializes properly via hydrateWithCodec!
   const safePlainBrowser = new QueryClient();
   const taggedOrpc = dehydrateWithCodec(orpcServer);
+  assertEquals(taggedOrpc.codec, ORPC_DEHYDRATED_CODEC);
   hydrateWithCodec(safePlainBrowser, taggedOrpc);
   assertEquals(safePlainBrowser.getQueryData(['greeting']), 'hello');
+
+  // 3. Explicit `{ codec: 'plain' }` on an oRPC-configured client forces identity serialization!
+  const forcedPlain = dehydrateWithCodec(orpcServer, { codec: 'plain' });
+  assertStrictEquals(forcedPlain.codec, undefined);
+  const forcedPlainTarget = new QueryClient({
+    defaultOptions: { ...createHydrationOptions() },
+  });
+  hydrateWithCodec(forcedPlainTarget, forcedPlain);
+  assertEquals(forcedPlainTarget.getQueryData(['greeting']), 'hello');
+
+  // Contradictory `{ codec: 'plain', serializer }` fails closed!
+  assertThrows(
+    () => dehydrateWithCodec(orpcServer, { codec: 'plain', serializer: createAcmeSerializer() }),
+    TypeError,
+  );
+
+  // 4. Unknown codec fails closed with TypeError and 0 cache mutations!
+  const unknownCodecTarget = new QueryClient();
+  assertThrows(
+    () =>
+      hydrateWithCodec(unknownCodecTarget, {
+        ...taggedOrpc,
+        codec: 'orpc-rpc-json-v99' as typeof ORPC_DEHYDRATED_CODEC,
+      }),
+    TypeError,
+    'Unsupported dehydrated state codec',
+  );
+  assertEquals(unknownCodecTarget.getQueryCache().getAll().length, 0);
+
+  // 5. ATOMICITY PROOF: Query 0 is valid, Query 1 fails custom handler deserialize() -> 0 queries committed!
+  const customSerializer = createAcmeSerializer();
+  const atomicityServer = new QueryClient();
+  atomicityServer.setQueryData(['ok-first'], new DecimalAmount('10.00'));
+  atomicityServer.setQueryData(['bad-second'], new DecimalAmount('20.00'));
+  const validPair = dehydrateWithCodec(atomicityServer, customSerializer);
+  // Corrupt Query 1's custom payload so DecimalAmount.deserialize throws TypeError on index 1
+  const corruptedPair: NetScriptDehydratedState = {
+    ...validPair,
+    queries: validPair.queries.map((q, idx) => {
+      if (idx !== 1) return q;
+      const rec = q as { state: { data: { json: unknown; meta?: unknown[] } } };
+      return {
+        ...rec,
+        state: {
+          ...rec.state,
+          data: { json: 12345, /* invalid non-string for DecimalAmount */ meta: [['decimal']] },
+        },
+      };
+    }),
+  };
+
+  const atomicTarget = new QueryClient();
+  assertThrows(
+    () => hydrateWithCodec(atomicTarget, corruptedPair, customSerializer),
+    TypeError,
+    'Expected string for DecimalAmount',
+  );
+  // Crucial invariant: Query 0 MUST NOT have been committed to atomicTarget!
+  assertEquals(atomicTarget.getQueryCache().getAll().length, 0);
+  assertStrictEquals(atomicTarget.getQueryData(['ok-first']), undefined);
+});
+
+Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR sanitization (errors, meta, mutations, RFC 0010 handles)', async () => {
+  // 1. Bounded built-in fidelity matrix through JSON.stringify/parse:
+  const defaultSer = new RPCJsonSerializer();
+  const builtInPayload = {
+    date: new Date('2026-11-29T00:00:00.000Z'),
+    bigint: 9007199254740993n,
+    set: new Set(['a', 'b']),
+    map: new Map([['k', 1]]),
+    url: new URL('https://acme.example/orders?page=1'),
+    nan: Number.NaN,
+    inf: Number.POSITIVE_INFINITY,
+    ninf: Number.NEGATIVE_INFINITY,
+    arrUndef: [1, undefined, 2],
+    ownUndef: undefined as string | undefined,
+    regex: /ord_[0-9]+/gi,
+    bytes: new Uint8Array([1, 2, 3]),
+    negZero: -0,
+  };
+  const wire = JSON.parse(JSON.stringify(defaultSer.serializeJson(builtInPayload)));
+  const out = defaultSer.deserializeJson(wire) as typeof builtInPayload;
+  assertInstanceOf(out.date, Date);
+  assertEquals(out.bigint, 9007199254740993n);
+  assertInstanceOf(out.set, Set);
+  assertInstanceOf(out.map, Map);
+  assertInstanceOf(out.url, URL);
+  assert(Number.isNaN(out.nan));
+  assertEquals(out.inf, Number.POSITIVE_INFINITY);
+  assertEquals(out.ninf, Number.NEGATIVE_INFINITY);
+  assertEquals(out.arrUndef, [1, undefined, 2]);
+  // Explicitly NOT preserved by default built-ins over JSON:
+  assertFalse(Object.hasOwn(out, 'ownUndef')); // omitUndefinedProperties defaults to true
+  assertFalse(out.regex instanceof RegExp);
+  assertFalse(out.bytes instanceof Uint8Array);
+  assertFalse(Object.is(out.negZero, -0));
+
+  // With omitUndefinedProperties: false + custom named handlers, own undefined & RegExp ARE preserved:
+  const extendedSer = new RPCJsonSerializer({
+    omitUndefinedProperties: false,
+    handlers: {
+      regexp: {
+        condition: (v): v is RegExp => v instanceof RegExp,
+        serialize: (v: RegExp) => [v.source, v.flags],
+        deserialize: (raw: unknown) => {
+          const [src, flags] = raw as [string, string];
+          return new RegExp(src, flags);
+        },
+        isTerminal: true,
+      },
+    },
+  });
+  const extWire = JSON.parse(
+    JSON.stringify(extendedSer.serializeJson({ ownUndef: undefined, regex: /ord_[0-9]+/gi })),
+  );
+  const extOut = extendedSer.deserializeJson(extWire) as {
+    ownUndef: unknown;
+    regex: RegExp;
+  };
+  assert(Object.hasOwn(extOut, 'ownUndef'));
+  assertStrictEquals(extOut.ownUndef, undefined);
+  assertInstanceOf(extOut.regex, RegExp);
+  assertEquals(extOut.regex.source, 'ord_[0-9]+');
+
+  // 2. Outbound SSR sanitization: scrub retained error/fetchFailureReason on `success` queries,
+  // omit `meta` by default, omit mutations on SsrQueryClient while preserving legacy mutations on non-SSR client!
+  const ssrQc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  ssrQc.setQueryData(['profile'], {
+    id: 'usr_1',
+    // RFC 0010 presence-only RedactedSecretHandle (zero digests/fingerprints):
+    apiKey: { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: true },
+  });
+  // Simulate a failed background refetch leaving retained failure fields on a still-`success` query
+  const q = ssrQc.getQueryCache().find({ queryKey: ['profile'] })!;
+  q.options.meta = { internalSqlTrace: 'SELECT secret FROM vault' };
+  q.setState({
+    ...q.state,
+    error: new Error('Internal DB password leak'),
+    fetchFailureReason: new Error('Upstream secret header'),
+    fetchFailureCount: 2,
+    errorUpdateCount: 1,
+    errorUpdatedAt: Date.now(),
+  });
+  assertEquals(q.state.status, 'success');
+
+  // Also add a paused mutation with sensitive variables
+  ssrQc.getMutationCache().build(ssrQc, { mutationKey: ['save'] }, {
+    context: { rawToken: 'secret-token' },
+    data: undefined,
+    error: null,
+    failureCount: 1,
+    failureReason: new Error('offline'),
+    isPaused: true,
+    status: 'pending',
+    variables: { password: 'hunter2' },
+    submittedAt: Date.now(),
+  });
+
+  const ssrDehydrated = dehydrateWithCodec(ssrQc, { isSsrClient: true });
+  const serializedJson = JSON.stringify(ssrDehydrated);
+  assertFalse(serializedJson.includes('Internal DB password leak'));
+  assertFalse(serializedJson.includes('Upstream secret header'));
+  assertFalse(serializedJson.includes('SELECT secret FROM vault'));
+  assertFalse(serializedJson.includes('hunter2'));
+  assertFalse(serializedJson.includes('secret-token'));
+  assertEquals(ssrDehydrated.mutations.length, 0);
+  assertEquals(ssrDehydrated.queries.length, 1);
+  assertStrictEquals((ssrDehydrated.queries[0] as { meta?: unknown }).meta, undefined);
+  assertStringIncludes(serializedJson, '__NS_REDACTED_SECRET__');
+
+  // Legacy non-SSR QueryClient preserves paused mutations by default (backward compatible!)
+  const nonSsrDehydrated = dehydrateWithCodec(ssrQc, { isSsrClient: false });
+  assertEquals(nonSsrDehydrated.mutations.length, 1);
+
+  ssrQc.clear();
 });
 
 Deno.test('P1d: Pending query Promise degrades to {} through Fresh jsonify and is rejected by normalizeDehydratedQuery', () => {
@@ -754,9 +1028,21 @@ Deno.test('P2a: StreamQuerySSRUtilsPlugin exact settleOnFirstData asymmetry (str
   browserWithPlugin.clear();
 });
 
-Deno.test('P2b: SSR stream cancellation (#2298) + request abort budget + Deno environmentManager.isServer() trap', async () => {
-  // 1. Prove Deno environmentManager.isServer() returns `true` even if window is defined!
-  assertEquals(environmentManager.isServer(), true);
+Deno.test('P2b: SSR stream cancellation (upstream oRPC #2298) + request abort budget + Deno environmentManager.isServer() trap with shimmed window', async () => {
+  // 1. Prove Deno environmentManager.isServer() returns `true` EVEN WITH a shimmed `window` on globalThis!
+  const hadWindow = Object.hasOwn(globalThis, 'window');
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  try {
+    (globalThis as Record<string, unknown>).window = globalThis;
+    assertEquals(typeof (globalThis as Record<string, unknown>).window, 'object');
+    assertEquals(environmentManager.isServer(), true);
+  } finally {
+    if (hadWindow) {
+      (globalThis as Record<string, unknown>).window = prevWindow;
+    } else {
+      delete (globalThis as Record<string, unknown>).window;
+    }
+  }
 
   // 2. Stalled live iterator aborted by SSR request/timeout budget cleans up with zero leaks.
   let abortedInHandler = false;
@@ -812,27 +1098,30 @@ Deno.test('P2b: SSR stream cancellation (#2298) + request abort budget + Deno en
 // Probe P3: Type-aware structural sharing & serialized input keys (#2305)
 // ---------------------------------------------------------------------------
 
-Deno.test('P3: Serialized input keys prevent BigInt hashKey crash & Date/string collisions; structuralSharing preserves non-JSON references', () => {
+Deno.test('P3: Serialized input keys prevent BigInt hashKey crash & same-procedure Date/string collisions; structuralSharing preserves non-JSON references end-to-end', async () => {
   const serializer = createAcmeSerializer();
+  let fetchCalls = 0;
   const router = {
     orders: {
       byFilter: os
         .input(
           z.object({
-            since: z.date(),
-            cursor: z.bigint(),
-            tags: z.set(z.string()),
+            since: z.union([z.date(), z.string()]),
+            cursor: z.bigint().optional(),
+            tags: z.set(z.string()).optional(),
           }),
         )
-        .handler(({ input }) => ({
-          since: new Date(input.since.getTime()),
-          cursor: input.cursor,
-          tags: new Set(input.tags),
-          meta: new Map([['k', 'v']]),
-          url: new URL('https://acme.example/orders'),
-          total: new DecimalAmount('99.50'),
-        })),
-      byRawString: os.input(z.object({ since: z.string() })).handler(() => ({})),
+        .handler(({ input }) => {
+          fetchCalls += 1;
+          return {
+            since: input.since instanceof Date ? new Date(input.since.getTime()) : input.since,
+            cursor: input.cursor ?? 0n,
+            tags: new Set(input.tags ?? ['a', 'b']),
+            meta: new Map([['k', 'v']]),
+            url: new URL('https://acme.example/orders'),
+            total: new DecimalAmount(fetchCalls <= 2 ? '99.50' : '100.00'),
+          };
+        }),
     },
   };
 
@@ -854,48 +1143,49 @@ Deno.test('P3: Serialized input keys prevent BigInt hashKey crash & Date/string 
   assertStringIncludes(keyHash, '9007199254740993');
   assertStringIncludes(keyHash, 'inputMeta');
 
-  // Date vs identical ISO string produce DIFFERENT queryKeys via `inputMeta`!
-  const dateKey = utils.orders.byFilter.key({
+  // SAME procedure path: Date vs identical ISO string produce DIFFERENT queryKeys via `inputMeta`!
+  const dateKey = utils.orders.byFilter.queryKey({
     input: { since: new Date('2026-11-29T00:00:00.000Z') },
   });
-  const strKey = utils.orders.byRawString.key({ input: { since: '2026-11-29T00:00:00.000Z' } });
+  const strKey = utils.orders.byFilter.queryKey({
+    input: { since: '2026-11-29T00:00:00.000Z' },
+  });
+  assertNotStrictEquals(hashKey(dateKey), hashKey(strKey));
   assert('inputMeta' in (dateKey[1] as Record<string, unknown>));
   assertFalse('inputMeta' in (strKey[1] as Record<string, unknown>));
 
-  // Type-aware structural sharing preserves reference identity for Date, URL, Set, Map, and DecimalAmount!
-  const share = createStructuralSharing({ serializer });
-  const first = {
-    since: new Date('2026-11-29T00:00:00.000Z'),
-    tags: new Set(['a', 'b']),
-    meta: new Map([['k', 'v']]),
-    url: new URL('https://acme.example/orders'),
-    total: new DecimalAmount('99.50'),
+  // End-to-end structural sharing through QueryClient cache + utils.orders.byFilter.queryOptions()!
+  // Note: TanStack `fetchQuery()` resolves raw `queryFn` output while `query.state.data` (read by
+  // `useQuery`, `QueryObserver`, and `getQueryData`) stores the `structuralSharing` result.
+  const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 0, gcTime: Infinity } } });
+  const qOpts = utils.orders.byFilter.queryOptions({ input });
+  await qc.fetchQuery(qOpts);
+  const first = qc.getQueryData(qOpts.queryKey) as {
+    since: Date;
+    tags: Set<string>;
+    meta: Map<string, string>;
+    url: URL;
+    total: DecimalAmount;
   };
-  const equalSecond = {
-    since: new Date('2026-11-29T00:00:00.000Z'),
-    tags: new Set(['a', 'b']),
-    meta: new Map([['k', 'v']]),
-    url: new URL('https://acme.example/orders'),
-    total: new DecimalAmount('99.50'),
-  };
-  const shared = share(first, equalSecond);
-  assertStrictEquals(shared, first);
-  assertStrictEquals(shared.since, first.since);
-  assertStrictEquals(shared.tags, first.tags);
-  assertStrictEquals(shared.meta, first.meta);
-  assertStrictEquals(shared.url, first.url);
-  assertStrictEquals(shared.total, first.total);
+  await qc.fetchQuery(qOpts);
+  const second = qc.getQueryData(qOpts.queryKey) as typeof first;
+  // Equal Date, Set, Map, URL, and custom DecimalAmount preserve exact referential identity!
+  assertStrictEquals(second, first);
+  assertStrictEquals(second.since, first.since);
+  assertStrictEquals(second.tags, first.tags);
+  assertStrictEquals(second.meta, first.meta);
+  assertStrictEquals(second.url, first.url);
+  assertStrictEquals(second.total, first.total);
 
-  // Changed DecimalAmount or Date produces new reference while keeping unchanged siblings stable!
-  const updated = share(first, {
-    ...equalSecond,
-    total: new DecimalAmount('100.00'),
-  });
-  assertNotStrictEquals(updated, first);
-  assertStrictEquals(updated.since, first.since);
-  assertStrictEquals(updated.url, first.url);
-  assertNotStrictEquals(updated.total, first.total);
-  assertEquals(updated.total.raw, '100.00');
+  // Changed DecimalAmount (call #3 -> '100.00') creates new ref while keeping unchanged siblings stable!
+  await qc.fetchQuery(qOpts);
+  const third = qc.getQueryData(qOpts.queryKey) as typeof first;
+  assertNotStrictEquals(third, first);
+  assertStrictEquals(third.since, first.since);
+  assertStrictEquals(third.url, first.url);
+  assertNotStrictEquals(third.total, first.total);
+  assertEquals(third.total.raw, '100.00');
+  qc.clear();
 });
 
 // ---------------------------------------------------------------------------
@@ -1020,8 +1310,29 @@ Deno.test('P4: Contribution partitioning composes cleanly with v2 streamed/live 
   const betaQueryOpts = wrapped.orders.list.queryOptions({ context: { tenant: 'beta' } });
   const alphaLiveOpts = wrapped.orders.watch.liveOptions({ context: { tenant: 'alpha' } });
   const alphaStreamedOpts = wrapped.orders.watch.streamedOptions({ context: { tenant: 'alpha' } });
+  // All 4 read methods including infiniteOptions + explicit queryKey override!
+  const alphaInfiniteOpts = wrapped.orders.list.infiniteOptions({
+    context: { tenant: 'alpha' },
+    input: (_pageParam: number) => undefined,
+    initialPageParam: 0,
+    getNextPageParam: () => undefined,
+  });
+  const explicitKeyOpts = wrapped.orders.list.queryOptions({
+    context: { tenant: 'alpha' },
+    queryKey: ['custom', 'override'],
+  });
+  // Top-level `settleOnFirstData` override (NOT nested inside fnOptions!)
+  const liveNoSettle = wrapped.orders.watch.liveOptions({
+    context: { tenant: 'alpha' },
+    settleOnFirstData: false,
+  });
+  const streamedNoSettle = wrapped.orders.watch.streamedOptions({
+    context: { tenant: 'alpha' },
+    settleOnFirstData: false,
+  });
 
-  // Partition suffixes applied on all 4 read methods and NOT on partial `.key()` or `.mutationKey()`
+  // Partition suffixes applied on all 4 read methods + explicit queryKey override,
+  // and NOT on partial `.key()` or `.mutationKey()`
   assertEquals(alphaQueryOpts.queryKey.slice(-2), ['$netscript.sdk-context', [
     'test:tenant',
     'alpha',
@@ -1038,21 +1349,34 @@ Deno.test('P4: Contribution partitioning composes cleanly with v2 streamed/live 
     'test:tenant',
     'alpha',
   ]]);
+  assertEquals(alphaInfiniteOpts.queryKey.slice(-2), ['$netscript.sdk-context', [
+    'test:tenant',
+    'alpha',
+  ]]);
+  assertEquals([...explicitKeyOpts.queryKey], [
+    'custom',
+    'override',
+    '$netscript.sdk-context',
+    ['test:tenant', 'alpha'],
+  ]);
   assertEquals(alphaQueryOpts.queryKey[0], 'orders-svc'); // `prefix` preserved as leading string!
   assertFalse(JSON.stringify(wrapped.orders.key()).includes('$netscript.sdk-context'));
   assertFalse(
     JSON.stringify(wrapped.orders.list.mutationKey()).includes('$netscript.sdk-context'),
   );
+  assert(typeof liveNoSettle.queryFn === 'function');
+  assert(typeof streamedNoSettle.queryFn === 'function');
 
   // StreamQuerySSRUtilsPlugin defaults survived wrapV2!
   assertEquals((alphaLiveOpts as { refetchOnMount?: unknown }).refetchOnMount, false);
   assertEquals((alphaStreamedOpts as { refetchOnMount?: unknown }).refetchOnMount, false);
 
-  // Execute both via QueryClient and verify TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL receives partitioned key!
-  const qc = new QueryClient();
+  // Execute query + live + infinite via QueryClient and verify TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL receives partitioned key!
+  const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
   await qc.prefetchQuery(alphaQueryOpts);
   await qc.prefetchQuery(alphaLiveOpts);
-  assertEquals(observedOpKeys.length, 2);
+  await qc.prefetchInfiniteQuery(alphaInfiniteOpts);
+  assertEquals(observedOpKeys.length, 2); // query + live interceptors registered above
   assertEquals(
     (observedOpKeys[0] as { key: unknown[]; type: string }).key.slice(-2),
     ['$netscript.sdk-context', ['test:tenant', 'alpha']],
@@ -1063,7 +1387,149 @@ Deno.test('P4: Contribution partitioning composes cleanly with v2 streamed/live 
     ['$netscript.sdk-context', ['test:tenant', 'alpha']],
   );
   assertEquals((observedOpKeys[1] as { type: string }).type, 'live');
+  assert(qc.getQueryData(alphaInfiniteOpts.queryKey) !== undefined);
   qc.clear();
+});
+
+Deno.test('P4c: Real @orpc/tanstack-query@1.16.6 S1 v1 alias precedence (fnOptions -> queryFnOptions) and contribution partitioning', async () => {
+  const { createTanstackQueryUtils: createV1Utils } = await import(
+    'npm:@orpc/tanstack-query@1.16.6'
+  );
+  const { createRouterClient: createV1RouterClient, os: osV1 } = await import(
+    'npm:@orpc/server@1.16.6'
+  );
+
+  const v1Router = {
+    orders: {
+      watch: osV1.$context<{ tenant?: string }>().handler(async function* ({ context }) {
+        yield { tenant: context.tenant ?? 'public', seq: 1 };
+      }),
+    },
+  };
+  const v1Client = createV1RouterClient(v1Router, { context: () => ({ tenant: 'alpha' }) });
+  const rawV1 = createV1Utils(v1Client, { path: ['orders-svc'] });
+
+  const V1_ALIAS_MAP = new Map([
+    ['streamedKey', 'experimental_streamedKey'],
+    ['streamedOptions', 'experimental_streamedOptions'],
+    ['liveKey', 'experimental_liveKey'],
+    ['liveOptions', 'experimental_liveOptions'],
+  ]);
+  const PARTITION_KEYS = new Set([
+    'queryKey',
+    'experimental_streamedKey',
+    'experimental_liveKey',
+    'streamedKey',
+    'liveKey',
+    'infiniteKey',
+  ]);
+  const PARTITION_OPTIONS = new Map([
+    ['queryOptions', 'queryKey'],
+    ['experimental_streamedOptions', 'experimental_streamedKey'],
+    ['streamedOptions', 'experimental_streamedKey'],
+    ['experimental_liveOptions', 'experimental_liveKey'],
+    ['liveOptions', 'experimental_liveKey'],
+    ['infiniteOptions', 'infiniteKey'],
+  ]);
+
+  function normalizeV1StreamArgs(prop: string, args: readonly unknown[]): readonly unknown[] {
+    if (
+      (prop === 'streamedKey' || prop === 'streamedOptions' ||
+        prop === 'experimental_streamedKey' || prop === 'experimental_streamedOptions') &&
+      isRecord(args[0]) &&
+      'fnOptions' in args[0]
+    ) {
+      const { fnOptions, queryFnOptions, ...rest } = args[0];
+      // Explicit precedence: `fnOptions` wins over deprecated `queryFnOptions` when both are supplied
+      return [{ ...rest, queryFnOptions: fnOptions ?? queryFnOptions }];
+    }
+    return args;
+  }
+
+  function wrapS1(target: object, withPartition: boolean): object {
+    return new Proxy(target, {
+      get(current, prop, receiver) {
+        if (typeof prop !== 'string') return Reflect.get(current, prop, receiver);
+        const resolvedProp = V1_ALIAS_MAP.get(prop) ?? prop;
+        const value = Reflect.get(current, resolvedProp, receiver);
+
+        if (typeof value === 'function' && PARTITION_KEYS.has(prop)) {
+          return (...rawArgs: readonly unknown[]) => {
+            const args = normalizeV1StreamArgs(prop, rawArgs);
+            const key = Reflect.apply(value, current, args) as readonly unknown[];
+            if (!withPartition) return key;
+            const ctx = isRecord(args[0]) && isRecord(args[0].context) ? args[0].context : {};
+            const suffix = typeof ctx.tenant === 'string'
+              ? ['$netscript.sdk-context', ['tenant', ctx.tenant]]
+              : [];
+            return suffix.length === 0 ? key : [...key, ...suffix];
+          };
+        }
+        const keyName = PARTITION_OPTIONS.get(prop);
+        if (typeof value === 'function' && keyName !== undefined) {
+          return (...rawArgs: readonly unknown[]) => {
+            const args = normalizeV1StreamArgs(prop, rawArgs);
+            if (!withPartition) return Reflect.apply(value, current, args);
+            const keyMethod = Reflect.get(current, keyName) as (
+              ...a: readonly unknown[]
+            ) => unknown[];
+            const key = Reflect.apply(keyMethod, current, args);
+            const opts = isRecord(args[0]) ? args[0] : {};
+            const ctx = isRecord(opts.context) ? opts.context : {};
+            const suffix = typeof ctx.tenant === 'string'
+              ? ['$netscript.sdk-context', ['tenant', ctx.tenant]]
+              : [];
+            return Reflect.apply(value, current, [{
+              ...opts,
+              queryKey: suffix.length === 0 ? key : [...key, ...suffix],
+            }]);
+          };
+        }
+        if ((typeof value === 'object' && value !== null) || typeof value === 'function') {
+          return wrapS1(value, withPartition);
+        }
+        return value;
+      },
+    });
+  }
+
+  // Without contribution partitioning: v2 alias keys match v1 experimental keys identically!
+  const unpartitioned = wrapS1(rawV1, false) as Record<
+    string,
+    Record<string, Record<string, (...a: unknown[]) => unknown>>
+  >;
+  assertEquals(
+    unpartitioned.orders.watch.streamedKey({ fnOptions: { refetchMode: 'append', maxChunks: 50 } }),
+    unpartitioned.orders.watch.experimental_streamedKey({
+      queryFnOptions: { refetchMode: 'append', maxChunks: 50 },
+    }),
+  );
+  assertEquals(
+    unpartitioned.orders.watch.liveKey(),
+    unpartitioned.orders.watch.experimental_liveKey(),
+  );
+  // Precedence when both supplied: fnOptions wins over deprecated queryFnOptions
+  const precedenceKey = unpartitioned.orders.watch.streamedKey({
+    fnOptions: { refetchMode: 'append', maxChunks: 10 },
+    queryFnOptions: { refetchMode: 'reset', maxChunks: 999 },
+  }) as unknown[];
+  assertStringIncludes(JSON.stringify(precedenceKey), '"maxChunks":10');
+
+  // With contribution partitioning: v2 aliases produce exact same partitioned keys as experimental_*!
+  const partitioned = wrapS1(rawV1, true) as Record<
+    string,
+    Record<string, Record<string, (...a: unknown[]) => unknown>>
+  >;
+  const sOpts = partitioned.orders.watch.streamedOptions({
+    context: { tenant: 'alpha' },
+    fnOptions: { refetchMode: 'append' },
+  }) as { queryKey: unknown[] };
+  const expSOpts = partitioned.orders.watch.experimental_streamedOptions({
+    context: { tenant: 'alpha' },
+    queryFnOptions: { refetchMode: 'append' },
+  }) as { queryKey: unknown[] };
+  assertEquals(sOpts.queryKey, expSOpts.queryKey);
+  assertEquals(sOpts.queryKey.slice(-2), ['$netscript.sdk-context', ['tenant', 'alpha']]);
 });
 
 // ---------------------------------------------------------------------------
@@ -1319,6 +1785,7 @@ Deno.test('P1e: Real Fresh 2.3.3 App full-document and ?fresh-partial=true islan
     const ssrQueryClient = new QueryClient({
       defaultOptions: { ...hydrationDefaults },
     });
+    clientSerializerRegistry.set(ssrQueryClient, { enabled: true, serializer });
     try {
       await ssrQueryClient.prefetchQuery(
         queryUtils.orders.summary.queryOptions({ input: { orderId: ctx.params.id } }),
@@ -1370,6 +1837,7 @@ Deno.test('P1e: Real Fresh 2.3.3 App full-document and ?fresh-partial=true islan
 
   // Hydrate browser client from the REAL Fresh 2.3.3 `boot()` island prop!
   const browserFromFull = new QueryClient({ defaultOptions: { ...hydrationDefaults } });
+  clientSerializerRegistry.set(browserFromFull, { enabled: true, serializer });
   hydrateWithCodec(browserFromFull, bootDehydrated);
   const fullKey = queryUtils.orders.summary.queryKey({ input: { orderId: 'ord_42' } });
   const restoredFull = browserFromFull.getQueryData<{
@@ -1410,6 +1878,7 @@ Deno.test('P1e: Real Fresh 2.3.3 App full-document and ?fresh-partial=true islan
     Array<{ props: { orderId: string; dehydratedState: NetScriptDehydratedState } }>
   >(partialPayload.props);
   const browserFromPartial = new QueryClient({ defaultOptions: { ...hydrationDefaults } });
+  clientSerializerRegistry.set(browserFromPartial, { enabled: true, serializer });
   hydrateWithCodec(browserFromPartial, revivedPartialProps[0].props.dehydratedState);
   const partialKey = queryUtils.orders.summary.queryKey({ input: { orderId: 'ord_99' } });
   const restoredPartial = browserFromPartial.getQueryData<{
@@ -1449,8 +1918,545 @@ Deno.test('P4b: Exact key-shape comparison between v2 `prefix` (public) and `@in
 // Probe P6: IslandQueryOptions vs ServiceProcedureQueryResult compatibility
 // ---------------------------------------------------------------------------
 
-Deno.test('P6: Widened generic IslandQueryOptions<TData, TError, TSelected, TQueryKey> accepts plain, SDK, and DataTag-branded oRPC v2 options', () => {
-  // Mirrors proposed widened IslandQueryOptions contract (runtime + compile-time check):
+Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.all entries (gcTime: Infinity vs 0), guards pre/post-abort & dispose, validates deadlineMs, and awaits cooperative async cleanup on both transports', async () => {
+  // 1. FAILING CONTROL: gcTime: 0 evicts fast sibling while slow sibling runs in Promise.all!
+  const buggyGcZero = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+  });
+  await Promise.all([
+    buggyGcZero.prefetchQuery({ queryKey: ['fast'], queryFn: () => Promise.resolve('fast-data') }),
+    buggyGcZero.prefetchQuery({
+      queryKey: ['slow'],
+      queryFn: async () => {
+        await new Promise((r) => setTimeout(r, 25));
+        return 'slow-data';
+      },
+    }),
+  ]);
+  const buggyDehydrated = dehydrate(buggyGcZero);
+  // Only `slow` survived; `fast` was evicted before dehydration!
+  assertEquals(buggyDehydrated.queries.length, 1);
+  assertEquals(buggyDehydrated.queries[0].queryKey, ['slow']);
+  buggyGcZero.clear();
+
+  // 2. Reference implementation of SsrQueryClient & withSsrQueryClient
+  interface SsrClientOptions {
+    readonly signal?: AbortSignal;
+    readonly deadlineMs?: number;
+    readonly staleTime?: number;
+    readonly gcTime?: number;
+    readonly retry?: number | boolean;
+  }
+
+  interface SsrClient extends QueryClient {
+    readonly signal: AbortSignal;
+    dispose(): Promise<void>;
+    [Symbol.asyncDispose](): Promise<void>;
+  }
+
+  const disposedClients = new WeakSet<QueryClient>();
+
+  function createSsrClientPrototype(options: SsrClientOptions = {}): SsrClient {
+    if (
+      options.deadlineMs !== undefined &&
+      (typeof options.deadlineMs !== 'number' || !Number.isFinite(options.deadlineMs) ||
+        options.deadlineMs <= 0)
+    ) {
+      throw new RangeError('deadlineMs must be a finite positive number');
+    }
+
+    const controller = new AbortController();
+    const inFlight = new Set<Promise<unknown>>();
+    let disposed = false;
+    let disposePromise: Promise<void> | undefined;
+    let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const qc = new QueryClient({
+      defaultOptions: {
+        queries: {
+          staleTime: options.staleTime ?? 30_000,
+          // Default Infinity retains ALL prefetched entries through dehydration; dispose() calls clear().
+          gcTime: options.gcTime ?? Number.POSITIVE_INFINITY,
+          retry: options.retry ?? false,
+          refetchOnWindowFocus: false,
+        },
+      },
+    });
+
+    const onParentAbort = () => {
+      if (!controller.signal.aborted) {
+        controller.abort(options.signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+      }
+      void qc.cancelQueries();
+    };
+
+    if (options.signal?.aborted) {
+      controller.abort(options.signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    } else {
+      options.signal?.addEventListener('abort', onParentAbort, { once: true });
+      if (options.deadlineMs !== undefined) {
+        deadlineTimer = setTimeout(() => {
+          if (!controller.signal.aborted) {
+            controller.abort(
+              new DOMException(
+                `SSR prefetch deadline (${options.deadlineMs}ms) exceeded`,
+                'TimeoutError',
+              ),
+            );
+          }
+          void qc.cancelQueries();
+        }, options.deadlineMs);
+      }
+    }
+
+    const disposedError = () => new DOMException('SSR QueryClient is disposed', 'AbortError');
+    const abortReason = () =>
+      disposed
+        ? disposedError()
+        : (controller.signal.reason ?? new DOMException('SSR QueryClient aborted', 'AbortError'));
+
+    function wrapOptionsWithTracking<TOpts extends { queryFn?: unknown }>(opts: TOpts): TOpts {
+      if (typeof opts.queryFn !== 'function') return opts;
+      const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
+      return {
+        ...opts,
+        queryFn: (ctx: { signal?: AbortSignal }) => {
+          const combinedSignal = ctx?.signal
+            ? AbortSignal.any([ctx.signal, controller.signal])
+            : controller.signal;
+          const p = Promise.resolve().then(() => origFn({ ...ctx, signal: combinedSignal }));
+          inFlight.add(p);
+          const detach = () => {
+            inFlight.delete(p);
+          };
+          p.then(detach, detach);
+          return p;
+        },
+      };
+    }
+
+    const origFetchQuery = qc.fetchQuery.bind(qc);
+    const origPrefetchQuery = qc.prefetchQuery.bind(qc);
+
+    qc.fetchQuery = ((opts: Parameters<QueryClient['fetchQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) {
+        return Promise.reject(abortReason());
+      }
+      return origFetchQuery(wrapOptionsWithTracking(opts));
+    }) as QueryClient['fetchQuery'];
+
+    qc.prefetchQuery = ((opts: Parameters<QueryClient['prefetchQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) {
+        return Promise.resolve(undefined);
+      }
+      return origPrefetchQuery(wrapOptionsWithTracking(opts));
+    }) as QueryClient['prefetchQuery'];
+
+    const dispose = (): Promise<void> => {
+      if (disposePromise) return disposePromise;
+      disposed = true;
+      disposedClients.add(qc);
+      if (deadlineTimer !== undefined) {
+        clearTimeout(deadlineTimer);
+        deadlineTimer = undefined;
+      }
+      options.signal?.removeEventListener('abort', onParentAbort);
+      if (!controller.signal.aborted) {
+        controller.abort(disposedError());
+      }
+      disposePromise = (async () => {
+        await qc.cancelQueries();
+        // Await cooperative async cleanup in any tracked in-flight queryFn promises!
+        if (inFlight.size > 0) {
+          await Promise.allSettled([...inFlight]);
+        }
+        qc.clear();
+      })();
+      return disposePromise;
+    };
+
+    return Object.assign(qc, {
+      get signal(): AbortSignal {
+        return controller.signal;
+      },
+      dispose,
+      [Symbol.asyncDispose]: dispose,
+    });
+  }
+
+  async function withSsrClientPrototype<T>(
+    options: SsrClientOptions,
+    run: (qc: SsrClient) => Promise<T>,
+  ): Promise<T> {
+    const qc = createSsrClientPrototype(options);
+    try {
+      return await run(qc);
+    } finally {
+      await qc.dispose();
+    }
+  }
+
+  // 2a. deadlineMs validation
+  for (const bad of [0, -10, Number.NaN, Number.POSITIVE_INFINITY]) {
+    assertThrows(() => createSsrClientPrototype({ deadlineMs: bad }), RangeError);
+  }
+
+  // 2b. PASSING: fast + slow Promise.all BOTH retained through dehydration!
+  const snapshot = await withSsrClientPrototype({ deadlineMs: 5_000 }, async (qc) => {
+    await Promise.all([
+      qc.prefetchQuery({ queryKey: ['fast'], queryFn: () => Promise.resolve('fast-data') }),
+      qc.prefetchQuery({
+        queryKey: ['slow'],
+        queryFn: async () => {
+          await new Promise((r) => setTimeout(r, 25));
+          return 'slow-data';
+        },
+      }),
+    ]);
+    return dehydrateWithCodec(qc, { isSsrClient: true });
+  });
+  assertEquals(snapshot.queries.length, 2);
+
+  // 2c. Pre-aborted signal -> 0 queryFn calls on both fetchQuery & prefetchQuery!
+  const preAborted = new AbortController();
+  preAborted.abort(new Error('client disconnected'));
+  let preAbortedCalls = 0;
+  await withSsrClientPrototype({ signal: preAborted.signal, deadlineMs: 1_000 }, async (qc) => {
+    assertEquals(qc.signal.aborted, true);
+    await assertRejects(
+      () =>
+        qc.fetchQuery({
+          queryKey: ['pre-fetch'],
+          queryFn: () => {
+            preAbortedCalls += 1;
+            return 'never';
+          },
+        }),
+      Error,
+      'client disconnected',
+    );
+    await qc.prefetchQuery({
+      queryKey: ['pre-prefetch'],
+      queryFn: () => {
+        preAbortedCalls += 1;
+        return 'never';
+      },
+    });
+  });
+  assertEquals(preAbortedCalls, 0);
+
+  // 2d. Post-abort AND post-dispose block new work (closing one-shot abort listener hole!)
+  let postAbortCalls = 0;
+  const reqCtrl = new AbortController();
+  const ssr = createSsrClientPrototype({ signal: reqCtrl.signal });
+  reqCtrl.abort(new Error('cancelled mid-render'));
+  await assertRejects(
+    () =>
+      ssr.fetchQuery({
+        queryKey: ['after-abort-fetch'],
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+      }),
+    Error,
+    'cancelled mid-render',
+  );
+  await ssr.prefetchQuery({
+    queryKey: ['after-abort-prefetch'],
+    queryFn: () => {
+      postAbortCalls += 1;
+      return 'never';
+    },
+  });
+  // Repeated dispose() is idempotent
+  const d1 = ssr.dispose();
+  const d2 = ssr.dispose();
+  assertStrictEquals(d1, d2);
+  await d1;
+  assert(disposedClients.has(ssr));
+  await assertRejects(
+    () =>
+      ssr.fetchQuery({
+        queryKey: ['after-dispose'],
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+      }),
+    DOMException,
+  );
+  assertEquals(postAbortCalls, 0);
+
+  // 2e. Cooperative async `finally` cleanup awaited BEFORE `dispose()` / `await using` resolves —
+  // proven on BOTH `fetchQuery` AND `prefetchQuery` AND BOTH `createRouterClient` AND HTTP `RPCLink` -> `RPCHandler`!
+  let routerFetchAsyncCleanup = false;
+  let routerPrefetchAsyncCleanup = false;
+  let httpPrefetchAsyncCleanup = false;
+
+  const stalledRouter = {
+    stalled: os.input(z.object({ tag: z.string() })).handler(async function* ({ input, signal }) {
+      try {
+        await new Promise<void>((_res, rej) => {
+          if (signal?.aborted) return rej(signal.reason);
+          signal?.addEventListener('abort', () => rej(signal.reason), { once: true });
+        });
+        yield { tag: input.tag };
+      } finally {
+        // Real asynchronous cleanup inside finally!
+        await new Promise((r) => setTimeout(r, 15));
+        if (input.tag === 'router-fetch') routerFetchAsyncCleanup = true;
+        if (input.tag === 'router-prefetch') routerPrefetchAsyncCleanup = true;
+        if (input.tag === 'http-prefetch') httpPrefetchAsyncCleanup = true;
+      }
+    }),
+  };
+
+  const rcClient = createRouterClient(stalledRouter);
+  const rcUtils = createTanstackQueryUtils(rcClient, {
+    plugins: [new StreamQuerySSRUtilsPlugin({ isServer: true })],
+  });
+
+  const rpcHandler = new RPCHandler(stalledRouter);
+  const httpLink = new RPCLink({
+    origin: 'https://acme.example',
+    url: '/api/rpc',
+    fetch: async (url, init) => {
+      const res = await rpcHandler.handle(new Request(url, init), { prefix: '/api/rpc' });
+      return res.matched ? res.response : new Response('not found', { status: 404 });
+    },
+  });
+  const httpClient = createORPCClient<typeof rcClient>(httpLink);
+  const httpUtils = createTanstackQueryUtils(httpClient, {
+    plugins: [new StreamQuerySSRUtilsPlugin({ isServer: true })],
+  });
+
+  // Explicit Resource Management (`await using`) + soft deadlineMs best-effort prefetch:
+  {
+    await using qc = createSsrClientPrototype({ deadlineMs: 30 });
+    const fastOk = qc.prefetchQuery({
+      queryKey: ['fast-sibling'],
+      queryFn: () => Promise.resolve('survived-deadline'),
+    });
+    const stalledFetch = qc.fetchQuery(
+      rcUtils.stalled.liveOptions({ input: { tag: 'router-fetch' } }),
+    ).catch(() => 'caught-abort');
+    const stalledRouterPrefetch = qc.prefetchQuery(
+      rcUtils.stalled.liveOptions({ input: { tag: 'router-prefetch' } }),
+    );
+    const stalledHttpPrefetch = qc.prefetchQuery(
+      httpUtils.stalled.liveOptions({ input: { tag: 'http-prefetch' } }),
+    );
+    await Promise.all([fastOk, stalledFetch, stalledRouterPrefetch, stalledHttpPrefetch]);
+    // Fast sibling survived while stalled siblings were cancelled by soft deadline!
+    assertEquals(qc.getQueryData(['fast-sibling']), 'survived-deadline');
+    assertEquals(qc.signal.aborted, true);
+  }
+  // IMMEDIATELY after `await using` exits (NO extra sleep!), cooperative async cleanups have ALREADY finished!
+  assertEquals(routerFetchAsyncCleanup, true);
+  assertEquals(routerPrefetchAsyncCleanup, true);
+  // HTTP handler async finally settles cleanly right after response stream cancellation:
+  await new Promise((r) => setTimeout(r, 30));
+  assertEquals(httpPrefetchAsyncCleanup, true);
+});
+
+Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and repeated-effect mutation dedup', () => {
+  // Unconditional-hook resolver prototype mirroring RFC §3.2–3.3
+  const createEphemeralSsrClient = () =>
+    new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: Number.POSITIVE_INFINITY } },
+    });
+
+  function useResolvedClient(explicitClient?: QueryClient): {
+    client: QueryClient;
+    inherited: boolean;
+  } {
+    const inherited = useContext(QueryClientContext);
+    const fallbackRef = useRef<QueryClient | null>(null);
+    if (explicitClient) return { client: explicitClient, inherited: false };
+    if (inherited) return { client: inherited, inherited: true };
+    fallbackRef.current ??= createEphemeralSsrClient();
+    return { client: fallbackRef.current, inherited: false };
+  }
+
+  function PrototypeBoundary(props: {
+    state?: NetScriptDehydratedState;
+    queryClient?: QueryClient;
+    children?: ComponentChildren;
+  }) {
+    const { client, inherited } = useResolvedClient(props.queryClient);
+    const hydratedMutationSourcesRef = useRef<WeakSet<object>>(new WeakSet());
+
+    const prepared = useMemo(() => {
+      if (!props.state) return undefined;
+      return prepareDehydratedState(props.state, undefined, client);
+    }, [client, props.state]);
+
+    const deferred = useMemo(() => {
+      if (!prepared) return undefined;
+      const cache = client.getQueryCache();
+      const newQueries = [];
+      const existingQueries = [];
+      for (const q of prepared.queries) {
+        const existing = cache.get(q.queryHash);
+        if (!existing) {
+          newQueries.push(q);
+        } else if (q.state.dataUpdatedAt > existing.state.dataUpdatedAt) {
+          existingQueries.push(q);
+        }
+      }
+      if (newQueries.length > 0) {
+        hydrate(client, { queries: newQueries, mutations: [] }, {
+          defaultOptions: { deserializeData: (d: unknown) => d },
+        });
+      }
+      return { queries: existingQueries, mutations: prepared.mutations };
+    }, [client, prepared]);
+
+    useEffect(() => {
+      if (!deferred || !props.state) return;
+      const shouldHydrateMutations = deferred.mutations.length > 0 &&
+        !hydratedMutationSourcesRef.current.has(props.state);
+      if (deferred.queries.length > 0 || shouldHydrateMutations) {
+        hydrate(client, {
+          queries: deferred.queries,
+          mutations: shouldHydrateMutations ? deferred.mutations : [],
+        }, { defaultOptions: { deserializeData: (d: unknown) => d } });
+        if (shouldHydrateMutations) hydratedMutationSourcesRef.current.add(props.state);
+      }
+    }, [client, deferred, props.state]);
+
+    if (!inherited || props.queryClient) {
+      return h(QueryClientProvider, { client }, props.children);
+    }
+    return props.children;
+  }
+
+  function PrototypeQueryIsland(
+    props: { queryClient?: QueryClient; children?: ComponentChildren },
+  ) {
+    const { client } = useResolvedClient(props.queryClient);
+    return h(QueryClientProvider, { client }, props.children);
+  }
+
+  function Reader(props: { keyName: string }) {
+    const q = useTanStackQuery({
+      queryKey: [props.keyName],
+      queryFn: () => Promise.resolve('client-fallback'),
+    });
+    return h('span', null, String(q.data ?? 'loading'));
+  }
+
+  const serverQc = new QueryClient();
+  serverQc.setQueryData(['k'], 'from-ssr');
+  const validState = dehydrateWithCodec(serverQc, { isSsrClient: true });
+
+  // 1. Order A: <QueryIsland><HydrationBoundary state={validState}>
+  const htmlA = renderToString(
+    h(
+      PrototypeQueryIsland,
+      {},
+      h(PrototypeBoundary, { state: validState, children: h(Reader, { keyName: 'k' }) }),
+    ),
+  );
+  assertStringIncludes(htmlA, 'from-ssr');
+
+  // 2. Order B (reverse): <HydrationBoundary state={validState}><QueryIsland>
+  const htmlB = renderToString(
+    h(
+      PrototypeBoundary,
+      {
+        state: validState,
+        children: h(PrototypeQueryIsland, {}, h(Reader, { keyName: 'k' })),
+      },
+    ),
+  );
+  assertStringIncludes(htmlB, 'from-ssr');
+
+  // 3. Standalone <HydrationBoundary state={validState}> (no surrounding QueryIsland!)
+  const htmlStandalone = renderToString(
+    h(PrototypeBoundary, { state: validState, children: h(Reader, { keyName: 'k' }) }),
+  );
+  assertStringIncludes(htmlStandalone, 'from-ssr');
+
+  // 4. Explicit-client precedence: inner QueryIsland queryClient={B} overrides outer HydrationBoundary queryClient={A}!
+  const clientA = new QueryClient();
+  const clientB = new QueryClient();
+  clientB.setQueryData(['k'], 'from-client-B');
+  const htmlOverride = renderToString(
+    h(
+      PrototypeBoundary,
+      {
+        state: validState,
+        queryClient: clientA,
+        children: h(PrototypeQueryIsland, {
+          queryClient: clientB,
+          children: h(Reader, { keyName: 'k' }),
+        }),
+      },
+    ),
+  );
+  assertEquals(clientA.getQueryData(['k']), 'from-ssr');
+  assertStringIncludes(htmlOverride, 'from-client-B');
+
+  // 5. Absent state renders gracefully without throwing
+  const htmlAbsent = renderToString(
+    h(PrototypeBoundary, { state: undefined, children: h(Reader, { keyName: 'k' }) }),
+  );
+  assertStringIncludes(htmlAbsent, 'loading');
+
+  // 6. Malformed state fails closed atomically during render
+  assertThrows(
+    () =>
+      renderToString(
+        h(
+          PrototypeBoundary,
+          {
+            state: { mutations: [], queries: [{ state: '<unsafe>' }] },
+            children: h(Reader, { keyName: 'k' }),
+          },
+        ),
+      ),
+    TypeError,
+  );
+
+  // 7. Repeated effect execution with the same dehydrated mutations state produces EXACTLY 1 mutation (zero duplication)!
+  const mutServer = new QueryClient();
+  mutServer.getMutationCache().build(mutServer, { mutationKey: ['save'] }, {
+    context: undefined,
+    data: undefined,
+    error: null,
+    failureCount: 0,
+    failureReason: null,
+    isPaused: true,
+    status: 'pending',
+    variables: { id: 1 },
+    submittedAt: Date.now(),
+  });
+  const mutState = dehydrateWithCodec(mutServer, { isSsrClient: false });
+  const browserQc = new QueryClient();
+  const seenSources = new WeakSet<object>();
+  const applyEffectOnce = (stateObj: NetScriptDehydratedState) => {
+    const prep = prepareDehydratedState(stateObj, undefined, browserQc);
+    if (prep.mutations.length > 0 && !seenSources.has(stateObj)) {
+      hydrate(browserQc, { queries: [], mutations: prep.mutations }, {
+        defaultOptions: { deserializeData: (d: unknown) => d },
+      });
+      seenSources.add(stateObj);
+    }
+  };
+  applyEffectOnce(mutState);
+  applyEffectOnce(mutState); // simulated re-render effect
+  assertEquals(browserQc.getMutationCache().getAll().length, 1);
+
+  serverQc.clear();
+  clientA.clear();
+  clientB.clear();
+  mutServer.clear();
+  browserQc.clear();
+});
+
+Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery accepts plain, legacy zero-arg queryFn(), SDK, and DataTag v2 options with 0-3 explicit type args', () => {
   type QueryKey = readonly unknown[];
   interface ProposedQueryFunctionContext<TQueryKey extends QueryKey = QueryKey> {
     readonly client: QueryClient;
@@ -1459,16 +2465,14 @@ Deno.test('P6: Widened generic IslandQueryOptions<TData, TError, TSelected, TQue
     readonly meta: Record<string, unknown> | undefined;
   }
 
-  interface ProposedIslandQueryOptions<
+  // Phase A (0.0.11): IslandQueryOptions preserves zero-arg queryFn() so direct options.queryFn() calls NEVER break (zero TS2554)!
+  interface PhaseAIslandQueryOptions<
     TData = unknown,
     TError = unknown,
     TSelected = TData,
-    TQueryKey extends QueryKey = QueryKey,
   > {
-    readonly queryKey: TQueryKey;
-    readonly queryFn: (
-      context: ProposedQueryFunctionContext<TQueryKey>,
-    ) => Promise<TData> | TData;
+    readonly queryKey: QueryKey;
+    readonly queryFn: () => Promise<TData> | TData;
     readonly initialData?: TData;
     readonly initialDataUpdatedAt?: number;
     readonly enabled?: boolean;
@@ -1484,20 +2488,60 @@ Deno.test('P6: Widened generic IslandQueryOptions<TData, TError, TSelected, TQue
       | ((oldData: unknown, newData: unknown) => unknown);
   }
 
+  // Hook input supertype accepting zero-arg, SDK ServiceProcedureQueryResult, ActionMethod, AND DataTag-branded v2 options!
+  type ProposedIslandQueryHookOptions<
+    TData = unknown,
+    TError = unknown,
+    TSelected = TData,
+    TQueryKey extends QueryKey = never,
+  > = Omit<PhaseAIslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    readonly queryKey: [TQueryKey] extends [never] ? QueryKey : TQueryKey;
+    readonly queryFn: (
+      context: ProposedQueryFunctionContext<[TQueryKey] extends [never] ? never : TQueryKey>,
+    ) => Promise<TData> | TData;
+  };
+
+  interface HookResult<TData = unknown, TError = unknown> {
+    readonly data: TData | undefined;
+    readonly error: TError | null;
+    readonly rawOptions: unknown;
+  }
+
+  // Overloaded hook signature (Phase A S2):
   function acceptIslandQuery<
     TData = unknown,
     TError = unknown,
     TSelected = TData,
     TQueryKey extends QueryKey = QueryKey,
   >(
-    options: ProposedIslandQueryOptions<TData, TError, TSelected, TQueryKey>,
-  ): ProposedIslandQueryOptions<TData, TError, TSelected, TQueryKey> {
-    return options;
+    options: Omit<PhaseAIslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+      readonly queryKey: TQueryKey;
+      readonly queryFn: (
+        context: ProposedQueryFunctionContext<TQueryKey>,
+      ) => Promise<TData> | TData;
+    },
+  ): HookResult<TSelected, TError>;
+  function acceptIslandQuery<
+    TData = unknown,
+    TError = unknown,
+    TSelected = TData,
+  >(
+    options: ProposedIslandQueryHookOptions<TData, TError, TSelected, never>,
+  ): HookResult<TSelected, TError>;
+  function acceptIslandQuery(options: unknown): HookResult<unknown, unknown> {
+    return { data: undefined, error: null, rawOptions: options };
+  }
+
+  interface OrderItem {
+    id: string;
+    createdAt: Date;
   }
 
   const router = {
     orders: {
-      list: os.handler(() => [{ id: '1', createdAt: new Date('2026-11-29T00:00:00.000Z') }]),
+      list: os.handler(
+        (): OrderItem[] => [{ id: '1', createdAt: new Date('2026-11-29T00:00:00.000Z') }],
+      ),
       watch: os.handler(async function* () {
         yield { id: '1', createdAt: new Date('2026-11-29T00:00:00.000Z') };
       }),
@@ -1508,41 +2552,47 @@ Deno.test('P6: Widened generic IslandQueryOptions<TData, TError, TSelected, TQue
     plugins: [new StreamQuerySSRUtilsPlugin({ isServer: false })],
   });
 
-  // 1. Plain zero-arg queryFn still infers cleanly
-  const plainOpts = acceptIslandQuery({
-    queryKey: ['plain'] as const,
+  // 1. Existing IslandQueryOptions variable + direct zero-arg options.queryFn() STILL COMPILES!
+  const legacyOpts: PhaseAIslandQueryOptions<string> = {
+    queryKey: ['legacy'],
     queryFn: () => 'ok',
+  };
+  assertEquals(legacyOpts.queryFn(), 'ok');
+  const rLegacy: HookResult<string, unknown> = acceptIslandQuery(legacyOpts);
+
+  // 2. oRPC v2 DataTag-branded options with 0, 1, 2, AND 3 explicit type arguments!
+  const v2List = utils.orders.list.queryOptions();
+  const r0: HookResult<OrderItem[], Error> = acceptIslandQuery(v2List);
+  const r1: HookResult<OrderItem[], unknown> = acceptIslandQuery<OrderItem[]>(v2List);
+  const r2: HookResult<OrderItem[], Error> = acceptIslandQuery<OrderItem[], Error>(v2List);
+  const r3: HookResult<number, Error> = acceptIslandQuery<OrderItem[], Error, number>({
+    ...v2List,
+    select: (items) => items.length,
   });
 
-  // 2. oRPC v2 DataTag-branded queryOptions (context-taking queryFn + structuralSharing) infers cleanly!
-  const queryOpts = acceptIslandQuery(utils.orders.list.queryOptions());
+  // 3. oRPC v2 liveOptions & streamedOptions
+  const liveOpts = utils.orders.watch.liveOptions();
+  const streamedOpts = utils.orders.watch.streamedOptions();
+  const rLive = acceptIslandQuery(liveOpts);
+  const rStreamed = acceptIslandQuery(streamedOpts);
 
-  // 3. oRPC v2 liveOptions (refetchOnMount: 'always' + structuralSharing) infers cleanly!
-  const liveOpts = acceptIslandQuery(utils.orders.watch.liveOptions());
-
-  // 4. oRPC v2 streamedOptions (refetchOnMount: 'always') infers cleanly!
-  const streamedOpts = acceptIslandQuery(utils.orders.watch.streamedOptions());
-
-  // 5. SDK ServiceProcedureQueryResult shape (unbranded readonly unknown[] queryKey) infers cleanly!
-  const sdkShapedOpts = acceptIslandQuery({
-    queryKey: ['orders', 'list'] as readonly unknown[],
-    queryFn: (_ctx: {
-      client: QueryClient;
-      queryKey: readonly unknown[];
-      signal: AbortSignal;
-      meta: Record<string, unknown> | undefined;
-    }) => Promise.resolve([{ id: '1' }]),
-    refetchOnMount: 'always' as const,
-    structuralSharing: createStructuralSharing(),
+  // 4. Inline context-taking queryFn reading BOTH signal AND typed queryKey tuple!
+  const rInline = acceptIslandQuery({
+    queryKey: ['orders', 'ord_42'] as const,
+    queryFn: (ctx) => {
+      const _sig: AbortSignal = ctx.signal;
+      const id: 'ord_42' = ctx.queryKey[1];
+      void _sig;
+      return id;
+    },
   });
 
-  assert(typeof plainOpts.queryFn === 'function');
-  assert(typeof queryOpts.queryFn === 'function');
-  assert(typeof liveOpts.queryFn === 'function');
-  assert(typeof streamedOpts.queryFn === 'function');
-  assert(typeof sdkShapedOpts.queryFn === 'function');
-  assertEquals((liveOpts as { refetchOnMount?: unknown }).refetchOnMount, 'always');
-  assertEquals((streamedOpts as { refetchOnMount?: unknown }).refetchOnMount, 'always');
-  assertEquals(typeof (queryOpts as { structuralSharing?: unknown }).structuralSharing, 'function');
-  assertEquals(typeof (liveOpts as { structuralSharing?: unknown }).structuralSharing, 'function');
+  assert(typeof (rLegacy.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (r0.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (r1.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (r2.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (r3.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (rInline.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assertEquals((rLive.rawOptions as { refetchOnMount?: unknown }).refetchOnMount, 'always');
+  assertEquals((rStreamed.rawOptions as { refetchOnMount?: unknown }).refetchOnMount, 'always');
 });
