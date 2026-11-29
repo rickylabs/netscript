@@ -10,7 +10,7 @@ target-milestone: 0.0.11
 
 # TanStack Query v2 SSR hydration and streamed queries for @netscript/sdk and @netscript/fresh
 
-> **Status: Draft (`rfc: 0000`).** Tracking issue: [#2713](https://github.com/rickylabs/netscript/issues/2713). Every statement about current NetScript, Fresh, TanStack Query, or oRPC behavior below is tagged as **source-inspected** (baseline `origin/main` `05c97a7ae639c435c2ec998cd4e223127aa32b34`, Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`) or **measured** (verified against real `@orpc/tanstack-query@2.0.0-beta.53`, `@orpc/client@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@tanstack/query-core@5.108.4`, `@tanstack/preact-query@5.108.4`, and `@fresh/core@2.3.3` via version-selectable drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` executing `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources`: `17 passed | 0 failed`, `291ms`, zero leaks, zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`); target APIs, contracts, and phased slices are tagged as **derived**.
+> **Status: Draft (`rfc: 0000`).** Tracking issue: [#2713](https://github.com/rickylabs/netscript/issues/2713). Every statement about current NetScript, Fresh, TanStack Query, or oRPC behavior below is tagged as **source-inspected** (baseline `origin/main` `05c97a7ae639c435c2ec998cd4e223127aa32b34`, Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`) or **measured** (verified against real `@orpc/tanstack-query@2.0.0-beta.53`, `@orpc/client@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@tanstack/query-core@5.108.4`, `@tanstack/preact-query@5.108.4`, and `@fresh/core@2.3.3` via version-selectable drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` executing `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources`: `17 passed | 0 failed`, `325ms`, zero leaks, zero leftover temp maps, zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`); target APIs, contracts, and phased slices are tagged as **derived**.
 >
 > **Roadmap & release gate:** Phase A (`0.0.11`, slices S1–S2) ships on current `@orpc/*@^1.16.6`. Phase B (slices S3–S5) prototypes on `chore/orpc-v2-shadow` once S1–S2 and the shadow branch are ready, and merges into `main` for `0.1.0` **only after BOTH oRPC v2 GA AND Prisma ORM 8 stable + DB overhaul ([#313](https://github.com/rickylabs/netscript/issues/313)) land**.
 >
@@ -18,7 +18,7 @@ target-milestone: 0.0.11
 
 ## Summary
 
-`@netscript/sdk` and `@netscript/fresh` currently bridge oRPC v1 (`^1.16.6`) into TanStack Query v5 (`^5.108.4`) with bare JSON dehydration, a `useEffect`-only `<HydrationBoundary>`, no request-scoped SSR `QueryClient` lifecycle, and an **active SSR cross-request singleton leak** because Fresh 2.3.3 server-renders island internals while `<QueryIsland>` and `<HydrationBoundary>` fall back to module-scoped `getIslandQueryClient()` (**source-inspected** & **measured**). Upstream `@orpc/tanstack-query@2.0.0-beta.53` introduces `createHydrationOptions({ serializer })`, `StreamQuerySSRUtilsPlugin`, SSR stream cancellation (upstream oRPC `#2298`), serialized input keys, and type-aware structural sharing (upstream oRPC `#2305`), while empirical probes against real Fresh 2.3.3 reveal five traps that naive adoption would ship into production: (1) raw `createHydrationOptions()` silently turns legacy plain strings/objects into `undefined`, throws `TypeError` on `null`, and silently leaves missing/disabled named serializer handler tags as raw wire strings; (2) Fresh 2.3.3 `jsonify` strips custom class prototypes and converts pending `Promise`s into `{}` (rejected by `normalizeDehydratedQuery`), while `RPCJsonSerializer` built-ins cover 8 named types (not `RegExp`, `Uint8Array`, `-0`, or default-omitted `undefined` object properties); (3) `StreamQuerySSRUtilsPlugin` settles `streamedOptions` on connection with `[]` (zero chunks pulled) whereas `liveOptions` awaits chunk #1 (and rejects empty streams), and reads `settleOnFirstData` at the top level of options (not inside `fnOptions`); (4) TanStack Query's `environmentManager.isServer()` is hardcoded `true` whenever `"Deno" in globalThis`, even with `window` shimmed; and (5) `gcTime: 0` on an observer-less SSR `QueryClient` evicts fast queries while slower siblings run in `Promise.all`. This RFC specifies a two-phase, F-5/F-14/F-15/F-16 doctrine-clean design (**derived**) placing new SSR and hydration exports on dedicated ≤ 20-export subpaths (`@netscript/fresh/query/ssr` and `@netscript/sdk/query-client/hydration`) with **+0 growth** on existing over-cap barrels and zero new `arch-debt.md` entries: **Phase A (`0.0.11`)** ships `createSsrQueryClient`/`withSsrQueryClient` (`gcTime: Infinity`, validated `deadlineMs`, full TanStack 5.108.4 execution-surface guards including `query()`/`infiniteQuery()`, reentrant `dispose()`/`[Symbol.asyncDispose]()` caching its promise before abort dispatch, and cooperative cleanup), S2 outbound SSR sanitization (scrubbing retained failure fields, omitting `meta`, and strictly excluding SSR mutations on `SsrQueryClient`), unconditional-hook Preact `QueryClientContext` propagation inside `<QueryIsland>` and `<HydrationBoundary>`, fail-closed SSR `throw` on `getIslandQueryClient()` (closing `#1245` with zero F-14 `console.*` debt and migrating first-party callers & current docs in S2), split render/effect `<HydrationBoundary>` with per-`(client, source)` mutation deduplication, zero-break overloaded island query hooks, v2 `streamed*`/`live*`/`fnOptions` aliases with updated contribution partitioning, and the `#1245` `clientKey` falsy-input fix; **Phase B (`chore/orpc-v2-shadow` → `0.1.0`)** wires pre-flight atomic codec-tagged `DehydratedState` (`codec: 'orpc-rpc-json-v2'`) failing closed on missing/disabled/incompatible named handlers, `@netscript/sdk/query-client/hydration` (`defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig`, `ssrStreaming: 'auto' | 'server' | 'client' | false`), `path` → `prefix` migration, RFC 0010/0011/0012 in-process SSR & raw-input redaction integration, and CLI single-query scaffold cleanup removing dead double payloads.
+`@netscript/sdk` and `@netscript/fresh` currently bridge oRPC v1 (`^1.16.6`) into TanStack Query v5 (`^5.108.4`) with bare JSON dehydration, a `useEffect`-only `<HydrationBoundary>`, no request-scoped SSR `QueryClient` lifecycle, and an **active SSR cross-request singleton leak** because Fresh 2.3.3 server-renders island internals while `<QueryIsland>` and `<HydrationBoundary>` fall back to module-scoped `getIslandQueryClient()` (**source-inspected** & **measured**). Upstream `@orpc/tanstack-query@2.0.0-beta.53` introduces `createHydrationOptions({ serializer })`, `StreamQuerySSRUtilsPlugin`, SSR stream cancellation (upstream oRPC `#2298`), serialized input keys, and type-aware structural sharing (upstream oRPC `#2305`), while empirical probes against real Fresh 2.3.3 reveal five traps that naive adoption would ship into production: (1) raw `createHydrationOptions()` silently turns legacy plain strings/objects into `undefined`, throws `TypeError` on `null`, and silently leaves missing/disabled named serializer handler tags as raw wire strings; (2) Fresh 2.3.3 `jsonify` strips custom class prototypes and converts pending `Promise`s into `{}` (rejected by `normalizeDehydratedQuery`), while `RPCJsonSerializer` built-ins cover 8 named types (not `RegExp`, `Uint8Array`, `-0`, or default-omitted `undefined` object properties); (3) `StreamQuerySSRUtilsPlugin` settles `streamedOptions` on connection with `[]` (zero chunks pulled) whereas `liveOptions` awaits chunk #1 (and rejects empty streams), and reads `settleOnFirstData` at the top level of options (not inside `fnOptions`); (4) TanStack Query's `environmentManager.isServer()` is hardcoded `true` whenever `"Deno" in globalThis`, even with `window` shimmed; and (5) `gcTime: 0` on an observer-less SSR `QueryClient` evicts fast queries while slower siblings run in `Promise.all`. This RFC specifies a two-phase, F-5/F-7/F-14/F-15/F-16 doctrine-clean design (**derived**) placing new SSR and hydration exports on dedicated ≤ 20-export subpaths (`@netscript/fresh/query/ssr` and `@netscript/sdk/query-client/hydration`) with **0 standalone `deno doc --lint` diagnostics**, **+0 growth** and **0 new per-entrypoint doc-lint diagnostic identities** on all existing barrels, and zero new `arch-debt.md` entries: **Phase A (`0.0.11`)** ships package-owned structural `SsrQueryClient` / `createSsrQueryClient` / `withSsrQueryClient` (`gcTime: Infinity`, validated `deadlineMs`, full TanStack 5.108.4 execution-surface + microtask-invocation abort guards, reentrant `dispose()`/`[Symbol.asyncDispose]()` caching its promise before abort dispatch and awaiting client-observable cooperative cleanup), S2 outbound SSR sanitization (scrubbing retained failure fields, omitting `meta`, and strictly rejecting `{ includeMutations: true }` on `SsrQueryClient`), unconditional-hook Preact `QueryClientContext` propagation inside `<QueryIsland>` and `<HydrationBoundary>`, fail-closed SSR `throw` on `getIslandQueryClient()` (closing `#1245` with zero F-14 `console.*` debt and migrating first-party callers & current docs in S2), split render/effect `<HydrationBoundary>` with per-`(client, source)` bounded LRU/FIFO mutation deduplication surviving both `A → B → A` revisits and `clientA → clientB` client switches, zero-break inline overloaded island query hooks, v2 `streamed*`/`live*`/`fnOptions` aliases with updated contribution partitioning, and the `#1245` `clientKey` falsy-input fix; **Phase B (`chore/orpc-v2-shadow` → `0.1.0`)** wires pre-flight atomic codec-tagged `DehydratedState` (`codec: 'orpc-rpc-json-v2'`) failing closed on missing/disabled/incompatible named handlers, `@netscript/sdk/query-client/hydration` (`defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig`, `ssrStreaming: 'auto' | 'server' | 'client' | false`), `path` → `prefix` migration, RFC 0010/0011/0012 in-process SSR & raw-input redaction integration, and CLI single-query scaffold cleanup removing dead double payloads.
 
 ## Motivation
 
@@ -122,7 +122,11 @@ export default function OrderDetailIsland(props: OrderDetailProps) {
 
 ### Recipe 2: Multi-query or rich-type SSR (`withSsrQueryClient` + RFC 0011/0012 + `<HydrationBoundary>`)
 
-When a route prefetches multiple queries, shares cached data across sibling islands, or returns rich/custom oRPC types (`Date`, `BigInt`, `Set`, `Map`, `URL`, custom value objects), run all prefetches inside a request-scoped `withSsrQueryClient` block backed by an in-process server client (RFC 0011 fetch-link or RFC 0012 router client), then pass `dehydratedState` (NOT `initialData` too!) to `<HydrationBoundary>`:
+When a route prefetches multiple queries, shares cached data across sibling islands, or returns rich/custom data, run all prefetches inside a request-scoped `withSsrQueryClient` block backed by an in-process server client (RFC 0011 fetch-link or RFC 0012 router client), then pass `dehydratedState` (NOT `initialData` too!) to `<HydrationBoundary>`:
+
+- **Phase A (`0.0.11`, S2) payload boundary:** Supports JSON primitives/objects/arrays plus Fresh 2.3.3 `jsonify`-native built-ins (`Date`, `BigInt`, `Set`, `Map`, `URL`) across Fresh island props, and JSON primitives/objects/arrays across `<QueryHydrationScript>`, with full S2 request-scoped isolation, abort/dispose lifecycle, and S2 outbound SSR sanitization (scrubbed errors, omitted `meta`, strict SSR mutation exclusion). **Custom class prototypes (such as `DecimalAmount`) are NOT preserved across Fresh `jsonify` in S2** (Probe P1a proved Fresh `jsonify` strips custom prototypes to plain objects).
+- **Phase B (`0.1.0`, S4) custom-type upgrade:** Activating `codec: 'orpc-rpc-json-v2'` + `QueryDataSerializerOptions` (`@netscript/sdk/query-client/hydration`, Recipe 4) upgrades this exact pattern so BOTH Fresh island props AND `<QueryHydrationScript>` preserve oRPC v2's 8 built-ins AND custom domain class instances (`DecimalAmount`) losslessly.
+- **Public-entrypoint acceptance fixtures:** Recipes 1 and 2 compile in S2 via `packages/fresh/tests/type-fixtures/ssr-query-recipes_type.tsx` (extended in S4 for custom-type Recipe 2, Recipe 3, and Recipe 4 Fresh wiring); Recipe 4 SDK configuration compiles in S3 via `packages/sdk/tests/type-fixtures/query-serializer-consumer_type.ts`.
 
 ```tsx
 // routes/dashboard.tsx (server route)
@@ -279,7 +283,7 @@ Companion PRs already merged on `origin/main` (`05c97a7ae639c435c2ec998cd4e22312
 
 #### 1.2 Empirical probe matrix (**measured** on Deno `2.9.8`)
 
-All 17 tests in `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` use bare `@orpc/*` specifiers mapped through `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/orpc-v2-import-map.json` and executed by the version-selectable GA drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` with explicit strict sanitizers (`--sanitize-ops --sanitize-resources` → `17 passed | 0 failed`, `291ms`, zero resource/async-op leaks). Re-running `run-ga-drift.ts --orpc-version <target-semver>` (e.g., `2.0.0` at GA) rewrites a temporary import map outside the worktree and verifies GA compatibility without editing probe source.
+All 17 tests in `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` use bare `@orpc/*` specifiers mapped through `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/orpc-v2-import-map.json` and executed by the version-selectable GA drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` with explicit strict sanitizers (`--sanitize-ops --sanitize-resources` → `17 passed | 0 failed`, `325ms`, zero resource/async-op leaks, zero leftover temp maps). Re-running `run-ga-drift.ts --orpc-version <target-semver>` (e.g., `2.0.0` at GA) rewrites a temporary import map outside the worktree, removes it in `finally` before exiting, and verifies GA compatibility without editing probe source.
 
 | Probe | Question tested | Measured result |
 | --- | --- | --- |
@@ -293,7 +297,7 @@ All 17 tests in `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/
 | **P2b** | SSR stream cancellation (upstream oRPC `#2298`) + Deno `environmentManager.isServer()` with shimmed `window` | Aborting a stalled SSR `liveOptions` prefetch propagates `signal` abort, runs server `finally`, and passes `--sanitize-ops --sanitize-resources` with 0 leaks. Even with `globalThis.window` installed, `environmentManager.isServer()` returns `true` in Deno. |
 | **P3** | Serialized input keys & end-to-end type-aware structural sharing (upstream oRPC `#2305`) | Raw TanStack `hashKey` crashes on `BigInt`; v2 `generateOperationKey` hashes `BigInt` cleanly and distinguishes `Date` vs identical ISO string on the **same** procedure path (`orders.byFilter`) via `inputMeta`. End-to-end `QueryClient` refetches via `utils.orders.byFilter.queryOptions()` preserve exact referential identity in `qc.getQueryData()` for equal `Date`, `Set`, `Map`, `URL`, and `DecimalAmount` while updating changed branches. *(Source-inspected in `@orpc/tanstack-query@2.0.0-beta.53/dist/procedure-utils.js:124,246,302`: attached by default on `queryOptions`/`liveOptions`/`infiniteOptions`; omitted on `streamedOptions`.)* |
 | **P4 / P4b / P4c** | v2 `wrapContributionAwareUtils` (all 4 reads + `queryKey` override + top-level `settleOnFirstData`), `prefix` vs `@internal path`, AND `@orpc/tanstack-query@1.16.6` S1 alias prototype | **P4:** v2 partitioning covers all 4 read methods (`query`, `streamed`, `live`, `infinite`) + explicit `queryKey` override, leaves `.key()`/`.mutationKey()` unpartitioned, preserves `StreamQuerySSRUtilsPlugin` defaults and top-level `settleOnFirstData`, and delivers partitioned keys in `TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL.key`. **P4b:** `prefix: 'orders'` emits `['orders', ['list'], { type: 'query' }]` vs `@internal path: ['orders']` → `[['orders', 'list'], { type: 'query' }]`. **P4c (prototype evidence):** Verifies S1 `streamed*`/`live*` aliases match `experimental_*` with/without partitioning and `fnOptions` wins over `queryFnOptions` against `npm:@orpc/tanstack-query@1.16.6` *(note: Deno resolves the mixed-version probe's `@orpc/client` peer to beta.53; S1 acceptance therefore runs `packages/sdk/tests/query-client/service-query-utils-v1-aliases_test.ts` on the workspace's pure v1 `^1.16.6` dependency graph)*. |
-| **P5a / P5b / P5c / P5d** | SSR leak control, `SsrQueryClient` full execution surface / reentrant disposal / cleanup, and `<HydrationBoundary>` nesting / per-client mutation dedup | **P5a:** reproduces Tenant A → Tenant B leak on shared singleton. **P5b:** per-request isolation + sync SSR hydration. **P5c:** reproduces fast-query eviction under `gcTime: 0` vs full retention under `gcTime: Infinity`; validates `deadlineMs` (`RangeError`); proves pre-aborted/post-abort/post-dispose calls run 0 `queryFn`s across `fetchQuery`, `ensureQueryData`, `query`, `fetchInfiniteQuery`, `ensureInfiniteQueryData`, `infiniteQuery`, `prefetchQuery`, `prefetchInfiniteQuery`, and `refetchQueries` (honoring `throwOnError`); proves idempotent AND reentrant `dispose()` (called inside a synchronous abort listener) returns the exact same `Promise` (`===`); proves `dispose()`/`await using` awaits cooperative cleanup on BOTH `fetchQuery` AND `prefetchQuery` across BOTH `createRouterClient` (async `finally`) and HTTP `RPCLink`→`RPCHandler` asserted **immediately** upon `dispose()` completion (zero post-dispose sleep). **P5d:** proves unconditional hooks, both nesting orders (`<QueryIsland><HydrationBoundary>` & `<HydrationBoundary><QueryIsland>`), standalone `<HydrationBoundary>`, explicit-client precedence, absent/malformed state, and per-`(client, source)` mutation deduplication across repeated effects AND a `clientA` → `clientB` destination switch with the same `state` object. |
+| **P5a / P5b / P5c / P5d** | SSR leak control, `SsrQueryClient` full execution surface / queued-query race / reentrant disposal / cleanup ownership, and `<HydrationBoundary>` nesting / revisit & client-switch mutation dedup | **P5a:** reproduces Tenant A → Tenant B leak on shared singleton. **P5b:** per-request isolation + sync SSR hydration. **P5c:** reproduces fast-query eviction under `gcTime: 0` vs full retention under `gcTime: Infinity`; validates `deadlineMs` (`RangeError`); proves pre-aborted/post-abort/post-dispose calls run 0 `queryFn`s across `fetchQuery`, `ensureQueryData`, `query`, `fetchInfiniteQuery`, `ensureInfiniteQueryData`, `infiniteQuery`, `prefetchQuery`, `prefetchInfiniteQuery`, and `refetchQueries` (honoring `throwOnError`); proves queued-query microtask race control (`fetchQuery()`/`prefetchQuery()` followed immediately by synchronous `dispose()`) executes 0 `queryFn` callbacks; proves idempotent AND reentrant `dispose()` (called inside a synchronous abort listener) returns the exact same `Promise` (`===`); proves `dispose()`/`await using` awaits in-process `createRouterClient` cooperative async `finally` cleanup on BOTH `fetchQuery` & `prefetchQuery` immediately upon exit (zero post-dispose sleep), AND runs a separate HTTP `RPCLink`→`RPCHandler` `asyncFinally: true` control waiting until both handlers enter before `dispose()` (proving client-observable abort & zero leaks while server-owned detached async `finally` drains cleanly under the server lifecycle). **P5d:** proves unconditional hooks, both nesting orders (`<QueryIsland><HydrationBoundary>` & `<HydrationBoundary><QueryIsland>`), standalone `<HydrationBoundary>`, explicit-client precedence, absent/malformed state, AND per-`(client, source)` mutation deduplication across BOTH repeated effects, `A → B → A` revisits (2 mutations, never 3), AND `clientA` → `clientB` destination switches for BOTH direct `state` props and `<QueryHydrationScript>` text (bounded per-client LRU/FIFO `Set<string>`, cap 64). |
 | **P6** | Zero-break `IslandQueryOptions` + overloaded `useQuery` compatibility | Compiles legacy `IslandQueryOptions` with direct zero-arg `options.queryFn()`, inline context-taking `queryFn` with typed tuple `queryKey`, AND DataTag-branded v2 options with **0, 1, 2, and 3 explicit type arguments** (plus standalone `deno check` verifying real `packages/sdk` `ServiceProcedureQueryResult` & `QueryOptionsWithInitialData`, and Recipe 4 `defineQueryDataSerializerHandler` with zero `TS18046`). |
 
 ---
@@ -324,11 +328,9 @@ New SSR dehydration and hydration-config types live on dedicated ≤ 20-export s
    ```
 
 2. **Published SDK→Fresh configuration seam (`@netscript/sdk/query-client/hydration`, Phase B S3):**
-   Add one dedicated ≤ 20-export subpath (`packages/sdk/src/query-client/hydration.ts`, 6 exports total; standalone `deno doc --lint` 0 diagnostics) backed by a module-private `WeakMap<object, QueryClientHydrationConfig>`:
+   Add one dedicated ≤ 20-export subpath (`packages/sdk/src/query-client/hydration.ts`, 6 exports total; standalone `deno doc --lint` verified at **0 diagnostics** — zero `npm:` or cross-file type references) backed by a module-private `WeakMap<object, QueryClientHydrationConfig>`:
 
    ```ts
-   import type { QueryClient } from '@tanstack/query-core';
-
    /** Hydration serialization configuration registered on a NetScript QueryClient. */
    export interface QueryClientHydrationConfig {
      /** Whether oRPC v2 RPCJson hydration serialization is enabled on this client. */
@@ -339,13 +341,14 @@ New SSR dehydration and hydration-config types live on dedicated ≤ 20-export s
 
    /** Read the hydration configuration registered by `createNetScriptQueryClient`, if any. */
    export function getQueryClientHydrationConfig(
-     client: QueryClient,
+     client: object,
    ): QueryClientHydrationConfig | undefined;
    ```
 
    `createNetScriptQueryClient({ hydration })` registers `{ enabled: hydration !== false, serializer: typeof hydration === 'object' ? hydration : undefined }` in the `WeakMap`. `createSsrQueryClient` in `@netscript/fresh/query/ssr` delegates `QueryClient` construction to `createNetScriptQueryClient({ ..., hydration: options?.serializer ?? true })`, so `@netscript/fresh` reads SDK-owned serializer config exclusively through the published `@netscript/sdk/query-client/hydration` boundary.
 
-3. **Phase B (`0.1.0`, S4) codec envelope & extended helper options (`@netscript/fresh/query/ssr` + `DehydratedState.codec` on `@netscript/fresh/query`):**
+3. **Phase B (`0.1.0`, S4) standalone-doc-lint-clean codec envelope & extended helper options (`@netscript/fresh/query/ssr` + inline structural signatures on `@netscript/fresh/query`):**
+   - To pass **standalone** `deno doc --lint` with **0 diagnostics** on `@netscript/fresh/query/ssr` AND **0 new diagnostic identities** on `@netscript/fresh/query` (without adding exports to the 50-export `/query` barrel), `DehydrateQueryClientOptions`, `HydrateFromDehydratedOptions`, and `SsrQueryClientOptions` inline the structural serializer handler shape (structurally identical to `QueryDataSerializerOptions` from `@netscript/sdk/query-client/hydration`), while `dehydrateQueryClient`, `hydrateFromDehydrated`, `DehydratedState.codec`, `QueryIslandProps.queryClient`, and `HydrationBoundaryProps.{queryClient, serializer}` on `@netscript/fresh/query` use the matching inline structural signatures (`queryClient: IslandQueryClient | { readonly signal: AbortSignal; dispose(): Promise<void> }`, literal `'orpc-rpc-json-v2'`, inline option object — empirically verified on Deno `2.9.8` at **0 standalone `deno doc --lint` diagnostics** and 100% bidirectional TypeScript assignability with `SsrQueryClient`, `DehydrateQueryClientOptions`, `HydrateFromDehydratedOptions`, and `QueryDataSerializerOptions`!):
 
    ```ts
    /** Wire encoding discriminator for `DehydratedState` query payloads (`@netscript/fresh/query/ssr`). */
@@ -362,15 +365,34 @@ New SSR dehydration and hydration-config types live on dedicated ≤ 20-export s
       * - `'orpc-rpc-json-v2'`: encoded with oRPC v2 `RPCJsonSerializer` (`{ json, meta }`).
       * - `undefined`: legacy plain-JSON state (identity deserialization).
       */
-     readonly codec?: DehydratedStateCodec;
+     readonly codec?: 'orpc-rpc-json-v2';
    }
 
    // Phase B (S4 / 0.1.0) extends `DehydrateQueryClientOptions` (`@netscript/fresh/query/ssr`):
    export interface DehydrateQueryClientOptions {
      /** Override the payload codec (`'orpc-rpc-json-v2'` default in 0.1.0; `'plain'` forces identity). */
      readonly codec?: DehydratedStateCodec | 'plain';
-     /** Custom JSON serializer handlers matching the oRPC link / service query utils. */
-     readonly serializer?: QueryDataSerializerOptions;
+     /** Custom JSON serializer handlers structurally identical to `QueryDataSerializerOptions`. */
+     readonly serializer?: {
+       /** Named handlers extending, overriding, or disabling built-in oRPC handlers. */
+       readonly handlers?: Readonly<
+         Record<
+           string,
+           {
+             /** Runtime predicate identifying values handled by this serializer. */
+             condition(value: unknown): boolean;
+             /** Encode a matched value into JSON-compatible data. */
+             serialize(value: never): unknown;
+             /** Validate wire data and reconstruct the original value. */
+             deserialize(serialized: unknown): unknown;
+             /** Skip recursive traversal of serialized output when `true`. */
+             readonly isTerminal?: boolean;
+           } | undefined
+         >
+       >;
+       /** Omit object properties whose value is `undefined`. Default: `true`. */
+       readonly omitUndefinedProperties?: boolean;
+     };
      /** Include `query.meta` entries in dehydrated output. Default: `false` (SSR-safe). */
      readonly includeMeta?: boolean;
      /**
@@ -384,7 +406,7 @@ New SSR dehydration and hydration-config types live on dedicated ≤ 20-export s
    /** Options accepted by `hydrateFromDehydrated` (`@netscript/fresh/query/ssr`, Phase B S4). */
    export interface HydrateFromDehydratedOptions {
      /** Custom JSON serializer handlers matching the server `dehydrateQueryClient` call. */
-     readonly serializer?: QueryDataSerializerOptions;
+     readonly serializer?: DehydrateQueryClientOptions['serializer'];
    }
    ```
 
@@ -448,11 +470,9 @@ New SSR dehydration and hydration-config types live on dedicated ≤ 20-export s
 
 #### 3.1 `createSsrQueryClient` and `withSsrQueryClient` (Decision D3, Phase A S2, `@netscript/fresh/query/ssr`)
 
-Placed in a dedicated ≤ 20-export subpath `packages/fresh/src/application/query-ssr/mod.ts` exported as `"./query/ssr"` (`@netscript/fresh/query/ssr`) in `packages/fresh/deno.json`. This keeps `packages/fresh/src/application/query/` at **12/12** immediate children and `@netscript/fresh/query` at **50/50** exports (+0 growth), moves `packages/fresh/src/application/` from **7 → 8 ≤ 12** (F-16 PASS), keeps `@netscript/fresh/query/ssr` at **5 exports** in S2 → **7 exports** in S4 (≤ 20, F-5 PASS), and passes standalone `deno doc --lint ./src/application/query-ssr/mod.ts` with **0 diagnostics**! (`SsrQueryClient extends QueryClient`, which is type-identical to `IslandQueryClient = QueryClient` so it is 100% assignable to `IslandQueryClient` with zero cross-barrel `private-type-ref`.)
+Placed in a dedicated ≤ 20-export subpath `packages/fresh/src/application/query-ssr/mod.ts` exported as `"./query/ssr"` (`@netscript/fresh/query/ssr`) in `packages/fresh/deno.json`. This keeps `packages/fresh/src/application/query/` at **12/12** immediate children and `@netscript/fresh/query` at **50/50** exports (+0 growth), moves `packages/fresh/src/application/` from **7 → 8 ≤ 12** (F-16 PASS), keeps `@netscript/fresh/query/ssr` at **5 exports** in S2 → **7 exports** in S4 (≤ 20, F-5 PASS), and defines `SsrQueryClient` as a **package-owned structural interface** (zero `npm:@tanstack/query-core` `QueryClient` inheritance in the public declaration, using contravariant `client: never` and `queryKey: never` in `queryFn` context and `direction: 'forward' | 'backward'` on infinite queries). Empirically verified on Deno `2.9.8` to pass **standalone `deno doc --lint`** with **0 diagnostics** AND `deno check --no-lock` exit 0 against real `@orpc/tanstack-query@2.0.0-beta.53` (`queryOptions`, `liveOptions`, `streamedOptions`, `infiniteOptions`), plain inline `queryFn`s, `dehydrateQueryClient(qc)`, and `<QueryIsland queryClient={qc}>`!
 
 ```ts
-import type { QueryClient } from '@tanstack/query-core';
-
 /** Options for creating a request-scoped SSR QueryClient (`@netscript/fresh/query/ssr`). */
 export interface SsrQueryClientOptions {
   /** Request abort signal (e.g. `ctx.signal` from `definePage` or `ctx.req.signal`). */
@@ -474,47 +494,201 @@ export interface SsrQueryClientOptions {
   /** Retry count for SSR prefetches (default: `false` / `0` — fail fast on SSR). */
   readonly retry?: number | boolean;
   // Added in Phase B (S4 / 0.1.0) only — omitted in Phase A (0.0.11):
-  // readonly serializer?: QueryDataSerializerOptions;
+  // readonly serializer?: DehydrateQueryClientOptions['serializer'];
 }
 
-/** Request-scoped QueryClient with explicit abort and disposal lifecycle (`@netscript/fresh/query/ssr`). */
-export interface SsrQueryClient extends QueryClient {
+/**
+ * Request-scoped SSR QueryClient handle with explicit abort and disposal lifecycle (`@netscript/fresh/query/ssr`).
+ * Package-owned structural interface (zero `npm:@tanstack/query-core` `private-type-ref`);
+ * backed at runtime by a guarded TanStack `QueryClient` instance accepted by `dehydrateQueryClient` and `<QueryIsland>`.
+ */
+export interface SsrQueryClient {
   /** Composite signal aborted on request cancellation, `deadlineMs` expiry, or `dispose()`. */
   readonly signal: AbortSignal;
-  /** Abort in-flight work, cancel queries, await cooperative async cleanup, clear cache, and release timers/listeners. */
+  /** Fetch a query and return its resolved data. */
+  fetchQuery<TData = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+    readonly staleTime?: number;
+  }): Promise<TData>;
+  /** Ensure query data exists in cache, fetching if absent. */
+  ensureQueryData<TData = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+    readonly staleTime?: number;
+    readonly revalidateIfStale?: boolean;
+  }): Promise<TData>;
+  /** Execute a query through TanStack `QueryClient.query()`. */
+  query<TData = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+    readonly staleTime?: number;
+  }): Promise<TData>;
+  /** Prefetch a query into cache, swallowing errors. */
+  prefetchQuery<TData = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+    readonly staleTime?: number;
+  }): Promise<void>;
+  /** Fetch an infinite query and return its pages. */
+  fetchInfiniteQuery<TData = unknown, TPageParam = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly initialPageParam: TPageParam;
+    readonly getNextPageParam: (
+      lastPage: TData,
+      allPages: TData[],
+      lastPageParam: TPageParam,
+      allPageParams: TPageParam[],
+    ) => TPageParam | null | undefined;
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly pageParam: TPageParam;
+      readonly direction: 'forward' | 'backward';
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+  }): Promise<{ readonly pages: readonly TData[]; readonly pageParams: readonly TPageParam[] }>;
+  /** Ensure infinite query pages exist in cache. */
+  ensureInfiniteQueryData<TData = unknown, TPageParam = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly initialPageParam: TPageParam;
+    readonly getNextPageParam: (
+      lastPage: TData,
+      allPages: TData[],
+      lastPageParam: TPageParam,
+      allPageParams: TPageParam[],
+    ) => TPageParam | null | undefined;
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly pageParam: TPageParam;
+      readonly direction: 'forward' | 'backward';
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+  }): Promise<{ readonly pages: readonly TData[]; readonly pageParams: readonly TPageParam[] }>;
+  /** Execute an infinite query through TanStack `QueryClient.infiniteQuery()`. */
+  infiniteQuery<TData = unknown, TPageParam = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly initialPageParam: TPageParam;
+    readonly getNextPageParam: (
+      lastPage: TData,
+      allPages: TData[],
+      lastPageParam: TPageParam,
+      allPageParams: TPageParam[],
+    ) => TPageParam | null | undefined;
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly pageParam: TPageParam;
+      readonly direction: 'forward' | 'backward';
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+  }): Promise<{ readonly pages: readonly TData[]; readonly pageParams: readonly TPageParam[] }>;
+  /** Prefetch an infinite query into cache, swallowing errors. */
+  prefetchInfiniteQuery<TData = unknown, TPageParam = unknown>(options: {
+    readonly queryKey: readonly unknown[];
+    readonly initialPageParam: TPageParam;
+    readonly getNextPageParam: (
+      lastPage: TData,
+      allPages: TData[],
+      lastPageParam: TPageParam,
+      allPageParams: TPageParam[],
+    ) => TPageParam | null | undefined;
+    readonly queryFn?: (context: {
+      readonly client: never;
+      readonly queryKey: never;
+      readonly signal: AbortSignal;
+      readonly pageParam: TPageParam;
+      readonly direction: 'forward' | 'backward';
+      readonly meta: Record<string, unknown> | undefined;
+    }) => Promise<TData> | TData;
+  }): Promise<void>;
+  /** Refetch matching queries (guarded after abort or disposal). */
+  refetchQueries(
+    filters?: { readonly queryKey?: readonly unknown[] },
+    options?: { readonly throwOnError?: boolean },
+  ): Promise<void>;
+  /** Invalidate matching queries (delegates to guarded `refetchQueries`). */
+  invalidateQueries(
+    filters?: { readonly queryKey?: readonly unknown[] },
+    options?: { readonly throwOnError?: boolean },
+  ): Promise<void>;
+  /** Reset matching queries (delegates to guarded `refetchQueries`). */
+  resetQueries(
+    filters?: { readonly queryKey?: readonly unknown[] },
+    options?: { readonly throwOnError?: boolean },
+  ): Promise<void>;
+  /** Read cached query data by key. */
+  getQueryData<TData = unknown>(queryKey: readonly unknown[]): TData | undefined;
+  /** Write query data into the SSR cache. */
+  setQueryData<TData = unknown>(queryKey: readonly unknown[], updater: TData): TData | undefined;
+  /** Cancel in-flight queries. */
+  cancelQueries(filters?: { readonly queryKey?: readonly unknown[] }): Promise<void>;
+  /** Clear all cached entries. */
+  clear(): void;
+  /** Abort in-flight work, cancel queries, await cooperative client-observable cleanup, clear cache, and release timers/listeners. */
   dispose(): Promise<void>;
   /** Explicit Resource Management hook (`await using qc = createSsrQueryClient(...)`). */
   [Symbol.asyncDispose](): Promise<void>;
 }
 
+/** Create a request-scoped SSR QueryClient (`@netscript/fresh/query/ssr`). */
 export function createSsrQueryClient(options?: SsrQueryClientOptions): SsrQueryClient;
+/** Run an SSR loader callback with an auto-disposed `SsrQueryClient`. */
 export function withSsrQueryClient<TResult>(
   run: (queryClient: SsrQueryClient) => Promise<TResult>,
 ): Promise<TResult>;
+/** Run an SSR loader callback with options and an auto-disposed `SsrQueryClient`. */
 export function withSsrQueryClient<TResult>(
   options: SsrQueryClientOptions,
   run: (queryClient: SsrQueryClient) => Promise<TResult>,
 ): Promise<TResult>;
 ```
 
-**Exact lifecycle, full execution-surface guards, reentrant disposal & cleanup contract (empirically verified in Probe P5c & `QueryClient.prototype` inspection of `@tanstack/query-core@5.108.4`):**
+**Exact lifecycle, full execution-surface + microtask-invocation guards, reentrant disposal & cleanup ownership contract (empirically verified in Probe P5c & `QueryClient.prototype` inspection of `@tanstack/query-core@5.108.4`):**
 
 1. **Retention until disposal (`gcTime: Number.POSITIVE_INFINITY`):** Solves the measured `gcTime: 0` eviction bug where fast queries vanished before `dehydrateQueryClient(qc)` while slower siblings ran in `Promise.all`, and schedules zero idle GC timers.
 2. **Synchronous validation & pre-aborted `signal`:**
    - Non-finite or `<= 0` `deadlineMs` (`0`, `-10`, `NaN`, `Infinity`) throws `RangeError` synchronously at construction.
    - If `options?.signal?.aborted === true`, the internal `AbortController` aborts immediately with `options.signal.reason`; no parent abort listener is attached and no `deadlineMs` timer is started.
-3. **Complete TanStack `5.108.4` execution-surface guards (closing both the one-shot abort hole AND every `QueryClient` execution path):**
+3. **Complete TanStack `5.108.4` execution-surface & queued-query microtask guards (closing the one-shot abort hole, every `QueryClient` execution path, AND the immediate `fetchQuery()` + `dispose()` race):**
    - `SsrQueryClient` wraps `defaultQueryOptions` (with an idempotent `WeakSet` so repeated `defaultQueryOptions` calls such as `ensureQueryData(..., { revalidateIfStale: true })` never double-wrap) **AND** ALL 9 query execution entrypoints on `@tanstack/query-core@5.108.4`:
      - **Rejecting execution methods** (`fetchQuery`, `ensureQueryData`, `query`, `fetchInfiniteQuery`, `ensureInfiniteQueryData`, `infiniteQuery`): if `disposed || signal.aborted`, immediately reject with `disposed ? AbortError : signal.reason` (0 calls to `queryFn`).
      - **Swallowing prefetch methods** (`prefetchQuery`, `prefetchInfiniteQuery`): if `disposed || signal.aborted`, immediately resolve `undefined` (0 calls to `queryFn`), preserving TanStack's swallow-on-error prefetch contract.
      - **Refetch methods** (`refetchQueries`, which TanStack `5.108.4`'s `invalidateQueries` and `resetQueries` delegate to): if `disposed || signal.aborted`, reject with `abortReason()` when `options?.throwOnError === true` and resolve `undefined` otherwise (0 calls to `queryFn`).
-   - **While running:** Every callable `queryFn` resolved through `defaultQueryOptions` receives `AbortSignal.any([context.signal, ssrClient.signal])`, rejects immediately if `disposed || signal.aborted` before running, and registers its promise in `inFlight: Set<Promise<unknown>>` using `p.then(detach, detach)` (never `.finally(...)` whose derived promise creates unhandled rejections on timeout!). When `ssrClient.signal` aborts, `void qc.cancelQueries()` fires immediately.
+   - **While queued or running:** Every callable `queryFn` resolved through `defaultQueryOptions` checks `if (disposed || controller.signal.aborted)` **BOTH** synchronously when wrapped **AND** immediately inside the microtask callback before invoking `origFn({ ...ctx, signal: AbortSignal.any([ctx.signal, ssrClient.signal]) })`. Consequently, calling `const p = qc.fetchQuery(...); qc.dispose();` synchronously before the microtask executes invokes **0** `queryFn` callbacks (verified by the queued-query race control in Probe P5c). Every tracked promise registers in `inFlight: Set<Promise<unknown>>` using `p.then(detach, detach)` (never `.finally(...)` whose derived promise creates unhandled rejections on timeout!). When `ssrClient.signal` aborts, `void qc.cancelQueries()` fires immediately.
    - **`withSsrQueryClient` callback behavior when `prefetchQuery` swallows cancellation:** `prefetchQuery` resolves `undefined` while any sibling queries that succeeded prior to abort remain cached (`gcTime: Infinity`) and `qc.signal.aborted === true`. Callers wanting **best-effort partial SSR** dehydrate `qc` directly (shipping completed queries and letting the browser fetch timed-out ones); callers wanting **strict fail-fast SSR** call `qc.signal.throwIfAborted()` or use `fetchQuery`.
    - Calling `dehydrateQueryClient(ssrClient)` after `dispose()` throws `DOMException(..., 'AbortError')`; calling `dehydrateQueryClient(ssrClient, { includeMutations: true })` throws `TypeError` (tracked via a package-internal `WeakSet` shared between `query-ssr/mod.ts` and `query/hydration.ts`).
-4. **Idempotent AND reentrant `dispose()` / `[Symbol.asyncDispose]()` & honest cleanup scope:**
+4. **Idempotent AND reentrant `dispose()` / `[Symbol.asyncDispose]()` & honest client-observable vs server-owned cleanup boundary:**
    - Synchronously checks `if (disposePromise) return disposePromise`, sets `disposed = true`, marks the client disposed, clears `deadlineMs` timer (`clearTimeout`), removes parent `signal` abort listener (`removeEventListener`), and **allocates and caches `disposePromise` BEFORE calling `controller.abort(...)`**. Any synchronous abort listener on `ssrClient.signal` that invokes `ssrClient.dispose()` reentrantly therefore receives the **exact same `Promise<void>` (`===`)** (verified in Probe P5c).
    - Awaits `qc.cancelQueries()` **AND** `Promise.allSettled([...inFlight])` before calling `qc.clear()` and resolving `disposePromise`.
-   - **Explicit cleanup scope:** Guarantees all **cooperative** `queryFn`s and RPC streams that observe `context.signal` finish their cleanup BEFORE `dispose()` resolves — verified in Probe P5c across **both** `fetchQuery` AND `prefetchQuery` on **both** `createRouterClient` (with async `finally`) AND HTTP `RPCLink`→`RPCHandler`, asserted **immediately** upon `dispose()` / `await using` completion with zero post-dispose `setTimeout` under `--sanitize-ops --sanitize-resources`. Non-cooperative user callbacks that ignore `AbortSignal` and never settle cannot be forcibly killed in JavaScript; route handlers requiring hard response deadlines against non-cooperative third-party I/O must enforce an outer request timeout.
+   - **Explicit cleanup ownership boundary (empirically verified in Probe P5c):**
+     - **Client-observable cooperative cleanup (guaranteed awaited before `dispose()` resolves):** Every cooperative `queryFn`, client-side stream/reader close, and in-process `createRouterClient` (RFC 0012) generator whose `async finally` runs on the caller's promise chain finishes completely BEFORE `dispose()` / `await using` resolves (verified in Probe P5c with `asyncFinally: true` on `createRouterClient` for both `fetchQuery` and `prefetchQuery`, asserted immediately upon exit with zero post-dispose sleep).
+     - **Detached server-side async `finally` behind an HTTP `RPCLink`→`RPCHandler` boundary (owned by the server/transport lifecycle):** Over HTTP `fetch()`, aborting the client signal rejects the client-side `fetch()`/stream immediately, closes client resources cleanly (zero Deno resource/op leaks), and propagates abort to the HTTP handler; any **asynchronous** server-side `finally` runs detached from the aborted client `fetch()` promise and is owned by the **server/transport lifecycle** (e.g., HTTP server request drain / RFC 0011 in-process adapter + `#2714` `SignalSyncHandlerPlugin`), NOT observable or awaited by `SsrQueryClient.dispose()` (verified by the dedicated HTTP `asyncFinally: true` control in Probe P5c waiting until both handlers enter before `dispose()`).
+     - **Non-cooperative callbacks:** User callbacks that ignore `AbortSignal` and never settle cannot be forcibly killed in JavaScript; route handlers requiring hard response deadlines against non-cooperative third-party I/O must enforce an outer request timeout.
 5. **Pure Web Platform:** Uses `AbortController`, `AbortSignal.any`, `setTimeout`/`clearTimeout`, and `Symbol.asyncDispose` — zero `node:async_hooks`, 100% browser-safe.
 
 #### 3.2 Unconditional-hook Preact context resolution in `<QueryIsland>` & `<HydrationBoundary>` (Decision D3)
@@ -559,7 +733,11 @@ Upgrade `HydrationBoundary` (`packages/fresh/src/application/query/hydration-scr
 | Neither `state` nor script element present | SSR or browser | Any | No-op hydration; renders children with resolved `QueryClient`. |
 | Malformed `state` or unsupported `codec` | SSR (`state` prop) or browser (either channel) | Any | Fails closed atomically with `TypeError` **before** any cache mutation. |
 
-**Per-`(client, source)` mutation deduplication (Probe P5d):** TanStack's `hydrate()` appends mutations via `mutationCache.build(...)` without deduplication (`hydration.js:132`). `HydrationBoundary` scopes mutation deduplication to **both the destination client AND the state source** using `useRef<WeakMap<IslandQueryClient, WeakSet<object>>>` (for direct `state` props) and `useRef<WeakMap<IslandQueryClient, string>>` (for last raw script text in script-tag mode). Re-renders that re-fire `useEffect` against the same `(client, source)` pair NEVER duplicate mutations in `MutationCache`, while switching a mounted boundary from `clientA` to `clientB` with the identical `state` prop or script element STILL hydrates `clientB`'s mutations once (verified in Probe P5d and covered by the S2/S4 browser fixture `packages/fresh/tests/query-hydration-boundary_browser.ts`).
+**Per-`(client, source)` mutation deduplication & bounded retention lifetime (Probe P5d):** TanStack's `hydrate()` appends mutations via `mutationCache.build(...)` without deduplication (`hydration.js:132`). `HydrationBoundary` scopes mutation deduplication to **both the destination client AND the state source** via module-scoped `WeakMap` registries tied to the lifetime of the destination `IslandQueryClient` (released automatically via GC when the client is collected, and reset cleanly when `resetIslandQueryClient()` replaces the browser singleton):
+- **Direct `state` props:** `WeakMap<IslandQueryClient, WeakSet<object>>` remembers every hydrated `state` object reference for the lifetime of that `(client, state)` pair.
+- **Script-tag mode (`<QueryHydrationScript>`):** `WeakMap<IslandQueryClient, Set<string>>` keyed by `${scriptId}\0${rawScriptText}` with a bounded **LRU/FIFO cap of `MAX_SEEN_SCRIPT_SOURCES = 64`** entries per client (hits refresh the key to most-recent; inserts past 64 evict the oldest entry).
+
+This guarantees three invariants across both channels: (1) repeated `useEffect` invocations against the same `(client, source)` never duplicate mutations; (2) revisiting an earlier payload `A → B → A` (e.g., full page → `<Partial name="main">` → back navigation, or component remount) hydrates **2** mutations, never 3; and (3) switching a mounted boundary from `clientA` to `clientB` with the identical `state` object or script text hydrates `clientB`'s mutations once (verified in Probe P5d and covered by the S2/S4 browser fixture `packages/fresh/tests/query-hydration-boundary_browser.ts`).
 
 **Fixture split in S2:** Split `packages/fresh/src/application/query/hydration-script.test.tsx` into (a) a `<QueryHydrationScript>` escaping test using a real dehydrated query whose data contains `<unsafe>` / `</script>` and (b) dedicated `<HydrationBoundary>` SSR synchronous hydration, absent-state, and malformed-state `TypeError` tests. Browser integration tests in S2/S4 additionally verify real browser hydration commits, reverse nesting, provider overrides, repeated effects with mutations, and full → named `<Partial name="main">` → back navigation.
 
@@ -670,7 +848,7 @@ export interface CreateServiceQueryUtilsOptions {
 }
 ```
 
-**`defineServices()` parity for browser & server callers (S3):** `DefineServiceConfig` (`packages/sdk/src/presets/define-services.ts`) replaces deprecated `queryPath?: string[]` with `queryPrefix?: string` (defaulting to service map key `key`), and adds optional `querySerializer?: QueryDataSerializerOptions` and `ssrStreaming?: SsrStreamingMode` forwarded directly into `createServiceQueryUtils(client, { prefix: config.queryPrefix ?? key, serializer: config.querySerializer, ssrStreaming: config.ssrStreaming })`. Browser and server callers of `defineServices()` therefore share identical `queryPrefix` and `querySerializer` settings with zero manual boilerplate (verified by type fixture `packages/sdk/tests/type-fixtures/query-serializer-consumer_type.ts` and runtime test `packages/sdk/tests/query-client/service-query-utils-v2_test.ts`).
+**`defineServices()` parity & standalone doc-lint hygiene for browser & server callers (S3):** `DefineServiceConfig` (`packages/sdk/src/presets/define-services.ts`) replaces deprecated `queryPath?: string[]` with `queryPrefix?: string` (defaulting to service map key `key`), and adds optional `querySerializer` and `ssrStreaming` forwarded directly into `createServiceQueryUtils(client, { prefix: config.queryPrefix ?? key, serializer: config.querySerializer, ssrStreaming: config.ssrStreaming })`. On existing barrels (`CreateServiceQueryUtilsOptions`, `NetScriptQueryClientOptions`, `DefineServiceConfig`), `serializer` / `querySerializer` / `hydration` / `ssrStreaming` declare the matching inline structural shape (`'auto' | 'server' | 'client' | false` and inline `{ handlers?, omitUndefinedProperties? }`) structurally identical to `@netscript/sdk/query-client/hydration`'s `QueryDataSerializerOptions` and `SsrStreamingMode`, so standalone `deno doc --lint` on `./src/query-client/mod.ts` and `./src/presets/mod.ts` introduces **0 new diagnostic identities** while browser and server callers share `acmeQuerySerializer: QueryDataSerializerOptions` with zero casts (verified by `packages/sdk/tests/type-fixtures/query-serializer-consumer_type.ts` and `packages/sdk/tests/query-client/service-query-utils-v2_test.ts`).
 
 #### 4.3 `wrapContributionAwareUtils`, top-level `settleOnFirstData`, distinct key types & `clientKey` (Decision D7)
 
@@ -822,7 +1000,7 @@ Round 1 evaluation empirically proved two type-compatibility pitfalls with a nai
 | **F-1 (File size)** | ≤ 500 LOC warn, ≤ 800 LOC fail (`packages/**/*.ts`) | `query-ssr/mod.ts` (~180 LOC), `query-client.ts` (63 → ~85 LOC), `hydration.ts` (273 → ~370 LOC), `hydration-script.tsx` (87 → ~190 LOC), `sdk/query-client/hydration.ts` (~130 LOC), `create-service-query-utils.ts` (149 → ~230 LOC), `service-query-utils.ts` (296 → ~340 LOC) — all well under 500 LOC. | None |
 | **F-3 (Layering)** | `domain/` → `@std`/own; `ports/` → `domain/`; `application/` → `domain/`+`ports/`; `presentation/` → `application/`+`domain/` | New SDK hydration & serializer exports live in `packages/sdk/src/query-client/hydration.ts` (`@netscript/sdk/query-client/hydration`); Fresh consumes SDK exclusively via published `@netscript/sdk/query-client` & `@netscript/sdk/query-client/hydration`. Zero layer inversions. | None |
 | **F-5 (Public surface)** | ≤ 20 exports per `mod.ts` (split subpaths for new domains), full JSDoc, zero `any` / default exports | **Strict numeric F-5 PASS — +0 growth on EVERY existing barrel:** `@netscript/fresh/server` stays **20/20 (+0)**; `@netscript/fresh/query` stays **50/50 (+0)** (inline structural hook overloads); `@netscript/sdk/query-client` stays **39/39 (+0)** (inline serialized payload in `ServiceOperationKey`). All new symbols land on two dedicated ≤ 20-export subpaths: **`@netscript/fresh/query/ssr`** (`packages/fresh/src/application/query-ssr/mod.ts`: **5 exports** in S2 → **7 exports** in S4 ≤ 20) and **`@netscript/sdk/query-client/hydration`** (`packages/sdk/src/query-client/hydration.ts`: **6 exports** in S3 ≤ 20). Zero `any` (`QueryDataSerializerHandler.serialize` uses `never` + `defineQueryDataSerializerHandler`). | **None** (strict F-5 pass; zero new `arch-debt.md` entry required) |
-| **F-6 / F-7 (JSR publishability & doc-lint baseline)** | `deno publish --dry-run` + `deno doc --lint` (100% JSDoc on new symbols, `--isolatedDeclarations` clean) | **Measured `origin/main` (`05c97a7ae`) baselines (tracked in `.llm/harness/debt/arch-debt.md`):** `packages/fresh` currently has **45** combined diagnostics (`28` `private-type-ref`, `17` `missing-jsdoc`; `./src/application/query/mod.ts` has `7` pre-existing `private-type-ref`) tracked by `fresh-doc-baseline-2036` (`arch-debt.md:2674`); `packages/sdk` currently has **3** combined diagnostics (`3` `private-type-ref`, `0` `missing-jsdoc`) tracked by `db-doc-baseline-2039` (`arch-debt.md:2689`). **Executable per-slice F-7 gate:** (1) standalone `deno doc --lint` on BOTH new subpaths (`./src/application/query-ssr/mod.ts` and `./src/query-client/hydration.ts`) MUST report **0 total diagnostics** (`0 private-type-ref`, `0 missing-jsdoc`); (2) combined `.llm/tools/run-deno-doc-lint.ts --root packages/{fresh,sdk}` MUST report **0 *new* diagnostics** (`packages/fresh`: `combinedTotal ≤ 45`, `combinedMissingJSDoc ≤ 17`; `packages/sdk`: `combinedTotal ≤ 3`, `combinedMissingJSDoc = 0`); (3) `deno task publish:dry-run` passes cleanly. | Respects existing `fresh-doc-baseline-2036` & `db-doc-baseline-2039`; zero new debt |
+| **F-6 / F-7 (JSR publishability & per-entrypoint doc-lint regression gate)** | `deno publish --dry-run` + standalone and combined `deno doc --lint` (100% JSDoc on new symbols, `--isolatedDeclarations` clean) | **Measured `origin/main` (`05c97a7ae`) baselines (tracked in `.llm/harness/debt/arch-debt.md`):** `packages/fresh` currently has **45** combined diagnostics (`28` `private-type-ref`, `17` `missing-jsdoc`; `./src/application/query/mod.ts` standalone has `7` pre-existing `private-type-ref`) tracked by `fresh-doc-baseline-2036` (`arch-debt.md:2674`); `packages/sdk` currently has **3** combined diagnostics (`3` `private-type-ref`, `0` `missing-jsdoc`; `./src/query-client/mod.ts` standalone has `15`, `./src/presets/mod.ts` standalone has `3`) tracked by `db-doc-baseline-2039` (`arch-debt.md:2689`). **Executable per-slice F-7 gate (diagnostic-identity checked, NOT totals-only):** (1) standalone `deno doc --lint` on BOTH new subpaths (`./src/application/query-ssr/mod.ts` using package-owned structural `SsrQueryClient`, and `./src/query-client/hydration.ts`) MUST exit **0** (**0 total diagnostics** — verified on Deno `2.9.8`); (2) `.llm/tools/run-deno-doc-lint.ts --root packages/{fresh,sdk} --pretty` per-entrypoint AND combined diagnostic identities `(entrypoint, type, file, message)` MUST be diffed against the `origin/main` baseline — **0 newly introduced diagnostic identities** in ANY affected entrypoint (`./query`, `./query-client`, `./presets`) or combined output (inline structural signatures on existing barrels guarantee zero cross-entrypoint `private-type-ref` regressions); (3) `deno task publish:dry-run` passes cleanly. | Respects existing `fresh-doc-baseline-2036` & `db-doc-baseline-2039`; zero new debt |
 | **F-14 (`console.*` lint)** | Forbids `console.*` outside `presentation/` and `examples/` | **Zero `console.*` calls added.** `getIslandQueryClient()` fails closed with `throw` in S2 (`0.0.11`) instead of calling `console.warn` inside `application/query/`. | None |
 | **F-15 / AP-14 / RFC 0001** | Zero upstream `@orpc/*` public re-exports | `RPCJsonSerializer`, `StreamQuerySSRUtilsPlugin`, `createHydrationOptions`, and `createStructuralSharing` remain strictly internal. | None |
 | **F-16 (Folder cardinality)** | ≤ 12 immediate children per `src/` folder; depth ≤ 4 | `packages/fresh/src/application/` goes **7 → 8 ≤ 12** (`query-ssr/mod.ts`, depth 3); `packages/fresh/src/application/query/` stays **12/12 (+0)**; `packages/sdk/src/query-client/` goes **7 → 8 ≤ 12** (`hydration.ts`, depth 3); `packages/sdk/src/ports/` stays **12/12 (+0)**. All new tests live under `packages/{fresh,sdk}/tests/`. | None |
@@ -843,11 +1021,11 @@ Round 1 evaluation empirically proved two type-compatibility pitfalls with a nai
 
 | Slice | Phase / Target | Prerequisites | Exact files touched (existing + `(new)`) | Proving gates |
 | --- | --- | --- | --- | --- |
-| **S1** | Phase A (`0.0.11`, v1 `^1.16.6`) | RFC acceptance | **Modify:** `packages/sdk/src/ports/service-query-utils.ts` (v2 aliases + `fnOptions` + `refetchOnMount`/`structuralSharing` on `ServiceProcedureQueryResult`), `packages/sdk/src/query-client/create-service-query-utils.ts` (v1→v2 alias delegation, `fnOptions ?? queryFnOptions` precedence, contribution partitioning on both v1 & v2 names), `packages/sdk/src/query-client/query-client-factory.ts` (`retry?: number \| boolean`), `packages/sdk/src/presets/define-services.ts` (deprecate `queryPath` JSDoc), `packages/sdk/src/query/query-factory.ts` (`clientKey` `props !== undefined`), `packages/sdk/tests/query/query-factory_test.ts` (no-input, falsy `0`/`""`/`false`/`null`, and partitioned `queryOptions().queryKey` cases). **Create `(new)`:** `packages/sdk/tests/query-client/service-query-utils-v1-aliases_test.ts` (pure v1 `^1.16.6` dependency graph alias precedence + contribution partition test), `packages/sdk/tests/query-client/query-client-browser-import_test.ts` (direct `@netscript/sdk/query-client` browser-entry graph test), `packages/sdk/tests/type-fixtures/service-query-utils-v1_type.ts`. | Scoped `run-deno-{check,test,lint,fmt}.ts` on `packages/sdk`, `service-query-utils-v1-aliases_test.ts`, `query-client-browser-import_test.ts`, `define-services-browser-import_test.ts`, `client-contribution-cache-query_test.ts`, `run-deno-doc-lint.ts --root packages/sdk` (`combinedTotal ≤ 3`, `0` new diagnostics), `deno task quality:scan`, `deno task arch:check`, `deno task publish:dry-run`. |
-| **S2** | Phase A (`0.0.11`, v1 `^1.16.6`) | S1 | **Modify:** `packages/fresh/deno.json` (export `"./query/ssr"` + register in `check` and `doc-lint` tasks), `packages/fresh/src/application/query/{query-client.ts,query-island.tsx,hydration-script.tsx,hydration.ts,query-types.ts,hooks.ts,hydration-script.test.tsx}` (fail-closed SSR `getIslandQueryClient()`, unconditional-hook `QueryClientContext` resolution, split render/effect `<HydrationBoundary>` with per-`(client, source)` mutation dedup, S2 outbound SSR sanitization scrubbing retained failure fields/meta/strict `SsrQueryClient` mutation rejection, `<QueryHydrationScript>` escaping `<`/`>`/`\u2028`/`\u2029`, inline overloaded zero-break hooks + `TPageParam` fix, split real-state vs escaping fixtures), `packages/fresh/tests/fixtures/route-binding-browser/routes/examples/(_islands)/ServiceShowcaseLab.tsx`, `packages/fresh/tests/type-fixtures/tutorial-examples_type.tsx`, `docs/site/tutorials/live-dashboard/04-definePage-QueryIsland.md`, `docs/site/web-layer/query-bridge.md`, `docs/site/web-layer/query.md`. **Create `(new)`:** `packages/fresh/src/application/query-ssr/mod.ts` (5 exports: `createSsrQueryClient`, `withSsrQueryClient`, `SsrQueryClient`, `SsrQueryClientOptions`, `DehydrateQueryClientOptions` — full TanStack `5.108.4` execution-surface guards + reentrant `dispose()`), `packages/fresh/tests/query-ssr-lifecycle_test.tsx`, `packages/fresh/tests/query-hydration-boundary_browser.ts` (browser commit, standalone + both nesting orders, explicit-client override, repeated effects + `clientA` → `clientB` mutation dedup, absent/malformed state, full → `<Partial name="main">` → back), `packages/fresh/tests/query-browser-import_test.ts` (direct `@netscript/fresh/query` + `@netscript/fresh/query/ssr` browser-entry graph test), `packages/fresh/tests/type-fixtures/query-hooks-compat_type.tsx` (public hooks with `ActionMethod`, `ServiceProcedureQueryResult`, legacy zero-arg `options.queryFn()`, 0–3 explicit type args, and both infinite aliases' `TPageParam` inference). | Scoped `run-deno-{check,test,lint,fmt}.ts` on `packages/fresh`, `query-ssr-lifecycle_test.tsx`, `query-browser-import_test.ts`, `query-hydration-age_browser.ts`, `query-hydration-boundary_browser.ts`, standalone `deno doc --lint ./src/application/query-ssr/mod.ts` (`0` diagnostics), `run-deno-doc-lint.ts --root packages/fresh` (`combinedTotal ≤ 45`, `0` new diagnostics), `deno task quality:scan`, `deno task arch:check`, `deno task publish:dry-run`. |
-| **S3** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: **S1 + S2** + `chore/orpc-v2-shadow`; `main` merge: RFC 0013 Phase 2 (`#2672` / oRPC v2 GA) + Prisma 8 (`#313`) | **Modify:** `packages/sdk/deno.json` (export `"./query-client/hydration"` + register in `check` task), `packages/sdk/src/ports/service-query-utils.ts` (top-level `settleOnFirstData`, inline serialized `ServiceOperationKey` payload, remove deprecated v1 aliases & `refetchMode: 'replace'`), `packages/sdk/src/query-client/{create-service-query-utils.ts,query-client-factory.ts}` (`createRouterUtils`, `prefix`, `ssrStreaming`, `serializer`, `hydration`), `packages/sdk/src/presets/define-services.ts` (`queryPrefix`, `querySerializer`, `ssrStreaming`), `packages/sdk/tests/query-client/query-client-browser-import_test.ts` (extend to `@netscript/sdk/query-client/hydration`). **Create `(new)`:** `packages/sdk/src/query-client/hydration.ts` (6 exports: `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig`, `QueryClientHydrationConfig`, `QueryDataSerializerHandler`, `QueryDataSerializerOptions`, `SsrStreamingMode`), `packages/sdk/tests/query-client/service-query-utils-v2_test.ts` (all 4 reads + explicit `queryKey` override + `TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL.key` + `StreamQuerySSRUtilsPlugin` + `createStructuralSharing` + `BigInt`/`Date` keys + `defineServices()` browser/server parity), `packages/sdk/tests/type-fixtures/query-serializer-consumer_type.ts` (compiles Recipe 4 `defineQueryDataSerializerHandler` across server & browser configs). | `probes/run-ga-drift.ts --orpc-version <target>` (17/17 pass under `--sanitize-ops --sanitize-resources`), shadow CI + `0.1.0` scoped `packages/sdk` check/test/lint/fmt, standalone `deno doc --lint ./src/query-client/hydration.ts` (`0` diagnostics), `run-deno-doc-lint.ts --root packages/sdk` (`combinedTotal ≤ 3`, `0` new diagnostics), `define-services-browser-import_test.ts`, `query-client-browser-import_test.ts`, `quality:scan`, `arch:check`, `publish:dry-run`. |
-| **S4** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: S2 + S3; `main` merge: oRPC v2 GA + Prisma 8 (`#313`) | **Modify:** `packages/fresh/src/application/query-ssr/mod.ts` (`+ DehydratedStateCodec`, `HydrateFromDehydratedOptions`, `serializer` on `SsrQueryClientOptions` & `DehydrateQueryClientOptions` reading `@netscript/sdk/query-client/hydration`), `packages/fresh/src/application/query/{query-types.ts,hydration.ts,hydration-script.tsx,hooks.ts}` (`codec: 'orpc-rpc-json-v2'`, pre-flight atomic `prepareDehydratedState` with `activeHandlerKeys` rejection of missing/disabled named handlers, unify `IslandQueryOptions.queryFn` onto 4-field context), `packages/fresh/tests/query-hydration-boundary_browser.ts` (add v2 rich-type & custom-serializer browser round-trip + `clientA` → `clientB` transition), `packages/fresh/tests/type-fixtures/query-hooks-compat_type.tsx` (DataTag v2 options + unified `IslandQueryOptions`). **Create `(new)`:** `packages/fresh/tests/query-hydration-codec_test.tsx` (atomic pre-flight decode, missing custom & disabled built-in handler negative controls with 0 cache mutations, unknown codec, forced `'plain'` identity, raw/wrapper pairing matrix, real Fresh 2.3.3 full HTML + `?fresh-partial=true` round-trip, `--sanitize-ops --sanitize-resources` SSR stream cancellation across `createRouterClient` & HTTP `RPCLink`→`RPCHandler` on both `fetchQuery` & `prefetchQuery` asserted immediately at `dispose()`). | `probes/run-ga-drift.ts --orpc-version <target>`, shadow CI + `0.1.0` scoped `packages/fresh` check/test/lint/fmt, standalone `deno doc --lint ./src/application/query-ssr/mod.ts` (`0` diagnostics), `run-deno-doc-lint.ts --root packages/fresh` (`combinedTotal ≤ 45`, `0` new diagnostics), `query-browser-import_test.ts`, `query-hydration-boundary_browser.ts`, `query-hydration-codec_test.tsx`, `quality:scan`, `arch:check`, `publish:dry-run`. |
-| **S5** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: S4 + RFC 0011 (`#451`) + RFC 0012 (`#2671`) + **RFC 0010 (`#922` delivering `@netscript/fresh/plugins` redaction)**; `main` merge: oRPC v2 GA + Prisma 8 (`#313`) | **Modify:** `packages/cli/src/kernel/assets/resource-slice/(_shared)/resource-loaders.ts.template` (retain `initialData` + `cachedAt`, remove unused `createNetScriptQueryClient`/`dehydratedState`), `packages/cli/src/kernel/assets/embedded.generated.ts`, `packages/cli/src/kernel/application/resource-slice/render-resource-slice_test.ts`, CLI resource-slice golden tests, `docs/site/web-layer/{query.md,query-bridge.md}`, `docs/site/tutorials/live-dashboard/04-definePage-QueryIsland.md`. **Create `(new)`:** `packages/fresh/tests/query-ssr-in-process_test.tsx` (RFC 0011/0012 in-process SSR loader + `#2618` server-only discovery), `packages/fresh/tests/query-ssr-redaction_test.tsx` (starts from raw unredacted secret inputs & `PrincipalPort`, exercises `@netscript/fresh/plugins` projection & rejection across full SSR HTML `boot(...)`, `?fresh-partial=true` `__FRSH_STATE_*`, and `<QueryHydrationScript>`), `docs/site/tutorials/live-dashboard/05-live-stream.md` (`0.1.0` v2 `liveOptions`/`streamedOptions`/custom serializer docs). | `probes/run-ga-drift.ts --orpc-version <target>`, scoped Fresh + CLI check/test/lint/fmt, CLI template registry & embedded-asset parity test, `run-deno-doc-lint.ts` (0 new diagnostics), `deno task quality:scan`, `deno task arch:check`, `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`. |
+| **S1** | Phase A (`0.0.11`, v1 `^1.16.6`) | RFC acceptance | **Modify:** `packages/sdk/src/ports/service-query-utils.ts` (v2 aliases + `fnOptions` + `refetchOnMount`/`structuralSharing` on `ServiceProcedureQueryResult`), `packages/sdk/src/query-client/create-service-query-utils.ts` (v1→v2 alias delegation, `fnOptions ?? queryFnOptions` precedence, contribution partitioning on both v1 & v2 names), `packages/sdk/src/query-client/query-client-factory.ts` (`retry?: number \| boolean`), `packages/sdk/src/presets/define-services.ts` (deprecate `queryPath` JSDoc), `packages/sdk/src/query/query-factory.ts` (`clientKey` `props !== undefined`), `packages/sdk/tests/query/query-factory_test.ts` (no-input, falsy `0`/`""`/`false`/`null`, and partitioned `queryOptions().queryKey` cases). **Create `(new)`:** `packages/sdk/tests/query-client/service-query-utils-v1-aliases_test.ts` (pure v1 `^1.16.6` dependency graph alias precedence + contribution partition test; deleted and replaced in S3 when v1 aliases are removed), `packages/sdk/tests/query-client/query-client-browser-import_test.ts` (direct `@netscript/sdk/query-client` browser-entry graph test), `packages/sdk/tests/type-fixtures/service-query-utils-v1_type.ts` (deleted and replaced in S3). | Scoped `run-deno-{check,test,lint,fmt}.ts` on `packages/sdk`, `service-query-utils-v1-aliases_test.ts`, `query-client-browser-import_test.ts`, `define-services-browser-import_test.ts`, `client-contribution-cache-query_test.ts`, per-entrypoint & combined `run-deno-doc-lint.ts --root packages/sdk` (`0` new diagnostic identities across `./query-client`, `./presets`, `./query`, and combined), `deno task quality:scan`, `deno task arch:check`, `deno task publish:dry-run`. |
+| **S2** | Phase A (`0.0.11`, v1 `^1.16.6`) | S1 | **Modify:** `packages/fresh/deno.json` (export `"./query/ssr"` + register `./src/application/query-ssr/mod.ts` & `ssr-query-recipes_type.tsx` in `check` / `doc-lint` tasks), `packages/fresh/src/application/query/{query-client.ts,query-island.tsx,hydration-script.tsx,hydration.ts,query-types.ts,hooks.ts,hydration-script.test.tsx}` (fail-closed SSR `getIslandQueryClient()`, unconditional-hook `QueryClientContext` resolution, split render/effect `<HydrationBoundary>` with bounded per-`(client, source)` `Set<string>` mutation dedup surviving `A → B → A` revisits & `clientA → clientB` switches, S2 outbound SSR sanitization scrubbing retained failure fields/meta/strict `SsrQueryClient` mutation rejection, `<QueryHydrationScript>` escaping `<`/`>`/`\u2028`/`\u2029`, inline structural `dehydrateQueryClient`/`QueryIsland`/`HydrationBoundary` signatures, inline overloaded zero-break hooks + `TPageParam` fix, split real-state vs escaping fixtures), `packages/fresh/tests/fixtures/route-binding-browser/routes/examples/(_islands)/ServiceShowcaseLab.tsx`, `packages/fresh/tests/type-fixtures/tutorial-examples_type.tsx`, `docs/site/tutorials/live-dashboard/04-definePage-QueryIsland.md`, `docs/site/web-layer/query-bridge.md`, `docs/site/web-layer/query.md`. **Create `(new)`:** `packages/fresh/src/application/query-ssr/mod.ts` (5 exports: package-owned structural `SsrQueryClient`, `SsrQueryClientOptions`, `DehydrateQueryClientOptions`, `createSsrQueryClient`, `withSsrQueryClient` — full TanStack `5.108.4` execution-surface + microtask-invocation abort guards + reentrant `dispose()`), `packages/fresh/tests/query-ssr-lifecycle_test.tsx` (SSR concurrency isolation, `gcTime: Infinity`, full execution surface, queued-query microtask race control, reentrant `dispose()`, client-observable vs detached HTTP cleanup controls, S2 outbound SSR sanitization & strict `SsrQueryClient` mutation rejection, fail-closed `getIslandQueryClient()` SSR throw), `packages/fresh/tests/query-hydration-boundary_browser.ts` (browser commit, standalone + both nesting orders, explicit-client override, repeated effects + `A → B → A` script-source revisit + `clientA` → `clientB` client switch, absent/malformed state, full → `<Partial name="main">` → back), `packages/fresh/tests/query-browser-import_test.ts` (direct `@netscript/fresh/query` + `@netscript/fresh/query/ssr` browser-entry graph test), `packages/fresh/tests/type-fixtures/query-hooks-compat_type.tsx` (public hooks with `ActionMethod`, `ServiceProcedureQueryResult`, legacy zero-arg `options.queryFn()`, 0–3 explicit type args, and both infinite aliases' `TPageParam` inference), `packages/fresh/tests/type-fixtures/ssr-query-recipes_type.tsx` (public-entrypoint compile fixture for Recipes 1 & 2 on S2 payloads). | Scoped `run-deno-{check,test,lint,fmt}.ts` on `packages/fresh`, `query-ssr-lifecycle_test.tsx`, `query-browser-import_test.ts`, `query-hydration-age_browser.ts`, `query-hydration-boundary_browser.ts`, `ssr-query-recipes_type.tsx`, standalone `deno doc --lint ./src/application/query-ssr/mod.ts` (`0` diagnostics), per-entrypoint & combined `run-deno-doc-lint.ts --root packages/fresh` (`0` new diagnostic identities on `./query` & combined), `deno task quality:scan`, `deno task arch:check`, `deno task publish:dry-run`. |
+| **S3** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: **S1 + S2** + `chore/orpc-v2-shadow`; `main` merge: RFC 0013 Phase 2 (`#2672` / oRPC v2 GA) + Prisma 8 (`#313`) | **Modify:** `packages/sdk/deno.json` (export `"./query-client/hydration"` + register `./src/query-client/hydration.ts` & `query-serializer-consumer_type.ts` in `check` task), `packages/sdk/src/ports/service-query-utils.ts` (top-level `settleOnFirstData`, inline serialized `ServiceOperationKey` payload, remove deprecated v1 aliases & `refetchMode: 'replace'`), `packages/sdk/src/query-client/{create-service-query-utils.ts,query-client-factory.ts}` (`createRouterUtils`, `prefix`, inline structural `ssrStreaming`/`serializer`/`hydration`), `packages/sdk/src/presets/define-services.ts` (`queryPrefix`, inline structural `querySerializer`/`ssrStreaming`), `packages/sdk/tests/query-client/query-client-browser-import_test.ts` (extend to `@netscript/sdk/query-client/hydration`). **Remove (delete):** `packages/sdk/tests/query-client/service-query-utils-v1-aliases_test.ts` and `packages/sdk/tests/type-fixtures/service-query-utils-v1_type.ts` (superseded upon v1 alias removal). **Create `(new)`:** `packages/sdk/src/query-client/hydration.ts` (6 exports: `defineQueryDataSerializerHandler`, `getQueryClientHydrationConfig`, `QueryClientHydrationConfig`, `QueryDataSerializerHandler`, `QueryDataSerializerOptions`, `SsrStreamingMode`), `packages/sdk/tests/query-client/service-query-utils-v2_test.ts` (all 4 reads + explicit `queryKey` override + `TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL.key` + `StreamQuerySSRUtilsPlugin` + `createStructuralSharing` + `BigInt`/`Date` keys + `defineServices()` browser/server parity + negative checks confirming removed v1 alias names are absent), `packages/sdk/tests/type-fixtures/query-serializer-consumer_type.ts` (public-entrypoint compile fixture for Recipe 4 across server & browser configs). | `probes/run-ga-drift.ts --orpc-version <target>` (17/17 pass under `--sanitize-ops --sanitize-resources`, 0 leftover temp maps), shadow CI + `0.1.0` scoped `packages/sdk` check/test/lint/fmt, standalone `deno doc --lint ./src/query-client/hydration.ts` (`0` diagnostics), per-entrypoint & combined `run-deno-doc-lint.ts --root packages/sdk` (`0` new diagnostic identities on `./query-client`, `./presets`, & combined), `define-services-browser-import_test.ts`, `query-client-browser-import_test.ts`, `quality:scan`, `arch:check`, `publish:dry-run`. |
+| **S4** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: S2 + S3; `main` merge: oRPC v2 GA + Prisma 8 (`#313`) | **Modify:** `packages/fresh/src/application/query-ssr/mod.ts` (`+ DehydratedStateCodec`, `HydrateFromDehydratedOptions`, inline structural `serializer` on `SsrQueryClientOptions` & `DehydrateQueryClientOptions` delegating to `@netscript/sdk/query-client/hydration`), `packages/fresh/src/application/query/{query-types.ts,hydration.ts,hydration-script.tsx,hooks.ts}` (`codec: 'orpc-rpc-json-v2'`, pre-flight atomic `prepareDehydratedState` with `activeHandlerKeys` rejection of missing/disabled named handlers, inline structural option shapes preserving 0 new standalone diagnostics, unify `IslandQueryOptions.queryFn` onto 4-field context), `packages/fresh/tests/query-hydration-boundary_browser.ts` (add v2 rich-type & custom-serializer browser round-trip + `A → B → A` revisit + `clientA` → `clientB` transition), `packages/fresh/tests/type-fixtures/query-hooks-compat_type.tsx` (DataTag v2 options + unified `IslandQueryOptions`), `packages/fresh/tests/type-fixtures/ssr-query-recipes_type.tsx` (extend public-entrypoint compile fixture to cover custom-type Recipe 2, Recipe 3 `liveOptions`/`streamedOptions`, and Recipe 4 Fresh `serializer` wiring). **Create `(new)`:** `packages/fresh/tests/query-hydration-codec_test.tsx` (atomic pre-flight decode, missing custom & disabled built-in handler negative controls with 0 cache mutations, unknown codec, forced `'plain'` identity, raw/wrapper pairing matrix, real Fresh 2.3.3 full HTML + `?fresh-partial=true` round-trip, `--sanitize-ops --sanitize-resources` SSR stream cancellation across `createRouterClient` async `finally` & HTTP `RPCLink`→`RPCHandler` client abort + server drain). | `probes/run-ga-drift.ts --orpc-version <target>`, shadow CI + `0.1.0` scoped `packages/fresh` check/test/lint/fmt, standalone `deno doc --lint ./src/application/query-ssr/mod.ts` (`0` diagnostics), per-entrypoint & combined `run-deno-doc-lint.ts --root packages/fresh` (`0` new diagnostic identities on `./query` & combined), `query-browser-import_test.ts`, `query-hydration-boundary_browser.ts`, `query-hydration-codec_test.tsx`, `ssr-query-recipes_type.tsx`, `quality:scan`, `arch:check`, `publish:dry-run`. |
+| **S5** | Phase B (`chore/orpc-v2-shadow` → `0.1.0`) | Shadow: S4 + RFC 0011 (`#451`) + RFC 0012 (`#2671`) + **RFC 0010 (`#922` delivering `@netscript/fresh/plugins` redaction)**; `main` merge: oRPC v2 GA + Prisma 8 (`#313`) | **Modify:** `packages/cli/src/kernel/assets/resource-slice/(_shared)/resource-loaders.ts.template` (retain `initialData` + `cachedAt`, remove unused `createNetScriptQueryClient`/`dehydratedState`), `packages/cli/src/kernel/assets/embedded.generated.ts`, `packages/cli/src/kernel/application/resource-slice/render-resource-slice_test.ts`, CLI resource-slice golden tests, `docs/site/web-layer/{query.md,query-bridge.md}`, `docs/site/tutorials/live-dashboard/04-definePage-QueryIsland.md`. **Create `(new)`:** `packages/fresh/tests/query-ssr-in-process_test.tsx` (RFC 0011/0012 in-process SSR loader + `#2618` server-only discovery), `packages/fresh/tests/query-ssr-redaction_test.tsx` (starts from raw unredacted secret inputs & `PrincipalPort`, exercises `@netscript/fresh/plugins` projection & rejection across full SSR HTML `boot(...)`, `?fresh-partial=true` `__FRSH_STATE_*`, and `<QueryHydrationScript>`), `docs/site/tutorials/live-dashboard/05-live-stream.md` (`0.1.0` v2 `liveOptions`/`streamedOptions`/custom serializer docs). | `probes/run-ga-drift.ts --orpc-version <target>`, scoped Fresh + CLI check/test/lint/fmt, CLI template registry & embedded-asset parity test, per-entrypoint & combined `run-deno-doc-lint.ts` (`0` new diagnostic identities), `deno task quality:scan`, `deno task arch:check`, `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`. |
 
 ## Drawbacks
 

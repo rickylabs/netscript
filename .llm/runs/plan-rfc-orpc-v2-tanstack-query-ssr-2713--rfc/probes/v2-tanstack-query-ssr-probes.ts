@@ -2256,7 +2256,14 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
         const combinedSignal = ctx?.signal
           ? AbortSignal.any([ctx.signal, controller.signal])
           : controller.signal;
-        const p = Promise.resolve().then(() => origFn({ ...ctx, signal: combinedSignal }));
+        const p = Promise.resolve().then(() => {
+          // Re-check at microtask invocation so `const p = qc.fetchQuery(...); qc.dispose();`
+          // NEVER invokes `origFn` once aborted/disposed before the microtask runs!
+          if (disposed || controller.signal.aborted) {
+            return Promise.reject(abortReason());
+          }
+          return origFn({ ...ctx, signal: combinedSignal });
+        });
         inFlight.add(p);
         const detach = () => {
           inFlight.delete(p);
@@ -2553,17 +2560,63 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   await ssr.refetchQueries();
   assertEquals(postAbortCalls, 0);
 
-  // 2e. Cooperative cleanup awaited BEFORE `dispose()` / `await using` resolves —
-  // proven on BOTH `fetchQuery` AND `prefetchQuery` AND BOTH `createRouterClient` (async finally)
-  // AND HTTP `RPCLink` -> `RPCHandler` (immediate abort + cleanup with ZERO post-dispose sleep)!
+  // 2d-ii. Queued-query microtask race control:
+  // Calling `fetchQuery()` / `prefetchQuery()` and IMMEDIATELY calling `dispose()` synchronously
+  // before the microtask fires MUST execute 0 `queryFn` callbacks!
+  let queuedRaceCalls = 0;
+  const raceSsr = createSsrClientPrototype();
+  const raceFetch = raceSsr.fetchQuery({
+    queryKey: ['queued-race-fetch'],
+    queryFn: () => {
+      queuedRaceCalls += 1;
+      return 'never-should-run';
+    },
+  });
+  const racePrefetch = raceSsr.prefetchQuery({
+    queryKey: ['queued-race-prefetch'],
+    queryFn: () => {
+      queuedRaceCalls += 1;
+      return 'never-should-run';
+    },
+  });
+  const raceDispose = raceSsr.dispose();
+  // TanStack rejects cancelled in-flight fetchQuery with CancelledError (or DOMException if rejected before cancelQueries)
+  const raceErr = await assertRejects(() => raceFetch);
+  assert(
+    raceErr instanceof DOMException ||
+      (raceErr instanceof Error && raceErr.name === 'CancelledError') ||
+      (isRecord(raceErr) && raceErr.revert !== undefined),
+    `Expected DOMException or TanStack CancelledError, got: ${String(raceErr)}`,
+  );
+  await racePrefetch;
+  await raceDispose;
+  assertEquals(queuedRaceCalls, 0);
+
+  // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
+  // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
+  //   the full cooperative async `finally` BEFORE resolving (proven on BOTH `fetchQuery` & `prefetchQuery`).
+  // - HTTP `RPCLink` -> `RPCHandler`: `dispose()` delivers client abort and awaits client-side
+  //   stream/fetch settlement cleanly (zero client resource leaks), while any detached server-side
+  //   async `finally` runs to completion under the server/transport lifecycle (awaited by the server
+  //   harness drain, NOT observable through the aborted HTTP client `fetch()` promise).
   let routerFetchAsyncCleanup = false;
   let routerPrefetchAsyncCleanup = false;
-  let httpFetchCleanup = false;
-  let httpPrefetchCleanup = false;
+  let httpFetchServerAsyncCleanup = false;
+  let httpPrefetchServerAsyncCleanup = false;
+  const httpEnteredTags = new Set<string>();
+  let resolveBothHttpEntered!: () => void;
+  const bothHttpEntered = new Promise<void>((resolve) => {
+    resolveBothHttpEntered = resolve;
+  });
+  const serverCleanupPromises: Promise<void>[] = [];
 
   const stalledRouter = {
     stalled: os.input(z.object({ tag: z.string(), asyncFinally: z.boolean() })).handler(
       async function* ({ input, signal }) {
+        if (input.tag.startsWith('http-')) {
+          httpEnteredTags.add(input.tag);
+          if (httpEnteredTags.size === 2) resolveBothHttpEntered();
+        }
         try {
           await new Promise<void>((_res, rej) => {
             if (signal?.aborted) return rej(signal.reason);
@@ -2571,13 +2624,19 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
           });
           yield { tag: input.tag };
         } finally {
-          if (input.asyncFinally) {
-            await new Promise((r) => setTimeout(r, 15));
+          const cleanupWork = (async () => {
+            if (input.asyncFinally) {
+              await new Promise((r) => setTimeout(r, 15));
+            }
+            if (input.tag === 'router-fetch') routerFetchAsyncCleanup = true;
+            if (input.tag === 'router-prefetch') routerPrefetchAsyncCleanup = true;
+            if (input.tag === 'http-fetch') httpFetchServerAsyncCleanup = true;
+            if (input.tag === 'http-prefetch') httpPrefetchServerAsyncCleanup = true;
+          })();
+          if (input.tag.startsWith('http-')) {
+            serverCleanupPromises.push(cleanupWork);
           }
-          if (input.tag === 'router-fetch') routerFetchAsyncCleanup = true;
-          if (input.tag === 'router-prefetch') routerPrefetchAsyncCleanup = true;
-          if (input.tag === 'http-fetch') httpFetchCleanup = true;
-          if (input.tag === 'http-prefetch') httpPrefetchCleanup = true;
+          await cleanupWork;
         }
       },
     ),
@@ -2602,7 +2661,7 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     plugins: [new StreamQuerySSRUtilsPlugin({ isServer: true })],
   });
 
-  // Explicit Resource Management (`await using`) + soft deadlineMs best-effort prefetch:
+  // Explicit Resource Management (`await using`) on in-process router client (with async finally):
   {
     await using qc = createSsrClientPrototype({ deadlineMs: 30 });
     const fastOk = qc.prefetchQuery({
@@ -2615,28 +2674,33 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     const stalledRouterPrefetch = qc.prefetchQuery(
       rcUtils.stalled.liveOptions({ input: { tag: 'router-prefetch', asyncFinally: true } }),
     );
-    const stalledHttpFetch = qc.fetchQuery(
-      httpUtils.stalled.liveOptions({ input: { tag: 'http-fetch', asyncFinally: false } }),
-    ).catch(() => 'caught-abort');
-    const stalledHttpPrefetch = qc.prefetchQuery(
-      httpUtils.stalled.liveOptions({ input: { tag: 'http-prefetch', asyncFinally: false } }),
-    );
-    await Promise.all([
-      fastOk,
-      stalledRouterFetch,
-      stalledRouterPrefetch,
-      stalledHttpFetch,
-      stalledHttpPrefetch,
-    ]);
-    // Fast sibling survived while all 4 stalled siblings were cancelled by soft deadline!
+    await Promise.all([fastOk, stalledRouterFetch, stalledRouterPrefetch]);
+    // Fast sibling survived while both stalled siblings were cancelled by soft deadline!
     assertEquals(qc.getQueryData(['fast-sibling']), 'survived-deadline');
     assertEquals(qc.signal.aborted, true);
   }
-  // IMMEDIATELY after `await using` exits (ZERO extra setTimeout!), ALL 4 cleanups are already complete!
+  // IMMEDIATELY after `await using` exits (ZERO extra setTimeout!), in-process async cleanups are complete!
   assertEquals(routerFetchAsyncCleanup, true);
   assertEquals(routerPrefetchAsyncCleanup, true);
-  assertEquals(httpFetchCleanup, true);
-  assertEquals(httpPrefetchCleanup, true);
+
+  // Separate HTTP RPCLink -> RPCHandler control with `asyncFinally: true` (waiting until BOTH handlers enter!):
+  {
+    const httpQc = createSsrClientPrototype();
+    const stalledHttpFetch = httpQc.fetchQuery(
+      httpUtils.stalled.liveOptions({ input: { tag: 'http-fetch', asyncFinally: true } }),
+    ).catch(() => 'caught-http-abort');
+    const stalledHttpPrefetch = httpQc.prefetchQuery(
+      httpUtils.stalled.liveOptions({ input: { tag: 'http-prefetch', asyncFinally: true } }),
+    );
+    await bothHttpEntered;
+    await httpQc.dispose();
+    await Promise.all([stalledHttpFetch, stalledHttpPrefetch]);
+    // Client-side abort & teardown completed cleanly; server-side detached async finally is owned
+    // by the HTTP server/transport lifecycle and drains cleanly via serverCleanupPromises!
+    await Promise.all(serverCleanupPromises);
+  }
+  assertEquals(httpFetchServerAsyncCleanup, true);
+  assertEquals(httpPrefetchServerAsyncCleanup, true);
 });
 
 Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and repeated-effect mutation dedup', () => {
@@ -2806,31 +2870,45 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     TypeError,
   );
 
-  // 7. Per-(client, source) mutation deduplication:
-  // Repeated effects on clientA produce 1 mutation; switching mounted boundary to clientB with
-  // the EXACT same `mutState` reference still hydrates clientB ONCE (and never duplicates on clientB)!
-  const mutServer = new QueryClient();
-  mutServer.getMutationCache().build(mutServer, { mutationKey: ['save'] }, {
-    context: undefined,
-    data: undefined,
-    error: null,
-    failureCount: 0,
-    failureReason: null,
-    isPaused: true,
-    status: 'pending',
-    variables: { id: 1 },
-    submittedAt: Date.now(),
-  });
-  const mutState = dehydrateWithCodec(mutServer, { isSsrClient: false });
+  // 7. Per-(client, source) mutation deduplication — BOTH direct `state` props AND `<QueryHydrationScript>` text:
+  // - Direct `state` props: WeakMap<QueryClient, WeakSet<object>> remembers every hydrated state object for
+  //   the lifetime of that client; switching clientA -> clientB with identical `mutState` hydrates clientB once.
+  // - Script-tag mode: bounded per-client LRU/FIFO Set<string> (WeakMap<QueryClient, Set<string>>, max 64 entries)
+  //   prevents duplicate mutations on `A -> B -> A` revisit (e.g. partial nav + back) AND hydrates clientB on switch!
+  const makePausedMutationState = (mutationKey: string[], id: number): NetScriptDehydratedState => {
+    const tmp = new QueryClient();
+    tmp.getMutationCache().build(tmp, { mutationKey }, {
+      context: undefined,
+      data: undefined,
+      error: null,
+      failureCount: 0,
+      failureReason: null,
+      isPaused: true,
+      status: 'pending',
+      variables: { id },
+      submittedAt: Date.now(),
+    });
+    const dehydrated = dehydrateWithCodec(tmp, { isSsrClient: false });
+    tmp.clear();
+    return dehydrated;
+  };
+  const mutStateA = makePausedMutationState(['save-a'], 1);
+  const mutStateB = makePausedMutationState(['save-b'], 2);
+  const scriptTextA = JSON.stringify(mutStateA);
+  const scriptTextB = JSON.stringify(mutStateB);
+
   const browserQcA = new QueryClient();
   const browserQcB = new QueryClient();
-  const seenByClient = new WeakMap<QueryClient, WeakSet<object>>();
-  const applyEffectForClient = (targetClient: QueryClient, stateObj: NetScriptDehydratedState) => {
+  const seenObjectsByClient = new WeakMap<QueryClient, WeakSet<object>>();
+  const seenScriptsByClient = new WeakMap<QueryClient, Set<string>>();
+  const MAX_SEEN_SCRIPT_SOURCES = 64;
+
+  const applyObjectSource = (targetClient: QueryClient, stateObj: NetScriptDehydratedState) => {
     const prep = prepareDehydratedState(stateObj, undefined, targetClient);
-    let seen = seenByClient.get(targetClient);
+    let seen = seenObjectsByClient.get(targetClient);
     if (!seen) {
       seen = new WeakSet();
-      seenByClient.set(targetClient, seen);
+      seenObjectsByClient.set(targetClient, seen);
     }
     if (prep.mutations.length > 0 && !seen.has(stateObj)) {
       hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
@@ -2839,19 +2917,63 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       seen.add(stateObj);
     }
   };
-  applyEffectForClient(browserQcA, mutState);
-  applyEffectForClient(browserQcA, mutState); // repeated effect on A -> still 1
-  applyEffectForClient(browserQcB, mutState); // switch destination client A -> B with SAME state -> hydrates B!
-  applyEffectForClient(browserQcB, mutState); // repeated effect on B -> still 1
-  assertEquals(browserQcA.getMutationCache().getAll().length, 1);
+
+  const applyScriptSource = (targetClient: QueryClient, scriptId: string, rawText: string) => {
+    const cacheKey = `${scriptId}\0${rawText}`;
+    const parsed = JSON.parse(rawText) as NetScriptDehydratedState;
+    const prep = prepareDehydratedState(parsed, undefined, targetClient);
+    let seen = seenScriptsByClient.get(targetClient);
+    if (!seen) {
+      seen = new Set();
+      seenScriptsByClient.set(targetClient, seen);
+    }
+    if (seen.has(cacheKey)) {
+      // LRU refresh on hit so active pages are retained ahead of older entries
+      seen.delete(cacheKey);
+      seen.add(cacheKey);
+      return;
+    }
+    if (prep.mutations.length > 0) {
+      hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
+        defaultOptions: { deserializeData: (d: unknown) => d },
+      });
+    }
+    seen.add(cacheKey);
+    if (seen.size > MAX_SEEN_SCRIPT_SOURCES) {
+      const oldest = seen.values().next().value;
+      if (oldest !== undefined) seen.delete(oldest);
+    }
+  };
+
+  // Direct object prop: repeated effect on A + switch A -> B + revisit A -> B -> A!
+  applyObjectSource(browserQcA, mutStateA);
+  applyObjectSource(browserQcA, mutStateA); // repeated -> 1
+  applyObjectSource(browserQcA, mutStateB); // B -> 2
+  applyObjectSource(browserQcA, mutStateA); // revisit A -> still 2 (never 3!)
+  applyObjectSource(browserQcB, mutStateA); // switch destination client A -> B -> hydrates B once!
+  applyObjectSource(browserQcB, mutStateA); // repeated on B -> still 1
+  assertEquals(browserQcA.getMutationCache().getAll().length, 2);
   assertEquals(browserQcB.getMutationCache().getAll().length, 1);
+
+  // Script-tag mode: A -> B -> A revisit on scriptQcA MUST produce 2 mutations (NOT 3!),
+  // AND switching to scriptQcB with scriptTextA MUST hydrate scriptQcB once!
+  const scriptQcA = new QueryClient();
+  const scriptQcB = new QueryClient();
+  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextA);
+  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextB);
+  applyScriptSource(scriptQcA, 'ns-query-state', scriptTextA); // revisit A -> still 2!
+  applyScriptSource(scriptQcB, 'ns-query-state', scriptTextA); // client switch -> hydrates B once!
+  applyScriptSource(scriptQcB, 'ns-query-state', scriptTextA); // repeat on B -> still 1!
+  assertEquals(scriptQcA.getMutationCache().getAll().length, 2);
+  assertEquals(scriptQcB.getMutationCache().getAll().length, 1);
 
   serverQc.clear();
   clientA.clear();
   clientB.clear();
-  mutServer.clear();
   browserQcA.clear();
   browserQcB.clear();
+  scriptQcA.clear();
+  scriptQcB.clear();
 });
 
 Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery accepts plain, legacy zero-arg queryFn(), SDK, and DataTag v2 options with 0-3 explicit type args', () => {

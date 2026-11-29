@@ -43,6 +43,7 @@ const importMap = {
 };
 
 const tmpMapPath = await Deno.makeTempFile({ prefix: 'orpc-v2-drift-', suffix: '.json' });
+let exitCode = 1;
 try {
   await Deno.writeTextFile(tmpMapPath, JSON.stringify(importMap, null, 2));
   const child = new Deno.Command(Deno.execPath(), {
@@ -61,7 +62,8 @@ try {
     stderr: 'inherit',
   });
   const status = await child.output();
-  Deno.exit(status.code);
+  exitCode = status.code;
 } finally {
   await Deno.remove(tmpMapPath).catch(() => undefined);
 }
+Deno.exit(exitCode);
