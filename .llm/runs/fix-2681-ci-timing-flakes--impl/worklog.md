@@ -73,6 +73,7 @@
 | ---- | ----- | ---- | ----- |
 | 2026-11-29T05:55+01:00 | S0 | Bootstrap | Created branch `fix/2681-ci-timing-flakes` from `origin/main` (`80c45587c`), reproduced both root causes, wrote run artifacts and Design checkpoint, recorded `PLAN-EVAL: N/A`, opened draft PR #2718 (`c367bd74e`) with milestone `0.0.10`. |
 | 2026-11-29T06:02+01:00 | S1 | Implement + Gate + Reconcile | Injected `MemoryDeadLetterStore` and deterministic `ManualDrainClock` (`waitForScheduled` + `advance(TEST_DRAIN_BUDGET.workMs)`) into both helpers in `plugins/workers/worker/worker-abort-lifecycle_test.ts`. Verified **50/50** consecutive isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) plus `run-deno-{check,lint,fmt}.ts` across `plugins/workers` (165/165 files, 0 findings). Reconcile note: PR #2718 carries `Closes #2681`, milestone `0.0.10`, labels `type:fix`, `area:plugins`, `area:queue`, `priority:p2`, `status:impl`; issue #2681 is open in milestone `0.0.10` with no new comments. |
+| 2026-11-29T06:08+01:00 | S2 | Implement + Full Gate + Reconcile | Switched Deno KV adapter-restart tests in `packages/queue/tests/shutdown-requeue_test.ts` to temp file-backed `DenoKvAdapter({ path, queueName })` with deterministic `finally` cleanup, closing dedicated listeners cleanly across restarts and eliminating the 5,000 ms `parkDelayMs` collision. Verified **50/50** consecutive isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks), `packages/queue` `check`/`lint`/`fmt` (88/88 files, 0 findings), combined `run-deno-test.ts` (`16 passed, 0 failed, 12 ignored`), `deno task quality:scan` (`ok: true`, `findings: []`, `allowCount: 7`), `deno task arch:check` (`FAIL=0`), and `audit-jsr-package.ts` (`dry-run: OK` on both `packages/queue` and `plugins/workers`). Reconcile note: zero product files modified; PR #2718 ready to move to `status:impl-eval` for independent separate-session IMPL-EVAL and 5 hosted CI runs. |
 
 ## Decisions
 
@@ -97,23 +98,26 @@
 | Check (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165 files, 2 batches, 0 errors |
 | Lint (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165/165 files, 0 findings |
 | Fmt (`plugins/workers`) | `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root plugins/workers --ext ts,tsx` | `PASS` | 165/165 files, 0 findings |
-| Check/Lint/Fmt (`packages/queue`) | `run-deno-{check,lint,fmt}.ts --root packages/queue --ext ts,tsx` | `NOT_RUN` | Pending S2 |
+| Check (`packages/queue`) | `deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root packages/queue --ext ts,tsx` | `PASS` | 88 files, 1 batch, 0 errors |
+| Lint (`packages/queue`) | `deno run --allow-read --allow-run .llm/tools/run-deno-lint.ts --root packages/queue --ext ts,tsx` | `PASS` | 88/88 files, 0 findings |
+| Fmt (`packages/queue`) | `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root packages/queue --ext ts,tsx` | `PASS` | 88/88 files, 0 findings |
 
 ### Fitness Gates
 
 | Gate | Result | Evidence | Notes |
 | ---- | ------ | -------- | ----- |
-| `quality:scan` | `NOT_RUN` | Pending S2 | — |
-| `arch:check` | `NOT_RUN` | Pending S2 | — |
-| `audit-jsr-package` | `NOT_RUN` | Pending S2 | — |
+| `quality:scan` | `PASS` | `deno task quality:scan` — `ok: true`, `findings: []`, `allowCount: 7` | Zero new `any`, casts, or `deno-lint-ignore` |
+| `arch:check` | `PASS` | `deno task arch:check` — exit `0`, `FAIL=0` across all 38 roots | Zero new or deepened debt |
+| `audit-jsr-package` | `PASS` | `audit-jsr-package.ts --root packages/queue --text` and `--root plugins/workers --text` — both `dry-run: OK` | Zero exported modules touched |
 
 ### Runtime Gates
 
 | Gate | Result | Evidence | Notes |
 | ---- | ------ | -------- | ----- |
-| 50x `worker-abort-lifecycle_test.ts` | `PASS` | 50/50 isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) | Zero wall-clock drain races |
-| 50x `shutdown-requeue_test.ts` | `NOT_RUN` | Pending S2 | With `--sanitize-ops --sanitize-resources` |
-| 5 full CI runs | `NOT_RUN` | Pending PR ready | Required by #2681 Acceptance Box 1 |
+| 50x `worker-abort-lifecycle_test.ts` | `PASS` | 50/50 consecutive isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) | Zero wall-clock drain races |
+| 50x `shutdown-requeue_test.ts` | `PASS` | 50/50 consecutive isolated runs with `--sanitize-ops --sanitize-resources` (exit 0, 0 leaks) | Zero 5s `parkDelayMs` races |
+| Combined structured test wrapper | `PASS` | `run-deno-test.ts -- --allow-all --unstable-kv --sanitize-ops --sanitize-resources plugins/workers/worker/worker-abort-lifecycle_test.ts packages/queue/tests/shutdown-requeue_test.ts` — `16 passed, 0 failed, 12 ignored` (exit 0) | — |
+| 5 full CI runs | `NOT_RUN` | Pending PR #2718 ready-for-review + 5 sequential full CI attempts | Required by #2681 Acceptance Box 1 |
 
 ### Consumer Gates
 
