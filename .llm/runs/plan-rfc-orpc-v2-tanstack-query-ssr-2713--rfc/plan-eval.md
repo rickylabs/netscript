@@ -204,3 +204,18 @@
   2. **§3.1 `retryDelay` on SSR mutations & closed queries:** Reject `retryDelay !== undefined` on SSR mutations (default `retryDelay: 0` internally) across all mutation option entry points and wrap query `retryDelay` functions to return `0` when closed, so TanStack's pre-`shouldRetry` `retryDelay` evaluation can never throw or stall disposal; add regression controls to P5c & S2. → `drift.md` #42.
   3. **Sync baseline to `origin/main` (`13b390609`, incl. `#2723` & `#2724`):** Merge `origin/main`, inspect the SDK transport changes, and update `research.md`, the RFC, and S3 invariants (transport invocation, GET partitioning, `no-store` deduplication). → `drift.md` #43 (synced to `a5eb5e661`).
 
+---
+
+## Round 11 — Run 1 interrupted (no verdict)
+
+- **Evaluator:** OpenAI Codex (`gpt-6.2-sol`, `reasoningEffort: xhigh`), separate session.
+- **Evaluator Thread:** `[DESIGN-EVAL #2713 Round 11](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3A4af2e676-2351-496b-891d-a21120507d2a%3Adelegate-task%3Adesign-eval-2713-round-11)`
+- **Evaluated Head:** `6b15ae2f7250def4b957c97ac534bb69e4442d50` (merge base `a5eb5e661373af2d78d26b7458dd9981f6575aff`)
+- **Outcome:** No verdict. The provider terminated the session (`This content was flagged for possible cybersecurity risk ...`) right after the evaluator printed P1f's synthetic credential-shaped redaction literals.
+- **Reported before termination:** all 6 `run-ga-drift.ts` stages passed (17/17 under both sanitizers); the standalone 4-file `publish-fixture` passed `doc --lint`, `check`, and `publish --dry-run`; `git diff --exit-code origin/main...HEAD -- packages/ plugins/ deno.json deno.lock` exited `0`.
+- **Evaluator's additional controls (not a verdict; reproduced by the author):** 5 of 9 failed on `6b15ae2f7`:
+  1. Last-observer unsubscribe inside the abort listener threw after a non-manual `setData()` marked the in-flight query `idle` (both `dispose()` and `parent.abort()`). → `drift.md` #44.
+  2. A drained paused scoped mutation ran `onError`/`onSettled` after closure. → `drift.md` #45.
+  3. A retry `sleep()` timer (60 s `retryDelay`) stayed pending after `dispose()`, both with and without the user `retry` callback aborting the parent. → `drift.md` #46.
+- **Next:** a fresh Round 11 DESIGN-EVAL session against the remediated head; the author's fixes are claims for that session to verify, not a verdict.
+

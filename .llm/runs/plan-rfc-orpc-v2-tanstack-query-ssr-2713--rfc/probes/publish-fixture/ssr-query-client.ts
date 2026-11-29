@@ -36,8 +36,6 @@ export interface SsrQueryClientOptions {
    * are still running in `Promise.all`; `dispose()` releases all entries via `clear()`.
    */
   readonly gcTime?: number;
-  /** Retry count for SSR prefetches (default: `false` / `0` — fail fast on SSR). */
-  readonly retry?: number | boolean;
 }
 
 /**
@@ -74,7 +72,14 @@ export type SsrQueryClient =
     [Symbol.asyncDispose](): Promise<void>;
   };
 
-/** Create a request-scoped SSR QueryClient (`@netscript/fresh/query/ssr`). */
+/**
+ * Create a request-scoped SSR QueryClient (`@netscript/fresh/query/ssr`).
+ *
+ * SSR queries never retry: every query option source is normalized to `retry: false` and
+ * `retryDelay: 0`, so no retry timer can outlive the request and user `retry`/`retryDelay`
+ * callbacks are never invoked on the server. A failed prefetch is not dehydrated, so the browser
+ * island refetches it under its own retry policy.
+ */
 export function createSsrQueryClient(
   options: SsrQueryClientOptions = {},
 ): SsrQueryClient {
@@ -96,7 +101,8 @@ export function createSsrQueryClient(
       queries: {
         staleTime: options.staleTime ?? 30_000,
         gcTime: options.gcTime ?? Number.POSITIVE_INFINITY,
-        retry: options.retry ?? false,
+        retry: false,
+        retryDelay: 0,
         refetchOnWindowFocus: false,
         networkMode: 'always',
       },
@@ -133,10 +139,24 @@ export function createSsrQueryClient(
 
   const queryCache = qc.getQueryCache();
   type BuiltQuery = ReturnType<typeof queryCache.build>;
+
+  // Cache-level callbacks (`QueryCache`/`MutationCache` `config.on*`) are never configurable on an
+  // SSR client: freeze both configs so no code holding a captured client can install one later.
+  const freezeCacheConfig = (cache: object): void => {
+    const current = (cache as { config?: object }).config ?? {};
+    Object.defineProperty(cache, 'config', {
+      value: Object.freeze({ ...current }),
+      writable: false,
+      enumerable: true,
+      configurable: false,
+    });
+  };
+  freezeCacheConfig(queryCache);
   const guardedQueries = new WeakSet<object>();
 
   const mutationCache = qc.getMutationCache();
   type BuiltMutation = ReturnType<typeof mutationCache.build>;
+  freezeCacheConfig(mutationCache);
   const guardedMutations = new WeakSet<object>();
   const origContinueByMutation = new WeakMap<object, () => Promise<unknown>>();
   const activeMutations = new Set<BuiltMutation>();
@@ -193,49 +213,6 @@ export function createSsrQueryClient(
     return p;
   };
 
-  const wrappedRetryFns = new WeakSet<(...args: never[]) => unknown>();
-  const wrapRetry = (retry: unknown): unknown => {
-    if (retry === undefined || retry === false || retry === 0) return retry;
-    if (
-      typeof retry === 'function' &&
-      wrappedRetryFns.has(retry as (...args: never[]) => unknown)
-    ) {
-      return retry;
-    }
-    const wrapped = (failureCount: number, error: unknown): boolean => {
-      if (isClosed()) return false;
-      if (typeof retry === 'function') {
-        return Boolean(
-          (retry as (fc: number, err: unknown) => unknown)(failureCount, error),
-        );
-      }
-      if (typeof retry === 'number') return failureCount < retry;
-      if (retry === true) return true;
-      return false;
-    };
-    wrappedRetryFns.add(wrapped as (...args: never[]) => unknown);
-    return wrapped;
-  };
-
-  const wrappedRetryDelayFns = new WeakSet<(...args: never[]) => unknown>();
-  const wrapRetryDelay = (retryDelay: unknown): unknown => {
-    if (typeof retryDelay !== 'function') return retryDelay;
-    if (
-      wrappedRetryDelayFns.has(retryDelay as (...args: never[]) => unknown)
-    ) {
-      return retryDelay;
-    }
-    const wrapped = (failureCount: number, error: unknown): number => {
-      if (isClosed()) return 0;
-      return (retryDelay as (fc: number, err: unknown) => number)(
-        failureCount,
-        error,
-      );
-    };
-    wrappedRetryDelayFns.add(wrapped as (...args: never[]) => unknown);
-    return wrapped;
-  };
-
   const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
   const wrapOptions = <
     TOpts extends { queryFn?: unknown; retry?: unknown; retryDelay?: unknown },
@@ -265,17 +242,11 @@ export function createSsrQueryClient(
         nextOpts = { ...nextOpts, queryFn: wrappedFn };
       }
     }
-    if (nextOpts.retry !== undefined) {
-      const wrappedRetry = wrapRetry(nextOpts.retry);
-      if (wrappedRetry !== nextOpts.retry) {
-        nextOpts = { ...nextOpts, retry: wrappedRetry };
-      }
-    }
-    if (typeof nextOpts.retryDelay === 'function') {
-      const wrappedDelay = wrapRetryDelay(nextOpts.retryDelay);
-      if (wrappedDelay !== nextOpts.retryDelay) {
-        nextOpts = { ...nextOpts, retryDelay: wrappedDelay };
-      }
+    // SSR queries never retry. TanStack evaluates `retryDelay` before `retry` on every failure and
+    // then sleeps on a timer it never clears, so normalizing both keeps user callbacks from running
+    // and keeps any retry timer from outliving the request.
+    if (nextOpts.retry !== false || nextOpts.retryDelay !== 0) {
+      nextOpts = { ...nextOpts, retry: false, retryDelay: 0 };
     }
     return nextOpts;
   };
@@ -301,6 +272,28 @@ export function createSsrQueryClient(
     };
     wrappedMutationFns.add(wrappedFn as (...args: never[]) => unknown);
     return wrappedFn;
+  };
+
+  // Option-level mutation lifecycle callbacks are awaited by `Mutation.execute()`, so once the client
+  // is closed they must not run. `mutation.options` becomes an accessor over a Proxy that reads these
+  // keys at call time, which also covers callbacks assigned directly to `mutation.options`.
+  const mutationLifecycleKeys: ReadonlySet<PropertyKey> = new Set([
+    'onMutate',
+    'onSuccess',
+    'onError',
+    'onSettled',
+  ]);
+  const closureAwareOptions = new WeakSet<object>();
+  const toClosureAwareMutationOptions = <TOpts extends object>(opts: TOpts): TOpts => {
+    if (closureAwareOptions.has(opts)) return opts;
+    const proxy = new Proxy(opts, {
+      get(target, key, receiver) {
+        if (mutationLifecycleKeys.has(key) && isClosed()) return undefined;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    closureAwareOptions.add(proxy);
+    return proxy;
   };
 
   const assertSupportedSsrMutationOptions = (
@@ -469,13 +462,15 @@ export function createSsrQueryClient(
 
     // `Query.removeObserver()` invokes `this.#retryer.cancel({ revert: true })` directly when the
     // last observer unsubscribes from a signal-consuming or paused query, bypassing `query.cancel()`.
-    // Arm the single-use revert allowance only when removing the last observer on an active query;
-    // `queryCache.notify` clears `pendingCancelRevertQuery` before notifying cache subscribers so
-    // `observerRemoved` and `updated` subscribers still fail closed on `query.setState()`.
+    // TanStack decides from `#abortSignalConsumed` and the retryer, not from `fetchStatus` (a
+    // non-manual `setData()` during a fetch marks the query idle while its retryer is still pending),
+    // so arm the single-use revert allowance whenever the LAST observer is removed: the retryer's
+    // `cancel()` is a no-op once resolved. `queryCache.notify` clears the allowance before notifying
+    // cache subscribers so `observerRemoved` and `updated` subscribers still fail closed.
     const origRemoveObserver = query.removeObserver.bind(query);
     query.removeObserver = ((...args: Parameters<typeof query.removeObserver>) => {
       const prevRevert = pendingCancelRevertQuery;
-      if (query.getObserversCount() === 1 && query.state.fetchStatus !== 'idle') {
+      if (query.getObserversCount() === 1 && query.observers.includes(args[0])) {
         pendingCancelRevertQuery = query;
       }
       inAbortDispatch += 1;
@@ -569,6 +564,16 @@ export function createSsrQueryClient(
   const guardMutation = (mutation: BuiltMutation): BuiltMutation => {
     if (guardedMutations.has(mutation)) return mutation;
     guardedMutations.add(mutation);
+
+    let currentMutationOptions = toClosureAwareMutationOptions(mutation.options);
+    Object.defineProperty(mutation, 'options', {
+      configurable: true,
+      enumerable: true,
+      get: () => currentMutationOptions,
+      set: (next: typeof mutation.options) => {
+        currentMutationOptions = toClosureAwareMutationOptions(next);
+      },
+    });
 
     const ensureMutationOptionsGuarded = (): void => {
       assertSupportedSsrMutationOptions(mutation.options);
@@ -839,6 +844,11 @@ export function createSsrQueryClient(
     assertSupportedSsrMutationOptions(nextDefaults?.mutations);
     origSetDefaultOptions({
       ...nextDefaults,
+      queries: {
+        ...nextDefaults?.queries,
+        retry: false,
+        retryDelay: 0,
+      },
       mutations: {
         ...nextDefaults?.mutations,
         networkMode: 'always',
@@ -851,7 +861,7 @@ export function createSsrQueryClient(
     ...args: Parameters<QueryClient['setQueryDefaults']>
   ) => {
     if (isClosed()) throw abortReason();
-    origSetQueryDefaults(...args);
+    origSetQueryDefaults(args[0], { ...args[1], retry: false, retryDelay: 0 });
   }) as QueryClient['setQueryDefaults'];
   qc.setMutationDefaults = ((
     ...args: Parameters<QueryClient['setMutationDefaults']>

@@ -943,7 +943,7 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
 
   const rawUnredacted = {
     id: 'usr_1',
-    apiKey: 'sk_live_supersecret_12345',
+    apiKey: 'redaction-sentinel-api-key-0001',
     dbUrl: 'postgres://admin:hunter2@db.internal/app',
   };
   // Rejects raw secrets AND non-serializable PrincipalPort before dehydration:
@@ -979,11 +979,11 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   const ssrQc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   ssrQc.setQueryData(['profile'], projected);
   const q = ssrQc.getQueryCache().find({ queryKey: ['profile'] })!;
-  q.options.meta = { internalSqlTrace: 'SELECT secret FROM vault' };
+  q.options.meta = { internalSqlTrace: 'redaction-sentinel-sql-trace' };
   q.setState({
     ...q.state,
     error: new Error('Internal DB password leak'),
-    fetchFailureReason: new Error('Upstream secret header'),
+    fetchFailureReason: new Error('redaction-sentinel-failure-reason'),
     fetchFailureCount: 2,
     errorUpdateCount: 1,
     errorUpdatedAt: Date.now(),
@@ -991,7 +991,7 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   assertEquals(q.state.status, 'success');
 
   ssrQc.getMutationCache().build(ssrQc, { mutationKey: ['save'] }, {
-    context: { rawToken: 'secret-token' },
+    context: { rawToken: 'redaction-sentinel-raw-token' },
     data: undefined,
     error: null,
     failureCount: 1,
@@ -1014,12 +1014,12 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   const scriptOut = JSON.stringify(ssrDehydrated).replaceAll('<', '\\u003c');
   const freshOut = freshJsonifyStringify(ssrDehydrated);
   for (const wireText of [scriptOut, freshOut]) {
-    assertFalse(wireText.includes('sk_live_supersecret_12345'));
+    assertFalse(wireText.includes('redaction-sentinel-api-key-0001'));
     assertFalse(wireText.includes('hunter2'));
     assertFalse(wireText.includes('Internal DB password leak'));
-    assertFalse(wireText.includes('Upstream secret header'));
-    assertFalse(wireText.includes('SELECT secret FROM vault'));
-    assertFalse(wireText.includes('secret-token'));
+    assertFalse(wireText.includes('redaction-sentinel-failure-reason'));
+    assertFalse(wireText.includes('redaction-sentinel-sql-trace'));
+    assertFalse(wireText.includes('redaction-sentinel-raw-token'));
     assertStringIncludes(wireText, REDACTED_SECRET_SENTINEL);
   }
   assertEquals(ssrDehydrated.mutations.length, 0);
@@ -3106,6 +3106,363 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       [innerQc.getQueryCache().getAll().length, innerQc.getMutationCache().getAll().length],
       [0, 0],
     );
+  }
+
+  // (g) Last-observer teardown when a non-manual `setData()` marked an in-flight query `idle`:
+  //     TanStack still reverts in `removeObserver()` (signal consumed, retryer pending), so the
+  //     unsubscribe inside `ssr.signal`'s abort listener must succeed while `updated` and
+  //     `observerRemoved` subscriber writes stay rejected, under BOTH `dispose()` and `parent.abort()`.
+  for (const mode of ['dispose', 'parent-abort'] as const) {
+    const ctrl = new AbortController();
+    const ssrIdle = createSsrClientPrototype({ signal: ctrl.signal });
+    let idleQc!: QueryClient;
+    await ssrIdle.fetchQuery({
+      queryKey: [`idle-capture-${mode}`],
+      queryFn: ({ client }) => {
+        idleQc = client;
+        return 'ok';
+      },
+    });
+    const idleObserver = new QueryObserver(idleQc, {
+      queryKey: [`idle-target-${mode}`],
+      enabled: false,
+    });
+    const unsubscribeIdle = idleObserver.subscribe(() => {});
+    const idleQuery = idleObserver.getCurrentQuery();
+    let resolveIdleEntered!: () => void;
+    const idleEntered = new Promise<void>((r) => {
+      resolveIdleEntered = r;
+    });
+    const idleFetch = idleQuery.fetch({
+      queryKey: [`idle-target-${mode}`],
+      queryFn: ({ signal }) =>
+        new Promise((_res, rej) => {
+          signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+          resolveIdleEntered();
+        }),
+    }).catch(() => undefined);
+    await idleEntered;
+    idleQuery.setData('committed-while-fetching');
+    assertEquals(idleQuery.state.fetchStatus, 'idle');
+
+    const idleEvents: string[] = [];
+    const acceptedWrites: string[] = [];
+    const unsubIdleCache = idleQc.getQueryCache().subscribe((event) => {
+      if (event.query !== idleQuery || !ssrIdle.signal.aborted) return;
+      if (event.type !== 'updated' && event.type !== 'observerRemoved') return;
+      idleEvents.push(event.type);
+      for (
+        const [name, write] of [
+          ['setState', () => idleQuery.setState({ data: 'hijacked' } as never)],
+          ['invalidate', () => idleQuery.invalidate()],
+        ] as const
+      ) {
+        try {
+          write();
+          acceptedWrites.push(`${event.type}.${name}`);
+        } catch {
+          // expected: closed subscriber write
+        }
+      }
+    });
+    let idleTeardownError: unknown;
+    ssrIdle.signal.addEventListener('abort', () => {
+      try {
+        unsubscribeIdle();
+      } catch (err) {
+        idleTeardownError = err;
+      }
+    }, { once: true });
+    if (mode === 'parent-abort') ctrl.abort(new Error('parent-abort-idle'));
+    await ssrIdle.dispose();
+    await idleFetch;
+    unsubIdleCache();
+    assertEquals(idleTeardownError, undefined);
+    assert(idleEvents.includes('updated') && idleEvents.includes('observerRemoved'));
+    assertEquals(acceptedWrites, []);
+    assertEquals(
+      [idleQc.getQueryCache().getAll().length, idleQc.getMutationCache().getAll().length],
+      [0, 0],
+    );
+  }
+
+  // (h) Option-level mutation lifecycle callbacks (`onMutate`/`onSuccess`/`onError`/`onSettled`)
+  //     never run after closure: not for a drained paused scoped mutation, not for an in-flight
+  //     mutation that settles after closure, and not for callbacks assigned directly to
+  //     `mutation.options` (per key or by reassigning the object). Cache-level `config` is frozen.
+  //     Before closure, the same callbacks run normally.
+  {
+    const ssrCb = createSsrClientPrototype();
+    let cbQc!: QueryClient;
+    await ssrCb.fetchQuery({
+      queryKey: ['cb-capture'],
+      queryFn: ({ client }) => {
+        cbQc = client;
+        return 'ok';
+      },
+    });
+    const cbCache = cbQc.getMutationCache();
+    for (const cache of [cbQc.getQueryCache(), cbCache]) {
+      assertThrows(() => {
+        (cache.config as { onError?: unknown }).onError = () => {};
+      }, TypeError);
+      assertThrows(() => {
+        (cache as { config: object }).config = { onError: () => {} };
+      }, TypeError);
+    }
+
+    const openCalls: string[] = [];
+    const openMut = cbCache.build(cbQc, {
+      mutationFn: () => Promise.resolve('open-ok'),
+      onMutate: () => {
+        openCalls.push('onMutate');
+      },
+      onSuccess: () => {
+        openCalls.push('onSuccess');
+      },
+      onSettled: () => {
+        openCalls.push('onSettled');
+      },
+    });
+    assertEquals(await openMut.execute(undefined as never), 'open-ok');
+    assertEquals(openCalls, ['onMutate', 'onSuccess', 'onSettled']);
+
+    const closedCalls: string[] = [];
+    const record = (name: string) => () => {
+      closedCalls.push(`${name} closed=${ssrCb.signal.aborted}`);
+    };
+    let resolveInFlight!: () => void;
+    const inFlightEntered = new Promise<void>((r) => {
+      resolveInFlight = r;
+    });
+    let releaseInFlight!: () => void;
+    const inFlightGate = new Promise<void>((r) => {
+      releaseInFlight = r;
+    });
+    let resolvePausedMutate!: () => void;
+    const pausedMutateRan = new Promise<void>((r) => {
+      resolvePausedMutate = r;
+    });
+    const cbScope = { id: 'cb-scope' };
+    const inFlightMut = cbCache.build(cbQc, {
+      scope: cbScope,
+      mutationFn: async () => {
+        resolveInFlight();
+        await inFlightGate;
+        return 'in-flight-ok';
+      },
+      onSuccess: record('inFlight.onSuccess'),
+      onSettled: record('inFlight.onSettled'),
+    });
+    const pausedMut = cbCache.build(cbQc, {
+      scope: cbScope,
+      onMutate: () => {
+        resolvePausedMutate();
+      },
+      mutationFn: () => Promise.resolve('paused-never'),
+      onError: record('paused.onError'),
+      onSettled: record('paused.onSettled'),
+    });
+    const tamperedKeyMut = cbCache.build(cbQc, {
+      scope: cbScope,
+      mutationFn: () => Promise.resolve('tampered-never'),
+    });
+    const tamperedObjMut = cbCache.build(cbQc, {
+      scope: cbScope,
+      mutationFn: () => Promise.resolve('tampered-never'),
+    });
+
+    const inFlightP = inFlightMut.execute(undefined as never);
+    await inFlightEntered;
+    const pausedP = pausedMut.execute(undefined as never).catch(() => 'paused-rejected');
+    await pausedMutateRan;
+    assertEquals(pausedMut.state.isPaused, true);
+    const tamperedKeyP = tamperedKeyMut.execute(undefined as never).catch(() => 'key-rejected');
+    const tamperedObjP = tamperedObjMut.execute(undefined as never).catch(() => 'obj-rejected');
+    tamperedKeyMut.options.onError = record('tamperedKey.onError');
+    tamperedKeyMut.options.onSettled = record('tamperedKey.onSettled');
+    tamperedObjMut.options = {
+      ...tamperedObjMut.options,
+      onError: record('tamperedObj.onError'),
+      onSettled: record('tamperedObj.onSettled'),
+    };
+
+    const disposeCb = ssrCb.dispose();
+    releaseInFlight();
+    assertEquals(await inFlightP, 'in-flight-ok');
+    assertEquals(await pausedP, 'paused-rejected');
+    assertEquals(await tamperedKeyP, 'key-rejected');
+    assertEquals(await tamperedObjP, 'obj-rejected');
+    await disposeCb;
+    assertEquals(closedCalls, []);
+    assertEquals(
+      [cbQc.getQueryCache().getAll().length, cbCache.getAll().length],
+      [0, 0],
+    );
+  }
+
+  // (i) SSR queries never retry: `retry`/`retryDelay` from per-call options, `setQueryDefaults`,
+  //     `setDefaultOptions`, a `QueryObserver`, and a prebuilt `queryCache.build()` handle are all
+  //     normalized to `retry: false` / `retryDelay: 0`. User `retry`/`retryDelay` callbacks run 0
+  //     times, each failing query runs its `queryFn` exactly once, no query-core timer is still
+  //     pending after `dispose()`, and the failed prefetch is not dehydrated (TanStack's default
+  //     `shouldDehydrateQuery` keeps only `success`), so the browser island refetches it.
+  {
+    // query-core's `defaultTimeoutProvider` resolves the global `setTimeout` at call time, so the
+    // spy observes every retry sleep without switching `timeoutManager` providers.
+    const pendingTimers = new Set<number>();
+    const realSetTimeout = globalThis.setTimeout;
+    const realClearTimeout = globalThis.clearTimeout;
+    globalThis.setTimeout = ((callback: () => void, ms?: number, ...rest: unknown[]) => {
+      const handle = realSetTimeout(
+        () => {
+          pendingTimers.delete(handle);
+          callback();
+        },
+        ms,
+        ...rest,
+      );
+      if ((ms ?? 0) > 0) pendingTimers.add(handle);
+      return handle;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((handle?: number) => {
+      if (handle !== undefined) pendingTimers.delete(handle);
+      realClearTimeout(handle);
+    }) as typeof clearTimeout;
+    try {
+      const ssrRetry = createSsrClientPrototype();
+      let retryQc!: QueryClient;
+      await ssrRetry.fetchQuery({
+        queryKey: ['retry-capture'],
+        queryFn: ({ client }) => {
+          retryQc = client;
+          return 'ok';
+        },
+      });
+      let userRetryCalls = 0;
+      let userDelayCalls = 0;
+      const userRetry = () => {
+        userRetryCalls += 1;
+        return true;
+      };
+      const userDelay = () => {
+        userDelayCalls += 1;
+        return 1;
+      };
+      // Fails on the first attempt and succeeds on any retry, so a regression that lets SSR queries
+      // retry resolves quickly (and fails `assertRejects`) instead of hanging.
+      const attempts = new Map<string, number>();
+      const failingFn = (name: string) => () => {
+        const attempt = (attempts.get(name) ?? 0) + 1;
+        attempts.set(name, attempt);
+        return attempt === 1
+          ? Promise.reject(new Error(`fail-${name}`))
+          : Promise.resolve('retried');
+      };
+
+      retryQc.setQueryDefaults(['retry-defaults'], { retry: 5, retryDelay: userDelay });
+      retryQc.setDefaultOptions({ queries: { retry: userRetry, retryDelay: userDelay } });
+      assertEquals(retryQc.getDefaultOptions().queries?.retry, false);
+      assertEquals(retryQc.getDefaultOptions().queries?.retryDelay, 0);
+      assertEquals(retryQc.getQueryDefaults(['retry-defaults']).retry, false);
+
+      for (
+        const [name, retry] of [
+          ['per-call-number', 3],
+          ['per-call-true', true],
+          ['per-call-fn', userRetry],
+        ] as const
+      ) {
+        await assertRejects(() =>
+          ssrRetry.fetchQuery({
+            queryKey: [name],
+            retry,
+            retryDelay: userDelay,
+            queryFn: failingFn(name),
+          })
+        );
+      }
+      await assertRejects(() =>
+        ssrRetry.fetchQuery({ queryKey: ['retry-defaults'], queryFn: failingFn('defaults') })
+      );
+      await assertRejects(() =>
+        ssrRetry.fetchQuery({
+          queryKey: ['client-defaults'],
+          queryFn: failingFn('client-defaults'),
+        })
+      );
+      const prebuilt = retryQc.getQueryCache().build(retryQc, {
+        queryKey: ['prebuilt'],
+        retry: 4,
+        retryDelay: userDelay,
+        queryFn: failingFn('prebuilt'),
+      });
+      assertEquals(prebuilt.options.retry, false);
+      await assertRejects(() => prebuilt.fetch());
+      const retryObserver = new QueryObserver(retryQc, {
+        queryKey: ['observer'],
+        retry: 2,
+        retryDelay: userDelay,
+        queryFn: failingFn('observer'),
+      });
+      const observerStatus = await new Promise<string>((resolve) => {
+        const unsubscribeObserver = retryObserver.subscribe((result) => {
+          if (result.status !== 'pending') {
+            unsubscribeObserver();
+            resolve(result.status);
+          }
+        });
+      });
+      assertEquals(observerStatus, 'error');
+
+      for (
+        const name of [
+          'per-call-number',
+          'per-call-true',
+          'per-call-fn',
+          'defaults',
+          'client-defaults',
+          'prebuilt',
+          'observer',
+        ]
+      ) {
+        assertEquals(attempts.get(name), 1, `${name} must not retry on SSR`);
+      }
+      assertEquals([userRetryCalls, userDelayCalls], [0, 0]);
+      const retryDehydrated = dehydrate(retryQc);
+      assertFalse(
+        retryDehydrated.queries.some((q) => q.state.status === 'error'),
+        'failed SSR prefetches must not be dehydrated',
+      );
+
+      // A failure with a long retry delay right before `dispose()`: if SSR queries could retry, the
+      // retryer would now sleep on a 60 s timer that `cancel()` never clears.
+      const longDelayP = ssrRetry.fetchQuery({
+        queryKey: ['long-delay'],
+        retry: 1,
+        retryDelay: 60_000,
+        queryFn: () => Promise.reject(new Error('fail-long-delay')),
+      }).catch(() => 'long-delay-settled');
+      const slowP = ssrRetry.fetchQuery({
+        queryKey: ['slow-retry'],
+        retry: 3,
+        retryDelay: userDelay,
+        queryFn: ({ signal }) =>
+          new Promise((_res, rej) => {
+            signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+          }),
+      }).catch(() => 'slow-aborted');
+      await new Promise((r) => realSetTimeout(r, 0));
+      await ssrRetry.dispose();
+      assertEquals(await slowP, 'slow-aborted');
+      assertEquals(await longDelayP, 'long-delay-settled');
+      assertEquals(pendingTimers.size, 0, 'no query-core timer may outlive dispose()');
+      assertEquals([userRetryCalls, userDelayCalls], [0, 0]);
+    } finally {
+      globalThis.setTimeout = realSetTimeout;
+      globalThis.clearTimeout = realClearTimeout;
+      for (const handle of pendingTimers) realClearTimeout(handle);
+    }
   }
 
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
