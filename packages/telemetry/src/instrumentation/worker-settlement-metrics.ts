@@ -21,6 +21,8 @@ export interface WorkerSettlementMetricValues {
   readonly settlementQuarantineFailures?: number;
   /** Increment for stranded running executions repaired on redelivery (Case a). */
   readonly settlementCompletionsRepaired?: number;
+  /** Increment for applied effects settled without their execution row, which had been removed. */
+  readonly settlementExecutionsMissing?: number;
 }
 
 /** OpenTelemetry instruments reporting worker post-effect settlement health. */
@@ -33,6 +35,8 @@ export interface WorkerSettlementMetricInstruments {
   readonly settlementQuarantineFailures: Counter;
   /** Counter for stranded running executions repaired to completed on redelivery. */
   readonly settlementCompletionsRepaired: Counter;
+  /** Counter for applied effects whose receipt was settled after their execution row was removed. */
+  readonly settlementExecutionsMissing: Counter;
 }
 
 interface UnpersistedLatchObservation {
@@ -81,6 +85,13 @@ export function createWorkerSettlementMetricInstruments(): WorkerSettlementMetri
         unit: '{execution}',
       },
     ),
+    settlementExecutionsMissing: meter.createCounter(
+      'netscript.worker.settlement.executions_missing',
+      {
+        description: 'Applied worker effects settled after their execution row was removed.',
+        unit: '{execution}',
+      },
+    ),
   };
 }
 
@@ -121,5 +132,8 @@ export function recordWorkerSettlementMetrics(
       values.settlementCompletionsRepaired,
       attributes,
     );
+  }
+  if (values.settlementExecutionsMissing !== undefined) {
+    instruments.settlementExecutionsMissing.add(values.settlementExecutionsMissing, attributes);
   }
 }

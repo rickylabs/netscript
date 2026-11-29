@@ -287,19 +287,33 @@ Deno.test('KvWorkerIdempotencyStore tokenless quarantine never adopts another re
   assertEquals(own.status === 'already_applied' ? own.appliedExecutionId : undefined, 'exec-N');
 });
 
-Deno.test('KvWorkerIdempotencyStore recovery scope follows Deno KV key-part equality', async () => {
+Deno.test('KvWorkerIdempotencyStore accepts only prefixes every adapter addresses identically', async () => {
   await using kv = new MemoryKvAdapter();
   const scope = (prefix: KvKey) => new KvWorkerIdempotencyStore({ kv, prefix }).recoveryScope;
-  // Parts whose equality differs between adapters are rejected outright.
-  for (const part of [-0, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-    assertThrows(() => scope(['tenant', part]), TypeError);
-  }
-  assert(scope(['tenant', 1n]) !== scope(['tenant', 1]), 'bigint and number parts differ');
-  assert(scope(['tenant', '1']) !== scope(['tenant', 1]), 'string and number parts differ');
-  assertEquals(scope(['tenant', 1n]), scope(['tenant', 1n]));
-  assertEquals(
-    scope(['tenant', new Uint8Array([1, 2])]),
-    scope(['tenant', new Uint8Array([1, 2])]),
+  // Redis maps ['t', 1] and ['t', '1'], or ['t:a'] and ['t', 'a'], to one key; bytes are mutable.
+  const rejected: KvKey[] = [
+    ['tenant', 1],
+    ['tenant', 1n],
+    ['tenant', true],
+    ['tenant', new Uint8Array([1])],
+    ['tenant:a'],
+    ['tenant', -0],
+    ['tenant', Number.NaN],
+  ];
+  for (const prefix of rejected) assertThrows(() => scope(prefix), TypeError, 'without ":"');
+  assertEquals(scope(['tenant', 'a']), scope(['tenant', 'a']));
+  assert(scope(['tenant', 'a']) !== scope(['tenant', 'b']));
+
+  // The store keeps its own copy: changing the caller's array later moves neither keys nor scope.
+  const prefix: string[] = ['tenant', 'a'];
+  const store = new KvWorkerIdempotencyStore({ kv, prefix, appliedTtlMs: 0 });
+  prefix[1] = 'b';
+  assertEquals(store.recoveryScope, scope(['tenant', 'a']));
+  const claimed = await store.claim(input('M'));
+  assertEquals(claimed.claimed, true);
+  assert(
+    await kv.get(['tenant', 'a', 'active', claimed.key]),
+    'the claim uses the original prefix',
   );
 });
 

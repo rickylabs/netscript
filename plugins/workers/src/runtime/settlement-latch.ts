@@ -9,6 +9,7 @@ import { type MessageContext, QueueReceiptRetainedError } from '@netscript/queue
 import type {
   WorkerIdempotencyClaim,
   WorkerIdempotencyPort,
+  WorkerSettlementQuarantineReason,
 } from '@netscript/plugin-workers-core/runtime';
 import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import { recordWorkerSettlementMetrics } from '@netscript/telemetry/instrumentation';
@@ -232,7 +233,12 @@ export class WorkerSettlementRecoveryTracker {
   recordIncident(
     workerId: string,
     incident: Omit<WorkerSettlementIncident, 'timestamp'>,
-    metric: 'quarantine_failure' | 'quarantined' | 'repaired' | 'completion_deferred',
+    metric:
+      | 'quarantine_failure'
+      | 'quarantined'
+      | 'repaired'
+      | 'completion_deferred'
+      | 'execution_missing',
   ): void {
     this.lastIncident = Object.freeze({ timestamp: new Date().toISOString(), ...incident });
     if (metric === 'quarantine_failure') {
@@ -250,6 +256,8 @@ export class WorkerSettlementRecoveryTracker {
     } else if (metric === 'repaired') {
       this.repairedCompletions += 1;
       emitSettlementMetrics(workerId, { settlementCompletionsRepaired: 1 });
+    } else if (metric === 'execution_missing') {
+      emitSettlementMetrics(workerId, { settlementExecutionsMissing: 1 });
     }
   }
 }
@@ -290,6 +298,7 @@ export function retainedReceiptError(
   executionId: string,
   idempotencyKey: string,
   cause: unknown,
+  reason: WorkerSettlementQuarantineReason = WORKER_SETTLEMENT_QUARANTINE_REASON,
 ): QueueReceiptRetainedError {
   return new QueueReceiptRetainedError(
     `Retaining native receipt for ${context.concept} '${context.targetId}' after unconfirmed post-effect quarantine write: ${
@@ -302,18 +311,19 @@ export function retainedReceiptError(
       targetId: context.targetId,
       executionId,
       idempotencyKey,
-      reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
+      reason,
     },
   );
 }
 
-/** Best-effort structured operator-visible error log independent of the KV store. */
+/** Best-effort structured operator-visible log (error level by default), independent of KV. */
 export function logStructuredSettlementError(
   workerId: string,
   payload: Record<string, unknown>,
+  level: 'error' | 'warn' = 'error',
 ): void {
   try {
-    console.error(`[Worker ${workerId}] ${JSON.stringify(payload)}`);
+    console[level](`[Worker ${workerId}] ${JSON.stringify(payload)}`);
   } catch {
     // Secondary diagnostic sink errors must never alter settlement outcomes.
   }
@@ -381,6 +391,7 @@ export function recordQuarantineFailureDiagnostics(
   entry: LatchedUnpersistedEffect,
   failureClass: SettlementFailureClass,
   error: unknown,
+  reason: WorkerSettlementQuarantineReason,
 ): void {
   const message = formatSettlementError(error);
   tracker.recordIncident(
@@ -402,7 +413,7 @@ export function recordQuarantineFailureDiagnostics(
     targetId: entry.targetId,
     executionId: entry.executionId,
     idempotencyKey: entry.claim.key,
-    reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
+    reason,
     initialFailureClass: entry.failureClass,
     quarantineFailureClass: failureClass,
     quarantineWriteFailures: tracker.quarantineWriteFailures,
@@ -418,6 +429,7 @@ export function recordQuarantineSuccessDiagnostics(
   tracker: WorkerSettlementRecoveryTracker,
   entry: LatchedUnpersistedEffect,
   errorMessage: string,
+  reason: WorkerSettlementQuarantineReason,
 ): void {
   tracker.recordIncident(
     context.workerId,
@@ -438,12 +450,37 @@ export function recordQuarantineSuccessDiagnostics(
     targetId: entry.targetId,
     executionId: entry.executionId,
     idempotencyKey: entry.claim.key,
-    reason: WORKER_SETTLEMENT_QUARANTINE_REASON,
+    reason,
     failureClass: entry.failureClass,
     quarantinedDeliveries: tracker.quarantinedDeliveries,
     latchActive: false,
     error: errorMessage,
   });
+}
+
+/**
+ * Record that an applied effect was settled without its execution row, which was removed before it
+ * could be completed (retention or deletion). The receipt is fenced as settled and the key released.
+ */
+export function recordMissingExecutionDiagnostics(
+  context: WorkerSettlementContext,
+  tracker: WorkerSettlementRecoveryTracker,
+  idempotencyKey: string,
+  executionId: string,
+): void {
+  const { concept, targetId } = context;
+  const message = `Execution ${executionId} was removed before completion; receipt fenced.`;
+  const base = { concept, targetId, executionId, idempotencyKey };
+  tracker.recordIncident(
+    context.workerId,
+    { ...base, phase: 'execution_complete', failureClass: 'execution_missing', message },
+    'execution_missing',
+  );
+  logStructuredSettlementError(
+    context.workerId,
+    { event: 'worker.settlement.execution_missing', ...base, latchActive: false, message },
+    'warn',
+  );
 }
 
 function emitSettlementMetrics(

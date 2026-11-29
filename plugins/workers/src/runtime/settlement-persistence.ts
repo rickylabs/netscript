@@ -60,6 +60,8 @@ export type AppliedExecutionSettlementOutcome =
     value: WorkerExecutionRecord | null;
     attempts: number;
     verifiedAfterUnknown: boolean;
+    /** The row was removed before completion; the receipt was fenced as settled instead. */
+    executionMissing?: boolean;
   }>
   | Readonly<{
     settled: false;
@@ -299,8 +301,18 @@ export async function settleAppliedExecution(
   if (!completed.settled) {
     return { ...completed, phase: 'execution_complete' };
   }
-  await clearPendingCompletionBestEffort(input.idempotency, input.claim.key, input.executionId);
-  return completed;
+  // A readable store returns `null` from complete() only when the row is gone. The applied mark
+  // proves the effect ran, so the guard is cleared with a settled receipt that fences redelivery.
+  const executionMissing = completed.value === null &&
+    typeof (input.executionState as ReadableExecutionState).get === 'function';
+  await clearPendingCompletionBestEffort(
+    input.idempotency,
+    input.claim.key,
+    input.executionId,
+    undefined,
+    executionMissing,
+  );
+  return executionMissing ? { ...completed, executionMissing } : completed;
 }
 
 /**

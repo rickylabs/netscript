@@ -26,6 +26,7 @@ import {
   isSameReceipt,
   type LatchedUnpersistedEffect,
   logStructuredSettlementError,
+  recordMissingExecutionDiagnostics,
   retainedReceiptError,
   type SettlingEffect,
   WORKER_SETTLEMENT_QUARANTINE_REASON,
@@ -329,6 +330,9 @@ async function runSettleOrRecoverPostEffect(
   if (settled.settled) {
     tracker.deletePendingCompletion(claim.key, executionId);
     tracker.clearLatch(resolvedKey, context.workerId, claim.token);
+    if (settled.executionMissing) {
+      recordMissingExecutionDiagnostics(context, tracker, claim.key, executionId);
+    }
     return { outcome: 'completed' };
   }
   if (settled.phase === 'execution_complete') {

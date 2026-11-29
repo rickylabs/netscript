@@ -87,6 +87,42 @@ function receipt(messageId: string, nacks: Nack[]): MessageContext {
   };
 }
 
+/** Execution store whose row disappears after the next read, or inside the next completion. */
+class VanishingExecutionState extends KvExecutionState {
+  vanishAfterRead = false;
+  vanishOnComplete = false;
+
+  override async get(executionId: string) {
+    const row = await super.get(executionId);
+    if (row && this.vanishAfterRead) {
+      this.vanishAfterRead = false;
+      await this.delete(executionId);
+    }
+    return row;
+  }
+
+  override async complete(...args: Parameters<KvExecutionState['complete']>) {
+    if (this.vanishOnComplete) {
+      this.vanishOnComplete = false;
+      await this.delete(args[0]);
+    }
+    return await super.complete(...args);
+  }
+}
+
+/** Collect structured settlement log lines written at `level` while `run` executes. */
+async function captureLogs(level: 'warn' | 'error', run: () => Promise<unknown>) {
+  const original = console[level];
+  const lines: string[] = [];
+  console[level] = (...args: unknown[]) => lines.push(args.map(String).join(' '));
+  try {
+    await run();
+  } finally {
+    console[level] = original;
+  }
+  return lines;
+}
+
 function worker(
   concept: 'job' | 'task',
   idempotencyKv: Round10FaultKv,
@@ -95,7 +131,7 @@ function worker(
 ) {
   const id = `r10-${concept}`;
   const idempotency = new KvWorkerIdempotencyStore({ kv: idempotencyKv, appliedTtlMs: 0 });
-  const executionState = new KvExecutionState({ kv: executionKv, workerId: id });
+  const executionState = new VanishingExecutionState({ kv: executionKv, workerId: id });
   const ctx: WorkerDispatchContext = {
     ...recoveryContext(idempotency, {
       execute: (_def, opts) => {
@@ -144,7 +180,9 @@ for (const concept of ['job', 'task'] as const) {
       kv().appliedFails = false;
       kv().quarantineFails = false;
 
-      await w.deliver('M');
+      const logged = await captureLogs('error', () => w.deliver('M'));
+      const event = logged.find((line) => line.includes('"worker.settlement.quarantined"'));
+      assert(event?.includes('"reason":"post_effect_execution_missing"'), `${concept}: ${event}`);
       assertEquals(getWorkerSettlementHealth(w.idempotency).unpersistedEffectLatches, 0);
       assertEquals((await list(raw, 'settled-receipt')).length, 0, `${concept}: never settled`);
       const quarantines = await list(raw, 'quarantined');
@@ -172,7 +210,8 @@ for (const concept of ['job', 'task'] as const) {
       assertEquals(nacks, [], `${concept}: N must not be handed back`);
       assertEquals(calls, ['M', 'N']);
       assertEquals((await list(raw, 'pending-complete')).length, 0);
-      assertEquals((await list(raw, 'settled-receipt')).length, 0);
+      // Round 11: the retired guard fences M's own receipt; it never blocks N.
+      assertEquals((await list(raw, 'settled-receipt')).map((r) => r.key.at(-1)), ['M']);
     });
   });
 
@@ -199,6 +238,93 @@ for (const concept of ['job', 'task'] as const) {
       await a.deliver('M', again);
       assertEquals(again, [], `${concept}: A must accept the durably settled receipt`);
       assertEquals(calls, ['M']);
+    });
+  });
+
+  Deno.test(`Round-11 Finding 1: retiring an orphan guard keeps the outstanding receipt fenced (${concept})`, async () => {
+    await withKv(async (raw, kv) => {
+      const calls: string[] = [];
+      const w = worker(concept, kv(), kv(), calls);
+      kv().completeFails = true;
+      const first: Nack[] = [];
+      await w.deliver('M', first);
+      assertEquals(first, [HANDBACK], 'Case (a): M stays outstanding');
+      kv().completeFails = false;
+      kv().cleanupFails = true;
+      const helper: Nack[] = [];
+      await w.deliver('N', helper); // N completes M's row, but cannot retire M's guard
+      assertEquals(helper, [HANDBACK]);
+      kv().cleanupFails = false;
+      const [completed] = await w.rows('completed');
+      assert(completed, "N completed M's row");
+      await w.executionState.delete(completed.id); // retention removes the terminal row
+
+      const warned = await captureLogs('warn', () => w.deliver('N'));
+      assert(warned.some((line) => line.includes('"worker.settlement.execution_missing"')));
+      assertEquals(calls, ['M', 'N'], `${concept}: the released key runs N`);
+      await w.deliver('M'); // the original receipt is redelivered later
+      assertEquals(calls, ['M', 'N'], `${concept}: M never runs again`);
+      assertEquals((await list(raw, 'settled-receipt')).map((r) => r.key.at(-1)), ['M']);
+    });
+  });
+
+  Deno.test(`Round-11 Finding 2: a Case (a) row deleted before redelivery fences its receipt (${concept})`, async () => {
+    await withKv(async (raw, kv) => {
+      const calls: string[] = [];
+      const w = worker(concept, kv(), kv(), calls);
+      kv().completeFails = true;
+      await w.deliver('M');
+      kv().completeFails = false;
+      const [running] = await w.rows('running');
+      await w.executionState.delete(running.id); // an operator removes the running row
+
+      const again: Nack[] = [];
+      const warned = await captureLogs('warn', () => w.deliver('M', again));
+      assertEquals(again, [], `${concept}: nothing left to repair, so no handback`);
+      assert(warned.some((line) => line.includes('"worker.settlement.execution_missing"')));
+      const health = getWorkerSettlementHealth(w.idempotency);
+      assertEquals(health.lastIncident?.failureClass, 'execution_missing');
+      assertEquals((await list(raw, 'pending-complete')).length, 0);
+      await w.deliver('M');
+      await w.deliver('N');
+      assertEquals(calls, ['M', 'N'], `${concept}: M is fenced and the key stays open`);
+    });
+  });
+
+  Deno.test(`Round-11 Finding 2: a row that vanishes during repair is never reported repaired (${concept})`, async () => {
+    await withKv(async (raw, kv) => {
+      const calls: string[] = [];
+      const w = worker(concept, kv(), kv(), calls);
+      kv().completeFails = true;
+      await w.deliver('M');
+      kv().completeFails = false;
+      w.executionState.vanishAfterRead = true; // gone after the status read, before complete()
+
+      const warned = await captureLogs('warn', () => w.deliver('M'));
+      assert(warned.some((line) => line.includes('"worker.settlement.execution_missing"')));
+      const health = getWorkerSettlementHealth(w.idempotency);
+      assertEquals(health.repairedCompletions, 0, `${concept}: nothing was completed`);
+      assertEquals(health.lastIncident?.failureClass, 'execution_missing');
+      assertEquals((await w.rows('completed')).length, 0);
+      await w.deliver('M');
+      assertEquals(calls, ['M']);
+      assertEquals((await list(raw, 'settled-receipt')).map((r) => r.key.at(-1)), ['M']);
+    });
+  });
+
+  Deno.test(`Round-11 Finding 2: a row deleted during initial completion fences the receipt (${concept})`, async () => {
+    await withKv(async (raw, kv) => {
+      const calls: string[] = [];
+      const w = worker(concept, kv(), kv(), calls);
+      w.executionState.vanishOnComplete = true;
+
+      const warned = await captureLogs('warn', () => w.deliver('M'));
+      assert(warned.some((line) => line.includes('"worker.settlement.execution_missing"')));
+      assertEquals((await list(raw, 'settled-receipt')).map((r) => r.key.at(-1)), ['M']);
+      assertEquals((await list(raw, 'pending-complete')).length, 0);
+      await w.deliver('M'); // a duplicate native delivery of the same receipt
+      await w.deliver('N');
+      assertEquals(calls, ['M', 'N'], `${concept}: M never runs again; N is new work`);
     });
   });
 }

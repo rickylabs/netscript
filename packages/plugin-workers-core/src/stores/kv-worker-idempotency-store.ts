@@ -70,7 +70,10 @@ export interface WorkerIdempotencyKvStore {
 export type KvWorkerIdempotencyStoreOptions = Readonly<{
   /** Shared durable KV handle used by the worker runtime. */
   kv: WorkerIdempotencyKvStore;
-  /** Key prefix used for all worker idempotency entries. */
+  /**
+   * Key prefix used for all worker idempotency entries. Every part must be a string without `:`,
+   * so the prefix addresses the same keys in every KV adapter. The store keeps its own copy.
+   */
   prefix?: KvKey;
   /** Active claim TTL in milliseconds. */
   activeTtlMs?: number;
@@ -90,7 +93,7 @@ export type KvWorkerIdempotencyStoreOptions = Readonly<{
 /** Durable KV-backed applied-keys and quarantine store for worker jobs and tasks. */
 export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   readonly #kv: WorkerIdempotencyKvStore;
-  readonly #prefix: KvKey;
+  readonly #prefix: readonly string[];
   readonly #activeTtlMs: number;
   readonly #appliedTtlMs: number;
   readonly #receiptTtlMs: number;
@@ -102,7 +105,7 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   constructor(options: KvWorkerIdempotencyStoreOptions) {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
-    this.#prefix = assertSupportedPrefix(options.prefix ?? DEFAULT_PREFIX);
+    this.#prefix = supportedPrefix(options.prefix ?? DEFAULT_PREFIX);
     this.recoveryScope = sharedRecoveryScope(options.kv, this.#prefix);
     // KV expiries are whole milliseconds within a range every adapter accepts. Redis runs the rest
     // of a transaction when one command rejects its expiry, so each effective TTL is validated and
@@ -422,13 +425,13 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
 const recoveryScopes = new WeakMap<object, Map<string, object>>();
 
 /** One recovery scope per KV handle and key prefix, shared by every store built over them. */
-function sharedRecoveryScope(kv: object, prefix: KvKey): object {
+function sharedRecoveryScope(kv: object, prefix: readonly string[]): object {
   let byPrefix = recoveryScopes.get(kv);
   if (!byPrefix) {
     byPrefix = new Map();
     recoveryScopes.set(kv, byPrefix);
   }
-  const id = JSON.stringify(prefix.map(keyPartIdentity));
+  const id = JSON.stringify(prefix);
   let scope = byPrefix.get(id);
   if (!scope) {
     scope = Object.freeze({ prefix: id });
@@ -438,25 +441,19 @@ function sharedRecoveryScope(kv: object, prefix: KvKey): object {
 }
 
 /**
- * Reject prefix parts whose equality differs across KV adapters. Deno KV distinguishes `-0` from
- * `0` and distinct `NaN` payloads, while Redis and Memory keys do not, so recovery scopes could
- * disagree with the backing store.
+ * Copy a prefix after checking that every adapter addresses it identically. Redis joins key parts
+ * with `:` and stringifies them, so `['a', 1]` and `['a', '1']`, or `['a:b']` and `['a', 'b']`, are
+ * one Redis key but different Deno KV keys. Only strings without `:` are therefore accepted, which
+ * also rules out byte parts that a caller could change after the recovery scope is derived.
  */
-function assertSupportedPrefix(prefix: KvKey): KvKey {
-  for (const part of prefix) {
-    if (typeof part === 'number' && (!Number.isFinite(part) || Object.is(part, -0))) {
-      throw new TypeError('Worker idempotency prefix parts must not be -0, NaN or Infinity.');
+function supportedPrefix(prefix: KvKey): readonly string[] {
+  const copy = [...prefix];
+  for (const part of copy) {
+    if (typeof part !== 'string' || part.includes(':')) {
+      throw new TypeError('Worker idempotency prefix parts must be strings without ":".');
     }
   }
-  return prefix;
-}
-
-/** Encode one KV key part so distinct Deno KV parts (`0` and `-0`, bigints, bytes) never collide. */
-function keyPartIdentity(part: Deno.KvKeyPart): string {
-  if (typeof part === 'number') return `n:${Object.is(part, -0) ? '-0' : String(part)}`;
-  if (typeof part === 'bigint') return `b:${part}`;
-  if (part instanceof Uint8Array) return `u:${Array.from(part).join(',')}`;
-  return `${typeof part === 'string' ? 's' : 'z'}:${String(part)}`;
+  return Object.freeze(copy as string[]);
 }
 
 /** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */

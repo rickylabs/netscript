@@ -233,6 +233,7 @@ export async function attemptQuarantineOrLatch(
       entry,
       quarantineFailure.failureClass,
       quarantineFailure.error,
+      reason,
     );
     if (!context.queueContext) throw entry.initialError;
     throw retainedReceiptError(
@@ -240,6 +241,7 @@ export async function attemptQuarantineOrLatch(
       entry.executionId,
       entry.claim.key,
       quarantineFailure.error,
+      reason,
     );
   }
 
@@ -247,7 +249,7 @@ export async function attemptQuarantineOrLatch(
     tracker.inProcessQuarantined.add(entry.resolvedKey);
   }
   tracker.clearLatch(entry.resolvedKey, context.workerId, entry.claim.token);
-  recordQuarantineSuccessDiagnostics(context, tracker, entry, errorMessage);
+  recordQuarantineSuccessDiagnostics(context, tracker, entry, errorMessage, reason);
   if (!context.queueContext && !context.shutdownSignal) throw entry.initialError;
   return { outcome: 'quarantined' };
 }

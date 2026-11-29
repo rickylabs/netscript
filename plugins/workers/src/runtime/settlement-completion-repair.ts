@@ -35,6 +35,7 @@ import {
   getWorkerSettlementRecoveryTracker,
   isSameReceipt,
   logStructuredSettlementError,
+  recordMissingExecutionDiagnostics,
   resolveCompletionPayload,
   retainedReceiptError,
   WORKER_SETTLEMENT_QUARANTINE_REASON,
@@ -60,6 +61,28 @@ export function createDeliveryClaimState(): DeliveryClaimState {
   };
 }
 
+/** How a delivery that did not win its claim was resolved without running the provider. */
+export type UnclaimedResolution =
+  | 'quarantined'
+  | 'already_applied_done'
+  | 'already_applied_deferred'
+  | 'retry_claim'
+  | 'active_conflict';
+
+/** Pre-claim latch check and unclaimed-delivery resolution used by claim acquisition. */
+export type DeliveryRecoveryHooks = Readonly<{
+  checkLatched: (
+    ctx: WorkerSettlementContext,
+    input: WorkerIdempotencyInput,
+  ) => Promise<
+    Readonly<{ intercepted: false; resolvedKey: string }> | Readonly<{ intercepted: true }>
+  >;
+  resolveUnclaimed: (
+    ctx: WorkerSettlementContext,
+    claim: WorkerIdempotencyClaim,
+  ) => Promise<UnclaimedResolution>;
+}>;
+
 /** Result of pre-claim latch inspection, atomic claim, and unclaimed recovery handling. */
 export type AcquiredDeliveryOutcome =
   | Readonly<{ status: 'claimed'; resolvedKey: string; claim: WorkerIdempotencyClaim }>
@@ -76,24 +99,7 @@ export async function acquireOrRecoverDelivery(
   idempotencyKey: string | undefined,
   payload: Record<string, unknown> | undefined,
   state: DeliveryClaimState,
-  hooks: Readonly<{
-    checkLatched: (
-      ctx: WorkerSettlementContext,
-      input: WorkerIdempotencyInput,
-    ) => Promise<
-      Readonly<{ intercepted: false; resolvedKey: string }> | Readonly<{ intercepted: true }>
-    >;
-    resolveUnclaimed: (
-      ctx: WorkerSettlementContext,
-      claim: WorkerIdempotencyClaim,
-    ) => Promise<
-      | 'quarantined'
-      | 'already_applied_done'
-      | 'already_applied_deferred'
-      | 'retry_claim'
-      | 'active_conflict'
-    >;
-  }>,
+  hooks: DeliveryRecoveryHooks,
 ): Promise<AcquiredDeliveryOutcome> {
   const claimInput = buildWorkerClaimInput(
     context.concept,
@@ -146,24 +152,7 @@ export async function recoverExistingSettlementBeforeReject(
   idempotencyKey: string | undefined,
   payload: Record<string, unknown> | undefined,
   state: DeliveryClaimState,
-  hooks: Readonly<{
-    checkLatched: (
-      ctx: WorkerSettlementContext,
-      input: WorkerIdempotencyInput,
-    ) => Promise<
-      Readonly<{ intercepted: false; resolvedKey: string }> | Readonly<{ intercepted: true }>
-    >;
-    resolveUnclaimed: (
-      ctx: WorkerSettlementContext,
-      claim: WorkerIdempotencyClaim,
-    ) => Promise<
-      | 'quarantined'
-      | 'already_applied_done'
-      | 'already_applied_deferred'
-      | 'retry_claim'
-      | 'active_conflict'
-    >;
-  }>,
+  hooks: DeliveryRecoveryHooks,
 ): Promise<boolean> {
   const claimInput = buildWorkerClaimInput(
     context.concept,
@@ -296,15 +285,17 @@ export async function repairAppliedExecutionOnRedelivery(
       return { repaired: false, deferred: true };
     }
     if (readOutcome.value === null) {
-      // Row gone (deleted or retention-swept; workers sharing a namespace share its execution
-      // store): retire the orphan guard without a settled receipt so the key never blocks.
+      // Row gone (retention after a peer completed it, or deletion; workers sharing a namespace
+      // share its execution store). The guard proves the effect ran, so it is retired with a
+      // settled receipt for the message that applied it: that receipt never runs again, and the
+      // key is released for new work.
       tracker.deletePendingCompletion(claim.key, targetExecutionId);
       const cleared = await settleClearPendingCompletion(
         context.idempotency,
         claim.key,
         targetExecutionId,
         context.signal,
-        false,
+        true,
       );
       if (!cleared.settled) {
         await handleUnconfirmedCompletion(
@@ -319,6 +310,7 @@ export async function repairAppliedExecutionOnRedelivery(
         );
         return { repaired: false, deferred: true };
       }
+      recordMissingExecutionDiagnostics(context, tracker, claim.key, targetExecutionId);
       return { repaired: false, deferred: false, retryClaim: distinctReceipt };
     }
     const status = readOutcome.value?.status;
@@ -379,6 +371,8 @@ export async function repairAppliedExecutionOnRedelivery(
     );
     return { repaired: false, deferred: true };
   }
+  // A readable store returns `null` from complete() only when the row vanished during repair.
+  const missing = repaired.value === null && typeof readable.get === 'function';
 
   tracker.deletePendingCompletion(claim.key, targetExecutionId);
   if (provablyDistinctReceipt) {
@@ -400,7 +394,7 @@ export async function repairAppliedExecutionOnRedelivery(
         cleared.error,
         owner,
       );
-      return { repaired: true, deferred: true };
+      return { repaired: !missing, deferred: true };
     }
   } else {
     await clearPendingCompletionBestEffort(
@@ -410,6 +404,10 @@ export async function repairAppliedExecutionOnRedelivery(
       context.signal,
       true,
     );
+  }
+  if (missing) {
+    recordMissingExecutionDiagnostics(context, tracker, claim.key, targetExecutionId);
+    return { repaired: false, deferred: false, retryClaim: provablyDistinctReceipt };
   }
   tracker.recordIncident(
     context.workerId,
@@ -434,13 +432,7 @@ export async function repairAppliedExecutionOnRedelivery(
 export async function resolveUnclaimedWorkerDelivery(
   context: WorkerSettlementContext,
   claim: WorkerIdempotencyClaim,
-): Promise<
-  | 'quarantined'
-  | 'already_applied_done'
-  | 'already_applied_deferred'
-  | 'retry_claim'
-  | 'active_conflict'
-> {
+): Promise<UnclaimedResolution> {
   // Durable receipt-scoped proof: this exact message's effect was already applied and settled.
   if (claim.receiptSettled) return 'already_applied_done';
   if (claim.quarantined) {

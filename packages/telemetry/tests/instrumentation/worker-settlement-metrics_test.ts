@@ -71,3 +71,25 @@ Deno.test('worker settlement latch gauge keeps workers isolated under netscript.
     (metrics as { getMeter: unknown }).getMeter = originalGetMeter;
   }
 });
+
+Deno.test('worker settlement counters each add to their own instrument', () => {
+  const added: Array<{ name: string; value: number; workerId: unknown }> = [];
+  const fakeMeter = {
+    createObservableGauge: () => ({ addCallback: () => {} }),
+    createCounter: (name: string) => ({
+      add: (value: number, attributes?: Record<string, unknown>) =>
+        added.push({ name, value, workerId: attributes?.[WorkerAttributes.WORKER_ID] }),
+    }),
+  };
+  const originalGetMeter = metrics.getMeter;
+  (metrics as { getMeter: unknown }).getMeter = () => fakeMeter;
+  try {
+    const instruments = createWorkerSettlementMetricInstruments();
+    instruments.settlementExecutionsMissing.add(1, { [WorkerAttributes.WORKER_ID]: 'worker-a' });
+    assertEquals(added, [
+      { name: 'netscript.worker.settlement.executions_missing', value: 1, workerId: 'worker-a' },
+    ]);
+  } finally {
+    (metrics as { getMeter: unknown }).getMeter = originalGetMeter;
+  }
+});
