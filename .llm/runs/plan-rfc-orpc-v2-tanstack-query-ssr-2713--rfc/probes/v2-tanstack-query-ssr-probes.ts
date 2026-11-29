@@ -2181,13 +2181,42 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     readonly retry?: number | boolean;
   }
 
-  interface SsrClient extends QueryClient {
-    readonly signal: AbortSignal;
-    dispose(): Promise<void>;
-    [Symbol.asyncDispose](): Promise<void>;
-  }
+  type SsrClient =
+    & Pick<
+      QueryClient,
+      | 'fetchQuery'
+      | 'prefetchQuery'
+      | 'ensureQueryData'
+      | 'fetchInfiniteQuery'
+      | 'prefetchInfiniteQuery'
+      | 'ensureInfiniteQueryData'
+      | 'query'
+      | 'infiniteQuery'
+      | 'refetchQueries'
+      | 'invalidateQueries'
+      | 'resetQueries'
+      | 'getQueryData'
+      | 'setQueryData'
+      | 'cancelQueries'
+      | 'clear'
+    >
+    & {
+      readonly signal: AbortSignal;
+      dispose(): Promise<void>;
+      [Symbol.asyncDispose](): Promise<void>;
+    };
 
-  const disposedClients = new WeakSet<QueryClient>();
+  const ssrClientRegistry = new WeakMap<
+    object,
+    { readonly queryClient: QueryClient; readonly isDisposed: () => boolean }
+  >();
+  const unwrapSsrClient = (ssr: SsrClient): QueryClient => {
+    const entry = ssrClientRegistry.get(ssr);
+    if (!entry) throw new TypeError('Unregistered SsrClient');
+    if (entry.isDisposed()) throw new DOMException('SSR QueryClient is disposed', 'AbortError');
+    return entry.queryClient;
+  };
+  const disposedClients = new WeakSet<object>();
 
   function createSsrClientPrototype(options: SsrClientOptions = {}): SsrClient {
     if (
@@ -2349,10 +2378,59 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       return origRefetchQueries(...args);
     }) as QueryClient['refetchQueries'];
 
+    // Guard QueryCache.build, Query.fetch, and MutationCache.build so a captured `context.client`
+    // inside `queryFn` CANNOT escape abort/disposal via `client.getQueryCache().build(...).fetch(...)`
+    // or `new QueryObserver(client, ...)` or `client.getMutationCache().build(...)`!
+    const queryCache = qc.getQueryCache();
+    const origQueryBuild = queryCache.build.bind(queryCache);
+    const guardedQueries = new WeakSet<object>();
+    queryCache.build = ((
+      clientArg: QueryClient,
+      buildOpts: Parameters<typeof queryCache.build>[1],
+      state?: Parameters<typeof queryCache.build>[2],
+    ) => {
+      if (disposed || controller.signal.aborted) {
+        throw abortReason();
+      }
+      const query = origQueryBuild(clientArg, buildOpts, state);
+      if (!guardedQueries.has(query)) {
+        guardedQueries.add(query);
+        const origQueryFetch = query.fetch.bind(query);
+        query.fetch = ((
+          fetchOpts?: Parameters<typeof query.fetch>[0],
+          fetchMeta?: Parameters<typeof query.fetch>[1],
+        ) => {
+          if (disposed || controller.signal.aborted) {
+            return Promise.reject(abortReason());
+          }
+          const guardedOpts = fetchOpts
+            ? wrapOptionsWithTracking(fetchOpts as { queryFn?: unknown })
+            : fetchOpts;
+          return origQueryFetch(guardedOpts as Parameters<typeof query.fetch>[0], fetchMeta);
+        }) as typeof query.fetch;
+      }
+      return query;
+    }) as typeof queryCache.build;
+
+    const mutationCache = qc.getMutationCache();
+    const origMutationBuild = mutationCache.build.bind(mutationCache);
+    mutationCache.build = ((
+      clientArg: QueryClient,
+      mutOpts: Parameters<typeof mutationCache.build>[1],
+      state?: Parameters<typeof mutationCache.build>[2],
+    ) => {
+      if (disposed || controller.signal.aborted) {
+        throw abortReason();
+      }
+      return origMutationBuild(clientArg, mutOpts, state);
+    }) as typeof mutationCache.build;
+
+    let adapter!: SsrClient;
     const dispose = (): Promise<void> => {
       if (disposePromise) return disposePromise;
       disposed = true;
       disposedClients.add(qc);
+      disposedClients.add(adapter);
       if (deadlineTimer !== undefined) {
         clearTimeout(deadlineTimer);
         deadlineTimer = undefined;
@@ -2389,13 +2467,29 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       return disposePromise;
     };
 
-    return Object.assign(qc, {
-      get signal(): AbortSignal {
-        return controller.signal;
-      },
+    // Explicit delegation adapter (zero Object.assign, zero unguarded raw QueryClient methods exposed on handle)
+    adapter = {
+      signal: controller.signal,
+      fetchQuery: qc.fetchQuery.bind(qc),
+      prefetchQuery: qc.prefetchQuery.bind(qc),
+      ensureQueryData: qc.ensureQueryData.bind(qc),
+      fetchInfiniteQuery: qc.fetchInfiniteQuery.bind(qc),
+      prefetchInfiniteQuery: qc.prefetchInfiniteQuery.bind(qc),
+      ensureInfiniteQueryData: qc.ensureInfiniteQueryData.bind(qc),
+      query: qc.query.bind(qc),
+      infiniteQuery: qc.infiniteQuery.bind(qc),
+      refetchQueries: qc.refetchQueries.bind(qc),
+      invalidateQueries: qc.invalidateQueries.bind(qc),
+      resetQueries: qc.resetQueries.bind(qc),
+      getQueryData: qc.getQueryData.bind(qc),
+      setQueryData: qc.setQueryData.bind(qc),
+      cancelQueries: qc.cancelQueries.bind(qc),
+      clear: qc.clear.bind(qc),
       dispose,
       [Symbol.asyncDispose]: dispose,
-    });
+    };
+    ssrClientRegistry.set(adapter, { queryClient: qc, isDisposed: () => disposed });
+    return adapter;
   }
 
   async function withSsrClientPrototype<T>(
@@ -2427,7 +2521,7 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
         },
       }),
     ]);
-    return dehydrateWithCodec(qc, { isSsrClient: true });
+    return dehydrateWithCodec(unwrapSsrClient(qc), { isSsrClient: true });
   });
   assertEquals(snapshot.queries.length, 2);
 
@@ -2597,6 +2691,89 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   await raceDispose;
   assertEquals(queuedRaceCalls, 0);
 
+  // 2d-iii. Captured `context.client` lifecycle boundary control:
+  // Even when a callback captures the full `QueryClient` passed via `queryFn({ client })`,
+  // calling `client.getQueryCache().build(...)`, `prebuiltQuery.fetch({ queryFn: rawOverride })`,
+  // `new QueryObserver(client, ...)`, `client.fetchQuery(...)`, or `client.getMutationCache().build(...)`
+  // AFTER `dispose()` MUST fail closed with 0 `queryFn` invocations and 0 cache entries added!
+  let capturedClient: QueryClient | undefined;
+  let prebuiltQuery: ReturnType<QueryCacheBuild> | undefined;
+  type QueryCacheBuild = ReturnType<QueryClient['getQueryCache']>['build'];
+  let escapedCallbackCalls = 0;
+  const captureSsr = createSsrClientPrototype();
+  await captureSsr.fetchQuery({
+    queryKey: ['capture-client'],
+    queryFn: ({ client: c }) => {
+      capturedClient = c;
+      prebuiltQuery = c.getQueryCache().build(c, {
+        queryKey: ['prebuilt-before-dispose'] as readonly unknown[],
+      });
+      return Promise.resolve('captured');
+    },
+  });
+  assert(capturedClient !== undefined && prebuiltQuery !== undefined);
+  await captureSsr.dispose();
+  // Post-dispose dehydrate throws AbortError
+  assertThrows(() => unwrapSsrClient(captureSsr), DOMException);
+  // 1. Direct queryCache.build() after dispose throws synchronously and adds 0 cache entries
+  assertThrows(
+    () =>
+      capturedClient!.getQueryCache().build(capturedClient!, {
+        queryKey: ['escaped-build'],
+        queryFn: () => {
+          escapedCallbackCalls += 1;
+          return 'escaped';
+        },
+      }),
+    DOMException,
+  );
+  // 2. Previously built Query handle `.fetch({ queryFn: rawOverride })` after dispose rejects and runs 0 callbacks
+  await assertRejects(
+    () =>
+      prebuiltQuery!.fetch({
+        queryKey: ['prebuilt-before-dispose'],
+        queryFn: () => {
+          escapedCallbackCalls += 1;
+          return 'escaped-prebuilt';
+        },
+      }),
+    DOMException,
+  );
+  // 3. new QueryObserver(capturedClient, ...) after dispose throws synchronously
+  assertThrows(
+    () =>
+      new QueryObserver(capturedClient!, {
+        queryKey: ['escaped-observer'],
+        queryFn: () => {
+          escapedCallbackCalls += 1;
+          return 'escaped-observer';
+        },
+      }),
+    DOMException,
+  );
+  // 4. Direct capturedClient.fetchQuery() and mutationCache.build() fail closed
+  await assertRejects(
+    () =>
+      capturedClient!.fetchQuery({
+        queryKey: ['escaped-fetch'],
+        queryFn: () => {
+          escapedCallbackCalls += 1;
+          return 'escaped-fetch';
+        },
+      }),
+    DOMException,
+  );
+  assertThrows(
+    () =>
+      capturedClient!.getMutationCache().build(capturedClient!, {
+        mutationKey: ['escaped-mutation'],
+      }),
+    DOMException,
+  );
+  assertEquals(escapedCallbackCalls, 0);
+  assertEquals(capturedClient.getQueryCache().getAll().length, 0);
+  assertEquals(capturedClient.getMutationCache().getAll().length, 0);
+
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
   // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
   //   the full cooperative async `finally` BEFORE resolving (proven on BOTH `fetchQuery` & `prefetchQuery`).
@@ -2709,14 +2886,40 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
 });
 
 Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and component-effect type-tagged canonical mutation dedup', () => {
+  // Opaque-instance fallback identity registry for zero-enumerable-key `#private`-only classes
+  // with neither a registered Phase B serializer handler nor `toJSON()`: prevents distinct opaque
+  // private-field instances from falsely collapsing while preserving same-instance effect dedup.
+  const opaqueInstanceIds = new WeakMap<object, number>();
+  let nextOpaqueInstanceId = 1;
+  function getOpaqueInstanceId(obj: object): number {
+    let id = opaqueInstanceIds.get(obj);
+    if (id === undefined) {
+      id = nextOpaqueInstanceId++;
+      opaqueInstanceIds.set(obj, id);
+    }
+    return id;
+  }
+
+  interface FingerprintSerializerHandler {
+    condition(value: unknown): boolean;
+    serialize(value: never): unknown;
+  }
+
   // Type-tagged canonical mutation-snapshot serializer mirroring RFC §3.3:
+  // - Registered Phase B serializer handlers run first (`["handler", key, encode(serialize(v))]`).
   // - Distinct type tags prevent collisions across values preserved as distinct by JSON / Fresh jsonify / RPCJsonSerializer
-  //   (`1n` vs `"1n"`, `Date` vs ISO string, `Set` vs `Array`, `Map` vs plain object, `NaN`/`Infinity`/`-0`/`null`/`undefined`, custom classes).
+  //   (`1n` vs `"1n"`, `Date` vs ISO string, `Set` vs `Array`, `Map` vs plain object, `NaN`/`Infinity`/`-0`/`null`/`undefined`).
   // - Plain objects sort own enumerable keys lexicographically and omit `undefined`-valued own properties (matching JSON &
   //   `RPCJsonSerializer`'s default `omitUndefinedProperties: true`) so `{ a: 1, b: 2 }` == `{ b: 2, a: 1 }` and cross-channel
   //   switches (direct `state` prop <-> `<QueryHydrationScript>`) deduplicate cleanly.
+  // - Custom classes check `toJSON()` -> own enumerable keys -> per-instance opaque `WeakMap` ID (never collapsing distinct
+  //   `#private`-only instances).
   // - Active-ancestor stack guards cycles without breaking DAG shared-reference equality.
-  function encodeCanonicalMutationValue(value: unknown, ancestors: object[]): unknown {
+  function encodeCanonicalMutationValue(
+    value: unknown,
+    ancestors: object[],
+    activeHandlers?: readonly (readonly [string, FingerprintSerializerHandler])[],
+  ): unknown {
     if (value === null) return ['null'];
     if (value === undefined) return ['undef'];
     switch (typeof value) {
@@ -2745,6 +2948,21 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     }
     ancestors.push(obj);
     try {
+      if (activeHandlers) {
+        for (const [handlerKey, handler] of activeHandlers) {
+          if (handler.condition(obj)) {
+            return [
+              'handler',
+              handlerKey,
+              encodeCanonicalMutationValue(
+                handler.serialize(obj as never),
+                ancestors,
+                activeHandlers,
+              ),
+            ];
+          }
+        }
+      }
       if (obj instanceof Date) {
         return ['date', Number.isNaN(obj.getTime()) ? 'Invalid' : obj.toISOString()];
       }
@@ -2758,23 +2976,34 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
         return ['bin', 'ArrayBuffer', Array.from(new Uint8Array(obj))];
       }
       if (obj instanceof Set) {
-        return ['set', [...obj].map((entry) => encodeCanonicalMutationValue(entry, ancestors))];
+        return [
+          'set',
+          [...obj].map((entry) => encodeCanonicalMutationValue(entry, ancestors, activeHandlers)),
+        ];
       }
       if (obj instanceof Map) {
         return [
           'map',
           [...obj.entries()].map(([k, v]) => [
-            encodeCanonicalMutationValue(k, ancestors),
-            encodeCanonicalMutationValue(v, ancestors),
+            encodeCanonicalMutationValue(k, ancestors, activeHandlers),
+            encodeCanonicalMutationValue(v, ancestors, activeHandlers),
           ]),
         ];
       }
       if (obj instanceof Error) {
         const cause = (obj as { cause?: unknown }).cause;
-        return ['err', obj.name, obj.message, encodeCanonicalMutationValue(cause, ancestors)];
+        return [
+          'err',
+          obj.name,
+          obj.message,
+          encodeCanonicalMutationValue(cause, ancestors, activeHandlers),
+        ];
       }
       if (Array.isArray(obj)) {
-        return ['arr', obj.map((item) => encodeCanonicalMutationValue(item, ancestors))];
+        return [
+          'arr',
+          obj.map((item) => encodeCanonicalMutationValue(item, ancestors, activeHandlers)),
+        ];
       }
       const proto = Object.getPrototypeOf(obj);
       const isPlain = proto === Object.prototype || proto === null;
@@ -2784,28 +3013,46 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
         const entries: unknown[] = [];
         for (const k of keys) {
           if (rec[k] !== undefined) {
-            entries.push([k, encodeCanonicalMutationValue(rec[k], ancestors)]);
+            entries.push([k, encodeCanonicalMutationValue(rec[k], ancestors, activeHandlers)]);
           }
         }
         return ['obj', entries];
       }
       const ctorName = obj.constructor?.name ?? 'Object';
-      const entries = keys.map((k) => [k, encodeCanonicalMutationValue(rec[k], ancestors)]);
-      if (entries.length === 0 && typeof (rec as { toJSON?: unknown }).toJSON === 'function') {
+      if (typeof (rec as { toJSON?: unknown }).toJSON === 'function') {
         return [
-          'inst',
+          'inst-json',
           ctorName,
-          encodeCanonicalMutationValue((rec as { toJSON: () => unknown }).toJSON(), ancestors),
+          encodeCanonicalMutationValue(
+            (rec as { toJSON: () => unknown }).toJSON(),
+            ancestors,
+            activeHandlers,
+          ),
         ];
       }
+      if (keys.length === 0) {
+        return ['opaque-inst', ctorName, getOpaqueInstanceId(obj)];
+      }
+      const entries = keys.map((k) => [
+        k,
+        encodeCanonicalMutationValue(rec[k], ancestors, activeHandlers),
+      ]);
       return ['inst', ctorName, entries];
     } finally {
       ancestors.pop();
     }
   }
 
-  function canonicalMutationsFingerprint(mutations: readonly unknown[]): string {
-    return JSON.stringify(encodeCanonicalMutationValue(mutations, []));
+  function canonicalMutationsFingerprint(
+    mutations: readonly unknown[],
+    serializerHandlers?: Readonly<Record<string, FingerprintSerializerHandler | undefined>>,
+  ): string {
+    const activeHandlers = serializerHandlers
+      ? Object.entries(serializerHandlers)
+        .filter((entry): entry is [string, FingerprintSerializerHandler] => entry[1] !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+      : undefined;
+    return JSON.stringify(encodeCanonicalMutationValue(mutations, [], activeHandlers));
   }
 
   // Module-scoped bounded per-client mutation snapshot registry (auto-GC'd with client; LRU cap = 64)
@@ -2830,29 +3077,35 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     return { client: fallbackRef.current, inherited: false };
   }
 
-  function readScriptState(scriptId: string): NetScriptDehydratedState | undefined {
+  function readRawScriptText(scriptId: string): string | undefined {
     const doc = (globalThis as {
       document?: { getElementById?: (id: string) => { textContent?: string | null } | null };
     }).document;
     const raw = doc?.getElementById?.(scriptId)?.textContent;
-    if (!raw) return undefined;
-    return JSON.parse(raw) as NetScriptDehydratedState;
+    return raw ? raw : undefined;
   }
 
   function PrototypeBoundary(props: {
     state?: NetScriptDehydratedState;
     scriptId?: string;
-    scriptRevision?: number;
     queryClient?: QueryClient;
+    serializerHandlers?: Readonly<Record<string, FingerprintSerializerHandler | undefined>>;
     children?: ComponentChildren;
   }) {
     const { client, inherited } = useResolvedClient(props.queryClient);
 
+    // Public-props-only script observation: read raw `<script id>` text during render when `state`
+    // is omitted so BOTH mounted re-renders (with a stable `scriptId`) AND unmount/remounts pick up
+    // updated `<script>` text while skipping JSON.parse whenever the text is unchanged!
+    const rawScriptText = props.state === undefined && props.scriptId
+      ? readRawScriptText(props.scriptId)
+      : undefined;
+
     const resolvedState = useMemo(() => {
       if (props.state !== undefined) return props.state;
-      if (props.scriptId) return readScriptState(props.scriptId);
+      if (rawScriptText !== undefined) return JSON.parse(rawScriptText) as NetScriptDehydratedState;
       return undefined;
-    }, [props.state, props.scriptId, props.scriptRevision]);
+    }, [props.state, rawScriptText]);
 
     const prepared = useMemo(() => {
       if (!resolvedState) return undefined;
@@ -2887,7 +3140,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       let seenForClient: Set<string> | undefined;
 
       if (deferred.mutations.length > 0) {
-        fingerprint = canonicalMutationsFingerprint(deferred.mutations);
+        fingerprint = canonicalMutationsFingerprint(deferred.mutations, props.serializerHandlers);
         seenForClient = seenMutationSnapshotsByClient.get(client);
         if (!seenForClient) {
           seenForClient = new Set();
@@ -2915,7 +3168,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
           }
         }
       }
-    }, [client, deferred]);
+    }, [client, deferred, props.serializerHandlers]);
 
     if (!inherited || props.queryClient) {
       return h(QueryClientProvider, { client }, props.children);
@@ -3136,17 +3389,59 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     constructor(readonly raw: string) {}
   }
 
+  // Opaque `#private`-only class with NO enumerable keys, NO `toJSON()`, and NO serializer handler:
+  // two distinct instances MUST NOT collapse into 1 mutation; repeating the same instance still deduplicates!
+  class OpaqueSecretBox {
+    #secret: string;
+    constructor(secret: string) {
+      this.#secret = secret;
+    }
+    peek(): string {
+      return this.#secret;
+    }
+  }
+
+  // `#private` class implementing `toJSON()` -> full cross-clone value equality!
+  class JsonPrivateBox {
+    #secret: string;
+    constructor(secret: string) {
+      this.#secret = secret;
+    }
+    toJSON(): { readonly secret: string } {
+      return { secret: this.#secret };
+    }
+  }
+
+  // `#private` class registered via Phase B `QueryDataSerializerHandler` -> full cross-clone value equality!
+  class HandlerPrivateDecimal {
+    #amount: string;
+    constructor(amount: string) {
+      this.#amount = amount;
+    }
+    toWire(): string {
+      return this.#amount;
+    }
+  }
+  const privateDecimalHandler: FingerprintSerializerHandler = {
+    condition: (v): v is HandlerPrivateDecimal => v instanceof HandlerPrivateDecimal,
+    serialize: (v: HandlerPrivateDecimal) => v.toWire(),
+  };
+
   const dom = makeMiniDom();
   const browserQcA = new QueryClient();
   const browserQcB = new QueryClient();
+  const scriptOnlyMountedQc = new QueryClient();
+  const scriptOnlyRemountQc = new QueryClient();
+  const crossDirectToScriptQc = new QueryClient();
+  const crossScriptToDirectQc = new QueryClient();
   const distinctQc = new QueryClient();
   const lruQc = new QueryClient();
   try {
     const renderBoundary = (props: {
       state?: NetScriptDehydratedState;
       scriptId?: string;
-      scriptRevision?: number;
       queryClient: QueryClient;
+      serializerHandlers?: Readonly<Record<string, FingerprintSerializerHandler | undefined>>;
     }) => {
       preactRender(
         h(PrototypeBoundary, { ...props, children: h('span', null, 'ok') }),
@@ -3154,8 +3449,13 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       );
       dom.flushEffects();
     };
+    const unmountBoundary = () => {
+      preactRender(null, dom.root as unknown as Element);
+      dom.flushEffects();
+    };
 
-    // 7a. Key-order invariance ({ a: 1, b: 2 } vs { b: 2, a: 1 }) + same-client channel switch + A1 -> B -> A2 clone revisit:
+    // 7a. Direct-state prop controls on fresh `browserQcA`:
+    //     key-order invariance ({ a: 1, b: 2 } == { b: 2, a: 1 }), A1 -> B -> A2 clone revisit, distinct A3
     const mutKeyOrder1 = makePausedMutationState(['save-order'], { a: 1, b: 2 }, 1_700_000_000_001);
     const mutKeyOrder2 = makePausedMutationState(['save-order'], { b: 2, a: 1 }, 1_700_000_000_001);
     const mutKeyOrderClone = freshJsonifyParse<NetScriptDehydratedState>(
@@ -3170,34 +3470,76 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     );
 
     renderBoundary({ queryClient: browserQcA, state: mutKeyOrder1 });
-    renderBoundary({ queryClient: browserQcA, state: mutKeyOrder2 }); // reordered keys -> STILL 1!
-    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutKeyOrder2));
-    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 1 }); // cross-channel switch -> STILL 1!
     assertEquals(browserQcA.getMutationCache().getAll().length, 1);
-
+    renderBoundary({ queryClient: browserQcA, state: mutKeyOrder2 }); // reordered keys -> STILL 1!
+    assertEquals(browserQcA.getMutationCache().getAll().length, 1);
     renderBoundary({ queryClient: browserQcA, state: mutStateB }); // B -> 2
-    renderBoundary({ queryClient: browserQcA, state: mutKeyOrderClone }); // freshly jsonify-deserialized A2 revisit -> STILL 2!
-    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutStateB));
-    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 2 }); // script B -> STILL 2!
-    dom.setScript('__NS_HYDRATION__', JSON.stringify(mutKeyOrder1));
-    renderBoundary({ queryClient: browserQcA, scriptId: '__NS_HYDRATION__', scriptRevision: 3 }); // script A revisit -> STILL 2!
     assertEquals(browserQcA.getMutationCache().getAll().length, 2);
-
+    renderBoundary({ queryClient: browserQcA, state: mutKeyOrderClone }); // freshly jsonify-deserialized A2 revisit -> STILL 2!
+    assertEquals(browserQcA.getMutationCache().getAll().length, 2);
     renderBoundary({ queryClient: browserQcA, state: mutStateDistinct }); // genuinely distinct payload -> 3!
     assertEquals(browserQcA.getMutationCache().getAll().length, 3);
 
-    // 7b. Destination client switch (clientA -> clientB) hydrates clientB once!
+    // 7b. Dedicated FRESH-CLIENT script-only controls (ZERO direct-prop pre-warming; public `scriptId` ONLY!):
+    //     If script reading were disabled, step 1 IMMEDIATELY fails (`0 !== 1`)!
+    //     (i) Mounted boundary with stable `scriptId`: A -> B -> A yields 1 -> 2 -> 2
+    unmountBoundary();
+    dom.setScript('__NS_SCRIPT_MOUNTED__', JSON.stringify(mutKeyOrder1));
+    renderBoundary({ queryClient: scriptOnlyMountedQc, scriptId: '__NS_SCRIPT_MOUNTED__' });
+    assertEquals(scriptOnlyMountedQc.getMutationCache().getAll().length, 1);
+    // Re-render with unchanged script text -> stays 1
+    renderBoundary({ queryClient: scriptOnlyMountedQc, scriptId: '__NS_SCRIPT_MOUNTED__' });
+    assertEquals(scriptOnlyMountedQc.getMutationCache().getAll().length, 1);
+    // Update DOM script in-place to B and re-render same mounted boundary -> advances to 2!
+    dom.setScript('__NS_SCRIPT_MOUNTED__', JSON.stringify(mutStateB));
+    renderBoundary({ queryClient: scriptOnlyMountedQc, scriptId: '__NS_SCRIPT_MOUNTED__' });
+    assertEquals(scriptOnlyMountedQc.getMutationCache().getAll().length, 2);
+    // Update DOM script back to A (even with reordered keys!) and re-render -> stays 2!
+    dom.setScript('__NS_SCRIPT_MOUNTED__', JSON.stringify(mutKeyOrder2));
+    renderBoundary({ queryClient: scriptOnlyMountedQc, scriptId: '__NS_SCRIPT_MOUNTED__' });
+    assertEquals(scriptOnlyMountedQc.getMutationCache().getAll().length, 2);
+
+    //     (ii) Unmount/remount script-only boundary with stable `scriptId`: A -> B -> A yields 1 -> 2 -> 2
+    unmountBoundary();
+    dom.setScript('__NS_SCRIPT_REMOUNT__', JSON.stringify(mutKeyOrder1));
+    renderBoundary({ queryClient: scriptOnlyRemountQc, scriptId: '__NS_SCRIPT_REMOUNT__' });
+    assertEquals(scriptOnlyRemountQc.getMutationCache().getAll().length, 1);
+    unmountBoundary();
+    dom.setScript('__NS_SCRIPT_REMOUNT__', JSON.stringify(mutStateB));
+    renderBoundary({ queryClient: scriptOnlyRemountQc, scriptId: '__NS_SCRIPT_REMOUNT__' });
+    assertEquals(scriptOnlyRemountQc.getMutationCache().getAll().length, 2);
+    unmountBoundary();
+    dom.setScript('__NS_SCRIPT_REMOUNT__', JSON.stringify(mutKeyOrder2));
+    renderBoundary({ queryClient: scriptOnlyRemountQc, scriptId: '__NS_SCRIPT_REMOUNT__' });
+    assertEquals(scriptOnlyRemountQc.getMutationCache().getAll().length, 2);
+
+    // 7c. Dedicated FRESH-CLIENT bidirectional cross-channel equivalence (direct <-> script):
+    unmountBoundary();
+    renderBoundary({ queryClient: crossDirectToScriptQc, state: mutKeyOrder1 });
+    assertEquals(crossDirectToScriptQc.getMutationCache().getAll().length, 1);
+    dom.setScript('__NS_CROSS__', JSON.stringify(mutKeyOrder2));
+    renderBoundary({ queryClient: crossDirectToScriptQc, scriptId: '__NS_CROSS__' });
+    assertEquals(crossDirectToScriptQc.getMutationCache().getAll().length, 1);
+
+    unmountBoundary();
+    dom.setScript('__NS_CROSS__', JSON.stringify(mutKeyOrder2));
+    renderBoundary({ queryClient: crossScriptToDirectQc, scriptId: '__NS_CROSS__' });
+    assertEquals(crossScriptToDirectQc.getMutationCache().getAll().length, 1);
+    renderBoundary({ queryClient: crossScriptToDirectQc, state: mutKeyOrder1 });
+    assertEquals(crossScriptToDirectQc.getMutationCache().getAll().length, 1);
+
+    // 7d. Destination client switch (clientA -> clientB) hydrates clientB once!
     renderBoundary({ queryClient: browserQcB, state: mutKeyOrderClone });
     renderBoundary({ queryClient: browserQcB, state: mutKeyOrder2 }); // reordered keys on B -> still 1!
     assertEquals(browserQcB.getMutationCache().getAll().length, 1);
 
-    // 7c. Distinct value preservation through Fresh 2.3.3 `jsonify` & `PrototypeBoundary` effect:
-    //     `1n` vs `"1n"`, `Date` vs ISO string, `Set` vs `Array`, `Map` vs plain object,
-    //     `NaN` vs `null` vs `undefined`, `ProbeDecimal` vs plain `{ raw }` -> ZERO false collapses!
+    // 7e. Distinct value & custom-class equality controls through Fresh 2.3.3 `jsonify` & `PrototypeBoundary` effect:
+    //     `1n` vs `"1n"`, `Date`/ISO, `Set`/`Array`, `Map`/plain, `NaN`/`null`/`undefined`,
+    //     public-field `ProbeDecimal`, opaque `#private`-only `OpaqueSecretBox`, `#private` + `toJSON()`,
+    //     AND `#private` + Phase B `QueryDataSerializerHandler`!
     const ts = 1_700_000_001_000;
     const rawBigIntState = makePausedMutationState(['val'], { v: 1n }, ts);
     const rawStr1nState = makePausedMutationState(['val'], { v: '1n' }, ts);
-    // Round-trip BOTH through real Fresh 2.3.3 jsonify (matching `<Partial>` prop hydration!)
     const freshBigIntState = freshJsonifyParse<NetScriptDehydratedState>(
       freshJsonifyStringify(rawBigIntState),
     );
@@ -3208,7 +3550,6 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     renderBoundary({ queryClient: distinctQc, state: freshStr1nState }); // MUST NOT collapse `1n` and `"1n"`!
     assertEquals(distinctQc.getMutationCache().getAll().length, 2);
 
-    // Re-rendering `1n` again still deduplicates (stays 2), while Date/ISO/Set/Array/Map/Plain/NaN/null/undef/class are all distinct!
     renderBoundary({
       queryClient: distinctQc,
       state: freshJsonifyParse<NetScriptDehydratedState>(freshJsonifyStringify(rawBigIntState)),
@@ -3234,9 +3575,75 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
         state: makePausedMutationState(['distinct'], payload, ts),
       });
     }
-    assertEquals(distinctQc.getMutationCache().getAll().length, 2 + distinctPayloads.length);
+    let expectedDistinct = 2 + distinctPayloads.length;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
 
-    // 7d. 64-entry LRU eviction boundary through `PrototypeBoundary` effect:
+    // (i) Opaque `#private`-only class (no `toJSON`, no handler, 0 enumerable keys):
+    //     Two distinct instances differing ONLY in `#secret` MUST NOT collapse (+2),
+    //     while re-rendering the SAME instance stays deduplicated (+0)!
+    const opaqueA = new OpaqueSecretBox('alpha');
+    const opaqueB = new OpaqueSecretBox('beta');
+    assertEquals(opaqueA.peek(), 'alpha');
+    assertEquals(opaqueB.peek(), 'beta');
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['opaque'], opaqueA, ts),
+    });
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['opaque'], opaqueB, ts),
+    });
+    expectedDistinct += 2;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['opaque'], opaqueA, ts),
+    });
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+
+    // (ii) `#private` class implementing `toJSON()`: equal private values across distinct instances deduplicate (+1),
+    //      different private value adds (+1)!
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['json-priv'], new JsonPrivateBox('same'), ts),
+    });
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['json-priv'], new JsonPrivateBox('same'), ts),
+    });
+    expectedDistinct += 1;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+    renderBoundary({
+      queryClient: distinctQc,
+      state: makePausedMutationState(['json-priv'], new JsonPrivateBox('other'), ts),
+    });
+    expectedDistinct += 1;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+
+    // (iii) `#private` class registered via Phase B `QueryDataSerializerHandler`:
+    //       equal serialized wire values across distinct instances deduplicate (+1), different value adds (+1)!
+    const handlers = { decimal: privateDecimalHandler };
+    renderBoundary({
+      queryClient: distinctQc,
+      serializerHandlers: handlers,
+      state: makePausedMutationState(['handler-priv'], new HandlerPrivateDecimal('10.00'), ts),
+    });
+    renderBoundary({
+      queryClient: distinctQc,
+      serializerHandlers: handlers,
+      state: makePausedMutationState(['handler-priv'], new HandlerPrivateDecimal('10.00'), ts),
+    });
+    expectedDistinct += 1;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+    renderBoundary({
+      queryClient: distinctQc,
+      serializerHandlers: handlers,
+      state: makePausedMutationState(['handler-priv'], new HandlerPrivateDecimal('20.00'), ts),
+    });
+    expectedDistinct += 1;
+    assertEquals(distinctQc.getMutationCache().getAll().length, expectedDistinct);
+
+    // 7f. 64-entry LRU eviction boundary through `PrototypeBoundary` effect:
     const states65 = Array.from(
       { length: MAX_SEEN_MUTATION_SNAPSHOTS + 1 },
       (_, idx) => makePausedMutationState(['lru'], { idx }, ts + idx),
@@ -3245,19 +3652,16 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       renderBoundary({ queryClient: lruQc, state: states65[i] });
     }
     assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS);
-    // Touch #0 (refreshes its LRU slot without adding a mutation -> #1 is now oldest!)
     renderBoundary({ queryClient: lruQc, state: states65[0] });
     assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS);
-    // Insert #64 -> evicts #1 (NOT #0!)
     renderBoundary({ queryClient: lruQc, state: states65[MAX_SEEN_MUTATION_SNAPSHOTS] });
     assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 1);
-    // Revisiting #0 stays deduplicated (still 65), while revisiting evicted #1 re-hydrates (66)!
     renderBoundary({ queryClient: lruQc, state: states65[0] });
     assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 1);
     renderBoundary({ queryClient: lruQc, state: states65[1] });
     assertEquals(lruQc.getMutationCache().getAll().length, MAX_SEEN_MUTATION_SNAPSHOTS + 2);
 
-    // 7e. Active-ancestor cycle guard + DAG shared-reference equality:
+    // 7g. Active-ancestor cycle guard + DAG shared-reference equality:
     const shared = { k: 1 };
     assertEquals(
       canonicalMutationsFingerprint([{ a: shared, b: shared }]),
@@ -3267,8 +3671,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     cyc.self = cyc;
     assertStringIncludes(canonicalMutationsFingerprint([cyc]), '"cycle"');
 
-    preactRender(null, dom.root as unknown as Element);
-    dom.flushEffects();
+    unmountBoundary();
   } finally {
     dom.restore();
     serverQc.clear();
@@ -3276,6 +3679,10 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     clientB.clear();
     browserQcA.clear();
     browserQcB.clear();
+    scriptOnlyMountedQc.clear();
+    scriptOnlyRemountQc.clear();
+    crossDirectToScriptQc.clear();
+    crossScriptToDirectQc.clear();
     distinctQc.clear();
     lruQc.clear();
   }
