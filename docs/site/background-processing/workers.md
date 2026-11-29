@@ -149,6 +149,11 @@ the downstream service or payment provider. A worker-side key alone cannot promi
 The [idempotency reference](/reference/plugin-workers-core/#idempotency) describes the applied-key
 window. Stream upserts likewise need a stable entity key when a job is retried.
 
+If settlement fails after a successful handler, the worker repairs or quarantines the delivery
+instead of running the handler again. A quarantine blocks every later delivery that reuses its
+idempotency key until an operator clears it. See
+[settlement after a successful handler](/reference/plugin-workers-core/#settlement-after-a-successful-handler).
+
 ## Worker runtime modes (`WORKER_RUNTIMES`)
 
 Only in-process job execution is implemented. The background worker is a separate process from the

@@ -150,3 +150,48 @@ Their failures:
 A fast-forward push is impossible without integrating `01a9a3dec`. Superseding another lane's pushed
 design is the coordinator's decision, so this lane did not push, merge, or comment on the PR. The
 head stays local in this worktree pending that decision.
+
+## Adoption by the #2725 owner lane (2026-11-29)
+
+The PR-owner lane (RFC 0011 implementation thread, Claude Opus 5.5) adopted this branch rather than
+continue its own Round-6 redesign.
+
+- **Pre-adoption check.** The Round-5 evaluator's independent probe suite (`independent_test.ts`,
+  written against `28e3de126`) was run on `1f5e46a38`. Record-kind and flag names were ported
+  (`receipt` → `settled-receipt`, `receiptApplied` → `receiptSettled`), and record-count assertions
+  that encoded the superseded design were removed. Leftover-proof assertions became a bounded-TTL
+  check. Result: **32/32 passed** for jobs and tasks under
+  `--sanitize-ops --sanitize-resources --trace-leaks`, including the native-listener ack-loss probes
+  (TTL 0, 30 ms, 60 s), the sequential partial-write probe, and both Case (b) pump probes. The same
+  suite failed 12 assertions on `28e3de126`.
+- **Merge.** `44b18abb0` on `fix/2667-workers-kv-settlement-recovery`. Its tree is `1f5e46a38` plus
+  `plugins/workers/tests/settlement-recovery-round4_test.ts` from `28e3de126`. Both heads are
+  parents, so the PR branch fast-forwarded with no force-push. `settlement-delivery.ts` was dropped
+  with the superseded design.
+- **Validation at `44b18abb0`.**
+  - Sanitized settlement suites: 58 passed, 0 failed, 1 ignored (needs a Redis broker).
+  - Full `plugins/workers` and `packages/plugin-workers-core` tests: 384 passed, 0 failed,
+    22 ignored.
+  - Carrier gates, `quality:gate` and four publish dry-runs exited 0.
+  - `git diff --check` was clean and `deno.lock` was unchanged.
+- **Round 6.** IMPL-EVAL was dispatched to Codex `gpt-6.2-sol` at `xhigh`. That evaluator is
+  cross-family to both builders (Gemini and Claude).
+
+### Owner decision: quarantine scope (recorded verbatim)
+
+Relayed from the 0.0.10 release lane, which asked the owner directly.
+
+> **Owner decision (Eric, 2026-11-29, chosen option verbatim):** "Keep per-key, document it, follow up"
+
+- Durable quarantine stays scoped to the caller key for 0.0.10. A later distinct receipt that reuses
+  a quarantined key keeps today's `quarantined_skip` behaviour until an operator clears the
+  quarantine. No code change.
+- The behaviour is documented in this PR, in
+  `docs/site/reference/plugin-workers-core/index.md#settlement-after-a-successful-handler`, with a
+  pointer from `docs/site/background-processing/workers.md`. That covers the per-key scope and the
+  `appliedTtlMs: 0` consequence.
+- Follow-up: #2727, "fix(workers): park deliveries blocked by a quarantined idempotency key instead
+  of acknowledging them". Milestone Durable Background Work, `priority:p2`. Referenced from the PR
+  without a closing keyword.
+- For IMPL-EVAL, this is an accepted owner decision. The per-key quarantine skip is not graded as a
+  "no silent loss" regression.

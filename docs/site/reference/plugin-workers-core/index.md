@@ -123,6 +123,31 @@ idempotent downstream persistence. A key is resolved from a caller-supplied key,
 a payload hash (`WorkerIdempotencySource` records which), then claimed against the port before the
 effect runs.
 
+#### Settlement after a successful handler
+
+After a handler succeeds, the worker marks the key applied and then completes the execution row.
+The KV idempotency store handles each partial failure without running the handler again:
+
+| Failure                                         | Worker behavior                                                                                                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Applied mark durable, row update fails          | Hands the delivery back without charging an attempt. Redelivery completes the linked row.                                                           |
+| Applied mark unconfirmed                        | Writes a durable quarantine record with reason `post_effect_mark_applied_unconfirmed` and marks the row `quarantined`.                              |
+| Applied mark and quarantine record both fail    | Keeps the queue receipt and blocks same-process redelivery from running the effect. A background pass retries settlement until the store recovers. |
+
+While that last case is unresolved, `worker.healthStatus.settlement` counts the latched deliveries,
+the worker reports `degraded`, and `worker.settlement.*` log events record the incident. When
+recovery completes a delivery's row (on its redelivery, through another delivery that reuses the
+key, or in the background pass), its queue receipt keeps a settled-receipt record for
+`NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS` (default seven days, never shorter than the applied or
+active TTL). That receipt is not run again if it is redelivered within that window.
+
+> [!WARNING]
+> **A quarantine covers the whole idempotency key.** Later deliveries that reuse a quarantined key
+> are acknowledged and skipped with a `worker.settlement.quarantined_skip` log event until an operator
+> removes the quarantine record. With `NETSCRIPT_WORKERS_IDEMPOTENCY_APPLIED_TTL_MS=0`, keys are
+> reused immediately, so this can skip new work that reuses the key. Inspect quarantined keys with
+> `listQuarantined()` on `KvWorkerIdempotencyStore` and resolve each one before reusing its key.
+
 ## Job context cancellation
 
 `JobHandlerContext` on the root surface and `JobContext` on the runtime surface carry a required
