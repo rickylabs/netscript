@@ -195,3 +195,30 @@ Relayed from the 0.0.10 release lane, which asked the owner directly.
   without a closing keyword.
 - For IMPL-EVAL, this is an accepted owner decision. The per-key quarantine skip is not graded as a
   "no silent loss" regression.
+
+### Round 6 IMPL-EVAL interrupted: no verdict
+
+The first Round-6 session (Codex `gpt-6.2-sol`, `xhigh`, on `44b18abb0`) was stopped by the
+provider's cybersecurity content filter before it posted a verdict. Its last message named two gaps
+it planned to test:
+
+1. **A retained native receipt outliving its settled-receipt record.**
+   - This is the documented bound of the design, not a defect. The record lives for the effective
+     `receiptTtlMs`: default seven days, and never shorter than the applied or active TTL.
+   - A retained receipt that returns after that window is treated as a new delivery.
+   - The bound is stated in the public reference, in
+     `docs/site/reference/plugin-workers-core/index.md#settlement-after-a-successful-handler`.
+   - It is configurable with `NETSCRIPT_WORKERS_IDEMPOTENCY_RECEIPT_TTL_MS`.
+2. **A sequential claim missing the record while a recovery clear deletes the guard.**
+   - Confirmed and fixed in `e72d93b92`.
+   - The cause: `inspect()`, the no-CAS sequential claim, and the atomic claim's read-only
+     fallback all read the settled-receipt record in parallel with the pending guard. Recovery
+     clears write the record before deleting the guard. So the receipt read could resolve before
+     the write while the guard read resolved after the delete.
+   - The fix is one `#readSettledState` helper that reads the key-level markers first and the
+     record second. The in-loop atomic claim keeps its parallel reads because its CAS asserts the
+     receipt key is absent.
+   - Regression: `kv-worker-idempotency-receipt_test.ts`, with a non-atomic store whose guard read
+     is held at a gate. It fails without the fix and passes with it.
+
+A fresh Round-6 session will be dispatched on the new head, with neutral wording in the brief.
