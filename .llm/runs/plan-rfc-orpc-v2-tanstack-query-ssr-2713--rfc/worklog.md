@@ -22,6 +22,15 @@
 - The owner then sent `Continue` in a Claude Code session on **Claude Opus 5.5** (`claude-opus-5-5`), which verified, completed, and committed the Round 10 remediation.
 - Evaluator independence: the author set now spans Gemini and Claude, so DESIGN-EVAL stays on OpenAI Codex `gpt-6.2-sol` (`xhigh`); `claude-fable-5-2` is no longer a family-independent evaluator for this lane. Details in `drift.md`.
 
+## Owner Evaluator-Route Override (2026-11-29, Round 11, Verbatim)
+
+Asked how to run Round 11 after two native Codex `gpt-6.2-sol` sessions were terminated by the provider content filter, the owner answered:
+
+> Use neon over openrouter
+
+- Route: T3 `delegate_task` → OpenCode, `openrouter/google/gemini-4-neon`, variant `xhigh` (separate session).
+- Independence reading: the generator for the changes under review (Round 10 completion and both Round 11 remediations) is Claude Opus 5.5; Gemini 4 Neon is a different vendor family and a separate session. The Neon-authored RFC body was evaluated by OpenAI Codex in Rounds 1–10. This supersedes the stricter reading recorded in `drift.md` (author lane change) that excluded Neon.
+
 ## Owner Roadmap Constraint
 
 - `0.1.0` does NOT land until **BOTH** oRPC v2 GA **AND** Prisma ORM 8 stable + DB overhaul (`#313`) land.
@@ -70,7 +79,7 @@
 | 10 | Round 9 remediation (`36db7dabf`, deferred pre-cancel `disposePromise` + single-use pre-`origSetState` `pendingCancelRevertQuery` + fail-closed SSR mutation `networkMode: 'always'` / `retry: false` boundary in `probes/publish-fixture/ssr-query-client.ts` & P5c; `\uXXXX`/`\u{X...}` Unicode escape decoding before brace tracking in `probes/check-doc-lint-identities.ts`) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 10 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 11 | Round 10 remediation (`origin/main` `a5eb5e661` merge `556f5080f`; last-observer `removeObserver` revert bracketing + `queryCache.notify` allowance zeroing; SSR mutation `retryDelay` rejection + closure-aware query `retryDelay`; `#2723`/`#2724` S3 transport invariants; author lane Neon → Claude Opus 5.5) | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + Round 11 DESIGN-EVAL run 1 (interrupted, no verdict) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 | 12 | Round 11 (interrupted run) remediation: last-observer revert arming, closure-aware mutation lifecycle callbacks + frozen cache `config`, SSR queries never retry (`SsrQueryClientOptions.retry` removed), neutral P1f sentinels | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + per-control mutation tests + fresh Round 11 DESIGN-EVAL | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
-| 13 | Round 11 (second interrupted run) remediation: read-time query policy & `mutationFn` wrap, observer semantics corrected, in-flight `fetchQuery` closure reason | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + 8 mutation tests + Round 11 DESIGN-EVAL (evaluator route pending owner decision) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
+| 13 | Round 11 (second interrupted run) remediation: read-time query policy & `mutationFn` wrap, observer semantics corrected, in-flight `fetchQuery` closure reason | `run-ga-drift.ts --orpc-version 2.0.0-beta.53` (6 stages PASS, 17/17) + 8 mutation tests + Round 11 DESIGN-EVAL (OpenRouter Gemini 4 Neon `xhigh`, owner override) | `rfcs/0000-orpc-v2-tanstack-query-ssr.md`, `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/**` |
 
 **Planned Post-Acceptance Implementation Slices (filed as `Part of #2713` upon RFC acceptance):**
 
@@ -132,5 +141,5 @@
 ## Handoff Notes
 
 - Round 11 runs 1 and 2 (Codex `gpt-6.2-sol` xhigh) were both terminated by the provider content filter before a verdict. Their extra controls found real defects, all fixed (`drift.md` #44–#51).
-- Next: a Round 11 DESIGN-EVAL on the new head. The evaluator route needs an owner decision, because the native Codex route keeps getting filtered (see `plan-eval.md`).
+- Next: Round 11 run 3 on OpenRouter Gemini 4 Neon `xhigh` per the owner override above, against the head that records it.
 - After PASS: mark the RFC ready, then file S1–S5 child issues (`Part of #2713`) per the slice table above.
