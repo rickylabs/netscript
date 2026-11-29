@@ -307,3 +307,27 @@ Regressions:
   receipt-retention suite to keep it under the test-size cap. The failed-sweep case fails on the old
   controller.
 - `kv-worker-idempotency-receipt_test.ts`: the TTL range case.
+
+## Round 8 IMPL-EVAL result and fixes
+
+Round 8 (Codex `gpt-6.2-astra`, `xhigh`, on `35e3055cf`) returned **CHANGES_REQUESTED**
+(https://github.com/rickylabs/netscript/pull/2725#issuecomment-7258305677). All 77 checked-in
+settlement tests passed. Independent probes failed 15 assertions across six findings.
+
+| # | Severity | Finding | Fix |
+| - | -------- | ------- | --- |
+| 1 | P1 | A second unresolved claim on one store overwrote the first receipt's latch. The provider ran M, N, M. | Latches are keyed per claim token. |
+| 2 | P1 | Two store instances over the same KV in one process had separate latches. A count-2 redelivery ran M twice. | The optional `recoveryScope` on the port is shared per KV handle and prefix, and the tracker is keyed by it. |
+| 3 | P2 | A stale latch with a cached applied state rewrote a completed row's timing. | `settleRecoveredCompletion` reads the row first and leaves a terminal row unchanged. |
+| 4 | P2 | A failed resume scan stranded an existing native fallback. | `retryScan` keeps sweeping until one scan succeeds. |
+| 5 | P2 | An explicit `markApplied` TTL of `-1`, `-Infinity` or `NaN` deleted the active claim. | The TTL is validated before the zero-TTL branch. |
+| 6 | P2 | A tokenless quarantine adopted another receipt's marker. | Without a token, a marker counts only when its message id matches. |
+
+Each finding has a regression that fails on `35e3055cf`:
+- `settlement-recovery-round8_test.ts`: F1, F2 and F3, for jobs and tasks (6 cases).
+- `deno-kv-undelivered-horizon_test.ts`: F4.
+- `kv-worker-idempotency-receipt_test.ts`: F5 and F6.
+
+The design notes now mark these Round-8 changes. They also correct the active-claim-TTL residual,
+which had said a foreign marker could serve as proof. The PR body no longer describes the removed
+non-CAS fallback.

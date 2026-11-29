@@ -141,9 +141,23 @@ Tests: `S` = `plugins/workers/tests/settlement-receipt-scope_test.ts`, `REG` =
   message redelivers with no proof. This is the "no dedupe window" semantic of TTL 0. Closing it
   would need a receipt row on every delivery, which TTL 0 deliberately avoids.
 - **Process death while latched (documented in the issue).** No change.
-- **Active-claim TTL expiry while latched.** After more than `activeTtlMs` (default 15 min) of KV
-  outage while M is latched, N can claim the key. M's later quarantine attempt can then discover N's
-  marker as `already_applied`. Unchanged from Rounds 1–4. Not reachable within the active TTL.
+- **Active-claim TTL expiry while latched.** *(Revised in Round 8.)* Once M's active claim
+  expires, while M's handler is still running or while M is latched, N can claim the key. This is
+  the documented budget limit: keep timeout and retries below the active claim TTL. Both unresolved
+  claims then keep their own latch, because latches are keyed per claim token.
+  - M's quarantine never treats N's marker as its own proof; proof requires M's token or message ID.
+  - M quarantines once N's guard clears, or settles from its own settled-receipt record.
+- *(Round 8.)* **Recovery scope.** In-process recovery state is scoped to the port's
+  `recoveryScope`. `KvWorkerIdempotencyStore` shares one scope per KV handle and key prefix, so
+  two stores over one namespace in a process share latches, admissions and pending completions.
+  Separate processes, or separate KV handles to the same database, remain outside the in-process
+  latch, as issue #2667 scopes it.
+- *(Round 8.)* **Terminal rows.** Recovery completions (latch retry and late discovery) read the
+  row first and leave a terminal row unchanged. They still clear the guard and record the
+  settled receipt.
+- *(Round 8.)* **Owed scans.** A failed startup or resume undelivered scan arms sweeps for that
+  queue until one succeeds. `markApplied` validates an explicit TTL before choosing the zero-TTL
+  branch.
 - **Custom ports** without `clearPendingCompletion` keep caller-key behaviour.
 - *(Round 6.)* **`KvWorkerIdempotencyStore` requires `atomic()`.** This follows the owner decision
   recorded in the worklog. The non-CAS fallback could not prevent an old guard delete from erasing a
