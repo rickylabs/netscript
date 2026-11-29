@@ -57,6 +57,8 @@ export type {
   WorkerListenerFailureCause,
   WorkerOptions,
   WorkerPayloadSchema,
+  WorkerSettlementHealth,
+  WorkerSettlementIncident,
   WorkerTaskExecutor,
   WorkerTaskRegistry,
   WorkerTaskResult,
@@ -81,10 +83,14 @@ export type {
   TriggerType,
 } from '@netscript/plugin-workers-core/runtime';
 export type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
+  WorkerIdempotencyQuarantineRecord,
+  WorkerIdempotencyQuarantineResult,
   WorkerIdempotencySource,
+  WorkerSettlementQuarantineReason,
 } from '@netscript/plugin-workers-core/stores';
 
 export type { JobDeadLetterRecord, JobDeadLetterStorePort } from './job-dead-letters.ts';

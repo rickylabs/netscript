@@ -87,11 +87,13 @@ export {
 // ============================================================================
 
 export {
+  isQueueReceiptRetainedError,
   QueueConfigurationError,
   QueueConnectionError,
   QueueError,
   QueueErrorCode,
   QueueHandlerError,
+  QueueReceiptRetainedError,
   QueueValidationError,
 } from './ports/errors.ts';
 

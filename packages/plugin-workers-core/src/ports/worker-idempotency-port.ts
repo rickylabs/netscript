@@ -1,6 +1,57 @@
 /** How a worker delivery idempotency key was resolved. */
 export type WorkerIdempotencySource = 'caller' | 'message-id' | 'payload-hash';
 
+/** Distinct operator-visible reason recorded when post-effect settlement is quarantined. */
+export type WorkerSettlementQuarantineReason = 'post_effect_mark_applied_unconfirmed';
+
+/** Completion metadata linked to an applied marker so redelivery can finalize stranded rows. */
+export type WorkerIdempotencyAppliedMetadata = Readonly<{
+  /** Execution record identifier created for this applied delivery. */
+  executionId?: string;
+  /** Process-style exit code reported by the completed execution. */
+  exitCode?: number;
+  /** Bounded structured result payload reported by the completed execution. */
+  result?: Record<string, unknown> | null;
+  /** Optional error text carried on completion. */
+  error?: string | null;
+}>;
+
+/** Durable quarantine record preventing auto-replay when post-effect markApplied is unconfirmed. */
+export type WorkerIdempotencyQuarantineRecord = Readonly<{
+  /** Namespaced idempotency key that was quarantined. */
+  key: string;
+  /** Runtime concept being applied. */
+  concept: 'job' | 'task';
+  /** Job or task identifier. */
+  targetId: string;
+  /** Execution record identifier stranded by the unconfirmed settlement, if created. */
+  executionId?: string;
+  /** Distinct operator-visible quarantine reason. */
+  reason: WorkerSettlementQuarantineReason;
+  /** Settlement failure classification that caused quarantine. */
+  failureClass: string;
+  /** Human-readable error detail from the failed settlement step. */
+  errorMessage: string;
+  /** ISO timestamp when quarantine was recorded. */
+  quarantinedAt: string;
+  /** Active claim owner token whose post-effect settlement failed, when known. */
+  token?: string;
+  /** Queue message identifier, when delivered via a queue. */
+  messageId?: string;
+}>;
+
+/** Outcome returned when recording a durable post-effect quarantine entry. */
+export type WorkerIdempotencyQuarantineResult =
+  | Readonly<{
+    status: 'quarantined';
+    record: WorkerIdempotencyQuarantineRecord;
+  }>
+  | Readonly<{
+    status: 'already_applied';
+    appliedExecutionId?: string;
+    appliedMetadata?: WorkerIdempotencyAppliedMetadata;
+  }>;
+
 /** Input used to resolve and claim an applied key for one worker delivery. */
 export type WorkerIdempotencyInput = Readonly<{
   /** Runtime concept being applied. */
@@ -29,6 +80,14 @@ export type WorkerIdempotencyClaim = Readonly<{
   alreadyApplied: boolean;
   /** Opaque owner token used to fence completion and release after queue redelivery. */
   token?: string;
+  /** Execution identifier linked to an already-applied marker, when persisted. */
+  appliedExecutionId?: string;
+  /** Completion metadata linked to an already-applied marker, when persisted. */
+  appliedMetadata?: WorkerIdempotencyAppliedMetadata;
+  /** True when a durable quarantine marker blocks automatic provider replay. */
+  quarantined?: boolean;
+  /** Durable quarantine details when `quarantined` is true. */
+  quarantine?: WorkerIdempotencyQuarantineRecord;
 }>;
 
 /**
@@ -40,7 +99,18 @@ export interface WorkerIdempotencyPort {
   /** Atomically claim this delivery before running effects. */
   claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim>;
   /** Mark a claimed key as applied after effects complete successfully. */
-  markApplied(key: string, ttlMs?: number, token?: string): Promise<void>;
+  markApplied(
+    key: string,
+    ttlMs?: number,
+    token?: string,
+    metadata?: WorkerIdempotencyAppliedMetadata,
+  ): Promise<void>;
   /** Release an active claim after failed effects so retry can re-run. */
   release(key: string, token?: string): Promise<void>;
+  /** Durably quarantine an unconfirmed post-effect delivery so redeliveries never auto-replay. */
+  quarantine?(
+    record: WorkerIdempotencyQuarantineRecord,
+  ): Promise<WorkerIdempotencyQuarantineResult>;
+  /** Read a durable quarantine record for an idempotency key, when present. */
+  getQuarantined?(key: string): Promise<WorkerIdempotencyQuarantineRecord | null>;
 }

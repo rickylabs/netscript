@@ -1,4 +1,9 @@
-import { createQueue, type MessageContext, type MessageQueue } from '@netscript/queue';
+import {
+  createQueue,
+  isQueueReceiptRetainedError,
+  type MessageContext,
+  type MessageQueue,
+} from '@netscript/queue';
 import {
   DEFAULT_TOPIC,
   type JobDefinition,
@@ -62,6 +67,9 @@ export function startTaskQueueListener(
         try {
           await processWorkerTask(dispatchContext, message, context);
         } catch (error) {
+          if (isQueueReceiptRetainedError(error)) {
+            throw error;
+          }
           console.error(
             `[Worker ${queueContext.workerId}] Unexpected error processing task '${message.taskId}':`,
             error instanceof Error ? error.message : String(error),

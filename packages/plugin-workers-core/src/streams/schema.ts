@@ -74,7 +74,8 @@ export type WorkerExecution = Readonly<
       | 'completed'
       | 'failed'
       | 'cancelled'
-      | 'timeout';
+      | 'timeout'
+      | 'quarantined';
     readonly topic?: string;
     readonly concept?: 'job' | 'task';
     readonly correlationId?: string;

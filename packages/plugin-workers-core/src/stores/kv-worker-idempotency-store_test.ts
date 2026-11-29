@@ -205,6 +205,102 @@ Deno.test('KvWorkerIdempotencyStore markApplied verifies ambiguous commits read-
   );
 });
 
+Deno.test('KvWorkerIdempotencyStore links appliedExecutionId and bounds oversized result metadata', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv });
+
+  const claim1 = await store.claim({
+    concept: 'job',
+    targetId: 'repair',
+    idempotencyKey: 'link-1',
+  });
+  await store.markApplied(claim1.key, 10_000, claim1.token, {
+    executionId: 'exec-1',
+    exitCode: 0,
+    result: { ok: true },
+  });
+  const dup1 = await store.claim({ concept: 'job', targetId: 'repair', idempotencyKey: 'link-1' });
+  assertEquals(dup1.claimed, false);
+  assertEquals(dup1.alreadyApplied, true);
+  assertEquals(dup1.appliedExecutionId, 'exec-1');
+  assertEquals(dup1.appliedMetadata, { executionId: 'exec-1', exitCode: 0, result: { ok: true } });
+
+  const claim2 = await store.claim({ concept: 'task', targetId: 'huge', idempotencyKey: 'link-2' });
+  await store.markApplied(claim2.key, 10_000, claim2.token, {
+    executionId: 'exec-huge',
+    exitCode: 0,
+    result: { blob: 'x'.repeat(20_000) },
+  });
+  const dup2 = await store.claim({ concept: 'task', targetId: 'huge', idempotencyKey: 'link-2' });
+  assertEquals(dup2.alreadyApplied, true);
+  assertEquals(dup2.appliedExecutionId, 'exec-huge');
+  assertEquals(dup2.appliedMetadata, { executionId: 'exec-huge', exitCode: 0 });
+});
+
+Deno.test('KvWorkerIdempotencyStore quarantine blocks Option 2 deliveryCount takeover, TTL expiry, and detects late applied commits', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, activeTtlMs: 10 });
+  const input = {
+    concept: 'job' as const,
+    targetId: 'charge',
+    idempotencyKey: 'q-1',
+    messageId: 'msg-q1',
+    deliveryCount: 1,
+  };
+
+  const first = await store.claim(input);
+  assertEquals(first.claimed, true);
+
+  const quarantined = await store.quarantine({
+    key: first.key,
+    concept: 'job',
+    targetId: 'charge',
+    executionId: 'exec-q1',
+    reason: 'post_effect_mark_applied_unconfirmed',
+    failureClass: 'unknown_commit_outcome',
+    errorMessage: 'disk full',
+    quarantinedAt: new Date().toISOString(),
+    token: first.token,
+    messageId: 'msg-q1',
+  });
+  assertEquals(quarantined.status, 'quarantined');
+  assertEquals((await store.getQuarantined(first.key))?.executionId, 'exec-q1');
+  assertEquals((await store.listQuarantined()).length, 1);
+
+  // Higher deliveryCount (Option 2 live-claim takeover path) must NEVER reclaim a quarantined key.
+  const redelivery = await store.claim({ ...input, deliveryCount: 2 });
+  assertEquals(redelivery.claimed, false);
+  assertEquals(redelivery.alreadyApplied, false);
+  assertEquals(redelivery.quarantined, true);
+  assertEquals(redelivery.quarantine?.reason, 'post_effect_mark_applied_unconfirmed');
+
+  // Even after activeTtlMs expires, quarantine has no TTL and continues blocking replay.
+  await delay(25);
+  const afterTtl = await store.claim({ ...input, deliveryCount: 3 });
+  assertEquals(afterTtl.claimed, false);
+  assertEquals(afterTtl.quarantined, true);
+
+  // If applied marker already committed, quarantine() returns already_applied instead of overwriting.
+  const second = await store.claim({ concept: 'task', targetId: 'late', idempotencyKey: 'q-2' });
+  await store.markApplied(second.key, 10_000, second.token, { executionId: 'exec-late' });
+  const late = await store.quarantine({
+    key: second.key,
+    concept: 'task',
+    targetId: 'late',
+    executionId: 'exec-late',
+    reason: 'post_effect_mark_applied_unconfirmed',
+    failureClass: 'unknown_commit_outcome',
+    errorMessage: 'late check',
+    quarantinedAt: new Date().toISOString(),
+    token: second.token,
+  });
+  assertEquals(late.status, 'already_applied');
+  if (late.status === 'already_applied') {
+    assertEquals(late.appliedExecutionId, 'exec-late');
+  }
+  assertEquals(await store.getQuarantined(second.key), null);
+});
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

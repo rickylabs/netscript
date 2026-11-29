@@ -8,6 +8,7 @@
  */
 
 import type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
@@ -42,11 +43,30 @@ export {
 } from './settlement-retry.ts';
 
 /** Internal structural port for read-only execution-state lookups without expanding public types. */
-interface ReadableExecutionState {
+export interface ReadableExecutionState {
   readonly get?: (
     executionId: string,
   ) => Promise<(WorkerExecutionRecord & { readonly status?: string }) | null>;
 }
+
+/** Failure phase distinguishing Case (b) (`mark_applied`) from Case (a) (`execution_complete`). */
+export type AppliedSettlementPhase = 'mark_applied' | 'execution_complete';
+
+/** Discriminated result of settling both `markApplied` and `executionState.complete`. */
+export type AppliedExecutionSettlementOutcome =
+  | Readonly<{
+    settled: true;
+    value: WorkerExecutionRecord | null;
+    attempts: number;
+    verifiedAfterUnknown: boolean;
+  }>
+  | Readonly<{
+    settled: false;
+    phase: AppliedSettlementPhase;
+    failureClass: FailedSettlementOutcome['failureClass'];
+    error: unknown;
+    attempts: number;
+  }>;
 
 /** Inputs for settling a job or task after its handler reported success. */
 export interface SettleAppliedExecutionInput {
@@ -143,27 +163,48 @@ export function settleExecutionCompletion(
   );
 }
 
+/** Build bounded applied-marker metadata linking a durable applied marker to its execution row. */
+export function buildAppliedMarkerMetadata(
+  executionId: string,
+  completion: WorkerCompleteExecutionOptions,
+): WorkerIdempotencyAppliedMetadata {
+  return {
+    executionId,
+    exitCode: completion.exitCode,
+    result: completion.result,
+    error: completion.error,
+  };
+}
+
 /**
  * Persist post-effect settlement (`markApplied` followed by `executionState.complete`)
  * using bounded transient retries and read-only verification on ambiguous outcomes.
+ *
+ * Returns the exact failed phase (`mark_applied` vs `execution_complete`) so callers
+ * can distinguish Case (a) completion repair from Case (b) quarantine.
  */
 export async function settleAppliedExecution(
   input: SettleAppliedExecutionInput,
-): Promise<SettlementOutcome<WorkerExecutionRecord | null>> {
+): Promise<AppliedExecutionSettlementOutcome> {
+  const metadata = buildAppliedMarkerMetadata(input.executionId, input.completion);
   const applied = await settleWriteWithVerification(
-    () => input.idempotency.markApplied(input.claim.key, undefined, input.claim.token),
+    () => input.idempotency.markApplied(input.claim.key, undefined, input.claim.token, metadata),
     { signal: input.signal },
   );
   if (!applied.settled) {
-    return applied;
+    return { ...applied, phase: 'mark_applied' };
   }
 
-  return await settleExecutionCompletion(
+  const completed = await settleExecutionCompletion(
     input.executionState,
     input.executionId,
     input.completion,
     input.signal,
   );
+  if (!completed.settled) {
+    return { ...completed, phase: 'execution_complete' };
+  }
+  return completed;
 }
 
 /**

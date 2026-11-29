@@ -19,7 +19,12 @@ import type {
   MessageQueue,
   NackOptions,
 } from '../ports/mod.ts';
-import { QueueConnectionError, QueueError, QueueErrorCode } from '../ports/mod.ts';
+import {
+  isQueueReceiptRetainedError,
+  QueueConnectionError,
+  QueueError,
+  QueueErrorCode,
+} from '../ports/mod.ts';
 import {
   createEnvelope,
   createMessageContext,
@@ -295,7 +300,12 @@ export class AmqpAdapter<T = unknown> implements MessageQueue<T> {
     try {
       await handler(envelope.payload, context);
       await context.ack();
-    } catch {
+    } catch (caught) {
+      if (isQueueReceiptRetainedError(caught)) {
+        if (usable()) channel.nack(message, false, true);
+        else throw caught;
+        return;
+      }
       try {
         await context.nack({ requeue: true });
       } catch (error) {

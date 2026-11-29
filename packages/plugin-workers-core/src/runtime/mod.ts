@@ -200,8 +200,12 @@ export type {
   WorkerOutboundMessage,
 } from './messages.ts';
 export type {
+  WorkerIdempotencyAppliedMetadata,
   WorkerIdempotencyClaim,
   WorkerIdempotencyInput,
   WorkerIdempotencyPort,
+  WorkerIdempotencyQuarantineRecord,
+  WorkerIdempotencyQuarantineResult,
   WorkerIdempotencySource,
+  WorkerSettlementQuarantineReason,
 } from '../ports/worker-idempotency-port.ts';

@@ -5,9 +5,8 @@ import {
   type TaskMessage,
   type TriggerType,
   TriggerTypeSchema,
-  type WorkerIdempotencyClaim,
 } from '@netscript/plugin-workers-core/runtime';
-import type { MessageContext } from '@netscript/queue';
+import { isQueueReceiptRetainedError, type MessageContext } from '@netscript/queue';
 import {
   addJobStepEvent,
   recordSharedWorkerMetrics,
@@ -17,18 +16,20 @@ import {
 import { getParentContextFromHeaders } from '@netscript/telemetry/context';
 import { WorkerAttributes } from '@netscript/telemetry/attributes';
 import {
-  buildWorkerClaimInput,
   createExecutionWithRetry,
-  type FailedSettlementOutcome,
   logPostEffectSettlementFailure,
   recordExecutionFailureBestEffort,
   recordJobFailureBestEffort,
   releaseClaimWithRetry,
-  requireSettledWrite,
-  settleAppliedExecution,
   settleExecutionCompletion,
   startExecutionWithVerification,
 } from '../src/runtime/settlement-persistence.ts';
+import {
+  acquireOrRecoverDelivery,
+  createDeliveryClaimState,
+  createWorkerSettlementContext,
+  settleOrRecoverPostEffect,
+} from '../src/runtime/settlement-recovery.ts';
 import { workerJobLogger } from './job-logger.ts';
 import { executeWorkerJob } from './job-execution.ts';
 import type { JobExecutionContext, WorkerDispatchContext } from './worker-options.ts';
@@ -58,14 +59,18 @@ export async function processWorkerJob(
   const triggeredBy = normalizeTriggeredBy(message.triggeredBy);
 
   let executionId: string | undefined;
-  let claim: WorkerIdempotencyClaim | undefined;
-  let claimAttempted = false;
-  let preEffectPersistenceFailure = false;
-  let postEffectSettlementFailure: FailedSettlementOutcome | undefined;
+  const claimState = createDeliveryClaimState();
   const markPreEffectFailure = (): void => {
-    preEffectPersistenceFailure = true;
+    claimState.preEffectPersistenceFailure = true;
   };
   const lease = new WorkerDeliveryLease(queueContext, context.shutdownSignal);
+  const settlementContext = createWorkerSettlementContext(
+    context,
+    'job',
+    jobId,
+    queueContext,
+    lease.signal,
+  );
   let attempts = 0;
   let attemptFailed = false;
   let writingDeadLetter = false;
@@ -103,24 +108,29 @@ export async function processWorkerJob(
     });
 
     const topic = jobDef.topic ?? message.topic ?? DEFAULT_TOPIC;
-    const claimInput = buildWorkerClaimInput(
-      'job',
-      jobId,
+    const acquired = await acquireOrRecoverDelivery(
+      settlementContext,
       message.idempotencyKey,
       payload,
-      queueContext,
+      claimState,
     );
-    claimAttempted = true;
-    claim = await requireSettledWrite(
-      () => context.idempotency.claim(claimInput),
-      { signal: lease.signal },
-      markPreEffectFailure,
-    );
-    if (!claim.claimed) {
-      recordIdempotentSkip(context, 'job', jobId, jobDef.name ?? jobId, claim, tracedContext);
-      if (!claim.alreadyApplied) throw new Error(`Job '${jobId}' is already being processed`);
+    if (acquired.status !== 'claimed') {
+      if (acquired.status !== 'handled') {
+        recordIdempotentSkip(
+          context,
+          'job',
+          jobId,
+          jobDef.name ?? jobId,
+          acquired.claim,
+          tracedContext,
+        );
+        if (acquired.status === 'conflict') {
+          throw new Error(`Job '${jobId}' is already being processed`);
+        }
+      }
       return;
     }
+    const { resolvedKey, claim } = acquired;
 
     const execution = await createExecutionWithRetry(
       context.executionState,
@@ -203,23 +213,21 @@ export async function processWorkerJob(
         lease.assertOwned();
         if (result.success) {
           executionSucceeded = true;
-          const settled = await settleAppliedExecution({
-            idempotency: context.idempotency,
-            executionState: context.executionState,
-            claim: claim!,
-            executionId: executionId!,
-            completion: {
+          claimState.settlementRecoveryFault = true;
+          const settled = await settleOrRecoverPostEffect(
+            settlementContext,
+            resolvedKey,
+            claim,
+            executionId!,
+            {
               status: 'completed',
               exitCode: result.exitCode ?? 0,
               result: result.result ?? undefined,
               error: result.error ?? undefined,
             },
-            signal: lease.signal,
-          });
-          if (!settled.settled) {
-            postEffectSettlementFailure = settled;
-            throw settled.error;
-          }
+          );
+          claimState.settlementRecoveryFault = false;
+          if (settled.outcome !== 'completed') return result;
           addJobStepEvent('state_update', { status: 'completed' });
           recordSharedWorkerMetrics(
             { activeJobs: context.activeJobs.size, processedJobs: 1, failedJobs: 0 },
@@ -234,7 +242,7 @@ export async function processWorkerJob(
           result.error ?? 'Job failed after exhausting retries',
           'job.retries_exhausted',
         );
-        await releaseClaimWithRetry(context.idempotency, claim!.key, claim!.token);
+        await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
         recordSharedWorkerMetrics(
           { activeJobs: context.activeJobs.size, processedJobs: 0, failedJobs: 1 },
           { [WorkerAttributes.WORKER_ID]: context.workerId },
@@ -251,14 +259,11 @@ export async function processWorkerJob(
       },
     );
   } catch (error) {
+    if (isQueueReceiptRetainedError(error) || claimState.settlementRecoveryFault) {
+      throw error;
+    }
     if (executionSucceeded) {
-      logPostEffectSettlementFailure(
-        context.workerId,
-        'Job',
-        jobId,
-        postEffectSettlementFailure,
-        error,
-      );
+      logPostEffectSettlementFailure(context.workerId, 'Job', jobId, undefined, error);
       if (!queueContext) throw error;
       return;
     }
@@ -271,9 +276,11 @@ export async function processWorkerJob(
       executionId,
       error,
     );
-    const requeue = (claim !== undefined && !claim.claimed && !claim.alreadyApplied) ||
-      (claimAttempted && !claim) ||
-      preEffectPersistenceFailure ||
+    const currentClaim = claimState.claim;
+    const requeue =
+      (currentClaim !== undefined && !currentClaim.claimed && !currentClaim.alreadyApplied) ||
+      (claimState.claimAttempted && !currentClaim) ||
+      claimState.preEffectPersistenceFailure ||
       lease.lost ||
       context.shutdownSignal?.aborted ||
       error instanceof Error && error.name === 'ShutdownError' ||
@@ -292,8 +299,8 @@ export async function processWorkerJob(
         );
       }
     } finally {
-      if (claim?.claimed && !executionSucceeded) {
-        await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
+      if (currentClaim?.claimed && !executionSucceeded) {
+        await releaseClaimWithRetry(context.idempotency, currentClaim.key, currentClaim.token);
       }
     }
   } finally {
@@ -323,15 +330,19 @@ export async function processWorkerTask(
   const triggeredBy = normalizeTriggeredBy(message.triggeredBy);
   const topic = message.topic ?? DEFAULT_TOPIC;
   let executionId: string | undefined;
-  let claim: WorkerIdempotencyClaim | undefined;
   let executionSucceeded = false;
-  let claimAttempted = false;
-  let preEffectPersistenceFailure = false;
-  let postEffectSettlementFailure: FailedSettlementOutcome | undefined;
+  const claimState = createDeliveryClaimState();
   const markPreEffectFailure = (): void => {
-    preEffectPersistenceFailure = true;
+    claimState.preEffectPersistenceFailure = true;
   };
   const lease = new WorkerDeliveryLease(queueContext, context.shutdownSignal);
+  const settlementContext = createWorkerSettlementContext(
+    context,
+    'task',
+    taskId,
+    queueContext,
+    lease.signal,
+  );
 
   try {
     await lease.start();
@@ -346,24 +357,22 @@ export async function processWorkerTask(
       triggeredBy,
     });
 
-    const claimInput = buildWorkerClaimInput(
-      'task',
-      taskId,
+    const acquired = await acquireOrRecoverDelivery(
+      settlementContext,
       message.idempotencyKey,
       payload,
-      queueContext,
+      claimState,
     );
-    claimAttempted = true;
-    claim = await requireSettledWrite(
-      () => context.idempotency.claim(claimInput),
-      { signal: lease.signal },
-      markPreEffectFailure,
-    );
-    if (!claim.claimed) {
-      recordIdempotentSkip(context, 'task', taskId, taskDef.name ?? taskId, claim);
-      if (!claim.alreadyApplied) throw new Error(`Task '${taskId}' is already being processed`);
+    if (acquired.status !== 'claimed') {
+      if (acquired.status !== 'handled') {
+        recordIdempotentSkip(context, 'task', taskId, taskDef.name ?? taskId, acquired.claim);
+        if (acquired.status === 'conflict') {
+          throw new Error(`Task '${taskId}' is already being processed`);
+        }
+      }
       return;
     }
+    const { resolvedKey, claim } = acquired;
 
     const execution = await createExecutionWithRetry(
       context.executionState,
@@ -402,23 +411,21 @@ export async function processWorkerTask(
     lease.assertOwned();
     if (result.success) {
       executionSucceeded = true;
-      const settled = await settleAppliedExecution({
-        idempotency: context.idempotency,
-        executionState: context.executionState,
+      claimState.settlementRecoveryFault = true;
+      const settled = await settleOrRecoverPostEffect(
+        settlementContext,
+        resolvedKey,
         claim,
         executionId,
-        completion: {
+        {
           status: 'completed',
           exitCode: result.exitCode ?? 0,
           result: result.result ?? undefined,
           error: result.error ?? undefined,
         },
-        signal: lease.signal,
-      });
-      if (!settled.settled) {
-        postEffectSettlementFailure = settled;
-        throw settled.error;
-      }
+      );
+      claimState.settlementRecoveryFault = false;
+      if (settled.outcome !== 'completed') return;
       workerJobLogger.debug('Task {taskId} completed', {
         workerId: context.workerId,
         taskId,
@@ -438,20 +445,18 @@ export async function processWorkerTask(
     await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
     console.error(`[Worker ${context.workerId}] Task '${taskId}' failed in ${result.duration}ms`);
   } catch (error) {
+    if (isQueueReceiptRetainedError(error) || claimState.settlementRecoveryFault) {
+      throw error;
+    }
     if (executionSucceeded) {
-      logPostEffectSettlementFailure(
-        context.workerId,
-        'Task',
-        taskId,
-        postEffectSettlementFailure,
-        error,
-      );
+      logPostEffectSettlementFailure(context.workerId, 'Task', taskId, undefined, error);
       if (!queueContext) throw error;
       return;
     }
 
-    if (claim?.claimed) {
-      await releaseClaimWithRetry(context.idempotency, claim.key, claim.token);
+    const currentClaim = claimState.claim;
+    if (currentClaim?.claimed) {
+      await releaseClaimWithRetry(context.idempotency, currentClaim.key, currentClaim.token);
     }
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Worker ${context.workerId}] Task '${taskId}' failed:`, errorMessage);
@@ -464,8 +469,9 @@ export async function processWorkerTask(
       { status: 'failed', exitCode: 1, error: errorMessage },
     );
     if (
-      lease.signal.aborted || preEffectPersistenceFailure ||
-      (claimAttempted && !claim) || (claim && !claim.claimed && !claim.alreadyApplied)
+      lease.signal.aborted || claimState.preEffectPersistenceFailure ||
+      (claimState.claimAttempted && !currentClaim) ||
+      (currentClaim && !currentClaim.claimed && !currentClaim.alreadyApplied)
     ) {
       await requeueOrThrow(queueContext, lease, error, false);
     }

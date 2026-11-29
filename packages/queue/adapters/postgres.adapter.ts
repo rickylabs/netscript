@@ -15,7 +15,12 @@ import type {
   MessageQueue,
   NackOptions,
 } from '../ports/mod.ts';
-import { QueueConnectionError, QueueError, QueueErrorCode } from '../ports/mod.ts';
+import {
+  isQueueReceiptRetainedError,
+  QueueConnectionError,
+  QueueError,
+  QueueErrorCode,
+} from '../ports/mod.ts';
 import {
   createEnvelope,
   createMessageContext,
@@ -431,7 +436,11 @@ export class PostgresAdapter<T = unknown> implements MessageQueue<T> {
       }
     } catch (error) {
       if (!settled) {
-        await context.nack({ requeue: true });
+        await context.nack(
+          isQueueReceiptRetainedError(error)
+            ? { requeue: true, preserveDeliveryCount: true }
+            : { requeue: true },
+        );
       }
       throw error;
     }

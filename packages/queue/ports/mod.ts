@@ -28,10 +28,12 @@ export {
 
 // Error types
 export {
+  isQueueReceiptRetainedError,
   QueueConfigurationError,
   QueueConnectionError,
   QueueError,
   QueueErrorCode,
   QueueHandlerError,
+  QueueReceiptRetainedError,
   QueueValidationError,
 } from './errors.ts';

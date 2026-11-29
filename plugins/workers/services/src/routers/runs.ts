@@ -9,7 +9,8 @@ type ExecutionStatus =
   | 'completed'
   | 'failed'
   | 'cancelled'
-  | 'timeout';
+  | 'timeout'
+  | 'quarantined';
 
 export const executionHandlers: WorkersHandlers<
   | 'listExecutions'
