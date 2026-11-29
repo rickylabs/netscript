@@ -3705,6 +3705,242 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
     await ssrPolicy.dispose();
   }
 
+  // (l) Frozen option objects are accepted: the guards proxy a mutable copy, so read-time overrides
+  //     never break Proxy invariants. Covers a frozen `query.options` assignment, a frozen
+  //     `context.options` from a behavior, an external `Mutation` with frozen valid options, and a
+  //     frozen `mutation.options` reassignment on a paused mutation drained by `dispose()` (no
+  //     unhandled rejection, callback suppressed).
+  {
+    const ssrFrozen = createSsrClientPrototype();
+    let frozenQc!: QueryClient;
+    await ssrFrozen.fetchQuery({
+      queryKey: ['frozen-capture'],
+      queryFn: ({ client }) => {
+        frozenQc = client;
+        return 'ok';
+      },
+    });
+    const frozenQuery = frozenQc.getQueryCache().build(frozenQc, { queryKey: ['frozen-q'] });
+    frozenQuery.options = Object.freeze({
+      queryKey: ['frozen-q'],
+      queryHash: frozenQuery.queryHash,
+      queryFn: () => Promise.resolve('frozen-ok'),
+    });
+    assertEquals(await frozenQuery.fetch(), 'frozen-ok');
+
+    let frozenAttempts = 0;
+    await assertRejects(() =>
+      ssrFrozen.fetchQuery({
+        queryKey: ['frozen-behavior'],
+        queryFn: () => {
+          frozenAttempts += 1;
+          return Promise.reject(new Error('fail-frozen'));
+        },
+        behavior: {
+          onFetch: (context) => {
+            (context as { options: object }).options = Object.freeze({
+              ...context.options,
+              retry: 2,
+              retryDelay: 60_000,
+            });
+          },
+        },
+      })
+    );
+    assertEquals(frozenAttempts, 1);
+
+    const frozenCache = frozenQc.getMutationCache();
+    const external = new Mutation({
+      client: frozenQc,
+      mutationCache: frozenCache,
+      mutationId: 9_001,
+      options: Object.freeze({
+        networkMode: 'always' as const,
+        retry: false,
+        retryDelay: 0,
+        mutationFn: () => Promise.resolve('external-ok'),
+      }),
+    });
+    frozenCache.add(external);
+    assertEquals(await external.execute(undefined as never), 'external-ok');
+
+    let releaseFrozenFirst!: () => void;
+    const frozenGate = new Promise<void>((r) => {
+      releaseFrozenFirst = r;
+    });
+    let resolveFrozenEntered!: () => void;
+    const frozenEntered = new Promise<void>((r) => {
+      resolveFrozenEntered = r;
+    });
+    const frozenScope = { id: 'frozen-scope' };
+    const frozenFirst = frozenCache.build(frozenQc, {
+      scope: frozenScope,
+      mutationFn: async () => {
+        resolveFrozenEntered();
+        await frozenGate;
+        return 'first';
+      },
+    });
+    const frozenSecond = frozenCache.build(frozenQc, {
+      scope: frozenScope,
+      mutationFn: () => Promise.resolve('second'),
+    });
+    const frozenFirstP = frozenFirst.execute(undefined as never);
+    await frozenEntered;
+    const frozenSecondP = frozenSecond.execute(undefined as never).catch(() => 'rejected');
+    assertEquals(frozenSecond.state.isPaused, true);
+    const frozenCalls: string[] = [];
+    frozenSecond.options = Object.freeze({
+      ...frozenSecond.options,
+      onError: () => {
+        frozenCalls.push('onError');
+      },
+    });
+    const frozenDispose = ssrFrozen.dispose();
+    releaseFrozenFirst();
+    assertEquals(await frozenFirstP, 'first');
+    assertEquals(await frozenSecondP, 'rejected');
+    await frozenDispose;
+    assertEquals(frozenCalls, []);
+  }
+
+  // (m) A `fetchFn` installed by `behavior.onFetch` is guarded like a `queryFn`: it is not started
+  //     when `dispose()` runs in the same turn as the fetch, it sees the combined signal (so it
+  //     learns the parent's reason), and `dispose()` awaits its cooperative async cleanup.
+  {
+    const ssrRace = createSsrClientPrototype();
+    let raceCalls = 0;
+    const raceP = ssrRace.fetchQuery({
+      queryKey: ['behavior-race'],
+      queryFn: () => 'unused',
+      behavior: {
+        onFetch: (context) => {
+          context.fetchFn = () => {
+            raceCalls += 1;
+            return 'race';
+          };
+        },
+      },
+    }).catch(() => 'race-rejected');
+    await ssrRace.dispose();
+    assertEquals(await raceP, 'race-rejected');
+    assertEquals(raceCalls, 0);
+
+    const parentCtrl = new AbortController();
+    const parentReason = new Error('behavior-parent-abort');
+    const ssrCleanup = createSsrClientPrototype({ signal: parentCtrl.signal });
+    let seenReason: unknown;
+    let cleanupFinished = false;
+    let resolveFetchEntered!: () => void;
+    const fetchEntered = new Promise<void>((r) => {
+      resolveFetchEntered = r;
+    });
+    const cleanupP = ssrCleanup.fetchQuery({
+      queryKey: ['behavior-cleanup'],
+      queryFn: () => 'unused',
+      behavior: {
+        onFetch: (context) => {
+          const behaviorSignal = context.signal;
+          context.fetchFn = async () => {
+            try {
+              await new Promise<never>((_res, rej) => {
+                resolveFetchEntered();
+                behaviorSignal.addEventListener('abort', () => rej(behaviorSignal.reason), {
+                  once: true,
+                });
+              });
+            } catch (err) {
+              seenReason = err;
+              throw err;
+            } finally {
+              await new Promise((r) => setTimeout(r, 15));
+              cleanupFinished = true;
+            }
+          };
+        },
+      },
+    }).catch((err: unknown) => err);
+    await fetchEntered;
+    parentCtrl.abort(parentReason);
+    await ssrCleanup.dispose();
+    assertEquals(cleanupFinished, true);
+    assertStrictEquals(seenReason, parentReason);
+    assertStrictEquals(await cleanupP, parentReason);
+  }
+
+  // (n) Remaining closure rejections: an in-flight refetch of a query that already had data
+  //     resolves with that data (TanStack revert); retained `query.fetch()` and
+  //     `refetchQueries(..., { throwOnError: true })` on a query without data reject with
+  //     `ssr.signal.reason`; and work queued when `parent.abort()` and `dispose()` run in the same
+  //     turn (the `withSsrQueryClient` exit path) rejects with the parent's reason, not `dispose()`'s.
+  {
+    const stalled = ({ signal }: { signal: AbortSignal }) =>
+      new Promise<never>((_res, rej) => {
+        signal.addEventListener('abort', () => rej(signal.reason), { once: true });
+      });
+    const ctrlN = new AbortController();
+    const reasonN = new Error('remaining-closure');
+    const ssrN = createSsrClientPrototype({ signal: ctrlN.signal });
+    let nQc!: QueryClient;
+    await ssrN.fetchQuery({
+      queryKey: ['n-capture'],
+      queryFn: ({ client }) => {
+        nQc = client;
+        return 'ok';
+      },
+    });
+    ssrN.setQueryData(['n-prior'], 'cached-v1');
+    const priorP = ssrN.fetchQuery({ queryKey: ['n-prior'], staleTime: 0, queryFn: stalled });
+    const retained = nQc.getQueryCache().build(nQc, { queryKey: ['n-retained'] });
+    const retainedP = retained.fetch({ queryKey: ['n-retained'], queryFn: stalled }).catch((
+      err: unknown,
+    ) => err);
+    // `refetchQueries` skips a query that never fetched and has no observers, so fail it once first.
+    const refetchKey = ['n-refetch'];
+    let refetchAttempt = 0;
+    await assertRejects(() =>
+      ssrN.fetchQuery({
+        queryKey: refetchKey,
+        queryFn: (ctx) =>
+          ++refetchAttempt === 1 ? Promise.reject(new Error('n-first-failure')) : stalled(ctx),
+      })
+    );
+    const refetchQuery = nQc.getQueryCache().find({ queryKey: refetchKey })!;
+    const refetchP = nQc.refetchQueries({ queryKey: refetchKey }, { throwOnError: true }).catch((
+      err: unknown,
+    ) => err);
+    assertEquals(refetchQuery.state.fetchStatus, 'fetching');
+
+    let resolveNEntered!: () => void;
+    const nEntered = new Promise<void>((r) => {
+      resolveNEntered = r;
+    });
+    const nScope = { id: 'n-scope' };
+    const nFirst = nQc.getMutationCache().build(nQc, {
+      scope: nScope,
+      mutationFn: () => {
+        resolveNEntered();
+        return Promise.resolve('n-first');
+      },
+    });
+    const nSecond = nQc.getMutationCache().build(nQc, {
+      scope: nScope,
+      mutationFn: () => Promise.resolve('n-second'),
+    });
+    const nFirstP = nFirst.execute(undefined as never);
+    await nEntered;
+    const nSecondP = nSecond.execute(undefined as never).catch((err: unknown) => err);
+
+    ctrlN.abort(reasonN);
+    const nDispose = ssrN.dispose();
+    assertEquals(await priorP, 'cached-v1');
+    assertStrictEquals(await retainedP, reasonN);
+    assertStrictEquals(await refetchP, reasonN);
+    assertEquals(await nFirstP, 'n-first');
+    assertStrictEquals(await nSecondP, reasonN);
+    await nDispose;
+  }
+
   // 2e. Cooperative client-observable cleanup vs detached HTTP server-side async cleanup:
   // - In-process `createRouterClient` (and local `queryFn`s): `dispose()` / `await using` awaits
   //   the full cooperative async `finally` BEFORE resolving (proven on BOTH `fetchQuery` & `prefetchQuery`).

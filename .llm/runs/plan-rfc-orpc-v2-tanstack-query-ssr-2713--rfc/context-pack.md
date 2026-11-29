@@ -4,7 +4,7 @@
 - **PR:** `https://github.com/rickylabs/netscript/pull/2720` (Draft, `Refs #2713`)
 - **Branch:** `docs/rfc-orpc-v2-tanstack-query-ssr` (synced with `origin/main` `a5eb5e661373af2d78d26b7458dd9981f6575aff`)
 - **Primary Deliverable:** `rfcs/0000-orpc-v2-tanstack-query-ssr.md`
-- **Current Phase:** Round 9 DESIGN-EVAL (`CHANGES_REQUESTED`, 3 surgical items; 6-stage GA drift + 17/17 strict-sanitizer probes, standalone 4-file publish fixture, same-turn `setState`/`invalidate`/`reset`, P5d class-instance/`Date`/`Map` envelope `TypeError` + plain/null-proto hydration, ASCII & literal Unicode F-7 swaps & full `packages/sdk`, 3-dot git hygiene & AP-26 all PASS) fully remediated with empirical verification; launching independent Round 10 DESIGN-EVAL (`gpt-6.2-sol` `xhigh`).
+- **Current Phase:** Round 11 DESIGN-EVAL returned `CHANGES_REQUESTED` (4 items: frozen options, behavior-installed `fetchFn`, F-1 file size with the S2 → S2a/S2b split, closure-rejection semantics); all remediated with P5c Controls 2d-iii(l)–(n). Next: Round 12 DESIGN-EVAL on the owner-chosen route (`worklog.md`).
 
 ## Key Verified Evidence
 

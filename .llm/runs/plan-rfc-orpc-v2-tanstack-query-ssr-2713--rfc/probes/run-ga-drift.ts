@@ -68,7 +68,17 @@ try {
 
   const steps: ReadonlyArray<{ readonly args: readonly string[]; readonly cwd?: string }> = [
     { args: ['doc', '--lint', './mod.ts'], cwd: publishFixtureDir },
-    { args: ['check', '--no-lock', './mod.ts', './ssr-query-client.ts'], cwd: publishFixtureDir },
+    {
+      args: [
+        'check',
+        '--no-lock',
+        './mod.ts',
+        './ssr-query-client.ts',
+        './query-guards.ts',
+        './mutation-guards.ts',
+      ],
+      cwd: publishFixtureDir,
+    },
     { args: ['publish', '--dry-run', '--allow-dirty'], cwd: publishFixtureDir },
     {
       args: [
