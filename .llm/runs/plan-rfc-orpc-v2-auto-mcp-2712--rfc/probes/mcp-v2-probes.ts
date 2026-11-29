@@ -12,7 +12,7 @@
  *   deno test --no-lock --no-config -A .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts
  */
 
-import { assert, assertEquals, assertMatch, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertMatch, assertRejects } from 'jsr:@std/assert@1';
 import { Hono } from 'jsr:@hono/hono@4.13.22';
 import { cors } from 'jsr:@hono/hono@4.13.22/cors';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -29,7 +29,10 @@ import {
 import { ORPCError } from 'npm:@orpc/client@2.0.0-beta.53';
 import {
   implement,
+  Lazy,
   os,
+  Procedure,
+  unlazy,
   type AnyProcedure,
 } from 'npm:@orpc/server@2.0.0-beta.53';
 import {
@@ -57,6 +60,7 @@ import {
   context as otelContext,
   propagation,
   ROOT_CONTEXT,
+  SpanKind,
   SpanStatusCode,
   trace,
   type Context as OtelContext,
@@ -67,8 +71,7 @@ import {
 } from 'npm:@opentelemetry/api@1.10.0';
 
 // ============================================================================
-// Browser-safe NetScript metadata helpers (uses ONLY @orpc/contract — zero
-// @orpc/mcp, @orpc/server, @orpc/openapi, or @modelcontextprotocol/server)
+// Browser-safe NetScript metadata helpers (zero @orpc/mcp / server deps)
 // ============================================================================
 
 interface NetScriptAccessMeta {
@@ -138,21 +141,10 @@ const [accessMeta, getAccessMeta] = defineMeta(
   (incoming: NetScriptAccessMeta, current) => ({ ...current, ...incoming }),
 );
 
-/**
- * Phase 0 (`0.0.11`, v1) plain-object helper: replace semantics on `meta.mcp`.
- */
 function mcpMetaV1(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta } {
   return { mcp: incoming };
 }
 
-/**
- * Phase 2 (`0.1.0`, v2) browser-safe `MetaPlugin` with IDENTICAL replace semantics
- * to `mcpMetaV1`: a later `.meta(mcpMeta(next))` replaces `meta['mcp']` and
- * `meta['~mcp/tool']` wholesale (clearing prior `maxResultBytes`, `allowDeprecated`,
- * `annotations`, `icons`, `_meta`, and clearing `~mcp/tool` when `enabled: false`).
- * Maps ALL six upstream `@orpc/mcp` descriptor fields (`name`, `title`, `description`,
- * `annotations`, `icons`, `_meta`) without importing `@orpc/mcp` or `@modelcontextprotocol/server`.
- */
 function mcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMetaPlugin {
   return {
     name: 'mcp' as const,
@@ -179,34 +171,87 @@ function getNetScriptMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScript
   return procedure['~orpc'].meta?.['mcp'] as NetScriptMcpMeta | undefined;
 }
 
+/**
+ * Authoritative projection seam (B1): derives `meta['~mcp/tool']` strictly from
+ * `meta['mcp']` + NetScript-enriched OpenAPI annotations regardless of whether
+ * `mcp.tool(...)` was called before OR after `mcpMeta(...)`. Used identically
+ * for validation, collision checks, `tools/list`, and `tools/call` dispatch!
+ */
+const ENRICHED_METHOD_ANNOTATIONS: Record<string, NetScriptMcpToolAnnotations> = {
+  GET: { readOnlyHint: true, destructiveHint: false },
+  HEAD: { readOnlyHint: true, destructiveHint: false },
+  QUERY: { readOnlyHint: true, destructiveHint: false },
+  PUT: { idempotentHint: true },
+  DELETE: { idempotentHint: true, destructiveHint: true },
+};
+
+function projectAuthoritativeMcpProcedure(proc: AnyProcedure): AnyProcedure {
+  const nsMcp = getNetScriptMcpMeta(proc);
+  const currentMeta = { ...(proc['~orpc'].meta as Record<string, unknown>) };
+  if (!nsMcp || nsMcp.enabled !== true) {
+    delete currentMeta['~mcp/tool'];
+  } else {
+    const openapiMeta = getOpenAPIMeta(proc);
+    const enrichedDefaults = openapiMeta?.method ? ENRICHED_METHOD_ANNOTATIONS[openapiMeta.method] : undefined;
+    const mergedAnnotations = enrichedDefaults || nsMcp.annotations
+      ? { ...enrichedDefaults, ...nsMcp.annotations }
+      : undefined;
+    const projectedToolMeta: Record<string, unknown> = {};
+    if (nsMcp.name !== undefined) projectedToolMeta.name = nsMcp.name;
+    if (nsMcp.title !== undefined) projectedToolMeta.title = nsMcp.title;
+    if (nsMcp.description !== undefined) projectedToolMeta.description = nsMcp.description;
+    if (mergedAnnotations !== undefined) projectedToolMeta.annotations = mergedAnnotations;
+    if (nsMcp.icons !== undefined) projectedToolMeta.icons = nsMcp.icons;
+    if (nsMcp._meta !== undefined) projectedToolMeta._meta = nsMcp._meta;
+    currentMeta['~mcp/tool'] = projectedToolMeta;
+  }
+  return new Procedure({
+    ...proc['~orpc'],
+    meta: currentMeta,
+  }) as AnyProcedure;
+}
+
+function projectAuthoritativeMcpRouter<T>(node: T): T {
+  if (node instanceof Lazy) {
+    return new Lazy({
+      ...node['~orpc'],
+      loader: async () => {
+        const { default: resolved } = await unlazy(node);
+        return { default: projectAuthoritativeMcpRouter(resolved) as never };
+      },
+    }) as unknown as T;
+  }
+  if (node instanceof Procedure) {
+    return projectAuthoritativeMcpProcedure(node as AnyProcedure) as unknown as T;
+  }
+  if (node !== null && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(node as Record<string, unknown>)) {
+      out[key] = projectAuthoritativeMcpRouter(val);
+    }
+    return out as T;
+  }
+  return node;
+}
+
 interface FilterOptions {
   readonly allowDeprecated?: boolean;
   readonly strictContractAuth?: boolean;
   readonly hasProcedureFallback?: boolean;
+  readonly anonymousOnly?: boolean;
   readonly onRejectedInternal?: (path: readonly string[]) => void;
 }
 
 function createNetScriptMcpFilter(options: FilterOptions = {}) {
   return (contract: AnyProcedureContract | AnyProcedure, path: string[]): boolean => {
     const netscriptMcp = getNetScriptMcpMeta(contract);
-    // 1. Fail-closed default-deny: requires explicit `mcpMeta({ enabled: true })`.
-    if (netscriptMcp?.enabled !== true) {
-      return false;
-    }
-
+    if (netscriptMcp?.enabled !== true) return false;
     const access = getAccessMeta(contract);
-    // 2. Hard invariant: `audience: 'internal'` is NEVER exposed onto an MCP server.
     if (access?.audience === 'internal') {
       options.onRejectedInternal?.(path);
       return false;
     }
-
-    // 3. Reject unsupported `authentication: 'optional'` under contract policy.
-    if (access?.authentication === 'optional') {
-      return false;
-    }
-
-    // 4. Exclude OpenAPI deprecated procedures unless opted in explicitly.
+    if (access?.authentication === 'optional') return false;
     const openapiMeta = getOpenAPIMeta(contract);
     if (
       openapiMeta?.deprecated === true &&
@@ -215,25 +260,21 @@ function createNetScriptMcpFilter(options: FilterOptions = {}) {
     ) {
       return false;
     }
-
-    // 5. Under strict contract authz without a ProcedureAuthorizerPort fallback,
-    //    unmarked procedures always fail with 403 authz.no-matching-rule, so exclude them.
-    if (options.strictContractAuth && !access && !options.hasProcedureFallback) {
-      return false;
-    }
-
+    if (options.strictContractAuth && !access && !options.hasProcedureFallback) return false;
+    if (options.anonymousOnly && access?.authentication !== 'none') return false;
     return true;
   };
 }
 
 // ============================================================================
-// Bounded MCP output / binary / progress guard utilities (B5)
+// Bounded MCP output, wire, binary, error & progress guard (B4 + B5)
 // ============================================================================
 
 const UTF8 = new TextEncoder();
 
 interface OutputGuardOptions {
   readonly maxResultBytes: number;
+  readonly maxWireResultBytes: number;
   readonly maxProgressEventBytes: number;
   readonly maxExchangeProgressBytes: number;
   readonly defaultMaxProgressEvents: number;
@@ -242,10 +283,20 @@ interface OutputGuardOptions {
   readonly maxTraversalDepth: number;
 }
 
+interface BinaryInspectState {
+  binaryBytes: number;
+  readonly seen: WeakSet<object>;
+}
+
+/**
+ * Shared mutable `state.binaryBytes` across sibling/nested branches (fixes R2 B5
+ * counter-copy bug!) with explicit `depth` argument.
+ */
 function inspectAndMeasureBinary(
   value: unknown,
   opts: { allowBinaryResults: boolean; maxBinaryBytes: number; maxTraversalDepth: number },
-  state: { binaryBytes: number; seen: WeakSet<object>; depth: number },
+  state: BinaryInspectState,
+  depth = 0,
 ): void {
   if (value === null || typeof value !== 'object') return;
   if (value instanceof Blob || value instanceof ReadableStream) {
@@ -268,24 +319,21 @@ function inspectAndMeasureBinary(
   if (state.seen.has(value)) {
     throw new ORPCError('INTERNAL_SERVER_ERROR', { message: 'Internal Server Error' });
   }
-  if (state.depth >= opts.maxTraversalDepth) {
+  if (depth >= opts.maxTraversalDepth) {
     throw new ORPCError('INTERNAL_SERVER_ERROR', { message: 'Internal Server Error' });
   }
   state.seen.add(value);
   try {
     if (Array.isArray(value)) {
       for (const item of value) {
-        inspectAndMeasureBinary(item, opts, { ...state, depth: state.depth + 1 });
+        inspectAndMeasureBinary(item, opts, state, depth + 1);
       }
     } else if (
       Object.getPrototypeOf(value) === Object.prototype ||
       Object.getPrototypeOf(value) === null
     ) {
       for (const key of Object.keys(value)) {
-        inspectAndMeasureBinary((value as Record<string, unknown>)[key], opts, {
-          ...state,
-          depth: state.depth + 1,
-        });
+        inspectAndMeasureBinary((value as Record<string, unknown>)[key], opts, state, depth + 1);
       }
     }
   } finally {
@@ -293,19 +341,46 @@ function inspectAndMeasureBinary(
   }
 }
 
+/**
+ * Signal-aware bounded stream reader (fixes R2 B4 stalled-stream timeout bug!):
+ * races every `reader.read()` against `signal`, immediately cancels the stream on
+ * abort/timeout, and guarantees `reader.releaseLock()` in `finally`!
+ */
 async function readBoundedStreamAsBlob(
   stream: ReadableStream<Uint8Array>,
   maxBinaryBytes: number,
+  signal?: AbortSignal,
   contentType = 'application/octet-stream',
 ): Promise<Blob> {
+  if (signal?.aborted) {
+    await stream.cancel(signal.reason).catch(() => {});
+    throw new ORPCError('TIMEOUT', { message: 'Request timed out' });
+  }
   const reader = stream.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let total = 0;
+  let aborted = false;
+  let rejectAbort: ((err: unknown) => void) | undefined;
+  const abortPromise = signal
+    ? new Promise<never>((_, reject) => {
+      rejectAbort = reject;
+    })
+    : undefined;
+  const onAbort = () => {
+    aborted = true;
+    void reader.cancel(signal?.reason ?? 'aborted').catch(() => {});
+    rejectAbort?.(new ORPCError('TIMEOUT', { message: 'Request timed out' }));
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
+      if (aborted || signal?.aborted) throw new ORPCError('TIMEOUT', { message: 'Request timed out' });
+      const readStep = abortPromise
+        ? await Promise.race([reader.read(), abortPromise])
+        : await reader.read();
+      if (aborted || signal?.aborted) throw new ORPCError('TIMEOUT', { message: 'Request timed out' });
+      if (readStep.done) break;
+      total += readStep.value.byteLength;
       if (total > maxBinaryBytes) {
         await reader.cancel('binary-limit-exceeded').catch(() => {});
         throw new ORPCError('TOOL_BINARY_RESULT_TOO_LARGE', {
@@ -313,23 +388,37 @@ async function readBoundedStreamAsBlob(
           data: { bytes: total, maxBytes: maxBinaryBytes },
         });
       }
-      const copy = new Uint8Array(new ArrayBuffer(value.byteLength));
-      copy.set(value);
+      const copy = new Uint8Array(new ArrayBuffer(readStep.value.byteLength));
+      copy.set(readStep.value);
       chunks.push(copy);
     }
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
   return new Blob(chunks, { type: contentType });
 }
 
-function measureSerializedJsonBytes(
+interface MeasuredPayload {
+  readonly payloadBytes: number;
+  readonly projectedWireBytes: number;
+  readonly binaryBytes: number;
+}
+
+/**
+ * Computes BOTH the serialized JSON payload size AND the actual projected MCP
+ * `CallToolResult` wire JSON size (accounting for `content[0].text` double-escaping,
+ * `structuredContent` duplication, `2025-11-25` `{ result }` wrapper, and `4/3` base64
+ * expansion for any embedded Blobs!).
+ */
+function measureActualMcpRepresentation(
   serializer: OpenAPIJsonSerializer,
   value: unknown,
   opts: { allowBinaryResults: boolean; maxBinaryBytes: number; maxTraversalDepth: number },
-): number {
-  inspectAndMeasureBinary(value, opts, { binaryBytes: 0, seen: new WeakSet(), depth: 0 });
-  if (value === undefined) return 0;
+): MeasuredPayload {
+  const binaryState: BinaryInspectState = { binaryBytes: 0, seen: new WeakSet() };
+  inspectAndMeasureBinary(value, opts, binaryState, 0);
+  if (value === undefined) return { payloadBytes: 0, projectedWireBytes: 20, binaryBytes: 0 };
   let serialized: unknown;
   try {
     serialized = serializer.serializeJson(value).json;
@@ -342,7 +431,54 @@ function measureSerializedJsonBytes(
   } catch {
     throw new ORPCError('INTERNAL_SERVER_ERROR', { message: 'Internal Server Error' });
   }
-  return UTF8.encode(text).byteLength;
+  const payloadBytes = UTF8.encode(text).byteLength;
+  const isPlainObj = typeof serialized === 'object' && serialized !== null && !Array.isArray(serialized);
+  const projectedStructured = isPlainObj ? serialized : { result: serialized };
+  const projectedCallToolResult = JSON.stringify({
+    content: [{ type: 'text', text }],
+    structuredContent: projectedStructured,
+  });
+  const base64Overhead = binaryState.binaryBytes > 0
+    ? Math.ceil(binaryState.binaryBytes / 3) * 4 + 96
+    : 0;
+  return {
+    payloadBytes,
+    projectedWireBytes: UTF8.encode(projectedCallToolResult).byteLength + base64Overhead,
+    binaryBytes: binaryState.binaryBytes,
+  };
+}
+
+/**
+ * Bounds ANY ORPCError (with OR without `data`, including oversized `message` and
+ * errors thrown mid-`eventIterator`!) to fit within `maxResultBytes` & `maxWireResultBytes`.
+ */
+function boundErrorPayload(
+  serializer: OpenAPIJsonSerializer,
+  err: unknown,
+  guard: OutputGuardOptions,
+  maxResultBytes: number,
+): unknown {
+  if (!(err instanceof ORPCError)) return err;
+  let measured: MeasuredPayload;
+  try {
+    measured = measureActualMcpRepresentation(serializer, err.toJSON(), guard);
+  } catch {
+    return new ORPCError(err.code, {
+      message: err.message.slice(0, 128),
+      data: { truncated: true, reason: 'unserializable-or-binary-error-data' },
+    });
+  }
+  if (measured.payloadBytes <= maxResultBytes && measured.projectedWireBytes <= guard.maxWireResultBytes) {
+    return err;
+  }
+  const maxMsgChars = Math.max(32, Math.min(200, Math.floor(maxResultBytes / 4)));
+  const truncatedMsg = err.message.length > maxMsgChars
+    ? `${err.message.slice(0, maxMsgChars)}...[truncated]`
+    : err.message;
+  return new ORPCError(err.code, {
+    message: truncatedMsg,
+    data: { truncated: true, originalBytes: measured.payloadBytes },
+  });
 }
 
 function createNetScriptOutputGuardPlugin(
@@ -357,12 +493,9 @@ function createNetScriptOutputGuardPlugin(
         ...options,
         clientInterceptors: [
           ...existingClient,
-          async (opts: { procedure: AnyProcedure; next: () => Promise<unknown> }) => {
+          async (opts: { procedure: AnyProcedure; signal?: AbortSignal; next: () => Promise<unknown> }) => {
             const procMeta = getNetScriptMcpMeta(opts.procedure);
-            const maxResultBytes = Math.min(
-              procMeta?.maxResultBytes ?? guard.maxResultBytes,
-              guard.maxResultBytes,
-            );
+            const maxResultBytes = Math.min(procMeta?.maxResultBytes ?? guard.maxResultBytes, guard.maxResultBytes);
             const maxProgressEvents = Math.min(
               procMeta?.maxProgressEvents ?? guard.defaultMaxProgressEvents,
               guard.defaultMaxProgressEvents,
@@ -377,14 +510,10 @@ function createNetScriptOutputGuardPlugin(
                     message: 'Binary or stream tool outputs are disabled by default.',
                   });
                 }
-                out = await readBoundedStreamAsBlob(out, guard.maxBinaryBytes);
+                out = await readBoundedStreamAsBlob(out, guard.maxBinaryBytes, opts.signal);
                 return out;
               }
-              if (
-                out !== null &&
-                typeof out === 'object' &&
-                Symbol.asyncIterator in out
-              ) {
+              if (out !== null && typeof out === 'object' && Symbol.asyncIterator in out) {
                 const source = out as AsyncIteratorObject<unknown>;
                 return (async function* () {
                   let count = 0;
@@ -399,14 +528,14 @@ function createNetScriptOutputGuardPlugin(
                           data: { maxProgressEvents },
                         });
                       }
-                      const itemBytes = measureSerializedJsonBytes(serializer, item, guard);
-                      if (itemBytes > maxProgressEventBytes) {
+                      const m = measureActualMcpRepresentation(serializer, item, guard);
+                      if (m.payloadBytes > maxProgressEventBytes || m.projectedWireBytes > guard.maxWireResultBytes) {
                         throw new ORPCError('TOOL_PROGRESS_EVENT_TOO_LARGE', {
-                          message: `Progress item (${itemBytes} bytes) exceeds limit (${maxProgressEventBytes} bytes).`,
-                          data: { bytes: itemBytes, maxBytes: maxProgressEventBytes },
+                          message: `Progress item (${m.payloadBytes}B payload / ${m.projectedWireBytes}B wire) exceeds limit.`,
+                          data: { bytes: m.payloadBytes, wireBytes: m.projectedWireBytes },
                         });
                       }
-                      totalProgressBytes += itemBytes;
+                      totalProgressBytes += m.payloadBytes;
                       if (totalProgressBytes > guard.maxExchangeProgressBytes) {
                         throw new ORPCError('TOOL_PROGRESS_BYTES_EXCEEDED', {
                           message: `Cumulative progress output exceeds limit (${guard.maxExchangeProgressBytes} bytes).`,
@@ -421,54 +550,32 @@ function createNetScriptOutputGuardPlugin(
                         message: 'Streaming tool completed without yielding a terminal result.',
                       });
                     }
-                    // Also validate final item against maxResultBytes (with +12 bytes headroom for 2025 { result } projection)
-                    const finalBytes = measureSerializedJsonBytes(serializer, lastItem, guard);
-                    if (finalBytes + 12 > maxResultBytes) {
+                    const finalM = measureActualMcpRepresentation(serializer, lastItem, guard);
+                    if (finalM.payloadBytes > maxResultBytes || finalM.projectedWireBytes > guard.maxWireResultBytes) {
                       throw new ORPCError('TOOL_RESULT_TOO_LARGE', {
-                        message: `Tool output (${finalBytes} bytes) exceeds limit (${maxResultBytes} bytes).`,
-                        data: { bytes: finalBytes, maxBytes: maxResultBytes },
+                        message: `Tool output (${finalM.payloadBytes}B payload / ${finalM.projectedWireBytes}B wire) exceeds limit.`,
+                        data: { bytes: finalM.payloadBytes, wireBytes: finalM.projectedWireBytes },
                       });
                     }
+                  } catch (iterErr) {
+                    throw boundErrorPayload(serializer, iterErr, guard, maxResultBytes);
                   } finally {
                     await source.return?.();
                   }
                 })();
               }
               if (out !== undefined) {
-                const bytes = measureSerializedJsonBytes(serializer, out, guard);
-                // Add 12-byte reserve for legacy 2025-11-25 `{"result":...}` envelope when non-object
-                const wireAllowance = typeof out === 'object' && out !== null && !Array.isArray(out)
-                  ? bytes
-                  : bytes + 12;
-                if (wireAllowance > maxResultBytes) {
+                const m = measureActualMcpRepresentation(serializer, out, guard);
+                if (m.payloadBytes > maxResultBytes || m.projectedWireBytes > guard.maxWireResultBytes) {
                   throw new ORPCError('TOOL_RESULT_TOO_LARGE', {
-                    message: `Tool output (${bytes} bytes) exceeds limit (${maxResultBytes} bytes).`,
-                    data: { bytes, maxBytes: maxResultBytes },
+                    message: `Tool output (${m.payloadBytes}B payload / ${m.projectedWireBytes}B wire) exceeds limit.`,
+                    data: { bytes: m.payloadBytes, wireBytes: m.projectedWireBytes },
                   });
                 }
               }
               return out;
             } catch (err) {
-              if (err instanceof ORPCError && err.data !== undefined) {
-                try {
-                  const errBytes = measureSerializedJsonBytes(serializer, err.toJSON(), guard);
-                  if (errBytes > maxResultBytes) {
-                    throw new ORPCError(err.code, {
-                      message: err.message,
-                      data: { truncated: true, originalBytes: errBytes },
-                    });
-                  }
-                } catch (inspectErr) {
-                  if (inspectErr instanceof ORPCError && inspectErr.code === err.code) {
-                    throw inspectErr;
-                  }
-                  throw new ORPCError(err.code, {
-                    message: err.message,
-                    data: { truncated: true, reason: 'unserializable-or-binary-error-data' },
-                  });
-                }
-              }
-              throw err;
+              throw boundErrorPayload(serializer, err, guard, maxResultBytes);
             }
           },
         ],
@@ -477,18 +584,61 @@ function createNetScriptOutputGuardPlugin(
   };
 }
 
+/** Bounded single-pass UTF-8 HTTP body reader enforcing `maxBytes` BEFORE `JSON.parse` (B3). */
+async function readBoundedJsonBody(
+  req: Request,
+  maxBytes: number,
+): Promise<{ status: 'ok'; parsed: unknown } | { status: 'too-large' } | { status: 'invalid-json' }> {
+  const cl = req.headers.get('content-length');
+  if (cl !== null) {
+    const parsedLen = Number(cl);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      return { status: 'too-large' };
+    }
+  }
+  if (!req.body) return { status: 'invalid-json' };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('body-too-large').catch(() => {});
+        return { status: 'too-large' };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { status: 'ok', parsed: JSON.parse(new TextDecoder().decode(merged)) };
+  } catch {
+    return { status: 'invalid-json' };
+  }
+}
+
 // ============================================================================
-// Transport / wire test helpers
+// Wire helpers
 // ============================================================================
 
 async function sendInMemoryRpc(
   server: McpServer,
   requests: readonly Record<string, unknown>[],
+  closeAfter = true,
 ): Promise<unknown[]> {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const responses = new Map<number | string, unknown>();
   const waiters = new Map<number | string, PromiseWithResolvers<unknown>>();
-
   clientTransport.onmessage = (message: unknown) => {
     const rec = message as Record<string, unknown>;
     if ('id' in rec && rec.id !== undefined && ('result' in rec || 'error' in rec)) {
@@ -502,10 +652,8 @@ async function sendInMemoryRpc(
       }
     }
   };
-
   await server.connect(serverTransport);
   await clientTransport.start();
-
   const results: unknown[] = [];
   try {
     for (const req of requests) {
@@ -514,15 +662,16 @@ async function sendInMemoryRpc(
         const deferred = Promise.withResolvers<unknown>();
         waiters.set(id, deferred);
         await clientTransport.send(req as never);
-        const res = responses.has(id) ? responses.get(id) : await deferred.promise;
-        results.push(res);
+        results.push(responses.has(id) ? responses.get(id) : await deferred.promise);
       } else {
         await clientTransport.send(req as never);
       }
     }
   } finally {
-    await clientTransport.close();
-    await server.close();
+    if (closeAfter) {
+      await clientTransport.close();
+      await server.close();
+    }
   }
   return results;
 }
@@ -559,11 +708,8 @@ function makeModernMcpRequest(
     'mcp-method': method,
     ...(options.headers ?? {}),
   };
-  if (typeof params.name === 'string') {
-    headers['mcp-name'] = params.name;
-  } else if (typeof params.uri === 'string') {
-    headers['mcp-name'] = params.uri;
-  }
+  if (typeof params.name === 'string') headers['mcp-name'] = params.name;
+  else if (typeof params.uri === 'string') headers['mcp-name'] = params.uri;
   return new Request(url, {
     method: 'POST',
     headers,
@@ -602,33 +748,30 @@ async function parseSseJsonMessages(response: Response): Promise<Record<string, 
   for (const line of text.split('\n')) {
     if (line.startsWith('data: ')) {
       const payload = line.slice(6).trim();
-      if (payload.length > 0) {
-        messages.push(JSON.parse(payload) as Record<string, unknown>);
-      }
+      if (payload.length > 0) messages.push(JSON.parse(payload) as Record<string, unknown>);
     }
   }
   return messages;
 }
 
 // ============================================================================
-// Probe M1: v1 & v2 mcpMeta replace parity, icons/_meta dual-write,
-//           mixed mcp.tool precedence, fail-closed filter, annotations, shapes
+// Probe M1: v1/v2 replace parity, BOTH-order mixed mcp.tool precedence via
+//           projectAuthoritativeMcpRouter, icons/_meta, enriched annotations
 // ============================================================================
 
-Deno.test('Probe M1: v1/v2 mcpMeta replace parity, icons/_meta dual-write, filter, annotations, IO shapes', async () => {
-  // 0. Verify Phase 0 (0.0.11 / @orpc/contract@1.16.6) plain-object mcpMetaV1 composes with access & replaces cleanly
+Deno.test('Probe M1: v1/v2 replace parity, BOTH-order mcp.tool precedence, enriched annotations, and IO shapes', async () => {
+  // 0. v1 plain-object mcpMetaV1 replace semantics
   const v1Base = ocV1
     .route({ method: 'GET', path: '/orders/{id}' })
     .meta({ access: { authentication: 'required' } })
     .meta(mcpMetaV1({ enabled: true, maxResultBytes: 128, allowDeprecated: true }));
   const v1Replaced = v1Base.meta(mcpMetaV1({ enabled: true, name: 'orders_v1_clean' }));
-  const v1Meta = v1Replaced['~orpc'].meta as Record<string, unknown>;
-  assertEquals((v1Meta.access as Record<string, unknown>).authentication, 'required');
-  assertEquals(v1Meta.mcp, { enabled: true, name: 'orders_v1_clean' });
-  assertEquals((v1Meta.mcp as NetScriptMcpMeta).maxResultBytes, undefined);
-  assertEquals((v1Meta.mcp as NetScriptMcpMeta).allowDeprecated, undefined);
+  assertEquals((v1Replaced['~orpc'].meta as Record<string, unknown>).mcp, {
+    enabled: true,
+    name: 'orders_v1_clean',
+  });
 
-  // 1. Phase 2 (0.1.0 / @orpc/contract@2.0.0-beta.53) full contract checks
+  // 1. v2 contract including BOTH orders of mcp.tool() + mcpMeta()!
   const contract = {
     orders: {
       get: oc
@@ -643,110 +786,49 @@ Deno.test('Probe M1: v1/v2 mcpMeta replace parity, icons/_meta dual-write, filte
         )
         .input(z.object({ id: z.string() }))
         .output(z.object({ id: z.string(), total: z.number(), createdAt: z.date() })),
-
       remove: oc
         .meta(routeMeta({ method: 'DELETE', path: '/orders/{id}', summary: 'Delete an order' }))
         .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:write'] } }))
         .meta(mcpMeta({ enabled: true }))
         .input(z.object({ id: z.string() }))
         .output(z.object({ deleted: z.boolean() })),
-
-      removeAnnotated: oc
-        .meta(routeMeta({ method: 'DELETE', path: '/orders/{id}/hard', summary: 'Hard delete' }))
-        .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:write'] } }))
-        .meta(mcpMeta({ enabled: true, annotations: { destructiveHint: true, openWorldHint: false } }))
-        .input(z.object({ id: z.string() }))
-        .output(z.object({ deleted: z.boolean() })),
-
-      // Replace semantics parity with v1: second mcpMeta clears maxResultBytes/allowDeprecated/annotations!
-      replacedMcp: oc
-        .meta(routeMeta({ method: 'GET', path: '/orders/replaced', summary: 'Replaced meta' }))
+      // Order A: upstream mcp.tool() FIRST, then mcpMeta()
+      mixedOrderA: oc
+        .meta(mcp.tool({ name: 'upstream_loses_a' }))
         .meta(accessMeta({ authentication: 'none' }))
-        .meta(
-          mcpMeta({
-            enabled: true,
-            maxResultBytes: 128,
-            allowDeprecated: true,
-            annotations: { openWorldHint: true },
-          }),
-        )
-        .meta(mcpMeta({ enabled: true, name: 'orders_replaced_clean' }))
-        .output(z.object({ ok: z.boolean() })),
-
-      // Mixed upstream mcp.tool() + mcpMeta(): mcpMeta replaces ~mcp/tool deterministically
-      mixedUpstreamFirst: oc
-        .meta(mcp.tool({ name: 'upstream_loses', description: 'Upstream desc' }))
+        .meta(mcpMeta({ enabled: true, name: 'ns_order_a' }))
+        .output(z.object({ order: z.literal('a') })),
+      // Order B: mcpMeta() FIRST, then upstream mcp.tool() — R2 B1 adversarial order!
+      mixedOrderB: oc
         .meta(accessMeta({ authentication: 'none' }))
-        .meta(mcpMeta({ enabled: true, name: 'netscript_wins' }))
-        .output(z.object({ ok: z.boolean() })),
-
-      // Non-object input (primitive string) & non-object output (array)
+        .meta(mcpMeta({ enabled: true, name: 'ns_order_b' }))
+        .meta(mcp.tool({ name: 'upstream_loses_b' }))
+        .output(z.object({ order: z.literal('b') })),
       searchTags: oc
-        .meta(routeMeta({ method: 'GET', path: '/orders/tags', summary: 'List matching tags' }))
+        .meta(routeMeta({ method: 'GET', path: '/orders/tags' }))
         .meta(accessMeta({ authentication: 'none' }))
         .meta(mcpMeta({ enabled: true, name: 'search_order_tags' }))
         .input(z.string())
         .output(z.array(z.string())),
-
-      // Void / no-input procedure
-      ping: oc
-        .meta(routeMeta({ method: 'GET', path: '/ping', summary: 'Health ping' }))
-        .meta(accessMeta({ authentication: 'none' }))
-        .meta(mcpMeta({ enabled: true }))
-        .output(z.object({ ok: z.boolean() })),
-
-      // MUST BE EXCLUDED: unmarked (no mcpMeta)
-      unmarkedPublic: oc
-        .meta(routeMeta({ method: 'GET', path: '/orders/public' }))
-        .meta(accessMeta({ authentication: 'none' }))
-        .output(z.object({ count: z.number() })),
-
-      // MUST BE EXCLUDED: explicitly disabled after base enable (also clears ~mcp/tool!)
+      // Denied controls
       disabledOverride: oc
-        .meta(mcpMeta({ enabled: true, name: 'stale_name', maxResultBytes: 128 }))
+        .meta(mcpMeta({ enabled: true, name: 'stale', maxResultBytes: 128 }))
         .meta(mcpMeta({ enabled: false }))
         .meta(accessMeta({ authentication: 'none' }))
-        .output(z.object({ secret: z.string() })),
-
-      // MUST BE EXCLUDED: upstream mcp.tool() alone without NetScript mcpMeta({ enabled: true })
+        .output(z.object({ ok: z.boolean() })),
       upstreamOnly: oc
-        .meta(mcp.tool({ name: 'bypass_attempt', description: 'Upstream meta without opt-in' }))
+        .meta(mcp.tool({ name: 'bypass_attempt' }))
         .meta(accessMeta({ authentication: 'none' }))
-        .output(z.object({ bypassed: z.boolean() })),
-
-      // MUST BE EXCLUDED EVEN WITH mcpMeta({ enabled: true }): internal audience!
+        .output(z.object({ ok: z.boolean() })),
       internalReconcile: oc
-        .meta(routeMeta({ method: 'POST', path: '/internal/reconcile' }))
         .meta(accessMeta({ audience: 'internal' }))
         .meta(mcpMeta({ enabled: true }))
-        .output(z.object({ reconciled: z.boolean() })),
-
-      // MUST BE EXCLUDED by default: deprecated procedure
-      legacyList: oc
-        .meta(routeMeta({ method: 'GET', path: '/orders/legacy', deprecated: true }))
-        .meta(accessMeta({ authentication: 'none' }))
-        .meta(mcpMeta({ enabled: true }))
-        .output(z.object({ items: z.array(z.string()) })),
+        .output(z.object({ ok: z.boolean() })),
     },
   };
 
-  // Verify v2 replace parity with v1 & complete icons/_meta dual-write
-  assertEquals(getNetScriptMcpMeta(contract.orders.replacedMcp), {
-    enabled: true,
-    name: 'orders_replaced_clean',
-  });
-  assertEquals(getMcpToolMeta(contract.orders.replacedMcp), { name: 'orders_replaced_clean' });
-  assertEquals(getMcpToolMeta(contract.orders.mixedUpstreamFirst), { name: 'netscript_wins' });
-  assertEquals(getMcpToolMeta(contract.orders.disabledOverride), undefined);
-  assertEquals(getMcpToolMeta(contract.orders.get)?.icons, [
-    { src: 'https://cdn.acme.example/order.svg', mimeType: 'image/svg+xml' },
-  ]);
-  assertEquals(getMcpToolMeta(contract.orders.get)?._meta, {
-    'acme.example/category': 'orders',
-  });
-
   const impl = implement(contract);
-  const router = impl.router({
+  const rawRouter = impl.router({
     orders: {
       get: impl.orders.get.handler(({ input }) => ({
         id: input.id,
@@ -754,125 +836,68 @@ Deno.test('Probe M1: v1/v2 mcpMeta replace parity, icons/_meta dual-write, filte
         createdAt: new Date('2026-11-29T00:00:00.000Z'),
       })),
       remove: impl.orders.remove.handler(() => ({ deleted: true })),
-      removeAnnotated: impl.orders.removeAnnotated.handler(() => ({ deleted: true })),
-      replacedMcp: impl.orders.replacedMcp.handler(() => ({ ok: true })),
-      mixedUpstreamFirst: impl.orders.mixedUpstreamFirst.handler(() => ({ ok: true })),
+      mixedOrderA: impl.orders.mixedOrderA.handler(() => ({ order: 'a' as const })),
+      mixedOrderB: impl.orders.mixedOrderB.handler(() => ({ order: 'b' as const })),
       searchTags: impl.orders.searchTags.handler(({ input }) => [`tag:${input}`, 'acme']),
-      ping: impl.orders.ping.handler(() => ({ ok: true })),
-      unmarkedPublic: impl.orders.unmarkedPublic.handler(() => ({ count: 1 })),
-      disabledOverride: impl.orders.disabledOverride.handler(() => ({ secret: 'nope' })),
-      upstreamOnly: impl.orders.upstreamOnly.handler(() => ({ bypassed: true })),
-      internalReconcile: impl.orders.internalReconcile.handler(() => ({ reconciled: true })),
-      legacyList: impl.orders.legacyList.handler(() => ({ items: [] })),
+      disabledOverride: impl.orders.disabledOverride.handler(() => ({ ok: true })),
+      upstreamOnly: impl.orders.upstreamOnly.handler(() => ({ ok: true })),
+      internalReconcile: impl.orders.internalReconcile.handler(() => ({ ok: true })),
     },
   });
 
-  // Failing control: upstream default McpRegistrar (no filter) exposes ALL 12 procedures incl. internal!
-  const unsafeRegistrar = new McpRegistrar(router);
-  const unsafeServer = new McpServer({ name: 'unsafe', version: '1.0.0' });
-  const unsafeRegistered = await unsafeRegistrar.register(unsafeServer);
-  assertEquals(Object.keys(unsafeRegistered.tools).length, 12);
-  assert('orders_internalReconcile' in unsafeRegistered.tools);
-  assert('bypass_attempt' in unsafeRegistered.tools);
-
-  // Passing control: NetScript fail-closed filter exposes ONLY the 7 explicitly opted-in, safe procedures
-  const rejectedInternal: string[] = [];
-  const safeRegistrar = new McpRegistrar(router, {
-    filter: createNetScriptMcpFilter({
-      strictContractAuth: true,
-      onRejectedInternal: (p) => rejectedInternal.push(p.join('.')),
-    }),
+  // Project authoritative NetScript meta.mcp -> ~mcp/tool + enriched annotations BEFORE registration!
+  const projectedRouter = projectAuthoritativeMcpRouter(rawRouter);
+  const registrar = new McpRegistrar(projectedRouter, {
+    filter: createNetScriptMcpFilter({ strictContractAuth: true }),
   });
-  const safeServer = new McpServer({ name: 'orders', version: '1.0.0' });
-  const safeRegistered = await safeRegistrar.register(safeServer);
-  assertEquals(Object.keys(safeRegistered.tools).sort(), [
-    'netscript_wins',
+  const server = new McpServer({ name: 'orders', version: '1.0.0' });
+  const registered = await registrar.register(server);
+
+  // BOTH Order A and Order B register under NetScript's authoritative names (NEVER upstream_loses_*)!
+  assertEquals(Object.keys(registered.tools).sort(), [
+    'ns_order_a',
+    'ns_order_b',
     'orders_get',
-    'orders_ping',
     'orders_remove',
-    'orders_removeAnnotated',
-    'orders_replaced_clean',
     'search_order_tags',
   ]);
-  assertEquals(rejectedInternal, ['orders.internalReconcile']);
 
-  const rpcResponses = await sendInMemoryRpc(safeServer, [
+  const responses = await sendInMemoryRpc(server, [
     {
       jsonrpc: '2.0',
       id: 1,
       method: 'initialize',
-      params: {
-        protocolVersion: '2025-11-25',
-        capabilities: {},
-        clientInfo: { name: 'probe', version: '1.0.0' },
-      },
+      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'probe', version: '1.0.0' } },
     },
     { jsonrpc: '2.0', method: 'notifications/initialized' },
     { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
-    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'orders_get', arguments: { id: 'ord_1' } } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'ns_order_b', arguments: {} } },
     { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'search_order_tags', arguments: { input: 'vip' } } },
-    { jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'orders_ping', arguments: {} } },
   ]);
 
-  const listResult = (rpcResponses[1] as { result: { tools: Array<Record<string, unknown>> } }).result;
-  const byName = new Map(listResult.tools.map((t) => [t.name as string, t]));
+  const tools = (responses[1] as { result: { tools: Array<Record<string, unknown>> } }).result.tools;
+  const byName = new Map(tools.map((t) => [t.name as string, t]));
 
-  // Verify icons and _meta propagate onto listed tools
+  // Enriched NetScript annotations proved empirically: GET -> destructiveHint: false; DELETE -> destructiveHint: true!
+  assertEquals(byName.get('orders_get')?.annotations, { readOnlyHint: true, destructiveHint: false });
+  assertEquals(byName.get('orders_remove')?.annotations, { idempotentHint: true, destructiveHint: true });
   assertEquals(byName.get('orders_get')?.icons, [
     { src: 'https://cdn.acme.example/order.svg', mimeType: 'image/svg+xml' },
   ]);
   assertEquals(byName.get('orders_get')?._meta, { 'acme.example/category': 'orders' });
-
-  // Upstream annotation delta: GET -> { readOnlyHint: true }; DELETE -> { idempotentHint: true } (NO destructiveHint!)
-  assertEquals(byName.get('orders_get')?.annotations, { readOnlyHint: true });
-  assertEquals(byName.get('orders_remove')?.annotations, { idempotentHint: true });
-  assertEquals(byName.get('orders_removeAnnotated')?.annotations, {
-    idempotentHint: true,
-    destructiveHint: true,
-    openWorldHint: false,
-  });
-
-  // Primitive input wrapped under `{ input }`, Date serialized, array output wrapped on 2025 vs raw on 2026
-  const tagsInputSchema = byName.get('search_order_tags')?.inputSchema as Record<string, unknown>;
-  assertEquals(tagsInputSchema.required, ['input']);
-  assertEquals((rpcResponses[2] as { result: { structuredContent: unknown } }).result.structuredContent, {
-    id: 'ord_1',
-    total: 4200,
-    createdAt: '2026-11-29T00:00:00.000Z',
-  });
-  assertEquals((rpcResponses[3] as { result: { structuredContent: unknown } }).result.structuredContent, {
+  assertEquals((responses[2] as { result: { structuredContent: unknown } }).result.structuredContent, { order: 'b' });
+  assertEquals((responses[3] as { result: { structuredContent: unknown } }).result.structuredContent, {
     result: ['tag:vip', 'acme'],
   });
-  assertEquals((rpcResponses[4] as { result: { structuredContent: unknown } }).result.structuredContent, {
-    ok: true,
-  });
 
-  const modernHandler = createMcpHandler(async () => {
-    const s = new McpServer({ name: 'orders', version: '1.0.0' });
-    await safeRegistrar.register(s);
-    return s;
-  });
-  try {
-    const modernRes = await modernHandler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
-        name: 'search_order_tags',
-        arguments: { input: 'vip' },
-      }),
-    );
-    const modernJson = await modernRes.json() as { result: Record<string, unknown> };
-    assertEquals(modernJson.result.structuredContent, ['tag:vip', 'acme']);
-  } finally {
-    await modernHandler.close();
-  }
-
-  // Tool name collision throws TypeError
-  const collidingRouter = {
+  // Collision fail-fast through the exact same projected router seam
+  const colliding = projectAuthoritativeMcpRouter({
     a: { op: os.meta(mcpMeta({ enabled: true, name: 'dup' })).handler(() => ({ ok: true })) },
     b: { op: os.meta(mcpMeta({ enabled: true, name: 'dup' })).handler(() => ({ ok: true })) },
-  };
+  });
   await assertRejects(
     () =>
-      new McpRegistrar(collidingRouter, { filter: createNetScriptMcpFilter() }).register(
+      new McpRegistrar(colliding, { filter: createNetScriptMcpFilter() }).register(
         new McpServer({ name: 'collision', version: '1.0.0' }),
       ),
     TypeError,
@@ -881,34 +906,30 @@ Deno.test('Probe M1: v1/v2 mcpMeta replace parity, icons/_meta dual-write, filte
 });
 
 // ============================================================================
-// Probe M2: RFC 0012 procedure authn/authz/quota parity + B5 bounded outputs
-//           (BigInt, Date, cyclic, nested Blob, streaming binary, oversized error data)
+// Probe M2: B2 (HTTP + non-HTTP authz/quota parity + lazy rejection) &
+//           B5 (sibling nested Blobs, error without `data`, escaped wire cap,
+//               mid-iterator defined error, BigInt/Date, cyclic)
 // ============================================================================
 
-Deno.test('Probe M2: RFC 0012 auth-before-validation, authz, quota, and bounded MCP output representations', async () => {
+Deno.test('Probe M2: HTTP+non-HTTP authz/quota parity, lazy rejection, and exact wire/binary/error bounds', async () => {
   interface Principal {
     readonly subject: string;
     readonly scopes: readonly string[];
   }
-  const VERIFIED = new WeakMap<Principal, { serviceId: symbol; expiresAtMs: number; active: () => boolean }>();
-  const serviceId = Symbol('orders');
-  const otherServiceId = Symbol('billing');
   const TOKENS: Record<string, Principal> = {
     'Bearer alice-read': { subject: 'user:alice', scopes: ['orders:read'] },
   };
+  let authzEvals = 0;
+  let quotaEvals = 0;
   const quotaCounts = new Map<string, number>();
-  let authzEvalCount = 0;
 
   const contract = {
     getOrder: oc
-      .meta(routeMeta({ method: 'GET', path: '/orders/{id}' }))
       .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
       .meta(mcpMeta({ enabled: true }))
       .errors({
-        ORDER_LOCKED: { message: 'Order is locked', data: z.object({ orderId: z.string(), detail: z.string().optional() }) },
-        UNAUTHORIZED: { message: 'Authentication required' },
-        FORBIDDEN: { message: 'Access denied' },
-        RATE_LIMITED: { message: 'Too many requests', data: z.object({ retryAfter: z.number() }) },
+        HUGE_MSG_NO_DATA: { message: 'Huge error without data' },
+        ITER_FAIL: { message: 'Mid-stream domain failure' },
       })
       .input(z.object({ id: z.string().min(3) }))
       .output(z.object({ id: z.string(), total: z.bigint(), at: z.date() })),
@@ -917,27 +938,10 @@ Deno.test('Probe M2: RFC 0012 auth-before-validation, authz, quota, and bounded 
       .meta(mcpMeta({ enabled: true }))
       .input(z.object({ sku: z.string() }))
       .output(z.object({ orderId: z.string() })),
-    crashDb: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true }))
-      .output(z.object({ ok: z.boolean() })),
-    badOutput: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true }))
-      .output(z.object({ safeField: z.string() })),
-    hugePayload: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true, maxResultBytes: 128 }))
-      .output(z.object({ body: z.string() })),
-    nestedBlob: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true })),
-    cyclicOut: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true })),
-    streamBlob: oc
-      .meta(accessMeta({ authentication: 'none' }))
-      .meta(mcpMeta({ enabled: true })),
+    siblingBlobs: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })),
+    escapedString: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })),
+    hugeMsgNoData: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })),
+    iterHugeError: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })),
   };
 
   const pipelineMiddleware = os
@@ -946,180 +950,62 @@ Deno.test('Probe M2: RFC 0012 auth-before-validation, authz, quota, and bounded 
       const access = getAccessMeta(procedure);
       let principal: Principal | undefined;
       if (access?.authentication !== 'none') {
-        const candidate = context.principal;
-        const brand = candidate ? VERIFIED.get(candidate) : undefined;
-        if (candidate && brand && brand.serviceId === serviceId && brand.active() && Date.now() < brand.expiresAtMs) {
-          principal = candidate;
-        } else {
-          const authHeader = context.headers?.['authorization'];
-          const matched = authHeader ? TOKENS[authHeader] : undefined;
-          if (!matched) throw new ORPCError('UNAUTHORIZED', { message: 'missing-or-invalid-token' });
-          principal = Object.freeze({ ...matched });
-        }
-        authzEvalCount += 1;
+        const matched = context.headers?.['authorization'] ? TOKENS[context.headers['authorization']] : undefined;
+        if (!matched) throw new ORPCError('UNAUTHORIZED', { message: 'missing-or-invalid-token' });
+        principal = Object.freeze({ ...matched });
+        authzEvals += 1;
         for (const scope of access?.authorization?.scopes ?? []) {
           if (!principal.scopes.includes(scope)) {
             throw new ORPCError('FORBIDDEN', { message: `authz.missing-scope:${scope}` });
           }
         }
-      }
-      if (principal) {
+        quotaEvals += 1;
         const key = `${principal.subject}:${path.join('.')}`;
         const used = (quotaCounts.get(key) ?? 0) + 1;
         quotaCounts.set(key, used);
-        if (used > 2) {
-          throw new ORPCError('RATE_LIMITED', { message: 'Too many requests', data: { retryAfter: 30 } });
-        }
+        if (used > 3) throw new ORPCError('RATE_LIMITED', { message: 'Too many requests' });
       }
       return await next({ context: { principal } });
     });
 
-  let streamPulledWhenDisabled = 0;
-  let streamPulledChunksWhenEnabled = 0;
-
-  const baseImpl = implement(contract)
-    .$context<{ principal?: Principal; headers?: Readonly<Record<string, string>> }>();
-
-  const router = baseImpl.use(pipelineMiddleware).router({
-    getOrder: baseImpl.getOrder.handler(({ input, errors }) => {
-      if (input.id === 'locked') {
-        throw errors.ORDER_LOCKED({ data: { orderId: input.id, detail: 'x'.repeat(2_048) } });
-      }
-      return { id: input.id, total: 99_500n, at: new Date('2026-11-29T00:00:00.000Z') };
+  const baseImpl = implement(contract).$context<{ principal?: Principal; headers?: Readonly<Record<string, string>> }>();
+  const router = projectAuthoritativeMcpRouter(
+    baseImpl.use(pipelineMiddleware).router({
+      getOrder: baseImpl.getOrder.handler(({ input }) => ({
+        id: input.id,
+        total: 99_500n,
+        at: new Date('2026-11-29T00:00:00.000Z'),
+      })),
+      createOrder: baseImpl.createOrder.handler(({ input }) => ({ orderId: `ord_${input.sku}` })),
+      // R2 B5 counter-probe 1: TWO sibling 24-byte Blobs = 48 bytes > 32-byte aggregate binary cap!
+      siblingBlobs: baseImpl.siblingBlobs.handler(() => ({
+        a: new Blob([new Uint8Array(24)], { type: 'application/octet-stream' }),
+        b: new Blob([new Uint8Array(24)], { type: 'application/octet-stream' }),
+      })),
+      // R2 B5 counter-probe 2: <= 512 B payload with quotes that double-escape on wire (> 900 B wire cap!)
+      escapedString: baseImpl.escapedString.handler(() => ({
+        text: '"\\n'.repeat(165), // 495 B payload -> expands heavily when JSON-encoded inside content[0].text + structuredContent!
+      })),
+      // R2 B5 counter-probe 3: defined error WITHOUT `data` whose message alone is > 1,000 B!
+      hugeMsgNoData: baseImpl.hugeMsgNoData.handler(() => {
+        throw new ORPCError('DOMAIN_ERR', { message: 'E'.repeat(1_073) });
+      }),
+      // R2 B5 counter-probe 4: defined error thrown mid-AsyncIterator with huge message!
+      iterHugeError: baseImpl.iterHugeError.handler(async function* () {
+        yield { step: 1 };
+        throw new ORPCError('ITER_ERR', { message: 'M'.repeat(1_050) });
+      }),
     }),
-    createOrder: baseImpl.createOrder.handler(({ input }) => ({ orderId: `ord_${input.sku}` })),
-    crashDb: baseImpl.crashDb.handler(() => {
-      throw new Error('postgres://admin:supersecret@db.acme.example:5432/prod');
-    }),
-    badOutput: baseImpl.badOutput.handler(() =>
-      ({ safeField: 123, secretToken: 'sk_live_leak_999' }) as unknown as { safeField: string }
-    ),
-    hugePayload: baseImpl.hugePayload.handler(() => ({ body: 'x'.repeat(2048) })),
-    nestedBlob: baseImpl.nestedBlob.handler(() => ({
-      attachment: new Blob([new Uint8Array(64)], { type: 'application/octet-stream' }),
-    })),
-    cyclicOut: baseImpl.cyclicOut.handler(() => {
-      const a: Record<string, unknown> = { name: 'cycle' };
-      a.self = a;
-      return a;
-    }),
-    streamBlob: baseImpl.streamBlob.handler(() =>
-      new ReadableStream<Uint8Array>(
-        {
-          pull(controller) {
-            streamPulledWhenDisabled += 1;
-            streamPulledChunksWhenEnabled += 1;
-            controller.enqueue(new Uint8Array(24));
-          },
-        },
-        { highWaterMark: 0 },
-      )
-    ),
-  });
+  );
 
   const serializer = new OpenAPIJsonSerializer();
-  const guardedRegistrar = new McpRegistrar(router, {
-    filter: createNetScriptMcpFilter(),
+  const registrar = new McpRegistrar(router, {
+    filter: createNetScriptMcpFilter({ strictContractAuth: true }),
     serializer,
     plugins: [
       createNetScriptOutputGuardPlugin(serializer, {
         maxResultBytes: 512,
-        maxProgressEventBytes: 256,
-        maxExchangeProgressBytes: 1024,
-        defaultMaxProgressEvents: 10,
-        allowBinaryResults: false,
-        maxBinaryBytes: 32,
-        maxTraversalDepth: 16,
-      }) as never,
-    ],
-  });
-
-  const guardedHandler = createMcpHandler(async () => {
-    const s = new McpServer({ name: 'orders', version: '1.0.0' });
-    await guardedRegistrar.register(s, {
-      context: (ctx: ServerContext) => {
-        const auth = ctx.http?.req?.headers.get('authorization');
-        const cross = ctx.http?.req?.headers.get('x-cross-service');
-        let principal: Principal | undefined;
-        if (cross === '1') {
-          principal = Object.freeze({ subject: 'user:other', scopes: ['orders:read'] });
-          VERIFIED.set(principal, { serviceId: otherServiceId, expiresAtMs: Date.now() + 60_000, active: () => true });
-        }
-        return { principal, headers: auth ? { authorization: auth } : {} };
-      },
-    });
-    return s;
-  });
-
-  const callTool = async (name: string, args: Record<string, unknown>, headers?: Record<string, string>) =>
-    (await (await guardedHandler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name, arguments: args }, { headers }),
-    )).json()) as { result: { isError?: boolean; structuredContent?: unknown; content: Array<{ text: string }> } };
-
-  try {
-    // 1. Auth BEFORE Zod validation & cross-service brand rejected fail-closed
-    const unauth = await callTool('getOrder', { id: 'a' });
-    assertEquals(JSON.parse(unauth.result.content[0].text).code, 'UNAUTHORIZED');
-    const cross = await callTool('getOrder', { id: 'ord_1' }, { 'x-cross-service': '1' });
-    assertEquals(JSON.parse(cross.result.content[0].text).code, 'UNAUTHORIZED');
-
-    // 2. Scope FORBIDDEN
-    const forb = await callTool('createOrder', { sku: 'w' }, { authorization: 'Bearer alice-read' });
-    assertEquals(JSON.parse(forb.result.content[0].text).code, 'FORBIDDEN');
-
-    // 3. Oversized defined error `data` truncated cleanly while preserving code/message
-    const locked = await callTool('getOrder', { id: 'locked' }, { authorization: 'Bearer alice-read' });
-    const lockedJson = JSON.parse(locked.result.content[0].text);
-    assertEquals(lockedJson.code, 'ORDER_LOCKED');
-    assertEquals(lockedJson.data.truncated, true);
-    assert(lockedJson.data.originalBytes > 512);
-
-    // 4. BigInt + Date serialize cleanly through OpenAPIJsonSerializer & count exactly 1 authz eval
-    const beforeAuthz = authzEvalCount;
-    const ok2 = await callTool('getOrder', { id: 'ord_200' }, { authorization: 'Bearer alice-read' });
-    assertEquals(ok2.result.isError, undefined);
-    assertEquals(ok2.result.structuredContent, {
-      id: 'ord_200',
-      total: '99500',
-      at: '2026-11-29T00:00:00.000Z',
-    });
-    assertEquals(authzEvalCount - beforeAuthz, 1);
-
-    // 5. Quota RATE_LIMITED on call 3
-    const lim3 = await callTool('getOrder', { id: 'ord_300' }, { authorization: 'Bearer alice-read' });
-    assertEquals(JSON.parse(lim3.result.content[0].text).code, 'RATE_LIMITED');
-
-    // 6. Uncaught error + output validation + cyclic object sanitized without leaking internals
-    const crash = await callTool('crashDb', {});
-    assertEquals(JSON.parse(crash.result.content[0].text).message, 'Internal Server Error');
-    assert(!crash.result.content[0].text.includes('supersecret'));
-    const badOut = await callTool('badOutput', {});
-    assertEquals(JSON.parse(badOut.result.content[0].text).code, 'INTERNAL_SERVER_ERROR');
-    assert(!badOut.result.content[0].text.includes('sk_live_leak_999'));
-    const cyc = await callTool('cyclicOut', {});
-    assertEquals(JSON.parse(cyc.result.content[0].text).code, 'INTERNAL_SERVER_ERROR');
-
-    // 7. Per-tool maxResultBytes & allowBinaryResults: false (rejects nested Blob & stream BEFORE pulling!)
-    const huge = await callTool('hugePayload', {});
-    assertEquals(JSON.parse(huge.result.content[0].text).code, 'TOOL_RESULT_TOO_LARGE');
-    const nBlob = await callTool('nestedBlob', {});
-    assertEquals(JSON.parse(nBlob.result.content[0].text).code, 'TOOL_BINARY_RESULT_DISABLED');
-    streamPulledWhenDisabled = 0;
-    const sBlob = await callTool('streamBlob', {});
-    assertEquals(JSON.parse(sBlob.result.content[0].text).code, 'TOOL_BINARY_RESULT_DISABLED');
-    assertEquals(streamPulledWhenDisabled, 0, 'Stream must be cancelled before reading any bytes when binary disabled');
-  } finally {
-    await guardedHandler.close();
-  }
-
-  // 8. When allowBinaryResults: true, incremental stream reader aborts as soon as bytes > maxBinaryBytes (32)
-  streamPulledChunksWhenEnabled = 0;
-  const binaryRegistrar = new McpRegistrar(router, {
-    filter: createNetScriptMcpFilter(),
-    serializer,
-    plugins: [
-      createNetScriptOutputGuardPlugin(serializer, {
-        maxResultBytes: 512,
+        maxWireResultBytes: 900,
         maxProgressEventBytes: 256,
         maxExchangeProgressBytes: 1024,
         defaultMaxProgressEvents: 10,
@@ -1129,36 +1015,127 @@ Deno.test('Probe M2: RFC 0012 auth-before-validation, authz, quota, and bounded 
       }) as never,
     ],
   });
-  const binaryHandler = createMcpHandler(async () => {
-    const s = new McpServer({ name: 'orders-bin', version: '1.0.0' });
-    await binaryRegistrar.register(s, { context: {} });
+
+  // 1. Verify strictly 1x authz & 1x quota over HTTP AND 1x over non-HTTP (InMemoryTransport)
+  const httpHandler = createMcpHandler(async () => {
+    const s = new McpServer({ name: 'orders', version: '1.0.0' });
+    await registrar.register(s, {
+      context: (ctx: ServerContext) => {
+        const auth = ctx.http?.req?.headers.get('authorization');
+        return { headers: auth ? { authorization: auth } : {} };
+      },
+    });
     return s;
   });
+
+  const callHttp = async (name: string, args: Record<string, unknown>, auth?: string) =>
+    (await (await httpHandler.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name, arguments: args }, {
+        headers: auth ? { authorization: auth } : undefined,
+      }),
+    )).json()) as { result: { isError?: boolean; structuredContent?: unknown; content: Array<{ text: string }> } };
+
   try {
-    const overStream = (await (await binaryHandler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'streamBlob', arguments: {} }),
-    )).json()) as { result: { content: Array<{ text: string }> } };
-    assertEquals(JSON.parse(overStream.result.content[0].text).code, 'TOOL_BINARY_RESULT_TOO_LARGE');
-    assertEquals(streamPulledChunksWhenEnabled, 2, 'Stream must stop reading at 48 bytes (> 32 byte cap)');
+    authzEvals = 0;
+    quotaEvals = 0;
+    const httpOk = await callHttp('getOrder', { id: 'ord_100' }, 'Bearer alice-read');
+    assertEquals(httpOk.result.isError, undefined);
+    assertEquals(httpOk.result.structuredContent, {
+      id: 'ord_100',
+      total: '99500',
+      at: '2026-11-29T00:00:00.000Z',
+    });
+    assertEquals(authzEvals, 1);
+    assertEquals(quotaEvals, 1);
+
+    // Non-HTTP InMemoryTransport: strictly 1x authz & 1x quota + FORBIDDEN mismatch
+    const memServer = new McpServer({ name: 'orders-mem', version: '1.0.0' });
+    await registrar.register(memServer, {
+      context: () => ({ headers: { authorization: 'Bearer alice-read' } }),
+    });
+    const memResponses = await sendInMemoryRpc(memServer, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'mem', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'getOrder', arguments: { id: 'ord_101' } } },
+      { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'createOrder', arguments: { sku: 'w' } } },
+    ]);
+    assertEquals((memResponses[1] as { result: { isError?: boolean } }).result.isError, undefined);
+    assertEquals(authzEvals, 3); // +1 getOrder, +1 createOrder
+    assertEquals(quotaEvals, 2); // +1 getOrder (createOrder denied at authz BEFORE quota!)
+    const memForb = JSON.parse(
+      (memResponses[2] as { result: { content: Array<{ text: string }> } }).result.content[0].text,
+    );
+    assertEquals(memForb.code, 'FORBIDDEN');
+
+    // R2 B5 counter-probe 1: two sibling 24B Blobs -> 48B > 32B -> REJECTED!
+    const sibRes = await callHttp('siblingBlobs', {});
+    assertEquals(JSON.parse(sibRes.result.content[0].text).code, 'TOOL_BINARY_RESULT_TOO_LARGE');
+
+    // R2 B5 counter-probe 2: 495B escaped JSON exceeds 900B projected wire cap -> REJECTED!
+    const escRes = await callHttp('escapedString', {});
+    assertEquals(JSON.parse(escRes.result.content[0].text).code, 'TOOL_RESULT_TOO_LARGE');
+
+    // R2 B5 counter-probe 3: defined error WITHOUT `data` (1,073B message) bounded <= 512B!
+    const msgRes = await callHttp('hugeMsgNoData', {});
+    assertEquals(msgRes.result.isError, true);
+    assert(UTF8.encode(msgRes.result.content[0].text).byteLength <= 512);
+    assertEquals(JSON.parse(msgRes.result.content[0].text).data.truncated, true);
+
+    // R2 B5 counter-probe 4: mid-iterator defined error with 1,050B message bounded <= 512B!
+    const iterErrRes = await callHttp('iterHugeError', {});
+    assertEquals(iterErrRes.result.isError, true);
+    assert(UTF8.encode(iterErrRes.result.content[0].text).byteLength <= 512);
+    assertEquals(JSON.parse(iterErrRes.result.content[0].text).data.truncated, true);
   } finally {
-    await binaryHandler.close();
+    await httpHandler.close();
   }
+
+  // 2. Lazy router with internal leaf rejected fail-closed at prepare/register time (B2)
+  const lazyWithInternal = {
+    lazyBranch: os.lazy(() =>
+      Promise.resolve({
+        default: {
+          badInternal: os
+            .meta(accessMeta({ audience: 'internal' }))
+            .meta(mcpMeta({ enabled: true }))
+            .handler(() => ({ leaked: true })),
+        },
+      })
+    ),
+  };
+  const rejectedLazyPaths: string[] = [];
+  const lazyRegistrar = new McpRegistrar(projectAuthoritativeMcpRouter(lazyWithInternal), {
+    filter: createNetScriptMcpFilter({
+      strictContractAuth: true,
+      onRejectedInternal: (p) => rejectedLazyPaths.push(p.join('.')),
+    }),
+  });
+  const lazyRegistered = await lazyRegistrar.register(new McpServer({ name: 'lazy', version: '1.0.0' }));
+  assertEquals(Object.keys(lazyRegistered.tools).length, 0);
+  assertEquals(rejectedLazyPaths, ['lazyBranch.badInternal']);
 });
 
 // ============================================================================
-// Probe M3: Real Hono + CORS preflight + exact Origin/Host + HTTP method/batch
-//           matrix + pre-authn cookie-sink + SSE scope transfer & Deno.serve
+// Probe M3: B3 (bounded body 413 BEFORE parse, service-default + per-procedure,
+//           denied CORS preflight, custom mount /custom/mcp, absent/invalid/expired
+//           credentials) & B4 (same Hono scope owner for delayed SSE + disconnect)
 // ============================================================================
 
-Deno.test('Probe M3: real Hono middleware, CORS preflight, method/batch/listen gates, cookie sink, and Deno.serve delayed SSE scope', async () => {
+Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Origin, custom mount, and same-owner SSE+disconnect', async () => {
   interface Principal {
     readonly subject: string;
     readonly scopes: readonly string[];
+    readonly expMs: number;
   }
   const VERIFIED = new WeakMap<Principal, { active: () => boolean }>();
   let authCalls = 0;
   let fallbackAuthCalls = 0;
-  let toolExecutions = 0;
+  let scopeEndCount = 0;
 
   const contract = {
     publicPing: oc
@@ -1171,538 +1148,490 @@ Deno.test('Probe M3: real Hono middleware, CORS preflight, method/batch/listen g
       .output(eventIterator(z.object({ step: z.number(), subject: z.string() }))),
   };
   const baseImpl = implement(contract).$context<{ principal?: Principal }>();
-  const router = baseImpl
-    .use(async ({ context, procedure, next }) => {
-      const access = getAccessMeta(procedure);
-      if (access?.authentication === 'none') {
-        return await next({ context: { principal: undefined as Principal | undefined } });
-      }
-      const p = context.principal;
-      if (p && VERIFIED.get(p)?.active()) {
-        return await next({ context: { principal: p as Principal | undefined } });
-      }
-      fallbackAuthCalls += 1;
-      throw new ORPCError('UNAUTHORIZED', { message: 'scope-ended-before-tool' });
-    })
-    .router({
-      publicPing: baseImpl.publicPing.handler(() => {
-        toolExecutions += 1;
-        return { pong: true };
-      }),
-      slowStep: baseImpl.slowStep.handler(async function* ({ context }) {
-        toolExecutions += 1;
-        await new Promise((r) => setTimeout(r, 15));
-        yield { step: 1, subject: context.principal!.subject };
-        await new Promise((r) => setTimeout(r, 15));
-        yield { step: 2, subject: context.principal!.subject };
-      }),
-    });
-
-  const registrar = new McpRegistrar(router, { filter: createNetScriptMcpFilter() });
-
-  // Build real Hono app mirroring NetScript's exact middleware order:
-  // 1. Hono CORS (outermost, short-circuits OPTIONS preflight cleanly)
-  // 2. Pre-authn MCP guards (method 405, Host 403, exact Origin 403, batch 400, subscriptions/listen -32601)
-  // 3. Pre-authenticator cookie-sink check + Hono authn middleware with stream scope transfer
-  // 4. createMcpHandler.fetch(req, { authInfo }) with WeakMap<AuthInfo, Principal>
-  const authInfoPrincipals = new WeakMap<AuthInfo, Principal>();
-  const requestIdentitySet = new WeakSet<Request>();
-  let legacySawOriginalRequestIdentity: boolean | undefined;
-  let scopeEndCount = 0;
-
-  const mcpHandler = createMcpHandler(
-    async (reqCtx) => {
-      if (reqCtx.era === 'legacy' && reqCtx.requestInfo) {
-        legacySawOriginalRequestIdentity = requestIdentitySet.has(reqCtx.requestInfo);
-      }
-      const s = new McpServer({ name: 'orders', version: '1.0.0' });
-      const p = reqCtx.authInfo ? authInfoPrincipals.get(reqCtx.authInfo) : undefined;
-      await registrar.register(s, {
-        context: (ctx: ServerContext) => ({
-          principal: (ctx.http?.authInfo ? authInfoPrincipals.get(ctx.http.authInfo) : undefined) ?? p,
+  const router = projectAuthoritativeMcpRouter(
+    baseImpl
+      .use(async ({ context, procedure, next }) => {
+        const access = getAccessMeta(procedure);
+        if (access?.authentication === 'none') {
+          return await next({ context: { principal: undefined as Principal | undefined } });
+        }
+        const p = context.principal;
+        if (p && VERIFIED.get(p)?.active()) {
+          return await next({ context: { principal: p as Principal | undefined } });
+        }
+        fallbackAuthCalls += 1;
+        throw new ORPCError('UNAUTHORIZED', { message: 'authentication-required' });
+      })
+      .router({
+        publicPing: baseImpl.publicPing.handler(() => ({ pong: true })),
+        slowStep: baseImpl.slowStep.handler(async function* ({ context, signal }) {
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 15);
+            signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+          });
+          if (signal?.aborted) return;
+          yield { step: 1, subject: context.principal!.subject };
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, 15);
+            signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+          });
+          if (signal?.aborted) return;
+          yield { step: 2, subject: context.principal!.subject };
         }),
-      });
-      return s;
-    },
-    { responseMode: 'auto', legacy: 'stateless', keepAliveMs: 0 },
+      }),
   );
 
-  const ALLOWED_EXACT_ORIGINS = new Set(['https://app.acme.example', 'http://localhost:3000']);
-  const authenticator = {
-    mayEmitSetCookies: false,
-    authenticate(authHeader: string | null): Principal | null {
-      authCalls += 1;
-      if (authHeader === 'Bearer valid-token') {
-        return Object.freeze({ subject: 'user:alice', scopes: ['orders:read'] });
-      }
-      return null;
-    },
-  };
-
-  const app = new Hono();
-  app.use(
-    '*',
-    cors({
-      origin: (origin) => (ALLOWED_EXACT_ORIGINS.has(origin) ? origin : null),
-      allowMethods: ['POST', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization', 'MCP-Protocol-Version', 'Mcp-Method', 'Mcp-Name'],
-      credentials: true,
-    }),
-  );
-
-  app.all('/api/mcp', async (c) => {
-    const req = c.req.raw;
-    // 1. Method gate (stateless POST only; OPTIONS already handled by Hono CORS)
-    if (req.method !== 'POST') {
-      return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'POST, OPTIONS' });
-    }
-    // 2. Host DNS-rebinding gate
-    const hostReject = hostHeaderValidationResponse(req, [...localhostAllowedHostnames(), 'orders.acme.example']);
-    if (hostReject) return hostReject;
-    // 3. Exact Origin gate (port + scheme exact; rejects empty/null/wrong-port; passes absent Origin for non-browser)
-    const originHeader = req.headers.get('origin');
-    if (originHeader !== null && !ALLOWED_EXACT_ORIGINS.has(originHeader)) {
-      return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden Origin' }, id: null }, 403);
-    }
-    // 4. Pre-authenticator cookie-sink check BEFORE authenticate()
-    const hasCookie = Boolean(req.headers.get('cookie')?.trim());
-    if (authenticator.mayEmitSetCookies || hasCookie) {
-      return c.json({ error: 'authn.set-cookies-sink-required' }, 503);
-    }
-    // 5. Reject legacy JSON-RPC batch arrays and out-of-scope subscriptions/listen BEFORE handler
-    const parsed = await req.clone().json().catch(() => undefined);
-    if (Array.isArray(parsed)) {
-      return c.json({ jsonrpc: '2.0', error: { code: -32600, message: 'MCP_BATCH_UNSUPPORTED' }, id: null }, 400);
-    }
-    if (parsed && typeof parsed === 'object' && (parsed as Record<string, unknown>).method === 'subscriptions/listen') {
-      return c.json(
-        {
-          jsonrpc: '2.0',
-          error: { code: -32601, message: 'Method not found: subscriptions/listen' },
-          id: (parsed as Record<string, unknown>).id ?? null,
-        },
-        200,
-      );
-    }
-    // 6. HTTP-edge authn ('service-default') with exchange-scoped RequestPrincipalScope transfer
-    const principal = authenticator.authenticate(req.headers.get('authorization'));
-    if (!principal) {
-      return c.json({ error: 'unauthorized' }, 401);
-    }
-    let scopeActive = true;
-    let ended = false;
-    const endScope = () => {
-      if (ended) return;
-      ended = true;
-      scopeActive = false;
-      scopeEndCount += 1;
-      VERIFIED.delete(principal);
-      authInfoPrincipals.delete(authInfo);
-    };
-    const authInfo: AuthInfo = {
-      token: 'netscript-verified-exchange',
-      clientId: principal.subject,
-      scopes: [...principal.scopes],
-    };
-    VERIFIED.set(principal, { active: () => scopeActive });
-    authInfoPrincipals.set(authInfo, principal);
-    requestIdentitySet.add(req);
-    req.signal.addEventListener('abort', endScope, { once: true });
-
-    try {
-      const rawResponse = await mcpHandler.fetch(req, { authInfo });
-      if (rawResponse.headers.get('content-type')?.includes('text/event-stream') && rawResponse.body) {
-        const reader = rawResponse.body.getReader();
-        const wrapped = new ReadableStream<Uint8Array>({
-          async pull(controller) {
-            try {
-              const { done, value } = await reader.read();
-              if (done) {
-                endScope();
-                controller.close();
-              } else {
-                controller.enqueue(value);
-              }
-            } catch (err) {
-              endScope();
-              controller.error(err);
-            }
-          },
-          async cancel(reason) {
-            try {
-              await reader.cancel(reason);
-            } finally {
-              endScope();
-            }
-          },
-        });
-        return new Response(wrapped, {
-          status: rawResponse.status,
-          statusText: rawResponse.statusText,
-          headers: rawResponse.headers,
-        });
-      }
-      endScope();
-      return rawResponse;
-    } catch (err) {
-      endScope();
-      throw err;
-    }
+  const fullRegistrar = new McpRegistrar(router, { filter: createNetScriptMcpFilter() });
+  const anonRegistrar = new McpRegistrar(router, {
+    filter: createNetScriptMcpFilter({ anonymousOnly: true }),
   });
 
-  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, (req) => app.fetch(req));
-  const baseUrl = `http://127.0.0.1:${server.addr.port}/api/mcp`;
+  const ALLOWED_EXACT_ORIGINS = new Set(['https://app.acme.example']);
 
-  try {
-    // 1. CORS OPTIONS preflight short-circuits with 204, 0 authn, 0 tool executions
-    const preflight = await fetch(baseUrl, {
-      method: 'OPTIONS',
-      headers: {
-        origin: 'https://app.acme.example',
-        'access-control-request-method': 'POST',
-        'access-control-request-headers': 'authorization, content-type',
+  function buildMcpApp(mountPath: string, authMode: 'service-default' | 'per-procedure') {
+    const authInfoPrincipals = new WeakMap<AuthInfo, Principal>();
+    const mcpHandler = createMcpHandler(
+      async (reqCtx) => {
+        const s = new McpServer({ name: 'orders', version: '1.0.0' });
+        const p = reqCtx.authInfo ? authInfoPrincipals.get(reqCtx.authInfo) : undefined;
+        // Anonymous callers in per-procedure mode only see `authentication: 'none'` tools!
+        const activeRegistrar = p === undefined && authMode === 'per-procedure' ? anonRegistrar : fullRegistrar;
+        await activeRegistrar.register(s, {
+          context: (ctx: ServerContext) => ({
+            principal: (ctx.http?.authInfo ? authInfoPrincipals.get(ctx.http.authInfo) : undefined) ?? p,
+          }),
+        });
+        return s;
       },
+      { responseMode: 'auto', legacy: 'stateless', keepAliveMs: 0, maxRequestBodySize: 2_048 },
+    );
+
+    const app = new Hono();
+    app.use(
+      '*',
+      cors({
+        origin: (origin) => (ALLOWED_EXACT_ORIGINS.has(origin) ? origin : null),
+        allowMethods: ['POST', 'OPTIONS'],
+        allowHeaders: ['Content-Type', 'Authorization', 'MCP-Protocol-Version', 'Mcp-Method', 'Mcp-Name'],
+        credentials: true,
+      }),
+    );
+
+    app.all(mountPath, async (c) => {
+      const req = c.req.raw;
+      if (req.method !== 'POST') return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'POST, OPTIONS' });
+      const hostReject = hostHeaderValidationResponse(req, [...localhostAllowedHostnames(), 'orders.acme.example']);
+      if (hostReject) return hostReject;
+      const originHeader = req.headers.get('origin');
+      if (originHeader !== null && !ALLOWED_EXACT_ORIGINS.has(originHeader)) {
+        return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Forbidden Origin' }, id: null }, 403);
+      }
+      if (req.headers.get('cookie')?.trim()) {
+        return c.json({ error: 'authn.set-cookies-sink-required' }, 503);
+      }
+
+      // Bounded single-pass body read BEFORE JSON parsing (413 on > 2048 B)
+      const bodyOutcome = await readBoundedJsonBody(req, 2_048);
+      if (bodyOutcome.status === 'too-large') {
+        return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Payload Too Large' }, id: null }, 413);
+      }
+      if (bodyOutcome.status === 'invalid-json') {
+        return c.json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null }, 400);
+      }
+      const parsedBody = bodyOutcome.parsed;
+      if (Array.isArray(parsedBody)) {
+        return c.json({ jsonrpc: '2.0', error: { code: -32600, message: 'MCP_BATCH_UNSUPPORTED' }, id: null }, 400);
+      }
+      if (
+        parsedBody &&
+        typeof parsedBody === 'object' &&
+        (parsedBody as Record<string, unknown>).method === 'subscriptions/listen'
+      ) {
+        return c.json({ jsonrpc: '2.0', error: { code: -32601, message: 'Method not found' }, id: null }, 200);
+      }
+
+      // Credential presence & authn distinction (absent vs invalid vs expired)
+      const authHeader = req.headers.get('authorization')?.trim();
+      const hasCredential = Boolean(authHeader);
+      let principal: Principal | undefined;
+      if (authMode === 'service-default' || hasCredential) {
+        authCalls += 1;
+        if (authHeader === 'Bearer valid-token') {
+          principal = Object.freeze({ subject: 'user:alice', scopes: ['orders:read'], expMs: Date.now() + 60_000 });
+        } else if (authHeader === 'Bearer expired-token') {
+          return c.json({ error: 'expired_token' }, 401);
+        } else {
+          return c.json({ error: 'unauthorized' }, 401);
+        }
+      }
+
+      let scopeActive = true;
+      let ended = false;
+      const authInfo: AuthInfo | undefined = principal
+        ? { token: 'netscript-verified-exchange', clientId: principal.subject, scopes: [...principal.scopes] }
+        : undefined;
+      const endScope = () => {
+        if (ended) return;
+        ended = true;
+        scopeActive = false;
+        if (principal) {
+          scopeEndCount += 1;
+          VERIFIED.delete(principal);
+        }
+        if (authInfo) authInfoPrincipals.delete(authInfo);
+      };
+      if (principal && authInfo) {
+        VERIFIED.set(principal, { active: () => scopeActive });
+        authInfoPrincipals.set(authInfo, principal);
+      }
+      req.signal.addEventListener('abort', endScope, { once: true });
+
+      try {
+        const rawResponse = await mcpHandler.fetch(req, { ...(authInfo ? { authInfo } : {}), parsedBody });
+        if (rawResponse.headers.get('content-type')?.includes('text/event-stream') && rawResponse.body) {
+          const reader = rawResponse.body.getReader();
+          const wrapped = new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              try {
+                const { done, value } = await reader.read();
+                if (done) {
+                  endScope();
+                  controller.close();
+                } else {
+                  controller.enqueue(value);
+                }
+              } catch (err) {
+                endScope();
+                controller.error(err);
+              }
+            },
+            async cancel(reason) {
+              try {
+                await reader.cancel(reason);
+              } finally {
+                endScope();
+              }
+            },
+          });
+          return new Response(wrapped, {
+            status: rawResponse.status,
+            statusText: rawResponse.statusText,
+            headers: rawResponse.headers,
+          });
+        }
+        endScope();
+        return rawResponse;
+      } catch (err) {
+        endScope();
+        throw err;
+      }
     });
-    assertEquals(preflight.status, 204);
-    assertEquals(preflight.headers.get('access-control-allow-origin'), 'https://app.acme.example');
+
+    return { app, mcpHandler };
+  }
+
+  // A. Custom mount `/custom/mcp` in `service-default` mode on LIVE Deno.serve
+  const svcDefault = buildMcpApp('/custom/mcp', 'service-default');
+  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, (req) => svcDefault.app.fetch(req));
+  const customUrl = `http://127.0.0.1:${server.addr.port}/custom/mcp`;
+  try {
+    // 1. Denied CORS preflight -> 204 WITHOUT Access-Control-Allow-Origin, 0 authn
+    authCalls = 0;
+    const deniedPreflight = await fetch(customUrl, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://evil.attacker.example', 'access-control-request-method': 'POST' },
+    });
+    assertEquals(deniedPreflight.status, 204);
+    assertEquals(deniedPreflight.headers.get('access-control-allow-origin'), null);
     assertEquals(authCalls, 0);
-    assertEquals(toolExecutions, 0);
 
-    // 2. GET & DELETE return 405 Method Not Allowed
-    assertEquals((await fetch(baseUrl, { method: 'GET' })).status, 405);
-    assertEquals((await fetch(baseUrl, { method: 'DELETE' })).status, 405);
-
-    // 3. Exact Origin port mismatch (`http://localhost:9999`) & empty Origin rejected with 403!
-    const badPortOrigin = await fetch(baseUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'http://localhost:9999' },
-      body: '{}',
-    });
-    assertEquals(badPortOrigin.status, 403);
-    await badPortOrigin.body?.cancel();
-
-    const nullOrigin = await fetch(baseUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', origin: 'null' },
-      body: '{}',
-    });
-    assertEquals(nullOrigin.status, 403);
-    await nullOrigin.body?.cancel();
-
-    // 4. Pre-authenticator cookie-sink rejection: 503 BEFORE calling authenticate()!
-    const cookieRes = await fetch(baseUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', cookie: 'session=refresh-once' },
-      body: '{}',
-    });
-    assertEquals(cookieRes.status, 503);
-    await cookieRes.body?.cancel();
-    assertEquals(authCalls, 0, 'authenticate() must NOT run when cookie-sink pre-check fails');
-
-    // 5. Legacy JSON-RPC batch rejected fail-closed with 400; subscriptions/listen rejected -32601
-    const batchRes = await fetch(baseUrl, {
+    // 2. Oversized body (> 2048B) rejected with 413 BEFORE JSON parsing & BEFORE authn!
+    const tooLarge = await fetch(customUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer valid-token' },
-      body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }]),
+      body: JSON.stringify({ junk: 'x'.repeat(3_000) }),
     });
-    assertEquals(batchRes.status, 400);
-    await batchRes.body?.cancel();
+    assertEquals(tooLarge.status, 413);
+    await tooLarge.body?.cancel();
+    assertEquals(authCalls, 0);
 
-    const listenRes = await fetch(
-      makeModernMcpRequest(baseUrl, 'subscriptions/listen', {}, { headers: { authorization: 'Bearer valid-token' } }),
-    );
-    const listenJson = await listenRes.json() as { error: { code: number } };
-    assertEquals(listenJson.error.code, -32601);
-
-    // 6. Delayed successful modern 2026-07-28 SSE over LIVE Deno.serve + real Hono scope transfer
+    // 3. Same Hono scope owner: delayed SSE completion -> scopeEndCount === 1
     scopeEndCount = 0;
-    const sseRes = await fetch(
-      makeModernMcpRequest(baseUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
+    const sseOk = await fetch(
+      makeModernMcpRequest(customUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
         headers: { authorization: 'Bearer valid-token' },
-        meta: { progressToken: 'p-live-sse' },
+        meta: { progressToken: 'p-complete' },
       }),
     );
-    assertEquals(sseRes.status, 200);
-    assertStringIncludes(sseRes.headers.get('content-type') ?? '', 'text/event-stream');
-    const sseFrames = await parseSseJsonMessages(sseRes);
-    assertEquals(sseFrames.filter((m) => m.method === 'notifications/progress').length, 2);
-    const term = sseFrames.find((m) => m.id === 1) as { result: { structuredContent: unknown; isError?: boolean } };
-    assertEquals(term.result.isError, undefined);
-    assertEquals(term.result.structuredContent, { step: 2, subject: 'user:alice' });
-    assertEquals(fallbackAuthCalls, 0);
-    // Allow Deno server stream finalizer tick, then verify strictly 1× scope revocation!
+    const frames = await parseSseJsonMessages(sseOk);
+    assertEquals((frames.find((m) => m.id === 1) as { result: { structuredContent: unknown } }).result.structuredContent, {
+      step: 2,
+      subject: 'user:alice',
+    });
     await new Promise((r) => setTimeout(r, 10));
-    assertEquals(scopeEndCount, 1, 'RequestPrincipalScope must be revoked strictly once');
+    assertEquals(scopeEndCount, 1);
 
-    // 7. Legacy 2025-11-25 stateless call over live Deno.serve proves request.clone() + AuthInfo identity bridge
-    const legacyRes = await fetch(
-      makeLegacyMcpRequest(baseUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
+    // 4. Same Hono scope owner: mid-stream disconnect -> scopeEndCount === 1 (total 2)
+    const ac = new AbortController();
+    const sseDisc = await fetch(
+      makeModernMcpRequest(customUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
         headers: { authorization: 'Bearer valid-token' },
+        signal: ac.signal,
+        meta: { progressToken: 'p-disc' },
       }),
     );
-    const legacyFrames = await parseSseJsonMessages(legacyRes);
-    const legacyTerm = legacyFrames.find((m) => m.id === 1) as { result: { structuredContent: unknown } };
-    assertEquals(legacySawOriginalRequestIdentity, false);
-    assertEquals(legacyTerm.result.structuredContent, { step: 2, subject: 'user:alice' });
+    const r = sseDisc.body!.getReader();
+    await r.read(); // receive progress tick 1
+    ac.abort('client-gone');
+    await r.cancel('client-gone').catch(() => {});
+    await new Promise((r2) => setTimeout(r2, 20));
+    assertEquals(scopeEndCount, 2, 'Disconnect must revoke scope strictly once via same Hono owner');
+    assertEquals(fallbackAuthCalls, 0);
+  } finally {
+    await svcDefault.mcpHandler.close();
+    await server.shutdown();
+  }
+
+  // B. `per-procedure` mode: anonymous tools/list hides protected tools, public call succeeds,
+  //    protected call returns UNAUTHORIZED, expired credential returns HTTP 401, foreign Host -> 403!
+  const perProc = buildMcpApp('/api/mcp', 'per-procedure');
+  try {
+    const foreignHostRes = await perProc.app.fetch(
+      makeModernMcpRequest('http://evil.attacker.example/api/mcp', 'tools/list', {}, {
+        headers: { host: 'evil.attacker.example' },
+      }),
+    );
+    assertEquals(foreignHostRes.status, 403);
+
+    const anonList = (await (await perProc.app.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/list', {}, { headers: { host: 'localhost' } }),
+    )).json()) as { result: { tools: Array<{ name: string }> } };
+    assertEquals(anonList.result.tools.map((t) => t.name), ['publicPing']);
+
+    const anonPublic = (await (await perProc.app.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'publicPing', arguments: {} }, {
+        headers: { host: 'localhost' },
+      }),
+    )).json()) as { result: { structuredContent: unknown } };
+    assertEquals(anonPublic.result.structuredContent, { pong: true });
+
+    // Anonymous callers use anonRegistrar -> protected `slowStep` is NOT even registered (zero registration/exec)!
+    const anonProtected = (await (await perProc.app.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'slowStep', arguments: {} }, {
+        headers: { host: 'localhost' },
+      }),
+    )).json()) as { error: { code: number; message: string } };
+    assertEquals(anonProtected.error.code, -32602);
     assertEquals(fallbackAuthCalls, 0);
 
-    // 8. Modern server/discover succeeds after authn
-    const discRes = await fetch(
-      makeModernMcpRequest(baseUrl, 'server/discover', {}, { headers: { authorization: 'Bearer valid-token' } }),
+    const expiredRes = await perProc.app.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/list', {}, {
+        headers: { host: 'localhost', authorization: 'Bearer expired-token' },
+      }),
     );
-    assertEquals(discRes.status, 200);
-    const discJson = await discRes.json() as { result: { supportedVersions: string[] } };
-    assert(discJson.result.supportedVersions.includes('2026-07-28'));
+    assertEquals(expiredRes.status, 401);
   } finally {
-    await mcpHandler.close();
-    await server.shutdown();
+    await perProc.mcpHandler.close();
   }
 });
 
 // ============================================================================
-// Probe M4: Progress bounds (with/without progressToken, oversized early/final),
-//           empty-iterator guard, non-coop unary timeout race, Deno HTTP abort,
-//           AND NetScript unified shutdown across BOTH modern 2026 & legacy 2025
+// Probe M4: B4 (stalled binary stream timeout+cancel+unlock, pending factory
+//           at shutdown, ALL 4 transports shutdown: modern, legacy, stdio/mem)
 // ============================================================================
 
-Deno.test('Probe M4: progress/empty/unary bounds, live Deno HTTP abort, and unified modern+legacy shutdown drain', async () => {
+Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fence, and all-4-transport teardown', async () => {
   const serializer = new OpenAPIJsonSerializer();
-  let nonCoopUnaryTimer: ReturnType<typeof setTimeout> | undefined;
-  let infiniteCleanupCount = 0;
+  let stalledStreamCancelled = false;
+  let stalledStreamRef: ReadableStream<Uint8Array> | undefined;
 
-  const router = {
-    emptyStream: os
-      .meta(mcpMeta({ enabled: true }))
-      .output(eventIterator(z.object({ done: z.boolean() })))
-      .handler(async function* () {}),
-    oversizedEarlyProgress: os
-      .meta(mcpMeta({ enabled: true }))
-      .handler(async function* () {
-        yield { chunk: 'x'.repeat(500) };
-        yield { ok: true };
-      }),
-    infiniteNoToken: os
-      .meta(mcpMeta({ enabled: true, maxProgressEvents: 3 }))
-      .handler(async function* () {
-        let i = 0;
-        try {
-          while (true) yield { i: ++i };
-        } finally {
-          infiniteCleanupCount += 1;
-        }
-      }),
-    nonCoopUnary: os
-      .meta(mcpMeta({ enabled: true }))
-      .handler(async () => {
-        await new Promise<void>((resolve) => {
-          nonCoopUnaryTimer = setTimeout(resolve, 60_000);
-        });
-        return { ok: true };
-      }),
-  };
+  const router = projectAuthoritativeMcpRouter({
+    stalledBinary: os.meta(mcpMeta({ enabled: true })).handler(() => {
+      stalledStreamRef = new ReadableStream<Uint8Array>({
+        pull() {
+          return new Promise<void>(() => {}); // intentionally never resolves!
+        },
+        cancel() {
+          stalledStreamCancelled = true;
+        },
+      });
+      return stalledStreamRef;
+    }),
+  });
 
-  // Race unary calls against TimeoutHandlerPlugin's aborted signal so non-cooperative unary handlers never hang MCP!
-  const unaryTimeoutRacePlugin = {
-    name: 'netscript-unary-timeout-race',
-    init(options: Record<string, unknown>) {
-      const existingClient = (options.clientInterceptors as Array<(...a: unknown[]) => unknown>) ?? [];
-      return {
-        ...options,
-        clientInterceptors: [
-          ...existingClient,
-          async (opts: { signal?: AbortSignal; next: () => Promise<unknown> }) => {
-            const sig = opts.signal;
-            if (!sig) return await opts.next();
-            if (sig.aborted) throw new ORPCError('TIMEOUT', { message: 'Request timed out' });
-            return await new Promise((resolve, reject) => {
-              const onAbort = () => reject(new ORPCError('TIMEOUT', { message: 'Request timed out' }));
-              sig.addEventListener('abort', onAbort, { once: true });
-              opts.next().then(
-                (v) => {
-                  sig.removeEventListener('abort', onAbort);
-                  resolve(v);
-                },
-                (e) => {
-                  sig.removeEventListener('abort', onAbort);
-                  reject(e);
-                },
-              );
-            });
-          },
-        ],
-      };
-    },
-  };
-
-  const guardedRegistrar = new McpRegistrar(router, {
+  const registrar = new McpRegistrar(router, {
     filter: createNetScriptMcpFilter(),
     serializer,
     plugins: [
       createNetScriptOutputGuardPlugin(serializer, {
         maxResultBytes: 512,
-        maxProgressEventBytes: 128,
+        maxWireResultBytes: 1024,
+        maxProgressEventBytes: 256,
         maxExchangeProgressBytes: 1024,
-        defaultMaxProgressEvents: 5,
-        allowBinaryResults: false,
-        maxBinaryBytes: 64,
+        defaultMaxProgressEvents: 10,
+        allowBinaryResults: true,
+        maxBinaryBytes: 256,
         maxTraversalDepth: 16,
       }) as never,
-      unaryTimeoutRacePlugin as never,
       new SignalSyncHandlerPlugin(),
-      new TimeoutHandlerPlugin({ timeout: 80, streamingTimeout: 80 }),
+      new TimeoutHandlerPlugin({ timeout: 30, streamingTimeout: 30 }),
     ],
   });
-  const handler = createMcpHandler(async () => {
-    const s = new McpServer({ name: 'bounds', version: '1.0.0' });
-    await guardedRegistrar.register(s);
+  const binHandler = createMcpHandler(async () => {
+    const s = new McpServer({ name: 'stalled', version: '1.0.0' });
+    await registrar.register(s);
     return s;
   }, { keepAliveMs: 0 });
 
   try {
-    // 1. Empty iterator mapped cleanly to TOOL_EMPTY_STREAM_RESULT
-    const emptyJson = (await (await handler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'emptyStream', arguments: {} }),
-    )).json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
-    assertEquals(emptyJson.result.isError, true);
-    assertEquals(JSON.parse(emptyJson.result.content[0].text).code, 'TOOL_EMPTY_STREAM_RESULT');
-
-    // 2. Oversized early progress yield rejected immediately
-    const earlyJson = (await (await handler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'oversizedEarlyProgress', arguments: {} }),
-    )).json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
-    assertEquals(JSON.parse(earlyJson.result.content[0].text).code, 'TOOL_PROGRESS_EVENT_TOO_LARGE');
-
-    // 3. Infinite iterator WITHOUT progressToken STILL bounded by maxProgressEvents & runs finally!
-    const infJson = (await (await handler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'infiniteNoToken', arguments: {} }),
-    )).json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
-    assertEquals(JSON.parse(infJson.result.content[0].text).code, 'TOOL_PROGRESS_LIMIT_EXCEEDED');
-    assertEquals(infiniteCleanupCount, 1);
-
-    // 4. Non-cooperative unary handler bounded by unaryTimeoutRacePlugin (~80ms instead of 60s)
+    // R2 B4 counter-probe: stalled binary stream under 30ms deadline -> TIMEOUT, cancelled, UNLOCKED!
     const t0 = performance.now();
-    const unaryJson = (await (await handler.fetch(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'nonCoopUnary', arguments: {} }),
+    const res = (await (await binHandler.fetch(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'stalledBinary', arguments: {} }),
     )).json()) as { result: { isError: boolean; content: Array<{ text: string }> } };
-    const unaryMs = performance.now() - t0;
-    assertEquals(JSON.parse(unaryJson.result.content[0].text).code, 'TIMEOUT');
-    assert(unaryMs < 2_000, `Expected unary timeout << 2s, got ${unaryMs}ms`);
+    const elapsed = performance.now() - t0;
+    assertEquals(res.result.isError, true);
+    assertEquals(JSON.parse(res.result.content[0].text).code, 'TIMEOUT');
+    assert(elapsed < 200, `Stalled binary read must settle << 200ms, got ${elapsed}ms`);
+    assertEquals(stalledStreamCancelled, true, 'Stalled stream must be cancelled on timeout');
+    assertEquals(stalledStreamRef?.locked, false, 'Stalled stream reader lock must be released');
   } finally {
-    if (nonCoopUnaryTimer !== undefined) clearTimeout(nonCoopUnaryTimer);
-    await handler.close();
+    await binHandler.close();
   }
 
-  // 5. NetScript-owned activeExchanges registry shuts down BOTH modern 2026 AND legacy 2025 SSE calls + live Deno cancel
+  // Unified shutdown across ALL 4 transports + pending async factory straggler!
+  const modernStarted = Promise.withResolvers<void>();
+  const modernCleaned = Promise.withResolvers<void>();
   const legacyStarted = Promise.withResolvers<void>();
   const legacyCleaned = Promise.withResolvers<void>();
-  const liveStarted = Promise.withResolvers<void>();
-  const liveAborted = Promise.withResolvers<void>();
-  const liveCleaned = Promise.withResolvers<void>();
-  let liveAbortAt: number | undefined;
+  const sessionStarted = Promise.withResolvers<void>();
+  const sessionCleaned = Promise.withResolvers<void>();
+  const factoryEntered = Promise.withResolvers<void>();
+  const releaseFactory = Promise.withResolvers<void>();
 
-  const drainRouter = {
-    waitLegacy: os.meta(mcpMeta({ enabled: true })).handler(async function* ({ signal }) {
+  const makeWaitProc = (
+    started: PromiseWithResolvers<void>,
+    cleaned: PromiseWithResolvers<void>,
+  ) =>
+    os.meta(mcpMeta({ enabled: true })).handler(async function* ({ signal }) {
       try {
-        yield { phase: 'legacy-running' };
-        legacyStarted.resolve();
+        yield { phase: 'running' };
+        started.resolve();
         await new Promise<void>((resolve) => {
           if (signal?.aborted) return resolve();
           signal?.addEventListener('abort', () => resolve(), { once: true });
         });
       } finally {
-        legacyCleaned.resolve();
+        cleaned.resolve();
       }
-    }),
-    waitLive: os.meta(mcpMeta({ enabled: true })).handler(async function* ({ signal }) {
-      try {
-        yield { phase: 'live-running' };
-        liveStarted.resolve();
-        await new Promise<void>((resolve) => {
-          if (signal?.aborted) return resolve();
-          signal?.addEventListener('abort', () => {
-            liveAbortAt = performance.now();
-            liveAborted.resolve();
-            resolve();
-          }, { once: true });
-        });
-      } finally {
-        liveCleaned.resolve();
-      }
-    }),
-  };
+    });
 
-  const activeServers = new Set<McpServer>();
-  let closing = false;
+  const drainRouter = projectAuthoritativeMcpRouter({
+    waitModern: makeWaitProc(modernStarted, modernCleaned),
+    waitLegacy: makeWaitProc(legacyStarted, legacyCleaned),
+    waitSession: makeWaitProc(sessionStarted, sessionCleaned),
+  });
   const drainRegistrar = new McpRegistrar(drainRouter, {
     filter: createNetScriptMcpFilter(),
     plugins: [new SignalSyncHandlerPlugin()],
   });
+
+  const activeExchanges = new Set<McpServer>();
+  const activeSessions = new Set<McpServer>();
+  let closing = false;
+  let stallNextFactory = false;
+
   const drainHandler = createMcpHandler(async () => {
-    const s = new McpServer({ name: 'drain', version: '1.0.0' });
+    const s = new McpServer({ name: 'drain-all', version: '1.0.0' });
+    if (stallNextFactory) {
+      stallNextFactory = false;
+      factoryEntered.resolve();
+      await releaseFactory.promise;
+    }
     await drainRegistrar.register(s);
-    // Fence async-factory stragglers if stop() ran while register() awaited!
     if (closing) {
       await s.close().catch(() => {});
-      throw new Error('service-closing');
+      throw new Error('service-closing-after-factory');
     }
-    activeServers.add(s);
+    activeExchanges.add(s);
     return s;
   }, { legacy: 'stateless', keepAliveMs: 0 });
 
-  const server = Deno.serve({ hostname: '127.0.0.1', port: 0, onListen() {} }, (req) => drainHandler.fetch(req));
-  const url = `http://127.0.0.1:${server.addr.port}/api/mcp`;
+  // 1. Start in-flight modern 2026-07-28 SSE exchange
+  const modRes = await drainHandler.fetch(
+    makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'waitModern', arguments: {} }, {
+      meta: { progressToken: 'p-mod' },
+    }),
+  );
+  const modReader = modRes.body!.getReader();
+  await modReader.read();
+  await modernStarted.promise;
 
-  try {
-    // 5a. Live Deno 2.9.8 HTTP SSE client disconnect latency
-    const ac = new AbortController();
-    const res = await fetch(
-      makeModernMcpRequest(url, 'tools/call', { name: 'waitLive', arguments: {} }, {
-        signal: ac.signal,
-        meta: { progressToken: 'p-live' },
-      }),
-    );
-    const reader = res.body!.getReader();
-    await reader.read();
-    await liveStarted.promise;
-    const cancelSentAt = performance.now();
-    ac.abort('client-disconnected');
-    await reader.cancel('client-disconnected').catch(() => {});
-    await Promise.all([liveAborted.promise, liveCleaned.promise]);
-    const cancelMs = Math.round(((liveAbortAt ?? cancelSentAt) - cancelSentAt) * 10) / 10;
-    console.log(`[Probe M4] Live Deno 2.9.8 SSE cancel latencyMs=${cancelMs}`);
+  // 2. Start in-flight legacy 2025-11-25 SSE exchange
+  const legRes = await drainHandler.fetch(
+    makeLegacyMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'waitLegacy', arguments: {} }, {
+      meta: { progressToken: 'p-leg' },
+    }),
+  );
+  const legReader = legRes.body!.getReader();
+  await legReader.read();
+  await legacyStarted.promise;
 
-    // 5b. Legacy 2025-11-25 SSE call closed cleanly by NetScript's unified `activeServers` registry
-    const legacyRes = await drainHandler.fetch(
-      makeLegacyMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'waitLegacy', arguments: {} }, {
-        meta: { progressToken: 'p-legacy' },
-      }),
-    );
-    const legacyReader = legacyRes.body!.getReader();
-    await legacyReader.read();
-    await legacyStarted.promise;
+  // 3. Start in-flight reusable in-process/stdio session
+  const sessionServer = new McpServer({ name: 'session', version: '1.0.0' });
+  await drainRegistrar.register(sessionServer);
+  activeSessions.add(sessionServer);
+  const [cT, sT] = InMemoryTransport.createLinkedPair();
+  await sessionServer.connect(sT);
+  await cT.start();
+  await cT.send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'sess', version: '1.0.0' } },
+  } as never);
+  await cT.send({ jsonrpc: '2.0', method: 'notifications/initialized' } as never);
+  await cT.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'waitSession', arguments: {} } } as never);
+  await sessionStarted.promise;
 
-    // Unified NetScript shutdown closes BOTH modern handler AND tracked legacy servers
-    closing = true;
-    await drainHandler.close();
-    await Promise.all([...activeServers].map((s) => s.close().catch(() => {})));
-    activeServers.clear();
-    await legacyCleaned.promise;
-    await legacyReader.cancel().catch(() => {});
-  } finally {
-    await drainHandler.close().catch(() => {});
-    await server.shutdown();
-  }
+  // 4. Start a 4th request stalled inside async factory BEFORE shutdown triggers!
+  stallNextFactory = true;
+  const pendingFactoryPromise = drainHandler.fetch(
+    makeModernMcpRequest('http://localhost/api/mcp', 'tools/list', {}),
+  );
+  await factoryEntered.promise;
+
+  // Trigger unified NetScript shutdown -> closes modern, legacy, session, AND fences pending factory!
+  closing = true;
+  await drainHandler.close();
+  await Promise.all([
+    ...[...activeExchanges].map((s) => s.close().catch(() => {})),
+    ...[...activeSessions].map((s) => s.close().catch(() => {})),
+  ]);
+  activeExchanges.clear();
+  activeSessions.clear();
+  releaseFactory.resolve();
+  const stragglerRes = await pendingFactoryPromise;
+  assertEquals(stragglerRes.status, 500); // fenced after factory returned during closing!
+
+  await Promise.all([modernCleaned.promise, legacyCleaned.promise, sessionCleaned.promise]);
+  await modReader.cancel().catch(() => {});
+  await legReader.cancel().catch(() => {});
+  await cT.close();
 });
 
 // ============================================================================
-// Probe M5: Pre-span routingInterceptor trace-parent precedence (_meta vs HTTP
-//           fallback vs malformed + baggage scrub) & per-pull ALS detachment
+// Probe M5: B6 (Explicit NetScript SpanKind.SERVER span, exact parentSpanId,
+//           real W3C TraceContext + Baggage filtering on BOTH _meta & HTTP
+//           fallback, and per-pull + finally cleanup ALS isolation)
 // ============================================================================
 
-Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback, malformed scrub, and per-pull ALS isolation', async () => {
+Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C baggage filtering, and pull+cleanup ALS isolation', async () => {
   interface RecordedSpan {
     name: string;
+    kind: SpanKind;
     traceId: string;
+    spanId: string;
     parentSpanId?: string;
     attributes: Record<string, unknown>;
     ended: boolean;
@@ -1713,29 +1642,52 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
   function parseValidTraceparent(tp: unknown): SpanContext | undefined {
     if (typeof tp !== 'string') return undefined;
     const m = W3C_TRACEPARENT_RE.exec(tp);
-    if (!m) return undefined;
-    if (m[1] === '0'.repeat(32) || m[2] === '0'.repeat(16)) return undefined;
+    if (!m || m[1] === '0'.repeat(32) || m[2] === '0'.repeat(16)) return undefined;
     return { traceId: m[1], spanId: m[2], traceFlags: parseInt(m[3], 16), isRemote: true };
   }
 
-  const w3cPropagator = {
-    fields: () => ['traceparent', 'tracestate'],
+  function parseW3cBaggage(header: unknown): Record<string, string> {
+    if (typeof header !== 'string' || header.trim() === '') return {};
+    const out: Record<string, string> = {};
+    for (const part of header.split(',')) {
+      const idx = part.indexOf('=');
+      if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+    return out;
+  }
+
+  // Real W3C TraceContext + Baggage propagator using @opentelemetry/api's propagation.createBaggage/setBaggage
+  const w3cCompositePropagator = {
+    fields: () => ['traceparent', 'tracestate', 'baggage'],
     inject() {},
     extract(ctx: OtelContext, carrier: Record<string, unknown>, getter: { get: (c: Record<string, unknown>, k: string) => unknown }): OtelContext {
-      const parsed = parseValidTraceparent(getter.get(carrier, 'traceparent'));
-      return parsed ? trace.setSpanContext(ctx, parsed) : ctx;
+      let next = ctx;
+      const sc = parseValidTraceparent(getter.get(carrier, 'traceparent'));
+      if (sc) next = trace.setSpanContext(next, sc);
+      const bag = parseW3cBaggage(getter.get(carrier, 'baggage'));
+      const entries = Object.fromEntries(Object.entries(bag).map(([k, v]) => [k, { value: v }]));
+      if (Object.keys(entries).length > 0) {
+        next = propagation.setBaggage(next, propagation.createBaggage(entries));
+      }
+      return next;
     },
   };
 
   let spanSeq = 1;
   const makeFakeTracer = (): Tracer => {
-    const startSpan = (name: string, options?: { attributes?: Record<string, unknown> }, ctx?: OtelContext): Span => {
+    const startSpan = (
+      name: string,
+      options?: { kind?: SpanKind; attributes?: Record<string, unknown> },
+      ctx?: OtelContext,
+    ): Span => {
       const parentCtx = trace.getSpanContext(ctx ?? otelContext.active());
       const traceId = parentCtx?.traceId ?? '0'.repeat(32);
       const spanId = String(spanSeq++).padStart(16, '0');
       const rec: RecordedSpan = {
         name,
+        kind: options?.kind ?? SpanKind.INTERNAL,
         traceId,
+        spanId,
         parentSpanId: parentCtx?.spanId,
         attributes: { ...(options?.attributes ?? {}) },
         ended: false,
@@ -1761,8 +1713,10 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
       startSpan,
       startActiveSpan(name: string, ...args: unknown[]) {
         const fn = args[args.length - 1] as (s: Span) => unknown;
-        const span = startSpan(name);
-        return otelContext.with(trace.setSpan(otelContext.active(), span), () => fn(span));
+        const opts = args.length >= 2 ? (args[0] as { kind?: SpanKind; attributes?: Record<string, unknown> }) : undefined;
+        const ctx = args.length >= 3 ? (args[1] as OtelContext) : otelContext.active();
+        const span = startSpan(name, opts, ctx);
+        return otelContext.with(trace.setSpan(ctx, span), () => fn(span));
       },
     } as unknown as Tracer;
   };
@@ -1782,7 +1736,7 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
     enable() { return this; },
     disable() { return this; },
   });
-  propagation.setGlobalPropagator(w3cPropagator as never);
+  propagation.setGlobalPropagator(w3cCompositePropagator as never);
   trace.setGlobalTracerProvider({ getTracer: () => makeFakeTracer() } as TracerProvider);
 
   const instrumentation = new ORPCInstrumentation();
@@ -1790,50 +1744,58 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
 
   const callerAls = new AsyncLocalStorage<string>();
   const cleanSnapshot = AsyncLocalStorage.snapshot();
+  const ALLOWED_BAGGAGE_KEYS = new Set(['correlation']);
 
-  const observations: Array<{ traceId?: string; als?: string; baggagePresent?: boolean }> = [];
-  const pullObservations: Array<{ pull: number; traceId?: string; als?: string }> = [];
+  const observations: Array<{ traceId?: string; als?: string; baggageKeys: string[] }> = [];
+  let cleanupAlsObserved: string | undefined = 'not-run';
 
-  const router = {
+  const router = projectAuthoritativeMcpRouter({
     orders: {
       lookup: os
         .meta(mcpMeta({ enabled: true, name: 'lookup_order' }))
         .input(z.object({ orderId: z.string(), secretNote: z.string().optional() }))
         .handler(({ input }) => {
+          const bag = propagation.getBaggage(otelContext.active());
+          const baggageKeys = bag ? bag.getAllEntries().map(([k]) => k).sort() : [];
           observations.push({
             traceId: trace.getSpanContext(otelContext.active())?.traceId,
             als: callerAls.getStore(),
+            baggageKeys,
           });
           return { orderId: input.orderId, ok: true };
         }),
       streamLookup: os
         .meta(mcpMeta({ enabled: true, name: 'stream_lookup' }))
         .handler(async function* () {
-          pullObservations.push({
-            pull: 1,
-            traceId: trace.getSpanContext(otelContext.active())?.traceId,
-            als: callerAls.getStore(),
-          });
-          yield { tick: 1 };
-          await new Promise((r) => setTimeout(r, 5));
-          pullObservations.push({
-            pull: 2,
-            traceId: trace.getSpanContext(otelContext.active())?.traceId,
-            als: callerAls.getStore(),
-          });
-          yield { tick: 2 };
+          try {
+            yield { tick: 1 };
+            yield { tick: 2 };
+          } finally {
+            cleanupAlsObserved = callerAls.getStore();
+          }
         }),
     },
-  };
+  });
 
-  // NetScript routingInterceptor runs BEFORE TracingHandlerPlugin:
-  // 1. Validates _meta.traceparent; valid _meta takes precedence over HTTP parent
-  // 2. Absent/malformed _meta.traceparent falls back to captured HTTP OTel context
-  // 3. Strips untrusted baggage headers
-  // 4. Detaches ambient caller ALS via cleanSnapshot AND wraps AsyncIteratorObject per-pull!
+  function filterBaggageContext(ctx: OtelContext, allowed: ReadonlySet<string>): OtelContext {
+    const existing = propagation.getBaggage(ctx);
+    if (!existing) return ctx;
+    const filtered: Record<string, { value: string }> = {};
+    for (const [k, entry] of existing.getAllEntries()) {
+      if (allowed.has(k)) filtered[k] = { value: entry.value };
+    }
+    const stripped = propagation.deleteBaggage(ctx);
+    return Object.keys(filtered).length > 0
+      ? propagation.setBaggage(stripped, propagation.createBaggage(filtered))
+      : stripped;
+  }
+
+  // oRPC v2 `sortPlugins` uses topological `before`/`after` keyed by plugin `name` (NOT numeric `order`!).
+  // `after: ['~tracing']` runs our `init()` AFTER `TracingHandlerPlugin` (`name: '~tracing'`),
+  // so prepending to `routingInterceptors` places NetScript's `SpanKind.SERVER` MCP span OUTERMOST!
   const mcpTelemetryPlugin = {
     name: 'netscript-mcp-telemetry',
-    order: 1000, // runs ahead of TracingHandlerPlugin!
+    after: ['~tracing'],
     init(options: Record<string, unknown>) {
       const existingRouting = (options.routingInterceptors as Array<(...a: unknown[]) => unknown>) ?? [];
       const existingClient = (options.clientInterceptors as Array<(...a: unknown[]) => unknown>) ?? [];
@@ -1845,21 +1807,49 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
             request: { headers: Record<string, string | string[] | undefined> };
             next: (o?: unknown) => Promise<unknown>;
           }) => {
-            const rawMetaTp = opts.request.headers['traceparent'];
-            const validMetaSpan = parseValidTraceparent(rawMetaTp);
-            // Strip malformed traceparent & untrusted baggage before ORPCInstrumentation sees headers!
-            const sanitizedHeaders = { ...opts.request.headers };
-            delete sanitizedHeaders['baggage'];
-            if (!validMetaSpan) {
-              delete sanitizedHeaders['traceparent'];
-              delete sanitizedHeaders['tracestate'];
+            const validMetaSpan = parseValidTraceparent(opts.request.headers['traceparent']);
+            const metaBag = parseW3cBaggage(opts.request.headers['baggage']);
+            const allowedMetaBag: Record<string, { value: string }> = {};
+            for (const [k, v] of Object.entries(metaBag)) {
+              if (ALLOWED_BAGGAGE_KEYS.has(k)) allowedMetaBag[k] = { value: v };
             }
-            const resolvedParentCtx = validMetaSpan
-              ? trace.setSpanContext(ROOT_CONTEXT, validMetaSpan)
-              : (opts.context.httpOtelContext ?? ROOT_CONTEXT);
+            // Strip raw trace/baggage headers so ORPCInstrumentation inherits OUR explicit SERVER span!
+            const sanitizedHeaders = { ...opts.request.headers };
+            delete sanitizedHeaders['traceparent'];
+            delete sanitizedHeaders['tracestate'];
+            delete sanitizedHeaders['baggage'];
+
+            let parentCtx: OtelContext;
+            if (validMetaSpan) {
+              parentCtx = trace.setSpanContext(ROOT_CONTEXT, validMetaSpan);
+              if (Object.keys(allowedMetaBag).length > 0) {
+                parentCtx = propagation.setBaggage(parentCtx, propagation.createBaggage(allowedMetaBag));
+              }
+            } else {
+              parentCtx = filterBaggageContext(opts.context.httpOtelContext ?? ROOT_CONTEXT, ALLOWED_BAGGAGE_KEYS);
+            }
+
+            // Explicit NetScript SpanKind.SERVER MCP span (since @orpc/opentelemetry calls startSpan with undefined kind!)
+            const tracer = trace.getTracer('@netscript/telemetry/mcp');
             return await cleanSnapshot(() =>
-              otelContext.with(resolvedParentCtx, () =>
-                opts.next({ ...opts, request: { ...opts.request, headers: sanitizedHeaders } })
+              tracer.startActiveSpan(
+                'mcp.tools/call',
+                {
+                  kind: SpanKind.SERVER,
+                  attributes: {
+                    'mcp.method.name': 'tools/call',
+                    'gen_ai.operation.name': 'execute_tool',
+                    'netscript.rpc.transport': 'mcp',
+                  },
+                },
+                parentCtx,
+                async (serverSpan) => {
+                  try {
+                    return await opts.next({ ...opts, request: { ...opts.request, headers: sanitizedHeaders } });
+                  } finally {
+                    serverSpan.end();
+                  }
+                },
               )
             );
           },
@@ -1867,22 +1857,14 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
         ],
         clientInterceptors: [
           ...existingClient,
-          async (opts: {
-            procedure: AnyProcedure;
-            path: string[];
-            input: unknown;
-            next: () => Promise<unknown>;
-          }) => {
+          async (opts: { procedure: AnyProcedure; path: string[]; input: unknown; next: () => Promise<unknown> }) => {
             const span = trace.getActiveSpan();
             const toolName = getMcpToolMeta(opts.procedure)?.name ?? opts.path.join('_');
             const argKeys = opts.input && typeof opts.input === 'object' && !Array.isArray(opts.input)
               ? Object.keys(opts.input as Record<string, unknown>).sort()
               : [];
             span?.setAttributes({
-              'mcp.method.name': 'tools/call',
-              'gen_ai.operation.name': 'execute_tool',
               'gen_ai.tool.name': toolName,
-              'netscript.rpc.transport': 'mcp',
               'rpc.method': opts.path.join('.'),
               'netscript.mcp.arg_keys': argKeys,
             });
@@ -1898,7 +1880,7 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
                     yield step.value;
                   }
                 } finally {
-                  await source.return?.();
+                  await cleanSnapshot(() => otelContext.with(activeCtx, () => source.return?.()));
                 }
               })();
             }
@@ -1915,13 +1897,21 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
   });
 
   const httpTraceId = '11111111111111111111111111111111';
+  const httpParentSpanId = '2222222222222222';
   const metaTraceId = '4bf92f3577b34da6a3ce929d0e0e4736';
-  const httpParentCtx = trace.setSpanContext(ROOT_CONTEXT, {
-    traceId: httpTraceId,
-    spanId: '2222222222222222',
-    traceFlags: 1,
-    isRemote: true,
-  });
+  const metaParentSpanId = '00f067aa0ba902b7';
+  const httpParentCtx = propagation.setBaggage(
+    trace.setSpanContext(ROOT_CONTEXT, {
+      traceId: httpTraceId,
+      spanId: httpParentSpanId,
+      traceFlags: 1,
+      isRemote: true,
+    }),
+    propagation.createBaggage({
+      admin: { value: 'injected-http-baggage' },
+      correlation: { value: 'ok-http' },
+    }),
+  );
 
   const capturedContexts = new WeakMap<AuthInfo, OtelContext>();
   const handler = createMcpHandler(async (reqCtx) => {
@@ -1942,63 +1932,65 @@ Deno.test('Probe M5: pre-span routingInterceptor trace precedence, HTTP fallback
   }
 
   try {
-    // Case A: Valid _meta.traceparent overrides conflicting HTTP traceparent & records keys-only (no secretNote value!)
+    // Case A: _meta.traceparent overrides HTTP parent; untrusted _meta.baggage stripped while allowlisted key kept!
     await (await invokeUnderHttpSpan(
       makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
         name: 'lookup_order',
         arguments: { orderId: 'ord_1', secretNote: 'TOP_SECRET_VALUE' },
       }, {
         meta: {
-          [TRACEPARENT_META_KEY]: `00-${metaTraceId}-00f067aa0ba902b7-01`,
-          [BAGGAGE_META_KEY]: 'tenant=spoofed-admin',
+          [TRACEPARENT_META_KEY]: `00-${metaTraceId}-${metaParentSpanId}-01`,
+          [BAGGAGE_META_KEY]: 'tenant=spoofed-admin,correlation=ok-meta',
         },
       }),
     )).json();
-    assertEquals(observations[0], { traceId: metaTraceId, als: undefined });
+    assertEquals(observations[0], { traceId: metaTraceId, als: undefined, baggageKeys: ['correlation'] });
 
-    // Case B: Absent _meta.traceparent falls back cleanly to active HTTP span parent!
+    // Case B: Absent _meta -> falls back to HTTP parent AND filters untrusted HTTP baggage (`admin` stripped, `correlation` kept!)
     await (await invokeUnderHttpSpan(
       makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
         name: 'lookup_order',
         arguments: { orderId: 'ord_2' },
       }),
     )).json();
-    assertEquals(observations[1], { traceId: httpTraceId, als: undefined });
+    assertEquals(observations[1], { traceId: httpTraceId, als: undefined, baggageKeys: ['correlation'] });
 
-    // Case C: Malformed _meta.traceparent ignored -> falls back cleanly to active HTTP span parent!
+    // Case C: Malformed _meta.traceparent -> ignored, falls back to exact HTTP parentSpanId
     await (await invokeUnderHttpSpan(
       makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
         name: 'lookup_order',
         arguments: { orderId: 'ord_3' },
-      }, { meta: { [TRACEPARENT_META_KEY]: 'not-a-valid-traceparent' } }),
+      }, { meta: { [TRACEPARENT_META_KEY]: 'invalid' } }),
     )).json();
-    assertEquals(observations[2], { traceId: httpTraceId, als: undefined });
+    assertEquals(observations[2], { traceId: httpTraceId, als: undefined, baggageKeys: ['correlation'] });
 
-    // Case D: Per-pull ALS isolation across AsyncIteratorObject tool
+    // Case D: AsyncIteratorObject per-pull AND finally/cleanup ALS detachment!
     const streamRes = await invokeUnderHttpSpan(
-      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
-        name: 'stream_lookup',
-        arguments: {},
-      }, { meta: { progressToken: 'p-als' } }),
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'stream_lookup', arguments: {} }, {
+        meta: { progressToken: 'p-clean' },
+      }),
     );
     await parseSseJsonMessages(streamRes);
-    assertEquals(pullObservations, [
-      { pull: 1, traceId: httpTraceId, als: undefined },
-      { pull: 2, traceId: httpTraceId, als: undefined },
-    ]);
+    assertEquals(cleanupAlsObserved, undefined, 'Iterator finally cleanup must run under detached ALS');
 
-    // Verify span recorded keys-only (`['orderId', 'secretNote']`) and NEVER `TOP_SECRET_VALUE`!
-    const metaSpan = recordedSpans.find(
-      (s) => s.traceId === metaTraceId && s.attributes['gen_ai.tool.name'] === 'lookup_order',
-    );
-    assert(metaSpan !== undefined);
-    assertEquals(metaSpan.attributes['mcp.method.name'], 'tools/call');
-    assertEquals(metaSpan.attributes['gen_ai.operation.name'], 'execute_tool');
-    assertEquals(metaSpan.attributes['netscript.rpc.transport'], 'mcp');
-    assertEquals(metaSpan.attributes['rpc.method'], 'orders.lookup');
-    assertEquals(metaSpan.attributes['netscript.mcp.arg_keys'], ['orderId', 'secretNote']);
-    assert(!JSON.stringify(metaSpan.attributes).includes('TOP_SECRET_VALUE'));
-    assertMatch(`00-${metaTraceId}-00f067aa0ba902b7-01`, W3C_TRACEPARENT_RE);
+    // Assert exact SpanKind.SERVER, exact parentSpanIds, child oRPC span parenting, & keys-only redaction!
+    const metaServerSpan = recordedSpans.find((s) => s.name === 'mcp.tools/call' && s.traceId === metaTraceId);
+    assert(metaServerSpan !== undefined);
+    assertEquals(metaServerSpan.kind, SpanKind.SERVER);
+    assertEquals(metaServerSpan.parentSpanId, metaParentSpanId);
+    assertEquals(metaServerSpan.ended, true);
+
+    const orpcChildSpan = recordedSpans.find((s) => s.traceId === metaTraceId && s.parentSpanId === metaServerSpan.spanId);
+    assert(orpcChildSpan !== undefined, 'oRPC span must be a child of NetScript SpanKind.SERVER MCP span');
+    assertEquals(orpcChildSpan.kind, SpanKind.INTERNAL);
+
+    const httpFallbackServerSpan = recordedSpans.find((s) => s.name === 'mcp.tools/call' && s.traceId === httpTraceId);
+    assert(httpFallbackServerSpan !== undefined);
+    assertEquals(httpFallbackServerSpan.kind, SpanKind.SERVER);
+    assertEquals(httpFallbackServerSpan.parentSpanId, httpParentSpanId);
+
+    assert(!JSON.stringify(recordedSpans).includes('TOP_SECRET_VALUE'));
+    assertMatch(`00-${metaTraceId}-${metaParentSpanId}-01`, W3C_TRACEPARENT_RE);
   } finally {
     await handler.close();
     instrumentation.disable();

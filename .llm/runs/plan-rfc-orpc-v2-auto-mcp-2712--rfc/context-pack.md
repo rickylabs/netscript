@@ -1,6 +1,6 @@
 # Context Pack — RFC: oRPC v2 Native MCP Tool Exposure (`#2712`)
 
-Focused packet for independent DESIGN-EVAL (Round 2) and downstream slice implementers.
+Focused packet for independent DESIGN-EVAL (Round 3) and downstream slice implementers.
 
 ## Primary Artifacts
 - RFC draft: `rfcs/0000-orpc-v2-auto-mcp.md`
@@ -16,7 +16,7 @@ Focused packet for independent DESIGN-EVAL (Round 2) and downstream slice implem
   - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/drift.md`
 
 ## Baseline & Pin Versions
-- Repo HEAD base: `origin/main` `80c45587c` (Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, `zod@^4.6.7`)
+- Repo HEAD base: `origin/main` `05c97a7ae` (merged into branch via `84652a507`; Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, `zod@^4.6.7`)
 - Probed upstream versions (isolated via `--no-lock --no-config`):
   - `@orpc/contract@1.16.6` (v1 parity check)
   - `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/contract@2.0.0-beta.53`, `@orpc/openapi@2.0.0-beta.53`, `@orpc/client@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`

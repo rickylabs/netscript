@@ -1,11 +1,12 @@
 # Research — RFC: oRPC v2 Native MCP Tool Exposure (`#2712`)
 
-Baseline commit: `origin/main` `80c45587c` (Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, `zod@^4.6.7`).
+Baseline commit: `origin/main` `05c97a7ae` (merged into branch via `84652a507`; includes PR `#2709` RFC 0013 S3 scoped CORS preflight headers, PR `#2711` RFC 0012 Stage 1b, Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, `zod@^4.6.7`).
 Upstream packages source-inspected in local Deno npm cache:
 - `@orpc/mcp@2.0.0-beta.53` (`package.json`, `dist/{index,meta,registrar,utils}.{js,d.ts}`)
-- `@orpc/contract@2.0.0-beta.53` (`dist/meta-utils.{js,d.ts}`)
+- `@orpc/contract@2.0.0-beta.53` (`dist/meta-utils.{js,d.ts}`) & `@orpc/contract@1.16.6`
 - `@orpc/server@2.0.0-beta.53` (`dist/{implementer,implementer-router,router-utils,procedure-client}.js`, `dist/adapters/standard/{handler,plugin}.js`, `dist/plugins/{signal-sync,timeout}.js`)
-- `@orpc/opentelemetry@2.0.0-beta.53` (`dist/{tracer.js,instrumentation.d.ts}`)
+- `@orpc/shared@2.0.0-beta.53` (`dist/plugin.js` — `sortPlugins` uses topological `before`/`after` keyed by plugin `name`, NOT numeric `order`!)
+- `@orpc/opentelemetry@2.0.0-beta.53` (`dist/{tracer.js,instrumentation.d.ts}` — `startSpan` passes `options = undefined`, defaulting to `SpanKind.INTERNAL`)
 - `@modelcontextprotocol/server@2.3.1` (`package.json`, `dist/{index,mcp-DIH4cS6P,src-Cqbh3MYc}.mjs`, `dist/{index,createMcpHandler-D4NN8WsG}.d.mts`)
 
 ---
@@ -76,33 +77,33 @@ Upstream packages source-inspected in local Deno npm cache:
 
 ---
 
-## 4. NetScript Codebase Seams & F-5 Surface Audit at `80c45587c` (**source-inspected** & **measured**)
+## 4. NetScript Codebase Seams & F-5 Surface Audit at `05c97a7ae` (**source-inspected** & **measured**)
 
 Independent `deno doc --json` baseline symbol counts (including types; Doctrine F-5 caps total symbols at `≤ 20` per entrypoint):
 - `packages/contracts/mod.ts`: **76**
-- `packages/service/mod.ts`: **134** (under existing `Refactor` verdict, `10-codebase-verdict-and-handoff.md:56`)
+- `packages/service/mod.ts`: **134**
 - `packages/telemetry/attributes.ts`: **65**
 - `packages/telemetry/orpc.ts`: **24**
 
 | Package / Entrypoint | Archetype / Layer | Baseline Symbols | Planned Delta | F-5 / JSR Compliance |
 |---|---|---|---|---|
-| `@netscript/contracts` (`mod.ts`) | Layer 1 — Domain/Contracts | 76 | **+0** (only optional `mcp?: NetScriptMcpMeta` field on existing `NetScriptProcedureMeta`) | Zero debt growth |
-| `@netscript/contracts/mcp` *(new subpath)* | Layer 1 — Domain/Contracts | 0 | **+7** (2 runtime: `mcpMeta`, `getMcpMeta`; 5 types) | **7 ≤ 20 F-5 PASS**; browser-safe, `isolatedDeclarations` + `deno info` verified |
-| `@netscript/service` (`mod.ts`) | Layer 4 — Service Bootstrap | 134 | **+2 structural types (`ServiceMcpMount`, `StartedMcpSurface`), +0 runtime** (plus `withMcp(mount)` on `ServiceBuilder`, `mcp?: ServiceMcpMount` on `DefineServiceOptions`, `mcp?: StartedMcpSurface` on `StartedService`) | Mirrors RFC 0009 `StreamProxyMount`; disabled MCP loads `0` `@orpc/mcp` / `@modelcontextprotocol/server` modules |
-| `@netscript/service/mcp` *(new subpath)* | Layer 4 — Service Runtime | 0 | **+17** (7 runtime: `createMcpMount`, `createServiceMcpStdioServer`, `createServiceMcpInMemoryBridge`, `createNetScriptMcpFilter`, `ServiceMcpConfigError`, `MCP_DEFAULTS`, `MCP_ERROR_CODES`; 10 types) | **17 ≤ 20 F-5 PASS**; zero vendor types leaked |
-| `@netscript/plugin` (`createPluginService`) | Layer 4 — Plugin Runtime | unchanged | **+0** (optional `mcp?: ServiceMcpMount` binding canonical nested `router` only) | Thin pass-through |
-| `@netscript/telemetry/attributes` & `/orpc` | Layer 2 — Telemetry | 65 / 24 | **+0 / +0** | Zero debt growth |
-| `@netscript/telemetry/mcp` *(new subpath)* | Layer 2 — Telemetry | 0 | **+6** (2 runtime: `MCP_ATTRS`, `createMcpTelemetryPlugin`; 4 types) | **6 ≤ 20 F-5 PASS**; aligns `@opentelemetry/api@^1.10.0` at `0.1.0` |
-| `@netscript/mcp` | Layer 2 — Dev/CLI MCP | unchanged | **+0** (strictly dev-time OpenAPI introspection `#1126`/`#1137`/`#1139`, docs, CLI) | Preserves Layer 2 vs Layer 4 separation |
-| `@netscript/ai` & `plugins/ai` | Layer 3/4 — AI Runtime | unchanged | Consumes `/api/mcp` via `plugin ai mcp add <id> --service <svc> --path /api/mcp --auth <ENV>` (PR `#2590`) | Zero breaking CLI changes |
+| `@netscript/contracts` (`mod.ts`) | Arch 1 — Contracts | 76 | **+0** (only optional `mcp?: NetScriptMcpMeta` field on existing `NetScriptProcedureMeta`) | **+0 delta** |
+| `@netscript/contracts/mcp` *(new subpath)* | Arch 1 — Contracts | 0 | **+7** (2 runtime: `mcpMeta`, `getMcpMeta`; 5 types) | **7 ≤ 20 F-5 PASS**; `isolatedDeclarations` + `deno info` verified |
+| `@netscript/service` (`mod.ts`) | Arch 4 — Service Bootstrap | 134 | **+0** (`withMcp`, `DefineServiceOptions.mcp`, `StartedService.mcp` reference pure-type `src/mcp/types.ts` via `import type`, re-exported on `./mcp`) | **+0 delta**; full-export-map `run-deno-doc-lint.ts` & `deno publish --dry-run` verified exit `0`; disabled MCP loads `0` MCP modules |
+| `@netscript/service/mcp` *(new subpath)* | Arch 4 — Service Runtime | 0 | Progressive `S3`: 11 → `S4b`: 13 → `S4c`: **17** (7 runtime + 10 types) | **17 ≤ 20 F-5 PASS**; zero vendor types leaked |
+| `@netscript/plugin` (`createPluginService`) | Arch 4 — Plugin Runtime | unchanged | **+0** (optional `mcp?: ServiceMcpMount` binding canonical nested `router` only) | Thin pass-through |
+| `@netscript/telemetry/attributes` & `/orpc` | Arch 2 — Telemetry | 65 / 24 | **+0 / +0** | **+0 delta** |
+| `@netscript/telemetry/mcp` *(new subpath)* | Arch 2 — Telemetry | 0 | **+6** (2 runtime: `MCP_ATTRS`, `createMcpTelemetryPlugin`; 4 types) | **6 ≤ 20 F-5 PASS**; aligns `@opentelemetry/api@^1.10.0` + `deno.lock` in S5 |
+| `@netscript/mcp` | Arch 2 — Dev/CLI MCP | unchanged | **+0** (strictly dev-time OpenAPI introspection `#1126`/`#1137`/`#1139`, docs, CLI) | Preserves Layer 2 vs Layer 4 separation |
+| `@netscript/ai` & `plugins/ai` | Arch 3/4 — AI Runtime | unchanged | Consumes `/api/mcp` via `plugin ai mcp add <id> --service <svc> --path /api/mcp --auth <ENV>` (PR `#2590`) | Zero breaking CLI changes |
 
-### Relevant Existing Seam Citations (`80c45587c`)
+### Relevant Existing Seam Citations (`05c97a7ae`)
 - `packages/contracts/src/domain/procedure-meta.ts` & `packages/contracts/tests/procedure-meta-independence_test.ts` — `NetScriptProcedureMeta` & server-free boundary.
-- `packages/service/src/middleware/procedure-auth.ts:119-220` — `enforceProcedureAuth` HTTP fast paths (`httpAuthzVerified` / `httpAuthnExempt` at lines `144-155`) that MCP mount deferral MUST NOT trigger, plus pre-authenticator cookie/header sink checks (`207-220`).
-- `packages/service/src/middleware/service-cors.ts:44-94` — outermost Hono CORS middleware (`OPTIONS` short-circuit, exact origin matching, wildcard-with-credentials prohibition).
-- `packages/service/src/runtime/started-service.ts:201-290` — `guardedApp.fetch` `tracker.enterCall()`, `drainTimeoutMs`, `closeController`, and `cleanupTimeoutMs` 3-phase shutdown.
+- `packages/service/src/middleware/procedure-auth.ts:119-417` — `enforceProcedureAuth` HTTP fast paths (`144-155`), pre-authenticator sink checks (`207-220`), non-contract rejection (`341-355`), and strict-only `policyKnownInContract` fallback (`366-402`).
+- `packages/service/src/middleware/service-cors.ts:83-105` (updated in `#2709` at `05c97a7ae`) — outermost Hono CORS middleware with `isRpcPreflightTarget` scoped header injection (exact template for `isMcpPreflightTarget`).
+- `packages/service/src/builder/service-builder-impl.ts:722-779` & `packages/service/src/builder/service-listener.ts:85-120` — `start()` (`startServiceLifecycle`) vs `serve()` (`startServiceListener`) shutdown paths unified in S4c.
+- `packages/service/src/runtime/started-service.ts:201-290` — `guardedApp.fetch` `tracker.enterCall()`, `drainTimeoutMs`, `closeController`, and `cleanupTimeoutMs`.
 - `packages/service/src/auth/auth-middleware.ts:48,120-180,197-210` — `DEFAULT_PROTECTED_PREFIXES = ['/api']`, `createRequestPrincipalScope`, `finally { principalScope?.end(); }`.
 - `packages/service/src/auth/contract/contract-authorizer.ts:128-134` — returns `404 procedure_not_found` for unindexed routes.
-- `packages/service/src/builder/service-stream-proxy.ts:48-125` — precedent for structural mount port (`StreamProxyMount`), build-time overlap checks, and pre-authn request-state handoff.
-- `packages/service/src/middleware/procedure-pipeline.ts:97-390` — `wrapRouterWithProcedurePipeline`, `cleanAsyncRoot`, `wrapDetachedAsyncIterator`, `combineAbortSignals`.
+- `.llm/tools/run-deno-doc-lint.ts:200` — invokes `deno doc --lint ...entrypoints` across the package's full `deno.json` export map.
 - `plugins/ai/src/cli/mcp-discovery-runtime.test.ts:54-65` — Aspire `--service`, `--path /api/mcp`, `--auth` discovery fixture (PR `#2590`).
