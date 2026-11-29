@@ -111,8 +111,15 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     const activeKey = this.#activeKey(key);
     const appliedKey = this.#appliedKey(key);
     const pendingKey = this.#pendingCompleteKey(key);
-    const appliedMarker = buildAppliedMarker(this.#now().toISOString(), token, metadata);
     const trackPending = Boolean(metadata?.executionId);
+    const active = (token || trackPending) ? await this.#kv.get<ActiveClaim>(activeKey) : null;
+    if (token && active?.value.token !== token) throw new Error('Worker idempotency claim lost');
+    const appliedMarker = buildAppliedMarker(
+      this.#now().toISOString(),
+      token,
+      metadata,
+      active?.value.messageId,
+    );
     const mutations: AtomicMutation[] = [{ type: 'delete', key: activeKey }];
     if (ttlMs > 0) {
       mutations.push({ type: 'set', key: appliedKey, value: appliedMarker, expireIn: ttlMs });
@@ -124,8 +131,6 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     }
 
     if (this.#kv.atomic) {
-      const active = token ? await this.#kv.get<ActiveClaim>(activeKey) : null;
-      if (token && active?.value.token !== token) throw new Error('Worker idempotency claim lost');
       let result: AtomicResult;
       try {
         result = await this.#kv.atomic(
@@ -145,9 +150,6 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       return;
     }
 
-    if (token && (await this.#kv.get<ActiveClaim>(activeKey))?.value.token !== token) {
-      throw new Error('Worker idempotency claim lost');
-    }
     if (trackPending) {
       await this.#kv.set(pendingKey, appliedMarker);
     }
@@ -188,8 +190,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       this.#kv.get<AppliedMarker>(this.#appliedKey(resolved.key)),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(this.#quarantinedKey(resolved.key)),
     ]);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
     if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
     if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     return null;
   }
@@ -332,8 +334,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
         this.#kv.get<AppliedMarker>(appliedKey),
         this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
       ]);
-      if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
       if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+      if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
       if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
       // Only a newer broker lease for this exact message can replace a live marker.
       // Caller-key duplicates from other messages must still wait for its owner.
@@ -363,8 +365,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       this.#kv.get<AppliedMarker>(appliedKey),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
     ]);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
     if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
     if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     return { ...resolved, claimed: false, alreadyApplied: false };
   }
@@ -382,8 +384,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       this.#kv.get<AppliedMarker>(appliedKey),
       this.#kv.get<WorkerIdempotencyQuarantineRecord>(quarantinedKey),
     ]);
-    if (pending) return toAlreadyAppliedClaim(resolved, pending.value);
     if (applied) return toAlreadyAppliedClaim(resolved, applied.value);
+    if (pending) return toAlreadyAppliedClaim(resolved, pending.value, true);
     if (quarantined) return toQuarantinedClaim(resolved, quarantined.value);
     if (await this.#kv.has(activeKey)) {
       return { ...resolved, claimed: false, alreadyApplied: false };

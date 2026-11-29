@@ -58,6 +58,7 @@ export class KvParkedQueueStore {
   readonly #hooks: KvParkedQueueStoreHooks;
   readonly #pendingParks: PendingPark[] = [];
   readonly #unparkLoops = new Map<string, UnparkLoopState>();
+  readonly #undeliveredLoops = new Map<string, { dirty: boolean; done: Promise<number> }>();
   readonly #activeUnparks = new Set<Promise<void>>();
   #flushLoop: Promise<void> | null = null;
   #seq = 0;
@@ -114,20 +115,43 @@ export class KvParkedQueueStore {
     return run;
   }
 
-  /** Recover any native-undelivered envelopes for `queueName` back onto the native queue. */
+  /**
+   * Recover any native-undelivered envelopes for `queueName` back onto the native queue.
+   * Single-flight serialized per queue: concurrent startup, re-listen, and timer requests
+   * mark the active loop dirty and await it rather than running overlapping scans.
+   */
   recoverUndelivered(queueName: string): Promise<number> {
     if (this.#closed || this.#hooks.shouldStayParked(queueName)) {
       return Promise.resolve(0);
     }
+    const existing = this.#undeliveredLoops.get(queueName);
+    if (existing) {
+      existing.dirty = true;
+      return existing.done;
+    }
+    const state = { dirty: true, done: Promise.resolve(0) };
     const run = (async (): Promise<number> => {
-      const kv = await this.#hooks.getKv();
-      return await this.#drainQueue(
-        kv,
-        queueName,
-        () => this.#closed || this.#hooks.shouldStayParked(queueName),
-        KV_QUEUE_UNDELIVERED_PREFIX,
-      );
+      let total = 0;
+      try {
+        while (state.dirty && !this.#closed && !this.#hooks.shouldStayParked(queueName)) {
+          state.dirty = false;
+          const kv = await this.#hooks.getKv();
+          total += await this.#drainQueue(
+            kv,
+            queueName,
+            () => this.#closed || this.#hooks.shouldStayParked(queueName),
+            KV_QUEUE_UNDELIVERED_PREFIX,
+          );
+        }
+        return total;
+      } finally {
+        if (this.#undeliveredLoops.get(queueName) === state) {
+          this.#undeliveredLoops.delete(queueName);
+        }
+      }
     })();
+    state.done = run;
+    this.#undeliveredLoops.set(queueName, state);
     this.#trackUnpark(run.then(() => undefined, () => undefined));
     return run;
   }
@@ -317,7 +341,11 @@ export class KvParkedQueueStore {
         if (shouldSkipQueue(queueName)) {
           continue;
         }
-        await this.#drainQueue(kv, queueName, () => shouldSkipQueue(queueName), prefixRoot);
+        if (prefixRoot === KV_QUEUE_UNDELIVERED_PREFIX) {
+          await this.recoverUndelivered(queueName);
+        } else {
+          await this.#drainQueue(kv, queueName, () => shouldSkipQueue(queueName), prefixRoot);
+        }
       }
     }
   }

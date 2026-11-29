@@ -472,9 +472,10 @@ Deno.test('Case (b) quarantine-write failure: retains native receipt without ack
           blockMarkApplied = false;
           blockQuarantine = false;
           await until(async () =>
-            (await executionState.listByStatus('completed', { concept })).length === 1
+            (await executionState.listByStatus('completed', { concept })).length === 1 &&
+            worker.healthStatus.settlement?.unpersistedEffectLatches === 0 &&
+            worker.healthStatus.status === 'healthy'
           );
-          await delay(80);
           assertEquals(providerEffects, 2);
           assertEquals(claimCalls, 2);
           assertEquals(enqueuedDeliveryCounts, [0]);

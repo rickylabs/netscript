@@ -176,17 +176,33 @@ export function buildAppliedMarkerMetadata(
   };
 }
 
+/** Clear the no-TTL pending-completion guard with bounded transient retry. */
+export async function settleClearPendingCompletion(
+  idempotency: WorkerIdempotencyPort,
+  key: string,
+  executionId?: string,
+  signal?: AbortSignal,
+): Promise<SettlementOutcome<void>> {
+  if (typeof idempotency.clearPendingCompletion !== 'function') {
+    return { settled: true, value: undefined, attempts: 0, verifiedAfterUnknown: false };
+  }
+  return await settleWriteWithVerification(
+    () => idempotency.clearPendingCompletion!(key, executionId),
+    { signal },
+  );
+}
+
 /** Best-effort removal of the no-TTL pending-completion guard after execution completion commits. */
 export async function clearPendingCompletionBestEffort(
   idempotency: WorkerIdempotencyPort,
   key: string,
   executionId?: string,
+  signal?: AbortSignal,
 ): Promise<void> {
-  if (typeof idempotency.clearPendingCompletion !== 'function') return;
   try {
-    await idempotency.clearPendingCompletion(key, executionId);
+    await settleClearPendingCompletion(idempotency, key, executionId, signal);
   } catch {
-    // Remaining pending markers are harmless: redelivery sees a terminal execution row and clears it.
+    // Remaining pending markers carry messageId provenance and are cleared on the next delivery.
   }
 }
 

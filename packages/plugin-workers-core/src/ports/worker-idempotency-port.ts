@@ -84,6 +84,13 @@ export type WorkerIdempotencyClaim = Readonly<{
   appliedExecutionId?: string;
   /** Completion metadata linked to an already-applied marker, when persisted. */
   appliedMetadata?: WorkerIdempotencyAppliedMetadata;
+  /** Queue message identifier that originally applied this marker, when known. */
+  appliedMessageId?: string;
+  /**
+   * True when `alreadyApplied` came solely from the no-TTL pending-completion guard
+   * (outside or without an active applied deduplication TTL).
+   */
+  pendingCompletionOnly?: boolean;
   /** True when a durable quarantine marker blocks automatic provider replay. */
   quarantined?: boolean;
   /** Durable quarantine details when `quarantined` is true. */

@@ -22,6 +22,7 @@ import {
   clearPendingCompletionBestEffort,
   type ReadableExecutionState,
   requireSettledWrite,
+  settleClearPendingCompletion,
   settleExecutionCompletion,
   SETTLEMENT_FAILURE_CLASS,
   type SettlementFailureClass,
@@ -85,7 +86,11 @@ export async function acquireOrRecoverDelivery(
       ctx: WorkerSettlementContext,
       claim: WorkerIdempotencyClaim,
     ) => Promise<
-      'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
+      | 'quarantined'
+      | 'already_applied_done'
+      | 'already_applied_deferred'
+      | 'retry_claim'
+      | 'active_conflict'
     >;
   }>,
 ): Promise<AcquiredDeliveryOutcome> {
@@ -101,26 +106,33 @@ export async function acquireOrRecoverDelivery(
   state.settlementRecoveryFault = false;
   if (latched.intercepted) return { status: 'handled' };
 
-  state.claimAttempted = true;
-  const claim = await requireSettledWrite(
-    () => context.idempotency.claim(claimInput),
-    { signal: context.signal },
-    () => {
-      state.preEffectPersistenceFailure = true;
-    },
-  );
-  state.claim = claim;
-  if (claim.claimed) return { status: 'claimed', resolvedKey: latched.resolvedKey, claim };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    state.claimAttempted = true;
+    const claim = await requireSettledWrite(
+      () => context.idempotency.claim(claimInput),
+      { signal: context.signal },
+      () => {
+        state.preEffectPersistenceFailure = true;
+      },
+    );
+    state.claim = claim;
+    if (claim.claimed) return { status: 'claimed', resolvedKey: latched.resolvedKey, claim };
 
-  state.settlementRecoveryFault = true;
-  const unclaimed = await hooks.resolveUnclaimed(context, claim);
-  state.settlementRecoveryFault = false;
-  if (unclaimed === 'quarantined' || unclaimed === 'already_applied_deferred') {
-    return { status: 'handled' };
+    state.settlementRecoveryFault = true;
+    const unclaimed = await hooks.resolveUnclaimed(context, claim);
+    state.settlementRecoveryFault = false;
+    if (unclaimed === 'retry_claim') {
+      state.claim = undefined;
+      continue;
+    }
+    if (unclaimed === 'quarantined' || unclaimed === 'already_applied_deferred') {
+      return { status: 'handled' };
+    }
+    return unclaimed === 'active_conflict'
+      ? { status: 'conflict', claim }
+      : { status: 'skip', claim };
   }
-  return unclaimed === 'active_conflict'
-    ? { status: 'conflict', claim }
-    : { status: 'skip', claim };
+  return { status: 'conflict', claim: state.claim! };
 }
 
 /**
@@ -144,7 +156,11 @@ export async function recoverExistingSettlementBeforeReject(
       ctx: WorkerSettlementContext,
       claim: WorkerIdempotencyClaim,
     ) => Promise<
-      'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
+      | 'quarantined'
+      | 'already_applied_done'
+      | 'already_applied_deferred'
+      | 'retry_claim'
+      | 'active_conflict'
     >;
   }>,
 ): Promise<boolean> {
@@ -172,9 +188,9 @@ export async function recoverExistingSettlementBeforeReject(
   if (!inspected.value) return false;
 
   state.settlementRecoveryFault = true;
-  await hooks.resolveUnclaimed(context, inspected.value);
+  const outcome = await hooks.resolveUnclaimed(context, inspected.value);
   state.settlementRecoveryFault = false;
-  return true;
+  return outcome !== 'retry_claim';
 }
 
 /**
@@ -232,7 +248,7 @@ export async function handleUnconfirmedCompletion(
 export async function repairAppliedExecutionOnRedelivery(
   context: WorkerSettlementContext,
   claim: WorkerIdempotencyClaim,
-): Promise<Readonly<{ repaired: boolean; deferred: boolean }>> {
+): Promise<Readonly<{ repaired: boolean; deferred: boolean; retryClaim?: boolean }>> {
   const tracker = getWorkerSettlementRecoveryTracker(context.idempotency);
   const pending = tracker.pendingCompletions.get(claim.key);
   const targetExecutionId = claim.appliedExecutionId ?? pending?.executionId;
@@ -240,6 +256,15 @@ export async function repairAppliedExecutionOnRedelivery(
 
   const completion = resolveCompletionPayload(pending?.completion, claim.appliedMetadata);
   const readable = context.executionState as WorkerExecutionState & ReadableExecutionState;
+  const currentMessageId = context.queueContext?.messageId;
+  const distinctReceipt = Boolean(
+    claim.pendingCompletionOnly &&
+      (!claim.appliedMessageId || !currentMessageId || claim.appliedMessageId !== currentMessageId),
+  );
+  const distinctQueuedReceipt = Boolean(
+    claim.pendingCompletionOnly && claim.appliedMessageId && currentMessageId &&
+      claim.appliedMessageId !== currentMessageId,
+  );
 
   if (typeof readable.get === 'function') {
     const readOutcome = await settleWriteWithVerification(
@@ -261,7 +286,33 @@ export async function repairAppliedExecutionOnRedelivery(
     const status = readOutcome.value?.status;
     if (status !== 'running' && status !== 'pending' && status !== 'queued') {
       tracker.pendingCompletions.delete(claim.key);
-      await clearPendingCompletionBestEffort(context.idempotency, claim.key, targetExecutionId);
+      if (claim.pendingCompletionOnly) {
+        const cleared = await settleClearPendingCompletion(
+          context.idempotency,
+          claim.key,
+          targetExecutionId,
+          context.signal,
+        );
+        if (!cleared.settled) {
+          await handleUnconfirmedCompletion(
+            context,
+            tracker,
+            claim.key,
+            targetExecutionId,
+            completion,
+            cleared.failureClass,
+            cleared.error,
+          );
+          return { repaired: false, deferred: true };
+        }
+        return { repaired: false, deferred: false, retryClaim: distinctReceipt };
+      }
+      await clearPendingCompletionBestEffort(
+        context.idempotency,
+        claim.key,
+        targetExecutionId,
+        context.signal,
+      );
       return { repaired: false, deferred: false };
     }
   } else if (!pending) {
@@ -288,7 +339,33 @@ export async function repairAppliedExecutionOnRedelivery(
   }
 
   tracker.pendingCompletions.delete(claim.key);
-  await clearPendingCompletionBestEffort(context.idempotency, claim.key, targetExecutionId);
+  if (distinctQueuedReceipt) {
+    const cleared = await settleClearPendingCompletion(
+      context.idempotency,
+      claim.key,
+      targetExecutionId,
+      context.signal,
+    );
+    if (!cleared.settled) {
+      await handleUnconfirmedCompletion(
+        context,
+        tracker,
+        claim.key,
+        targetExecutionId,
+        completion,
+        cleared.failureClass,
+        cleared.error,
+      );
+      return { repaired: true, deferred: true };
+    }
+  } else {
+    await clearPendingCompletionBestEffort(
+      context.idempotency,
+      claim.key,
+      targetExecutionId,
+      context.signal,
+    );
+  }
   tracker.recordIncident(
     context.workerId,
     {
@@ -302,7 +379,7 @@ export async function repairAppliedExecutionOnRedelivery(
     },
     'repaired',
   );
-  return { repaired: true, deferred: false };
+  return { repaired: true, deferred: false, retryClaim: distinctQueuedReceipt };
 }
 
 /**
@@ -313,7 +390,11 @@ export async function resolveUnclaimedWorkerDelivery(
   context: WorkerSettlementContext,
   claim: WorkerIdempotencyClaim,
 ): Promise<
-  'quarantined' | 'already_applied_done' | 'already_applied_deferred' | 'active_conflict'
+  | 'quarantined'
+  | 'already_applied_done'
+  | 'already_applied_deferred'
+  | 'retry_claim'
+  | 'active_conflict'
 > {
   if (claim.quarantined) {
     await handleQuarantinedClaimOnRedelivery(context, claim);
@@ -321,7 +402,8 @@ export async function resolveUnclaimedWorkerDelivery(
   }
   if (claim.alreadyApplied) {
     const repair = await repairAppliedExecutionOnRedelivery(context, claim);
-    return repair.deferred ? 'already_applied_deferred' : 'already_applied_done';
+    if (repair.deferred) return 'already_applied_deferred';
+    return repair.retryClaim ? 'retry_claim' : 'already_applied_done';
   }
   return 'active_conflict';
 }

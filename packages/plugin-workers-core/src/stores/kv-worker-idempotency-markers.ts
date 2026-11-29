@@ -30,20 +30,23 @@ export type AppliedMarker = Readonly<{
   appliedAt: string;
   token?: string;
   executionId?: string;
+  messageId?: string;
   completion?: AppliedCompletionPayload;
 }>;
 
-/** Build an applied marker storing the applying token, execution id, and bounded completion. */
+/** Build an applied marker storing the applying token, execution id, message id, and bounded completion. */
 export function buildAppliedMarker(
   appliedAt: string,
   token: string | undefined,
   metadata: WorkerIdempotencyAppliedMetadata | undefined,
+  messageId?: string,
 ): AppliedMarker {
   const completion = buildBoundedCompletion(metadata);
   return {
     appliedAt,
     ...(token ? { token } : {}),
     ...(metadata?.executionId ? { executionId: metadata.executionId } : {}),
+    ...(messageId ? { messageId } : {}),
     ...(completion ? { completion } : {}),
   };
 }
@@ -52,6 +55,7 @@ export function buildAppliedMarker(
 export function toAlreadyAppliedClaim(
   resolved: WorkerResolvedIdempotencyKey,
   marker: AppliedMarker,
+  pendingCompletionOnly = false,
 ): WorkerIdempotencyClaim {
   const appliedMetadata = extractAppliedMetadata(marker);
   return {
@@ -60,6 +64,8 @@ export function toAlreadyAppliedClaim(
     alreadyApplied: true,
     ...(marker.executionId ? { appliedExecutionId: marker.executionId } : {}),
     ...(appliedMetadata ? { appliedMetadata } : {}),
+    ...(marker.messageId ? { appliedMessageId: marker.messageId } : {}),
+    ...(pendingCompletionOnly ? { pendingCompletionOnly: true } : {}),
   };
 }
 

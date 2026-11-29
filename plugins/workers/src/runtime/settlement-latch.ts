@@ -76,7 +76,8 @@ export class WorkerSettlementRecoveryTracker {
   quarantinedDeliveries = 0;
   repairedCompletions = 0;
   lastIncident: WorkerSettlementIncident | undefined;
-  #pumpArmed = false;
+  #pumpGeneration = 0;
+  #activePumpGen: number | null = null;
   #pumpTimer: ReturnType<typeof setTimeout> | undefined;
   #pumpCleanup: (() => void) | undefined;
 
@@ -110,26 +111,33 @@ export class WorkerSettlementRecoveryTracker {
   /**
    * Arm a bounded, shutdown-signal-scoped background pump while latches remain active so
    * live workers recover even after native queue retry schedules exhaust.
+   * Each arm owns a unique generation so continuations from a disarmed pass can never
+   * mutate timers or cleanup belonging to a replacement arm.
    */
   armPump(signal: AbortSignal | undefined, runPass: () => Promise<void>): void {
-    if (!signal || signal.aborted || this.#pumpArmed) return;
-    this.#pumpArmed = true;
-    const onAbort = (): void => this.disarmPump();
+    if (!signal || signal.aborted || this.#activePumpGen !== null) return;
+    const gen = ++this.#pumpGeneration;
+    this.#activePumpGen = gen;
+    const onAbort = (): void => {
+      if (this.#activePumpGen === gen) this.disarmPump();
+    };
     signal.addEventListener('abort', onAbort, { once: true });
     this.#pumpCleanup = () => signal.removeEventListener('abort', onAbort);
     const schedule = (delayMs: number): void => {
-      if (!this.#pumpArmed || signal.aborted || this.unpersistedEffects.size === 0) {
-        this.disarmPump();
+      if (this.#activePumpGen !== gen || signal.aborted || this.unpersistedEffects.size === 0) {
+        if (this.#activePumpGen === gen) this.disarmPump();
         return;
       }
       this.#pumpTimer = setTimeout(() => {
+        if (this.#activePumpGen !== gen) return;
         this.#pumpTimer = undefined;
-        if (!this.#pumpArmed || signal.aborted || this.unpersistedEffects.size === 0) {
+        if (signal.aborted || this.unpersistedEffects.size === 0) {
           this.disarmPump();
           return;
         }
         void runPass().catch(() => undefined).finally(() => {
-          if (this.#pumpArmed && !signal.aborted && this.unpersistedEffects.size > 0) {
+          if (this.#activePumpGen !== gen) return;
+          if (!signal.aborted && this.unpersistedEffects.size > 0) {
             schedule(Math.min(delayMs * 2, MAX_LATCH_PUMP_DELAY_MS));
           } else {
             this.disarmPump();
@@ -142,7 +150,7 @@ export class WorkerSettlementRecoveryTracker {
 
   /** Synchronously stop any armed background latch recovery timer and listener. */
   disarmPump(): void {
-    this.#pumpArmed = false;
+    this.#activePumpGen = null;
     if (this.#pumpTimer !== undefined) {
       clearTimeout(this.#pumpTimer);
       this.#pumpTimer = undefined;

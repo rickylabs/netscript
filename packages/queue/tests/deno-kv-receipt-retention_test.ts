@@ -340,9 +340,16 @@ Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers o
   ctrl.clearQueue('race-q');
   assertEquals(sweepCalls, 1);
 
-  // End-to-end file-backed DenoKvAdapter with concurrency 2, slow undelivered list, and sibling re-listen.
+  // End-to-end file-backed DenoKvAdapter with concurrency 2, barriered undelivered list,
+  // and sibling re-listen while the prior sweep is still active (proves single-flight serialization).
   await withTempKvPath(async (path) => {
     const rawKv = await Deno.openKv(path);
+    const firstScanEntered = Promise.withResolvers<void>();
+    const releaseFirstScan = Promise.withResolvers<void>();
+    let activeScans = 0;
+    let maxConcurrentScans = 0;
+    let barrierUsed = false;
+
     const proxiedKv = new Proxy(rawKv, {
       get(target, prop, receiver) {
         if (prop === 'enqueue') {
@@ -353,10 +360,22 @@ Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers o
           return (selector: Deno.KvListSelector, options?: Deno.KvListOptions) => {
             const iter = target.list(selector, options);
             const prefix = 'prefix' in selector ? selector.prefix : undefined;
-            if (prefix?.[0] === KV_QUEUE_UNDELIVERED_PREFIX) {
+            if (prefix?.[0] === KV_QUEUE_UNDELIVERED_PREFIX && prefix[1] === 'race-q') {
               return (async function* () {
-                await delay(60);
-                for await (const entry of iter) yield entry;
+                activeScans += 1;
+                maxConcurrentScans = Math.max(maxConcurrentScans, activeScans);
+                try {
+                  if (!barrierUsed) {
+                    barrierUsed = true;
+                    firstScanEntered.resolve();
+                    await releaseFirstScan.promise;
+                  } else {
+                    await delay(20);
+                  }
+                  for await (const entry of iter) yield entry;
+                } finally {
+                  activeScans -= 1;
+                }
               })();
             }
             return iter;
@@ -388,12 +407,12 @@ Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers o
     try {
       await adapter.enqueue('msg-a');
       await adapter.enqueue('msg-b');
+      await firstScanEntered.promise;
       await until(() => attempts >= 4, 8_000);
-      await delay(120);
       ctrl1.abort();
       await listening1;
 
-      // Re-listen while sibling kept the shared loop alive; undelivered items must recover cleanly.
+      // Re-listen BEFORE releasing the first undelivered scan; single-flight guard must prevent overlap.
       const recovered: string[] = [];
       const ctrl2 = new AbortController();
       const listening2 = adapter.listen(
@@ -404,13 +423,23 @@ Deno.test('KvUndeliveredRecoveryController and DenoKvAdapter never leak timers o
         { concurrency: 2, signal: ctrl2.signal },
       );
       try {
+        await delay(30);
+        assertEquals(
+          maxConcurrentScans,
+          1,
+          're-listen must serialize behind active undelivered sweep',
+        );
+        releaseFirstScan.resolve();
         await until(() => recovered.length >= 2, 8_000);
         assertEquals(recovered.sort(), ['msg-a', 'msg-b']);
+        assertEquals(maxConcurrentScans, 1);
       } finally {
+        releaseFirstScan.resolve();
         ctrl2.abort();
         await listening2;
       }
     } finally {
+      releaseFirstScan.resolve();
       siblingCtrl.abort();
       await siblingListening;
       await adapter.stop();
