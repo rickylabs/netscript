@@ -32,6 +32,8 @@ export type KvUndeliveredRecoveryOptions = Readonly<{
 /** Tracks retained receipts per queue and sweeps native undelivered entries until resolved. */
 export class KvUndeliveredRecoveryController {
   readonly #retainedMessages = new Map<string, Map<string, number>>();
+  /** Queues whose startup or resume scan failed and still owe one successful sweep. */
+  readonly #owedScans = new Set<string>();
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #inFlight = new Set<string>();
   readonly #horizonMs: number;
@@ -59,17 +61,29 @@ export class KvUndeliveredRecoveryController {
     }
   }
 
+  /**
+   * Sweep `queueName` until one scan succeeds, after a startup or resume scan failed. Fallbacks
+   * already in the undelivered keyspace then reach the queue without another listener restart.
+   */
+  retryScan(queueName: string): void {
+    this.#owedScans.add(queueName);
+    if (!this.#timers.has(queueName) && !this.#inFlight.has(queueName)) {
+      this.#arm(queueName, INITIAL_SWEEP_DELAY_MS);
+    }
+  }
+
   /** Clear one message after a clean delivery; disarms the queue timer when empty. */
   clearMessage(queueName: string, messageId: string): void {
     const ids = this.#retainedMessages.get(queueName);
     if (!ids) return;
     ids.delete(messageId);
-    if (ids.size === 0) this.clearQueue(queueName);
+    if (ids.size === 0 && !this.#owedScans.has(queueName)) this.clearQueue(queueName);
   }
 
   /** Synchronously stop undelivered recovery for one queue name. */
   clearQueue(queueName: string): void {
     this.#retainedMessages.delete(queueName);
+    this.#owedScans.delete(queueName);
     const timer = this.#timers.get(queueName);
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -82,6 +96,11 @@ export class KvUndeliveredRecoveryController {
     for (const timer of this.#timers.values()) clearTimeout(timer);
     this.#timers.clear();
     this.#retainedMessages.clear();
+    this.#owedScans.clear();
+  }
+
+  #hasWork(queueName: string): boolean {
+    return this.#owedScans.has(queueName) || Boolean(this.#retainedMessages.get(queueName)?.size);
   }
 
   /** Retire receipts last retained a full horizon before a successful sweep started. */
@@ -98,14 +117,17 @@ export class KvUndeliveredRecoveryController {
     if (this.#timers.has(queueName) || this.#inFlight.has(queueName)) return;
     const timer = setTimeout(() => {
       this.#timers.delete(queueName);
-      if (!this.hasRoute(queueName) || !this.#retainedMessages.get(queueName)?.size) return;
+      if (!this.hasRoute(queueName) || !this.#hasWork(queueName)) return;
       this.#inFlight.add(queueName);
       const sweepStartedAt = this.#now();
       void this.recover(queueName).then(() => true, () => false).then((succeeded) => {
         this.#inFlight.delete(queueName);
         if (!this.hasRoute(queueName)) return;
-        if (succeeded) this.#retireSettled(queueName, sweepStartedAt);
-        if (this.#retainedMessages.get(queueName)?.size) {
+        if (succeeded) {
+          this.#owedScans.delete(queueName);
+          this.#retireSettled(queueName, sweepStartedAt);
+        }
+        if (this.#hasWork(queueName)) {
           this.#arm(queueName, Math.min(delayMs * 2, MAX_SWEEP_DELAY_MS));
         }
       });

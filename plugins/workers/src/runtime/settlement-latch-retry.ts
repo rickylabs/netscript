@@ -18,6 +18,7 @@ import {
   clearPendingCompletionBestEffort,
   settleExecutionCompletion,
   type SettlementFailureClass,
+  settleRecoveredCompletion,
   settleWriteWithVerification,
 } from './settlement-persistence.ts';
 import {
@@ -102,7 +103,7 @@ async function retryLatchedSettlement(
     }
     if (appliedSettled) {
       const bounded = boundCompletionForPersistence(entry.completion);
-      const completed = await settleExecutionCompletion(
+      const completed = await settleRecoveredCompletion(
         context.executionState,
         entry.executionId,
         bounded,
@@ -254,7 +255,7 @@ async function finishLateAppliedDiscovery(
   }
   const targetId = discovered.appliedExecutionId ?? entry.executionId;
   const targetCompletion = resolveCompletionPayload(entry.completion, discovered.appliedMetadata);
-  const completed = await settleExecutionCompletion(
+  const completed = await settleRecoveredCompletion(
     context.executionState,
     targetId,
     targetCompletion,

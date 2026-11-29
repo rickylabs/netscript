@@ -163,6 +163,33 @@ export function settleExecutionCompletion(
   );
 }
 
+/**
+ * Complete an execution from a recovery path unless it already reached a terminal status. A peer
+ * may have completed the row while this process still held a latch or a cached applied state, and
+ * `complete` rewrites `completedAt` and `duration`, so a terminal row is reported settled as is.
+ */
+export async function settleRecoveredCompletion(
+  executionState: WorkerExecutionState,
+  executionId: string,
+  completion: WorkerCompleteExecutionOptions,
+  signal?: AbortSignal,
+): Promise<SettlementOutcome<WorkerExecutionRecord | null>> {
+  const readable = executionState as WorkerExecutionState & ReadableExecutionState;
+  if (typeof readable.get === 'function') {
+    const read = await settleWriteWithVerification(() => readable.get!(executionId), { signal });
+    const status = read.settled ? read.value?.status : undefined;
+    if (status && status !== 'running' && status !== 'pending' && status !== 'queued') {
+      return {
+        settled: true,
+        value: read.settled ? read.value : null,
+        attempts: 0,
+        verifiedAfterUnknown: false,
+      };
+    }
+  }
+  return await settleExecutionCompletion(executionState, executionId, completion, signal);
+}
+
 /** Build bounded applied-marker metadata linking a durable applied marker to its execution row. */
 export function buildAppliedMarkerMetadata(
   executionId: string,

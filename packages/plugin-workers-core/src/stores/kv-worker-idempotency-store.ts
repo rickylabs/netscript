@@ -95,12 +95,15 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
   readonly #appliedTtlMs: number;
   readonly #receiptTtlMs: number;
   readonly #now: () => Date;
+  /** Shared by every store over the same KV handle and prefix; see `WorkerIdempotencyPort`. */
+  readonly recoveryScope: object;
 
   /** Create a store over the shared workers KV handle. */
   constructor(options: KvWorkerIdempotencyStoreOptions) {
     assertDurableKv(options.kv);
     this.#kv = options.kv;
     this.#prefix = options.prefix ?? DEFAULT_PREFIX;
+    this.recoveryScope = sharedRecoveryScope(options.kv, this.#prefix);
     // KV expiries are whole milliseconds within a range every adapter accepts. Redis runs the rest
     // of a transaction when one command rejects its expiry, so each effective TTL is validated and
     // normalized here, before any mutation can depend on it.
@@ -136,7 +139,8 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
     token?: string,
     metadata?: WorkerIdempotencyAppliedMetadata,
   ): Promise<void> {
-    const ttlMs = ttl > 0 ? expiryMs('markApplied ttlMs', ttl) : 0;
+    // Validate before choosing the zero-TTL branch: a negative or NaN TTL must never delete state.
+    const ttlMs = expiryMs('markApplied ttlMs', ttl);
     const activeKey = this.#activeKey(key);
     const appliedKey = this.#appliedKey(key);
     const pendingKey = this.#pendingCompleteKey(key);
@@ -407,6 +411,24 @@ export class KvWorkerIdempotencyStore implements WorkerIdempotencyPort {
       return false;
     }
   }
+}
+
+const recoveryScopes = new WeakMap<object, Map<string, object>>();
+
+/** One recovery scope per KV handle and key prefix, shared by every store built over them. */
+function sharedRecoveryScope(kv: object, prefix: KvKey): object {
+  let byPrefix = recoveryScopes.get(kv);
+  if (!byPrefix) {
+    byPrefix = new Map();
+    recoveryScopes.set(kv, byPrefix);
+  }
+  const id = JSON.stringify(prefix);
+  let scope = byPrefix.get(id);
+  if (!scope) {
+    scope = Object.freeze({ prefix: id });
+    byPrefix.set(id, scope);
+  }
+  return scope;
 }
 
 /** Longest expiry accepted: a safe integer, so `now + expiry` stays exact and within Redis range. */

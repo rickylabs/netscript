@@ -95,6 +95,7 @@ export class WorkerSettlementRecoveryTracker {
   readonly settlingEffects: Map<string, SettlingEffect> = new Map();
   /** Admitted deliveries per key and receipt, so each receipt's redeliveries serialize. */
   readonly admissions: Map<string, Map<string | undefined, SettlingEffect>> = new Map();
+  /** Latches keyed by `latchId`: one per claim, so unresolved claims on a key never collide. */
   readonly unpersistedEffects: Map<string, LatchedUnpersistedEffect> = new Map();
   readonly pendingCompletions: Map<string, PendingExecutionCompletion> = new Map();
   readonly inProcessQuarantined: Set<string> = new Set();
@@ -120,23 +121,28 @@ export class WorkerSettlementRecoveryTracker {
 
   /** Activate or retain an in-process "effect applied, not persisted" latch. */
   setLatch(entry: LatchedUnpersistedEffect, workerId: string): void {
-    this.unpersistedEffects.set(entry.resolvedKey, entry);
+    this.unpersistedEffects.set(latchId(entry.resolvedKey, entry.claim.token), entry);
     emitSettlementMetrics(workerId, { unpersistedEffectLatches: this.unpersistedEffects.size });
   }
 
-  /**
-   * Release an in-process latch after durable completion or durable quarantine commits. With
-   * `claimToken`, only the latch held by that claim is released.
-   */
-  clearLatch(resolvedKey: string, workerId: string, claimToken?: string): void {
-    const entry = this.unpersistedEffects.get(resolvedKey);
-    if (entry && (claimToken === undefined || entry.claim.token === claimToken)) {
-      this.unpersistedEffects.delete(resolvedKey);
+  /** Release the latch held by `claimToken` once its durable completion or quarantine commits. */
+  clearLatch(resolvedKey: string, workerId: string, claimToken: string | undefined): void {
+    if (this.unpersistedEffects.delete(latchId(resolvedKey, claimToken))) {
       emitSettlementMetrics(workerId, { unpersistedEffectLatches: this.unpersistedEffects.size });
     }
-    if (this.unpersistedEffects.size === 0) {
-      this.disarmPump();
-    }
+    if (this.unpersistedEffects.size === 0) this.disarmPump();
+  }
+
+  /** Every latch held for `resolvedKey`, one per unresolved claim. */
+  latchesFor(resolvedKey: string): LatchedUnpersistedEffect[] {
+    return [...this.unpersistedEffects.values()].filter((entry) =>
+      entry.resolvedKey === resolvedKey
+    );
+  }
+
+  /** Whether `entry` is still the latch held for its claim. */
+  holdsLatch(entry: LatchedUnpersistedEffect): boolean {
+    return this.unpersistedEffects.get(latchId(entry.resolvedKey, entry.claim.token)) === entry;
   }
 
   /**
@@ -224,16 +230,25 @@ export class WorkerSettlementRecoveryTracker {
   }
 }
 
-const trackers = new WeakMap<WorkerIdempotencyPort, WorkerSettlementRecoveryTracker>();
+/** Latch map key for one claim on one resolved key. */
+function latchId(resolvedKey: string, token: string | undefined): string {
+  return `${resolvedKey}\u0000${token ?? ''}`;
+}
 
-/** Return the process-local settlement recovery tracker scoped to one idempotency store. */
+const trackers = new WeakMap<object, WorkerSettlementRecoveryTracker>();
+
+/**
+ * Return the process-local settlement recovery tracker for an idempotency store's recovery scope,
+ * so every store over the same durable namespace shares latches and admissions.
+ */
 export function getWorkerSettlementRecoveryTracker(
   idempotency: WorkerIdempotencyPort,
 ): WorkerSettlementRecoveryTracker {
-  let tracker = trackers.get(idempotency);
+  const scope = idempotency.recoveryScope ?? idempotency;
+  let tracker = trackers.get(scope);
   if (!tracker) {
     tracker = new WorkerSettlementRecoveryTracker();
-    trackers.set(idempotency, tracker);
+    trackers.set(scope, tracker);
   }
   return tracker;
 }

@@ -207,7 +207,7 @@ Deno.test('Round-3 Finding 2: WorkerSettlementRecoveryTracker pump never orphans
     pass1Entered.resolve();
     // Clear latch 1 (which calls disarmPump()) and immediately arm a replacement pump for latch 2
     // BEFORE pass 1 finishes and runs its `.finally()`.
-    tracker.clearLatch('k-1', 'w-pump');
+    tracker.clearLatch('k-1', 'w-pump', 'tok-k-1');
     tracker.setLatch(makeEntry('k-2'), 'w-pump');
     tracker.armPump(controller.signal, () => {
       pass2Calls += 1;
@@ -219,7 +219,7 @@ Deno.test('Round-3 Finding 2: WorkerSettlementRecoveryTracker pump never orphans
   await pass1Entered.promise;
   releasePass1.resolve();
   await delay(25);
-  tracker.clearLatch('k-2', 'w-pump');
+  tracker.clearLatch('k-2', 'w-pump', 'tok-k-2');
   controller.abort();
   assertEquals(tracker.unpersistedEffects.size, 0);
   // Test completes under --sanitize-ops --sanitize-resources --trace-leaks with zero orphaned timers.

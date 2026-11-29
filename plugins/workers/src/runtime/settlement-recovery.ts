@@ -104,13 +104,17 @@ export async function handleLatchedUnpersistedEffect(
       }
       continue;
     }
-    const latched = tracker.unpersistedEffects.get(resolved.key);
-    if (latched && !isSameReceipt(latched.messageId, receipt)) {
-      const outcome = await settleForeignLatch(context, tracker, latched);
+    // A key can hold one latch per unresolved claim. This receipt's own latch decides its outcome;
+    // otherwise it helps settle another receipt's latch, then re-evaluates.
+    const latches = tracker.latchesFor(resolved.key);
+    const own = latches.find((entry) => isSameReceipt(entry.messageId, receipt));
+    if (own) return await handleOwnLatch(context, tracker, own, resolved);
+    const foreign = latches[0];
+    if (foreign) {
+      const outcome = await settleForeignLatch(context, tracker, foreign);
       if (outcome === 'completion_deferred') return { intercepted: true, outcome };
       continue;
     }
-    if (latched) return await handleOwnLatch(context, tracker, latched, resolved);
     const pending = tracker.pendingCompletions.get(resolved.key);
     if (pending && isSameReceipt(pending.messageId, receipt)) {
       return { intercepted: true, outcome: await repairOwnPendingCompletion(context, resolved) };
@@ -181,7 +185,7 @@ async function settleForeignLatch(
   const outcome = await runSerializedLatchedRetry(context, tracker, latched);
   if (
     outcome !== 'completion_deferred' &&
-    tracker.unpersistedEffects.get(latched.resolvedKey) === latched
+    tracker.holdsLatch(latched)
   ) {
     throw retainedReceiptError(
       context,
@@ -206,7 +210,7 @@ async function handleOwnLatch(
     };
   }
   await awaitSettlingEffect(latched.inFlight, context, resolved.key);
-  if (tracker.unpersistedEffects.has(resolved.key)) {
+  if (tracker.holdsLatch(latched)) {
     throw retainedReceiptError(
       context,
       latched.executionId,

@@ -245,3 +245,44 @@ Deno.test('KvWorkerIdempotencyStore rejects effective TTLs no KV adapter can rep
   assertEquals(kv.expiries.length, committedBefore, 'markApplied committed nothing');
   assertEquals(await store.inspect(input('msg-ttl')), null, 'no applied state was written');
 });
+
+Deno.test('KvWorkerIdempotencyStore markApplied rejects negative or NaN TTLs without deleting the claim', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 60_000 });
+  const claim = await store.claim(input('msg-bad-ttl'));
+  for (const ttl of [-1, Number.NEGATIVE_INFINITY, Number.NaN]) {
+    await assertRejects(
+      () => store.markApplied(claim.key, ttl, claim.token, { executionId: 'exec-bad' }),
+      TypeError,
+    );
+  }
+  // The active claim survives, so neither this receipt nor a fresh store can claim it again.
+  const again = await new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 60_000 }).claim(
+    input('msg-bad-ttl'),
+  );
+  assertEquals(again.claimed, false);
+  assertEquals(again.alreadyApplied, false);
+});
+
+Deno.test('KvWorkerIdempotencyStore tokenless quarantine never adopts another receipt marker', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = new KvWorkerIdempotencyStore({ kv, appliedTtlMs: 0 });
+  const key = await strandGuard(store, 'N');
+  const record = {
+    key,
+    concept: 'job' as const,
+    targetId: 'pay',
+    executionId: 'M-row',
+    reason: 'post_effect_mark_applied_unconfirmed' as const,
+    failureClass: 'unknown_commit_outcome',
+    errorMessage: 'unconfirmed',
+    quarantinedAt: new Date().toISOString(),
+  };
+  // N's pending guard is not M's proof, and while it exists M cannot be quarantined either.
+  await assertRejects(() => store.quarantine({ ...record, messageId: 'M' }), Error, 'conflict');
+  assertEquals(await store.getQuarantined(key), null);
+  // A tokenless request for N itself is matched by message id.
+  const own = await store.quarantine({ ...record, messageId: 'N', executionId: 'exec-N' });
+  assertEquals(own.status, 'already_applied');
+  assertEquals(own.status === 'already_applied' ? own.appliedExecutionId : undefined, 'exec-N');
+});

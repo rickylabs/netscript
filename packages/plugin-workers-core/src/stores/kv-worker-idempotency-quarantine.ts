@@ -38,7 +38,7 @@ export async function writeQuarantine(
   for (let attempt = 0; attempt < attempts; attempt++) {
     const [active, settled] = await Promise.all([
       kv.get<ActiveClaim>(keys.active),
-      readSettlement(kv, keys, record.token),
+      readSettlement(kv, keys, record.token, record.messageId),
     ]);
     if (settled) return settled;
 
@@ -60,13 +60,13 @@ export async function writeQuarantine(
     try {
       result = await kv.atomic(checks, mutations);
     } catch (error) {
-      const verified = await verifyQuarantineAfterError(kv, keys, record.token);
+      const verified = await verifyQuarantineAfterError(kv, keys, record.token, record.messageId);
       if (verified) return verified;
       throw error;
     }
     if (result.ok) return { status: 'quarantined', record };
   }
-  const settled = await verifyQuarantineAfterError(kv, keys, record.token);
+  const settled = await verifyQuarantineAfterError(kv, keys, record.token, record.messageId);
   if (settled) return settled;
   throw new Error('Worker idempotency quarantine conflict');
 }
@@ -77,13 +77,15 @@ export async function writeQuarantine(
  * The delivery's own settled-receipt record is the most specific proof, so it is checked first and
  * reported with `receiptSettled`: its row was already completed by recovery and must not be
  * written again. A pending or applied marker proves this delivery's commit only when it carries
- * this delivery's claim token. Another receipt's marker is never taken as this delivery's proof,
+ * this delivery's claim token, or its message id when no token is given. Another receipt's marker is
+ * never taken as this delivery's proof,
  * and while it exists the commit below cannot succeed.
  */
 async function readSettlement(
   kv: WorkerIdempotencyKvStore,
   keys: QuarantineKeys,
   token: string | undefined,
+  messageId: string | undefined,
 ): Promise<WorkerIdempotencyQuarantineResult | null> {
   const [pending, applied, receipt, quarantined] = await Promise.all([
     kv.get<AppliedMarker>(keys.pending),
@@ -99,8 +101,13 @@ async function readSettlement(
       ...(executionId ? { appliedExecutionId: executionId } : {}),
     };
   }
+  // Ownership is the claim token, or the message id for a tokenless request; with neither, no
+  // marker can be attributed to this delivery.
   const ownMarker = (entry: { value: AppliedMarker } | null) =>
-    entry !== null && (token === undefined || entry.value.token === token);
+    entry !== null &&
+    (token !== undefined
+      ? entry.value.token === token
+      : messageId !== undefined && entry.value.messageId === messageId);
   if (ownMarker(pending)) return toAlreadyAppliedQuarantineResult(pending!.value);
   if (ownMarker(applied)) return toAlreadyAppliedQuarantineResult(applied!.value);
   if (quarantined) return { status: 'quarantined', record: quarantined.value };
@@ -112,9 +119,10 @@ async function verifyQuarantineAfterError(
   kv: WorkerIdempotencyKvStore,
   keys: QuarantineKeys,
   token: string | undefined,
+  messageId: string | undefined,
 ): Promise<WorkerIdempotencyQuarantineResult | null> {
   try {
-    return await readSettlement(kv, keys, token);
+    return await readSettlement(kv, keys, token, messageId);
   } catch {
     return null;
   }

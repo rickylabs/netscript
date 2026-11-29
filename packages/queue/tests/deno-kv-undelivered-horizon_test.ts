@@ -1,5 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 import { delay } from '@std/async';
+import { QueueReceiptRetainedError } from '../mod.ts';
+import { DenoKvAdapter } from '../adapters/deno-kv.adapter.ts';
 import { KvUndeliveredRecoveryController } from '../adapters/_kv-queue/undelivered-recovery.ts';
 
 /** Controller over a fake clock whose sweeps can be made to fail. */
@@ -85,4 +87,79 @@ Deno.test('KvUndeliveredRecoveryController keeps a receipt retained again during
   await delay(600);
   assert(sweeps >= 2, 'the receipt retained during the sweep is still being recovered');
   ctrl.clearAll();
+});
+
+Deno.test('DenoKvAdapter retries a failed resume scan until it recovers an existing native fallback', async () => {
+  const prefix = '__netscript_kv_queue_undelivered';
+  const dir = await Deno.makeTempDir({ prefix: 'kv-queue-resume-scan-' });
+  const raw = await Deno.openKv(`${dir}/q.sqlite`);
+  const queueName = 'resume-scan';
+  let scansFail = false;
+  let healthy = false;
+  let delivered = 0;
+  let messageId = '';
+  // Shorten native retries, and let the test fail undelivered-prefix scans on demand.
+  const kv = new Proxy(raw, {
+    get(target, prop) {
+      if (prop === 'enqueue') {
+        return (value: unknown, options?: Record<string, unknown>) =>
+          target.enqueue(value, { ...options, backoffSchedule: [10] });
+      }
+      if (prop === 'list') {
+        return (selector: Deno.KvListSelector, options?: Deno.KvListOptions) => {
+          if ('prefix' in selector && selector.prefix[0] === prefix && scansFail) {
+            throw new Error('undelivered scan unavailable');
+          }
+          return target.list(selector, options);
+        };
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+  const queue = DenoKvAdapter.withKv<string>(kv, queueName);
+  const handler = (_: string, ctx: { messageId: string }) => {
+    messageId = ctx.messageId;
+    if (!healthy) return Promise.reject(new QueueReceiptRetainedError('effect not yet settled'));
+    delivered += 1;
+    return Promise.resolve();
+  };
+  const first = new AbortController();
+  let second: AbortController | undefined;
+  let firstListen: Promise<void> | undefined;
+  let secondListen: Promise<void> | undefined;
+  try {
+    firstListen = queue.listen(handler, { signal: first.signal });
+    await queue.enqueue('payload');
+    const exhausted = Date.now() + 8_000;
+    while (!messageId || (await raw.get([prefix, queueName, messageId])).value === null) {
+      assert(Date.now() < exhausted, 'native retries did not exhaust into the fallback');
+      await delay(15);
+    }
+
+    // Pause and resume the listener while undelivered scans fail.
+    first.abort();
+    await firstListen;
+    scansFail = true;
+    second = new AbortController();
+    secondListen = queue.listen(handler, { signal: second.signal });
+    await delay(100);
+    healthy = true;
+    scansFail = false;
+
+    const recovered = Date.now() + 6_000;
+    while (delivered === 0) {
+      assert(Date.now() < recovered, 'the fallback was not recovered after scans healed');
+      await delay(20);
+    }
+    assertEquals(delivered, 1);
+    assertEquals((await raw.get([prefix, queueName, messageId])).value, null);
+  } finally {
+    first.abort();
+    second?.abort();
+    await Promise.allSettled([firstListen, secondListen]);
+    await queue.stop();
+    raw.close();
+    await Deno.remove(dir, { recursive: true });
+  }
 });

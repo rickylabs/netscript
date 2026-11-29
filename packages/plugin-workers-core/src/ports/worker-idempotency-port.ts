@@ -114,6 +114,12 @@ export type WorkerIdempotencyClaim = Readonly<{
  * one effective application requires independently idempotent downstream persistence.
  */
 export interface WorkerIdempotencyPort {
+  /**
+   * Identity shared by every port instance over the same durable namespace in this process.
+   * In-process settlement recovery state (latches, admissions, pending completions) is scoped to
+   * it, so two instances over one store coordinate. Without it, state is scoped to the port object.
+   */
+  readonly recoveryScope?: object;
   /** Atomically claim this delivery before running effects. */
   claim(input: WorkerIdempotencyInput): Promise<WorkerIdempotencyClaim>;
   /** Mark a claimed key as applied after effects complete successfully. */
