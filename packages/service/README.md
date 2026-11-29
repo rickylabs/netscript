@@ -839,8 +839,9 @@ synchronously at startup via `store.validate?.({ limit, windowMs })` (invoked au
 `createRateLimitMiddleware()` / `.withRateLimit()` and callable directly for post-auth
 `store.consume()` callers). Use prefixes that are disjoint after backend serialization when
 migrating or changing policy (especially on Redis, which joins key parts with unescaped `:`).
-Shared-KV confirmed-write certification on `RedisKvAdapter` requires Redis `EXEC` command-error
-rejection (`#2648`).
+`RedisKvAdapter` validates every `MULTI`/`EXEC` command receipt before certifying a reservation and
+throws `KvAtomicCommitUnconfirmedError` on command errors, malformed replies, or unconfirmed
+executions rather than returning `{ allowed: true }`.
 
 The memory store is for tests/development: it performs synchronous reservations, evicts expired keys
 in bounded batches, and rejects new keys when its `maxKeys` cap is full. It holds no timers. Neither
