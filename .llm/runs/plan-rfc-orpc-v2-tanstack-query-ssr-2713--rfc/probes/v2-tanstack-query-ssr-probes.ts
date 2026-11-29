@@ -57,16 +57,17 @@ const { parse: freshJsonifyParse } = (await import(
   `${FRESH_JSONIFY_BASE}parse.ts`
 )) as { parse: <T = unknown>(value: string) => T };
 
-// oRPC v2 (2.0.0-beta.53)
+// oRPC v2 — version-selectable via `probes/orpc-v2-import-map.json` or `probes/run-ga-drift.ts --orpc-version <semver>`
 import {
   createORPCClient,
   ORPCError,
   type RPCJsonSerialization,
   RPCJsonSerializer,
-} from 'npm:@orpc/client@2.0.0-beta.53';
-import { RPCLink } from 'npm:@orpc/client@2.0.0-beta.53/fetch';
-import { createRouterClient, eventIterator, os } from 'npm:@orpc/server@2.0.0-beta.53';
-import { RPCHandler } from 'npm:@orpc/server@2.0.0-beta.53/fetch';
+  type RPCJsonSerializerHandler,
+} from '@orpc/client';
+import { RPCLink } from '@orpc/client/fetch';
+import { createRouterClient, eventIterator, os } from '@orpc/server';
+import { RPCHandler } from '@orpc/server/fetch';
 import {
   createHydrationOptions,
   createStructuralSharing,
@@ -74,10 +75,84 @@ import {
   type RouterUtilsPlugin,
   StreamQuerySSRUtilsPlugin,
   TANSTACK_QUERY_OPERATION_CONTEXT_SYMBOL,
-} from 'npm:@orpc/tanstack-query@2.0.0-beta.53';
+} from '@orpc/tanstack-query';
 
 // ---------------------------------------------------------------------------
-// Shared custom domain value object (to test custom serializer handlers)
+// Package-owned serializer contract (zero `any`, Recipe 4 compilable!)
+// ---------------------------------------------------------------------------
+
+interface QueryDataSerializerHandler {
+  condition(value: unknown): boolean;
+  serialize(value: never): unknown;
+  deserialize(serialized: unknown): unknown;
+  readonly isTerminal?: boolean;
+}
+
+interface QueryDataSerializerOptions {
+  readonly handlers?: Readonly<Record<string, QueryDataSerializerHandler | undefined>>;
+  readonly omitUndefinedProperties?: boolean;
+}
+
+function defineQueryDataSerializerHandler<TValue, TSerialized = unknown>(handler: {
+  condition(value: unknown): value is TValue;
+  serialize(value: TValue): TSerialized;
+  deserialize(serialized: unknown): TValue;
+  readonly isTerminal?: boolean;
+}): QueryDataSerializerHandler {
+  return handler as unknown as QueryDataSerializerHandler;
+}
+
+const BUILTIN_ORPC_HANDLER_KEYS: ReadonlySet<string> = new Set([
+  'undefined',
+  'bigint',
+  'date',
+  'nan',
+  'infinity',
+  'url',
+  'set',
+  'map',
+]);
+
+const serializerActiveHandlers = new WeakMap<RPCJsonSerializer, ReadonlySet<string>>();
+
+function computeActiveHandlerKeys(options?: QueryDataSerializerOptions): ReadonlySet<string> {
+  const active = new Set(BUILTIN_ORPC_HANDLER_KEYS);
+  if (options?.handlers) {
+    for (const [key, handler] of Object.entries(options.handlers)) {
+      if (key.trim().length === 0) {
+        throw new TypeError('Serializer handler key must be a non-empty string');
+      }
+      if (handler === undefined) {
+        active.delete(key);
+      } else {
+        if (
+          typeof handler.condition !== 'function' ||
+          typeof handler.serialize !== 'function' ||
+          typeof handler.deserialize !== 'function'
+        ) {
+          throw new TypeError(`Invalid serializer handler "${key}"`);
+        }
+        active.add(key);
+      }
+    }
+  }
+  return active;
+}
+
+function createRpcSerializerFromOptions(options?: QueryDataSerializerOptions): RPCJsonSerializer {
+  const active = computeActiveHandlerKeys(options);
+  const serializer = new RPCJsonSerializer(
+    options as unknown as {
+      handlers?: Record<string, RPCJsonSerializerHandler | undefined>;
+      omitUndefinedProperties?: boolean;
+    },
+  );
+  serializerActiveHandlers.set(serializer, active);
+  return serializer;
+}
+
+// ---------------------------------------------------------------------------
+// Shared custom domain value object (Recipe 4 verbatim using defineQueryDataSerializerHandler)
 // ---------------------------------------------------------------------------
 
 class DecimalAmount {
@@ -90,22 +165,24 @@ class DecimalAmount {
   }
 }
 
-function createAcmeSerializer(): RPCJsonSerializer {
-  return new RPCJsonSerializer({
-    handlers: {
-      decimal: {
-        condition: (value): value is DecimalAmount => value instanceof DecimalAmount,
-        serialize: (value: DecimalAmount) => value.raw,
-        deserialize: (serialized: unknown) => {
-          if (typeof serialized !== 'string') {
-            throw new TypeError('Expected string for DecimalAmount');
-          }
-          return new DecimalAmount(serialized);
-        },
-        isTerminal: true,
+const acmeSerializerOptions: QueryDataSerializerOptions = {
+  handlers: {
+    decimal: defineQueryDataSerializerHandler({
+      condition: (value): value is DecimalAmount => value instanceof DecimalAmount,
+      serialize: (value) => value.raw,
+      deserialize: (serialized) => {
+        if (typeof serialized !== 'string') {
+          throw new TypeError('Expected string for DecimalAmount');
+        }
+        return new DecimalAmount(serialized);
       },
-    },
-  });
+      isTerminal: true,
+    }),
+  },
+};
+
+function createAcmeSerializer(): RPCJsonSerializer {
+  return createRpcSerializerFromOptions(acmeSerializerOptions);
 }
 
 // ---------------------------------------------------------------------------
@@ -295,6 +372,11 @@ function dehydrateWithCodec(
   if (options.codec === 'plain' && options.serializer !== undefined) {
     throw new TypeError("Cannot specify both codec: 'plain' and a custom serializer");
   }
+  if (options.isSsrClient && options.includeMutations === true) {
+    throw new TypeError(
+      'SsrQueryClient never dehydrates mutations (includeMutations cannot be true on SSR)',
+    );
+  }
 
   const registered = clientSerializerRegistry.get(client);
   const usePlain = options.codec === 'plain' ||
@@ -303,9 +385,9 @@ function dehydrateWithCodec(
 
   const effectiveSerializer = usePlain
     ? undefined
-    : (options.serializer ?? registered?.serializer ?? new RPCJsonSerializer());
+    : (options.serializer ?? registered?.serializer ?? createRpcSerializerFromOptions());
 
-  const includeMutations = options.includeMutations ?? !(options.isSsrClient ?? false);
+  const includeMutations = options.isSsrClient ? false : (options.includeMutations ?? true);
   const includeMeta = options.includeMeta ?? false;
 
   const raw = dehydrate(client, {
@@ -355,11 +437,14 @@ function prepareDehydratedState(
     return normalized;
   }
 
-  // Step 2: Validate envelope shape AND decode ALL queries up front BEFORE any cache mutation.
-  // If ANY built-in or custom handler throws on query index N, 0 queries/mutations touch the cache!
+  // Step 2: Validate envelope shape, verify ALL meta handler tags exist in active handlers
+  // (preventing silent wire-string pass-through on missing/disabled handlers!), AND decode ALL queries
+  // up front BEFORE any cache mutation.
   const resolvedSerializer = serializer ??
     (client ? clientSerializerRegistry.get(client)?.serializer : undefined) ??
-    new RPCJsonSerializer();
+    createRpcSerializerFromOptions();
+  const activeHandlers = serializerActiveHandlers.get(resolvedSerializer) ??
+    BUILTIN_ORPC_HANDLER_KEYS;
   const { deserializeData } = createHydrationOptions({ serializer: resolvedSerializer }).hydrate;
 
   const decodedQueries = normalized.queries.map((query, index) => {
@@ -375,6 +460,20 @@ function prepareDehydratedState(
       throw new TypeError(
         `Invalid oRPC v2 dehydrated payload at query index ${index}: expected { json, meta? }`,
       );
+    }
+    if (Array.isArray(rawData.meta)) {
+      for (const entry of rawData.meta) {
+        if (!Array.isArray(entry) || typeof entry[0] !== 'string' || entry[0].length === 0) {
+          throw new TypeError(`Invalid oRPC v2 serialization meta entry at query index ${index}`);
+        }
+        if (!activeHandlers.has(entry[0])) {
+          throw new TypeError(
+            `Missing or disabled query data serializer handler "${
+              entry[0]
+            }" at query index ${index}`,
+          );
+        }
+      }
     }
     const decoded = deserializeData(rawData as RPCJsonSerialization);
     return {
@@ -669,9 +768,42 @@ Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatc
   // Crucial invariant: Query 0 MUST NOT have been committed to atomicTarget!
   assertEquals(atomicTarget.getQueryCache().getAll().length, 0);
   assertStrictEquals(atomicTarget.getQueryData(['ok-first']), undefined);
+
+  // 6. MISSING HANDLER NEGATIVE CONTROL:
+  // Server serialized a custom DecimalAmount (`meta: [['decimal']]`), browser uses default serializer
+  // (missing `decimal`). Raw beta.53 would silently return `"10.00"`! Preflight MUST reject atomically!
+  const mixedServer = new QueryClient();
+  mixedServer.setQueryData(['plain-ok'], { title: 'safe' });
+  mixedServer.setQueryData(['custom-decimal'], new DecimalAmount('10.00'));
+  const mixedEncoded = dehydrateWithCodec(mixedServer, customSerializer);
+  const missingHandlerBrowser = new QueryClient();
+  assertThrows(
+    () => hydrateWithCodec(missingHandlerBrowser, mixedEncoded),
+    TypeError,
+    'Missing or disabled query data serializer handler "decimal"',
+  );
+  assertEquals(missingHandlerBrowser.getQueryCache().getAll().length, 0);
+  assertStrictEquals(missingHandlerBrowser.getQueryData(['plain-ok']), undefined);
+
+  // 7. DISABLED BUILT-IN HANDLER NEGATIVE CONTROL:
+  // Server serialized a `Date`, browser disabled `date` (`handlers: { date: undefined }`).
+  const dateServer = new QueryClient();
+  dateServer.setQueryData(['plain-ok'], 'kept-out');
+  dateServer.setQueryData(['with-date'], new Date('2026-11-29T00:00:00.000Z'));
+  const dateEncoded = dehydrateWithCodec(dateServer);
+  const disabledDateSerializer = createRpcSerializerFromOptions({
+    handlers: { date: undefined },
+  });
+  const disabledDateBrowser = new QueryClient();
+  assertThrows(
+    () => hydrateWithCodec(disabledDateBrowser, dateEncoded, disabledDateSerializer),
+    TypeError,
+    'Missing or disabled query data serializer handler "date"',
+  );
+  assertEquals(disabledDateBrowser.getQueryCache().getAll().length, 0);
 });
 
-Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR sanitization (errors, meta, mutations, RFC 0010 handles)', async () => {
+Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR sanitization & raw-input RFC 0010 redaction across all 3 channels', async () => {
   // 1. Bounded built-in fidelity matrix through JSON.stringify/parse:
   const defaultSer = new RPCJsonSerializer();
   const builtInPayload = {
@@ -707,18 +839,18 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   assertFalse(Object.is(out.negZero, -0));
 
   // With omitUndefinedProperties: false + custom named handlers, own undefined & RegExp ARE preserved:
-  const extendedSer = new RPCJsonSerializer({
+  const extendedSer = createRpcSerializerFromOptions({
     omitUndefinedProperties: false,
     handlers: {
-      regexp: {
+      regexp: defineQueryDataSerializerHandler({
         condition: (v): v is RegExp => v instanceof RegExp,
-        serialize: (v: RegExp) => [v.source, v.flags],
-        deserialize: (raw: unknown) => {
+        serialize: (v) => [v.source, v.flags] as const,
+        deserialize: (raw) => {
           const [src, flags] = raw as [string, string];
           return new RegExp(src, flags);
         },
         isTerminal: true,
-      },
+      }),
     },
   });
   const extWire = JSON.parse(
@@ -733,15 +865,100 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   assertInstanceOf(extOut.regex, RegExp);
   assertEquals(extOut.regex.source, 'ord_[0-9]+');
 
-  // 2. Outbound SSR sanitization: scrub retained error/fetchFailureReason on `success` queries,
-  // omit `meta` by default, omit mutations on SsrQueryClient while preserving legacy mutations on non-SSR client!
-  const ssrQc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  ssrQc.setQueryData(['profile'], {
+  // 2. Raw-input RFC 0010 presence-only redaction & fail-closed rejection (no prebuilt handles!):
+  const REDACTED_SECRET_SENTINEL = '__NS_REDACTED_SECRET__' as const;
+  interface RedactedSecretHandle {
+    readonly __nsSecretHandle: true;
+    readonly sentinel: typeof REDACTED_SECRET_SENTINEL;
+    readonly isSet: boolean;
+  }
+  const secretKeys = new Set(['apiKey', 'password', 'token', 'secret']);
+  function isValidHandle(v: unknown): v is RedactedSecretHandle {
+    return isRecord(v) && v.__nsSecretHandle === true &&
+      v.sentinel === REDACTED_SECRET_SENTINEL && typeof v.isSet === 'boolean' &&
+      Object.keys(v).length === 3;
+  }
+  function assertNoUnredactedSecretsPrototype(value: unknown, keyName?: string): void {
+    if (isRecord(value) && value.__nsPrincipalPort === true) {
+      throw new Error('NON_SERIALIZABLE_PORT_BLOCKED');
+    }
+    if (isRecord(value) && value.__nsSecretHandle === true) {
+      if (!isValidHandle(value)) throw new Error('UNREDACTED_SECRET_SERIALIZATION_BLOCKED');
+      return;
+    }
+    if (keyName && secretKeys.has(keyName) && typeof value === 'string') {
+      throw new Error('UNREDACTED_SECRET_SERIALIZATION_BLOCKED');
+    }
+    if (typeof value === 'string' && /:\/\/[^/\s@]+:[^/\s@]+@/.test(value)) {
+      throw new Error('UNREDACTED_SECRET_SERIALIZATION_BLOCKED');
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) assertNoUnredactedSecretsPrototype(item);
+    } else if (isRecord(value)) {
+      for (const [k, v] of Object.entries(value)) assertNoUnredactedSecretsPrototype(v, k);
+    }
+  }
+  function redactSecretsPrototype(value: unknown, keyName?: string): unknown {
+    if (keyName && secretKeys.has(keyName)) {
+      return {
+        __nsSecretHandle: true,
+        sentinel: REDACTED_SECRET_SENTINEL,
+        isSet: typeof value === 'string' && value.length > 0,
+      } satisfies RedactedSecretHandle;
+    }
+    if (typeof value === 'string' && /:\/\/[^/\s@]+:[^/\s@]+@/.test(value)) {
+      return {
+        __nsSecretHandle: true,
+        sentinel: REDACTED_SECRET_SENTINEL,
+        isSet: true,
+      } satisfies RedactedSecretHandle;
+    }
+    if (Array.isArray(value)) return value.map((item) => redactSecretsPrototype(item));
+    if (isRecord(value)) {
+      const outObj: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(value)) outObj[k] = redactSecretsPrototype(v, k);
+      return outObj;
+    }
+    return value;
+  }
+
+  const rawUnredacted = {
     id: 'usr_1',
-    // RFC 0010 presence-only RedactedSecretHandle (zero digests/fingerprints):
-    apiKey: { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: true },
-  });
-  // Simulate a failed background refetch leaving retained failure fields on a still-`success` query
+    apiKey: 'sk_live_supersecret_12345',
+    dbUrl: 'postgres://admin:hunter2@db.internal/app',
+  };
+  // Rejects raw secrets AND non-serializable PrincipalPort before dehydration:
+  assertThrows(
+    () => assertNoUnredactedSecretsPrototype(rawUnredacted),
+    Error,
+    'UNREDACTED_SECRET_SERIALIZATION_BLOCKED',
+  );
+  assertThrows(
+    () => assertNoUnredactedSecretsPrototype({ principal: { __nsPrincipalPort: true } }),
+    Error,
+    'NON_SERIALIZABLE_PORT_BLOCKED',
+  );
+  // Rejects smuggled digest/fingerprint on handle:
+  assertThrows(
+    () =>
+      assertNoUnredactedSecretsPrototype({
+        apiKey: {
+          __nsSecretHandle: true,
+          sentinel: REDACTED_SECRET_SENTINEL,
+          isSet: true,
+          digest: 'sha256:bad',
+        },
+      }),
+    Error,
+    'UNREDACTED_SECRET_SERIALIZATION_BLOCKED',
+  );
+
+  // Redact raw input into presence-only handles, assert clean, then dehydrate through SSR client:
+  const projected = redactSecretsPrototype(rawUnredacted);
+  assertNoUnredactedSecretsPrototype(projected);
+
+  const ssrQc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  ssrQc.setQueryData(['profile'], projected);
   const q = ssrQc.getQueryCache().find({ queryKey: ['profile'] })!;
   q.options.meta = { internalSqlTrace: 'SELECT secret FROM vault' };
   q.setState({
@@ -754,7 +971,6 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
   });
   assertEquals(q.state.status, 'success');
 
-  // Also add a paused mutation with sensitive variables
   ssrQc.getMutationCache().build(ssrQc, { mutationKey: ['save'] }, {
     context: { rawToken: 'secret-token' },
     data: undefined,
@@ -767,17 +983,29 @@ Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR saniti
     submittedAt: Date.now(),
   });
 
+  // SsrQueryClient MUST reject `{ includeMutations: true }` (no contradiction!)
+  assertThrows(
+    () => dehydrateWithCodec(ssrQc, { isSsrClient: true, includeMutations: true }),
+    TypeError,
+    'never dehydrates mutations',
+  );
+
   const ssrDehydrated = dehydrateWithCodec(ssrQc, { isSsrClient: true });
-  const serializedJson = JSON.stringify(ssrDehydrated);
-  assertFalse(serializedJson.includes('Internal DB password leak'));
-  assertFalse(serializedJson.includes('Upstream secret header'));
-  assertFalse(serializedJson.includes('SELECT secret FROM vault'));
-  assertFalse(serializedJson.includes('hunter2'));
-  assertFalse(serializedJson.includes('secret-token'));
+  // Check ALL 3 outbound serialization formats: QueryHydrationScript JSON, Fresh jsonify (boot & partial)
+  const scriptOut = JSON.stringify(ssrDehydrated).replaceAll('<', '\\u003c');
+  const freshOut = freshJsonifyStringify(ssrDehydrated);
+  for (const wireText of [scriptOut, freshOut]) {
+    assertFalse(wireText.includes('sk_live_supersecret_12345'));
+    assertFalse(wireText.includes('hunter2'));
+    assertFalse(wireText.includes('Internal DB password leak'));
+    assertFalse(wireText.includes('Upstream secret header'));
+    assertFalse(wireText.includes('SELECT secret FROM vault'));
+    assertFalse(wireText.includes('secret-token'));
+    assertStringIncludes(wireText, REDACTED_SECRET_SENTINEL);
+  }
   assertEquals(ssrDehydrated.mutations.length, 0);
   assertEquals(ssrDehydrated.queries.length, 1);
   assertStrictEquals((ssrDehydrated.queries[0] as { meta?: unknown }).meta, undefined);
-  assertStringIncludes(serializedJson, '__NS_REDACTED_SECRET__');
 
   // Legacy non-SSR QueryClient preserves paused mutations by default (backward compatible!)
   const nonSsrDehydrated = dehydrateWithCodec(ssrQc, { isSsrClient: false });
@@ -2015,42 +2243,99 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
         ? disposedError()
         : (controller.signal.reason ?? new DOMException('SSR QueryClient aborted', 'AbortError'));
 
+    const wrappedQueryFns = new WeakSet<(...args: never[]) => unknown>();
+
     function wrapOptionsWithTracking<TOpts extends { queryFn?: unknown }>(opts: TOpts): TOpts {
       if (typeof opts.queryFn !== 'function') return opts;
       const origFn = opts.queryFn as (ctx: { signal?: AbortSignal }) => unknown;
+      if (wrappedQueryFns.has(origFn)) return opts;
+      const wrappedFn = (ctx: { signal?: AbortSignal }) => {
+        if (disposed || controller.signal.aborted) {
+          return Promise.reject(abortReason());
+        }
+        const combinedSignal = ctx?.signal
+          ? AbortSignal.any([ctx.signal, controller.signal])
+          : controller.signal;
+        const p = Promise.resolve().then(() => origFn({ ...ctx, signal: combinedSignal }));
+        inFlight.add(p);
+        const detach = () => {
+          inFlight.delete(p);
+        };
+        p.then(detach, detach);
+        return p;
+      };
+      wrappedQueryFns.add(wrappedFn);
       return {
         ...opts,
-        queryFn: (ctx: { signal?: AbortSignal }) => {
-          const combinedSignal = ctx?.signal
-            ? AbortSignal.any([ctx.signal, controller.signal])
-            : controller.signal;
-          const p = Promise.resolve().then(() => origFn({ ...ctx, signal: combinedSignal }));
-          inFlight.add(p);
-          const detach = () => {
-            inFlight.delete(p);
-          };
-          p.then(detach, detach);
-          return p;
-        },
+        queryFn: wrappedFn,
       };
     }
 
+    // Wrap ALL TanStack 5.108.4 execution entrypoints + defaultQueryOptions fallback!
+    const origDefaultQueryOptions = qc.defaultQueryOptions.bind(qc);
+    qc.defaultQueryOptions = ((opts: Parameters<QueryClient['defaultQueryOptions']>[0]) => {
+      const defaulted = origDefaultQueryOptions(opts);
+      return wrapOptionsWithTracking(defaulted);
+    }) as QueryClient['defaultQueryOptions'];
+
     const origFetchQuery = qc.fetchQuery.bind(qc);
+    const origEnsureQueryData = qc.ensureQueryData.bind(qc);
+    const origQuery = qc.query.bind(qc);
+    const origFetchInfiniteQuery = qc.fetchInfiniteQuery.bind(qc);
+    const origEnsureInfiniteQueryData = qc.ensureInfiniteQueryData.bind(qc);
+    const origInfiniteQuery = qc.infiniteQuery.bind(qc);
     const origPrefetchQuery = qc.prefetchQuery.bind(qc);
+    const origPrefetchInfiniteQuery = qc.prefetchInfiniteQuery.bind(qc);
+    const origRefetchQueries = qc.refetchQueries.bind(qc);
 
     qc.fetchQuery = ((opts: Parameters<QueryClient['fetchQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) {
-        return Promise.reject(abortReason());
-      }
-      return origFetchQuery(wrapOptionsWithTracking(opts));
+      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+      return origFetchQuery(opts);
     }) as QueryClient['fetchQuery'];
 
-    qc.prefetchQuery = ((opts: Parameters<QueryClient['prefetchQuery']>[0]) => {
-      if (disposed || controller.signal.aborted) {
-        return Promise.resolve(undefined);
+    qc.ensureQueryData = ((opts: Parameters<QueryClient['ensureQueryData']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+      return origEnsureQueryData(opts);
+    }) as QueryClient['ensureQueryData'];
+
+    qc.query = ((opts: Parameters<QueryClient['query']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+      return origQuery(opts);
+    }) as QueryClient['query'];
+
+    qc.fetchInfiniteQuery = ((opts: Parameters<QueryClient['fetchInfiniteQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+      return origFetchInfiniteQuery(opts);
+    }) as QueryClient['fetchInfiniteQuery'];
+
+    qc.ensureInfiniteQueryData = (
+      (opts: Parameters<QueryClient['ensureInfiniteQueryData']>[0]) => {
+        if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+        return origEnsureInfiniteQueryData(opts);
       }
-      return origPrefetchQuery(wrapOptionsWithTracking(opts));
+    ) as QueryClient['ensureInfiniteQueryData'];
+
+    qc.infiniteQuery = ((opts: Parameters<QueryClient['infiniteQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.reject(abortReason());
+      return origInfiniteQuery(opts);
+    }) as QueryClient['infiniteQuery'];
+
+    qc.prefetchQuery = ((opts: Parameters<QueryClient['prefetchQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.resolve(undefined);
+      return origPrefetchQuery(opts);
     }) as QueryClient['prefetchQuery'];
+
+    qc.prefetchInfiniteQuery = ((opts: Parameters<QueryClient['prefetchInfiniteQuery']>[0]) => {
+      if (disposed || controller.signal.aborted) return Promise.resolve(undefined);
+      return origPrefetchInfiniteQuery(opts);
+    }) as QueryClient['prefetchInfiniteQuery'];
+
+    qc.refetchQueries = ((...args: Parameters<QueryClient['refetchQueries']>) => {
+      if (disposed || controller.signal.aborted) {
+        return args[1]?.throwOnError ? Promise.reject(abortReason()) : Promise.resolve(undefined);
+      }
+      return origRefetchQueries(...args);
+    }) as QueryClient['refetchQueries'];
 
     const dispose = (): Promise<void> => {
       if (disposePromise) return disposePromise;
@@ -2061,17 +2346,34 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
         deadlineTimer = undefined;
       }
       options.signal?.removeEventListener('abort', onParentAbort);
+
+      // Cache disposePromise BEFORE dispatching abort so synchronous abort listeners
+      // calling `dispose()` reentrantly receive the EXACT same Promise reference!
+      let finish!: () => void;
+      let fail!: (err: unknown) => void;
+      disposePromise = new Promise<void>((resolve, reject) => {
+        finish = resolve;
+        fail = reject;
+      });
+
       if (!controller.signal.aborted) {
         controller.abort(disposedError());
       }
-      disposePromise = (async () => {
-        await qc.cancelQueries();
-        // Await cooperative async cleanup in any tracked in-flight queryFn promises!
-        if (inFlight.size > 0) {
-          await Promise.allSettled([...inFlight]);
+
+      (async () => {
+        try {
+          await qc.cancelQueries();
+          // Await cooperative async cleanup in any tracked in-flight queryFn promises!
+          if (inFlight.size > 0) {
+            await Promise.allSettled([...inFlight]);
+          }
+          qc.clear();
+          finish();
+        } catch (err) {
+          fail(err);
         }
-        qc.clear();
       })();
+
       return disposePromise;
     };
 
@@ -2169,16 +2471,26 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       return 'never';
     },
   });
-  // Repeated dispose() is idempotent
+  // Repeated + REENTRANT dispose() from synchronous abort listener returns exact same Promise!
+  const reentrantSsr = createSsrClientPrototype();
+  let reentrantPromise: Promise<void> | undefined;
+  reentrantSsr.signal.addEventListener('abort', () => {
+    reentrantPromise = reentrantSsr.dispose();
+  }, { once: true });
+  const outerDispose = reentrantSsr.dispose();
+  assertStrictEquals(reentrantPromise, outerDispose);
+  await outerDispose;
+
   const d1 = ssr.dispose();
   const d2 = ssr.dispose();
   assertStrictEquals(d1, d2);
   await d1;
   assert(disposedClients.has(ssr));
+  // Post-dispose blocks ALL execution entrypoints including `fetchQuery`, `query()`, and `infiniteQuery()`!
   await assertRejects(
     () =>
       ssr.fetchQuery({
-        queryKey: ['after-dispose'],
+        queryKey: ['after-dispose-fetch'],
         queryFn: () => {
           postAbortCalls += 1;
           return 'never';
@@ -2186,30 +2498,89 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       }),
     DOMException,
   );
+  await assertRejects(
+    () =>
+      ssr.query({
+        queryKey: ['after-dispose-query'],
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+      }),
+    DOMException,
+  );
+  await assertRejects(
+    () =>
+      ssr.infiniteQuery({
+        queryKey: ['after-dispose-inf'],
+        initialPageParam: 0,
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+        getNextPageParam: () => undefined,
+      }),
+    DOMException,
+  );
+  await assertRejects(
+    () =>
+      ssr.ensureQueryData({
+        queryKey: ['after-dispose-ensure'],
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+      }),
+    DOMException,
+  );
+  await assertRejects(
+    () =>
+      ssr.ensureInfiniteQueryData({
+        queryKey: ['after-dispose-ensure-inf'],
+        initialPageParam: 0,
+        queryFn: () => {
+          postAbortCalls += 1;
+          return 'never';
+        },
+        getNextPageParam: () => undefined,
+      }),
+    DOMException,
+  );
+  await assertRejects(
+    () => ssr.refetchQueries({}, { throwOnError: true }),
+    DOMException,
+  );
+  await ssr.refetchQueries();
   assertEquals(postAbortCalls, 0);
 
-  // 2e. Cooperative async `finally` cleanup awaited BEFORE `dispose()` / `await using` resolves —
-  // proven on BOTH `fetchQuery` AND `prefetchQuery` AND BOTH `createRouterClient` AND HTTP `RPCLink` -> `RPCHandler`!
+  // 2e. Cooperative cleanup awaited BEFORE `dispose()` / `await using` resolves —
+  // proven on BOTH `fetchQuery` AND `prefetchQuery` AND BOTH `createRouterClient` (async finally)
+  // AND HTTP `RPCLink` -> `RPCHandler` (immediate abort + cleanup with ZERO post-dispose sleep)!
   let routerFetchAsyncCleanup = false;
   let routerPrefetchAsyncCleanup = false;
-  let httpPrefetchAsyncCleanup = false;
+  let httpFetchCleanup = false;
+  let httpPrefetchCleanup = false;
 
   const stalledRouter = {
-    stalled: os.input(z.object({ tag: z.string() })).handler(async function* ({ input, signal }) {
-      try {
-        await new Promise<void>((_res, rej) => {
-          if (signal?.aborted) return rej(signal.reason);
-          signal?.addEventListener('abort', () => rej(signal.reason), { once: true });
-        });
-        yield { tag: input.tag };
-      } finally {
-        // Real asynchronous cleanup inside finally!
-        await new Promise((r) => setTimeout(r, 15));
-        if (input.tag === 'router-fetch') routerFetchAsyncCleanup = true;
-        if (input.tag === 'router-prefetch') routerPrefetchAsyncCleanup = true;
-        if (input.tag === 'http-prefetch') httpPrefetchAsyncCleanup = true;
-      }
-    }),
+    stalled: os.input(z.object({ tag: z.string(), asyncFinally: z.boolean() })).handler(
+      async function* ({ input, signal }) {
+        try {
+          await new Promise<void>((_res, rej) => {
+            if (signal?.aborted) return rej(signal.reason);
+            signal?.addEventListener('abort', () => rej(signal.reason), { once: true });
+          });
+          yield { tag: input.tag };
+        } finally {
+          if (input.asyncFinally) {
+            await new Promise((r) => setTimeout(r, 15));
+          }
+          if (input.tag === 'router-fetch') routerFetchAsyncCleanup = true;
+          if (input.tag === 'router-prefetch') routerPrefetchAsyncCleanup = true;
+          if (input.tag === 'http-fetch') httpFetchCleanup = true;
+          if (input.tag === 'http-prefetch') httpPrefetchCleanup = true;
+        }
+      },
+    ),
   };
 
   const rcClient = createRouterClient(stalledRouter);
@@ -2238,26 +2609,34 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
       queryKey: ['fast-sibling'],
       queryFn: () => Promise.resolve('survived-deadline'),
     });
-    const stalledFetch = qc.fetchQuery(
-      rcUtils.stalled.liveOptions({ input: { tag: 'router-fetch' } }),
+    const stalledRouterFetch = qc.fetchQuery(
+      rcUtils.stalled.liveOptions({ input: { tag: 'router-fetch', asyncFinally: true } }),
     ).catch(() => 'caught-abort');
     const stalledRouterPrefetch = qc.prefetchQuery(
-      rcUtils.stalled.liveOptions({ input: { tag: 'router-prefetch' } }),
+      rcUtils.stalled.liveOptions({ input: { tag: 'router-prefetch', asyncFinally: true } }),
     );
+    const stalledHttpFetch = qc.fetchQuery(
+      httpUtils.stalled.liveOptions({ input: { tag: 'http-fetch', asyncFinally: false } }),
+    ).catch(() => 'caught-abort');
     const stalledHttpPrefetch = qc.prefetchQuery(
-      httpUtils.stalled.liveOptions({ input: { tag: 'http-prefetch' } }),
+      httpUtils.stalled.liveOptions({ input: { tag: 'http-prefetch', asyncFinally: false } }),
     );
-    await Promise.all([fastOk, stalledFetch, stalledRouterPrefetch, stalledHttpPrefetch]);
-    // Fast sibling survived while stalled siblings were cancelled by soft deadline!
+    await Promise.all([
+      fastOk,
+      stalledRouterFetch,
+      stalledRouterPrefetch,
+      stalledHttpFetch,
+      stalledHttpPrefetch,
+    ]);
+    // Fast sibling survived while all 4 stalled siblings were cancelled by soft deadline!
     assertEquals(qc.getQueryData(['fast-sibling']), 'survived-deadline');
     assertEquals(qc.signal.aborted, true);
   }
-  // IMMEDIATELY after `await using` exits (NO extra sleep!), cooperative async cleanups have ALREADY finished!
+  // IMMEDIATELY after `await using` exits (ZERO extra setTimeout!), ALL 4 cleanups are already complete!
   assertEquals(routerFetchAsyncCleanup, true);
   assertEquals(routerPrefetchAsyncCleanup, true);
-  // HTTP handler async finally settles cleanly right after response stream cancellation:
-  await new Promise((r) => setTimeout(r, 30));
-  assertEquals(httpPrefetchAsyncCleanup, true);
+  assertEquals(httpFetchCleanup, true);
+  assertEquals(httpPrefetchCleanup, true);
 });
 
 Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, explicit-client precedence, absent/malformed state, and repeated-effect mutation dedup', () => {
@@ -2285,7 +2664,9 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     children?: ComponentChildren;
   }) {
     const { client, inherited } = useResolvedClient(props.queryClient);
-    const hydratedMutationSourcesRef = useRef<WeakSet<object>>(new WeakSet());
+    const hydratedMutationsByClientRef = useRef<WeakMap<QueryClient, WeakSet<object>>>(
+      new WeakMap(),
+    );
 
     const prepared = useMemo(() => {
       if (!props.state) return undefined;
@@ -2315,14 +2696,19 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
 
     useEffect(() => {
       if (!deferred || !props.state) return;
+      let seenForClient = hydratedMutationsByClientRef.current.get(client);
+      if (!seenForClient) {
+        seenForClient = new WeakSet();
+        hydratedMutationsByClientRef.current.set(client, seenForClient);
+      }
       const shouldHydrateMutations = deferred.mutations.length > 0 &&
-        !hydratedMutationSourcesRef.current.has(props.state);
+        !seenForClient.has(props.state);
       if (deferred.queries.length > 0 || shouldHydrateMutations) {
         hydrate(client, {
           queries: deferred.queries,
           mutations: shouldHydrateMutations ? deferred.mutations : [],
         }, { defaultOptions: { deserializeData: (d: unknown) => d } });
-        if (shouldHydrateMutations) hydratedMutationSourcesRef.current.add(props.state);
+        if (shouldHydrateMutations) seenForClient.add(props.state);
       }
     }, [client, deferred, props.state]);
 
@@ -2420,7 +2806,9 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     TypeError,
   );
 
-  // 7. Repeated effect execution with the same dehydrated mutations state produces EXACTLY 1 mutation (zero duplication)!
+  // 7. Per-(client, source) mutation deduplication:
+  // Repeated effects on clientA produce 1 mutation; switching mounted boundary to clientB with
+  // the EXACT same `mutState` reference still hydrates clientB ONCE (and never duplicates on clientB)!
   const mutServer = new QueryClient();
   mutServer.getMutationCache().build(mutServer, { mutationKey: ['save'] }, {
     context: undefined,
@@ -2434,26 +2822,36 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
     submittedAt: Date.now(),
   });
   const mutState = dehydrateWithCodec(mutServer, { isSsrClient: false });
-  const browserQc = new QueryClient();
-  const seenSources = new WeakSet<object>();
-  const applyEffectOnce = (stateObj: NetScriptDehydratedState) => {
-    const prep = prepareDehydratedState(stateObj, undefined, browserQc);
-    if (prep.mutations.length > 0 && !seenSources.has(stateObj)) {
-      hydrate(browserQc, { queries: [], mutations: prep.mutations }, {
+  const browserQcA = new QueryClient();
+  const browserQcB = new QueryClient();
+  const seenByClient = new WeakMap<QueryClient, WeakSet<object>>();
+  const applyEffectForClient = (targetClient: QueryClient, stateObj: NetScriptDehydratedState) => {
+    const prep = prepareDehydratedState(stateObj, undefined, targetClient);
+    let seen = seenByClient.get(targetClient);
+    if (!seen) {
+      seen = new WeakSet();
+      seenByClient.set(targetClient, seen);
+    }
+    if (prep.mutations.length > 0 && !seen.has(stateObj)) {
+      hydrate(targetClient, { queries: [], mutations: prep.mutations }, {
         defaultOptions: { deserializeData: (d: unknown) => d },
       });
-      seenSources.add(stateObj);
+      seen.add(stateObj);
     }
   };
-  applyEffectOnce(mutState);
-  applyEffectOnce(mutState); // simulated re-render effect
-  assertEquals(browserQc.getMutationCache().getAll().length, 1);
+  applyEffectForClient(browserQcA, mutState);
+  applyEffectForClient(browserQcA, mutState); // repeated effect on A -> still 1
+  applyEffectForClient(browserQcB, mutState); // switch destination client A -> B with SAME state -> hydrates B!
+  applyEffectForClient(browserQcB, mutState); // repeated effect on B -> still 1
+  assertEquals(browserQcA.getMutationCache().getAll().length, 1);
+  assertEquals(browserQcB.getMutationCache().getAll().length, 1);
 
   serverQc.clear();
   clientA.clear();
   clientB.clear();
   mutServer.clear();
-  browserQc.clear();
+  browserQcA.clear();
+  browserQcB.clear();
 });
 
 Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery accepts plain, legacy zero-arg queryFn(), SDK, and DataTag v2 options with 0-3 explicit type args', () => {

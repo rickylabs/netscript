@@ -42,3 +42,22 @@
 
 - P2b checks Deno's server detection without installing a `window` shim; P3 checks `inputMeta` on two different procedure paths and calls structural sharing directly. Use one procedure path for the collision control and label upstream source claims separately from executed assertions.
 - Preserve CLI browser observation `['users', 'list', ...]` while the generated island uses the query factory. Label "half the HTML weight" as derived and remove the unmeasured percentage. Limit RFC 0012's speedup to its benchmark workloads, and qualify `#2298` and `#2305` as upstream oRPC references.
+
+---
+
+## Round 2 — 2026-11-29 (`CHANGES_REQUESTED` / `FAIL_PLAN`)
+
+- **Reviewed commit:** `83e1875ecc4460a24ba1e56996d3292e23c8c7ba` (PR #2720)
+- **Evaluator:** OpenAI Codex `gpt-6.2-sol`, `reasoningEffort: xhigh` (independent separate session & different vendor family from Gemini 4 Neon author)
+- **Evaluator thread:** `[use harness ## SKILL Read and follow: - .llm/harness/evaluator/plan-...](t3-thread://v2/678ba676-a517-47db-90e5-67ba81fb94e9/thread:delegated-task:command%3Amcp%3A810caaef-943c-4ce0-8c0b-7e46343e201b%3Adelegate-task%3Adesign-eval-2713-round-2)`
+
+### Verbatim Summary of Round 2 Findings
+
+- **Verdict:** `CHANGES_REQUESTED` (`FAIL_PLAN`). Pinned probe suite passed **17/17** (`314ms`) with `--sanitize-ops --sanitize-resources` and zero leaks; repo clean (`05c97a7ae`). Blocker 6 (Hook compatibility) **RESOLVED**; Research and Deferred Scope **PASS**.
+- **Remaining 6 blockers:**
+  1. **S2 `SsrQueryClient` execution surface & reentrant disposal:** Wrap TanStack 5.108.4's `query()` and `infiniteQuery()` (plus full execution surface); cache `disposePromise` BEFORE abort dispatch so synchronous abort listeners calling `dispose()` receive the same promise; test HTTP `fetchQuery` and assert HTTP cleanup immediately at `dispose()` completion (no post-dispose `setTimeout`).
+  2. **S4 missing/disabled named serializer handler rejection:** Upstream `RPCJsonSerializer.deserializeJson()` silently leaves unknown `meta` handler tags as raw wire strings (`"10.00"`). Fail closed in `prepareDehydratedState` on missing, disabled, or incompatible handlers before mutating the cache, with negative control confirming 0 cache mutations.
+  3. **Outbound SSR security enforceable in S2 + no contradiction + RFC 0010 prerequisite:** Move SSR field scrubbing (`error`/`fetchFailureReason`, `meta`, SSR mutation exclusion) into S2 (when Recipe 2 ships); forbid `includeMutations: true` on `SsrQueryClient`; cite exact RFC 0010 prerequisite delivering `@netscript/fresh/plugins` redaction; verify raw-input redaction & rejection across full HTML, `?fresh-partial=true`, and `<QueryHydrationScript>`.
+  4. **Per-`(client, source)` mutation deduplication in `<HydrationBoundary>`:** Key deduplication by `(client, source)` (`WeakMap<IslandQueryClient, WeakSet<object>>` + per-client script-text map) so switching a mounted boundary from `clientA` → `clientB` with the same `state` still hydrates `clientB` once.
+  5. **Compilable Recipe 4 custom serializer registration:** Fix `TS18046` on `value.raw` via `QueryDataSerializerHandler` (`serialize(value: never): unknown`) + `defineQueryDataSerializerHandler`, verified via `deno check`.
+  6. **F-5 compliant export placement, F-7 Fresh/SDK baseline, S3 prerequisite alignment & version-selectable GA drift probe:** Split new exports onto dedicated ≤ 20-export subpaths (`@netscript/fresh/query/ssr` and `@netscript/sdk/query-client/hydration`) with **+0 growth** on over-cap barrels (`@netscript/fresh/query` 50, `@netscript/sdk/query-client` 39, `@netscript/fresh/server` 20); cite recorded `arch-debt.md` F-7 baselines (`fresh-doc-baseline-2036`, `db-doc-baseline-2039`); align S3 row to `Shadow: S1 + S2 + chore/orpc-v2-shadow`; name exact new test/fixture files; parameterize GA drift probe via import map / runner script (`--orpc-version`) while keeping P4c noted as prototype evidence (v1-only dep graph for S1 acceptance).
