@@ -61,7 +61,7 @@ async function command(executable: string, args: readonly string[], cwd: string)
   return (await runObservedCommand(executable, args, cwd)).stdout;
 }
 
-/** The actual walkthrough call site, shared with inert command-boundary controls. */
+/** Thin stdout helper over `runDocumentedScaffoldCommandOutput` for inert command-boundary controls. */
 export async function documentedScaffoldCommand(
   words: readonly string[],
   args: readonly string[],

@@ -11,7 +11,7 @@ session identifiers are intentionally not recorded in committed run artifacts.
 | Checkout | repository root |
 | Worktree | T3-provisioned isolated worktree for this lane (path not recorded) |
 | Branch | `fix/redis-atomic-unconfirmed` |
-| Baseline | `80c45587c` (`origin/main`, 2026-11-29; re-applied from prior PR #2649 head `fdbef564da76fe970861e73c42556130cc516845`) |
+| Baseline | `393166564` (`origin/main`, 2026-11-29, post-Aspire 17 `#2693` and post-`#2723` SDK fetch fix; re-applied from prior PR #2649 head `fdbef564da76fe970861e73c42556130cc516845`) |
 | Run ID | `fix-redis-atomic-unconfirmed--issue-2648` |
 
 ## Routes in force
@@ -19,8 +19,8 @@ session identifiers are intentionally not recorded in committed run artifacts.
 | Task lane | Provider / model / effort | Role in this run |
 | --- | --- | --- |
 | `feature/implementation` | providerInstanceId `antigravity`, model `gemini-4-neon`, options `{thought_level: 'xhigh'}` (Google family) | Main builder / rebase & repair lane owner |
-| `feature/impl_evaluation` (round 1 & round 2) | providerInstanceId `codex`, model `gpt-6.2-sol`, options `{reasoningEffort: 'xhigh'}` via T3 `delegate_task`, isolation `worktree` (OpenAI family) | Separate-session, different-family IMPL-EVAL reviewer |
-| `feature/impl_evaluation` (alternate different-family fallback) | providerInstanceId `claudeAgent`, model `claude-fable-5-2`, options `{effort: 'xhigh'}` via T3 `delegate_task`, isolation `worktree` (Anthropic family) | Different-family IMPL-EVAL fallback if Codex is unavailable |
+| `feature/impl_evaluation` (rounds 1 & 2) | providerInstanceId `codex`, model `gpt-6.2-sol`, options `{reasoningEffort: 'xhigh'}` via T3 `delegate_task`, isolation `worktree` (OpenAI family) | Separate-session, different-family IMPL-EVAL reviewer (`evaluate-r1.md`, `evaluate-r2.md`) |
+| `feature/impl_evaluation` (rounds 3 & 4) | providerInstanceId `claudeAgent`, model `claude-fable-5-2`, options `{effort: 'xhigh'}` via T3 `delegate_task`, isolation `worktree` (Anthropic family) | Separate-session, different-family IMPL-EVAL reviewer (`evaluate-r3.md`, Round 4 final verification) |
 
 Reference `.llm/harness/workflow/lane-policy.md`; do not copy its complete route table here.
 

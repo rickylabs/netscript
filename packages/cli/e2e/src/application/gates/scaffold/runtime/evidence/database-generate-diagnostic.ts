@@ -1,4 +1,4 @@
-/** Test-only evidence around the original database.generate command; no additional Aspire calls. */
+/** Shared documented-walkthrough observed command runner and test-only database.generate diagnostic staging. */
 import type { CommandSignalAtSettlement } from '../../../../../ports/command-executor.ts';
 import type { CommandObservation } from '../../../../../domain/gate-definition.ts';
 import { saveOwnedInvocationDiagnostics } from './owned-invocation-diagnostic.ts';
@@ -58,7 +58,7 @@ export function reportedRestartFailure(
   return { resource: match[1], exit: Number(match[2]) };
 }
 
-/** Build a diagnostic observer for the existing direct command executor, never a subprocess wrapper. */
+/** Build a post-command diagnostic observer for the direct command executor without extra Aspire calls. */
 export function databaseGenerateEvidence(
   collect: (
     input: {
