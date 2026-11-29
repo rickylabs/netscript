@@ -21,7 +21,6 @@
  */
 
 import type { Context, MiddlewareHandler } from 'hono';
-import { createLogger, type Logger } from '@netscript/logger';
 import type { AnonymousRule, AuthnOptions, AuthzOptions } from './options.ts';
 import type {
   ProcedurePolicyResolution,
@@ -33,14 +32,23 @@ import {
 } from './contract/stream-request-state.ts';
 import type { AuthnRequest, AuthnResult, Principal } from './types.ts';
 import { PROCEDURE_ERROR_CODES } from './types.ts';
+import {
+  logHttpAuthDecision,
+  runWithHttpAuthnExempt,
+  runWithHttpAuthzVerified,
+} from '../runtime/http-auth-edge-state.ts';
+import {
+  brandVerifiedPrincipal,
+  createRequestPrincipalScope,
+  type RequestPrincipalScope,
+  validatePrincipalExpiry,
+} from '../runtime/verified-principal.ts';
 
 /** Default path prefixes guarded by auth middleware. */
 export const DEFAULT_PROTECTED_PREFIXES: readonly string[] = ['/api'];
 
 /** Default path prefixes left public even when auth is enabled. */
 export const DEFAULT_ANONYMOUS_PREFIXES: readonly string[] = ['/health'];
-
-const AUTH_LOGGER = createLogger(['netscript', 'service', 'auth']);
 
 const STREAM_AUTHN_ERROR_VARY = 'Authorization, Cookie, Origin, Sec-Fetch-Site, Sec-Fetch-Dest';
 
@@ -72,6 +80,12 @@ const STREAM_AUTHN_METADATA_HEADERS: ReadonlySet<string> = new Set([
 export interface AuthnMiddlewareOptions extends AuthnOptions {
   /** Shared resolver used to make matched public procedures anonymous. */
   readonly policyResolver?: ProcedurePolicyResolver;
+  /** Owning service instance symbol used to stamp scoped verified principal records. */
+  readonly serviceId?: symbol;
+  /** Owning service name bound onto stamped verified principal records. */
+  readonly serviceName?: string;
+  /** Clock returning epoch milliseconds for principal trust ceilings. */
+  readonly now?: () => number;
 }
 
 /** Creates Hono middleware that authenticates guarded requests. */
@@ -82,7 +96,7 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
     const streamState = getStreamProxyRequestState(c.req.raw);
     const policy = resolvePolicy(options.policyResolver, c);
     if (!requiresAuthentication(c, guard, policy, streamState)) {
-      return await next();
+      return await runWithHttpAuthnExempt(c, options.serviceId, next);
     }
 
     let outcome:
@@ -94,23 +108,42 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
         readonly setCookies?: readonly string[];
       }
       | { readonly ok: false; readonly reason: string };
+    let principalScope: RequestPrincipalScope | undefined;
     try {
       const result = await options.authenticator.authenticate(toAuthnRequest(c, streamState));
       if (result.ok) {
-        outcome = streamState !== undefined
-          ? { ok: true, principal: result.principal, raw: result }
-          : {
-            ok: true,
-            principal: result.principal,
-            raw: result,
-            responseHeaders: result.responseHeaders,
-            setCookies: result.setCookies,
-          };
+        const nowMs = (options.now ?? Date.now)();
+        const expiry = validatePrincipalExpiry(result.principal, nowMs, options.maxTrustTtlMs);
+        if (!expiry.ok) {
+          outcome = { ok: false, reason: expiry.reason };
+        } else {
+          if (options.serviceId !== undefined && options.serviceName !== undefined) {
+            principalScope = createRequestPrincipalScope(c.req.raw.signal);
+            brandVerifiedPrincipal(result.principal, {
+              serviceId: options.serviceId,
+              serviceName: options.serviceName,
+              authenticator: options.authenticator,
+              verifiedAtMs: nowMs,
+              maxTrustTtlMs: options.maxTrustTtlMs,
+              requestScope: principalScope,
+            });
+          }
+          outcome = streamState !== undefined
+            ? { ok: true, principal: result.principal, raw: result }
+            : {
+              ok: true,
+              principal: result.principal,
+              raw: result,
+              responseHeaders: result.responseHeaders,
+              setCookies: result.setCookies,
+            };
+        }
       } else {
         outcome = { ok: false, reason: result.reason };
       }
     } catch {
-      await logAuthDecision(c, {
+      principalScope?.end();
+      await logHttpAuthDecision(c, {
         stage: 'authn',
         decision: 'deny',
         reason: 'authn.error',
@@ -119,7 +152,7 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
     }
 
     if (!outcome.ok) {
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authn',
         decision: 'deny',
         reason: outcome.reason,
@@ -127,20 +160,24 @@ export function createAuthnMiddleware(options: AuthnMiddlewareOptions): Middlewa
       return unauthorized(c, outcome.reason);
     }
 
-    c.set('principal', outcome.principal);
-    if (streamState !== undefined) {
-      // Hand off the raw AuthnResult without reading `responseHeaders`/`setCookies` outside the
-      // stream route wrapper's protected validation boundary (so throwing getters yield 503).
-      streamState.authnResult = outcome.raw;
-    } else {
-      applyAuthnResponse(c, outcome.responseHeaders, outcome.setCookies);
+    try {
+      c.set('principal', outcome.principal);
+      if (streamState !== undefined) {
+        // Hand off the raw AuthnResult without reading `responseHeaders`/`setCookies` outside the
+        // stream route wrapper's protected validation boundary (so throwing getters yield 503).
+        streamState.authnResult = outcome.raw;
+      } else {
+        applyAuthnResponse(c, outcome.responseHeaders, outcome.setCookies);
+      }
+      await logHttpAuthDecision(c, {
+        stage: 'authn',
+        decision: 'allow',
+        principal: outcome.principal,
+      });
+      return await next();
+    } finally {
+      principalScope?.end();
     }
-    await logAuthDecision(c, {
-      stage: 'authn',
-      decision: 'allow',
-      principal: outcome.principal,
-    });
-    return await next();
   };
 }
 
@@ -152,6 +189,8 @@ export interface AuthzMiddlewareOptions extends AuthzOptions {
   readonly allowAnonymous?: readonly AnonymousRule[];
   /** Shared resolver used to recognize matched public procedures before principal lookup. */
   readonly policyResolver?: ProcedurePolicyResolver;
+  /** Owning service instance symbol recorded on live authorized HTTP requests. */
+  readonly serviceId?: symbol;
 }
 
 /** Creates Hono middleware that authorizes guarded requests. */
@@ -165,14 +204,14 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
     try {
       const policy = resolvePolicy(options.policyResolver, c);
       if (isPublicProcedure(policy) && !streamState?.authenticationRequired) {
-        return await next();
+        return await runWithHttpAuthzVerified(c, options.serviceId, next);
       }
       if (!policy?.matched && !streamState?.authenticationRequired && !isGuardedRequest(c, guard)) {
-        return await next();
+        return await runWithHttpAuthzVerified(c, options.serviceId, next);
       }
 
       if (!principal) {
-        await logAuthDecision(c, {
+        await logHttpAuthDecision(c, {
           stage: 'authz',
           decision: 'deny',
           reason: 'missing-principal',
@@ -188,7 +227,7 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
       });
 
       if (!decision.allow) {
-        await logAuthDecision(c, {
+        await logHttpAuthDecision(c, {
           stage: 'authz',
           decision: 'deny',
           principal,
@@ -203,20 +242,22 @@ export function createAuthzMiddleware(options: AuthzMiddlewareOptions): Middlewa
         return forbidden(c, decision.reason);
       }
 
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authz',
         decision: 'allow',
         principal,
       });
-      return await next();
+      return await runWithHttpAuthzVerified(c, options.serviceId, next);
     } catch {
-      await logAuthDecision(c, {
+      await logHttpAuthDecision(c, {
         stage: 'authz',
         decision: 'deny',
         principal,
         reason: 'authz.error',
       });
-      return denyByDefault ? forbidden(c, 'authz.error') : await next();
+      return denyByDefault
+        ? forbidden(c, 'authz.error')
+        : await runWithHttpAuthzVerified(c, options.serviceId, next);
     }
   };
 }
@@ -409,45 +450,4 @@ function unauthorized(c: Context, message: string): Response {
 
 function forbidden(c: Context, message: string): Response {
   return c.json({ error: 'FORBIDDEN', message }, 403);
-}
-
-async function logAuthDecision(
-  c: Context,
-  event: {
-    readonly stage: 'authn' | 'authz';
-    readonly decision: 'allow' | 'deny';
-    readonly principal?: Principal;
-    readonly reason?: string;
-  },
-): Promise<void> {
-  const logger = readLogger(c);
-  const subjectHash = event.principal ? await hashSubject(event.principal.subject) : undefined;
-  const fields = {
-    stage: event.stage,
-    decision: event.decision,
-    method: c.req.method,
-    path: c.req.path,
-    scheme: event.principal?.scheme,
-    subjectHash,
-    reason: event.reason,
-  };
-  const message = event.decision === 'allow' ? 'auth decision allow' : 'auth decision deny';
-
-  if (event.decision === 'allow') {
-    logger.info(message, fields);
-  } else {
-    logger.warn(message, fields);
-  }
-}
-
-function readLogger(c: Context): Logger {
-  return c.get('logger') ?? AUTH_LOGGER;
-}
-
-async function hashSubject(subject: string): Promise<string> {
-  const bytes = new TextEncoder().encode(subject);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest).slice(0, 8))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
 }
