@@ -154,8 +154,8 @@ and the `execution_missing` warning and counter are the only record of it.
 > and each worker writes settled-receipt records with its own TTL settings. Workers that use the
 > same KV store and key prefix for idempotency must use the same execution-state store and the same
 > `activeTtlMs`, `appliedTtlMs` and `receiptTtlMs`. The default worker runtime builds both stores
-> over one KV store. Key prefix parts must be strings without `:`, so that every KV adapter
-> addresses the same keys; the store keeps its own copy of the prefix.
+> over one KV store. Key prefix parts must be well-formed strings without `:`, so that every KV
+> adapter addresses the same keys; the store keeps its own copy of the prefix.
 
 > [!WARNING]
 > **A quarantine covers the whole idempotency key.** Later deliveries that reuse a quarantined key
