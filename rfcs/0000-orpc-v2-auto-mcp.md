@@ -10,15 +10,15 @@ target-milestone: 0.0.11
 
 # oRPC v2 native MCP tool exposure for NetScript services (@orpc/mcp)
 
-> **Status: Draft (`rfc: 0000`).** RFC number will be assigned by a maintainer upon acceptance. Tracking issue [#2712](https://github.com/rickylabs/netscript/issues/2712) stays open to track child implementation slices. Every statement about current NetScript or upstream behavior below is tagged as **source-inspected** (against `origin/main` `80c45587c` with Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, and cached `@orpc/mcp@2.0.0-beta.53` + `@modelcontextprotocol/server@2.3.1`) or **measured** (from the standalone empirical probe suite in [mcp-v2-probes.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts), executed with `--no-lock --no-config` and zero workspace edits); target architecture and phased delivery steps are tagged as **derived**. Companion RFCs: [RFC 0011](./0011-in-process-service-link.md) (`#451`), [RFC 0012](./0012-orpc-router-client-pipeline.md) (`#2671`), and [RFC 0013](./0013-orpc-v2-readiness.md) (`#2672`). **Release gate constraint:** `0.1.0` runtime activation does **not** land until **both** `@orpc/*@2.0.0` GA **and** Prisma ORM 8 stable + NetScript DB overhaul (`#313`) land.
+> **Status: Draft (`rfc: 0000`).** RFC number will be assigned by a maintainer upon acceptance. Tracking issue [#2712](https://github.com/rickylabs/netscript/issues/2712) stays open to track child implementation slices. Every statement about current NetScript or upstream behavior below is tagged as **source-inspected** (against `origin/main` `80c45587c` with Deno `2.9.8`, `@orpc/*@^1.16.6`, `@opentelemetry/api@^1.9.1`, and cached `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`, and `@modelcontextprotocol/server@2.3.1`) or **measured** (from the standalone empirical probe suite in [mcp-v2-probes.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts) and [mcp-meta-isolated-check.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts), executed with `--no-lock --no-config` and zero workspace edits); target architecture and phased delivery steps are tagged as **derived**. Companion RFCs: [RFC 0011](./0011-in-process-service-link.md) (`#451`), [RFC 0012](./0012-orpc-router-client-pipeline.md) (`#2671`), and [RFC 0013](./0013-orpc-v2-readiness.md) (`#2672`). **Release gate constraint:** `0.1.0` runtime activation does **not** land until **both** `@orpc/*@2.0.0` GA **and** Prisma ORM 8 stable + NetScript DB overhaul (`#313`) land.
 
 ---
 
 ## Summary
 
-oRPC v2 ships `@orpc/mcp`, a first-party adapter (`McpRegistrar`) that projects oRPC routers directly onto `@modelcontextprotocol/server@2.x` (`McpServer`) with JSON Schema derivation, OpenAPI metadata fallback, `AsyncIteratorObject` progress notifications, cancellation propagation, and `traceparent` forwarding. However, adopting raw `@orpc/mcp` directly inside NetScript introduces **six empirically verified hazards** (**source-inspected** & **measured** against `@orpc/mcp@2.0.0-beta.53` and `@modelcontextprotocol/server@2.3.1` on Deno `2.9.8`): (1) `McpRegistrar` is **default-allow**, exposing every procedure—including `access: { audience: 'internal' }` and unmarked routes—unless guarded by a strict filter; (2) `@orpc/mcp` imports `@orpc/server`, `@orpc/openapi`, and `@modelcontextprotocol/server`, violating `@netscript/contracts`'s browser-safe, server-free invariant; (3) Hono's `createAuthnMiddleware` `finally { principalScope?.end(); }` revokes `VerifiedPrincipalRecord` **before or during** SSE MCP tool execution, while `createMcpHandler` clones `Request` before its `2025-11-25` legacy fallback, breaking `WeakMap<Request>` principal lookup; (4) `McpRegistrar` has no output byte cap, base64-encodes arbitrary `Blob`/`ReadableStream` values, crashes MCP output validation on empty `AsyncIteratorObject`s, and does not bound infinite pub-sub iterators; (5) upstream `METHOD_ANNOTATIONS` omits `destructiveHint` on `DELETE` and `GET`; and (6) `@orpc/opentelemetry@2.0.0-beta.53` pulls `@opentelemetry/instrumentation@0.301.2`, which fails at module load on NetScript's pinned `@opentelemetry/api@^1.9.1` (`export 'logs'` missing) until bumped to `^1.10.0`.
+oRPC v2 ships `@orpc/mcp`, a first-party adapter (`McpRegistrar`) that projects oRPC routers directly onto `@modelcontextprotocol/server@2.x` (`McpServer`) with JSON Schema derivation, OpenAPI metadata fallback, `AsyncIteratorObject` progress notifications, cancellation propagation, and W3C `traceparent` forwarding. However, adopting raw `@orpc/mcp` directly inside NetScript exposes **seven empirically verified hazards** (**source-inspected** & **measured** against `@orpc/mcp@2.0.0-beta.53` and `@modelcontextprotocol/server@2.3.1` on Deno `2.9.8`): (1) `McpRegistrar` is **default-allow**, exposing every router procedure—including `access: { audience: 'internal' }` and unmarked routes—unless filtered; (2) `@orpc/mcp` imports `@orpc/server`, `@orpc/openapi`, and `@modelcontextprotocol/server`, violating `@netscript/contracts`'s browser-safe, server-free invariant; (3) Hono's `createAuthnMiddleware` `finally { principalScope?.end(); }` revokes `VerifiedPrincipalRecord` before or during SSE tool execution, `createMcpHandler` clones `Request` before its `2025-11-25` legacy fallback (breaking `WeakMap<Request>`), and naive mount-level HTTP authorization would trigger RFC 0012's `httpAuthzVerified` fast paths in `procedure-auth.ts:144-155`; (4) SDK 2.3.1's `handler.close()` closes only modern `inflight` instances (leaving legacy `2025-11-25` and async-factory stragglers untracked), and `TimeoutHandlerPlugin` alone does not abort non-cooperative unary promises; (5) `McpRegistrar` has no output byte cap, duplicates JSON into `content[0].text` + `structuredContent`, base64-encodes arbitrary `Blob`/`ReadableStream` values on success and error, fails validation on empty `AsyncIteratorObject`s, and does not bound infinite pub-sub iterators; (6) upstream `METHOD_ANNOTATIONS` omits `destructiveHint` on `DELETE` and `GET`; and (7) `@orpc/opentelemetry@2.0.0-beta.53` pulls `@opentelemetry/instrumentation@0.301.2` (`peer @opentelemetry/api@>=1.10.0 <1.11.0`), which throws `SyntaxError` (`export 'logs'` missing) on NetScript's pinned `@opentelemetry/api@^1.9.1`.
 
-This RFC specifies a **fail-closed, contract-driven, router-native MCP surface** for NetScript services (**derived**): browser-safe `mcpMeta(...)` / `getMcpMeta(...)` in `@netscript/contracts`; a fail-closed default-deny filter + bounded registrar in `@netscript/service/mcp`; ergonomic `ServiceBuilder.withMcp(...)` (plus `defineService` and `createPluginService` support) mounting `/api/mcp` over `@modelcontextprotocol/server@2.x` `createMcpHandler` (serving both MCP `2026-07-28` and stateless `2025-11-25` plus stdio/in-process transports); exchange-scoped `RequestPrincipalScope` + `AuthInfo` handoff into RFC 0012's procedure pipeline; OTel GenAI/MCP semantic conventions (`#248`); and clean coexistence with dev-time OpenAPI→MCP introspection (`#1126` / `#1139`). Additive contract metadata and telemetry constants land in `0.0.11`, shadow-branch validation runs in `chore/orpc-v2-shadow`, and runtime execution ships in `0.1.0` alongside oRPC v2 GA and Prisma 8 (`#313`).
+This RFC specifies a **fail-closed, contract-driven, router-native MCP surface** organized into **F-5-compliant subpaths** (**derived**): browser-safe `@netscript/contracts/mcp` (`7` symbols ≤ 20, zero server deps, identical replace semantics across `0.0.11` and `0.1.0`); `@netscript/service/mcp` (`17` symbols ≤ 20) exporting `createMcpMount(...)` passed into `ServiceBuilder.withMcp(mount)` / `defineService({ mcp })` / `createPluginService({ mcp })` (mirroring RFC 0009's `withStreamProxy(mount)` so services with MCP disabled load **zero** `@orpc/mcp` or `@modelcontextprotocol/server` modules); strict binding to the single RFC 0012 policy-wrapped canonical nested router with distinct mount deferral (never setting `httpAuthzVerified`), full 6-row authorizer admission matrix, explicit HTTP method/CORS/Origin/Host/cookie-sink rules, NetScript-owned unified shutdown across all four transports, bounded MCP output/binary/progress/error serialization, and pre-span `routingInterceptors` OTel GenAI/MCP tracing on `@netscript/telemetry/mcp` (`6` symbols ≤ 20). Additive `0.0.11` metadata and telemetry constants land first, shadow-branch verification runs on `chore/orpc-v2-shadow`, and runtime execution ships in `0.1.0` alongside oRPC v2 GA and Prisma 8 (`#313`).
 
 ---
 
@@ -29,42 +29,42 @@ This RFC specifies a **fail-closed, contract-driven, router-native MCP surface**
 NetScript services already define strongly typed, schema-validated, contract-authorized oRPC procedures (`@netscript/contracts` + `@netscript/service`), and NetScript already ships two complementary MCP capabilities:
 
 1. **Dev-time introspection (`@netscript/mcp`, `#1126`):** `packages/mcp/src/application/flows/{list-api-services,list-service-operations,get-operation-schema}-flow.ts` fetches live `/api/openapi.json` documents out-of-band so coding agents can inspect running services without modifying service code. Execution (`invoke_service_operation`, `#1139`) is intentionally F2-gated for dev-time exploration.
-2. **Runtime AI MCP client & Aspire service discovery (`@netscript/ai/mcp`, `plugins/ai`, PR `#2590`):** `@netscript/ai/mcp` consumes remote Streamable HTTP MCP servers via `StreamableHttpMcpTransport`, and `plugins/ai` (`plugin ai mcp add --service <name> --path <path>`) discovers first-party NetScript services through Aspire environment variables.
+2. **Runtime AI MCP client & Aspire service discovery (`@netscript/ai/mcp`, `plugins/ai`, PR `#2590`):** `@netscript/ai/mcp` consumes remote Streamable HTTP MCP servers via `StreamableHttpMcpTransport`, and `plugins/ai` (`plugin ai mcp add <id> --service <name> --path <path> --auth <ENV>`) discovers first-party NetScript services through Aspire environment variables.
 
-What is missing is the **service-side runtime producer**: today, exposing a NetScript service's domain operations to runtime AI agents or external MCP clients requires hand-writing a separate `McpServer`, duplicating Zod schemas, manually wiring authn/authz/quotas, and re-implementing error masking, progress notifications, cancellation, and tracing—drifting away from the oRPC contract.
+What is missing is the **service-side runtime producer**: exposing a NetScript service's domain operations to runtime AI agents or external MCP clients currently requires hand-writing a separate `McpServer`, duplicating Zod schemas, manually wiring authn/authz/quotas, and re-implementing error masking, progress notifications, cancellation, and tracing—drifting away from the oRPC contract.
 
 ### Why raw `@orpc/mcp` cannot be dropped in unguarded (**source-inspected** & **measured**)
 
-Source inspection of `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`, and `@modelcontextprotocol/server@2.3.1`, backed by five standalone probes (`Probes M1–M5` in [mcp-v2-probes.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts)), reveals concrete pitfalls that must be designed out up front:
+Source inspection of `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`, and `@modelcontextprotocol/server@2.3.1`, backed by five standalone probes (`Probes M1–M5` in [mcp-v2-probes.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts)) and a browser-lib `isolatedDeclarations` check ([mcp-meta-isolated-check.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts)), exposes seven concrete pitfalls:
 
-1. **Default-allow exposure (`registrar.js:145-153`, measured in Probe M1):** Omitting `filter` registers **100% of router procedures**—including `access: { audience: 'internal' }`, unmarked procedures, and deprecated operations (`10/10` exposed in Probe M1). Upstream `mcp.tool(...)` (`meta.js:8-25`) has no `enabled` switch.
-2. **Contract layer contamination (`@orpc/mcp/package.json`, source-inspected):** `@orpc/mcp` depends on `@orpc/server`, `@orpc/openapi`, `@orpc/json-schema`, and `@modelcontextprotocol/server`. Importing it in `@netscript/contracts` breaks browser/edge consumers and fails `packages/contracts/tests/procedure-meta-independence_test.ts`.
-3. **SSE `RequestPrincipalScope` premature revocation (`index.mjs:95,136,171-196` & `auth-middleware.ts:178-180`, measured in Probe M3):** `createMcpHandler` resolves `fetch()` with an SSE `Response` *before* or *during* tool execution (`responseMode: 'sse'`, `'auto'` on first progress event, and `2025-11-25` SSE). Hono's `finally { principalScope?.end(); }` therefore invalidates `VerifiedPrincipalRecord` while the tool is still executing, causing spurious `UNAUTHORIZED` errors or redundant authenticator calls.
-4. **Legacy `2025-11-25` `request.clone()` breaks `WeakMap<Request>` (`index.mjs:1173,1480`, measured in Probe M3):** `classifyEntryRequest` clones the inbound `Request` before calling `serveLegacyRoute`, so `reqCtx.requestInfo !== originalRequest` on every `2025-11-25` call (`legacySawOriginalRequestIdentity === false`).
-5. **Unbounded outputs, empty iterators, infinite streams, and non-cooperative generators (`registrar.js:210-301`, `signal-sync.js:31-44`, measured in Probes M2 & M4):**
-   - `McpRegistrar` enforces no byte limit on JSON or base64-embedded `Blob`/`ReadableStream` outputs (unlike `@netscript/mcp`'s `DEFAULT_TRUNCATION_POLICY`).
-   - An empty `AsyncIteratorObject` with a declared `outputSchema` yields `{ content: [] }` with no `structuredContent`, which `McpServer.validateToolOutput` rejects (`no structured content was provided`).
-   - `for await (const event of iterator)` never terminates on infinite pub-sub iterators (e.g., worker/saga/trigger subscriptions) unless bounded.
-   - Even with `SignalSyncHandlerPlugin` + `TimeoutHandlerPlugin`, JS async generators queue `.return()` behind an uncancellable inner `await`: transport teardown completes in `~85 ms`, whereas immediate handler `finally` cleanup requires cooperative `signal` wiring.
-6. **OpenAPI annotation mismatch & OTel peer break (measured in Probes M1 & M5):**
-   - `METHOD_ANNOTATIONS` (`registrar.js:17-23`) maps `GET`/`HEAD`/`QUERY` → `{ readOnlyHint: true }` and `PUT`/`DELETE` → `{ idempotentHint: true }`—it does **not** set `destructiveHint: true` for `DELETE` or `destructiveHint: false` for `GET`/`HEAD`.
-   - `@orpc/opentelemetry@2.0.0-beta.53` pulls `@opentelemetry/instrumentation@0.301.2`, which throws `SyntaxError` (`export 'logs'` not found) against NetScript's pinned `@opentelemetry/api@^1.9.1`; it requires `@opentelemetry/api@^1.10.0`.
-7. **Contract-authorizer route registration & DNS rebinding (`contract-authorizer.ts:128-134`, `index.mjs:1289-1305`, source-inspected & measured in Probe M3):** `createContractAuthorizer` returns `404 procedure_not_found` for routes absent from its bound index, and `createMcpHandler` deliberately leaves `Host`/`Origin` DNS-rebinding validation to the host framework.
+1. **Default-allow exposure (`registrar.js:145-153`, measured in Probe M1):** Omitting `filter` registers **100% of router procedures**—including `access: { audience: 'internal' }`, unmarked procedures, and deprecated operations (`12/12` exposed in Probe M1). Upstream `mcp.tool(...)` (`meta.js:8-25`) has no `enabled` switch.
+2. **Contract layer contamination (`@orpc/mcp/package.json`, source-inspected):** `@orpc/mcp` depends on `@orpc/server`, `@orpc/openapi`, `@orpc/json-schema`, and `@modelcontextprotocol/server`. Importing it in `@netscript/contracts` breaks browser/edge consumers and violates `@netscript/contracts`'s server-free boundary.
+3. **HTTP authn, legacy `request.clone()`, and RFC 0012 `httpAuthzVerified` bypass hazards (`index.mjs:95,136,1173`, `auth-middleware.ts:178-180`, `procedure-auth.ts:144-155`, source-inspected & measured in Probe M3):**
+   - `createMcpHandler` settles SSE `Response`s *before* or *during* tool execution, so Hono's `finally { principalScope?.end(); }` revokes `VerifiedPrincipalRecord` prematurely.
+   - `classifyEntryRequest` calls `request.clone()` before invoking `serveLegacyRoute`, so `reqCtx.requestInfo !== originalRequest` on every `2025-11-25` call (`legacySawOriginalRequestIdentity === false`).
+   - `enforceProcedureAuth` (`packages/service/src/middleware/procedure-auth.ts:144-155`) fast-paths overlay unmarked leaves, path-only non-contract services, and unindexed leaves whenever `isHttpAuthzVerifiedForService` is `true`—so mount-level HTTP deferral MUST NEVER set `HTTP_AUTHZ_VERIFIED_SERVICES`.
+4. **Incomplete upstream shutdown & non-cooperative deadlines (`index.mjs:1500-1506`, `timeout.js:10-61`, `signal-sync.js:31-44`, source-inspected & measured in Probe M4):**
+   - SDK 2.3.1's `handler.close()` closes only modern `inflight` instances and `listenRouter`; legacy `2025-11-25` instances and async-factory completions racing `close()` are not tracked by `handler.close()`.
+   - `TimeoutHandlerPlugin` only aborts `signal`, so non-cooperative unary handlers hang indefinitely unless raced at the MCP handler boundary, and non-cooperative async generators defer `finally` until their inner `await` settles.
+5. **Unbounded representations (`registrar.js:210-301`, source-inspected & measured in Probes M2 & M4):** `McpRegistrar` enforces no JSON/text/progress/error byte limit, duplicates JSON into `content[0].text` + `structuredContent`, buffers entire top-level `ReadableStream`s via `new Response(stream).blob()`, embeds nested `Blob`s on both success and error responses, fails `McpServer.validateToolOutput` on empty `AsyncIteratorObject`s, and loops forever on infinite pub-sub iterators.
+6. **OpenAPI annotation delta (`registrar.js:17-23`, measured in Probe M1):** `METHOD_ANNOTATIONS` maps `GET`/`HEAD`/`QUERY` → `{ readOnlyHint: true }` and `PUT`/`DELETE` → `{ idempotentHint: true }`—omitting `destructiveHint: true` for `DELETE` and `destructiveHint: false` for `GET`/`HEAD`.
+7. **OTel span ordering & `@opentelemetry/api` peer crash (`handler.js:15,27-53`, measured in Probe M5 & standalone negative control):** `StandardHandler` runs `TracingHandlerPlugin` inside `routingInterceptors` *before* `clientInterceptors`, so trace-parent precedence and ALS root detachment must run in `routingInterceptors` ahead of `TracingHandlerPlugin`. Moreover, `@orpc/opentelemetry@2.0.0-beta.53` pulls `@opentelemetry/instrumentation@0.301.2` (`peer @opentelemetry/api@>=1.10.0 <1.11.0`), which throws `SyntaxError` (`export 'logs'` missing) on NetScript's pinned `@opentelemetry/api@^1.9.1` (**measured**).
 
 ---
 
 ## Guide-level explanation
 
-> **Derived design.** All TypeScript idioms below match RFC 0012 (`ServiceBuilder` / `StartedService`) and RFC 0013 (`0.0.11` additive contract helpers vs `0.1.0` oRPC v2 `MetaPlugin` helpers) and are verified against `@orpc/mcp@2.0.0-beta.53` and `@modelcontextprotocol/server@2.3.1` in [mcp-v2-probes.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts).
+> **Derived design.** All examples below match actual NetScript signatures on `origin/main` (`80c45587c`): `ServiceBuilder.withAuthz({ authorizer })`, flat `ServiceBuilder.withProcedureRateLimit({ limit, windowMs, store })`, `defineService(..., { auth: { authn, authz } })`, and `plugins/ai` Aspire `--auth` discovery (`plugins/ai/src/cli/mcp-discovery-runtime.test.ts:54-65`).
 
-### 1. Opting procedures into MCP inside `@netscript/contracts` (fail-closed)
+### 1. Opting procedures into MCP via `@netscript/contracts/mcp` (fail-closed)
 
-Nothing in a service router is exposed over MCP unless the contract explicitly declares `mcpMeta({ enabled: true })`. `@netscript/contracts` stays 100% browser-safe—no `@orpc/mcp`, `@orpc/server`, or `@modelcontextprotocol/server` imports.
+Nothing in a service router is exposed over MCP unless the contract explicitly declares `mcpMeta({ enabled: true })`. `@netscript/contracts/mcp` is 100% browser-safe (zero `@orpc/mcp`, `@orpc/server`, `@orpc/openapi`, or `@modelcontextprotocol/server` imports).
 
 **Phase 0 (`0.0.11`, additive on `@orpc/*@^1.16.6` — retain `.route(...)` per RFC 0013):**
 
 ```ts
-import { accessMeta, baseContract, mcpMeta } from '@netscript/contracts';
+import { accessMeta, baseContract } from '@netscript/contracts';
+import { mcpMeta } from '@netscript/contracts/mcp';
 import { z } from 'zod';
 
 export const ordersContract = {
@@ -83,10 +83,11 @@ export const ordersContract = {
 };
 ```
 
-**Phase 2 (`0.1.0`, oRPC v2 GA — `routeMeta` + `accessMeta` + `mcpMeta` via `@orpc/contract` `MetaPlugin`):**
+**Phase 2 (`0.1.0`, oRPC v2 GA — `routeMeta` + `accessMeta` + `mcpMeta` with zero contract-call changes):**
 
 ```ts
-import { accessMeta, baseContract, mcpMeta, routeMeta } from '@netscript/contracts';
+import { accessMeta, baseContract, routeMeta } from '@netscript/contracts';
+import { mcpMeta } from '@netscript/contracts/mcp';
 import { eventIterator } from '@orpc/contract';
 import { z } from 'zod';
 
@@ -109,85 +110,101 @@ export const ordersContract = {
 
 ### 2. Exposing MCP from a NetScript service (`0.1.0`)
 
-Enable HTTP MCP on `ServiceBuilder` with `.withMcp()`, or declaratively on `defineService()` / `createPluginService()`:
+Pass `createMcpMount(...)` from `@netscript/service/mcp` into `ServiceBuilder.withMcp(...)`, `defineService({ mcp })`, or `createPluginService({ mcp })`. Services that do not import `@netscript/service/mcp` never load `@orpc/mcp` or `@modelcontextprotocol/server`:
 
 ```ts
 import { createService } from '@netscript/service';
 import { createContractAuthorizer } from '@netscript/service/auth';
+import { createMcpMount } from '@netscript/service/mcp';
 import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
 import { ordersContract } from '@acme/contracts/orders';
 import { ordersRouter } from './routers/orders.ts';
 
 const service = await createService(ordersRouter, { name: 'orders', version: '1.0.0' })
+  .withCors({ origin: ['https://app.acme.example'], credentials: true })
   .withLogger()
   .withAuthn({ authenticator })
-  .withAuthz(createContractAuthorizer(ordersContract))
+  .withAuthz({ authorizer: createContractAuthorizer(ordersContract) })
   .withProcedureRateLimit({
+    limit: 60,
+    windowMs: 60_000,
     store: createMemoryRateLimitStore(),
-    policy: { limit: 60, windowMs: 60_000 },
   })
   .withRPC()
   .withOpenAPI({ title: 'Orders API' })
-  .withMcp({
-    // Default path is '/api/mcp' (inside DEFAULT_PROTECTED_PREFIXES = ['/api']).
-    // Default authMode is 'service-default' (HTTP-edge authn + RFC 0012 per-tool authz/quotas).
-    allowedHosts: ['localhost', '127.0.0.1', 'orders.internal'],
-    allowedOrigins: ['localhost', '127.0.0.1'],
-    maxResultBytes: 65_536,
-    streamingTimeoutMs: 120_000,
-  })
+  .withMcp(
+    createMcpMount({
+      // Default path is '/api/mcp' (inside DEFAULT_PROTECTED_PREFIXES = ['/api']).
+      // Default authMode is 'service-default' (HTTP-edge authn + RFC 0012 per-tool authz/quotas).
+      allowedHosts: ['localhost', '127.0.0.1', 'orders.acme.example'],
+      allowedOrigins: ['https://app.acme.example'],
+      maxResultBytes: 65_536,
+      streamingTimeoutMs: 120_000,
+    }),
+  )
   .withHealth()
   .serve({ port: 3001 });
 ```
 
-Declarative preset (`defineService` and `createPluginService`):
+Declarative preset (`defineService` using `ServiceGuardedAuthPolicy` `{ authn, authz }`):
 
 ```ts
+import { defineService } from '@netscript/service';
+import { createContractAuthorizer } from '@netscript/service/auth';
+import { createMcpMount } from '@netscript/service/mcp';
+
 const service = await defineService(ordersRouter, {
   name: 'orders',
-  auth: { authenticator, authorizer: createContractAuthorizer(ordersContract) },
-  mcp: { path: '/api/mcp' },
+  auth: {
+    authn: { authenticator },
+    authz: { authorizer: createContractAuthorizer(ordersContract) },
+  },
+  mcp: createMcpMount({
+    allowedHosts: ['localhost', '127.0.0.1', 'orders.acme.example'],
+  }),
 });
 ```
 
 ### 3. Non-HTTP stdio / in-process MCP server (`@netscript/service/mcp`)
 
-For CLI workers, desktop companions, or isolated tests that do not open an HTTP port, start the service non-listening (`service.start()` from RFC 0012) and bind a stdio or in-memory MCP transport:
+Start the service non-listening (`service.start()` from RFC 0012) and bind stdio or an in-memory bridge directly to the `StartedService` handle (so lifecycle, `stop()`, bound policy, quotas, and `cleanAsyncRoot` are always active):
 
 ```ts
-import { createServiceMcpStdioServer } from '@netscript/service/mcp';
+import { createService } from '@netscript/service';
+import { createContractAuthorizer } from '@netscript/service/auth';
+import { createMcpMount, createServiceMcpStdioServer } from '@netscript/service/mcp';
 
 const started = await createService(ordersRouter, { name: 'orders' })
   .withAuthn({ authenticator })
-  .withAuthz(createContractAuthorizer(ordersContract))
-  .withMcp({ transport: 'none' }) // builds registrar without HTTP route
+  .withAuthz({ authorizer: createContractAuthorizer(ordersContract) })
+  .withMcp(createMcpMount({ transport: 'none' }))
   .start();
 
 const stdio = await createServiceMcpStdioServer(started, {
-  credentials: () => ({ authorization: `Bearer ${Deno.env.get('SERVICE_TOKEN')}` }),
+  credentials: () => ({ authorization: `Bearer ${Deno.env.get('ORDERS_MCP_TOKEN') ?? ''}` }),
 });
 ```
 
 ### 4. Consuming the service from NetScript AI agents (`plugins/ai` + `@netscript/ai/mcp`)
 
-Because `withMcp` serves both MCP `2026-07-28` and stateless `2025-11-25` on `/api/mcp`, existing Aspire discovery (`PR #2590`) connects immediately:
+Because `withMcp` serves both MCP `2026-07-28` and stateless `2025-11-25` on `/api/mcp`, Aspire discovery (`PR #2590`) connects directly with matching `allowedHosts` and bearer credentials:
 
 ```bash
-netscript plugin ai mcp add --service orders --path /api/mcp
+netscript plugin ai mcp add orders --service orders --path /api/mcp --auth ORDERS_MCP_TOKEN
 ```
 
 ---
 
 ## Reference-level explanation
 
-### §1. Browser-safe contract metadata (`@netscript/contracts`)
+### §1. Browser-safe contract metadata (`@netscript/contracts/mcp`)
 
-#### 1.1 Dependency invariant (**source-inspected** & **derived**)
-- `@netscript/contracts` (**Layer 1**) MUST import **only** `@orpc/contract` and `zod` (verified by `packages/contracts/tests/procedure-meta-independence_test.ts`). It MUST NEVER import `@orpc/mcp`, `@orpc/server`, `@orpc/openapi`, or `@modelcontextprotocol/server`.
-- All exported types MUST pass `deno doc --lint` and `--isolatedDeclarations` with zero vendor types in public signatures.
+#### 1.1 Dependency invariant & F-5 entrypoint placement (**source-inspected** & **derived**)
+- `packages/contracts/mod.ts` currently exports **76** symbols (**measured** via `deno doc --json`), exceeding Doctrine F-5's 20-symbol entrypoint cap. To add zero debt to `mod.ts`, MCP metadata lives on a dedicated subpath **`@netscript/contracts/mcp`** (`packages/contracts/mcp.ts`, registered in `packages/contracts/deno.json` alongside `./streams`, `./commands`, `./crud`, `./query`, `./transform`), exporting **7 total symbols (≤ 20)**. `packages/contracts/src/domain/procedure-meta.ts` adds only the optional property `readonly mcp?: NetScriptMcpMeta` inside the existing `NetScriptProcedureMeta` interface (`+0` exports on `contracts/mod.ts`).
+- `@netscript/contracts/mcp` MUST import **zero** server/runtime packages (`@orpc/mcp`, `@orpc/server`, `@orpc/openapi`, `@modelcontextprotocol/server`, `node:*`, or `Deno.*`).
+- Verified in [mcp-meta-isolated-check.ts](../.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts) under `strict: true`, `isolatedDeclarations: true`, browser `lib: ["esnext", "dom"]`, and `deno info` dependency-graph verification (`BROWSER_GRAPH_CLEAN_OK`). S1 expands `packages/contracts/tests/procedure-meta-independence_test.ts` to assert graph cleanliness via `deno info` in addition to static AST/specifier checks.
 
-#### 1.2 Public contract types and helpers (**derived**)
-Added to `packages/contracts/src/domain/procedure-meta.ts` and re-exported from `packages/contracts/src/public/mod.ts` (`+2` runtime exports, `+2` type exports):
+#### 1.2 Locked public signatures (**derived**, zero vendor types)
 
 ```ts
 /** MCP tool behavior annotations mirrored structurally from the MCP specification. */
@@ -199,7 +216,7 @@ export interface NetScriptMcpToolAnnotations {
   readonly openWorldHint?: boolean;
 }
 
-/** Optional MCP icon metadata (structural mirror; zero vendor type leakage). */
+/** Optional MCP icon descriptor (URLs restricted to `https:` or `data:image/*`; never `javascript:`). */
 export interface NetScriptMcpIcon {
   readonly src: string;
   readonly mimeType?: string;
@@ -214,391 +231,351 @@ export interface NetScriptMcpMeta {
   readonly name?: string;
   /** Human-readable tool title (falls back to OpenAPI `summary`). */
   readonly title?: string;
-  /** Tool description shown to LLMs (falls back to OpenAPI `description ?? summary`). */
+  /** Tool description shown to models/clients (falls back to OpenAPI `description ?? summary`). */
   readonly description?: string;
   /** Explicit MCP tool annotations (merged over NetScript-enriched HTTP method defaults). */
   readonly annotations?: NetScriptMcpToolAnnotations;
-  /** Optional MCP icons metadata. */
+  /** Optional MCP icons metadata (public/non-secret `https:` or `data:image/*` URLs only). */
   readonly icons?: readonly NetScriptMcpIcon[];
-  /** Optional custom MCP `_meta` entries forwarded to tool definitions. */
+  /** Optional custom MCP `_meta` entries forwarded verbatim to `tools/list` (public, JSON-serializable, non-secret only). */
   readonly _meta?: Readonly<Record<string, unknown>>;
-  /** Per-tool override for maximum serialized result size in UTF-8 bytes (cannot exceed service ceiling). */
+  /** Per-tool tighten-only ceiling for serialized JSON output in UTF-8 bytes (clamped to service `maxResultBytes`). */
   readonly maxResultBytes?: number;
-  /** Per-tool override for maximum `eventIterator` progress notifications (cannot exceed service ceiling). */
+  /** Per-tool tighten-only ceiling for `eventIterator` yields (clamped to service `maxProgressEvents`). */
   readonly maxProgressEvents?: number;
   /** Explicit opt-in to expose a procedure marked `deprecated: true` in OpenAPI metadata. */
   readonly allowDeprecated?: boolean;
 }
-```
 
-`NetScriptProcedureMeta` (`packages/contracts/src/domain/procedure-meta.ts`) gains an additive field:
-
-```ts
-export interface NetScriptProcedureMeta extends Record<string, unknown> {
-  readonly access?: NetScriptProcedureAccessMeta;
-  readonly policy?: NetScriptProcedurePolicyMeta;
-  readonly mcp?: NetScriptMcpMeta;
+/** Structural carrier matching any oRPC v1 or v2 contract or procedure leaf. */
+export interface NetScriptMcpProcedureCarrier {
+  readonly '~orpc': {
+    readonly meta?: Readonly<Record<string, unknown>>;
+  };
 }
+
+/** Structural mirror of `@orpc/contract@2.x` `MetaPlugin` (zero vendor imports). */
+export interface NetScriptMcpMetaPlugin {
+  readonly name: 'mcp';
+  init(meta: Readonly<Record<string, unknown>>): Record<string, unknown>;
+}
+
+// Phase 0 (0.0.11, @orpc/contract@^1.16.6):
+export function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta };
+// Phase 2 (0.1.0, @orpc/contract@^2.0.0):
+export function mcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMetaPlugin;
+// Both 0.0.11 and 0.1.0:
+export function getMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScriptMcpMeta | undefined;
 ```
 
-#### 1.3 Dual-phase metadata mechanics (**derived**, verified in Probe M1)
-- **Phase 0 (`0.0.11`, `@orpc/contract@^1.16.6`):** `mcpMeta(incoming: NetScriptMcpMeta)` returns `{ mcp: incoming }` (a plain `NetScriptProcedureMeta` fragment compatible with `.meta(mcpMeta(...))` on v1 contracts) and `getMcpMeta(procedure)` reads `procedure['~orpc'].meta?.mcp`. Zero breaking changes; contracts can start declaring MCP intent during `0.0.11`.
-- **Phase 2 (`0.1.0`, `@orpc/contract@^2.0.0`):** `mcpMeta(incoming: NetScriptMcpMeta)` returns a browser-safe `@orpc/contract` `MetaPlugin` (`{ name: 'mcp', init(meta) }`) that deep-merges `annotations` and writes **both**:
-  1. `meta['mcp']`: the NetScript `NetScriptMcpMeta` record (preserving `enabled`, `maxResultBytes`, `maxProgressEvents`, `allowDeprecated`, with last-write-wins so `.meta(mcpMeta({ enabled: true })).meta(mcpMeta({ enabled: false }))` disables cleanly—**measured** in Probe M1), and
-  2. `meta['~mcp/tool']`: the exact key read natively by `@orpc/mcp`'s `getMcpToolMeta(contract)` (`name`, `title`, `description`, `annotations`, `icons`, `_meta`).
-- **Safety guarantee:** Because `@orpc/mcp`'s upstream `mcp.tool(...)` only populates `meta['~mcp/tool']` and **never** sets `meta['mcp'].enabled = true`, calling upstream `mcp.tool(...)` directly without NetScript's `mcpMeta({ enabled: true })` is **denied fail-closed** (**measured** in Probe M1: `bypass_attempt` excluded).
+#### 1.3 Identical replace semantics across `0.0.11` & `0.1.0` and `mcp.tool(...)` precedence (**measured** in Probe M1, **derived**)
+- **Replace semantics (locked for both v1 & v2):** Calling `.meta(mcpMeta(next))` after an earlier `.meta(mcpMeta(prev))` **replaces `meta['mcp']` wholesale** in BOTH `0.0.11` and `0.1.0`—clearing any omitted `maxResultBytes`, `maxProgressEvents`, `allowDeprecated`, `annotations`, `icons`, or `_meta` from `prev` (matching oRPC v1's top-level shallow key replacement so zero behavior changes during the `0.0.11` → `0.1.0` upgrade!). Authors composing presets spread plain objects explicitly (`mcpMeta({ ...baseMcp, name: 'custom' })`).
+- **Complete 6-field dual-write in `0.1.0`:** When `incoming.enabled === true`, `mcpMeta(incoming)` writes all six upstream `@orpc/mcp` fields (`name`, `title`, `description`, `annotations`, `icons`, `_meta`) to `meta['~mcp/tool']` (verified on `tools/list` in Probe M1). When `incoming.enabled === false`, `mcpMeta` **deletes `meta['~mcp/tool']`** so no stale descriptor persists.
+- **Icon & `_meta` validation:** Build-time MCP validation rejects any `icons[].src` whose scheme is not `https:` or `data:image/` (`ServiceMcpConfigError('MCP_INVALID_ICON_URI')`) and rejects non-JSON-serializable `_meta` entries. Both `icons` and `_meta` are public tool-catalog metadata and MUST NOT carry secrets or tenant-private data.
+- **Deterministic precedence with upstream `mcp.tool(...)`:**
+  1. Bare `mcp.tool(...)` without `mcpMeta({ enabled: true })` is **always denied fail-closed** (`meta.mcp?.enabled !== true`, **measured** in Probe M1).
+  2. Mixing `mcp.tool(...)` and `mcpMeta(...)` on the same procedure is discouraged; if both appear in either order, NetScript's registrar treats **`meta.mcp` as authoritative** over `~mcp/tool` (and `.meta(mcp.tool(...)).meta(mcpMeta(...))` replaces `~mcp/tool` cleanly, **measured** in Probe M1).
 
 ---
 
-### §2. Fail-closed default-deny `filter`, tool naming, and annotation enrichment
+### §2. Policy-wrapped router binding, authorizer admission matrix, and fail-closed filter
 
-#### 2.1 Fail-closed filter contract (**derived**, verified in Probe M1)
+#### 2.1 Single validated, policy-wrapped canonical router (**source-inspected** & **derived**)
+- `McpRegistrar` MUST bind **exclusively** to the single canonical nested `wrappedRouter` produced by `wrapRouterWithProcedurePipeline` (`packages/service/src/middleware/procedure-pipeline.ts:97`) inside `ServiceBuilder`—**never** an unwrapped raw router and **never** a plugin service's legacy flat `rpcRouter` (`packages/plugin/src/service/presentation/create-plugin-service.ts:198-200`).
+- **Critical RFC 0012 fast-path separation (`packages/service/src/middleware/procedure-auth.ts:144-155`, source-inspected):**
+  - `enforceProcedureAuth` bypasses procedure authz whenever `isHttpAuthzVerifiedForService(httpEdgeKey, serviceId)` is `true` (used by REST/RPC routes already authorized by Hono's `createAuthzMiddleware` for overlay unmarked leaves, path-only non-contract services, and unindexed aliases).
+  - For `/api/mcp`, Hono's `createAuthzMiddleware` MUST **never** call `runWithHttpAuthzVerified` or `runWithHttpAuthnExempt`. Instead, it uses a dedicated package-private deferral marker (`runWithHttpMcpDeferred(c, serviceId, next)`) that recognizes the registered MCP mount path without stamping `HTTP_AUTHZ_VERIFIED_SERVICES`. Consequently, every `tools/call` executes full RFC 0012 `enforceProcedureAuth` and `withProcedureRateLimit` **strictly once** (**measured** `authzEvalCount === 1` in Probe M2).
 
-`createNetScriptMcpFilter(options)` evaluates every procedure in the router in strict order:
+#### 2.2 Complete 6-row authorizer admission matrix (**derived**, aligned with RFC 0012 §4)
 
-1. **Explicit opt-in required:** If `getMcpMeta(contract)?.enabled !== true`, **exclude** (`return false`). Unmarked procedures, `enabled: false` overrides, and bare upstream `mcp.tool(...)` procedures are all excluded.
-2. **Hard internal-audience prohibition:** If `access?.audience === 'internal'`, **hard-reject**:
-   - At `ServiceBuilder.build()` / `createServiceMcpRegistrar()` validation time: **throw `ServiceMcpConfigError('MCP_INTERNAL_PROCEDURE_FORBIDDEN')`** by default so an accidental `mcpMeta({ enabled: true })` on an internal procedure breaks unit tests and startup immediately rather than silently slipping into production.
-   - Inside the runtime `filter` callback (defense-in-depth, e.g., for lazy routers): **return `false`** and emit an audit warning (`mcp.filter.internal-blocked`).
-3. **Reject unsupported `authentication: 'optional'`:** Consistent with RFC 0012 and `contract-authorizer.ts`, `access?.authentication === 'optional'` throws `ServiceMcpConfigError('MCP_OPTIONAL_AUTH_UNSUPPORTED')` at build time and returns `false` in the filter.
-4. **Deprecated exclusion:** If OpenAPI metadata declares `deprecated: true`, **exclude** unless `netscriptMcp.allowDeprecated === true` OR service-level `allowDeprecated: true` is explicitly configured.
-5. **Strict contract-authz completeness:** When strict `createContractAuthorizer` is active without a `ProcedureAuthorizerPort` fallback (matching RFC 0012), any opted-in procedure missing `access` metadata would unconditionally fail with `403 authz.no-matching-rule`. Build-time validation **throws `ServiceMcpConfigError('MCP_UNDECLARED_ACCESS_POLICY')`** (and filter returns `false`).
-6. **Public-service / guarded-procedure consistency:** If the service has no `withAuthn(...)` (i.e., `auth: { public: true, reason }`), any opted-in procedure declaring `access.authentication === 'required'` (or requiring scopes/roles) **throws `ServiceMcpConfigError('MCP_REQUIRES_AUTHN')`** at `build()` time.
+Every exposed leaf's `access` metadata is normalized through NetScript's single bound contract-policy compiler (`packages/service/src/auth/contract/contract-procedure-index.ts`) so HTTP REST/RPC and MCP never diverge:
 
-#### 2.2 Tool naming, schema derivation, and dual-router plugins (**source-inspected** & **derived**)
-- **Name precedence (`registrar.js:81`):** `mcpMeta.name ?? openapiMeta.operationId ?? path.join('_')`. Optional service-level `toolPrefix` (e.g., `'orders_'`) is supported cleanly before collision checking.
-- **Collision fail-fast:** Duplicate tool names across procedures fail fast with `TypeError` during `build()`/`start()` validation (and again inside `McpRegistrar.register()`, **measured** in Probe M1).
-- **IO wire shapes (measured in Probe M1):**
-  - Primitive / non-object inputs (e.g., `z.string()`) are wrapped by `@orpc/mcp` into `{ input: ... }` and unwrapped before calling the procedure.
-  - Void inputs accept `{}`.
-  - Non-object outputs (e.g., `z.array(...)`) return raw JSON in `structuredContent` on `2026-07-28`, and `{ result: [...] }` on `2025-11-25` via `@modelcontextprotocol/server@2.3.1`'s `projectCallToolResult`.
-  - `Date` and OpenAPI-compatible types serialize through `OpenAPIJsonSerializer`.
-- **Dual-router plugin services (`createPluginService`, source-inspected at `packages/plugin/src/service/presentation/create-plugin-service.ts:198-200`):** Plugin services mount a legacy flat `rpcRouter` alongside the canonical nested `router`. `withMcp` MUST bind **exclusively** to the canonical nested `router` (never `rpcRouter`), guaranteeing clean `<namespace>_<procedure>` tool names and zero duplicate registrations.
+| Service Auth Posture | HTTP Edge on `/api/mcp` | Build / Prepare Admission Rule for `mcpMeta({ enabled: true })` Leaves | Per-Tool Runtime (`enforceProcedureAuth`) |
+|---|---|---|---|
+| **1. Strict `createContractAuthorizer` (no fallback)** | `'service-default'` authenticates at edge; `createAuthzMiddleware` defers via `runWithHttpMcpDeferred` (never sets `httpAuthzVerified`) | Every opted-in leaf MUST be present in the bound `policiesByPath` with explicit `access` (`authentication: 'none' \| 'required'`, `audience !== 'internal'`, `authentication !== 'optional'`). Missing/unindexed leaves throw `ServiceMcpConfigError('MCP_UNDECLARED_ACCESS_POLICY')`. | 1× `enforceProcedureAuth` against bound `policiesByPath` + 1× `withProcedureRateLimit`. |
+| **2. Strict `createContractAuthorizer` + `ProcedureAuthorizerPort` fallback** | Same as #1 | Indexed leaves follow contract policy; unmarked leaves admitted **only** when `fallback` implements `ProcedureAuthorizerPort` (path-only `MatchAwareAuthorizerPort` fallback rejected with `MCP_NON_PROCEDURE_FALLBACK`). `audience: 'internal'` & `authentication: 'optional'` remain hard-rejected. | 1× `enforceProcedureAuth` (contract policy or `fallback.authorizeProcedure`) + 1× `withProcedureRateLimit`. |
+| **3. `createContractOverlayAuthorizer`** | Same as #1 | **Fail-closed for MCP:** every opted-in leaf MUST either declare explicit `access` metadata OR have a `ProcedureAuthorizerPort` fallback. Unmarked overlay leaves without a `ProcedureAuthorizerPort` throw `ServiceMcpConfigError('MCP_OVERLAY_UNMARKED_FORBIDDEN')` (never fast-pathed!). | 1× `enforceProcedureAuth` on declared policy or `ProcedureAuthorizerPort` (never bypassed via `httpAuthzVerified`) + 1× `withProcedureRateLimit`. |
+| **4. Path-only / non-contract `withAuthz({ authorizer })`** | Rejected unless `ProcedureAuthorizerPort` | **Fail-closed at `build()` (`MCP_NON_CONTRACT_AUTHZ_UNSUPPORTED`)** unless `authorizer` implements `ProcedureAuthorizerPort` (a path-only authorizer sees only `POST /api/mcp` and cannot authorize individual tools). | 1× `authorizer.authorizeProcedure` + 1× `withProcedureRateLimit`. |
+| **5. Authn-only (`withAuthn`, no `withAuthz`)** | `'service-default'` authenticates at edge; `'per-procedure'` per tool | Admitted only if every opted-in leaf declares `access.authentication` (`'none'` or `'required'`), declares **no** `authorization.scopes`/`roles` (else throws `MCP_SCOPES_WITHOUT_AUTHZ` so scopes can never silently go unenforced!), and has `audience !== 'internal'`. | 1× `enforceProcedureAuth` (principal verification) + 1× `withProcedureRateLimit`. |
+| **6. Explicitly public (`auth: { public: true, reason }`)** | Anonymous HTTP (Host/Origin/body limits still active) | Every opted-in leaf MUST omit auth requirements or declare `access: { authentication: 'none' }`; any leaf requiring auth, scopes, roles, or `audience: 'internal'` throws `MCP_REQUIRES_AUTHN`. | No authn/authz; 1× `withProcedureRateLimit` still enforced if configured. |
 
-#### 2.3 OpenAPI method annotation enrichment (**source-inspected** & **derived**)
-Upstream `@orpc/mcp@2.0.0-beta.53` (`registrar.js:17-23`) infers only:
-- `GET`, `HEAD`, `QUERY` → `{ readOnlyHint: true }`
-- `PUT`, `DELETE` → `{ idempotentHint: true }`
+#### 2.3 Validation timing (synchronous `build()`, lazy routers, `start()`, first admission) (**derived**)
+Because `ServiceBuilder.build()` is synchronous while upstream `McpRegistrar` walks routers asynchronously (`walkProcedureContractsAsync`) and caches `this.routes` (`registrar.js:135-155`):
+1. **At synchronous `ServiceBuilder.build()`:** Synchronously walks all eager router branches via `traverseContractProcedures`, validating every rule in §2.2 + §2.4 (internal audience, optional auth, policy completeness, icon URIs, tool-name collisions, route overlaps, production `allowedHosts`). Records whether any `isLazy(...)` branch is present.
+2. **At `async start()` / `async serve()`:** Eagerly invokes `await mcpRuntime.prepare()` (resolving all lazy branches, running the exact same validation over resolved leaves, and freezing the validated tool catalog) **before** opening the HTTP listener or resolving `StartedService`. Startup fails loudly if any lazy leaf violates MCP policy!
+3. **On direct `ServiceApp.fetch()` without `start()`/`serve()` (lazy router):** Runs `mcpRuntime.prepare()` inside a single-flight lock on first admission; if validation throws, the rejected promise is **cleared** (never caching a failed/partial route table) and the request fails closed (`500` / startup error). As defense-in-depth, `createNetScriptMcpFilter` ALWAYS returns literal `false` for any denied leaf (`registrar.js:146` excludes a leaf only on strict `=== false`), guaranteeing zero registration and zero execution for denied leaves.
 
-Because MCP defaults omitted `destructiveHint` to `true`, leaving `GET` without `destructiveHint: false` causes cautious MCP clients to prompt users before read-only calls, and leaving `DELETE` without explicit `destructiveHint: true` hides its destructive intent from static inspection (**measured** in Probe M1). NetScript's registrar wrapper enriches derived annotations (always overridable by explicit `mcpMeta({ annotations })`):
+#### 2.4 Fail-closed filter, tool naming, and OpenAPI annotation enrichment (**source-inspected** & **measured** in Probe M1)
+- **Filter order:** (1) `getMcpMeta(contract)?.enabled !== true` → `return false`; (2) `access?.audience === 'internal'` → build/prepare throw `MCP_INTERNAL_PROCEDURE_FORBIDDEN` + filter returns `false`; (3) `access?.authentication === 'optional'` → build/prepare throw `MCP_OPTIONAL_AUTH_UNSUPPORTED` + filter returns `false`; (4) `openapiMeta?.deprecated === true` without opt-in → `return false`; (5) §2.2 admission rules → build/prepare throw + filter returns `false`.
+- **Tool naming (`registrar.js:81`):** `toolPrefix + (mcpMeta.name ?? openapiMeta.operationId ?? path.join('_'))`; collisions fail fast with `TypeError` (**measured** in Probe M1).
+- **IO wire shapes (measured in Probe M1):** Non-object inputs wrap under `{ input }`; void inputs accept `{}`; non-object outputs return raw JSON on `2026-07-28` and `{ result: ... }` on `2025-11-25`; `Date` and `BigInt` serialize via `OpenAPIJsonSerializer` (**measured** in Probes M1 & M2).
+- **OpenAPI annotation enrichment:** Upstream `@orpc/mcp@2.0.0-beta.53` (`registrar.js:17-23`) emits only `{ readOnlyHint: true }` for `GET`/`HEAD`/`QUERY` and `{ idempotentHint: true }` for `PUT`/`DELETE` (**measured** in Probe M1). NetScript's registrar wrapper enriches derived defaults (always overridable by explicit `mcpMeta({ annotations })`):
 
-| OpenAPI Method | Upstream `@orpc/mcp` (**source-inspected**) | NetScript Enriched Defaults (**derived**) |
+| OpenAPI Method | Upstream `@orpc/mcp` (**source-inspected** & **measured**) | NetScript Enriched Defaults (**derived**) |
 |---|---|---|
 | `GET`, `HEAD`, `QUERY` | `{ readOnlyHint: true }` | `{ readOnlyHint: true, destructiveHint: false }` |
-| `POST` | `{}` | `{}` (MCP defaults apply; caller overrides if read-only/idempotent) |
+| `POST`, `PATCH` | `{}` | `{}` |
 | `PUT` | `{ idempotentHint: true }` | `{ idempotentHint: true }` |
-| `PATCH` | `{}` | `{}` |
 | `DELETE` | `{ idempotentHint: true }` | `{ idempotentHint: true, destructiveHint: true }` |
 
----
-
-### §3. `ServiceBuilder.withMcp(...)`, package placement, HTTP mounting, and route hygiene
-
-#### 3.1 Doctrine archetype & package placement (**source-inspected** & **derived**)
-- **`@netscript/service` (Layer 4)** owns `ServiceBuilder.withMcp(options?: ServiceMcpOptions)`, `DefineServiceOptions.mcp?: ServiceMcpOptions | false`, and `StartedService.mcp?: StartedMcpSurface`.
-  - Root `@netscript/service` (`packages/service/mod.ts`) adds **0 new runtime exports** (only `+4` type exports: `ServiceMcpOptions`, `ServiceMcpAuthMode`, `ServiceMcpToolInfo`, `StartedMcpSurface`), respecting Doctrine fitness function **F-5** (`≤ 20–25` runtime surface growth discipline) and keeping zero `@orpc/mcp` or `@modelcontextprotocol/server` vendor types on the public surface.
-  - Dedicated subpath **`@netscript/service/mcp`** (`packages/service/src/mcp/mod.ts`) exports standalone runtime primitives (`createServiceMcpRegistrar`, `createServiceMcpHttpHandler`, `createServiceMcpStdioServer`, `createNetScriptMcpFilter`, `ServiceMcpConfigError`, `MCP_ERROR_CODES`, and default constants).
-  - `@orpc/mcp` and `@modelcontextprotocol/server` are scoped to `packages/service/src/mcp/` (not imported by services unless `.withMcp()` or `@netscript/service/mcp` is used; in root `deno.json` catalog at `0.1.0`).
-- **`@netscript/mcp` (Layer 2)** stays strictly the **developer CLI / diagnostics / Aspire / Fresh-UI docs / OpenAPI-introspection** MCP package. `@netscript/service` MUST NEVER depend on `@netscript/mcp` (avoiding pulling dev-time Fresh-UI registries and Aspire CLI tooling into production services).
-- **`@netscript/plugin` (Layer 4)** forwards optional `mcp?: ServiceMcpOptions | false` (default disabled) in `createPluginService(...)` to `ServiceBuilder.withMcp(...)`.
-
-#### 3.2 `ServiceMcpOptions` surface (**derived**)
-
-```ts
-export type ServiceMcpAuthMode = 'service-default' | 'per-procedure';
-
-export interface ServiceMcpOptions {
-  /** HTTP mount path. Defaults to `'/api/mcp'` (inside `DEFAULT_PROTECTED_PREFIXES = ['/api']`). */
-  readonly path?: `/${string}`;
-  /**
-   * Transport mode:
-   * - `'http'` (default): mounts dual-era `createMcpHandler` on the service Hono app at `path`.
-   * - `'none'`: builds registrar & `StartedService.mcp` surface for stdio / in-process use without an HTTP route.
-   */
-  readonly transport?: 'http' | 'none';
-  /** MCP server identity override (defaults to `{ name: serviceName, version: serviceVersion ?? '0.0.0' }`). */
-  readonly serverInfo?: { readonly name?: string; readonly version?: string; readonly instructions?: string };
-  /**
-   * HTTP authentication posture:
-   * - `'service-default'` (default): requires valid service `withAuthn` at the HTTP edge for all `/api/mcp`
-   *   requests (including `tools/list` & `server/discover`), then runs per-tool RFC 0012 authz/quotas.
-   * - `'per-procedure'`: allows anonymous HTTP reach to `/api/mcp` for mixed public+private tools and discovery,
-   *   authenticating credentials when present (failing `401` on invalid credentials) and enforcing
-   *   `authentication: 'required'` + scopes/roles per `tools/call` inside RFC 0012's pipeline.
-   */
-  readonly authMode?: ServiceMcpAuthMode;
-  /**
-   * Legacy 2025-11-25 Streamable HTTP compatibility:
-   * - `'stateless'` (default): serves both `2026-07-28` and stateless `2025-11-25` from one factory.
-   * - `'reject'`: strict `2026-07-28` only.
-   */
-  readonly legacy?: 'stateless' | 'reject';
-  /** `createMcpHandler` response mode. Defaults to `'auto'` (JSON for unary, SSE on progress notifications). */
-  readonly responseMode?: 'auto' | 'sse' | 'json';
-  /** Allowed `Host` hostnames (port-agnostic) for DNS-rebinding protection. Defaults to localhost allowlist in local dev; required explicitly in production unless `disableHostValidation: true` behind a trusted edge proxy. */
-  readonly allowedHosts?: readonly string[];
-  /** Allowed `Origin` hostnames (port-agnostic). Missing `Origin` passes (non-browser MCP clients); malformed or unlisted `Origin` fails `403`. */
-  readonly allowedOrigins?: readonly string[];
-  /** Explicit escape hatch when DNS-rebinding Host checks are enforced by an upstream gateway. Defaults to `false`. */
-  readonly disableHostValidation?: boolean;
-  /** Maximum JSON-RPC HTTP request body size in bytes. Defaults to `1_048_576` (1 MiB, HTTP `413`). */
-  readonly maxRequestBodySize?: number;
-  /** Default ceiling for serialized tool output in UTF-8 bytes. Defaults to `65_536` (64 KiB). */
-  readonly maxResultBytes?: number;
-  /** Whether `Blob` / `ReadableStream` tool outputs may be base64-embedded. Defaults to `false` (fail-closed). */
-  readonly allowBinaryResults?: boolean;
-  /** Maximum raw byte size of any embedded binary/blob output when `allowBinaryResults: true`. Defaults to `262_144` (256 KiB). */
-  readonly maxBinaryBytes?: number;
-  /** Unary tool invocation timeout in ms (`TimeoutHandlerPlugin.timeout`). Defaults to `30_000`. */
-  readonly timeoutMs?: number;
-  /** Streaming/progress tool timeout in ms (`TimeoutHandlerPlugin.streamingTimeout`). Defaults to `120_000`. */
-  readonly streamingTimeoutMs?: number;
-  /** Maximum `eventIterator` progress notifications before fail-closed termination. Defaults to `256`. */
-  readonly maxProgressEvents?: number;
-  /** SSE keep-alive comment interval in ms (`0` disables). Defaults to SDK default (`30_000`). */
-  readonly keepAliveMs?: number;
-  /** Optional tool-name prefix applied before collision checking. */
-  readonly toolPrefix?: string;
-  /** Allow procedures marked OpenAPI `deprecated: true` globally (default `false`). */
-  readonly allowDeprecated?: boolean;
-  /** Optional per-request filtering of `tools/list` by the authenticated principal's scopes/roles (default `false`). */
-  readonly filterToolsForPrincipal?: boolean;
-  /** Allow `withAuthn` `responseHeaders`/`setCookies` on MCP exchanges (default `false`, fail-closed). */
-  readonly allowAuthnResponseHeaders?: boolean;
-}
-```
-
-#### 3.3 Route mounting, overlap detection, and pre-authn guards (**source-inspected** & **derived**)
-- **Default path `/api/mcp`:** Sits inside `DEFAULT_PROTECTED_PREFIXES = ['/api']` (`packages/service/src/auth/auth-middleware.ts:48`), matching `/api/v1/rpc`, `/api/openapi.json`, `/api/docs`, and `/api/streams/*`. If a caller overrides `path` to a path outside `/api` (e.g., `'/mcp'`), `ServiceBuilder.build()` automatically adds the normalized MCP path to the authn guard match list under `authMode: 'service-default'` so custom paths can never silently bypass `withAuthn`.
-- **`ContractPolicyBindingOptions` integration (`packages/service/src/auth/contract/contract-authorizer.ts:128-134`):** `build()` passes `mcpMountPath` into `ContractPolicyBindingOptions` so `createContractAuthorizer` recognizes exact requests to `mcpMountPath` as **procedure-authorized MCP traffic** (preventing spurious `404 procedure_not_found` from Hono's `createAuthzMiddleware`, while keeping all non-MCP unmatched routes strictly `404`).
-- **Build-time overlap checks (mirroring `packages/service/src/builder/service-stream-proxy.ts:48-125`):** `build()` validates that `mcpMountPath` does not collide with `/health*`, `/api/openapi.json`, `/api/docs`, service-info routes, RPC prefixes/aliases, `deferredRoutes` (`rawRoutes`), `streamMounts`, or `retiredPaths`, failing fast with `ServiceMcpConfigError('MCP_ROUTE_OVERLAP')`.
-- **Pre-authn transport guards (run strictly BEFORE `createAuthnMiddleware` and `createMcpHandler`):**
-  1. `hostHeaderValidationResponse(req, allowedHosts)` → HTTP `403` JSON-RPC error on invalid/missing `Host` (unless `disableHostValidation: true`).
-  2. `originValidationResponse(req, allowedOrigins)` → HTTP `403` JSON-RPC error on unlisted/malformed `Origin` (non-browser clients without `Origin` pass; **measured** in Probe M3).
-  3. `Content-Type: application/json` (`415`) and `maxRequestBodySize` (`413`) enforced by `createMcpHandler` (and bounded consistently with `withBodyLimit`).
-- **Non-HTTP `StartedService.mcp` surface:** `StartedService` (from RFC 0012 Stage 1b, merged PR `#2711`) exposes `readonly mcp?: StartedMcpSurface` with:
-  - `readonly path?: string`
-  - `readonly tools: readonly ServiceMcpToolInfo[]` (resolved tool names, procedure paths, annotations, read-only snapshot)
-  - `connect(transport, options?)`: connects a per-session `McpServer` (e.g., stdio or `InMemoryTransport`) backed by the service's RFC 0012 procedure pipeline and `StartedService` shutdown signal, requiring an explicit `credentials` / `context` factory on guarded services.
+*(Note: how clients interpret `readOnlyHint`/`destructiveHint` for user confirmation prompts is client-dependent per the MCP specification; NetScript's responsibility is emitting accurate, explicit hints.)*
 
 ---
 
-### §4. RFC 0012 procedure pipeline propagation, SSE single-authn fix, and guardrails
+### §3. Public surface (F-5 & JSR), HTTP matrix, credentials, and browser access
 
-#### 4.1 Solving the two empirically discovered HTTP authn hazards (**measured** in Probe M3, **derived** architecture)
+#### 3.1 F-5 / JSR public surface reconciliation (**source-inspected** & **derived**)
+Doctrine **F-5** (`docs/architecture/doctrine/09-anti-patterns-and-fitness-functions.md:245-255`) caps total exported symbols (including types) at **≤ 20 per entrypoint**. Independent `deno doc --json` baseline counts at `80c45587c` are: `packages/contracts/mod.ts` = `76`, `packages/service/mod.ts` = `134`, `packages/telemetry/attributes.ts` = `65`, `packages/telemetry/orpc.ts` = `24`. This RFC avoids adding debt to those entrypoints by placing new surfaces on **compliant subpaths (≤ 20 symbols each)** and mirroring RFC 0009's structural `StreamProxyMount` pattern:
 
-HTTP requests to `/api/mcp` pass through Hono middleware into `@modelcontextprotocol/server@2.3.1`'s `createMcpHandler`. Probe M3 uncovered two concrete traps that must be closed together:
+| Entrypoint | Baseline Symbols | Planned Delta | Total After | Exported Symbols (Exact Inventory) | F-5 / JSR Status |
+|---|---|---|---|---|---|
+| `@netscript/contracts` (`mod.ts`) | 76 | **+0** | 76 | *(none added; only optional `mcp?: NetScriptMcpMeta` field on existing `NetScriptProcedureMeta`)* | **Zero growth** |
+| `@netscript/contracts/mcp` *(new)* | 0 | **+7** | **7 ≤ 20** | Runtime (2): `mcpMeta`, `getMcpMeta`. Types (5): `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, `NetScriptMcpIcon`, `NetScriptMcpProcedureCarrier`, `NetScriptMcpMetaPlugin`. | **F-5 PASS** |
+| `@netscript/telemetry/attributes` & `/orpc` | 65 / 24 | **+0 / +0** | 65 / 24 | *(none added)* | **Zero growth** |
+| `@netscript/telemetry/mcp` *(new)* | 0 | **+6** | **6 ≤ 20** | Runtime (2): `MCP_ATTRS`, `createMcpTelemetryPlugin`. Types (4): `McpAttrKey`, `McpTelemetryPluginOptions`, `McpTraceParentResolution`, `McpTelemetrySpanContext`. | **F-5 PASS** |
+| `@netscript/service` (`mod.ts`) | 134 | **+2 types, +0 runtime** | 136 | Types (2): `ServiceMcpMount`, `StartedMcpSurface` (plus `withMcp(mount: ServiceMcpMount)` on `ServiceBuilder`, `mcp?: ServiceMcpMount` on `DefineServiceOptions`, `mcp?: StartedMcpSurface` on `StartedService`). | Mirrors RFC 0009 `StreamProxyMount`; existing `Refactor` verdict (`10-codebase-verdict-and-handoff.md:56`); **+0 runtime exports** |
+| `@netscript/service/mcp` *(new)* | 0 | **+17** | **17 ≤ 20** | Runtime (7): `createMcpMount`, `createServiceMcpStdioServer`, `createServiceMcpInMemoryBridge`, `createNetScriptMcpFilter`, `ServiceMcpConfigError`, `MCP_DEFAULTS`, `MCP_ERROR_CODES`. Types (10): `ServiceMcpMount`, `ServiceMcpOptions`, `ServiceMcpAuthMode`, `ServiceMcpToolInfo`, `StartedMcpSurface`, `ServiceMcpStdioOptions`, `ServiceMcpStdioHandle`, `ServiceMcpFilterOptions`, `ServiceMcpErrorCode`, `ServiceMcpCredentialsFactory`. | **F-5 PASS** |
+| `@netscript/mcp` (Layer 2) | unchanged | **+0** | unchanged | Strictly Layer 2 dev/CLI/docs/OpenAPI-introspection; NEVER imported by `@netscript/service`. | **Layering preserved** |
 
-1. **Hazard A — Premature `RequestPrincipalScope.end()` on SSE (`auth-middleware.ts:178-180` vs `index.mjs:95,136`):**
-   - `createAuthnMiddleware` currently calls `principalScope?.end()` in its `finally` block as soon as `await next()` returns a `Response`.
-   - When `createMcpHandler` upgrades to SSE (`responseMode: 'sse'`, `'auto'` on first progress event, or `2025-11-25` SSE), `handler.fetch()` resolves with the `Response` **before** the tool handler completes.
-   - **Solution:** Parallel to RFC 0009's `streamState` (`getStreamProxyRequestState(c.req.raw)`), attach an internal `McpRequestState` before `createAuthnMiddleware`. When `createAuthnMiddleware` stamps `principalScope = createRequestPrincipalScope(AbortSignal.any([c.req.raw.signal, shutdownSignal]))`, it hands ownership to `mcpState.attachPrincipalScope(principalScope, result)`. `createAuthnMiddleware`'s `finally` ends `principalScope` **only** if `mcpState` did not assume stream ownership. The MCP HTTP route wrapper then:
-     - For `Content-Type: text/event-stream` responses: wraps `rawResponse.body` in a monitored `ReadableStream` that calls `principalScope.end()` (deleting the `VERIFIED_PRINCIPALS` WeakMap entry) in `pull` on `done`/error, in `cancel`, and on `request.signal` / `shutdownSignal` abort.
-     - For non-SSE responses (`application/json`, `202`, `4xx`, `5xx`) or thrown errors: calls `principalScope.end()` immediately before returning.
-2. **Hazard B — `request.clone()` identity loss on `2025-11-25` (`index.mjs:1173,1480`):**
-   - Because `classifyEntryRequest` clones the `Request` before calling `serveLegacyRoute`, a `WeakMap<Request, Principal>` misses on every `2025-11-25` request.
-   - **Solution:** Create a fresh opaque `AuthInfo` handle per authenticated exchange (`{ token: 'netscript-verified-exchange', clientId: principal.subject, scopes: [...principal.scopes] }`), store the branded `Principal` + `VerifiedExchangeState` in a module-private `WeakMap<AuthInfo, VerifiedExchangeState>`, pass `{ authInfo }` into `handler.fetch(req, { authInfo })`, and read `ctx.http?.authInfo` (and factory `reqCtx.authInfo`) inside `McpRegistrar.register(server, { context })`. Because `authInfo` is created exclusively inside NetScript's trusted wrapper and preserved verbatim across **both** `serveModern` (`index.mjs:1379`) and `serveLegacyRoute` (`index.mjs:1452`), single-authn works identically across `2026-07-28` and `2025-11-25` (**measured** `pipelineFallbackAuthCalls === 0` in Probe M3) with zero risk of header spoofing.
+- **Disabled-MCP import behavior:** Because `ServiceBuilder.withMcp(mount: ServiceMcpMount)` takes a structural port (like `withStreamProxy(mount: StreamProxyMount)`), importing `@netscript/service` without `@netscript/service/mcp` loads **zero** `@orpc/mcp` or `@modelcontextprotocol/server` modules at parse or runtime!
+- **Locked standalone helper signatures (`@netscript/service/mcp`):**
+  - `export function createMcpMount(options?: ServiceMcpOptions): ServiceMcpMount`
+  - `export function createServiceMcpStdioServer(service: StartedService, options?: ServiceMcpStdioOptions): Promise<ServiceMcpStdioHandle>` (always takes `StartedService`—resolving the earlier worklog ambiguity and guaranteeing lifecycle, bound policy, and `stop()` wiring!)
+  - `export function createServiceMcpInMemoryBridge(service: StartedService, options?: ServiceMcpStdioOptions): Promise<ServiceMcpStdioHandle>`
+- **Full JSR / doc-lint gate:** Every slice touching an exported subpath runs `deno doc --lint` across the package's full export map, consumer-import compilation under `isolatedDeclarations: true`, and `deno publish --dry-run`.
 
-#### 4.2 Exact execution order per MCP HTTP exchange (**derived**)
+#### 3.2 Complete HTTP method, protocol-era, and auth-mode matrix (**source-inspected** & **measured** in Probe M3)
 
+| Inbound HTTP Request on `mcpPath` (default `/api/mcp`) | `authMode: 'service-default'` (Guarded) | `authMode: 'per-procedure'` (Guarded) | Public (`auth: { public: true }`) |
+|---|---|---|---|
+| **`OPTIONS`** (CORS preflight) | Handled outermost by Hono `createServiceCorsMiddleware` (`packages/service/src/middleware/service-cors.ts:59`); short-circuits `204` or denied per exact `withCors()` allowlist (`0` authn calls, `0` tool executions; **measured** in Probe M3). | Same. | Same. |
+| **`GET` or `DELETE`** | Rejected with **HTTP `405 Method Not Allowed`** (`Allow: POST, OPTIONS`; `0` tool dispatch; matches stateless `createLegacyStatelessFallback` `index.mjs:1066`; **measured** in Probe M3). | Same (`405`). | Same (`405`). |
+| **`POST` legacy JSON-RPC batch array (`[...]`)** | Rejected fail-closed with **HTTP `400 Bad Request`** (`code: -32600`, `MCP_BATCH_UNSUPPORTED`) BEFORE `createMcpHandler` (aligns with `2025-11-25` single-message POST spec & prevents mixed-scope batching; **measured** in Probe M3). | Same (`400`). | Same (`400`). |
+| **`POST` `subscriptions/listen`** | Rejected fail-closed with JSON-RPC **`-32601 Method not found`** (`subscriptions/listen` is out-of-scope and disabled; **measured** in Probe M3). | Same (`-32601`). | Same (`-32601`). |
+| **`POST` `server/discover`, `initialize`, `notifications/initialized`, `ping`** | Requires valid HTTP-edge authn (`401` on missing/invalid/expired). `200` (or `202` for notification) after authn. | Anonymous allowed when no credential header is sent; **HTTP `401`** if an invalid/expired credential header IS sent. | Allowed (`200`/`202`). |
+| **`POST` `tools/list`** | Requires valid HTTP-edge authn (`401` on missing/invalid/expired). Lists all enabled tools by default; if `filterToolsForPrincipal: true`, lists only tools the principal is authorized to call. | If anonymous: lists **only** tools declaring `access.authentication === 'none'` (protected tool schemas are hidden unless `listProtectedToolsAnonymously: true` is opted in for OAuth discovery). If authenticated: lists all enabled tools (or principal-filtered if `filterToolsForPrincipal: true`). | Lists all enabled public tools. |
+| **`POST` `tools/call`** | Requires valid HTTP-edge authn (`401` on missing/invalid/expired), then 1× RFC 0012 `enforceProcedureAuth` + `withProcedureRateLimit` (returning MCP `isError: true` with `FORBIDDEN`/`RATE_LIMITED`/domain error on denial). | `authentication: 'none'` runs anonymous; `authentication: 'required'` requires authenticated principal (`UNAUTHORIZED` if anonymous, `401` at edge if invalid/expired credential was sent), then runs scopes/roles/quotas. | Runs public procedure + `withProcedureRateLimit`. |
+
+#### 3.3 Credentials, RFC 0012 pre-authenticator sink check, Host & exact Origin/CORS policy (**measured** in Probe M3, **derived**)
+- **Accepted credentials & absent/expired verification:** HTTP `/api/mcp` delegates credential parsing to the service's `AuthenticatorPort` (`Authorization: Bearer ...`, API keys, etc.). Absent credentials under `'service-default'` return HTTP `401`; malformed, invalid, or `validatePrincipalExpiry`-failed credentials return HTTP `401` under **both** `'service-default'` and `'per-procedure'` before `createMcpHandler` runs.
+- **RFC 0012 pre-authenticator sink check (`procedure-auth.ts:207-220`, measured in Probe M3):**
+  - Strictly **BEFORE** calling `authenticator.authenticate(...)`, NetScript checks `(authenticator.mayEmitSetCookies === true || hasIncomingCookie)` and `authenticator.mayEmitResponseHeaders === true`.
+  - When `allowAuthnResponseHeaders !== true` (default `false`), the request fails closed immediately with **HTTP `503`** (`authn.set-cookies-sink-required`) with **`0` calls to `authenticate()`** (**measured** in Probe M3), ensuring single-use refresh tokens are never burned!
+  - When `allowAuthnResponseHeaders === true`, `responseHeaders`/`setCookies` are validated inside a protected boundary (throwing getters → `503`, matching `service-stream-proxy.ts:167`) and committed **strictly onto the initial HTTP response headers before any SSE body bytes flush** (post-header side effects are impossible once SSE starts).
+- **Fail-closed production `Host` validation:**
+  - If `allowedHosts` is omitted AND `disableHostValidation !== true`: defaults to `localhostAllowedHostnames()` **only** when the listener is loopback (`127.0.0.1`, `localhost`, `::1`) AND environment is non-production (`NETSCRIPT_ENV !== 'production'` and `DENO_ENV !== 'production'`).
+  - In production or on non-loopback bindings (`0.0.0.0`, external hostname), omitting `allowedHosts` without `disableHostValidation: true` **throws `ServiceMcpConfigError('MCP_ALLOWED_HOSTS_REQUIRED')` at `build()`/`serve()` time**.
+- **Exact browser `Origin` & Hono CORS coordination (closing SDK hostname-only gap, measured in Probe M3):**
+  - SDK 2.3.1's `originValidationResponse` matches hostnames only (ignoring scheme/port) and allows empty `Origin` headers. NetScript does **not** rely on it for browser requests.
+  - Instead: (1) Hono `createServiceCorsMiddleware` runs outermost and handles `OPTIONS` preflight + CORS response headers with exact `scheme://host[:port]` matching and wildcard-with-credentials prohibition (`service-cors.ts:44-69`); (2) on `POST` to `mcpPath`, if an `Origin` header is **present**, NetScript validates the **exact** serialized origin (`scheme://host[:port]`) against `allowedOrigins` (defaulting to the service's `withCors()` exact allowlist / `NETSCRIPT_CORS_ORIGINS`, rejecting empty/whitespace/`null`/malformed/port-mismatched origins with **HTTP `403`**—**measured** in Probe M3: `http://localhost:9999` → `403`, `null` → `403`); (3) if `Origin` is **absent** (non-browser MCP clients: CLI, server-to-server, Aspire `plugins/ai`), the request proceeds to Host validation and authn.
+- **Route mounting & overlap checks:** Default `path: '/api/mcp'` sits inside `DEFAULT_PROTECTED_PREFIXES = ['/api']`; custom paths outside `/api` (e.g., `'/mcp'`) are explicitly registered into the authn guard list under `'service-default'` AND into `ContractPolicyBindingOptions` (`mcpMountPath`). Build-time overlap checks reject collisions with `/health*`, `/api/openapi.json`, `/api/docs`, service-info, RPC prefixes/aliases, `deferredRoutes`, `streamMounts`, and `retiredPaths` (`ServiceMcpConfigError('MCP_ROUTE_OVERLAP')`).
+
+---
+
+### §4. Single-authn SSE handoff, unified shutdown ownership, and deadlines
+
+#### 4.1 Exchange-scoped `RequestPrincipalScope` + `AuthInfo` identity bridge (**measured** in Probe M3)
+- **SSE premature-end fix:** `McpRequestState` (parallel to RFC 0009's `streamState`) takes ownership of `principalScope` from `createAuthnMiddleware`. `createAuthnMiddleware`'s `finally` ends `principalScope` only if the MCP wrapper did not assume streaming ownership. For `text/event-stream` responses, the MCP wrapper monitors `rawResponse.body` via a wrapped `ReadableStream` that calls `settleExchange()` on stream `done`, error, `cancel`, `request.signal` abort, or `closeSignal` abort; for non-SSE responses, `settleExchange()` runs synchronously before returning.
+- **Legacy `request.clone()` fix:** NetScript threads a fresh opaque per-exchange `AuthInfo` object through `handler.fetch(req, { authInfo })` and resolves the verified `Principal` from a module-private `WeakMap<AuthInfo, VerifiedExchangeState>`—identical across **both** `2026-07-28` and `2025-11-25` (**measured** `fallbackAuthCalls === 0` and `scopeEndCount === 1` over live `Deno.serve` + Hono in Probe M3).
+- **Single-settlement idempotency:** `settleExchange()` is guarded by a `settled` boolean so `principalScope.end()`, `reader.cancel()`, `activeExchanges.delete()`, and `lifecycle.leaveCall()` each execute **strictly once** (**measured** `scopeEndCount === 1` in Probe M3 under BOTH default Deno abort mode and `--unstable-no-legacy-abort`).
+
+#### 4.2 Unified NetScript shutdown & deadline ownership across all 4 transports (**source-inspected** & **measured** in Probe M4)
+Because SDK 2.3.1's `handler.close()` (`index.mjs:1500-1506`) tracks only modern `inflight` instances and misses legacy `2025-11-25` transports and async-factory stragglers, NetScript owns the exchange lifecycle directly across **modern HTTP `2026-07-28`, legacy HTTP `2025-11-25`, stdio, and in-process** under **both `start()` and `serve()`** (integrating with `packages/service/src/runtime/started-service.ts:201-290`):
+
+1. **Admission fence:** Rejects any new MCP exchange once `lifecycle.state !== 'running'` (HTTP `503` via `serviceStoppingResponse` or JSON-RPC `-32000 Server shutting down`).
+2. **Async-factory fence + unified `activeExchanges` set:** Every per-request/per-session `McpServer` (modern, legacy, stdio, in-process) checks `closing` *after* `await registrar.register(server)` resolves; if shutting down, it immediately closes the server and aborts (closing the async-factory race!). Otherwise it adds the exchange to NetScript's `activeExchanges` set and removes it in `settleExchange()`.
+3. **SSE `tracker.enterCall()` ownership:** Because `guardedApp.fetch` (`started-service.ts:206-211`) releases its HTTP call slot when `innerApp.fetch` returns the SSE `Response`, the MCP SSE wrapper acquires its own `tracker.enterCall()` *before* returning the streaming `Response` and releases it in `settleExchange()`. Thus `StartedService.stop()`'s drain phase (`started-service.ts:235-245`) waits for in-flight SSE MCP calls up to `drainTimeoutMs`!
+4. **3-phase shutdown (identical in `start()` and `serve()`):**
+   - **Phase 1 (`state = 'draining'`, `shutdownController.abort()`):** Admission fenced; `shutdownSignal` aborts into every procedure's `effectiveSignal = combineAbortSignals(signal, lifecycle.shutdownSignal)` (`procedure-pipeline.ts:286`); waits up to `drainTimeoutMs` for `inFlight === 0`.
+   - **Phase 2 (`state = 'closing'`, `closeController.abort()`):** Calls `mcpHandler.close()`, closes every remaining server in `activeExchanges` (covering legacy `2025-11-25`, stdio, and in-process—**measured** in Probe M4), cancels SSE readers, and revokes remaining `RequestPrincipalScope`s.
+   - **Phase 3 (`onShutdown` hooks + DB disposal under `cleanupTimeoutMs`):** Runs identically to RFC 0012.
+
+#### 4.3 Locked interceptor/plugin execution order & non-cooperative unary deadlines (**measured** in Probe M4, **derived**)
 ```text
-Incoming HTTP request to /api/mcp
-  │
-  ├─ 1. Pre-authn MCP guards: Host validation (403), Origin validation (403)
-  ├─ 2. Attach internal McpRequestState
-  ├─ 3. Hono createAuthnMiddleware:
-  │     • authMode === 'service-default': authenticate once (401 on failure); brand VerifiedPrincipalRecord;
-  │       reject setCookies/responseHeaders unless allowAuthnResponseHeaders: true; transfer principalScope ownership.
-  │     • authMode === 'per-procedure': if credential header present, authenticate once (401 on invalid credential)
-  │       & brand VerifiedPrincipalRecord; if absent, proceed anonymous (principal = undefined).
-  ├─ 4. Hono createAuthzMiddleware: recognizes registered mcpMountPath -> defers per-tool authz to step 6.
-  ├─ 5. createMcpHandler.fetch(req, { authInfo }):
-  │     • Validates Content-Type (415), maxRequestBodySize (413), JSON-RPC + 2026-07-28 Mcp-Method/Mcp-Name headers
-  │     • Routes `server/discover` / `tools/list` / `tools/call` (modern 2026-07-28 or legacy 2025-11-25 stateless)
-  ├─ 6. McpRegistrar -> StandardHandler -> RFC 0012 Procedure Pipeline (runs ONCE at router boundary):
-  │     a. OTel traceparent extraction (`_meta.traceparent` -> HTTP span fallback) + ALS root detachment
-  │     b. NetScript procedure authn verify (accepts branded VerifiedPrincipalRecord for this serviceId + active scope + TTL;
-  │        rejects spoofed/unbranded/cross-service principals fail-closed; on stdio/in-process runs AuthenticatorPort)
-  │     c. Contract authz (access.authentication, scopes, roles, audience !== 'internal', ProcedureAuthorizerPort)
-  │     d. Declarative procedure quota (`withProcedureRateLimit`, RFC 0008) — BEFORE input validation or handler side effects
-  │     e. Zod input validation (`validateInput`)
-  │     f. Procedure handler execution (cooperative `signal` + `TimeoutHandlerPlugin` + `SignalSyncHandlerPlugin`)
-  │     g. Zod output validation (`validateOutput`) + NetScript `maxResultBytes` / `allowBinaryResults` / `maxProgressEvents` guards
-  └─ 7. Exchange settlement: monitored SSE ReadableStream closes/cancels (or JSON response finishes) -> principalScope.end()
+1. routingInterceptors:
+   (a) McpTelemetryRoutingPlugin (order: 1000) — validates _meta.traceparent vs httpOtelContext fallback,
+       strips untrusted baggage, runs downstream inside lifecycle.cleanAsyncRoot.runDetached()
+   (b) @orpc/opentelemetry TracingHandlerPlugin — starts `orpc.<path>` span under resolved parent
+2. interceptors:
+   (a) TimeoutHandlerPlugin({ timeout: timeoutMs, streamingTimeout: streamingTimeoutMs })
+3. clientInterceptors (outer -> inner):
+   (a) McpTelemetryClientPlugin — stamps mcp.*/gen_ai.*/keys-only attributes & wraps iterators per-pull
+   (b) SignalSyncHandlerPlugin — binds AbortSignal <-> AsyncIteratorObject / ReadableStream
+   (c) NetScriptUnaryTimeoutRacePlugin — races unary procedure completion against `signal` so even
+       non-cooperative unary handlers fail with ORPCError('TIMEOUT') at timeoutMs (measured in Probe M4)
+   (d) NetScriptMcpOutputGuardPlugin — enforces §5 output/binary/progress/empty-stream/error bounds
+4. Procedure middleware (RFC 0012 wrapRouterWithProcedurePipeline, inputSchemasLengthAtUse: 0, ONCE):
+   enforceProcedureAuth -> withProcedureRateLimit -> Zod validateInput -> Handler -> Zod validateOutput
 ```
-
-#### 4.3 Security & guardrail invariants (**measured** in Probe M2, **derived**)
-- **Auth before validation:** RFC 0012 procedure middleware attaches at `inputSchemasLengthAtUse: 0` (once at router boundary—never duplicated on both leaf implementer and `impl.router(...)`, avoiding oRPC v2's removed middleware deduplication verified in Probe M2). Unauthenticated requests with invalid inputs return `UNAUTHORIZED`, never `BAD_REQUEST` (**measured** in Probe M2).
-- **Cookie-sink guard:** Matching RFC 0009's stream-proxy header policy, `withAuthn` authenticators that emit `setCookies` or `responseHeaders` fail closed (`503` / logged audit denial) on MCP HTTP exchanges unless `allowAuthnResponseHeaders: true` is explicitly configured.
-- **Error sanitization:** Uncaught exceptions map to `{ defined: false, code: 'INTERNAL_SERVER_ERROR', message: 'Internal Server Error' }` without stack traces or database URLs (**measured** in Probe M2). Output validation failures (`Output validation failed`) never leak Zod `issues` or invalid payloads (**measured** in Probe M2). Defined contract errors (e.g., `ORDER_LOCKED`, `RATE_LIMITED`) preserve `{ defined: true, code, message, data }` inside MCP `isError: true` tool results (**measured** in Probe M2).
-- **Result size & binary bounds:** A NetScript `StandardHandlerPlugin` enforces `maxResultBytes` (default `65_536` UTF-8 bytes; per-tool `mcpMeta.maxResultBytes` may only tighten or stay within the service ceiling) and fails closed with `ORPCError('TOOL_RESULT_TOO_LARGE', { data: { bytes, maxBytes } })` (**measured** in Probe M2). `Blob` and `ReadableStream` outputs are rejected fail-closed (`ORPCError('TOOL_BINARY_RESULT_DISABLED')`) unless `allowBinaryResults: true`, in which case raw bytes are capped at `maxBinaryBytes` (default `262_144` bytes) before base64 encoding.
-- **Shutdown & drain (`StartedService.stop()`, measured in Probe M4):** `ServiceBuilder` registers an automatic shutdown hook calling `mcpHandler.close()`, which aborts `ctx.mcpReq.signal` on all in-flight MCP exchanges, triggers cooperative generator `finally` cleanup, and rejects any subsequent MCP requests.
+- **Transport teardown vs cooperative handler cleanup (measured in Probe M4):** NetScript guarantees bounded MCP transport teardown at `timeoutMs` (default `30_000 ms`, **measured** unary `~80 ms` with `timeout: 80`) and `streamingTimeoutMs` (default `120_000 ms`, **measured** `~84 ms`). Immediate backend resource cleanup (`finally` running before inner I/O finishes) requires cooperative `signal` wiring inside handlers, which is documented as a mandatory handler contract for MCP-enabled tools.
+- **Deno `2.9.8` abort semantics (`#1701`, measured in Probe M3 & M4):** Live `Deno.serve` HTTP SSE client disconnect propagated to the oRPC procedure's `signal` in **`0.6 ms`** under `--unstable-no-legacy-abort` (zero warnings) and **`0.4 ms`** under default Deno `2.9.8` abort flags (where Deno emits its legacy warning on normal response completion, without harming delayed SSE delivery because `request.signal` stays un-aborted while the SSE stream remains open—**measured** in Probe M3 across BOTH Deno abort modes). S4 keeps `#1701`'s conformance bar by testing delayed SSE delivery and mid-stream disconnect under both Deno abort modes.
 
 ---
 
-### §5. Progress notifications (`AsyncIteratorObject`) and cancellation
+### §5. Bounded MCP output, binary, progress, and error representations
 
-#### 5.1 Finite-progress tool contract vs infinite pub-sub exclusion (**measured** in Probe M4, **derived**)
-`@orpc/mcp`'s `consumeIteratorBody` (`registrar.js:210-227`) iterates an `AsyncIteratorObject` to completion, emitting each yielded item as a `notifications/progress` message (when the client supplies `_meta.progressToken`) and returning the **last yielded item** as the tool's `structuredContent` result.
+#### 5.1 Reconciled byte & event ceilings (**measured** in Probes M2 & M4, **derived**)
+Upstream `McpRegistrar` serializes via `OpenAPIJsonSerializer`, duplicates JSON into `content[0].text` + `structuredContent`, embeds nested `Blob`s on both success and error responses, reads top-level `ReadableStream`s unboundedly via `new Response(stream).blob()`, and projects non-object outputs into `{ result: ... }` on `2025-11-25`. NetScript bounds every representation explicitly inside `NetScriptMcpOutputGuardPlugin` (using the same `OpenAPIJsonSerializer` instance passed to `McpRegistrar`):
 
-This creates two hard contract rules for NetScript MCP tools:
+| Budget Constant (`MCP_DEFAULTS`) | Default | Scope & Exact Measurement Point | Failure Behavior |
+|---|---|---|---|
+| `maxResultBytes` | **`65_536`** (64 KiB) | UTF-8 byte length of the `OpenAPIJsonSerializer`-encoded JSON of any final unary/terminal result (plus `+12` byte reserve for non-object `2025-11-25` `{"result":...}` projection) and any defined `ORPCError.toJSON()`. Because MCP mirrors JSON into `content[0].text` + `structuredContent`, total JSON wire size stays `≤ 2 × maxResultBytes + framing`. | Final result: `ORPCError('TOOL_RESULT_TOO_LARGE', { data: { bytes, maxBytes } })`. Defined error `data`: truncated cleanly to `{ truncated: true, originalBytes }` while keeping `{ defined: true, code, message }` (**measured** in Probe M2). |
+| `maxProgressEventBytes` | **`16_384`** (16 KiB) | UTF-8 byte length of each `OpenAPIJsonSerializer`-encoded `eventIterator` yield (clamped `≤ maxResultBytes`). | Fails immediately on oversized early or final yield (`TOOL_PROGRESS_EVENT_TOO_LARGE`, **measured** in Probe M4). |
+| `maxExchangeProgressBytes` | **`262_144`** (256 KiB) | Cumulative UTF-8 bytes across all `eventIterator` yields in one `tools/call`. | Terminates stream & calls `source.return?.()` (`TOOL_PROGRESS_BYTES_EXCEEDED`). |
+| `maxProgressEvents` | **`256`** | Total yields from an `eventIterator`—**counted unconditionally even when `_meta.progressToken` is absent** (preventing silent infinite-loop bypasses; **measured** in Probe M4). | Terminates stream & calls `source.return?.()` (`TOOL_PROGRESS_LIMIT_EXCEEDED`). |
+| `allowBinaryResults` | **`false`** | Separate binary/stream policy (disjoint from JSON `maxResultBytes`). | Rejects top-level `Blob`/`ReadableStream` and nested `Blob`s (including inside error `data`) **before reading bytes** (`TOOL_BINARY_RESULT_DISABLED`, **measured** `streamPulledWhenDisabled === 0` in Probe M2). |
+| `maxBinaryBytes` | **`262_144`** (256 KiB raw; `≈ 350 KiB` base64) | Applies **only** when `allowBinaryResults: true`; bounds **aggregate raw bytes** across top-level + all nested `Blob`/`ReadableStream`s in one tool call (separate from JSON `maxResultBytes`). | Top-level `ReadableStream` is read incrementally in bounded chunks and cancelled immediately once cumulative bytes `> maxBinaryBytes` (`TOOL_BINARY_RESULT_TOO_LARGE`, **measured** stopping at 2 chunks / 48 B > 32 B in Probe M2). |
+| `maxTraversalDepth` | **`32`** | Depth + `WeakSet` cycle guard during pre-serialization binary/cycle inspection. | Cyclic or unsupported non-serializable values sanitized to `INTERNAL_SERVER_ERROR` (`Internal Server Error`) with zero stack/internal leakage (**measured** in Probe M2). |
 
-1. **Infinite pub-sub streams are forbidden as MCP tools:** Procedures returning unbounded `eventIterator` subscriptions (such as `plugins/workers` `subscribe`, `plugins/sagas` `subscribe`, and `plugins/triggers` `subscribeEvents`) MUST NOT set `mcpMeta({ enabled: true })`. As defense-in-depth, NetScript installs a `maxProgressEvents` guard plugin (default `256`, configurable per service and tighten-only per tool) that terminates runaway iterators fail-closed with `ORPCError('TOOL_PROGRESS_LIMIT_EXCEEDED', { data: { maxProgressEvents } })` and immediately invokes `source.return?.()` (**measured** in Probe M4: `infinitePubSub` capped at `3` notifications with `infiniteFinallyRan === true`).
-2. **Non-empty terminal yield required for schema-typed iterators:** Probe M4 verified that an empty `AsyncIteratorObject` with a declared `outputSchema` returns `{ content: [] }` without `structuredContent`, which `McpServer.validateToolOutput` rejects as `isError: true` (`no structured content was provided`). Every MCP-enabled `eventIterator` procedure with an output schema MUST yield at least one terminal result item (or throw a defined domain error if no result can be produced); NetScript's guard plugin maps an unexpected zero-yield completion on a schema-typed iterator to a clear `ORPCError('TOOL_EMPTY_STREAM_RESULT')` rather than an opaque SDK validation error.
-
-#### 5.2 Cancellation, timeouts, and Deno `2.9.8` HTTP abort behavior (**measured** in Probe M4)
-- NetScript attaches `new SignalSyncHandlerPlugin()` and `new TimeoutHandlerPlugin({ timeout: timeoutMs, streamingTimeout: streamingTimeoutMs })` (defaults `30_000 ms` / `120_000 ms`) to every `McpRegistrar` by default (coordinated with companion issue `#2714`).
-- **Cooperative `signal` handler contract (measured in Probe M4):**
-  - If a generator **ignores `signal`** while awaiting an uncancellable promise, `SignalSyncHandlerPlugin` + `TimeoutHandlerPlugin` still terminate the MCP transport/SSE stream within `streamingTimeoutMs` (`85 ms` measured with `streamingTimeout: 80`), preventing client/server stream hangs—however, JavaScript queues `generator.return()` behind the pending `await`, so `finally` runs only once the inner `await` settles.
-  - When a generator **cooperatively wires `signal`** (passing `signal` to `fetch`, DB queries, timers, or `AbortSignal` listeners), both `TimeoutHandlerPlugin` (`84 ms` measured) and client disconnects abort immediately and run `finally` with zero leaked timers or resources.
-  - NetScript documentation and lint/review checklists therefore designate cooperative `signal` handling as a **mandatory contract** for any `eventIterator` procedure marked `mcpMeta({ enabled: true })`.
-- **Live Deno `2.9.8` HTTP SSE client disconnect (`#1701`, measured in Probe M4):**
-  - Against a real `Deno.serve` listener running `@modelcontextprotocol/server@2.3.1` + `@orpc/mcp@2.0.0-beta.53`, aborting the client fetch and cancelling the SSE reader propagated to the oRPC procedure's `signal` in **`1.3 ms`** under `--unstable-no-legacy-abort` (zero runtime warnings) and **`1.5 ms`** under default Deno `2.9.8` flags (where Deno emits its legacy-abort deprecation warning because `request.signal` also fires on normal response completion), with `cleanupRan === true` in both modes.
-  - Coordination with Epic `#1698` (`#1699` SDK v2 server migration and `#1701` Deno HTTP cancellation / `--unstable-no-legacy-abort` posture) remains a tracked prerequisite for `0.1.0`.
+#### 5.2 Finite-progress contract & intended audience (**measured** in Probes M2 & M4, **derived**)
+- **Infinite pub-sub exclusion:** Procedures returning unbounded `eventIterator` subscriptions (`plugins/workers`, `plugins/sagas`, `plugins/triggers`) MUST NOT declare `mcpMeta({ enabled: true })`; `maxProgressEvents` + `streamingTimeoutMs` enforce fail-closed defense-in-depth.
+- **Empty iterator guard:** Schema-typed `eventIterator` procedures completing with 0 yields fail cleanly with `ORPCError('TOOL_EMPTY_STREAM_RESULT')` instead of hitting `McpServer.validateToolOutput`'s opaque missing-`structuredContent` error (**measured** in Probe M4).
+- **`Date` & `BigInt` safety:** Because `OpenAPIJsonSerializer` runs before UTF-8 byte counting, `Date` and `BigInt` serialize cleanly (`"99500"`, ISO-8601) without crashing `JSON.stringify` (**measured** in Probe M2).
+- **Intended audience for progress yields and defined `ORPCError.data`:** Both `notifications/progress` messages and defined error `data` are **model- and client-visible** (identical visibility to tool `structuredContent`). Handlers MUST treat progress payloads and defined error `data` as untrusted-client outputs—never including credentials, database connection strings, internal hostnames, or raw stack traces. Uncaught exceptions remain masked to `Internal Server Error` (**measured** in Probe M2).
 
 ---
 
-### §6. Distributed tracing & OTel GenAI/MCP semantic conventions (`#248`)
+### §6. Distributed tracing & OTel GenAI/MCP semantic conventions (`@netscript/telemetry/mcp`, `#248`)
 
-#### 6.1 Trace context propagation & ALS isolation (**source-inspected** & **measured** in Probe M5)
-- `McpRegistrar` (`registrar.js:105,228-232`) copies `ctx.mcpReq._meta.{traceparent,tracestate,baggage}` onto `StandardRequest.headers`. `@orpc/opentelemetry@2.0.0-beta.53` (`ORPCInstrumentation`) extracts that W3C trace context natively (**measured** in Probe M5: `expectedTraceId = 4bf92f3577b34da6a3ce929d0e0e4736`).
-- **HTTP header fallback precedence:** On HTTP `/api/mcp` requests where the MCP client sends an HTTP `traceparent` header (already extracted by `@hono/otel`) but omits `_meta.traceparent` in the JSON-RPC body, NetScript's MCP telemetry plugin falls back to the active HTTP span context; when `_meta.traceparent` IS present, `_meta.traceparent` takes precedence per MCP tracing guidance.
-- **ALS root detachment (RFC 0012 parity):** Wrapping tool execution inside RFC 0012's `AsyncLocalStorage.snapshot()` root context while re-binding ONLY the extracted OTel `Context` guarantees zero ambient caller ALS bleed (e.g., in-process or tenant stores) while preserving distributed tracing (**measured** in Probe M5: `observed.als === undefined` AND `observed.traceId === expectedTraceId`).
+#### 6.1 Pre-span trace-parent resolution & per-pull ALS detachment (**measured** in Probe M5, **derived**)
+Because `StandardHandler` runs `TracingHandlerPlugin` in `routingInterceptors` *before* `clientInterceptors` (`handler.js:15,27-53`):
+1. The HTTP MCP wrapper captures `httpOtelContext = otelContext.active()` (from `@hono/otel`) and attaches it to the per-exchange `VerifiedExchangeState` (keyed by `AuthInfo`).
+2. `McpTelemetryRoutingPlugin` runs in `routingInterceptors` **ahead of `TracingHandlerPlugin`** (`order: 1000`):
+   - Validates `request.headers['traceparent']` (copied by `McpRegistrar` from `ctx.mcpReq._meta`) against strict W3C format (`/^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/` with non-zero traceId and spanId).
+   - **Valid `_meta.traceparent`:** Takes precedence over any conflicting HTTP `traceparent` (extracting into `ROOT_CONTEXT`; **measured** Case A in Probe M5).
+   - **Absent or malformed `_meta.traceparent`:** Deletes malformed `traceparent`/`tracestate` headers and rebinds `httpOtelContext` so `TracingHandlerPlugin` parents cleanly under the active HTTP span (**measured** Cases B & C in Probe M5).
+   - **Untrusted `baggage` scrubbing:** Strips inbound `_meta.baggage` by default (only keys listed in `allowedBaggageKeys?: readonly string[]` pass through), preventing untrusted MCP clients from injecting internal baggage keys.
+   - **RFC 0012 ALS isolation:** Executes downstream inside `lifecycle.cleanAsyncRoot.runDetached(() => otelContext.with(resolvedParentCtx, () => next()))`, and `McpTelemetryClientPlugin` wraps `AsyncIteratorObject` outputs per-pull (`wrapDetachedAsyncIterator`) so poisoned caller ALS never leaks on pull 1 or subsequent pulls while `traceId` stays intact (**measured** Case D in Probe M5).
 
-#### 6.2 Semantic conventions (`packages/telemetry`, aligned with `#248`)
-- `packages/telemetry/src/attributes/genai.ts` already defines `GEN_AI_ATTRS` (`gen_ai.operation.name`, `gen_ai.tool.name`, etc.).
-- Slice S1 (`0.0.11`) adds `MCP_ATTRS` to `@netscript/telemetry/attributes`:
-  - `mcp.method.name` (`'tools/call'`, `'tools/list'`, `'server/discover'`)
-  - `mcp.protocol.version` (`'2026-07-28'` or `'2025-11-25'`)
-  - `mcp.session.id` (when present on legacy sessions)
-  - `netscript.rpc.transport` (`'mcp'`)
-- Slice S5 (`0.1.0`) adds `createMcpTelemetryPlugin` in `@netscript/telemetry/orpc`, stamping active `tools/call` spans with `mcp.method.name: 'tools/call'`, `gen_ai.operation.name: 'execute_tool'`, `gen_ai.tool.name: <resolvedToolName>`, `netscript.rpc.transport: 'mcp'`, and `rpc.method: path.join('.')`.
-- **Privacy / redaction default:** Consistent with `packages/telemetry/src/orpc/tracing-plugin.ts`, raw tool argument values and raw tool outputs are **never** recorded as span attributes by default (only top-level argument key names and result byte count are recorded unless explicit redaction-aware debug recording is enabled).
+#### 6.2 Span ownership alongside `#248` & redaction defaults (**derived**, measured in Probe M5)
+- **Span ownership:** `@netscript/telemetry/ai` (`#248`, `createOtelAiTelemetry`) owns **outbound client/agent** LLM & tool-call spans (`SpanKind.CLIENT`). `@netscript/telemetry/mcp` (`createMcpTelemetryPlugin`) owns **inbound service-side** MCP execution spans (`SpanKind.SERVER`, parented by the agent's `_meta.traceparent` or HTTP `traceparent`).
+- **Attributes (`MCP_ATTRS` on `@netscript/telemetry/mcp`, 6 total symbols ≤ 20):** `mcp.method.name`, `mcp.protocol.version`, `mcp.session.id`, `netscript.rpc.transport` (`'mcp'`), paired with `GEN_AI_ATTRS` (`gen_ai.operation.name: 'execute_tool'`, `gen_ai.tool.name`, `rpc.method`), `netscript.mcp.arg_keys` (sorted top-level key names only), and `netscript.mcp.result_bytes`. Raw argument values and raw outputs are **never** recorded by default (**measured** in Probe M5: `TOP_SECRET_VALUE` absent from all recorded spans).
 
-#### 6.3 Breaking peer dependency prerequisite (**measured** in Probe M5)
-- `@orpc/opentelemetry@2.0.0-beta.53` pulls `@opentelemetry/instrumentation@0.301.2`, which imports `logs` from `@opentelemetry/api` and **throws a module-load `SyntaxError`** against NetScript's pinned `@opentelemetry/api@^1.9.1`.
-- Phase 2 (`0.1.0`) MUST bump root `deno.json` catalog `"@opentelemetry/api"` from `^1.9.1` to `^1.10.0` alongside `@orpc/*@2.0.0` GA (verified passing in Probe M5).
+#### 6.3 `@opentelemetry/api` peer-graph alignment (**measured**)
+- **Pinned negative control (measured):** Running `deno eval --no-lock --no-config` importing `npm:@opentelemetry/api@1.9.1` alongside `npm:@orpc/opentelemetry@2.0.0-beta.53` emits Deno's peer warning (`@opentelemetry/instrumentation@0.301.2` requires `peer @opentelemetry/api@>=1.10.0 <1.11.0`) and throws `SyntaxError: The requested module '@opentelemetry/api' does not provide an export named 'logs'` at `@opentelemetry/instrumentation/0.301.2/dist/autoLoader.mjs:2:10`.
+- **Alignment rule:** Before importing `@orpc/opentelemetry@2.0.0` in Phase 2 (`0.1.0`), root `deno.json` catalog `"@opentelemetry/api"` MUST be aligned to `^1.10.0` (satisfying `>=1.10.0 <1.11.0`) alongside `@opentelemetry/instrumentation` workspace pins (verified passing in Probe M5).
 
 ---
 
 ### §7. Coexistence with `#1126` / `#1137` / `#1139` and `@netscript/ai` / `plugins/ai`
 
-`@orpc/mcp` (`#2712`) and OpenAPI→MCP introspection (`#1126`) solve **different problems** and **coexist cleanly** rather than superseding one another:
+`@orpc/mcp` (`#2712`) and OpenAPI→MCP introspection (`#1126`) solve distinct problems and **coexist cleanly**:
 
 | Dimension | Dev-Time OpenAPI→MCP (`@netscript/mcp`, `#1126` / `#1139`) | Runtime Native MCP (`@netscript/service/mcp`, `#2712`) |
 |---|---|---|
 | **Primary audience** | Coding agents & developer IDEs inspecting any running app during development | Runtime AI agents, workflows, and external MCP clients calling service capabilities |
-| **Source of truth** | Out-of-band HTTP fetch of `/api/openapi.json` | In-process oRPC v2 contract & router (`McpRegistrar`) |
-| **Works on v1 / unmodified / external HTTP APIs** | Yes | No (requires oRPC v2 + explicit `mcpMeta({ enabled: true })` + `withMcp()`) |
+| **Source of truth** | Out-of-band HTTP fetch of `/api/openapi.json` | In-process oRPC v2 contract & policy-wrapped router (`McpRegistrar`) |
+| **Works on v1 / unmodified / external HTTP APIs** | Yes | No (requires oRPC v2 + explicit `mcpMeta({ enabled: true })` + `withMcp(createMcpMount(...))`) |
 | **Authn / Authz / Quotas** | External HTTP headers + F2-gated `EndpointPolicy` (`#1139`) | Native RFC 0012 procedure pipeline (single-authn, contract scopes/roles, `withProcedureRateLimit`, internal-audience hard block) |
 | **Progress & cancellation** | Request/response HTTP only | Native `AsyncIteratorObject` → `notifications/progress` + `AbortSignal` / `SignalSync` / `Timeout` |
 | **Package layer** | Layer 2 (`@netscript/mcp`, dev/CLI/docs) | Layer 4 (`@netscript/service/mcp`, production runtime) |
 
-- **`#1137` (OpenAPI `summary`/`tags` enrichment):** Directly improves `@orpc/mcp` too because `McpRegistrar` falls back to `openapiMeta.summary` / `openapiMeta.description` when `mcpMeta.title` / `mcpMeta.description` are omitted.
-- **`#1139` (`invoke_service_operation`):** Remains F2-gated strictly for dev-time out-of-band HTTP API exploration inside `@netscript/mcp`; runtime AI agents MUST NOT rely on `#1139` once services expose typed, contract-authorized `/api/mcp` tools via `#2712`.
-- **`plugins/ai` (`#2581` / PR `#2590`) & `@netscript/ai/mcp` (`#950`, `#1702`):** `plugins/ai`'s Aspire MCP discovery (`plugin ai mcp add --service <name> --path /api/mcp`) and `@netscript/ai/mcp`'s `StreamableHttpMcpTransport` (`@tanstack/ai-mcp`) interoperate out-of-the-box via `createMcpHandler(..., { legacy: 'stateless' })` on `2025-11-25`, and seamlessly upgrade to `2026-07-28` per-request stateless exchanges once `#1702` migrates `@netscript/ai/mcp`.
+- **`#1137` (OpenAPI `summary`/`tags` enrichment):** **Optional non-blocking `0.0.11` enhancement** (not a hard blocker for any `#2712` slice). When `#1137` lands, services omitting explicit `mcpMeta.title`/`description` automatically inherit richer OpenAPI descriptions.
+- **`#1139` (`invoke_service_operation`):** Remains F2-gated strictly for dev-time HTTP exploration in `@netscript/mcp`; runtime AI agents use `/api/mcp` via `#2712`.
+- **`plugins/ai` (`#2581` / PR `#2590`) & `@netscript/ai/mcp` (`#950`, `#1702`):** `netscript plugin ai mcp add <id> --service <svc> --path /api/mcp --auth <ENV>` connects out-of-the-box via `legacy: 'stateless'` (`2025-11-25`) today and upgrades transparently to `2026-07-28` once `#1702` migrates `@netscript/ai/mcp`.
 
 ---
 
 ### §8. Empirical verification summary (**measured**)
 
-All claims about `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`, and `@modelcontextprotocol/server@2.3.1` were verified on Deno `2.9.8` with zero workspace or lockfile edits:
+All claims about `@orpc/contract@1.16.6`, `@orpc/mcp@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@orpc/opentelemetry@2.0.0-beta.53`, `@modelcontextprotocol/server@2.3.1`, and Hono `4.13.22` were verified on Deno `2.9.8` with zero workspace/lockfile edits:
 
 ```bash
+deno lint --no-config .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts
+deno check --no-lock --config .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/isolated-declarations.deno.json .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts
 deno check --no-lock --no-config .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts
 deno test --no-lock --no-config --unstable-no-legacy-abort -A .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts
+deno test --no-lock --no-config -A .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts
 ```
 
-| Probe | What It Proved | Measured Outcome |
+| Probe | Verified Guarantees | Measured Outcome |
 |---|---|---|
-| **M1** | Browser-safe `mcpMeta`, upstream default-allow (`10/10`) vs NetScript fail-closed filter (`5/10`), OpenAPI annotation delta (`GET`/`DELETE`), primitive/void/array IO shapes across `2025-11-25` & `2026-07-28`, collision `TypeError` | **PASS** (`113 ms`) |
-| **M2** | Auth-before-validation (`UNAUTHORIZED` on unauth + invalid input), spoofed/cross-service brand rejection, scope `FORBIDDEN`, defined `ORDER_LOCKED`, quota `RATE_LIMITED`, raw error/output-validation masking, `maxResultBytes: 128` `TOOL_RESULT_TOO_LARGE`, single router-boundary middleware attachment | **PASS** (`30 ms`) |
-| **M3** | Failing control: naive Hono `finally` kills SSE `RequestPrincipalScope` + `createMcpHandler` clones `Request` on legacy `2025-11-25`; Passing fix: stream-bound scope + `WeakMap<AuthInfo>` achieves 1× authn (`pipelineFallbackAuthCalls === 0`, immediate cleanup) across both eras; `server/discover`; Host/Origin `403` | **PASS** (`64 ms`) |
-| **M4** | Empty-iterator `validateToolOutput` failure; non-cooperative (`85 ms` bounded transport, deferred `finally`) vs cooperative (`84 ms` immediate `finally`) `SignalSync`+`Timeout`; infinite pub-sub capped at `maxProgressEvents: 3` with immediate `finally`; live `Deno.serve` HTTP SSE abort latency **`1.3 ms`** (`cleanupRan=true`); `handler.close()` shutdown drain | **PASS** (`199 ms`) |
-| **M5** | `@opentelemetry/api@1.9.1` crash vs `1.10.0` pass; `_meta.traceparent` extracted into `ORPCInstrumentation`; `mcp.*` + `gen_ai.*` span attributes; RFC 0012 ALS detachment (`observed.als === undefined`) | **PASS** (`5 ms`) |
+| **Isolated check** | Browser `lib: ["esnext", "dom"]`, `strict: true`, `isolatedDeclarations: true`, v1 + v2 consumer composition, zero server/MCP modules in `deno info` graph | **PASS** (`BROWSER_GRAPH_CLEAN_OK`) |
+| **M1** | v1/v2 `mcpMeta` replace parity, full `icons`/`_meta` dual-write, mixed `mcp.tool` precedence, upstream default-allow (`12/12`) vs fail-closed filter (`7/12`), OpenAPI annotation delta, primitive/void/array IO across `2025-11-25` & `2026-07-28`, collision `TypeError` | **PASS** (`46–54 ms`) |
+| **M2** | Auth-before-validation, cross-service brand rejection, scope `FORBIDDEN`, strictly 1× authz eval, quota `RATE_LIMITED`, `BigInt`+`Date` via `OpenAPIJsonSerializer`, oversized error `data` truncation, cyclic/error sanitization, `allowBinaryResults: false` (`0` stream pulls), `allowBinaryResults: true` incremental `maxBinaryBytes` abort (stops at 2 chunks / 48 B > 32 B) | **PASS** (`20–21 ms`) |
+| **M3** | Real Hono + CORS `OPTIONS` preflight (`204`, `0` authn/dispatch), `GET`/`DELETE` `405`, exact port-aware `Origin` (`http://localhost:9999` & `null` → `403`), pre-authn cookie-sink `503` (`0` `authenticate()` calls), batch `400`, `subscriptions/listen` `-32601`, live `Deno.serve` delayed SSE single-authn (`fallbackAuthCalls === 0`, `scopeEndCount === 1`), legacy `request.clone()` + `AuthInfo` bridge, `server/discover` | **PASS** in BOTH Deno abort modes (`96–99 ms`) |
+| **M4** | `TOOL_EMPTY_STREAM_RESULT`, oversized early progress rejection, infinite iterator bounded WITHOUT `progressToken` (`finally` ran), non-cooperative unary `TIMEOUT` race (`~80 ms`), live `Deno.serve` SSE cancel latency **`0.4–0.6 ms`**, unified NetScript shutdown closing BOTH modern `2026-07-28` & legacy `2025-11-25` + async-factory fence | **PASS** in BOTH Deno abort modes (`91–94 ms`) |
+| **M5** | Pre-span `routingInterceptors` `_meta.traceparent` precedence over conflicting HTTP traceparent, HTTP fallback when absent/malformed, untrusted `baggage` scrub, per-pull ALS detachment on `AsyncIteratorObject`, keys-only `netscript.mcp.arg_keys` (`TOP_SECRET_VALUE` absent) + pinned `1.9.1` peer-crash negative control (`export 'logs'` `SyntaxError`) | **PASS** (`13–14 ms`) |
 
 ---
 
 ### §9. Downstream consumers & compatibility impact
 
-- **Public API:**
-  - `0.0.11`: strictly additive (`mcpMeta`, `getMcpMeta`, `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations` on `@netscript/contracts`; `MCP_ATTRS` on `@netscript/telemetry/attributes`). Zero existing imports or signatures change.
-  - `0.1.0`: adds `ServiceBuilder.withMcp(...)`, `DefineServiceOptions.mcp`, `StartedService.mcp`, and `@netscript/service/mcp` subpath, riding the already-planned oRPC v2 GA (`#2672`) + Prisma 8 (`#313`) cut-over.
-- **Generated code & scaffolding:** No existing scaffolded service enables MCP automatically—services remain fail-closed (`mcp` omitted/off) until a developer opts in via `mcpMeta({ enabled: true })` and `.withMcp()`. `netscript init` / `netscript plugin ai mcp add` documentation will reflect `/api/mcp` as the canonical path for NetScript services.
-- **Configuration & security posture:** Existing services without `.withMcp()` incur zero new HTTP routes, zero MCP runtime overhead, and zero auth-surface changes. Services enabling `.withMcp()` are fail-closed by default across all four dimensions: tool exposure (`enabled: true` required, internal audience forbidden), HTTP auth (`authMode: 'service-default'`), DNS rebinding (`Host`/`Origin` validated), and resource bounds (`maxResultBytes`, `allowBinaryResults: false`, `maxProgressEvents`, `timeoutMs`/`streamingTimeoutMs`).
-- **Release gate alignment:** Downstream applications migrate once at `0.1.0`—which does **not** ship until **both** `@orpc/*@2.0.0` GA **and** Prisma ORM 8 stable + DB overhaul (`#313`) are ready.
+- **Public API:** `0.0.11` adds strictly additive, zero-breaking subpaths (`@netscript/contracts/mcp`, `@netscript/telemetry/mcp` attributes). `0.1.0` adds `ServiceBuilder.withMcp(mount)` / `DefineServiceOptions.mcp` / `StartedService.mcp` and `@netscript/service/mcp` riding the already-planned oRPC v2 GA (`#2672`) + Prisma 8 (`#313`) cut-over.
+- **Generated code & scaffolding:** No existing scaffolded service enables MCP automatically; services stay fail-closed until explicitly opted in. Services that do not import `@netscript/service/mcp` incur zero `@orpc/mcp` or `@modelcontextprotocol/server` module-load overhead.
+- **Security posture:** Fail-closed by default across all five boundaries: tool opt-in (`enabled: true` required, `audience: 'internal'` forbidden), HTTP auth (`authMode: 'service-default'`, pre-authn cookie-sink rejection, exact Origin/CORS, fail-closed prod Host allowlist), procedure authz (6-row matrix, distinct mount deferral), resource bounds (64 KiB JSON, binary disabled by default, 256 progress events, unary + streaming timeouts), and telemetry privacy (keys-only recording, untrusted baggage scrubbed).
+- **Release gate:** Downstream applications migrate once at `0.1.0`, which does **not** ship until **both** `@orpc/*@2.0.0` GA **and** Prisma ORM 8 stable + DB overhaul (`#313`) land.
 
 ---
 
-### §10. Phased slice decomposition & acceptance gates
+### §10. Executable, file-bounded slice decomposition & acceptance gates
 
-| Slice | Scope | Target Milestone | Blocking Dependencies | Target Packages | Proving Gates |
-|---|---|---|---|---|---|
-| **S0 (this RFC)** | Draft & accept RFC + standalone empirical probes (`M1–M5`) | `0.0.11` | None (refs `#2671`, `#2672`, `#1698`) | `rfcs/`, `.llm/runs/` | `mcp-v2-probes.ts` (5/5), `check-internal-doc-links`, independent DESIGN-EVAL PASS |
-| **S1** | Browser-safe `mcpMeta` / `getMcpMeta` / `NetScriptMcpMeta` in `@netscript/contracts` (v1 additive) + `MCP_ATTRS` in `@netscript/telemetry/attributes` | `0.0.11` | S0 accepted | `packages/contracts`, `packages/telemetry` | `procedure-meta-independence_test.ts`, `deno check`, `deno test`, `deno doc --lint`, `publish:dry-run` |
-| **S2** | Shadow-branch `@orpc/mcp` + `@modelcontextprotocol/server@2.3.x` + `@opentelemetry/api@^1.10.0` verification lane | `chore/orpc-v2-shadow` | S1, RFC 0013 Phase 1, `#1699`, `#1701` | Shadow CI (`contracts`, `service`, `telemetry`) | Weekly shadow `deno check` + M1–M5 green on latest `@orpc/*@2.0.0-beta/rc` |
-| **S3** | v2 `mcpMeta` `MetaPlugin` dual-write (`meta.mcp` + `meta['~mcp/tool']`) + `@netscript/service/mcp` core registrar (fail-closed filter, annotation enrichment, byte/binary/progress/empty-stream guards, error normalization) | `0.1.0` | S2, RFC 0013 Phase 2 (`#2672` oRPC v2 GA), `#313` (Prisma 8), `#2714` | `packages/contracts`, `packages/service` | Adversarial filter/collision/cap/error tests, `deno doc --lint`, F-5 audit |
-| **S4** | `ServiceBuilder.withMcp(...)`, `defineService({ mcp })`, `createPluginService({ mcp })`, HTTP `createMcpHandler` (`2026-07-28` + `2025-11-25`), stream-bound `RequestPrincipalScope` + `AuthInfo` bridge, `ContractPolicyBindingOptions`, Host/Origin guards, `StartedService.stop()` drain, stdio/in-process adapter | `0.1.0` | S3, RFC 0012 Stage 2 (`#2671`), `#1699`, `#1701` | `packages/service`, `packages/plugin` | Dual-era HTTP/SSE/stdio integration tests, 1× authn proof, live `Deno.serve` abort test, `arch:check` |
-| **S5** | OTel MCP/GenAI telemetry plugin (`@opentelemetry/api@^1.10.0`, `_meta.traceparent` + HTTP fallback, `mcp.*`/`gen_ai.*`, keys-only input recording, ALS detachment) | `0.1.0` | S4, `#248` | `packages/telemetry`, `packages/service` | Traceparent + semconv + ALS-isolation + redaction tests |
-| **S6** | `plugins/ai` Aspire discovery + `@netscript/ai/mcp` live interop + CLI/docs/migration guidance + `#1137` alignment | `0.1.0` | S4, S5, `#2581` (PR `#2590`), `#1137` | `plugins/ai`, `packages/ai`, `packages/cli`, `docs/` | Live `plugins/ai` MCP discovery E2E test against `withMcp` service, `deno task e2e:cli` |
+Every implementation slice is bounded strictly below the 30-file commit cap (max `≤ 12` files/slice), declares its exact files, archetype gates, and required negative controls:
+
+| Slice | Milestone | Blocking Deps | Exact Files (File Count) | Archetype & Overlay Gates + Mandatory Negative Controls |
+|---|---|---|---|---|
+| **S0 (this PR)** | `0.0.11` | None (refs `#2671`, `#2672`, `#1698`) | `rfcs/0000-orpc-v2-auto-mcp.md`, `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/**` (**9 files**) | `SCOPE-docs.md`: `docs:links`, probe lint/check/test (both Deno abort modes), `isolatedDeclarations` browser graph check, independent DESIGN-EVAL PASS, zero workspace edits. |
+| **S1** | `0.0.11` | S0 accepted | `packages/contracts/{deno.json,mcp.ts,src/domain/procedure-meta.ts,src/mcp/mcp-meta.ts,tests/mcp-meta_test.ts,tests/procedure-meta-independence_test.ts}`, `packages/telemetry/{deno.json,mcp.ts,src/attributes/mcp.ts,tests/mcp-attributes_test.ts}` (**10 files**) | Layer 1 + Layer 2: F-5 (`≤ 20` on both new subpaths, `+0` on existing), `isolatedDeclarations` consumer test, `deno info` browser graph check, `deno doc --lint` (full export map), `publish:dry-run`. Negatives: repeated `mcpMeta` replace clears prior limits, server-import detection fails test. |
+| **S2** | `chore/orpc-v2-shadow` | S1, RFC 0013 Phase 1, `#1699`, `#1701` | `.github/workflows/orpc-v2-shadow.yml` (or shadow job config), `tests/shadow/orpc-v2-mcp-compat_test.ts` (**2–4 files**) | Weekly shadow CI executing against the **shadow branch's live `@orpc/*` beta/RC + `@modelcontextprotocol/server@2.x` + `@opentelemetry/api@^1.10.0`** (NOT hardcoded `beta.53`!). Verifies M1–M5 invariants against every upstream beta/RC bump. |
+| **S3** | `0.1.0` | S2, `#2672` (oRPC v2 GA), `#313` (Prisma 8), `#2714` | `packages/contracts/src/mcp/mcp-meta.ts`, `packages/contracts/tests/mcp-meta_test.ts`, `packages/service/{deno.json,src/mcp/mod.ts,src/mcp/filter.ts,src/mcp/registrar.ts,src/mcp/output-guard.ts,src/mcp/annotations.ts,src/mcp/errors.ts,tests/mcp-registrar_test.ts,tests/mcp-output-guard_test.ts}` (**11 files**) | Layer 1 + Layer 4: F-5 (`@netscript/service/mcp` ≤ 20), `deno doc --lint`, `publish:dry-run`. Negatives: unmarked/disabled/bare `mcp.tool`/`internal`/`optional`/deprecated denied (`0` registered, `0` executed); collision `TypeError`; invalid icon URI; oversized JSON/error/early-progress/final-progress/cyclic/disabled-binary (`0` pulls)/oversized-stream; empty iterator; infinite iterator without `progressToken`. |
+| **S4a** | `0.1.0` | S3, RFC 0012 Stage 2 (`#2671`) | `packages/service/src/runtime/http-auth-edge-state.ts`, `packages/service/src/auth/auth-middleware.ts`, `packages/service/src/auth/contract/{contract-policy.ts,contract-authorizer.ts,contract-overlay-authorizer.ts}`, `packages/service/src/mcp/policy-admission.ts`, `packages/service/tests/mcp-policy-admission_test.ts` (**7 files**) | Layer 4: full 6-row authorizer admission matrix + `runWithHttpMcpDeferred` (proving `httpAuthzVerified` is ALWAYS `false` for MCP!), strict/overlay/path-only/authn-only/public, lazy router validation on `start()` & first admission, strictly 1× authz + 1× quota per call. |
+| **S4b** | `0.1.0` | S4a, `#1699` | `packages/service/src/mcp/{http-handler.ts,http-guards.ts,exchange-auth.ts}`, `packages/service/src/builder/{service-mcp.ts,service-builder.ts,service-builder-impl.ts}`, `packages/service/{mod.ts,src/types.ts}`, `packages/service/tests/mcp-http-guards_test.ts` (**9 files**) | Layer 4: real Hono + CORS preflight (`204`, `0` authn/dispatch), `GET`/`DELETE` `405`, batch `400`, `subscriptions/listen` `-32601`, exact `Origin` (`403` on wrong port/`null`), prod fail-closed `Host` (`MCP_ALLOWED_HOSTS_REQUIRED`), pre-authn cookie-sink `503` (`0` `authenticate()` calls), `AuthInfo` `2026-07-28`+`2025-11-25` parity, route-overlap rejection, disabled-MCP `deno info` graph check (`0` `@orpc/mcp` modules). |
+| **S4c** | `0.1.0` | S4b, `#1701` | `packages/service/src/mcp/{lifecycle.ts,stdio-server.ts,in-memory-bridge.ts}`, `packages/service/src/runtime/started-service.ts`, `packages/service/src/presets/define-service.ts`, `packages/plugin/src/service/presentation/create-plugin-service.ts`, `packages/service/tests/mcp-lifecycle_test.ts`, `packages/plugin/tests/plugin-service-mcp_test.ts` (**8 files**) | Layer 4: delayed SSE + mid-stream disconnect over real `Deno.serve` + Hono in BOTH default & `--unstable-no-legacy-abort` modes (`#1701` bar), strictly 1× `scopeEndCount`, unified `stop()` closing modern + legacy `2025-11-25` + async-factory stragglers + stdio + in-process under both `start()` and `serve()`, non-coop unary `TIMEOUT` race, dual-router plugin binding canonical nested `router` only, `arch:check`. |
+| **S5** | `0.1.0` | S4c, `#248` | `deno.json` (`@opentelemetry/api@^1.10.0`), `packages/telemetry/{mcp.ts,src/mcp/mcp-telemetry-plugin.ts,tests/mcp-telemetry-plugin_test.ts}`, `packages/service/src/mcp/registrar.ts`, `packages/service/tests/mcp-telemetry_test.ts` (**6 files**) | Layer 2 + Layer 4: `@opentelemetry/api@^1.10.0` peer alignment, pre-span `routingInterceptors` `_meta.traceparent` precedence vs HTTP fallback vs malformed scrub, untrusted `baggage` stripped, per-pull ALS isolation on `AsyncIteratorObject`, keys-only redaction, `#248` client/server span correlation, `deno doc --lint`, `publish:dry-run`. |
+| **S6** | `0.1.0` | S4c, S5, `#2581` (landed PR `#2590`) *(optional non-blocking enrichment: `#1137`)* | `plugins/ai/src/cli/mcp-discovery-runtime.test.ts`, `packages/cli/src/kernel/templates/...` (docs/guidance), `docs/site/.../mcp.md` (**4–8 files**) | End-to-end live interop test: `plugins/ai` (`plugin ai mcp add --service --path /api/mcp --auth`) + `@netscript/ai/mcp` calling a real `ServiceBuilder.withMcp(createMcpMount(...))` service with authn/authz + `deno task e2e:cli` + `docs:links`. |
 
 ---
 
 ## Drawbacks
 
-1. **Pre-GA upstream dependency churn:** `@orpc/mcp` is currently `2.0.0-beta.53`. Isolating all `@orpc/mcp` imports behind NetScript's structural `ServiceMcpOptions` / `@netscript/service/mcp` boundary and validating on `chore/orpc-v2-shadow` before `0.1.0` absorbs upstream churn, but requires shadow-branch maintenance.
-2. **Additional dependency in `@netscript/service` at `0.1.0`:** Adding `@orpc/mcp` and `@modelcontextprotocol/server@2.x` to `@netscript/service` adds one new runtime npm dependency family (`@modelcontextprotocol/server`, since `@orpc/server` and `@orpc/openapi` are already dependencies of `@netscript/service`). Because imports are confined to `packages/service/src/mcp/`, services that do not call `.withMcp()` pay zero runtime instantiation cost.
-3. **Auth middleware coordination complexity:** Transferring `RequestPrincipalScope` ownership to the SSE `ReadableStream` wrapper adds a carefully tested lifecycle seam inside `packages/service/src/auth/auth-middleware.ts` (mirroring RFC 0009's `streamState`).
-4. **Coordinated `@opentelemetry/api@^1.10.0` bump:** Required by `@orpc/opentelemetry@2.0.0` at `0.1.0`, slightly widening the `0.1.0` dependency bump set.
+1. **Pre-GA upstream churn:** `@orpc/mcp` is currently `2.0.0-beta.53`. Isolating all `@orpc/mcp` imports inside `packages/service/src/mcp/` behind structural `ServiceMcpMount` and tracking live betas in Slice S2 absorbs churn, at the cost of maintaining the shadow check.
+2. **Additional dependency in `@netscript/service` at `0.1.0`:** Adds `@orpc/mcp` and `@modelcontextprotocol/server@2.x` to `packages/service/src/mcp/` (strictly isolated behind `@netscript/service/mcp` so services not importing `./mcp` never load them at runtime).
+3. **Auth & lifecycle coordination seams:** Transferring `RequestPrincipalScope` ownership, adding `runWithHttpMcpDeferred`, and extending `StartedService` `enterCall`/`activeExchanges` add subtle concurrency seams that require dedicated adversarial tests (Slices S4a–S4c).
+4. **Coordinated `@opentelemetry/api@^1.10.0` bump:** Required by `@orpc/opentelemetry@2.0.0` at `0.1.0`.
 
 ---
 
 ## Rationale and alternatives
 
-1. **Alternative A — Rely solely on OpenAPI→MCP (`#1126` / `#1139`) for runtime agents:**
-   - *Rejected.* OpenAPI→MCP adds an extra HTTP round-trip, cannot enforce in-process contract authz or RFC 0012 procedure quotas cleanly without duplicating policy logic, has no native `AsyncIteratorObject` progress notification or `AbortSignal` cancellation path, and requires exposing OpenAPI specs even on private internal services. Keeping `#1126` for dev-time exploration and adding `#2712` for runtime services gives each tool its exact right home.
-2. **Alternative B — Place `createServiceMcpRegistrar` inside `@netscript/mcp` (Layer 2) and import it from `@netscript/service`:**
-   - *Rejected.* `@netscript/mcp` (`packages/mcp/deno.json`) depends on `@netscript/fresh-ui/registry`, `@netscript/aspire`, `@netscript/plugin/health`, and `@netscript/telemetry/query` for dev-time CLI/docs/diagnostics tooling. Importing it into `@netscript/service` violates doctrine layering and bloats production service graphs.
-3. **Alternative C — Use upstream `@orpc/mcp`'s `mcp.tool(...)` directly in `@netscript/contracts`:**
-   - *Rejected.* `@orpc/mcp` pulls `@orpc/server`, `@orpc/openapi`, and `@modelcontextprotocol/server`, breaking browser/edge clients and `procedure-meta-independence_test.ts`, and lacks NetScript's required fail-closed `enabled: boolean`.
-4. **Alternative D — Default-allow exposure with a denylist (matching raw `McpRegistrar`):**
-   - *Rejected.* Adding a single internal/admin procedure to a service router without remembering to tag `mcp: false` would immediately expose it to LLMs and external MCP clients. Fail-closed opt-in (`enabled: true`) with hard rejection of `audience: 'internal'` eliminates an entire class of accidental privilege-escalation bugs.
-5. **Alternative E — Serve only MCP `2026-07-28` (`legacy: 'reject'`) by default:**
-   - *Rejected.* Existing MCP clients—including NetScript's own `@netscript/ai/mcp` (`@tanstack/ai-mcp`) prior to `#1702` and wide IDE ecosystems—speak `2025-11-25` Streamable HTTP. Serving both eras from one factory (`legacy: 'stateless'`) costs nothing extra once the `AuthInfo` identity bridge is in place, while callers who want strict `2026-07-28` can set `legacy: 'reject'`.
+1. **Rely solely on OpenAPI→MCP (`#1126` / `#1139`) for runtime agents:** *Rejected.* Adds an extra HTTP hop, cannot share in-process contract authz/quotas cleanly, lacks native `AsyncIteratorObject` progress & `AbortSignal` cancellation, and requires exposing OpenAPI on internal services.
+2. **Place `createMcpMount` inside Layer 2 `@netscript/mcp`:** *Rejected.* `@netscript/mcp` depends on `@netscript/fresh-ui/registry`, `@netscript/aspire`, `@netscript/plugin/health`, and `@netscript/telemetry/query` for dev/CLI tooling; importing it into production services violates layering.
+3. **Pass raw `ServiceMcpOptions` directly to `ServiceBuilder.withMcp(options)` instead of `createMcpMount(options)` from `@netscript/service/mcp`:** *Rejected.* Directly wiring `@orpc/mcp` inside `service-builder-impl.ts` would force every `@netscript/service` consumer to parse `@orpc/mcp` + `@modelcontextprotocol/server` even when MCP is unused and would add options types to already-large `packages/service/mod.ts`. Mirroring RFC 0009's `withStreamProxy(mount)` keeps `mod.ts` clean (`+2` structural types, `+0` runtime exports), keeps `@netscript/service/mcp` ≤ 20 symbols, and guarantees zero module-load overhead when disabled.
+4. **Use upstream `mcp.tool(...)` directly in `@netscript/contracts` or default-allow filtering:** *Rejected.* Breaks browser-safe contracts and causes silent accidental exposure of internal/admin procedures.
+5. **Serve only `2026-07-28` (`legacy: 'reject'`) by default:** *Rejected.* Breaks `@netscript/ai/mcp` (prior to `#1702`) and existing `2025-11-25` MCP clients; serving both eras from one factory with our `AuthInfo` bridge costs nothing while still allowing `legacy: 'reject'`.
 
 ---
 
 ## Breaking changes and migration
 
-- **Milestone `0.0.11` (Slices S0–S1):** **Zero breaking changes.** `mcpMeta`, `getMcpMeta`, `NetScriptMcpMeta`, and `MCP_ATTRS` are strictly additive. Existing contracts, services, plugins, and `@netscript/mcp` flows are unaffected.
-- **Milestone `0.1.0` (Slices S3–S6):** Rides the coordinated pre-1.0 cut-over already governed by RFC 0013 (`#2672`, `@orpc/*@2.0.0` GA), RFC 0012 Stage 2 (`#2671`), and Prisma ORM 8 (`#313`), plus the `@opentelemetry/api` `^1.9.1` → `^1.10.0` bump required by `@orpc/opentelemetry@2.0.0`.
-- **Migration path for contracts authored in `0.0.11`:** Contracts using `.meta(mcpMeta({ enabled: true, ... }))` in `0.0.11` require **zero source changes** at `0.1.0`—the `mcpMeta` implementation seamlessly upgrades from a plain metadata fragment to an `@orpc/contract` `MetaPlugin` dual-writing `meta.mcp` + `meta['~mcp/tool']`, while `netscript migrate orpc-v2` handles `.route(...)` → `.meta(routeMeta(...))` per RFC 0013.
+- **Milestone `0.0.11` (Slices S0–S1):** **Zero breaking changes.** `@netscript/contracts/mcp` and `@netscript/telemetry/mcp` attributes are strictly additive.
+- **Milestone `0.1.0` (Slices S3–S6):** Rides the coordinated pre-1.0 cut-over governed by RFC 0013 (`#2672`, `@orpc/*@2.0.0` GA), RFC 0012 Stage 2 (`#2671`), and Prisma ORM 8 (`#313`), plus `@opentelemetry/api` `^1.9.1` → `^1.10.0`.
+- **Contract migration from `0.0.11` to `0.1.0`:** Zero source edits required for `.meta(mcpMeta({ enabled: true, ... }))` calls—identical replace semantics hold in both versions, while `netscript migrate orpc-v2` migrates `.route(...)` → `.meta(routeMeta(...))` per RFC 0013.
 
 ---
 
 ## Prior art
 
-- **RFC 0009 (`withStreamProxy`, `packages/service/src/builder/service-stream-proxy.ts`):** Establishes NetScript's pattern for build-time route-overlap checks, pre-authn request-state handoff (`getStreamProxyRequestState`), and fail-closed `setCookies`/`responseHeaders` handling on streaming mounts.
-- **RFC 0012 (`rfcs/0012-orpc-router-client-pipeline.md`, PR `#2711`):** Establishes `VerifiedPrincipalRecord`, `RequestPrincipalScope`, `ProcedureAuthorizerPort`, `withProcedureRateLimit`, `StartedService`, and `AsyncLocalStorage.snapshot()` root detachment.
-- **RFC 0013 (`rfcs/0013-orpc-v2-readiness.md`, PR `#2674`):** Establishes browser-safe `@orpc/contract` `defineMeta` helpers (`routeMeta`, `accessMeta`, `policyMeta`), `chore/orpc-v2-shadow`, and the `0.0.11` → `0.1.0` staged rollout.
-- **Epic `#1698` & `@modelcontextprotocol/server@2.3.1`:** Establishes dual-era `createMcpHandler` (`2026-07-28` + `2025-11-25` stateless), `hostHeaderValidationResponse` / `originValidationResponse`, and Deno HTTP cancellation hygiene (`#1701`).
-- **`@netscript/mcp` (`packages/mcp/src/application/runner/mcp-server.ts`):** Establishes token/byte-bounded MCP tool results (`DEFAULT_TRUNCATION_POLICY` / `assertResultByteLimit`).
+- **RFC 0009 (`withStreamProxy`, `packages/service/src/builder/service-stream-proxy.ts`):** Structural mount port (`StreamProxyMount`), build-time overlap checks, pre-authn request-state handoff, and fail-closed `setCookies`/`responseHeaders` rules.
+- **RFC 0012 (`rfcs/0012-orpc-router-client-pipeline.md`, PR `#2711`):** `VerifiedPrincipalRecord`, `RequestPrincipalScope`, `enforceProcedureAuth`, pre-authenticator cookie-sink check, `withProcedureRateLimit`, `StartedService`, and `cleanAsyncRoot` + `wrapDetachedAsyncIterator`.
+- **RFC 0013 (`rfcs/0013-orpc-v2-readiness.md`, PR `#2674`):** Browser-safe `defineMeta` helpers, `chore/orpc-v2-shadow`, and `0.0.11` → `0.1.0` staged rollout.
+- **Epic `#1698` (`#1699`, `#1701`, `#1702`) & `@modelcontextprotocol/server@2.3.1`:** Dual-era `createMcpHandler`, `hostHeaderValidationResponse`, and Deno HTTP abort conformance.
+- **`@netscript/mcp` (`packages/mcp/src/application/runner/mcp-server.ts`):** Token/byte-bounded MCP tool results (`DEFAULT_TRUNCATION_POLICY`).
 
 ---
 
 ## Unresolved questions
 
-The following items are intentionally tracked as safe-to-defer follow-ups and do **not** block RFC acceptance or Slices S1–S6:
+Tracked as safe-to-defer follow-ups (non-blocking for RFC acceptance or Slices S1–S6):
 
-1. **OAuth 2.1 Protected Resource Metadata (`/.well-known/oauth-protected-resource`, RFC 9728) and `WWW-Authenticate` `insufficient_scope` challenges:** `@modelcontextprotocol/server@2.3.1` already ships `buildOAuthProtectedResourceMetadata` and `createScopeChallengeResponse`, and our `authMode: 'per-procedure'` + `AuthInfo` architecture preserves full compatibility; full OAuth 2.1 MCP Resource Server wiring belongs in a dedicated follow-up RFC/issue integrated with `plugins/auth`.
-2. **Exact upstream `@orpc/mcp@2.0.0` GA API surface:** Verified on `2.0.0-beta.53`; any beta-to-GA renames will be caught by Slice S2 on `chore/orpc-v2-shadow` before `0.1.0`.
+1. **OAuth 2.1 Protected Resource Metadata (`/.well-known/oauth-protected-resource`, RFC 9728) & `WWW-Authenticate` `insufficient_scope` challenges:** `@modelcontextprotocol/server@2.3.1` already ships `buildOAuthProtectedResourceMetadata` and `createScopeChallengeResponse`, and our `authMode: 'per-procedure'` + `AuthInfo` seam preserves full compatibility; full OAuth 2.1 Resource Server wiring belongs in a dedicated follow-up integrated with `plugins/auth`.
+2. **Exact upstream `@orpc/mcp@2.0.0` GA API surface:** Verified on `2.0.0-beta.53`; beta-to-GA shifts are tracked continuously by Slice S2 on `chore/orpc-v2-shadow` before `0.1.0`.
 3. **Final RFC number:** Assigned by a maintainer upon acceptance (kept as `0000` in Draft per [rfcs/README.md](./README.md)).
 
 ---
 
 ## Future possibilities
 
-- **MCP `resources` and `prompts` exposure:** Extending `@netscript/contracts` metadata beyond tools once `@orpc/mcp` or NetScript AI workflows need typed resource templates or prompt registries.
-- **OAuth 2.1 MCP Resource Server integration (`plugins/auth`):** Exposing RFC 9728 metadata and step-up scope challenges directly from contract `access.authorization.scopes`.
-- **Dynamic tool catalogs & `notifications/tools/list_changed`:** Leveraging `createMcpHandler`'s `notify` and `ServerEventBus` if plugin hot-reload or tenant-dynamic tool sets are added later.
-- **Per-tool MCP execution budgets & cost telemetry (`#950`):** Surfacing MCP tool invocation metrics and token/byte budgets into NetScript's agent-runtime control plane.
+- **MCP `resources` and `prompts` exposure** via `@netscript/contracts/mcp`.
+- **OAuth 2.1 MCP Resource Server integration (`plugins/auth`)** exposing RFC 9728 metadata and step-up scope challenges from contract `access.authorization.scopes`.
+- **Dynamic tool catalogs & `notifications/tools/list_changed` / `subscriptions/listen`** backed by `createMcpHandler`'s `ServerEventBus` once authenticated subscription lifecycles are designed.
+- **Per-tool MCP execution budgets & cost telemetry (`#950`)** feeding NetScript's agent-runtime control plane.
