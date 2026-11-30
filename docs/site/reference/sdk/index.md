@@ -522,3 +522,9 @@ Available from the root export.
 | `OpenAPIConfig`          | interface  | Shared OpenAPI configuration contract used by higher-level packages.  |
 | `OpenAPIDocument`        | type alias | Public OpenAPI document shape returned by the SDK.                    |
 | `OpenAPIGeneratorLike`   | interface  | Minimal generator contract exposed by the SDK.                        |
+
+## Related guides
+
+- [Call services in process](/services-sdk/how-to/call-services-in-process/)
+- [Handle SDK errors and prepare for oRPC v2](/services-sdk/how-to/handle-sdk-errors/)
+- [Typed SDK & client](/services-sdk/sdk/)

@@ -117,6 +117,53 @@ const netscript = createNetScriptVitePlugin({
 
 `logLevel` accepts `"silent"`, `"changes"`, or `"verbose"`.
 
+## Content-hashed client modules
+
+In production, Fresh serves built client assets referenced by Vite's client manifest with
+`Cache-Control: public, max-age=31536000, immutable`. If client entry and chunk filenames do not
+contain a content hash, a returning browser can keep running stale client entry or island
+JavaScript after a deployment even when the HTML document updates.
+
+Fresh apps scaffolded with NetScript `0.0.10` or later configure content-hashed filenames for the
+`client` Vite environment automatically while keeping the server output filename (`server-entry.mjs`)
+stable.
+
+To adopt this in an existing app, add the `environments.client` block to your app's `vite.config.ts`:
+
+```ts
+// apps/<your-app>/vite.config.ts
+export default defineConfig(({ mode }) => {
+  return {
+    // ...existing server, plugins, and build config
+    build: {
+      rollupOptions: {
+        output: {
+          entryFileNames: `[name].mjs`,
+          chunkFileNames: `[name].mjs`,
+        },
+      },
+    },
+    environments: {
+      client: {
+        build: {
+          rollupOptions: {
+            output: {
+              // Fresh serves the filenames from the client manifest as immutable assets.
+              entryFileNames: '[name]-[hash].mjs',
+              chunkFileNames: '[name]-[hash].mjs',
+            },
+          },
+        },
+      },
+    },
+  };
+});
+```
+
+Rebuild with `deno task --cwd apps/<your-app> build`. Every changed client entry, island, or lazy
+chunk receives a new hashed URL in `_fresh/client/.vite/manifest.json`, so browsers cache unchanged
+bundles indefinitely and fetch updated modules immediately on reload.
+
 ## Dev-server filesystem access
 
 The plugin sets up the Vite dev server's filesystem allow-list. `watchPaths` adds paths the dev

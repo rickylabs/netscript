@@ -34,7 +34,7 @@ an HTTP surface, so you can confirm that a message crossed each step.
 
 {{ comp.cardsGrid({ columns: 4, cards: [
   { eyebrow: "Learn", title: "Storefront tutorial", body: "The checkout saga chapter models a multi-step flow with compensation.", href: "/tutorials/storefront/04-checkout-saga/" },
-  { eyebrow: "Do", title: "Recipes", body: "Validated ingestion queues, durable streams and stream retention.", href: "/durable-workflows/how-to/" },
+  { eyebrow: "Do", title: "Recipes", body: "Validated ingestion queues, durable streams, stream retention, and revocable stream proxies.", href: "/durable-workflows/how-to/" },
   { eyebrow: "Look up", title: "`@netscript/plugin-sagas` reference", body: "API reference. Related units: `triggers`, `streams`.", href: resolveXref("ref:sagas").href },
   { eyebrow: "Understand", title: "Durability model", body: "Why state must outlive the process, and how effects differ from a retry loop.", href: resolveXref("explain:durability-model").href }
 ] }) }}

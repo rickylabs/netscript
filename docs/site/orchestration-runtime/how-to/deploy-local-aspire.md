@@ -33,17 +33,20 @@ database and opens the Aspire dashboard. To ship to a remote target, use
 
 ## Step 1 — Confirm the AppHost was scaffolded
 
-The AppHost is a small TypeScript/Node program (not C#) at `aspire/apphost.mts`, configured by
-`aspire/aspire.config.json`. `netscript init` generates it; you don't write it by hand. Check that
-it exists:
+The AppHost is a native Deno TypeScript program (not C#) at `aspire/apphost.mts`, configured by
+`aspire/aspire.config.json` and `aspire/deno.json`. `netscript init` generates it; you don't write
+it by hand. Check that it exists:
 
 ```bash
-# From the workspace root — these two files are the orchestration entry point.
-ls aspire/apphost.mts aspire/aspire.config.json
+# From the workspace root — these files are the orchestration entry point.
+ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 ```
 
-`aspire.config.json` pins `language: "typescript/nodejs"` and `appHost.path: "apphost.mts"`. The
-default scaffold pins the Aspire SDK to <code>17.0.0</code>, the PostgreSQL and JavaScript hosting
+`aspire.config.json` keeps Aspire's upstream `language: "typescript/nodejs"` key and
+`appHost.path: "apphost.mts"`, while `aspire/deno.json` enrolls `./aspire` in your root Deno
+workspace so the AppHost executes natively under Deno and registers services, plugins, background
+processors, and apps through `builder.addDenoApp(...)` and `withDeno*` helpers. The default
+scaffold pins the Aspire SDK to <code>17.0.0</code>, the PostgreSQL and JavaScript hosting
 integrations to <code>17.0.0</code>, and the Browsers integration to
 <code>17.0.0-preview.1.26567.5</code>. Keep the Aspire CLI and the AppHost SDK
 on the same release train. If you installed the Aspire CLI through npm
@@ -66,8 +69,8 @@ netscript service set api --port 3010 --enabled true
 
 ## Step 2 — Restore the AppHost SDK (once)
 
-The AppHost runs on its own Node runtime inside `aspire/`, so its dependency graph never leaks into
-your Deno workspace. Restore that runtime once per machine, and again after an SDK bump:
+Restore the Aspire 17 TypeScript SDK modules into `aspire/.aspire/` once per machine, and again
+after an SDK bump:
 
 ```bash
 # Run from inside the aspire/ folder. One-time SDK restore.
@@ -147,7 +150,7 @@ describes the boundary between framework and scaffold spans.
 | `aspire start` doesn't boot | Docker isn't running. | Start Docker, or use the `--no-aspire` path with your own infrastructure. |
 | Commands fail on the first run | Wrong directory. `aspire restore` and `aspire start` run inside `aspire/`; `netscript db` commands run from the workspace root. | Run each command from its directory. |
 | Boot is blocked | A stale earlier run holds a dashboard, OTLP or service port. | Find it in the dashboard resource list or your process table and free it. |
-| `aspire restore` fails | A Node or SDK problem in `aspire/`. The AppHost runs on Node and your app on Deno, isolated on purpose. | Fix the Node/SDK setup in `aspire/`, not the Deno workspace. |
+| `aspire restore` fails | An Aspire SDK or `aspire/deno.json` mismatch in `aspire/` (or an unmigrated legacy `aspire/package.json` workspace). | Run `aspire doctor --non-interactive --nologo`, check that the Aspire CLI matches SDK `17.0.0`, and follow [Upgrade to Aspire 17](/orchestration-runtime/how-to/upgrade-aspire-17/) if migrating an older workspace. |
 | Everything is healthy but services never become ready | The Docker daemon runs on another machine. | See [the remote Docker daemon section](#services-never-become-ready-a-remote-docker-daemon). |
 
 A background processor that isn't explicitly disabled has its declared service and plugin

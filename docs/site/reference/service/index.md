@@ -801,3 +801,9 @@ must validate their worker receipt before returning normalized acceptance. The s
 acceptance with publication under a live-token CAS. `drainOnce(signal?)` returns settled-publication
 count; `stop()` awaits every active/queued drain and is idempotent. Neither outcome proves an
 external effect. See [reconciliation](/services-sdk/command-operations/#reconcile-a-lost-response).
+
+## Related guides
+
+- [Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/)
+- [Protect an anonymous service route](/services-sdk/how-to/protect-an-anonymous-route/)
+- [Authorize and revoke a durable stream](/durable-workflows/how-to/authorize-a-durable-stream/)

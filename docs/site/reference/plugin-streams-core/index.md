@@ -288,6 +288,8 @@ single-plugin updates succeed regardless of workers/streams order.
 
 ## Next steps
 
+- [Authorize and revoke a durable stream](/durable-workflows/how-to/authorize-a-durable-stream/):
+  end-to-end guide to stream endpoint contracts, `bindStreamProxy`, and browser/bearer consumers.
 - [`@netscript/plugin-streams`](/reference/streams/): the deployable streams plugin and service.
 - [`@netscript/plugin-workers-core`](/reference/plugin-workers-core/) and
   [`@netscript/plugin-sagas-core`](/reference/plugin-sagas-core/): both project their records into

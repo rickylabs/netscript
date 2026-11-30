@@ -55,8 +55,8 @@ a db command fails: there is no Postgres for it to reach. See
 
 ## The generated AppHost
 
-The **AppHost** is a small TypeScript/Node program scaffolded at `aspire/apphost.mts`, and it is the
-entry point `aspire start` executes. It builds an Aspire builder, hands it your project's
+The **AppHost** is a native Deno TypeScript program scaffolded at `aspire/apphost.mts`, and it is
+the entry point `aspire start` executes. It builds an Aspire builder, hands it your project's
 `appsettings.json`, and runs the resulting graph.
 
 {{ comp.tabbedCode({ tabs: [
@@ -89,11 +89,13 @@ or shared deployment, configure the dashboard's authentication and network acces
 
 Two facts about the AppHost contradict what people expect from Aspire's .NET AppHost:
 
-- **It uses an isolated TypeScript/Node runtime.** `aspire.config.json` declares
-  `language: "typescript/nodejs"` and `appHost.path: "apphost.mts"`. The AppHost runs on its own
-  Node.js runtime inside `aspire/`, with its own `package.json` and `.aspire/` SDK modules, so the
-  Node dependency graph never leaks into the Deno workspace at the project root. You author
-  NetScript in Deno and write no C#.
+- **It runs natively on Deno, with no Node.js island.** `aspire/deno.json` enrolls `./aspire` as a
+  member of your root Deno workspace (sharing `nodeModulesDir: "auto"`, `"catalog"`, and
+  `"sloppy-imports"`), with no `aspire/package.json` or separate Node.js toolchain. `aspire.config.json`
+  keeps Aspire's upstream `language: "typescript/nodejs"` key for TypeScript AppHosts while
+  execution and type checking (`deno task check`) run directly under Deno. You author NetScript in
+  Deno and write no C#. (Migrating a legacy Node.js `aspire/package.json` workspace? Follow
+  [Upgrade to Aspire 17](/orchestration-runtime/how-to/upgrade-aspire-17/).)
 - **The graph is derived, not hand-written.** You do not edit `apphost.mts` to add a service. You
   declare infrastructure, services, plugins, and processors in `appsettings.json`, and each plugin
   contributes its own resources programmatically. `createNetScriptAppHost` reads the config, runs
@@ -159,12 +161,16 @@ So the AppHost is *generated* in a strong sense: the graph is **assembled at boo
 you installed**. Add the sagas plugin and its `sagas-api` and supervisor processor appear; remove it
 and they disappear, with no edit to `apphost.mts`. The scaffold writes a thin `register-*.mts`
 helper layer (`register-infrastructure.mts`, `register-services.mts`, `register-plugins.mts`,
-`register-background.mts`, `register-apps.mts`, `register-tools.mts`) so that each resource class
-goes through the same `builder.addExecutable(...)` path, with permissions, working directory, HTTP
-endpoint, and OTEL environment resolved from config. The *content* of the graph still comes from
-your plugin set. This is the orchestration side of
-[the plugin system]({{ "explain:plugin-system" |> xref }}): the plugin that registers routes, a
-schema slice, and background work also declares how it appears in the resource graph.
+`register-background.mts`, `register-apps.mts`, `register-tools.mts`) that registers every Deno
+service, plugin API, background processor, and app through Aspire 17's first-party Deno hosting in
+`Aspire.Hosting.JavaScript`: `builder.addDenoApp(name, workdir, entrypoint)` paired with typed
+`withDeno*` builders (`withDenoAllow`, `withDenoAllowAll`, `withDenoDeny`, `withDenoWatch`,
+`withDenoUnstable`, `withDenoConfig`, `withDenoNodeModulesDir`, `withDenoRuntimeArgs`,
+`withDenoTask`, and `withDenoScriptArgs`), alongside HTTP endpoints, health probes, and OTEL
+environment resolved from config. The *content* of the graph still comes from your plugin set. This
+is the orchestration side of [the plugin system]({{ "explain:plugin-system" |> xref }}): the plugin
+that registers routes, a schema slice, and background work also declares how it appears in the
+resource graph.
 
 ## Service discovery
 
@@ -402,7 +408,8 @@ workflow runs against your own database URL.
   Docker Compose file you already maintain owns process lifecycle and service discovery, so a second
   orchestrator on top is redundant. This is the main production case.
 - **A constrained or air-gapped environment.** No Docker daemon, or a policy against running the
-  Node AppHost runtime. You run Deno processes directly against externally managed infrastructure.
+  local Aspire CLI orchestrator. You run Deno processes directly against externally managed
+  infrastructure.
 - **A single-purpose slice.** You only want the Fresh app, or one service, with no database or
   cache, and the full graph would be overhead.
 
@@ -424,9 +431,8 @@ into a complete, observable, correctly wired stack on one machine. It is deliber
 
 The default path has three more trade-offs:
 
-- **A second runtime in the tree.** The AppHost is Node/TypeScript while your app is Deno. The
-  isolation keeps the two dependency graphs apart, at the cost of two answers to "what runtime is
-  this?" in one repo.
+- **An extra CLI toolchain.** While the AppHost executes natively in Deno and shares the workspace's
+  `deno.json` catalog, restoring and starting it still requires the Aspire `17.0.0` CLI.
 - **Docker is a hard dependency of the happy path.** Without a Docker daemon the default workflow
   does not start; that is when `--no-aspire` plus your own infrastructure earns its place.
 - **Remote Docker daemons are unsupported.** `plugin doctor` exits with an error when the daemon

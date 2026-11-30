@@ -121,7 +121,8 @@ preset-only keys below. This is the complete option list.
     { name: "tls", type: "ServiceTlsOptions?", desc: "Opt-in TLS { cert, key } (PEM): HTTPS with HTTP/2 via ALPN. See TLS & HTTP/2 below." },
     { name: "hostname", type: "string?", desc: "Listener bind interface; default 0.0.0.0." },
     { name: "middleware", type: "ServiceMiddleware[]?", desc: "Runs in order after CORS and logging, before auth." },
-    { name: "bodyLimit", type: "{ maxBytes }?", desc: "Opt-in: typed JSON 413 for larger bodies on RPC and OpenAPI, after auth. See reference/service." }
+    { name: "bodyLimit", type: "{ maxBytes }?", desc: "Opt-in: typed JSON 413 for larger bodies on RPC and OpenAPI, after auth. See reference/service." },
+    { name: "streamProxies", type: "readonly StreamProxyMount[]?", desc: "Authorizing SSE stream proxy mounts registered via withStreamProxy() and bound into contract authz." }
   ]
 }) }}
 
@@ -338,16 +339,45 @@ For signed-in users, compose the <a href="/identity-access/auth/"><code>auth</co
 backend. The two layers can run together.
 {{ /comp }}
 
-## Protect anonymous routes
+## Protect routes and procedures with quotas
 
-Use `.withRateLimit({ routes, limit, windowMs, store })` on the builder's middleware seam to reserve
-a per-client quota before routing. The socket peer is propagated to Hono; XFF requires explicit
-proxy trust. Shared production quotas use the `@netscript/kv` atomic adapter, while bounded memory
-storage supports tests/development. Follow
-[Protect an anonymous service route](/services-sdk/how-to/protect-an-anonymous-route/) for a
-device-flow start/poll example and the
-[`@netscript/service` reference](/reference/service/#rate-limits-and-client-addresses) for the
-contracts.
+NetScript offers rate limiting at two layers, both backed by `@netscript/service/rate-limit` stores
+(`createKvRateLimitStore` for shared atomic KV quotas and `createMemoryRateLimitStore` for
+tests/development):
+
+- **Pre-auth HTTP-edge quotas (`.withRateLimit()`).** Reserves a per-client quota before routing
+  and authentication, keyed by socket peer (with IPv6 `/64` grouping by default) or an explicit
+  `trustProxy` predicate.
+- **Post-auth procedure quotas (`.withProcedureRateLimit()`).** Runs inside the oRPC procedure
+  pipeline after authentication and authorization and before Zod input validation, keying by
+  authenticated principal/tenant or procedure path and emitting HTTP `429` plus `Retry-After`
+  alongside a typed `RATE_LIMITED` error. Keep its store and KV prefix disjoint from HTTP-edge
+  `.withRateLimit()`.
+
+Both first-party stores default to epoch-aligned fixed windows (`{ kind: 'fixed-window' }`) and
+support opt-in rolling quotas with `policy: { kind: 'gcra', burst? }` to eliminate epoch-boundary
+doubling. Follow
+[Protect an anonymous service route](/services-sdk/how-to/protect-an-anonymous-route/) for shared
+KV and GCRA examples, and
+[Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/) for
+`.withProcedureRateLimit()`.
+
+## Procedure pipeline, stream proxies, and non-listening startup
+
+Beyond `serve()`, `createService()` supports three server composition capabilities:
+
+- **Procedure pipeline.** Combining `.withLogger()` and `.withRPC()` correlates the HTTP
+  `X-Request-ID` into oRPC logs and `ServiceHandlerContext.requestId`. Contract authorizers accept
+  transport-neutral `ProcedureAuthorizerPort` fallbacks, and authenticated HTTP requests brand
+  principals once per request so `AuthenticatorPort` is not re-invoked inside the pipeline. See
+  [Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/).
+- **Non-listening `start()`.** Call `await builder.start({ drainTimeoutMs? })` to run `onStartup`
+  hooks, track in-flight calls and streams, and expose a graceful `stop()` handle without binding a
+  TCP port — ideal for hosting services with
+  [`@netscript/sdk/in-process`](/services-sdk/how-to/call-services-in-process/).
+- **Authorizing SSE stream proxies.** Mount revocable Durable Streams proxies with
+  `.withStreamProxy(mount)` or `defineService({ streamProxies })`. See
+  [Authorize and revoke a durable stream](/durable-workflows/how-to/authorize-a-durable-stream/).
 
 ## Production notes
 

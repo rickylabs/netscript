@@ -96,7 +96,7 @@ The parts of `my-dashboard/` this track uses:
   ] },
   { name: "plugins/", comment: "Plugin registry + manifests — empty until you add one" },
   { name: "aspire/", children: [
-    { name: "apphost.mts", comment: "Entry point for aspire start (TypeScript/Node, not C#)" }
+    { name: "apphost.mts", comment: "Entry point for aspire start (native Deno TypeScript, not C#)" }
   ] },
   { name: "appsettings.json", comment: "Infrastructure manifest Aspire reads" },
   { name: "deno.json", comment: "Workspace root: members, tasks, dependency catalog" },

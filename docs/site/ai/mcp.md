@@ -92,6 +92,69 @@ accepts one transport accepts a pool.
 `registerMcpTools(registry, transport)` surfaces the remote tools into a `ToolRegistryPort` and
 returns an `McpToolRegistration` whose `.stop()` detaches them, so registration is reversible.
 
+## Discover MCP servers through Aspire
+
+When you install `@netscript/plugin-ai`, the AI plugin manages app-owned MCP server configurations
+under `ai/mcp/` and bridges them into `ai/mcp/registry.ts`. You can register an MCP server by its
+Aspire service identity so no port or host URL is hardcoded:
+
+```bash
+netscript plugin ai mcp add orders --service=orders-mcp --path=/mcp --auth=ORDERS_MCP_TOKEN
+```
+
+This creates `ai/mcp/orders.ts` and updates `ai/mcp/registry.ts`. The generated file resolves the
+endpoint using `getServiceUrl` from `@netscript/sdk/discovery` and joins the path with Web `URL`:
+
+```ts
+// ai/mcp/orders.ts (generated shape)
+import type { McpTransportConfig } from '@netscript/ai/mcp';
+import { getServiceUrl } from '@netscript/sdk/discovery';
+
+export const config: McpTransportConfig = {
+  kind: 'streamable-http',
+  serverId: 'orders',
+  url: new URL('/mcp', getServiceUrl('orders-mcp', 'http')).href,
+  auth: {
+    mode: 'api-token',
+    token: Deno.env.get('ORDERS_MCP_TOKEN') ?? '',
+  },
+};
+```
+
+Because resolution happens when the configuration module loads in your app process, running
+`mcp add` needs no live server. At runtime, Aspire injects `services__orders-mcp__http__0` (or
+`services__orders-mcp__https__0` with `--protocol=https`) when your app references the MCP server
+resource in the AppHost. If discovery is missing, `getServiceUrl` throws an error naming the
+service and expected environment variable — there is no fallback port.
+
+{{ comp.apiTable({
+  caption: "netscript plugin ai mcp add options",
+  columns: ["Option", "Behavior"],
+  rows: [
+    ["`--service=<name>`", "Logical Aspire resource name (letters, digits, and hyphens; starts with a letter). Selects Aspire discovery mode."],
+    ["`--path=/mcp`", "Service mode only. Defaults to `/mcp`; a root-relative path replaces any path in the discovered base URL. Origins, queries, fragments, dot segments, whitespace, and encoded separators are rejected."],
+    ["`--protocol=http`", "Service mode only. `http` by default; `https` selects `services__<name>__https__0`."],
+    ["`--auth=<ENV>`", "Optional environment variable name holding the `Authorization` header value (include `Bearer ` if required). Stores the variable name, never the token."],
+    ["`--url=<url>`", "Registers a fixed Streamable-HTTP MCP server URL instead of Aspire discovery."],
+    ["`--stdio=<command>`", "Registers a local stdio MCP server command instead of HTTP."]
+  ]
+}) }}
+
+Pass exactly one of `--service`, `--url`, or `--stdio`. Fixed-URL, stdio, and listing commands
+share the same subcommand group:
+
+```bash
+netscript plugin ai mcp add docs --url=https://docs.example.test/mcp --auth=DOCS_MCP_TOKEN
+netscript plugin ai mcp add local --stdio=mcp-local-server
+netscript plugin ai mcp list
+```
+
+> [!NOTE]
+> New JSR installs wire `@netscript/sdk` automatically. If you added `@netscript/plugin-ai` to a
+> JSR workspace before service-discovery mode existed, add the matching SDK version to your root
+> import map before importing the generated config: `deno add jsr:@netscript/sdk@<version>`.
+> Local-source workspaces already resolve the workspace SDK member and should not add a JSR pin.
+
 ## `ui://` resources
 
 An MCP tool result can embed `ui://` resources: UI content that the server authored, not you. The

@@ -147,7 +147,7 @@ there is no application or service port to memorise. When a copied port, an old 
 running system disagree, trust the dashboard, `aspire describe`, or `list_api_services`.
 
 {{ comp callout { type: "note", title: "Prefer no orchestration?" } }}
-Aspire is the default, not a requirement. The AppHost is generated TypeScript (<code>aspire/apphost.mts</code>) that runs on an isolated Node runtime inside <code>aspire/</code>; you write no C#. To skip it, scaffold with <code>netscript init my-app --db postgres --no-aspire</code> and start the app with <code>deno task --cwd apps/dashboard dev</code>; Postgres, the cache, and every connection string are then yours to provide. <a href="/explanation/aspire/#the---no-aspire-escape-hatch">What you give up</a>.
+Aspire is the default, not a requirement. The AppHost is generated TypeScript (<code>aspire/apphost.mts</code>) that runs natively in Deno through <code>aspire/deno.json</code>; you write no C#. To skip it, scaffold with <code>netscript init my-app --db postgres --no-aspire</code> and start the app with <code>deno task --cwd apps/dashboard dev</code>; Postgres, the cache, and every connection string are then yours to provide. <a href="/explanation/aspire/#the---no-aspire-escape-hatch">What you give up</a>.
 {{ /comp }}
 
 Wait until the Fresh app, the `users` service, Postgres, and Redis report healthy. Open a resource

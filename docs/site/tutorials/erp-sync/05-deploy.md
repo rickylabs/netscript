@@ -39,14 +39,14 @@ execution.
 You need the complete `my-erp/` workspace from [chapter 4](/tutorials/erp-sync/04-queue-and-cron/):
 the workers and triggers plugins, the `import-products` job, the `normalize-sap` transform task,
 the `product-import-trigger` file watch and the `daily-resync-schedule` cron. Docker must be running
-so Aspire can provision Postgres and Redis. Confirm the AppHost was scaffolded (it is a
-TypeScript/Node program, not C#):
+so Aspire can provision Postgres and Redis. Confirm the AppHost was scaffolded (it is a native
+Deno TypeScript program, not C#):
 
 ```sh
-ls aspire/apphost.mts aspire/aspire.config.json
+ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 ```
 
-Both files should exist. `netscript init` generated them in chapter 1; you never write them by hand.
+All three files should exist. `netscript init` generated them in chapter 1; you never write them by hand.
 
 ## Step 1 — Understand the graph you are about to run
 
@@ -73,9 +73,9 @@ such as an OAuth callback.
 
 ## Step 2 — Restore and run
 
-The AppHost runs on its own isolated Node runtime inside `aspire/`, so its dependencies never leak
-into your Deno workspace. If `aspire start` is not still running from earlier chapters, restore
-once per machine and start it, both from inside `aspire/`:
+The AppHost runs natively on Deno through `aspire/deno.json`. If `aspire start` is not still
+running from earlier chapters, restore the Aspire 17 TypeScript SDK modules once per machine and
+start it, both from inside `aspire/`:
 
 ```sh
 cd aspire
