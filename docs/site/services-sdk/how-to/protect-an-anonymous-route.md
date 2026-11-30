@@ -120,20 +120,61 @@ per request, and caps retained keys at `maxKeys` (default 10,000). It rejects ne
 and never evicts a live quota to admit another client. There are no timers to shut down. Use it for
 tests/development; separate instances have separate quotas.
 
-Fixed windows remain the default and permit up to two windows' quota near an epoch boundary. To
-eliminate boundary doubling on protected reads, pass `policy: { kind: 'gcra' }` (with an optional
-`burst` cap) to `createKvRateLimitStore` or `createMemoryRateLimitStore` under a dedicated,
-serialization-disjoint KV prefix. GCRA keeps an O(1) record per key, validates the 365-day retention
-ceiling synchronously at middleware startup via `store.validate?.({ limit, windowMs })`, retains KV
-keys for `resetAt - now + 5_000` ms to tolerate bounded clock skew, and computes `Retry-After` from
-`decision.retryAt ?? decision.resetAt`. Separate start and poll quotas can use additional stages
-with separate stores or prefixes and custom keys. Dynamic per-credential poll cadence needs a
-separate policy.
+Fixed windows remain the default and permit up to two windows' quota near an epoch boundary (a
+burst right before and right after a wall-clock boundary can admit `2 * limit` requests within
+milliseconds).
+
+## Eliminate boundary doubling with rolling GCRA quotas
+
+Pass `policy: { kind: 'gcra' }` (with an optional `burst` cap) to `createKvRateLimitStore` or
+`createMemoryRateLimitStore` to switch from epoch-aligned fixed windows to the Generic Cell Rate
+Algorithm (GCRA). GCRA enforces a smooth rolling rate (`limit / windowMs`) using an O(1) record per
+key with zero boundary doubling.
+
+{{ comp.tabbedCode({ tabs: [
+  {
+    label: "Shared KV store (production)",
+    lang: "ts",
+    code: "import { getKv } from '@netscript/kv';\nimport { createService } from '@netscript/service';\nimport { createKvRateLimitStore } from '@netscript/service/rate-limit';\n\nconst kv = await getKv();\n// Sustained rate: 60 reads per 60 seconds (1/s), burst capped at 5.\n// Omit `burst` to default burst capacity to `limit`.\nconst readStore = createKvRateLimitStore(kv, {\n  prefix: ['protected-reads-gcra', 'items'],\n  policy: { kind: 'gcra', burst: 5 },\n});\n\nconst app = createService({}, { name: 'catalog' })\n  .withRateLimit({\n    routes: ['/api/items', '/api/rpc/items/*'],\n    limit: 60,\n    windowMs: 60_000,\n    store: readStore,\n  })\n  .route('get', '/api/items', (c) => c.json({ items: [] }))\n  .build();"
+  },
+  {
+    label: "Memory store (tests / dev)",
+    lang: "ts",
+    code: "import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';\n\nconst store = createMemoryRateLimitStore({\n  maxKeys: 1_000,\n  policy: { kind: 'gcra', burst: 5 },\n});\n\n// Fail fast at startup if (burst, limit, windowMs) exceeds the 365-day TTL ceiling.\nstore.validate?.({ limit: 60, windowMs: 60_000 });\n\nconst decision = await store.consume({\n  key: 'client-1',\n  limit: 60,\n  windowMs: 60_000,\n  now: Date.now(),\n});"
+  }
+] }) }}
+
+When you opt into `{ kind: 'gcra', burst? }`:
+
+- **Separate burst from sustained rate.** Omitting `burst` defaults burst capacity to `limit`. Set
+  an explicit `burst` (for example `burst: 5` on `limit: 60, windowMs: 60_000`) to smooth expensive
+  reads; `burst: 1` enforces a minimum spacing of `windowMs / limit` between accepted calls.
+- **`retryAt` vs `resetAt`.** On a GCRA quota-exhaustion denial, `decision.retryAt` is the exact
+  earliest epoch millisecond when one more request will commit, while `decision.resetAt` is full
+  bucket recovery. Middleware derives `Retry-After` from `decision.retryAt ?? decision.resetAt`, so
+  clients wait one refill interval rather than the full window. On KV CAS exhaustion or memory
+  `maxKeys` saturation, `retryAt` is an advisory backoff timestamp rather than a guarantee.
+- **Startup validation and retention.** Both `withRateLimit()` and `withProcedureRateLimit()` call
+  `store.validate?.({ limit, windowMs })` synchronously at startup to enforce the 365-day retention
+  ceiling before any request arrives. Direct `store.consume()` callers should call
+  `store.validate?.({ limit, windowMs })` once at startup as well. GCRA retains KV keys for
+  `(resetAt - now) + 5_000` ms to tolerate up to 5 seconds of clock skew across instances.
+- **Dedicated, serialization-disjoint prefixes.** Callers sharing a rolling store or KV prefix must
+  use one coherent `(limit, windowMs, burst)` policy; different tuples hit separate policy-scoped
+  buckets. When migrating a limiter from fixed-window to GCRA — especially on Redis, where key parts
+  are joined with `:` — choose a new KV prefix that cannot collide after serialization.
+
+Separate start and poll quotas can use additional stages with separate stores or prefixes and custom
+keys. For post-auth quotas keyed by authenticated principal or procedure path, see
+[Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/#2-add-post-auth-procedure-rate-limits).
+Dynamic per-credential poll cadence needs a separate policy.
 
 ## Next steps
 
 Read the public rate-limit contracts in the
-[`@netscript/service` reference](/reference/service/#rate-limits-and-client-addresses). See also the
-[KV reference](/reference/kv/#atomic-operations) for adapter atomic semantics and
+[`@netscript/service` reference](/reference/service/#rate-limits-and-client-addresses). See also
+[Configure the procedure pipeline](/services-sdk/how-to/configure-the-procedure-pipeline/) for
+`.withProcedureRateLimit()`, the [KV reference](/reference/kv/#atomic-operations) for adapter atomic
+semantics, and
 [Call internal procedures from a service or worker](/services-sdk/how-to/call-internal-procedures/)
 for backend-only procedures.

@@ -117,9 +117,16 @@ over `{ contract, client }`.
     { name: "apiPath / apiVersion", type: "string?", desc: "Base RPC path and API version segment overrides. Default to '/api/rpc' and 'v1'; match what the service serves." },
     { name: "propagateTraceContext", type: "boolean?", desc: "Auto-propagate W3C traceparent/tracestate headers on each call. Defaults to true." },
     { name: "resolveServiceUrl", type: "ServiceUrlResolver?", desc: "(serviceName, protocol) => string | URL, called per request instead of discovery. Defaults to getServiceUrl. Only the origin of the result is used. See the discovery recipe for non-Aspire runtimes." },
-    { name: "contributions", type: "readonly SdkClientContribution[]?", desc: "Explicit literal tuple of typed request contributions. The tuple infers required per-call context and reserves its declared headers." }
+    { name: "contributions", type: "readonly SdkClientContribution[]?", desc: "Explicit literal tuple of typed request contributions. The tuple infers required per-call context and reserves its declared headers." },
+    { name: "transport", type: "ServiceClientTransport?", desc: "Client transport mode. Defaults to { kind: 'http' }. Pass createInProcessTransport(...) from @netscript/sdk/in-process on server hosts to dispatch directly to a mounted ServiceApp without a TCP socket." }
   ]
 }) }}
+
+> [!TIP]
+> Running multiple services in one server process or writing socket-free integration tests? Use
+> [`@netscript/sdk/in-process`](/services-sdk/how-to/call-services-in-process/) to bind
+> `createServiceClient()` or `defineServices()` directly to a mounted `ServiceApp` while keeping
+> middleware, contributions, and W3C tracing intact.
 
 ## Typed request contributions
 
@@ -374,6 +381,14 @@ It preserves the defined members present in that input type; it does not turn an
 Both helper families are supported on a service-client promise: the SDK's `safe` and
 `isDefinedError` from `@netscript/sdk/client`, and oRPC's native `safe` and `isDefinedError` from
 `@orpc/client`, narrow to the same contract-declared codes.
+
+When inspecting transport or protocol failures on the `!result.isDefined` branch, read HTTP status
+codes through `getErrorHttpStatus(error)` from `@netscript/sdk/client` instead of `error.status`
+(which returns an integer `100`–`599` or `undefined` on response-less transports and stays
+compatible with oRPC v2). Both HTTP and in-process SDK links also refuse HTTP redirects so
+contributed credentials and trace headers cannot leak across origins. See
+[Handle SDK errors and prepare for oRPC v2](/services-sdk/how-to/handle-sdk-errors/) for
+`getErrorHttpStatus()`, the `X-NetScript-RPC-Protocol` readiness signal, and the redirect guard.
 
 ### Bare promises and the defined-error arm
 

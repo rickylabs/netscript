@@ -151,7 +151,7 @@ Pick based on whether your target understands Aspire:
   {
     label: "Keep Aspire",
     lang: "bash",
-    code: "# The AppHost is a TypeScript/Node project under aspire/ (apphost.mts).\n# Locally it provisions Postgres + Redis and wires every process.\ncd aspire\naspire restore   # one-time: restore the TS AppHost SDK\naspire start       # boots the full graph; dashboard at the URL Aspire prints\n\n# Aspire 13.x can publish/deploy target artifacts from the same AppHost.\nnetscript deploy kubernetes plan --project-root .\nnetscript deploy kubernetes up --project-root ."
+    code: "# The AppHost is a native Deno TypeScript project under aspire/ (apphost.mts + aspire/deno.json).\n# Locally it provisions Postgres + Redis and wires every process with addDenoApp.\ncd aspire\naspire restore   # one-time: restore the Aspire 17 TypeScript SDK modules\naspire start       # boots the full graph; dashboard at the URL Aspire prints\n\n# Aspire 17 can publish/deploy target artifacts from the same AppHost.\nnetscript deploy kubernetes plan --project-root .\nnetscript deploy kubernetes up --project-root ."
   },
   {
     label: "Drop Aspire (--no-aspire)",
@@ -160,10 +160,13 @@ Pick based on whether your target understands Aspire:
   }
 ] }) }}
 
-`aspire/apphost.mts` is a generated TypeScript/Node AppHost (language `typescript/nodejs`, Aspire
-SDK 13.x, package `Aspire.Hosting.PostgreSQL`), isolated in `aspire/` so its Node dependency graph
-never leaks into the Deno root. `netscript.config.ts` records the same path under `aspire.appHost`
-(`'aspire/apphost.mts'`). Aspire allocates the dashboard and OTLP endpoints at startup; use the URL Aspire prints.
+`aspire/apphost.mts` is a generated native Deno TypeScript AppHost (Aspire SDK `17.0.0`,
+`Aspire.Hosting.JavaScript` for first-party `addDenoApp` / `withDeno*` hosting, plus your configured
+database integration such as `Aspire.Hosting.PostgreSQL`), enrolled as `"./aspire"` in the root
+Deno workspace via `aspire/deno.json`. `netscript.config.ts` records the same path under
+`aspire.appHost` (`'aspire/apphost.mts'`). Aspire allocates the dashboard and OTLP endpoints at
+startup; use the URL Aspire prints. If you are upgrading an older workspace that still has a legacy
+`aspire/package.json`, follow [Upgrade to Aspire 17](/orchestration-runtime/how-to/upgrade-aspire-17/).
 
 ### Aspire cloud targets
 

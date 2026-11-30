@@ -61,29 +61,30 @@ is still up, stop it: this chapter starts the whole graph fresh.
 
 ## Step 1 — Confirm the AppHost was scaffolded
 
-The orchestrator's entry point is a small **TypeScript/Node** program (not C#) at
-`aspire/apphost.mts`, configured by `aspire/aspire.config.json`. `netscript init` generated it in
-chapter 1; you don't write it by hand. Check it is on disk:
+The orchestrator's entry point is a native **Deno TypeScript** program (not C#) at
+`aspire/apphost.mts`, configured by `aspire/aspire.config.json` and `aspire/deno.json`.
+`netscript init` generated it in chapter 1; you don't write it by hand. Check it is on disk:
 
 ```sh
-# From the workspace root — these two files are the orchestration entry point.
-ls aspire/apphost.mts aspire/aspire.config.json
+# From the workspace root — these files are the orchestration entry point.
+ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 ```
 
 The graph inside the AppHost is **derived from your installed plugins** at boot. The plugins you
 added in chapter 4 are why their APIs and background processors appear in the graph, with no edit to
 `apphost.mts`.
 
-{{ comp callout { type: "note", title: "There is no netscript generate aspire" } }}
-Only <code>netscript init</code> produces the AppHost. <code>netscript generate</code> covers
-<code>runtime-schemas</code> and <code>plugins</code>, not the AppHost. To change the graph, add or
-remove a plugin (or edit <code>appsettings.json</code>) and let the contributions re-derive it.
+{{ comp callout { type: "note", title: "Regenerating the AppHost helpers" } }}
+When you change services, plugins, or resource settings in <code>appsettings.json</code>, run
+<code>netscript generate aspire</code> from the workspace root to regenerate
+<code>aspire/apphost.mts</code> and its <code>.helpers/*</code> files without touching the rest of
+your scaffold.
 {{ /comp }}
 
 ## Step 2 — Restore the AppHost SDK (once)
 
-The AppHost runs on its own isolated Node runtime inside `aspire/`, so its dependencies never leak
-into your Deno workspace. You restored it in chapter 1; the command is idempotent:
+The AppHost runs natively on Deno through `aspire/deno.json`. You restored the Aspire 17
+TypeScript SDK modules in chapter 1; the command is idempotent:
 
 ```sh
 cd aspire

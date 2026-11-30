@@ -365,3 +365,8 @@ export const summarizeTool = defineAiTool("summarize")
     return { ok: true, echo: query };
   });
 ```
+
+## Related guides
+
+- [MCP client & Aspire MCP discovery](/ai/mcp/#discover-mcp-servers-through-aspire)
+- [Durable chat](/ai/durable-chat/)

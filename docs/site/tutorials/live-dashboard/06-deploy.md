@@ -44,11 +44,11 @@ didn't pass `--no-aspire`). From the workspace root, confirm the orchestration e
 disk:
 
 ```sh
-ls aspire/apphost.mts aspire/aspire.config.json
+ls aspire/apphost.mts aspire/aspire.config.json aspire/deno.json
 ```
 
-Both files exist. `apphost.mts` is the **TypeScript/Node** program `aspire start` runs, and
-`aspire.config.json` pins the SDK. You don't write the AppHost by hand.
+All three files exist. `apphost.mts` is the native **Deno TypeScript** program `aspire start` runs,
+and `aspire.config.json` pins the Aspire 17 SDK. You don't write the AppHost by hand.
 
 {{ comp callout { type: "note", title: "The graph is derived from your plugins" } }}
 <code>composeAppHost</code> assembles the resource graph at boot from your installed plugins. Add the
@@ -58,8 +58,8 @@ no edit to <code>apphost.mts</code>. See <a href="/explanation/aspire/">Orchestr
 
 ## Step 1 — Restore the AppHost SDK (once)
 
-The AppHost runs on its own isolated Node runtime inside `aspire/`, so its dependencies never leak
-into your Deno workspace. Restore that runtime once per machine, and again after an SDK bump:
+The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
+modules once per machine, and again after an SDK bump:
 
 ```sh
 cd aspire

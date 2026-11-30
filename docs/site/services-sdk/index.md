@@ -26,7 +26,8 @@ error on both ends before it ships.
 - [Service layout](/services-sdk/service-layout/): the folder vocabulary inside a service, when to
   split modules, and how to migrate an existing service.
 - [Recipes](/services-sdk/how-to/): add a service, discover services, expose OpenAPI and Scalar,
-  call internal procedures, and protect anonymous routes.
+  call internal procedures, protect routes with fixed or rolling GCRA quotas, call services in
+  process, configure the procedure pipeline, and handle SDK errors.
 
 The type-flow theory behind this section is in [Contracts](/explanation/contracts/).
 

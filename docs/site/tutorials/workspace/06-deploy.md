@@ -55,8 +55,8 @@ deno task check
 
 ## Step 1 — Restore the AppHost SDK (once)
 
-The AppHost runs on its own isolated Node runtime inside `aspire/`, so its dependencies never leak
-into your Deno workspace. Restore that runtime once per machine, and again after an SDK bump:
+The AppHost runs natively on Deno through `aspire/deno.json`. Restore the Aspire 17 TypeScript SDK
+modules once per machine, and again after an SDK bump:
 
 ```sh
 cd aspire

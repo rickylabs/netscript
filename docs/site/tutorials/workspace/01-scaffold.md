@@ -101,7 +101,7 @@ running a health probe; no fixed service port is required.
     { name: "services/workspace/", comment: "The example oRPC service (src/main.ts, router.ts) — guarded in chapter 5" },
     { name: "plugins/", comment: "Plugin registry — empty until you add the auth plugin in chapter 2" },
     { name: "database/", comment: "The primary Postgres workspace; a second db is added in chapter 3" },
-    { name: "aspire/", comment: "Aspire TypeScript orchestration (isolated Node runtime)" },
+    { name: "aspire/", comment: "Aspire TypeScript orchestration (native Deno AppHost)" },
     { name: "appsettings.json", comment: "Infrastructure config (Services / Databases / Persistent)" },
     { name: "deno.json", comment: "Workspace root (members, tasks, dependency catalog)" },
     { name: "netscript.config.ts", comment: "Framework config (defineConfig)" }

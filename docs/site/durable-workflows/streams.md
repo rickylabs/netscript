@@ -159,6 +159,23 @@ completion when its outcome matters. At process shutdown, first drain handlers, 
 unknown delivery. `close()` drains and sends durable EOF; it is unsuitable for a shared stream that
 later jobs must keep writing.
 
+## Authorize and revoke stream readers
+
+Browser `EventSource` cannot send custom `Authorization` headers, and the shared upstream
+`STREAMS_SECRET` must stay on the server. To expose a Durable Stream to cookie or bearer clients
+with mid-stream revocation, declare a runtime-free endpoint contract with
+`defineStreamEndpoint()` (`@netscript/contracts/streams`), mount a revocable SSE proxy with
+`bindStreamProxy()` or `createNetScriptStreamProxy()` (`@netscript/plugin-streams-core/proxy`), and
+consume it with `createNetScriptStreamEventSourceV1({ proxyUrl, offset })`
+(`@netscript/fresh/streams`) or `createFetchStreamEventSourceV1({ terminalStatuses, onHttpError })`
+(`@netscript/sdk/streams/consumer`).
+
+The proxy delegates session verification and revocation to your application policy, checks
+authorization before each validated `(data[], control)` delivery unit, and closes revoked readers
+without advancing `lastCommittedOffset` past withheld data. Follow
+[Authorize and revoke a durable stream](/durable-workflows/how-to/authorize-a-durable-stream/) for
+the full end-to-end setup, including opt-in authorization on `createNetScriptChatStreamProxy`.
+
 ## Bound stream retention
 
 Set `retention: { kind: 'ttl', ttlSeconds: 604800 }` or

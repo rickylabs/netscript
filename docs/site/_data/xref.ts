@@ -238,6 +238,26 @@ export const xref: Record<string, XrefTarget> = {
     href: '/background-processing/how-to/restrict-worker-task-permissions/',
     label: 'Restrict worker task permissions',
   },
+  'howto:call-services-in-process': {
+    href: '/services-sdk/how-to/call-services-in-process/',
+    label: 'Call services in process',
+  },
+  'howto:configure-the-procedure-pipeline': {
+    href: '/services-sdk/how-to/configure-the-procedure-pipeline/',
+    label: 'Configure the procedure pipeline',
+  },
+  'howto:handle-sdk-errors': {
+    href: '/services-sdk/how-to/handle-sdk-errors/',
+    label: 'Handle SDK errors and prepare for oRPC v2',
+  },
+  'howto:authorize-a-durable-stream': {
+    href: '/durable-workflows/how-to/authorize-a-durable-stream/',
+    label: 'Authorize and revoke a durable stream',
+  },
+  'howto:upgrade-aspire-17': {
+    href: '/orchestration-runtime/how-to/upgrade-aspire-17/',
+    label: 'Upgrade to Aspire 17',
+  },
 
   // ─── Tutorials (tut:) ──────────────────────────────────────────────────────
   'tut:index': { href: '/tutorials/', label: 'Tutorials' },

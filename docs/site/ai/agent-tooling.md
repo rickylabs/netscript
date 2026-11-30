@@ -126,10 +126,10 @@ for third-party dependencies.
 Claude's bridge directs the agent to read skills from the authoritative `.agents/skills/` tree and
 resolve bundled references there. A new `CLAUDE.md` starts with `@AGENTS.md`; an existing file
 receives the import and the Claude-specific named-skill routing line once, with its content kept.
-Upstream Aspire workflow skills are installed only in the standard `.agents/skills/` location, so
-initialization creates no skill mirrors. Existing legacy mirrors and custom Claude skills are left
-in place, and initialization warns when known legacy skill directories are present, because they are
-no longer refreshed.
+NetScript owns the project MCP wiring natively (configuring both `netscript` and
+`aspire agent mcp` for each host) and does not install retired upstream Aspire workflow skill
+mirrors. When legacy `.claude/skills/<name>` directories exist, `agent init` removes byte-identical
+mirrors automatically and preserves divergent or custom directories with a message.
 
 The marked `AGENTS.md` section makes MCP the default surface for NetScript work. When no
 `netscript` MCP tools are listed, it tells the agent to call MCP `doctor` if the server is up, or
@@ -213,9 +213,9 @@ actual URL Aspire prints through `--endpoint` or `NETSCRIPT_TELEMETRY_ENDPOINT`.
 
 `execute_command` is default-deny. Explicit rules allow selected database, generation, contract,
 service-read, plugin and UI commands. Deny rules take priority: deployment, project initialization,
-marketplace operations, database reset, plugin removal and every unmatched command are rejected with
-a structured denial before a process starts. The rule-by-rule policy is in the
-[`@netscript/mcp` reference]({{ "ref:mcp" |> xref |> url }}).
+marketplace operations, database reset, plugin removal, UI component removal (`ui:remove`), and
+every unmatched command are rejected with a structured denial before a process starts. The
+rule-by-rule policy is in the [`@netscript/mcp` reference]({{ "ref:mcp" |> xref |> url }}).
 
 ## Troubleshooting
 
@@ -258,8 +258,6 @@ deno test --allow-all packages/cli/e2e/tests/agent/agent-mcp-stdio_test.ts
 The smoke starts the public CLI binary, initializes MCP over stdio, verifies the tool catalog, and
 checks docs, exports, diagnostics, unreachable telemetry and command denial.
 
-## Next steps
-
 ## UI registry discovery
 
 `list_registry_items` returns item metadata with `limit` (at most 20) and `offset`;
@@ -275,6 +273,8 @@ arguments directly to a process API after reviewing the installation; never join
 Registry metadata uses the server's normal output bounds. Views preserve exact file contents and
 fail with `tool_result_too_large` when the complete JSON-RPC response exceeds 64 KiB. Use
 `netscript ui:view <name>` for larger items.
+
+## Next steps
 
 Look up each tool's contract and output bounds in the
 [`@netscript/mcp` reference]({{ "ref:mcp" |> xref |> url }}).

@@ -106,6 +106,22 @@ export const handler = { POST: proxy, GET: proxy };
 The returned handler accepts a bare `Request` or a Fresh route context (anything with `.req`), so
 both `{ POST: handler }` and a direct call in a test work.
 
+### Opt-in revocable authorization on the chat proxy
+
+When `authorize` and `recheck` are omitted, `createNetScriptChatStreamProxy` preserves legacy
+request-header forwarding with no authorization gate. In production, supply **both** `authorize`
+and `recheck` together (plus optional `clientAuth`, `allowedOrigins`, `trustProxy`,
+`recheckEveryMs`, `revocationSource`, `policyTimeoutMs`, and `clock`):
+
+- Client `Cookie` and `Authorization` headers are stripped before contacting upstream.
+- `GET` requests with `live=sse` delegate to `@netscript/plugin-streams-core/proxy` for revocable
+  delivery-unit enforcement.
+- `POST` and non-SSE `GET` requests run admission `authorize` and Cookie Origin / Fetch-Metadata
+  checks before proxying upstream.
+
+See [Authorize and revoke a durable stream](/durable-workflows/how-to/authorize-a-durable-stream/#step-4-enable-revocable-authorization-on-chat-stream-proxies)
+for a complete example.
+
 ## Authorizing the session response
 
 The proxy moves bytes; authorization happens where you produce the session response.
