@@ -158,6 +158,7 @@ docs/site/_plan/worklog/why.md	archival:docs-plan	archival	exempt — documentat
 docs/site/_plugins/ai-tooling.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 docs/site/ai/agent-tooling.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/ai/how-to/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/ai/mcp.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/assets/diagrams/architecture-overview.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
 docs/site/assets/diagrams/aspire-resource-graph.svg	doc:generated-asset	derived	diagrams:render output; gate diagrams:check
 docs/site/assets/diagrams/directory-architecture.svg	doc:hand-authored-diagram	S11	hand-authored SVG diagram (no .mmd source); verified by docs build SVG element-count parity gate
@@ -221,8 +222,10 @@ docs/site/reference/triggers/index.md	doc:public-page	S11	prose sweep + #1000 te
 docs/site/reference/workers/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/how-to/add-a-service.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/how-to/call-internal-procedures.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/services-sdk/how-to/call-services-in-process.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/how-to/discover-services.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/how-to/expose-openapi-scalar.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/services-sdk/how-to/handle-sdk-errors.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/how-to/host-plugin-services.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/sdk.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/services-sdk/services.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
