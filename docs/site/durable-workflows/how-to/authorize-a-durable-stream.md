@@ -218,7 +218,7 @@ no sessions and treats your returned `grant` as opaque. Mount it either in a Net
   {
     label: "Standalone Fresh 2.x BFF route",
     lang: "ts",
-    code: "// routes/api/streams/projects/[projectId].ts\nimport { define } from '@/utils/state.ts';\nimport { createNetScriptStreamProxy } from '@netscript/plugin-streams-core/proxy';\nimport { sessionPolicy, sharedRevocationSource } from '@/auth/session-policy.ts';\n\nconst proxy = createNetScriptStreamProxy({\n  authorize: async ({ request, credentialMode, signal }) => {\n    const projectId = new URL(request.url).pathname.split('/').pop() ?? '';\n    const check = await sessionPolicy.resolveCookie(request, {\n      credentialMode,\n      projectId,\n      signal,\n    });\n    return check.ok\n      ? { allow: true, grant: { sessionId: check.sessionId, projectId }, expiresAtMs: check.expiresAtMs }\n      : { allow: false, status: check.status, reason: check.reason };\n  },\n  recheck: ({ grant, signal }) => sessionPolicy.verifyActiveGrant(grant, { signal }),\n  resolvePath: ({ grant }) => `/projects/${encodeURIComponent(grant.projectId)}/events`,\n  clientAuth: 'cookie',\n  recheckEveryMs: 30_000,\n  revocationSource: sharedRevocationSource,\n});\n\nexport const handler = define.handlers({\n  GET(ctx) {\n    return proxy(ctx);\n  },\n});"
+    code: "// routes/api/streams/projects/[projectId].ts\nimport { define } from '@/utils/state.ts';\nimport { createNetScriptStreamProxy } from '@netscript/plugin-streams-core/proxy';\nimport { sessionPolicy, sharedRevocationSource } from '@/auth/session-policy.ts';\n\n// request.url keeps percent-encoding; decode the route segment once.\nconst lastPathSegment = (request: Request): string => {\n  try {\n    return decodeURIComponent(new URL(request.url).pathname.split('/').pop() ?? '');\n  } catch {\n    return '';\n  }\n};\n\nconst proxy = createNetScriptStreamProxy({\n  authorize: async ({ request, credentialMode, signal }) => {\n    const projectId = lastPathSegment(request);\n    const check = await sessionPolicy.resolveCookie(request, {\n      credentialMode,\n      projectId,\n      signal,\n    });\n    return check.ok\n      ? { allow: true, grant: { sessionId: check.sessionId, projectId }, expiresAtMs: check.expiresAtMs }\n      : { allow: false, status: check.status, reason: check.reason };\n  },\n  recheck: ({ grant, signal }) => sessionPolicy.verifyActiveGrant(grant, { signal }),\n  resolvePath: ({ grant }) => `/projects/${encodeURIComponent(grant.projectId)}/events`,\n  clientAuth: 'cookie',\n  recheckEveryMs: 30_000,\n  revocationSource: sharedRevocationSource,\n});\n\nexport const handler = define.handlers({\n  GET(ctx) {\n    return proxy(ctx);\n  },\n});"
   }
 ] }) }}
 
@@ -299,12 +299,19 @@ revocable authorization by supplying **both** `authorize` and `recheck` together
 import { createNetScriptChatStreamProxy } from '@netscript/fresh/ai';
 import { sessionPolicy, sharedRevocationSource } from '@/auth/session-policy.ts';
 
+// request.url keeps percent-encoding; decode the route segment once.
+const lastPathSegment = (request: Request): string => {
+  try {
+    return decodeURIComponent(new URL(request.url).pathname.split('/').pop() ?? '');
+  } catch {
+    return '';
+  }
+};
+
 const proxy = createNetScriptChatStreamProxy({
-  target: (req) => ({
-    sessionId: new URL(req.url).pathname.split('/').pop()!,
-  }),
+  target: (req) => ({ sessionId: lastPathSegment(req) }),
   authorize: async ({ request, credentialMode, signal }) => {
-    const sessionId = new URL(request.url).pathname.split('/').pop() ?? '';
+    const sessionId = lastPathSegment(request);
     const check = await sessionPolicy.resolveChatSession(request, {
       credentialMode,
       sessionId,

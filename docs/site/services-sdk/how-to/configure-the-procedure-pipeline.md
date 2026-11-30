@@ -176,9 +176,11 @@ without calling `AuthenticatorPort.authenticate()` a second time, while closing 
   the verifier in `trustedVerifiers` on `AuthnOptions`. Procedures with `audience: 'internal'` never
   accept cross-service delegation and always check the immutable internal audience recorded at
   authentication.
-- **Request lifetime and finite expiry.** The brand expires when the originating request finishes
-  (or at `min(claims.exp * 1000, verifiedAt + maxTrustTtlMs)`, default `300_000` ms). Missing,
-  `NaN`, or non-finite `exp` claims fail closed.
+- **Request lifetime and bounded expiry.** The brand expires when the originating request finishes,
+  or at `min(claims.exp * 1000, verifiedAt + maxTrustTtlMs)` if that comes first (`maxTrustTtlMs`
+  defaults to `300_000` ms). An `exp` claim that is present but not a finite number fails closed. A
+  principal without `exp` is trusted only until `verifiedAt + maxTrustTtlMs`. If your policy
+  requires an explicit expiry, reject such credentials in your authenticator.
 - **Refresh-on-read cookie safety.** Authenticators that rotate single-use cookies or emit headers
   can declare `mayEmitSetCookies: true` or `mayEmitResponseHeaders: true` on `AuthenticatorPort`.
   Outside an HTTP response, the procedure pipeline requires matching `authnSideEffects` callbacks

@@ -129,7 +129,7 @@ HTTP. A few transport boundaries differ by design:
 | Redirect responses | Refused via `redirect: 'error'` | Refused on `301`, `302`, `303`, `307`, and `308` with `InProcessServiceError` (`IN_PROCESS_REDIRECT_UNSUPPORTED`) and zero network fallback. |
 | Socket peer (`remoteAddr`) | Supplied by `Deno.serve` | Omitted (no TCP socket). Services using `.withRateLimit()` should supply a custom logical `key` or use `.withProcedureRateLimit()`. |
 | Request body limits (`withBodyLimit`) | Enforced via `Content-Length` or streaming byte counter (`413`) | Enforced identically via the streaming byte counter (`413`). |
-| `AbortSignal.reason` | Transmitted over network cancellation | Delivered directly by reference to the mounted handler. |
+| Cancellation (`AbortSignal.reason`) | Aborting cancels the HTTP exchange. The server sees the connection close; the caller's `reason` is not sent over the network. | The caller's signal reaches the mounted handler, so its request signal aborts with the caller's original `reason`. |
 
 {{ comp callout { type: "TIP" } }}
 For services that use <code>.withRateLimit()</code> on routes called in process, provide a logical
