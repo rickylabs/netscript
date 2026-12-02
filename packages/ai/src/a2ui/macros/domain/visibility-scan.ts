@@ -28,6 +28,8 @@ export {
   type LocalFunctionCatalogIndex,
 };
 
+const OUTBOUND_URL_PROP_RE = /^(?:url|uri|href|src|poster|formAction)$|(?:Url|Uri|Href|Src)$/;
+
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -95,7 +97,8 @@ function scanValue(
     for (const [k, v] of Object.entries(rec)) {
       if (isComponentRoot && (k === 'id' || k === 'component' || k === '@catalogId')) continue;
       if ((handledEvent && k === 'event') || (handledFnCall && k === 'functionCall')) continue;
-      visit(v, inOutbound, false);
+      const propOutbound = inOutbound || OUTBOUND_URL_PROP_RE.test(k);
+      visit(v, propOutbound, false);
     }
   };
 

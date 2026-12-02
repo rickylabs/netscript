@@ -249,28 +249,31 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
 - **Authorized backend reads:** Every macro receives `{ principal, tenant, session, signal }` and an
   optional fail-closed `authorize(args, ctx)` hook (must explicitly return `true`; returning `false`
   or throwing always aborts expansion).
-- **Transactional `ctx.setData` & `'host-only'` isolation:** Writes enter a staging buffer defaulting
-  to `{ visibility: "host-only" }` (explicit opt-ins: `"model-visible"` or `"guest-readable"`). If
-  `expand()` throws or the expanded tree fails catalog validation, secret guards, or action-leak
-  checks, the staging buffer and visibility entries are discarded completely. Any surface carrying
-  `'host-only'` paths automatically locks `sendDataModel: false` (across both `createSurface` and
-  `updateComponents`, aborting if an earlier turn opened the surface with `sendDataModel: true` or
-  lacks a verified lock), re-scans every stored component on the surface and every outgoing
-  `createSurface`, `updateComponents`, and `callRendererFunction` message for outbound references
-  to `'host-only'` pointers (including `event`, `functionCall.args`, `openUrl`, `formatString`
-  `${...}` interpolations, RFC 6901 `-` array appends, template-relative root fallbacks, and
-  undeclared or foreign-catalog `@call` arguments), and produces an `A2uiVisibilityManifest` for
-  `filterDataModelForBoundary`.
+- **Transactional `ctx.setData` & three-tier visibility isolation:** Writes enter a staging buffer
+  defaulting to `{ visibility: "host-only" }` (explicit opt-ins: `"model-visible"` for LLM-visible
+  state or `"guest-readable"` for sandboxed guest iframes only — excluded from LLM boundaries and
+  actions). If `expand()` throws or the expanded tree fails catalog validation, secret guards, or
+  outbound-leak checks, the staging buffer and visibility entries are discarded completely. Any
+  surface carrying non-`"model-visible"` paths automatically locks `sendDataModel: false` (across
+  both `createSurface` and `updateComponents`, aborting on duplicate active `createSurface`,
+  `sendDataModel: true` conflicts, or missing prior lock/component metadata), retains append-only
+  component version history per epoch so renderer-rejected overwrites never hide prior components,
+  re-scans every stored component version and every outgoing `createSurface`, `updateComponents`,
+  and `callRendererFunction` message for outbound references (`event`, `functionCall.args`,
+  `openUrl`, media URL props such as `Image.url`/`Video.url`/`Video.posterUrl`/`AudioPlayer.url`,
+  `formatString` `${...}` interpolations, RFC 6901 `-` array appends, template-relative root
+  fallbacks, and undeclared or foreign-catalog `@call` arguments), and produces an
+  `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
 - **Expander lifetime & partitioning:** A single `A2uiMacroExpander` may be shared across requests
-  or instantiated per request. Its in-memory surface lock/visibility cache is strictly partitioned by
-  `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
+  or instantiated per request. Its in-memory surface lock/visibility/history cache is strictly
+  partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
   `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and commits only
   surfaces touched by each batch using per-surface compare-and-swap so concurrent batches never
   overwrite unrelated or updated surfaces (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). In multi-node
-  or stateless deployments, pass prior surface metadata (`sendDataModel`, `visibilityPaths`, and
-  optional `components`) via `ctx.knownSurfaces` on standalone `updateComponents` and
-  `callRendererFunction` turns (missing or evicted entries always fail closed for both host-only
-  writes and outbound data reads).
+  or stateless deployments, pass prior surface metadata (`exists`, `sendDataModel`,
+  `visibilityPaths`, and `components`) via `ctx.knownSurfaces` on cross-turn operations (missing or
+  evicted entries always fail closed for host-only writes, outbound data reads, relative template
+  bindings, and unverified `createSurface` epochs until `deleteSurface` precedes recreation).
 - **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
   validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
   honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert

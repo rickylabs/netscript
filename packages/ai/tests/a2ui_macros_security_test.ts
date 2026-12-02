@@ -95,10 +95,16 @@ Deno.test('A2uiMacroExpander locks sendDataModel: false for updateComponents acr
   );
   assertEquals(unverifiedErr.code, 'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK');
 
-  // 4. Stateless host supplying knownSurfaces with sendDataModel: false succeeds cleanly
+  // 4. Stateless host supplying knownSurfaces with sendDataModel: false and prior components succeeds cleanly
   const res4 = await exp3.expandMessages([batch[1]!], {
     principal: { id: 'u1' },
-    knownSurfaces: { s1: { sendDataModel: false } },
+    knownSurfaces: {
+      s1: {
+        sendDataModel: false,
+        visibilityPaths: {},
+        components: [{ id: 'root', component: 'Text', text: 'Header' }],
+      },
+    },
   });
   assertEquals(res4.visibilityManifests['s1']?.sendDataModelLocked, true);
 });

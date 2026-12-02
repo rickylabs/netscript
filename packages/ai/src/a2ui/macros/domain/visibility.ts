@@ -12,7 +12,7 @@
  */
 
 import { applyDataModelUpdate, resolveJsonPointer } from '../../domain/json-pointer.ts';
-import type { A2uiComponentNode } from '../../domain/types.ts';
+import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 import {
   buildTemplateScopeMap,
   joinVisibilityPointer,
@@ -119,7 +119,8 @@ export function filterDataModelForBoundary(
 
 /**
  * Verify that an already-extracted {@link ComponentOutboundInspection} (such as from
- * `callRendererFunction.callFunction`) does not reference any `'host-only'` pointer.
+ * `callRendererFunction.callFunction`) does not reference any non-`'model-visible'` pointer
+ * (`'host-only'` or `'guest-readable'`).
  */
 export function assertOutboundInspectionExcludesHostOnly(
   targetLabel: string,
@@ -128,16 +129,16 @@ export function assertOutboundInspectionExcludesHostOnly(
   macroName?: string,
   enclosingBases?: readonly string[],
 ): void {
-  const hostOnlyPaths = Object.entries(manifest.paths)
-    .filter(([, tier]) => tier === 'host-only')
+  const restrictedPaths = Object.entries(manifest.paths)
+    .filter(([, tier]) => tier !== 'model-visible')
     .map(([p]) => p);
-  if (hostOnlyPaths.length === 0) return;
+  if (restrictedPaths.length === 0) return;
 
   if (inspection.opaqueLeakReasons.length > 0) {
     throw new A2uiMacroStructuralError(
       `Outbound payload on "${targetLabel}" uses an unverified dynamic template (${
         inspection.opaqueLeakReasons[0]
-      }) on a surface with host-only data.`,
+      }) on a surface with restricted (host-only/guest-readable) data.`,
       'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
       macroName,
       `/${targetLabel}`,
@@ -145,10 +146,11 @@ export function assertOutboundInspectionExcludesHostOnly(
   }
 
   const checkPointer = (candidate: string, rawRef: string): void => {
-    for (const restricted of hostOnlyPaths) {
+    for (const restricted of restrictedPaths) {
       if (pointersOverlap(candidate, restricted)) {
+        const tier = manifest.paths[restricted] ?? 'host-only';
         throw new A2uiMacroStructuralError(
-          `Action on component "${targetLabel}" references host-only data path "${rawRef}" (restricted by "${restricted}"). Route sensitive action payloads through opaque server-minted handles instead.`,
+          `Action or outbound URL on component "${targetLabel}" references ${tier} data path "${rawRef}" (restricted by "${restricted}"). Route sensitive payloads through opaque server-minted handles instead.`,
           'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
           macroName,
           candidate,
@@ -173,9 +175,10 @@ export function assertOutboundInspectionExcludesHostOnly(
 }
 
 /**
- * Verify that no component outbound payload (`event`, `functionCall`, `openUrl`, `formatString`
- * `${...}` interpolations, or undeclared/foreign `@call` arguments) references a `'host-only'`
- * data pointer. Mirrors `resolveJsonPointer` scope-chain + root-fallback semantics.
+ * Verify that no component outbound payload (`event`, `functionCall`, `openUrl`, media URL props,
+ * `formatString` `${...}` interpolations, or undeclared/foreign `@call` arguments) references a
+ * non-`'model-visible'` (`'host-only'` or `'guest-readable'`) data pointer.
+ * Mirrors `resolveJsonPointer` scope-chain + root-fallback semantics.
  */
 export function assertActionContextExcludesHostOnly(
   components: readonly A2uiComponentNode[],
@@ -184,11 +187,12 @@ export function assertActionContextExcludesHostOnly(
   allSurfaceComponents: readonly A2uiComponentNode[] = components,
   declaredLocalFunctions: LocalFunctionCatalogIndex | ReadonlySet<string> =
     DEFAULT_LOCAL_SAFE_FUNCTIONS,
+  catalogs?: readonly A2uiCatalogDefinition[],
 ): void {
-  const hasHostOnly = Object.values(manifest.paths).some((tier) => tier === 'host-only');
-  if (!hasHostOnly) return;
+  const hasRestricted = Object.values(manifest.paths).some((tier) => tier !== 'model-visible');
+  if (!hasRestricted) return;
 
-  const templateScopes = buildTemplateScopeMap(allSurfaceComponents);
+  const templateScopes = buildTemplateScopeMap(allSurfaceComponents, catalogs);
   for (const comp of components) {
     const inspection = inspectComponentOutboundBindings(comp, declaredLocalFunctions);
     assertOutboundInspectionExcludesHostOnly(

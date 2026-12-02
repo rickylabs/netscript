@@ -1,15 +1,15 @@
 /**
  * Component adjacency and template scope-chain helpers for A2UI macro data-isolation guards.
  *
- * Mirrors `extractDirectChildIds` (`../../application/dynamic-eval.ts`) and `resolveJsonPointer`
- * nested template scope inheritance so relative bindings inside templates (including nested
- * templates and Modal `entryPointChild`/`contentChild` links) resolve against every enclosing
- * template base path.
+ * Mirrors `extractDirectChildIds` (`../../application/dynamic-eval.ts`), supports custom catalog
+ * `kind: 'child' | 'childList'` slots, preserves EVERY historical component version in an epoch
+ * (so a renderer-rejected overwrite never erases a live template edge), and propagates nested
+ * template base paths.
  *
  * @module
  */
 
-import type { A2uiComponentNode } from '../../domain/types.ts';
+import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 
 const MAX_TEMPLATE_CHAIN_DEPTH = 16;
 
@@ -27,17 +27,49 @@ export function joinVisibilityPointer(basePath: string, relativePath: string): s
   return normBase === '/' ? `/${trimmedRel}` : `${normBase}/${trimmedRel}`;
 }
 
+function collectCatalogChildPropKeys(
+  catalogs: readonly A2uiCatalogDefinition[] | undefined,
+): ReadonlySet<string> {
+  const keys = new Set<string>([
+    'child',
+    'trigger',
+    'content',
+    'entryPointChild',
+    'contentChild',
+    'children',
+  ]);
+  if (!catalogs) return keys;
+  for (const cat of catalogs) {
+    if (!cat.components) continue;
+    for (const comp of Object.values(cat.components)) {
+      if (!comp.properties) continue;
+      for (const [propName, schema] of Object.entries(comp.properties)) {
+        if (typeof schema === 'object' && schema !== null && !Array.isArray(schema)) {
+          const kind = (schema as Record<string, unknown>).kind;
+          if (kind === 'child' || kind === 'childList') keys.add(propName);
+        }
+      }
+    }
+  }
+  return keys;
+}
+
 /** Extract direct child component IDs referenced by a flat A2UI component node. */
-export function extractDirectChildIds(comp: A2uiComponentNode): string[] {
+export function extractDirectChildIds(
+  comp: A2uiComponentNode,
+  childPropKeys?: ReadonlySet<string>,
+): string[] {
   const ids: string[] = [];
-  if (typeof comp.child === 'string') ids.push(comp.child);
-  if (typeof comp.trigger === 'string') ids.push(comp.trigger);
-  if (typeof comp.content === 'string') ids.push(comp.content);
-  if (typeof comp.entryPointChild === 'string') ids.push(comp.entryPointChild);
-  if (typeof comp.contentChild === 'string') ids.push(comp.contentChild);
-  if (Array.isArray(comp.children)) {
-    for (const item of comp.children) {
-      if (typeof item === 'string') ids.push(item);
+  const keys = childPropKeys ?? collectCatalogChildPropKeys(undefined);
+  for (const key of keys) {
+    if (!Object.hasOwn(comp, key)) continue;
+    const val = (comp as Record<string, unknown>)[key];
+    if (typeof val === 'string') {
+      ids.push(val);
+    } else if (Array.isArray(val)) {
+      for (const item of val) {
+        if (typeof item === 'string') ids.push(item);
+      }
     }
   }
   if (Array.isArray(comp.tabs)) {
@@ -72,12 +104,26 @@ export function extractTemplateChildren(comp: A2uiComponentNode): readonly Templ
   return out;
 }
 
-/** Build a map from component ID to all enclosing template data base paths on a surface. */
+/**
+ * Build a map from component ID to all enclosing template data base paths on a surface.
+ *
+ * Retains every version of each component ID in `surfaceComponents` so a renderer-rejected
+ * overwrite can never mask a still-active container or template edge.
+ */
 export function buildTemplateScopeMap(
   surfaceComponents: readonly A2uiComponentNode[],
+  catalogs?: readonly A2uiCatalogDefinition[],
 ): ReadonlyMap<string, readonly string[]> {
-  const byId = new Map<string, A2uiComponentNode>();
-  for (const c of surfaceComponents) byId.set(c.id, c);
+  const childPropKeys = collectCatalogChildPropKeys(catalogs);
+  const byId = new Map<string, A2uiComponentNode[]>();
+  for (const c of surfaceComponents) {
+    let list = byId.get(c.id);
+    if (!list) {
+      list = [];
+      byId.set(c.id, list);
+    }
+    list.push(c);
+  }
 
   const scopes = new Map<string, Set<string>>();
   const queue: Array<{ readonly id: string; readonly basePath: string }> = [];
@@ -104,15 +150,17 @@ export function buildTemplateScopeMap(
 
   for (let head = 0; head < queue.length; head++) {
     const { id, basePath } = queue[head]!;
-    const node = byId.get(id);
-    if (!node) continue;
-    for (const childId of extractDirectChildIds(node)) {
-      enqueue(childId, basePath);
-    }
-    for (const tpl of extractTemplateChildren(node)) {
-      enqueue(tpl.componentId, basePath);
-      if (!tpl.path.startsWith('/')) {
-        enqueue(tpl.componentId, joinVisibilityPointer(basePath, tpl.path));
+    const nodes = byId.get(id);
+    if (!nodes) continue;
+    for (const node of nodes) {
+      for (const childId of extractDirectChildIds(node, childPropKeys)) {
+        enqueue(childId, basePath);
+      }
+      for (const tpl of extractTemplateChildren(node)) {
+        enqueue(tpl.componentId, basePath);
+        if (!tpl.path.startsWith('/')) {
+          enqueue(tpl.componentId, joinVisibilityPointer(basePath, tpl.path));
+        }
       }
     }
   }

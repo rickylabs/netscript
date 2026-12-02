@@ -1,12 +1,12 @@
 /**
- * Partitioned, bounded, compare-and-swap surface lock/visibility state store for
+ * Partitioned, bounded, compare-and-swap surface lock/visibility/history state store for
  * {@link createA2uiMacroExpander}.
  *
  * State is partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`
  * so one user/tenant/session NEVER inherits another's `sendDataModel: false` lock or visibility
- * manifest. Each batch snapshots and commits ONLY the surfaces it touches, verifying per-surface
- * version equality synchronously before commit so concurrent batches fail closed instead of
- * overwriting unrelated or updated surfaces.
+ * manifest. Tracks per-partition evictions and retains append-only component version history per
+ * epoch so duplicate `createSurface` calls, LRU evictions, and renderer-rejected overwrites all
+ * fail closed.
  *
  * @module
  */
@@ -30,15 +30,20 @@ import type { A2uiMacroDefinition } from './define-macro.ts';
 /** Error handling policy for recoverable non-structural macro failures. */
 export type A2uiMacroErrorPolicy = 'raise' | 'passthrough';
 
-/** Known persisted surface metadata supplied by stateless hosts for cross-turn `updateComponents`. */
+/** Known persisted surface metadata supplied by stateless hosts for cross-turn updates. */
 export interface A2uiKnownSurfaceMetadata {
+  /**
+   * Explicitly indicate whether the surface currently exists in the renderer (`false` proves
+   * absence so a fresh `createSurface` opens a verified epoch on stateless/evicted hosts).
+   */
+  readonly exists?: boolean;
   /** Surface's default catalog ID. */
   readonly catalogId?: string;
   /** Verified `sendDataModel` setting from the surface's `createSurface` message (`false` = locked). */
   readonly sendDataModel?: boolean;
   /** Existing visibility map entries previously recorded for this surface. */
   readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
-  /** Existing expanded component nodes previously rendered on this surface. */
+  /** Existing expanded component nodes (including prior versions) rendered on this surface. */
   readonly components?: readonly A2uiComponentNode[];
 }
 
@@ -55,14 +60,14 @@ export interface A2uiMacroExpanderOptions {
   /**
    * Maximum `(tenant, principal, session, surfaceId)` entries cached in-memory across turns
    * (default `1024`; set `0` for purely stateless operation backed by `ctx.knownSurfaces`).
-   * Evicted or untracked entries fail closed for both host-only writes and outbound data-binding
-   * reads until the caller supplies `ctx.knownSurfaces` metadata.
+   * Evicted or untracked entries fail closed for host-only writes, outbound data reads, relative
+   * template bindings, and unverified `createSurface` epochs until `ctx.knownSurfaces` supplies
+   * verified state or `deleteSurface` precedes recreation.
    */
   readonly maxTrackedSurfaces?: number;
   /**
    * Error policy for recoverable non-structural failures (`'raise'` default, or `'passthrough'`).
-   * Structural/security errors (authz, secrets, truncation, recursion, invalid wire, host-only
-   * action leaks, `sendDataModel` lock conflicts, concurrent surface mutations) ALWAYS abort.
+   * Structural/security errors ALWAYS abort.
    */
   readonly onError?: A2uiMacroErrorPolicy;
   /**
@@ -90,7 +95,7 @@ export interface A2uiMacroExpandContext {
   readonly signal?: AbortSignal;
   /** Stream completion flag (`false` indicates truncation and ALWAYS aborts expansion). */
   readonly isFinal?: boolean;
-  /** Optional prior surface state supplied by stateless hosts for standalone `updateComponents`. */
+  /** Optional prior surface state supplied by stateless hosts for cross-turn operations. */
   readonly knownSurfaces?: Readonly<Record<string, A2uiKnownSurfaceMetadata>>;
 }
 
@@ -128,16 +133,7 @@ export interface ExpanderScopeIdentity {
 }
 
 /** Optional stateless-host metadata describing a prior surface for cross-turn updates. */
-export interface KnownSurfaceMetadataInput {
-  /** Surface's default catalog ID. */
-  readonly catalogId?: string;
-  /** Verified `sendDataModel` setting from the surface's `createSurface` message. */
-  readonly sendDataModel?: boolean;
-  /** Previously recorded visibility map entries for this surface. */
-  readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
-  /** Previously expanded component nodes rendered on this surface. */
-  readonly components?: readonly A2uiComponentNode[];
-}
+export type KnownSurfaceMetadataInput = A2uiKnownSurfaceMetadata;
 
 /** Immutable snapshot of a single surface persisted in the bounded expander cache. */
 export interface PersistedSurfaceRecord {
@@ -147,17 +143,18 @@ export interface PersistedSurfaceRecord {
   readonly sendDataModel?: boolean;
   /** Whether the full prior visibility map for this surface epoch is verified. */
   readonly visibilityVerified: boolean;
-  /** Whether the full prior component graph for this surface epoch is verified. */
+  /** Whether the full prior component history for this surface epoch is verified. */
   readonly componentsVerified: boolean;
   /** Persisted visibility map entries. */
   readonly visibility: ReadonlyMap<string, A2uiDataVisibility>;
-  /** Persisted expanded component nodes by ID. */
-  readonly components: ReadonlyMap<string, A2uiComponentNode>;
+  /** Append-only history of every component version emitted in this surface epoch. */
+  readonly componentHistory: readonly A2uiComponentNode[];
 }
 
 interface VersionedSurfaceEntry {
   readonly version: number;
-  /** `null` represents a deleted-surface tombstone for concurrent CAS detection. */
+  readonly partitionKey: string;
+  /** `null` represents a deleted-surface tombstone for concurrent CAS & absence detection. */
   readonly record: PersistedSurfaceRecord | null;
 }
 
@@ -168,7 +165,9 @@ export interface BatchSurfaceDraft {
   readonly catalogs: Map<string, string>;
   readonly visibility: Map<string, Map<string, A2uiDataVisibility>>;
   readonly sendDataModel: Map<string, boolean>;
-  readonly components: Map<string, Map<string, A2uiComponentNode>>;
+  readonly componentHistory: Map<string, A2uiComponentNode[]>;
+  readonly liveSurfaces: Set<string>;
+  readonly absenceProven: Set<string>;
   readonly visibilityVerified: Set<string>;
   readonly componentsVerified: Set<string>;
   readonly deletedSurfaces: Set<string>;
@@ -188,6 +187,15 @@ export interface ScopedSurfaceStore {
   commitBatch(ctx: ExpanderScopeIdentity, draft: BatchSurfaceDraft): void;
 }
 
+function buildExpanderPartitionKey(ctx: ExpanderScopeIdentity): string {
+  return JSON.stringify([
+    ctx.tenant !== undefined ? ctx.tenant.id : null,
+    ctx.principal.id,
+    ctx.session !== undefined ? ctx.session.id : null,
+    ctx.session !== undefined && ctx.session.threadId !== undefined ? ctx.session.threadId : null,
+  ]);
+}
+
 /** Build the composite partition key isolating surface state across tenants, principals, and sessions. */
 export function buildExpanderSurfaceKey(ctx: ExpanderScopeIdentity, surfaceId: string): string {
   return JSON.stringify([
@@ -197,6 +205,51 @@ export function buildExpanderSurfaceKey(ctx: ExpanderScopeIdentity, surfaceId: s
     ctx.session !== undefined && ctx.session.threadId !== undefined ? ctx.session.threadId : null,
     surfaceId,
   ]);
+}
+
+/** Validate non-duplicate creation and reset draft state for a `createSurface` epoch. */
+export function prepareDraftForCreateSurface(
+  draft: BatchSurfaceDraft,
+  surfaceId: string,
+  surfaceCatalogId: string,
+  sendDataModel: boolean | undefined,
+): boolean {
+  if (draft.liveSurfaces.has(surfaceId)) {
+    throw new A2uiMacroStructuralError(
+      `Duplicate createSurface for active surface "${surfaceId}" (send deleteSurface before recreating).`,
+      'A2UI_MACRO_DUPLICATE_SURFACE',
+    );
+  }
+  const absenceProven = draft.absenceProven.has(surfaceId);
+  draft.liveSurfaces.add(surfaceId);
+  draft.absenceProven.delete(surfaceId);
+  draft.deletedSurfaces.delete(surfaceId);
+  draft.visibility.set(surfaceId, new Map());
+  draft.componentHistory.set(surfaceId, []);
+  draft.catalogs.set(surfaceId, surfaceCatalogId);
+  if (absenceProven) {
+    draft.visibilityVerified.add(surfaceId);
+    draft.componentsVerified.add(surfaceId);
+    draft.sendDataModel.set(surfaceId, sendDataModel === true);
+  } else {
+    draft.visibilityVerified.delete(surfaceId);
+    draft.componentsVerified.delete(surfaceId);
+    draft.sendDataModel.delete(surfaceId);
+  }
+  return absenceProven;
+}
+
+/** Clear all tracked draft state for a surface upon `deleteSurface` and prove absence. */
+export function prepareDraftForDeleteSurface(draft: BatchSurfaceDraft, surfaceId: string): void {
+  draft.liveSurfaces.delete(surfaceId);
+  draft.absenceProven.add(surfaceId);
+  draft.deletedSurfaces.add(surfaceId);
+  draft.catalogs.delete(surfaceId);
+  draft.visibility.delete(surfaceId);
+  draft.sendDataModel.delete(surfaceId);
+  draft.componentHistory.delete(surfaceId);
+  draft.visibilityVerified.delete(surfaceId);
+  draft.componentsVerified.delete(surfaceId);
 }
 
 /** Extract the set of all surface IDs referenced by a batch of agent-to-renderer messages. */
@@ -222,7 +275,12 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
     ? Math.floor(maxTrackedSurfaces)
     : 1024;
   const entries = new Map<string, VersionedSurfaceEntry>();
+  const evictedPartitions = new Set<string>();
+  let globalEvictionOccurred = false;
   let nextVersion = 1;
+
+  const isPartitionEvicted = (partitionKey: string): boolean =>
+    globalEvictionOccurred || evictedPartitions.has(partitionKey);
 
   return {
     maxTrackedSurfaces: limit,
@@ -232,11 +290,15 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
       touchedSurfaceIds: ReadonlySet<string>,
       knownSurfaces?: Readonly<Record<string, KnownSurfaceMetadataInput>>,
     ): BatchSurfaceDraft {
+      const partitionKey = buildExpanderPartitionKey(ctx);
+      const partitionEvicted = isPartitionEvicted(partitionKey);
       const readVersions = new Map<string, number>();
       const catalogs = new Map<string, string>();
       const visibility = new Map<string, Map<string, A2uiDataVisibility>>();
       const sendDataModel = new Map<string, boolean>();
-      const components = new Map<string, Map<string, A2uiComponentNode>>();
+      const componentHistory = new Map<string, A2uiComponentNode[]>();
+      const liveSurfaces = new Set<string>();
+      const absenceProven = new Set<string>();
       const visibilityVerified = new Set<string>();
       const componentsVerified = new Set<string>();
 
@@ -246,18 +308,31 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
         readVersions.set(sid, existing?.version ?? 0);
         const rec = existing?.record ?? null;
         if (rec) {
+          liveSurfaces.add(sid);
           if (rec.catalogId !== undefined) catalogs.set(sid, rec.catalogId);
           if (rec.sendDataModel !== undefined) sendDataModel.set(sid, rec.sendDataModel);
           if (rec.visibility.size > 0) visibility.set(sid, new Map(rec.visibility));
-          if (rec.components.size > 0) components.set(sid, new Map(rec.components));
+          if (rec.componentHistory.length > 0) {
+            componentHistory.set(sid, [...rec.componentHistory]);
+          }
           if (rec.visibilityVerified) visibilityVerified.add(sid);
           if (rec.componentsVerified) componentsVerified.add(sid);
+        } else if (existing !== undefined) {
+          // Explicit deleted-surface tombstone proves absence in S1.
+          absenceProven.add(sid);
         }
 
         const known = knownSurfaces && Object.hasOwn(knownSurfaces, sid)
           ? knownSurfaces[sid]
           : undefined;
         if (known) {
+          if (known.exists === false) {
+            liveSurfaces.delete(sid);
+            absenceProven.add(sid);
+          } else {
+            liveSurfaces.add(sid);
+            absenceProven.delete(sid);
+          }
           if (known.catalogId !== undefined && !catalogs.has(sid)) {
             catalogs.set(sid, known.catalogId);
           }
@@ -278,15 +353,12 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           }
           if (known.components !== undefined) {
             componentsVerified.add(sid);
-            let compMap = components.get(sid);
-            if (!compMap) {
-              compMap = new Map();
-              components.set(sid, compMap);
-            }
-            for (const c of known.components) {
-              if (!compMap.has(c.id)) compMap.set(c.id, c);
-            }
+            const hist = componentHistory.get(sid) ?? [];
+            hist.push(...known.components);
+            componentHistory.set(sid, hist);
           }
+        } else if (existing === undefined && limit > 0 && !partitionEvicted) {
+          absenceProven.add(sid);
         }
       }
 
@@ -296,7 +368,9 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
         catalogs,
         visibility,
         sendDataModel,
-        components,
+        componentHistory,
+        liveSurfaces,
+        absenceProven,
         visibilityVerified,
         componentsVerified,
         deletedSurfaces: new Set(),
@@ -305,6 +379,7 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
 
     commitBatch(ctx: ExpanderScopeIdentity, draft: BatchSurfaceDraft): void {
       if (limit === 0 || draft.touchedSurfaceIds.size === 0) return;
+      const partitionKey = buildExpanderPartitionKey(ctx);
 
       // Phase 1: verify EVERY touched surface version before mutating anything (atomic CAS).
       for (const sid of draft.touchedSurfaceIds) {
@@ -319,16 +394,17 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
         }
       }
 
-      // Phase 2: commit ONLY surfaces touched by this batch and enforce LRU bound.
+      // Phase 2: commit ONLY surfaces touched by this batch and enforce bounded LRU.
       for (const sid of draft.touchedSurfaceIds) {
         const key = buildExpanderSurfaceKey(ctx, sid);
         const version = ++nextVersion;
         entries.delete(key);
         if (draft.deletedSurfaces.has(sid)) {
-          entries.set(key, { version, record: null });
+          entries.set(key, { version, partitionKey, record: null });
         } else {
           entries.set(key, {
             version,
+            partitionKey,
             record: {
               ...(draft.catalogs.has(sid) ? { catalogId: draft.catalogs.get(sid) } : {}),
               ...(draft.sendDataModel.has(sid)
@@ -337,14 +413,22 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
               visibilityVerified: draft.visibilityVerified.has(sid),
               componentsVerified: draft.componentsVerified.has(sid),
               visibility: new Map(draft.visibility.get(sid) ?? []),
-              components: new Map(draft.components.get(sid) ?? []),
+              componentHistory: [...(draft.componentHistory.get(sid) ?? [])],
             },
           });
         }
         while (entries.size > limit) {
-          const oldestKey = entries.keys().next().value;
-          if (oldestKey === undefined) break;
+          const oldest = entries.entries().next().value;
+          if (oldest === undefined) break;
+          const [oldestKey, oldestEntry] = oldest;
           entries.delete(oldestKey);
+          if (oldestEntry.record !== null && !globalEvictionOccurred) {
+            evictedPartitions.add(oldestEntry.partitionKey);
+            if (evictedPartitions.size > Math.max(limit * 4, 1024)) {
+              globalEvictionOccurred = true;
+              evictedPartitions.clear();
+            }
+          }
         }
       }
     },

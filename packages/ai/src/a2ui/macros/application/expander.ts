@@ -35,6 +35,7 @@ import {
   normalizeVisibilityPointer,
 } from '../domain/visibility.ts';
 import {
+  appendComponentHistory,
   assertCleanMacroPayload,
   assertUniqueComponentIds,
   assertValidIncomingBatch,
@@ -62,6 +63,8 @@ import {
   type A2uiMacroExpansionResult,
   collectTouchedSurfaceIds,
   createScopedSurfaceStore,
+  prepareDraftForCreateSurface,
+  prepareDraftForDeleteSurface,
 } from './expander-state.ts';
 
 export type {
@@ -135,7 +138,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
           record = {
             surfaceId,
             visibility: new Map(draft.visibility.get(surfaceId) ?? []),
-            components: new Map(draft.components.get(surfaceId) ?? []),
+            componentHistory: [...(draft.componentHistory.get(surfaceId) ?? [])],
             sendDataModel: draft.sendDataModel.get(surfaceId),
             visibilityVerified: draft.visibilityVerified.has(surfaceId),
             componentsVerified: draft.componentsVerified.has(surfaceId),
@@ -266,6 +269,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             macro.name,
             fullyExpanded,
             declaredLocalFunctions,
+            baseCatalogs,
           );
 
           for (const id of localIds) usedIds.add(id);
@@ -353,25 +357,24 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
       for (const msg of messages) {
         if ('createSurface' in msg) {
           const cs = msg.createSurface;
-          if (epochRecords.has(getActiveEpochKey(cs.surfaceId))) {
-            surfaceEpochNum.set(cs.surfaceId, (surfaceEpochNum.get(cs.surfaceId) ?? 0) + 1);
-          }
-          draft.deletedSurfaces.delete(cs.surfaceId);
-          draft.visibility.set(cs.surfaceId, new Map());
-          draft.components.set(cs.surfaceId, new Map());
-          draft.visibilityVerified.add(cs.surfaceId);
-          draft.componentsVerified.add(cs.surfaceId);
           const surfaceCatalogId = !cs.catalogId || cs.catalogId === A2UI_MACRO_SIDECAR_CATALOG_ID
             ? fallbackBaseCatalogId
             : cs.catalogId;
-          draft.catalogs.set(cs.surfaceId, surfaceCatalogId);
-          draft.sendDataModel.set(cs.surfaceId, cs.sendDataModel === true);
+          const absenceProven = prepareDraftForCreateSurface(
+            draft,
+            cs.surfaceId,
+            surfaceCatalogId,
+            cs.sendDataModel,
+          );
+          if (epochRecords.has(getActiveEpochKey(cs.surfaceId))) {
+            surfaceEpochNum.set(cs.surfaceId, (surfaceEpochNum.get(cs.surfaceId) ?? 0) + 1);
+          }
 
           const { epochKey, record } = getOrCreateEpochRecord(cs.surfaceId);
-          record.createdInBatch = true;
-          record.visibilityVerified = true;
-          record.componentsVerified = true;
-          record.sendDataModel = cs.sendDataModel === true;
+          record.createdInBatch = absenceProven;
+          record.visibilityVerified = absenceProven;
+          record.componentsVerified = absenceProven;
+          record.sendDataModel = absenceProven ? cs.sendDataModel === true : undefined;
 
           const { components: outComponents, writes } = await expandComponentList(
             cs.surfaceId,
@@ -381,12 +384,8 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             new Set(),
           );
 
-          const compMap = new Map<string, A2uiComponentNode>();
-          for (const c of outComponents) {
-            compMap.set(c.id, c);
-            record.components.set(c.id, c);
-          }
-          draft.components.set(cs.surfaceId, compMap);
+          appendComponentHistory(record.componentHistory, outComponents, cs.surfaceId);
+          draft.componentHistory.set(cs.surfaceId, [...record.componentHistory]);
 
           const mergedData = mergeCreateSurfaceWrites(cs.dataModel, writes);
           taggedMessages.push({
@@ -407,21 +406,17 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
           const uc = msg.updateComponents;
           const surfaceCatalogId = draft.catalogs.get(uc.surfaceId) ?? fallbackBaseCatalogId;
           const { epochKey, record } = getOrCreateEpochRecord(uc.surfaceId);
-          const existingMap = draft.components.get(uc.surfaceId) ?? new Map();
+          const existingIds = new Set(record.componentHistory.map((c) => c.id));
           const { components: outComponents, writes } = await expandComponentList(
             uc.surfaceId,
             record,
             surfaceCatalogId,
             uc.components,
-            new Set(existingMap.keys()),
+            existingIds,
           );
 
-          const nextMap = new Map(existingMap);
-          for (const c of outComponents) {
-            nextMap.set(c.id, c);
-            record.components.set(c.id, c);
-          }
-          draft.components.set(uc.surfaceId, nextMap);
+          appendComponentHistory(record.componentHistory, outComponents, uc.surfaceId);
+          draft.componentHistory.set(uc.surfaceId, [...record.componentHistory]);
 
           if (writes.some((w) => w.visibility !== 'model-visible')) {
             record.updatedWithHostOnlyInBatch = true;
@@ -450,13 +445,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
         } else if ('deleteSurface' in msg) {
           const sid = msg.deleteSurface.surfaceId;
           surfaceEpochNum.set(sid, (surfaceEpochNum.get(sid) ?? 0) + 1);
-          draft.deletedSurfaces.add(sid);
-          draft.catalogs.delete(sid);
-          draft.visibility.delete(sid);
-          draft.sendDataModel.delete(sid);
-          draft.components.delete(sid);
-          draft.visibilityVerified.delete(sid);
-          draft.componentsVerified.delete(sid);
+          prepareDraftForDeleteSurface(draft, sid);
           taggedMessages.push({ message: msg });
         } else if ('callRendererFunction' in msg) {
           assertCleanMacroPayload(
@@ -483,6 +472,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
         latestEpochKeyBySurface,
         draftSendDataModel: draft.sendDataModel,
         declaredLocalFunctions,
+        baseCatalogs,
       });
 
       surfaceStore.commitBatch(ctx, draft);

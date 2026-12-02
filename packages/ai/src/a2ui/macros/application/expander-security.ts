@@ -1,14 +1,18 @@
 /**
  * Final batch-wide security enforcement for {@link createA2uiMacroExpander}:
- * `sendDataModel: false` locking, fail-closed checks on evicted/untracked surfaces for both
- * host-only writes and outbound reads/templates, cross-turn re-scanning of ALL stored surface
- * components, and `callRendererFunction` outbound data-isolation guards.
+ * `sendDataModel: false` locking, fail-closed checks on evicted/untracked surfaces for host-only
+ * writes, outbound reads, relative template refs, and templates, cross-turn re-scanning of EVERY
+ * historical component version on the surface, and `callRendererFunction` outbound guards.
  *
  * @module
  */
 
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import { A2UI_PROTOCOL_VERSION, type A2uiComponentNode } from '../../domain/types.ts';
+import {
+  A2UI_PROTOCOL_VERSION,
+  type A2uiCatalogDefinition,
+  type A2uiComponentNode,
+} from '../../domain/types.ts';
 import { extractTemplateChildren } from '../domain/template-scopes.ts';
 import {
   type A2uiDataVisibility,
@@ -36,7 +40,7 @@ export interface EpochTaggedMessage {
 export interface SurfaceEpochRecord {
   readonly surfaceId: string;
   readonly visibility: Map<string, A2uiDataVisibility>;
-  readonly components: Map<string, A2uiComponentNode>;
+  readonly componentHistory: A2uiComponentNode[];
   sendDataModel?: boolean;
   visibilityVerified: boolean;
   componentsVerified: boolean;
@@ -44,13 +48,19 @@ export interface SurfaceEpochRecord {
   updatedWithHostOnlyInBatch: boolean;
 }
 
+function hasRestrictedVisibilityPaths(manifest: A2uiVisibilityManifest | undefined): boolean {
+  if (!manifest) return false;
+  return Object.values(manifest.paths).some((tier) => tier !== 'model-visible');
+}
+
 /**
  * Enforce final batch-wide security invariants across ALL outgoing messages and surface epochs:
- * 1. Lock `createSurface.sendDataModel = false` for any surface epoch carrying host-only paths.
- * 2. Fail closed if `updateComponents` writes host-only data without a verified lock, or if an
- *    untracked/evicted surface attempts outbound data reads or templates without verified metadata.
- * 3. Re-scan EVERY stored component on the surface AND every outgoing message/call
- *    (`createSurface`, `updateComponents`, `callRendererFunction`) against host-only paths.
+ * 1. Lock `createSurface.sendDataModel = false` for any surface epoch carrying non-model-visible data.
+ * 2. Fail closed if `updateComponents` writes restricted data without a verified lock AND verified
+ *    component history, or if an evicted/stateless surface attempts outbound data reads, relative
+ *    template refs, or unverified templates.
+ * 3. Re-scan EVERY historical component version on the surface AND every outgoing message/call
+ *    (`createSurface`, `updateComponents`, `callRendererFunction`) against restricted paths.
  */
 export function finalizeBatchSecurity(input: {
   readonly taggedMessages: readonly EpochTaggedMessage[];
@@ -58,6 +68,7 @@ export function finalizeBatchSecurity(input: {
   readonly latestEpochKeyBySurface: ReadonlyMap<string, string>;
   readonly draftSendDataModel: Map<string, boolean>;
   readonly declaredLocalFunctions: LocalFunctionCatalogIndex;
+  readonly baseCatalogs?: readonly A2uiCatalogDefinition[];
 }): {
   readonly messages: readonly AgentToRendererMessage[];
   readonly visibilityManifests: Readonly<Record<string, A2uiVisibilityManifest>>;
@@ -73,26 +84,26 @@ export function finalizeBatchSecurity(input: {
     if (rec.updatedWithHostOnlyInBatch && !rec.createdInBatch) {
       if (rec.sendDataModel === true) {
         throw new A2uiMacroStructuralError(
-          `Cannot write host-only data onto surface "${rec.surfaceId}" whose createSurface enabled sendDataModel: true.`,
+          `Cannot write restricted data onto surface "${rec.surfaceId}" whose createSurface enabled sendDataModel: true.`,
           'A2UI_MACRO_SEND_DATA_MODEL_CONFLICT',
         );
       }
-      if (rec.sendDataModel === undefined) {
+      if (rec.sendDataModel === undefined || !rec.componentsVerified) {
         throw new A2uiMacroStructuralError(
-          `Cannot write host-only data onto untracked surface "${rec.surfaceId}" without a verified sendDataModel: false lock (include createSurface or supply ctx.knownSurfaces).`,
+          `Cannot write restricted data onto untracked/evicted surface "${rec.surfaceId}" without verified sendDataModel: false and prior component history (include deleteSurface+createSurface or supply ctx.knownSurfaces with sendDataModel: false and components).`,
           'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
         );
       }
     }
     const manifest = manifestsByEpoch.get(ek);
-    if (manifest && rec.components.size > 0) {
-      const allComps = [...rec.components.values()];
+    if (manifest && rec.componentHistory.length > 0) {
       assertActionContextExcludesHostOnly(
-        allComps,
+        rec.componentHistory,
         manifest,
         undefined,
-        allComps,
+        rec.componentHistory,
         input.declaredLocalFunctions,
+        input.baseCatalogs,
       );
     }
   }
@@ -105,18 +116,18 @@ export function finalizeBatchSecurity(input: {
         const cs = msg.createSurface;
         const locked = manifest?.sendDataModelLocked === true;
         const nextSendDataModel = locked ? false : cs.sendDataModel;
-        if (rec) rec.sendDataModel = nextSendDataModel === true;
-        if (input.latestEpochKeyBySurface.get(cs.surfaceId) === epochKey) {
+        if (rec && rec.createdInBatch) rec.sendDataModel = nextSendDataModel === true;
+        if (rec?.createdInBatch && input.latestEpochKeyBySurface.get(cs.surfaceId) === epochKey) {
           input.draftSendDataModel.set(cs.surfaceId, nextSendDataModel === true);
         }
         if (manifest) {
-          const allComps = [...(rec?.components.values() ?? [])];
           assertActionContextExcludesHostOnly(
             cs.components ?? [],
             manifest,
             undefined,
-            allComps,
+            rec?.componentHistory ?? cs.components ?? [],
             input.declaredLocalFunctions,
+            input.baseCatalogs,
           );
         }
         return {
@@ -144,15 +155,25 @@ export function finalizeBatchSecurity(input: {
               );
             }
           }
-        } else if (
-          !rec.componentsVerified && manifest &&
-          Object.values(manifest.paths).some((t) => t === 'host-only')
-        ) {
+        } else if (!rec.componentsVerified && hasRestrictedVisibilityPaths(manifest)) {
+          const knownIds = new Set(rec.componentHistory.map((c) => c.id));
           for (const comp of uc.components) {
+            const insp = inspectComponentOutboundBindings(comp, input.declaredLocalFunctions);
+            if (
+              insp.opaqueLeakReasons.length > 0 ||
+              insp.rawRefs.some((ref) => !ref.startsWith('/'))
+            ) {
+              throw new A2uiMacroStructuralError(
+                `Cannot bind relative outbound path on stateless/evicted surface "${uc.surfaceId}" with restricted data without verified prior components (supply ctx.knownSurfaces.${uc.surfaceId}.components).`,
+                'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
+                undefined,
+                `/${comp.id}`,
+              );
+            }
             for (const tpl of extractTemplateChildren(comp)) {
-              if (!rec.components.has(tpl.componentId)) {
+              if (!knownIds.has(tpl.componentId)) {
                 throw new A2uiMacroStructuralError(
-                  `Cannot attach template target "${tpl.componentId}" on stateless surface "${uc.surfaceId}" with host-only data without verified prior components (supply ctx.knownSurfaces.${uc.surfaceId}.components).`,
+                  `Cannot attach template target "${tpl.componentId}" on stateless/evicted surface "${uc.surfaceId}" with restricted data without verified prior components (supply ctx.knownSurfaces.${uc.surfaceId}.components).`,
                   'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
                   undefined,
                   `/${comp.id}`,
@@ -162,13 +183,13 @@ export function finalizeBatchSecurity(input: {
           }
         }
         if (manifest) {
-          const allComps = [...(rec?.components.values() ?? [])];
           assertActionContextExcludesHostOnly(
             uc.components,
             manifest,
             undefined,
-            allComps,
+            rec?.componentHistory ?? uc.components,
             input.declaredLocalFunctions,
+            input.baseCatalogs,
           );
         }
       } else if ('callRendererFunction' in msg) {

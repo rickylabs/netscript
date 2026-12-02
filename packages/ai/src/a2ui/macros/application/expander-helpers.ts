@@ -303,6 +303,30 @@ export function dryValidateExpandedNodes(
   }
 }
 
+const MAX_COMPONENT_HISTORY_PER_SURFACE = 4_096;
+
+/** Append deduplicated component versions to epoch history so rejected overwrites never hide prior nodes. */
+export function appendComponentHistory(
+  history: A2uiComponentNode[],
+  incoming: readonly A2uiComponentNode[],
+  surfaceId: string,
+): void {
+  const seen = new Set<string>();
+  for (const existing of history) seen.add(JSON.stringify(existing));
+  for (const node of incoming) {
+    const key = JSON.stringify(node);
+    if (seen.has(key)) continue;
+    if (history.length >= MAX_COMPONENT_HISTORY_PER_SURFACE) {
+      throw new A2uiMacroStructuralError(
+        `Surface "${surfaceId}" exceeded maximum tracked component history (${MAX_COMPONENT_HISTORY_PER_SURFACE}).`,
+        'A2UI_MACRO_SURFACE_COMPONENT_LIMIT',
+      );
+    }
+    seen.add(key);
+    history.push(node);
+  }
+}
+
 /** Verify all outgoing component IDs in a message are unique (throws structural error on collision). */
 export function assertUniqueComponentIds(
   components: readonly A2uiComponentNode[],
