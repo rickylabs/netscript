@@ -40,6 +40,10 @@ export {
   registerMcpTools,
 } from './src/mcp/application/register-tools.ts';
 export {
+  createRawHttpMcpConnector,
+  type RawHttpMcpConnectorOptions,
+} from './src/mcp/adapters/raw-http-connector.ts';
+export {
   StdioMcpTransport,
   type StdioMcpTransportConfig,
 } from './src/mcp/adapters/stdio-transport.ts';
@@ -55,11 +59,16 @@ export {
   type McpAuthMode,
   type McpBackoffConfig,
   type McpClientConnection,
+  type McpClientConnector,
   type McpConnectionState,
   type McpConnectOptions,
   type McpConnectorConfig,
+  type McpInvocationContext,
+  type McpInvocationPrincipal,
+  type McpProtocolVersion,
   type McpReadResourceResult,
   type McpResourceContent,
+  type McpResourceDescriptor,
   type McpServerStatus,
   type McpStateChangeHandler,
   type McpToolDescriptor,
@@ -69,3 +78,38 @@ export {
   type McpTransportPoolSnapshot,
   type McpTransportPort,
 } from './src/ports/mcp-transport.ts';
+export type { ExtractedA2uiMcpResource } from './src/a2ui/mcp/domain/resources.ts';
+export { A2UI_PROTOCOL_VERSION } from './src/a2ui/domain/types.ts';
+export type {
+  A2uiAccessibilityAttributes,
+  A2uiAction,
+  A2uiCheckRule,
+  A2uiComponentNode,
+  A2uiDataBinding,
+  A2uiDynamicBoolean,
+  A2uiDynamicNumber,
+  A2uiDynamicString,
+  A2uiDynamicStringList,
+  A2uiDynamicValue,
+  A2uiEventAction,
+  A2uiExtensions,
+  A2uiFunctionAction,
+  A2uiFunctionCall,
+  A2uiFunctionError,
+  A2uiFunctionResponse,
+  A2uiTemplateChildList,
+} from './src/a2ui/domain/types.ts';
+export type {
+  AgentFunctionResponseMessage,
+  AgentToRendererMessage,
+  CallRendererFunctionMessage,
+  CreateSurfaceMessage,
+  DeleteSurfaceMessage,
+  UpdateComponentsMessage,
+  UpdateDataModelMessage,
+} from './src/a2ui/domain/messages.ts';
+export type {
+  McpUiResourceCsp,
+  McpUiResourceMeta,
+  McpUiResourcePermissions,
+} from './src/mcp-apps/domain/types.ts';

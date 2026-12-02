@@ -1,7 +1,11 @@
 import { AiError } from '../../contracts/errors.ts';
+import { McpUiError } from '../../mcp-apps/domain/types.ts';
+import { assertToolCallableByCaller } from '../../mcp-apps/domain/visibility.ts';
 import type {
   McpConnectionState,
   McpConnectOptions,
+  McpReadResourceResult,
+  McpResourceDescriptor,
   McpStateChangeHandler,
   McpToolDescriptor,
   McpToolResult,
@@ -9,32 +13,13 @@ import type {
   McpTransportPort,
 } from '../../ports/mcp-transport.ts';
 import { createMcpTransport, type McpTransportConfig } from './factory.ts';
+import {
+  attachExtractedMcpResources,
+  type McpPooledToolResult,
+  type McpUiResource,
+} from './pool-resources.ts';
 
-/** Data-only `ui://` resource surfaced from an MCP tool result. */
-export interface McpUiResource {
-  /** The original `ui://` resource URI. */
-  readonly uri: string;
-  /** Alias consumed by iframe/widget renderers. */
-  readonly src: string;
-  /** MIME type of the resource payload, when advertised by the server. */
-  readonly mimeType?: string;
-  /** Inline text payload, when the server returns one. */
-  readonly text?: string;
-  /** Inline base64 payload, when the server returns one. */
-  readonly blob?: string;
-  /** MCP server id that produced the resource. */
-  readonly serverId?: string;
-  /** Server-native tool name that produced the resource. */
-  readonly toolName?: string;
-  /** Tool-call id associated with the result, when present. */
-  readonly toolCallId?: string;
-}
-
-/** MCP tool result plus extracted `ui://` resources. */
-export interface McpPooledToolResult extends McpToolResult {
-  /** Data-only `ui://` resources found in the result payload. */
-  readonly uiResources: readonly McpUiResource[];
-}
+export type { McpPooledToolResult, McpUiResource };
 
 /** Options accepted by {@linkcode createMcpTransportPool}. */
 export interface McpTransportPoolConfig {
@@ -59,6 +44,7 @@ export interface McpTransportPoolOptions {
 interface ToolRoute {
   readonly transport: McpTransportPort;
   readonly remoteName: string;
+  readonly descriptor?: McpToolDescriptor;
 }
 
 const DEFAULT_POOL_ID = 'mcp-pool';
@@ -145,18 +131,104 @@ export class McpTransportPool implements McpTransportPort {
     return tools;
   }
 
-  /** Call a prefixed pooled tool name and extract `ui://` resources from the result. */
+  /** Call a prefixed pooled tool name, enforcing caller visibility and extracting UI/A2UI resources. */
   async callTool(
     name: string,
     args: Readonly<Record<string, unknown>>,
     options: McpConnectOptions = {},
   ): Promise<McpPooledToolResult> {
-    const route = this.#routes.get(name) ?? this.#routeFromName(name);
+    let route = this.#routes.get(name) ?? this.#routeFromName(name);
     if (route === undefined) {
       throw new AiError(`MCP tool "${name}" is not registered in pool "${this.serverId}".`);
     }
+    if (options.context?.caller !== undefined) {
+      if (route.descriptor === undefined) {
+        await this.listTools(options);
+        route = this.#routes.get(name);
+      }
+      if (route?.descriptor === undefined) {
+        throw new McpUiError(
+          `MCP tool "${name}" is not discovered; refusing "${options.context.caller}" call without verified visibility.`,
+          'MCP_UI_TOOL_VISIBILITY_DENIED',
+        );
+      }
+      assertToolCallableByCaller(route.descriptor, options.context.caller);
+    }
     const result = await route.transport.callTool(route.remoteName, args, options);
-    return withUiResources(result, route.transport.serverId, route.remoteName);
+    return attachExtractedMcpResources(result, {
+      serverId: route.transport.serverId,
+      toolName: route.remoteName,
+      toolCallId: result.toolCallId,
+      toolMeta: route.descriptor?._meta,
+    });
+  }
+
+  /**
+   * Read a resource from a specific pooled MCP server (`readResource(serverId, uri, options?)`),
+   * forwarding per-call delegated `McpInvocationContext` (`auth`, `principal`, `traceparent`).
+   */
+  readResource(
+    serverId: string,
+    uri: string,
+    options?: McpConnectOptions,
+  ): Promise<McpReadResourceResult>;
+  /** Single-transport compatibility overload (`readResource(uri, options?)` when pool has 1 server). */
+  readResource(
+    uri: string,
+    options?: McpConnectOptions,
+  ): Promise<McpReadResourceResult>;
+  async readResource(
+    serverIdOrUri: string,
+    uriOrOptions?: string | McpConnectOptions,
+    maybeOptions?: McpConnectOptions,
+  ): Promise<McpReadResourceResult> {
+    if (typeof uriOrOptions === 'string') {
+      const transport = this.#transports.get(serverIdOrUri);
+      if (transport === undefined) {
+        throw new AiError(
+          `MCP server "${serverIdOrUri}" is not registered in pool "${this.serverId}".`,
+        );
+      }
+      if (!transport.readResource) {
+        throw new AiError(
+          `MCP server "${serverIdOrUri}" does not support readResource().`,
+        );
+      }
+      return await transport.readResource(uriOrOptions, maybeOptions);
+    }
+    if (this.#transports.size !== 1) {
+      throw new AiError(
+        `Specify serverId when calling readResource(serverId, uri, options) on multi-server pool "${this.serverId}".`,
+      );
+    }
+    const sole = this.#transports.values().next().value!;
+    if (!sole.readResource) {
+      throw new AiError(`MCP server "${sole.serverId}" does not support readResource().`);
+    }
+    return await sole.readResource(serverIdOrUri, uriOrOptions);
+  }
+
+  /** List resources from a specific pooled MCP server (or all servers when omitted). */
+  async listResources(
+    serverIdOrOptions?: string | McpConnectOptions,
+    maybeOptions?: McpConnectOptions,
+  ): Promise<readonly McpResourceDescriptor[]> {
+    if (typeof serverIdOrOptions === 'string') {
+      const transport = this.#transports.get(serverIdOrOptions);
+      if (transport === undefined) {
+        throw new AiError(
+          `MCP server "${serverIdOrOptions}" is not registered in pool "${this.serverId}".`,
+        );
+      }
+      return transport.listResources ? await transport.listResources(maybeOptions) : [];
+    }
+    const out: McpResourceDescriptor[] = [];
+    for (const transport of this.#transports.values()) {
+      if (transport.listResources) {
+        out.push(...(await transport.listResources(serverIdOrOptions)));
+      }
+    }
+    return out;
   }
 
   /** Subscribe to aggregate pool lifecycle state changes. */
@@ -215,6 +287,7 @@ export class McpTransportPool implements McpTransportPort {
         this.#routes.set(prefixed.name, {
           transport,
           remoteName: prefixed.remoteName,
+          descriptor: prefixed,
         });
         allTools.push(prefixed);
       }
@@ -338,97 +411,5 @@ export function createMcpTransportPoolFromTransports(
 
 /** Extract data-only `ui://` resources from an MCP tool result. */
 export function extractMcpUiResources(result: McpToolResult): readonly McpUiResource[] {
-  return withUiResources(result).uiResources;
-}
-
-function withUiResources(
-  result: McpToolResult,
-  serverId?: string,
-  toolName?: string,
-): McpPooledToolResult {
-  const parsed = parseJson(result.content);
-  const resources = parsed === undefined ? [] : collectUiResources(parsed, {
-    serverId,
-    toolName,
-    toolCallId: result.toolCallId,
-  });
-  return { ...result, uiResources: resources };
-}
-
-interface ResourceContext {
-  readonly serverId?: string;
-  readonly toolName?: string;
-  readonly toolCallId?: string;
-}
-
-function parseJson(value: string): unknown | undefined {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-}
-
-function collectUiResources(value: unknown, context: ResourceContext): readonly McpUiResource[] {
-  const resources = new Map<string, McpUiResource>();
-  visit(value, (candidate) => {
-    const resource = toUiResource(candidate, context);
-    if (resource !== undefined) {
-      resources.set(resource.uri, resource);
-    }
-  });
-  return [...resources.values()];
-}
-
-function visit(value: unknown, inspect: (value: Readonly<Record<string, unknown>>) => void): void {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      visit(item, inspect);
-    }
-    return;
-  }
-  if (!isRecord(value)) {
-    return;
-  }
-  inspect(value);
-  for (const child of Object.values(value)) {
-    visit(child, inspect);
-  }
-}
-
-function toUiResource(
-  value: Readonly<Record<string, unknown>>,
-  context: ResourceContext,
-): McpUiResource | undefined {
-  const resource = isRecord(value.resource) ? value.resource : value;
-  const uri = stringValue(resource.uri);
-  if (uri === undefined || !uri.startsWith('ui://')) {
-    return undefined;
-  }
-  return {
-    uri,
-    src: uri,
-    ...optionalString('mimeType', resource.mimeType),
-    ...optionalString('text', resource.text),
-    ...optionalString('blob', resource.blob),
-    ...optionalString('serverId', context.serverId),
-    ...optionalString('toolName', context.toolName),
-    ...optionalString('toolCallId', context.toolCallId),
-  };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function stringValue(value: unknown): string | undefined {
-  return typeof value === 'string' && value.length > 0 ? value : undefined;
-}
-
-function optionalString(
-  key: string,
-  value: unknown,
-): Readonly<Record<string, string>> {
-  const string = stringValue(value);
-  return string === undefined ? {} : { [key]: string };
+  return attachExtractedMcpResources(result, { toolCallId: result.toolCallId }).uiResources;
 }

@@ -82,15 +82,71 @@ accepts one transport accepts a pool.
   rows: [
     { name: "connect(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Open every pooled transport and return the discovered tools, name-prefixed by server id so two servers' tools never collide." },
     { name: "listTools(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Re-list tools from all pooled transports without tearing down warm connections." },
-    { name: "callTool(name, args, options)", type: "Promise<McpPooledToolResult>", desc: "Route a prefixed tool name to its server and extract any `ui://` resources from the result." },
+    { name: "callTool(name, args, options)", type: "Promise<McpPooledToolResult>", desc: "Route a prefixed tool name to its server, enforce caller visibility (`model` vs `app`), and extract `ui://` and `application/a2ui+json` resources." },
+    { name: "readResource(serverId, uri, options)", type: "Promise<McpReadResourceResult>", desc: "Fetch a resource from a specific pooled server, forwarding per-call delegated auth, principal, and traceparent context." },
+    { name: "listResources(serverId?, options?)", type: "Promise<readonly McpResourceDescriptor[]>", desc: "List resources from one server or across the entire pool." },
     { name: "state / onStateChange", type: "McpConnectionState", desc: "The aggregate lifecycle across all pooled transports." },
     { name: "server(serverId) / serverIds", type: "McpTransportPort | undefined", desc: "Reach a single pooled transport when you need it." },
     { name: "stop()", type: "Promise<void>", desc: "Stop every pooled transport and clear discovered tool routes." }
   ]
 }) }}
 
-`registerMcpTools(registry, transport)` surfaces the remote tools into a `ToolRegistryPort` and
-returns an `McpToolRegistration` whose `.stop()` detaches them, so registration is reversible.
+`registerMcpTools(registry, transport)` filters discovered tools through `filterModelVisibleTools`
+(hiding `visibility: ["app"]`-only tools from the LLM), tags registered calls with
+`context.caller = "model"`, and returns an `McpToolRegistration` whose `.stop()` detaches them.
+
+## Raw Streamable-HTTP mode and per-call delegated auth
+
+When consuming MCP Apps or A2UI-over-MCP servers, set `mode: "raw"` on a Streamable-HTTP transport
+(or use `createRawHttpMcpConnector`) so full tool `_meta`, `structuredContent`, raw `contentBlocks`,
+result-level `_meta` overrides, `resources/list`, and `resources/read` metadata are preserved
+losslessly over JSON or Server-Sent Events:
+
+- **Dual protocol negotiation:** Supports both MCP `2025-11-25` (`initialize` + `Mcp-Session-Id`)
+  and stateless MCP `2026-07-28` per-request capability negotiation (`_meta.clientCapabilities`).
+  Non-UI hosts advertise `clientCapabilities: {}` so servers degrade cleanly without UI payloads.
+- **Per-call delegated `McpInvocationContext`:** Pass per-request `auth`, `principal`, and
+  `traceparent` on `callTool` and `pool.readResource(serverId, uri, { context })` without mutating
+  shared transport credentials.
+
+```ts
+import { createMcpTransportPool } from "@netscript/ai/mcp";
+
+const pool = createMcpTransportPool({
+  servers: [{
+    kind: "streamable-http",
+    serverId: "billing",
+    url: "https://mcp.acme.example/rpc",
+    mode: "raw",
+    protocolVersion: "2025-11-25",
+  }],
+});
+
+const result = await pool.callTool(
+  "billing__view_invoice",
+  { invoiceId: "inv_42" },
+  {
+    context: {
+      caller: "model",
+      auth: { mode: "oauth", accessToken: "per-user-token" },
+      principal: { id: "user-7" },
+    },
+  },
+);
+console.log(result.structuredContent, result.uiResources, result.a2uiResources);
+
+// Read the referenced ui:// HTML resource using the same delegated user context.
+const firstUi = result.uiResources[0];
+if (firstUi) {
+  const resource = await pool.readResource("billing", firstUi.uri, {
+    context: {
+      auth: { mode: "oauth", accessToken: "per-user-token" },
+      principal: { id: "user-7" },
+    },
+  });
+  console.log(resource.contents[0]?.mimeType);
+}
+```
 
 ## Discover MCP servers through Aspire
 
@@ -155,10 +211,102 @@ netscript plugin ai mcp list
 > import map before importing the generated config: `deno add jsr:@netscript/sdk@<version>`.
 > Local-source workspaces already resolve the workspace SDK member and should not add a JSR pin.
 
+## MCP Apps protocol and security (`@netscript/ai/mcp-apps`)
+
+`@netscript/ai/mcp-apps` implements the browser- and server-safe **MCP Apps**
+(`io.modelcontextprotocol/ui`, `2026-01-26`) protocol types, metadata schemas, CSP builders, and
+pre-serialization bridge guards with zero runtime npm dependencies:
+
+- **Strict tool vs resource `_meta.ui` separation:** `parseMcpUiToolMeta` parses tool-level
+  `resourceUri` (with legacy `_meta["ui/resourceUri"]` fallback) and `visibility`
+  (`["model", "app"]` default, or `["app"]` for UI-only tools). `parseMcpUiResourceMeta` and
+  `resolveResourceUiMeta` parse resource-level `csp`, `permissions`, `prefersBorder`, and `domain`
+  (preferring `resources/read` metadata over `resources/list`).
+- **Visibility enforcement:** `filterModelVisibleTools` hides `["app"]`-only tools from LLM tool
+  discovery, and `assertToolCallableByCaller` rejects unauthorized callers (`MCP_UI_TOOL_VISIBILITY_DENIED`)
+  at invocation time.
+- **Two-origin Proxy CSP vs Guest CSP:** `sanitizeMcpUiCsp` validates at most 8 bounded HTTPS
+  origins per directive (rejecting wildcards, `http:`, loopback/private IPs, credentials, paths,
+  and disallowed host/proxy origins). `buildProxyCspHeader` produces the nonce-gated outer sandbox
+  proxy header (`connect-src 'none'`, explicit `frame-ancestors`, zero `'unsafe-inline'`), while
+  `buildGuestCspMeta` and `buildDirectResourceCspHeader` build the isolated opaque-origin guest CSP.
+  `buildPermissionsAllowAttribute` defaults to deny-all and delegates only the intersection of
+  requested and host-approved permissions (never `clipboard-read`).
+- **Pre-serialization bridge guards:** `validateBridgePayload` and `parseBridgePayloadJson` walk
+  untrusted `postMessage` payloads with cycle detection, plain-object checks, depth/node/UTF-8 byte
+  budgets, and `__proto__`/`constructor`/`prototype` rejection **before** any serialization.
+  `isSandboxControlMethod` isolates reserved `ui/notifications/sandbox-*` messages,
+  `validateMcpUiBridgeMessage` validates method envelopes, and `clampWidgetDimensions` /
+  `createDimensionThrottle` bound guest resize traffic.
+
+```ts
+import {
+  buildGuestCspMeta,
+  buildPermissionsAllowAttribute,
+  buildProxyCspHeader,
+  sanitizeMcpUiCsp,
+  validateMcpUiBridgeMessage,
+} from "@netscript/ai/mcp-apps";
+
+const safeCsp = sanitizeMcpUiCsp(
+  { connectDomains: ["https://api.acme.example"], resourceDomains: ["https://cdn.acme.example"] },
+  { disallowedOrigins: ["https://app.acme.example", "https://sandbox.acme.example"] },
+);
+
+const proxyHeader = buildProxyCspHeader({
+  allowedHostOrigins: ["https://app.acme.example"],
+  scriptNonce: "nonce1234567890abcdef",
+});
+const guestMeta = buildGuestCspMeta(safeCsp);
+const allowAttr = buildPermissionsAllowAttribute({ clipboardWrite: true }, { clipboardWrite: true });
+
+const msg = validateMcpUiBridgeMessage({
+  jsonrpc: "2.0",
+  id: 1,
+  method: "ui/open-link",
+  params: { url: "https://docs.acme.example" },
+});
+console.log(proxyHeader, guestMeta, allowAttr, msg.method);
+```
+
+## A2UI MCP Catalog and A2UI-over-MCP (`@netscript/ai/a2ui/mcp`)
+
+`@netscript/ai/a2ui/mcp` ships the pure-TypeScript **A2UI MCP Catalog v1.0**
+(`https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json`) plus A2UI-over-MCP resource
+helpers (`application/a2ui+json`, `a2ui://` URIs):
+
+- **`MCP_CATALOG_DEFINITION` (`McpApp` + 5 functions):** `callMcpTool` (with latest-call-wins
+  `targetDataPath` race guard and inert tool-result data handling), spec-compliant pure-TS JMESPath
+  `transformData` (all 26 standard functions), transactional `updateDataModel`, `split`, and
+  linear-time PikeVM `regexCapture` (immune to ReDoS).
+- **A2UI-over-MCP resources:** `createA2uiMcpResource` and `createA2uiToolResource` construct
+  validated `application/a2ui+json` MCP resources, and `extractA2uiMcpResources` extracts them from
+  tool results with result-level override precedence over tool defaults.
+
+```ts
+import { createMcpCatalogFunctionRuntime, evaluateJmespath } from "@netscript/ai/a2ui/mcp";
+
+const runtime = createMcpCatalogFunctionRuntime();
+const activeNames = evaluateJmespath("items[?active].name | sort(@)", {
+  items: [
+    { name: "gamma", active: true },
+    { name: "alpha", active: true },
+    { name: "beta", active: false },
+  ],
+});
+const groups = runtime.invokeSync(
+  "regexCapture",
+  { value: "INV-2026-0042", pattern: "^([A-Z]+)-(\\d{4})-(\\d+)$" },
+  { dataModel: {} },
+);
+console.log(activeNames, groups); // ["alpha", "gamma"], ["INV", "2026", "0042"]
+```
+
 ## `ui://` resources
 
-An MCP tool result can embed `ui://` resources: UI content that the server authored, not you. The
-pool surfaces them on every `McpPooledToolResult` as `uiResources`, and
+An MCP tool result can carry `ui://` resources (inline blocks, result-level `_meta.ui.resourceUri`
+overrides, or tool-level `_meta.ui.resourceUri` defaults). The pool surfaces them on every
+`McpPooledToolResult` as `uiResources` (and A2UI payloads as `a2uiResources`), and
 `extractMcpUiResources(result)` pulls the data-only `McpUiResource` records from any raw tool
 result. The engine extracts these resources and never renders them.
 
@@ -182,5 +330,6 @@ Turn agent output into a chat that survives reload with [durable chat](/ai/durab
 
 - The [AI engine](/ai/engine/) describes the tool registry, the agent loop and the
   `McpTransportPort` seam.
+- The [A2UI guide](/ai/a2ui/) covers declarative A2UI v1.0 surfaces and the A2UI MCP Catalog.
 - The [chat UI](/ai/chat-ui/) renders tool cards, `render_ui` blocks and the `McpUiWidget` island.
-- The [`@netscript/ai` reference](/reference/ai/) lists every `./mcp` export.
+- The [`@netscript/ai` reference](/reference/ai/) lists every `./mcp`, `./mcp-apps`, and `./a2ui/mcp` export.
