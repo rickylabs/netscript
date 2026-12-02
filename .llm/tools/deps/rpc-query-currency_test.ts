@@ -5,7 +5,7 @@ const root = new URL('../../../', import.meta.url);
 Deno.test('RPC and query dependency floors qualify the canary.5 family together', async () => {
   const config = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
   for (const name of ['client', 'contract', 'openapi', 'otel', 'server', 'tanstack-query', 'zod']) {
-    assertEquals(config.catalog[`@orpc/${name}`], '^1.16.6', `@orpc/${name}`);
+    assertEquals(config.catalog[`@orpc/${name}`], '^1.17.3', `@orpc/${name}`);
   }
   for (const name of ['query-core', 'preact-query']) {
     assertEquals(config.catalog[`@tanstack/${name}`], '^5.108.4', name);

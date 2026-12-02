@@ -75,11 +75,12 @@ Deno.test('auth me accepts an empty request over OpenAPI and RPC (#1999)', async
     const response = await rpc('/me', JSON.stringify({ json: 'not-an-object' }));
     assertEquals(response.status, 400);
     const { json: error } = await readJson(response) as {
-      json: { code: string; data: { issues: { expected: string; message: string }[] } };
+      json: { code: string; data: { issues: { message: string; path?: readonly unknown[] }[] } };
     };
     assertEquals(error.code, 'BAD_REQUEST');
     const [issue] = error.data.issues;
-    assertEquals(issue.expected, 'object');
+    // @orpc/server 1.17+ sanitizes public validation issues via toPublicSchemaIssue ({ message, path }).
+    assert(issue.message.includes('expected object'), issue.message);
     assert(issue.message.includes('received string'), issue.message);
     assertFalse(JSON.stringify(error).includes('expected undefined'));
   });
