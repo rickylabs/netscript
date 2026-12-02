@@ -18,6 +18,7 @@ provider SDK.
 | `@netscript/ai/contracts` | `./src/contracts/mod.ts` | [Domain vocabulary](#domain-contracts-netscriptaicontracts): messages, content parts, model identity, agent chunks, usage, errors. |
 | `@netscript/ai/ports` | `./src/ports/mod.ts` | [Capability port interfaces](#capability-ports-netscriptaiports), their no-op/unconfigured defaults, and the provider registries. |
 | `@netscript/ai/skills` | `./src/skills/mod.ts` | [Validated Agent Skills](/reference/ai/skills/) parsing, loading, tag and semantic matching, and an in-memory content source. |
+| `@netscript/ai/a2ui` | `./src/a2ui/mod.ts` | [A2UI v1.0 protocol core](#a2ui-v10-protocol-core-netscriptaia2ui): wire schemas, atomic surface store, Basic Catalog functions, and security guards. |
 | `@netscript/ai/anthropic` | `./anthropic.ts` | [Anthropic model provider](#netscriptaianthropic) (wraps `@tanstack/ai-anthropic`). |
 | `@netscript/ai/openai-compatible` | `./openai-compatible.ts` | [OpenAI-compatible model provider](#netscriptaiopenai-compatible) (any base URL / key / model list). |
 | `@netscript/ai/openrouter` | `./openrouter.ts` | [OpenRouter model provider](#netscriptaiopenrouter) with reasoning-effort passthrough. |
@@ -296,6 +297,22 @@ modes, and lifecycle state.
 | `McpAuthConfig` / `McpAuthMode` | type alias | Injected auth: `"none"`, `"api-token"`, or `"oauth"`. |
 | `McpConnectionState` | type alias | `"disconnected" \| "connecting" \| "connected" \| "reconnecting" \| "closed"`. |
 | `McpToolRegistration` / `McpToolDescriptor` / `McpToolResult` | interface | Registration and tool-call vocabulary. |
+
+## A2UI v1.0 protocol core (`@netscript/ai/a2ui`)
+
+Zero-dependency TypeScript core for A2UI v1.0 declarative surfaces, bidirectional messaging, RFC 6901
+JSON Pointer resolution, Basic Catalog validation/functions, and fail-closed link/secret security
+guards.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `A2UI_PROTOCOL_VERSION` / `A2UI_BASIC_CATALOG_ID` | const | Protocol version (`"1.0"`) and Basic Catalog URI. |
+| `parseAgentToRendererMessage` / `parseRendererToAgentMessage` | function | Strict A2UI v1.0 wire-envelope validators returning `{ ok: true, value }` or `{ ok: false, issues }`. |
+| `createA2uiSurfaceStore` / `A2uiSurfaceStore` | function / interface | Atomic per-surface component graph, data model, dynamic value evaluation, and topology validation. |
+| `createRendererToAgentProcessor` / `RendererToAgentMessageProcessor` / `createRendererFunctionCalls` | function / interface | Bidirectional action, agent/renderer function-call (`functionCallId`), and error dispatcher. |
+| `BASIC_CATALOG_COMPONENTS` / `BASIC_CATALOG_DEFINITION` / `BASIC_CATALOG_FUNCTIONS` / `createBasicCatalogFunctionRuntime` | const / function | Closed Basic Catalog component descriptors and ReDoS-safe / Intl built-in function runtime. |
+| `createOriginCheckedLinkPolicy` / `OriginCheckedLinkPolicy` | function / interface | Scheme and privileged-origin guard for `openUrl` and navigation links. |
+| `assertNoUnredactedSecrets` / `isRedactedSecretHandle` | function | Fail-closed recursive secret-leak detector and strict redacted-handle guard. |
 
 ## Testing (`@netscript/ai/testing`)
 

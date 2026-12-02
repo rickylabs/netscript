@@ -23,6 +23,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'context/01-how-the-web-became-the-default.mdx',
       'context/02-how-the-web-stack-grew-up.mdx',
       'llms.txt',
+      'pages/ai/a2ui/index.md',
       'pages/ai/agent-tooling/index.md',
       'pages/ai/chat-ui/index.md',
       'pages/ai/durable-chat/index.md',
@@ -318,7 +319,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3432786,
-    documentCount: 297,
-    sha256: '551ea6e26da9dc2b372c301674be857fcf071740847cd0a9b94938259d4d0fc2',
+    sourceBytes: 3443488,
+    documentCount: 298,
+    sha256: '463058d40d75d941f57c8a61063b7b905a3ac0f56966487539c35cfdc29e1335',
   };
