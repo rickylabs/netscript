@@ -9,11 +9,32 @@
 
 import { z } from 'zod';
 import { type AgentToRendererMessage, parseAgentToRendererMessage } from '@netscript/ai/a2ui';
+import { validateBridgePayload } from '@netscript/ai/mcp-apps';
 
-const metadataRecordZodSchema: z.ZodRecord<z.ZodString, z.ZodUnknown> = z.record(
-  z.string(),
-  z.unknown(),
-);
+function hasControlOrWhitespace(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isSafeMetadataRecord(value: unknown): boolean {
+  try {
+    validateBridgePayload(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const metadataRecordZodSchema: z.ZodCustom<Record<string, unknown>, Record<string, unknown>> = z
+  .custom<Record<string, unknown>>(
+    (value) =>
+      typeof value === 'object' && value !== null && !Array.isArray(value) &&
+      isSafeMetadataRecord(value),
+    'Metadata record must be a bounded, prototype-safe JSON object.',
+  );
 
 /** Concrete schema for a {@link import('@netscript/ai/contracts').ToolCallState}. */
 export const toolCallStateZodSchema: z.ZodEnum<{
@@ -112,8 +133,11 @@ export const mcpAppResourceChunkZodSchema: z.ZodObject<{
   meta: z.ZodOptional<typeof metadataRecordZodSchema>;
 }> = z.object({
   type: z.literal('mcp-app-resource'),
-  uri: z.string().startsWith('ui://'),
-  mimeType: z.string(),
+  uri: z.string().startsWith('ui://').refine(
+    (value) => value.length > 'ui://'.length && !hasControlOrWhitespace(value),
+    'MCP App resource URI must be a non-empty ui:// URI without whitespace or control characters.',
+  ),
+  mimeType: z.string().min(1),
   serverName: z.string().optional(),
   toolCallId: z.string().optional(),
   meta: metadataRecordZodSchema.optional(),

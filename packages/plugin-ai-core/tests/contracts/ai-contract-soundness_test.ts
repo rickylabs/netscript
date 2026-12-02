@@ -1,5 +1,13 @@
 import { assert, assertEquals } from '@std/assert';
 import type {
+  A2uiMessageChunk,
+  A2uiStreamStatusChunk,
+  AgentChunk,
+  McpAppResourceChunk,
+} from '@netscript/ai/contracts';
+import { A2UI_BASIC_CATALOG_ID } from '@netscript/ai/a2ui';
+import { MCP_APP_RESOURCE_MIME_TYPE } from '@netscript/ai/mcp-apps';
+import type {
   ChatChunk,
   ChatInput,
   EmbedInput,
@@ -84,11 +92,102 @@ const _validReasoningChunk = {
 
 const _reasoningIsChatChunk: ChatChunk = _validReasoningChunk;
 
-Deno.test('chat chunk schema validates the reasoning-delta frame (lockstep with @netscript/ai)', () => {
+// Compile-time lockstep drift guard: ChatChunk and @netscript/ai/contracts AgentChunk must stay
+// 1-to-1 on every discriminant tag and UI frame shape.
+type AssertExact<T, U> = [T] extends [U] ? ([U] extends [T] ? true : never) : never;
+const _chunkTypeLockstep: AssertExact<ChatChunk['type'], AgentChunk['type']> = true;
+
+const _validA2uiMessageChunk = {
+  type: 'a2ui-message',
+  surfaceId: 'surface-1',
+  isFinal: true,
+  message: {
+    version: '1.0',
+    createSurface: { surfaceId: 'surface-1', catalogId: A2UI_BASIC_CATALOG_ID },
+  },
+} satisfies A2uiMessageChunk;
+const _a2uiMessageIsChatChunk: ChatChunk = _validA2uiMessageChunk;
+
+const _validA2uiStreamStatusChunk = {
+  type: 'a2ui-stream-status',
+  surfaceId: 'surface-1',
+  status: 'truncated',
+  isFinal: false,
+  error: { code: 'A2UI_EXPRESS_TRUNCATED', message: 'Truncated block', line: 2, column: 5 },
+} satisfies A2uiStreamStatusChunk;
+const _a2uiStatusIsChatChunk: ChatChunk = _validA2uiStreamStatusChunk;
+
+const _validMcpAppResourceChunk = {
+  type: 'mcp-app-resource',
+  uri: 'ui://charts/revenue',
+  mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+  serverName: 'analytics',
+  toolCallId: 'call-1',
+  meta: { prefersBorder: true },
+} satisfies McpAppResourceChunk;
+const _mcpAppIsChatChunk: ChatChunk = _validMcpAppResourceChunk;
+
+const _badMcpAppChunk: ChatChunk = {
+  type: 'mcp-app-resource',
+  // @ts-expect-error - uri must be a string
+  uri: 42,
+  mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+};
+
+const _badA2uiStatusChunk: ChatChunk = {
+  type: 'a2ui-stream-status',
+  // @ts-expect-error - status must be one of streaming | complete | truncated | error
+  status: 'unknown',
+  isFinal: false,
+};
+
+Deno.test('chat chunk schema validates reasoning, A2UI, and MCP App frames (lockstep with @netscript/ai)', () => {
+  assertEquals(_chunkTypeLockstep, true);
   const parsed = ChatChunkSchema.parse(_validReasoningChunk);
   assertEquals(parsed, { type: 'reasoning', delta: 'thinking...' });
   assert(!ChatChunkSchema.safeParse({ type: 'reasoning' }).success);
   assertEquals(_reasoningIsChatChunk.type, 'reasoning');
+
+  assertEquals(ChatChunkSchema.parse(_validA2uiMessageChunk).type, 'a2ui-message');
+  assertEquals(_a2uiMessageIsChatChunk.type, 'a2ui-message');
+  assert(
+    !ChatChunkSchema.safeParse({
+      type: 'a2ui-message',
+      isFinal: true,
+      message: { version: '2.0', deleteSurface: { surfaceId: 's' } },
+    }).success,
+  );
+
+  assertEquals(ChatChunkSchema.parse(_validA2uiStreamStatusChunk).type, 'a2ui-stream-status');
+  assertEquals(_a2uiStatusIsChatChunk.type, 'a2ui-stream-status');
+  assertEquals(_badA2uiStatusChunk.type, 'a2ui-stream-status');
+
+  assertEquals(ChatChunkSchema.parse(_validMcpAppResourceChunk).type, 'mcp-app-resource');
+  assertEquals(_mcpAppIsChatChunk.type, 'mcp-app-resource');
+  assertEquals(_badMcpAppChunk.type, 'mcp-app-resource');
+  assert(
+    !ChatChunkSchema.safeParse({
+      type: 'mcp-app-resource',
+      uri: 'https://evil.example/widget',
+      mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+    }).success,
+  );
+  assert(
+    !ChatChunkSchema.safeParse({
+      type: 'mcp-app-resource',
+      uri: 'ui://',
+      mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+    }).success,
+  );
+  const pollutedMeta = JSON.parse('{"__proto__":{"polluted":true}}');
+  assert(
+    !ChatChunkSchema.safeParse({
+      type: 'mcp-app-resource',
+      uri: 'ui://charts/revenue',
+      mimeType: MCP_APP_RESOURCE_MIME_TYPE,
+      meta: pollutedMeta,
+    }).success,
+  );
 });
 
 Deno.test('ai contract exposes a precise, non-loosened type surface', () => {

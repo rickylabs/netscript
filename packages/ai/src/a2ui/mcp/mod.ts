@@ -18,7 +18,7 @@ export {
 } from './domain/catalog.ts';
 export { evaluateJmespath, isJmesTruthy } from './domain/jmespath-eval.ts';
 export { JmespathError } from './domain/jmespath-lexer.ts';
-export { safeRegexCapture } from './domain/safe-regex-capture.ts';
+export { safeRegexCapture, type SafeRegexWorkBudget } from './domain/safe-regex-capture.ts';
 export {
   type A2uiEmbeddedToolResourceBlock,
   type A2uiMcpResourcePayload,

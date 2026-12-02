@@ -4,6 +4,7 @@ import {
   BASIC_CATALOG_DEFINITION,
   createA2uiSurfaceStore,
 } from '../src/a2ui/mod.ts';
+import { compileExpress, generateA2uiPromptSnippet } from '../src/a2ui/express/mod.ts';
 import {
   A2UI_MCP_CATALOG_ID,
   A2UI_MEDIA_TYPE,
@@ -363,4 +364,28 @@ Deno.test('A2UI-over-MCP resources and McpApp catalog schema honor result-level 
   assertEquals(extractedFallback.length, 1);
   assertEquals(extractedFallback[0]!.uri, 'a2ui://acme/default');
   assertEquals(extractedFallback[0]!.source, 'tool-default');
+});
+
+Deno.test('MCP_CATALOG_DEFINITION supports Express positional compilation and prompt generation', () => {
+  const catalogs = [BASIC_CATALOG_DEFINITION, MCP_CATALOG_DEFINITION];
+  const prompt = generateA2uiPromptSnippet(catalogs);
+  assertEquals(prompt.includes('callMcpTool'), true);
+  assertEquals(prompt.includes('transformData'), true);
+  assertEquals(prompt.includes('McpApp'), true);
+
+  const msgs = compileExpress(
+    `
+      surface("mcp-express")
+      root = Column([
+        Text(transformData("user.name", $/payload)),
+        McpApp(htmlContent="<div>Widget</div>", title="Stats"),
+      ])
+      $/payload = { user: { name: "Ada" } }
+    `,
+    catalogs,
+  );
+  const store = createA2uiSurfaceStore({ catalogs });
+  assertEquals(store.processMessages(msgs).ok, true);
+  const surface = store.getSurface('mcp-express');
+  assertEquals(surface?.components.get('root_children_1')?.['@catalogId'], A2UI_MCP_CATALOG_ID);
 });

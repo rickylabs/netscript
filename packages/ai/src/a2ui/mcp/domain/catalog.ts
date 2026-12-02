@@ -51,6 +51,7 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
       'Invoke an MCP tool by name and optionally write the result payload to targetDataPath with latest-call-wins semantics.',
     returnType: 'any',
     requiredArgs: ['name'],
+    argOrder: ['name', 'arguments', 'targetDataPath'],
     allowedCallers: 'rendererOnly',
   },
   transformData: {
@@ -58,6 +59,7 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
     description: 'Evaluate a standard JMESPath expression against input data.',
     returnType: 'any',
     requiredArgs: ['jmespath', 'data'],
+    argOrder: ['jmespath', 'data'],
     allowedCallers: 'both',
   },
   updateDataModel: {
@@ -66,6 +68,7 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
       'Write a key-value map of absolute or relative pointers to the surface data model.',
     returnType: 'any',
     requiredArgs: ['updates'],
+    argOrder: ['updates'],
     allowedCallers: 'rendererOnly',
   },
   split: {
@@ -74,6 +77,7 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
       'Split a string (or array of strings) by a literal separator (empty separator splits into Unicode code points).',
     returnType: 'any',
     requiredArgs: ['value', 'separator'],
+    argOrder: ['value', 'separator'],
     allowedCallers: 'both',
   },
   regexCapture: {
@@ -82,6 +86,7 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
       'Extract capture groups from the first safe A2UI regex match (or null when unmatched; unmatched optional groups return "").',
     returnType: 'any',
     requiredArgs: ['value', 'pattern'],
+    argOrder: ['value', 'pattern'],
     allowedCallers: 'both',
   },
 };
@@ -90,6 +95,8 @@ export const MCP_CATALOG_FUNCTIONS: Readonly<Record<string, A2uiFunctionSchema>>
 export const MCP_CATALOG_DEFINITION: A2uiCatalogDefinition = {
   catalogId: A2UI_MCP_CATALOG_ID,
   title: 'A2UI MCP Catalog v1.0',
+  instructions:
+    'Use McpApp to embed sandboxed MCP Apps widgets; declarative capability fields (allowedTools, allowedFunctions, data, csp, permissions) are capability requests intersected with host policy. Use callMcpTool, transformData (JMESPath), updateDataModel, split, and regexCapture for MCP tool orchestration and inert data reshaping.',
   components: MCP_CATALOG_COMPONENTS,
   functions: MCP_CATALOG_FUNCTIONS,
 };

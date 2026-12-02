@@ -23,7 +23,9 @@ const DEFAULT_MAX_REGEX_STEPS = 250_000;
 
 /** Shared mutable execution step budget across single or batched `regexCapture` calls. */
 export interface SafeRegexWorkBudget {
+  /** Number of PikeVM execution steps consumed so far. */
   steps: number;
+  /** Maximum cumulative PikeVM steps permitted before aborting. */
   readonly maxSteps: number;
 }
 
