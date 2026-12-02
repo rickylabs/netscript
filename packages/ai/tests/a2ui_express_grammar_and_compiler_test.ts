@@ -265,7 +265,7 @@ Deno.test('decompileToExpress round-trips falsy values, non-identifier keys, esc
           version: '1.0',
           updateComponents: {
             surfaceId: 'x',
-            components: [{ id: 'root', component: 'NotDeclared' }],
+            components: [{ id: 'card1', component: 'NotDeclared' }],
           },
         }],
         [BASIC_CATALOG_DEFINITION],

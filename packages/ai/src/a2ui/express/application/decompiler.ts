@@ -399,6 +399,12 @@ export function decompileToExpress(
       }
     } else if ('updateComponents' in msg) {
       const uc = msg.updateComponents;
+      if (!sawCreateSurface && uc.components.some((c) => c.id === 'root')) {
+        throw new ExpressValidationError(
+          'Cannot decompile standalone updateComponents containing "root" without createSurface (Express compiles "root" assignments as createSurface).',
+          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+        );
+      }
       const catId = surfaceCatalogs.get(uc.surfaceId) ?? defaultCatalogId;
       ensureSurfaceHeader(uc.surfaceId, catId);
       emitComponents(uc.components, catId);

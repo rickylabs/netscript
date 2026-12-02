@@ -18,3 +18,25 @@ export * from './model.ts';
 export * from './chunk.ts';
 export * from './ui.ts';
 export * from './errors.ts';
+export { A2UI_PROTOCOL_VERSION } from '../a2ui/domain/types.ts';
+export type {
+  A2uiAccessibilityAttributes,
+  A2uiCheckRule,
+  A2uiComponentNode,
+  A2uiDataBinding,
+  A2uiDynamicBoolean,
+  A2uiDynamicString,
+  A2uiExtensions,
+  A2uiFunctionCall,
+  A2uiFunctionError,
+  A2uiFunctionResponse,
+} from '../a2ui/domain/types.ts';
+export type {
+  AgentFunctionResponseMessage,
+  AgentToRendererMessage,
+  CallRendererFunctionMessage,
+  CreateSurfaceMessage,
+  DeleteSurfaceMessage,
+  UpdateComponentsMessage,
+  UpdateDataModelMessage,
+} from '../a2ui/domain/messages.ts';

@@ -8,7 +8,6 @@
  * @module
  */
 
-import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import {
@@ -38,19 +37,22 @@ import {
 import {
   assertCleanMacroPayload,
   assertUniqueComponentIds,
+  assertValidIncomingBatch,
   buildInferenceCatalogs,
   buildPassthroughErrorCard,
   carryModelNodeEnvelopeProps,
   dryValidateExpandedNodes,
-  type EpochTaggedMessage,
   extractMacroArgs,
-  finalizeBatchSecurity,
   indexRegisteredMacros,
   mergeCreateSurfaceWrites,
   runExpanderAuthorize,
   type StagedMacroWrite,
-  type SurfaceEpochRecord,
 } from './expander-helpers.ts';
+import {
+  type EpochTaggedMessage,
+  finalizeBatchSecurity,
+  type SurfaceEpochRecord,
+} from './expander-security.ts';
 import {
   type A2uiKnownSurfaceMetadata,
   type A2uiMacroErrorPolicy,
@@ -109,24 +111,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
       messages: readonly AgentToRendererMessage[],
       ctx: A2uiMacroExpandContext,
     ): Promise<A2uiMacroExpansionResult> {
-      if (ctx.isFinal === false) {
-        throw new A2uiMacroStructuralError(
-          'Refusing to expand truncated A2UI stream (isFinal: false).',
-          'A2UI_MACRO_TRUNCATED_INPUT',
-        );
-      }
-
-      for (const msg of messages) {
-        const wireCheck = parseAgentToRendererMessage(msg);
-        if (!wireCheck.ok) {
-          throw new A2uiMacroStructuralError(
-            `Invalid incoming A2UI wire envelope: ${
-              wireCheck.issues[0]?.message ?? 'schema error'
-            }`,
-            'A2UI_MACRO_INVALID_WIRE_ENVELOPE',
-          );
-        }
-      }
+      assertValidIncomingBatch(messages, ctx.isFinal);
 
       const touchedSurfaceIds = collectTouchedSurfaceIds(messages);
       const draft = surfaceStore.snapshotForBatch(ctx, touchedSurfaceIds, ctx.knownSurfaces);
@@ -152,6 +137,8 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             visibility: new Map(draft.visibility.get(surfaceId) ?? []),
             components: new Map(draft.components.get(surfaceId) ?? []),
             sendDataModel: draft.sendDataModel.get(surfaceId),
+            visibilityVerified: draft.visibilityVerified.has(surfaceId),
+            componentsVerified: draft.componentsVerified.has(surfaceId),
             createdInBatch: false,
             updatedWithHostOnlyInBatch: false,
           };
@@ -372,6 +359,8 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
           draft.deletedSurfaces.delete(cs.surfaceId);
           draft.visibility.set(cs.surfaceId, new Map());
           draft.components.set(cs.surfaceId, new Map());
+          draft.visibilityVerified.add(cs.surfaceId);
+          draft.componentsVerified.add(cs.surfaceId);
           const surfaceCatalogId = !cs.catalogId || cs.catalogId === A2UI_MACRO_SIDECAR_CATALOG_ID
             ? fallbackBaseCatalogId
             : cs.catalogId;
@@ -380,6 +369,8 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
 
           const { epochKey, record } = getOrCreateEpochRecord(cs.surfaceId);
           record.createdInBatch = true;
+          record.visibilityVerified = true;
+          record.componentsVerified = true;
           record.sendDataModel = cs.sendDataModel === true;
 
           const { components: outComponents, writes } = await expandComponentList(
@@ -464,7 +455,23 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
           draft.visibility.delete(sid);
           draft.sendDataModel.delete(sid);
           draft.components.delete(sid);
+          draft.visibilityVerified.delete(sid);
+          draft.componentsVerified.delete(sid);
           taggedMessages.push({ message: msg });
+        } else if ('callRendererFunction' in msg) {
+          assertCleanMacroPayload(
+            msg.callRendererFunction,
+            options.secretGuard,
+            undefined,
+            '/callRendererFunction',
+          );
+          const sid = msg.callRendererFunction.surfaceId;
+          if (sid) {
+            const { epochKey } = getOrCreateEpochRecord(sid);
+            taggedMessages.push({ epochKey, message: msg });
+          } else {
+            taggedMessages.push({ message: msg });
+          }
         } else {
           taggedMessages.push({ message: msg });
         }

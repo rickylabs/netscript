@@ -4,7 +4,7 @@
  *
  * Enforces NetScript A2UI macro data-isolation invariants:
  * - Any surface containing `'host-only'` (or non-`'model-visible'`) paths locks `sendDataModel: false`.
- * - Action bindings referencing `'host-only'` paths are rejected across all outgoing components.
+ * - Outbound bindings referencing `'host-only'` paths are rejected across all components and calls.
  * - Outbound model/guest boundaries serialize ONLY paths explicitly allowed for that tier.
  * - Model-facing diagnostics emit structural code/path ONLY — never raw `dataModel` values.
  *
@@ -14,6 +14,11 @@
 import { applyDataModelUpdate, resolveJsonPointer } from '../../domain/json-pointer.ts';
 import type { A2uiComponentNode } from '../../domain/types.ts';
 import {
+  buildTemplateScopeMap,
+  joinVisibilityPointer,
+  normalizeVisibilityPointer,
+} from './template-scopes.ts';
+import {
   type A2uiDataVisibility,
   A2uiMacroError,
   type A2uiMacroSafeDiagnostic,
@@ -21,23 +26,41 @@ import {
   type A2uiVisibilityManifest,
 } from './types.ts';
 import {
+  type ComponentOutboundInspection,
   DEFAULT_LOCAL_SAFE_FUNCTIONS,
   inspectComponentOutboundBindings,
+  type LocalFunctionCatalogIndex,
 } from './visibility-scan.ts';
 
-/** Normalize an RFC 6901 pointer string to a canonical leading-slash form. */
-export function normalizeVisibilityPointer(pointer: string): string {
-  if (pointer === '' || pointer === '/') return '/';
-  return pointer.startsWith('/') ? pointer : `/${pointer}`;
+export { normalizeVisibilityPointer };
+
+const ARRAY_INDEX_OR_APPEND_RE = /^(?:-|0|[1-9]\d*)$/;
+
+function splitPointerSegments(normalized: string): readonly string[] {
+  return normalized === '/' ? [] : normalized.slice(1).split('/');
 }
 
-/** Check whether two normalized JSON Pointers overlap (same path, ancestor, or descendant). */
+/**
+ * Check whether two normalized JSON Pointers overlap (same path, ancestor, descendant, or
+ * RFC 6901 `-` array-append segment matching any concrete numeric array index).
+ */
 export function pointersOverlap(a: string, b: string): boolean {
   const na = normalizeVisibilityPointer(a);
   const nb = normalizeVisibilityPointer(b);
   if (na === '/' || nb === '/') return true;
   if (na === nb) return true;
-  return na.startsWith(`${nb}/`) || nb.startsWith(`${na}/`);
+  const segA = splitPointerSegments(na);
+  const segB = splitPointerSegments(nb);
+  const minLen = Math.min(segA.length, segB.length);
+  for (let i = 0; i < minLen; i++) {
+    const sa = segA[i]!;
+    const sb = segB[i]!;
+    if (sa === sb) continue;
+    if (sa === '-' && ARRAY_INDEX_OR_APPEND_RE.test(sb)) continue;
+    if (sb === '-' && ARRAY_INDEX_OR_APPEND_RE.test(sa)) continue;
+    return false;
+  }
+  return true;
 }
 
 /** Build an immutable {@link A2uiVisibilityManifest} from normalized pointer-to-visibility entries. */
@@ -85,7 +108,6 @@ export function filterDataModelForBoundary(
   let projected: Readonly<Record<string, unknown>> = {};
   for (const [pointer, tier] of Object.entries(manifest.paths)) {
     if (tier !== requiredTier) continue;
-    // Never include a path overlapping an explicitly host-only subtree.
     if (hostOnlyPaths.some((hp) => hp !== pointer && pointersOverlap(pointer, hp))) continue;
     const resolved = resolveJsonPointer(sourceModel, pointer);
     if (resolved !== undefined) {
@@ -95,130 +117,38 @@ export function filterDataModelForBoundary(
   return projected;
 }
 
-function joinPointer(basePath: string, relativePath: string): string {
-  const normBase = normalizeVisibilityPointer(basePath);
-  if (relativePath === '') return normBase;
-  const trimmedRel = relativePath.replace(/^\/+/, '');
-  return normBase === '/' ? `/${trimmedRel}` : `${normBase}/${trimmedRel}`;
-}
-
-const MAX_TEMPLATE_CHAIN_DEPTH = 16;
-
-function extractDirectChildIds(comp: A2uiComponentNode): string[] {
-  const ids: string[] = [];
-  if (typeof comp.child === 'string') ids.push(comp.child);
-  if (typeof comp.trigger === 'string') ids.push(comp.trigger);
-  if (typeof comp.content === 'string') ids.push(comp.content);
-  if (Array.isArray(comp.children)) {
-    for (const item of comp.children) {
-      if (typeof item === 'string') ids.push(item);
-    }
-  }
-  if (Array.isArray(comp.tabs)) {
-    for (const tab of comp.tabs) {
-      if (typeof tab === 'object' && tab !== null && !Array.isArray(tab)) {
-        const c = (tab as Record<string, unknown>).child;
-        if (typeof c === 'string') ids.push(c);
-      }
-    }
-  }
-  return ids;
-}
-
-function extractTemplateChildren(
-  comp: A2uiComponentNode,
-): readonly { readonly componentId: string; readonly path: string }[] {
-  const out: Array<{ readonly componentId: string; readonly path: string }> = [];
-  for (const [k, v] of Object.entries(comp)) {
-    if (k === 'id' || k === 'component' || k === '@catalogId') continue;
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-      const rec = v as Record<string, unknown>;
-      if (typeof rec.componentId === 'string' && typeof rec.path === 'string') {
-        out.push({ componentId: rec.componentId, path: rec.path });
-      }
-    }
-  }
-  return out;
-}
-
-function buildTemplateScopeMap(
-  surfaceComponents: readonly A2uiComponentNode[],
-): ReadonlyMap<string, readonly string[]> {
-  const byId = new Map<string, A2uiComponentNode>();
-  for (const c of surfaceComponents) byId.set(c.id, c);
-
-  const scopes = new Map<string, Set<string>>();
-  const queue: Array<{ readonly id: string; readonly basePath: string }> = [];
-
-  const enqueue = (id: string, rawBasePath: string): void => {
-    const normalized = normalizeVisibilityPointer(rawBasePath);
-    const depth = normalized === '/' ? 0 : normalized.slice(1).split('/').length;
-    const bounded = depth > MAX_TEMPLATE_CHAIN_DEPTH ? '/' : normalized;
-    let set = scopes.get(id);
-    if (!set) {
-      set = new Set();
-      scopes.set(id, set);
-    }
-    if (set.has(bounded)) return;
-    set.add(bounded);
-    queue.push({ id, basePath: bounded });
-  };
-
-  for (const comp of surfaceComponents) {
-    for (const tpl of extractTemplateChildren(comp)) {
-      enqueue(tpl.componentId, tpl.path);
-    }
-  }
-
-  for (let head = 0; head < queue.length; head++) {
-    const { id, basePath } = queue[head]!;
-    const node = byId.get(id);
-    if (!node) continue;
-    for (const childId of extractDirectChildIds(node)) {
-      enqueue(childId, basePath);
-    }
-    for (const tpl of extractTemplateChildren(node)) {
-      // Nested templates inherit enclosing outer scopes (resolveJsonPointer walks outward to root).
-      enqueue(tpl.componentId, basePath);
-      if (!tpl.path.startsWith('/')) {
-        enqueue(tpl.componentId, joinPointer(basePath, tpl.path));
-      }
-    }
-  }
-
-  const out = new Map<string, readonly string[]>();
-  for (const [id, set] of scopes.entries()) out.set(id, [...set]);
-  return out;
-}
-
 /**
- * Verify that no component outbound payload (`event.context`, `event.userMessage`,
- * `functionCall.args`, `openUrl`, `formatString` `${...}` interpolations, or undeclared remote
- * `@call` arguments) references a `'host-only'` data pointer.
- *
- * Mirrors `resolveJsonPointer` scope-chain + root-fallback semantics so relative bindings inside
- * templates (including nested templates) are checked against every enclosing scope AND root.
- * Throws {@link A2uiMacroStructuralError} on any violation.
+ * Verify that an already-extracted {@link ComponentOutboundInspection} (such as from
+ * `callRendererFunction.callFunction`) does not reference any `'host-only'` pointer.
  */
-export function assertActionContextExcludesHostOnly(
-  components: readonly A2uiComponentNode[],
+export function assertOutboundInspectionExcludesHostOnly(
+  targetLabel: string,
+  inspection: ComponentOutboundInspection,
   manifest: A2uiVisibilityManifest,
   macroName?: string,
-  allSurfaceComponents: readonly A2uiComponentNode[] = components,
-  declaredLocalFunctions: ReadonlySet<string> = DEFAULT_LOCAL_SAFE_FUNCTIONS,
+  enclosingBases?: readonly string[],
 ): void {
   const hostOnlyPaths = Object.entries(manifest.paths)
     .filter(([, tier]) => tier === 'host-only')
     .map(([p]) => p);
   if (hostOnlyPaths.length === 0) return;
 
-  const templateScopes = buildTemplateScopeMap(allSurfaceComponents);
+  if (inspection.opaqueLeakReasons.length > 0) {
+    throw new A2uiMacroStructuralError(
+      `Outbound payload on "${targetLabel}" uses an unverified dynamic template (${
+        inspection.opaqueLeakReasons[0]
+      }) on a surface with host-only data.`,
+      'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
+      macroName,
+      `/${targetLabel}`,
+    );
+  }
 
-  const checkPointer = (compId: string, candidate: string, rawRef: string): void => {
+  const checkPointer = (candidate: string, rawRef: string): void => {
     for (const restricted of hostOnlyPaths) {
       if (pointersOverlap(candidate, restricted)) {
         throw new A2uiMacroStructuralError(
-          `Action on component "${compId}" references host-only data path "${rawRef}" (restricted by "${restricted}"). Route sensitive action payloads through opaque server-minted handles instead.`,
+          `Action on component "${targetLabel}" references host-only data path "${rawRef}" (restricted by "${restricted}"). Route sensitive action payloads through opaque server-minted handles instead.`,
           'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
           macroName,
           candidate,
@@ -227,40 +157,52 @@ export function assertActionContextExcludesHostOnly(
     }
   };
 
-  for (const comp of components) {
-    const inspection = inspectComponentOutboundBindings(comp, declaredLocalFunctions);
-    if (inspection.opaqueLeakReasons.length > 0) {
-      throw new A2uiMacroStructuralError(
-        `Action on component "${comp.id}" uses an unverified dynamic template (${
-          inspection.opaqueLeakReasons[0]
-        }) on a surface with host-only data.`,
-        'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
-        macroName,
-        `/${comp.id}`,
-      );
+  for (const rawRef of inspection.rawRefs) {
+    if (rawRef.startsWith('/')) {
+      checkPointer(normalizeVisibilityPointer(rawRef), rawRef);
+      continue;
     }
-    const enclosingBases = templateScopes.get(comp.id);
-
-    for (const rawRef of inspection.rawRefs) {
-      if (rawRef.startsWith('/')) {
-        checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
-        continue;
-      }
-      // Relative pointers (including "") resolve from innermost scope outward AND fall back to root.
-      checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
-      if (enclosingBases && enclosingBases.length > 0) {
-        for (const base of enclosingBases) {
-          checkPointer(comp.id, base, rawRef);
-          if (rawRef !== '') checkPointer(comp.id, joinPointer(base, rawRef), rawRef);
-        }
+    checkPointer(normalizeVisibilityPointer(rawRef), rawRef);
+    if (enclosingBases && enclosingBases.length > 0) {
+      for (const base of enclosingBases) {
+        checkPointer(base, rawRef);
+        if (rawRef !== '') checkPointer(joinVisibilityPointer(base, rawRef), rawRef);
       }
     }
   }
 }
 
 /**
+ * Verify that no component outbound payload (`event`, `functionCall`, `openUrl`, `formatString`
+ * `${...}` interpolations, or undeclared/foreign `@call` arguments) references a `'host-only'`
+ * data pointer. Mirrors `resolveJsonPointer` scope-chain + root-fallback semantics.
+ */
+export function assertActionContextExcludesHostOnly(
+  components: readonly A2uiComponentNode[],
+  manifest: A2uiVisibilityManifest,
+  macroName?: string,
+  allSurfaceComponents: readonly A2uiComponentNode[] = components,
+  declaredLocalFunctions: LocalFunctionCatalogIndex | ReadonlySet<string> =
+    DEFAULT_LOCAL_SAFE_FUNCTIONS,
+): void {
+  const hasHostOnly = Object.values(manifest.paths).some((tier) => tier === 'host-only');
+  if (!hasHostOnly) return;
+
+  const templateScopes = buildTemplateScopeMap(allSurfaceComponents);
+  for (const comp of components) {
+    const inspection = inspectComponentOutboundBindings(comp, declaredLocalFunctions);
+    assertOutboundInspectionExcludesHostOnly(
+      comp.id,
+      inspection,
+      manifest,
+      macroName,
+      templateScopes.get(comp.id),
+    );
+  }
+}
+
+/**
  * Format an expansion or validation error into a structural diagnostic safe to send to an LLM.
- *
  * Emits ONLY stable error code, macro name, and structural path — NEVER raw error messages
  * or `dataModel` values that could echo canary secrets back into model context.
  */

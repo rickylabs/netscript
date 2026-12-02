@@ -90,9 +90,11 @@ const RESERVED_MACRO_PARAM_KEYS = new Set([
   'component',
   'weight',
   'checks',
+  '@checks',
   '@catalogId',
   '@metadata',
   'accessibility',
+  '@accessibility',
 ]);
 
 function extractObjectSchemaShapeKeys(schema: unknown): readonly string[] {
@@ -251,7 +253,15 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
     reactiveParamNames,
     catalogSchema,
     async validateArgs(rawArgs: Readonly<Record<string, unknown>>): Promise<TArgs> {
-      assertNoReservedMacroParams(config.name, Object.keys(rawArgs));
+      for (const key of Object.keys(rawArgs)) {
+        if (RESERVED_MACRO_PARAM_KEYS.has(key)) {
+          throw new A2uiMacroValidationError(
+            `Macro "${config.name}" cannot receive reserved A2UI wire property "${key}" as an argument.`,
+            config.name,
+            `/${key}`,
+          );
+        }
+      }
       for (const [key, val] of Object.entries(rawArgs)) {
         if (!reactiveParamNames.has(key) && containsDynamicBinding(val)) {
           throw new A2uiMacroValidationError(

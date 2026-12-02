@@ -102,6 +102,7 @@ export {
   normalizeVisibilityPointer,
   pointersOverlap,
 } from './domain/visibility.ts';
+export type { LocalFunctionCatalogIndex } from './domain/visibility-scan.ts';
 export {
   type A2uiMacroDefinition,
   type A2uiMacroParamMap,

@@ -38,6 +38,8 @@ export interface A2uiKnownSurfaceMetadata {
   readonly sendDataModel?: boolean;
   /** Existing visibility map entries previously recorded for this surface. */
   readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
+  /** Existing expanded component nodes previously rendered on this surface. */
+  readonly components?: readonly A2uiComponentNode[];
 }
 
 /** Options for {@link createA2uiMacroExpander}. */
@@ -53,7 +55,8 @@ export interface A2uiMacroExpanderOptions {
   /**
    * Maximum `(tenant, principal, session, surfaceId)` entries cached in-memory across turns
    * (default `1024`; set `0` for purely stateless operation backed by `ctx.knownSurfaces`).
-   * Evicted entries fail closed until the caller supplies `ctx.knownSurfaces`.
+   * Evicted or untracked entries fail closed for both host-only writes and outbound data-binding
+   * reads until the caller supplies `ctx.knownSurfaces` metadata.
    */
   readonly maxTrackedSurfaces?: number;
   /**
@@ -132,6 +135,8 @@ export interface KnownSurfaceMetadataInput {
   readonly sendDataModel?: boolean;
   /** Previously recorded visibility map entries for this surface. */
   readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
+  /** Previously expanded component nodes rendered on this surface. */
+  readonly components?: readonly A2uiComponentNode[];
 }
 
 /** Immutable snapshot of a single surface persisted in the bounded expander cache. */
@@ -140,6 +145,10 @@ export interface PersistedSurfaceRecord {
   readonly catalogId?: string;
   /** Verified `sendDataModel` flag when known (`false` = locked). */
   readonly sendDataModel?: boolean;
+  /** Whether the full prior visibility map for this surface epoch is verified. */
+  readonly visibilityVerified: boolean;
+  /** Whether the full prior component graph for this surface epoch is verified. */
+  readonly componentsVerified: boolean;
   /** Persisted visibility map entries. */
   readonly visibility: ReadonlyMap<string, A2uiDataVisibility>;
   /** Persisted expanded component nodes by ID. */
@@ -160,6 +169,8 @@ export interface BatchSurfaceDraft {
   readonly visibility: Map<string, Map<string, A2uiDataVisibility>>;
   readonly sendDataModel: Map<string, boolean>;
   readonly components: Map<string, Map<string, A2uiComponentNode>>;
+  readonly visibilityVerified: Set<string>;
+  readonly componentsVerified: Set<string>;
   readonly deletedSurfaces: Set<string>;
 }
 
@@ -180,10 +191,10 @@ export interface ScopedSurfaceStore {
 /** Build the composite partition key isolating surface state across tenants, principals, and sessions. */
 export function buildExpanderSurfaceKey(ctx: ExpanderScopeIdentity, surfaceId: string): string {
   return JSON.stringify([
-    ctx.tenant?.id ?? '',
+    ctx.tenant !== undefined ? ctx.tenant.id : null,
     ctx.principal.id,
-    ctx.session?.id ?? '',
-    ctx.session?.threadId ?? '',
+    ctx.session !== undefined ? ctx.session.id : null,
+    ctx.session !== undefined && ctx.session.threadId !== undefined ? ctx.session.threadId : null,
     surfaceId,
   ]);
 }
@@ -226,6 +237,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
       const visibility = new Map<string, Map<string, A2uiDataVisibility>>();
       const sendDataModel = new Map<string, boolean>();
       const components = new Map<string, Map<string, A2uiComponentNode>>();
+      const visibilityVerified = new Set<string>();
+      const componentsVerified = new Set<string>();
 
       for (const sid of touchedSurfaceIds) {
         const key = buildExpanderSurfaceKey(ctx, sid);
@@ -237,6 +250,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           if (rec.sendDataModel !== undefined) sendDataModel.set(sid, rec.sendDataModel);
           if (rec.visibility.size > 0) visibility.set(sid, new Map(rec.visibility));
           if (rec.components.size > 0) components.set(sid, new Map(rec.components));
+          if (rec.visibilityVerified) visibilityVerified.add(sid);
+          if (rec.componentsVerified) componentsVerified.add(sid);
         }
 
         const known = knownSurfaces && Object.hasOwn(knownSurfaces, sid)
@@ -249,7 +264,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           if (known.sendDataModel !== undefined && !sendDataModel.has(sid)) {
             sendDataModel.set(sid, known.sendDataModel);
           }
-          if (known.visibilityPaths) {
+          if (known.visibilityPaths !== undefined) {
+            visibilityVerified.add(sid);
             let vis = visibility.get(sid);
             if (!vis) {
               vis = new Map();
@@ -258,6 +274,17 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
             for (const [p, tier] of Object.entries(known.visibilityPaths)) {
               const norm = normalizeVisibilityPointer(p);
               if (!vis.has(norm)) vis.set(norm, tier);
+            }
+          }
+          if (known.components !== undefined) {
+            componentsVerified.add(sid);
+            let compMap = components.get(sid);
+            if (!compMap) {
+              compMap = new Map();
+              components.set(sid, compMap);
+            }
+            for (const c of known.components) {
+              if (!compMap.has(c.id)) compMap.set(c.id, c);
             }
           }
         }
@@ -270,6 +297,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
         visibility,
         sendDataModel,
         components,
+        visibilityVerified,
+        componentsVerified,
         deletedSurfaces: new Set(),
       };
     },
@@ -305,6 +334,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
               ...(draft.sendDataModel.has(sid)
                 ? { sendDataModel: draft.sendDataModel.get(sid) }
                 : {}),
+              visibilityVerified: draft.visibilityVerified.has(sid),
+              componentsVerified: draft.componentsVerified.has(sid),
               visibility: new Map(draft.visibility.get(sid) ?? []),
               components: new Map(draft.components.get(sid) ?? []),
             },
