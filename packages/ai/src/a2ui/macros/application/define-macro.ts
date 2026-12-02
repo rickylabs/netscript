@@ -197,6 +197,13 @@ export function macroParamsObject<TMap extends A2uiMacroParamMap>(
   };
 }
 
+function readStringArrayProp(target: object, key: string): readonly string[] | undefined {
+  if (!Object.hasOwn(target, key)) return undefined;
+  const val: unknown = Reflect.get(target, key);
+  if (!Array.isArray(val)) return undefined;
+  return val.filter((entry): entry is string => typeof entry === 'string');
+}
+
 /**
  * Define a typed, design-system-agnostic A2UI server-side macro.
  *
@@ -214,21 +221,19 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
     );
   }
 
-  const metaSchema = config.params as unknown as {
-    readonly __reactiveKeys?: readonly string[];
-    readonly __fieldKeys?: readonly string[];
-    readonly __requiredKeys?: readonly string[];
-  };
+  const metaReactiveKeys = readStringArrayProp(config.params, '__reactiveKeys');
+  const metaFieldKeys = readStringArrayProp(config.params, '__fieldKeys');
+  const metaRequiredKeys = readStringArrayProp(config.params, '__requiredKeys');
   const reactiveParamNames = new Set<string>([
     ...(config.reactiveParams ?? []),
-    ...(metaSchema.__reactiveKeys ?? []),
+    ...(metaReactiveKeys ?? []),
   ]);
-  const propKeys = config.paramOrder ?? metaSchema.__fieldKeys ?? [];
-  const requiredProps = config.requiredParams ?? metaSchema.__requiredKeys;
+  const propKeys = config.paramOrder ?? metaFieldKeys ?? [];
+  const requiredProps = config.requiredParams ?? metaRequiredKeys;
 
   const declaredKeys = new Set<string>([
     ...propKeys,
-    ...(metaSchema.__fieldKeys ?? []),
+    ...(metaFieldKeys ?? []),
     ...(requiredProps ?? []),
     ...reactiveParamNames,
     ...extractObjectSchemaShapeKeys(config.params),

@@ -55,6 +55,12 @@ export interface CompileExpressOptions {
 const METADATA_PROPS = new Set(['@catalogId', '@metadata', 'accessibility', 'weight']);
 const RESERVED_WIRE_PROPS = new Set(['id', 'component']);
 
+function isUserCallNamed(call: ExpressCallNode, name: string): boolean {
+  if (call.isSystem) return false;
+  const target = call.callee;
+  return target === name;
+}
+
 /**
  * Compile an A2UI Express v1.0 source document into validated {@link AgentToRendererMessage}s.
  *
@@ -336,8 +342,8 @@ export function compileExpress(
           { code: 'A2UI_EXPRESS_INVALID_CHECK_TARGET', ...expr.span },
         );
       case 'call':
-        if (!expr.isSystem && expr.callee === 'Event') return lowerEventCall(expr, evalExpression);
-        if (!expr.isSystem && expr.callee === 'Template') {
+        if (isUserCallNamed(expr, 'Event')) return lowerEventCall(expr, evalExpression);
+        if (isUserCallNamed(expr, 'Template')) {
           return lowerTemplateCall(expr, inlineCtx, evalExpression);
         }
         if (!expr.isSystem && resolveCatalogComponent(index, activeCatalogId, expr.callee)) {
@@ -360,7 +366,7 @@ export function compileExpress(
   for (const stmt of program.statements) {
     if (stmt.kind === 'expression-statement') {
       const expr = stmt.expression;
-      if (expr.kind === 'call' && !expr.isSystem && expr.callee === 'surface') {
+      if (expr.kind === 'call' && isUserCallNamed(expr, 'surface')) {
         if (sawSurfaceDirective) {
           throw new ExpressValidationError(
             'Multiple surface() directives in one Express block are not permitted.',
@@ -377,7 +383,7 @@ export function compileExpress(
         if (parsed.sendDataModel !== undefined) sendDataModel = parsed.sendDataModel;
         continue;
       }
-      if (expr.kind === 'call' && !expr.isSystem && expr.callee === 'deleteSurface') {
+      if (expr.kind === 'call' && isUserCallNamed(expr, 'deleteSurface')) {
         const idArg = expr.args[0];
         const targetId = idArg ? evalExpression(idArg.value, null) : surfaceId;
         if (typeof targetId !== 'string' || targetId.length === 0) {
@@ -432,8 +438,9 @@ export function compileExpress(
       valueVarAsts.delete(stmt.target);
       compileComponent(stmt.value, stmt.target, false);
     } else if (
-      stmt.value.kind === 'call' && !stmt.value.isSystem && stmt.value.callee !== 'Event' &&
-      stmt.value.callee !== 'Template' &&
+      stmt.value.kind === 'call' && !stmt.value.isSystem &&
+      !isUserCallNamed(stmt.value, 'Event') &&
+      !isUserCallNamed(stmt.value, 'Template') &&
       !resolveCatalogFunction(index, activeCatalogId, stmt.value.callee)
     ) {
       throw new ExpressValidationError(`Unknown component or function "${stmt.value.callee}".`, {

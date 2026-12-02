@@ -128,10 +128,15 @@ function formatValue(value: unknown, componentIds: ReadonlySet<string>): string 
 }
 
 function formatFunctionCall(
-  call: Record<string, unknown>,
+  call: {
+    readonly '@call'?: unknown;
+    readonly args?: unknown;
+    readonly catalogId?: unknown;
+    readonly '@catalogId'?: unknown;
+  },
   componentIds: ReadonlySet<string>,
 ): string {
-  const fnName = call['@call'] as string;
+  const fnName = typeof call['@call'] === 'string' ? call['@call'] : '';
   if (call.args !== undefined && call.args !== null) {
     if (typeof call.args !== 'object' || Array.isArray(call.args)) {
       throw new ExpressValidationError(`Function call "${fnName}" has non-object "args".`);
@@ -422,8 +427,7 @@ export function decompileToExpress(
       deletedSurfaces.add(msg.deleteSurface.surfaceId);
       lines.push(`deleteSurface(${quoteString(msg.deleteSurface.surfaceId)})`);
     } else if ('callRendererFunction' in msg) {
-      const cf = msg.callRendererFunction.callFunction as unknown as Record<string, unknown>;
-      lines.push(formatFunctionCall(cf, new Set()));
+      lines.push(formatFunctionCall(msg.callRendererFunction.callFunction, new Set()));
     }
   }
 
