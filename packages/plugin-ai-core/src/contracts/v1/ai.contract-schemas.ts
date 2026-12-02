@@ -12,6 +12,16 @@
  */
 
 import { z } from 'zod';
+import {
+  a2uiMessageChunkZodSchema,
+  a2uiStreamStatusChunkZodSchema,
+  errorChunkZodSchema,
+  mcpAppResourceChunkZodSchema,
+  reasoningChunkZodSchema,
+  textChunkZodSchema,
+  toolCallStateZodSchema,
+  toolResultStateZodSchema,
+} from './ai.chunk-ui-schemas.ts';
 import type {
   AgentChunk,
   ContentPart,
@@ -84,20 +94,6 @@ const messageContentZodSchema: z.ZodUnion<
   readonly [z.ZodString, z.ZodArray<typeof contentPartZodSchema>]
 > = z.union([z.string(), z.array(contentPartZodSchema)]);
 
-const toolCallStateZodSchema: z.ZodEnum<{
-  'input-streaming': 'input-streaming';
-  'input-complete': 'input-complete';
-  'approval-requested': 'approval-requested';
-  complete: 'complete';
-  error: 'error';
-}> = z.enum([
-  'input-streaming',
-  'input-complete',
-  'approval-requested',
-  'complete',
-  'error',
-]);
-
 const toolCallZodSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
@@ -109,11 +105,6 @@ const toolCallZodSchema: z.ZodObject<{
   arguments: z.string(),
   state: toolCallStateZodSchema.optional(),
 });
-
-const toolResultStateZodSchema: z.ZodEnum<{ complete: 'complete'; error: 'error' }> = z.enum([
-  'complete',
-  'error',
-]);
 
 const toolResultZodSchema: z.ZodObject<{
   toolCallId: z.ZodString;
@@ -223,18 +214,6 @@ export const toolDescriptorZodSchema: z.ZodObject<{
 
 // Streamed chat chunk (SSE frame vocabulary): mirrors the engine `AgentChunk`
 // union verbatim so a connector cannot silently buffer the durable-CHAT stream.
-const textChunkZodSchema: z.ZodObject<{ type: z.ZodLiteral<'text'>; delta: z.ZodString }> = z
-  .object(
-    { type: z.literal('text'), delta: z.string() },
-  );
-
-const reasoningChunkZodSchema: z.ZodObject<
-  { type: z.ZodLiteral<'reasoning'>; delta: z.ZodString }
-> = z
-  .object(
-    { type: z.literal('reasoning'), delta: z.string() },
-  );
-
 const toolCallChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'tool-call'>;
   toolCall: typeof toolCallZodSchema;
@@ -255,12 +234,6 @@ const usageChunkZodSchema: z.ZodObject<{
   usage: typeof usageZodSchema;
 }> = z.object({ type: z.literal('usage'), usage: usageZodSchema });
 
-const errorChunkZodSchema: z.ZodObject<{
-  type: z.ZodLiteral<'error'>;
-  error: z.ZodString;
-  cause: z.ZodOptional<z.ZodUnknown>;
-}> = z.object({ type: z.literal('error'), error: z.string(), cause: z.unknown().optional() });
-
 const doneChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'done'>;
   usage: z.ZodOptional<typeof usageZodSchema>;
@@ -269,10 +242,10 @@ const doneChunkZodSchema: z.ZodObject<{
 /**
  * Concrete schema for a single streamed chat chunk.
  *
- * A `z.ZodUnion` of the eight discriminated frame shapes (including the
- * reasoning-delta frame). Feeds `eventIterator(...)` in the contract so the
- * `chat` route's output type is an async event-iterator of these frames — never
- * a bare response object (F-13).
+ * A `z.ZodUnion` of the eleven discriminated frame shapes (including reasoning,
+ * A2UI v1.0 stream messages/status, and MCP Apps UI resource chunks). Feeds
+ * `eventIterator(...)` in the contract so the `chat` route's output type is an
+ * async event-iterator of these frames — never a bare response object (F-13).
  */
 export const chatChunkZodSchema: z.ZodUnion<
   readonly [
@@ -280,6 +253,9 @@ export const chatChunkZodSchema: z.ZodUnion<
     typeof reasoningChunkZodSchema,
     typeof toolCallChunkZodSchema,
     typeof toolResultChunkZodSchema,
+    typeof a2uiMessageChunkZodSchema,
+    typeof a2uiStreamStatusChunkZodSchema,
+    typeof mcpAppResourceChunkZodSchema,
     typeof messageChunkZodSchema,
     typeof usageChunkZodSchema,
     typeof errorChunkZodSchema,
@@ -290,6 +266,9 @@ export const chatChunkZodSchema: z.ZodUnion<
   reasoningChunkZodSchema,
   toolCallChunkZodSchema,
   toolResultChunkZodSchema,
+  a2uiMessageChunkZodSchema,
+  a2uiStreamStatusChunkZodSchema,
+  mcpAppResourceChunkZodSchema,
   messageChunkZodSchema,
   usageChunkZodSchema,
   errorChunkZodSchema,

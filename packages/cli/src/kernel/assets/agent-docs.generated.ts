@@ -9,7 +9,7 @@ export const EMBEDDED_AGENT_DOCS_PROVENANCE = { schemaVersion: 1, version: '0.0.
 /** Same-release package export subpaths used for exact installed-version API generation. */
 // deno-fmt-ignore
 export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readonly string[]>> = {
-  "@netscript/ai": [".","./a2ui","./agent","./anthropic","./contracts","./mcp","./ollama","./openai-compatible","./openai-embeddings","./openrouter","./ports","./skills","./testing","./tools"],
+  "@netscript/ai": [".","./a2ui","./a2ui/express","./a2ui/macros","./agent","./anthropic","./contracts","./mcp","./ollama","./openai-compatible","./openai-embeddings","./openrouter","./ports","./skills","./testing","./tools"],
 
   "@netscript/aspire": [".","./adapters","./application","./config","./constants","./public","./schema","./testing","./types"],
 

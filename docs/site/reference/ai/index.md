@@ -19,6 +19,8 @@ provider SDK.
 | `@netscript/ai/ports` | `./src/ports/mod.ts` | [Capability port interfaces](#capability-ports-netscriptaiports), their no-op/unconfigured defaults, and the provider registries. |
 | `@netscript/ai/skills` | `./src/skills/mod.ts` | [Validated Agent Skills](/reference/ai/skills/) parsing, loading, tag and semantic matching, and an in-memory content source. |
 | `@netscript/ai/a2ui` | `./src/a2ui/mod.ts` | [A2UI v1.0 protocol core](#a2ui-v10-protocol-core-netscriptaia2ui): wire schemas, atomic surface store, Basic Catalog functions, and security guards. |
+| `@netscript/ai/a2ui/express` | `./src/a2ui/express/mod.ts` | [A2UI Express streaming](#a2ui-express-streaming-netscriptaia2uiexpress): zero-dependency `Express.g4` parser, compiler, decompiler, prompt generator, and `openA2uiStream`. |
+| `@netscript/ai/a2ui/macros` | `./src/a2ui/macros/mod.ts` | [A2UI TypeScript macros](#a2ui-typescript-macros-netscriptaia2uimacros): design-system-agnostic `defineA2uiMacro`, Basic Catalog builders, and transactional `createA2uiMacroExpander`. |
 | `@netscript/ai/anthropic` | `./anthropic.ts` | [Anthropic model provider](#netscriptaianthropic) (wraps `@tanstack/ai-anthropic`). |
 | `@netscript/ai/openai-compatible` | `./openai-compatible.ts` | [OpenAI-compatible model provider](#netscriptaiopenai-compatible) (any base URL / key / model list). |
 | `@netscript/ai/openrouter` | `./openrouter.ts` | [OpenRouter model provider](#netscriptaiopenrouter) with reasoning-effort passthrough. |
@@ -101,7 +103,7 @@ everything.
 | --- | --- |
 | Messages | `Message`, `MessageRole`, `MessageContent`, `ContentPart`, `TextContentPart`, `ImageContentPart`, `AudioContentPart`, `VideoContentPart`, `DocumentContentPart`, `ContentModality`, `ContentSource`, `DataContentSource`, `UrlContentSource` |
 | Model identity | `ModelId`, `ModelDescriptor`, `ModelCapabilities`, `ModelSelector`, `ModelRef`, `ModelHandle` |
-| Agent stream chunks | `AgentChunk`, `AgentChunkType`, `TextChunk`, `ToolCallChunk`, `ToolResultChunk`, `MessageChunk`, `UsageChunk`, `ErrorChunk`, `DoneChunk` |
+| Agent stream chunks | `AgentChunk`, `AgentChunkType`, `TextChunk`, `ReasoningChunk`, `ToolCallChunk`, `ToolResultChunk`, `A2uiMessageChunk`, `A2uiStreamStatusChunk`, `McpAppResourceChunk`, `MessageChunk`, `UsageChunk`, `ErrorChunk`, `DoneChunk` |
 | Tools | `ToolDescriptor`, `ToolParameters`, `ToolCall`, `ToolResult`, `ToolCallState`, `ToolResultState`, `ToolInputIssue`, `JsonSchema`, `RenderUiToolDescriptor`, `RenderUiResult`, `UiResource` |
 | Usage | `Usage`, `UsageCostBreakdown`, `PromptTokensDetails`, `CompletionTokensDetails`, `ProviderUsageDetails` |
 | Request context | `RequestContext` — opaque, request-local app state a run carries. Reaches middleware and tool handlers; never a provider wire request. |
@@ -313,6 +315,35 @@ guards.
 | `BASIC_CATALOG_COMPONENTS` / `BASIC_CATALOG_DEFINITION` / `BASIC_CATALOG_FUNCTIONS` / `createBasicCatalogFunctionRuntime` | const / function | Closed Basic Catalog component descriptors and ReDoS-safe / Intl built-in function runtime. |
 | `createOriginCheckedLinkPolicy` / `OriginCheckedLinkPolicy` | function / interface | Scheme and privileged-origin guard for `openUrl` and navigation links. |
 | `assertNoUnredactedSecrets` / `isRedactedSecretHandle` | function | Fail-closed recursive secret-leak detector and strict redacted-handle guard. |
+
+## A2UI Express streaming (`@netscript/ai/a2ui/express`)
+
+Zero-dependency `Express.g4` parser, catalog-validated compiler, round-trip decompiler, prompt
+snippet generator, and chunked response stream with explicit `isFinal` / `truncated` signaling.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `tokenizeExpress` / `parseExpressProgram` | function | Strict `Express.g4` lexer and recursive-descent AST parser (double-quoted strings only). |
+| `compileExpress` / `decompileToExpress` | function | Catalog-validated compiler to A2UI `"1.0"` messages and round-trip decompiler preserving falsy values. |
+| `generateA2uiPromptSnippet` | function | Deterministic system-prompt generator for `express` and `direct-json` formats. |
+| `createExpressInferenceFormat` / `createDirectJsonInferenceFormat` / `A2uiInferenceFormat` | function / interface | Unified inference-format seam supporting Express and Direct JSON. |
+| `openA2uiStream` / `A2uiResponseStream` | function / interface | Incremental `<a2ui>` stream parser with chunk-boundary invariance and explicit `isFinal` / `truncated` signaling. |
+| `A2uiExpressError` / `ParseError` / `ExpressValidationError` / `ExpressIdCollisionError` / `ExpressForbiddenDatabindingError` / `ExpressCatalogError` / `isA2uiExpressError` | class / function | Categorized (`parse` \| `validation` \| `catalog`) error hierarchy carrying partial stream results and truncation flags. |
+
+## A2UI TypeScript macros (`@netscript/ai/a2ui/macros`)
+
+Design-system-agnostic server-side TypeScript macro engine enforcing `StandardSchemaV1` argument
+validation, principal/tenant authorization, transactional `ctx.setData` staging/rollback, and
+`'host-only'` data-isolation boundaries.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `defineA2uiMacro` / `macroParamsObject` / `A2uiMacroDefinition` | function / interface | Register typed sync/async macros accepting any `StandardSchemaV1` validator and rejecting `@path`/`@call` on plain scalars. |
+| `a2uiDynamicString` / `a2uiDynamicNumber` / `a2uiDynamicBoolean` / `a2uiActionParam` / `a2uiChildParam` / `a2uiChildListParam` / `isReactiveParamSchema` | function | Branded reactive parameter marker schemas for macro declarations. |
+| `basicComponents` / `createComponentBuilder` / `dataPath` / `eventAction` / `templateList` / `flattenBuilderTree` | const / function | Basic Catalog v1.0 component builders and extensible catalog-stamped builder primitives. |
+| `createA2uiMacroExpander` / `A2uiMacroExpander` / `A2UI_MACRO_SIDECAR_CATALOG_ID` | function / interface / const | Pre-inference sidecar catalog transformer and transactional depth-bounded macro expander. |
+| `computeVisibilityManifest` / `filterDataModelForBoundary` / `assertActionContextExcludesHostOnly` / `formatSafeDiagnosticForModel` | function | Per-surface visibility manifest (`sendDataModel: false` lock), outbound model/guest filtering, action leak guard, and canary-safe diagnostics. |
+| `A2uiMacroError` / `A2uiRecursionError` / `A2uiMacroAuthzError` / `A2uiMacroStructuralError` / `A2uiMacroValidationError` / `A2uiMacroDomainError` | class | Structural-abort vs recoverable domain macro error hierarchy. |
 
 ## Testing (`@netscript/ai/testing`)
 

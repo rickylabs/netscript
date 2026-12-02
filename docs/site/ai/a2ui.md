@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.vto
 title: A2UI declarative UI
-description: Declarative A2UI v1.0 surfaces, atomic surface state, Basic Catalog functions, and fail-closed link and secret controls in @netscript/ai/a2ui.
+description: Declarative A2UI v1.0 surfaces, Express streaming, server-side TypeScript macros, Basic Catalog functions, and fail-closed security controls in @netscript/ai/a2ui.
 templateEngine: [vento, md]
 order: 2
 ---
@@ -188,8 +188,183 @@ objects — while allowing strict presence-only redacted handles verified by `is
 > `{ kind: "redacted-secret", present: true | false }` handle when a UI needs to indicate whether a
 > credential is configured.
 
+## Streaming A2UI Express (`@netscript/ai/a2ui/express`)
+
+Models emit dramatically fewer tokens in **A2UI Express** than in raw JSON while compiling to the
+exact same validated A2UI `"1.0"` messages. `@netscript/ai/a2ui/express` ships a zero-dependency
+recursive-descent parser conforming strictly to `Express.g4`:
+
+- **Double-quoted strings only:** `"..."`, `"""..."""`, `r"..."`, and `r"""..."""`. Single-quoted
+  strings throw `ParseError`.
+- **Bindings, checks, and system calls:** `$` paths (`$/form/email`), `?check` validation rules on
+  checkable components (`?required`, `?length(min=3)`), ordinary named calls (`Card(...)`,
+  `IncidentCard(...)`), `@index()` inside `Template(...)`, `Event("name", { ... })`, `_` skipped
+  positional arguments, and `#` / `//` / `/* ... */` comments.
+- **Unified inference format (`A2uiInferenceFormat`):** Choose `createExpressInferenceFormat`
+  (default) or `createDirectJsonInferenceFormat`, and generate matching system-prompt instructions
+  with `generateA2uiPromptSnippet(catalogs, { format, examples })`.
+- **Explicit truncation safety (`openA2uiStream`):** Streams prose and `<a2ui>...</a2ui>` blocks
+  incrementally across arbitrary chunk boundaries (stripping stray markdown fences around tags),
+  materializes validated messages into an `A2uiSurfaceStore`, and signals mid-block truncation
+  explicitly with `isFinal: false` and a typed `ParseError` (`truncated: true`) instead of silently
+  rendering partial output.
+
+```ts
+import { compileExpress, decompileToExpress, openA2uiStream } from "@netscript/ai/a2ui/express";
+
+const compiled = compileExpress(`
+  surface("summary")
+  root = Column([
+    Text($/heading, variant="body"),
+    Button(Text("Approve"), Event("invoice.approve", { id: $/invoiceId }), variant="primary"),
+  ])
+  $/heading = "Invoice ready for review"
+  $/invoiceId = "inv-1024"
+`);
+
+const roundTripped = decompileToExpress(compiled);
+console.log(roundTripped);
+
+const stream = openA2uiStream({ afterRejectedBlock: "continue" });
+const parts = [
+  ...stream.feed("Here is your summary:\n<a2ui>\n"),
+  ...stream.feed('surface("live")\nroot = Text("Nominal", variant="body")\n</a2ui>'),
+  ...stream.close(),
+];
+console.log(parts.length, stream.store.getSurface("live")?.components.size);
+```
+
+## Server-side TypeScript macros (`@netscript/ai/a2ui/macros`)
+
+When a model needs to render a rich domain widget backed by private server data, define a
+server-side **A2UI Macro** instead of pushing raw records into the model prompt.
+`@netscript/ai/a2ui/macros` is design-system-agnostic (shipping Basic Catalog builders via
+`basicComponents` and an extensible `createComponentBuilder(catalogId, component)` helper):
+
+- **Untrusted argument validation:** `defineA2uiMacro` accepts any `StandardSchemaV1` schema (Zod,
+  Valibot, or `macroParamsObject`) plus explicit reactive markers (`a2uiDynamicString()`,
+  `a2uiDynamicNumber()`, `a2uiDynamicBoolean()`, `a2uiActionParam()`, `a2uiChildParam()`,
+  `a2uiChildListParam()`). Plain scalar arguments reject `@path`/`@call` bindings before `expand()`
+  runs.
+- **Authorized backend reads:** Every macro receives `{ principal, tenant, session, signal }` and an
+  optional fail-closed `authorize(args, ctx)` hook (must explicitly return `true`; returning `false`
+  or throwing always aborts expansion).
+- **Transactional `ctx.setData` & three-tier visibility isolation:** Writes enter a staging buffer
+  defaulting to `{ visibility: "host-only" }` (explicit opt-ins: `"model-visible"` for LLM-visible
+  state or `"guest-readable"` for sandboxed guest iframes only — excluded from LLM boundaries and
+  actions). If `expand()` throws or the expanded tree fails catalog validation, secret guards, or
+  outbound-leak checks, the staging buffer and visibility entries are discarded completely. Any
+  surface carrying non-`"model-visible"` paths automatically locks `sendDataModel: false` (across
+  both `createSurface` and `updateComponents`, aborting on duplicate active `createSurface`,
+  `sendDataModel: true` conflicts, or missing prior lock/component metadata), retains append-only
+  component version history per epoch so renderer-rejected overwrites never hide prior components,
+  re-scans every stored component version and every outgoing `createSurface`, `updateComponents`,
+  and `callRendererFunction` message for outbound references (`event`, `functionCall.args`,
+  `openUrl`, media URL props such as `Image.url`/`Video.url`/`Video.posterUrl`/`AudioPlayer.url`,
+  `formatString` `${...}` interpolations, RFC 6901 `-` array appends, template-relative root
+  fallbacks, and undeclared or foreign-catalog `@call` arguments), and produces an
+  `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
+- **Expander lifetime & partitioning:** Internal surface lock/visibility/history tracking is
+  strictly partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
+  bounded by `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and
+  committed per-surface with per-key ABA-safe compare-and-swap
+  (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). A fresh or per-request instance can safely expand
+  standalone `createSurface` batches (atomic with the renderer's `DUPLICATE_SURFACE` check), but
+  neither cache absence nor a prior deletion tombstone proves a surface does not exist in another
+  replica or the renderer. Multi-message or cross-turn operations (`createSurface` followed by
+  `updateComponents` or `callRendererFunction`, or standalone `updateComponents`) require explicit
+  absence or state proof via same-batch `deleteSurface` or authoritative `ctx.knownSurfaces`
+  (`exists: false` for verified fresh creation, or full
+  `{ sendDataModel, visibilityPaths, components }` for existing surfaces) — missing, evicted, or
+  partial metadata always fails closed, and multi-instance hosts must pass full
+  `ctx.knownSurfaces` on every turn. Because `expandMessages` commits its local cache when it
+  returns, if a host drops or fails to deliver an expanded batch to the renderer, it must pass
+  authoritative `ctx.knownSurfaces` from the renderer's actual state on the next turn. Custom
+  catalog property schemas deeper than 8 nested levels fail closed
+  (`A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED`).
+- **Custom local functions:** Declared local catalog functions receive the full surface `dataModel`
+  during evaluation, so custom local functions used in outbound action contexts must not read and
+  return `"host-only"` paths.
+- **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
+  validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
+  honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert
+  Basic Catalog `Card` containing only the structural error code — never raw values — when Basic
+  Catalog is in `baseCatalogs`). Structural and security errors (`isFinal: false` truncation,
+  authorization denial, secret-guard violation, host-only action leak, `sendDataModel` lock
+  conflict, recursion overflow past `maxMacroDepth: 8`) **always abort** expansion.
+
+```ts
+import {
+  basicComponents,
+  createA2uiMacroExpander,
+  dataPath,
+  defineA2uiMacro,
+  filterDataModelForBoundary,
+  macroParamsObject,
+} from "@netscript/ai/a2ui/macros";
+import { compileExpress } from "@netscript/ai/a2ui/express";
+
+const IncidentCard = defineA2uiMacro({
+  name: "IncidentCard",
+  description: "Authorized incident summary",
+  params: macroParamsObject({
+    incidentId: {
+      "~standard": {
+        version: 1,
+        vendor: "example",
+        validate: (v) =>
+          typeof v === "string" && v.length > 0
+            ? { value: v }
+            : { issues: [{ message: "Expected non-empty incidentId" }] },
+      },
+    },
+  }),
+  authorize: (_args, ctx) => ctx.principal.roles?.includes("oncall") ?? false,
+  expand: ({ incidentId }, ctx) => {
+    ctx.setData(`/incidents/${incidentId}/title`, `Incident ${incidentId}`); // host-only default
+    ctx.setData(`/incidents/${incidentId}/severity`, "SEV-1", { visibility: "model-visible" });
+    return basicComponents.card({
+      child: basicComponents.text({ text: dataPath(`/incidents/${incidentId}/title`) }),
+    });
+  },
+});
+
+const expander = createA2uiMacroExpander({ macros: [IncidentCard] });
+const compiled = compileExpress(
+  'surface("ops-1", sendDataModel=true)\nroot = IncidentCard("inc-401")',
+  expander.transformCatalogs(),
+);
+
+const expanded = await expander.expandMessages(compiled, {
+  principal: { id: "user-1", roles: ["oncall"] },
+});
+const manifest = expanded.visibilityManifests["ops-1"]!;
+const first = expanded.messages[0];
+if (first && "createSurface" in first) {
+  // Only `severity` is visible to the model; `title` stays host-only.
+  console.log(filterDataModelForBoundary(first.createSurface.dataModel, manifest, "model"));
+}
+```
+
+## Streaming over `AgentChunk`
+
+`@netscript/ai/contracts` extends the canonical `AgentChunk` union (mirrored in
+`@netscript/plugin-ai-core`) with three additive UI stream frames:
+
+- **`a2ui-message`** — carries a validated A2UI `"1.0"` `AgentToRendererMessage`, optional
+  `surfaceId`, and `isFinal: boolean`.
+- **`a2ui-stream-status`** — signals incremental or terminal stream block state
+  (`"streaming" | "complete" | "truncated" | "error"`) with explicit `isFinal: boolean` and
+  structural error diagnostics.
+- **`mcp-app-resource`** — advertises an MCP Apps `ui://` resource reference (`uri`, `mimeType`,
+  optional `serverName`, `toolCallId`, and `_meta.ui` metadata).
+
+The legacy `renderUiTool` (`render_ui`) contract in `@netscript/ai/tools` is `@deprecated` in favor
+of `@netscript/ai/a2ui` and `@netscript/ai/a2ui/macros`.
+
 ## Next steps
 
 - Read the [`@netscript/ai` API reference](/reference/ai/#a2ui-v10-protocol-core-netscriptaia2ui) for
-  exported symbols.
+  exported symbols across `@netscript/ai/a2ui`, `@netscript/ai/a2ui/express`, and
+  `@netscript/ai/a2ui/macros`.
 - Combine A2UI with [MCP client](/ai/mcp/) and [Durable chat](/ai/durable-chat/) in the AI stack.
