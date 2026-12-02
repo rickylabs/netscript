@@ -1,8 +1,9 @@
 /**
  * Transactional, depth-bounded {@link A2uiMacroExpander} enforcing principal/tenant authz,
- * staging-buffer rollback, `'host-only'` `sendDataModel: false` lock across `createSurface` and
- * `updateComponents`, full-batch `action.context` isolation, secret-guard checks, sidecar catalog
- * stripping, and structural-abort vs `passthrough` error semantics.
+ * partitioned bounded CAS surface tracking, staging-buffer rollback, `'host-only'`
+ * `sendDataModel: false` locking across `createSurface` and `updateComponents`, full-batch
+ * outbound action/interpolation isolation, secret-guard checks, sidecar catalog stripping, and
+ * structural-abort vs `passthrough` error semantics.
  *
  * @module
  */
@@ -10,7 +11,6 @@
 import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
-import type { SecretGuardOptions } from '../../domain/security.ts';
 import {
   A2UI_BASIC_CATALOG_ID,
   A2UI_PROTOCOL_VERSION,
@@ -20,131 +20,66 @@ import {
 import { type A2uiBuilderNode, flattenBuilderTree, isA2uiBuilderNode } from '../domain/builders.ts';
 import {
   A2UI_MACRO_SIDECAR_CATALOG_ID,
-  type A2uiDataVisibility,
   type A2uiMacroContext,
   A2uiMacroError,
-  type A2uiMacroPrincipal,
   type A2uiMacroSafeDiagnostic,
-  type A2uiMacroSession,
   A2uiMacroStructuralError,
-  type A2uiMacroTenant,
   A2uiMacroValidationError,
   A2uiRecursionError,
   type A2uiSetDataOptions,
-  type A2uiVisibilityManifest,
 } from '../domain/types.ts';
+import { collectDeclaredLocalFunctions } from '../domain/visibility-scan.ts';
 import {
   assertActionContextExcludesHostOnly,
   computeVisibilityManifest,
   formatSafeDiagnosticForModel,
   normalizeVisibilityPointer,
 } from '../domain/visibility.ts';
-import type { A2uiMacroDefinition } from './define-macro.ts';
 import {
   assertCleanMacroPayload,
   assertUniqueComponentIds,
   buildInferenceCatalogs,
   buildPassthroughErrorCard,
-  cloneSurfaceState,
-  commitSurfaceState,
-  createEmptySurfaceState,
+  carryModelNodeEnvelopeProps,
   dryValidateExpandedNodes,
+  type EpochTaggedMessage,
   extractMacroArgs,
   finalizeBatchSecurity,
   indexRegisteredMacros,
   mergeCreateSurfaceWrites,
   runExpanderAuthorize,
   type StagedMacroWrite,
+  type SurfaceEpochRecord,
 } from './expander-helpers.ts';
+import {
+  type A2uiKnownSurfaceMetadata,
+  type A2uiMacroErrorPolicy,
+  type A2uiMacroExpandContext,
+  type A2uiMacroExpander,
+  type A2uiMacroExpanderOptions,
+  type A2uiMacroExpansionResult,
+  collectTouchedSurfaceIds,
+  createScopedSurfaceStore,
+} from './expander-state.ts';
 
-/** Error handling policy for recoverable non-structural macro failures. */
-export type A2uiMacroErrorPolicy = 'raise' | 'passthrough';
-
-/** Known persisted surface metadata supplied by stateless hosts for cross-turn `updateComponents`. */
-export interface A2uiKnownSurfaceMetadata {
-  /** Surface's default catalog ID. */
-  readonly catalogId?: string;
-  /** Verified `sendDataModel` setting from the surface's `createSurface` message (`false` = locked). */
-  readonly sendDataModel?: boolean;
-  /** Existing visibility map entries previously recorded for this surface. */
-  readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
-}
-
-/** Options for {@link createA2uiMacroExpander}. */
-export interface A2uiMacroExpanderOptions {
-  /** Registered macro definitions available during inference and expansion. */
-  readonly macros: readonly A2uiMacroDefinition<Readonly<Record<string, unknown>>>[];
-  /** Base runtime catalogs allowed in expanded output (defaults to `[BASIC_CATALOG_DEFINITION]`). */
-  readonly baseCatalogs?: readonly A2uiCatalogDefinition[];
-  /** Optional allowlist of base catalog component names visible during inference. */
-  readonly passthroughComponents?: readonly string[];
-  /** Maximum recursive macro nesting depth (default `8`). */
-  readonly maxMacroDepth?: number;
-  /**
-   * Error policy for recoverable non-structural failures (`'raise'` default, or `'passthrough'`).
-   * Structural/security errors (authz, secrets, truncation, recursion, invalid wire, host-only
-   * action leaks, `sendDataModel` lock conflicts) ALWAYS abort.
-   */
-  readonly onError?: A2uiMacroErrorPolicy;
-  /**
-   * Optional expander-level authorization hook executed before each macro.
-   * Must explicitly return `true` to authorize (fail-closed).
-   */
-  readonly authorize?: (
-    macroName: string,
-    args: Readonly<Record<string, unknown>>,
-    ctx: A2uiMacroContext,
-  ) => boolean | Promise<boolean>;
-  /** Optional secret guard options applied to emitted trees and staged data writes. */
-  readonly secretGuard?: SecretGuardOptions;
-}
-
-/** Per-request invocation context passed to {@link A2uiMacroExpander.expandMessages}. */
-export interface A2uiMacroExpandContext {
-  /** Authenticated caller principal. */
-  readonly principal: A2uiMacroPrincipal;
-  /** Optional tenant boundary. */
-  readonly tenant?: A2uiMacroTenant;
-  /** Optional session descriptor. */
-  readonly session?: A2uiMacroSession;
-  /** Optional abort signal. */
-  readonly signal?: AbortSignal;
-  /** Stream completion flag (`false` indicates truncation and ALWAYS aborts expansion). */
-  readonly isFinal?: boolean;
-  /** Optional prior surface state supplied by stateless hosts for standalone `updateComponents`. */
-  readonly knownSurfaces?: Readonly<Record<string, A2uiKnownSurfaceMetadata>>;
-}
-
-/** Result returned by {@link A2uiMacroExpander.expandMessages}. */
-export interface A2uiMacroExpansionResult {
-  /** Expanded, validated A2UI v1.0 messages with sidecar catalogs stripped. */
-  readonly messages: readonly AgentToRendererMessage[];
-  /** Per-surface visibility manifests enforcing `sendDataModel: false` and boundary isolation. */
-  readonly visibilityManifests: Readonly<Record<string, A2uiVisibilityManifest>>;
-  /** Structural-only diagnostics (never carrying raw `dataModel` values). */
-  readonly diagnostics: readonly A2uiMacroSafeDiagnostic[];
-}
-
-/** Stateful macro catalog transformer and server-side expansion engine. */
-export interface A2uiMacroExpander {
-  /** Append the inference-only macro sidecar catalog (applying `passthroughComponents` filter). */
-  transformCatalogs(
-    baseCatalogs?: readonly A2uiCatalogDefinition[],
-  ): readonly A2uiCatalogDefinition[];
-  /** Expand all macro nodes across a batch of A2UI v1.0 messages transactionally. */
-  expandMessages(
-    messages: readonly AgentToRendererMessage[],
-    ctx: A2uiMacroExpandContext,
-  ): Promise<A2uiMacroExpansionResult>;
-}
+export type {
+  A2uiKnownSurfaceMetadata,
+  A2uiMacroErrorPolicy,
+  A2uiMacroExpandContext,
+  A2uiMacroExpander,
+  A2uiMacroExpanderOptions,
+  A2uiMacroExpansionResult,
+};
 
 /**
  * Create a design-system-agnostic {@link A2uiMacroExpander}.
  *
- * Enforces `StandardSchemaV1` validation, fail-closed principal/tenant authorization, transactional
- * `ctx.setData` staging & rollback, `'host-only'` `sendDataModel: false` locking across both
- * `createSurface` and `updateComponents`, full-batch `action.context` isolation, secret guards,
- * recursion limits, and strict structural-abort vs `passthrough` error semantics.
+ * Safe to share as a process-wide singleton or instantiate per request: internal cross-turn
+ * surface lock/visibility tracking is partitioned by
+ * `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
+ * `maxTrackedSurfaces` (default `1024`, or `0` for stateless hosts passing `ctx.knownSurfaces`),
+ * and committed per-surface with compare-and-swap so concurrent batches never overwrite unrelated
+ * or updated surfaces.
  */
 export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2uiMacroExpander {
   const baseCatalogs = options.baseCatalogs ?? [BASIC_CATALOG_DEFINITION];
@@ -154,14 +89,14 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
     ? new Set(options.passthroughComponents)
     : null;
   const macroMap = indexRegisteredMacros(options.macros, baseCatalogs);
+  const declaredLocalFunctions = collectDeclaredLocalFunctions(baseCatalogs);
 
   const baseCatalogIds = new Set(baseCatalogs.map((c) => c.catalogId));
   const fallbackBaseCatalogId = baseCatalogIds.has(A2UI_BASIC_CATALOG_ID)
     ? A2UI_BASIC_CATALOG_ID
     : baseCatalogs[0]?.catalogId ?? A2UI_BASIC_CATALOG_ID;
 
-  // Persisted per-surface state across turns (committed ONLY when an entire batch succeeds).
-  const persisted = createEmptySurfaceState();
+  const surfaceStore = createScopedSurfaceStore(options.maxTrackedSurfaces ?? 1024);
 
   return {
     transformCatalogs(
@@ -181,25 +116,55 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
         );
       }
 
-      const draft = cloneSurfaceState(persisted, ctx.knownSurfaces);
+      for (const msg of messages) {
+        const wireCheck = parseAgentToRendererMessage(msg);
+        if (!wireCheck.ok) {
+          throw new A2uiMacroStructuralError(
+            `Invalid incoming A2UI wire envelope: ${
+              wireCheck.issues[0]?.message ?? 'schema error'
+            }`,
+            'A2UI_MACRO_INVALID_WIRE_ENVELOPE',
+          );
+        }
+      }
+
+      const touchedSurfaceIds = collectTouchedSurfaceIds(messages);
+      const draft = surfaceStore.snapshotForBatch(ctx, touchedSurfaceIds, ctx.knownSurfaces);
       const diagnostics: A2uiMacroSafeDiagnostic[] = [];
-      const draftMessages: AgentToRendererMessage[] = [];
-      const createdInBatch = new Set<string>();
-      const updatedWithHostOnlyInBatch = new Set<string>();
+      const taggedMessages: EpochTaggedMessage[] = [];
+      const surfaceEpochNum = new Map<string, number>();
+      const epochRecords = new Map<string, SurfaceEpochRecord>();
+      const latestEpochKeyBySurface = new Map<string, string>();
       let callSeq = 0;
 
-      const getVisibilityMap = (surfaceId: string): Map<string, A2uiDataVisibility> => {
-        let map = draft.visibility.get(surfaceId);
-        if (!map) {
-          map = new Map();
-          draft.visibility.set(surfaceId, map);
+      const getActiveEpochKey = (surfaceId: string): string =>
+        `${surfaceEpochNum.get(surfaceId) ?? 0}:${surfaceId}`;
+
+      const getOrCreateEpochRecord = (surfaceId: string): {
+        readonly epochKey: string;
+        readonly record: SurfaceEpochRecord;
+      } => {
+        const epochKey = getActiveEpochKey(surfaceId);
+        let record = epochRecords.get(epochKey);
+        if (!record) {
+          record = {
+            surfaceId,
+            visibility: new Map(draft.visibility.get(surfaceId) ?? []),
+            components: new Map(draft.components.get(surfaceId) ?? []),
+            sendDataModel: draft.sendDataModel.get(surfaceId),
+            createdInBatch: false,
+            updatedWithHostOnlyInBatch: false,
+          };
+          epochRecords.set(epochKey, record);
         }
-        return map;
+        latestEpochKeyBySurface.set(surfaceId, epochKey);
+        return { epochKey, record };
       };
 
       const expandComponentNode = async (
         node: A2uiComponentNode,
         surfaceId: string,
+        epochRecord: SurfaceEpochRecord,
         defaultCatalogId: string,
         usedIds: Set<string>,
         depth: number,
@@ -260,24 +225,24 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             assertCleanMacroPayload(write.value, options.secretGuard, macro.name, write.pointer);
           }
 
-          // Reserve node.id and all already-allocated surface IDs before flattening children.
           const localIds = new Set(usedIds);
           localIds.delete(node.id);
           const flattened = flattenBuilderTree(builderTree, node.id, defaultCatalogId, localIds);
           const nestedStaging: StagedMacroWrite[] = [];
-          const fullyExpanded: A2uiComponentNode[] = [];
+          const expandedChildren: A2uiComponentNode[] = [];
 
           for (const childNode of flattened) {
             if (macroMap.has(childNode.component)) {
               const sub = await expandComponentNode(
                 childNode,
                 surfaceId,
+                epochRecord,
                 defaultCatalogId,
                 localIds,
                 depth + 1,
                 nestedStaging,
               );
-              fullyExpanded.push(...sub);
+              expandedChildren.push(...sub);
             } else {
               assertCleanMacroPayload(
                 childNode,
@@ -285,9 +250,16 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
                 macro.name,
                 `/${childNode.id}`,
               );
-              fullyExpanded.push(childNode);
+              expandedChildren.push(childNode);
             }
           }
+
+          const fullyExpanded = carryModelNodeEnvelopeProps(
+            node,
+            expandedChildren,
+            options.secretGuard,
+            macro.name,
+          );
 
           dryValidateExpandedNodes(
             baseCatalogs,
@@ -297,20 +269,30 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             fullyExpanded,
           );
 
-          const provisionalVis = new Map(getVisibilityMap(surfaceId));
+          const provisionalVis = new Map(epochRecord.visibility);
           for (const w of staging) provisionalVis.set(w.pointer, w.visibility);
           for (const w of nestedStaging) provisionalVis.set(w.pointer, w.visibility);
           const manifest = computeVisibilityManifest(surfaceId, provisionalVis);
-          assertActionContextExcludesHostOnly(fullyExpanded, manifest, macro.name);
+          assertActionContextExcludesHostOnly(
+            fullyExpanded,
+            manifest,
+            macro.name,
+            fullyExpanded,
+            declaredLocalFunctions,
+          );
 
-          // Commit writes to parent staging buffer ONLY after all checks succeed.
-          // Visibility map is committed at depth 0 so nested rollbacks leave zero manifest entries.
           for (const id of localIds) usedIds.add(id);
           committedWrites.push(...staging, ...nestedStaging);
           if (depth === 0) {
-            const visMap = getVisibilityMap(surfaceId);
-            for (const w of staging) visMap.set(w.pointer, w.visibility);
-            for (const w of nestedStaging) visMap.set(w.pointer, w.visibility);
+            let liveVis = draft.visibility.get(surfaceId);
+            if (!liveVis) {
+              liveVis = new Map();
+              draft.visibility.set(surfaceId, liveVis);
+            }
+            for (const w of [...staging, ...nestedStaging]) {
+              epochRecord.visibility.set(w.pointer, w.visibility);
+              liveVis.set(w.pointer, w.visibility);
+            }
           }
           return fullyExpanded;
         } catch (err) {
@@ -328,7 +310,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             const localIds = new Set(usedIds);
             localIds.delete(node.id);
             const fallback = buildPassthroughErrorCard(
-              node.id,
+              node,
               safeDiag,
               defaultCatalogId,
               baseCatalogs,
@@ -350,6 +332,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
 
       const expandComponentList = async (
         surfaceId: string,
+        epochRecord: SurfaceEpochRecord,
         surfaceCatalogId: string,
         incoming: readonly A2uiComponentNode[],
         initialIds: ReadonlySet<string>,
@@ -358,7 +341,6 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
         readonly writes: readonly StagedMacroWrite[];
       }> => {
         assertUniqueComponentIds(incoming, surfaceId);
-        // Pre-seed ALL incoming sibling IDs so generated macro child IDs never collide with them.
         const usedIds = new Set<string>(initialIds);
         for (const comp of incoming) usedIds.add(comp.id);
 
@@ -369,6 +351,7 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
             ...(await expandComponentNode(
               comp,
               surfaceId,
+              epochRecord,
               surfaceCatalogId,
               usedIds,
               0,
@@ -381,108 +364,121 @@ export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2ui
       };
 
       for (const msg of messages) {
-        const wireCheck = parseAgentToRendererMessage(msg);
-        if (!wireCheck.ok) {
-          throw new A2uiMacroStructuralError(
-            `Invalid incoming A2UI wire envelope: ${
-              wireCheck.issues[0]?.message ?? 'schema error'
-            }`,
-            'A2UI_MACRO_INVALID_WIRE_ENVELOPE',
-          );
-        }
-
         if ('createSurface' in msg) {
           const cs = msg.createSurface;
+          if (epochRecords.has(getActiveEpochKey(cs.surfaceId))) {
+            surfaceEpochNum.set(cs.surfaceId, (surfaceEpochNum.get(cs.surfaceId) ?? 0) + 1);
+          }
+          draft.deletedSurfaces.delete(cs.surfaceId);
+          draft.visibility.set(cs.surfaceId, new Map());
+          draft.components.set(cs.surfaceId, new Map());
           const surfaceCatalogId = !cs.catalogId || cs.catalogId === A2UI_MACRO_SIDECAR_CATALOG_ID
             ? fallbackBaseCatalogId
             : cs.catalogId;
           draft.catalogs.set(cs.surfaceId, surfaceCatalogId);
-          createdInBatch.add(cs.surfaceId);
           draft.sendDataModel.set(cs.surfaceId, cs.sendDataModel === true);
+
+          const { epochKey, record } = getOrCreateEpochRecord(cs.surfaceId);
+          record.createdInBatch = true;
+          record.sendDataModel = cs.sendDataModel === true;
 
           const { components: outComponents, writes } = await expandComponentList(
             cs.surfaceId,
+            record,
             surfaceCatalogId,
             cs.components ?? [],
             new Set(),
           );
 
           const compMap = new Map<string, A2uiComponentNode>();
-          for (const c of outComponents) compMap.set(c.id, c);
+          for (const c of outComponents) {
+            compMap.set(c.id, c);
+            record.components.set(c.id, c);
+          }
           draft.components.set(cs.surfaceId, compMap);
 
-          const { dataModel: mergedData, nullDeletes } = mergeCreateSurfaceWrites(
-            cs.dataModel,
-            writes,
-          );
-          draftMessages.push({
-            version: A2UI_PROTOCOL_VERSION,
-            createSurface: {
-              surfaceId: cs.surfaceId,
-              catalogId: surfaceCatalogId,
-              components: outComponents,
-              ...(mergedData !== undefined ? { dataModel: mergedData } : {}),
-              ...(cs.metadata !== undefined ? { metadata: cs.metadata } : {}),
-              ...(cs.sendDataModel !== undefined ? { sendDataModel: cs.sendDataModel } : {}),
+          const mergedData = mergeCreateSurfaceWrites(cs.dataModel, writes);
+          taggedMessages.push({
+            epochKey,
+            message: {
+              version: A2UI_PROTOCOL_VERSION,
+              createSurface: {
+                surfaceId: cs.surfaceId,
+                catalogId: surfaceCatalogId,
+                components: outComponents,
+                ...(mergedData !== undefined ? { dataModel: mergedData } : {}),
+                ...(cs.metadata !== undefined ? { metadata: cs.metadata } : {}),
+                ...(cs.sendDataModel !== undefined ? { sendDataModel: cs.sendDataModel } : {}),
+              },
             },
           });
-          for (const del of nullDeletes) {
-            draftMessages.push({
-              version: A2UI_PROTOCOL_VERSION,
-              updateDataModel: { surfaceId: cs.surfaceId, path: del.pointer, value: null },
-            });
-          }
         } else if ('updateComponents' in msg) {
           const uc = msg.updateComponents;
           const surfaceCatalogId = draft.catalogs.get(uc.surfaceId) ?? fallbackBaseCatalogId;
+          const { epochKey, record } = getOrCreateEpochRecord(uc.surfaceId);
           const existingMap = draft.components.get(uc.surfaceId) ?? new Map();
           const { components: outComponents, writes } = await expandComponentList(
             uc.surfaceId,
+            record,
             surfaceCatalogId,
             uc.components,
             new Set(existingMap.keys()),
           );
 
           const nextMap = new Map(existingMap);
-          for (const c of outComponents) nextMap.set(c.id, c);
+          for (const c of outComponents) {
+            nextMap.set(c.id, c);
+            record.components.set(c.id, c);
+          }
           draft.components.set(uc.surfaceId, nextMap);
 
           if (writes.some((w) => w.visibility !== 'model-visible')) {
-            updatedWithHostOnlyInBatch.add(uc.surfaceId);
+            record.updatedWithHostOnlyInBatch = true;
           }
 
-          draftMessages.push({
-            version: A2UI_PROTOCOL_VERSION,
-            updateComponents: { surfaceId: uc.surfaceId, components: outComponents },
+          taggedMessages.push({
+            epochKey,
+            message: {
+              version: A2UI_PROTOCOL_VERSION,
+              updateComponents: { surfaceId: uc.surfaceId, components: outComponents },
+            },
           });
           for (const write of writes) {
-            draftMessages.push({
-              version: A2UI_PROTOCOL_VERSION,
-              updateDataModel: { surfaceId: uc.surfaceId, path: write.pointer, value: write.value },
+            taggedMessages.push({
+              epochKey,
+              message: {
+                version: A2UI_PROTOCOL_VERSION,
+                updateDataModel: {
+                  surfaceId: uc.surfaceId,
+                  path: write.pointer,
+                  value: write.value,
+                },
+              },
             });
           }
         } else if ('deleteSurface' in msg) {
           const sid = msg.deleteSurface.surfaceId;
+          surfaceEpochNum.set(sid, (surfaceEpochNum.get(sid) ?? 0) + 1);
+          draft.deletedSurfaces.add(sid);
           draft.catalogs.delete(sid);
           draft.visibility.delete(sid);
           draft.sendDataModel.delete(sid);
           draft.components.delete(sid);
-          draftMessages.push(msg);
+          taggedMessages.push({ message: msg });
         } else {
-          draftMessages.push(msg);
+          taggedMessages.push({ message: msg });
         }
       }
 
       const finalized = finalizeBatchSecurity({
-        draftMessages,
-        draftVisibility: draft.visibility,
+        taggedMessages,
+        epochRecords,
+        latestEpochKeyBySurface,
         draftSendDataModel: draft.sendDataModel,
-        draftComponents: draft.components,
-        createdInBatch,
-        updatedWithHostOnlyInBatch,
+        declaredLocalFunctions,
       });
 
-      commitSurfaceState(persisted, draft);
+      surfaceStore.commitBatch(ctx, draft);
       return {
         messages: finalized.messages,
         visibilityManifests: finalized.visibilityManifests,

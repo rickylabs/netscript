@@ -71,7 +71,7 @@ export function assertSafeExpressKey(key: string, context: string, span?: Expres
   }
 }
 
-/** Reject any prototype-pollution segment inside an Express `$path` pointer. */
+/** Reject any prototype-pollution segment inside an absolute Express write `$path` pointer. */
 export function assertSafeExpressDataPath(rawPath: string, span?: ExpressSpan): string {
   const normalized = normalizeExpressDataPath(rawPath);
   if (normalized === '/') return normalized;
@@ -79,6 +79,20 @@ export function assertSafeExpressDataPath(rawPath: string, span?: ExpressSpan): 
     assertSafeExpressKey(seg, 'data path', span);
   }
   return normalized;
+}
+
+/**
+ * Validate an Express read or template `$path` while preserving the relative vs absolute
+ * distinction required by A2UI v1.0 (`""` = current scope item, `"/"` = root, `"/a/b"` =
+ * absolute root pointer, `"name"` / `"a/b"` = template-relative pointer).
+ */
+export function assertSafeExpressReadPath(rawPath: string, span?: ExpressSpan): string {
+  if (rawPath === '' || rawPath === '/') return rawPath;
+  const body = rawPath.startsWith('/') ? rawPath.slice(1) : rawPath;
+  for (const seg of body.split('/')) {
+    assertSafeExpressKey(seg, 'data path', span);
+  }
+  return rawPath;
 }
 
 /** Build a safe {@link ExpressCatalogIndex} rejecting empty or duplicate catalog sets. */
@@ -454,5 +468,5 @@ export function lowerTemplateCall(
       call.span,
     );
   }
-  return { componentId, path: assertSafeExpressDataPath(pathVal, call.span) };
+  return { componentId, path: assertSafeExpressReadPath(pathVal, call.span) };
 }

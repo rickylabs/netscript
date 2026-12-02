@@ -31,6 +31,7 @@ import {
   assertPropertyBindingsAllowed,
   assertSafeExpressDataPath,
   assertSafeExpressKey,
+  assertSafeExpressReadPath,
   buildExpressCatalogIndex,
   type ExpressInlineContext,
   lowerCheckRule,
@@ -269,7 +270,7 @@ export function compileExpress(
       case 'literal':
         return expr.value;
       case 'path':
-        return { '@path': assertSafeExpressDataPath(expr.path, expr.span) };
+        return { '@path': assertSafeExpressReadPath(expr.path, expr.span) };
       case 'variable':
         if (expr.isSkipped) {
           throw new ExpressValidationError(

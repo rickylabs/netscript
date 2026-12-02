@@ -104,19 +104,14 @@ export function assembleCompiledMessages(
 
   if (shouldEmitCreateSurface) {
     let initialDataModel: Readonly<Record<string, unknown>> | undefined;
-    const postCreateWrites: CompiledDataWrite[] = [];
     for (const write of dataWrites) {
-      if (write.value === null) {
-        postCreateWrites.push(write);
-      } else {
-        try {
-          initialDataModel = applyDataModelUpdate(initialDataModel ?? {}, write.path, write.value);
-        } catch (err) {
-          throw new ExpressValidationError(
-            err instanceof Error ? err.message : 'Invalid data model write.',
-            { code: 'A2UI_EXPRESS_INVALID_DATA_PATH', ...write.span },
-          );
-        }
+      try {
+        initialDataModel = applyDataModelUpdate(initialDataModel ?? {}, write.path, write.value);
+      } catch (err) {
+        throw new ExpressValidationError(
+          err instanceof Error ? err.message : 'Invalid data model write.',
+          { code: 'A2UI_EXPRESS_INVALID_DATA_PATH', ...write.span },
+        );
       }
     }
     messages.push({
@@ -129,12 +124,6 @@ export function assembleCompiledMessages(
         ...(sendDataModel !== undefined ? { sendDataModel } : {}),
       },
     });
-    for (const write of postCreateWrites) {
-      messages.push({
-        version: A2UI_PROTOCOL_VERSION,
-        updateDataModel: { surfaceId, path: write.path, value: write.value },
-      });
-    }
   } else {
     if (components.length > 0) {
       messages.push({

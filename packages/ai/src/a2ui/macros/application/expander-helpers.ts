@@ -1,14 +1,14 @@
 /**
  * Internal helpers for {@link createA2uiMacroExpander}: macro registration validation,
- * secret-guard assertions, catalog-validated passthrough fallback card generation, and
- * final batch security enforcement.
+ * secret-guard assertions, model envelope carry-through (`weight`/`accessibility`),
+ * catalog-validated passthrough fallback cards, and final batch security enforcement.
  *
  * @module
  */
 
 import { createA2uiSurfaceStore } from '../../application/surface-store.ts';
-import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { applyDataModelUpdate } from '../../domain/json-pointer.ts';
+import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import { assertNoUnredactedSecrets, type SecretGuardOptions } from '../../domain/security.ts';
 import {
   A2UI_BASIC_CATALOG_ID,
@@ -31,7 +31,6 @@ import {
 import {
   assertActionContextExcludesHostOnly,
   computeVisibilityManifest,
-  normalizeVisibilityPointer,
 } from '../domain/visibility.ts';
 import type { A2uiMacroDefinition } from './define-macro.ts';
 
@@ -42,104 +41,50 @@ export interface StagedMacroWrite {
   readonly visibility: A2uiDataVisibility;
 }
 
-/** Mutable per-surface state persisted across turns and cloned transactionally per batch. */
-export interface ExpanderSurfaceState {
-  readonly catalogs: Map<string, string>;
-  readonly visibility: Map<string, Map<string, A2uiDataVisibility>>;
-  readonly sendDataModel: Map<string, boolean>;
-  readonly components: Map<string, Map<string, A2uiComponentNode>>;
+/** Staged message tagged with its surface epoch (so delete+recreate in one batch stay isolated). */
+export interface EpochTaggedMessage {
+  readonly message: AgentToRendererMessage;
+  readonly epochKey?: string;
 }
 
-/** Create an empty {@link ExpanderSurfaceState}. */
-export function createEmptySurfaceState(): ExpanderSurfaceState {
-  return {
-    catalogs: new Map(),
-    visibility: new Map(),
-    sendDataModel: new Map(),
-    components: new Map(),
-  };
+/** Per-epoch security metadata accumulated during batch expansion. */
+export interface SurfaceEpochRecord {
+  readonly surfaceId: string;
+  readonly visibility: Map<string, A2uiDataVisibility>;
+  readonly components: Map<string, A2uiComponentNode>;
+  sendDataModel?: boolean;
+  createdInBatch: boolean;
+  updatedWithHostOnlyInBatch: boolean;
 }
 
-/** Clone persisted surface state and seed optional stateless-host known surface metadata. */
-export function cloneSurfaceState(
-  source: ExpanderSurfaceState,
-  knownSurfaces?: Readonly<
-    Record<
-      string,
-      {
-        readonly catalogId?: string;
-        readonly sendDataModel?: boolean;
-        readonly visibilityPaths?: Readonly<Record<string, A2uiDataVisibility>>;
-      }
-    >
-  >,
-): ExpanderSurfaceState {
-  const draft: ExpanderSurfaceState = {
-    catalogs: new Map(source.catalogs),
-    visibility: new Map(),
-    sendDataModel: new Map(source.sendDataModel),
-    components: new Map(),
-  };
-  for (const [sid, map] of source.visibility.entries()) draft.visibility.set(sid, new Map(map));
-  for (const [sid, map] of source.components.entries()) draft.components.set(sid, new Map(map));
-
-  for (const [sid, meta] of Object.entries(knownSurfaces ?? {})) {
-    if (meta.catalogId !== undefined && !draft.catalogs.has(sid)) {
-      draft.catalogs.set(sid, meta.catalogId);
-    }
-    if (meta.sendDataModel !== undefined && !draft.sendDataModel.has(sid)) {
-      draft.sendDataModel.set(sid, meta.sendDataModel);
-    }
-    if (meta.visibilityPaths) {
-      let vis = draft.visibility.get(sid);
-      if (!vis) {
-        vis = new Map();
-        draft.visibility.set(sid, vis);
-      }
-      for (const [p, tier] of Object.entries(meta.visibilityPaths)) {
-        const norm = normalizeVisibilityPointer(p);
-        if (!vis.has(norm)) vis.set(norm, tier);
-      }
-    }
-  }
-  return draft;
-}
-
-/** Replace persisted surface state with a validated draft state upon batch commit. */
-export function commitSurfaceState(
-  target: ExpanderSurfaceState,
-  draft: ExpanderSurfaceState,
-): void {
-  target.catalogs.clear();
-  for (const [k, v] of draft.catalogs.entries()) target.catalogs.set(k, v);
-  target.visibility.clear();
-  for (const [k, v] of draft.visibility.entries()) target.visibility.set(k, v);
-  target.sendDataModel.clear();
-  for (const [k, v] of draft.sendDataModel.entries()) target.sendDataModel.set(k, v);
-  target.components.clear();
-  for (const [k, v] of draft.components.entries()) target.components.set(k, v);
-}
-
-/** Apply non-null staged writes into a `createSurface.dataModel` and return deferred null deletes. */
+/**
+ * Apply staged macro writes into a `createSurface.dataModel` in exact statement order
+ * (including `null` deletions so `set -> delete -> set` preserves the final value).
+ */
 export function mergeCreateSurfaceWrites(
   initialDataModel: Readonly<Record<string, unknown>> | undefined,
   writes: readonly StagedMacroWrite[],
-): {
-  readonly dataModel: Readonly<Record<string, unknown>> | undefined;
-  readonly nullDeletes: readonly StagedMacroWrite[];
-} {
+): Readonly<Record<string, unknown>> | undefined {
   let merged: Readonly<Record<string, unknown>> | undefined = initialDataModel !== undefined
     ? structuredClone(initialDataModel)
     : undefined;
-  const nullDeletes: StagedMacroWrite[] = [];
   for (const write of writes) {
-    if (write.value === null) nullDeletes.push(write);
-    else merged = applyDataModelUpdate(merged ?? {}, write.pointer, write.value);
+    merged = applyDataModelUpdate(merged ?? {}, write.pointer, write.value);
   }
-  return { dataModel: merged, nullDeletes };
+  return merged;
 }
 
-const NODE_RESERVED_KEYS = new Set(['id', 'component', '@catalogId', '@metadata', 'accessibility']);
+const NODE_RESERVED_KEYS = new Set([
+  'id',
+  'component',
+  '@catalogId',
+  '@metadata',
+  'accessibility',
+  '@accessibility',
+  'weight',
+]);
+
+const CARRIED_ENVELOPE_KEYS = ['weight', 'accessibility', '@accessibility'] as const;
 
 /** Extract macro arguments from a component node, stripping reserved wire envelope keys. */
 export function extractMacroArgs(node: A2uiComponentNode): Record<string, unknown> {
@@ -148,6 +93,34 @@ export function extractMacroArgs(node: A2uiComponentNode): Record<string, unknow
     if (!NODE_RESERVED_KEYS.has(k)) args[k] = v;
   }
   return args;
+}
+
+/**
+ * Carry model-supplied layout/accessibility envelope props (`weight`, `accessibility`,
+ * `@accessibility`) from a macro invocation node onto its expanded root component unless the
+ * macro explicitly defined them, enforcing secret guards on every carried value.
+ */
+export function carryModelNodeEnvelopeProps(
+  sourceNode: A2uiComponentNode,
+  expandedNodes: readonly A2uiComponentNode[],
+  secretGuard: SecretGuardOptions | undefined,
+  macroName: string,
+): readonly A2uiComponentNode[] {
+  if (expandedNodes.length === 0) return expandedNodes;
+  const root = expandedNodes[0]!;
+  let patched: Record<string, unknown> | undefined;
+  for (const key of CARRIED_ENVELOPE_KEYS) {
+    if (!Object.hasOwn(sourceNode, key)) continue;
+    const val = (sourceNode as Record<string, unknown>)[key];
+    if (val === undefined) continue;
+    assertCleanMacroPayload(val, secretGuard, macroName, `/${sourceNode.id}/${key}`);
+    if (!Object.hasOwn(root, key)) {
+      if (!patched) patched = { ...root };
+      patched[key] = structuredClone(val);
+    }
+  }
+  if (!patched) return expandedNodes;
+  return [patched as A2uiComponentNode, ...expandedNodes.slice(1)];
 }
 
 /** Run the secret guard and map violations to a structural macro security error. */
@@ -234,11 +207,11 @@ export function buildInferenceCatalogs(
 /**
  * Build a schema-valid inert Basic Catalog `Card` + `Text` fallback for `onError: 'passthrough'`.
  *
- * Aborts structurally if Basic Catalog `Card`/`Text` is not present in the allowed `baseCatalogs`
- * so fallback emission never violates the surface's allowed catalog boundary.
+ * Preserves numeric `weight` when supplied on the failed macro node so flex layouts remain valid.
+ * Aborts structurally if Basic Catalog `Card`/`Text` is not in the allowed `baseCatalogs`.
  */
 export function buildPassthroughErrorCard(
-  nodeId: string,
+  sourceNode: A2uiComponentNode,
   diagnostic: A2uiMacroSafeDiagnostic,
   defaultCatalogId: string,
   baseCatalogs: readonly A2uiCatalogDefinition[],
@@ -251,7 +224,7 @@ export function buildPassthroughErrorCard(
   ) {
     throw new A2uiMacroStructuralError(
       `Cannot emit passthrough fallback card for "${
-        diagnostic.macroName ?? nodeId
+        diagnostic.macroName ?? sourceNode.id
       }" because Basic Catalog Card/Text is not in allowed baseCatalogs.`,
       'A2UI_MACRO_PASSTHROUGH_CATALOG_UNAVAILABLE',
       diagnostic.macroName,
@@ -260,10 +233,14 @@ export function buildPassthroughErrorCard(
   const label = diagnostic.macroName
     ? `Unavailable component (${diagnostic.macroName}: ${diagnostic.code})`
     : `Unavailable component (${diagnostic.code})`;
+  const weight = typeof sourceNode.weight === 'number' && Number.isFinite(sourceNode.weight)
+    ? sourceNode.weight
+    : undefined;
   const cardTree = basicComponents.card({
     child: basicComponents.text({ text: label, variant: 'caption' }),
+    ...(weight !== undefined ? { weight } : {}),
   });
-  return flattenBuilderTree(cardTree, nodeId, defaultCatalogId, usedIds);
+  return flattenBuilderTree(cardTree, sourceNode.id, defaultCatalogId, usedIds);
 }
 
 /** Run expander-level authorization fail-closed (only explicit `true` permits expansion). */
@@ -344,79 +321,97 @@ export function assertUniqueComponentIds(
 }
 
 /**
- * Enforce final batch-wide security invariants across ALL outgoing messages (model-written AND
- * macro-expanded):
- * 1. Lock `createSurface.sendDataModel = false` for any surface containing host-only paths,
- *    including paths introduced by a subsequent `updateComponents` in the same batch.
- * 2. Fail closed if `updateComponents` writes host-only data onto a surface that already opened
+ * Enforce final batch-wide security invariants across ALL outgoing messages and surface epochs:
+ * 1. Lock `createSurface.sendDataModel = false` for any surface epoch carrying host-only paths.
+ * 2. Fail closed if `updateComponents` writes host-only data onto a surface epoch that opened
  *    with `sendDataModel: true` or has no verified `sendDataModel: false` lock.
- * 3. Enforce `assertActionContextExcludesHostOnly` on EVERY outgoing component node in the batch.
+ * 3. Enforce `assertActionContextExcludesHostOnly` (including template-relative root fallback,
+ *    `formatString`, `openUrl`, and undeclared remote `@call`) on EVERY outgoing component node.
  */
 export function finalizeBatchSecurity(input: {
-  readonly draftMessages: readonly AgentToRendererMessage[];
-  readonly draftVisibility: ReadonlyMap<string, ReadonlyMap<string, A2uiDataVisibility>>;
+  readonly taggedMessages: readonly EpochTaggedMessage[];
+  readonly epochRecords: ReadonlyMap<string, SurfaceEpochRecord>;
+  readonly latestEpochKeyBySurface: ReadonlyMap<string, string>;
   readonly draftSendDataModel: Map<string, boolean>;
-  readonly draftComponents: ReadonlyMap<string, ReadonlyMap<string, A2uiComponentNode>>;
-  readonly createdInBatch: ReadonlySet<string>;
-  readonly updatedWithHostOnlyInBatch: ReadonlySet<string>;
+  readonly declaredLocalFunctions: ReadonlySet<string>;
 }): {
   readonly messages: readonly AgentToRendererMessage[];
   readonly visibilityManifests: Readonly<Record<string, A2uiVisibilityManifest>>;
 } {
-  const manifests = new Map<string, A2uiVisibilityManifest>();
-  for (const [sid, visMap] of input.draftVisibility.entries()) {
-    manifests.set(sid, computeVisibilityManifest(sid, visMap));
+  const manifestsByEpoch = new Map<string, A2uiVisibilityManifest>();
+  for (const [ek, rec] of input.epochRecords.entries()) {
+    if (rec.visibility.size > 0) {
+      manifestsByEpoch.set(ek, computeVisibilityManifest(rec.surfaceId, rec.visibility));
+    }
   }
 
-  // Enforce sendDataModel: false lock for updateComponents on surfaces without a createSurface in this batch.
-  for (const sid of input.updatedWithHostOnlyInBatch) {
-    if (input.createdInBatch.has(sid)) continue;
-    const knownFlag = input.draftSendDataModel.get(sid);
-    if (knownFlag === true) {
+  for (const rec of input.epochRecords.values()) {
+    if (!rec.updatedWithHostOnlyInBatch || rec.createdInBatch) continue;
+    if (rec.sendDataModel === true) {
       throw new A2uiMacroStructuralError(
-        `Cannot write host-only data onto surface "${sid}" whose createSurface enabled sendDataModel: true.`,
+        `Cannot write host-only data onto surface "${rec.surfaceId}" whose createSurface enabled sendDataModel: true.`,
         'A2UI_MACRO_SEND_DATA_MODEL_CONFLICT',
       );
     }
-    if (knownFlag === undefined) {
+    if (rec.sendDataModel === undefined) {
       throw new A2uiMacroStructuralError(
-        `Cannot write host-only data onto untracked surface "${sid}" without a verified sendDataModel: false lock (include createSurface or supply ctx.knownSurfaces).`,
+        `Cannot write host-only data onto untracked surface "${rec.surfaceId}" without a verified sendDataModel: false lock (include createSurface or supply ctx.knownSurfaces).`,
         'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
       );
     }
   }
 
-  const finalMessages: AgentToRendererMessage[] = input.draftMessages.map((msg) => {
-    if ('createSurface' in msg) {
-      const cs = msg.createSurface;
-      const manifest = manifests.get(cs.surfaceId);
-      const locked = manifest?.sendDataModelLocked === true;
-      const nextSendDataModel = locked ? false : cs.sendDataModel;
-      input.draftSendDataModel.set(cs.surfaceId, nextSendDataModel === true);
-      if (manifest) {
-        const allComps = [...(input.draftComponents.get(cs.surfaceId)?.values() ?? [])];
-        assertActionContextExcludesHostOnly(cs.components ?? [], manifest, undefined, allComps);
+  const finalMessages: AgentToRendererMessage[] = input.taggedMessages.map(
+    ({ message: msg, epochKey }) => {
+      const rec = epochKey ? input.epochRecords.get(epochKey) : undefined;
+      const manifest = epochKey ? manifestsByEpoch.get(epochKey) : undefined;
+      if ('createSurface' in msg) {
+        const cs = msg.createSurface;
+        const locked = manifest?.sendDataModelLocked === true;
+        const nextSendDataModel = locked ? false : cs.sendDataModel;
+        if (rec) rec.sendDataModel = nextSendDataModel === true;
+        if (input.latestEpochKeyBySurface.get(cs.surfaceId) === epochKey) {
+          input.draftSendDataModel.set(cs.surfaceId, nextSendDataModel === true);
+        }
+        if (manifest) {
+          const allComps = [...(rec?.components.values() ?? [])];
+          assertActionContextExcludesHostOnly(
+            cs.components ?? [],
+            manifest,
+            undefined,
+            allComps,
+            input.declaredLocalFunctions,
+          );
+        }
+        return {
+          version: A2UI_PROTOCOL_VERSION,
+          createSurface: {
+            ...cs,
+            ...(nextSendDataModel !== undefined ? { sendDataModel: nextSendDataModel } : {}),
+          },
+        };
       }
-      return {
-        version: A2UI_PROTOCOL_VERSION,
-        createSurface: {
-          ...cs,
-          ...(nextSendDataModel !== undefined ? { sendDataModel: nextSendDataModel } : {}),
-        },
-      };
-    }
-    if ('updateComponents' in msg) {
-      const uc = msg.updateComponents;
-      const manifest = manifests.get(uc.surfaceId);
-      if (manifest) {
-        const allComps = [...(input.draftComponents.get(uc.surfaceId)?.values() ?? [])];
-        assertActionContextExcludesHostOnly(uc.components, manifest, undefined, allComps);
+      if ('updateComponents' in msg) {
+        const uc = msg.updateComponents;
+        if (manifest) {
+          const allComps = [...(rec?.components.values() ?? [])];
+          assertActionContextExcludesHostOnly(
+            uc.components,
+            manifest,
+            undefined,
+            allComps,
+            input.declaredLocalFunctions,
+          );
+        }
       }
-    }
-    return msg;
-  });
+      return msg;
+    },
+  );
 
   const visibilityManifests: Record<string, A2uiVisibilityManifest> = {};
-  for (const [sid, m] of manifests.entries()) visibilityManifests[sid] = m;
+  for (const [sid, ek] of input.latestEpochKeyBySurface.entries()) {
+    const m = manifestsByEpoch.get(ek);
+    if (m) visibilityManifests[sid] = m;
+  }
   return { messages: finalMessages, visibilityManifests };
 }

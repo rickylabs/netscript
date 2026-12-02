@@ -9,6 +9,27 @@
  * @module
  */
 
+export { A2UI_PROTOCOL_VERSION } from '@netscript/ai/a2ui';
+export type {
+  A2uiAccessibilityAttributes,
+  A2uiCheckRule,
+  A2uiComponentNode,
+  A2uiDataBinding,
+  A2uiDynamicBoolean,
+  A2uiDynamicString,
+  A2uiExtensions,
+  A2uiFunctionCall,
+  A2uiFunctionError,
+  A2uiFunctionResponse,
+  AgentFunctionResponseMessage,
+  AgentToRendererMessage,
+  CallRendererFunctionMessage,
+  CreateSurfaceMessage,
+  DeleteSurfaceMessage,
+  UpdateComponentsMessage,
+  UpdateDataModelMessage,
+} from '@netscript/ai/a2ui';
+
 export {
   aiContract,
   aiContractV1,

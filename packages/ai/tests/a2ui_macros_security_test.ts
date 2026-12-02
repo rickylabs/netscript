@@ -154,18 +154,52 @@ Deno.test('A2uiMacroExpander blocks model-written action.context exfiltration of
     'host-only',
   );
 
-  // Template-relative path inside /publicItems does not false-positive when /balance is host-only
+  // Template-relative "balance" MUST be rejected when root /balance is host-only (root fallback),
+  // while an unrelated template-relative field ("itemTitle") is permitted cleanly.
   const PublicListMacro = defineA2uiMacro({
     name: 'BalanceBanner',
     params: macroParamsObject({ tag: nonEmptyStr }),
     expand: ({ tag }, ctx) => {
       ctx.setData('/balance', '$99'); // host-only
-      ctx.setData('/publicItems', [{ balance: 'public-tag' }], { visibility: 'model-visible' });
+      ctx.setData('/publicItems', [{ itemTitle: 'public-tag' }], { visibility: 'model-visible' });
       return basicComponents.text({ text: tag });
     },
   });
   const tplExp = createA2uiMacroExpander({ macros: [PublicListMacro] });
-  const tplRes = await tplExp.expandMessages([{
+  await assertRejects(
+    () =>
+      tplExp.expandMessages([{
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'tpl-leak',
+          catalogId: A2UI_BASIC_CATALOG_ID,
+          components: [
+            { id: 'root', component: 'Column', children: ['banner', 'list'] },
+            {
+              id: 'banner',
+              component: 'BalanceBanner',
+              '@catalogId': A2UI_MACRO_SIDECAR_CATALOG_ID,
+              tag: 'ok',
+            },
+            {
+              id: 'list',
+              component: 'List',
+              children: { componentId: 'rowBtn', path: '/publicItems' },
+            },
+            {
+              id: 'rowBtn',
+              component: 'Button',
+              child: 'rowLbl',
+              action: { event: { name: 'pick', context: { v: { '@path': 'balance' } } } },
+            },
+            { id: 'rowLbl', component: 'Text', text: { '@path': 'itemTitle' } },
+          ],
+        },
+      }], { principal: { id: 'u1' } }),
+    A2uiMacroStructuralError,
+    'host-only',
+  );
+  const tplSafeRes = await tplExp.expandMessages([{
     version: '1.0',
     createSurface: {
       surfaceId: 'tpl-safe',
@@ -187,13 +221,13 @@ Deno.test('A2uiMacroExpander blocks model-written action.context exfiltration of
           id: 'rowBtn',
           component: 'Button',
           child: 'rowLbl',
-          action: { event: { name: 'pick', context: { v: { '@path': 'balance' } } } },
+          action: { event: { name: 'pick', context: { title: { '@path': 'itemTitle' } } } },
         },
-        { id: 'rowLbl', component: 'Text', text: { '@path': 'balance' } },
+        { id: 'rowLbl', component: 'Text', text: { '@path': 'itemTitle' } },
       ],
     },
   }], { principal: { id: 'u1' } });
-  assertEquals(tplRes.messages.length, 1);
+  assertEquals(tplSafeRes.messages.length, 1);
 });
 
 Deno.test('A2uiMacroExpander enforces reserved params, shadowing, fail-closed authz, ID uniqueness, passthrough catalog, canary-safe raise, nested rollback, and ui:// schema', async () => {

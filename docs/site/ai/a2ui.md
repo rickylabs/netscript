@@ -255,9 +255,19 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
   checks, the staging buffer and visibility entries are discarded completely. Any surface carrying
   `'host-only'` paths automatically locks `sendDataModel: false` (across both `createSurface` and
   `updateComponents`, aborting if an earlier turn opened the surface with `sendDataModel: true` or
-  lacks a verified lock), rejects action references to `'host-only'` pointers across all outgoing
-  model-written and macro-expanded components, and produces an `A2uiVisibilityManifest` for
+  lacks a verified lock), rejects outbound references to `'host-only'` pointers across all outgoing
+  model-written and macro-expanded components (including `event.context`, `event.userMessage`,
+  `functionCall.args`, `openUrl`, `formatString` `${...}` interpolations, template-relative root
+  fallbacks, and undeclared remote `@call` arguments), and produces an `A2uiVisibilityManifest` for
   `filterDataModelForBoundary`.
+- **Expander lifetime & partitioning:** A single `A2uiMacroExpander` may be shared across requests
+  or instantiated per request. Its in-memory surface lock/visibility cache is strictly partitioned by
+  `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
+  `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and commits only
+  surfaces touched by each batch using per-surface compare-and-swap so concurrent batches never
+  overwrite unrelated or updated surfaces (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). In multi-node
+  or stateless deployments, pass prior surface lock metadata via `ctx.knownSurfaces` on standalone
+  `updateComponents` turns (missing or evicted entries always fail closed).
 - **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
   validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
   honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert

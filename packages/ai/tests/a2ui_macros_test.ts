@@ -315,3 +315,114 @@ Deno.test('Canonical AgentChunk discriminants align with plugin-ai-core chatChun
   });
   assertEquals(validMcp.success, true);
 });
+
+Deno.test('Macros carry weight/accessibility onto expanded root, inspect Valibot .entries, and preserve set/delete/set order', async () => {
+  // Valibot-style schema with `.entries` catches reserved params at define time
+  const valibotLike = {
+    entries: { id: stringSchema },
+    '~standard': {
+      version: 1 as const,
+      vendor: 'valibot',
+      validate: (v: unknown) => ({ value: v as Record<string, unknown> }),
+    },
+  };
+  assertThrows(
+    () =>
+      defineA2uiMacro({
+        name: 'ValibotReserved',
+        params: valibotLike,
+        expand: () => basicComponents.text({ text: 'never' }),
+      }),
+    A2uiMacroStructuralError,
+    'reserved A2UI wire parameter',
+  );
+
+  // weight and accessibility carry onto expanded root (and weight onto passthrough card)
+  const BalanceCard = defineA2uiMacro({
+    name: 'BalanceCard',
+    params: macroParamsObject({ tag: stringSchema }),
+    expand: ({ tag }, ctx) => {
+      ctx.setData('/balance', '$42,000');
+      return basicComponents.card({
+        child: basicComponents.text({ text: dataPath('/balance') }),
+        ...(tag === 'explicit-weight' ? { weight: 5 } : {}),
+      });
+    },
+  });
+  const FailingMacro = defineA2uiMacro({
+    name: 'FailingMacro',
+    params: macroParamsObject({ tag: stringSchema }),
+    expand: () => {
+      throw new A2uiMacroDomainError('hidden details', 'TEMP_DOWN');
+    },
+  });
+  const OrderedWritesMacro = defineA2uiMacro({
+    name: 'OrderedWrites',
+    params: macroParamsObject({ tag: stringSchema }),
+    expand: ({ tag }, ctx) => {
+      ctx.setData('/a', 1, { visibility: 'model-visible' });
+      ctx.setData('/a', null, { visibility: 'model-visible' });
+      ctx.setData('/a', 2, { visibility: 'model-visible' });
+      return basicComponents.text({ text: tag });
+    },
+  });
+
+  const exp = createA2uiMacroExpander({
+    macros: [BalanceCard, FailingMacro, OrderedWritesMacro],
+    onError: 'passthrough',
+  });
+  const res = await exp.expandMessages([{
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'carry-1',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [
+        { id: 'root', component: 'Row', children: ['c1', 'c2', 'c3', 'c4'] },
+        {
+          id: 'c1',
+          component: 'BalanceCard',
+          '@catalogId': A2UI_MACRO_SIDECAR_CATALOG_ID,
+          tag: 'inherit-weight',
+          weight: 2,
+          accessibility: { label: 'Account summary' },
+        },
+        {
+          id: 'c2',
+          component: 'BalanceCard',
+          '@catalogId': A2UI_MACRO_SIDECAR_CATALOG_ID,
+          tag: 'explicit-weight',
+          weight: 9,
+        },
+        {
+          id: 'c3',
+          component: 'FailingMacro',
+          '@catalogId': A2UI_MACRO_SIDECAR_CATALOG_ID,
+          tag: 'fail',
+          weight: 3,
+        },
+        {
+          id: 'c4',
+          component: 'OrderedWrites',
+          '@catalogId': A2UI_MACRO_SIDECAR_CATALOG_ID,
+          tag: 'ord',
+        },
+      ],
+    },
+  }], { principal: { id: 'u1' } });
+
+  assertEquals(res.messages.length, 1);
+  const cs = res.messages[0]!;
+  assertEquals('createSurface' in cs, true);
+  if ('createSurface' in cs) {
+    const byId = new Map((cs.createSurface.components ?? []).map((c) => [c.id, c]));
+    assertEquals(byId.get('c1')?.weight, 2);
+    assertEquals(byId.get('c1')?.accessibility, { label: 'Account summary' });
+    assertEquals(byId.get('c2')?.weight, 5);
+    assertEquals(byId.get('c3')?.component, 'Card');
+    assertEquals(byId.get('c3')?.weight, 3);
+    assertEquals(cs.createSurface.dataModel?.a, 2);
+
+    const store = createA2uiSurfaceStore();
+    assertEquals(store.processMessage(cs).ok, true);
+  }
+});

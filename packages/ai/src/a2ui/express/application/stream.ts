@@ -15,8 +15,9 @@ import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import type { A2uiCatalogDefinition } from '../../domain/types.ts';
 import {
-  type A2uiExpressError,
+  A2uiExpressError,
   type A2uiExpressPartialPart,
+  ExpressCatalogError,
   ExpressValidationError,
   ParseError,
 } from '../domain/errors.ts';
@@ -227,8 +228,16 @@ export function openA2uiStream(options: OpenA2uiStreamOptions = {}): A2uiRespons
         truncated: true,
         partialResults: [...emittedPartialHistory],
       });
-    } else if (err instanceof ExpressValidationError) {
+    } else if (err instanceof A2uiExpressError && err.category === 'validation') {
       enriched = new ExpressValidationError(err.message, {
+        code: err.code,
+        line: err.line,
+        column: err.column,
+        truncated: false,
+        partialResults: [...emittedPartialHistory],
+      });
+    } else if (err instanceof A2uiExpressError && err.category === 'catalog') {
+      enriched = new ExpressCatalogError(err.message, {
         code: err.code,
         line: err.line,
         column: err.column,

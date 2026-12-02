@@ -43,7 +43,8 @@ function formatArgName(key: string, context: string): string {
 }
 
 function formatPath(path: string): string {
-  if (path === '' || path === '/') return '$/';
+  if (path === '') return '$';
+  if (path === '/') return '$/';
   if (!EXPRESS_PATH_RE.test(path)) {
     throw new ExpressValidationError(
       `Data path "${path}" contains characters not representable in Express PATH tokens.`,
@@ -51,6 +52,12 @@ function formatPath(path: string): string {
     );
   }
   return `$${path}`;
+}
+
+function formatWritePath(path: string): string {
+  if (path === '' || path === '/') return '$/';
+  const abs = path.startsWith('/') ? path : `/${path}`;
+  return formatPath(abs);
 }
 
 function deepValueEquals(a: unknown, b: unknown): boolean {
@@ -301,35 +308,92 @@ export function decompileToExpress(
 
   const lines: string[] = [];
   const surfaceCatalogs = new Map<string, string>();
-  const emittedSurfaceHeader = new Set<string>();
+  const emittedComponentIds = new Set<string>();
+  const deletedSurfaces = new Set<string>();
+  let activeSurfaceId: string | undefined;
+  let sawCreateSurface = false;
+
+  const allBlockComponentIds = new Set<string>();
+  for (const msg of messages) {
+    if ('createSurface' in msg) {
+      for (const comp of msg.createSurface.components ?? []) allBlockComponentIds.add(comp.id);
+    } else if ('updateComponents' in msg) {
+      for (const comp of msg.updateComponents.components) allBlockComponentIds.add(comp.id);
+    }
+  }
+
+  const assertSingleSurface = (surfaceId: string): void => {
+    if (deletedSurfaces.has(surfaceId)) {
+      throw new ExpressValidationError(
+        `Cannot decompile operation on surface "${surfaceId}" after deleteSurface("${surfaceId}") in the same Express block.`,
+        { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+      );
+    }
+    if (activeSurfaceId !== undefined && activeSurfaceId !== surfaceId) {
+      throw new ExpressValidationError(
+        `Cannot decompile multi-surface batch ("${activeSurfaceId}" and "${surfaceId}") into a single Express block.`,
+        { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+      );
+    }
+  };
 
   const ensureSurfaceHeader = (
     surfaceId: string,
     catalogId: string,
     sendDataModel?: boolean,
+    forceExplicitCatalog = false,
   ): void => {
-    if (emittedSurfaceHeader.has(surfaceId)) return;
-    emittedSurfaceHeader.add(surfaceId);
+    assertSingleSurface(surfaceId);
+    if (activeSurfaceId !== undefined) return;
+    activeSurfaceId = surfaceId;
     const headerArgs = [quoteString(surfaceId)];
-    if (catalogId !== defaultCatalogId) headerArgs.push(`catalogId=${quoteString(catalogId)}`);
+    if (catalogId !== defaultCatalogId || forceExplicitCatalog) {
+      headerArgs.push(`catalogId=${quoteString(catalogId)}`);
+    }
     if (sendDataModel !== undefined) headerArgs.push(`sendDataModel=${String(sendDataModel)}`);
     lines.push(`surface(${headerArgs.join(', ')})`);
+  };
+
+  const emitComponents = (
+    comps: readonly A2uiComponentNode[],
+    surfaceCatalogId: string,
+  ): void => {
+    for (const comp of comps) {
+      if (emittedComponentIds.has(comp.id)) {
+        throw new ExpressValidationError(
+          `Component identifier "${comp.id}" is declared multiple times and cannot be represented in a single Express block.`,
+          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+        );
+      }
+      emittedComponentIds.add(comp.id);
+      lines.push(decompileComponent(comp, surfaceCatalogId, catalogMap, allBlockComponentIds));
+    }
   };
 
   for (const msg of messages) {
     if ('createSurface' in msg) {
       const cs = msg.createSurface;
+      if (sawCreateSurface || activeSurfaceId !== undefined) {
+        throw new ExpressValidationError(
+          `Cannot decompile createSurface("${cs.surfaceId}") after an earlier surface message in the same Express block.`,
+          { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+        );
+      }
       const surfaceCatalogId = cs.catalogId ?? defaultCatalogId;
       if (!catalogMap.has(surfaceCatalogId)) {
         throw new ExpressCatalogError(`Unknown catalogId "${surfaceCatalogId}" in createSurface.`);
       }
+      sawCreateSurface = true;
       surfaceCatalogs.set(cs.surfaceId, surfaceCatalogId);
-      ensureSurfaceHeader(cs.surfaceId, surfaceCatalogId, cs.sendDataModel);
       const comps = cs.components ?? [];
-      const ids = new Set(comps.map((c) => c.id));
-      for (const comp of comps) {
-        lines.push(decompileComponent(comp, surfaceCatalogId, catalogMap, ids));
-      }
+      const hasRoot = comps.some((c) => c.id === 'root');
+      ensureSurfaceHeader(
+        cs.surfaceId,
+        surfaceCatalogId,
+        cs.sendDataModel,
+        !hasRoot && cs.sendDataModel === undefined,
+      );
+      emitComponents(comps, surfaceCatalogId);
       if (cs.dataModel !== undefined) {
         emitInitialDataModelLines(cs.dataModel, lines);
       }
@@ -337,21 +401,19 @@ export function decompileToExpress(
       const uc = msg.updateComponents;
       const catId = surfaceCatalogs.get(uc.surfaceId) ?? defaultCatalogId;
       ensureSurfaceHeader(uc.surfaceId, catId);
-      const ids = new Set(uc.components.map((c) => c.id));
-      for (const comp of uc.components) {
-        lines.push(decompileComponent(comp, catId, catalogMap, ids));
-      }
+      emitComponents(uc.components, catId);
     } else if ('updateDataModel' in msg) {
       const ud = msg.updateDataModel;
       const catId = surfaceCatalogs.get(ud.surfaceId) ?? defaultCatalogId;
       ensureSurfaceHeader(ud.surfaceId, catId);
       const targetPath = ud.path ?? '/';
       if (ud.value === null || ud.value === undefined) {
-        lines.push(`${formatPath(targetPath)} = null`);
+        lines.push(`${formatWritePath(targetPath)} = null`);
       } else {
-        lines.push(`${formatPath(targetPath)} = ${formatValue(ud.value, new Set())}`);
+        lines.push(`${formatWritePath(targetPath)} = ${formatValue(ud.value, new Set())}`);
       }
     } else if ('deleteSurface' in msg) {
+      deletedSurfaces.add(msg.deleteSurface.surfaceId);
       lines.push(`deleteSurface(${quoteString(msg.deleteSurface.surfaceId)})`);
     } else if ('callRendererFunction' in msg) {
       const cf = msg.callRendererFunction.callFunction as unknown as Record<string, unknown>;
@@ -362,81 +424,4 @@ export function decompileToExpress(
   return lines.join('\n');
 }
 
-/** Options controlling {@link generateA2uiPromptSnippet}. */
-export interface A2uiPromptSnippetOptions {
-  /** Target inference format (`'express'` default for token efficiency, or `'direct-json'`). */
-  readonly format?: 'express' | 'direct-json';
-  /** Optional A2UI message examples translated into the target format. */
-  readonly examples?: readonly (readonly AgentToRendererMessage[])[];
-}
-
-/**
- * Generate a deterministic system-prompt instruction snippet describing active A2UI v1.0
- * catalogs, components, functions, and syntax rules for an LLM.
- */
-export function generateA2uiPromptSnippet(
-  catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
-  options: A2uiPromptSnippetOptions = {},
-): string {
-  if (catalogs.length === 0) {
-    throw new ExpressCatalogError(
-      'At least one catalog is required for generateA2uiPromptSnippet.',
-    );
-  }
-  const format = options.format ?? 'express';
-  const sections: string[] = [];
-
-  if (format === 'express') {
-    sections.push(
-      '## A2UI v1.0 Output Format (Express)',
-      'Wrap UI declarations in `<a2ui>...</a2ui>` tags using double-quoted strings only (`"..."`).',
-      'Assign the top-level root component to `root = ...` and bind data via `$` paths (`$/field`).',
-      'Use `Event("name", { ... })` for actions, `?check` for checkable inputs, and `@index()` inside templates.',
-    );
-  } else {
-    sections.push(
-      '## A2UI v1.0 Output Format (Direct JSON)',
-      'Wrap a JSON array of A2UI `"1.0"` `AgentToRendererMessage` objects inside `<a2ui>...</a2ui>` tags.',
-    );
-  }
-
-  for (const cat of catalogs) {
-    sections.push(`\n### Catalog: ${cat.title ?? cat.catalogId} (${cat.catalogId})`);
-    if (cat.instructions) sections.push(cat.instructions);
-
-    const compNames = Object.keys(cat.components ?? {}).sort();
-    if (compNames.length > 0) {
-      sections.push('Components:');
-      for (const name of compNames) {
-        const schema = cat.components![name]!;
-        const props = Object.keys(schema.properties ?? {});
-        const reqSet = new Set(schema.requiredProps ?? []);
-        const sig = props.map((p) => (reqSet.has(p) ? p : `${p}?`)).join(', ');
-        const desc = schema.description ? ` — ${schema.description}` : '';
-        sections.push(`- ${name}(${sig})${desc}`);
-      }
-    }
-
-    const fnNames = Object.keys(cat.functions ?? {}).sort();
-    if (fnNames.length > 0) {
-      sections.push('Functions:');
-      for (const name of fnNames) {
-        const fn = cat.functions![name]!;
-        const args = (fn.argOrder ?? fn.requiredArgs ?? []).join(', ');
-        sections.push(`- ${name}(${args}) -> ${fn.returnType}`);
-      }
-    }
-  }
-
-  if (options.examples && options.examples.length > 0) {
-    sections.push('\n### Examples');
-    for (const ex of options.examples) {
-      const rendered = format === 'express'
-        ? decompileToExpress(ex, catalogs)
-        : JSON.stringify(ex, null, 2);
-      sections.push(`<a2ui>\n${rendered}\n</a2ui>`);
-    }
-  }
-
-  return sections.join('\n');
-}
+export { type A2uiPromptSnippetOptions, generateA2uiPromptSnippet } from './prompt-snippet.ts';

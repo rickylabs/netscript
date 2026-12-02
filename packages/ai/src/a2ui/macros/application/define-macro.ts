@@ -97,9 +97,14 @@ const RESERVED_MACRO_PARAM_KEYS = new Set([
 
 function extractObjectSchemaShapeKeys(schema: unknown): readonly string[] {
   if (typeof schema !== 'object' || schema === null) return [];
-  const shape = (schema as Record<string, unknown>).shape;
+  const rec = schema as Record<string, unknown>;
+  const shape = rec.shape;
   if (typeof shape === 'object' && shape !== null && !Array.isArray(shape)) {
     return Object.keys(shape as Record<string, unknown>);
+  }
+  const entries = rec.entries;
+  if (typeof entries === 'object' && entries !== null && !Array.isArray(entries)) {
+    return Object.keys(entries as Record<string, unknown>);
   }
   return [];
 }

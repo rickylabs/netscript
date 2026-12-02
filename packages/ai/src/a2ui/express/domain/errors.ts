@@ -96,10 +96,10 @@ export class ExpressValidationError extends A2uiExpressError {
 }
 
 /** Raised when an auto-generated inline component ID collides with a declared variable. */
-export class ExpressIdCollisionError extends ExpressValidationError {
+export class ExpressIdCollisionError extends A2uiExpressError {
   /** Create a component identifier collision error. */
   constructor(id: string, details: Partial<A2uiExpressErrorDetails> = {}) {
-    super(`Component identifier "${id}" collides with an existing declaration.`, {
+    super('validation', `Component identifier "${id}" collides with an existing declaration.`, {
       code: 'A2UI_EXPRESS_ID_COLLISION',
       ...details,
     });
@@ -108,7 +108,7 @@ export class ExpressIdCollisionError extends ExpressValidationError {
 }
 
 /** Raised when a data binding (`$path` or `@call`) targets a literal-only property. */
-export class ExpressForbiddenDatabindingError extends ExpressValidationError {
+export class ExpressForbiddenDatabindingError extends A2uiExpressError {
   /** Create a forbidden data-binding error. */
   constructor(
     component: string,
@@ -116,6 +116,7 @@ export class ExpressForbiddenDatabindingError extends ExpressValidationError {
     details: Partial<A2uiExpressErrorDetails> = {},
   ) {
     super(
+      'validation',
       `Property "${property}" on component "${component}" is literal-only and forbids dynamic data bindings.`,
       { code: 'A2UI_EXPRESS_FORBIDDEN_DATABINDING', ...details },
     );

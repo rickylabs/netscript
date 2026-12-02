@@ -20,6 +20,10 @@ import {
   A2uiMacroStructuralError,
   type A2uiVisibilityManifest,
 } from './types.ts';
+import {
+  DEFAULT_LOCAL_SAFE_FUNCTIONS,
+  inspectComponentOutboundBindings,
+} from './visibility-scan.ts';
 
 /** Normalize an RFC 6901 pointer string to a canonical leading-slash form. */
 export function normalizeVisibilityPointer(pointer: string): string {
@@ -98,47 +102,7 @@ function joinPointer(basePath: string, relativePath: string): string {
   return normBase === '/' ? `/${trimmedRel}` : `${normBase}/${trimmedRel}`;
 }
 
-function collectRawPathReferences(value: unknown, out: string[]): void {
-  if (typeof value !== 'object' || value === null) return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectRawPathReferences(item, out);
-    return;
-  }
-  const rec = value as Record<string, unknown>;
-  if (Object.hasOwn(rec, '@path') && typeof rec['@path'] === 'string') {
-    out.push(rec['@path']);
-  }
-  for (const v of Object.values(rec)) {
-    collectRawPathReferences(v, out);
-  }
-}
-
-function collectActionPayloadTargets(value: unknown, targets: unknown[]): void {
-  if (typeof value !== 'object' || value === null) return;
-  if (Array.isArray(value)) {
-    for (const item of value) collectActionPayloadTargets(item, targets);
-    return;
-  }
-  const rec = value as Record<string, unknown>;
-  if (
-    Object.hasOwn(rec, 'event') && typeof rec.event === 'object' && rec.event !== null &&
-    !Array.isArray(rec.event)
-  ) {
-    const ev = rec.event as Record<string, unknown>;
-    if (ev.context !== undefined) targets.push(ev.context);
-  }
-  if (
-    Object.hasOwn(rec, 'functionCall') && typeof rec.functionCall === 'object' &&
-    rec.functionCall !== null && !Array.isArray(rec.functionCall)
-  ) {
-    const fc = rec.functionCall as Record<string, unknown>;
-    if (fc.args !== undefined) targets.push(fc.args);
-  }
-  for (const [k, v] of Object.entries(rec)) {
-    if (k === 'id' || k === 'component' || k === '@catalogId') continue;
-    collectActionPayloadTargets(v, targets);
-  }
-}
+const MAX_TEMPLATE_CHAIN_DEPTH = 16;
 
 function extractDirectChildIds(comp: A2uiComponentNode): string[] {
   const ids: string[] = [];
@@ -161,6 +125,22 @@ function extractDirectChildIds(comp: A2uiComponentNode): string[] {
   return ids;
 }
 
+function extractTemplateChildren(
+  comp: A2uiComponentNode,
+): readonly { readonly componentId: string; readonly path: string }[] {
+  const out: Array<{ readonly componentId: string; readonly path: string }> = [];
+  for (const [k, v] of Object.entries(comp)) {
+    if (k === 'id' || k === 'component' || k === '@catalogId') continue;
+    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
+      const rec = v as Record<string, unknown>;
+      if (typeof rec.componentId === 'string' && typeof rec.path === 'string') {
+        out.push({ componentId: rec.componentId, path: rec.path });
+      }
+    }
+  }
+  return out;
+}
+
 function buildTemplateScopeMap(
   surfaceComponents: readonly A2uiComponentNode[],
 ): ReadonlyMap<string, readonly string[]> {
@@ -168,27 +148,40 @@ function buildTemplateScopeMap(
   for (const c of surfaceComponents) byId.set(c.id, c);
 
   const scopes = new Map<string, Set<string>>();
-  const addScope = (id: string, basePath: string): void => {
+  const queue: Array<{ readonly id: string; readonly basePath: string }> = [];
+
+  const enqueue = (id: string, rawBasePath: string): void => {
+    const normalized = normalizeVisibilityPointer(rawBasePath);
+    const depth = normalized === '/' ? 0 : normalized.slice(1).split('/').length;
+    const bounded = depth > MAX_TEMPLATE_CHAIN_DEPTH ? '/' : normalized;
     let set = scopes.get(id);
     if (!set) {
       set = new Set();
       scopes.set(id, set);
     }
-    if (set.has(basePath)) return;
-    set.add(basePath);
-    const node = byId.get(id);
-    if (!node) return;
-    for (const childId of extractDirectChildIds(node)) {
-      addScope(childId, basePath);
-    }
+    if (set.has(bounded)) return;
+    set.add(bounded);
+    queue.push({ id, basePath: bounded });
   };
 
   for (const comp of surfaceComponents) {
-    const ch = comp.children;
-    if (typeof ch === 'object' && ch !== null && !Array.isArray(ch)) {
-      const rec = ch as Record<string, unknown>;
-      if (typeof rec.componentId === 'string' && typeof rec.path === 'string') {
-        addScope(rec.componentId, normalizeVisibilityPointer(rec.path));
+    for (const tpl of extractTemplateChildren(comp)) {
+      enqueue(tpl.componentId, tpl.path);
+    }
+  }
+
+  for (let head = 0; head < queue.length; head++) {
+    const { id, basePath } = queue[head]!;
+    const node = byId.get(id);
+    if (!node) continue;
+    for (const childId of extractDirectChildIds(node)) {
+      enqueue(childId, basePath);
+    }
+    for (const tpl of extractTemplateChildren(node)) {
+      // Nested templates inherit enclosing outer scopes (resolveJsonPointer walks outward to root).
+      enqueue(tpl.componentId, basePath);
+      if (!tpl.path.startsWith('/')) {
+        enqueue(tpl.componentId, joinPointer(basePath, tpl.path));
       }
     }
   }
@@ -199,18 +192,20 @@ function buildTemplateScopeMap(
 }
 
 /**
- * Verify that no component action payload (`event.context` or `functionCall.args`, in `action`
- * or any nested component property) references a `'host-only'` data pointer.
+ * Verify that no component outbound payload (`event.context`, `event.userMessage`,
+ * `functionCall.args`, `openUrl`, `formatString` `${...}` interpolations, or undeclared remote
+ * `@call` arguments) references a `'host-only'` data pointer.
  *
- * Resolves template-relative `@path` bindings against enclosing template collection paths when
- * present instead of treating relative item fields as root paths. Throws
- * {@link A2uiMacroStructuralError} on any violation.
+ * Mirrors `resolveJsonPointer` scope-chain + root-fallback semantics so relative bindings inside
+ * templates (including nested templates) are checked against every enclosing scope AND root.
+ * Throws {@link A2uiMacroStructuralError} on any violation.
  */
 export function assertActionContextExcludesHostOnly(
   components: readonly A2uiComponentNode[],
   manifest: A2uiVisibilityManifest,
   macroName?: string,
   allSurfaceComponents: readonly A2uiComponentNode[] = components,
+  declaredLocalFunctions: ReadonlySet<string> = DEFAULT_LOCAL_SAFE_FUNCTIONS,
 ): void {
   const hostOnlyPaths = Object.entries(manifest.paths)
     .filter(([, tier]) => tier === 'host-only')
@@ -233,26 +228,31 @@ export function assertActionContextExcludesHostOnly(
   };
 
   for (const comp of components) {
-    const targets: unknown[] = [];
-    collectActionPayloadTargets(comp, targets);
-    const rawRefs: string[] = [];
-    for (const t of targets) collectRawPathReferences(t, rawRefs);
+    const inspection = inspectComponentOutboundBindings(comp, declaredLocalFunctions);
+    if (inspection.opaqueLeakReasons.length > 0) {
+      throw new A2uiMacroStructuralError(
+        `Action on component "${comp.id}" uses an unverified dynamic template (${
+          inspection.opaqueLeakReasons[0]
+        }) on a surface with host-only data.`,
+        'A2UI_MACRO_HOST_ONLY_ACTION_LEAK',
+        macroName,
+        `/${comp.id}`,
+      );
+    }
     const enclosingBases = templateScopes.get(comp.id);
 
-    for (const rawRef of rawRefs) {
-      if (rawRef === '' || rawRef.startsWith('/')) {
-        if (rawRef === '' && enclosingBases && enclosingBases.length > 0) {
-          for (const base of enclosingBases) checkPointer(comp.id, base, rawRef);
-        } else {
-          checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
-        }
-      } else if (enclosingBases && enclosingBases.length > 0) {
+    for (const rawRef of inspection.rawRefs) {
+      if (rawRef.startsWith('/')) {
+        checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
+        continue;
+      }
+      // Relative pointers (including "") resolve from innermost scope outward AND fall back to root.
+      checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
+      if (enclosingBases && enclosingBases.length > 0) {
         for (const base of enclosingBases) {
           checkPointer(comp.id, base, rawRef);
-          checkPointer(comp.id, joinPointer(base, rawRef), rawRef);
+          if (rawRef !== '') checkPointer(comp.id, joinPointer(base, rawRef), rawRef);
         }
-      } else {
-        checkPointer(comp.id, normalizeVisibilityPointer(rawRef), rawRef);
       }
     }
   }
