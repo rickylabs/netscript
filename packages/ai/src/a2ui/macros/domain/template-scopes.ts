@@ -192,6 +192,12 @@ export function extractTemplateChildren(
     pushIfTemplate(v);
   }
   const index = slots ?? collectCatalogChildSlots(undefined);
+  for (const key of index.directKeys) {
+    if (!Object.hasOwn(comp, key)) continue;
+    const vals: unknown[] = [];
+    collectValuesAlongPath((comp as Record<string, unknown>)[key], [], 0, vals);
+    for (const v of vals) pushIfTemplate(v);
+  }
   for (const path of index.nestedSlotPaths) {
     const vals: unknown[] = [];
     collectValuesAlongPath(comp, path, 0, vals);
