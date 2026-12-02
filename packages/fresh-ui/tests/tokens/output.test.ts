@@ -99,7 +99,7 @@ Deno.test('SD formats cover all requested inputs and retain every legacy declara
   assertEquals(build.contexts.length, TOKEN_PRESETS.length * 4);
   assertEquals(
     Object.keys(build.files).length,
-    6 + TOKEN_PRESETS.length * 3 + figmaIndex.collections.length + 1,
+    8 + TOKEN_PRESETS.length * 3 + figmaIndex.collections.length + 1,
   );
   assertStringIncludes(build.files['tokens.css'], legacy.css.trim());
   assertStringIncludes(build.files['theme-bridge.css'], legacy.bridge.trim());

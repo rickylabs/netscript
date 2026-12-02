@@ -8,5 +8,9 @@
  * ```
  * @module
  */
-export { APP_TOKEN_FILES, PREVIEW_TOKEN_FILES } from './src/tokens/domain/token-output.ts';
+export {
+  APP_TOKEN_FILES,
+  GUEST_TOKEN_FILES,
+  PREVIEW_TOKEN_FILES,
+} from './src/tokens/domain/token-output.ts';
 export { TOKEN_PRESETS } from './src/tokens/domain/token-presets.ts';

@@ -12,6 +12,7 @@ Deno.test('embedded token JSON freshness rejects changed sources and missing ass
         'scripts/embed-token-assets.ts',
         'tokens/',
         'registry/theme/theme-items.json',
+        'registry/theme/mcp-ui-styles.json',
         'src/tokens/assets/',
         'registry.theme-items.generated.ts',
       ]

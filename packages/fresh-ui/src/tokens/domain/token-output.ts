@@ -52,6 +52,8 @@ export interface TokenBuildOptions {
   readonly target?: 'catalog' | 'app';
   /** Include separate design preview styles in app output. */
   readonly previews?: boolean;
+  /** Include standalone guest-iframe CSS and 76-key MCP Apps style JSON in app output. */
+  readonly guestTokens?: boolean;
   /** Initial preset for root CSS and the generated preset configuration. */
   readonly preset?: string;
   /** Alias-only semantic app layer applied after all source modifiers. */
@@ -77,6 +79,12 @@ export const APP_TOKEN_FILES: readonly string[] = [
   'tokens.json',
   'fonts.json',
   'theme-preset.json',
+];
+
+/** Standalone guest-iframe and 76-key MCP Apps styling deliverables derived from DTCG tokens. */
+export const GUEST_TOKEN_FILES: readonly string[] = [
+  'guest-tokens.css',
+  'mcp-ui-styles.json',
 ];
 
 /** Separate stylesheets installed only for development design previews. */

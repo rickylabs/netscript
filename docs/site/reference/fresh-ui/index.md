@@ -21,7 +21,7 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
-| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `PREVIEW_TOKEN_FILES` and `TOKEN_PRESETS` metadata, with no Style Dictionary or source corpus. |
+| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES` and `TOKEN_PRESETS` metadata, with no Style Dictionary or source corpus. |
 | `@netscript/fresh-ui/tokens` | `./tokens.ts` | [DTCG sources, language presets and the IO-free Style Dictionary token builder](#token-build-tooling) for CLI and build tooling. |
 | `@netscript/fresh-ui/contracts` | `./contracts.ts` | Shared component types, catalog and JSON serializer. |
 | `@netscript/fresh-ui/contracts.json` | `./contracts.json` | JSON module containing the same catalog. |
@@ -554,6 +554,10 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `defaultTokenSources` | function | Returns the bundled resolver and DTCG source documents. Clone before editing caller-owned inputs. |
 | `PREVIEW_TOKEN_FILES` | const | The 18 optional design preview stylesheets. Install with ui:add theme-previews or tokens build --previews. Also exported from token-config without the compiler. |
 | `APP_TOKEN_FILES` | const | The five core app files: tokens.css, theme-bridge.css, tokens.json, fonts.json and theme-preset.json. Also available from the lightweight token-config entrypoint. |
+| `GUEST_TOKEN_FILES` | const | Standalone sandboxed guest token outputs: `guest-tokens.css` (`netscript/guest-css`) and `mcp-ui-styles.json` (`netscript/mcp-ui-styles`). Also exported from `token-config`. |
+| `MCP_UI_STYLE_VARIABLE_KEYS` | const array | Exact 76 standard MCP Apps (`2026-01-26`) CSS variable keys mapped from NetScript DTCG semantic roles. |
+| `resolveMcpUiHostStyles` | function | Resolves all 76 concrete MCP Apps CSS variables for a Fresh-UI preset and scheme (`light` or `dark`), accepting an optional custom `McpUiHostStylesBundle`. |
+| `McpUiStyleVariableKey` / `McpUiStyleVariables` / `McpUiPresetStyles` / `McpUiHostStylesBundle` / `McpUiResolvedHostStyles` | type / interfaces | Typed contracts for the 76-key `mcp-ui-styles.json` bundle and resolved host context styles. |
 | `TOKEN_PRESETS` | const array | The registered language presets and their fixed Figma modes, density and optional Studio flavor. |
 | `TOKEN_SCHEMES` | const tuple | Supported scheme contexts: light and dark. |
 | `TOKEN_DENSITIES` | const tuple | Supported density contexts: comfortable and compact. |
