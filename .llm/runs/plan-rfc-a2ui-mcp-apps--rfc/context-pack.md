@@ -1,7 +1,7 @@
 # Context Pack — RFC: Native A2UI 1.0 and MCP Apps (MCPUI) Agent UI Stack
 
 - **Run ID:** `plan-rfc-a2ui-mcp-apps--rfc`
-- **Archetype:** RFC / Architecture Plan (`rfcs/0000-a2ui-and-mcp-apps.md`)
+- **Archetype:** RFC / Architecture Plan (`rfcs/0014-a2ui-and-mcp-apps.md`)
 - **Tracking Epic:** `https://github.com/rickylabs/netscript/issues/2741`
 - **Target Milestone:** `0.0.11`
 - **Base Commit:** `cbb9e2f0f` (`origin/main`, NetScript `0.0.10`)

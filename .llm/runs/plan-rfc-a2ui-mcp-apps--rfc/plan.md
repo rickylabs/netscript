@@ -1,6 +1,6 @@
 # Plan — Native A2UI 1.0 and MCP Apps (MCPUI) Agent UI Stack
 
-- **RFC:** `rfcs/0000-a2ui-and-mcp-apps.md` (Draft PR `#2749`)
+- **RFC:** `rfcs/0014-a2ui-and-mcp-apps.md` (Draft PR `#2749`)
 - **Tracking Epic:** `#2741` (milestone `0.0.11`)
 - **Unblocked Core Slices:** `#2742` (S1), `#2743` (S2), `#2744` (S3), `#2745` (S4), `#2746` (S5),
   `#2747` (S6), `#2748` (S7)

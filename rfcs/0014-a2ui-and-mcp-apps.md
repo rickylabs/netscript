@@ -1,7 +1,7 @@
 ---
-rfc: 0000
+rfc: 0014
 title: Native A2UI 1.0 and MCP Apps (MCPUI) Agent UI Stack
-status: Draft
+status: Accepted
 authors: ['@rickylabs']
 created: 2026-12-02
 tracking-issue: https://github.com/rickylabs/netscript/issues/2741
@@ -746,7 +746,8 @@ validators aligned with pinned `@modelcontextprotocol/ext-apps@2.0.4/src/spec.ty
     navigation to the resource URL is ALSO sandboxed with an opaque origin.
 - `buildPermissionsAllowAttribute(permissions)`: default deny-all
   (`camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'`),
-  selectively delegating only declared & host-approved resource `_meta.ui.permissions`.
+  selectively delegating only declared & host-approved resource `_meta.ui.permissions` (normalizing
+  ergonomic boolean `true` flags to wire `{}` objects per `ext-apps@2.0.4/src/spec.types.ts`).
 - **`validateBridgePayload(value, { maxDepth = 10, maxNodes = 2_048, maxBytes = 65_536 })`:** Walks
   the object graph with a cycle-detecting `WeakSet`, depth limit, node count limit, and cumulative
   UTF-8 byte budget **BEFORE** any serialization — never calling `JSON.stringify` on untrusted
@@ -802,8 +803,10 @@ contracts deterministically into the unified **Fresh-UI A2UI v1.0 Catalog**
   `children`/`label` prop, `CodeBlock.lang`/`code`/`filename`, `StatsGrid.columns`/`variant`):
   `enum` → JSON Schema `enum` (preserving exact Figma/CSS `data-variant`, `data-size`, `data-tone`
   vocabularies), `text` → `DynamicString`, `number` → `DynamicNumber`, `boolean` → `DynamicBoolean`,
-  `slot` → `ChildList`, `collection` → `DynamicValue`, excluding non-serializable `callback` props
-  (replaced by typed A2UI `Action` properties where interactive).
+  single-element named `slot` props (`title`, `icon`, `action`, `footerContent`, `description`) →
+  `ComponentId` (or `ComponentId | ChildList`), multi-child `slot` props (`children`, `lines`) →
+  `ChildList`, `collection` → `DynamicValue`, excluding non-serializable `callback` props (replaced
+  by typed A2UI `Action` properties where interactive).
 - Preserves real `ComponentContract` metadata (`specId` and `tokenRoles`); Figma `nodeId` and
   `componentKey` enrichment is explicitly deferred to `#2568` (Figma Code Connect), since
   `ComponentContract` (`packages/fresh-ui/src/contracts/component-contract.ts:63`) does not carry
@@ -902,11 +905,13 @@ MCP App iframes, and Tier-3 HTML widgets in a single `netscript tokens build` ru
 
 One canonical discriminant scheme is shared end-to-end (zero naming drift across slices):
 
-1. **Engine `AgentChunk` (owned by S2 `#2743` in `@netscript/ai/contracts` & mirrored in S3 `#2744`
-   `packages/plugin-ai-core`):**
-   - `{ type: 'a2ui-message', message: AgentToRendererMessage }`
-   - `{ type: 'a2ui-stream-status', surfaceId?: string, isFinal: boolean, error?: A2uiParseError }`
-   - `{ type: 'mcp-app-resource', toolCallId: string, toolName?: string, serverId: string, resourceUri: string, mimeType: string, meta?: McpUiResourceMeta }`
+1. **Engine `AgentChunk` (additive across S2 `#2743` & S3 `#2744` in `@netscript/ai/contracts` &
+   synced with `packages/plugin-ai-core` in each slice so compile-time `chatChunkZodSchema` drift
+   guards stay green):**
+   - S2 (`#2743`): `{ type: 'a2ui-message', message: AgentToRendererMessage }` and
+     `{ type: 'a2ui-stream-status', surfaceId?: string, isFinal: boolean, error?: A2uiParseError }`
+   - S3 (`#2744`, sequenced cleanly after S2 or adding its arm independently):
+     `{ type: 'mcp-app-resource', toolCallId: string, toolName?: string, serverId: string, resourceUri: string, mimeType: string, meta?: McpUiResourceMeta }`
 2. **Persisted Durable Stream `CUSTOM` Chunks through `createChatMessageReplay` (owned by S6 `#2747`
    in `packages/fresh/src/internal/chat-message-replay.ts`):** Because BOTH live subscription and
    cold `defaultMaterialize` (`create-chat-connection.ts:583`) reduce raw stream chunks through
@@ -1040,8 +1045,9 @@ One canonical discriminant scheme is shared end-to-end (zero naming drift across
      Fresh route templates (`/api/mcp-apps/call`, `/api/a2ui/action`, and two-origin sandbox proxy
      dev/prod configuration). Registry v2 items strictly follow no L2→L2 registry imports (`#2668`).
    - `netscript tokens build`: emits `guest-tokens.css` and 76-key `mcp-ui-styles.json` alongside
-     existing `APP_TOKEN_FILES` (strictly additive; respects `#2737` `--api-only` / `--headless`
-     omission once `#2737` lands).
+     existing `APP_TOKEN_FILES` (exposed via explicit `GUEST_TOKEN_FILES` / `TokenBuildOptions` or
+     coordinated with `packages/fresh-ui/tests/tokens/output.test.ts` and `token-config.test.ts`;
+     respects `#2737` `--api-only` / `--headless` omission once `#2737` lands).
    - `netscript ui:catalog`: reads `@netscript/fresh-ui/contracts` (`specId` / `tokenRoles`) +
      `fresh-ui.lock.json` + optional app component contracts and generates a deterministic A2UI v1.0
      `catalog.json` (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`) plus typed TypeScript
@@ -1186,7 +1192,7 @@ predecessors:
      `chart`, `metric`, `table`, `list`, `card`), unknown-node fallback, and
      `RENDER_UI_MAX_DEPTH = 6`:
      - `stack` → Basic `Column` / `Row`
-     - `grid` → Fresh-UI `StatsGrid` / `LayoutGrid`
+     - `grid` → Fresh-UI `StatsGrid` / Basic `Row` & `Column`
      - `section` → Basic `Card` / `Column` + `Divider` + heading `Text`
      - `chart` → Fresh-UI `ChartBlock`
      - `metric` → Fresh-UI `StatsGrid`
@@ -1198,9 +1204,11 @@ predecessors:
      HTTP `sandbox allow-scripts` for direct-URL isolation) and introducing two-origin
      `mode: 'proxy'` as the recommended MCP Apps default.
   3. `createMcpAppCallHandler` keeps `clients` working for explicit single-tenant/dev setups while
-     requiring `authorize` (unless `allowUnauthenticatedDevMode: true`), server-held grants, CSRF,
-     and per-user `resolveClient` (failing closed without shared-pool fallback) for production
-     deployments.
+     requiring `authorize` (throwing at startup unless `allowUnauthenticatedDevMode: true` is
+     explicitly passed — an intentional fail-closed security hardening requiring existing
+     unauthenticated callers/tests such as `mcp-app-call-handler_test.ts` to supply `authorize` or
+     opt into dev mode), server-held grants, CSRF, and per-user `resolveClient` (failing closed
+     without shared-pool fallback) for production deployments.
   4. `McpUiWidget` registry item upgrades cleanly via `netscript ui:update mcp-ui-widget` to mount
      `<McpAppFrame>` while preserving `McpUiWidgetProps` compatibility for display-only callers.
 
@@ -1246,9 +1254,7 @@ Non-blocking items tracked explicitly for slice-level design or post-`0.0.11` fo
 3. **Optional upstream `@a2ui/agent` interop adapter:** Once upstream `@a2ui/web_core` migrates from
    Zod 3 to Zod 4 and drops its mandatory Lit dependency, NetScript can optionally publish a thin
    adapter behind `@netscript/ai/a2ui` without changing public signatures.
-4. **Final RFC number:** Kept at `0000` in Draft per [`rfcs/README.md`](./README.md); assigned the
-   next free integer at acceptance alongside any concurrently merging `0.0.11` RFCs (`#2719`,
-   `#2720`).
+4. **Final RFC number:** Assigned **`0014`** at acceptance (`rfcs/0014-a2ui-and-mcp-apps.md`).
 
 ---
 

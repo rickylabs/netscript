@@ -71,3 +71,15 @@ Owner prompt instruction:
 Next: re-run AP-26 audit, `docs:links`, `deno fmt`, and upgraded probes `P1`–`P5`, push revision 2
 to PR `#2749`, and launch Pass 2 review with `antigravity` / `gemini-4-hydrogen`
 (`thought_level: xhigh`, separate session).
+
+## 2026-12-02 — PLAN-EVAL Pass 2 (`antigravity` / `gemini-4-hydrogen`, `xhigh`) & RFC 0014 Acceptance
+
+- **Verdict:** `APPROVED` (head `7345ee29d`, 7/7 blocking, 5/5 important, 2/2 nits verified PASS;
+  AP-26 CLEAN; 76/76 `McpUiStyleVariableKey` verified across all 24 `TOKEN_PRESETS` / 96 contexts).
+- Applied four non-blocking cleanups from Pass 2 (`#2744`/`#2748` titles & labels, decoupled
+  `S2`/`S3` `AgentChunk` ownership, `LayoutGrid` → `StatsGrid`/Basic `Row`/`Column`,
+  `McpUiResourcePermissions` `{}` normalization, `APP_TOKEN_FILES` / single-slot `ComponentId` /
+  `createMcpAppCallHandler` fail-closed notes).
+- Assigned next free RFC number against `origin/main`: renamed `rfcs/0000-a2ui-and-mcp-apps.md` →
+  `rfcs/0014-a2ui-and-mcp-apps.md` (`status: Accepted`), ready to merge PR `#2749` and begin Slice
+  S1 (`#2742`).
