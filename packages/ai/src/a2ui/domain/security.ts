@@ -161,8 +161,10 @@ export interface StructuralRedactedSecretHandle {
  */
 export function isRedactedSecretHandle(value: unknown): value is StructuralRedactedSecretHandle {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (Object.getOwnPropertySymbols(value).length !== 0) return false;
   const keys = Object.getOwnPropertyNames(value);
   if (keys.length !== 2) return false;
+  if (!Object.hasOwn(value, 'kind') || !Object.hasOwn(value, 'present')) return false;
   const record = value as Record<string, unknown>;
   return record.kind === 'redacted-secret' && typeof record.present === 'boolean';
 }
@@ -176,7 +178,7 @@ export interface SecretGuardOptions {
 }
 
 const DEFAULT_SECRET_KEY_PATTERN =
-  /^(?:api[_-]?key|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key|password|bearer[_-]?token|authorization)$/i;
+  /(?:(?:^|[_-])?(?:password|passwd|secret|api[_-]?key|private[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|session[_-]?token|id[_-]?token)$|^authorization$|^token$)/i;
 
 const DEFAULT_SECRET_VALUE_PATTERN =
   /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;

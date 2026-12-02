@@ -331,4 +331,16 @@ Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog e
   ]);
   assertEquals(destructuredRes.ok, true);
   assert(store.getSurface('s-destructured') !== undefined);
+
+  // Nested __proto__ in executeRendererFunctionCall args is blocked at eval time too
+  const protoEvalRes = store.executeRendererFunctionCall({
+    surfaceId: 's-nocat',
+    functionCallId: 'fc-nested-proto',
+    callFunction: {
+      '@call': 'double',
+      catalogId: CUSTOM_CATALOG_ID,
+      args: { nested: JSON.parse('{"__proto__":{"polluted":true}}') },
+    },
+  });
+  assertEquals(protoEvalRes.rendererFunctionResponse.error?.code, 'EXECUTION_ERROR');
 });

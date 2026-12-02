@@ -78,6 +78,23 @@ function isFunctionCall(value: unknown): value is A2uiFunctionCall {
 
 const FORBIDDEN_ARG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+function assertSafeArgValue(value: unknown, seen: WeakSet<object> = new WeakSet()): void {
+  if (value === null || typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) assertSafeArgValue(value[i], seen);
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.getOwnPropertyNames(record)) {
+    if (FORBIDDEN_ARG_KEYS.has(key)) {
+      throw new Error(`Forbidden prototype key "${key}" in function call arguments.`);
+    }
+    assertSafeArgValue(record[key], seen);
+  }
+}
+
 /** Context required to evaluate dynamic values against registered catalogs and runtimes. */
 export interface DynamicEvalDeps {
   readonly catalogs: ReadonlyMap<string, A2uiCatalogDefinition>;
@@ -112,13 +129,15 @@ export function evaluateSurfaceDynamicValue(
         if (FORBIDDEN_ARG_KEYS.has(k)) {
           throw new Error(`Forbidden prototype key "${k}" in function call arguments.`);
         }
-        resolvedArgs[k] = evaluateSurfaceDynamicValue(
+        const evaluated = evaluateSurfaceDynamicValue(
           deps,
           surface,
           value.args[k],
           scopes,
           evalOptions,
         );
+        assertSafeArgValue(evaluated);
+        resolvedArgs[k] = evaluated;
       }
     }
     const evalCtx: A2uiFunctionEvalContext = {

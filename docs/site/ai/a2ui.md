@@ -87,8 +87,9 @@ if (created.ok) {
 
 Every catalog lookup uses `Object.hasOwn` so inherited `Object.prototype` keys (`constructor`,
 `toString`, `valueOf`) can never bypass closed-catalog validation. The `regex` function compiles
-patterns through a structural ReDoS guard that rejects backreferences, lookbehinds, nested
-quantified branching, adjacent unbounded quantifiers, and oversized inputs.
+patterns into a linear-time Thompson NFA matcher with zero backtracking, rejecting backreferences,
+lookarounds, and excessive pattern, state, or input bounds so neither exponential nor polynomial
+ReDoS can stall evaluation.
 
 ## Bidirectional actions and function calls
 

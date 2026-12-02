@@ -44,33 +44,63 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
       .valid,
     false,
   );
-  assertThrows(() => rt.invoke('regex', { value: 'aaaa', pattern: '(a+)+' }, ctx));
+  // Linear-time Thompson NFA: all exponential & polynomial ReDoS attacks run in milliseconds
+  const t0 = performance.now();
   for (
-    const redos of [
-      '((a+))+$',
-      '(?:(a+))+$',
-      '(a|a)+$',
-      '(\\w|a)+$',
-      '(a{1,30}){1,30}$',
-      '^(a?a?)+$',
-      '^(aa?)+$',
-      '^(?:\\w\\w?)+$',
-      '^a*a*a*a*a*a*a*a*!$',
-      '^(a{0,1}a)+$',
-      '^(?:\\s?\\s)+x$',
-      '^(?:a?){1,100}a{100}$',
-      '^' + 'a?'.repeat(20) + 'a{20}$',
-      '^a*b?a*!$',
-    ]
+    const [redos, input] of [
+      ['^(a+)+$', 'a'.repeat(511) + '!'],
+      ['((a+))+$', 'a'.repeat(511) + '!'],
+      ['(?:(a+))+$', 'a'.repeat(511) + '!'],
+      ['(a|a)+$', 'a'.repeat(511) + '!'],
+      ['(\\w|a)+$', 'a'.repeat(511) + '!'],
+      ['^(a?a?)+$', 'a'.repeat(511) + '!'],
+      ['^(aa?)+$', 'a'.repeat(511) + '!'],
+      ['^(?:\\w\\w?)+$', 'a'.repeat(511) + '!'],
+      ['^a*a*a*a*a*a*a*a*!$', 'a'.repeat(512)],
+      ['^(a{0,1}a)+$', 'a'.repeat(511) + '!'],
+      ['^(?:\\s?\\s)+x$', ' '.repeat(512)],
+      ['^(?:a?){1,100}a{100}$', 'a'.repeat(99)],
+      ['\\w*a\\w*a\\w*!', 'a'.repeat(512)],
+      ['[\\s\\S]*a[\\s\\S]*a[\\s\\S]*!', 'a'.repeat(512)],
+      ['\\w*()\\w*()\\w*!', 'a'.repeat(512)],
+      ['\\w*(?:a{0})\\w*(?:a{0})\\w*!', 'a'.repeat(512)],
+      ['(?:\\w*a\\w*a\\w*!|b)', 'a'.repeat(512)],
+      ['\\w*a?a\\w*a?a\\w*a?a?a!', 'a'.repeat(512)],
+      ['😀*😀*😀*!', '😀'.repeat(256)],
+      ['^' + 'a?'.repeat(30) + 'a{30}$', 'a'.repeat(29)],
+    ] as const
   ) {
-    assertThrows(() => rt.invoke('regex', { value: 'a'.repeat(30) + '!', pattern: redos }, ctx));
+    assertEquals(
+      (rt.invoke('regex', { value: input, pattern: redos }, ctx) as { valid: boolean }).valid,
+      false,
+    );
   }
-  // Safe practical patterns still compile and match cleanly
+  assert(
+    performance.now() - t0 < 500,
+    'Expected linear-time Thompson NFA across all ReDoS vectors',
+  );
+  // Practical patterns (email, IPv4, slug) work cleanly
   assertEquals(
     (rt.invoke('regex', {
       value: 'ada@acme.example',
       pattern: '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$',
     }, ctx) as { valid: boolean }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke(
+      'regex',
+      { value: '192.168.1.42', pattern: '^(?:\\d{1,3}\\.){3}\\d{1,3}$' },
+      ctx,
+    ) as {
+      valid: boolean;
+    }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('regex', { value: 'hello-world-1', pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' }, ctx) as {
+      valid: boolean;
+    }).valid,
     true,
   );
   assertEquals(
@@ -82,6 +112,11 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
   );
   assertThrows(() => rt.invoke('regex', { value: 'aa', pattern: '(a)\\1' }, ctx));
   assertThrows(() => rt.invoke('regex', { value: 'ab', pattern: '(?<=a)b' }, ctx));
+  assertThrows(() => rt.invoke('regex', { value: 'ab', pattern: '(?=a)b' }, ctx));
+  assertThrows(() => rt.invoke('regex', { value: 'aaa', pattern: '(a{1,30}){1,30}$' }, ctx));
+  assertThrows(() =>
+    rt.invoke('regex', { value: '', pattern: '(((((?:a){0}){100}){100}){100}){100}' }, ctx)
+  );
   // Prototype function name rejected (B4) and invalid Intl locale/decimals/currency handled safely
   assertThrows(() => rt.invoke('constructor', {}, ctx));
   assertEquals(rt.invoke('formatCurrency', { value: 10, currency: 'INVALID_ISO' }, ctx), '');
@@ -267,6 +302,17 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
   assertThrows(() => assertNoUnredactedSecrets({ password: ['hunter2'] }));
   assertThrows(() => assertNoUnredactedSecrets({ password: { value: 'hunter2' } }));
   assertThrows(() => assertNoUnredactedSecrets({ password: 12345678 }));
+  assertThrows(() => assertNoUnredactedSecrets({ dbPassword: 'pg-secret-value' }));
+  assertThrows(() => assertNoUnredactedSecrets({ token: 'opaque-token-value' }));
+  // Prototype-inherited handle or symbol-keyed handle must fail closed
+  const protoHandle = Object.assign(
+    Object.create({ kind: 'redacted-secret', present: true }),
+    { a: 'x', b: 'y' },
+  );
+  assertEquals(isRedactedSecretHandle(protoHandle), false);
+  const symHandle = { kind: 'redacted-secret', present: true, [Symbol('leak')]: 'hunter2' };
+  assertEquals(isRedactedSecretHandle(symHandle), false);
+  assertThrows(() => assertNoUnredactedSecrets(symHandle));
   assertThrows(() => assertNoUnredactedSecrets({ header: 'Bearer abcdefghijklmnopqrstuv' }));
   assertThrows(() => assertNoUnredactedSecrets({ header: 'bearer abcdefghijklmnopqrstuv' }));
   assertThrows(() => assertNoUnredactedSecrets({ note: 'key=sk-testsecretvalue987654321' }));
