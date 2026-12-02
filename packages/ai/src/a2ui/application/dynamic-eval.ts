@@ -1,0 +1,150 @@
+/**
+ * Dynamic value evaluation and component graph helpers shared by {@link createA2uiSurfaceStore}.
+ *
+ * @module
+ */
+
+import type {
+  A2uiFunctionEvalContext,
+  BasicCatalogFunctionRuntime,
+} from '../domain/basic-functions.ts';
+import { type A2uiDataScope, resolveJsonPointer } from '../domain/json-pointer.ts';
+import type { ErrorMessage } from '../domain/messages.ts';
+import { isRecord } from '../domain/schema-primitives.ts';
+import {
+  A2UI_BASIC_CATALOG_ID,
+  A2UI_PROTOCOL_VERSION,
+  type A2uiCatalogDefinition,
+  type A2uiComponentNode,
+  type A2uiDataBinding,
+  type A2uiFunctionCall,
+} from '../domain/types.ts';
+
+/** Custom catalog function executor registered alongside the Basic Catalog runtime. */
+export type A2uiCatalogFunctionHandler = (
+  args: Readonly<Record<string, unknown>>,
+  context: A2uiFunctionEvalContext,
+) => unknown;
+
+/** Create a structured A2UI `error` message (`VALIDATION_FAILED`, `UNALLOWED_PARENT`, `UNALLOWED_CHILD`). */
+export function makeStructuredError(
+  code: 'VALIDATION_FAILED' | 'UNALLOWED_PARENT' | 'UNALLOWED_CHILD',
+  surfaceId: string,
+  path: string,
+  message: string,
+): ErrorMessage {
+  return { version: A2UI_PROTOCOL_VERSION, error: { code, surfaceId, path, message } };
+}
+
+/** Create a generic surface-scoped A2UI `error` message. */
+export function makeSurfaceError(code: string, surfaceId: string, message: string): ErrorMessage {
+  return { version: A2UI_PROTOCOL_VERSION, error: { code, surfaceId, message } };
+}
+
+/** Extract direct child component IDs referenced by a flat adjacency component node. */
+export function extractDirectChildIds(node: A2uiComponentNode): readonly string[] {
+  const ids: string[] = [];
+  if (typeof node.child === 'string') ids.push(node.child);
+  if (typeof node.entryPointChild === 'string') ids.push(node.entryPointChild);
+  if (typeof node.contentChild === 'string') ids.push(node.contentChild);
+  if (Array.isArray(node.children)) {
+    for (const c of node.children) {
+      if (typeof c === 'string') ids.push(c);
+    }
+  } else if (isRecord(node.children) && typeof node.children.componentId === 'string') {
+    ids.push(node.children.componentId);
+  }
+  return ids;
+}
+
+function isDataBinding(value: unknown): value is A2uiDataBinding {
+  return isRecord(value) && typeof value['@path'] === 'string' && Object.keys(value).length === 1;
+}
+
+function isFunctionCall(value: unknown): value is A2uiFunctionCall {
+  return isRecord(value) && typeof value['@call'] === 'string';
+}
+
+/** Context required to evaluate dynamic values against registered catalogs and runtimes. */
+export interface DynamicEvalDeps {
+  readonly catalogs: ReadonlyMap<string, A2uiCatalogDefinition>;
+  readonly basicRuntime: BasicCatalogFunctionRuntime;
+  readonly customFunctions?: Readonly<
+    Record<string, Readonly<Record<string, A2uiCatalogFunctionHandler>>>
+  >;
+  readonly defaultLocale?: string;
+}
+
+/** Recursively resolve a literal, `{ "@path": ... }`, or `{ "@call": ... }` dynamic value. */
+export function evaluateSurfaceDynamicValue(
+  deps: DynamicEvalDeps,
+  surface: {
+    readonly surfaceId: string;
+    readonly catalogId?: string;
+    readonly dataModel: Readonly<Record<string, unknown>>;
+  },
+  value: unknown,
+  scopes: readonly A2uiDataScope[] = [],
+  evalOptions: Pick<A2uiFunctionEvalContext, 'caller' | 'userActivated' | 'linkSource' | 'locale'> =
+    {},
+): unknown {
+  if (isDataBinding(value)) {
+    return resolveJsonPointer(surface.dataModel, value['@path'], scopes);
+  }
+  if (isFunctionCall(value)) {
+    const fnName = value['@call'];
+    const resolvedArgs: Record<string, unknown> = {};
+    if (value.args) {
+      for (const [k, v] of Object.entries(value.args)) {
+        resolvedArgs[k] = evaluateSurfaceDynamicValue(deps, surface, v, scopes, evalOptions);
+      }
+    }
+    const evalCtx: A2uiFunctionEvalContext = {
+      dataModel: surface.dataModel,
+      scopes,
+      caller: evalOptions.caller ?? 'renderer',
+      userActivated: evalOptions.userActivated,
+      linkSource: evalOptions.linkSource ?? 'model',
+      locale: evalOptions.locale ?? deps.defaultLocale,
+    };
+    if (fnName.startsWith('@')) {
+      return deps.basicRuntime.invoke(fnName, resolvedArgs, evalCtx);
+    }
+    const effectiveCatalogId = value.catalogId ?? surface.catalogId;
+    if (!effectiveCatalogId) {
+      throw new Error(
+        `Function "${fnName}" has no catalogId and surface "${surface.surfaceId}" has no default catalogId.`,
+      );
+    }
+    const catalog = deps.catalogs.get(effectiveCatalogId);
+    const fnSchema = catalog?.functions?.[fnName];
+    if (!catalog || !fnSchema) {
+      throw new Error(`Function "${fnName}" is not defined in catalog "${effectiveCatalogId}".`);
+    }
+    const caller = evalCtx.caller ?? 'renderer';
+    if (
+      fnSchema.allowedCallers !== undefined &&
+      fnSchema.allowedCallers !== 'both' &&
+      fnSchema.allowedCallers !== caller
+    ) {
+      throw new Error(`Function "${fnName}" is not allowed for caller "${caller}".`);
+    }
+    if (fnSchema.requiresUserActivation && evalCtx.userActivated !== true) {
+      throw new Error(`Function "${fnName}" requires transient user activation.`);
+    }
+    if (effectiveCatalogId === A2UI_BASIC_CATALOG_ID) {
+      return deps.basicRuntime.invoke(fnName, resolvedArgs, evalCtx);
+    }
+    const customHandler = deps.customFunctions?.[effectiveCatalogId]?.[fnName];
+    if (!customHandler) {
+      throw new Error(`No runtime handler registered for "${effectiveCatalogId}#${fnName}".`);
+    }
+    return customHandler(resolvedArgs, evalCtx);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      evaluateSurfaceDynamicValue(deps, surface, item, scopes, evalOptions)
+    );
+  }
+  return value;
+}

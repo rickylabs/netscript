@@ -1,0 +1,296 @@
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
+import {
+  A2UI_BASIC_CATALOG_ID,
+  A2uiFunctionCallError,
+  assertNoUnredactedSecrets,
+  BASIC_CATALOG_COMPONENTS,
+  BASIC_CATALOG_FUNCTIONS,
+  createBasicCatalogFunctionRuntime,
+  createOriginCheckedLinkPolicy,
+  createRendererFunctionCalls,
+  createRendererToAgentProcessor,
+  isRedactedSecretHandle,
+} from '../src/a2ui/mod.ts';
+
+Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 functions accurately', () => {
+  assertEquals(Object.keys(BASIC_CATALOG_COMPONENTS).length, 18);
+  assertEquals(Object.keys(BASIC_CATALOG_FUNCTIONS).length, 14);
+  assertEquals(
+    (BASIC_CATALOG_COMPONENTS.Text?.properties?.variant as { enum?: string[] })?.enum,
+    ['caption', 'body'],
+  );
+
+  const opened: string[] = [];
+  const policy = createOriginCheckedLinkPolicy({
+    privilegedOrigins: ['https://workflows.acme.example'],
+  });
+  const rt = createBasicCatalogFunctionRuntime({
+    linkPolicy: policy,
+    onOpenUrl: (url) => opened.push(url),
+    locale: 'en-US',
+  });
+  const ctx = { dataModel: { user: { name: 'Ada' }, count: 3 } };
+
+  // Validation functions (5)
+  assertEquals((rt.invoke('required', { value: 'ok' }, ctx) as { valid: boolean }).valid, true);
+  assertEquals((rt.invoke('required', { value: '   ' }, ctx) as { valid: boolean }).valid, false);
+  assertEquals(
+    (rt.invoke('regex', { value: 'inc-401', pattern: '^inc-[0-9]+$' }, ctx) as { valid: boolean })
+      .valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('regex', { value: 'bad', pattern: '^inc-[0-9]+$' }, ctx) as { valid: boolean })
+      .valid,
+    false,
+  );
+  assertThrows(() => rt.invoke('regex', { value: 'aaaa', pattern: '(a+)+' }, ctx));
+  assertThrows(() => rt.invoke('regex', { value: 'aa', pattern: '(a)\\1' }, ctx));
+  assertThrows(() => rt.invoke('regex', { value: 'ab', pattern: '(?<=a)b' }, ctx));
+  assertEquals(
+    (rt.invoke('length', { value: 'abcd', min: 2, max: 5 }, ctx) as { valid: boolean }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('length', { value: 'a', min: 2 }, ctx) as { valid: boolean }).valid,
+    false,
+  );
+  assertEquals(
+    (rt.invoke('numeric', { value: 10, min: 0, max: 20 }, ctx) as { valid: boolean }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('numeric', { value: 25, max: 20 }, ctx) as { valid: boolean }).valid,
+    false,
+  );
+  assertEquals(
+    (rt.invoke('email', { value: 'ada@acme.example' }, ctx) as { valid: boolean }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('email', { value: 'not-an-email' }, ctx) as { valid: boolean }).valid,
+    false,
+  );
+
+  // Formatting functions (5)
+  assertEquals(
+    rt.invoke('formatString', { value: 'Hi ${/user/name} (${/count})' }, ctx),
+    'Hi Ada (3)',
+  );
+  assertEquals(
+    rt.invoke('formatNumber', { value: 1234.5, decimals: 2, grouping: true }, ctx),
+    '1,234.50',
+  );
+  assertEquals(
+    rt.invoke('formatCurrency', { value: 42.5, currency: 'USD', decimals: 2 }, ctx),
+    '$42.50',
+  );
+  assertEquals(
+    rt.invoke('formatDate', { value: '2026-12-02T15:04:05Z', format: 'yyyy-MM-dd HH:mm' }, ctx),
+    '2026-12-02 15:04',
+  );
+  assertEquals(
+    rt.invoke('pluralize', { value: 0, zero: 'none', one: 'one item', other: 'many' }, ctx),
+    'none',
+  );
+  assertEquals(
+    rt.invoke('pluralize', { value: 1, one: 'one item', other: 'many' }, ctx),
+    'one item',
+  );
+  assertEquals(rt.invoke('pluralize', { value: 5, one: 'one item', other: 'many' }, ctx), 'many');
+
+  // Boolean functions (3)
+  assertEquals(rt.invoke('and', { values: [true, 1, 'yes'] }, ctx), true);
+  assertEquals(rt.invoke('and', { values: [true, false] }, ctx), false);
+  assertEquals(rt.invoke('or', { values: [false, true] }, ctx), true);
+  assertEquals(rt.invoke('not', { value: false }, ctx), true);
+
+  // openUrl (1): enforces caller, requiresUserActivation, AND OriginCheckedLinkPolicy
+  assertThrows(() =>
+    rt.invoke('openUrl', { url: 'https://docs.acme.example' }, {
+      ...ctx,
+      caller: 'agent',
+      userActivated: true,
+    })
+  );
+  assertThrows(() =>
+    rt.invoke('openUrl', { url: 'https://docs.acme.example' }, { ...ctx, userActivated: false })
+  );
+  assertThrows(() =>
+    rt.invoke('openUrl', { url: 'https://workflows.acme.example/run/1' }, {
+      ...ctx,
+      userActivated: true,
+      linkSource: 'model',
+    })
+  );
+  rt.invoke('openUrl', { url: 'https://workflows.acme.example/run/1' }, {
+    ...ctx,
+    userActivated: true,
+    linkSource: 'host-verified',
+  });
+  assertEquals(opened, ['https://workflows.acme.example/run/1']);
+});
+
+Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', () => {
+  const policy = createOriginCheckedLinkPolicy({
+    privilegedOrigins: ['https://workflows.acme.example'],
+  });
+
+  assertEquals(policy.evaluate({ url: 'javascript:alert(1)', source: 'host-verified' }), {
+    allowed: false,
+    reason: 'disallowed-scheme',
+  });
+  assertEquals(policy.evaluate({ url: 'data:text/html,hi', source: 'host-verified' }), {
+    allowed: false,
+    reason: 'disallowed-scheme',
+  });
+  assertEquals(policy.evaluate({ url: 'blob:https://acme.example/1', source: 'host-verified' }), {
+    allowed: false,
+    reason: 'disallowed-scheme',
+  });
+  assertEquals(
+    policy.evaluate({ url: 'https://user:pass@docs.acme.example', source: 'host-verified' }),
+    {
+      allowed: false,
+      reason: 'credentials-in-url',
+    },
+  );
+  assertEquals(policy.evaluate({ url: 'https://workflows.acme.example/admin', source: 'model' }), {
+    allowed: false,
+    reason: 'privileged-origin-from-untrusted-source',
+  });
+  assertEquals(
+    policy.evaluate({
+      url: 'https://workflows.acme.example/admin',
+      source: 'host-verified',
+      requireUserActivation: true,
+      userActivated: false,
+    }),
+    { allowed: false, reason: 'missing-user-activation' },
+  );
+  assertEquals(
+    policy.evaluate({
+      url: 'https://workflows.acme.example/admin',
+      source: 'host-verified',
+      requireUserActivation: true,
+      userActivated: true,
+    }).allowed,
+    true,
+  );
+
+  // Structural secret guard
+  const redacted = { kind: 'redacted-secret', present: true } as const;
+  assert(isRedactedSecretHandle(redacted));
+  assertNoUnredactedSecrets({ apiKey: redacted, label: 'ok' });
+
+  // Cyclic safe
+  const cyclic: Record<string, unknown> = { label: 'safe' };
+  cyclic.self = cyclic;
+  assertNoUnredactedSecrets(cyclic);
+
+  // Rejects raw secret fields, secret-shaped strings, and unredacted wrappers without leaking value
+  const secretToken = 'sk-testsecretvalue987654321';
+  const err = assertThrows(() => assertNoUnredactedSecrets({ token: secretToken }), Error);
+  assert(!err.message.includes(secretToken));
+  assertThrows(() => assertNoUnredactedSecrets({ password: 'hunter2' }));
+  assertThrows(() => assertNoUnredactedSecrets({ __secret: true, raw: 'abc' }));
+});
+
+Deno.test('RendererFunctionCalls & RendererToAgentProcessor correlate functionCallId without surfaceId and enforce caller policy', async () => {
+  const calls = createRendererFunctionCalls({ defaultTimeoutMs: 5_000, maxPending: 4 });
+  const processor = createRendererToAgentProcessor({
+    rendererFunctionCalls: calls,
+    agentFunctions: {
+      add: {
+        allowedCallers: 'both',
+        execute: (args) => Number(args.a) + Number(args.b),
+      },
+      agentOnly: {
+        allowedCallers: 'agent',
+        execute: () => 'secret',
+      },
+      gestureRequired: {
+        allowedCallers: 'renderer',
+        requiresUserActivation: true,
+        execute: () => 'clicked',
+      },
+    },
+    onAction: (action) => ({ handled: action.name === 'ping', replies: [] }),
+  });
+
+  // 1. Correlate rendererFunctionResponse (no surfaceId) + reject wrong principal
+  const pendingOk = calls.register('fc-1', { principalId: 'user-a', sessionId: 'sess-1' });
+  const wrongUser = await processor.process(
+    { version: '1.0', rendererFunctionResponse: { functionCallId: 'fc-1', value: 'forged' } },
+    { caller: { principalId: 'user-b', sessionId: 'sess-1' } },
+  );
+  assertEquals(wrongUser.handled, false);
+  assertEquals(calls.pendingCount(), 1);
+
+  const rightUser = await processor.process(
+    { version: '1.0', rendererFunctionResponse: { functionCallId: 'fc-1', value: 'verified' } },
+    { caller: { principalId: 'user-a', sessionId: 'sess-1' } },
+  );
+  assertEquals(rightUser.handled, true);
+  assertEquals(await pendingOk, 'verified');
+
+  // 2. Correlate functionCallId-scoped error (no surfaceId)
+  const pendingErr = calls.register('fc-2', { principalId: 'user-a' });
+  await processor.process(
+    { version: '1.0', error: { code: 'RENDERER_FAIL', functionCallId: 'fc-2', message: 'Oops' } },
+    { caller: { principalId: 'user-a' } },
+  );
+  const caught = await assertRejects(() => pendingErr, A2uiFunctionCallError);
+  assertEquals(caught.code, 'RENDERER_FAIL');
+
+  // 3. callAgentFunction honors allowedCallers & requiresUserActivation
+  const sumRes = await processor.process({
+    version: '1.0',
+    callAgentFunction: {
+      surfaceId: 's1',
+      functionCallId: 'fc-3',
+      callFunction: { '@call': 'add', catalogId: A2UI_BASIC_CATALOG_ID, args: { a: 4, b: 6 } },
+    },
+  });
+  assertEquals(sumRes.replies[0], {
+    version: '1.0',
+    agentFunctionResponse: { functionCallId: 'fc-3', value: 10 },
+  });
+
+  const deniedCaller = await processor.process({
+    version: '1.0',
+    callAgentFunction: {
+      surfaceId: 's1',
+      functionCallId: 'fc-4',
+      callFunction: { '@call': 'agentOnly' },
+    },
+  });
+  assertEquals(
+    'agentFunctionResponse' in deniedCaller.replies[0]! &&
+      deniedCaller.replies[0]!.agentFunctionResponse.error?.code,
+    'CALLER_NOT_ALLOWED',
+  );
+
+  const deniedGesture = await processor.process(
+    {
+      version: '1.0',
+      callAgentFunction: {
+        surfaceId: 's1',
+        functionCallId: 'fc-5',
+        callFunction: { '@call': 'gestureRequired' },
+      },
+    },
+    { userActivated: false },
+  );
+  assertEquals(
+    'agentFunctionResponse' in deniedGesture.replies[0]! &&
+      deniedGesture.replies[0]!.agentFunctionResponse.error?.code,
+    'USER_ACTIVATION_REQUIRED',
+  );
+
+  // 4. dispose() cancels remaining pending calls cleanly
+  const cancelled = calls.register('fc-6');
+  calls.dispose();
+  const cancelErr = await assertRejects(() => cancelled, A2uiFunctionCallError);
+  assertEquals(cancelErr.code, 'CANCELLED');
+});
