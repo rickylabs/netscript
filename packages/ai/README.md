@@ -37,9 +37,11 @@ inspect.
 - **MCP client stack** — streamable-HTTP and stdio transports behind owned ports, a multi-server
   transport pool, and `registerMcpTools` to bridge remote MCP tools into the same registry seam the
   agent loop already drives.
-- **A2UI v1.0 protocol core** — `@netscript/ai/a2ui` provides zero-dependency wire validators, an
-  atomic surface store, Basic Catalog v1.0 components and functions, and fail-closed link/secret
-  guards.
+- **A2UI v1.0 stack** — `@netscript/ai/a2ui` provides zero-dependency wire validators, an atomic
+  surface store, Basic Catalog v1.0 components and functions, and fail-closed link/secret guards;
+  `@netscript/ai/a2ui/express` adds the `Express.g4` streaming parser/compiler/decompiler with
+  explicit `isFinal` truncation detection; `@netscript/ai/a2ui/macros` adds the
+  design-system-agnostic TypeScript macro engine with transactional `'host-only'` data isolation.
 - **Agent skills** — `@netscript/ai/skills` validates a small `SKILL.md` standard, matches by tag or
   opt-in embeddings, and loads full instruction bodies only on demand.
 - **Ports with safe defaults** — telemetry defaults to a no-op; capabilities that need a real

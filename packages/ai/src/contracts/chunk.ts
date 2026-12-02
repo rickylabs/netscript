@@ -9,6 +9,7 @@
  * @module
  */
 
+import type { AgentToRendererMessage } from '../a2ui/domain/messages.ts';
 import type { Message } from './message.ts';
 import type { ToolCall, ToolResult } from './tool.ts';
 import type { Usage } from './usage.ts';
@@ -19,6 +20,9 @@ export type AgentChunkType =
   | 'reasoning'
   | 'tool-call'
   | 'tool-result'
+  | 'a2ui-message'
+  | 'a2ui-stream-status'
+  | 'mcp-app-resource'
   | 'message'
   | 'usage'
   | 'error'
@@ -62,6 +66,57 @@ export interface ToolResultChunk {
   readonly type: 'tool-result';
   /** The executed tool's result. */
   readonly result: ToolResult;
+}
+
+/** A validated A2UI v1.0 agent-to-renderer message emitted during streaming. */
+export interface A2uiMessageChunk {
+  /** Discriminant. */
+  readonly type: 'a2ui-message';
+  /** Validated A2UI v1.0 agent-to-renderer wire message. */
+  readonly message: AgentToRendererMessage;
+  /** Owning A2UI surface identifier when applicable. */
+  readonly surfaceId?: string;
+  /** Whether the enclosing A2UI block reached clean termination. */
+  readonly isFinal: boolean;
+}
+
+/** Terminal or incremental status signal for an A2UI stream block (including truncation). */
+export interface A2uiStreamStatusChunk {
+  /** Discriminant. */
+  readonly type: 'a2ui-stream-status';
+  /** Surface identifier when known. */
+  readonly surfaceId?: string;
+  /** Lifecycle status of the A2UI stream block. */
+  readonly status: 'streaming' | 'complete' | 'truncated' | 'error';
+  /** Whether the block completed cleanly (`false` on mid-block truncation). */
+  readonly isFinal: boolean;
+  /** Optional structural error descriptor (never carrying raw dataModel values). */
+  readonly error?: {
+    /** Stable machine-readable error code. */
+    readonly code: string;
+    /** Human-readable error message. */
+    readonly message: string;
+    /** Optional 1-based line number in the inference stream. */
+    readonly line?: number;
+    /** Optional 1-based column number in the inference stream. */
+    readonly column?: number;
+  };
+}
+
+/** An MCP Apps UI resource reference (`ui://...`) associated with a tool invocation. */
+export interface McpAppResourceChunk {
+  /** Discriminant. */
+  readonly type: 'mcp-app-resource';
+  /** `ui://` resource URI advertised via tool `_meta.ui.resourceUri`. */
+  readonly uri: string;
+  /** MIME type (for example `text/html;profile=mcp-app`). */
+  readonly mimeType: string;
+  /** Originating MCP server name when known. */
+  readonly serverName?: string;
+  /** Correlating tool call identifier when emitted from a tool execution. */
+  readonly toolCallId?: string;
+  /** Additional protocol metadata (`_meta.ui` CSP/permissions/border hints). */
+  readonly meta?: Readonly<Record<string, unknown>>;
 }
 
 /** A fully-assembled message committed to the transcript. */
@@ -109,6 +164,9 @@ export type AgentChunk =
   | ReasoningChunk
   | ToolCallChunk
   | ToolResultChunk
+  | A2uiMessageChunk
+  | A2uiStreamStatusChunk
+  | McpAppResourceChunk
   | MessageChunk
   | UsageChunk
   | ErrorChunk

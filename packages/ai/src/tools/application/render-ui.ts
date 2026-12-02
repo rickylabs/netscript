@@ -24,6 +24,10 @@ import { defineAiTool } from './builder.ts';
  * a model calls to request a generative-UI surface. Register it in a
  * {@link AiToolRegistry}; dispatch validates the request and defers rendering to
  * fresh-ui.
+ *
+ * @deprecated Use `@netscript/ai/a2ui` (A2UI v1.0) and `@netscript/ai/a2ui/macros`
+ * for standards-based generative UI surfaces and server-side macro expansion.
+ * Maintained during the compatibility bridge period.
  */
 export const renderUiTool: AiToolDefinition<RenderUiToolInput, never> = defineAiTool(
   RENDER_UI_TOOL_NAME,

@@ -17,10 +17,12 @@
     "./ports": "./src/ports/mod.ts",
     "./tools": "./tools.ts",
     "./a2ui": "./src/a2ui/mod.ts",
+    "./a2ui/express": "./src/a2ui/express/mod.ts",
+    "./a2ui/macros": "./src/a2ui/macros/mod.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts ./anthropic.ts ./openai-compatible.ts ./openai-embeddings.ts ./openrouter.ts ./ollama.ts ./mcp.ts ./agent.ts ./src/skills/mod.ts ./src/contracts/mod.ts ./src/ports/mod.ts ./tools.ts ./src/a2ui/mod.ts ./src/testing/mod.ts",
+    "check": "deno check --unstable-kv ./mod.ts ./anthropic.ts ./openai-compatible.ts ./openai-embeddings.ts ./openrouter.ts ./ollama.ts ./mcp.ts ./agent.ts ./src/skills/mod.ts ./src/contracts/mod.ts ./src/ports/mod.ts ./tools.ts ./src/a2ui/mod.ts ./src/a2ui/express/mod.ts ./src/a2ui/macros/mod.ts ./src/testing/mod.ts",
     "test": "deno test --allow-all ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check",

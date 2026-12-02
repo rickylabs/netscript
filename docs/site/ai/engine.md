@@ -28,6 +28,8 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
     ["<code>./tools</code>", "Tool definition / validation / registry, plus the built-in <code>render_ui</code> contract."],
     ["<code>./agent</code>", "The agent loop."],
     ["<code>./a2ui</code>", "A2UI v1.0 protocol core, atomic surface store, Basic Catalog functions, and link/secret security guards."],
+    ["<code>./a2ui/express</code>", "Zero-dependency A2UI Express parser, compiler, decompiler, and streaming parser with explicit truncation detection."],
+    ["<code>./a2ui/macros</code>", "Design-system-agnostic TypeScript A2UI macro engine with Standard Schema validation, authorization, and host-only data isolation."],
     ["<code>./mcp</code>", "MCP transport adapters (stdio + Streamable-HTTP)."],
     ["<code>./anthropic</code>", "Anthropic provider (side-effect self-register)."],
     ["<code>./openai-compatible</code>", "OpenAI-compatible chat provider."],
@@ -66,12 +68,14 @@ union (text, image, audio, video and document, each backed by a base64 or URL `C
 model descriptors and capability flags, and the tool-call shapes.
 
 Learn the `AgentChunk` union first. It is the wire vocabulary the whole stack streams: a run yields
-text spans, tool calls, tool results, message boundaries, usage and errors as discriminated chunks,
-and always ends with a `done` chunk. Durable chat persists these chunks and the chat UI renders
-them, so the layers compose without adapters.
+text spans, reasoning deltas, tool calls, tool results, A2UI surface messages and stream status
+(`a2ui-message`, `a2ui-stream-status`), MCP App resource references (`mcp-app-resource`), message
+boundaries, usage and errors as discriminated chunks, and always ends with a `done` chunk. Durable
+chat persists these chunks and the chat UI renders them, so the layers compose without adapters.
 
-The contracts also define generative UI: `RENDER_UI_TOOL_NAME = "render_ui"`, `RenderUiResult`, and
-a `UiResource` whose `uri` is a `ui://` string, mirroring the MCP resource shape.
+For new generative UI, use [A2UI declarative UI](/ai/a2ui/) (`@netscript/ai/a2ui`,
+`./a2ui/express`, and `./a2ui/macros`). The legacy `RENDER_UI_TOOL_NAME = "render_ui"` /
+`renderUiTool` contract remains available during the compatibility bridge period.
 
 ## Ports
 
@@ -100,9 +104,9 @@ or your own.
 - **`createToolRegistry(defs?)`** implements `ToolRegistryPort`. Its `.dispatch(name, input, ctx?)`
   validates input before your handler runs and throws `ToolNotFoundError` or
   `ToolInputValidationError`.
-- **`renderUiTool`** is the built-in `render_ui` wire contract: schema-only and client-deferred
-  (`result.deferred === true`). The engine runs no renderer; rendering belongs to the
-  [chat UI](/ai/chat-ui/).
+- **`renderUiTool`** _(deprecated)_ is the legacy `render_ui` wire contract: schema-only and
+  client-deferred (`result.deferred === true`). New generative UI surfaces should use
+  [A2UI declarative UI](/ai/a2ui/) (`@netscript/ai/a2ui` and `@netscript/ai/a2ui/macros`).
 
 ## The agent loop
 

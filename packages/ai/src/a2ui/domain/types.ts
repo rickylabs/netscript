@@ -224,8 +224,10 @@ export interface A2uiComponentSchema {
   readonly allowedParents?: readonly string[];
   /** Allowed child component names when restricted by catalog topology. */
   readonly allowedChildren?: readonly string[];
-  /** Optional property JSON Schema definitions. */
+  /** Optional property JSON Schema definitions (declared in positional argument order). */
   readonly properties?: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  /** Whether the component accepts `checks` validation rules (`Checkable` mixin). */
+  readonly checkable?: boolean;
 }
 
 /** Return type category tag declared by an A2UI v1.0 catalog function schema. */
@@ -249,6 +251,8 @@ export interface A2uiFunctionSchema {
   readonly returnType: A2uiFunctionReturnType;
   /** Required argument names. */
   readonly requiredArgs?: readonly string[];
+  /** Positional argument order used by Express syntax (`fn(a, b)`). */
+  readonly argOrder?: readonly string[];
   /** Who is permitted to call this function (defaults to `'rendererOnly'` per v1.0 schema). */
   readonly allowedCallers?: A2uiFunctionAllowedCaller;
   /** Whether executing this function requires transient user activation (e.g. `openUrl`). */
@@ -261,6 +265,8 @@ export interface A2uiCatalogDefinition {
   readonly catalogId: string;
   /** Optional human-readable catalog title. */
   readonly title?: string;
+  /** Optional catalog usage instructions embedded in inference prompts. */
+  readonly instructions?: string;
   /** Component schemas keyed by UAX 31 component name (optional for function-only catalogs). */
   readonly components?: Readonly<Record<string, A2uiComponentSchema>>;
   /** Function schemas keyed by UAX 31 function name. */
