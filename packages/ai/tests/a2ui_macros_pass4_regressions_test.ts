@@ -146,7 +146,7 @@ Deno.test('P3-B2: earlier-batch components are re-checked on host-only writes, t
   const expA = createA2uiMacroExpander({ macros: [BalanceMacro] });
   await expA.expandMessages(
     [mkCreate('sA', [{ id: 'root', component: 'Column', children: ['b'] }, btnBal, lblNode])],
-    { principal: { id: 'u1' } },
+    { principal: { id: 'u1' }, knownSurfaces: { sA: { exists: false } } },
   );
   const errA = await assertRejects(
     () => expA.expandMessages([mkUpdate('sA', [balNode])], { principal: { id: 'u1' } }),
@@ -166,7 +166,7 @@ Deno.test('P3-B2: earlier-batch components are re-checked on host-only writes, t
       action: { event: { name: 'e', context: { v: { '@path': 'acct' } } } },
     },
     lblNode,
-  ])], { principal: { id: 'u1' } });
+  ])], { principal: { id: 'u1' }, knownSurfaces: { sB: { exists: false } } });
   const errB = await assertRejects(
     () =>
       expB.expandMessages([
@@ -282,12 +282,19 @@ Deno.test('P3-B4: callRendererFunction blocks host-only reads (same-batch, cross
   const safeCall = mkFn('fc2', 'Order ${/orderId}');
 
   const errSame = await assertRejects(
-    () => exp.expandMessages([createMsg, leakCall], { principal: { id: 'u1' } }),
+    () =>
+      exp.expandMessages([createMsg, leakCall], {
+        principal: { id: 'u1' },
+        knownSurfaces: { S: { exists: false } },
+      }),
     A2uiMacroStructuralError,
   );
   assertEquals(errSame.code, 'A2UI_MACRO_HOST_ONLY_ACTION_LEAK');
 
-  const resOk = await exp.expandMessages([createMsg, safeCall], { principal: { id: 'u1' } });
+  const resOk = await exp.expandMessages([createMsg, safeCall], {
+    principal: { id: 'u1' },
+    knownSurfaces: { S: { exists: false } },
+  });
   const store = createA2uiSurfaceStore();
   assertEquals(store.processMessage(resOk.messages[0]!).ok, true);
   if ('callRendererFunction' in resOk.messages[1]!) {

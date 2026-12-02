@@ -13,13 +13,18 @@ import {
   type A2uiCatalogDefinition,
   type A2uiComponentNode,
 } from '../../domain/types.ts';
-import { extractTemplateChildren } from '../domain/template-scopes.ts';
+import {
+  collectCatalogChildSlots,
+  extractDirectChildIds,
+  extractTemplateChildren,
+} from '../domain/template-scopes.ts';
 import {
   type A2uiDataVisibility,
   A2uiMacroStructuralError,
   type A2uiVisibilityManifest,
 } from '../domain/types.ts';
 import {
+  collectCatalogUrlPropNames,
   inspectComponentOutboundBindings,
   inspectOutboundValue,
   type LocalFunctionCatalogIndex,
@@ -73,6 +78,8 @@ export function finalizeBatchSecurity(input: {
   readonly messages: readonly AgentToRendererMessage[];
   readonly visibilityManifests: Readonly<Record<string, A2uiVisibilityManifest>>;
 } {
+  const extraUrlProps = collectCatalogUrlPropNames(input.baseCatalogs);
+  const childSlots = collectCatalogChildSlots(input.baseCatalogs);
   const manifestsByEpoch = new Map<string, A2uiVisibilityManifest>();
   for (const [ek, rec] of input.epochRecords.entries()) {
     if (rec.visibility.size > 0) {
@@ -141,14 +148,21 @@ export function finalizeBatchSecurity(input: {
       if ('updateComponents' in msg) {
         const uc = msg.updateComponents;
         if (!rec?.visibilityVerified) {
+          const batchIds = new Set(uc.components.map((c) => c.id));
           for (const comp of uc.components) {
-            const insp = inspectComponentOutboundBindings(comp, input.declaredLocalFunctions);
+            const insp = inspectComponentOutboundBindings(
+              comp,
+              input.declaredLocalFunctions,
+              extraUrlProps,
+            );
+            const hasUnknownChildEdge = !rec?.componentsVerified &&
+              extractDirectChildIds(comp, childSlots).some((childId) => !batchIds.has(childId));
             if (
               insp.rawRefs.length > 0 || insp.opaqueLeakReasons.length > 0 ||
-              extractTemplateChildren(comp).length > 0
+              extractTemplateChildren(comp, childSlots).length > 0 || hasUnknownChildEdge
             ) {
               throw new A2uiMacroStructuralError(
-                `Cannot bind outbound data or templates on untracked/evicted surface "${uc.surfaceId}" without verified visibility metadata (supply ctx.knownSurfaces.${uc.surfaceId}.visibilityPaths).`,
+                `Cannot bind outbound data, templates, or pre-existing child references on untracked/evicted surface "${uc.surfaceId}" without verified visibility and component metadata (supply ctx.knownSurfaces.${uc.surfaceId}).`,
                 'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
                 undefined,
                 `/${comp.id}`,
@@ -158,7 +172,11 @@ export function finalizeBatchSecurity(input: {
         } else if (!rec.componentsVerified && hasRestrictedVisibilityPaths(manifest)) {
           const knownIds = new Set(rec.componentHistory.map((c) => c.id));
           for (const comp of uc.components) {
-            const insp = inspectComponentOutboundBindings(comp, input.declaredLocalFunctions);
+            const insp = inspectComponentOutboundBindings(
+              comp,
+              input.declaredLocalFunctions,
+              extraUrlProps,
+            );
             if (
               insp.opaqueLeakReasons.length > 0 ||
               insp.rawRefs.some((ref) => !ref.startsWith('/'))
@@ -170,10 +188,20 @@ export function finalizeBatchSecurity(input: {
                 `/${comp.id}`,
               );
             }
-            for (const tpl of extractTemplateChildren(comp)) {
+            for (const tpl of extractTemplateChildren(comp, childSlots)) {
               if (!knownIds.has(tpl.componentId)) {
                 throw new A2uiMacroStructuralError(
                   `Cannot attach template target "${tpl.componentId}" on stateless/evicted surface "${uc.surfaceId}" with restricted data without verified prior components (supply ctx.knownSurfaces.${uc.surfaceId}.components).`,
+                  'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
+                  undefined,
+                  `/${comp.id}`,
+                );
+              }
+            }
+            for (const childId of extractDirectChildIds(comp, childSlots)) {
+              if (!knownIds.has(childId)) {
+                throw new A2uiMacroStructuralError(
+                  `Cannot attach pre-existing child "${childId}" on stateless/evicted surface "${uc.surfaceId}" with restricted data without verified prior components (supply ctx.knownSurfaces.${uc.surfaceId}.components).`,
                   'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK',
                   undefined,
                   `/${comp.id}`,

@@ -26,6 +26,7 @@ import {
   type A2uiVisibilityManifest,
 } from './types.ts';
 import {
+  collectCatalogUrlPropNames,
   type ComponentOutboundInspection,
   DEFAULT_LOCAL_SAFE_FUNCTIONS,
   inspectComponentOutboundBindings,
@@ -97,8 +98,8 @@ export function filterDataModelForBoundary(
   const requiredTier: A2uiDataVisibility = boundary === 'model'
     ? 'model-visible'
     : 'guest-readable';
-  const hostOnlyPaths = Object.entries(manifest.paths)
-    .filter(([, tier]) => tier === 'host-only')
+  const excludedPaths = Object.entries(manifest.paths)
+    .filter(([, tier]) => boundary === 'model' ? tier !== 'model-visible' : tier === 'host-only')
     .map(([p]) => p);
 
   if (typeof dataModel !== 'object' || dataModel === null || Array.isArray(dataModel)) {
@@ -108,7 +109,7 @@ export function filterDataModelForBoundary(
   let projected: Readonly<Record<string, unknown>> = {};
   for (const [pointer, tier] of Object.entries(manifest.paths)) {
     if (tier !== requiredTier) continue;
-    if (hostOnlyPaths.some((hp) => hp !== pointer && pointersOverlap(pointer, hp))) continue;
+    if (excludedPaths.some((ep) => ep !== pointer && pointersOverlap(pointer, ep))) continue;
     const resolved = resolveJsonPointer(sourceModel, pointer);
     if (resolved !== undefined) {
       projected = applyDataModelUpdate(projected, pointer, structuredClone(resolved));
@@ -193,8 +194,13 @@ export function assertActionContextExcludesHostOnly(
   if (!hasRestricted) return;
 
   const templateScopes = buildTemplateScopeMap(allSurfaceComponents, catalogs);
+  const extraUrlProps = collectCatalogUrlPropNames(catalogs);
   for (const comp of components) {
-    const inspection = inspectComponentOutboundBindings(comp, declaredLocalFunctions);
+    const inspection = inspectComponentOutboundBindings(
+      comp,
+      declaredLocalFunctions,
+      extraUrlProps,
+    );
     assertOutboundInspectionExcludesHostOnly(
       comp.id,
       inspection,

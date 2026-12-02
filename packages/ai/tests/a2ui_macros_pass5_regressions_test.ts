@@ -210,7 +210,7 @@ Deno.test('P4-B2: renderer-rejected component overwrite never masks a prior leak
   const exp = createA2uiMacroExpander({ macros: [AcctMacro] });
   const t1 = await exp.expandMessages(
     [mkCreate('S', [{ id: 'root', component: 'Column', children: ['btn'] }, lbl, leakyBtn()])],
-    { principal: { id: 'u1' } },
+    { principal: { id: 'u1' }, knownSurfaces: { S: { exists: false } } },
   );
   const store = createA2uiSurfaceStore();
   assertEquals(store.processMessages(t1.messages).ok, true);

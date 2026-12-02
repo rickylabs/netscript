@@ -4,9 +4,10 @@
  *
  * State is partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`
  * so one user/tenant/session NEVER inherits another's `sendDataModel: false` lock or visibility
- * manifest. Tracks per-partition evictions and retains append-only component version history per
- * epoch so duplicate `createSurface` calls, LRU evictions, and renderer-rejected overwrites all
- * fail closed.
+ * manifest. Absence of a surface is NEVER inferred merely from cache absence — only explicit
+ * proof (`deleteSurface`, stored deleted tombstone, or `ctx.knownSurfaces[sid].exists === false`)
+ * unlocks verified multi-message / cross-turn state. An eviction epoch counter prevents ABA
+ * races when an entry is created and evicted while another batch is in flight.
  *
  * @module
  */
@@ -153,7 +154,6 @@ export interface PersistedSurfaceRecord {
 
 interface VersionedSurfaceEntry {
   readonly version: number;
-  readonly partitionKey: string;
   /** `null` represents a deleted-surface tombstone for concurrent CAS & absence detection. */
   readonly record: PersistedSurfaceRecord | null;
 }
@@ -162,6 +162,7 @@ interface VersionedSurfaceEntry {
 export interface BatchSurfaceDraft {
   readonly touchedSurfaceIds: ReadonlySet<string>;
   readonly readVersions: ReadonlyMap<string, number>;
+  readonly readEvictionEpoch: number;
   readonly catalogs: Map<string, string>;
   readonly visibility: Map<string, Map<string, A2uiDataVisibility>>;
   readonly sendDataModel: Map<string, boolean>;
@@ -187,14 +188,11 @@ export interface ScopedSurfaceStore {
   commitBatch(ctx: ExpanderScopeIdentity, draft: BatchSurfaceDraft): void;
 }
 
-function buildExpanderPartitionKey(ctx: ExpanderScopeIdentity): string {
-  return JSON.stringify([
-    ctx.tenant !== undefined ? ctx.tenant.id : null,
-    ctx.principal.id,
-    ctx.session !== undefined ? ctx.session.id : null,
-    ctx.session !== undefined && ctx.session.threadId !== undefined ? ctx.session.threadId : null,
-  ]);
-}
+const VISIBILITY_STRICTNESS: Readonly<Record<A2uiDataVisibility, number>> = {
+  'model-visible': 0,
+  'guest-readable': 1,
+  'host-only': 2,
+};
 
 /** Build the composite partition key isolating surface state across tenants, principals, and sessions. */
 export function buildExpanderSurfaceKey(ctx: ExpanderScopeIdentity, surfaceId: string): string {
@@ -275,12 +273,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
     ? Math.floor(maxTrackedSurfaces)
     : 1024;
   const entries = new Map<string, VersionedSurfaceEntry>();
-  const evictedPartitions = new Set<string>();
-  let globalEvictionOccurred = false;
+  let evictionEpoch = 0;
   let nextVersion = 1;
-
-  const isPartitionEvicted = (partitionKey: string): boolean =>
-    globalEvictionOccurred || evictedPartitions.has(partitionKey);
 
   return {
     maxTrackedSurfaces: limit,
@@ -290,8 +284,7 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
       touchedSurfaceIds: ReadonlySet<string>,
       knownSurfaces?: Readonly<Record<string, KnownSurfaceMetadataInput>>,
     ): BatchSurfaceDraft {
-      const partitionKey = buildExpanderPartitionKey(ctx);
-      const partitionEvicted = isPartitionEvicted(partitionKey);
+      const readEvictionEpoch = evictionEpoch;
       const readVersions = new Map<string, number>();
       const catalogs = new Map<string, string>();
       const visibility = new Map<string, Map<string, A2uiDataVisibility>>();
@@ -329,6 +322,8 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           if (known.exists === false) {
             liveSurfaces.delete(sid);
             absenceProven.add(sid);
+            visibilityVerified.delete(sid);
+            componentsVerified.delete(sid);
           } else {
             liveSurfaces.add(sid);
             absenceProven.delete(sid);
@@ -348,7 +343,10 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
             }
             for (const [p, tier] of Object.entries(known.visibilityPaths)) {
               const norm = normalizeVisibilityPointer(p);
-              if (!vis.has(norm)) vis.set(norm, tier);
+              const prev = vis.get(norm);
+              if (prev === undefined || VISIBILITY_STRICTNESS[tier] > VISIBILITY_STRICTNESS[prev]) {
+                vis.set(norm, tier);
+              }
             }
           }
           if (known.components !== undefined) {
@@ -357,14 +355,13 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
             hist.push(...known.components);
             componentHistory.set(sid, hist);
           }
-        } else if (existing === undefined && limit > 0 && !partitionEvicted) {
-          absenceProven.add(sid);
         }
       }
 
       return {
         touchedSurfaceIds,
         readVersions,
+        readEvictionEpoch,
         catalogs,
         visibility,
         sendDataModel,
@@ -379,14 +376,16 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
 
     commitBatch(ctx: ExpanderScopeIdentity, draft: BatchSurfaceDraft): void {
       if (limit === 0 || draft.touchedSurfaceIds.size === 0) return;
-      const partitionKey = buildExpanderPartitionKey(ctx);
 
-      // Phase 1: verify EVERY touched surface version before mutating anything (atomic CAS).
+      // Phase 1: verify EVERY touched surface version (and ABA eviction epoch for version 0).
       for (const sid of draft.touchedSurfaceIds) {
         const key = buildExpanderSurfaceKey(ctx, sid);
         const currentVersion = entries.get(key)?.version ?? 0;
         const expectedVersion = draft.readVersions.get(sid) ?? 0;
-        if (currentVersion !== expectedVersion) {
+        if (
+          currentVersion !== expectedVersion ||
+          (expectedVersion === 0 && evictionEpoch !== draft.readEvictionEpoch)
+        ) {
           throw new A2uiMacroStructuralError(
             `Concurrent modification detected on surface "${sid}" during macro expansion.`,
             'A2UI_MACRO_CONCURRENT_SURFACE_MUTATION',
@@ -400,11 +399,10 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
         const version = ++nextVersion;
         entries.delete(key);
         if (draft.deletedSurfaces.has(sid)) {
-          entries.set(key, { version, partitionKey, record: null });
+          entries.set(key, { version, record: null });
         } else {
           entries.set(key, {
             version,
-            partitionKey,
             record: {
               ...(draft.catalogs.has(sid) ? { catalogId: draft.catalogs.get(sid) } : {}),
               ...(draft.sendDataModel.has(sid)
@@ -418,17 +416,10 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           });
         }
         while (entries.size > limit) {
-          const oldest = entries.entries().next().value;
-          if (oldest === undefined) break;
-          const [oldestKey, oldestEntry] = oldest;
+          const oldestKey = entries.keys().next().value;
+          if (oldestKey === undefined) break;
           entries.delete(oldestKey);
-          if (oldestEntry.record !== null && !globalEvictionOccurred) {
-            evictedPartitions.add(oldestEntry.partitionKey);
-            if (evictedPartitions.size > Math.max(limit * 4, 1024)) {
-              globalEvictionOccurred = true;
-              evictedPartitions.clear();
-            }
-          }
+          evictionEpoch++;
         }
       }
     },

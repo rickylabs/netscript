@@ -73,14 +73,20 @@ Deno.test('A2uiMacroExpander locks sendDataModel: false for updateComponents acr
       },
     },
   ];
-  const res1 = await exp1.expandMessages(batch, { principal: { id: 'u1' } });
+  const res1 = await exp1.expandMessages(batch, {
+    principal: { id: 'u1' },
+    knownSurfaces: { s1: { exists: false } },
+  });
   const cs = res1.messages[0]!;
   assertEquals('createSurface' in cs && cs.createSurface.sendDataModel, false);
   assertEquals(res1.visibilityManifests['s1']?.sendDataModelLocked, true);
 
   // 2. Cross-batch conflict: batch 1 opens with sendDataModel: true; batch 2 adds host-only macro
   const exp2 = createA2uiMacroExpander({ macros: [SecretCard] });
-  await exp2.expandMessages([batch[0]!], { principal: { id: 'u1' } });
+  await exp2.expandMessages([batch[0]!], {
+    principal: { id: 'u1' },
+    knownSurfaces: { s1: { exists: false } },
+  });
   const conflictErr = await assertRejects(
     () => exp2.expandMessages([batch[1]!], { principal: { id: 'u1' } }),
     A2uiMacroStructuralError,

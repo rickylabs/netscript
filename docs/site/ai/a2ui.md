@@ -264,16 +264,17 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
   `formatString` `${...}` interpolations, RFC 6901 `-` array appends, template-relative root
   fallbacks, and undeclared or foreign-catalog `@call` arguments), and produces an
   `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
-- **Expander lifetime & partitioning:** A single `A2uiMacroExpander` may be shared across requests
-  or instantiated per request. Its in-memory surface lock/visibility/history cache is strictly
-  partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
-  `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and commits only
-  surfaces touched by each batch using per-surface compare-and-swap so concurrent batches never
-  overwrite unrelated or updated surfaces (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). In multi-node
-  or stateless deployments, pass prior surface metadata (`exists`, `sendDataModel`,
-  `visibilityPaths`, and `components`) via `ctx.knownSurfaces` on cross-turn operations (missing or
-  evicted entries always fail closed for host-only writes, outbound data reads, relative template
-  bindings, and unverified `createSurface` epochs until `deleteSurface` precedes recreation).
+- **Expander lifetime & partitioning:** Internal surface lock/visibility/history tracking is
+  strictly partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
+  bounded by `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and
+  committed per-surface with ABA-safe compare-and-swap (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`).
+  A fresh or per-request instance can safely expand standalone `createSurface` batches (atomic with
+  the renderer's `DUPLICATE_SURFACE` check), but cache absence never proves a surface does not
+  already exist in the renderer. Multi-message or cross-turn operations (`createSurface` followed
+  by `updateComponents` or `callRendererFunction`, or standalone `updateComponents`) require
+  explicit absence or state proof via `deleteSurface` or `ctx.knownSurfaces` (`exists: false` for
+  verified fresh creation, or `{ sendDataModel, visibilityPaths, components }` for existing
+  surfaces) — missing or evicted entries always fail closed.
 - **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
   validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
   honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert

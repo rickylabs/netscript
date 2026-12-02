@@ -9,7 +9,7 @@
  * @module
  */
 
-import type { A2uiComponentNode } from '../../domain/types.ts';
+import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
 import {
   collectDeclaredLocalFunctions,
   type ComponentOutboundInspection,
@@ -28,7 +28,31 @@ export {
   type LocalFunctionCatalogIndex,
 };
 
-const OUTBOUND_URL_PROP_RE = /^(?:url|uri|href|src|poster|formAction)$|(?:Url|Uri|Href|Src)$/;
+const OUTBOUND_URL_PROP_RE = /^(?:url|uri|href|src|poster|formAction|link)$|(?:url|uri|href|src)$/i;
+
+/** Collect extra URL/URI property names declared via `format: 'uri'|'url'` or `kind: 'url'|'uri'`. */
+export function collectCatalogUrlPropNames(
+  catalogs: readonly A2uiCatalogDefinition[] | undefined,
+): ReadonlySet<string> {
+  const out = new Set<string>();
+  if (!catalogs) return out;
+  for (const cat of catalogs) {
+    if (!cat.components) continue;
+    for (const comp of Object.values(cat.components)) {
+      if (!comp.properties) continue;
+      for (const [propName, schema] of Object.entries(comp.properties)) {
+        if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) continue;
+        const rec = schema as Record<string, unknown>;
+        if (
+          rec.format === 'uri' || rec.format === 'url' || rec.kind === 'url' || rec.kind === 'uri'
+        ) {
+          out.add(propName);
+        }
+      }
+    }
+  }
+  return out;
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -39,6 +63,7 @@ function scanValue(
   localFns: LocalFunctionCatalogIndex,
   startOutbound: boolean,
   skipRootEnvelopeKeys: boolean,
+  extraUrlProps?: ReadonlySet<string>,
 ): ComponentOutboundInspection {
   const ctx: OutboundScanContext = { rawRefs: [], opaqueReasons: [], localFns };
 
@@ -97,7 +122,8 @@ function scanValue(
     for (const [k, v] of Object.entries(rec)) {
       if (isComponentRoot && (k === 'id' || k === 'component' || k === '@catalogId')) continue;
       if ((handledEvent && k === 'event') || (handledFnCall && k === 'functionCall')) continue;
-      const propOutbound = inOutbound || OUTBOUND_URL_PROP_RE.test(k);
+      const propOutbound = inOutbound || OUTBOUND_URL_PROP_RE.test(k) ||
+        (extraUrlProps?.has(k) ?? false);
       visit(v, propOutbound, false);
     }
   };
@@ -114,8 +140,9 @@ function scanValue(
 export function inspectComponentOutboundBindings(
   comp: A2uiComponentNode,
   localFns: LocalFunctionCatalogIndex | ReadonlySet<string> = DEFAULT_LOCAL_SAFE_FUNCTIONS,
+  extraUrlProps?: ReadonlySet<string>,
 ): ComponentOutboundInspection {
-  return scanValue(comp, normalizeLocalFnIndex(localFns), false, true);
+  return scanValue(comp, normalizeLocalFnIndex(localFns), false, true, extraUrlProps);
 }
 
 /**

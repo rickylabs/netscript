@@ -27,10 +27,17 @@ export function joinVisibilityPointer(basePath: string, relativePath: string): s
   return normBase === '/' ? `/${trimmedRel}` : `${normBase}/${trimmedRel}`;
 }
 
-function collectCatalogChildPropKeys(
+/** Index of direct and array-item child slot property names collected from catalogs. */
+export interface CatalogChildSlotIndex {
+  readonly directKeys: ReadonlySet<string>;
+  readonly arrayItemChildKeys: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** Collect direct (`kind: 'child'|'childList'`) and array-item child slot keys across catalogs. */
+export function collectCatalogChildSlots(
   catalogs: readonly A2uiCatalogDefinition[] | undefined,
-): ReadonlySet<string> {
-  const keys = new Set<string>([
+): CatalogChildSlotIndex {
+  const directKeys = new Set<string>([
     'child',
     'trigger',
     'content',
@@ -38,30 +45,52 @@ function collectCatalogChildPropKeys(
     'contentChild',
     'children',
   ]);
-  if (!catalogs) return keys;
+  const arrayItemChildKeys = new Map<string, Set<string>>([['tabs', new Set(['child'])]]);
+  if (!catalogs) return { directKeys, arrayItemChildKeys };
+
   for (const cat of catalogs) {
     if (!cat.components) continue;
     for (const comp of Object.values(cat.components)) {
       if (!comp.properties) continue;
       for (const [propName, schema] of Object.entries(comp.properties)) {
-        if (typeof schema === 'object' && schema !== null && !Array.isArray(schema)) {
-          const kind = (schema as Record<string, unknown>).kind;
-          if (kind === 'child' || kind === 'childList') keys.add(propName);
+        if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) continue;
+        const rec = schema as Record<string, unknown>;
+        if (rec.kind === 'child' || rec.kind === 'childList') directKeys.add(propName);
+        if (
+          typeof rec.itemProperties === 'object' && rec.itemProperties !== null &&
+          !Array.isArray(rec.itemProperties)
+        ) {
+          for (const [itemKey, itemSchema] of Object.entries(rec.itemProperties)) {
+            if (
+              typeof itemSchema !== 'object' || itemSchema === null || Array.isArray(itemSchema)
+            ) {
+              continue;
+            }
+            const itemKind = (itemSchema as Record<string, unknown>).kind;
+            if (itemKind === 'child' || itemKind === 'childList') {
+              let set = arrayItemChildKeys.get(propName);
+              if (!set) {
+                set = new Set();
+                arrayItemChildKeys.set(propName, set);
+              }
+              set.add(itemKey);
+            }
+          }
         }
       }
     }
   }
-  return keys;
+  return { directKeys, arrayItemChildKeys };
 }
 
 /** Extract direct child component IDs referenced by a flat A2UI component node. */
 export function extractDirectChildIds(
   comp: A2uiComponentNode,
-  childPropKeys?: ReadonlySet<string>,
+  slots?: CatalogChildSlotIndex,
 ): string[] {
   const ids: string[] = [];
-  const keys = childPropKeys ?? collectCatalogChildPropKeys(undefined);
-  for (const key of keys) {
+  const index = slots ?? collectCatalogChildSlots(undefined);
+  for (const key of index.directKeys) {
     if (!Object.hasOwn(comp, key)) continue;
     const val = (comp as Record<string, unknown>)[key];
     if (typeof val === 'string') {
@@ -72,11 +101,22 @@ export function extractDirectChildIds(
       }
     }
   }
-  if (Array.isArray(comp.tabs)) {
-    for (const tab of comp.tabs) {
-      if (typeof tab === 'object' && tab !== null && !Array.isArray(tab)) {
-        const c = (tab as Record<string, unknown>).child;
+  for (const [arrayProp, itemKeys] of index.arrayItemChildKeys.entries()) {
+    if (!Object.hasOwn(comp, arrayProp)) continue;
+    const arr = (comp as Record<string, unknown>)[arrayProp];
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+      const itemRec = item as Record<string, unknown>;
+      for (const itemKey of itemKeys) {
+        if (!Object.hasOwn(itemRec, itemKey)) continue;
+        const c = itemRec[itemKey];
         if (typeof c === 'string') ids.push(c);
+        else if (Array.isArray(c)) {
+          for (const sub of c) {
+            if (typeof sub === 'string') ids.push(sub);
+          }
+        }
       }
     }
   }
@@ -89,15 +129,34 @@ export interface TemplateChildEdge {
   readonly path: string;
 }
 
-/** Extract `{ componentId, path }` template edges from a component node. */
-export function extractTemplateChildren(comp: A2uiComponentNode): readonly TemplateChildEdge[] {
+/** Extract `{ componentId, path }` template edges from top-level and array-item child slots. */
+export function extractTemplateChildren(
+  comp: A2uiComponentNode,
+  slots?: CatalogChildSlotIndex,
+): readonly TemplateChildEdge[] {
   const out: TemplateChildEdge[] = [];
-  for (const [k, v] of Object.entries(comp)) {
-    if (k === 'id' || k === 'component' || k === '@catalogId') continue;
-    if (typeof v === 'object' && v !== null && !Array.isArray(v)) {
-      const rec = v as Record<string, unknown>;
+  const pushIfTemplate = (value: unknown): void => {
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      const rec = value as Record<string, unknown>;
       if (typeof rec.componentId === 'string' && typeof rec.path === 'string') {
         out.push({ componentId: rec.componentId, path: rec.path });
+      }
+    }
+  };
+  for (const [k, v] of Object.entries(comp)) {
+    if (k === 'id' || k === 'component' || k === '@catalogId') continue;
+    pushIfTemplate(v);
+  }
+  const index = slots ?? collectCatalogChildSlots(undefined);
+  for (const [arrayProp, itemKeys] of index.arrayItemChildKeys.entries()) {
+    if (!Object.hasOwn(comp, arrayProp)) continue;
+    const arr = (comp as Record<string, unknown>)[arrayProp];
+    if (!Array.isArray(arr)) continue;
+    for (const item of arr) {
+      if (typeof item !== 'object' || item === null || Array.isArray(item)) continue;
+      const itemRec = item as Record<string, unknown>;
+      for (const itemKey of itemKeys) {
+        if (Object.hasOwn(itemRec, itemKey)) pushIfTemplate(itemRec[itemKey]);
       }
     }
   }
@@ -114,7 +173,7 @@ export function buildTemplateScopeMap(
   surfaceComponents: readonly A2uiComponentNode[],
   catalogs?: readonly A2uiCatalogDefinition[],
 ): ReadonlyMap<string, readonly string[]> {
-  const childPropKeys = collectCatalogChildPropKeys(catalogs);
+  const childSlots = collectCatalogChildSlots(catalogs);
   const byId = new Map<string, A2uiComponentNode[]>();
   for (const c of surfaceComponents) {
     let list = byId.get(c.id);
@@ -143,7 +202,7 @@ export function buildTemplateScopeMap(
   };
 
   for (const comp of surfaceComponents) {
-    for (const tpl of extractTemplateChildren(comp)) {
+    for (const tpl of extractTemplateChildren(comp, childSlots)) {
       enqueue(tpl.componentId, tpl.path);
     }
   }
@@ -153,10 +212,10 @@ export function buildTemplateScopeMap(
     const nodes = byId.get(id);
     if (!nodes) continue;
     for (const node of nodes) {
-      for (const childId of extractDirectChildIds(node, childPropKeys)) {
+      for (const childId of extractDirectChildIds(node, childSlots)) {
         enqueue(childId, basePath);
       }
-      for (const tpl of extractTemplateChildren(node)) {
+      for (const tpl of extractTemplateChildren(node, childSlots)) {
         enqueue(tpl.componentId, basePath);
         if (!tpl.path.startsWith('/')) {
           enqueue(tpl.componentId, joinVisibilityPointer(basePath, tpl.path));

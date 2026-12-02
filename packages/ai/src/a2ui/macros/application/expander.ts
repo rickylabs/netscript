@@ -79,12 +79,16 @@ export type {
 /**
  * Create a design-system-agnostic {@link A2uiMacroExpander}.
  *
- * Safe to share as a process-wide singleton or instantiate per request: internal cross-turn
- * surface lock/visibility tracking is partitioned by
- * `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`, bounded by
- * `maxTrackedSurfaces` (default `1024`, or `0` for stateless hosts passing `ctx.knownSurfaces`),
- * and committed per-surface with compare-and-swap so concurrent batches never overwrite unrelated
- * or updated surfaces.
+ * State is partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
+ * bounded by `maxTrackedSurfaces` (default `1024`; set `0` for stateless hosts), and committed
+ * per-surface with ABA-safe compare-and-swap.
+ *
+ * A fresh or per-request instance can safely expand standalone `createSurface` batches (atomic
+ * with the renderer's `DUPLICATE_SURFACE` check), but cache absence NEVER proves a surface does
+ * not already exist in the renderer. Multi-message or cross-turn batches (`createSurface` followed
+ * by `updateComponents` / `callRendererFunction`, or standalone `updateComponents`) require
+ * explicit absence or state proof via `deleteSurface` or `ctx.knownSurfaces` (`exists: false`, or
+ * `{ sendDataModel, visibilityPaths, components }`).
  */
 export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2uiMacroExpander {
   const baseCatalogs = options.baseCatalogs ?? [BASIC_CATALOG_DEFINITION];
