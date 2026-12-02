@@ -245,7 +245,6 @@ function validateRendererToAgent(
         error: { ...extras, code: payload.code, message: payload.message, ...scope },
       },
     };
-    return { issues };
   }
 
   issues.push({ message: `Unknown renderer-to-agent message arm "${arm}".`, path: [arm ?? ''] });
