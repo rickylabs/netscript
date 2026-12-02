@@ -27,6 +27,7 @@ adds no schema DSL of its own. Install it with `deno add jsr:@netscript/ai{{ rel
     ["<code>./ports</code>", "Capability seams (hexagonal) plus default port / registry factories."],
     ["<code>./tools</code>", "Tool definition / validation / registry, plus the built-in <code>render_ui</code> contract."],
     ["<code>./agent</code>", "The agent loop."],
+    ["<code>./a2ui</code>", "A2UI v1.0 protocol core, atomic surface store, Basic Catalog functions, and link/secret security guards."],
     ["<code>./mcp</code>", "MCP transport adapters (stdio + Streamable-HTTP)."],
     ["<code>./anthropic</code>", "Anthropic provider (side-effect self-register)."],
     ["<code>./openai-compatible</code>", "OpenAI-compatible chat provider."],

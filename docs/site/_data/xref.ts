@@ -108,6 +108,7 @@ export const xref: Record<string, XrefTarget> = {
     label: 'Runtime configuration',
   },
   'cap:agent-tooling': { href: '/ai/agent-tooling/', label: 'Agent tooling' },
+  'cap:a2ui': { href: '/ai/a2ui/', label: 'A2UI declarative UI' },
 
   // ─── How-to recipes (howto:) ───────────────────────────────────────────────
   'howto:index': { href: '/how-to/', label: 'Build' },

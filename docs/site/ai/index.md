@@ -19,6 +19,7 @@ covers the opposite direction: what NetScript gives the coding agents that build
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Concept", title: "Durable chat", body: "Turn a Fresh route into a chat whose history and in-flight tool calls survive reload, reconnect and a second tab.", href: "/ai/durable-chat/" },
+  { eyebrow: "Concept", title: "A2UI declarative UI", body: "Validate and store A2UI v1.0 declarative surfaces, Basic Catalog functions, and fail-closed link and secret controls.", href: "/ai/a2ui/" },
   { eyebrow: "Concept", title: "Chat UI", body: "The fresh-ui `ai` copy-registry collection: composer, message thread, tool-call cards and the generative-UI block renderer.", href: "/ai/chat-ui/" },
   { eyebrow: "Concept", title: "MCP", body: "Use external MCP servers as agent tools, with injected auth, pooling and sandboxed `ui://` resources.", href: "/ai/mcp/" },
   { eyebrow: "Concept", title: "AI engine", body: "`@netscript/ai`: contracts, ports, tools, the agent loop, MCP transports and provider adapters.", href: "/ai/engine/" },

@@ -19,7 +19,8 @@ import { A2UI_PROTOCOL_VERSION } from './types.ts';
 
 const CALL_AGENT_FN_KEYS = new Set(['surfaceId', 'functionCallId', 'callFunction']);
 const STRUCTURED_ERROR_KEYS = new Set(['code', 'surfaceId', 'path', 'message']);
-const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const ISO_DATETIME_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|([+-])(\d{2}):(\d{2}))$/;
 
 function isStructuredErrorCode(
   code: string,
@@ -28,8 +29,23 @@ function isStructuredErrorCode(
 }
 
 function isValidIsoTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && ISO_DATETIME_RE.test(value) &&
-    !Number.isNaN(Date.parse(value));
+  if (typeof value !== 'string') return false;
+  const match = ISO_DATETIME_RE.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
+    return false;
+  }
+  if (match[8] !== undefined && (Number(match[8]) > 23 || Number(match[9]) > 59)) return false;
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day && !Number.isNaN(Date.parse(value));
 }
 
 function validateRendererToAgent(

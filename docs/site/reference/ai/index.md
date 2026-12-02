@@ -306,13 +306,13 @@ guards.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `A2UI_PROTOCOL_VERSION` / `A2UI_BASIC_CATALOG_ID` | const | Protocol version (`"v1.0"`) and Basic Catalog URI. |
-| `parseAgentToRendererMessage` / `parseRendererToAgentMessage` | function | Strict A2UI v1.0 wire-envelope validators returning structured `VALIDATION_FAILED` issues. |
+| `A2UI_PROTOCOL_VERSION` / `A2UI_BASIC_CATALOG_ID` | const | Protocol version (`"1.0"`) and Basic Catalog URI. |
+| `parseAgentToRendererMessage` / `parseRendererToAgentMessage` | function | Strict A2UI v1.0 wire-envelope validators returning `{ ok: true, value }` or `{ ok: false, issues }`. |
 | `createA2uiSurfaceStore` / `A2uiSurfaceStore` | function / interface | Atomic per-surface component graph, data model, dynamic value evaluation, and topology validation. |
-| `createA2uiRendererToAgentClient` / `A2uiRendererToAgentClient` | function / interface | Bidirectional action, renderer/agent function-call (`functionCallId`), and error dispatcher. |
-| `BASIC_CATALOG` / `BASIC_CATALOG_FUNCTIONS` | const | Closed Basic Catalog component descriptors and ReDoS-safe / Intl built-in functions. |
+| `createRendererToAgentProcessor` / `RendererToAgentMessageProcessor` / `createRendererFunctionCalls` | function / interface | Bidirectional action, agent/renderer function-call (`functionCallId`), and error dispatcher. |
+| `BASIC_CATALOG_COMPONENTS` / `BASIC_CATALOG_DEFINITION` / `BASIC_CATALOG_FUNCTIONS` / `createBasicCatalogFunctionRuntime` | const / function | Closed Basic Catalog component descriptors and ReDoS-safe / Intl built-in function runtime. |
 | `createOriginCheckedLinkPolicy` / `OriginCheckedLinkPolicy` | function / interface | Scheme and privileged-origin guard for `openUrl` and navigation links. |
-| `assertNoUnredactedSecrets` / `createRedactedSecretHandle` | function | Fail-closed recursive secret-leak detector and redacted handle constructor. |
+| `assertNoUnredactedSecrets` / `isRedactedSecretHandle` | function | Fail-closed recursive secret-leak detector and strict redacted-handle guard. |
 
 ## Testing (`@netscript/ai/testing`)
 

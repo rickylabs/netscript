@@ -362,29 +362,31 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     return { ok: true, errors: [] };
   };
 
+  const processMessage = (rawMessage: unknown): A2uiProcessResult => {
+    const parsed = parseAgentToRendererMessage(rawMessage);
+    if (!parsed.ok) {
+      const firstIssue = parsed.issues[0];
+      return {
+        ok: false,
+        errors: [
+          makeStructuredError(
+            'VALIDATION_FAILED',
+            extractFallbackSurfaceId(rawMessage),
+            '/' + (firstIssue?.path?.join('/') ?? ''),
+            firstIssue?.message ?? 'Invalid A2UI message.',
+          ),
+        ],
+      };
+    }
+    return applyTypedMessage(parsed.value);
+  };
+
   return {
-    processMessage(rawMessage: unknown): A2uiProcessResult {
-      const parsed = parseAgentToRendererMessage(rawMessage);
-      if (!parsed.ok) {
-        const firstIssue = parsed.issues[0];
-        return {
-          ok: false,
-          errors: [
-            makeStructuredError(
-              'VALIDATION_FAILED',
-              extractFallbackSurfaceId(rawMessage),
-              '/' + (firstIssue?.path?.join('/') ?? ''),
-              firstIssue?.message ?? 'Invalid A2UI message.',
-            ),
-          ],
-        };
-      }
-      return applyTypedMessage(parsed.value);
-    },
+    processMessage,
     processMessages(rawMessages: readonly unknown[]): A2uiProcessResult {
       const allErrors: ErrorMessage[] = [];
       for (const msg of rawMessages) {
-        for (const err of this.processMessage(msg).errors) allErrors.push(err);
+        for (const err of processMessage(msg).errors) allErrors.push(err);
       }
       return { ok: allErrors.length === 0, errors: allErrors };
     },

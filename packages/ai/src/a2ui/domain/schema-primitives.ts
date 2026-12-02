@@ -28,6 +28,14 @@ const FUNCTION_RESPONSE_KEYS = new Set(['functionCallId', 'value', 'error']);
 const FUNCTION_ERROR_KEYS = new Set(['code', 'message']);
 const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+function pushIssue(
+  issues: A2uiValidationIssue[],
+  path: readonly (string | number)[],
+  message: string,
+): void {
+  issues.push({ message, path });
+}
+
 /** Type guard for non-array plain object records. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -36,6 +44,32 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 /** Type guard for non-empty strings. */
 export function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
+}
+
+/** Recursively reject forbidden prototype keys (`__proto__`, `constructor`, `prototype`). */
+export function checkNoForbiddenKeysDeep(
+  value: unknown,
+  basePath: readonly (string | number)[],
+  issues: A2uiValidationIssue[],
+  seen: WeakSet<object> = new WeakSet<object>(),
+): void {
+  if (value === null || typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      checkNoForbiddenKeysDeep(value[i], [...basePath, i], issues, seen);
+    }
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  for (const key of Object.getOwnPropertyNames(record)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+      issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
+    } else {
+      checkNoForbiddenKeysDeep(record[key], [...basePath, key], issues, seen);
+    }
+  }
 }
 
 /** Validate that an object contains no forbidden prototype keys and only allowlisted properties. */
@@ -92,9 +126,9 @@ export function parseFunctionCall(
   if (!isNonEmptyString(fnName)) {
     issues.push({ message: '"@call" must be a non-empty string.', path: [...basePath, '@call'] });
   } else if (
-    fnName.startsWith('@')
-      ? !isValidUax31Identifier(fnName.slice(1))
-      : !isValidUax31Identifier(fnName)
+    !(fnName.startsWith('@')
+      ? isValidUax31Identifier(fnName.slice(1))
+      : isValidUax31Identifier(fnName))
   ) {
     issues.push({
       message: `Invalid function identifier "${fnName}".`,
@@ -109,8 +143,12 @@ export function parseFunctionCall(
       path: [...basePath, 'catalogId'],
     });
   }
-  if (value.args !== undefined && !isRecord(value.args)) {
-    issues.push({ message: '"args" must be an object.', path: [...basePath, 'args'] });
+  if (value.args !== undefined) {
+    if (!isRecord(value.args)) {
+      issues.push({ message: '"args" must be an object.', path: [...basePath, 'args'] });
+    } else {
+      checkNoForbiddenKeysDeep(value.args, [...basePath, 'args'], issues);
+    }
   }
   if (issues.length > 0 || !isNonEmptyString(fnName)) return undefined;
   return {
@@ -132,37 +170,33 @@ export function parseFunctionResponse(
   }
   checkAllowedKeys(value, FUNCTION_RESPONSE_KEYS, basePath, issues);
   if (!isNonEmptyString(value.functionCallId)) {
-    issues.push({
-      message: '"functionCallId" must be a non-empty string.',
-      path: [...basePath, 'functionCallId'],
-    });
+    pushIssue(
+      issues,
+      [...basePath, 'functionCallId'],
+      '"functionCallId" must be a non-empty string.',
+    );
   }
   const hasValue = Object.hasOwn(value, 'value');
   const hasError = Object.hasOwn(value, 'error');
   if (hasValue === hasError) {
-    issues.push({
-      message: 'FunctionResponse must contain exactly one of "value" or "error".',
-      path: basePath,
-    });
+    pushIssue(issues, basePath, 'FunctionResponse must contain exactly one of "value" or "error".');
     return undefined;
   }
   if (hasError) {
     if (!isRecord(value.error)) {
-      issues.push({ message: '"error" must be an object.', path: [...basePath, 'error'] });
+      pushIssue(issues, [...basePath, 'error'], '"error" must be an object.');
       return undefined;
     }
     checkAllowedKeys(value.error, FUNCTION_ERROR_KEYS, [...basePath, 'error'], issues);
     if (!isNonEmptyString(value.error.code)) {
-      issues.push({
-        message: '"error.code" must be a non-empty string.',
-        path: [...basePath, 'error', 'code'],
-      });
+      pushIssue(issues, [...basePath, 'error', 'code'], '"error.code" must be a non-empty string.');
     }
     if (!isNonEmptyString(value.error.message)) {
-      issues.push({
-        message: '"error.message" must be a non-empty string.',
-        path: [...basePath, 'error', 'message'],
-      });
+      pushIssue(
+        issues,
+        [...basePath, 'error', 'message'],
+        '"error.message" must be a non-empty string.',
+      );
     }
     if (
       issues.length > 0 || !isNonEmptyString(value.functionCallId) ||
@@ -199,43 +233,32 @@ export function parseComponentsList(
     const id = item.id;
     const comp = item.component;
     if (!isNonEmptyString(id) || !isValidUax31Identifier(id)) {
-      issues.push({
-        message: 'Component "id" must be a valid UAX #31 identifier.',
-        path: [...itemPath, 'id'],
-      });
+      pushIssue(issues, [...itemPath, 'id'], 'Component "id" must be a valid UAX #31 identifier.');
     } else if (seenIds.has(id)) {
-      issues.push({
-        message: `Duplicate component id "${id}" in single message.`,
-        path: [...itemPath, 'id'],
-      });
+      pushIssue(issues, [...itemPath, 'id'], `Duplicate component id "${id}" in single message.`);
     } else {
       seenIds.add(id);
     }
     if (!isNonEmptyString(comp) || !isValidUax31Identifier(comp) || comp === 'Surface') {
-      issues.push({
-        message: 'Component "component" must be a valid non-Surface UAX #31 identifier.',
-        path: [...itemPath, 'component'],
-      });
+      pushIssue(
+        issues,
+        [...itemPath, 'component'],
+        'Component "component" must be a valid non-Surface UAX #31 identifier.',
+      );
     }
     if (item['@catalogId'] !== undefined && !isNonEmptyString(item['@catalogId'])) {
-      issues.push({
-        message: '"@catalogId" must be a non-empty string.',
-        path: [...itemPath, '@catalogId'],
-      });
+      pushIssue(issues, [...itemPath, '@catalogId'], '"@catalogId" must be a non-empty string.');
     }
     if (item['@metadata'] !== undefined) {
       if (!isRecord(item['@metadata'])) {
-        issues.push({
-          message: '"@metadata" must be an object.',
-          path: [...itemPath, '@metadata'],
-        });
+        pushIssue(issues, [...itemPath, '@metadata'], '"@metadata" must be an object.');
       } else {
         validateExtensionKeys(item['@metadata'], [...itemPath, '@metadata'], issues);
       }
     }
     for (const key of Object.keys(item)) {
       if (FORBIDDEN_OBJECT_KEYS.has(key)) {
-        issues.push({ message: `Forbidden prototype key "${key}".`, path: [...itemPath, key] });
+        pushIssue(issues, [...itemPath, key], `Forbidden prototype key "${key}".`);
       }
     }
     if (isNonEmptyString(id) && isNonEmptyString(comp)) {

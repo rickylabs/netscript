@@ -45,14 +45,50 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
     false,
   );
   assertThrows(() => rt.invoke('regex', { value: 'aaaa', pattern: '(a+)+' }, ctx));
-  for (const redos of ['((a+))+$', '(?:(a+))+$', '(a|a)+$', '(\\w|a)+$', '(a{1,30}){1,30}$']) {
-    assertThrows(() => rt.invoke('regex', { value: 'a'.repeat(26) + '!', pattern: redos }, ctx));
+  for (
+    const redos of [
+      '((a+))+$',
+      '(?:(a+))+$',
+      '(a|a)+$',
+      '(\\w|a)+$',
+      '(a{1,30}){1,30}$',
+      '^(a?a?)+$',
+      '^(aa?)+$',
+      '^(?:\\w\\w?)+$',
+      '^a*a*a*a*a*a*a*a*!$',
+      '^(a{0,1}a)+$',
+      '^(?:\\s?\\s)+x$',
+      '^(?:a?){1,100}a{100}$',
+      '^' + 'a?'.repeat(20) + 'a{20}$',
+      '^a*b?a*!$',
+    ]
+  ) {
+    assertThrows(() => rt.invoke('regex', { value: 'a'.repeat(30) + '!', pattern: redos }, ctx));
   }
+  // Safe practical patterns still compile and match cleanly
+  assertEquals(
+    (rt.invoke('regex', {
+      value: 'ada@acme.example',
+      pattern: '^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$',
+    }, ctx) as { valid: boolean }).valid,
+    true,
+  );
+  assertEquals(
+    (rt.invoke('regex', { value: 'a'.repeat(513), pattern: '^[a-z]+$' }, ctx) as {
+      valid: boolean;
+      code?: string;
+    }).code,
+    'INPUT_TOO_LONG',
+  );
   assertThrows(() => rt.invoke('regex', { value: 'aa', pattern: '(a)\\1' }, ctx));
   assertThrows(() => rt.invoke('regex', { value: 'ab', pattern: '(?<=a)b' }, ctx));
-  // Prototype function name rejected (B4) and invalid Intl decimals/currency handled safely
+  // Prototype function name rejected (B4) and invalid Intl locale/decimals/currency handled safely
   assertThrows(() => rt.invoke('constructor', {}, ctx));
   assertEquals(rt.invoke('formatCurrency', { value: 10, currency: 'INVALID_ISO' }, ctx), '');
+  assertEquals(
+    rt.invoke('pluralize', { value: 2, other: 'items' }, { ...ctx, locale: 'not_a_valid_locale!' }),
+    'items',
+  );
   assertEquals(
     rt.invoke('formatNumber', { value: 10, decimals: 999 }, ctx),
     '10.00000000000000000000',
@@ -169,8 +205,12 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
     allowed: false,
     reason: 'privileged-origin-from-untrusted-source',
   });
-  // http:// downgrade to privileged host must also be rejected for model source
+  // http:// downgrade and trailing-dot FQDN targeting privileged host must also be rejected
   assertEquals(policy.evaluate({ url: 'http://workflows.acme.example/admin', source: 'model' }), {
+    allowed: false,
+    reason: 'privileged-origin-from-untrusted-source',
+  });
+  assertEquals(policy.evaluate({ url: 'https://workflows.acme.example./admin', source: 'model' }), {
     allowed: false,
     reason: 'privileged-origin-from-untrusted-source',
   });
@@ -215,7 +255,22 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
       raw: { password: 'hunter2' },
     })
   );
+  // Malformed redacted handle with non-sensitive extra keys & non-string sensitive values must fail closed
+  assertThrows(() =>
+    assertNoUnredactedSecrets({
+      apiKey: { kind: 'redacted-secret', present: true, value: 'hunter2' },
+    })
+  );
+  assertThrows(() =>
+    assertNoUnredactedSecrets({ kind: 'redacted-secret', present: true, value: 'hunter2' })
+  );
+  assertThrows(() => assertNoUnredactedSecrets({ password: ['hunter2'] }));
+  assertThrows(() => assertNoUnredactedSecrets({ password: { value: 'hunter2' } }));
+  assertThrows(() => assertNoUnredactedSecrets({ password: 12345678 }));
   assertThrows(() => assertNoUnredactedSecrets({ header: 'Bearer abcdefghijklmnopqrstuv' }));
+  assertThrows(() => assertNoUnredactedSecrets({ header: 'bearer abcdefghijklmnopqrstuv' }));
+  assertThrows(() => assertNoUnredactedSecrets({ note: 'key=sk-testsecretvalue987654321' }));
+  assertThrows(() => assertNoUnredactedSecrets({ note: ' sk-testsecretvalue987654321' }));
 
   // Cyclic safe
   const cyclic: Record<string, unknown> = { label: 'safe' };

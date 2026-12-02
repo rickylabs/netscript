@@ -260,6 +260,27 @@ Deno.test('A2UI v1.0 wire schemas validate all 4 RendererToAgentMessage arms and
         name: 'go',
         surfaceId: 's1',
         sourceComponentId: 'b1',
+        timestamp: '2026-02-30T00:00:00Z',
+        context: {},
+      },
+    },
+    {
+      version: '1.0',
+      callAgentFunction: {
+        surfaceId: 's1',
+        functionCallId: 'fc-proto-arg',
+        callFunction: {
+          '@call': 'add',
+          args: JSON.parse('{"nested":{"__proto__":{"polluted":true}}}'),
+        },
+      },
+    },
+    {
+      version: '1.0',
+      action: {
+        name: 'go',
+        surfaceId: 's1',
+        sourceComponentId: 'b1',
         timestamp: '2026-12-02T15:00:00Z',
         context: {},
         metadata: { extensions: { a2ui_forged: true } },

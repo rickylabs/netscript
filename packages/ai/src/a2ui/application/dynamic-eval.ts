@@ -76,6 +76,8 @@ function isFunctionCall(value: unknown): value is A2uiFunctionCall {
   return isRecord(value) && typeof value['@call'] === 'string';
 }
 
+const FORBIDDEN_ARG_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Context required to evaluate dynamic values against registered catalogs and runtimes. */
 export interface DynamicEvalDeps {
   readonly catalogs: ReadonlyMap<string, A2uiCatalogDefinition>;
@@ -104,10 +106,19 @@ export function evaluateSurfaceDynamicValue(
   }
   if (isFunctionCall(value)) {
     const fnName = value['@call'];
-    const resolvedArgs: Record<string, unknown> = {};
+    const resolvedArgs: Record<string, unknown> = Object.create(null);
     if (value.args) {
-      for (const [k, v] of Object.entries(value.args)) {
-        resolvedArgs[k] = evaluateSurfaceDynamicValue(deps, surface, v, scopes, evalOptions);
+      for (const k of Object.getOwnPropertyNames(value.args)) {
+        if (FORBIDDEN_ARG_KEYS.has(k)) {
+          throw new Error(`Forbidden prototype key "${k}" in function call arguments.`);
+        }
+        resolvedArgs[k] = evaluateSurfaceDynamicValue(
+          deps,
+          surface,
+          value.args[k],
+          scopes,
+          evalOptions,
+        );
       }
     }
     const evalCtx: A2uiFunctionEvalContext = {

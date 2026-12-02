@@ -323,4 +323,12 @@ Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog e
 
   unsubscribe();
   assert(notifications.includes('s-nocat:deleted'));
+
+  // Destructured processMessages works without `this` binding
+  const { processMessages } = store;
+  const destructuredRes = processMessages([
+    { version: '1.0', createSurface: { surfaceId: 's-destructured' } },
+  ]);
+  assertEquals(destructuredRes.ok, true);
+  assert(store.getSurface('s-destructured') !== undefined);
 });

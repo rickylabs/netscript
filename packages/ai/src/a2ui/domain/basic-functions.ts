@@ -53,7 +53,7 @@ export interface BasicCatalogFunctionRuntime {
   ) => unknown;
 }
 
-const MAX_REGEX_INPUT_LENGTH = 10_000;
+const MAX_REGEX_INPUT_LENGTH = 512;
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function asFiniteNumber(value: unknown): number | undefined {
@@ -160,7 +160,12 @@ function evalPluralize(args: Readonly<Record<string, unknown>>, locale: string):
   const n = asFiniteNumber(args.value) ?? 0;
   const other = typeof args.other === 'string' ? args.other : '';
   if (n === 0 && typeof args.zero === 'string') return args.zero;
-  const cat = new Intl.PluralRules(locale).select(n);
+  let cat: string;
+  try {
+    cat = new Intl.PluralRules(locale).select(n);
+  } catch {
+    return other;
+  }
   const selected = Object.hasOwn(args, cat) ? args[cat] : undefined;
   return typeof selected === 'string' ? selected : other;
 }

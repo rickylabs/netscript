@@ -51,6 +51,10 @@ export interface OriginCheckedLinkPolicy {
   readonly evaluate: (input: LinkPolicyEvaluationInput) => LinkPolicyDecision;
 }
 
+function normalizeHostname(hostname: string): string {
+  return hostname.toLowerCase().replace(/\.+$/, '');
+}
+
 function normalizeOriginAndHostSets(
   origins: readonly string[] | undefined,
 ): { readonly origins: Set<string>; readonly hostnames: Set<string> } {
@@ -62,7 +66,7 @@ function normalizeOriginAndHostSets(
       const parsed = new URL(raw);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
         originSet.add(parsed.origin);
-        hostSet.add(parsed.hostname.toLowerCase());
+        hostSet.add(normalizeHostname(parsed.hostname));
       }
     } catch {
       // Ignore malformed config entries rather than weakening enforcement.
@@ -122,7 +126,7 @@ export function createOriginCheckedLinkPolicy(
         return { allowed: false, reason: 'origin-not-allowlisted' };
       }
       const isPrivilegedTarget = privileged.origins.has(parsed.origin) ||
-        privileged.hostnames.has(parsed.hostname.toLowerCase());
+        privileged.hostnames.has(normalizeHostname(parsed.hostname));
       if (input.source !== 'host-verified' && isPrivilegedTarget) {
         return { allowed: false, reason: 'privileged-origin-from-untrusted-source' };
       }
@@ -175,7 +179,7 @@ const DEFAULT_SECRET_KEY_PATTERN =
   /^(?:api[_-]?key|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key|password|bearer[_-]?token|authorization)$/i;
 
 const DEFAULT_SECRET_VALUE_PATTERN =
-  /^(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
 /**
  * Fail-closed structural guard rejecting unredacted secret wrappers, sensitive key values, or
@@ -222,6 +226,9 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
     }
 
     const record = node as Record<string, unknown>;
+    if (record.kind === 'redacted-secret') {
+      throw new Error(`Malformed redacted-secret handle blocked at "${path}".`);
+    }
     if (record.__secret === true || record.redacted === false) {
       throw new Error(`Unredacted secret wrapper blocked at "${path}".`);
     }
@@ -231,8 +238,11 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
       const childPath = `${path}/${key}`;
       const isSensitiveKey = DEFAULT_SECRET_KEY_PATTERN.test(key) ||
         customKeys.has(key.toLowerCase());
-      if (isSensitiveKey && typeof child === 'string' && child.length > 0) {
-        throw new Error(`Unredacted secret field "${key}" blocked at "${childPath}".`);
+      if (isSensitiveKey) {
+        const isSafeEmpty = child === null || child === undefined || child === '';
+        if (!isSafeEmpty && !isRedactedSecretHandle(child)) {
+          throw new Error(`Unredacted secret field "${key}" blocked at "${childPath}".`);
+        }
       }
       walk(child, childPath);
     }
