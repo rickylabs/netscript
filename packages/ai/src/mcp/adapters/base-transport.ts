@@ -106,16 +106,15 @@ export class BaseMcpTransport implements McpTransportPort {
     if (connection === undefined) {
       throw new AiError(`MCP transport "${this.serverId}" is not connected.`);
     }
+    const caller = options.context?.caller ?? 'model';
     const descriptor = this.#tools.get(name);
-    if (options.context?.caller !== undefined) {
-      if (descriptor === undefined) {
-        throw new McpUiError(
-          `MCP tool "${name}" is not discovered on server "${this.serverId}"; refusing "${options.context.caller}" call without verified visibility.`,
-          'MCP_UI_TOOL_VISIBILITY_DENIED',
-        );
-      }
-      assertToolCallableByCaller(descriptor, options.context.caller);
+    if (descriptor === undefined) {
+      throw new McpUiError(
+        `MCP tool "${name}" is not discovered on server "${this.serverId}"; refusing "${caller}" call without verified visibility.`,
+        'MCP_UI_TOOL_VISIBILITY_DENIED',
+      );
     }
+    assertToolCallableByCaller(descriptor, caller);
     const remoteName = descriptor?.remoteName ?? name;
     const signal = combineSignals(this.#stopController.signal, options.signal);
     return await settleOperation(

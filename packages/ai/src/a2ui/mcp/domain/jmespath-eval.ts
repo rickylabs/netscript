@@ -2,76 +2,42 @@
  * Pure TypeScript JMESPath evaluator (`evaluateJmespath`) conforming to `jmespath.org`.
  *
  * Strictly data-only (never evaluates `@path`/`@call` objects inside data), zero `eval`,
- * prototype-safe (`Object.hasOwn` + forbidden key rejection), and step-bounded.
+ * prototype-safe (`Object.hasOwn` + `Object.defineProperty`), step-bounded, and protected against
+ * DAG amplification via logical tree-weight accounting.
  *
  * @module
  */
 
-import { invokeJmesFunction, jmesDeepEquals, type JmesExpRefValue } from './jmespath-functions.ts';
+import { invokeJmesFunction } from './jmespath-functions.ts';
 import { JmespathError } from './jmespath-lexer.ts';
 import { type JmesAstNode, parseJmespath } from './jmespath-parser.ts';
+import {
+  computeJmesSlice,
+  createJmesExpRef,
+  defineOwnJmesProperty,
+  isJmesExpRef,
+  jmesDeepEquals,
+  type JmesEvalBudgetHooks,
+} from './jmespath-runtime.ts';
 
-const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const MAX_EVAL_STEPS = 50_000;
+const MAX_EVAL_WORK = 50_000;
+const MAX_VALUE_WEIGHT = 100_000;
 
 /** Determine JMESPath truthiness (note: `0` is truthy; `""`, `[]`, `{}`, `false`, `null` are falsy). */
 export function isJmesTruthy(value: unknown): boolean {
   if (value === null || value === undefined || value === false) return false;
   if (typeof value === 'string') return value.length > 0;
   if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === 'object') return Object.keys(value as Record<string, unknown>).length > 0;
+  if (typeof value === 'object') {
+    if (isJmesExpRef(value)) return false;
+    return Object.keys(value as Record<string, unknown>).length > 0;
+  }
   return true;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function computeSlice(
-  arr: readonly unknown[],
-  rawStart: number | null,
-  rawStop: number | null,
-  rawStep: number | null,
-): unknown[] {
-  const step = rawStep ?? 1;
-  if (step === 0) throw new JmespathError('Slice step cannot be 0.', 'value');
-  const len = arr.length;
-  const clamp = (val: number, min: number, max: number): number =>
-    Math.max(min, Math.min(max, val));
-
-  let start: number;
-  let stop: number;
-  if (step > 0) {
-    start = rawStart === null
-      ? 0
-      : rawStart < 0
-      ? clamp(len + rawStart, 0, len)
-      : clamp(rawStart, 0, len);
-    stop = rawStop === null
-      ? len
-      : rawStop < 0
-      ? clamp(len + rawStop, 0, len)
-      : clamp(rawStop, 0, len);
-  } else {
-    start = rawStart === null
-      ? len - 1
-      : rawStart < 0
-      ? clamp(len + rawStart, -1, len - 1)
-      : clamp(rawStart, -1, len - 1);
-    stop = rawStop === null
-      ? -1
-      : rawStop < 0
-      ? clamp(len + rawStop, -1, len - 1)
-      : clamp(rawStop, -1, len - 1);
-  }
-
-  const out: unknown[] = [];
-  if (step > 0) {
-    for (let i = start; i < stop; i += step) out.push(arr[i]);
-  } else {
-    for (let i = start; i > stop; i += step) out.push(arr[i]);
-  }
-  return out;
+  return typeof value === 'object' && value !== null && !Array.isArray(value) &&
+    !isJmesExpRef(value);
 }
 
 /**
@@ -83,15 +49,70 @@ function computeSlice(
  */
 export function evaluateJmespath(expression: string, data: unknown): unknown {
   const ast = parseJmespath(expression);
-  let steps = 0;
+  let work = 0;
+  const weights = new WeakMap<object, number>();
+  const measuring = new WeakSet<object>();
 
-  const evalNode = (node: JmesAstNode, current: unknown): unknown => {
-    if (++steps > MAX_EVAL_STEPS) {
+  const chargeWork = (amount = 1): void => {
+    work += amount;
+    if (work > MAX_EVAL_WORK) {
       throw new JmespathError(
-        `JMESPath evaluation exceeded maximum step budget (${MAX_EVAL_STEPS}).`,
+        `JMESPath evaluation exceeded maximum work budget (${MAX_EVAL_WORK}).`,
         'value',
       );
     }
+  };
+
+  const measureValueWeight = (val: unknown): number => {
+    if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'number') {
+      return 1;
+    }
+    if (typeof val === 'string') return 1 + Math.ceil(val.length / 64);
+    if (typeof val !== 'object') return 1;
+    const obj = val as object;
+    const cached = weights.get(obj);
+    if (cached !== undefined) return cached;
+    if (measuring.has(obj)) {
+      throw new JmespathError('Cyclic value encountered during JMESPath evaluation.', 'value');
+    }
+    measuring.add(obj);
+    try {
+      let total = 1;
+      const items = Array.isArray(obj) ? obj : Object.values(obj as Record<string, unknown>);
+      for (const item of items) {
+        total += measureValueWeight(item);
+        if (total > MAX_VALUE_WEIGHT) {
+          throw new JmespathError(
+            `JMESPath value exceeded maximum logical node budget (${MAX_VALUE_WEIGHT}).`,
+            'value',
+          );
+        }
+      }
+      weights.set(obj, total);
+      return total;
+    } finally {
+      measuring.delete(obj);
+    }
+  };
+
+  const recordContainer = (obj: object, children: Iterable<unknown>): void => {
+    let total = 1;
+    for (const child of children) {
+      total += measureValueWeight(child);
+      if (total > MAX_VALUE_WEIGHT) {
+        throw new JmespathError(
+          `JMESPath intermediate value exceeded maximum logical node budget (${MAX_VALUE_WEIGHT}).`,
+          'value',
+        );
+      }
+    }
+    weights.set(obj, total);
+  };
+
+  const budget: JmesEvalBudgetHooks = { chargeWork, recordContainer, measureValueWeight };
+
+  const evalNode = (node: JmesAstNode, current: unknown): unknown => {
+    chargeWork(1);
     const val = current === undefined ? null : current;
 
     switch (node.type) {
@@ -100,12 +121,10 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
         return val;
       case 'literal':
         return node.value === undefined ? null : structuredClone(node.value);
-      case 'expref': {
-        const ref: JmesExpRefValue = { __jmesExpRef: true, ast: node.child };
-        return ref;
-      }
+      case 'expref':
+        return createJmesExpRef(node.child);
       case 'field': {
-        if (!isPlainObject(val) || FORBIDDEN_KEYS.has(node.name)) return null;
+        if (!isPlainObject(val)) return null;
         return Object.hasOwn(val, node.name) ? (val[node.name] ?? null) : null;
       }
       case 'index': {
@@ -113,26 +132,33 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
         const idx = node.index < 0 ? val.length + node.index : node.index;
         return idx >= 0 && idx < val.length ? (val[idx] ?? null) : null;
       }
-      case 'slice':
-        return Array.isArray(val) ? computeSlice(val, node.start, node.stop, node.step) : null;
-      case 'subexpression': {
-        const leftVal = evalNode(node.left, val);
-        if (leftVal === null) return null;
-        return evalNode(node.right, leftVal);
+      case 'slice': {
+        if (!Array.isArray(val)) return null;
+        const sliced = computeJmesSlice(val, node.start, node.stop, node.step, chargeWork);
+        recordContainer(sliced, sliced);
+        return sliced;
       }
+      case 'subexpression':
       case 'index-expression': {
         const leftVal = evalNode(node.left, val);
-        if (leftVal === null) return null;
-        return evalNode(node.right, leftVal);
+        return leftVal === null ? null : evalNode(node.right, leftVal);
       }
       case 'flatten': {
         const target = evalNode(node.child, val);
         if (!Array.isArray(target)) return null;
         const flat: unknown[] = [];
         for (const item of target) {
-          if (Array.isArray(item)) flat.push(...item);
-          else flat.push(item);
+          if (Array.isArray(item)) {
+            for (let i = 0; i < item.length; i++) {
+              chargeWork(1);
+              flat.push(item[i]);
+            }
+          } else {
+            chargeWork(1);
+            flat.push(item);
+          }
         }
+        recordContainer(flat, flat);
         return flat;
       }
       case 'projection': {
@@ -141,8 +167,12 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
         const collected: unknown[] = [];
         for (const item of base) {
           const projected = evalNode(node.right, item);
-          if (projected !== null) collected.push(projected);
+          if (projected !== null) {
+            chargeWork(1);
+            collected.push(projected);
+          }
         }
+        recordContainer(collected, collected);
         return collected;
       }
       case 'value-projection': {
@@ -151,8 +181,12 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
         const collected: unknown[] = [];
         for (const item of Object.values(base)) {
           const projected = evalNode(node.right, item);
-          if (projected !== null) collected.push(projected);
+          if (projected !== null) {
+            chargeWork(1);
+            collected.push(projected);
+          }
         }
+        recordContainer(collected, collected);
         return collected;
       }
       case 'filter-projection': {
@@ -162,15 +196,17 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
         for (const item of base) {
           if (isJmesTruthy(evalNode(node.condition, item))) {
             const projected = evalNode(node.right, item);
-            if (projected !== null) collected.push(projected);
+            if (projected !== null) {
+              chargeWork(1);
+              collected.push(projected);
+            }
           }
         }
+        recordContainer(collected, collected);
         return collected;
       }
-      case 'pipe': {
-        const leftVal = evalNode(node.left, val);
-        return evalNode(node.right, leftVal);
-      }
+      case 'pipe':
+        return evalNode(node.right, evalNode(node.left, val));
       case 'or': {
         const leftVal = evalNode(node.left, val);
         return isJmesTruthy(leftVal) ? leftVal : evalNode(node.right, val);
@@ -194,25 +230,27 @@ export function evaluateJmespath(expression: string, data: unknown): unknown {
       }
       case 'multiselect-list': {
         if (val === null) return null;
-        return node.elements.map((el) => evalNode(el, val));
+        const list = node.elements.map((el) => evalNode(el, val));
+        chargeWork(list.length);
+        recordContainer(list, list);
+        return list;
       }
       case 'multiselect-hash': {
         if (val === null) return null;
         const out: Record<string, unknown> = {};
+        const vals: unknown[] = [];
         for (const entry of node.entries) {
-          if (FORBIDDEN_KEYS.has(entry.key)) {
-            throw new JmespathError(
-              `Forbidden prototype key "${entry.key}" in multi-select hash.`,
-              'value',
-            );
-          }
-          out[entry.key] = evalNode(entry.value, val);
+          const entryVal = evalNode(entry.value, val);
+          chargeWork(1);
+          defineOwnJmesProperty(out, entry.key, entryVal);
+          vals.push(entryVal);
         }
+        recordContainer(out, vals);
         return out;
       }
       case 'function': {
         const evaluatedArgs = node.args.map((arg) => evalNode(arg, val));
-        return invokeJmesFunction(node.name, evaluatedArgs, evalNode);
+        return invokeJmesFunction(node.name, evaluatedArgs, evalNode, budget);
       }
     }
   };

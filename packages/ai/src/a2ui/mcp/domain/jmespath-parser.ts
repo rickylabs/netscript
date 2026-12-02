@@ -70,13 +70,13 @@ export function parseJmespath(source: string): JmesAstNode {
 
   const parseDotRhs = (): JmesAstNode => {
     const tok = peek();
-    if (tok.kind === 'ident' || tok.kind === 'quoted-ident') {
+    if (tok.kind === 'ident') {
       next();
-      if (tok.kind === 'ident' && peek().kind === 'lparen') {
-        throw new JmespathError(
-          `Function call not allowed directly after "." at offset ${tok.pos}.`,
-        );
-      }
+      if (peek().kind === 'lparen') return parseFunctionCall(tok.value as string);
+      return { type: 'field', name: tok.value as string };
+    }
+    if (tok.kind === 'quoted-ident') {
+      next();
       return { type: 'field', name: tok.value as string };
     }
     if (tok.kind === 'star') {

@@ -222,9 +222,13 @@ Deno.test('MCP Apps CSP & Permission Policy builders reject hostile origins and 
   });
   assertMatch(directCsp, /^sandbox allow-scripts; frame-ancestors https:\/\/app\.acme\.example;/);
 
-  // Permissions: deny-all default + host-grant intersection
+  // Permissions: fail-closed deny-all default (even without hostGrant) + bare feature names on intersection
   assertEquals(
     buildPermissionsAllowAttribute(),
+    "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'",
+  );
+  assertEquals(
+    buildPermissionsAllowAttribute({ camera: true, clipboardWrite: true }),
     "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'",
   );
   assertEquals(
@@ -232,8 +236,33 @@ Deno.test('MCP Apps CSP & Permission Policy builders reject hostile origins and 
       { camera: true, clipboardWrite: true },
       { clipboardWrite: {} },
     ),
-    "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'self'",
+    "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write",
   );
+
+  // Public domains starting with fc/fd are allowed; IPv4-compatible & NAT64 IPv6 are blocked
+  const pubCsp = sanitizeMcpUiCsp({
+    connectDomains: ['https://fcm.googleapis.com', 'https://fdic.gov', 'https://fd.io'],
+  });
+  assertEquals(pubCsp.connectDomains, [
+    'https://fcm.googleapis.com',
+    'https://fdic.gov',
+    'https://fd.io',
+  ]);
+  for (const ipv6Hostile of ['https://[::7f00:1]', 'https://[64:ff9b::7f00:1]']) {
+    const err = assertThrows(
+      () => sanitizeMcpUiCsp({ connectDomains: [ipv6Hostile] }),
+      McpUiError,
+    );
+    assertEquals(err.code, 'MCP_UI_INVALID_CSP_ORIGIN');
+  }
+
+  // Malformed tool _meta.ui hides ONLY that tool without breaking discovery of healthy tools
+  const mixed = filterModelVisibleTools([
+    { name: 'healthy' },
+    { name: 'broken', _meta: { ui: { visibility: ['both'] } } },
+    { name: 'app_only', _meta: { ui: { visibility: ['app'] } } },
+  ]);
+  assertEquals(mixed.map((t) => t.name), ['healthy']);
 });
 
 Deno.test('MCP Apps pre-serialization bridge guards reject cycles, depth/node/byte bombs, prototype keys, and clamp dimensions', async () => {
@@ -284,11 +313,50 @@ Deno.test('MCP Apps pre-serialization bridge guards reject cycles, depth/node/by
   });
   assertEquals('issues' in badMsgRes, true);
 
-  // Dimension clamping & throttle
+  // Arrays with named own properties or own __proto__ key are rejected
+  const sneakyArr = [1] as unknown as Record<string, unknown>;
+  sneakyArr.payload = 'x'.repeat(100_000);
+  assertThrows(() => validateBridgePayload(sneakyArr), McpUiError);
+  const protoArr: unknown[] = [];
+  Object.defineProperty(protoArr, '__proto__', { value: { polluted: true }, enumerable: true });
+  const arrProtoErr = assertThrows(() => validateBridgePayload(protoArr), McpUiError);
+  assertEquals(arrProtoErr.code, 'MCP_UI_PAYLOAD_FORBIDDEN_KEY');
+
+  // Bridge message validator accepts JSON-RPC responses, ping, and notifications/message
+  assertEquals(
+    validateMcpUiBridgeMessage({ jsonrpc: '2.0', id: 7, result: { ok: true } }).result,
+    { ok: true },
+  );
+  assertEquals(
+    validateMcpUiBridgeMessage({
+      jsonrpc: '2.0',
+      id: 'req-1',
+      error: { code: -32601, message: 'Method not found' },
+    }).error?.code,
+    -32601,
+  );
+  assertEquals(
+    validateMcpUiBridgeMessage({ jsonrpc: '2.0', id: 1, method: 'ping' }).method,
+    'ping',
+  );
+  assertEquals(
+    validateMcpUiBridgeMessage({
+      jsonrpc: '2.0',
+      method: 'notifications/message',
+      params: { level: 'info', data: 'ready' },
+    }).method,
+    'notifications/message',
+  );
+
+  // Dimension clamping & leading+trailing resize throttle preserves final burst size
   assertEquals(clampWidgetDimensions({ width: 50, height: 9999 }), { width: 200, height: 2000 });
   const throttle = createDimensionThrottle({ minDeltaPx: 5, throttleMs: 100 });
   assertEquals(throttle.accept({ width: 400, height: 300 }, 1000), { width: 400, height: 300 });
-  assertEquals(throttle.accept({ width: 500, height: 400 }, 1050), null); // throttled (< 100ms)
-  assertEquals(throttle.accept({ width: 402, height: 302 }, 1200), null); // delta < 5px
-  assertEquals(throttle.accept({ width: 420, height: 300 }, 1200), { width: 420, height: 300 });
+  assertEquals(throttle.accept({ width: 500, height: 900 }, 1050), null); // queued trailing update
+  assertEquals(throttle.remainingMs(1050), 50);
+  assertEquals(throttle.flush(1050), null);
+  assertEquals(throttle.flush(1100), { width: 500, height: 900 }); // trailing final size delivered!
+  assertEquals(throttle.flush(1100), null);
+  assertEquals(throttle.accept({ width: 502, height: 902 }, 1250), null); // delta < 5px
+  assertEquals(throttle.accept({ width: 520, height: 900 }, 1250), { width: 520, height: 900 });
 });

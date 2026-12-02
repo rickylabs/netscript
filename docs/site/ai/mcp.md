@@ -82,8 +82,8 @@ accepts one transport accepts a pool.
   rows: [
     { name: "connect(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Open every pooled transport and return the discovered tools, name-prefixed by server id so two servers' tools never collide." },
     { name: "listTools(options)", type: "Promise<readonly McpToolDescriptor[]>", desc: "Re-list tools from all pooled transports without tearing down warm connections." },
-    { name: "callTool(name, args, options)", type: "Promise<McpPooledToolResult>", desc: "Route a prefixed tool name to its server, enforce caller visibility (`model` vs `app`), and extract `ui://` and `application/a2ui+json` resources." },
-    { name: "readResource(serverId, uri, options)", type: "Promise<McpReadResourceResult>", desc: "Fetch a resource from a specific pooled server, forwarding per-call delegated auth, principal, and traceparent context." },
+    { name: "callTool(name, args, options)", type: "Promise<McpPooledToolResult>", desc: "Route a prefixed tool name to its server, enforce caller visibility (defaulting to `'model'` when omitted so `['app']`-only tools fail closed), and extract `ui://` and `application/a2ui+json` resources." },
+    { name: "readResource(serverId, uri, options)", type: "Promise<McpReadResourceResult>", desc: "Fetch a resource from a specific pooled server, forwarding per-call delegated auth, principal, and traceparent context in raw mode (failing closed in `tanstack` mode)." },
     { name: "listResources(serverId?, options?)", type: "Promise<readonly McpResourceDescriptor[]>", desc: "List resources from one server or across the entire pool." },
     { name: "state / onStateChange", type: "McpConnectionState", desc: "The aggregate lifecycle across all pooled transports." },
     { name: "server(serverId) / serverIds", type: "McpTransportPort | undefined", desc: "Reach a single pooled transport when you need it." },
@@ -103,11 +103,15 @@ result-level `_meta` overrides, `resources/list`, and `resources/read` metadata 
 losslessly over JSON or Server-Sent Events:
 
 - **Dual protocol negotiation:** Supports both MCP `2025-11-25` (`initialize` + `Mcp-Session-Id`)
-  and stateless MCP `2026-07-28` per-request capability negotiation (`_meta.clientCapabilities`).
-  Non-UI hosts advertise `clientCapabilities: {}` so servers degrade cleanly without UI payloads.
-- **Per-call delegated `McpInvocationContext`:** Pass per-request `auth`, `principal`, and
-  `traceparent` on `callTool` and `pool.readResource(serverId, uri, { context })` without mutating
-  shared transport credentials.
+  and stateless MCP `2026-07-28` per-request metadata
+  (`_meta["io.modelcontextprotocol/protocolVersion"]` and
+  `_meta["io.modelcontextprotocol/clientCapabilities"]`, with `Mcp-Session-Id` omitted). Non-UI
+  hosts advertise `clientCapabilities: {}` so servers degrade cleanly without UI payloads.
+- **Per-call delegated `McpInvocationContext` (raw mode):** Pass per-request `auth`, `principal`,
+  and `traceparent` on `callTool` and `pool.readResource(serverId, uri, { context })`. Delegated
+  `auth` replaces shared transport credentials completely (stripping shared `Authorization` or
+  custom auth headers, including for `{ mode: "none" }`). Passing delegated context in default
+  `mode: "tanstack"` throws fail-closed instead of silently falling back to shared credentials.
 
 ```ts
 import { createMcpTransportPool } from "@netscript/ai/mcp";
@@ -230,8 +234,9 @@ pre-serialization bridge guards with zero runtime npm dependencies:
   and disallowed host/proxy origins). `buildProxyCspHeader` produces the nonce-gated outer sandbox
   proxy header (`connect-src 'none'`, explicit `frame-ancestors`, zero `'unsafe-inline'`), while
   `buildGuestCspMeta` and `buildDirectResourceCspHeader` build the isolated opaque-origin guest CSP.
-  `buildPermissionsAllowAttribute` defaults to deny-all and delegates only the intersection of
-  requested and host-approved permissions (never `clipboard-read`).
+  `buildPermissionsAllowAttribute` defaults to deny-all (`hostGrant = {}`) and delegates only the
+  intersection of requested and host-approved permissions using bare feature names (`'src'`
+  default for cross-origin proxy and guest frames; `clipboard-read` is always denied).
 - **Pre-serialization bridge guards:** `validateBridgePayload` and `parseBridgePayloadJson` walk
   untrusted `postMessage` payloads with cycle detection, plain-object checks, depth/node/UTF-8 byte
   budgets, and `__proto__`/`constructor`/`prototype` rejection **before** any serialization.

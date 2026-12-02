@@ -76,13 +76,16 @@ export {
   validateBridgePayload,
 } from './domain/bridge.ts';
 export {
+  isSandboxControlMethod,
+  mcpUiBridgeMessageSchema,
+  type ValidatedMcpUiBridgeError,
+  type ValidatedMcpUiBridgeMessage,
+  validateMcpUiBridgeMessage,
+} from './domain/bridge-messages.ts';
+export {
   type ClampedWidgetDimensions,
   clampWidgetDimensions,
   createDimensionThrottle,
-  isSandboxControlMethod,
-  mcpUiBridgeMessageSchema,
-  type ValidatedMcpUiBridgeMessage,
-  validateMcpUiBridgeMessage,
   type WidgetDimensionBounds,
   type WidgetDimensionThrottle,
-} from './domain/bridge-messages.ts';
+} from './domain/dimensions.ts';

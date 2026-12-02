@@ -263,12 +263,17 @@ Deno.test('createRawHttpMcpConnector (2026-07-28) sends per-request capabilities
   assertEquals(srv.requests.length, 1);
   assertEquals(srv.requests[0]!.body?.method, 'tools/list');
   assertEquals(srv.requests[0]!.headers.get('MCP-Protocol-Version'), '2026-07-28');
-  const sentCaps =
-    ((srv.requests[0]!.body?.params as Record<string, unknown>)?._meta as Record<string, unknown>)
-      ?.clientCapabilities;
-  assertEquals(supportsMcpAppsUiExtension(sentCaps), false);
+  const firstMeta = (srv.requests[0]!.body?.params as Record<string, unknown>)?._meta as Record<
+    string,
+    unknown
+  >;
+  assertEquals(firstMeta?.['io.modelcontextprotocol/protocolVersion'], '2026-07-28');
+  assertEquals(
+    supportsMcpAppsUiExtension(firstMeta?.['io.modelcontextprotocol/clientCapabilities']),
+    false,
+  );
 
-  // Per-call capability override can opt into MCP Apps UI extension
+  // Per-call capability override can opt into MCP Apps UI extension, and Mcp-Session-Id is NEVER echoed
   await conn.listTools({
     context: {
       clientCapabilities: {
@@ -276,10 +281,16 @@ Deno.test('createRawHttpMcpConnector (2026-07-28) sends per-request capabilities
       },
     },
   });
-  const overrideCaps =
-    ((srv.requests[1]!.body?.params as Record<string, unknown>)?._meta as Record<string, unknown>)
-      ?.clientCapabilities;
-  assertEquals(supportsMcpAppsUiExtension(overrideCaps), true);
+  assertEquals(srv.requests[1]!.headers.get('Mcp-Session-Id'), null);
+  const secondMeta = (srv.requests[1]!.body?.params as Record<string, unknown>)?._meta as Record<
+    string,
+    unknown
+  >;
+  assertEquals(secondMeta?.['io.modelcontextprotocol/protocolVersion'], '2026-07-28');
+  assertEquals(
+    supportsMcpAppsUiExtension(secondMeta?.['io.modelcontextprotocol/clientCapabilities']),
+    true,
+  );
 });
 
 Deno.test('McpTransportPool enforces visibility on discovery + invocation, extracts ui:// overrides & a2ui resources, and forwards readResource auth', async () => {
@@ -294,12 +305,12 @@ Deno.test('McpTransportPool enforces visibility on discovery + invocation, extra
     }],
   });
 
-  // Cold callTool before connect() still enforces visibility fail-closed (auto-discovers first)
-  const deniedCold = await assertRejects(
-    () => pool.callTool('crm__refresh_secret_panel', {}, { context: { caller: 'model' } }),
+  // Cold callTool WITHOUT explicit context defaults to caller:'model' and still denies app-only tools!
+  const deniedDefaultCaller = await assertRejects(
+    () => pool.callTool('crm__refresh_secret_panel', {}),
     McpUiError,
   );
-  assertEquals(deniedCold.code, 'MCP_UI_TOOL_VISIBILITY_DENIED');
+  assertEquals(deniedDefaultCaller.code, 'MCP_UI_TOOL_VISIBILITY_DENIED');
 
   // Same app-only tool succeeds for 'app' caller
   const appRes = await pool.callTool('crm__refresh_secret_panel', {}, {
@@ -372,4 +383,146 @@ Deno.test('McpTransportPool enforces visibility on discovery + invocation, extra
 
   await reg.stop();
   await single.stop();
+});
+
+Deno.test('Pass 2 regressions: delegated auth strips shared creds, tanstack fails closed, strict JSON-RPC id matching, size cap, and cursor pagination', async () => {
+  const capturedHeaders: Headers[] = [];
+  const paginatedFetch: typeof fetch = (_input, init) => {
+    const h = new Headers(init?.headers);
+    capturedHeaders.push(h);
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      id?: number;
+      method?: string;
+      params?: Record<string, unknown>;
+    };
+    const cursor = body.params?.cursor;
+    if (body.method === 'tools/list') {
+      if (cursor === undefined) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: body.id,
+              result: { tools: [{ name: 't1', inputSchema: {} }], nextCursor: 'p2' },
+            }),
+            { headers: { 'content-type': 'application/json' } },
+          ),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: { tools: [{ name: 't2', inputSchema: {} }] },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    }
+    if (body.method === 'resources/list') {
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: body.id,
+            result: cursor === undefined
+              ? { resources: [{ uri: 'ui://a' }], nextCursor: 'r2' }
+              : { resources: [{ uri: 'ui://b' }] },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    }
+    return Promise.resolve(
+      new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: body.id,
+          result: { content: [{ type: 'text', text: 'ok' }] },
+        }),
+        { headers: { 'content-type': 'application/json' } },
+      ),
+    );
+  };
+
+  // Delegated auth with alternate headerName or mode:'none' strips shared Authorization header
+  const transport = new StreamableHttpMcpTransport({
+    serverId: 'auth-test',
+    url: 'https://mcp.acme.example/rpc',
+    mode: 'raw',
+    protocolVersion: '2026-07-28',
+    auth: { mode: 'api-token', token: 'SHARED-SERVICE-TOKEN', scheme: 'Bearer' },
+    fetch: paginatedFetch,
+  });
+  const tools = await transport.connect();
+  assertEquals(tools.map((t) => t.name), ['t1', 't2']); // nextCursor pagination
+  const resources = await transport.listResources();
+  assertEquals(resources.map((r) => r.uri), ['ui://a', 'ui://b']); // nextCursor pagination
+
+  await transport.callTool('t1', {}, {
+    context: { auth: { mode: 'api-token', headerName: 'X-Api-Key', token: 'user-key' } },
+  });
+  assertEquals(capturedHeaders.at(-1)!.get('x-api-key'), 'user-key');
+  assertEquals(capturedHeaders.at(-1)!.get('authorization'), null);
+
+  await transport.callTool('t1', {}, { context: { auth: { mode: 'none' } } });
+  assertEquals(capturedHeaders.at(-1)!.get('authorization'), null);
+  assertEquals(capturedHeaders.at(-1)!.get('x-api-key'), null);
+  await transport.stop();
+
+  // Strict JSON-RPC id matching (plain JSON & SSE) + non-JSON SSE AiError + response byte limit
+  const badConnector = createRawHttpMcpConnector({
+    protocolVersion: '2026-07-28',
+    maxResponseBytes: 128,
+  });
+  const badIdConn = await badConnector({
+    serverId: 'bad-id',
+    transport: 'streamable-http',
+    url: 'https://mcp.acme.example',
+    fetch: () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ jsonrpc: '2.0', id: 4242, result: { tools: [] } }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+  }, { signal: new AbortController().signal });
+  await assertRejects(() => badIdConn.listTools(), Error, 'mismatched id');
+
+  const badSseConn = await badConnector({
+    serverId: 'bad-sse',
+    transport: 'streamable-http',
+    url: 'https://mcp.acme.example',
+    fetch: () =>
+      Promise.resolve(
+        new Response('data: {"jsonrpc":"2.0","id":999,"result":{"tools":[]}}\n\n', {
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+      ),
+  }, { signal: new AbortController().signal });
+  await assertRejects(() => badSseConn.listTools(), Error, 'matching id');
+
+  const nonJsonSseConn = await badConnector({
+    serverId: 'bad-sse-json',
+    transport: 'streamable-http',
+    url: 'https://mcp.acme.example',
+    fetch: () =>
+      Promise.resolve(
+        new Response('data: not-json\n\n', { headers: { 'content-type': 'text/event-stream' } }),
+      ),
+  }, { signal: new AbortController().signal });
+  await assertRejects(() => nonJsonSseConn.listTools(), Error, 'malformed JSON');
+
+  const hugeConn = await badConnector({
+    serverId: 'huge',
+    transport: 'streamable-http',
+    url: 'https://mcp.acme.example',
+    fetch: () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { pad: 'x'.repeat(500) } }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+  }, { signal: new AbortController().signal });
+  await assertRejects(() => hugeConn.listTools(), Error, 'exceeds limit');
 });

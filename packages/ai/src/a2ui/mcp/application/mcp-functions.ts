@@ -15,13 +15,14 @@ import { isA2uiCallerAllowed } from '../../domain/types.ts';
 import {
   MCP_APP_RESOURCE_MIME_TYPE,
   type McpUiResourceCsp,
+  type McpUiResourceMeta,
   type McpUiResourcePermissions,
   parseMcpUiResourceMeta,
   resolveToolUiResourceUri,
 } from '../../../mcp-apps/mod.ts';
 import { MCP_CATALOG_FUNCTIONS } from '../domain/catalog.ts';
 import { evaluateJmespath } from '../domain/jmespath-eval.ts';
-import { safeRegexCapture } from '../domain/safe-regex-capture.ts';
+import { safeRegexCapture, safeRegexCaptureMany } from '../domain/safe-regex-capture.ts';
 
 /** Raw MCP `CallToolResult` shape accepted by {@link createMcpCatalogFunctionRuntime}. */
 export interface McpCatalogToolCallResult {
@@ -185,7 +186,7 @@ function evalRegexCapture(value: unknown, pattern: unknown): unknown {
   }
   if (typeof value === 'string') return safeRegexCapture(value, pattern);
   if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
-    return value.map((item) => safeRegexCapture(item as string, pattern));
+    return safeRegexCaptureMany(value as readonly string[], pattern);
   }
   throw new Error(
     'MCP Catalog regexCapture() requires "value" to be a string or array of strings.',
@@ -288,67 +289,77 @@ export function createMcpCatalogFunctionRuntime(
     const mySeq = raceKey !== undefined ? (latestCallSeq.get(raceKey) ?? 0) + 1 : 0;
     if (raceKey !== undefined) latestCallSeq.set(raceKey, mySeq);
 
-    const rawResult = await options.callTool(args.name, toolInput, context.signal);
-    if (!rawResult || typeof rawResult !== 'object') {
-      throw new Error(`MCP tool "${args.name}" returned no result.`);
-    }
-    if (rawResult.isError === true) {
-      const { text } = extractTextAndJson(rawResult.content);
-      throw new Error(text || `MCP tool "${args.name}" returned isError: true.`);
-    }
+    try {
+      const rawResult = await options.callTool(args.name, toolInput, context.signal);
+      if (!rawResult || typeof rawResult !== 'object') {
+        throw new Error(`MCP tool "${args.name}" returned no result.`);
+      }
+      if (rawResult.isError === true) {
+        const { text } = extractTextAndJson(rawResult.content);
+        throw new Error(text || `MCP tool "${args.name}" returned isError: true.`);
+      }
 
-    assertSafeDataModelValue(rawResult);
-    const { text, json } = extractTextAndJson(rawResult.content);
+      assertSafeDataModelValue(rawResult);
+      const { text, json } = extractTextAndJson(rawResult.content);
 
-    // Extract optional MCP App resource (embedded ui:// block or _meta.ui.resourceUri).
-    let resourceUri = resolveToolUiResourceUri(rawResult._meta);
-    let html: string | undefined;
-    let resourceMeta = parseMcpUiResourceMeta(rawResult._meta);
+      // Extract optional MCP App resource URI; resource-level CSP/permissions come strictly from
+      // embedded resource blocks or resources/read (never tool-level or result-level _meta).
+      let resourceUri = resolveToolUiResourceUri(rawResult._meta);
+      let html: string | undefined;
+      let resourceMeta: McpUiResourceMeta | undefined;
 
-    for (const block of rawResult.content ?? []) {
-      if (block.type === 'resource' && isPlainRecord(block.resource)) {
-        const res = block.resource;
-        if (typeof res.uri === 'string' && res.uri.startsWith('ui://')) {
-          resourceUri = res.uri;
-          if (typeof res.text === 'string') html = res.text;
-          const blockMeta = parseMcpUiResourceMeta(res._meta);
-          if (blockMeta) resourceMeta = { ...(resourceMeta ?? {}), ...blockMeta };
+      for (const block of rawResult.content ?? []) {
+        if (block.type === 'resource' && isPlainRecord(block.resource)) {
+          const res = block.resource;
+          if (typeof res.uri === 'string' && res.uri.startsWith('ui://')) {
+            resourceUri = res.uri;
+            if (typeof res.text === 'string') html = res.text;
+            const blockMeta = parseMcpUiResourceMeta(res._meta);
+            if (blockMeta) resourceMeta = { ...(resourceMeta ?? {}), ...blockMeta };
+          }
         }
       }
-    }
 
-    if (resourceUri && html === undefined && options.readResource) {
-      const loaded = await options.readResource(resourceUri, context.signal);
-      if (loaded && (!loaded.mimeType || loaded.mimeType === MCP_APP_RESOURCE_MIME_TYPE)) {
-        assertSafeDataModelValue(loaded);
-        if (typeof loaded.text === 'string') html = loaded.text;
-        const loadedMeta = parseMcpUiResourceMeta(loaded._meta);
-        if (loadedMeta) resourceMeta = { ...(resourceMeta ?? {}), ...loadedMeta };
+      if (resourceUri && html === undefined && options.readResource) {
+        const loaded = await options.readResource(resourceUri, context.signal);
+        if (loaded && (!loaded.mimeType || loaded.mimeType === MCP_APP_RESOURCE_MIME_TYPE)) {
+          assertSafeDataModelValue(loaded);
+          if (typeof loaded.text === 'string') html = loaded.text;
+          const loadedMeta = parseMcpUiResourceMeta(loaded._meta);
+          if (loadedMeta) resourceMeta = { ...(resourceMeta ?? {}), ...loadedMeta };
+        }
+      }
+
+      const payload: CallMcpToolPayload = Object.freeze({
+        toolName: args.name,
+        toolInput: structuredClone(toolInput),
+        toolResult: structuredClone(rawResult),
+        ...(rawResult.structuredContent !== undefined
+          ? { structuredContent: structuredClone(rawResult.structuredContent) }
+          : {}),
+        text,
+        ...(json !== undefined ? { json: structuredClone(json) } : {}),
+        ...(resourceUri !== undefined ? { resourceUri } : {}),
+        ...(html !== undefined ? { html } : {}),
+        ...(resourceMeta?.csp !== undefined ? { csp: resourceMeta.csp } : {}),
+        ...(resourceMeta?.permissions !== undefined
+          ? { permissions: resourceMeta.permissions }
+          : {}),
+      });
+
+      // Latest-call-wins race guard: skip writing if a newer call to targetDataPath has started.
+      if (
+        raceKey !== undefined && targetDataPath !== undefined &&
+        latestCallSeq.get(raceKey) === mySeq
+      ) {
+        options.onDataModelWrite?.(surfaceId, targetDataPath, structuredClone(payload));
+      }
+      return payload;
+    } finally {
+      if (raceKey !== undefined && latestCallSeq.get(raceKey) === mySeq) {
+        latestCallSeq.delete(raceKey);
       }
     }
-
-    const payload: CallMcpToolPayload = Object.freeze({
-      toolName: args.name,
-      toolInput: structuredClone(toolInput),
-      toolResult: structuredClone(rawResult),
-      ...(rawResult.structuredContent !== undefined
-        ? { structuredContent: structuredClone(rawResult.structuredContent) }
-        : {}),
-      text,
-      ...(json !== undefined ? { json: structuredClone(json) } : {}),
-      ...(resourceUri !== undefined ? { resourceUri } : {}),
-      ...(html !== undefined ? { html } : {}),
-      ...(resourceMeta?.csp !== undefined ? { csp: resourceMeta.csp } : {}),
-      ...(resourceMeta?.permissions !== undefined ? { permissions: resourceMeta.permissions } : {}),
-    });
-
-    // Latest-call-wins race guard: skip writing if a newer call to targetDataPath has started.
-    if (
-      raceKey !== undefined && targetDataPath !== undefined && latestCallSeq.get(raceKey) === mySeq
-    ) {
-      options.onDataModelWrite?.(surfaceId, targetDataPath, structuredClone(payload));
-    }
-    return payload;
   };
 
   return { invokeSync, invoke };

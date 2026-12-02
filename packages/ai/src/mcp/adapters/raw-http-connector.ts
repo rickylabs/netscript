@@ -1,9 +1,9 @@
 /**
  * Raw Streamable-HTTP JSON-RPC 2.0 MCP client connector preserving full tool `_meta`,
  * typed `structuredContent`, raw `contentBlocks`, result-level `_meta` overrides,
- * `resources/list` + `resources/read` metadata, per-call delegated auth/principal/trace
- * headers, and both MCP `2025-11-25` (session init) and `2026-07-28` (per-request)
- * capability negotiation.
+ * `resources/list` + `resources/read` metadata, cursor pagination, per-call delegated
+ * auth/principal/trace headers (stripping shared credentials), and both MCP `2025-11-25`
+ * (session init) and `2026-07-28` (stateless per-request `_meta`) capability negotiation.
  *
  * @module
  */
@@ -22,7 +22,13 @@ import type {
   McpToolDescriptor,
   McpToolResult,
 } from '../../ports/mcp-transport.ts';
-import { headersForAuth } from '../application/auth.ts';
+import {
+  assertSafeHeaderValue,
+  buildRawMcpRequestHeaders,
+  isWireRecord,
+  parseRawJsonRpcResponse,
+  readBoundedResponseText,
+} from './raw-http-wire.ts';
 
 /** Options configuring {@link createRawHttpMcpConnector}. */
 export interface RawHttpMcpConnectorOptions {
@@ -32,7 +38,14 @@ export interface RawHttpMcpConnectorOptions {
   readonly clientCapabilities?: Readonly<Record<string, unknown>>;
   /** Client identification sent during `initialize`. */
   readonly clientInfo?: { readonly name: string; readonly version: string };
+  /** Hard byte limit for a single HTTP/SSE JSON-RPC response body (default `4 MiB`). */
+  readonly maxResponseBytes?: number;
 }
+
+const DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+const MAX_PAGINATION_PAGES = 100;
+const MCP_META_PROTOCOL_VERSION_KEY = 'io.modelcontextprotocol/protocolVersion';
+const MCP_META_CLIENT_CAPABILITIES_KEY = 'io.modelcontextprotocol/clientCapabilities';
 
 const DEFAULT_CLIENT_CAPABILITIES: Readonly<Record<string, unknown>> = Object.freeze({
   extensions: Object.freeze({
@@ -42,101 +55,11 @@ const DEFAULT_CLIENT_CAPABILITIES: Readonly<Record<string, unknown>> = Object.fr
   }),
 });
 
-const HEADER_CRLF_RE = /[\r\n]/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function assertSafeHeaderValue(name: string, value: string): string {
-  if (HEADER_CRLF_RE.test(value)) {
-    throw new AiError(`Invalid CR/LF characters in MCP HTTP header "${name}".`);
-  }
-  return value;
-}
-
-function setHeaderCaseInsensitive(
-  headers: Record<string, string>,
-  name: string,
-  value: string,
-): void {
-  const safeName = assertSafeHeaderValue(name, name);
-  const safeVal = assertSafeHeaderValue(safeName, value);
-  const lower = safeName.toLowerCase();
-  for (const existing of Object.keys(headers)) {
-    if (existing.toLowerCase() === lower) delete headers[existing];
-  }
-  headers[safeName] = safeVal;
-}
-
-function buildRequestHeaders(
-  baseHeaders: Readonly<Record<string, string>>,
-  protocolVersion: McpProtocolVersion,
-  sessionId: string | undefined,
-  options?: McpConnectOptions,
-): Record<string, string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json, text/event-stream',
-    'MCP-Protocol-Version': protocolVersion,
-  };
-  for (const [k, v] of Object.entries(baseHeaders)) {
-    setHeaderCaseInsensitive(headers, k, v);
-  }
-  if (sessionId) setHeaderCaseInsensitive(headers, 'Mcp-Session-Id', sessionId);
-
-  const ctx = options?.context;
-  if (ctx?.auth) {
-    for (const [k, v] of Object.entries(headersForAuth(ctx.auth))) {
-      setHeaderCaseInsensitive(headers, k, v);
-    }
-  }
-  if (ctx?.traceparent) {
-    setHeaderCaseInsensitive(headers, 'traceparent', ctx.traceparent);
-  }
-  if (ctx?.principal?.id) {
-    setHeaderCaseInsensitive(headers, 'X-NetScript-Principal-Id', ctx.principal.id);
-  }
-  return headers;
-}
-
-async function parseJsonRpcResponse(
-  response: Response,
-  expectedId: number | undefined,
-): Promise<unknown> {
-  const contentType = response.headers.get('content-type') ?? '';
-  if (contentType.includes('text/event-stream')) {
-    const body = await response.text();
-    let matched: unknown;
-    let lastResponse: unknown;
-    for (const block of body.split(/\r?\n\r?\n/)) {
-      const dataLines: string[] = [];
-      for (const line of block.split(/\r?\n/)) {
-        if (line.startsWith('data:')) {
-          dataLines.push(line.slice(5).replace(/^ /, ''));
-        }
-      }
-      const payload = dataLines.join('\n').trim();
-      if (payload.length === 0) continue;
-      const parsed = JSON.parse(payload);
-      if (isRecord(parsed) && expectedId !== undefined && parsed.id === expectedId) {
-        matched = parsed;
-      }
-      if (isRecord(parsed) && ('result' in parsed || 'error' in parsed)) {
-        lastResponse = parsed;
-      }
-    }
-    return matched ?? lastResponse;
-  }
-  const text = await response.text();
-  return text.trim().length === 0 ? undefined : JSON.parse(text);
-}
-
 function toToolDescriptor(serverId: string, raw: unknown): McpToolDescriptor {
-  if (!isRecord(raw) || typeof raw.name !== 'string') {
+  if (!isWireRecord(raw) || typeof raw.name !== 'string') {
     throw new AiError(`Invalid MCP tool descriptor returned by server "${serverId}".`);
   }
-  const inputSchema = isRecord(raw.inputSchema) ? raw.inputSchema : {};
+  const inputSchema = isWireRecord(raw.inputSchema) ? raw.inputSchema : {};
   return {
     name: raw.name,
     remoteName: raw.name,
@@ -144,31 +67,30 @@ function toToolDescriptor(serverId: string, raw: unknown): McpToolDescriptor {
     ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
     ...(typeof raw.description === 'string' ? { description: raw.description } : {}),
     parameters: { type: 'object', ...inputSchema },
-    ...(isRecord(raw.outputSchema) ? { outputSchema: raw.outputSchema } : {}),
-    ...(isRecord(raw._meta) ? { _meta: raw._meta } : {}),
+    ...(isWireRecord(raw.outputSchema) ? { outputSchema: raw.outputSchema } : {}),
+    ...(isWireRecord(raw._meta) ? { _meta: raw._meta } : {}),
   };
 }
 
 function toResourceDescriptor(raw: unknown): McpResourceDescriptor | undefined {
-  if (!isRecord(raw) || typeof raw.uri !== 'string') return undefined;
+  if (!isWireRecord(raw) || typeof raw.uri !== 'string') return undefined;
   return {
     uri: raw.uri,
     ...(typeof raw.name === 'string' ? { name: raw.name } : {}),
     ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
     ...(typeof raw.description === 'string' ? { description: raw.description } : {}),
     ...(typeof raw.mimeType === 'string' ? { mimeType: raw.mimeType } : {}),
-    ...(isRecord(raw._meta) ? { _meta: raw._meta } : {}),
+    ...(isWireRecord(raw._meta) ? { _meta: raw._meta } : {}),
   };
 }
 
 function stringifyToolContent(content: unknown): string {
-  if (typeof content === 'string') return content;
-  return JSON.stringify(content ?? null);
+  return typeof content === 'string' ? content : JSON.stringify(content ?? null);
 }
 
 /**
  * Create a raw Streamable-HTTP JSON-RPC 2.0 MCP connector preserving full `_meta`,
- * `structuredContent`, raw `contentBlocks`, `resources/list` + `resources/read`,
+ * `structuredContent`, raw `contentBlocks`, cursor pagination, `resources/list` + `resources/read`,
  * per-call delegated auth/principal/trace headers, and `2025-11-25` vs `2026-07-28` negotiation.
  */
 export function createRawHttpMcpConnector(
@@ -185,14 +107,18 @@ export function createRawHttpMcpConnector(
     }
 
     const fetcher = config.fetch ?? fetch;
-    const baseHeaders = isRecord(config.headers)
+    const baseHeaders = isWireRecord(config.headers)
       ? (config.headers as Readonly<Record<string, string>>)
       : {};
+    const sharedAuthHeaderNames = Array.isArray(config.authHeaderNames)
+      ? (config.authHeaderNames.filter((h): h is string => typeof h === 'string'))
+      : [];
+    const maxResponseBytes = defaults.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
     const protocolVersion: McpProtocolVersion =
       (config.protocolVersion === '2026-07-28' || config.protocolVersion === '2025-11-25')
         ? config.protocolVersion
         : defaults.protocolVersion ?? '2025-11-25';
-    const defaultCapabilities = isRecord(config.clientCapabilities)
+    const defaultCapabilities = isWireRecord(config.clientCapabilities)
       ? config.clientCapabilities
       : defaults.clientCapabilities !== undefined
       ? defaults.clientCapabilities
@@ -213,11 +139,15 @@ export function createRawHttpMcpConnector(
         options?.clientCapabilities ??
         (effectiveVersion === '2026-07-28' ? defaultCapabilities : undefined);
       const wireParams: Record<string, unknown> = params ? { ...params } : {};
-      if (
-        effectiveVersion === '2026-07-28' && effectiveCaps !== undefined && method !== 'initialize'
-      ) {
-        const existingMeta = isRecord(wireParams._meta) ? wireParams._meta : {};
-        wireParams._meta = { ...existingMeta, clientCapabilities: effectiveCaps };
+      if (effectiveVersion === '2026-07-28' && method !== 'initialize') {
+        const existingMeta = isWireRecord(wireParams._meta) ? wireParams._meta : {};
+        wireParams._meta = {
+          ...existingMeta,
+          [MCP_META_PROTOCOL_VERSION_KEY]: effectiveVersion,
+          ...(effectiveCaps !== undefined
+            ? { [MCP_META_CLIENT_CAPABILITIES_KEY]: effectiveCaps }
+            : {}),
+        };
       }
 
       const id = isNotification ? undefined : ++rpcSeq;
@@ -236,41 +166,52 @@ export function createRawHttpMcpConnector(
 
       const response = await fetcher(url, {
         method: 'POST',
-        headers: buildRequestHeaders(baseHeaders, effectiveVersion, sessionId, options),
+        headers: buildRawMcpRequestHeaders(
+          baseHeaders,
+          sharedAuthHeaderNames,
+          effectiveVersion,
+          sessionId,
+          options,
+        ),
         body: JSON.stringify(payload),
         signal: options?.signal ?? connectOpts.signal,
       });
 
-      const respSession = response.headers.get('mcp-session-id');
-      if (respSession) sessionId = assertSafeHeaderValue('Mcp-Session-Id', respSession);
+      if (effectiveVersion === '2025-11-25') {
+        const respSession = response.headers.get('mcp-session-id');
+        if (respSession) sessionId = assertSafeHeaderValue('Mcp-Session-Id', respSession);
+      }
 
       if (!response.ok) {
-        const errText = await response.text().catch(() => response.statusText);
+        const errText = await readBoundedResponseText(response, 65_536, config.serverId)
+          .catch(() => response.statusText);
         throw new AiError(
           `MCP server "${config.serverId}" HTTP ${response.status} on "${method}": ${errText}`,
         );
       }
       if (isNotification || response.status === 202 || response.status === 204) {
+        await response.body?.cancel().catch(() => undefined);
         return undefined;
       }
-      const rpcResp = await parseJsonRpcResponse(response, id);
-      if (isRecord(rpcResp) && isRecord(rpcResp.error)) {
+      const rpcResp = await parseRawJsonRpcResponse(
+        response,
+        id,
+        maxResponseBytes,
+        config.serverId,
+      );
+      if (isWireRecord(rpcResp) && isWireRecord(rpcResp.error)) {
         const msg = typeof rpcResp.error.message === 'string'
           ? rpcResp.error.message
           : 'JSON-RPC error';
         throw new AiError(`MCP server "${config.serverId}" error on "${method}": ${msg}`);
       }
-      return isRecord(rpcResp) ? rpcResp.result : rpcResp;
+      return isWireRecord(rpcResp) ? rpcResp.result : rpcResp;
     };
 
     if (protocolVersion === '2025-11-25') {
       await sendRpc(
         'initialize',
-        {
-          protocolVersion,
-          capabilities: defaultCapabilities,
-          clientInfo,
-        },
+        { protocolVersion, capabilities: defaultCapabilities, clientInfo },
         { signal: connectOpts.signal },
       );
       await sendRpc('notifications/initialized', undefined, { signal: connectOpts.signal }, true);
@@ -278,9 +219,26 @@ export function createRawHttpMcpConnector(
 
     return {
       async listTools(options?: McpConnectOptions): Promise<readonly McpToolDescriptor[]> {
-        const result = await sendRpc('tools/list', {}, options);
-        const tools = isRecord(result) && Array.isArray(result.tools) ? result.tools : [];
-        return tools.map((t) => toToolDescriptor(config.serverId, t));
+        const all: McpToolDescriptor[] = [];
+        const seenCursors = new Set<string>();
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_PAGINATION_PAGES; page++) {
+          const result = await sendRpc(
+            'tools/list',
+            cursor !== undefined ? { cursor } : {},
+            options,
+          );
+          const tools = isWireRecord(result) && Array.isArray(result.tools) ? result.tools : [];
+          for (const t of tools) all.push(toToolDescriptor(config.serverId, t));
+          const nextCursor = isWireRecord(result) && typeof result.nextCursor === 'string' &&
+              result.nextCursor.length > 0
+            ? result.nextCursor
+            : undefined;
+          if (!nextCursor || seenCursors.has(nextCursor)) break;
+          seenCursors.add(nextCursor);
+          cursor = nextCursor;
+        }
+        return all;
       },
 
       async callTool(
@@ -289,14 +247,14 @@ export function createRawHttpMcpConnector(
         options?: McpConnectOptions,
       ): Promise<McpToolResult> {
         const result = await sendRpc('tools/call', { name, arguments: args }, options);
-        const rec = isRecord(result) ? result : {};
+        const rec = isWireRecord(result) ? result : {};
         const contentBlocks = Array.isArray(rec.content)
-          ? (rec.content.filter(isRecord) as readonly Readonly<Record<string, unknown>>[])
+          ? (rec.content.filter(isWireRecord) as readonly Readonly<Record<string, unknown>>[])
           : undefined;
-        const structuredContent = isRecord(rec.structuredContent)
+        const structuredContent = isWireRecord(rec.structuredContent)
           ? rec.structuredContent
           : undefined;
-        const meta = isRecord(rec._meta) ? rec._meta : undefined;
+        const meta = isWireRecord(rec._meta) ? rec._meta : undefined;
         const isError = rec.isError === true;
         const serialized = stringifyToolContent(rec.content);
         return {
@@ -316,31 +274,48 @@ export function createRawHttpMcpConnector(
         options?: McpConnectOptions,
       ): Promise<McpReadResourceResult> {
         const result = await sendRpc('resources/read', { uri }, options);
-        const rawContents = isRecord(result) && Array.isArray(result.contents)
+        const rawContents = isWireRecord(result) && Array.isArray(result.contents)
           ? result.contents
           : [];
         const contents: McpResourceContent[] = [];
         for (const item of rawContents) {
-          if (!isRecord(item) || typeof item.uri !== 'string') continue;
+          if (!isWireRecord(item) || typeof item.uri !== 'string') continue;
           contents.push({
             ...item,
             uri: item.uri,
             ...(typeof item.mimeType === 'string' ? { mimeType: item.mimeType } : {}),
             ...(typeof item.text === 'string' ? { text: item.text } : {}),
             ...(typeof item.blob === 'string' ? { blob: item.blob } : {}),
-            ...(isRecord(item._meta) ? { _meta: item._meta } : {}),
+            ...(isWireRecord(item._meta) ? { _meta: item._meta } : {}),
           });
         }
         return { contents };
       },
 
       async listResources(options?: McpConnectOptions): Promise<readonly McpResourceDescriptor[]> {
-        const result = await sendRpc('resources/list', {}, options);
-        const rawList = isRecord(result) && Array.isArray(result.resources) ? result.resources : [];
         const out: McpResourceDescriptor[] = [];
-        for (const entry of rawList) {
-          const parsed = toResourceDescriptor(entry);
-          if (parsed) out.push(parsed);
+        const seenCursors = new Set<string>();
+        let cursor: string | undefined;
+        for (let page = 0; page < MAX_PAGINATION_PAGES; page++) {
+          const result = await sendRpc(
+            'resources/list',
+            cursor !== undefined ? { cursor } : {},
+            options,
+          );
+          const rawList = isWireRecord(result) && Array.isArray(result.resources)
+            ? result.resources
+            : [];
+          for (const entry of rawList) {
+            const parsed = toResourceDescriptor(entry);
+            if (parsed) out.push(parsed);
+          }
+          const nextCursor = isWireRecord(result) && typeof result.nextCursor === 'string' &&
+              result.nextCursor.length > 0
+            ? result.nextCursor
+            : undefined;
+          if (!nextCursor || seenCursors.has(nextCursor)) break;
+          seenCursors.add(nextCursor);
+          cursor = nextCursor;
         }
         return out;
       },
@@ -350,7 +325,13 @@ export function createRawHttpMcpConnector(
           try {
             await fetcher(url, {
               method: 'DELETE',
-              headers: buildRequestHeaders(baseHeaders, protocolVersion, sessionId, options),
+              headers: buildRawMcpRequestHeaders(
+                baseHeaders,
+                sharedAuthHeaderNames,
+                protocolVersion,
+                sessionId,
+                options,
+              ),
               signal: options?.signal,
             });
           } catch {

@@ -103,9 +103,37 @@ export function validateBridgePayload<T = unknown>(
     ancestors.add(obj);
     try {
       if (Array.isArray(obj)) {
+        if (Object.getPrototypeOf(obj) !== Array.prototype) {
+          throw new McpUiError(
+            'Bridge payload arrays must use the standard Array prototype.',
+            'MCP_UI_INVALID_VALUE',
+          );
+        }
+        if (Object.getOwnPropertySymbols(obj).length > 0) {
+          throw new McpUiError(
+            'Bridge payload arrays must not carry symbol properties.',
+            'MCP_UI_INVALID_VALUE',
+          );
+        }
+        for (const key of Object.getOwnPropertyNames(obj)) {
+          if (key === 'length') continue;
+          if (FORBIDDEN_KEYS.has(key)) {
+            throw new McpUiError(
+              `Bridge payload array contains forbidden prototype key "${key}".`,
+              'MCP_UI_PAYLOAD_FORBIDDEN_KEY',
+            );
+          }
+          const idx = Number(key);
+          if (!Number.isInteger(idx) || idx < 0 || idx >= obj.length || String(idx) !== key) {
+            throw new McpUiError(
+              `Bridge payload array contains non-index own property "${key}".`,
+              'MCP_UI_INVALID_VALUE',
+            );
+          }
+        }
         chargeBytes(2);
-        for (const item of obj) {
-          walk(item, depth + 1);
+        for (let i = 0; i < obj.length; i++) {
+          walk(obj[i], depth + 1);
           chargeBytes(1);
         }
       } else {
@@ -113,6 +141,12 @@ export function validateBridgePayload<T = unknown>(
         if (proto !== Object.prototype && proto !== null) {
           throw new McpUiError(
             'Bridge payload must contain only JSON-compatible plain objects and arrays.',
+            'MCP_UI_INVALID_VALUE',
+          );
+        }
+        if (Object.getOwnPropertySymbols(obj).length > 0) {
+          throw new McpUiError(
+            'Bridge payload objects must not carry symbol properties.',
             'MCP_UI_INVALID_VALUE',
           );
         }
@@ -147,7 +181,7 @@ export function parseBridgePayloadJson(
   options: BridgePayloadBudgetOptions = {},
 ): unknown {
   const maxBytes = options.maxBytes ?? 65_536;
-  if (utf8ByteLength(raw) > maxBytes) {
+  if (raw.length > maxBytes || utf8ByteLength(raw) > maxBytes) {
     throw new McpUiError(
       `Raw JSON bridge payload exceeds maximum byte budget (${maxBytes} bytes).`,
       'MCP_UI_PAYLOAD_BYTES_EXCEEDED',

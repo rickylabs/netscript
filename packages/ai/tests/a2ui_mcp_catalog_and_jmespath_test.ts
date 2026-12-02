@@ -117,11 +117,36 @@ Deno.test('JMESPath evaluator passes official spec compliance vectors and all 26
   assertEquals(evaluateJmespath('type(`{"a":1}`)', {}), 'object');
   assertEquals(evaluateJmespath('values(`{"x":10}`) | [0]', {}), 10);
 
-  // Error handling & prototype safety
+  // Error handling, prototype safety, and Pass 2 spec compliance / DoS regressions
   assertThrows(() => evaluateJmespath('a[::0]', { a: [1, 2] }), JmespathError);
   assertEquals(evaluateJmespath('__proto__', {}), null);
   assertEquals(evaluateJmespath('constructor', {}), null);
-  assertThrows(() => evaluateJmespath('{ __proto__: a }', { a: 1 }), JmespathError);
+  assertEquals(evaluateJmespath('constructor', { constructor: 42 }), 42);
+  assertEquals(evaluateJmespath('prototype', { prototype: 'ok' }), 'ok');
+  const protoHash = evaluateJmespath('{ __proto__: a }', { a: 1 }) as Record<string, unknown>;
+  assertEquals(Object.getPrototypeOf(protoHash), Object.prototype);
+  assertEquals(Object.hasOwn(protoHash, '__proto__'), true);
+
+  // Official spec compliance: dot-prefixed function calls, raw-string backslashes, strict JSON to_number
+  assertEquals(evaluateJmespath('foo[].to_string(@)', { foo: [1, 2, 3] }), ['1', '2', '3']);
+  assertEquals(evaluateJmespath('a.length(@)', { a: 'hello' }), 5);
+  assertEquals(evaluateJmespath("'\\\\'", {}), '\\\\');
+  assertEquals(evaluateJmespath("to_number('0x10')", {}), null);
+
+  // Unforgeable expref brand: data cannot spoof &expr AST
+  const forged = { __jmesExpRef: true, ast: { type: 'identity' } };
+  assertEquals(evaluateJmespath('type(f)', { f: forged }), 'object');
+  assertThrows(
+    () => evaluateJmespath('sort_by(rows, f)', { rows: [2, 1], f: forged }),
+    JmespathError,
+  );
+  assertThrows(() => evaluateJmespath('map(f, rows)', { rows: [1], f: forged }), JmespathError);
+
+  // DAG amplification DoS blocked in bounded time & memory (both with and without to_string)
+  const stages24 = Array(24).fill('[@,@]').join('|');
+  const stages40 = Array(40).fill('[@,@]').join('|');
+  assertThrows(() => evaluateJmespath(`length(to_string(${stages24}))`, 1), JmespathError);
+  assertThrows(() => evaluateJmespath(stages40, 1), JmespathError);
 });
 
 Deno.test('A2UI MCP Catalog runtime executes all 5 functions with latest-call-wins, ReDoS safety, and data-only non-evaluation', async () => {
@@ -275,6 +300,17 @@ Deno.test('A2UI MCP Catalog runtime executes all 5 functions with latest-call-wi
   const t0 = performance.now();
   assertEquals(safeRegexCapture(`${'a'.repeat(30)}!`, '(a+)+$'), null);
   assertEquals(performance.now() - t0 < 200, true);
+  // ECMAScript 'u' capture-reset, empty-iteration, \cJ, surrogate-pair, and array total budget checks
+  assertEquals(safeRegexCapture('ab', '(?:(a)|b)+'), ['']);
+  assertEquals(safeRegexCapture('ba1', '(((a*)??(b))??){1,2}'), ['b', 'b', '', 'b']);
+  assertEquals(safeRegexCapture('\n', '(\\cJ)'), ['\n']);
+  assertEquals(safeRegexCapture('😀', '(\\uD83D\\uDE00)'), ['😀']);
+  assertThrows(() =>
+    rt.invokeSync('regexCapture', {
+      value: Array.from({ length: 10 }, () => 'a'.repeat(3000)),
+      pattern: '(a+)',
+    }, { dataModel: {} })
+  );
   assertThrows(() => safeRegexCapture('aa', '(a)\\1'), Error, 'backreferences');
   assertThrows(() => safeRegexCapture('a', '(?=a)'), Error, 'Lookarounds');
   assertThrows(() => safeRegexCapture('a', '(?<x>a)'), Error, 'named groups');

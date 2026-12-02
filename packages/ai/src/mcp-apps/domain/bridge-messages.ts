@@ -1,6 +1,6 @@
 /**
- * Reserved sandbox-control classifier, per-method MCP Apps JSON-RPC 2.0 validators,
- * and widget dimension clamping / resize throttling.
+ * Reserved sandbox-control classifier and per-method MCP Apps JSON-RPC 2.0 validators
+ * (requests, notifications, and responses).
  *
  * @module
  */
@@ -50,49 +50,34 @@ const KNOWN_BRIDGE_METHODS = new Set<string>([
   MCP_UI_REQUEST_DISPLAY_MODE_METHOD,
   'tools/call',
   'resources/read',
+  'ping',
+  'notifications/message',
 ]);
 
-/** Validated MCP Apps JSON-RPC 2.0 bridge message envelope. */
+/** Validated JSON-RPC 2.0 error object inside a bridge response. */
+export interface ValidatedMcpUiBridgeError {
+  /** Numeric JSON-RPC error code. */
+  readonly code: number;
+  /** Human-readable JSON-RPC error message. */
+  readonly message: string;
+  /** Optional structured error data. */
+  readonly data?: unknown;
+}
+
+/** Validated MCP Apps JSON-RPC 2.0 bridge message (request, notification, or response). */
 export interface ValidatedMcpUiBridgeMessage {
   /** JSON-RPC protocol version literal. */
   readonly jsonrpc: '2.0';
-  /** Optional request correlation identifier. */
+  /** Correlation identifier (required on responses; optional on requests/notifications). */
   readonly id?: string | number;
-  /** Validated MCP Apps or MCP method name. */
-  readonly method: string;
-  /** Optional validated parameters record. */
+  /** Validated MCP Apps or MCP method name (present on requests/notifications). */
+  readonly method?: string;
+  /** Optional validated parameters record (on requests/notifications). */
   readonly params?: Readonly<Record<string, unknown>>;
-}
-
-/** Bounds applied by {@link clampWidgetDimensions}. */
-export interface WidgetDimensionBounds {
-  /** Minimum height in CSS pixels (default `100`). */
-  readonly minHeight?: number;
-  /** Maximum height in CSS pixels (default `2000`). */
-  readonly maxHeight?: number;
-  /** Minimum width in CSS pixels (default `200`). */
-  readonly minWidth?: number;
-  /** Maximum width in CSS pixels (default `3000`). */
-  readonly maxWidth?: number;
-  /** Minimum pixel change required to emit an update (default `5`). */
-  readonly minDeltaPx?: number;
-}
-
-/** Clamped widget dimensions produced by {@link clampWidgetDimensions}. */
-export interface ClampedWidgetDimensions {
-  /** Clamped CSS pixel height when supplied and finite. */
-  readonly height?: number;
-  /** Clamped CSS pixel width when supplied and finite. */
-  readonly width?: number;
-}
-
-/** Stateful dimension resize throttle enforcing `minDeltaPx` and `throttleMs`. */
-export interface WidgetDimensionThrottle {
-  /** Evaluate a candidate resize update; returns clamped dimensions or `null` when suppressed. */
-  accept(
-    input: { readonly width?: unknown; readonly height?: unknown },
-    nowMs?: number,
-  ): ClampedWidgetDimensions | null;
+  /** Result payload (on successful JSON-RPC responses). */
+  readonly result?: unknown;
+  /** Error object (on error JSON-RPC responses). */
+  readonly error?: ValidatedMcpUiBridgeError;
 }
 
 /**
@@ -103,7 +88,53 @@ export function isSandboxControlMethod(method: string): boolean {
   return method.startsWith(SANDBOX_CONTROL_PREFIX);
 }
 
-/** Validate an MCP Apps JSON-RPC 2.0 bridge message and method-specific required params. */
+function isValidRpcId(id: unknown): id is string | number {
+  return typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
+}
+
+function validateJsonRpcResponse(rec: Record<string, unknown>): ValidatedMcpUiBridgeMessage {
+  if (!isValidRpcId(rec.id)) {
+    throw new McpUiError(
+      'Bridge JSON-RPC response requires a string or finite number id.',
+      'MCP_UI_INVALID_MESSAGE',
+    );
+  }
+  const hasResult = Object.hasOwn(rec, 'result');
+  const hasError = Object.hasOwn(rec, 'error');
+  if (hasResult === hasError) {
+    throw new McpUiError(
+      'Bridge JSON-RPC response must carry exactly one of "result" or "error".',
+      'MCP_UI_INVALID_MESSAGE',
+    );
+  }
+  if (hasError) {
+    const err = rec.error;
+    if (
+      typeof err !== 'object' || err === null || Array.isArray(err) ||
+      typeof (err as Record<string, unknown>).code !== 'number' ||
+      !Number.isFinite((err as Record<string, unknown>).code) ||
+      typeof (err as Record<string, unknown>).message !== 'string'
+    ) {
+      throw new McpUiError(
+        'Bridge JSON-RPC error response requires numeric error.code and string error.message.',
+        'MCP_UI_INVALID_MESSAGE',
+      );
+    }
+    const errRec = err as Record<string, unknown>;
+    return Object.freeze({
+      jsonrpc: '2.0',
+      id: rec.id,
+      error: Object.freeze({
+        code: errRec.code as number,
+        message: errRec.message as string,
+        ...(Object.hasOwn(errRec, 'data') ? { data: errRec.data } : {}),
+      }),
+    });
+  }
+  return Object.freeze({ jsonrpc: '2.0', id: rec.id, result: rec.result });
+}
+
+/** Validate an MCP Apps JSON-RPC 2.0 bridge message (request, notification, or response). */
 export function validateMcpUiBridgeMessage(
   raw: unknown,
   options: BridgePayloadBudgetOptions = {},
@@ -116,16 +147,16 @@ export function validateMcpUiBridgeMessage(
   if (rec.jsonrpc !== '2.0') {
     throw new McpUiError('Bridge message requires jsonrpc: "2.0".', 'MCP_UI_INVALID_MESSAGE');
   }
+  if (rec.method === undefined && (Object.hasOwn(rec, 'result') || Object.hasOwn(rec, 'error'))) {
+    return validateJsonRpcResponse(rec);
+  }
   if (typeof rec.method !== 'string' || !KNOWN_BRIDGE_METHODS.has(rec.method)) {
     throw new McpUiError(
       `Unknown or unsupported MCP Apps bridge method "${String(rec.method)}".`,
       'MCP_UI_UNKNOWN_METHOD',
     );
   }
-  if (
-    rec.id !== undefined && typeof rec.id !== 'string' &&
-    !(typeof rec.id === 'number' && Number.isFinite(rec.id))
-  ) {
+  if (rec.id !== undefined && !isValidRpcId(rec.id)) {
     throw new McpUiError(
       'Bridge message id must be a string or finite number.',
       'MCP_UI_INVALID_MESSAGE',
@@ -204,65 +235,3 @@ export const mcpUiBridgeMessageSchema: StandardSchemaV1<unknown, ValidatedMcpUiB
     },
   },
 };
-
-/**
- * Clamp untrusted guest resize dimensions into safe host bounds
- * (`height: 100..2000`, `width: 200..3000` by default).
- */
-export function clampWidgetDimensions(
-  input: { readonly width?: unknown; readonly height?: unknown },
-  bounds: WidgetDimensionBounds = {},
-): ClampedWidgetDimensions {
-  const minH = bounds.minHeight ?? 100;
-  const maxH = bounds.maxHeight ?? 2_000;
-  const minW = bounds.minWidth ?? 200;
-  const maxW = bounds.maxWidth ?? 3_000;
-
-  const clampAxis = (val: unknown, min: number, max: number): number | undefined => {
-    if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
-    return Math.round(Math.max(min, Math.min(max, val)));
-  };
-
-  const width = clampAxis(input.width, minW, maxW);
-  const height = clampAxis(input.height, minH, maxH);
-  return Object.freeze({
-    ...(width !== undefined ? { width } : {}),
-    ...(height !== undefined ? { height } : {}),
-  });
-}
-
-/**
- * Create a resize throttle enforcing {@link clampWidgetDimensions}, `minDeltaPx` (`5`),
- * and `throttleMs` (`100`) to prevent resize-loop thrashing from guest iframes.
- */
-export function createDimensionThrottle(
-  options: WidgetDimensionBounds & { readonly throttleMs?: number } = {},
-): WidgetDimensionThrottle {
-  const minDelta = options.minDeltaPx ?? 5;
-  const throttleMs = options.throttleMs ?? 100;
-  let lastEmitMs = -Infinity;
-  let lastWidth: number | undefined;
-  let lastHeight: number | undefined;
-
-  return {
-    accept(
-      input: { readonly width?: unknown; readonly height?: unknown },
-      nowMs = Date.now(),
-    ): ClampedWidgetDimensions | null {
-      const clamped = clampWidgetDimensions(input, options);
-      if (clamped.width === undefined && clamped.height === undefined) return null;
-      if (nowMs - lastEmitMs < throttleMs) return null;
-
-      const widthChanged = clamped.width !== undefined &&
-        (lastWidth === undefined || Math.abs(clamped.width - lastWidth) >= minDelta);
-      const heightChanged = clamped.height !== undefined &&
-        (lastHeight === undefined || Math.abs(clamped.height - lastHeight) >= minDelta);
-      if (!widthChanged && !heightChanged) return null;
-
-      lastEmitMs = nowMs;
-      if (clamped.width !== undefined) lastWidth = clamped.width;
-      if (clamped.height !== undefined) lastHeight = clamped.height;
-      return clamped;
-    },
-  };
-}

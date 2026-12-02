@@ -100,6 +100,13 @@ export function parseSafeCaptureAst(
       const target = SIMPLE_ESC[ch]!;
       return { kind: 'atom', matcher: (cp) => cp === target };
     }
+    if (ch === 'c') {
+      const ctrl = pattern[pos + 1];
+      if (!ctrl || !/^[A-Za-z]$/.test(ctrl)) throw new SyntaxError('Invalid \\c escape.');
+      pos += 2;
+      const target = String.fromCharCode(ctrl.charCodeAt(0) % 32);
+      return { kind: 'atom', matcher: (cp) => cp === target };
+    }
     if (ch === 'x') {
       const hex = pattern.slice(pos + 1, pos + 3);
       if (!/^[0-9A-Fa-f]{2}$/.test(hex)) throw new SyntaxError('Invalid \\x escape.');
@@ -118,8 +125,24 @@ export function parseSafeCaptureAst(
       }
       const hex = pattern.slice(pos + 1, pos + 5);
       if (!/^[0-9A-Fa-f]{4}$/.test(hex)) throw new SyntaxError('Invalid \\u escape.');
+      const hi = parseInt(hex, 16);
+      if (
+        hi >= 0xd800 && hi <= 0xdbff &&
+        pattern[pos + 5] === '\\' && pattern[pos + 6] === 'u'
+      ) {
+        const loHex = pattern.slice(pos + 7, pos + 11);
+        if (/^[0-9A-Fa-f]{4}$/.test(loHex)) {
+          const lo = parseInt(loHex, 16);
+          if (lo >= 0xdc00 && lo <= 0xdfff) {
+            pos += 11;
+            const combined = 0x10000 + ((hi - 0xd800) << 10) + (lo - 0xdc00);
+            const target = String.fromCodePoint(combined);
+            return { kind: 'atom', matcher: (cp) => cp === target };
+          }
+        }
+      }
       pos += 5;
-      const target = String.fromCodePoint(parseInt(hex, 16));
+      const target = String.fromCodePoint(hi);
       return { kind: 'atom', matcher: (cp) => cp === target };
     }
     const lit = String.fromCodePoint(pattern.codePointAt(pos)!);

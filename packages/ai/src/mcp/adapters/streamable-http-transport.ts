@@ -59,13 +59,15 @@ export class StreamableHttpMcpTransport implements McpTransportPort {
 
   /** Construct a Streamable-HTTP MCP transport from injected config. */
   constructor(config: StreamableHttpMcpTransportConfig) {
+    const authHeaders = headersForAuth(config.auth);
     const connectorConfig = {
       serverId: config.serverId,
       url: config.url,
       headers: {
-        ...headersForAuth(config.auth),
+        ...authHeaders,
         ...(config.headers ?? {}),
       },
+      authHeaderNames: Object.keys(authHeaders),
       fetch: config.fetch,
       ...(config.protocolVersion !== undefined ? { protocolVersion: config.protocolVersion } : {}),
       ...(config.clientCapabilities !== undefined

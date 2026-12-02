@@ -151,19 +151,12 @@ export function attachExtractedMcpResources(
   }
   if (resultMetaUri && !uiMap.has(resultMetaUri)) {
     hasResultUiOverride = true;
-    let uiMeta: McpUiResourceMeta | undefined;
-    try {
-      uiMeta = parseMcpUiResourceMeta(result._meta);
-    } catch {
-      uiMeta = undefined;
-    }
     uiMap.set(resultMetaUri, {
       uri: resultMetaUri,
       src: resultMetaUri,
       ...optionalString('serverId', context.serverId),
       ...optionalString('toolName', context.toolName),
       ...optionalString('toolCallId', context.toolCallId),
-      ...(uiMeta !== undefined ? { uiMeta } : {}),
     });
   }
 

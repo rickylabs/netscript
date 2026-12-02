@@ -1,3 +1,4 @@
+import { AiError } from '../../contracts/errors.ts';
 import type {
   McpClientConnection,
   McpClientConnector,
@@ -90,10 +91,23 @@ export function createTanstackStdioConnector(): McpClientConnector {
   };
 }
 
+function assertSupportedTanstackOptions(serverId: string, options: McpConnectOptions): void {
+  const ctx = options.context;
+  if (
+    ctx?.auth !== undefined || ctx?.principal !== undefined || ctx?.traceparent !== undefined ||
+    ctx?.clientCapabilities !== undefined
+  ) {
+    throw new AiError(
+      `MCP server "${serverId}" is configured in "tanstack" mode, which cannot forward per-call delegated auth, principal, traceparent, or clientCapabilities. Configure mode: "raw" on StreamableHttpMcpTransport to prevent falling back to shared credentials.`,
+    );
+  }
+}
+
 function toConnection(serverId: string, client: TanstackClient): McpClientConnection {
   return {
     async listTools(options: McpConnectOptions = {}): Promise<readonly McpToolDescriptor[]> {
       options.signal?.throwIfAborted();
+      assertSupportedTanstackOptions(serverId, options);
       const tools = await settleWithSignal(client.tools(), options.signal);
       return tools.map((tool) => toMcpToolDescriptor(serverId, tool));
     },
@@ -103,6 +117,7 @@ function toConnection(serverId: string, client: TanstackClient): McpClientConnec
       options: McpConnectOptions = {},
     ): Promise<McpToolResult> {
       options.signal?.throwIfAborted();
+      assertSupportedTanstackOptions(serverId, options);
       const result = await settleWithSignal(client.callTool(name, args), options.signal);
       if (result.isError) {
         return {
@@ -122,6 +137,7 @@ function toConnection(serverId: string, client: TanstackClient): McpClientConnec
       uri: string,
       options: McpConnectOptions = {},
     ): Promise<McpReadResourceResult> {
+      assertSupportedTanstackOptions(serverId, options);
       return settleWithSignal(client.readResource(uri), options.signal);
     },
     close(options: McpConnectOptions = {}): Promise<void> {

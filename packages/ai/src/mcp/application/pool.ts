@@ -141,19 +141,18 @@ export class McpTransportPool implements McpTransportPort {
     if (route === undefined) {
       throw new AiError(`MCP tool "${name}" is not registered in pool "${this.serverId}".`);
     }
-    if (options.context?.caller !== undefined) {
-      if (route.descriptor === undefined) {
-        await this.listTools(options);
-        route = this.#routes.get(name);
-      }
-      if (route?.descriptor === undefined) {
-        throw new McpUiError(
-          `MCP tool "${name}" is not discovered; refusing "${options.context.caller}" call without verified visibility.`,
-          'MCP_UI_TOOL_VISIBILITY_DENIED',
-        );
-      }
-      assertToolCallableByCaller(route.descriptor, options.context.caller);
+    const caller = options.context?.caller ?? 'model';
+    if (route.descriptor === undefined) {
+      await this.listTools(options);
+      route = this.#routes.get(name);
     }
+    if (route?.descriptor === undefined) {
+      throw new McpUiError(
+        `MCP tool "${name}" is not discovered; refusing "${caller}" call without verified visibility.`,
+        'MCP_UI_TOOL_VISIBILITY_DENIED',
+      );
+    }
+    assertToolCallableByCaller(route.descriptor, caller);
     const result = await route.transport.callTool(route.remoteName, args, options);
     return attachExtractedMcpResources(result, {
       serverId: route.transport.serverId,

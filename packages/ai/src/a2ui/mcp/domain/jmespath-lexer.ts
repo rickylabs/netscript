@@ -98,11 +98,15 @@ function readRawString(src: string, start: number): { value: string; next: numbe
     const ch = src[i]!;
     if (ch === '\\' && i + 1 < src.length) {
       const next = src[i + 1]!;
-      if (next === "'" || next === '\\') {
-        out += next;
+      if (next === "'") {
+        out += "'";
         i += 2;
         continue;
       }
+      // Per JMESPath raw-string ABNF, backslash before any non-quote char is preserved literally.
+      out += ch + next;
+      i += 2;
+      continue;
     }
     if (ch === "'") return { value: out, next: i + 1 };
     out += ch;

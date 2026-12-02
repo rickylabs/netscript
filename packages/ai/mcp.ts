@@ -78,38 +78,3 @@ export {
   type McpTransportPoolSnapshot,
   type McpTransportPort,
 } from './src/ports/mcp-transport.ts';
-export type { ExtractedA2uiMcpResource } from './src/a2ui/mcp/domain/resources.ts';
-export { A2UI_PROTOCOL_VERSION } from './src/a2ui/domain/types.ts';
-export type {
-  A2uiAccessibilityAttributes,
-  A2uiAction,
-  A2uiCheckRule,
-  A2uiComponentNode,
-  A2uiDataBinding,
-  A2uiDynamicBoolean,
-  A2uiDynamicNumber,
-  A2uiDynamicString,
-  A2uiDynamicStringList,
-  A2uiDynamicValue,
-  A2uiEventAction,
-  A2uiExtensions,
-  A2uiFunctionAction,
-  A2uiFunctionCall,
-  A2uiFunctionError,
-  A2uiFunctionResponse,
-  A2uiTemplateChildList,
-} from './src/a2ui/domain/types.ts';
-export type {
-  AgentFunctionResponseMessage,
-  AgentToRendererMessage,
-  CallRendererFunctionMessage,
-  CreateSurfaceMessage,
-  DeleteSurfaceMessage,
-  UpdateComponentsMessage,
-  UpdateDataModelMessage,
-} from './src/a2ui/domain/messages.ts';
-export type {
-  McpUiResourceCsp,
-  McpUiResourceMeta,
-  McpUiResourcePermissions,
-} from './src/mcp-apps/domain/types.ts';

@@ -158,13 +158,19 @@ export function resolveToolVisibility(meta: unknown): readonly McpUiToolVisibili
 }
 
 /**
- * Filter a discovered tool list for model/LLM visibility, excluding tools restricted to `['app']`
- * (or `[]`). Omitted visibility defaults to `['model', 'app']`.
+ * Filter discovered tools for model visibility (default `['model', 'app']`), hiding any tool
+ * restricted to `['app']` or carrying malformed `_meta.ui` without aborting healthy servers.
  */
 export function filterModelVisibleTools<
   TTool extends { readonly _meta?: Readonly<Record<string, unknown>> },
 >(tools: readonly TTool[]): readonly TTool[] {
-  return tools.filter((tool) => resolveToolVisibility(tool._meta).includes('model'));
+  return tools.filter((tool) => {
+    try {
+      return resolveToolVisibility(tool._meta).includes('model');
+    } catch {
+      return false;
+    }
+  });
 }
 
 /**
@@ -187,6 +193,10 @@ export function assertToolCallableByCaller(
   }
 }
 
+function invalidResourceMeta(message: string): never {
+  throw new McpUiError(message, 'MCP_UI_INVALID_RESOURCE_META');
+}
+
 /** Parse and validate resource-level `_meta.ui` (`csp`, `permissions`, `prefersBorder`, `domain`). */
 export function parseMcpUiResourceMeta(meta: unknown): McpUiResourceMeta | undefined {
   if (!isPlainRecord(meta)) return undefined;
@@ -199,37 +209,28 @@ export function parseMcpUiResourceMeta(meta: unknown): McpUiResourceMeta | undef
   let permissions: McpUiResourcePermissions | undefined;
   if (Object.hasOwn(ui, 'permissions') && ui.permissions !== undefined) {
     if (!isPlainRecord(ui.permissions)) {
-      throw new McpUiError(
-        'Resource _meta.ui.permissions must be an object.',
-        'MCP_UI_INVALID_RESOURCE_META',
-      );
+      invalidResourceMeta('Resource _meta.ui.permissions must be an object.');
     }
     permissions = normalizeMcpUiPermissions(ui.permissions);
   }
   let prefersBorder: boolean | undefined;
   if (Object.hasOwn(ui, 'prefersBorder') && ui.prefersBorder !== undefined) {
     if (typeof ui.prefersBorder !== 'boolean') {
-      throw new McpUiError(
-        'Resource _meta.ui.prefersBorder must be a boolean.',
-        'MCP_UI_INVALID_RESOURCE_META',
-      );
+      invalidResourceMeta('Resource _meta.ui.prefersBorder must be a boolean.');
     }
     prefersBorder = ui.prefersBorder;
   }
   let domain: string | undefined;
   if (Object.hasOwn(ui, 'domain') && ui.domain !== undefined) {
     if (typeof ui.domain !== 'string' || ui.domain.trim().length === 0) {
-      throw new McpUiError(
-        'Resource _meta.ui.domain must be a non-empty string.',
-        'MCP_UI_INVALID_RESOURCE_META',
-      );
+      invalidResourceMeta('Resource _meta.ui.domain must be a non-empty string.');
     }
     domain = ui.domain.trim();
   }
 
   if (
-    csp === undefined && permissions === undefined &&
-    prefersBorder === undefined && domain === undefined
+    csp === undefined && permissions === undefined && prefersBorder === undefined &&
+    domain === undefined
   ) {
     return undefined;
   }
@@ -271,11 +272,9 @@ export function resolveResourceUiMeta(
 ): McpUiResourceMeta | undefined {
   const fromRead = parseMcpUiResourceMeta(readMeta);
   const fromList = parseMcpUiResourceMeta(listMeta);
-  if (!fromRead && !fromList) return undefined;
-  return Object.freeze({
-    ...(fromList ?? {}),
-    ...(fromRead ?? {}),
-  });
+  return !fromRead && !fromList
+    ? undefined
+    : Object.freeze({ ...(fromList ?? {}), ...(fromRead ?? {}) });
 }
 
 /**
