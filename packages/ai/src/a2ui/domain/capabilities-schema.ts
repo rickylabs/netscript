@@ -41,7 +41,10 @@ export const rendererCapabilitiesSchema: StandardSchemaV1<unknown, A2uiRendererC
       const inlineCatalogs: readonly A2uiCatalogDefinition[] | undefined =
         Array.isArray(v1.inlineCatalogs)
           ? v1.inlineCatalogs.filter((c): c is A2uiCatalogDefinition =>
-            isRecord(c) && isNonEmptyString(c.catalogId) && isRecord(c.components)
+            isRecord(c) &&
+            isNonEmptyString(c.catalogId) &&
+            (c.components === undefined || isRecord(c.components)) &&
+            (c.functions === undefined || isRecord(c.functions))
           )
           : undefined;
       return {

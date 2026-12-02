@@ -236,9 +236,10 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           return {
             ok: false,
             errors: [
-              makeSurfaceError(
+              makeStructuredError(
                 'VALIDATION_FAILED',
                 surfaceId,
+                '/dataModel',
                 err instanceof Error ? err.message : 'Invalid initial dataModel.',
               ),
             ],
@@ -312,15 +313,10 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           ],
         };
       }
+      let nextDataModel: Readonly<Record<string, unknown>>;
       try {
-        if (enforceSecretGuard) assertNoUnredactedSecrets(value);
-        const next: A2uiSurfaceState = {
-          ...current,
-          dataModel: applyDataModelUpdate(current.dataModel, path, value),
-        };
-        surfaces.set(surfaceId, next);
-        notify(surfaceId, next);
-        return { ok: true, errors: [] };
+        nextDataModel = applyDataModelUpdate(current.dataModel, path, value);
+        if (enforceSecretGuard) assertNoUnredactedSecrets(nextDataModel);
       } catch (err) {
         return {
           ok: false,
@@ -334,6 +330,10 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           ],
         };
       }
+      const next: A2uiSurfaceState = { ...current, dataModel: nextDataModel };
+      surfaces.set(surfaceId, next);
+      notify(surfaceId, next);
+      return { ok: true, errors: [] };
     }
 
     if ('deleteSurface' in msg) {
@@ -432,7 +432,10 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         );
         return {
           version: A2UI_PROTOCOL_VERSION,
-          rendererFunctionResponse: { functionCallId: call.functionCallId, value },
+          rendererFunctionResponse: {
+            functionCallId: call.functionCallId,
+            value: value === undefined ? null : value,
+          },
         };
       } catch (err) {
         return {

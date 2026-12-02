@@ -8,8 +8,9 @@
  */
 
 import { BASIC_CATALOG_FUNCTIONS } from './basic-catalog.ts';
-import { type A2uiDataScope, resolveJsonPointer } from './json-pointer.ts';
-import { compileSafeA2uiRegex } from './safe-regex.ts';
+import { evalFormatDate, evalFormatString } from './formatters.ts';
+import type { A2uiDataScope } from './json-pointer.ts';
+import { compileSafeA2uiRegex } from './regex/nfa.ts';
 import {
   createOriginCheckedLinkPolicy,
   type LinkProvenanceSource,
@@ -122,38 +123,14 @@ function evalEmail(value: unknown): A2uiValidationResult {
     : fail('INVALID_EMAIL', 'Value must be a valid email address.');
 }
 
-function evalFormatString(template: unknown, context: A2uiFunctionEvalContext): string {
-  const raw = typeof template === 'string' ? template : String(template ?? '');
-  return raw.replace(/\$\{([^}]+)\}/g, (_match, expr: string) => {
-    const resolved = resolveJsonPointer(context.dataModel, expr.trim(), context.scopes);
-    return resolved === undefined || resolved === null ? '' : String(resolved);
-  });
-}
-
-function evalFormatDate(value: unknown, format: unknown, locale: string): string {
-  const date = value instanceof Date
-    ? value
-    : typeof value === 'number' || typeof value === 'string'
-    ? new Date(value)
-    : undefined;
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const fmt = typeof format === 'string' ? format : 'yyyy-MM-dd';
-  if (fmt === 'ISO') return date.toISOString();
-  if (fmt === 'short' || fmt === 'medium' || fmt === 'long' || fmt === 'full') {
-    try {
-      return new Intl.DateTimeFormat(locale, { dateStyle: fmt, timeZone: 'UTC' }).format(date);
-    } catch {
-      return date.toISOString();
-    }
+function toA2uiBoolean(value: unknown): boolean {
+  if (
+    value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    typeof (value as { valid?: unknown }).valid === 'boolean'
+  ) {
+    return (value as { valid: boolean }).valid;
   }
-  const pad2 = (n: number): string => String(n).padStart(2, '0');
-  return fmt
-    .replaceAll('yyyy', String(date.getUTCFullYear()))
-    .replaceAll('MM', pad2(date.getUTCMonth() + 1))
-    .replaceAll('dd', pad2(date.getUTCDate()))
-    .replaceAll('HH', pad2(date.getUTCHours()))
-    .replaceAll('mm', pad2(date.getUTCMinutes()))
-    .replaceAll('ss', pad2(date.getUTCSeconds()));
+  return Boolean(value);
 }
 
 function evalPluralize(args: Readonly<Record<string, unknown>>, locale: string): string {
@@ -190,96 +167,107 @@ export function createBasicCatalogFunctionRuntime(
   const linkPolicy = options.linkPolicy ?? createOriginCheckedLinkPolicy();
   const defaultLocale = options.locale ?? 'en-US';
 
-  return {
-    invoke(name, args, context): unknown {
-      if (name === '@index') {
-        const current = context.scopes?.at(-1);
-        return (current?.index ?? 0) + (asFiniteNumber(args.offset) ?? 0);
+  const invoke = (
+    name: string,
+    args: Readonly<Record<string, unknown>>,
+    context: A2uiFunctionEvalContext,
+  ): unknown => {
+    if (name === '@index') {
+      const current = context.scopes?.at(-1);
+      if (!current) {
+        throw new Error('"@index" requires an active template scope.');
       }
-      if (!Object.hasOwn(BASIC_CATALOG_FUNCTIONS, name)) {
-        throw new Error(`Unknown Basic Catalog function "${name}".`);
-      }
-      const schema = BASIC_CATALOG_FUNCTIONS[name]!;
-      const caller = context.caller ?? 'renderer';
-      if (
-        schema.allowedCallers && schema.allowedCallers !== 'both' &&
-        schema.allowedCallers !== caller
-      ) {
-        throw new Error(`Function "${name}" is not allowed for caller "${caller}".`);
-      }
-      if (schema.requiresUserActivation && context.userActivated !== true) {
-        throw new Error(`Function "${name}" requires transient user activation.`);
-      }
+      return current.index + (asFiniteNumber(args.offset) ?? 0);
+    }
+    if (!Object.hasOwn(BASIC_CATALOG_FUNCTIONS, name)) {
+      throw new Error(`Unknown Basic Catalog function "${name}".`);
+    }
+    const schema = BASIC_CATALOG_FUNCTIONS[name]!;
+    const caller = context.caller ?? 'renderer';
+    if (
+      schema.allowedCallers && schema.allowedCallers !== 'both' &&
+      schema.allowedCallers !== caller
+    ) {
+      throw new Error(`Function "${name}" is not allowed for caller "${caller}".`);
+    }
+    if (schema.requiresUserActivation && context.userActivated !== true) {
+      throw new Error(`Function "${name}" requires transient user activation.`);
+    }
 
-      const locale = context.locale ?? defaultLocale;
-      switch (name) {
-        case 'required':
-          return evalRequired(args.value);
-        case 'regex':
-          return evalRegex(args.value, args.pattern);
-        case 'length':
-          return evalLength(args.value, args.min, args.max);
-        case 'numeric':
-          return evalNumeric(args.value, args.min, args.max);
-        case 'email':
-          return evalEmail(args.value);
-        case 'formatString':
-          return evalFormatString(args.value, context);
-        case 'formatNumber': {
-          const n = asFiniteNumber(args.value);
-          if (n === undefined) return '';
-          const decimals = clampDecimals(args.decimals);
-          try {
-            return new Intl.NumberFormat(locale, {
-              useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
-              minimumFractionDigits: decimals,
-              maximumFractionDigits: decimals,
-            }).format(n);
-          } catch {
-            return '';
-          }
+    const locale = context.locale ?? defaultLocale;
+    switch (name) {
+      case 'required':
+        return evalRequired(args.value);
+      case 'regex':
+        return evalRegex(args.value, args.pattern);
+      case 'length':
+        return evalLength(args.value, args.min, args.max);
+      case 'numeric':
+        return evalNumeric(args.value, args.min, args.max);
+      case 'email':
+        return evalEmail(args.value);
+      case 'formatString':
+        return evalFormatString(
+          args.value,
+          context,
+          (fnName, fnArgs) => invoke(fnName, fnArgs, context),
+        );
+      case 'formatNumber': {
+        const n = asFiniteNumber(args.value);
+        if (n === undefined) return '';
+        const decimals = clampDecimals(args.decimals);
+        try {
+          return new Intl.NumberFormat(locale, {
+            useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals,
+          }).format(n);
+        } catch {
+          return '';
         }
-        case 'formatCurrency': {
-          const n = asFiniteNumber(args.value);
-          if (n === undefined) return '';
-          const decimals = clampDecimals(args.decimals);
-          const currency = typeof args.currency === 'string' ? args.currency : 'USD';
-          try {
-            return new Intl.NumberFormat(locale, {
-              style: 'currency',
-              currency,
-              useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
-              minimumFractionDigits: decimals,
-              maximumFractionDigits: decimals,
-            }).format(n);
-          } catch {
-            return '';
-          }
-        }
-        case 'formatDate':
-          return evalFormatDate(args.value, args.format, locale);
-        case 'pluralize':
-          return evalPluralize(args, locale);
-        case 'openUrl': {
-          const decision = linkPolicy.evaluate({
-            url: typeof args.url === 'string' ? args.url : '',
-            source: context.linkSource ?? 'model',
-            userActivated: context.userActivated,
-            requireUserActivation: true,
-          });
-          if (!decision.allowed) throw new Error(`openUrl rejected (${decision.reason}).`);
-          options.onOpenUrl?.(decision.url);
-          return undefined;
-        }
-        case 'and':
-          return (Array.isArray(args.values) ? args.values : []).every(Boolean);
-        case 'or':
-          return (Array.isArray(args.values) ? args.values : []).some(Boolean);
-        case 'not':
-          return !args.value;
-        default:
-          throw new Error(`Unhandled Basic Catalog function "${name}".`);
       }
-    },
+      case 'formatCurrency': {
+        const n = asFiniteNumber(args.value);
+        if (n === undefined) return '';
+        const decimals = clampDecimals(args.decimals);
+        const currency = typeof args.currency === 'string' ? args.currency : 'USD';
+        try {
+          return new Intl.NumberFormat(locale, {
+            style: 'currency',
+            currency,
+            useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
+            minimumFractionDigits: decimals,
+            maximumFractionDigits: decimals,
+          }).format(n);
+        } catch {
+          return '';
+        }
+      }
+      case 'formatDate':
+        return evalFormatDate(args.value, args.format, locale);
+      case 'pluralize':
+        return evalPluralize(args, locale);
+      case 'openUrl': {
+        const decision = linkPolicy.evaluate({
+          url: typeof args.url === 'string' ? args.url : '',
+          source: context.linkSource ?? 'model',
+          userActivated: context.userActivated,
+          requireUserActivation: true,
+        });
+        if (!decision.allowed) throw new Error(`openUrl rejected (${decision.reason}).`);
+        options.onOpenUrl?.(decision.url);
+        return undefined;
+      }
+      case 'and':
+        return (Array.isArray(args.values) ? args.values : []).every(toA2uiBoolean);
+      case 'or':
+        return (Array.isArray(args.values) ? args.values : []).some(toA2uiBoolean);
+      case 'not':
+        return !toA2uiBoolean(args.value);
+      default:
+        throw new Error(`Unhandled Basic Catalog function "${name}".`);
+    }
   };
+
+  return { invoke };
 }

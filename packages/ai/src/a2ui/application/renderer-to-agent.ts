@@ -297,7 +297,7 @@ function makeAgentFnResponse(
     version: A2UI_PROTOCOL_VERSION,
     agentFunctionResponse: 'error' in outcome
       ? { functionCallId, error: outcome.error }
-      : { functionCallId, value: outcome.value },
+      : { functionCallId, value: outcome.value === undefined ? null : outcome.value },
   };
 }
 
@@ -433,25 +433,51 @@ export function createRendererToAgentProcessor(
         }
 
         let timer: ReturnType<typeof setTimeout> | undefined;
+        let timedOut = false;
+        const timeoutErr = new A2uiFunctionCallError(
+          'TIMEOUT',
+          `Agent function "${fnName}" timed out.`,
+        );
         try {
           const timeoutPromise = new Promise<never>((_resolve, reject) => {
             timer = setTimeout(() => {
-              controller.abort(new Error('timeout'));
-              reject(new A2uiFunctionCallError('TIMEOUT', `Agent function "${fnName}" timed out.`));
+              timedOut = true;
+              reject(timeoutErr);
+              controller.abort(timeoutErr);
             }, timeoutMs);
           });
           const value = await Promise.race([
-            Promise.resolve(
+            Promise.resolve().then(() =>
               registration.execute(callFunction.args ?? {}, {
                 surfaceId,
                 signal: controller.signal,
                 caller: execOpts.caller,
-              }),
+              })
             ),
             timeoutPromise,
           ]);
+          if (timedOut) {
+            return {
+              handled: true,
+              replies: [
+                makeAgentFnResponse(functionCallId, {
+                  error: { code: 'TIMEOUT', message: timeoutErr.message },
+                }),
+              ],
+            };
+          }
           return { handled: true, replies: [makeAgentFnResponse(functionCallId, { value })] };
         } catch (err) {
+          if (timedOut) {
+            return {
+              handled: true,
+              replies: [
+                makeAgentFnResponse(functionCallId, {
+                  error: { code: 'TIMEOUT', message: timeoutErr.message },
+                }),
+              ],
+            };
+          }
           const code = err instanceof A2uiFunctionCallError ? err.code : 'EXECUTION_ERROR';
           const message = err instanceof Error ? err.message : 'Agent function execution failed.';
           return {

@@ -250,11 +250,7 @@ export function parseComponentsList(
       pushIssue(issues, [...itemPath, '@catalogId'], '"@catalogId" must be a non-empty string.');
     }
     if (item['@metadata'] !== undefined) {
-      if (!isRecord(item['@metadata'])) {
-        pushIssue(issues, [...itemPath, '@metadata'], '"@metadata" must be an object.');
-      } else {
-        validateExtensionKeys(item['@metadata'], [...itemPath, '@metadata'], issues);
-      }
+      parseMetadata(item['@metadata'], [...itemPath, '@metadata'], issues);
     }
     for (const key of Object.keys(item)) {
       if (FORBIDDEN_OBJECT_KEYS.has(key)) {

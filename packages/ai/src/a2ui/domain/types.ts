@@ -239,8 +239,8 @@ export interface A2uiCatalogDefinition {
   readonly catalogId: string;
   /** Optional human-readable catalog title. */
   readonly title?: string;
-  /** Component schemas keyed by UAX #31 component name. */
-  readonly components: Readonly<Record<string, A2uiComponentSchema>>;
+  /** Component schemas keyed by UAX #31 component name (optional for function-only catalogs). */
+  readonly components?: Readonly<Record<string, A2uiComponentSchema>>;
   /** Function schemas keyed by UAX #31 function name. */
   readonly functions?: Readonly<Record<string, A2uiFunctionSchema>>;
 }

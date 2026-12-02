@@ -15,7 +15,7 @@ import {
   type SafeRegexAssertKind,
   type SafeRegexAstNode,
   type SafeRegexCharMatcher,
-} from './safe-regex-ast.ts';
+} from './ast.ts';
 
 const MAX_SAFE_REGEX_LENGTH = 256;
 const MAX_NFA_STATES = 512;

@@ -56,6 +56,8 @@ export function makeFunctionCallError(
 export function extractDirectChildIds(node: A2uiComponentNode): readonly string[] {
   const ids: string[] = [];
   if (typeof node.child === 'string') ids.push(node.child);
+  if (typeof node.trigger === 'string') ids.push(node.trigger);
+  if (typeof node.content === 'string') ids.push(node.content);
   if (typeof node.entryPointChild === 'string') ids.push(node.entryPointChild);
   if (typeof node.contentChild === 'string') ids.push(node.contentChild);
   if (Array.isArray(node.children)) {
@@ -64,6 +66,11 @@ export function extractDirectChildIds(node: A2uiComponentNode): readonly string[
     }
   } else if (isRecord(node.children) && typeof node.children.componentId === 'string') {
     ids.push(node.children.componentId);
+  }
+  if (Array.isArray(node.tabs)) {
+    for (const tab of node.tabs) {
+      if (isRecord(tab) && typeof tab.child === 'string') ids.push(tab.child);
+    }
   }
   return ids;
 }

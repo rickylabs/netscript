@@ -31,14 +31,14 @@ export const BASIC_CATALOG_COMPONENTS: Readonly<Record<string, A2uiComponentSche
     Column: { name: 'Column', requiredProps: ['children'] },
     List: { name: 'List', requiredProps: ['children'] },
     Card: { name: 'Card', requiredProps: ['child'] },
-    Tabs: { name: 'Tabs', requiredProps: ['tabItems'] },
-    Modal: { name: 'Modal', requiredProps: ['entryPointChild', 'contentChild'] },
+    Tabs: { name: 'Tabs', requiredProps: ['tabs'] },
+    Modal: { name: 'Modal', requiredProps: ['trigger', 'content'] },
     Divider: { name: 'Divider' },
     Button: { name: 'Button', requiredProps: ['child', 'action'] },
-    TextField: { name: 'TextField', requiredProps: ['label'] },
+    TextField: { name: 'TextField', requiredProps: ['label', 'value'] },
     CheckBox: { name: 'CheckBox', requiredProps: ['label', 'value'] },
     ChoicePicker: { name: 'ChoicePicker', requiredProps: ['options', 'value'] },
-    Slider: { name: 'Slider', requiredProps: ['value'] },
+    Slider: { name: 'Slider', requiredProps: ['value', 'max'] },
     DateTimeInput: { name: 'DateTimeInput', requiredProps: ['value'] },
   });
 

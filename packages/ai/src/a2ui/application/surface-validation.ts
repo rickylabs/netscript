@@ -20,6 +20,34 @@ import {
   makeSurfaceError,
 } from './dynamic-eval.ts';
 
+function isDynamicExpression(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (typeof value['@path'] === 'string' && Object.keys(value).length === 1) return true;
+  return typeof value['@call'] === 'string';
+}
+
+function matchesDeclaredType(value: unknown, expectedType: unknown): boolean {
+  if (typeof expectedType !== 'string') return true;
+  switch (expectedType) {
+    case 'string':
+      return typeof value === 'string';
+    case 'number':
+      return typeof value === 'number' && Number.isFinite(value);
+    case 'integer':
+      return typeof value === 'number' && Number.isInteger(value);
+    case 'boolean':
+      return typeof value === 'boolean';
+    case 'array':
+      return Array.isArray(value);
+    case 'object':
+      return isRecord(value);
+    case 'null':
+      return value === null;
+    default:
+      return true;
+  }
+}
+
 /** Resolve a component's schema safely using `Object.hasOwn` against registered catalogs. */
 export function resolveCatalogComponentSchema(
   catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
@@ -43,7 +71,7 @@ export function resolveCatalogComponentSchema(
       error: `Unregistered catalog "${resolvedCatalogId}" referenced by component "${node.id}".`,
     };
   }
-  const schema = Object.hasOwn(catalog.components, node.component)
+  const schema = catalog.components && Object.hasOwn(catalog.components, node.component)
     ? catalog.components[node.component]
     : undefined;
   if (!schema) {
@@ -122,17 +150,26 @@ export function validateAndMergeSurfaceComponents(
     if (resolved.schema.properties) {
       for (const [propName, propSchema] of Object.entries(resolved.schema.properties)) {
         if (!Object.hasOwn(node, propName) || node[propName] === undefined) continue;
+        const propVal = node[propName];
+        if (isDynamicExpression(propVal)) continue;
         const enumValues = propSchema.enum;
-        if (
-          Array.isArray(enumValues) && !isRecord(node[propName]) &&
-          !enumValues.includes(node[propName])
-        ) {
+        if (Array.isArray(enumValues) && !enumValues.includes(propVal)) {
           errors.push(
             makeStructuredError(
               'VALIDATION_FAILED',
               surface.surfaceId,
               `/components/${i}/${propName}`,
-              `Invalid value "${String(node[propName])}" for ${node.component}.${propName}.`,
+              `Invalid value "${String(propVal)}" for ${node.component}.${propName}.`,
+            ),
+          );
+          nodeValid = false;
+        } else if (!matchesDeclaredType(propVal, propSchema.type)) {
+          errors.push(
+            makeStructuredError(
+              'VALIDATION_FAILED',
+              surface.surfaceId,
+              `/components/${i}/${propName}`,
+              `Expected type "${String(propSchema.type)}" for ${node.component}.${propName}.`,
             ),
           );
           nodeValid = false;
@@ -142,6 +179,29 @@ export function validateAndMergeSurfaceComponents(
     if (nodeValid) {
       nextMap.set(node.id, structuredClone(node));
       incomingIndexById.set(node.id, i);
+    }
+  }
+
+  // Validate implicit Surface parent on incoming root component.
+  const rootIncomingIdx = incomingIndexById.get('root');
+  if (rootIncomingIdx !== undefined) {
+    const rootNode = nextMap.get('root');
+    if (rootNode) {
+      const rootResolved = resolveCatalogComponentSchema(catalogs, rootNode, surface.catalogId);
+      if (
+        !('error' in rootResolved) &&
+        rootResolved.schema.allowedParents &&
+        !rootResolved.schema.allowedParents.includes('Surface')
+      ) {
+        errors.push(
+          makeStructuredError(
+            'UNALLOWED_PARENT',
+            surface.surfaceId,
+            `/components/${rootIncomingIdx}`,
+            `Component "${rootNode.component}" is not allowed under root parent "Surface".`,
+          ),
+        );
+      }
     }
   }
 
