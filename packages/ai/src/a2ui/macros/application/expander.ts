@@ -89,8 +89,9 @@ export type {
  * cross-turn batches (`createSurface` followed by `updateComponents` / `callRendererFunction`, or
  * standalone `updateComponents`) require explicit absence or state proof via same-batch
  * `deleteSurface` or authoritative `ctx.knownSurfaces` (`exists: false`, or full
- * `{ sendDataModel, visibilityPaths, components }`). Multi-instance hosts should pass authoritative
- * `ctx.knownSurfaces` on every turn.
+ * `{ sendDataModel, visibilityPaths, components }`). Multi-instance hosts — or any host after an
+ * expanded batch is dropped before renderer delivery — should pass authoritative
+ * `ctx.knownSurfaces` on the next turn; partial `ctx.knownSurfaces` always fails closed.
  */
 export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2uiMacroExpander {
   const baseCatalogs = options.baseCatalogs ?? [BASIC_CATALOG_DEFINITION];

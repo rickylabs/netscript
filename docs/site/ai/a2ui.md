@@ -277,7 +277,9 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
   (`exists: false` for verified fresh creation, or full
   `{ sendDataModel, visibilityPaths, components }` for existing surfaces) — missing, evicted, or
   partial metadata always fails closed, and multi-instance hosts should pass full
-  `ctx.knownSurfaces` on every turn.
+  `ctx.knownSurfaces` on every turn. Because `expandMessages` commits its local cache when it
+  returns, if a host drops or fails to deliver an expanded batch to the renderer, pass authoritative
+  `ctx.knownSurfaces` from the renderer's actual state on the next turn.
 - **Custom local functions:** Declared local catalog functions receive the full surface `dataModel`
   during evaluation, so custom local functions used in outbound action contexts must not read and
   return `"host-only"` paths.

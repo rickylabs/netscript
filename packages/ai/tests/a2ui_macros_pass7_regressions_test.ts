@@ -366,3 +366,139 @@ Deno.test('P6-Na + P6-Nb: multi-level nested itemProperties child slots and nest
     assertEquals(errNb.code, 'A2UI_MACRO_HOST_ONLY_ACTION_LEAK');
   }
 });
+
+Deno.test('P7-B1 + P7-NB: partial knownSurfaces clears stale cached verification, nested items/additionalProperties fail closed, and warm-cache ABA rejects', async () => {
+  // P7-B1a: Replica A cached componentsVerified:true; Replica B recreated S with List(Template(tgt,/rows));
+  // Host calls A with partial knownSurfaces (visibilityPaths ONLY, no components) -> MUST fail closed!
+  const expA = createA2uiMacroExpander({ macros: [RowsMacro, AcctMacro] });
+  const tA = await expA.expandMessages([
+    mkCreate('S', [
+      { id: 'root', component: 'Column', children: ['m', 'tgt'] },
+      rowsNode(),
+      { id: 'tgt', component: 'Text', text: 'plain' },
+    ]),
+  ], { principal: { id: 'u1' }, knownSurfaces: { S: { exists: false } } });
+  const manifestB = tA.visibilityManifests['S']!;
+
+  const errNoComps = await assertRejects(
+    () =>
+      expA.expandMessages([mkUpdate('S', [lbl, leakyBtn('acct', 'tgt')])], {
+        principal: { id: 'u1' },
+        knownSurfaces: { S: { sendDataModel: false, visibilityPaths: manifestB.paths } },
+      }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errNoComps.code, 'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK');
+
+  // P7-B1b: Reverse direction — Replica A cached visibilityVerified:true ({}); host passes components ONLY
+  // (no visibilityPaths) while Replica B actually added host-only /acct -> MUST fail closed!
+  const expA2 = createA2uiMacroExpander({ macros: [AcctMacro] });
+  await expA2.expandMessages([mkCreate('S2', [{ id: 'root', component: 'Text', text: 'v1' }])], {
+    principal: { id: 'u1' },
+    knownSurfaces: { S2: { exists: false } },
+  });
+  const errNoVis = await assertRejects(
+    () =>
+      expA2.expandMessages([mkUpdate('S2', [lbl, leakyBtn('/acct', 'b')])], {
+        principal: { id: 'u1' },
+        knownSurfaces: {
+          S2: { sendDataModel: false, components: [{ id: 'root', component: 'Text', text: 'v2' }] },
+        },
+      }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errNoVis.code, 'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK');
+
+  // P7-B1c: Partial knownSurfaces omitting sendDataModel over cached sendDataModel:false -> MUST fail closed!
+  const errNoSdm = await assertRejects(
+    () =>
+      expA.expandMessages([mkUpdate('S', [acctNode('m2')])], {
+        principal: { id: 'u1' },
+        knownSurfaces: {
+          S: { visibilityPaths: {}, components: [{ id: 'root', component: 'Text', text: 'v2' }] },
+        },
+      }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errNoSdm.code, 'A2UI_MACRO_UNVERIFIED_SURFACE_LOCK');
+
+  // Nested items.items (matrix) + additionalProperties child slot + depth > 8 fail-closed
+  const nestedCatalog: A2uiCatalogDefinition = {
+    catalogId: 'urn:acme:p8-nested:v1',
+    components: {
+      Matrix: {
+        name: 'Matrix',
+        properties: {
+          cells: { type: 'array', items: { type: 'array', items: { kind: 'child' } } },
+          namedSlots: { type: 'object', additionalProperties: { kind: 'child' } },
+        },
+      },
+    },
+  };
+  const expNested = createA2uiMacroExpander({
+    macros: [RowsMacro],
+    baseCatalogs: [BASIC_CATALOG_DEFINITION, nestedCatalog],
+  });
+  const errMatrix = await assertRejects(
+    () =>
+      expNested.expandMessages([
+        mkCreate('s-mat', [
+          { id: 'root', component: 'Column', children: ['m', 'lst'] },
+          rowsNode(),
+          { id: 'lst', component: 'List', children: { componentId: 'mx', path: '/rows' } },
+          {
+            id: 'mx',
+            component: 'Matrix',
+            '@catalogId': 'urn:acme:p8-nested:v1',
+            cells: [['btn']],
+          },
+          lbl,
+          leakyBtn('acct'),
+        ]),
+      ], { principal: { id: 'u1' }, knownSurfaces: { 's-mat': { exists: false } } }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errMatrix.code, 'A2UI_MACRO_HOST_ONLY_ACTION_LEAK');
+
+  const errMapSlot = await assertRejects(
+    () =>
+      expNested.expandMessages([
+        mkCreate('s-map', [
+          { id: 'root', component: 'Column', children: ['m', 'lst'] },
+          rowsNode(),
+          { id: 'lst', component: 'List', children: { componentId: 'mx', path: '/rows' } },
+          {
+            id: 'mx',
+            component: 'Matrix',
+            '@catalogId': 'urn:acme:p8-nested:v1',
+            namedSlots: { primary: 'btn' },
+          },
+          lbl,
+          leakyBtn('acct'),
+        ]),
+      ], { principal: { id: 'u1' }, knownSurfaces: { 's-map': { exists: false } } }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errMapSlot.code, 'A2UI_MACRO_HOST_ONLY_ACTION_LEAK');
+
+  // Schema depth > 8 fails closed with A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED
+  let deepSchema: Record<string, unknown> = { kind: 'child' };
+  for (let i = 0; i < 10; i++) deepSchema = { type: 'object', properties: { next: deepSchema } };
+  const tooDeepCatalog: A2uiCatalogDefinition = {
+    catalogId: 'urn:acme:p8-toodeep:v1',
+    components: { TooDeep: { name: 'TooDeep', properties: { rootProp: deepSchema } } },
+  };
+  const expTooDeep = createA2uiMacroExpander({
+    macros: [RowsMacro],
+    baseCatalogs: [BASIC_CATALOG_DEFINITION, tooDeepCatalog],
+  });
+  const errTooDeep = await assertRejects(
+    () =>
+      expTooDeep.expandMessages([mkCreate('s-td', [rowsNode('root')])], {
+        principal: { id: 'u1' },
+        knownSurfaces: { 's-td': { exists: false } },
+      }),
+    A2uiMacroStructuralError,
+  );
+  assertEquals(errTooDeep.code, 'A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED');
+});

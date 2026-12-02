@@ -2,17 +2,20 @@
  * Component adjacency and template scope-chain helpers for A2UI macro data-isolation guards.
  *
  * Mirrors `extractDirectChildIds` (`../../application/dynamic-eval.ts`), supports arbitrarily
- * nested custom catalog `kind: 'child' | 'childList'` slots (including multi-level
- * `itemProperties` / `properties` paths such as `rows[].cells[].child`), preserves EVERY
- * historical component version in an epoch, and propagates nested template base paths.
+ * nested custom catalog `kind: 'child' | 'childList'` slots (including `itemProperties`,
+ * `properties`, nested `items`, and `additionalProperties` maps, failing closed if schema nesting
+ * exceeds depth 8), preserves EVERY historical component version in an epoch, and propagates
+ * nested template base paths.
  *
  * @module
  */
 
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
+import { A2uiMacroStructuralError } from './types.ts';
 
 const MAX_TEMPLATE_CHAIN_DEPTH = 16;
 const MAX_SCHEMA_SLOT_DEPTH = 8;
+const WILDCARD_MAP_SEGMENT = '*';
 
 /** Normalize an RFC 6901 pointer string to a canonical leading-slash form. */
 export function normalizeVisibilityPointer(pointer: string): string {
@@ -38,7 +41,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Collect direct (`kind: 'child'|'childList'`) and nested `itemProperties`/`properties` child slot paths. */
+/** Collect direct (`kind: 'child'|'childList'`) and nested child slot paths; fails closed past depth 8. */
 export function collectCatalogChildSlots(
   catalogs: readonly A2uiCatalogDefinition[] | undefined,
 ): CatalogChildSlotIndex {
@@ -54,7 +57,7 @@ export function collectCatalogChildSlots(
   const nestedSlotPaths: (readonly string[])[] = [['tabs', 'child']];
 
   const recordPath = (path: readonly string[]): void => {
-    if (path.length === 1) {
+    if (path.length === 1 && path[0] !== WILDCARD_MAP_SEGMENT) {
       directKeys.add(path[0]!);
       return;
     }
@@ -64,36 +67,42 @@ export function collectCatalogChildSlots(
     nestedSlotPaths.push(path);
   };
 
+  const scanSchemaNode = (
+    schema: Record<string, unknown>,
+    path: readonly string[],
+    depth: number,
+  ): void => {
+    if (depth > MAX_SCHEMA_SLOT_DEPTH) {
+      throw new A2uiMacroStructuralError(
+        `Catalog component property schema exceeds maximum nesting depth (${MAX_SCHEMA_SLOT_DEPTH}).`,
+        'A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED',
+      );
+    }
+    if (schema.kind === 'child' || schema.kind === 'childList') {
+      recordPath(path);
+    }
+    if (isPlainObject(schema.itemProperties)) {
+      scanPropMap(schema.itemProperties, path, depth + 1);
+    }
+    if (isPlainObject(schema.properties)) {
+      scanPropMap(schema.properties, path, depth + 1);
+    }
+    if (isPlainObject(schema.items)) {
+      scanSchemaNode(schema.items, path, depth + 1);
+    }
+    if (isPlainObject(schema.additionalProperties)) {
+      scanSchemaNode(schema.additionalProperties, [...path, WILDCARD_MAP_SEGMENT], depth + 1);
+    }
+  };
+
   const scanPropMap = (
     props: Record<string, unknown>,
     prefix: readonly string[],
     depth: number,
   ): void => {
-    if (depth > MAX_SCHEMA_SLOT_DEPTH) return;
     for (const [propName, schema] of Object.entries(props)) {
       if (!isPlainObject(schema)) continue;
-      const nextPath = [...prefix, propName];
-      if (schema.kind === 'child' || schema.kind === 'childList') {
-        recordPath(nextPath);
-      }
-      if (isPlainObject(schema.itemProperties)) {
-        scanPropMap(schema.itemProperties, nextPath, depth + 1);
-      }
-      if (isPlainObject(schema.properties)) {
-        scanPropMap(schema.properties, nextPath, depth + 1);
-      }
-      if (isPlainObject(schema.items)) {
-        const itemsSchema = schema.items;
-        if (itemsSchema.kind === 'child' || itemsSchema.kind === 'childList') {
-          recordPath(nextPath);
-        }
-        if (isPlainObject(itemsSchema.properties)) {
-          scanPropMap(itemsSchema.properties, nextPath, depth + 1);
-        }
-        if (isPlainObject(itemsSchema.itemProperties)) {
-          scanPropMap(itemsSchema.itemProperties, nextPath, depth + 1);
-        }
-      }
+      scanSchemaNode(schema, [...prefix, propName], depth);
     }
   };
 
@@ -115,16 +124,20 @@ function collectValuesAlongPath(
   out: unknown[],
 ): void {
   if (root === null || root === undefined) return;
-  if (idx >= path.length) {
-    out.push(root);
-    return;
-  }
   if (Array.isArray(root)) {
     for (const item of root) collectValuesAlongPath(item, path, idx, out);
     return;
   }
+  if (idx >= path.length) {
+    out.push(root);
+    return;
+  }
   if (!isPlainObject(root)) return;
   const seg = path[idx]!;
+  if (seg === WILDCARD_MAP_SEGMENT) {
+    for (const v of Object.values(root)) collectValuesAlongPath(v, path, idx + 1, out);
+    return;
+  }
   if (!Object.hasOwn(root, seg)) return;
   collectValuesAlongPath(root[seg], path, idx + 1, out);
 }
@@ -140,9 +153,7 @@ export function extractDirectChildIds(
     if (typeof val === 'string') {
       ids.push(val);
     } else if (Array.isArray(val)) {
-      for (const item of val) {
-        if (typeof item === 'string') ids.push(item);
-      }
+      for (const item of val) pushIds(item);
     }
   };
   for (const key of index.directKeys) {

@@ -319,11 +319,15 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           ? knownSurfaces[sid]
           : undefined;
         if (known) {
+          visibilityVerified.delete(sid);
+          componentsVerified.delete(sid);
+          if (known.sendDataModel === undefined && sendDataModel.get(sid) === false) {
+            sendDataModel.delete(sid);
+          }
           if (known.exists === false) {
             liveSurfaces.delete(sid);
             absenceProven.add(sid);
-            visibilityVerified.delete(sid);
-            componentsVerified.delete(sid);
+            sendDataModel.delete(sid);
           } else {
             liveSurfaces.add(sid);
             absenceProven.delete(sid);

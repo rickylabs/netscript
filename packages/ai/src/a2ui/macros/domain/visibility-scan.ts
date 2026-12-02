@@ -10,6 +10,7 @@
  */
 
 import type { A2uiCatalogDefinition, A2uiComponentNode } from '../../domain/types.ts';
+import { A2uiMacroStructuralError } from './types.ts';
 import {
   collectDeclaredLocalFunctions,
   type ComponentOutboundInspection,
@@ -39,31 +40,42 @@ const CATALOG_URL_FORMATS = new Set([
   'uri-template',
 ]);
 
-/** Collect extra URL/URI property names declared via `format` or `kind` (recursing into nested schemas). */
+/** Collect extra URL/URI property names declared via `format` or `kind`; fails closed past depth 8. */
 export function collectCatalogUrlPropNames(
   catalogs: readonly A2uiCatalogDefinition[] | undefined,
 ): ReadonlySet<string> {
   const out = new Set<string>();
   if (!catalogs) return out;
 
+  const scanSchemaNode = (
+    propName: string,
+    schema: Record<string, unknown>,
+    depth: number,
+  ): void => {
+    if (depth > 8) {
+      throw new A2uiMacroStructuralError(
+        `Catalog component property schema exceeds maximum nesting depth (8) at "${propName}".`,
+        'A2UI_MACRO_SCHEMA_DEPTH_EXCEEDED',
+      );
+    }
+    if (
+      (typeof schema.format === 'string' && CATALOG_URL_FORMATS.has(schema.format)) ||
+      schema.kind === 'url' || schema.kind === 'uri'
+    ) {
+      out.add(propName);
+    }
+    if (isPlainRecord(schema.itemProperties)) scanProps(schema.itemProperties, depth + 1);
+    if (isPlainRecord(schema.properties)) scanProps(schema.properties, depth + 1);
+    if (isPlainRecord(schema.items)) scanSchemaNode(propName, schema.items, depth + 1);
+    if (isPlainRecord(schema.additionalProperties)) {
+      scanSchemaNode(propName, schema.additionalProperties, depth + 1);
+    }
+  };
+
   const scanProps = (props: Record<string, unknown>, depth: number): void => {
-    if (depth > 8) return;
     for (const [propName, schema] of Object.entries(props)) {
       if (!isPlainRecord(schema)) continue;
-      if (
-        (typeof schema.format === 'string' && CATALOG_URL_FORMATS.has(schema.format)) ||
-        schema.kind === 'url' || schema.kind === 'uri'
-      ) {
-        out.add(propName);
-      }
-      if (isPlainRecord(schema.itemProperties)) scanProps(schema.itemProperties, depth + 1);
-      if (isPlainRecord(schema.properties)) scanProps(schema.properties, depth + 1);
-      if (isPlainRecord(schema.items)) {
-        if (isPlainRecord(schema.items.properties)) scanProps(schema.items.properties, depth + 1);
-        if (isPlainRecord(schema.items.itemProperties)) {
-          scanProps(schema.items.itemProperties, depth + 1);
-        }
-      }
+      scanSchemaNode(propName, schema, depth);
     }
   };
 
