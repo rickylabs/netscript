@@ -61,6 +61,24 @@ function groupRange(node: CaptureAst): { readonly min: number; readonly max: num
   }
 }
 
+function canMatchEmpty(node: CaptureAst): boolean {
+  switch (node.kind) {
+    case 'empty':
+    case 'assert':
+      return true;
+    case 'atom':
+      return false;
+    case 'group':
+      return canMatchEmpty(node.body);
+    case 'seq':
+      return node.items.every(canMatchEmpty);
+    case 'alt':
+      return node.branches.some(canMatchEmpty);
+    case 'repeat':
+      return node.min === 0 || canMatchEmpty(node.body);
+  }
+}
+
 /** Compile a {@link CaptureAst} into a bounded linear-time PikeVM program. */
 export function compilePikeProgram(
   ast: CaptureAst,
@@ -112,10 +130,12 @@ export function compilePikeProgram(
       case 'repeat': {
         if (node.max === 0 || node.body.kind === 'empty') return next;
         const range = groupRange(node.body);
+        const nullableBody = canMatchEmpty(node.body);
         const emitBody = (cont: number, optional: boolean): number => {
+          const guardEmpty = optional && nullableBody;
           let afterBody = cont;
           let repeatId = -1;
-          if (optional) {
+          if (guardEmpty) {
             repeatId = allocRepeatId();
             afterBody = add({ op: 'check-nonempty', repeatId, out: cont });
           }
@@ -123,7 +143,7 @@ export function compilePikeProgram(
           if (range) {
             entry = add({ op: 'reset', fromGroup: range.min, toGroup: range.max, out: entry });
           }
-          if (optional) entry = add({ op: 'mark-start', repeatId, out: entry });
+          if (guardEmpty) entry = add({ op: 'mark-start', repeatId, out: entry });
           return entry;
         };
 

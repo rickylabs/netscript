@@ -87,9 +87,9 @@ function isDisallowedIpv6(host: string): boolean {
   if ((h0 & 0xfe00) === 0xfc00) return true;
   if ((h0 & 0xffc0) === 0xfe80 || (h0 & 0xffc0) === 0xfec0) return true;
   if ((h0 & 0xff00) === 0xff00) return true;
-  // 100::/64 (discard-only) and 2001:db8::/32 (documentation)
+  // 100::/64 (discard-only), 2001:db8::/32 (documentation), and 2001::/32 (Teredo)
   if (h0 === 0x0100 && h1 === 0 && h2 === 0 && h3 === 0) return true;
-  if (h0 === 0x2001 && h1 === 0x0db8) return true;
+  if (h0 === 0x2001 && (h1 === 0x0db8 || h1 === 0x0000)) return true;
   // 2002::/16 (6to4 embedding IPv4 in h1:h2)
   if (h0 === 0x2002 && isDisallowedIpv4(h1 >> 8, h1 & 0xff, h2 >> 8)) return true;
   return false;
@@ -97,7 +97,12 @@ function isDisallowedIpv6(host: string): boolean {
 
 function isDisallowedGuestHostname(rawHostname: string): boolean {
   const host = rawHostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.+$/, '');
-  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (
+    host === 'localhost' || host.endsWith('.localhost') ||
+    host === 'metadata.google.internal' || host === 'metadata.goog'
+  ) {
+    return true;
+  }
   if (host.includes(':')) return isDisallowedIpv6(host);
   const ipv4Match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (ipv4Match) {

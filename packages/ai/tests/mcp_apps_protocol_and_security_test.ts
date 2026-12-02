@@ -248,7 +248,14 @@ Deno.test('MCP Apps CSP & Permission Policy builders reject hostile origins and 
     'https://fdic.gov',
     'https://fd.io',
   ]);
-  for (const ipv6Hostile of ['https://[::7f00:1]', 'https://[64:ff9b::7f00:1]']) {
+  for (
+    const ipv6Hostile of [
+      'https://[::7f00:1]',
+      'https://[64:ff9b::7f00:1]',
+      'https://[2001::1]',
+      'https://metadata.google.internal',
+    ]
+  ) {
     const err = assertThrows(
       () => sanitizeMcpUiCsp({ connectDomains: [ipv6Hostile] }),
       McpUiError,
@@ -321,6 +328,17 @@ Deno.test('MCP Apps pre-serialization bridge guards reject cycles, depth/node/by
   Object.defineProperty(protoArr, '__proto__', { value: { polluted: true }, enumerable: true });
   const arrProtoErr = assertThrows(() => validateBridgePayload(protoArr), McpUiError);
   assertEquals(arrProtoErr.code, 'MCP_UI_PAYLOAD_FORBIDDEN_KEY');
+
+  // Huge dense/sparse arrays fail in O(1) with MCP_UI_PAYLOAD_NODES_EXCEEDED before key enumeration
+  const hugeDense = new Array(20_000_000).fill(0);
+  const startHuge = performance.now();
+  const hugeArrErr = assertThrows(() => validateBridgePayload(hugeDense), McpUiError);
+  const elapsedHugeMs = performance.now() - startHuge;
+  assertEquals(hugeArrErr.code, 'MCP_UI_PAYLOAD_NODES_EXCEEDED');
+  assertEquals(elapsedHugeMs < 500, true);
+  const hugeSparse = new Array(5_000_000);
+  const sparseErr = assertThrows(() => validateBridgePayload(hugeSparse), McpUiError);
+  assertEquals(sparseErr.code, 'MCP_UI_PAYLOAD_NODES_EXCEEDED');
 
   // Bridge message validator accepts JSON-RPC responses, ping, and notifications/message
   assertEquals(

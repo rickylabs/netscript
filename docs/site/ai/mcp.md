@@ -274,6 +274,16 @@ const msg = validateMcpUiBridgeMessage({
 console.log(proxyHeader, guestMeta, allowAttr, msg.method);
 ```
 
+> [!NOTE]
+> Use `mode: "raw"` whenever you rely on MCP Apps `_meta.ui` visibility filtering, `readResource`,
+> or per-call delegated auth (the legacy TanStack adapter strips raw `_meta` and fails closed if
+> delegated auth context is passed). Prefer `protocolVersion: "2026-07-28"` for per-call delegated
+> auth so requests stay stateless without sharing a `2025-11-25` `Mcp-Session-Id`. Keep shared
+> credentials in `auth` (or list extra credential headers in `authHeaderNames`), not plain
+> `headers`, so per-call `context.auth` strips them cleanly. On the host bridge, pair
+> `validateMcpUiBridgeMessage` with `isSandboxControlMethod` (blocking guest-sent
+> `ui/notifications/sandbox-*`) and `createOriginCheckedLinkPolicy` for `ui/open-link`.
+
 ## A2UI MCP Catalog and A2UI-over-MCP (`@netscript/ai/a2ui/mcp`)
 
 `@netscript/ai/a2ui/mcp` ships the pure-TypeScript **A2UI MCP Catalog v1.0**

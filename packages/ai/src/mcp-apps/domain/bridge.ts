@@ -109,6 +109,12 @@ export function validateBridgePayload<T = unknown>(
             'MCP_UI_INVALID_VALUE',
           );
         }
+        if (obj.length > maxNodes - nodes) {
+          throw new McpUiError(
+            `Bridge payload exceeds maximum node count (${maxNodes}).`,
+            'MCP_UI_PAYLOAD_NODES_EXCEEDED',
+          );
+        }
         if (Object.getOwnPropertySymbols(obj).length > 0) {
           throw new McpUiError(
             'Bridge payload arrays must not carry symbol properties.',

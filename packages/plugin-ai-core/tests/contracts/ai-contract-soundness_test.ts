@@ -92,10 +92,22 @@ const _validReasoningChunk = {
 
 const _reasoningIsChatChunk: ChatChunk = _validReasoningChunk;
 
-// Compile-time lockstep drift guard: ChatChunk and @netscript/ai/contracts AgentChunk must stay
-// 1-to-1 on every discriminant tag and UI frame shape.
+// Compile-time bidirectional lockstep drift guard: ChatChunk and @netscript/ai/contracts
+// AgentChunk must match on every discriminant tag and UI frame shape.
 type AssertExact<T, U> = [T] extends [U] ? ([U] extends [T] ? true : never) : never;
 const _chunkTypeLockstep: AssertExact<ChatChunk['type'], AgentChunk['type']> = true;
+const _a2uiMsgShapeLockstep: AssertExact<
+  Extract<ChatChunk, { type: 'a2ui-message' }>,
+  A2uiMessageChunk
+> = true;
+const _a2uiStatusShapeLockstep: AssertExact<
+  Extract<ChatChunk, { type: 'a2ui-stream-status' }>,
+  A2uiStreamStatusChunk
+> = true;
+const _mcpAppShapeLockstep: AssertExact<
+  Extract<ChatChunk, { type: 'mcp-app-resource' }>,
+  McpAppResourceChunk
+> = true;
 
 const _validA2uiMessageChunk = {
   type: 'a2ui-message',

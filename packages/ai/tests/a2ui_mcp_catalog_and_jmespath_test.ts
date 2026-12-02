@@ -388,4 +388,13 @@ Deno.test('MCP_CATALOG_DEFINITION supports Express positional compilation and pr
   assertEquals(store.processMessages(msgs).ok, true);
   const surface = store.getSurface('mcp-express');
   assertEquals(surface?.components.get('root_children_1')?.['@catalogId'], A2UI_MCP_CATALOG_ID);
+
+  // Bounded non-nullable quantifiers above 30 (e.g. {1,64}, {1,100}) succeed without hitting the
+  // nullable optional-repeat limit.
+  assertEquals(safeRegexCapture('user@example.com', '^([^@]{1,64})@(.+)$'), [
+    'user',
+    'example.com',
+  ]);
+  assertEquals(safeRegexCapture('1'.repeat(35), '^(\\d{1,40})$'), ['1'.repeat(35)]);
+  assertEquals(safeRegexCapture('9'.repeat(100), '^(\\d{1,100})$'), ['9'.repeat(100)]);
 });

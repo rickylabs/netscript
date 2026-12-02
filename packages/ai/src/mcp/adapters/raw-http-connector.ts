@@ -166,6 +166,7 @@ export function createRawHttpMcpConnector(
 
       const response = await fetcher(url, {
         method: 'POST',
+        redirect: 'error',
         headers: buildRawMcpRequestHeaders(
           baseHeaders,
           sharedAuthHeaderNames,
@@ -325,6 +326,7 @@ export function createRawHttpMcpConnector(
           try {
             await fetcher(url, {
               method: 'DELETE',
+              redirect: 'error',
               headers: buildRawMcpRequestHeaders(
                 baseHeaders,
                 sharedAuthHeaderNames,

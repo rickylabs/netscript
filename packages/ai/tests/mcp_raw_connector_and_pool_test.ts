@@ -525,4 +525,28 @@ Deno.test('Pass 2 regressions: delegated auth strips shared creds, tanstack fail
       ),
   }, { signal: new AbortController().signal });
   await assertRejects(() => hugeConn.listTools(), Error, 'exceeds limit');
+
+  // Default tanstack mode fails closed when delegated per-call auth/principal/traceparent is passed
+  const tanstackSrv = makeFakeMcpServer({});
+  const tanstackTransport = new StreamableHttpMcpTransport({
+    serverId: 'ts-mode',
+    url: 'https://mcp.acme.example/rpc',
+    fetch: tanstackSrv.fetchImpl,
+  });
+  const discoveredTs = await tanstackTransport.connect();
+  const tsToolName = discoveredTs[0]!.name;
+  await assertRejects(
+    () =>
+      tanstackTransport.callTool(tsToolName, {}, {
+        context: { auth: { mode: 'api-token', token: 'delegated', scheme: 'Bearer' } },
+      }),
+    Error,
+    'mode: "raw"',
+  );
+  await assertRejects(
+    () => tanstackTransport.callTool(tsToolName, {}, { context: { principal: { id: 'u1' } } }),
+    Error,
+    'mode: "raw"',
+  );
+  await tanstackTransport.stop();
 });
