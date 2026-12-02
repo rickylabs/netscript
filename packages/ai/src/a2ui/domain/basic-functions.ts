@@ -1,14 +1,15 @@
 /**
  * Executable runtime for all 14 official A2UI Basic Catalog v1.0 functions plus `@index`.
  *
- * Enforces `allowedCallers`, `requiresUserActivation` (on `openUrl`), ReDoS-safe regex
- * compilation, and {@link OriginCheckedLinkPolicy}.
+ * Enforces `allowedCallers`, `requiresUserActivation` (on `openUrl`), structural ReDoS-safe
+ * regex compilation + input length caps, safe `Intl` formatting, and {@link OriginCheckedLinkPolicy}.
  *
  * @module
  */
 
 import { BASIC_CATALOG_FUNCTIONS } from './basic-catalog.ts';
 import { type A2uiDataScope, resolveJsonPointer } from './json-pointer.ts';
+import { compileSafeA2uiRegex } from './safe-regex.ts';
 import {
   createOriginCheckedLinkPolicy,
   type LinkProvenanceSource,
@@ -52,26 +53,8 @@ export interface BasicCatalogFunctionRuntime {
   ) => unknown;
 }
 
-const MAX_SAFE_REGEX_LENGTH = 256;
-const BACKREFERENCE_RE = /\\[1-9]|\\k</;
-const LOOKBEHIND_RE = /\(\?<[=!]/;
-const NESTED_QUANTIFIER_RE = /\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)[+*?{]/;
+const MAX_REGEX_INPUT_LENGTH = 10_000;
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function compileSafeRegex(pattern: string): RegExp {
-  if (Array.from(pattern).length > MAX_SAFE_REGEX_LENGTH) {
-    throw new Error(`Regex exceeds max length of ${MAX_SAFE_REGEX_LENGTH} code points.`);
-  }
-  if (BACKREFERENCE_RE.test(pattern) || LOOKBEHIND_RE.test(pattern)) {
-    throw new Error(
-      'Regex backreferences and lookbehinds are forbidden by A2UI safe regex policy.',
-    );
-  }
-  if (NESTED_QUANTIFIER_RE.test(pattern)) {
-    throw new Error('Nested quantifiers are rejected to prevent catastrophic backtracking.');
-  }
-  return new RegExp(pattern, 'u');
-}
 
 function asFiniteNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -80,6 +63,11 @@ function asFiniteNumber(value: unknown): number | undefined {
     if (Number.isFinite(parsed)) return parsed;
   }
   return undefined;
+}
+
+function clampDecimals(raw: unknown): number | undefined {
+  const n = asFiniteNumber(raw);
+  return n === undefined ? undefined : Math.max(0, Math.min(20, Math.trunc(n)));
 }
 
 function fail(code: string, message: string): A2uiValidationResult {
@@ -96,7 +84,10 @@ function evalRequired(value: unknown): A2uiValidationResult {
 function evalRegex(value: unknown, pattern: unknown): A2uiValidationResult {
   if (typeof pattern !== 'string') return fail('INVALID_PATTERN', 'Pattern must be a string.');
   if (typeof value !== 'string') return fail('REGEX_MISMATCH', 'Value must be a string.');
-  return compileSafeRegex(pattern).test(value)
+  if (value.length > MAX_REGEX_INPUT_LENGTH) {
+    return fail('INPUT_TOO_LONG', `Input exceeds max regex length (${MAX_REGEX_INPUT_LENGTH}).`);
+  }
+  return compileSafeA2uiRegex(pattern).test(value)
     ? { valid: true }
     : fail('REGEX_MISMATCH', 'Value does not match required pattern.');
 }
@@ -149,7 +140,11 @@ function evalFormatDate(value: unknown, format: unknown, locale: string): string
   const fmt = typeof format === 'string' ? format : 'yyyy-MM-dd';
   if (fmt === 'ISO') return date.toISOString();
   if (fmt === 'short' || fmt === 'medium' || fmt === 'long' || fmt === 'full') {
-    return new Intl.DateTimeFormat(locale, { dateStyle: fmt, timeZone: 'UTC' }).format(date);
+    try {
+      return new Intl.DateTimeFormat(locale, { dateStyle: fmt, timeZone: 'UTC' }).format(date);
+    } catch {
+      return date.toISOString();
+    }
   }
   const pad2 = (n: number): string => String(n).padStart(2, '0');
   return fmt
@@ -165,7 +160,8 @@ function evalPluralize(args: Readonly<Record<string, unknown>>, locale: string):
   const n = asFiniteNumber(args.value) ?? 0;
   const other = typeof args.other === 'string' ? args.other : '';
   if (n === 0 && typeof args.zero === 'string') return args.zero;
-  const selected = args[new Intl.PluralRules(locale).select(n)];
+  const cat = new Intl.PluralRules(locale).select(n);
+  const selected = Object.hasOwn(args, cat) ? args[cat] : undefined;
   return typeof selected === 'string' ? selected : other;
 }
 
@@ -195,8 +191,10 @@ export function createBasicCatalogFunctionRuntime(
         const current = context.scopes?.at(-1);
         return (current?.index ?? 0) + (asFiniteNumber(args.offset) ?? 0);
       }
-      const schema = BASIC_CATALOG_FUNCTIONS[name];
-      if (!schema) throw new Error(`Unknown Basic Catalog function "${name}".`);
+      if (!Object.hasOwn(BASIC_CATALOG_FUNCTIONS, name)) {
+        throw new Error(`Unknown Basic Catalog function "${name}".`);
+      }
+      const schema = BASIC_CATALOG_FUNCTIONS[name]!;
       const caller = context.caller ?? 'renderer';
       if (
         schema.allowedCallers && schema.allowedCallers !== 'both' &&
@@ -225,24 +223,33 @@ export function createBasicCatalogFunctionRuntime(
         case 'formatNumber': {
           const n = asFiniteNumber(args.value);
           if (n === undefined) return '';
-          const decimals = asFiniteNumber(args.decimals);
-          return new Intl.NumberFormat(locale, {
-            useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: decimals,
-          }).format(n);
+          const decimals = clampDecimals(args.decimals);
+          try {
+            return new Intl.NumberFormat(locale, {
+              useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
+              minimumFractionDigits: decimals,
+              maximumFractionDigits: decimals,
+            }).format(n);
+          } catch {
+            return '';
+          }
         }
         case 'formatCurrency': {
           const n = asFiniteNumber(args.value);
           if (n === undefined) return '';
-          const decimals = asFiniteNumber(args.decimals);
-          return new Intl.NumberFormat(locale, {
-            style: 'currency',
-            currency: typeof args.currency === 'string' ? args.currency : 'USD',
-            useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
-            minimumFractionDigits: decimals,
-            maximumFractionDigits: decimals,
-          }).format(n);
+          const decimals = clampDecimals(args.decimals);
+          const currency = typeof args.currency === 'string' ? args.currency : 'USD';
+          try {
+            return new Intl.NumberFormat(locale, {
+              style: 'currency',
+              currency,
+              useGrouping: typeof args.grouping === 'boolean' ? args.grouping : true,
+              minimumFractionDigits: decimals,
+              maximumFractionDigits: decimals,
+            }).format(n);
+          } catch {
+            return '';
+          }
         }
         case 'formatDate':
           return evalFormatDate(args.value, args.format, locale);

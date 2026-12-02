@@ -45,8 +45,18 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
     false,
   );
   assertThrows(() => rt.invoke('regex', { value: 'aaaa', pattern: '(a+)+' }, ctx));
+  for (const redos of ['((a+))+$', '(?:(a+))+$', '(a|a)+$', '(\\w|a)+$', '(a{1,30}){1,30}$']) {
+    assertThrows(() => rt.invoke('regex', { value: 'a'.repeat(26) + '!', pattern: redos }, ctx));
+  }
   assertThrows(() => rt.invoke('regex', { value: 'aa', pattern: '(a)\\1' }, ctx));
   assertThrows(() => rt.invoke('regex', { value: 'ab', pattern: '(?<=a)b' }, ctx));
+  // Prototype function name rejected (B4) and invalid Intl decimals/currency handled safely
+  assertThrows(() => rt.invoke('constructor', {}, ctx));
+  assertEquals(rt.invoke('formatCurrency', { value: 10, currency: 'INVALID_ISO' }, ctx), '');
+  assertEquals(
+    rt.invoke('formatNumber', { value: 10, decimals: 999 }, ctx),
+    '10.00000000000000000000',
+  );
   assertEquals(
     (rt.invoke('length', { value: 'abcd', min: 2, max: 5 }, ctx) as { valid: boolean }).valid,
     true,
@@ -159,6 +169,11 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
     allowed: false,
     reason: 'privileged-origin-from-untrusted-source',
   });
+  // http:// downgrade to privileged host must also be rejected for model source
+  assertEquals(policy.evaluate({ url: 'http://workflows.acme.example/admin', source: 'model' }), {
+    allowed: false,
+    reason: 'privileged-origin-from-untrusted-source',
+  });
   assertEquals(
     policy.evaluate({
       url: 'https://workflows.acme.example/admin',
@@ -178,10 +193,29 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
     true,
   );
 
-  // Structural secret guard
+  // Structural secret guard: strict exact-key handle check prevents wrapper smuggling (B3)
   const redacted = { kind: 'redacted-secret', present: true } as const;
   assert(isRedactedSecretHandle(redacted));
   assertNoUnredactedSecrets({ apiKey: redacted, label: 'ok' });
+  assertEquals(
+    isRedactedSecretHandle({ kind: 'redacted-secret', present: true, apiKey: 'sk-smuggled' }),
+    false,
+  );
+  assertThrows(() =>
+    assertNoUnredactedSecrets({
+      kind: 'redacted-secret',
+      present: true,
+      apiKey: 'sk-smuggledsecret123456',
+    })
+  );
+  assertThrows(() =>
+    assertNoUnredactedSecrets({
+      kind: 'redacted-secret',
+      present: true,
+      raw: { password: 'hunter2' },
+    })
+  );
+  assertThrows(() => assertNoUnredactedSecrets({ header: 'Bearer abcdefghijklmnopqrstuv' }));
 
   // Cyclic safe
   const cyclic: Record<string, unknown> = { label: 'safe' };
@@ -197,11 +231,12 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
 });
 
 Deno.test('RendererFunctionCalls & RendererToAgentProcessor correlate functionCallId without surfaceId and enforce caller policy', async () => {
-  const calls = createRendererFunctionCalls({ defaultTimeoutMs: 5_000, maxPending: 4 });
+  const calls = createRendererFunctionCalls({ defaultTimeoutMs: 5_000, maxPending: 2 });
   const processor = createRendererToAgentProcessor({
     rendererFunctionCalls: calls,
+    agentFunctionTimeoutMs: 30,
     agentFunctions: {
-      add: {
+      [`${A2UI_BASIC_CATALOG_ID}#add`]: {
         allowedCallers: 'both',
         execute: (args) => Number(args.a) + Number(args.b),
       },
@@ -213,6 +248,10 @@ Deno.test('RendererFunctionCalls & RendererToAgentProcessor correlate functionCa
         allowedCallers: 'renderer',
         requiresUserActivation: true,
         execute: () => 'clicked',
+      },
+      slowFn: {
+        allowedCallers: 'both',
+        execute: () => new Promise((resolve) => setTimeout(resolve, 200)),
       },
     },
     onAction: (action) => ({ handled: action.name === 'ping', replies: [] }),
@@ -288,9 +327,50 @@ Deno.test('RendererFunctionCalls & RendererToAgentProcessor correlate functionCa
     'USER_ACTIVATION_REQUIRED',
   );
 
-  // 4. dispose() cancels remaining pending calls cleanly
-  const cancelled = calls.register('fc-6');
+  // Prototype name in callAgentFunction returns UNKNOWN_FUNCTION (not EXECUTION_ERROR) (B4)
+  const protoAgentCall = await processor.process({
+    version: '1.0',
+    callAgentFunction: {
+      surfaceId: 's1',
+      functionCallId: 'fc-proto',
+      callFunction: { '@call': 'constructor' },
+    },
+  });
+  assertEquals(
+    'agentFunctionResponse' in protoAgentCall.replies[0]! &&
+      protoAgentCall.replies[0]!.agentFunctionResponse.error?.code,
+    'UNKNOWN_FUNCTION',
+  );
+
+  // Agent function timeout returns TIMEOUT error
+  const timedOut = await processor.process({
+    version: '1.0',
+    callAgentFunction: {
+      surfaceId: 's1',
+      functionCallId: 'fc-slow',
+      callFunction: { '@call': 'slowFn' },
+    },
+  });
+  assertEquals(
+    'agentFunctionResponse' in timedOut.replies[0]! &&
+      timedOut.replies[0]!.agentFunctionResponse.error?.code,
+    'TIMEOUT',
+  );
+
+  // 4. Duplicate register, maxPending, and dispose() cancellation
+  const c1 = calls.register('fc-6', { timeoutMs: 3_000_000_000 }); // clamped safely (no 32-bit overflow)
+  const dup = calls.register('fc-6');
+  assertEquals(
+    (await assertRejects(() => dup, A2uiFunctionCallError)).code,
+    'INVALID_FUNCTION_CALL',
+  );
+  const c2 = calls.register('fc-7');
+  const overflow = calls.register('fc-8');
+  assertEquals(
+    (await assertRejects(() => overflow, A2uiFunctionCallError)).code,
+    'MAX_PENDING_EXCEEDED',
+  );
   calls.dispose();
-  const cancelErr = await assertRejects(() => cancelled, A2uiFunctionCallError);
-  assertEquals(cancelErr.code, 'CANCELLED');
+  assertEquals((await assertRejects(() => c1, A2uiFunctionCallError)).code, 'CANCELLED');
+  assertEquals((await assertRejects(() => c2, A2uiFunctionCallError)).code, 'CANCELLED');
 });

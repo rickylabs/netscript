@@ -17,22 +17,19 @@ import {
 } from './schema-primitives.ts';
 import { A2UI_PROTOCOL_VERSION } from './types.ts';
 
-const ACTION_KEYS = new Set([
-  'name',
-  'userMessage',
-  'surfaceId',
-  'sourceComponentId',
-  'timestamp',
-  'context',
-  'metadata',
-]);
 const CALL_AGENT_FN_KEYS = new Set(['surfaceId', 'functionCallId', 'callFunction']);
 const STRUCTURED_ERROR_KEYS = new Set(['code', 'surfaceId', 'path', 'message']);
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function isStructuredErrorCode(
   code: string,
 ): code is A2uiStructuredErrorPayload['code'] {
   return code === 'VALIDATION_FAILED' || code === 'UNALLOWED_PARENT' || code === 'UNALLOWED_CHILD';
+}
+
+function isValidIsoTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && ISO_DATETIME_RE.test(value) &&
+    !Number.isNaN(Date.parse(value));
 }
 
 function validateRendererToAgent(
@@ -62,14 +59,19 @@ function validateRendererToAgent(
     if (!isRecord(payload)) {
       return { issues: [...issues, { message: '"action" must be an object.', path: ['action'] }] };
     }
-    checkAllowedKeys(payload, ACTION_KEYS, ['action'], issues);
-    for (const req of ['name', 'surfaceId', 'sourceComponentId', 'timestamp'] as const) {
+    for (const req of ['name', 'surfaceId', 'sourceComponentId'] as const) {
       if (!isNonEmptyString(payload[req])) {
         issues.push({
           message: `"action.${req}" must be a non-empty string.`,
           path: ['action', req],
         });
       }
+    }
+    if (!isValidIsoTimestamp(payload.timestamp)) {
+      issues.push({
+        message: '"action.timestamp" must be a valid ISO 8601 date-time string.',
+        path: ['action', 'timestamp'],
+      });
     }
     if (payload.userMessage !== undefined && typeof payload.userMessage !== 'string') {
       issues.push({
@@ -86,7 +88,7 @@ function validateRendererToAgent(
     if (
       issues.length > 0 || !isNonEmptyString(payload.name) ||
       !isNonEmptyString(payload.surfaceId) ||
-      !isNonEmptyString(payload.sourceComponentId) || !isNonEmptyString(payload.timestamp) ||
+      !isNonEmptyString(payload.sourceComponentId) || !isValidIsoTimestamp(payload.timestamp) ||
       !isRecord(payload.context)
     ) return { issues };
     return {
@@ -206,16 +208,21 @@ function validateRendererToAgent(
     ) {
       return { issues };
     }
+    const extras: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(payload)) {
+      if (k !== 'code' && k !== 'message' && k !== 'surfaceId' && k !== 'functionCallId') {
+        extras[k] = v;
+      }
+    }
     if (isNonEmptyString(payload.surfaceId)) {
       return {
         value: {
           version: A2UI_PROTOCOL_VERSION,
           error: {
-            ...payload,
+            ...extras,
             code: payload.code,
             message: payload.message,
             surfaceId: payload.surfaceId,
-            functionCallId: undefined,
           },
         },
       };
@@ -225,11 +232,10 @@ function validateRendererToAgent(
         value: {
           version: A2UI_PROTOCOL_VERSION,
           error: {
-            ...payload,
+            ...extras,
             code: payload.code,
             message: payload.message,
             functionCallId: payload.functionCallId,
-            surfaceId: undefined,
           },
         },
       };

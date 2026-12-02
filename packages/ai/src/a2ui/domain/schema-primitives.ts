@@ -1,18 +1,18 @@
 /**
- * Shared zero-runtime-dependency validation primitives and capability schemas for A2UI v1.0.
+ * Shared zero-runtime-dependency validation primitives for A2UI v1.0 wire schemas.
+ *
+ * Enforces UAX #31 identifiers, reserved `a2ui_*` extension key protection, non-empty component
+ * lists, duplicate-ID rejection, and forbidden `"Surface"` component type rejection.
  *
  * @module
  */
 
-import type { StandardSchemaV1 } from '@standard-schema/spec';
 import {
-  type A2uiAgentCapabilities,
-  type A2uiCatalogDefinition,
+  A2UI_RESERVED_EXTENSION_PREFIX,
   type A2uiComponentNode,
   type A2uiExtensions,
   type A2uiFunctionCall,
   type A2uiFunctionResponse,
-  type A2uiRendererCapabilities,
   isValidUax31Identifier,
 } from './types.ts';
 
@@ -54,6 +54,29 @@ export function checkAllowedKeys(
   }
 }
 
+/** Validate extension map keys against UAX #31 and reject reserved `a2ui_*` prefix. */
+export function validateExtensionKeys(
+  record: Record<string, unknown>,
+  basePath: readonly (string | number)[],
+  issues: A2uiValidationIssue[],
+): void {
+  for (const key of Object.keys(record)) {
+    if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+      issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
+    } else if (!isValidUax31Identifier(key)) {
+      issues.push({
+        message: `Extension key "${key}" must be a valid UAX #31 identifier.`,
+        path: [...basePath, key],
+      });
+    } else if (key.startsWith(A2UI_RESERVED_EXTENSION_PREFIX)) {
+      issues.push({
+        message: `Extension key "${key}" uses reserved "${A2UI_RESERVED_EXTENSION_PREFIX}" prefix.`,
+        path: [...basePath, key],
+      });
+    }
+  }
+}
+
 /** Parse and validate a `FunctionCall` payload (`@call`, optional/required `catalogId`, `args`). */
 export function parseFunctionCall(
   value: unknown,
@@ -79,10 +102,7 @@ export function parseFunctionCall(
     });
   }
   if (requireCatalogId && !isNonEmptyString(value.catalogId)) {
-    issues.push({
-      message: '"catalogId" is required on callRendererFunction.callFunction.',
-      path: [...basePath, 'catalogId'],
-    });
+    issues.push({ message: '"catalogId" is required.', path: [...basePath, 'catalogId'] });
   } else if (value.catalogId !== undefined && !isNonEmptyString(value.catalogId)) {
     issues.push({
       message: '"catalogId" must be a non-empty string.',
@@ -117,8 +137,8 @@ export function parseFunctionResponse(
       path: [...basePath, 'functionCallId'],
     });
   }
-  const hasValue = Object.prototype.hasOwnProperty.call(value, 'value');
-  const hasError = Object.prototype.hasOwnProperty.call(value, 'error');
+  const hasValue = Object.hasOwn(value, 'value');
+  const hasError = Object.hasOwn(value, 'error');
   if (hasValue === hasError) {
     issues.push({
       message: 'FunctionResponse must contain exactly one of "value" or "error".',
@@ -157,17 +177,18 @@ export function parseFunctionResponse(
   return { functionCallId: value.functionCallId, value: value.value };
 }
 
-/** Parse and validate a flat adjacency component list (`id`, `component`, optional `@catalogId`). */
+/** Parse and validate a non-empty flat adjacency component list (`id`, `component`, `@metadata`). */
 export function parseComponentsList(
   value: unknown,
   basePath: readonly (string | number)[],
   issues: A2uiValidationIssue[],
 ): readonly A2uiComponentNode[] | undefined {
-  if (!Array.isArray(value)) {
-    issues.push({ message: '"components" must be an array.', path: basePath });
+  if (!Array.isArray(value) || value.length === 0) {
+    issues.push({ message: '"components" must be a non-empty array.', path: basePath });
     return undefined;
   }
   const nodes: A2uiComponentNode[] = [];
+  const seenIds = new Set<string>();
   for (let i = 0; i < value.length; i++) {
     const item = value[i];
     const itemPath = [...basePath, i];
@@ -182,10 +203,17 @@ export function parseComponentsList(
         message: 'Component "id" must be a valid UAX #31 identifier.',
         path: [...itemPath, 'id'],
       });
-    }
-    if (!isNonEmptyString(comp) || !isValidUax31Identifier(comp)) {
+    } else if (seenIds.has(id)) {
       issues.push({
-        message: 'Component "component" must be a valid UAX #31 identifier.',
+        message: `Duplicate component id "${id}" in single message.`,
+        path: [...itemPath, 'id'],
+      });
+    } else {
+      seenIds.add(id);
+    }
+    if (!isNonEmptyString(comp) || !isValidUax31Identifier(comp) || comp === 'Surface') {
+      issues.push({
+        message: 'Component "component" must be a valid non-Surface UAX #31 identifier.',
         path: [...itemPath, 'component'],
       });
     }
@@ -194,6 +222,16 @@ export function parseComponentsList(
         message: '"@catalogId" must be a non-empty string.',
         path: [...itemPath, '@catalogId'],
       });
+    }
+    if (item['@metadata'] !== undefined) {
+      if (!isRecord(item['@metadata'])) {
+        issues.push({
+          message: '"@metadata" must be an object.',
+          path: [...itemPath, '@metadata'],
+        });
+      } else {
+        validateExtensionKeys(item['@metadata'], [...itemPath, '@metadata'], issues);
+      }
     }
     for (const key of Object.keys(item)) {
       if (FORBIDDEN_OBJECT_KEYS.has(key)) {
@@ -207,7 +245,7 @@ export function parseComponentsList(
   return issues.length === 0 ? nodes : undefined;
 }
 
-/** Parse and validate an optional surface/action `metadata` envelope. */
+/** Parse and validate an optional surface/action `metadata` envelope (enforcing UAX #31 & `a2ui_*`). */
 export function parseMetadata(
   value: unknown,
   basePath: readonly (string | number)[],
@@ -222,128 +260,16 @@ export function parseMetadata(
       issues.push({ message: `Unexpected metadata key "${key}".`, path: [...basePath, key] });
     }
   }
-  if (value.extensions !== undefined && !isRecord(value.extensions)) {
-    issues.push({
-      message: '"metadata.extensions" must be an object.',
-      path: [...basePath, 'extensions'],
-    });
-    return undefined;
+  if (value.extensions !== undefined) {
+    if (!isRecord(value.extensions)) {
+      issues.push({
+        message: '"metadata.extensions" must be an object.',
+        path: [...basePath, 'extensions'],
+      });
+      return undefined;
+    }
+    validateExtensionKeys(value.extensions, [...basePath, 'extensions'], issues);
+    return { extensions: value.extensions };
   }
-  return value.extensions !== undefined ? { extensions: value.extensions } : {};
-}
-
-/** Standard Schema (v1) validator for {@link A2uiRendererCapabilities} (`renderer_capabilities.json`). */
-export const rendererCapabilitiesSchema: StandardSchemaV1<unknown, A2uiRendererCapabilities> = {
-  '~standard': {
-    version: 1,
-    vendor: 'netscript-ai-a2ui',
-    validate(value: unknown) {
-      if (!isRecord(value) || !isRecord(value['1.0'])) {
-        return {
-          issues: [{
-            message: 'Renderer capabilities must contain a "1.0" object.',
-            path: ['1.0'],
-          }],
-        };
-      }
-      const v1 = value['1.0'];
-      if (
-        !Array.isArray(v1.supportedCatalogIds) || !v1.supportedCatalogIds.every(isNonEmptyString)
-      ) {
-        return {
-          issues: [{
-            message: '"1.0.supportedCatalogIds" must be an array of non-empty strings.',
-            path: ['1.0', 'supportedCatalogIds'],
-          }],
-        };
-      }
-      const inlineCatalogs: readonly A2uiCatalogDefinition[] | undefined =
-        Array.isArray(v1.inlineCatalogs)
-          ? v1.inlineCatalogs.filter((c): c is A2uiCatalogDefinition =>
-            isRecord(c) && isNonEmptyString(c.catalogId) && isRecord(c.components)
-          )
-          : undefined;
-      return {
-        value: {
-          '1.0': {
-            supportedCatalogIds: [...v1.supportedCatalogIds],
-            ...(inlineCatalogs !== undefined ? { inlineCatalogs } : {}),
-          },
-        },
-      };
-    },
-  },
-};
-
-/** Standard Schema (v1) validator for {@link A2uiAgentCapabilities} (`agent_capabilities.json`). */
-export const agentCapabilitiesSchema: StandardSchemaV1<unknown, A2uiAgentCapabilities> = {
-  '~standard': {
-    version: 1,
-    vendor: 'netscript-ai-a2ui',
-    validate(value: unknown) {
-      if (!isRecord(value) || !isRecord(value['1.0'])) {
-        return {
-          issues: [{ message: 'Agent capabilities must contain a "1.0" object.', path: ['1.0'] }],
-        };
-      }
-      const v1 = value['1.0'];
-      if (
-        v1.supportedCatalogIds !== undefined &&
-        (!Array.isArray(v1.supportedCatalogIds) || !v1.supportedCatalogIds.every(isNonEmptyString))
-      ) {
-        return {
-          issues: [{
-            message: '"1.0.supportedCatalogIds" must be an array of non-empty strings.',
-            path: ['1.0', 'supportedCatalogIds'],
-          }],
-        };
-      }
-      if (v1.acceptsInlineCatalogs !== undefined && typeof v1.acceptsInlineCatalogs !== 'boolean') {
-        return {
-          issues: [{
-            message: '"1.0.acceptsInlineCatalogs" must be a boolean.',
-            path: ['1.0', 'acceptsInlineCatalogs'],
-          }],
-        };
-      }
-      return {
-        value: {
-          '1.0': {
-            ...(Array.isArray(v1.supportedCatalogIds)
-              ? { supportedCatalogIds: [...v1.supportedCatalogIds] }
-              : {}),
-            ...(typeof v1.acceptsInlineCatalogs === 'boolean'
-              ? { acceptsInlineCatalogs: v1.acceptsInlineCatalogs }
-              : {}),
-          },
-        },
-      };
-    },
-  },
-};
-
-/**
- * Extract validated {@link A2uiRendererCapabilities} from transport metadata.
- *
- * @param metadata Optional metadata map carried by an incoming request/envelope.
- * @returns Validated capabilities, or `undefined` when absent or invalid (Tier 0 fallback).
- * @example
- * ```ts
- * import { A2UI_BASIC_CATALOG_ID, readRendererCapabilities } from '@netscript/ai/a2ui';
- *
- * const caps = readRendererCapabilities({
- *   a2uiRendererCapabilities: { '1.0': { supportedCatalogIds: [A2UI_BASIC_CATALOG_ID] } },
- * });
- * caps?.['1.0'].supportedCatalogIds[0] === A2UI_BASIC_CATALOG_ID; // true
- * ```
- */
-export function readRendererCapabilities(
-  metadata: Readonly<Record<string, unknown>> | undefined,
-): A2uiRendererCapabilities | undefined {
-  if (!metadata) return undefined;
-  const candidate = metadata.a2uiRendererCapabilities ?? metadata.a2uiClientCapabilities;
-  if (candidate === undefined) return undefined;
-  const res = rendererCapabilitiesSchema['~standard'].validate(candidate);
-  if ('then' in res) return undefined;
-  return 'value' in res ? res.value : undefined;
+  return {};
 }

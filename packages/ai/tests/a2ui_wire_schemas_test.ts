@@ -121,6 +121,51 @@ Deno.test('A2UI v1.0 wire schemas reject "v1.0", createSurface.catalogs, and mal
         components: [JSON.parse('{"id":"root","component":"Text","__proto__":{"x":1}}')],
       },
     },
+    // Empty components array rejected
+    { version: '1.0', createSurface: { surfaceId: 's1', components: [] } },
+    // Reserved implicit Surface component type rejected
+    {
+      version: '1.0',
+      updateComponents: {
+        surfaceId: 's1',
+        components: [{ id: 'root', component: 'Surface', child: 'c1' }],
+      },
+    },
+    // Duplicate component IDs in one message rejected
+    {
+      version: '1.0',
+      updateComponents: {
+        surfaceId: 's1',
+        components: [
+          { id: 'dup', component: 'Text', text: 'a' },
+          { id: 'dup', component: 'Text', text: 'b' },
+        ],
+      },
+    },
+    // Reserved a2ui_* and non-UAX #31 extension keys rejected (B6)
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 's1',
+        metadata: { extensions: { a2ui_reserved: true } },
+      },
+    },
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 's1',
+        metadata: { extensions: { 'bad-key': 1 } },
+      },
+    },
+    {
+      version: '1.0',
+      updateComponents: {
+        surfaceId: 's1',
+        components: [
+          { id: 'c1', component: 'Text', text: 'hi', '@metadata': { a2ui_internal: 1 } },
+        ],
+      },
+    },
   ];
 
   for (const msg of invalidMessages) {
@@ -189,16 +234,50 @@ Deno.test('A2UI v1.0 wire schemas validate all 4 RendererToAgentMessage arms and
     },
     // Generic error setting NEITHER surfaceId nor functionCallId
     { version: '1.0', error: { code: 'TIMEOUT', message: 'neither' } },
-    // Action missing context
+    // Action missing context or invalid ISO timestamp or reserved extension key
     {
       version: '1.0',
-      action: { name: 'go', surfaceId: 's1', sourceComponentId: 'b1', timestamp: '2026-12-02' },
+      action: {
+        name: 'go',
+        surfaceId: 's1',
+        sourceComponentId: 'b1',
+        timestamp: '2026-12-02T15:00:00Z',
+      },
+    },
+    {
+      version: '1.0',
+      action: {
+        name: 'go',
+        surfaceId: 's1',
+        sourceComponentId: 'b1',
+        timestamp: 'not-a-timestamp',
+        context: {},
+      },
+    },
+    {
+      version: '1.0',
+      action: {
+        name: 'go',
+        surfaceId: 's1',
+        sourceComponentId: 'b1',
+        timestamp: '2026-12-02T15:00:00Z',
+        context: {},
+        metadata: { extensions: { a2ui_forged: true } },
+      },
     },
   ];
 
   for (const msg of invalid) {
     assertEquals(parseRendererToAgentMessage(msg).ok, false);
   }
+
+  // Generic error must NOT carry own undefined key for the omitted discriminant
+  const parsedErr = parseRendererToAgentMessage({
+    version: '1.0',
+    error: { code: 'TIMEOUT', functionCallId: 'fc-9', message: 'Timed out' },
+  });
+  assert(parsedErr.ok && 'error' in parsedErr.value);
+  assertEquals(Object.hasOwn(parsedErr.value.error, 'surfaceId'), false);
 });
 
 Deno.test('A2UI v1.0 capabilities and UAX #31 identifier helper behave strictly', () => {

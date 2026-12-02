@@ -2,12 +2,15 @@
  * RFC 6901 JSON Pointer resolution, nested template scope chains, and immutable data model updates.
  *
  * Enforces prototype-pollution segment rejection (`__proto__`, `constructor`, `prototype`),
- * strict RFC 6901 `~1`/`~0` escape ordering, and A2UI v1.0 explicit-`null` deletion semantics.
+ * strict RFC 6901 `~1`/`~0` escape ordering, bounded array indexing (preventing sparse-array DoS),
+ * and A2UI v1.0 explicit-`null` deletion semantics.
+ *
+ * Note: per A2UI v1.0 `updateDataModel` conventions, both `""` and `"/"` address the root data
+ * model object.
  *
  * @module
  */
 
-/** Prototype-pollution segments rejected anywhere in a JSON Pointer. */
 const FORBIDDEN_POINTER_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype']);
 
 /** Template scope frame pushed when expanding a data-driven {@link A2uiTemplateChildList}. */
@@ -68,8 +71,11 @@ export function encodeJsonPointerSegment(segment: string): string {
 export function parseJsonPointer(
   pointer: string,
 ): { readonly absolute: boolean; readonly segments: readonly string[] } {
-  if (pointer === '' || pointer === '/') {
+  if (pointer === '/') {
     return { absolute: true, segments: [] };
+  }
+  if (pointer === '') {
+    return { absolute: false, segments: [] };
   }
   const absolute = pointer.startsWith('/');
   const rawSegments = (absolute ? pointer.slice(1) : pointer).split('/');
@@ -101,7 +107,7 @@ function readAtSegments(root: unknown, segments: readonly string[]): unknown {
       cursor = cursor[idx];
       continue;
     }
-    if (!Object.prototype.hasOwnProperty.call(cursor, segment)) {
+    if (!Object.hasOwn(cursor, segment)) {
       return undefined;
     }
     cursor = (cursor as Record<string, unknown>)[segment];
@@ -114,6 +120,7 @@ function readAtSegments(root: unknown, segments: readonly string[]): unknown {
  *
  * Relative pointers resolve from the innermost {@link A2uiDataScope} outward so nested templates
  * can read both local item properties and outer ancestor properties, falling back to root.
+ * An empty relative pointer `""` resolves to the innermost scope item (or root if unscoped).
  *
  * @param dataModel Root surface data model object.
  * @param pointer Absolute (`"/a/b"`) or relative (`"name"`, `"child/title"`) pointer.
@@ -155,19 +162,23 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function assertSafeValueKeys(value: unknown, seen: WeakSet<object> = new WeakSet()): void {
+/** Verify no nested object inside `value` carries prototype-pollution keys (`__proto__`, `constructor`, `prototype`). */
+export function assertSafeDataModelValue(
+  value: unknown,
+  seen: WeakSet<object> = new WeakSet(),
+): void {
   if (value === null || typeof value !== 'object') return;
   if (seen.has(value)) return;
   seen.add(value);
   if (Array.isArray(value)) {
-    for (const item of value) assertSafeValueKeys(item, seen);
+    for (const item of value) assertSafeDataModelValue(item, seen);
     return;
   }
   for (const key of Object.getOwnPropertyNames(value)) {
     if (FORBIDDEN_POINTER_SEGMENTS.has(key)) {
       throw new Error(`Forbidden prototype-pollution key "${key}" in data model value.`);
     }
-    assertSafeValueKeys((value as Record<string, unknown>)[key], seen);
+    assertSafeDataModelValue((value as Record<string, unknown>)[key], seen);
   }
 }
 
@@ -178,12 +189,17 @@ function setOrDeleteRecursive(
   value: unknown,
 ): unknown {
   const segment = segments[depth];
-  if (segment === undefined) {
-    return value;
-  }
+  if (segment === undefined) return value;
   const isLeaf = depth === segments.length - 1;
 
   if (Array.isArray(node)) {
+    // Allow RFC 6901 "-" append token on leaf array writes (not deletes).
+    if (isLeaf && segment === '-') {
+      if (value === null) {
+        throw new Error('Cannot delete using RFC 6901 "-" array append token.');
+      }
+      return [...node, value];
+    }
     const idx = Number(segment);
     if (!Number.isInteger(idx) || idx < 0 || String(idx) !== segment) {
       throw new Error(`Invalid array index "${segment}" in JSON Pointer update.`);
@@ -191,14 +207,26 @@ function setOrDeleteRecursive(
     const copy = [...node];
     if (isLeaf) {
       if (value === null) {
-        if (idx < copy.length) copy.splice(idx, 1);
+        if (idx >= copy.length) {
+          throw new Error(`Array index ${idx} out of bounds for delete (length ${copy.length}).`);
+        }
+        copy.splice(idx, 1);
       } else {
+        if (idx > copy.length) {
+          throw new Error(
+            `Sparse array index ${idx} exceeds array length ${copy.length}; append using index ${copy.length} or "-".`,
+          );
+        }
         copy[idx] = value;
       }
       return copy;
     }
-    const nextExisting = idx < copy.length ? copy[idx] : {};
-    copy[idx] = setOrDeleteRecursive(nextExisting, segments, depth + 1, value);
+    if (idx >= copy.length) {
+      throw new Error(
+        `Intermediate array index ${idx} out of bounds (length ${copy.length}).`,
+      );
+    }
+    copy[idx] = setOrDeleteRecursive(copy[idx], segments, depth + 1, value);
     return copy;
   }
 
@@ -211,15 +239,14 @@ function setOrDeleteRecursive(
     }
     return baseObj;
   }
-  const existingChild = Object.prototype.hasOwnProperty.call(baseObj, segment)
-    ? baseObj[segment]
-    : {};
+  const existingChild = Object.hasOwn(baseObj, segment) ? baseObj[segment] : {};
   baseObj[segment] = setOrDeleteRecursive(existingChild, segments, depth + 1, value);
   return baseObj;
 }
 
 /**
- * Apply an A2UI v1.0 `updateDataModel` operation immutably.
+ * Apply an A2UI v1.0 `updateDataModel` operation immutably with deep-cloned input values and
+ * bounded array indexing (rejecting sparse-array DoS indices `idx > length`).
  *
  * Per A2UI v1.0, setting `value` explicitly to `null` deletes the target key or array entry
  * (or resets the root data model to `{}` when `path` is omitted or `"/"`).
@@ -228,7 +255,7 @@ function setOrDeleteRecursive(
  * @param path Optional RFC 6901 pointer (omitted or `"/"` updates the root object).
  * @param value Value to assign, or `null` to delete at `path`.
  * @returns New root data model object with the update applied.
- * @throws {Error} On forbidden prototype keys or non-object root replacement.
+ * @throws {Error} On forbidden prototype keys, sparse/invalid array indices, or non-object root replacement.
  * @example
  * ```ts
  * import { applyDataModelUpdate } from '@netscript/ai/a2ui';
@@ -242,15 +269,16 @@ export function applyDataModelUpdate(
   path: string | undefined,
   value: unknown,
 ): Readonly<Record<string, unknown>> {
-  assertSafeValueKeys(value);
+  assertSafeDataModelValue(value);
+  const clonedValue = value === undefined ? undefined : structuredClone(value);
   if (path === undefined || path === '' || path === '/') {
-    if (value === null) return {};
-    if (!isPlainObject(value)) {
+    if (clonedValue === null) return {};
+    if (!isPlainObject(clonedValue)) {
       throw new Error('Root data model update value must be a plain object or null.');
     }
-    return { ...value };
+    return clonedValue;
   }
   const parsed = parseJsonPointer(path);
-  const updated = setOrDeleteRecursive(dataModel, parsed.segments, 0, value);
+  const updated = setOrDeleteRecursive(dataModel, parsed.segments, 0, clonedValue);
   return isPlainObject(updated) ? updated : {};
 }

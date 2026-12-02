@@ -37,7 +37,7 @@ export type LinkPolicyDecision =
 
 /** Configuration for {@link createOriginCheckedLinkPolicy}. */
 export interface OriginCheckedLinkPolicyOptions {
-  /** Origins blocked when `source === 'model'` and permitted only for `source === 'host-verified'`. */
+  /** Origins whose hosts are blocked when `source !== 'host-verified'` (protects against `http://` downgrade too). */
   readonly privilegedOrigins?: readonly string[];
   /** Optional explicit origin allowlist; when non-empty, all other origins are rejected. */
   readonly allowedOrigins?: readonly string[];
@@ -47,37 +47,37 @@ export interface OriginCheckedLinkPolicyOptions {
 
 /** Fail-closed URL policy governing A2UI `openUrl`, MCP Apps `ui/open-link`, and host links. */
 export interface OriginCheckedLinkPolicy {
-  /**
-   * Evaluate whether a URL may be opened under the configured security policy.
-   *
-   * @param input Candidate URL, provenance source, and user-activation flags.
-   * @returns Allow decision with normalized URL/origin or fail-closed rejection reason.
-   */
+  /** Evaluate whether a URL may be opened under the configured security policy. */
   readonly evaluate: (input: LinkPolicyEvaluationInput) => LinkPolicyDecision;
 }
 
-function normalizeOriginList(origins: readonly string[] | undefined): Set<string> {
-  const out = new Set<string>();
-  if (!origins) return out;
+function normalizeOriginAndHostSets(
+  origins: readonly string[] | undefined,
+): { readonly origins: Set<string>; readonly hostnames: Set<string> } {
+  const originSet = new Set<string>();
+  const hostSet = new Set<string>();
+  if (!origins) return { origins: originSet, hostnames: hostSet };
   for (const raw of origins) {
     try {
       const parsed = new URL(raw);
       if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-        out.add(parsed.origin);
+        originSet.add(parsed.origin);
+        hostSet.add(parsed.hostname.toLowerCase());
       }
     } catch {
       // Ignore malformed config entries rather than weakening enforcement.
     }
   }
-  return out;
+  return { origins: originSet, hostnames: hostSet };
 }
 
 /**
  * Create a fail-closed {@link OriginCheckedLinkPolicy}.
  *
  * Rejects non-`http(s):` schemes (`javascript:`, `data:`, `blob:`, `file:`), credentials embedded
- * in URLs (`user:pass@`), unallowlisted origins, model-authored URLs targeting `privilegedOrigins`,
- * and unactivated navigations when `requireUserActivation` is `true`.
+ * in URLs (`user:pass@`), unallowlisted origins, model-authored URLs targeting `privilegedOrigins`
+ * (matching both origin and hostname to prevent `http://` scheme downgrades), and unactivated
+ * navigations when `requireUserActivation` is `true`.
  *
  * @param options Optional policy configuration (`privilegedOrigins`, `allowedOrigins`, `allowedProtocols`).
  * @returns Reusable fail-closed link policy.
@@ -95,9 +95,9 @@ function normalizeOriginList(origins: readonly string[] | undefined): Set<string
 export function createOriginCheckedLinkPolicy(
   options: OriginCheckedLinkPolicyOptions = {},
 ): OriginCheckedLinkPolicy {
-  const privileged = normalizeOriginList(options.privilegedOrigins);
+  const privileged = normalizeOriginAndHostSets(options.privilegedOrigins);
   const allowlist = options.allowedOrigins && options.allowedOrigins.length > 0
-    ? normalizeOriginList(options.allowedOrigins)
+    ? normalizeOriginAndHostSets(options.allowedOrigins).origins
     : undefined;
   const protocols = new Set<string>(options.allowedProtocols ?? ['https:', 'http:']);
 
@@ -121,7 +121,9 @@ export function createOriginCheckedLinkPolicy(
       if (allowlist !== undefined && !allowlist.has(parsed.origin)) {
         return { allowed: false, reason: 'origin-not-allowlisted' };
       }
-      if (input.source !== 'host-verified' && privileged.has(parsed.origin)) {
+      const isPrivilegedTarget = privileged.origins.has(parsed.origin) ||
+        privileged.hostnames.has(parsed.hostname.toLowerCase());
+      if (input.source !== 'host-verified' && isPrivilegedTarget) {
         return { allowed: false, reason: 'privileged-origin-from-untrusted-source' };
       }
       return { allowed: true, url: parsed.toString(), origin: parsed.origin };
@@ -140,24 +142,25 @@ export interface StructuralRedactedSecretHandle {
 }
 
 /**
- * Check whether a value is a presence-only {@link StructuralRedactedSecretHandle}.
+ * Check whether a value is strictly a presence-only {@link StructuralRedactedSecretHandle}
+ * carrying ONLY own properties `{ kind: 'redacted-secret', present: boolean }` (no extra fields).
  *
  * @param value Candidate value to inspect.
- * @returns `true` when `value` carries `{ kind: 'redacted-secret', present: boolean }` with no secret value field.
+ * @returns `true` ONLY when `value` has exact own keys `kind` and `present` with valid types.
  * @example
  * ```ts
  * import { isRedactedSecretHandle } from '@netscript/ai/a2ui';
  *
  * isRedactedSecretHandle({ kind: 'redacted-secret', present: true }); // true
+ * isRedactedSecretHandle({ kind: 'redacted-secret', present: true, apiKey: 'x' }); // false
  * ```
  */
 export function isRedactedSecretHandle(value: unknown): value is StructuralRedactedSecretHandle {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const keys = Object.getOwnPropertyNames(value);
+  if (keys.length !== 2) return false;
   const record = value as Record<string, unknown>;
-  return record.kind === 'redacted-secret' &&
-    typeof record.present === 'boolean' &&
-    !('value' in record) &&
-    !('secret' in record);
+  return record.kind === 'redacted-secret' && typeof record.present === 'boolean';
 }
 
 /** Options configuring {@link assertNoUnredactedSecrets}. */
@@ -169,16 +172,17 @@ export interface SecretGuardOptions {
 }
 
 const DEFAULT_SECRET_KEY_PATTERN =
-  /^(?:api[_-]?key|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key|password|bearer[_-]?token)$/i;
+  /^(?:api[_-]?key|secret|client[_-]?secret|access[_-]?token|refresh[_-]?token|private[_-]?key|password|bearer[_-]?token|authorization)$/i;
 
 const DEFAULT_SECRET_VALUE_PATTERN =
-  /^(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+  /^(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
 /**
  * Fail-closed structural guard rejecting unredacted secret wrappers, sensitive key values, or
- * raw secret-shaped credentials before serializing A2UI `dataModel` or action/tool payloads.
+ * raw secret-shaped credentials before serializing A2UI `dataModel`, component props, or payloads.
  *
- * Presence-only {@link StructuralRedactedSecretHandle} objects pass cleanly.
+ * Strict presence-only {@link StructuralRedactedSecretHandle} objects (`{ kind, present }` only)
+ * pass cleanly; any object carrying additional properties is walked completely.
  *
  * @param value Candidate payload to inspect recursively (cycle-safe).
  * @param options Optional custom key names or secret-string predicate.

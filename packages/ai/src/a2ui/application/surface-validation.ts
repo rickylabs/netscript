@@ -1,0 +1,233 @@
+/**
+ * Atomic component merging, catalog/enum/topology validation, and `callRendererFunction`
+ * authorization helpers shared by {@link createA2uiSurfaceStore}.
+ *
+ * @module
+ */
+
+import type { CallRendererFunctionMessage, ErrorMessage } from '../domain/messages.ts';
+import { isRecord } from '../domain/schema-primitives.ts';
+import { assertNoUnredactedSecrets } from '../domain/security.ts';
+import type {
+  A2uiCatalogDefinition,
+  A2uiComponentNode,
+  A2uiComponentSchema,
+} from '../domain/types.ts';
+import {
+  extractDirectChildIds,
+  makeFunctionCallError,
+  makeStructuredError,
+  makeSurfaceError,
+} from './dynamic-eval.ts';
+
+/** Resolve a component's schema safely using `Object.hasOwn` against registered catalogs. */
+export function resolveCatalogComponentSchema(
+  catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
+  node: A2uiComponentNode,
+  surfaceCatalogId: string | undefined,
+):
+  | { readonly catalogId: string; readonly schema: A2uiComponentSchema }
+  | { readonly error: string; readonly code: string } {
+  const resolvedCatalogId = node['@catalogId'] ?? surfaceCatalogId;
+  if (!resolvedCatalogId) {
+    return {
+      code: 'UNKNOWN_CATALOG',
+      error:
+        `Component "${node.id}" (${node.component}) has no "@catalogId" and surface has no default "catalogId".`,
+    };
+  }
+  const catalog = catalogs.get(resolvedCatalogId);
+  if (!catalog) {
+    return {
+      code: 'UNKNOWN_CATALOG',
+      error: `Unregistered catalog "${resolvedCatalogId}" referenced by component "${node.id}".`,
+    };
+  }
+  const schema = Object.hasOwn(catalog.components, node.component)
+    ? catalog.components[node.component]
+    : undefined;
+  if (!schema) {
+    return {
+      code: 'VALIDATION_FAILED',
+      error: `Component "${node.component}" is not defined in catalog "${resolvedCatalogId}".`,
+    };
+  }
+  return { catalogId: resolvedCatalogId, schema };
+}
+
+/** Validate and merge incoming components into a candidate map (caller discards on any error). */
+export function validateAndMergeSurfaceComponents(
+  catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
+  surface: {
+    readonly surfaceId: string;
+    readonly catalogId?: string;
+    readonly components: ReadonlyMap<string, A2uiComponentNode>;
+  },
+  incoming: readonly A2uiComponentNode[],
+  enforceSecretGuard: boolean,
+): {
+  readonly nextComponents: ReadonlyMap<string, A2uiComponentNode>;
+  readonly errors: readonly ErrorMessage[];
+} {
+  const errors: ErrorMessage[] = [];
+  const nextMap = new Map(surface.components);
+  const incomingIndexById = new Map<string, number>();
+
+  for (let i = 0; i < incoming.length; i++) {
+    const node = incoming[i];
+    if (!node) continue;
+    if (enforceSecretGuard) {
+      try {
+        assertNoUnredactedSecrets(node);
+      } catch (err) {
+        errors.push(
+          makeStructuredError(
+            'VALIDATION_FAILED',
+            surface.surfaceId,
+            `/components/${i}`,
+            err instanceof Error ? err.message : 'Unredacted secret blocked in component.',
+          ),
+        );
+        continue;
+      }
+    }
+    const resolved = resolveCatalogComponentSchema(catalogs, node, surface.catalogId);
+    if ('error' in resolved) {
+      errors.push(
+        resolved.code === 'VALIDATION_FAILED'
+          ? makeStructuredError(
+            'VALIDATION_FAILED',
+            surface.surfaceId,
+            `/components/${i}`,
+            resolved.error,
+          )
+          : makeSurfaceError(resolved.code, surface.surfaceId, resolved.error),
+      );
+      continue;
+    }
+    let nodeValid = true;
+    for (const reqProp of resolved.schema.requiredProps ?? []) {
+      if (!Object.hasOwn(node, reqProp) || node[reqProp] === undefined) {
+        errors.push(
+          makeStructuredError(
+            'VALIDATION_FAILED',
+            surface.surfaceId,
+            `/components/${i}/${reqProp}`,
+            `Component "${node.component}" (${node.id}) is missing required property "${reqProp}".`,
+          ),
+        );
+        nodeValid = false;
+      }
+    }
+    if (resolved.schema.properties) {
+      for (const [propName, propSchema] of Object.entries(resolved.schema.properties)) {
+        if (!Object.hasOwn(node, propName) || node[propName] === undefined) continue;
+        const enumValues = propSchema.enum;
+        if (
+          Array.isArray(enumValues) && !isRecord(node[propName]) &&
+          !enumValues.includes(node[propName])
+        ) {
+          errors.push(
+            makeStructuredError(
+              'VALIDATION_FAILED',
+              surface.surfaceId,
+              `/components/${i}/${propName}`,
+              `Invalid value "${String(node[propName])}" for ${node.component}.${propName}.`,
+            ),
+          );
+          nodeValid = false;
+        }
+      }
+    }
+    if (nodeValid) {
+      nextMap.set(node.id, structuredClone(node));
+      incomingIndexById.set(node.id, i);
+    }
+  }
+
+  // Validate topology strictly on edges touching at least one incoming node.
+  for (const parent of nextMap.values()) {
+    const parentIncoming = incomingIndexById.has(parent.id);
+    const childIds = extractDirectChildIds(parent);
+    if (!parentIncoming && !childIds.some((cid) => incomingIndexById.has(cid))) continue;
+    const parentResolved = resolveCatalogComponentSchema(catalogs, parent, surface.catalogId);
+    if ('error' in parentResolved) continue;
+    for (const childId of childIds) {
+      if (!parentIncoming && !incomingIndexById.has(childId)) continue;
+      const child = nextMap.get(childId);
+      if (!child) continue;
+      const childResolved = resolveCatalogComponentSchema(catalogs, child, surface.catalogId);
+      if ('error' in childResolved) continue;
+      const parentIdx = incomingIndexById.get(parent.id);
+      const childIdx = incomingIndexById.get(child.id);
+      if (
+        parentResolved.schema.allowedChildren &&
+        !parentResolved.schema.allowedChildren.includes(child.component)
+      ) {
+        errors.push(
+          makeStructuredError(
+            'UNALLOWED_CHILD',
+            surface.surfaceId,
+            parentIdx !== undefined ? `/components/${parentIdx}` : `/components/${childIdx ?? 0}`,
+            `Component "${parent.component}" does not allow child "${child.component}".`,
+          ),
+        );
+      }
+      if (
+        childResolved.schema.allowedParents &&
+        !childResolved.schema.allowedParents.includes(parent.component)
+      ) {
+        errors.push(
+          makeStructuredError(
+            'UNALLOWED_PARENT',
+            surface.surfaceId,
+            childIdx !== undefined ? `/components/${childIdx}` : `/components/${parentIdx ?? 0}`,
+            `Component "${child.component}" is not allowed under parent "${parent.component}".`,
+          ),
+        );
+      }
+    }
+  }
+
+  return { nextComponents: nextMap, errors };
+}
+
+/** Validate an agent-initiated `callRendererFunction` against catalog, own-property fn, and `allowedCallers:'agent'`. */
+export function validateAgentRendererFunctionCall(
+  catalogs: ReadonlyMap<string, A2uiCatalogDefinition>,
+  call: CallRendererFunctionMessage['callRendererFunction'],
+): ErrorMessage | undefined {
+  const fnName = call.callFunction['@call'];
+  const catalogId = call.callFunction.catalogId;
+  const catalog = catalogs.get(catalogId);
+  if (!catalog) {
+    return makeFunctionCallError(
+      'UNKNOWN_CATALOG',
+      call.functionCallId,
+      `Unregistered catalog "${catalogId}" in callRendererFunction.`,
+    );
+  }
+  if (fnName.startsWith('@')) return undefined;
+  const fnSchema = catalog.functions && Object.hasOwn(catalog.functions, fnName)
+    ? catalog.functions[fnName]
+    : undefined;
+  if (!fnSchema) {
+    return makeFunctionCallError(
+      'UNKNOWN_FUNCTION',
+      call.functionCallId,
+      `Function "${fnName}" is not defined in catalog "${catalogId}".`,
+    );
+  }
+  if (
+    fnSchema.allowedCallers !== undefined &&
+    fnSchema.allowedCallers !== 'both' &&
+    fnSchema.allowedCallers !== 'agent'
+  ) {
+    return makeFunctionCallError(
+      'CALLER_NOT_ALLOWED',
+      call.functionCallId,
+      `Function "${fnName}" is not callable by "agent" (allowedCallers: "${fnSchema.allowedCallers}").`,
+    );
+  }
+  return undefined;
+}

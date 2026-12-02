@@ -65,6 +65,15 @@ Deno.test('RFC 6901 JSON Pointer handles ~0/~1/~01 escaping, nested scopes, null
 
   assertEquals(applyDataModelUpdate({ a: 1 }, '/', null), {});
 
+  // Bounded array append (idx === length or "-") allowed; sparse index DoS rejected (B5)
+  assertEquals(applyDataModelUpdate({ list: ['a'] }, '/list/1', 'b'), { list: ['a', 'b'] });
+  assertEquals(applyDataModelUpdate({ list: ['a'] }, '/list/-', 'b'), { list: ['a', 'b'] });
+  assertThrows(() => applyDataModelUpdate({ list: ['a'] }, '/list/50000000', 'boom'));
+  assertThrows(() => applyDataModelUpdate({ list: ['a'] }, '/list/5/nested', 'boom'));
+
+  // Empty relative pointer resolves to innermost scope item
+  assertEquals(resolveJsonPointer(model, '', scopes), { title: 'Beta' });
+
   // Prototype-pollution segments rejected
   assertThrows(() => parseJsonPointer('/__proto__/polluted'));
   assertThrows(() => parseJsonPointer('/constructor/prototype'));
@@ -110,7 +119,8 @@ Deno.test('A2uiSurfaceStore handles delayed root arrival, forward child refs, an
   assertEquals(store.getSurface('s-delay')?.isRootReady, true);
   assertEquals(store.getSurface('s-delay')?.components.size, 3);
 
-  // 4. Topology violations emit structured UNALLOWED_CHILD / UNALLOWED_PARENT errors
+  // 4. Topology violations emit UNALLOWED_CHILD atomically (B1): invalid state is NOT committed,
+  //    and subsequent valid updates continue to succeed cleanly.
   const r4 = store.processMessage({
     version: '1.0',
     updateComponents: {
@@ -123,11 +133,51 @@ Deno.test('A2uiSurfaceStore handles delayed root arrival, forward child refs, an
           children: ['badChild'],
         },
         { id: 'badChild', component: 'Text', text: 'Not a MetricTile' },
+        { id: 'okSibling', component: 'Text', text: 'Should roll back too' },
       ],
     },
   });
   assertEquals(r4.ok, false);
   assert(r4.errors.some((e) => e.error.code === 'UNALLOWED_CHILD'));
+  assertEquals(store.getSurface('s-delay')?.components.has('badList'), false);
+  assertEquals(store.getSurface('s-delay')?.components.has('okSibling'), false);
+  assertEquals(store.getSurface('s-delay')?.components.size, 3);
+
+  // Subsequent valid update succeeds without stale topology failure
+  const r5 = store.processMessage({
+    version: '1.0',
+    updateComponents: {
+      surfaceId: 's-delay',
+      components: [{ id: 'laterOk', component: 'Text', text: 'Healthy', variant: 'body' }],
+    },
+  });
+  assert(r5.ok);
+  assertEquals(store.getSurface('s-delay')?.components.size, 4);
+
+  // Declared enum prop validation (Text.variant rejects 'h1') and prototype component names rejected (B4)
+  assertEquals(
+    store.processMessage({
+      version: '1.0',
+      updateComponents: {
+        surfaceId: 's-delay',
+        components: [{ id: 'badVar', component: 'Text', text: 'Hi', variant: 'h1' }],
+      },
+    }).ok,
+    false,
+  );
+  for (const protoName of ['constructor', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assertEquals(
+      store.processMessage({
+        version: '1.0',
+        updateComponents: {
+          surfaceId: 's-delay',
+          components: [{ id: 'p1', component: protoName }],
+        },
+      }).ok,
+      false,
+      `Prototype name "${protoName}" must be rejected`,
+    );
+  }
 });
 
 Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog errors, null delete, and lifecycle', () => {
@@ -145,6 +195,7 @@ Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog e
   });
 
   // Surface with NO default catalogId: component without @catalogId MUST emit UNKNOWN_CATALOG
+  // AND atomically NOT create the surface (B1)
   const rNoCat = store.processMessage({
     version: '1.0',
     createSurface: {
@@ -154,8 +205,20 @@ Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog e
   });
   assertEquals(rNoCat.ok, false);
   assertEquals(rNoCat.errors[0]?.error.code, 'UNKNOWN_CATALOG');
+  assertEquals(store.getSurface('s-nocat'), undefined);
 
-  // Same surface accepts component with explicit @catalogId override
+  // Create surface cleanly with initial dataModel, verify deep-clone immutability
+  const callerData = { nested: { count: 1 } };
+  assert(
+    store.processMessage({
+      version: '1.0',
+      createSurface: { surfaceId: 's-nocat', dataModel: callerData },
+    }).ok,
+  );
+  callerData.nested.count = 999;
+  assertEquals(store.evaluateDynamicValue('s-nocat', { '@path': '/nested/count' }), 1);
+
+  // Surface accepts component with explicit @catalogId override
   const rExplicit = store.processMessage({
     version: '1.0',
     updateComponents: {
@@ -169,6 +232,51 @@ Deno.test('A2uiSurfaceStore enforces multi-catalog resolution, missing-catalog e
     },
   });
   assert(rExplicit.ok);
+
+  // callRendererFunction enforces catalog, own-property function, and allowedCallers:'agent' (B7)
+  const badCatCall = store.processMessage({
+    version: '1.0',
+    callRendererFunction: {
+      functionCallId: 'rc-1',
+      callFunction: { '@call': 'formatNumber', catalogId: 'https://unknown.example/cat.json' },
+    },
+  });
+  assertEquals(badCatCall.ok, false);
+  assertEquals(badCatCall.errors[0]?.error.code, 'UNKNOWN_CATALOG');
+
+  const protoFnCall = store.processMessage({
+    version: '1.0',
+    callRendererFunction: {
+      functionCallId: 'rc-2',
+      callFunction: { '@call': 'constructor', catalogId: A2UI_BASIC_CATALOG_ID },
+    },
+  });
+  assertEquals(protoFnCall.ok, false);
+  assertEquals(protoFnCall.errors[0]?.error.code, 'UNKNOWN_FUNCTION');
+
+  const openUrlByAgent = store.processMessage({
+    version: '1.0',
+    callRendererFunction: {
+      functionCallId: 'rc-3',
+      callFunction: {
+        '@call': 'openUrl',
+        catalogId: A2UI_BASIC_CATALOG_ID,
+        args: { url: 'https://docs.acme.example' },
+      },
+    },
+  });
+  assertEquals(openUrlByAgent.ok, false);
+  assertEquals(openUrlByAgent.errors[0]?.error.code, 'CALLER_NOT_ALLOWED');
+
+  const execResp = store.executeRendererFunctionCall({
+    functionCallId: 'rc-4',
+    callFunction: {
+      '@call': 'formatNumber',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      args: { value: 12.5, decimals: 1 },
+    },
+  });
+  assertEquals(execResp.rendererFunctionResponse, { functionCallId: 'rc-4', value: '12.5' });
 
   // Nested template scope + @index + explicit catalogId function call
   store.processMessage({

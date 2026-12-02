@@ -1,6 +1,8 @@
 /**
  * Dynamic value evaluation and component graph helpers shared by {@link createA2uiSurfaceStore}.
  *
+ * All catalog/function lookups use `Object.hasOwn` to block `Object.prototype` property bypasses.
+ *
  * @module
  */
 
@@ -39,6 +41,15 @@ export function makeStructuredError(
 /** Create a generic surface-scoped A2UI `error` message. */
 export function makeSurfaceError(code: string, surfaceId: string, message: string): ErrorMessage {
   return { version: A2UI_PROTOCOL_VERSION, error: { code, surfaceId, message } };
+}
+
+/** Create a generic `functionCallId`-scoped A2UI `error` message (carries no `surfaceId`). */
+export function makeFunctionCallError(
+  code: string,
+  functionCallId: string,
+  message: string,
+): ErrorMessage {
+  return { version: A2UI_PROTOCOL_VERSION, error: { code, functionCallId, message } };
 }
 
 /** Extract direct child component IDs referenced by a flat adjacency component node. */
@@ -117,7 +128,9 @@ export function evaluateSurfaceDynamicValue(
       );
     }
     const catalog = deps.catalogs.get(effectiveCatalogId);
-    const fnSchema = catalog?.functions?.[fnName];
+    const fnSchema = catalog?.functions && Object.hasOwn(catalog.functions, fnName)
+      ? catalog.functions[fnName]
+      : undefined;
     if (!catalog || !fnSchema) {
       throw new Error(`Function "${fnName}" is not defined in catalog "${effectiveCatalogId}".`);
     }
@@ -135,7 +148,13 @@ export function evaluateSurfaceDynamicValue(
     if (effectiveCatalogId === A2UI_BASIC_CATALOG_ID) {
       return deps.basicRuntime.invoke(fnName, resolvedArgs, evalCtx);
     }
-    const customHandler = deps.customFunctions?.[effectiveCatalogId]?.[fnName];
+    const catalogHandlers = deps.customFunctions &&
+        Object.hasOwn(deps.customFunctions, effectiveCatalogId)
+      ? deps.customFunctions[effectiveCatalogId]
+      : undefined;
+    const customHandler = catalogHandlers && Object.hasOwn(catalogHandlers, fnName)
+      ? catalogHandlers[fnName]
+      : undefined;
     if (!customHandler) {
       throw new Error(`No runtime handler registered for "${effectiveCatalogId}#${fnName}".`);
     }

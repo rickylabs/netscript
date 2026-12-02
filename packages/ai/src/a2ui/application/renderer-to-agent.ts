@@ -108,6 +108,13 @@ interface PendingEntry {
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function clampTimeoutMs(value: number): number {
+  if (!Number.isFinite(value) || value < 1) return 1;
+  return Math.min(Math.trunc(value), MAX_TIMEOUT_MS);
+}
+
 function callerMatches(entry: PendingEntry, caller: A2uiCallerBinding | undefined): boolean {
   if (entry.principalId !== undefined && entry.principalId !== caller?.principalId) return false;
   if (entry.sessionId !== undefined && entry.sessionId !== caller?.sessionId) return false;
@@ -168,7 +175,7 @@ export function createRendererFunctionCalls(
           ),
         );
       }
-      const timeoutMs = opts.timeoutMs ?? defaultTimeoutMs;
+      const timeoutMs = clampTimeoutMs(opts.timeoutMs ?? defaultTimeoutMs);
       return new Promise<unknown>((resolve, reject) => {
         const timer = setTimeout(() => {
           pending.delete(functionCallId);
@@ -323,7 +330,7 @@ function makeAgentFnResponse(
 export function createRendererToAgentProcessor(
   options: RendererToAgentProcessorOptions = {},
 ): RendererToAgentMessageProcessor {
-  const timeoutMs = options.agentFunctionTimeoutMs ?? 10_000;
+  const timeoutMs = clampTimeoutMs(options.agentFunctionTimeoutMs ?? 10_000);
   const fns = options.agentFunctions ?? {};
 
   return {
@@ -381,7 +388,9 @@ export function createRendererToAgentProcessor(
         const qualifiedKey = callFunction.catalogId
           ? `${callFunction.catalogId}#${fnName}`
           : undefined;
-        const registration = (qualifiedKey ? fns[qualifiedKey] : undefined) ?? fns[fnName];
+        const registration = qualifiedKey !== undefined
+          ? (Object.hasOwn(fns, qualifiedKey) ? fns[qualifiedKey] : undefined)
+          : (Object.hasOwn(fns, fnName) ? fns[fnName] : undefined);
         if (!registration) {
           return {
             handled: true,

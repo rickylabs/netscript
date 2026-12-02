@@ -1,9 +1,9 @@
 /**
- * Stateful A2UI v1.0 surface store and agent-to-renderer message processor.
+ * Stateful, atomic A2UI v1.0 surface store and agent-to-renderer message processor.
  *
- * Supports delayed `root` arrival, forward child ID references, multi-catalog resolution
- * (surface default `catalogId` + per-node `@catalogId` / per-call `catalogId`), explicit `null`
- * data model deletion, nested template scopes, and reactive subscriptions.
+ * Guarantees per-message atomicity (invalid messages never commit partial state), prototype-safe
+ * `Object.hasOwn` catalog lookups, declared enum validation, delayed `root` & forward child refs,
+ * deep-cloned `dataModel` isolation, and fail-closed `callRendererFunction` authorization.
  *
  * @module
  */
@@ -15,27 +15,35 @@ import {
   type BasicCatalogFunctionRuntime,
   createBasicCatalogFunctionRuntime,
 } from '../domain/basic-functions.ts';
-import { type A2uiDataScope, applyDataModelUpdate } from '../domain/json-pointer.ts';
+import {
+  type A2uiDataScope,
+  applyDataModelUpdate,
+  assertSafeDataModelValue,
+} from '../domain/json-pointer.ts';
 import type {
   AgentToRendererMessage,
   CallRendererFunctionMessage,
   ErrorMessage,
+  RendererFunctionResponseMessage,
 } from '../domain/messages.ts';
 import { isRecord } from '../domain/schema-primitives.ts';
 import { assertNoUnredactedSecrets, type OriginCheckedLinkPolicy } from '../domain/security.ts';
-import type {
-  A2uiCatalogDefinition,
-  A2uiComponentNode,
-  A2uiComponentSchema,
-  A2uiFunctionResponse,
+import {
+  A2UI_PROTOCOL_VERSION,
+  type A2uiCatalogDefinition,
+  type A2uiComponentNode,
+  type A2uiFunctionResponse,
 } from '../domain/types.ts';
 import {
   type A2uiCatalogFunctionHandler,
   evaluateSurfaceDynamicValue,
-  extractDirectChildIds,
   makeStructuredError,
   makeSurfaceError,
 } from './dynamic-eval.ts';
+import {
+  validateAgentRendererFunctionCall,
+  validateAndMergeSurfaceComponents,
+} from './surface-validation.ts';
 
 export type { A2uiCatalogFunctionHandler };
 
@@ -51,7 +59,7 @@ export interface A2uiSurfaceState {
   readonly isRootReady: boolean;
   /** Flat adjacency map of component ID -> component node. */
   readonly components: ReadonlyMap<string, A2uiComponentNode>;
-  /** Current root data model object. */
+  /** Current root data model object (deep-cloned on ingest). */
   readonly dataModel: Readonly<Record<string, unknown>>;
   /** Optional surface metadata extensions. */
   readonly metadata?: Readonly<Record<string, unknown>>;
@@ -77,13 +85,13 @@ export interface A2uiSurfaceStoreOptions {
   readonly linkPolicy?: OriginCheckedLinkPolicy;
   /** Handler invoked when `openUrl` passes user activation and `linkPolicy`. */
   readonly onOpenUrl?: (url: string) => void;
-  /** Optional callback receiving incoming `callRendererFunction` messages. */
+  /** Optional callback receiving validated `callRendererFunction` messages (only after catalog/caller checks pass). */
   readonly onCallRendererFunction?: (
     call: CallRendererFunctionMessage['callRendererFunction'],
   ) => void;
   /** Optional callback receiving incoming `agentFunctionResponse` messages. */
   readonly onAgentFunctionResponse?: (response: A2uiFunctionResponse) => void;
-  /** Enforce {@link assertNoUnredactedSecrets} on incoming `dataModel` writes (defaults to `true`). */
+  /** Enforce {@link assertNoUnredactedSecrets} on incoming `dataModel` and component props (defaults to `true`). */
   readonly enforceSecretGuard?: boolean;
   /** Default locale for Basic Catalog formatters (`'en-US'`). */
   readonly locale?: string;
@@ -97,7 +105,7 @@ export type A2uiSurfaceStoreListener = (
 
 /** Stateful A2UI v1.0 surface processor and reactive store. */
 export interface A2uiSurfaceStore {
-  /** Validate and apply a single A2UI v1.0 agent-to-renderer message. */
+  /** Validate and apply a single A2UI v1.0 agent-to-renderer message atomically. */
   readonly processMessage: (rawMessage: unknown) => A2uiProcessResult;
   /** Validate and apply a sequence of A2UI v1.0 agent-to-renderer messages in order. */
   readonly processMessages: (rawMessages: readonly unknown[]) => A2uiProcessResult;
@@ -112,12 +120,37 @@ export interface A2uiSurfaceStore {
     scopes?: readonly A2uiDataScope[],
     options?: Pick<A2uiFunctionEvalContext, 'caller' | 'userActivated' | 'linkSource' | 'locale'>,
   ) => unknown;
+  /** Execute a `callRendererFunction` strictly with `caller: 'agent'` and return a normative response. */
+  readonly executeRendererFunctionCall: (
+    call: CallRendererFunctionMessage['callRendererFunction'],
+  ) => RendererFunctionResponseMessage;
   /** Subscribe to surface creation, mutation, and deletion events. */
   readonly subscribe: (listener: A2uiSurfaceStoreListener) => () => void;
 }
 
+function extractFallbackSurfaceId(rawMessage: unknown): string {
+  if (!isRecord(rawMessage)) return 'unknown';
+  for (
+    const arm of [
+      'createSurface',
+      'updateComponents',
+      'updateDataModel',
+      'deleteSurface',
+      'callRendererFunction',
+    ]
+  ) {
+    const payload = rawMessage[arm];
+    if (
+      isRecord(payload) && typeof payload.surfaceId === 'string' && payload.surfaceId.length > 0
+    ) {
+      return payload.surfaceId;
+    }
+  }
+  return 'unknown';
+}
+
 /**
- * Create a stateful A2UI v1.0 {@link A2uiSurfaceStore} and message processor.
+ * Create a stateful, atomic A2UI v1.0 {@link A2uiSurfaceStore} and message processor.
  *
  * @param options Optional extra catalogs, custom functions, link policy, and callbacks.
  * @returns Stateful A2UI surface store.
@@ -165,118 +198,6 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     for (const listener of listeners) listener(surfaceId, state);
   };
 
-  const resolveComponentSchema = (
-    node: A2uiComponentNode,
-    surfaceCatalogId: string | undefined,
-  ):
-    | { readonly catalogId: string; readonly schema: A2uiComponentSchema }
-    | { readonly error: string; readonly code: string } => {
-    const resolvedCatalogId = node['@catalogId'] ?? surfaceCatalogId;
-    if (!resolvedCatalogId) {
-      return {
-        code: 'UNKNOWN_CATALOG',
-        error:
-          `Component "${node.id}" (${node.component}) has no "@catalogId" and surface has no default "catalogId".`,
-      };
-    }
-    const catalog = catalogs.get(resolvedCatalogId);
-    if (!catalog) {
-      return {
-        code: 'UNKNOWN_CATALOG',
-        error: `Unregistered catalog "${resolvedCatalogId}" referenced by component "${node.id}".`,
-      };
-    }
-    const schema = catalog.components[node.component];
-    if (!schema) {
-      return {
-        code: 'VALIDATION_FAILED',
-        error: `Component "${node.component}" is not defined in catalog "${resolvedCatalogId}".`,
-      };
-    }
-    return { catalogId: resolvedCatalogId, schema };
-  };
-
-  const upsertComponents = (
-    surface: A2uiSurfaceState,
-    incoming: readonly A2uiComponentNode[],
-  ): { readonly next: A2uiSurfaceState; readonly errors: readonly ErrorMessage[] } => {
-    const errors: ErrorMessage[] = [];
-    const nextMap = new Map(surface.components);
-
-    for (let i = 0; i < incoming.length; i++) {
-      const node = incoming[i];
-      if (!node) continue;
-      const resolved = resolveComponentSchema(node, surface.catalogId);
-      if ('error' in resolved) {
-        errors.push(
-          resolved.code === 'VALIDATION_FAILED'
-            ? makeStructuredError(
-              'VALIDATION_FAILED',
-              surface.surfaceId,
-              `/components/${i}`,
-              resolved.error,
-            )
-            : makeSurfaceError(resolved.code, surface.surfaceId, resolved.error),
-        );
-        continue;
-      }
-      let missingProp = false;
-      for (const reqProp of resolved.schema.requiredProps ?? []) {
-        if (node[reqProp] === undefined) {
-          errors.push(
-            makeStructuredError(
-              'VALIDATION_FAILED',
-              surface.surfaceId,
-              `/components/${i}/${reqProp}`,
-              `Component "${node.component}" (${node.id}) is missing required property "${reqProp}".`,
-            ),
-          );
-          missingProp = true;
-        }
-      }
-      if (!missingProp) nextMap.set(node.id, node);
-    }
-
-    for (const parent of nextMap.values()) {
-      const parentResolved = resolveComponentSchema(parent, surface.catalogId);
-      if ('error' in parentResolved) continue;
-      for (const childId of extractDirectChildIds(parent)) {
-        const child = nextMap.get(childId);
-        if (!child) continue;
-        const childResolved = resolveComponentSchema(child, surface.catalogId);
-        if ('error' in childResolved) continue;
-        if (
-          parentResolved.schema.allowedChildren &&
-          !parentResolved.schema.allowedChildren.includes(child.component)
-        ) {
-          errors.push(
-            makeStructuredError(
-              'UNALLOWED_CHILD',
-              surface.surfaceId,
-              `/components/${parent.id}`,
-              `Component "${parent.component}" does not allow child "${child.component}".`,
-            ),
-          );
-        }
-        if (
-          childResolved.schema.allowedParents &&
-          !childResolved.schema.allowedParents.includes(parent.component)
-        ) {
-          errors.push(
-            makeStructuredError(
-              'UNALLOWED_PARENT',
-              surface.surfaceId,
-              `/components/${child.id}`,
-              `Component "${child.component}" is not allowed under parent "${parent.component}".`,
-            ),
-          );
-        }
-      }
-    }
-
-    return { next: { ...surface, components: nextMap, isRootReady: nextMap.has('root') }, errors };
-  };
-
   const applyTypedMessage = (msg: AgentToRendererMessage): A2uiProcessResult => {
     if ('createSurface' in msg) {
       const { surfaceId, catalogId, sendDataModel, components, dataModel, metadata } =
@@ -305,18 +226,20 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           ],
         };
       }
-      const initialData: Readonly<Record<string, unknown>> = dataModel ? { ...dataModel } : {};
-      if (enforceSecretGuard) {
+      let initialData: Readonly<Record<string, unknown>> = {};
+      if (dataModel !== undefined) {
         try {
-          assertNoUnredactedSecrets(initialData);
+          assertSafeDataModelValue(dataModel);
+          if (enforceSecretGuard) assertNoUnredactedSecrets(dataModel);
+          initialData = structuredClone(dataModel);
         } catch (err) {
           return {
             ok: false,
             errors: [
               makeSurfaceError(
-                'UNREDACTED_SECRET',
+                'VALIDATION_FAILED',
                 surfaceId,
-                err instanceof Error ? err.message : 'Unredacted secret blocked.',
+                err instanceof Error ? err.message : 'Invalid initial dataModel.',
               ),
             ],
           };
@@ -329,17 +252,25 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         isRootReady: false,
         components: new Map(),
         dataModel: initialData,
-        metadata: metadata?.extensions,
+        metadata: metadata?.extensions ? structuredClone(metadata.extensions) : undefined,
       };
-      let errors: readonly ErrorMessage[] = [];
       if (components && components.length > 0) {
-        const res = upsertComponents(state, components);
-        state = res.next;
-        errors = res.errors;
+        const res = validateAndMergeSurfaceComponents(
+          catalogs,
+          state,
+          components,
+          enforceSecretGuard,
+        );
+        if (res.errors.length > 0) return { ok: false, errors: res.errors };
+        state = {
+          ...state,
+          components: res.nextComponents,
+          isRootReady: res.nextComponents.has('root'),
+        };
       }
       surfaces.set(surfaceId, state);
       notify(surfaceId, state);
-      return { ok: errors.length === 0, errors };
+      return { ok: true, errors: [] };
     }
 
     if ('updateComponents' in msg) {
@@ -353,10 +284,21 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
           ],
         };
       }
-      const { next, errors } = upsertComponents(current, components);
+      const res = validateAndMergeSurfaceComponents(
+        catalogs,
+        current,
+        components,
+        enforceSecretGuard,
+      );
+      if (res.errors.length > 0) return { ok: false, errors: res.errors };
+      const next: A2uiSurfaceState = {
+        ...current,
+        components: res.nextComponents,
+        isRootReady: res.nextComponents.has('root'),
+      };
       surfaces.set(surfaceId, next);
       notify(surfaceId, next);
-      return { ok: errors.length === 0, errors };
+      return { ok: true, errors: [] };
     }
 
     if ('updateDataModel' in msg) {
@@ -410,6 +352,8 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
     }
 
     if ('callRendererFunction' in msg) {
+      const callErr = validateAgentRendererFunctionCall(catalogs, msg.callRendererFunction);
+      if (callErr) return { ok: false, errors: [callErr] };
       options.onCallRendererFunction?.(msg.callRendererFunction);
       return { ok: true, errors: [] };
     }
@@ -423,16 +367,12 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
       const parsed = parseAgentToRendererMessage(rawMessage);
       if (!parsed.ok) {
         const firstIssue = parsed.issues[0];
-        const fallbackSurfaceId = isRecord(rawMessage) && isRecord(rawMessage.createSurface) &&
-            typeof rawMessage.createSurface.surfaceId === 'string'
-          ? rawMessage.createSurface.surfaceId
-          : 'unknown';
         return {
           ok: false,
           errors: [
             makeStructuredError(
               'VALIDATION_FAILED',
-              fallbackSurfaceId,
+              extractFallbackSurfaceId(rawMessage),
               '/' + (firstIssue?.path?.join('/') ?? ''),
               firstIssue?.message ?? 'Invalid A2UI message.',
             ),
@@ -463,6 +403,47 @@ export function createA2uiSurfaceStore(options: A2uiSurfaceStoreOptions = {}): A
         scopes,
         evalOptions,
       );
+    },
+    executeRendererFunctionCall(call): RendererFunctionResponseMessage {
+      const callErr = validateAgentRendererFunctionCall(catalogs, call);
+      if (callErr) {
+        return {
+          version: A2UI_PROTOCOL_VERSION,
+          rendererFunctionResponse: {
+            functionCallId: call.functionCallId,
+            error: { code: callErr.error.code, message: callErr.error.message },
+          },
+        };
+      }
+      try {
+        const surface = call.surfaceId ? surfaces.get(call.surfaceId) : undefined;
+        const value = evaluateSurfaceDynamicValue(
+          evalDeps,
+          {
+            surfaceId: call.surfaceId ?? '',
+            catalogId: surface?.catalogId,
+            dataModel: surface?.dataModel ?? {},
+          },
+          call.callFunction,
+          [],
+          { caller: 'agent', userActivated: false, linkSource: 'model' },
+        );
+        return {
+          version: A2UI_PROTOCOL_VERSION,
+          rendererFunctionResponse: { functionCallId: call.functionCallId, value },
+        };
+      } catch (err) {
+        return {
+          version: A2UI_PROTOCOL_VERSION,
+          rendererFunctionResponse: {
+            functionCallId: call.functionCallId,
+            error: {
+              code: 'EXECUTION_ERROR',
+              message: err instanceof Error ? err.message : 'Renderer function execution failed.',
+            },
+          },
+        };
+      }
     },
     subscribe(listener: A2uiSurfaceStoreListener): () => void {
       listeners.add(listener);
