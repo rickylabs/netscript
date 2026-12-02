@@ -7,9 +7,9 @@
     "jsr:@std/internal@^1.0.14": "1.0.14",
     "jsr:@std/path@1": "1.1.6",
     "npm:@opentelemetry/api@^1.9.1": "1.9.1",
-    "npm:@orpc/client@^1.16.6": "1.16.6_@opentelemetry+api@1.9.1",
-    "npm:@orpc/contract@^1.16.6": "1.16.6_@opentelemetry+api@1.9.1",
-    "npm:@orpc/server@^1.16.6": "1.16.6_@opentelemetry+api@1.9.1",
+    "npm:@orpc/client@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
+    "npm:@orpc/contract@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
+    "npm:@orpc/server@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
     "npm:zod@^4.6.7": "4.6.7"
   },
   "jsr": {
@@ -36,8 +36,8 @@
     "@opentelemetry/api@1.9.1": {
       "integrity": "sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q=="
     },
-    "@orpc/client@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-AEPeHfZJ+rT3U7jNZ7nV2AHHXfI4pycNoU66zlC023K6A7EvujhM1CGhv8YXAi3weXsk0EUzwuP6IvCvLY9p6g==",
+    "@orpc/client@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-6vGRv0f+fXoSxOg0vDtHcYzpHJKgifHN0ftwKx47FY6xxfWbMJBYj9EUJ2dYWI6FAbLIzvLZ8G/8MDawJ0Usiw==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server",
@@ -45,8 +45,8 @@
         "@orpc/standard-server-peer"
       ]
     },
-    "@orpc/contract@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-wpT3SDO9RpLMKK+DmGFVz0Uv9aE3tngxkCc6RKibF1JNiZk6VhW7DjXr6f/g/zrqZaTdbWUFZMrUMq2BQ+GYog==",
+    "@orpc/contract@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-NVahBy1pnzJLSr+ZMh4kkgUvzr2mtYnxO2pN/nyB4bVhb5t07EoxUfKK3mVZhCRhs2Z4ZcUtUCl7b/nYSHG+mA==",
       "dependencies": [
         "@orpc/client",
         "@orpc/shared",
@@ -54,11 +54,11 @@
         "openapi-types"
       ]
     },
-    "@orpc/interop@1.16.6": {
-      "integrity": "sha512-AR16TKLuhCBzHErQ1oDCkOdtvx3XlB59GYJnlnZxneCkLzCqv1ud+yc9H3VdFmzJAK0RyBhZDzWG5dS/+GCAyQ=="
+    "@orpc/interop@1.17.3": {
+      "integrity": "sha512-96imTWU5/bCmLJtK4cdJ0k7i9ZHGu4tX/yWAOhNG6m+LKGqUUUQGif6s0X1+xob57ZVfcMhLcgS947yLGWtvHw=="
     },
-    "@orpc/server@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-CTuVWPn4E2RGenrXByWJq0QJlWj0hjP177zu5Yj+iLoyQlx+KjyTmwZEO0odXR7JDauCeYNJHasaYb9ozLm6YA==",
+    "@orpc/server@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-mIVI7kJ82Qv49m/Zf4sctaRn+mZaEVJf/IWbsGAszK3Oqek0jg+AKDV1g1uBVx2mFDJ2cmKcP1du1FRAqMmuQg==",
       "dependencies": [
         "@orpc/client",
         "@orpc/contract",
@@ -73,8 +73,8 @@
         "cookie"
       ]
     },
-    "@orpc/shared@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-GI3v4zj/Q6DvLUEwudosMGcQchpLrhR0vftn0O1zIt/4tk2JAeN6zVDfnEqaac7a7zj9kKu7jpHj5la3UVs8Hg==",
+    "@orpc/shared@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-vwWARrgFyaNkSNUfQL14np3GSMlfeaecbPsKhPo8diDfGo04aSuuznJeKGzim3w9FL0lS1cRjTsyO9KwlLJ6Kw==",
       "dependencies": [
         "@opentelemetry/api",
         "radash",
@@ -84,8 +84,8 @@
         "@opentelemetry/api"
       ]
     },
-    "@orpc/standard-server-aws-lambda@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-zllEa9CUnOw5BTpzD3ED2SIojaG/eBUq4GWChJwTAQvsuFz+aLDqMUcZvknQCO0XLkKm6sJLLBZPNvba13xmcg==",
+    "@orpc/standard-server-aws-lambda@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-O7REcSrANaLTspH2QSbj3YLZGknS/NlKvugHTBppalg1SSnrllJuUVmtJoWy9P7MMCnOPJh362giLjJ/KulXow==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server",
@@ -93,38 +93,38 @@
         "@orpc/standard-server-node"
       ]
     },
-    "@orpc/standard-server-fastify@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-EdnZUuvql9CxIK53AN2KwJK8il22nPBsS9FXSQdIUjKLjeijOWUer0Pmj8I8HFZVptKJBqshehDKeGyn3dapgg==",
+    "@orpc/standard-server-fastify@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-Un65odkfuHxyp9g8NLi1gbIAj2+QLHqpneZBt9yrQ91fwf6E/IiLxeoIfjBHyoMpQcHkG+LljzquLSmjy3AcwA==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server",
         "@orpc/standard-server-node"
       ]
     },
-    "@orpc/standard-server-fetch@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-oOtiftOsrPIUh5paWKUCunjzAGberLZAKX9XqZ3brvk+fzz4LM75pJJ9PiIx2bVKAgT817z0eItWzTDKNsEGsg==",
+    "@orpc/standard-server-fetch@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-WyA/FQIuHZKh3rAb0Vsy/xc12KTjmo7H63F+dwNyfrMEM6byWEfHm9Yh/w2ynOFP8GRnfUQrIKv5oKMWMJpvTA==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server"
       ]
     },
-    "@orpc/standard-server-node@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-l4oEqRGpmDlVQHwUGWkkufJB8GwTd9nw4GQa4g4xxlr6vc/VWXsYzmA0LGn40+NwYZwoJGeiN1ffqYjGFUS5LA==",
+    "@orpc/standard-server-node@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-1/oC1kgM+FQmQVTQmzhQ0wLCE/+QUuk7gEwhuLZdtLHTPOcuNY++39sS+9AWQj+/1jKzn+3EHmUjeQjcdw/YpQ==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server",
         "@orpc/standard-server-fetch"
       ]
     },
-    "@orpc/standard-server-peer@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-b1dTTy9Xpas+kjgxejvudcDgF9AeRuKHsn7FbY3iQywaUxHA0ZbJjETBrL/c1Wr1V7aLlZycCFfonHTwc39SXg==",
+    "@orpc/standard-server-peer@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-Co7fI7XaOdZqcAAlbpPfMxiyWr7qRXY0wS/3bKZqi752R3IHpAjzqR0lo1ueOX8BGRgeFSnr8BUexJ9jw6VvZA==",
       "dependencies": [
         "@orpc/shared",
         "@orpc/standard-server"
       ]
     },
-    "@orpc/standard-server@1.16.6_@opentelemetry+api@1.9.1": {
-      "integrity": "sha512-brJQEljgoUIlPq7do4awqgMNCcw5+HBtBU+LfS4wnuxqbztv4Y12drpxUIyuFxLHmXqZiQrGATsOUTMbS2b+3g==",
+    "@orpc/standard-server@1.17.3_@opentelemetry+api@1.9.1": {
+      "integrity": "sha512-Tsi2+q0wliCRsZbwIlUjXkd9emscNisYESgXq7MNDHpni1NJLMMHFL+1HdIV3/EC1v6bMm3fG68GyWKzETi5TQ==",
       "dependencies": [
         "@orpc/shared"
       ]
@@ -159,9 +159,9 @@
       "jsr:@std/assert@1",
       "jsr:@std/path@1",
       "npm:@opentelemetry/api@^1.9.1",
-      "npm:@orpc/client@^1.16.6",
-      "npm:@orpc/contract@^1.16.6",
-      "npm:@orpc/server@^1.16.6",
+      "npm:@orpc/client@^1.17.3",
+      "npm:@orpc/contract@^1.17.3",
+      "npm:@orpc/server@^1.17.3",
       "npm:zod@^4.6.7"
     ],
     "links": {
