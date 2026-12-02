@@ -17,14 +17,14 @@ export const A2UI_BASIC_CATALOG_ID =
 /** Reserved prefix for A2UI protocol metadata extension keys. */
 export const A2UI_RESERVED_EXTENSION_PREFIX = 'a2ui_' as const;
 
-/** UAX #31 identifier pattern governing component types, IDs, function names, and extension keys. */
+/** UAX 31 identifier pattern governing component types, IDs, function names, and extension keys. */
 export const UAX31_IDENTIFIER_PATTERN: RegExp = /^[\p{XID_Start}_][\p{XID_Continue}]*$/u;
 
 /**
- * Check whether a string is a valid A2UI v1.0 UAX #31 identifier.
+ * Check whether a string is a valid A2UI v1.0 UAX 31 identifier.
  *
  * @param value Candidate identifier string.
- * @returns `true` when `value` matches UAX #31 (`XID_Start | '_'` followed by `XID_Continue*`).
+ * @returns `true` when `value` matches UAX 31 (`XID_Start | '_'` followed by `XID_Continue*`).
  * @example
  * ```ts
  * import { isValidUax31Identifier } from '@netscript/ai/a2ui';
@@ -85,7 +85,7 @@ export function isA2uiCallerAllowed(
 
 /** Dynamic function invocation expression (`{ "@call": "formatNumber", ... }`). */
 export interface A2uiFunctionCall {
-  /** UAX #31 catalog function name or `@`-prefixed system function (e.g. `@index`). */
+  /** UAX 31 catalog function name or `@`-prefixed system function (e.g. `@index`). */
   readonly '@call': string;
   /** Optional explicit catalog ID overriding the surface default catalog. */
   readonly catalogId?: string;
@@ -171,9 +171,9 @@ export type A2uiChildList = readonly string[] | A2uiTemplateChildList;
 
 /** Flat adjacency component node in A2UI v1.0 wire payloads. */
 export interface A2uiComponentNode {
-  /** Unique UAX #31 component identifier within its surface (`"root"` marks the root node). */
+  /** Unique UAX 31 component identifier within its surface (`"root"` marks the root node). */
   readonly id: string;
-  /** UAX #31 component type name resolved against `@catalogId` or the surface default `catalogId`. */
+  /** UAX 31 component type name resolved against `@catalogId` or the surface default `catalogId`. */
   readonly component: string;
   /** Optional catalog URI overriding the surface default `catalogId`. */
   readonly '@catalogId'?: string;
@@ -214,7 +214,7 @@ export type A2uiFunctionResponse =
 
 /** Declarative component schema entry inside an {@link A2uiCatalogDefinition}. */
 export interface A2uiComponentSchema {
-  /** UAX #31 component type name. */
+  /** UAX 31 component type name. */
   readonly name: string;
   /** Human-readable component description. */
   readonly description?: string;
@@ -241,7 +241,7 @@ export type A2uiFunctionReturnType =
 
 /** Declarative function schema entry inside an {@link A2uiCatalogDefinition}. */
 export interface A2uiFunctionSchema {
-  /** UAX #31 function name. */
+  /** UAX 31 function name. */
   readonly name: string;
   /** Human-readable function description. */
   readonly description?: string;
@@ -261,9 +261,9 @@ export interface A2uiCatalogDefinition {
   readonly catalogId: string;
   /** Optional human-readable catalog title. */
   readonly title?: string;
-  /** Component schemas keyed by UAX #31 component name (optional for function-only catalogs). */
+  /** Component schemas keyed by UAX 31 component name (optional for function-only catalogs). */
   readonly components?: Readonly<Record<string, A2uiComponentSchema>>;
-  /** Function schemas keyed by UAX #31 function name. */
+  /** Function schemas keyed by UAX 31 function name. */
   readonly functions?: Readonly<Record<string, A2uiFunctionSchema>>;
 }
 

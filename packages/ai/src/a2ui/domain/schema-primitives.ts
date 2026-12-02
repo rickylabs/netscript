@@ -1,7 +1,7 @@
 /**
  * Shared zero-runtime-dependency validation primitives for A2UI v1.0 wire schemas.
  *
- * Enforces UAX #31 identifiers, reserved `a2ui_*` extension key protection, non-empty component
+ * Enforces UAX 31 identifiers, reserved `a2ui_*` extension key protection, non-empty component
  * lists, duplicate-ID rejection, and forbidden `"Surface"` component type rejection.
  *
  * @module
@@ -88,7 +88,7 @@ export function checkAllowedKeys(
   }
 }
 
-/** Validate extension map keys against UAX #31 and reject reserved `a2ui_*` prefix. */
+/** Validate extension map keys against UAX 31 and reject reserved `a2ui_*` prefix. */
 export function validateExtensionKeys(
   record: Record<string, unknown>,
   basePath: readonly (string | number)[],
@@ -99,7 +99,7 @@ export function validateExtensionKeys(
       issues.push({ message: `Forbidden prototype key "${key}".`, path: [...basePath, key] });
     } else if (!isValidUax31Identifier(key)) {
       issues.push({
-        message: `Extension key "${key}" must be a valid UAX #31 identifier.`,
+        message: `Extension key "${key}" must be a valid UAX 31 identifier.`,
         path: [...basePath, key],
       });
     } else if (key.startsWith(A2UI_RESERVED_EXTENSION_PREFIX)) {
@@ -233,7 +233,7 @@ export function parseComponentsList(
     const id = item.id;
     const comp = item.component;
     if (!isNonEmptyString(id) || !isValidUax31Identifier(id)) {
-      pushIssue(issues, [...itemPath, 'id'], 'Component "id" must be a valid UAX #31 identifier.');
+      pushIssue(issues, [...itemPath, 'id'], 'Component "id" must be a valid UAX 31 identifier.');
     } else if (seenIds.has(id)) {
       pushIssue(issues, [...itemPath, 'id'], `Duplicate component id "${id}" in single message.`);
     } else {
@@ -243,7 +243,7 @@ export function parseComponentsList(
       pushIssue(
         issues,
         [...itemPath, 'component'],
-        'Component "component" must be a valid non-Surface UAX #31 identifier.',
+        'Component "component" must be a valid non-Surface UAX 31 identifier.',
       );
     }
     if (item['@catalogId'] !== undefined && !isNonEmptyString(item['@catalogId'])) {
@@ -264,7 +264,7 @@ export function parseComponentsList(
   return issues.length === 0 ? nodes : undefined;
 }
 
-/** Parse and validate an optional surface/action `metadata` envelope (enforcing UAX #31 & `a2ui_*`). */
+/** Parse and validate an optional surface/action `metadata` envelope (enforcing UAX 31 & `a2ui_*`). */
 export function parseMetadata(
   value: unknown,
   basePath: readonly (string | number)[],
