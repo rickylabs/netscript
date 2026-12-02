@@ -20,6 +20,7 @@ import {
   type A2uiComponentNode,
   type A2uiDataBinding,
   type A2uiFunctionCall,
+  isA2uiCallerAllowed,
 } from '../domain/types.ts';
 
 /** Custom catalog function executor registered alongside the Basic Catalog runtime. */
@@ -172,15 +173,16 @@ export function evaluateSurfaceDynamicValue(
       throw new Error(`Function "${fnName}" is not defined in catalog "${effectiveCatalogId}".`);
     }
     const caller = evalCtx.caller ?? 'renderer';
-    if (
-      fnSchema.allowedCallers !== undefined &&
-      fnSchema.allowedCallers !== 'both' &&
-      fnSchema.allowedCallers !== caller
-    ) {
+    if (!isA2uiCallerAllowed(fnSchema.allowedCallers, caller)) {
       throw new Error(`Function "${fnName}" is not allowed for caller "${caller}".`);
     }
     if (fnSchema.requiresUserActivation && evalCtx.userActivated !== true) {
       throw new Error(`Function "${fnName}" requires transient user activation.`);
+    }
+    for (const reqArg of fnSchema.requiredArgs ?? []) {
+      if (!Object.hasOwn(resolvedArgs, reqArg) || resolvedArgs[reqArg] === undefined) {
+        throw new Error(`Function "${fnName}" is missing required argument "${reqArg}".`);
+      }
     }
     if (effectiveCatalogId === A2UI_BASIC_CATALOG_ID) {
       return deps.basicRuntime.invoke(fnName, resolvedArgs, evalCtx);

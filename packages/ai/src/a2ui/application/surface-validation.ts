@@ -8,10 +8,11 @@
 import type { CallRendererFunctionMessage, ErrorMessage } from '../domain/messages.ts';
 import { isRecord } from '../domain/schema-primitives.ts';
 import { assertNoUnredactedSecrets } from '../domain/security.ts';
-import type {
-  A2uiCatalogDefinition,
-  A2uiComponentNode,
-  A2uiComponentSchema,
+import {
+  type A2uiCatalogDefinition,
+  type A2uiComponentNode,
+  type A2uiComponentSchema,
+  isA2uiCallerAllowed,
 } from '../domain/types.ts';
 import {
   extractDirectChildIds,
@@ -278,15 +279,13 @@ export function validateAgentRendererFunctionCall(
       `Function "${fnName}" is not defined in catalog "${catalogId}".`,
     );
   }
-  if (
-    fnSchema.allowedCallers !== undefined &&
-    fnSchema.allowedCallers !== 'both' &&
-    fnSchema.allowedCallers !== 'agent'
-  ) {
+  if (!isA2uiCallerAllowed(fnSchema.allowedCallers, 'agent')) {
     return makeFunctionCallError(
       'CALLER_NOT_ALLOWED',
       call.functionCallId,
-      `Function "${fnName}" is not callable by "agent" (allowedCallers: "${fnSchema.allowedCallers}").`,
+      `Function "${fnName}" is not callable by "agent" (allowedCallers: "${
+        fnSchema.allowedCallers ?? 'rendererOnly'
+      }").`,
     );
   }
   return undefined;

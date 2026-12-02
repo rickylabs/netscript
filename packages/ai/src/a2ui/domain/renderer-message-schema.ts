@@ -32,19 +32,14 @@ function isValidIsoTimestamp(value: unknown): value is string {
   if (typeof value !== 'string') return false;
   const match = ISO_DATETIME_RE.exec(value);
   if (!match) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6]);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 59) {
-    return false;
-  }
+  const [year, month, day, hour, minute, second] = match.slice(1, 7).map(Number) as number[];
+  if (
+    month! < 1 || month! > 12 || day! < 1 || day! > 31 || hour! > 23 || minute! > 59 || second! > 59
+  ) return false;
   if (match[8] !== undefined && (Number(match[8]) > 23 || Number(match[9]) > 59)) return false;
   const probe = new Date(0);
-  probe.setUTCFullYear(year, month - 1, day);
-  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 &&
+  probe.setUTCFullYear(year!, month! - 1, day!);
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month! - 1 &&
     probe.getUTCDate() === day && !Number.isNaN(Date.parse(value));
 }
 
@@ -211,12 +206,23 @@ function validateRendererToAgent(
       };
     }
 
-    const hasSurface = isNonEmptyString(payload.surfaceId);
-    const hasCall = isNonEmptyString(payload.functionCallId);
-    if (hasSurface === hasCall) {
+    const hasSurfaceKey = Object.hasOwn(payload, 'surfaceId') && payload.surfaceId !== undefined;
+    const hasCallKey = Object.hasOwn(payload, 'functionCallId') &&
+      payload.functionCallId !== undefined;
+    if (hasSurfaceKey === hasCallKey) {
       issues.push({
         message: 'Generic error must provide exactly one of "surfaceId" or "functionCallId".',
         path: ['error'],
+      });
+    } else if (hasSurfaceKey && !isNonEmptyString(payload.surfaceId)) {
+      issues.push({
+        message: '"error.surfaceId" must be a non-empty string.',
+        path: ['error', 'surfaceId'],
+      });
+    } else if (hasCallKey && !isNonEmptyString(payload.functionCallId)) {
+      issues.push({
+        message: '"error.functionCallId" must be a non-empty string.',
+        path: ['error', 'functionCallId'],
       });
     }
     if (
@@ -230,32 +236,15 @@ function validateRendererToAgent(
         extras[k] = v;
       }
     }
-    if (isNonEmptyString(payload.surfaceId)) {
-      return {
-        value: {
-          version: A2UI_PROTOCOL_VERSION,
-          error: {
-            ...extras,
-            code: payload.code,
-            message: payload.message,
-            surfaceId: payload.surfaceId,
-          },
-        },
-      };
-    }
-    if (isNonEmptyString(payload.functionCallId)) {
-      return {
-        value: {
-          version: A2UI_PROTOCOL_VERSION,
-          error: {
-            ...extras,
-            code: payload.code,
-            message: payload.message,
-            functionCallId: payload.functionCallId,
-          },
-        },
-      };
-    }
+    const scope = isNonEmptyString(payload.surfaceId)
+      ? { surfaceId: payload.surfaceId }
+      : { functionCallId: payload.functionCallId as string };
+    return {
+      value: {
+        version: A2UI_PROTOCOL_VERSION,
+        error: { ...extras, code: payload.code, message: payload.message, ...scope },
+      },
+    };
     return { issues };
   }
 

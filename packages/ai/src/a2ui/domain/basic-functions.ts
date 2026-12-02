@@ -16,7 +16,7 @@ import {
   type LinkProvenanceSource,
   type OriginCheckedLinkPolicy,
 } from './security.ts';
-import type { A2uiFunctionAllowedCaller, A2uiValidationResult } from './types.ts';
+import { type A2uiValidationResult, isA2uiCallerAllowed } from './types.ts';
 
 /** Context passed when evaluating a catalog function. */
 export interface A2uiFunctionEvalContext {
@@ -25,7 +25,7 @@ export interface A2uiFunctionEvalContext {
   /** Active template scope chain (outermost first, innermost last). */
   readonly scopes?: readonly A2uiDataScope[];
   /** Initiating party checked against `allowedCallers` (defaults to `'renderer'`). */
-  readonly caller?: Exclude<A2uiFunctionAllowedCaller, 'both'>;
+  readonly caller?: 'agent' | 'renderer';
   /** Whether a transient user gesture triggered this evaluation. */
   readonly userActivated?: boolean;
   /** Provenance source for URL checks (`'model'` by default; never elevate untrusted URLs). */
@@ -136,7 +136,6 @@ function toA2uiBoolean(value: unknown): boolean {
 function evalPluralize(args: Readonly<Record<string, unknown>>, locale: string): string {
   const n = asFiniteNumber(args.value) ?? 0;
   const other = typeof args.other === 'string' ? args.other : '';
-  if (n === 0 && typeof args.zero === 'string') return args.zero;
   let cat: string;
   try {
     cat = new Intl.PluralRules(locale).select(n);
@@ -184,14 +183,16 @@ export function createBasicCatalogFunctionRuntime(
     }
     const schema = BASIC_CATALOG_FUNCTIONS[name]!;
     const caller = context.caller ?? 'renderer';
-    if (
-      schema.allowedCallers && schema.allowedCallers !== 'both' &&
-      schema.allowedCallers !== caller
-    ) {
+    if (!isA2uiCallerAllowed(schema.allowedCallers, caller)) {
       throw new Error(`Function "${name}" is not allowed for caller "${caller}".`);
     }
     if (schema.requiresUserActivation && context.userActivated !== true) {
       throw new Error(`Function "${name}" requires transient user activation.`);
+    }
+    for (const reqArg of schema.requiredArgs ?? []) {
+      if (!Object.hasOwn(args, reqArg) || args[reqArg] === undefined) {
+        throw new Error(`Function "${name}" is missing required argument "${reqArg}".`);
+      }
     }
 
     const locale = context.locale ?? defaultLocale;

@@ -71,9 +71,6 @@ export function encodeJsonPointerSegment(segment: string): string {
 export function parseJsonPointer(
   pointer: string,
 ): { readonly absolute: boolean; readonly segments: readonly string[] } {
-  if (pointer === '/') {
-    return { absolute: true, segments: [] };
-  }
   if (pointer === '') {
     return { absolute: false, segments: [] };
   }
@@ -230,6 +227,9 @@ function setOrDeleteRecursive(
     return copy;
   }
 
+  if (!isPlainObject(node)) {
+    if (value === null) return node;
+  }
   const baseObj: Record<string, unknown> = isPlainObject(node) ? { ...node } : {};
   if (isLeaf) {
     if (value === null) {
@@ -237,6 +237,9 @@ function setOrDeleteRecursive(
     } else {
       baseObj[segment] = value;
     }
+    return baseObj;
+  }
+  if (value === null && !Object.hasOwn(baseObj, segment)) {
     return baseObj;
   }
   const existingChild = Object.hasOwn(baseObj, segment) ? baseObj[segment] : {};

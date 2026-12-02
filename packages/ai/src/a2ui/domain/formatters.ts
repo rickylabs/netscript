@@ -180,7 +180,9 @@ export function evalFormatString(
       if (depth === 0) {
         const inner = raw.slice(i + 2, j - 1);
         const resolved = evalInterpolationExpression(inner, context, invokeFn, 0);
-        out += resolved === undefined || resolved === null ? '' : String(resolved);
+        if (resolved !== undefined && resolved !== null) {
+          out += typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved);
+        }
         i = j - 1;
         continue;
       }

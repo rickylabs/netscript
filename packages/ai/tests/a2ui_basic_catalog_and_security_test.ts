@@ -177,8 +177,22 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
     '2026-12-02 15:04',
   );
   assertEquals(
-    rt.invoke('pluralize', { value: 0, zero: 'none', one: 'one item', other: 'many' }, ctx),
+    rt.invoke('pluralize', { value: 0, zero: 'none', one: 'one item', other: 'many' }, {
+      ...ctx,
+      locale: 'ar',
+    }),
     'none',
+  );
+  assertEquals(
+    rt.invoke('pluralize', { value: 0, zero: 'none', one: 'one item', other: 'many' }, ctx),
+    'many',
+  );
+  assertEquals(
+    rt.invoke('pluralize', { value: 0, zero: 'aucun', one: 'un élément', other: 'plusieurs' }, {
+      ...ctx,
+      locale: 'fr',
+    }),
+    'un élément',
   );
   assertEquals(
     rt.invoke('pluralize', { value: 1, one: 'one item', other: 'many' }, ctx),

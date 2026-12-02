@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import {
   A2UI_BASIC_CATALOG_ID,
+  applyDataModelUpdate,
   BASIC_CATALOG_COMPONENTS,
   createA2uiSurfaceStore,
   createBasicCatalogFunctionRuntime,
@@ -8,6 +9,7 @@ import {
   parseAgentToRendererMessage,
   parseRendererToAgentMessage,
   rendererCapabilitiesSchema,
+  resolveJsonPointer,
 } from '../src/a2ui/mod.ts';
 
 Deno.test('Review regressions: updateDataModel secret guard, initial dataModel error path, and throwing subscriber', () => {
@@ -286,5 +288,103 @@ Deno.test('Review regressions: boolean validationResult coercion, formatString f
     'agentFunctionResponse' in timeoutRes.replies[0]! &&
       timeoutRes.replies[0]!.agentFunctionResponse.error?.code,
     'TIMEOUT',
+  );
+});
+
+Deno.test('Review regressions (round 2): wire caller modes, requiredArgs, non-object delete, RFC 6901 /, error scope null, JSON stringify interpolation, CLDR pluralize', () => {
+  // 1. Wire caller modes: omitted defaults to rendererOnly; rendererOrAgent allows agent
+  const store = createA2uiSurfaceStore({
+    catalogs: [
+      {
+        catalogId: 'https://acme.example/callers',
+        functions: {
+          defaultMode: { name: 'defaultMode', returnType: 'string' },
+          sharedMode: {
+            name: 'sharedMode',
+            returnType: 'string',
+            allowedCallers: 'rendererOrAgent',
+            requiredArgs: ['tag'],
+          },
+        },
+      },
+    ],
+    customFunctions: {
+      'https://acme.example/callers': {
+        defaultMode: () => 'r-only',
+        sharedMode: (args) => `ok:${String(args.tag)}`,
+      },
+    },
+  });
+
+  // Omitted allowedCallers must deny agent calls (defaults to rendererOnly)
+  const deniedDefault = store.processMessage({
+    version: '1.0',
+    callRendererFunction: {
+      functionCallId: 'fc-def',
+      callFunction: { '@call': 'defaultMode', catalogId: 'https://acme.example/callers' },
+    },
+  });
+  assertEquals(deniedDefault.ok, false);
+  assertEquals(deniedDefault.errors[0]?.error.code, 'CALLER_NOT_ALLOWED');
+
+  // rendererOrAgent allows agent calls and enforces requiredArgs
+  const allowedShared = store.processMessage({
+    version: '1.0',
+    callRendererFunction: {
+      functionCallId: 'fc-shared',
+      callFunction: {
+        '@call': 'sharedMode',
+        catalogId: 'https://acme.example/callers',
+        args: { tag: 'v1' },
+      },
+    },
+  });
+  assertEquals(allowedShared.ok, true);
+  assertEquals(
+    store.executeRendererFunctionCall({
+      functionCallId: 'fc-shared-run',
+      callFunction: {
+        '@call': 'sharedMode',
+        catalogId: 'https://acme.example/callers',
+        args: { tag: 'v1' },
+      },
+    }).rendererFunctionResponse.value,
+    'ok:v1',
+  );
+  assertEquals(
+    store.executeRendererFunctionCall({
+      functionCallId: 'fc-missing-arg',
+      callFunction: {
+        '@call': 'sharedMode',
+        catalogId: 'https://acme.example/callers',
+        args: {},
+      },
+    }).rendererFunctionResponse.error?.code,
+    'EXECUTION_ERROR',
+  );
+
+  // 2. Basic Catalog requiredArgs enforced (formatCurrency requires currency)
+  const rt = createBasicCatalogFunctionRuntime({ locale: 'en-US' });
+  assertThrows(() => rt.invoke('formatCurrency', { value: 12 }, { dataModel: {} }));
+
+  // 3. Compound objects & arrays JSON-stringified in formatString
+  assertEquals(
+    rt.invoke('formatString', { value: 'P=${/profile} I=${/items}' }, {
+      dataModel: { profile: { name: 'Ada' }, items: ['a', 'b'] },
+    }),
+    'P={"name":"Ada"} I=["a","b"]',
+  );
+
+  // 4. Non-object ancestor preserved on delete; RFC 6901 '/' resolves empty-string key
+  assertEquals(applyDataModelUpdate({ a: 1 }, '/a/missing', null), { a: 1 });
+  assertEquals(resolveJsonPointer({ '': 'label' }, '/'), 'label');
+
+  // 5. Generic error rejects null secondary scope key alongside primary scope key
+  assertEquals(
+    parseRendererToAgentMessage({
+      version: '1.0',
+      error: { code: 'TIMEOUT', functionCallId: 'fc-1', surfaceId: null, message: 'failed' },
+    }).ok,
+    false,
   );
 });

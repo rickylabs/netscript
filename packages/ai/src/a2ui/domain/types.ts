@@ -58,8 +58,30 @@ export interface A2uiDataBinding {
   readonly '@path': string;
 }
 
-/** Allowed invocation parties for a catalog function. */
-export type A2uiFunctionAllowedCaller = 'agent' | 'renderer' | 'both';
+/** Allowed invocation parties for a catalog function (wire v1.0 + ergonomic aliases). */
+export type A2uiFunctionAllowedCaller =
+  | 'agent'
+  | 'renderer'
+  | 'both'
+  | 'agentOnly'
+  | 'rendererOnly'
+  | 'rendererOrAgent';
+
+/**
+ * Evaluate whether `caller` is permitted under a catalog function's `allowedCallers` mode.
+ *
+ * Defaults to `'rendererOnly'` when `allowedCallers` is omitted, per A2UI v1.0 `catalog_definition.json`.
+ */
+export function isA2uiCallerAllowed(
+  allowedCallers: A2uiFunctionAllowedCaller | undefined,
+  caller: 'agent' | 'renderer',
+): boolean {
+  const mode = allowedCallers ?? 'rendererOnly';
+  if (mode === 'both' || mode === 'rendererOrAgent') return true;
+  if (mode === 'renderer' || mode === 'rendererOnly') return caller === 'renderer';
+  if (mode === 'agent' || mode === 'agentOnly') return caller === 'agent';
+  return false;
+}
 
 /** Dynamic function invocation expression (`{ "@call": "formatNumber", ... }`). */
 export interface A2uiFunctionCall {
@@ -227,7 +249,7 @@ export interface A2uiFunctionSchema {
   readonly returnType: A2uiFunctionReturnType;
   /** Required argument names. */
   readonly requiredArgs?: readonly string[];
-  /** Who is permitted to call this function (defaults to `'both'`). */
+  /** Who is permitted to call this function (defaults to `'rendererOnly'` per v1.0 schema). */
   readonly allowedCallers?: A2uiFunctionAllowedCaller;
   /** Whether executing this function requires transient user activation (e.g. `openUrl`). */
   readonly requiresUserActivation?: boolean;

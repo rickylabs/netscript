@@ -19,6 +19,7 @@ import {
   A2UI_PROTOCOL_VERSION,
   type A2uiFunctionAllowedCaller,
   type A2uiFunctionResponse,
+  isA2uiCallerAllowed,
 } from '../domain/types.ts';
 
 /** Authenticated caller identity bound to pending function calls and incoming events. */
@@ -401,11 +402,7 @@ export function createRendererToAgentProcessor(
             ],
           };
         }
-        if (
-          registration.allowedCallers !== undefined &&
-          registration.allowedCallers !== 'both' &&
-          registration.allowedCallers !== 'renderer'
-        ) {
+        if (!isA2uiCallerAllowed(registration.allowedCallers ?? 'rendererOrAgent', 'renderer')) {
           return {
             handled: true,
             replies: [
