@@ -28,27 +28,49 @@ export {
   type LocalFunctionCatalogIndex,
 };
 
-const OUTBOUND_URL_PROP_RE = /^(?:url|uri|href|src|poster|formAction|link)$|(?:url|uri|href|src)$/i;
+const OUTBOUND_URL_PROP_RE =
+  /^(?:url|uri|href|src|srcset|poster|formAction|link)$|(?:url|uri|href|src|srcset|link)$/i;
+const CATALOG_URL_FORMATS = new Set([
+  'uri',
+  'url',
+  'uri-reference',
+  'iri',
+  'iri-reference',
+  'uri-template',
+]);
 
-/** Collect extra URL/URI property names declared via `format: 'uri'|'url'` or `kind: 'url'|'uri'`. */
+/** Collect extra URL/URI property names declared via `format` or `kind` (recursing into nested schemas). */
 export function collectCatalogUrlPropNames(
   catalogs: readonly A2uiCatalogDefinition[] | undefined,
 ): ReadonlySet<string> {
   const out = new Set<string>();
   if (!catalogs) return out;
+
+  const scanProps = (props: Record<string, unknown>, depth: number): void => {
+    if (depth > 8) return;
+    for (const [propName, schema] of Object.entries(props)) {
+      if (!isPlainRecord(schema)) continue;
+      if (
+        (typeof schema.format === 'string' && CATALOG_URL_FORMATS.has(schema.format)) ||
+        schema.kind === 'url' || schema.kind === 'uri'
+      ) {
+        out.add(propName);
+      }
+      if (isPlainRecord(schema.itemProperties)) scanProps(schema.itemProperties, depth + 1);
+      if (isPlainRecord(schema.properties)) scanProps(schema.properties, depth + 1);
+      if (isPlainRecord(schema.items)) {
+        if (isPlainRecord(schema.items.properties)) scanProps(schema.items.properties, depth + 1);
+        if (isPlainRecord(schema.items.itemProperties)) {
+          scanProps(schema.items.itemProperties, depth + 1);
+        }
+      }
+    }
+  };
+
   for (const cat of catalogs) {
     if (!cat.components) continue;
     for (const comp of Object.values(cat.components)) {
-      if (!comp.properties) continue;
-      for (const [propName, schema] of Object.entries(comp.properties)) {
-        if (typeof schema !== 'object' || schema === null || Array.isArray(schema)) continue;
-        const rec = schema as Record<string, unknown>;
-        if (
-          rec.format === 'uri' || rec.format === 'url' || rec.kind === 'url' || rec.kind === 'uri'
-        ) {
-          out.add(propName);
-        }
-      }
+      if (comp.properties) scanProps(comp.properties as Record<string, unknown>, 0);
     }
   }
   return out;

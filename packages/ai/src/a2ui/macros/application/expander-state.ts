@@ -4,10 +4,10 @@
  *
  * State is partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`
  * so one user/tenant/session NEVER inherits another's `sendDataModel: false` lock or visibility
- * manifest. Absence of a surface is NEVER inferred merely from cache absence — only explicit
- * proof (`deleteSurface`, stored deleted tombstone, or `ctx.knownSurfaces[sid].exists === false`)
- * unlocks verified multi-message / cross-turn state. An eviction epoch counter prevents ABA
- * races when an entry is created and evicted while another batch is in flight.
+ * manifest. Absence of a surface is NEVER inferred from cache absence or a prior deletion
+ * tombstone — only explicit same-batch `deleteSurface` or `ctx.knownSurfaces[sid].exists === false`
+ * unlocks verified multi-message / cross-turn state. A bounded per-key eviction log prevents ABA
+ * races without failing unrelated concurrent tenants when the cache is full.
  *
  * @module
  */
@@ -162,7 +162,7 @@ interface VersionedSurfaceEntry {
 export interface BatchSurfaceDraft {
   readonly touchedSurfaceIds: ReadonlySet<string>;
   readonly readVersions: ReadonlyMap<string, number>;
-  readonly readEvictionEpoch: number;
+  readonly readEvictionSeq: number;
   readonly catalogs: Map<string, string>;
   readonly visibility: Map<string, Map<string, A2uiDataVisibility>>;
   readonly sendDataModel: Map<string, boolean>;
@@ -272,8 +272,11 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
   const limit = Number.isFinite(maxTrackedSurfaces) && maxTrackedSurfaces >= 0
     ? Math.floor(maxTrackedSurfaces)
     : 1024;
+  const evictionLogCap = Math.max(limit * 4, 4_096);
   const entries = new Map<string, VersionedSurfaceEntry>();
-  let evictionEpoch = 0;
+  const recentEvictions = new Map<string, number>();
+  let evictionSeq = 0;
+  let evictionLogFloorSeq = 0;
   let nextVersion = 1;
 
   return {
@@ -284,7 +287,7 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
       touchedSurfaceIds: ReadonlySet<string>,
       knownSurfaces?: Readonly<Record<string, KnownSurfaceMetadataInput>>,
     ): BatchSurfaceDraft {
-      const readEvictionEpoch = evictionEpoch;
+      const readEvictionSeq = evictionSeq;
       const readVersions = new Map<string, number>();
       const catalogs = new Map<string, string>();
       const visibility = new Map<string, Map<string, A2uiDataVisibility>>();
@@ -310,9 +313,6 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           }
           if (rec.visibilityVerified) visibilityVerified.add(sid);
           if (rec.componentsVerified) componentsVerified.add(sid);
-        } else if (existing !== undefined) {
-          // Explicit deleted-surface tombstone proves absence in S1.
-          absenceProven.add(sid);
         }
 
         const known = knownSurfaces && Object.hasOwn(knownSurfaces, sid)
@@ -328,11 +328,14 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
             liveSurfaces.add(sid);
             absenceProven.delete(sid);
           }
-          if (known.catalogId !== undefined && !catalogs.has(sid)) {
+          if (known.catalogId !== undefined) {
             catalogs.set(sid, known.catalogId);
           }
-          if (known.sendDataModel !== undefined && !sendDataModel.has(sid)) {
-            sendDataModel.set(sid, known.sendDataModel);
+          if (known.sendDataModel !== undefined) {
+            const prev = sendDataModel.get(sid);
+            if (prev === undefined || known.sendDataModel === true) {
+              sendDataModel.set(sid, known.sendDataModel);
+            }
           }
           if (known.visibilityPaths !== undefined) {
             visibilityVerified.add(sid);
@@ -361,7 +364,7 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
       return {
         touchedSurfaceIds,
         readVersions,
-        readEvictionEpoch,
+        readEvictionSeq,
         catalogs,
         visibility,
         sendDataModel,
@@ -377,15 +380,17 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
     commitBatch(ctx: ExpanderScopeIdentity, draft: BatchSurfaceDraft): void {
       if (limit === 0 || draft.touchedSurfaceIds.size === 0) return;
 
-      // Phase 1: verify EVERY touched surface version (and ABA eviction epoch for version 0).
+      // Phase 1: verify EVERY touched surface version (and per-key ABA eviction log for version 0).
       for (const sid of draft.touchedSurfaceIds) {
         const key = buildExpanderSurfaceKey(ctx, sid);
         const currentVersion = entries.get(key)?.version ?? 0;
         const expectedVersion = draft.readVersions.get(sid) ?? 0;
-        if (
-          currentVersion !== expectedVersion ||
-          (expectedVersion === 0 && evictionEpoch !== draft.readEvictionEpoch)
-        ) {
+        const keyEvictedAt = recentEvictions.get(key) ?? 0;
+        const abaEvicted = expectedVersion === 0 && (
+          keyEvictedAt > draft.readEvictionSeq ||
+          evictionLogFloorSeq > draft.readEvictionSeq
+        );
+        if (currentVersion !== expectedVersion || abaEvicted) {
           throw new A2uiMacroStructuralError(
             `Concurrent modification detected on surface "${sid}" during macro expansion.`,
             'A2UI_MACRO_CONCURRENT_SURFACE_MUTATION',
@@ -419,7 +424,15 @@ export function createScopedSurfaceStore(maxTrackedSurfaces = 1024): ScopedSurfa
           const oldestKey = entries.keys().next().value;
           if (oldestKey === undefined) break;
           entries.delete(oldestKey);
-          evictionEpoch++;
+          const seq = ++evictionSeq;
+          recentEvictions.delete(oldestKey);
+          recentEvictions.set(oldestKey, seq);
+          while (recentEvictions.size > evictionLogCap) {
+            const first = recentEvictions.entries().next().value;
+            if (first === undefined) break;
+            recentEvictions.delete(first[0]);
+            evictionLogFloorSeq = first[1];
+          }
         }
       }
     },

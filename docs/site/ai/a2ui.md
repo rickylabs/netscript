@@ -267,14 +267,20 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
 - **Expander lifetime & partitioning:** Internal surface lock/visibility/history tracking is
   strictly partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
   bounded by `maxTrackedSurfaces` (default `1024`; set `0` for purely stateless operation), and
-  committed per-surface with ABA-safe compare-and-swap (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`).
-  A fresh or per-request instance can safely expand standalone `createSurface` batches (atomic with
-  the renderer's `DUPLICATE_SURFACE` check), but cache absence never proves a surface does not
-  already exist in the renderer. Multi-message or cross-turn operations (`createSurface` followed
-  by `updateComponents` or `callRendererFunction`, or standalone `updateComponents`) require
-  explicit absence or state proof via `deleteSurface` or `ctx.knownSurfaces` (`exists: false` for
-  verified fresh creation, or `{ sendDataModel, visibilityPaths, components }` for existing
-  surfaces) — missing or evicted entries always fail closed.
+  committed per-surface with per-key ABA-safe compare-and-swap
+  (`A2UI_MACRO_CONCURRENT_SURFACE_MUTATION`). A fresh or per-request instance can safely expand
+  standalone `createSurface` batches (atomic with the renderer's `DUPLICATE_SURFACE` check), but
+  neither cache absence nor a prior deletion tombstone proves a surface does not exist in another
+  replica or the renderer. Multi-message or cross-turn operations (`createSurface` followed by
+  `updateComponents` or `callRendererFunction`, or standalone `updateComponents`) require explicit
+  absence or state proof via same-batch `deleteSurface` or authoritative `ctx.knownSurfaces`
+  (`exists: false` for verified fresh creation, or full
+  `{ sendDataModel, visibilityPaths, components }` for existing surfaces) — missing, evicted, or
+  partial metadata always fails closed, and multi-instance hosts should pass full
+  `ctx.knownSurfaces` on every turn.
+- **Custom local functions:** Declared local catalog functions receive the full surface `dataModel`
+  during evaluation, so custom local functions used in outbound action contexts must not read and
+  return `"host-only"` paths.
 - **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
   validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
   honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert

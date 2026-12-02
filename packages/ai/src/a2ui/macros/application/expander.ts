@@ -81,14 +81,16 @@ export type {
  *
  * State is partitioned by `(tenant.id, principal.id, session.id, session.threadId, surfaceId)`,
  * bounded by `maxTrackedSurfaces` (default `1024`; set `0` for stateless hosts), and committed
- * per-surface with ABA-safe compare-and-swap.
+ * per-surface with per-key ABA-safe compare-and-swap.
  *
  * A fresh or per-request instance can safely expand standalone `createSurface` batches (atomic
- * with the renderer's `DUPLICATE_SURFACE` check), but cache absence NEVER proves a surface does
- * not already exist in the renderer. Multi-message or cross-turn batches (`createSurface` followed
- * by `updateComponents` / `callRendererFunction`, or standalone `updateComponents`) require
- * explicit absence or state proof via `deleteSurface` or `ctx.knownSurfaces` (`exists: false`, or
- * `{ sendDataModel, visibilityPaths, components }`).
+ * with the renderer's `DUPLICATE_SURFACE` check), but neither cache absence nor a prior deletion
+ * tombstone proves a surface does not exist in another replica or the renderer. Multi-message or
+ * cross-turn batches (`createSurface` followed by `updateComponents` / `callRendererFunction`, or
+ * standalone `updateComponents`) require explicit absence or state proof via same-batch
+ * `deleteSurface` or authoritative `ctx.knownSurfaces` (`exists: false`, or full
+ * `{ sendDataModel, visibilityPaths, components }`). Multi-instance hosts should pass authoritative
+ * `ctx.knownSurfaces` on every turn.
  */
 export function createA2uiMacroExpander(options: A2uiMacroExpanderOptions): A2uiMacroExpander {
   const baseCatalogs = options.baseCatalogs ?? [BASIC_CATALOG_DEFINITION];
