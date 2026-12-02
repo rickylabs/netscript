@@ -1,8 +1,8 @@
 /**
  * Executable runtime for all 14 official A2UI Basic Catalog v1.0 functions plus `@index`.
  *
- * Enforces `allowedCallers`, `requiresUserActivation` (on `openUrl`), structural ReDoS-safe
- * regex compilation + input length caps, safe `Intl` formatting, and {@link OriginCheckedLinkPolicy}.
+ * Enforces `allowedCallers`, `requiresUserActivation` (on `openUrl`), linear-time Thompson NFA
+ * regex execution + input length caps, safe `Intl` formatting, and {@link OriginCheckedLinkPolicy}.
  *
  * @module
  */

@@ -104,6 +104,12 @@ Deno.test('Basic Catalog v1.0 exposes all 18 components and executes all 14 func
     true,
   );
   assertEquals(
+    (rt.invoke('regex', { value: '😀', pattern: '^\\uD83D\\uDE00$' }, ctx) as {
+      valid: boolean;
+    }).valid,
+    true,
+  );
+  assertEquals(
     (rt.invoke('regex', { value: 'a'.repeat(513), pattern: '^[a-z]+$' }, ctx) as {
       valid: boolean;
       code?: string;

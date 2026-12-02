@@ -111,8 +111,17 @@ export function parseSafeRegexAst(pattern: string): SafeRegexAstNode {
         pos = end + 1;
         return { kind: 'atom', matcher: (cp) => cp === literal };
       }
-      const literal = String.fromCodePoint(parseInt(pattern.slice(pos + 1, pos + 5), 16));
+      const code = parseInt(pattern.slice(pos + 1, pos + 5), 16);
       pos += 5;
+      if (code >= 0xd800 && code <= 0xdbff && pattern.slice(pos, pos + 2) === '\\u') {
+        const low = parseInt(pattern.slice(pos + 2, pos + 6), 16);
+        if (low >= 0xdc00 && low <= 0xdfff) {
+          pos += 6;
+          const pair = String.fromCodePoint(((code - 0xd800) << 10) + (low - 0xdc00) + 0x10000);
+          return { kind: 'atom', matcher: (cp) => cp === pair };
+        }
+      }
+      const literal = String.fromCodePoint(code);
       return { kind: 'atom', matcher: (cp) => cp === literal };
     }
     if (ch === 'c') {
