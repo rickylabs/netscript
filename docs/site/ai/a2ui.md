@@ -247,18 +247,24 @@ server-side **A2UI Macro** instead of pushing raw records into the model prompt.
   `a2uiChildListParam()`). Plain scalar arguments reject `@path`/`@call` bindings before `expand()`
   runs.
 - **Authorized backend reads:** Every macro receives `{ principal, tenant, session, signal }` and an
-  optional `authorize(args, ctx)` hook; authorization failure always aborts expansion.
+  optional fail-closed `authorize(args, ctx)` hook (must explicitly return `true`; returning `false`
+  or throwing always aborts expansion).
 - **Transactional `ctx.setData` & `'host-only'` isolation:** Writes enter a staging buffer defaulting
   to `{ visibility: "host-only" }` (explicit opt-ins: `"model-visible"` or `"guest-readable"`). If
   `expand()` throws or the expanded tree fails catalog validation, secret guards, or action-leak
-  checks, the staging buffer is discarded completely. Any surface carrying `'host-only'` paths
-  automatically locks `sendDataModel: false`, rejects `action.context` references to `'host-only'`
-  pointers, and produces an `A2uiVisibilityManifest` for `filterDataModelForBoundary`.
-- **Structural abort vs `passthrough`:** Recoverable domain errors (`A2uiMacroDomainError`) honor
-  `onError: "raise" | "passthrough"` (emitting a schema-valid inert error card containing only the
-  structural error code — never raw values). Structural and security errors (`isFinal: false`
-  truncation, authorization denial, secret-guard violation, host-only action leak, recursion
-  overflow past `maxMacroDepth: 8`) **always abort** expansion.
+  checks, the staging buffer and visibility entries are discarded completely. Any surface carrying
+  `'host-only'` paths automatically locks `sendDataModel: false` (across both `createSurface` and
+  `updateComponents`, aborting if an earlier turn opened the surface with `sendDataModel: true` or
+  lacks a verified lock), rejects action references to `'host-only'` pointers across all outgoing
+  model-written and macro-expanded components, and produces an `A2uiVisibilityManifest` for
+  `filterDataModelForBoundary`.
+- **Structural abort vs `passthrough`:** Recoverable non-structural macro failures (parameter
+  validation errors, `A2uiMacroDomainError`, and non-structural runtime errors from `expand()`)
+  honor `onError: "raise" | "passthrough"` (in `passthrough` mode, emitting a schema-valid inert
+  Basic Catalog `Card` containing only the structural error code — never raw values — when Basic
+  Catalog is in `baseCatalogs`). Structural and security errors (`isFinal: false` truncation,
+  authorization denial, secret-guard violation, host-only action leak, `sendDataModel` lock
+  conflict, recursion overflow past `maxMacroDepth: 8`) **always abort** expansion.
 
 ```ts
 import {

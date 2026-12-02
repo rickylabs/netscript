@@ -56,13 +56,6 @@ export function readEscapedExpressString(
       advanceCursor(cursor, 1);
       return out;
     }
-    if (!triple && (ch === '\n' || ch === '\r')) {
-      throw new ParseError('Unterminated string literal before newline.', {
-        code: 'A2UI_EXPRESS_UNTERMINATED_STRING',
-        line: startLine,
-        column: startCol,
-      });
-    }
     if (ch === '\\') {
       if (cursor.pos + 1 >= len) {
         throw new ParseError('Unterminated escape sequence in string literal.', {

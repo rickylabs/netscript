@@ -2,6 +2,7 @@ import { assertEquals, assertMatch, assertThrows } from '@std/assert';
 import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiCatalogDefinition,
+  type AgentToRendererMessage,
   BASIC_CATALOG_DEFINITION,
   createA2uiSurfaceStore,
 } from '../src/a2ui/mod.ts';
@@ -67,7 +68,8 @@ Deno.test('Express.g4 lexer and parser strictly reject single-quoted strings and
   assertThrows(() => parseExpressProgram('a = {,}'), ParseError);
   assertThrows(() => parseExpressProgram('a = [1,,2]'), ParseError);
   assertThrows(() => parseExpressProgram('_ = Text("bad")'), ParseError);
-  assertThrows(() => parseExpressProgram('a = "unterminated\n"'), ParseError);
+  assertThrows(() => parseExpressProgram('a = r"unterminated\n"'), ParseError);
+  assertThrows(() => parseExpressProgram('a = "unterminated'), ParseError);
   assertThrows(() => parseExpressProgram('a = /* unterminated'), ParseError);
   assertThrows(() => parseExpressProgram('a = @index'), ParseError);
   assertThrows(() => parseExpressProgram('a = ?'), ParseError);
@@ -287,4 +289,186 @@ Deno.test('decompileToExpress round-trips falsy values, non-identifier keys, esc
   });
   assertMatch(jsonPrompt, /A2UI v1\.0 Output Format \(Direct JSON\)/);
   assertMatch(jsonPrompt, /"createSurface"/);
+});
+
+Deno.test('Express compiler resolves forward value variables, guards prototype keys, validates function/check arity, and preserves surface() without root', () => {
+  // Forward value variable resolves to its value, never its own identifier string
+  const forward = compileExpress('surface("f1")\nroot = Text(greeting)\ngreeting = "Hello"');
+  const first = forward[0]!;
+  assertEquals('createSurface' in first, true);
+  if ('createSurface' in first) {
+    assertEquals(first.createSurface.components?.[0]?.text, 'Hello');
+  }
+
+  // Cyclic value variables fail with typed error
+  assertThrows(
+    () => compileExpress('a = b\nb = a\nroot = Text(a)'),
+    ExpressValidationError,
+    'Cyclic',
+  );
+
+  // Prototype-pollution keys are rejected everywhere with typed ExpressValidationError
+  for (
+    const bad of [
+      'root = Button(Text("x"), Event("go", { __proto__: { "@path": "/secret" } }))',
+      'root = Button(Text("x"), Event("go", { constructor: 1 }))',
+      'root = Button(Text("x"), Event("go", { prototype: 1 }))',
+      '__proto__ = "x"\nroot = Text("ok")',
+      'root = Text("ok")\n$__proto__/x = "bad"',
+      'root = Text($constructor/x)',
+      'root = Text(formatString(value="ok", __proto__="bad"))',
+      'root = TextField("L", $/v, checks=?length(__proto__=1))',
+    ]
+  ) {
+    const err = assertThrows(() => compileExpress(bad), ExpressValidationError);
+    assertEquals(err.code, 'A2UI_EXPRESS_FORBIDDEN_KEY');
+  }
+
+  // Unknown named args and extra positional check args are rejected
+  assertThrows(
+    () => compileExpress('root = Text(formatString(value="a", bogus=1))'),
+    ExpressValidationError,
+    'Unknown argument',
+  );
+  assertThrows(
+    () => compileExpress('root = TextField("Name", $/n, checks=?length(3, 10, 20))'),
+    ExpressValidationError,
+    'Too many positional',
+  );
+
+  // Standard strings allow raw newlines per Express.g4; _ is rejected as map key & callee
+  const multiline = compileExpress('root = Text("line1\nline2")');
+  if ('createSurface' in multiline[0]!) {
+    assertEquals(multiline[0]!.createSurface.components?.[0]?.text, 'line1\nline2');
+  }
+  assertThrows(() => parseExpressProgram('x = { _: 1 }'), ParseError);
+  assertThrows(() => parseExpressProgram('x = _(1)'), ParseError);
+
+  // surface() with explicit sendDataModel/catalogId without root preserves delayed-root createSurface
+  const customCatalog: A2uiCatalogDefinition = {
+    catalogId: 'urn:example:delayed:v1',
+    components: { Banner: { name: 'Banner', properties: { label: { allowBinding: true } } } },
+  };
+  const delayed = compileExpress(
+    'surface("d1", catalogId="urn:example:delayed:v1", sendDataModel=true)\nb1 = Banner("Hi")',
+    [BASIC_CATALOG_DEFINITION, customCatalog],
+  );
+  assertEquals('createSurface' in delayed[0]!, true);
+  if ('createSurface' in delayed[0]!) {
+    assertEquals(delayed[0]!.createSurface.catalogId, 'urn:example:delayed:v1');
+    assertEquals(delayed[0]!.createSurface.sendDataModel, true);
+    assertEquals(delayed[0]!.createSurface.components?.[0]?.id, 'b1');
+  }
+});
+
+Deno.test('Express decompiler preserves replace semantics, empty objects, slash keys, multi-catalog calls, explicit check value, and rejects unrepresentable tokens', () => {
+  // updateDataModel replace semantics + empty object preservation
+  const replaceMsgs: readonly AgentToRendererMessage[] = [
+    { version: '1.0', updateDataModel: { surfaceId: 's1', path: '/user', value: { name: 'Ada' } } },
+    { version: '1.0', updateDataModel: { surfaceId: 's1', path: '/form', value: {} } },
+    { version: '1.0', updateDataModel: { surfaceId: 's1', path: '/gone', value: undefined } },
+  ];
+  const expr = decompileToExpress(replaceMsgs);
+  assertMatch(expr, /\$\/user = \{ name: "Ada" \}/);
+  assertMatch(expr, /\$\/form = \{\}/);
+  assertMatch(expr, /\$\/gone = null/);
+
+  const recompiled = compileExpress(expr);
+  assertEquals(recompiled.length, 3);
+  if ('updateDataModel' in recompiled[0]!) {
+    assertEquals(recompiled[0]!.updateDataModel.path, '/user');
+    assertEquals(recompiled[0]!.updateDataModel.value, { name: 'Ada' });
+  }
+  if ('updateDataModel' in recompiled[1]!) {
+    assertEquals(recompiled[1]!.updateDataModel.path, '/form');
+    assertEquals(recompiled[1]!.updateDataModel.value, {});
+  }
+
+  // Root empty object & slash key "a/b" stay lossless without re-nesting
+  const slashCreate: readonly AgentToRendererMessage[] = [{
+    version: '1.0',
+    createSurface: {
+      surfaceId: 's-slash',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [{ id: 'root', component: 'Text', text: 'ok' }],
+      dataModel: { 'a/b': 1, empty: {} },
+    },
+  }];
+  const slashDecompiled = decompileToExpress(slashCreate);
+  assertMatch(slashDecompiled, /"a\/b": 1/);
+  const slashRecompiled = compileExpress(slashDecompiled);
+  if ('createSurface' in slashRecompiled[0]!) {
+    assertEquals(slashRecompiled[0]!.createSurface.dataModel, { 'a/b': 1, empty: {} });
+  }
+
+  // Unrepresentable PATH tokens and non-identifier arg names throw typed errors
+  assertThrows(
+    () =>
+      decompileToExpress([{
+        version: '1.0',
+        updateDataModel: { surfaceId: 's1', path: '/user-name', value: 'Ada' },
+      }]),
+    ExpressValidationError,
+    'not representable',
+  );
+  assertThrows(
+    () =>
+      decompileToExpress([{
+        version: '1.0',
+        updateDataModel: { surfaceId: 's1', path: '/a~1b', value: 1 },
+      }]),
+    ExpressValidationError,
+    'not representable',
+  );
+
+  // Multi-catalog function call preserves catalogId; explicit check value is preserved
+  const extraCatalog: A2uiCatalogDefinition = {
+    catalogId: 'urn:example:extra-fns:v1',
+    functions: {
+      formatString: {
+        name: 'formatString',
+        returnType: 'string',
+        requiredArgs: ['value'],
+        argOrder: ['value'],
+        allowedCallers: 'both',
+      },
+    },
+  };
+  const multiMsgs: readonly AgentToRendererMessage[] = [{
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'm1',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [{
+        id: 'root',
+        component: 'TextField',
+        label: {
+          '@call': 'formatString',
+          catalogId: 'urn:example:extra-fns:v1',
+          args: { value: 'hello' },
+        },
+        value: { '@path': '/a' },
+        checks: [{
+          condition: { '@call': 'required', args: { value: { '@path': '/other' } } },
+          message: 'Other required',
+        }],
+      }],
+    },
+  }];
+  const multiExpr = decompileToExpress(multiMsgs, [BASIC_CATALOG_DEFINITION, extraCatalog]);
+  assertMatch(multiExpr, /catalogId="urn:example:extra-fns:v1"/);
+  assertMatch(multiExpr, /value=\$\/other/);
+  const multiRe = compileExpress(multiExpr, [BASIC_CATALOG_DEFINITION, extraCatalog]);
+  if ('createSurface' in multiRe[0]!) {
+    const tf = multiRe[0]!.createSurface.components?.[0];
+    assertEquals(
+      (tf?.label as Record<string, unknown>)?.catalogId,
+      'urn:example:extra-fns:v1',
+    );
+    const chk = (tf?.checks as Array<Record<string, unknown>>)?.[0];
+    assertEquals(
+      ((chk?.condition as Record<string, unknown>)?.args as Record<string, unknown>)?.value,
+      { '@path': '/other' },
+    );
+  }
 });

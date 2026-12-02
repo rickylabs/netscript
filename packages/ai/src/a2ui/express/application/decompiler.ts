@@ -20,6 +20,8 @@ import {
 import { ExpressCatalogError, ExpressValidationError } from '../domain/errors.ts';
 
 const RESERVED_KEYS = new Set(['true', 'false', 'null', '_']);
+const EXPRESS_PATH_RE = /^\/?[A-Za-z0-9_/]*$/;
+const EXPRESS_SINGLE_SEGMENT_RE = /^[A-Za-z0-9_]+$/;
 
 function quoteString(value: string): string {
   return JSON.stringify(value);
@@ -30,9 +32,41 @@ function formatMapKey(key: string): string {
   return quoteString(key);
 }
 
+function formatArgName(key: string, context: string): string {
+  if (!isValidUax31Identifier(key) || RESERVED_KEYS.has(key)) {
+    throw new ExpressValidationError(
+      `Argument name "${key}" in ${context} cannot be represented as an Express identifier.`,
+      { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+    );
+  }
+  return key;
+}
+
 function formatPath(path: string): string {
   if (path === '' || path === '/') return '$/';
-  return path.startsWith('/') ? `$${path}` : `$${path}`;
+  if (!EXPRESS_PATH_RE.test(path)) {
+    throw new ExpressValidationError(
+      `Data path "${path}" contains characters not representable in Express PATH tokens.`,
+      { code: 'A2UI_EXPRESS_DECOMPILE_UNREPRESENTABLE' },
+    );
+  }
+  return `$${path}`;
+}
+
+function deepValueEquals(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, i) => deepValueEquals(item, b[i]));
+  }
+  const ka = Object.keys(a as Record<string, unknown>);
+  const kb = Object.keys(b as Record<string, unknown>);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) =>
+    Object.hasOwn(b as Record<string, unknown>, k) &&
+    deepValueEquals((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])
+  );
 }
 
 function formatValue(value: unknown, componentIds: ReadonlySet<string>): string {
@@ -79,7 +113,7 @@ function formatValue(value: unknown, componentIds: ReadonlySet<string>): string 
     const entries = Object.entries(rec).map(([k, v]) =>
       `${formatMapKey(k)}: ${formatValue(v, componentIds)}`
     );
-    return `{ ${entries.join(', ')} }`;
+    return entries.length === 0 ? '{}' : `{ ${entries.join(', ')} }`;
   }
   throw new ExpressValidationError(
     `Unsupported value type "${typeof value}" in Express decompiler.`,
@@ -99,16 +133,27 @@ function formatFunctionCall(
   const argEntries: string[] = [];
   if (typeof call.args === 'object' && call.args !== null) {
     for (const [k, v] of Object.entries(call.args as Record<string, unknown>)) {
-      argEntries.push(`${k}=${formatValue(v, componentIds)}`);
+      argEntries.push(
+        `${formatArgName(k, `function "${fnName}"`)}=${formatValue(v, componentIds)}`,
+      );
     }
   }
-  if (typeof call['@catalogId'] === 'string') {
-    argEntries.push(`catalogId=${quoteString(call['@catalogId'])}`);
+  const explicitCatalogId = typeof call.catalogId === 'string'
+    ? call.catalogId
+    : typeof call['@catalogId'] === 'string'
+    ? call['@catalogId']
+    : undefined;
+  if (explicitCatalogId !== undefined) {
+    argEntries.push(`catalogId=${quoteString(explicitCatalogId)}`);
   }
   return `${fnName}(${argEntries.join(', ')})`;
 }
 
-function formatCheck(check: unknown, componentIds: ReadonlySet<string>): string {
+function formatCheck(
+  check: unknown,
+  componentIds: ReadonlySet<string>,
+  parentValue: unknown,
+): string {
   if (typeof check !== 'object' || check === null || Array.isArray(check)) {
     throw new ExpressValidationError('Invalid check rule entry.');
   }
@@ -123,8 +168,8 @@ function formatCheck(check: unknown, componentIds: ReadonlySet<string>): string 
       throw new ExpressValidationError(`Check "${cond['@call']}" has non-object args.`);
     }
     for (const [k, v] of Object.entries(cond.args as Record<string, unknown>)) {
-      if (k === 'value') continue;
-      args.push(`${k}=${formatValue(v, componentIds)}`);
+      if (k === 'value' && parentValue !== undefined && deepValueEquals(v, parentValue)) continue;
+      args.push(`${formatArgName(k, `check "?${cond['@call']}"`)}=${formatValue(v, componentIds)}`);
     }
   }
   if (typeof rec.message === 'string' && rec.message.length > 0) {
@@ -138,9 +183,10 @@ function formatComponentValue(
   val: unknown,
   propSchema: Readonly<Record<string, unknown>> | undefined,
   componentIds: ReadonlySet<string>,
+  parentValue: unknown,
 ): string {
   if (propName === 'checks' && Array.isArray(val)) {
-    return `[${val.map((c) => formatCheck(c, componentIds)).join(', ')}]`;
+    return `[${val.map((c) => formatCheck(c, componentIds, parentValue)).join(', ')}]`;
   }
   if (propSchema?.kind === 'child' && typeof val === 'string' && componentIds.has(val)) {
     return val;
@@ -171,17 +217,23 @@ function formatComponentValue(
   return formatValue(val, componentIds);
 }
 
-function emitDataModelLines(prefixPath: string, value: unknown, out: string[]): void {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.length === 0) return; // Skip empty object only; preserve 0, false, "", []
-    for (const [k, v] of entries) {
-      const nextPath = prefixPath === '/' ? `/${k}` : `${prefixPath}/${k}`;
-      emitDataModelLines(nextPath, v, out);
-    }
+function emitInitialDataModelLines(
+  dataModel: Readonly<Record<string, unknown>>,
+  out: string[],
+): void {
+  const entries = Object.entries(dataModel);
+  if (entries.length === 0) {
+    out.push('$/ = {}');
     return;
   }
-  out.push(`${formatPath(prefixPath)} = ${formatValue(value, new Set())}`);
+  const allSimpleKeys = entries.every(([k]) => EXPRESS_SINGLE_SEGMENT_RE.test(k));
+  if (!allSimpleKeys) {
+    out.push(`$/ = ${formatValue(dataModel, new Set())}`);
+    return;
+  }
+  for (const [k, v] of entries) {
+    out.push(`$/${k} = ${formatValue(v, new Set())}`);
+  }
 }
 
 function findComponentSchema(
@@ -223,7 +275,8 @@ function decompileComponent(
       continue;
     }
     const pSchema = Object.hasOwn(propSchemas, k) ? propSchemas[k] : undefined;
-    args.push(`${k}=${formatComponentValue(k, v, pSchema, componentIds)}`);
+    const argKey = formatArgName(k, `component "${node.component}"`);
+    args.push(`${argKey}=${formatComponentValue(k, v, pSchema, componentIds, node.value)}`);
   }
 
   return `${node.id} = ${node.component}(${args.join(', ')})`;
@@ -278,7 +331,7 @@ export function decompileToExpress(
         lines.push(decompileComponent(comp, surfaceCatalogId, catalogMap, ids));
       }
       if (cs.dataModel !== undefined) {
-        emitDataModelLines('/', cs.dataModel, lines);
+        emitInitialDataModelLines(cs.dataModel, lines);
       }
     } else if ('updateComponents' in msg) {
       const uc = msg.updateComponents;
@@ -293,10 +346,10 @@ export function decompileToExpress(
       const catId = surfaceCatalogs.get(ud.surfaceId) ?? defaultCatalogId;
       ensureSurfaceHeader(ud.surfaceId, catId);
       const targetPath = ud.path ?? '/';
-      if (ud.value === null) {
+      if (ud.value === null || ud.value === undefined) {
         lines.push(`${formatPath(targetPath)} = null`);
       } else {
-        emitDataModelLines(targetPath, ud.value, lines);
+        lines.push(`${formatPath(targetPath)} = ${formatValue(ud.value, new Set())}`);
       }
     } else if ('deleteSurface' in msg) {
       lines.push(`deleteSurface(${quoteString(msg.deleteSurface.surfaceId)})`);

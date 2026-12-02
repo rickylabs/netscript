@@ -15,7 +15,12 @@ import { z } from 'zod';
 import {
   a2uiMessageChunkZodSchema,
   a2uiStreamStatusChunkZodSchema,
+  errorChunkZodSchema,
   mcpAppResourceChunkZodSchema,
+  reasoningChunkZodSchema,
+  textChunkZodSchema,
+  toolCallStateZodSchema,
+  toolResultStateZodSchema,
 } from './ai.chunk-ui-schemas.ts';
 import type {
   AgentChunk,
@@ -89,20 +94,6 @@ const messageContentZodSchema: z.ZodUnion<
   readonly [z.ZodString, z.ZodArray<typeof contentPartZodSchema>]
 > = z.union([z.string(), z.array(contentPartZodSchema)]);
 
-const toolCallStateZodSchema: z.ZodEnum<{
-  'input-streaming': 'input-streaming';
-  'input-complete': 'input-complete';
-  'approval-requested': 'approval-requested';
-  complete: 'complete';
-  error: 'error';
-}> = z.enum([
-  'input-streaming',
-  'input-complete',
-  'approval-requested',
-  'complete',
-  'error',
-]);
-
 const toolCallZodSchema: z.ZodObject<{
   id: z.ZodString;
   name: z.ZodString;
@@ -114,11 +105,6 @@ const toolCallZodSchema: z.ZodObject<{
   arguments: z.string(),
   state: toolCallStateZodSchema.optional(),
 });
-
-const toolResultStateZodSchema: z.ZodEnum<{ complete: 'complete'; error: 'error' }> = z.enum([
-  'complete',
-  'error',
-]);
 
 const toolResultZodSchema: z.ZodObject<{
   toolCallId: z.ZodString;
@@ -228,18 +214,6 @@ export const toolDescriptorZodSchema: z.ZodObject<{
 
 // Streamed chat chunk (SSE frame vocabulary): mirrors the engine `AgentChunk`
 // union verbatim so a connector cannot silently buffer the durable-CHAT stream.
-const textChunkZodSchema: z.ZodObject<{ type: z.ZodLiteral<'text'>; delta: z.ZodString }> = z
-  .object(
-    { type: z.literal('text'), delta: z.string() },
-  );
-
-const reasoningChunkZodSchema: z.ZodObject<
-  { type: z.ZodLiteral<'reasoning'>; delta: z.ZodString }
-> = z
-  .object(
-    { type: z.literal('reasoning'), delta: z.string() },
-  );
-
 const toolCallChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'tool-call'>;
   toolCall: typeof toolCallZodSchema;
@@ -259,12 +233,6 @@ const usageChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'usage'>;
   usage: typeof usageZodSchema;
 }> = z.object({ type: z.literal('usage'), usage: usageZodSchema });
-
-const errorChunkZodSchema: z.ZodObject<{
-  type: z.ZodLiteral<'error'>;
-  error: z.ZodString;
-  cause: z.ZodOptional<z.ZodUnknown>;
-}> = z.object({ type: z.literal('error'), error: z.string(), cause: z.unknown().optional() });
 
 const doneChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'done'>;

@@ -15,6 +15,26 @@ const metadataRecordZodSchema: z.ZodRecord<z.ZodString, z.ZodUnknown> = z.record
   z.unknown(),
 );
 
+/** Concrete schema for a {@link import('@netscript/ai/contracts').ToolCallState}. */
+export const toolCallStateZodSchema: z.ZodEnum<{
+  'input-streaming': 'input-streaming';
+  'input-complete': 'input-complete';
+  'approval-requested': 'approval-requested';
+  complete: 'complete';
+  error: 'error';
+}> = z.enum([
+  'input-streaming',
+  'input-complete',
+  'approval-requested',
+  'complete',
+  'error',
+]);
+
+/** Concrete schema for a {@link import('@netscript/ai/contracts').ToolResultState}. */
+export const toolResultStateZodSchema: z.ZodEnum<{ complete: 'complete'; error: 'error' }> = z.enum(
+  ['complete', 'error'],
+);
+
 const a2uiAgentMessageZodSchema: z.ZodCustom<AgentToRendererMessage, AgentToRendererMessage> = z
   .custom<AgentToRendererMessage>(
     (val) => parseAgentToRendererMessage(val).ok,
@@ -66,6 +86,22 @@ export const a2uiStreamStatusChunkZodSchema: z.ZodObject<{
   error: a2uiStreamErrorZodSchema.optional(),
 });
 
+/** Concrete schema for a streamed text delta chunk. */
+export const textChunkZodSchema: z.ZodObject<{ type: z.ZodLiteral<'text'>; delta: z.ZodString }> = z
+  .object({ type: z.literal('text'), delta: z.string() });
+
+/** Concrete schema for a streamed reasoning delta chunk. */
+export const reasoningChunkZodSchema: z.ZodObject<
+  { type: z.ZodLiteral<'reasoning'>; delta: z.ZodString }
+> = z.object({ type: z.literal('reasoning'), delta: z.string() });
+
+/** Concrete schema for an in-stream error chunk. */
+export const errorChunkZodSchema: z.ZodObject<{
+  type: z.ZodLiteral<'error'>;
+  error: z.ZodString;
+  cause: z.ZodOptional<z.ZodUnknown>;
+}> = z.object({ type: z.literal('error'), error: z.string(), cause: z.unknown().optional() });
+
 /** Concrete schema for an {@link import('@netscript/ai/contracts').McpAppResourceChunk}. */
 export const mcpAppResourceChunkZodSchema: z.ZodObject<{
   type: z.ZodLiteral<'mcp-app-resource'>;
@@ -76,7 +112,7 @@ export const mcpAppResourceChunkZodSchema: z.ZodObject<{
   meta: z.ZodOptional<typeof metadataRecordZodSchema>;
 }> = z.object({
   type: z.literal('mcp-app-resource'),
-  uri: z.string(),
+  uri: z.string().startsWith('ui://'),
   mimeType: z.string(),
   serverName: z.string().optional(),
   toolCallId: z.string().optional(),

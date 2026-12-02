@@ -5,9 +5,7 @@
  * @module
  */
 
-import { parseAgentToRendererMessage } from '../../domain/agent-message-schema.ts';
 import { BASIC_CATALOG_DEFINITION } from '../../domain/basic-catalog.ts';
-import { applyDataModelUpdate } from '../../domain/json-pointer.ts';
 import type { AgentToRendererMessage } from '../../domain/messages.ts';
 import {
   A2UI_PROTOCOL_VERSION,
@@ -22,21 +20,23 @@ import type {
   ExpressExpressionNode,
   ExpressSpan,
 } from '../domain/ast.ts';
-import {
-  ExpressCatalogError,
-  ExpressIdCollisionError,
-  ExpressValidationError,
-} from '../domain/errors.ts';
+import { ExpressIdCollisionError, ExpressValidationError } from '../domain/errors.ts';
 import { parseExpressProgram } from '../domain/parser.ts';
 import {
+  assembleCompiledMessages,
+  type CompiledDataWrite,
+  lowerSurfaceDirective,
+} from './compiler-emit.ts';
+import {
   assertPropertyBindingsAllowed,
+  assertSafeExpressDataPath,
+  assertSafeExpressKey,
   buildExpressCatalogIndex,
   type ExpressInlineContext,
   lowerCheckRule,
   lowerEventCall,
   lowerFunctionCall,
   lowerTemplateCall,
-  normalizeExpressDataPath,
   resolveCatalogComponent,
   resolveCatalogFunction,
 } from './compiler-helpers.ts';
@@ -73,24 +73,37 @@ export function compileExpress(
 
   let surfaceId = options.defaultSurfaceId ?? 'default';
   let activeCatalogId = index.defaultCatalogId;
+  let explicitSurfaceCatalog = false;
   let sendDataModel: boolean | undefined;
   let sawSurfaceDirective = false;
 
   const declaredVarNames = new Set<string>();
   const componentVarIds = new Set<string>();
+  const valueVarAsts = new Map<string, ExpressExpressionNode>();
   const valueVars = new Map<string, unknown>();
+  const resolvingVars = new Set<string>();
   const usedIds = new Set<string>();
   const components: A2uiComponentNode[] = [];
-  const dataWrites: Array<{ readonly path: string; readonly value: unknown }> = [];
+  const dataWrites: CompiledDataWrite[] = [];
   const trailingMessages: AgentToRendererMessage[] = [];
   let fnCallSeq = 0;
 
+  // Pass 1: discover declared variable names and distinguish component vs value variables
+  // before lowering so forward value references resolve properly (never to their own name).
   for (const stmt of program.statements) {
     if (stmt.kind === 'assignment' && stmt.targetKind === 'identifier') {
+      assertSafeExpressKey(stmt.target, 'variable assignment', stmt.span);
       if (declaredVarNames.has(stmt.target)) {
         throw new ExpressIdCollisionError(stmt.target, stmt.span);
       }
       declaredVarNames.add(stmt.target);
+      const isCompCall = stmt.value.kind === 'call' && !stmt.value.isSystem &&
+        resolveCatalogComponent(index, activeCatalogId, stmt.value.callee) !== undefined;
+      if (isCompCall) {
+        componentVarIds.add(stmt.target);
+      } else {
+        valueVarAsts.set(stmt.target, stmt.value);
+      }
     }
   }
 
@@ -140,6 +153,7 @@ export function compileExpress(
 
     for (const arg of rawArgs) {
       if (arg.name !== undefined) {
+        assertSafeExpressKey(arg.name, `component "${call.callee}" property`, arg.span);
         if (RESERVED_WIRE_PROPS.has(arg.name)) {
           throw new ExpressValidationError(
             `Property "${arg.name}" is reserved by the A2UI component envelope.`,
@@ -255,7 +269,7 @@ export function compileExpress(
       case 'literal':
         return expr.value;
       case 'path':
-        return { '@path': expr.path === '' ? '/' : expr.path };
+        return { '@path': assertSafeExpressDataPath(expr.path, expr.span) };
       case 'variable':
         if (expr.isSkipped) {
           throw new ExpressValidationError(
@@ -266,8 +280,20 @@ export function compileExpress(
             },
           );
         }
-        if (componentVarIds.has(expr.name) || declaredVarNames.has(expr.name)) {
-          return valueVars.has(expr.name) ? structuredClone(valueVars.get(expr.name)) : expr.name;
+        if (componentVarIds.has(expr.name)) return expr.name;
+        if (valueVars.has(expr.name)) return structuredClone(valueVars.get(expr.name));
+        if (valueVarAsts.has(expr.name)) {
+          if (resolvingVars.has(expr.name)) {
+            throw new ExpressValidationError(`Cyclic variable reference "${expr.name}".`, {
+              code: 'A2UI_EXPRESS_CYCLIC_VAR',
+              ...expr.span,
+            });
+          }
+          resolvingVars.add(expr.name);
+          const resolved = evalExpression(valueVarAsts.get(expr.name)!, null);
+          resolvingVars.delete(expr.name);
+          valueVars.set(expr.name, resolved);
+          return structuredClone(resolved);
         }
         throw new ExpressValidationError(`Undefined variable "${expr.name}".`, {
           code: 'A2UI_EXPRESS_UNDEFINED_VAR',
@@ -289,6 +315,7 @@ export function compileExpress(
       case 'map': {
         const obj: Record<string, unknown> = {};
         for (const entry of expr.entries) {
+          assertSafeExpressKey(entry.key, 'map literal', entry.span);
           obj[entry.key] = evalExpression(
             entry.value,
             inlineCtx
@@ -340,41 +367,13 @@ export function compileExpress(
           );
         }
         sawSurfaceDirective = true;
-        let posIdx = 0;
-        for (const arg of expr.args) {
-          const val = evalExpression(arg.value, null);
-          const key = arg.name ?? ['surfaceId', 'catalogId', 'sendDataModel'][posIdx++];
-          if (key === 'surfaceId') {
-            if (typeof val !== 'string' || val.length === 0) {
-              throw new ExpressValidationError(
-                'surface() surfaceId must be a non-empty string.',
-                arg.span,
-              );
-            }
-            surfaceId = val;
-          } else if (key === 'catalogId') {
-            if (typeof val !== 'string' || !index.byId.has(val)) {
-              throw new ExpressCatalogError(
-                `Unknown surface catalogId "${String(val)}".`,
-                arg.span,
-              );
-            }
-            activeCatalogId = val;
-          } else if (key === 'sendDataModel') {
-            if (typeof val !== 'boolean') {
-              throw new ExpressValidationError(
-                'surface() sendDataModel must be a boolean.',
-                arg.span,
-              );
-            }
-            sendDataModel = val;
-          } else {
-            throw new ExpressValidationError(
-              `Unknown surface() argument "${String(key)}".`,
-              arg.span,
-            );
-          }
+        const parsed = lowerSurfaceDirective(expr, index, evalExpression);
+        if (parsed.surfaceId !== undefined) surfaceId = parsed.surfaceId;
+        if (parsed.catalogId !== undefined) {
+          activeCatalogId = parsed.catalogId;
+          explicitSurfaceCatalog = true;
         }
+        if (parsed.sendDataModel !== undefined) sendDataModel = parsed.sendDataModel;
         continue;
       }
       if (expr.kind === 'call' && !expr.isSystem && expr.callee === 'deleteSurface') {
@@ -420,14 +419,16 @@ export function compileExpress(
 
     if (stmt.targetKind === 'path') {
       dataWrites.push({
-        path: normalizeExpressDataPath(stmt.target),
+        path: assertSafeExpressDataPath(stmt.target, stmt.span),
         value: evalExpression(stmt.value, null),
+        span: stmt.span,
       });
     } else if (
       stmt.value.kind === 'call' && !stmt.value.isSystem &&
       resolveCatalogComponent(index, activeCatalogId, stmt.value.callee)
     ) {
       componentVarIds.add(stmt.target);
+      valueVarAsts.delete(stmt.target);
       compileComponent(stmt.value, stmt.target, false);
     } else if (
       stmt.value.kind === 'call' && !stmt.value.isSystem && stmt.value.callee !== 'Event' &&
@@ -438,61 +439,19 @@ export function compileExpress(
         code: 'A2UI_EXPRESS_UNKNOWN_COMPONENT',
         ...stmt.value.span,
       });
-    } else {
+    } else if (!valueVars.has(stmt.target)) {
       valueVars.set(stmt.target, evalExpression(stmt.value, null));
     }
   }
 
-  const messages: AgentToRendererMessage[] = [];
-  if (components.some((c) => c.id === 'root')) {
-    let initialDataModel: Readonly<Record<string, unknown>> | undefined;
-    const postCreateWrites: Array<{ readonly path: string; readonly value: unknown }> = [];
-    for (const write of dataWrites) {
-      if (write.value === null) postCreateWrites.push(write);
-      else initialDataModel = applyDataModelUpdate(initialDataModel ?? {}, write.path, write.value);
-    }
-    messages.push({
-      version: A2UI_PROTOCOL_VERSION,
-      createSurface: {
-        surfaceId,
-        catalogId: activeCatalogId,
-        components,
-        ...(initialDataModel !== undefined ? { dataModel: initialDataModel } : {}),
-        ...(sendDataModel !== undefined ? { sendDataModel } : {}),
-      },
-    });
-    for (const write of postCreateWrites) {
-      messages.push({
-        version: A2UI_PROTOCOL_VERSION,
-        updateDataModel: { surfaceId, path: write.path, value: write.value },
-      });
-    }
-  } else {
-    if (components.length > 0) {
-      messages.push({
-        version: A2UI_PROTOCOL_VERSION,
-        updateComponents: { surfaceId, components },
-      });
-    }
-    for (const write of dataWrites) {
-      messages.push({
-        version: A2UI_PROTOCOL_VERSION,
-        updateDataModel: { surfaceId, path: write.path, value: write.value },
-      });
-    }
-  }
-  messages.push(...trailingMessages);
-
-  for (const msg of messages) {
-    const parsed = parseAgentToRendererMessage(msg);
-    if (!parsed.ok) {
-      throw new ExpressValidationError(
-        `Compiled A2UI message failed v1.0 wire validation: ${
-          parsed.issues[0]?.message ?? 'unknown error'
-        }`,
-        { code: 'A2UI_EXPRESS_WIRE_VALIDATION_FAILED' },
-      );
-    }
-  }
-  return messages;
+  return assembleCompiledMessages({
+    surfaceId,
+    activeCatalogId,
+    sawSurfaceDirective,
+    explicitSurfaceCatalog,
+    sendDataModel,
+    components,
+    dataWrites,
+    trailingMessages,
+  });
 }

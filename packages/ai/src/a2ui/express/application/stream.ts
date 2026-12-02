@@ -22,6 +22,14 @@ import {
 } from '../domain/errors.ts';
 import { compileExpress } from './compiler.ts';
 import { decompileToExpress, generateA2uiPromptSnippet } from './decompiler.ts';
+import {
+  isBalancedExpressPrefix,
+  partialTagPrefixLength,
+  stripLeadingFenceAfterCloseTag,
+  stripMarkdownFences,
+  stripTrailingFenceBeforeOpenTag,
+  validateAtomicStoreBatch,
+} from './stream-helpers.ts';
 
 /** Supported A2UI inference wire format identifier. */
 export type A2uiInferenceFormatName = 'express' | 'direct-json';
@@ -104,89 +112,6 @@ export interface A2uiResponseStream {
 const OPEN_TAG = '<a2ui>';
 const CLOSE_TAG = '</a2ui>';
 
-function stripMarkdownFences(raw: string): string {
-  let text = raw.trim();
-  if (text.startsWith('```')) {
-    const firstNl = text.indexOf('\n');
-    text = firstNl === -1 ? '' : text.slice(firstNl + 1);
-  }
-  if (text.endsWith('```')) {
-    text = text.slice(0, -3);
-  }
-  text = text.trim();
-  if (text.startsWith('`') && text.endsWith('`') && text.length >= 2 && !text.includes('\n')) {
-    text = text.slice(1, -1).trim();
-  }
-  return text;
-}
-
-function stripTrailingFenceBeforeOpenTag(text: string): string {
-  return text.replace(/(?:```[a-zA-Z0-9_-]*\s*|`)\s*$/, '');
-}
-
-function stripLeadingFenceAfterCloseTag(text: string): string {
-  return text.replace(/^\s*(?:```|`)/, '');
-}
-
-function partialTagPrefixLength(buffer: string, tag: string): number {
-  const maxLen = Math.min(buffer.length, tag.length - 1);
-  for (let len = maxLen; len > 0; len--) {
-    if (buffer.endsWith(tag.slice(0, len))) return len;
-  }
-  return 0;
-}
-
-function isBalancedExpressPrefix(text: string): boolean {
-  let depth = 0;
-  let inStr = false;
-  let triple = false;
-  let escaped = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (inStr) {
-      if (triple) {
-        if (text.startsWith('"""', i)) {
-          inStr = false;
-          triple = false;
-          i += 2;
-        }
-      } else if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inStr = false;
-      }
-      continue;
-    }
-    if (ch === '#' || (ch === '/' && text[i + 1] === '/')) {
-      const nl = text.indexOf('\n', i);
-      if (nl === -1) return depth === 0;
-      i = nl;
-      continue;
-    }
-    if (ch === '/' && text[i + 1] === '*') {
-      const end = text.indexOf('*/', i + 2);
-      if (end === -1) return false;
-      i = end + 1;
-      continue;
-    }
-    if (ch === '"') {
-      if (text.startsWith('"""', i)) {
-        inStr = true;
-        triple = true;
-        i += 2;
-      } else {
-        inStr = true;
-      }
-      continue;
-    }
-    if (ch === '(' || ch === '[' || ch === '{') depth++;
-    else if (ch === ')' || ch === ']' || ch === '}') depth--;
-  }
-  return !inStr && depth === 0;
-}
-
 /** Create an {@link A2uiInferenceFormat} backed by A2UI Express v1.0. */
 export function createExpressInferenceFormat(
   catalogs: readonly A2uiCatalogDefinition[] = [BASIC_CATALOG_DEFINITION],
@@ -266,6 +191,7 @@ export function openA2uiStream(options: OpenA2uiStreamOptions = {}): A2uiRespons
     messages: readonly AgentToRendererMessage[],
     isFinal: boolean,
   ): A2uiStreamMessagesPart => {
+    validateAtomicStoreBatch(store, catalogs, messages);
     for (const msg of messages) {
       const res = store.processMessage(msg);
       if (!res.ok) {

@@ -112,6 +112,7 @@ export {
   macroParamsObject,
 } from './application/define-macro.ts';
 export {
+  type A2uiKnownSurfaceMetadata,
   type A2uiMacroErrorPolicy,
   type A2uiMacroExpandContext,
   type A2uiMacroExpander,

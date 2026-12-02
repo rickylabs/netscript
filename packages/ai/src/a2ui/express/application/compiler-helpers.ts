@@ -59,6 +59,27 @@ export type ExpressExprEvaluator = (
 ) => unknown;
 
 const KNOWN_SYSTEM_FUNCTIONS = new Set(['@index']);
+const FORBIDDEN_PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Reject prototype-pollution keys (`__proto__`, `constructor`, `prototype`) with a typed error. */
+export function assertSafeExpressKey(key: string, context: string, span?: ExpressSpan): void {
+  if (FORBIDDEN_PROTOTYPE_KEYS.has(key)) {
+    throw new ExpressValidationError(`Forbidden prototype key "${key}" in ${context}.`, {
+      code: 'A2UI_EXPRESS_FORBIDDEN_KEY',
+      ...(span ?? {}),
+    });
+  }
+}
+
+/** Reject any prototype-pollution segment inside an Express `$path` pointer. */
+export function assertSafeExpressDataPath(rawPath: string, span?: ExpressSpan): string {
+  const normalized = normalizeExpressDataPath(rawPath);
+  if (normalized === '/') return normalized;
+  for (const seg of normalized.slice(1).split('/')) {
+    assertSafeExpressKey(seg, 'data path', span);
+  }
+  return normalized;
+}
 
 /** Build a safe {@link ExpressCatalogIndex} rejecting empty or duplicate catalog sets. */
 export function buildExpressCatalogIndex(
@@ -225,6 +246,7 @@ export function lowerCheckRule(
     });
   }
   const argOrder = fnEntry.schema.argOrder ?? fnEntry.schema.requiredArgs ?? [];
+  const knownArgs = new Set<string>([...argOrder, ...(fnEntry.schema.requiredArgs ?? [])]);
   const nonValueOrder = argOrder.filter((k) => k !== 'value');
   const args: Record<string, unknown> = {};
   let posIdx = 0;
@@ -238,15 +260,22 @@ export function lowerCheckRule(
       }
       customMessage = msgVal;
     } else if (arg.name !== undefined) {
+      assertSafeExpressKey(arg.name, `check "?${check.name}" argument`, arg.span);
+      if (knownArgs.size > 0 && !knownArgs.has(arg.name)) {
+        throw new ExpressValidationError(
+          `Unknown argument "${arg.name}" for check "?${check.name}".`,
+          { code: 'A2UI_EXPRESS_UNKNOWN_ARG', ...arg.span },
+        );
+      }
       args[arg.name] = evalExpr(arg.value, null);
     } else {
-      const targetKey = nonValueOrder[posIdx] ?? argOrder[posIdx];
+      const targetKey = nonValueOrder[posIdx];
       posIdx++;
       if (arg.value.kind === 'variable' && arg.value.isSkipped) continue;
       if (!targetKey) {
         throw new ExpressValidationError(
           `Too many positional arguments for check "?${check.name}".`,
-          arg.span,
+          { code: 'A2UI_EXPRESS_TOO_MANY_ARGS', ...arg.span },
         );
       }
       args[targetKey] = evalExpr(arg.value, null);
@@ -306,11 +335,19 @@ export function lowerFunctionCall(
   }
 
   const argOrder = fnEntry.schema.argOrder ?? fnEntry.schema.requiredArgs ?? [];
+  const knownArgs = new Set<string>([...argOrder, ...(fnEntry.schema.requiredArgs ?? [])]);
   const compiledArgs: Record<string, unknown> = {};
   let posIdx = 0;
 
   for (const arg of filteredArgs) {
     if (arg.name !== undefined) {
+      assertSafeExpressKey(arg.name, `function "${call.callee}" argument`, arg.span);
+      if (knownArgs.size > 0 && !knownArgs.has(arg.name)) {
+        throw new ExpressValidationError(
+          `Unknown argument "${arg.name}" for function "${call.callee}".`,
+          { code: 'A2UI_EXPRESS_UNKNOWN_ARG', ...arg.span },
+        );
+      }
       compiledArgs[arg.name] = evalExpr(arg.value, null);
     } else {
       const paramName = argOrder[posIdx++];
@@ -318,7 +355,7 @@ export function lowerFunctionCall(
       if (!paramName) {
         throw new ExpressValidationError(
           `Too many positional arguments for function "${call.callee}".`,
-          arg.span,
+          { code: 'A2UI_EXPRESS_TOO_MANY_ARGS', ...arg.span },
         );
       }
       compiledArgs[paramName] = evalExpr(arg.value, null);
@@ -417,5 +454,5 @@ export function lowerTemplateCall(
       call.span,
     );
   }
-  return { componentId, path: normalizeExpressDataPath(pathVal) };
+  return { componentId, path: assertSafeExpressDataPath(pathVal, call.span) };
 }

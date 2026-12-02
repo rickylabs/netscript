@@ -24,6 +24,8 @@ export {
   TranscribeResponseSchema,
 } from './ai.contract.ts';
 export type {
+  A2uiMessageChunk,
+  A2uiStreamStatusChunk,
   AgentChunk,
   AiCapabilities,
   AiContract,
@@ -48,6 +50,7 @@ export type {
   ErrorChunk,
   ImageContentPart,
   JsonSchema,
+  McpAppResourceChunk,
   Message,
   MessageChunk,
   MessageContent,

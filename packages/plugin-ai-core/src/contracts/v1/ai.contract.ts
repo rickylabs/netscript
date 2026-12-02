@@ -76,6 +76,8 @@ export type {
 } from '@netscript/plugin/contract-base';
 
 export type {
+  A2uiMessageChunk,
+  A2uiStreamStatusChunk,
   AgentChunk,
   AudioContentPart,
   CompletionTokensDetails,
@@ -88,6 +90,7 @@ export type {
   ErrorChunk,
   ImageContentPart,
   JsonSchema,
+  McpAppResourceChunk,
   Message,
   MessageChunk,
   MessageContent,

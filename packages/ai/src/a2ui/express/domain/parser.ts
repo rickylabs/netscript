@@ -141,6 +141,9 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
             keyTok,
           );
         }
+        if (keyTok.kind === 'IDENTIFIER' && keyTok.value === '_') {
+          syntaxError('Skipped-argument sentinel "_" cannot be used as a map key.', keyTok);
+        }
         consume();
         consume('COLON');
         return { key: keyTok.value, value: parseExpression(depth + 1), span: spanOf(keyTok) };
@@ -189,6 +192,9 @@ export function parseExpressProgram(source: string): ExpressProgramNode {
       case 'IDENTIFIER':
         consume('IDENTIFIER');
         if (peek().kind === 'LPAREN') {
+          if (tok.value === '_') {
+            syntaxError('Skipped-argument sentinel "_" cannot be called as a function.', tok);
+          }
           return {
             kind: 'call',
             callee: tok.value,

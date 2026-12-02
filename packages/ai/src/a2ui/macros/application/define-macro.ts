@@ -51,12 +51,13 @@ export interface DefineA2uiMacroConfig<TArgs extends Readonly<Record<string, unk
   readonly paramOrder?: readonly (keyof TArgs & string)[];
   /**
    * Optional principal/tenant authorization hook executed BEFORE `expand()`.
-   * Return `false` or throw to deny execution (always aborts expansion).
+   * Must explicitly return `true` to authorize; returning `false` or throwing denies execution
+   * (fail-closed, always aborts expansion).
    */
   readonly authorize?: (
     args: TArgs,
     ctx: A2uiMacroContext,
-  ) => boolean | void | Promise<boolean | void>;
+  ) => boolean | Promise<boolean>;
   /** Synchronous or asynchronous expansion handler returning a component builder tree. */
   readonly expand: (
     args: TArgs,
@@ -87,10 +88,39 @@ export interface A2uiMacroDefinition<
 const RESERVED_MACRO_PARAM_KEYS = new Set([
   'id',
   'component',
+  'weight',
+  'checks',
   '@catalogId',
   '@metadata',
   'accessibility',
 ]);
+
+function extractObjectSchemaShapeKeys(schema: unknown): readonly string[] {
+  if (typeof schema !== 'object' || schema === null) return [];
+  const shape = (schema as Record<string, unknown>).shape;
+  if (typeof shape === 'object' && shape !== null && !Array.isArray(shape)) {
+    return Object.keys(shape as Record<string, unknown>);
+  }
+  return [];
+}
+
+function assertNoReservedMacroParams(
+  macroName: string,
+  keys: Iterable<string>,
+): void {
+  for (const key of keys) {
+    if (RESERVED_MACRO_PARAM_KEYS.has(key)) {
+      throw new A2uiMacroStructuralError(
+        `Macro "${macroName}" cannot declare reserved A2UI wire parameter "${key}" (use e.g. "${
+          key === 'id' ? 'entityId' : `${key}Value`
+        }").`,
+        'A2UI_MACRO_RESERVED_PARAM',
+        macroName,
+        `/${key}`,
+      );
+    }
+  }
+}
 
 function containsDynamicBinding(value: unknown): boolean {
   if (typeof value !== 'object' || value === null) return false;
@@ -189,18 +219,14 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
   const propKeys = config.paramOrder ?? metaSchema.__fieldKeys ?? [];
   const requiredProps = config.requiredParams ?? metaSchema.__requiredKeys;
 
-  for (const key of propKeys) {
-    if (RESERVED_MACRO_PARAM_KEYS.has(key)) {
-      throw new A2uiMacroStructuralError(
-        `Macro "${config.name}" cannot declare reserved A2UI wire parameter "${key}" (use e.g. "${
-          key === 'id' ? 'entityId' : `${key}Value`
-        }").`,
-        'A2UI_MACRO_RESERVED_PARAM',
-        config.name,
-        `/${key}`,
-      );
-    }
-  }
+  const declaredKeys = new Set<string>([
+    ...propKeys,
+    ...(metaSchema.__fieldKeys ?? []),
+    ...(requiredProps ?? []),
+    ...reactiveParamNames,
+    ...extractObjectSchemaShapeKeys(config.params),
+  ]);
+  assertNoReservedMacroParams(config.name, declaredKeys);
 
   const properties: Record<string, Record<string, unknown>> = {};
   for (const key of propKeys) {
@@ -220,6 +246,7 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
     reactiveParamNames,
     catalogSchema,
     async validateArgs(rawArgs: Readonly<Record<string, unknown>>): Promise<TArgs> {
+      assertNoReservedMacroParams(config.name, Object.keys(rawArgs));
       for (const [key, val] of Object.entries(rawArgs)) {
         if (!reactiveParamNames.has(key) && containsDynamicBinding(val)) {
           throw new A2uiMacroValidationError(
@@ -250,7 +277,7 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
     },
     async authorize(args: TArgs, ctx: A2uiMacroContext): Promise<void> {
       if (!config.authorize) return;
-      let allowed: boolean | void;
+      let allowed: boolean;
       try {
         allowed = await config.authorize(args, ctx);
       } catch (err) {
@@ -260,7 +287,7 @@ export function defineA2uiMacro<TArgs extends Readonly<Record<string, unknown>>>
           err instanceof Error ? err.message : 'Macro authorization hook threw.',
         );
       }
-      if (allowed === false) {
+      if (allowed !== true) {
         throw new A2uiMacroAuthzError(
           config.name,
           `Principal "${ctx.principal.id}" is not authorized to expand macro "${config.name}".`,

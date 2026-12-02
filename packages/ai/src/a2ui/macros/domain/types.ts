@@ -221,9 +221,10 @@ export class A2uiMacroError extends Error {
       readonly structural: boolean;
       readonly macroName?: string;
       readonly path?: string;
+      readonly cause?: unknown;
     },
   ) {
-    super(message);
+    super(message, options.cause !== undefined ? { cause: options.cause } : undefined);
     this.name = 'A2uiMacroError';
     this.code = options.code;
     this.structural = options.structural;

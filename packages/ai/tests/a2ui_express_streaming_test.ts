@@ -172,3 +172,51 @@ Deno.test('openA2uiStream honors afterRejectedBlock: continue vs throw for bad a
   assertEquals(stream.store.getSurface('good')?.components.get('root')?.text, 'Recovered');
   assertEquals(joinedText(parts), 'Before.  Middle.  Tail ');
 });
+
+Deno.test('openA2uiStream applies blocks atomically and handles raw strings ending in backslash', () => {
+  // Mid-block store rejection must not commit earlier messages from the same block
+  const atomicStream = openA2uiStream({
+    format: createDirectJsonInferenceFormat([BASIC_CATALOG_DEFINITION]),
+    afterRejectedBlock: 'continue',
+  });
+  const badBatch = JSON.stringify([
+    {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'p',
+        catalogId: 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
+        components: [{ id: 'root', component: 'Text', text: 'Temp' }],
+      },
+    },
+    {
+      version: '1.0',
+      updateComponents: {
+        surfaceId: 'nope',
+        components: [{ id: 'c1', component: 'Text', text: 'Missing surface' }],
+      },
+    },
+  ]);
+  const parts = [...atomicStream.feed(`<a2ui>${badBatch}</a2ui>`), ...atomicStream.close()];
+  assertEquals(parts.some((p) => p.type === 'error' && p.isFinal === false), true);
+  assertEquals(atomicStream.store.listSurfaces(), []);
+
+  // Raw string ending in backslash in unwrapped mode is NOT falsely treated as truncated
+  const rawStream = openA2uiStream({ wrapped: false });
+  const rawParts = [...rawStream.feed('root = Text(r"C:\\")'), ...rawStream.close()];
+  assertEquals(rawParts.length, 1);
+  assertEquals(rawParts[0]!.type, 'a2ui');
+  assertEquals(rawStream.store.getSurface('default')?.components.get('root')?.text, 'C:\\');
+
+  // Prototype-key rejection in Express stream surfaces as ExpressValidationError (not ParseError)
+  const protoStream = openA2uiStream({ afterRejectedBlock: 'continue' });
+  const protoParts = [
+    ...protoStream.feed('<a2ui>root = Text("ok")\n$__proto__/x = "bad"</a2ui>'),
+    ...protoStream.close(),
+  ];
+  assertEquals(protoParts.length, 1);
+  assertEquals(protoParts[0]!.type, 'error');
+  if (protoParts[0]!.type === 'error') {
+    assertEquals(protoParts[0]!.error.category, 'validation');
+    assertEquals(protoParts[0]!.error.code, 'A2UI_EXPRESS_FORBIDDEN_KEY');
+  }
+});
