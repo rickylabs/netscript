@@ -29,8 +29,11 @@ tokens; the components never know.
   attributes for styleable, accessible behavior.
 - **Runtime helpers** — `cn` for class merging and the redirect-flash `withToast` / `getToast` /
   `stripToastFromUrl` cycle for carrying notifications across server redirects.
-- **Generative-UI renderer** — `./ai/render-ui` safely renders AI `render_ui` tool payloads through
-  a curated block whitelist, a recursion depth guard, and named fallbacks instead of throws.
+- **Generative-UI & A2UI catalog** — `./a2ui` compiles `contracts.json` into the unified Fresh-UI
+  A2UI v1.0 catalog (`FRESH_UI_A2UI_CATALOG`) alongside colocated `freshUiComponents` macro
+  builders; `./tokens` emits standalone `guest-tokens.css` and 76-key `mcp-ui-styles.json`
+  (`resolveMcpUiHostStyles`) for sandboxed MCP Apps; `./ai/render-ui` safely renders legacy
+  `render_ui` tool payloads.
 - **AI surface collection** — `netscript ui:add ai` installs the chat seams: message thread,
   composer, model picker, tool-call disclosure, and the widget island that renders MCP `ui://`
   resources.
@@ -152,7 +155,8 @@ declare const setSelectedIds: (next: ReadonlySet<string>) => void;
 | `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload` — the safe generative-UI renderer                           |
 | `./desktop`      | `createDesktopChrome` — menus, tray, dialogs, notifications, window actions                      |
 | `./registry`     | The registry manifest and content map the CLI copies from                                        |
-| `./tokens`       | DTCG sources, preset metadata and the IO-free Style Dictionary builder for tooling                |
+| `./a2ui`         | Fresh-UI A2UI v1.0 catalog compiler (`compileFreshUiA2uiCatalog`), `composeA2uiCatalogs`, and typed `freshUiComponents` macro builders |
+| `./tokens`       | DTCG sources, preset metadata, Style Dictionary builder (including `guest-tokens.css` & 76-key `resolveMcpUiHostStyles`) |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/fresh-ui@<version>`](https://jsr.io/@netscript/fresh-ui/doc).

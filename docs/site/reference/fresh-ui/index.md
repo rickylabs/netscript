@@ -15,6 +15,7 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/fresh-ui` | `./mod.ts` | Stable runtime helpers: [`cn`](#class-name-helper), [redirect-flash toast helpers](#redirect-flash-toast-helpers), the [`Icon` primitive](#icon-primitive) and [`DataGrid`](#datagrid). |
+| `@netscript/fresh-ui/a2ui` | `./src/a2ui/mod.ts` | [Fresh-UI A2UI v1.0 catalog compiler and macro builders](#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui) (`FRESH_UI_A2UI_CATALOG`, `compileFreshUiA2uiCatalog`, `composeA2uiCatalogs`, `freshUiComponents`). |
 | `@netscript/fresh-ui/ai/render-ui` | `./src/ai/render-ui.tsx` | [Safe, bounded generative-UI renderer](#generative-ui-renderer-netscriptfresh-uiairender-ui) (`renderUiPayload`, `RenderUiSurface`, block vocabulary). |
 | `@netscript/fresh-ui/desktop` | `./desktop.ts` | [Browser-safe native desktop chrome helpers](#desktop-chrome) and IPC bridge definitions (`createDesktopChrome`). |
 | `@netscript/fresh-ui/interactive` | `./interactive.ts` | [Package-owned interactive compound namespaces](#interactive-namespaces-and-contracts) (`Accordion`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip`). |
@@ -598,3 +599,21 @@ The generated Figma collections keep the original index/collection structure and
 migrations. Dimensions are pixel floats, durations are milliseconds, and composite shadow/transition
 values use lossless strings. CSS keeps live semantic references and native mixes with hex fallbacks
 guarded by feature support. Existing NS One declarations and the legacy dark selector remain valid.
+
+## Fresh-UI A2UI catalog and builders (`@netscript/fresh-ui/a2ui`)
+
+`@netscript/fresh-ui/a2ui` deterministically compiles `packages/fresh-ui/contracts.json` (plus
+optional `fresh-ui.lock.json` filtering and app-owned `ComponentContract` definitions) into the
+unified Fresh-UI A2UI v1.0 catalog (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`) and
+colocates typed macro builders (`freshUiComponents`) stamped with that catalog URI.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `FRESH_UI_A2UI_CATALOG_ID` | const | Single canonical catalog URI (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`). |
+| `FRESH_UI_A2UI_CATALOG` | const | Precompiled `FreshUiA2uiCatalog` covering all 87 shipped Fresh-UI contracts. |
+| `compileFreshUiA2uiCatalog` | function | Compiles `ComponentContractCatalog` or `ComponentContract[]` with optional `installedLock`, `include`/`exclude`, `includeUnshipped`, and `appContracts`. |
+| `composeA2uiCatalogs` | function | Composes multiple A2UI v1.0 catalogs in deterministic order, deduplicating identical definitions and rejecting conflicting duplicate IDs. |
+| `contractNameToA2uiName` | function | Converts a kebab-case Fresh-UI contract name (e.g. `data-table`) into a UAX #31 PascalCase A2UI identifier (`DataTable`). |
+| `freshUiComponents` | const | Typed colocated A2UI macro builders (`alert`, `avatar`, `badge`, `button`, `card`, `chart`, `chartBlock`, `citationChip`, `codeBlock`, `dataTable`, `detailLayout`, `donut`, `emptyState`, `inlineNotice`, `item`, `pageHeader`, `panel`, `progress`, `prose`, `sectionDivider`, `separator`, `statsGrid`, `table`, `toolCallCard`). |
+| `createFreshUiComponentBuilder` | function | Creates a catalog-stamped A2UI macro builder for any Fresh-UI or app-owned contract component. |
+| `FreshUiA2uiCatalog` / `FreshUiA2uiComponentSchema` / `CompileFreshUiA2uiCatalogOptions` / `FreshUiLockFilterInput` | interfaces | Typed contracts for compiled catalogs, contract provenance (`specId`, `tokenRoles`, `apg`), and compiler options. |

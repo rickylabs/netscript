@@ -56,6 +56,9 @@ const RESERVED_A2UI_WIRE_PROPS = new Set([
   'accessibility',
   'checks',
   'weight',
+  '__proto__',
+  'constructor',
+  'prototype',
 ]);
 
 /** Convert a kebab-case contract name (`data-table`) into a UAX #31 PascalCase A2UI identifier (`DataTable`). */
@@ -146,14 +149,18 @@ function compileSingleContract(contract: ComponentContract): FreshUiA2uiComponen
     if (!mapped) continue;
     if (!Object.hasOwn(properties, normalized.propName)) {
       properties[normalized.propName] = mapped;
-      if (prop.required === true) requiredProps.push(normalized.propName);
+      if (prop.required === true && !normalized.isCompoundChildList) {
+        requiredProps.push(normalized.propName);
+      }
     }
   }
 
   // Expose an explicit `label` DynamicString adapter for contracts with a `label` anatomy part
   // that omit both `label` and `children` props (e.g. `Badge`).
   const hasLabelPart = contract.parts.some((p) => p.name === 'label');
-  if (hasLabelPart && !Object.hasOwn(properties, 'label') && !Object.hasOwn(properties, 'children')) {
+  if (
+    hasLabelPart && !Object.hasOwn(properties, 'label') && !Object.hasOwn(properties, 'children')
+  ) {
     properties.label = Object.freeze({
       type: 'string',
       allowBinding: true,
@@ -185,34 +192,12 @@ function compileSingleContract(contract: ComponentContract): FreshUiA2uiComponen
   });
 }
 
+export { composeA2uiCatalogs } from './compose.ts';
+
 function extractInstalledSet(lock: FreshUiLockFilterInput | undefined): ReadonlySet<string> | null {
   if (!lock) return null;
   if (Array.isArray(lock.items)) return new Set(lock.items);
   return new Set(Object.keys(lock.items));
-}
-
-function canonicalDeepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null) return false;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) {
-      if (!canonicalDeepEqual(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (typeof a === 'object') {
-    const recA = a as Record<string, unknown>;
-    const recB = b as Record<string, unknown>;
-    const keysA = Object.keys(recA);
-    const keysB = Object.keys(recB);
-    if (keysA.length !== keysB.length) return false;
-    for (const k of keysA) {
-      if (!Object.hasOwn(recB, k) || !canonicalDeepEqual(recA[k], recB[k])) return false;
-    }
-    return true;
-  }
-  return false;
 }
 
 /**
@@ -258,32 +243,8 @@ export function compileFreshUiA2uiCatalog(
   return Object.freeze({
     catalogId: options.catalogId ?? FRESH_UI_A2UI_CATALOG_ID,
     title: options.title ?? 'NetScript Fresh-UI A2UI v1.0 Catalog',
+    instructions: options.instructions ??
+      'NetScript Fresh-UI catalog compiled from packages/fresh-ui/contracts.json. Enum props (variant, emphasis, size, columns, tone, state) require literal values; text/number/boolean/array props accept reactive data bindings.',
     components: Object.freeze(components),
   });
-}
-
-/**
- * Compose multiple A2UI v1.0 catalogs (e.g. Basic + Fresh-UI + MCP + app-local) in deterministic
- * order, deduplicating identical catalog IDs and rejecting conflicting duplicate catalog IDs.
- */
-export function composeA2uiCatalogs<T extends A2uiCatalogLike>(
-  ...catalogs: readonly (T | undefined | null)[]
-): readonly T[] {
-  const byId = new Map<string, T>();
-  const ordered: T[] = [];
-  for (const catalog of catalogs) {
-    if (!catalog) continue;
-    const existing = byId.get(catalog.catalogId);
-    if (existing) {
-      if (!canonicalDeepEqual(existing, catalog)) {
-        throw new Error(
-          `Conflicting duplicate A2UI catalog definitions for catalogId "${catalog.catalogId}".`,
-        );
-      }
-      continue;
-    }
-    byId.set(catalog.catalogId, catalog);
-    ordered.push(catalog);
-  }
-  return Object.freeze(ordered);
 }

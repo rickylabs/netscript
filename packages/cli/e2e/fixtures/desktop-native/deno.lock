@@ -270,6 +270,7 @@
       },
       "jsr:@netscript/fresh-ui@0.0.10": {
         "dependencies": [
+          "jsr:@netscript/ai@0.0.10",
           "jsr:@netscript/sdk@0.0.10",
           "jsr:@std/assert@1",
           "npm:highlight.js@11",

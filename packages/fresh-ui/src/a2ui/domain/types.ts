@@ -4,6 +4,7 @@
  * @module
  */
 
+import type { A2uiCatalogDefinition, A2uiComponentSchema } from '@netscript/ai/a2ui';
 import type { ComponentContract } from '../../contracts/component-contract.ts';
 
 /** Single canonical A2UI v1.0 catalog identifier URI for `@netscript/fresh-ui`. */
@@ -11,7 +12,7 @@ export const FRESH_UI_A2UI_CATALOG_ID =
   'https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json' as const;
 
 /** Compiled A2UI v1.0 component schema enriched with real Fresh-UI contract provenance. */
-export interface FreshUiA2uiComponentSchema {
+export interface FreshUiA2uiComponentSchema extends A2uiComponentSchema {
   /** UAX #31 PascalCase A2UI component identifier (e.g. `DataTable`, `Badge`, `CodeBlock`). */
   readonly name: string;
   /** Human-readable component summary. */
@@ -37,23 +38,16 @@ export interface FreshUiA2uiComponentSchema {
 }
 
 /** Structural A2UI v1.0 catalog definition compatible with `@netscript/ai/a2ui`. */
-export interface A2uiCatalogLike {
-  /** Globally unique catalog URI. */
-  readonly catalogId: string;
-  /** Optional human-readable catalog title. */
-  readonly title?: string;
-  /** Component schemas keyed by UAX #31 PascalCase component name. */
-  readonly components?: Readonly<Record<string, { readonly name: string }>>;
-  /** Optional catalog function schemas. */
-  readonly functions?: Readonly<Record<string, { readonly name: string }>>;
-}
+export type A2uiCatalogLike = A2uiCatalogDefinition;
 
 /** Compiled Fresh-UI A2UI v1.0 catalog returned by {@link compileFreshUiA2uiCatalog}. */
-export interface FreshUiA2uiCatalog extends A2uiCatalogLike {
+export interface FreshUiA2uiCatalog extends A2uiCatalogDefinition {
   /** Canonical catalog URI (`FRESH_UI_A2UI_CATALOG_ID` by default). */
   readonly catalogId: string;
   /** Human-readable catalog title. */
   readonly title: string;
+  /** Prompt-generation guidance describing Fresh-UI catalog conventions. */
+  readonly instructions: string;
   /** Compiled Fresh-UI component schemas keyed by UAX #31 PascalCase name. */
   readonly components: Readonly<Record<string, FreshUiA2uiComponentSchema>>;
 }
@@ -70,6 +64,8 @@ export interface CompileFreshUiA2uiCatalogOptions {
   readonly catalogId?: string;
   /** Override output catalog title. */
   readonly title?: string;
+  /** Override prompt-generation usage instructions. */
+  readonly instructions?: string;
   /** Include unshipped contracts (`shipped: false`); defaults to `false` (all 87 shipped only). */
   readonly includeUnshipped?: boolean;
   /** Filter components to those installed in an application's `fresh-ui.lock.json`. */
