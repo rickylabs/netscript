@@ -85,22 +85,104 @@ export interface TypeBoxOpenApiConverter {
   convert(schema: unknown, options: unknown): [boolean, Record<string, unknown>];
 }
 
-function decodeJsonPointerSegment(segment: string): PropertyKey {
-  const unescaped = segment.replaceAll('~1', '/').replaceAll('~0', '~');
-  if (/^(?:0|[1-9]\d*)$/.test(unescaped)) {
-    return Number.parseInt(unescaped, 10);
-  }
-  return unescaped;
+function unescapeJsonPointerSegment(segment: string): string {
+  return segment.replaceAll('~1', '/').replaceAll('~0', '~');
 }
 
-function parseInstancePath(instancePath: string): readonly PropertyKey[] | undefined {
-  if (!instancePath || instancePath === '/') return undefined;
+function parseArrayIndexSegment(segment: string): number | undefined {
+  if (!/^(?:0|[1-9]\d*)$/.test(segment)) return undefined;
+  const index = Number(segment);
+  if (!Number.isSafeInteger(index) || String(index) !== segment) return undefined;
+  return index;
+}
+
+function parseInstancePath(
+  instancePath: string,
+  rootValue: unknown,
+): readonly PropertyKey[] | undefined {
+  if (instancePath === '') return undefined;
   const trimmed = instancePath.startsWith('/') ? instancePath.slice(1) : instancePath;
-  if (!trimmed) return undefined;
-  return trimmed.split('/').map(decodeJsonPointerSegment);
+  const segments = trimmed.split('/').map(unescapeJsonPointerSegment);
+  const path: PropertyKey[] = [];
+  let current: unknown = rootValue;
+  let hasCurrent = true;
+
+  for (const segment of segments) {
+    if (hasCurrent && Array.isArray(current)) {
+      const index = parseArrayIndexSegment(segment);
+      if (index !== undefined) {
+        path.push(index);
+        if (index < current.length) {
+          current = current[index];
+        } else {
+          hasCurrent = false;
+        }
+        continue;
+      }
+    }
+
+    path.push(segment);
+    if (hasCurrent && isObjectRecord(current)) {
+      if (Object.prototype.hasOwnProperty.call(current, segment)) {
+        current = Object.getOwnPropertyDescriptor(current, segment)?.value;
+      } else {
+        hasCurrent = false;
+      }
+    } else {
+      hasCurrent = false;
+    }
+  }
+
+  return path;
 }
 
-function cloneJsonValue(value: unknown): unknown {
+const SCHEMA_MAP_KEYWORDS = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas',
+]);
+
+const SINGLE_SUBSCHEMA_KEYWORDS = new Set([
+  'additionalProperties',
+  'additionalItems',
+  'contains',
+  'not',
+  'if',
+  'then',
+  'else',
+  'propertyNames',
+  'unevaluatedProperties',
+  'unevaluatedItems',
+  'contentSchema',
+]);
+
+const SCHEMA_ARRAY_KEYWORDS = new Set([
+  'allOf',
+  'anyOf',
+  'oneOf',
+  'prefixItems',
+]);
+
+function setOwnDataProperty(
+  target: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function clonePlainJsonValue(value: unknown): unknown {
   if (value === null) return null;
   if (typeof value === 'string' || typeof value === 'boolean') return value;
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
@@ -112,17 +194,16 @@ function cloneJsonValue(value: unknown): unknown {
   }
   if (Array.isArray(value)) {
     return value.map((item) => {
-      const cloned = cloneJsonValue(item);
+      const cloned = clonePlainJsonValue(item);
       return cloned === undefined ? null : cloned;
     });
   }
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, entry] of Object.entries(value)) {
-      if (key.startsWith('~')) continue;
-      const cloned = cloneJsonValue(entry);
+      const cloned = clonePlainJsonValue(entry);
       if (cloned !== undefined) {
-        out[key] = cloned;
+        setOwnDataProperty(out, key, cloned);
       }
     }
     return out;
@@ -130,11 +211,109 @@ function cloneJsonValue(value: unknown): unknown {
   return undefined;
 }
 
-function cloneJsonSchema(schema: Record<string, unknown> | TSchema): Record<string, unknown> {
-  const cloned = cloneJsonValue(schema);
-  return typeof cloned === 'object' && cloned !== null && !Array.isArray(cloned)
-    ? cloned as Record<string, unknown>
-    : {};
+function cloneJsonSchemaValueOrBool(value: unknown, target: string): unknown {
+  if (typeof value === 'boolean') return value;
+  if (isPlainObject(value)) return cloneJsonSchemaNode(value, target);
+  return clonePlainJsonValue(value);
+}
+
+function cloneJsonSchemaMap(
+  value: unknown,
+  target: string,
+  allowStringArrayValues = false,
+): unknown {
+  if (!isPlainObject(value)) return clonePlainJsonValue(value);
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    const cloned = allowStringArrayValues && Array.isArray(entry)
+      ? clonePlainJsonValue(entry)
+      : cloneJsonSchemaValueOrBool(entry, target);
+    if (cloned !== undefined) {
+      setOwnDataProperty(out, key, cloned);
+    }
+  }
+  return out;
+}
+
+function cloneJsonSchemaNode(
+  node: Record<string, unknown>,
+  target: string,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const isDraft2020Tuple = target !== 'draft-07' && Array.isArray(node.items);
+
+  for (const [key, entry] of Object.entries(node)) {
+    // Strip internal TypeBox metadata ('~kind', '~refine', '~codec', etc.) only at schema-keyword positions.
+    if (key.startsWith('~')) continue;
+    if (isDraft2020Tuple && (key === 'items' || key === 'additionalItems')) continue;
+
+    let cloned: unknown;
+    if (SCHEMA_MAP_KEYWORDS.has(key)) {
+      cloned = cloneJsonSchemaMap(entry, target);
+    } else if (key === 'dependencies') {
+      cloned = cloneJsonSchemaMap(entry, target, true);
+    } else if (SINGLE_SUBSCHEMA_KEYWORDS.has(key)) {
+      cloned = cloneJsonSchemaValueOrBool(entry, target);
+    } else if (key === 'items') {
+      cloned = Array.isArray(entry)
+        ? entry.map((item) => {
+          const itemCloned = cloneJsonSchemaValueOrBool(item, target);
+          return itemCloned === undefined ? null : itemCloned;
+        })
+        : cloneJsonSchemaValueOrBool(entry, target);
+    } else if (SCHEMA_ARRAY_KEYWORDS.has(key) && Array.isArray(entry)) {
+      cloned = entry.map((item) => {
+        const itemCloned = cloneJsonSchemaValueOrBool(item, target);
+        return itemCloned === undefined ? null : itemCloned;
+      });
+    } else {
+      cloned = clonePlainJsonValue(entry);
+    }
+
+    if (cloned !== undefined) {
+      setOwnDataProperty(out, key, cloned);
+    }
+  }
+
+  if (isDraft2020Tuple) {
+    const tupleItems = node.items as readonly unknown[];
+    if (tupleItems.length > 0) {
+      setOwnDataProperty(
+        out,
+        'prefixItems',
+        tupleItems.map((item) => {
+          const itemCloned = cloneJsonSchemaValueOrBool(item, target);
+          return itemCloned === undefined ? null : itemCloned;
+        }),
+      );
+      if (node.additionalItems !== undefined) {
+        const clonedItems = cloneJsonSchemaValueOrBool(node.additionalItems, target);
+        if (clonedItems !== undefined) {
+          setOwnDataProperty(out, 'items', clonedItems);
+        }
+      }
+    } else {
+      if (node.additionalItems !== undefined) {
+        const clonedItems = cloneJsonSchemaValueOrBool(node.additionalItems, target);
+        if (clonedItems !== undefined) {
+          setOwnDataProperty(out, 'items', clonedItems);
+        }
+      }
+      if (node.additionalItems === false && node.maxItems === undefined) {
+        setOwnDataProperty(out, 'maxItems', 0);
+      }
+    }
+  }
+
+  return out;
+}
+
+function cloneJsonSchema(
+  schema: Record<string, unknown> | TSchema,
+  target = 'draft-2020-12',
+): Record<string, unknown> {
+  if (!isPlainObject(schema)) return {};
+  return cloneJsonSchemaNode(schema, target);
 }
 
 function isTypeBoxValid<T extends TSchema>(
@@ -150,7 +329,7 @@ function collectIssues(
 ): readonly TypeBoxValidationIssue[] {
   const issues: TypeBoxValidationIssue[] = [];
   for (const err of compiled.Errors(value)) {
-    const path = parseInstancePath(err.instancePath);
+    const path = parseInstancePath(err.instancePath, value);
     issues.push({
       message: err.message,
       ...(path ? { path } : {}),
@@ -174,12 +353,15 @@ class CompiledTypeBoxSchema<T extends TSchema> implements TypeBoxContractSchema<
   readonly rawSchema: Record<string, unknown>;
   readonly '~standard': TypeBoxContractSchema<Static<T>>['~standard'];
   readonly #compiled: ReturnType<typeof Compile>;
+  readonly #sourceSchema: T;
 
   constructor(schema: T) {
-    this.rawSchema = cloneJsonSchema(schema);
+    this.#sourceSchema = schema;
+    this.rawSchema = cloneJsonSchema(schema, 'draft-2020-12');
     const compiled = Compile(schema);
     this.#compiled = compiled;
-    const toJson = (): Record<string, unknown> => cloneJsonSchema(schema);
+    const toJson = (target?: string): Record<string, unknown> =>
+      cloneJsonSchema(schema, target ?? 'draft-2020-12');
 
     this['~standard'] = {
       version: 1,
@@ -200,8 +382,8 @@ class CompiledTypeBoxSchema<T extends TSchema> implements TypeBoxContractSchema<
         return undefined;
       },
       jsonSchema: {
-        input: () => toJson(),
-        output: () => toJson(),
+        input: (options) => toJson(options?.target),
+        output: (options) => toJson(options?.target),
       },
     };
   }
@@ -232,7 +414,7 @@ class CompiledTypeBoxSchema<T extends TSchema> implements TypeBoxContractSchema<
   }
 
   toJSONSchema(): Record<string, unknown> {
-    return cloneJsonSchema(this.rawSchema);
+    return cloneJsonSchema(this.#sourceSchema, 'draft-2020-12');
   }
 }
 

@@ -335,7 +335,11 @@
           "jsr:@std/path@1"
         ]
       },
-      "jsr:@netscript/contracts@0.0.10": {},
+      "jsr:@netscript/contracts@0.0.10": {
+        "dependencies": [
+          "npm:typebox@^1.4.7"
+        ]
+      },
       "jsr:@netscript/cron@0.0.10": {
         "dependencies": [
           "jsr:@std/assert@1",

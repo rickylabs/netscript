@@ -301,7 +301,6 @@
     "preact-render-to-string": "^6.8.3",
     "tailwindcss": "^4.3.5",
     "tailwind-merge": "^3.7.1",
-    "typebox": "^1.4.7",
     "vite": "7.3.8",
     "zod": "^4.6.7"
   }

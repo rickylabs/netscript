@@ -265,3 +265,146 @@ Deno.test('typeboxSchema and typeboxObjectSchema handle Type.Refine, Type.Codec,
     false,
   );
 });
+
+Deno.test('typeboxSchema normalizes tuples for Draft 2020-12/OpenAPI 3.1 while retaining Draft-07 target', async () => {
+  const Pair = typeboxSchema(Type.Tuple([Type.String(), Type.Number()]));
+  const json2020 = Pair.toJSONSchema();
+  assertEquals(json2020, {
+    type: 'array',
+    prefixItems: [{ type: 'string' }, { type: 'number' }],
+    items: false,
+    minItems: 2,
+  });
+  assertEquals('additionalItems' in json2020, false);
+
+  const std2020 = Pair['~standard'].jsonSchema.input({ target: 'draft-2020-12' });
+  assertEquals(std2020, json2020);
+
+  const stdDraft07 = Pair['~standard'].jsonSchema.input({ target: 'draft-07' });
+  assertEquals(stdDraft07, {
+    type: 'array',
+    items: [{ type: 'string' }, { type: 'number' }],
+    additionalItems: false,
+    minItems: 2,
+  });
+  assertEquals('prefixItems' in stdDraft07, false);
+
+  const EmptyTuple = typeboxSchema(Type.Tuple([]));
+  const emptyJson = EmptyTuple.toJSONSchema();
+  assertEquals(emptyJson, {
+    type: 'array',
+    items: false,
+    minItems: 0,
+    maxItems: 0,
+  });
+  assertEquals('prefixItems' in emptyJson, false);
+  assertEquals('additionalItems' in emptyJson, false);
+
+  const converter = createTypeBoxOpenApiConverter();
+  const [, converted] = converter.convert(Pair, {});
+  assertEquals('prefixItems' in converted, true);
+  assertEquals('additionalItems' in converted, false);
+
+  const route = baseContract
+    .route({ method: 'POST', path: '/pair' })
+    .input(Pair)
+    .output(Pair);
+  const generator = new OpenAPIGenerator({ schemaConverters: [converter] });
+  const spec = await generator.generate({ route }, {
+    info: { title: 'Tuple Spec', version: '1.0.0' },
+  });
+  const op = spec.paths?.['/pair']?.post;
+  const reqSchema = op?.requestBody && 'content' in op.requestBody
+    ? op.requestBody.content['application/json']?.schema
+    : undefined;
+  assert(reqSchema && typeof reqSchema === 'object');
+  assertEquals('prefixItems' in reqSchema, true);
+  assertEquals('additionalItems' in reqSchema, false);
+});
+
+Deno.test('typeboxSchema preserves ~* user property keys and __proto__ own properties while stripping keyword ~* internals', () => {
+  const innerString = Type.Refine(Type.String(), (v) => v.length > 0, () => 'non-empty');
+  Object.defineProperty(innerString, '~refine', {
+    value: innerString['~refine'],
+    enumerable: true,
+    configurable: true,
+  });
+  const protoKey = '__proto__';
+  const SpecialObj = typeboxObjectSchema(
+    Type.Object(
+      {
+        '~id': innerString,
+        [protoKey]: Type.String(),
+        literal: Type.Object(
+          { label: Type.String() },
+          { default: { '~raw': true } },
+        ),
+      },
+      { additionalProperties: false },
+    ),
+  );
+
+  const valid = { '~id': 'abc', ['__proto__']: 'val', literal: { label: 'ok' } };
+  assertEquals(SpecialObj.safeParse(valid).success, true);
+
+  const exported = SpecialObj.toJSONSchema();
+  assertEquals(exported.required, ['~id', '__proto__', 'literal']);
+  const props = exported.properties as Record<string, unknown>;
+  assertEquals(Object.hasOwn(props, '~id'), true);
+  assertEquals(props['~id'], { type: 'string' });
+  assertEquals(Object.hasOwn(props, '__proto__'), true);
+  assertEquals(Object.getOwnPropertyDescriptor(props, '__proto__')?.value, { type: 'string' });
+  assertEquals(Object.getPrototypeOf(props), Object.prototype);
+  assertEquals(props.literal, {
+    type: 'object',
+    required: ['label'],
+    properties: { label: { type: 'string' } },
+    default: { '~raw': true },
+  });
+});
+
+Deno.test('typeboxSchema preserves empty-string "/" path and numeric-string object keys vs array indices in error diagnostics', async () => {
+  const EmptyKeySchema = typeboxSchema(Type.Object({ '': Type.Number() }));
+  const emptyFail = EmptyKeySchema.safeParse({ '': 'bad' });
+  assertEquals(emptyFail.success, false);
+  if (!emptyFail.success) {
+    assert(emptyFail.error instanceof TypeBoxValidationError);
+    assertEquals(emptyFail.error.issues[0].instancePath, '/');
+    assertEquals(emptyFail.error.issues[0].path, ['']);
+  }
+  const stdEmpty = await EmptyKeySchema['~standard'].validate({ '': 'bad' });
+  assert('issues' in stdEmpty && stdEmpty.issues !== undefined);
+  assertEquals(stdEmpty.issues![0].path, ['']);
+
+  const RecordSchema = typeboxSchema(Type.Record(Type.String(), Type.Number()));
+  const bigKey = '9007199254740993';
+  const recordPayload = { [bigKey]: 'bad', '0': 'bad' };
+  const recordFail = RecordSchema.safeParse(recordPayload);
+  assertEquals(recordFail.success, false);
+  if (!recordFail.success) {
+    assert(recordFail.error instanceof TypeBoxValidationError);
+    const paths = recordFail.error.issues.map((issue) => issue.path);
+    assertEquals(paths.some((p) => p?.length === 1 && p[0] === bigKey), true);
+    assertEquals(paths.some((p) => p?.length === 1 && p[0] === '0'), true);
+  }
+  const stdRecord = await RecordSchema['~standard'].validate(recordPayload);
+  assert('issues' in stdRecord && stdRecord.issues !== undefined);
+  assertEquals(
+    stdRecord.issues!.some((issue) => issue.path?.length === 1 && issue.path[0] === bigKey),
+    true,
+  );
+  assertEquals(
+    stdRecord.issues!.some((issue) => issue.path?.length === 1 && issue.path[0] === '0'),
+    true,
+  );
+
+  const MixedSchema = typeboxSchema(
+    Type.Object({ items: Type.Array(Type.Object({ id: Type.String() })) }),
+  );
+  const mixedFail = MixedSchema.safeParse({ items: [{ id: 123 }] });
+  assertEquals(mixedFail.success, false);
+  if (!mixedFail.success) {
+    assert(mixedFail.error instanceof TypeBoxValidationError);
+    assertEquals(mixedFail.error.issues[0].path, ['items', 0, 'id']);
+  }
+});
