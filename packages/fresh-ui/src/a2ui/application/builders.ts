@@ -126,6 +126,8 @@ function buildFreshUiComponent<TProps extends object>(
   return (props: TProps & { readonly id?: string }): A2uiBuilderNode => builder({ ...props });
 }
 
+const FORBIDDEN_COMPONENT_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
  * Create a catalog-stamped A2UI macro builder for any component in the Fresh-UI catalog
  * (including app-owned contracts merged via `compileFreshUiA2uiCatalog(..., { appContracts })`).
@@ -136,9 +138,9 @@ export function createFreshUiComponentBuilder<
   component: string,
   catalogId: string = FRESH_UI_A2UI_CATALOG_ID,
 ): (props: TProps & { readonly id?: string }) => A2uiBuilderNode {
-  if (!isValidUax31Identifier(component)) {
+  if (!isValidUax31Identifier(component) || FORBIDDEN_COMPONENT_NAMES.has(component)) {
     throw new Error(
-      `Fresh-UI A2UI component name "${component}" must be a valid UAX #31 identifier.`,
+      `Fresh-UI A2UI component name "${component}" must be a valid non-prototype UAX #31 identifier.`,
     );
   }
   return buildFreshUiComponent<TProps>(component, catalogId);

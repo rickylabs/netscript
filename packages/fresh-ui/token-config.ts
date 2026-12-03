@@ -14,7 +14,13 @@ export {
   PREVIEW_TOKEN_FILES,
 } from './src/tokens/domain/token-output.ts';
 export { TOKEN_PRESETS } from './src/tokens/domain/token-presets.ts';
-export type { TokenScheme } from './src/tokens/domain/token-contract.ts';
+export {
+  TOKEN_DENSITIES,
+  TOKEN_SCHEMES,
+  type TokenDensity,
+  type TokenPreset,
+  type TokenScheme,
+} from './src/tokens/domain/token-contract.ts';
 export {
   MCP_UI_STYLE_VARIABLE_KEYS,
   type McpUiHostStylesBundle,
