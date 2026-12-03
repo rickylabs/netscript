@@ -76,7 +76,9 @@ export type FreshUiRegistryManifest = {
  *
  * Collections:
  * - `foundation`: theme-seed, sheet-styles, button, icon-button, input, textarea, checkbox, switch, label, select, form-field, card, panel, badge, separator, alert, inline-notice, spinner, progress, skeleton, breadcrumb, sidebar-shell, page-header, filter-form, stats-grid, detail-layout, data-table, responsive-table, pagination, empty-state, section-divider, sidebar-toggle, theme-toggle, toast-support, toast, avatar, code-block, chart-block, donut, dropzone, desktop-tray-menu, desktop-dialog, desktop-notification, desktop-window-chrome, desktop-update-prompt, desktop-only
- * - `ai`: theme-seed, avatar, citation-chip, code-block, chart-block, model-selector, tool-call-card, prompt-input, message, command-palette, search, markdown, chat-render, mcp-ui-widget, render-ui
+ * - `ai`: theme-seed, avatar, citation-chip, code-block, chart-block, model-selector, tool-call-card, prompt-input, message, command-palette, search, markdown, chat-render, mcp-ui-widget, a2ui-surface, mcp-app-frame, tool-approval-card, flow-diagram, render-ui
+ * - `a2ui`: theme-seed, a2ui-surface, tool-approval-card, flow-diagram
+ * - `mcp-apps`: theme-seed, mcp-app-frame, mcp-ui-widget
  * - `forms-core`: theme-seed, button, icon-button, input, textarea, checkbox, switch, label, select, form-field, radio-group, input-group, input-otp, slider, calendar, date-picker, secret-field, key-value-editor, chips-input
  * - `surface-core`: theme-seed, card, panel, badge, separator
  * - `feedback-core`: theme-seed, alert, inline-notice, spinner, progress, skeleton, toast-support, toast

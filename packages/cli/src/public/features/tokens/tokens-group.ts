@@ -1,5 +1,8 @@
 import { Command } from '@cliffy/command';
-import { buildAppTokens } from '../../../kernel/application/tokens/build-app-tokens.ts';
+import {
+  buildAppTokens,
+  isHeadlessProject,
+} from '../../../kernel/application/tokens/build-app-tokens.ts';
 import { cleanAppTokens } from '../../../kernel/application/tokens/clean-app-tokens.ts';
 import { initAppTokens } from '../../../kernel/application/tokens/init-app-tokens.ts';
 import type { AppTokenDependencies } from '../../../kernel/application/tokens/token-files.ts';
@@ -20,6 +23,9 @@ interface TokenCommandOptions {
   readonly override?: string;
   readonly force?: boolean;
   readonly previews?: boolean;
+  readonly guestTokens?: boolean;
+  readonly apiOnly?: boolean;
+  readonly headless?: boolean;
 }
 
 /** Create the app-owned token source, build and cleanup commands. */
@@ -39,8 +45,35 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
     .option('--preset <id:string>', 'Language preset (defaults to app configuration)')
     .option('--previews', 'Write optional development design preset stylesheets')
     .option('--override <path:string>', 'Semantic DTCG override relative to the selected app')
+    .option(
+      '--no-guest-tokens',
+      'Skip standalone guest-tokens.css and 76-key mcp-ui-styles.json outputs',
+    )
+    .option('--api-only', 'Omit UI token files for API-only projects')
+    .option('--headless', 'Omit UI token files for headless projects')
     .action(async (options: TokenCommandOptions) => {
+      const workspaceRoot = options.projectRoot ?? '.';
+      if (
+        options.apiOnly ||
+        options.headless ||
+        (!options.app && await isHeadlessProject(workspaceRoot, dependencies.fs))
+      ) {
+        const result = await buildAppTokens(
+          { ...options, root: workspaceRoot },
+          dependencies,
+        );
+        print(
+          result.skipped
+            ? 'Skipped UI token build for API-only/headless project.'
+            : `Built ${result.files.length} token assets for ${result.preset}.`,
+        );
+        return;
+      }
       const result = await buildAppTokens({ ...options, root: await root(options) }, dependencies);
+      if (result.skipped) {
+        print('Skipped UI token build for API-only/headless project.');
+        return;
+      }
       print(`Built ${result.files.length} token assets for ${result.preset}.`);
     });
   const clean = appCommand('clean', 'Remove generated token assets while retaining app sources')

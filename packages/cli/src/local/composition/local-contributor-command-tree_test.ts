@@ -27,6 +27,7 @@ describe('local contributor CLI composition', () => {
       'service',
       'tokens',
       'ui:build',
+      'ui:catalog',
       'ui:add',
       'ui:apply',
       'ui:init',

@@ -74,7 +74,7 @@ the “Preview” column says which ones do.
 | --- | --- | --- | --- | --- |
 | `netscript init` | New workspace choices and root configuration | Entire workspace, app/service/plugin/database skeletons, Aspire graph | Deno tasks, Fresh app, services, plugin runtimes, Aspire | `--dry-run` |
 | `netscript tokens init` | App-owned DTCG sources, semantic override and `tokens.config.json` | None until build | Token builder | No; existing files require `--force` |
-| `netscript tokens build` | None | Five core web assets under `assets/` and 24 optional stylesheets under `static/presets/` | Fresh root, CSS and design routes | No; validates before writes |
+| `netscript tokens build` | None | Five core web assets plus `guest-tokens.css` and 76-key `mcp-ui-styles.json` under `assets/`, and 24 optional stylesheets under `static/presets/` (omitted under `--api-only` / `--headless`) | Fresh root, CSS, A2UI/MCP Apps hosts, and design routes | No; validates before writes |
 | `netscript tokens clean` | None | Removes the generated token assets and preview stylesheets, keeping `theme-preset.json` | Rebuild before running the app | No |
 | `netscript config set` | Generated `aspire/appsettings.json` value | None beyond the configuration write | AppHost generator and resources reading the setting | No |
 | `netscript contract add` / `netscript contract add-route` | Workspace-owned versioned contract source | Version aggregate exports | Service handlers, SDK clients, OpenAPI/RPC routers | No |
@@ -88,7 +88,8 @@ the “Preview” column says which ones do.
 | `netscript generate plugins` | Installed plugin manifests and project source | `.netscript/generated` plugin registries | Plugin host and generated imports | `--dry-run` |
 | `netscript generate runtime-schemas` | Runtime topic declarations | Runtime-config JSON Schema files | Editors, validators, runtime override tooling | `--dry-run` |
 | `netscript generate aspire` | None; reads authored root `appsettings.json` and project config | AppHost helper files and `.netscript/aspire-cli.ts` | Aspire AppHost and telemetry tasks | `--check --format json` (read-only parity) |
-| `netscript ui:init` / `netscript ui:add` | Registry selection | Workspace-owned components, pages, islands, styles, and tokens | Fresh app and its Vite build | No |
+| `netscript ui:init` / `netscript ui:add` | Registry selection | Workspace-owned components, pages, islands, styles, tokens, and optional A2UI / MCP Apps routes (`--routes`) | Fresh app and its Vite build | `--dry-run` on pages/islands/`--routes` |
+| `netscript ui:catalog` | None; reads `@netscript/fresh-ui/contracts`, `fresh-ui.lock.json`, and optional `--app-contracts` | Deterministic A2UI v1.0 `catalog.json` and typed TypeScript macro builder stubs | AI agents, macros, and Fresh A2UI surfaces | `--check` |
 | `netscript ui:remove page <path>` | Unchanged ui:add page (formatting accepted) and its generated router registration | Removed page/loader/island; refreshed route manifest and routes | Fresh app and route consumers | `--dry-run` |
 | `netscript ui:migrate variants` | App-owned 0.0.8 UI component and style copies | Formatted component and CSS edits using data attributes | Fresh app | `--dry-run` |
 | `netscript ui:update` / `netscript ui:remove` | Installed registry inventory and unmodified copied files | Updated or removed copy-source UI files | Fresh app and its Vite build | No |
@@ -319,6 +320,8 @@ The frontend is copy-source: the CLI copies components into your repository unde
   rows: [
     { name: "Initialize the design system", type: "netscript ui:init --project-root apps/dashboard", desc: "Copy the fresh-ui components and tokens into the dashboard app." },
     { name: "Add a component", type: "netscript ui:add <item> --project-root apps/dashboard", desc: "Copy an additional registry item — you own the copied source from that point." },
+    { name: "Add A2UI or MCP Apps", type: "netscript ui:add a2ui --routes · netscript ui:add mcp-apps --routes", desc: "Copy the A2UI surface island, ToolApprovalCard, FlowDiagram, or two-origin McpAppFrameIsland and optionally scaffold /api/a2ui/action, /api/mcp-apps/call, and separate-origin dev sandbox proxy config." },
+    { name: "Generate A2UI catalog", type: "netscript ui:catalog --out ai/catalogs/app.a2ui-catalog.json --builders ai/catalogs/builders.generated.ts", desc: "Compile installed Fresh UI contracts (specId, tokenRoles) and optional --app-contracts into deterministic A2UI v1.0 catalog JSON and typed macro builder stubs. Use --check in CI." },
     { name: "Remove page", type: "netscript ui:remove page <path>", desc: "Validate unchanged page/loader/island output (formatting accepted), remove its router entry and rebuild derived routes. Preview with --dry-run; select --app or --project-root and --client when needed. Authored files are preserved; customized scaffolds are refused." },
     { name: "Migrate older UI copies", type: "netscript ui:migrate variants --project-root apps/dashboard --dry-run", desc: "Preview the 0.0.8 modifier migration. Omit --dry-run to apply it, then run the app check. Run netscript ui:migrate to see available migrations." },
     { name: "List & maintain", type: "netscript ui:list · netscript ui:update · netscript ui:remove <name>", desc: "List registry items, update only files you have not modified, or remove a copied item." }

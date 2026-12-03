@@ -36,6 +36,11 @@ copy-source model.
     ["<code>avatar</code>", "Author avatar."],
     ["<code>command-palette</code>", "Command palette surface."],
     ["<code>search</code>", "Search surface."],
+    ["<code>mcp-ui-widget</code>", "Sandboxed MCP widget island; upgrades cleanly to <code>&lt;McpAppFrame&gt;</code> when given <code>sandboxProxyUrl</code> and <code>resourceHtml</code>."],
+    ["<code>a2ui-surface</code>", "Copy-owned Preact island rendering <code>&lt;A2uiSurface&gt;</code> over the Fresh UI catalog and posting actions to <code>/api/a2ui/action</code>."],
+    ["<code>mcp-app-frame</code>", "Copy-owned two-origin MCP Apps island wrapping <code>&lt;McpAppFrame&gt;</code> and <code>/api/mcp-apps/call</code> with opaque App Invocation Grants."],
+    ["<code>tool-approval-card</code>", "Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents."],
+    ["<code>flow-diagram</code>", "Copy-owned declarative node-and-edge flow diagram styled with semantic <code>--ns-*</code> tokens."],
     ["<code>theme-seed</code>", "Theme token seed for the chat surface."]
   ]
 }) }}
@@ -120,6 +125,7 @@ subpaths on `@netscript/fresh-ui`:
 
 Copy the collection and adapt it with [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
 
+- Read [Build generative UI with A2UI and MCP Apps](/ai/how-to/build-generative-ui/) for end-to-end scaffolding (`netscript ui:add a2ui --routes`, `netscript ui:add mcp-apps --routes`, `netscript ui:catalog`, and `netscript tokens build`).
 - Read [A2UI declarative UI](/ai/a2ui/) for `<A2uiSurface>`, `<McpAppFrame>`, and `<HtmlWidgetFrame>`.
 - [Durable chat](/ai/durable-chat/) produces the transcript these components render.
 - The [AI Chat tutorial](/tutorials/chat/) builds a complete chat end to end.

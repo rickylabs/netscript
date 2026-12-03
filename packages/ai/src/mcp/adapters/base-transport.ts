@@ -28,6 +28,7 @@ export class BaseMcpTransport implements McpTransportPort {
   #state: McpConnectionState = 'disconnected';
   #connection?: McpClientConnection;
   #tools = new Map<string, McpToolDescriptor>();
+  #toolsByRemoteName = new Map<string, McpToolDescriptor>();
   #stopController = new AbortController();
 
   constructor(
@@ -107,7 +108,7 @@ export class BaseMcpTransport implements McpTransportPort {
       throw new AiError(`MCP transport "${this.serverId}" is not connected.`);
     }
     const caller = options.context?.caller ?? 'model';
-    const descriptor = this.#tools.get(name);
+    const descriptor = this.#tools.get(name) ?? this.#toolsByRemoteName.get(name);
     if (descriptor === undefined) {
       throw new McpUiError(
         `MCP tool "${name}" is not discovered on server "${this.serverId}"; refusing "${caller}" call without verified visibility.`,
@@ -162,6 +163,7 @@ export class BaseMcpTransport implements McpTransportPort {
       await this.closeConnection(options);
     } finally {
       this.#tools = new Map();
+      this.#toolsByRemoteName = new Map();
       this.transition('closed');
     }
   }
@@ -178,6 +180,13 @@ export class BaseMcpTransport implements McpTransportPort {
     try {
       const tools = await connection.listTools({ signal });
       this.#tools = new Map(tools.map((tool) => [tool.name, tool]));
+      this.#toolsByRemoteName = new Map(
+        tools
+          .filter((tool): tool is McpToolDescriptor & { readonly remoteName: string } =>
+            typeof tool.remoteName === 'string'
+          )
+          .map((tool) => [tool.remoteName, tool]),
+      );
       this.transition('connected');
       return this.currentTools();
     } catch (error) {
@@ -198,6 +207,7 @@ export class BaseMcpTransport implements McpTransportPort {
     const connection = this.#connection;
     this.#connection = undefined;
     this.#tools = new Map();
+    this.#toolsByRemoteName = new Map();
     if (connection !== undefined) {
       await settleOperation(connection.close(options), options.signal);
     }

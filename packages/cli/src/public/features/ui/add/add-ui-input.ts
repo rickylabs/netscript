@@ -14,4 +14,10 @@ export interface UiAddCommandInput {
   readonly client?: string;
   /** `--nav [label]` (true or the label) or `--no-nav` (false); page scaffolds only. */
   readonly nav?: boolean | string;
+  /** Scaffold optional Fresh API routes and two-origin sandbox config for `a2ui` / `mcp-apps`. */
+  readonly routes?: boolean;
+  /** Dedicated cookieless sandbox origin for `mcp-apps --routes`. */
+  readonly sandboxOrigin?: string;
+  /** Allowed host origin for `mcp-apps --routes`. */
+  readonly hostOrigin?: string;
 }
