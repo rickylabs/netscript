@@ -11,6 +11,7 @@ import {
   formatSseEventFrame,
   readCookieFromHeaders,
   readHttpHead,
+  sendHttpEmptyResponse,
   sendHttpErrorToConn,
   type TcpConnSseCapabilityDecision,
   type TcpConnSseCapabilityInput,
@@ -35,13 +36,14 @@ const TEXT_ENCODER = new TextEncoder();
 const FINAL_CHUNK_BYTES = TEXT_ENCODER.encode('0\r\n\r\n');
 const KEEPALIVE_FRAME_BYTES = TEXT_ENCODER.encode(': keepalive\n\n');
 const CLOSE_FLUSH_TIMEOUT_MS = 250;
+const DEFAULT_MAX_REPLAY_BYTES = 256 * 1024;
 
 /** Structured fallback diagnostic payload emitted when `TcpConn` SSE falls back to `ReadableStream`. */
 export interface TcpConnSseFallbackWarning {
   /** Severity level of the diagnostic notice. */
   readonly level: 'warn';
   /** Package/module scope that produced the fallback warning. */
-  readonly scope: '@netscript/plugin-streams-core/sse';
+  readonly scope: '@netscript/plugin-streams-core/tcp-sse';
   /** Machine-readable fallback reason code. */
   readonly reason: TcpConnSseFallbackReason;
   /** Safe active transport retained after fallback. */
@@ -53,7 +55,13 @@ export interface TcpConnSseFallbackWarning {
 /** Authorization verdict returned by `TcpSseFanoutHubOptions.authorize`. */
 export type TcpSseAuthDecision =
   | boolean
-  | { readonly ok: true }
+  | {
+    readonly ok: true;
+    /** Optional response headers produced during authentication (e.g. rotated tokens). */
+    readonly responseHeaders?: HeadersInit;
+    /** Optional Set-Cookie header values appended onto the HTTP/1.1 `200 OK` response head. */
+    readonly setCookies?: readonly string[];
+  }
   | { readonly ok: false; readonly status?: number; readonly message?: string };
 
 /** Configuration options for {@link createTcpSseFanoutHub}. */
@@ -66,14 +74,21 @@ export interface TcpSseFanoutHubOptions {
   readonly upstreamBaseUrl?: string;
   /** Optional authorization hook evaluated before writing HTTP `200 OK`. */
   readonly authorize?: (req: TcpSseRequestInfo) => Promise<TcpSseAuthDecision> | TcpSseAuthDecision;
+  /** Optional barrier awaited before delivering SSE frames to subscribers (e.g. file-backed sliding TTL commits). */
+  readonly onBeforeDeliver?: (req: TcpSseRequestInfo) => Promise<void> | void;
   /** Optional heartbeat interval in ms while subscribers exist (`0` disables timer). */
   readonly keepaliveIntervalMs?: number;
+  /** Bounded replay byte budget per shared upstream pump before falling back to a dedicated pump (default `262144`). */
+  readonly maxReplayBytes?: number;
   /** Additional static headers appended to SSE HTTP responses. */
   readonly extraHeaders?: Readonly<Record<string, string>>;
   /** Optional per-request response header resolver (e.g., origin-aware CORS headers). */
   readonly resolveHeaders?: (
     req: TcpSseRequestInfo,
-  ) => Readonly<Record<string, string>> | undefined;
+  ) =>
+    | Promise<Readonly<Record<string, string>> | undefined>
+    | Readonly<Record<string, string>>
+    | undefined;
   /** Optional custom `Deno.listen` function (primarily for tests). */
   readonly listen?: (options: Deno.TcpListenOptions) => Deno.Listener;
 }
@@ -120,10 +135,129 @@ interface InternalSubscriber {
   readonly topic: string;
   readonly target: string;
   readonly conn: Deno.Conn;
+  pump?: UpstreamPumpEntry;
   closed: boolean;
   writeChain: Promise<void>;
   enqueue(chunk: Uint8Array): Promise<boolean>;
   closeConn(): void;
+}
+
+interface UpstreamPumpEntry {
+  readonly target: string;
+  readonly reqInfo: TcpSseRequestInfo;
+  readonly shared: boolean;
+  readonly controller: AbortController;
+  readonly subscribers: Set<InternalSubscriber>;
+  readonly replayFrames: Uint8Array[];
+  replayBytes: number;
+  replayOverflow: boolean;
+  task: Promise<void>;
+}
+
+function concatUint8(a: Uint8Array, b: Uint8Array): Uint8Array {
+  if (a.byteLength === 0) return b;
+  if (b.byteLength === 0) return a;
+  const out = new Uint8Array(a.byteLength + b.byteLength);
+  out.set(a, 0);
+  out.set(b, a.byteLength);
+  return out;
+}
+
+function extractCompleteSseFrames(
+  buffer: Uint8Array,
+): { readonly frames: Uint8Array[]; readonly rest: Uint8Array } {
+  const frames: Uint8Array[] = [];
+  let start = 0;
+  let i = 0;
+  while (i < buffer.byteLength) {
+    let boundaryEnd = -1;
+    if (buffer[i] === 13) {
+      if (
+        i + 3 < buffer.byteLength &&
+        buffer[i + 1] === 10 &&
+        buffer[i + 2] === 13 &&
+        buffer[i + 3] === 10
+      ) {
+        boundaryEnd = i + 4;
+      } else if (i + 2 < buffer.byteLength && buffer[i + 1] === 10 && buffer[i + 2] === 10) {
+        boundaryEnd = i + 3;
+      } else if (i + 1 < buffer.byteLength && buffer[i + 1] === 13) {
+        boundaryEnd = i + 2;
+      }
+    } else if (buffer[i] === 10) {
+      if (i + 1 < buffer.byteLength && buffer[i + 1] === 10) {
+        boundaryEnd = i + 2;
+      } else if (i + 2 < buffer.byteLength && buffer[i + 1] === 13 && buffer[i + 2] === 10) {
+        boundaryEnd = i + 3;
+      }
+    }
+    if (boundaryEnd !== -1) {
+      frames.push(buffer.slice(start, boundaryEnd));
+      start = boundaryEnd;
+      i = boundaryEnd;
+    } else {
+      i += 1;
+    }
+  }
+  return {
+    frames,
+    rest: start === 0 ? buffer : buffer.slice(start),
+  };
+}
+
+function buildCombinedHeaderEntries(
+  staticHeaders: Readonly<Record<string, string>> | undefined,
+  dynamicHeaders: Readonly<Record<string, string>> | undefined,
+  authResponseHeaders?: HeadersInit,
+  authSetCookies?: readonly string[],
+): Array<readonly [string, string]> | undefined {
+  if (!staticHeaders && !dynamicHeaders && !authResponseHeaders && !authSetCookies?.length) {
+    return undefined;
+  }
+  const merged = new Headers(staticHeaders);
+  if (dynamicHeaders) {
+    for (const [k, v] of Object.entries(dynamicHeaders)) {
+      merged.set(k, v);
+    }
+  }
+  const extraSetCookies: string[] = [];
+  if (authResponseHeaders) {
+    const authHeaders = new Headers(authResponseHeaders);
+    extraSetCookies.push(...authHeaders.getSetCookie());
+    for (const [k, v] of authHeaders.entries()) {
+      if (k.toLowerCase() === 'set-cookie') continue;
+      merged.set(k, v);
+    }
+  }
+  const entries: Array<readonly [string, string]> = [];
+  for (const [k, v] of merged.entries()) {
+    if (k.toLowerCase() === 'set-cookie') {
+      extraSetCookies.push(v);
+      continue;
+    }
+    entries.push([k, v]);
+  }
+  for (const cookie of extraSetCookies) {
+    entries.push(['set-cookie', cookie]);
+  }
+  if (authSetCookies) {
+    for (const cookie of authSetCookies) {
+      entries.push(['set-cookie', cookie]);
+    }
+  }
+  return entries;
+}
+
+function getHeaderIgnoreCase(
+  headers: Readonly<Record<string, string>> | undefined,
+  targetName: string,
+): string | undefined {
+  if (!headers) return undefined;
+  const lower = targetName.toLowerCase();
+  for (const [k, v] of Object.entries(headers)) {
+    if (k.toLowerCase() === lower) return v;
+  }
+  return undefined;
 }
 
 async function flushFinalChunkAndCloseSubscribers(
@@ -157,11 +291,11 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
   const listener = listen({ hostname, port: options.port ?? 0 });
   const netAddr = listener.addr as Deno.NetAddr;
   const staticResponseHeadBytes = buildSseResponseHead(options.extraHeaders);
+  const maxReplayBytes = options.maxReplayBytes ?? DEFAULT_MAX_REPLAY_BYTES;
 
   const subscribersByTopic = new Map<string, Set<InternalSubscriber>>();
-  const subscribersByTarget = new Map<string, Set<InternalSubscriber>>();
-  const upstreamControllers = new Map<string, AbortController>();
-  const upstreamTasks = new Map<string, Promise<void>>();
+  const sharedPumpsByTarget = new Map<string, UpstreamPumpEntry>();
+  const allUpstreamPumps = new Set<UpstreamPumpEntry>();
   const activeConns = new Set<Deno.Conn>();
   const activeSocketTasks = new Set<Promise<void>>();
   let closing = false;
@@ -183,24 +317,26 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
         subscribersByTopic.delete(sub.topic);
       }
     }
-    const targetSet = subscribersByTarget.get(sub.target);
-    if (targetSet) {
-      targetSet.delete(sub);
-      if (targetSet.size === 0) {
-        subscribersByTarget.delete(sub.target);
-        upstreamControllers.get(sub.target)?.abort();
-        upstreamControllers.delete(sub.target);
+    const pump = sub.pump;
+    if (pump) {
+      pump.subscribers.delete(sub);
+      if (pump.subscribers.size === 0) {
+        if (pump.shared && sharedPumpsByTarget.get(pump.target) === pump) {
+          sharedPumpsByTarget.delete(pump.target);
+        }
+        pump.controller.abort();
       }
     }
     maybeClearKeepaliveTimer();
   };
 
   const publishChunkToSubscribers = async (
-    set: Set<InternalSubscriber> | undefined,
+    subscribers: Iterable<InternalSubscriber> | undefined,
     chunk: Uint8Array,
   ): Promise<number> => {
-    if (chunk.byteLength === 0 || !set || set.size === 0) return 0;
-    const snapshot = [...set];
+    if (chunk.byteLength === 0 || !subscribers) return 0;
+    const snapshot = [...subscribers];
+    if (snapshot.length === 0) return 0;
     const results = await Promise.all(snapshot.map((sub) => sub.enqueue(chunk)));
     let delivered = 0;
     for (let i = 0; i < snapshot.length; i++) {
@@ -213,9 +349,6 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
   const publishChunkToTopic = (topic: string, chunk: Uint8Array): Promise<number> =>
     publishChunkToSubscribers(subscribersByTopic.get(topic), chunk);
 
-  const publishChunkToTarget = (target: string, chunk: Uint8Array): Promise<number> =>
-    publishChunkToSubscribers(subscribersByTarget.get(target), chunk);
-
   const ensureKeepaliveTimer = (): void => {
     const intervalMs = options.keepaliveIntervalMs ?? 0;
     if (intervalMs <= 0 || keepaliveTimer !== undefined || closing) return;
@@ -227,12 +360,32 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
     }, intervalMs);
   };
 
-  const ensureUpstreamPump = (target: string): void => {
-    if (!options.upstreamBaseUrl || upstreamTasks.has(target) || closing) return;
+  const startUpstreamPump = (
+    target: string,
+    reqInfo: TcpSseRequestInfo,
+    initialSubscriber: InternalSubscriber,
+    shared: boolean,
+  ): UpstreamPumpEntry => {
     const controller = new AbortController();
-    upstreamControllers.set(target, controller);
-    const base = options.upstreamBaseUrl.replace(/\/$/, '');
-    const task = (async () => {
+    const pump: UpstreamPumpEntry = {
+      target,
+      reqInfo,
+      shared,
+      controller,
+      subscribers: new Set([initialSubscriber]),
+      replayFrames: [],
+      replayBytes: 0,
+      replayOverflow: !shared || maxReplayBytes <= 0,
+      task: Promise.resolve(),
+    };
+    initialSubscriber.pump = pump;
+    if (shared) {
+      sharedPumpsByTarget.set(target, pump);
+    }
+    allUpstreamPumps.add(pump);
+
+    const base = options.upstreamBaseUrl!.replace(/\/$/, '');
+    pump.task = (async () => {
       try {
         const res = await fetch(`${base}${target}`, { signal: controller.signal });
         if (!res.ok || !res.body) {
@@ -240,13 +393,42 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
           return;
         }
         const reader = res.body.getReader();
+        let pendingBytes: Uint8Array = new Uint8Array(0);
+
+        const broadcastFrame = async (frameBytes: Uint8Array): Promise<boolean> => {
+          if (frameBytes.byteLength === 0) return true;
+          if (options.onBeforeDeliver) {
+            await options.onBeforeDeliver(pump.reqInfo);
+          }
+          if (controller.signal.aborted || closing) return false;
+          const chunk = encodeHttp1SseChunk(frameBytes);
+          if (pump.shared && !pump.replayOverflow) {
+            if (pump.replayBytes + frameBytes.byteLength <= maxReplayBytes) {
+              pump.replayFrames.push(chunk);
+              pump.replayBytes += frameBytes.byteLength;
+            } else {
+              pump.replayOverflow = true;
+              pump.replayFrames.length = 0;
+            }
+          }
+          await publishChunkToSubscribers(pump.subscribers, chunk);
+          return true;
+        };
+
         try {
           while (!controller.signal.aborted && !closing) {
             const { done, value } = await reader.read();
             if (done || !value) break;
-            if (value.byteLength > 0) {
-              await publishChunkToTarget(target, encodeHttp1SseChunk(value));
+            if (value.byteLength === 0) continue;
+            pendingBytes = concatUint8(pendingBytes, value);
+            const { frames, rest } = extractCompleteSseFrames(pendingBytes);
+            pendingBytes = rest;
+            for (const frameBytes of frames) {
+              if (!(await broadcastFrame(frameBytes))) break;
             }
+          }
+          if (!controller.signal.aborted && !closing && pendingBytes.byteLength > 0) {
+            await broadcastFrame(pendingBytes);
           }
         } finally {
           await reader.cancel().catch(() => {});
@@ -255,19 +437,44 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
           } catch { /* already released */ }
         }
       } catch {
-        // Expected on abort or upstream disconnect.
+        // Expected on abort, upstream disconnect, or failed pre-delivery commit barrier.
       } finally {
-        upstreamControllers.delete(target);
-        upstreamTasks.delete(target);
+        if (pump.shared && sharedPumpsByTarget.get(target) === pump) {
+          sharedPumpsByTarget.delete(target);
+        }
+        allUpstreamPumps.delete(pump);
         if (!controller.signal.aborted && !closing) {
-          const remaining = subscribersByTarget.get(target);
-          if (remaining && remaining.size > 0) {
-            await flushFinalChunkAndCloseSubscribers([...remaining]);
+          const remaining = [...pump.subscribers];
+          if (remaining.length > 0) {
+            await flushFinalChunkAndCloseSubscribers(remaining);
           }
         }
       }
     })();
-    upstreamTasks.set(target, task);
+
+    return pump;
+  };
+
+  const attachSubscriberToUpstream = (
+    target: string,
+    reqInfo: TcpSseRequestInfo,
+    subscriber: InternalSubscriber,
+  ): void => {
+    if (!options.upstreamBaseUrl || closing) return;
+    const existing = sharedPumpsByTarget.get(target);
+    if (!existing) {
+      startUpstreamPump(target, reqInfo, subscriber, true);
+      return;
+    }
+    if (!existing.replayOverflow) {
+      for (const replayedChunk of existing.replayFrames) {
+        void subscriber.enqueue(replayedChunk);
+      }
+      subscriber.pump = existing;
+      existing.subscribers.add(subscriber);
+      return;
+    }
+    startUpstreamPump(target, reqInfo, subscriber, false);
   };
 
   const handleConnection = async (conn: Deno.Conn): Promise<void> => {
@@ -283,19 +490,51 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
         if (head.status === 'bad_request') await sendHttpErrorToConn(conn, 400, 'Bad Request');
         return;
       }
-      const { method, path, target, headers } = head.parsed;
-      if (method !== 'GET') {
-        await sendHttpErrorToConn(conn, 405, 'Method Not Allowed');
-        return;
-      }
+      const { method, path, rawPath, target, headers } = head.parsed;
       const reqInfo: TcpSseRequestInfo = {
         method,
         path,
+        rawPath,
         target,
         header: (name: string) => headers.get(name) ?? undefined,
         headers: () => new Headers(headers),
         cookie: (name: string) => readCookieFromHeaders(headers, name),
       };
+
+      const dynamicHeaders = options.resolveHeaders
+        ? await options.resolveHeaders(reqInfo)
+        : undefined;
+
+      if (method === 'OPTIONS') {
+        const preflightHeaders = new Headers();
+        if (options.extraHeaders) {
+          for (const [k, v] of Object.entries(options.extraHeaders)) preflightHeaders.set(k, v);
+        }
+        if (dynamicHeaders) {
+          for (const [k, v] of Object.entries(dynamicHeaders)) preflightHeaders.set(k, v);
+        }
+        const acao = getHeaderIgnoreCase(dynamicHeaders, 'access-control-allow-origin');
+        if (acao) {
+          const requestedHeaders = headers.get('access-control-request-headers');
+          preflightHeaders.set('access-control-allow-methods', 'GET, OPTIONS');
+          preflightHeaders.set(
+            'access-control-allow-headers',
+            requestedHeaders?.trim() || 'Authorization, Content-Type, Last-Event-ID',
+          );
+          preflightHeaders.set('access-control-max-age', '600');
+          if (!preflightHeaders.has('vary')) preflightHeaders.set('vary', 'Origin');
+        }
+        await sendHttpEmptyResponse(conn, 204, 'No Content', preflightHeaders.entries());
+        return;
+      }
+
+      if (method !== 'GET') {
+        await sendHttpErrorToConn(conn, 405, 'Method Not Allowed', dynamicHeaders);
+        return;
+      }
+
+      let authResponseHeaders: HeadersInit | undefined;
+      let authSetCookies: readonly string[] | undefined;
       if (options.authorize) {
         const decision = await options.authorize(reqInfo);
         const allowed = typeof decision === 'boolean' ? decision : decision.ok;
@@ -306,14 +545,28 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
           const msg = typeof decision === 'object' && !decision.ok
             ? (decision.message ?? 'Unauthorized')
             : 'Unauthorized';
-          await sendHttpErrorToConn(conn, status, msg);
+          await sendHttpErrorToConn(conn, status, msg, dynamicHeaders);
           return;
+        }
+        if (typeof decision === 'object' && decision.ok) {
+          authResponseHeaders = decision.responseHeaders;
+          authSetCookies = decision.setCookies;
         }
       }
       if (closing) return;
-      const dynamicHeaders = options.resolveHeaders?.(reqInfo);
-      const responseHeadBytes = dynamicHeaders
-        ? buildSseResponseHead({ ...options.extraHeaders, ...dynamicHeaders })
+      if (options.onBeforeDeliver) {
+        await options.onBeforeDeliver(reqInfo);
+      }
+      if (closing) return;
+
+      const combinedHeaders = buildCombinedHeaderEntries(
+        options.extraHeaders,
+        dynamicHeaders,
+        authResponseHeaders,
+        authSetCookies,
+      );
+      const responseHeadBytes = combinedHeaders
+        ? buildSseResponseHead(combinedHeaders)
         : staticResponseHeadBytes;
       await writeAllToConn(conn, responseHeadBytes);
 
@@ -355,15 +608,8 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
       }
       topicSet.add(subscriber);
 
-      let targetSet = subscribersByTarget.get(target);
-      if (!targetSet) {
-        targetSet = new Set();
-        subscribersByTarget.set(target, targetSet);
-      }
-      targetSet.add(subscriber);
-
       ensureKeepaliveTimer();
-      ensureUpstreamPump(target);
+      attachSubscriberToUpstream(target, reqInfo, subscriber);
 
       const eofProbe = new Uint8Array(64);
       while (!subscriber.closed && !closing) {
@@ -376,7 +622,7 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
         if (n === null) break;
       }
     } catch {
-      // Dropped or reset client socket.
+      // Dropped or reset client socket, or failed pre-delivery renewal barrier.
     } finally {
       activeConns.delete(conn);
       if (sub) cleanupSubscriber(sub);
@@ -402,9 +648,13 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
     }
   })();
 
+  const formattedHost = netAddr.hostname.includes(':') && !netAddr.hostname.startsWith('[')
+    ? `[${netAddr.hostname}]`
+    : netAddr.hostname;
+
   return {
     addr: { hostname: netAddr.hostname, port: netAddr.port },
-    url: `http://${netAddr.hostname}:${netAddr.port}`,
+    url: `http://${formattedHost}:${netAddr.port}`,
     publishRaw: (topic: string, rawSseBytes: Uint8Array) =>
       publishChunkToTopic(topic, encodeHttp1SseChunk(rawSseBytes)),
     broadcastEvent: (topic: string, event: TcpSseBroadcastEvent) =>
@@ -425,15 +675,17 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
         clearInterval(keepaliveTimer);
         keepaliveTimer = undefined;
       }
-      for (const controller of upstreamControllers.values()) controller.abort();
-      upstreamControllers.clear();
+      const pumpsSnapshot = [...allUpstreamPumps];
+      for (const pump of pumpsSnapshot) {
+        pump.controller.abort();
+      }
+      sharedPumpsByTarget.clear();
 
       const activeSubs: InternalSubscriber[] = [];
       for (const set of subscribersByTopic.values()) {
         for (const sub of set) activeSubs.push(sub);
       }
       subscribersByTopic.clear();
-      subscribersByTarget.clear();
 
       if (activeSubs.length > 0) {
         await flushFinalChunkAndCloseSubscribers(activeSubs);
@@ -446,7 +698,11 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
       }
       activeConns.clear();
 
-      await Promise.allSettled([acceptLoop, ...activeSocketTasks, ...upstreamTasks.values()]);
+      await Promise.allSettled([
+        acceptLoop,
+        ...activeSocketTasks,
+        ...pumpsSnapshot.map((pump) => pump.task),
+      ]);
     },
   };
 }
@@ -459,7 +715,7 @@ function emitStructuredFallbackWarning(
 ): void {
   onWarning?.({
     level: 'warn',
-    scope: '@netscript/plugin-streams-core/sse',
+    scope: '@netscript/plugin-streams-core/tcp-sse',
     reason,
     transport: 'readable-stream',
     message: warning,

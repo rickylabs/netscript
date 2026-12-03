@@ -1,7 +1,9 @@
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { fromFileUrl } from 'jsr:@std/path@^1';
 import type { AuthorizerPort } from '@netscript/service/auth';
 import { createStaticCredentialAuthenticator } from '@netscript/service/auth';
 import { startStreamsService } from '../../mod.ts';
+import { createRuntimeSandbox } from './test_utils/service-runtime-fixture.ts';
 
 async function readUntil(
   reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -390,5 +392,200 @@ Deno.test({
     } finally {
       await guardedService.stop();
     }
+
+    // 4. Service-level CORS preflight, exposed discovery headers, callback origins, rotated cookies, and traversal rejection.
+    const callbackService = await startStreamsService({
+      auth: {
+        authn: {
+          authenticator: {
+            authenticate(req) {
+              if (req.header('authorization') !== 'Bearer reader') {
+                return Promise.resolve({ ok: false, reason: 'Bad token' });
+              }
+              return Promise.resolve({
+                ok: true,
+                principal: {
+                  subject: 'reader',
+                  scopes: [],
+                  roles: [],
+                  scheme: 'bearer',
+                  claims: {},
+                },
+                responseHeaders: { 'x-session-refreshed': '1' },
+                setCookies: ['rotated=abc; Path=/; HttpOnly'],
+              });
+            },
+          },
+          protect: ['/v1/stream'],
+        },
+        authz: {
+          authorizer: {
+            authorize({ path }) {
+              return Promise.resolve(
+                path.startsWith('/v1/stream/allowed')
+                  ? { allow: true }
+                  : { allow: false, reason: 'Forbidden' },
+              );
+            },
+          },
+        },
+      },
+      cors: {
+        origin: (origin) => (origin === 'https://cb.example' ? origin : undefined),
+        credentials: true,
+      },
+      sseTransport: 'tcpconn-http1',
+      serve: { hostname: '127.0.0.1', port: 0, handleSignals: false, exitOnSignal: false },
+    });
+
+    try {
+      const base = `http://127.0.0.1:${callbackService.addr.port}`;
+      const createRes = await fetch(`${base}/v1/stream/allowed/topic`, {
+        method: 'PUT',
+        headers: { 'content-type': 'text/plain', authorization: 'Bearer reader' },
+        body: 'hello\n',
+      });
+      assertEquals(createRes.ok, true);
+      await createRes.body?.cancel();
+
+      // Discovery expose-headers must expose x-netscript-sse-transport & x-netscript-tcpsse-url (WTVU).
+      const discAc = new AbortController();
+      const discRes = await fetch(`${base}/v1/stream/allowed/topic?offset=-1&live=sse`, {
+        headers: { authorization: 'Bearer reader', origin: 'https://cb.example' },
+        signal: discAc.signal,
+      });
+      const exposed = (discRes.headers.get('access-control-expose-headers') ?? '').toLowerCase();
+      assertStringIncludes(exposed, 'x-netscript-sse-transport');
+      assertStringIncludes(exposed, 'x-netscript-tcpsse-url');
+      const tcpSseUrl = discRes.headers.get('x-netscript-tcpsse-url')!;
+      await discRes.body?.cancel().catch(() => {});
+      discAc.abort();
+
+      // OPTIONS preflight + callback CORS origin (WTVM + WTVg).
+      const preflight = await fetch(`${tcpSseUrl}/v1/stream/allowed/topic?offset=-1&live=sse`, {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://cb.example',
+          'access-control-request-headers': 'authorization',
+        },
+      });
+      assertEquals(preflight.status, 204);
+      assertEquals(preflight.headers.get('access-control-allow-origin'), 'https://cb.example');
+      assertEquals(preflight.headers.get('access-control-allow-credentials'), 'true');
+      await preflight.body?.cancel();
+
+      // Traversal attempt rejected with 400 before prefix authz (WTUx).
+      const badConn = await Deno.connect({
+        hostname: '127.0.0.1',
+        port: Number(new URL(tcpSseUrl).port),
+      });
+      await badConn.write(
+        new TextEncoder().encode(
+          `GET /v1/stream/allowed/../secret?offset=-1&live=sse HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer reader\r\n\r\n`,
+        ),
+      );
+      const badBuf = new Uint8Array(512);
+      const badLen = await badConn.read(badBuf);
+      const badResp = badLen ? new TextDecoder().decode(badBuf.subarray(0, badLen)) : '';
+      assertStringIncludes(badResp, 'HTTP/1.1 400 Bad Request');
+      badConn.close();
+
+      // Rotated responseHeaders + setCookies + callback ACAO delivered on GET (WTVD + WTVg).
+      const streamAc = new AbortController();
+      const streamRes = await fetch(`${tcpSseUrl}/v1/stream/allowed/topic?offset=-1&live=sse`, {
+        headers: { authorization: 'Bearer reader', origin: 'https://cb.example' },
+        signal: streamAc.signal,
+      });
+      assertEquals(streamRes.status, 200);
+      assertEquals(streamRes.headers.get('access-control-allow-origin'), 'https://cb.example');
+      assertEquals(streamRes.headers.get('x-session-refreshed'), '1');
+      assertEquals(streamRes.headers.getSetCookie(), ['rotated=abc; Path=/; HttpOnly']);
+      const r = streamRes.body!.getReader();
+      assertStringIncludes(await readUntil(r, 'hello'), 'hello');
+      await r.cancel().catch(() => {});
+      streamAc.abort();
+
+      const closeAllowedRes = await fetch(`${base}/v1/stream/allowed/topic`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'text/plain',
+          'stream-closed': 'true',
+          authorization: 'Bearer reader',
+        },
+      });
+      await closeAllowedRes.body?.cancel();
+    } finally {
+      await callbackService.stop();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    'streams service TcpConn SSE delivers over file-backed STREAMS_DATA_DIR with sliding-TTL barrier',
+  sanitizeResources: true,
+  sanitizeOps: true,
+  sanitizeExit: true,
+  async fn() {
+    await using sandbox = await createRuntimeSandbox('tcp-sse-file');
+    const dataDir = `${sandbox.scratch}/data`;
+    await Deno.mkdir(dataDir, { recursive: true });
+    const pluginRoot = fromFileUrl(new URL('../../../', import.meta.url));
+    const script = `import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
+import { startStreamsService } from '@netscript/plugin-streams/service';
+Deno.chdir(${JSON.stringify(sandbox.scratch)});
+Deno.env.set('STREAMS_DATA_DIR', ${JSON.stringify(dataDir)});
+const service = await startStreamsService({
+  auth: { public: true, reason: 'tcp-sse file-backed barrier test' },
+  sseTransport: 'tcpconn-http1',
+  serve: { hostname: '127.0.0.1', port: 0, handleSignals: false, exitOnSignal: false },
+});
+try {
+  const base = \`http://127.0.0.1:\${service.addr.port}\`;
+  const putRes = await fetch(\`\${base}/v1/stream/file-topic\`, {
+    method: 'PUT',
+    headers: { 'content-type': 'text/plain', 'stream-ttl': '60' },
+    body: 'hello-file\\n',
+  });
+  assertEquals(putRes.ok, true);
+  await putRes.body?.cancel();
+
+  const discAc = new AbortController();
+  const discRes = await fetch(\`\${base}/v1/stream/file-topic?offset=-1&live=sse\`, {
+    signal: discAc.signal,
+  });
+  const tcpSseUrl = discRes.headers.get('x-netscript-tcpsse-url');
+  assert(tcpSseUrl);
+  await discRes.body?.cancel().catch(() => {});
+  discAc.abort();
+
+  const sseAc = new AbortController();
+  const sseRes = await fetch(\`\${tcpSseUrl}/v1/stream/file-topic?offset=-1&live=sse\`, {
+    signal: sseAc.signal,
+  });
+  assertEquals(sseRes.status, 200);
+  const reader = sseRes.body!.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  while (!text.includes('hello-file')) {
+    const next = await reader.read();
+    if (next.done) break;
+    if (next.value) text += decoder.decode(next.value, { stream: true });
+  }
+  assertStringIncludes(text, 'hello-file');
+  await reader.cancel().catch(() => {});
+  sseAc.abort();
+
+  const closeRes = await fetch(\`\${base}/v1/stream/file-topic\`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain', 'stream-closed': 'true' },
+  });
+  await closeRes.body?.cancel();
+} finally {
+  await service.stop();
+}
+`;
+    const run = await sandbox.run(script, { cwd: pluginRoot, preferredPorts: [] });
+    assertEquals(run.code, 0, `${run.stderr}\n${run.stdout}`);
   },
 });

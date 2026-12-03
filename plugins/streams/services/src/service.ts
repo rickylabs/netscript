@@ -71,7 +71,68 @@ const DEFAULT_EXPOSE_HEADERS: readonly string[] = Object.freeze([
   'content-type',
   'content-encoding',
   'vary',
+  'x-netscript-sse-transport',
+  'x-netscript-tcpsse-url',
 ]);
+
+function readEnvCorsOrigins(): string[] {
+  const configured = Deno.env.get('NETSCRIPT_CORS_ORIGINS');
+  if (!configured?.trim()) return [];
+  return configured.split(',').map((entry) => entry.trim()).filter(Boolean);
+}
+
+async function resolveHubCorsHeaders(
+  cors: CorsOptions | undefined,
+  req: {
+    readonly method: string;
+    readonly path: string;
+    readonly target: string;
+    header(name: string): string | undefined;
+    headers(): Headers;
+  },
+  fallbackOrigins: readonly string[],
+  defaultExposeHeaders: readonly string[],
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const effectiveOrigin = cors?.origin ?? fallbackOrigins;
+  const requestOrigin = req.header('origin');
+  let allowOrigin: string | undefined;
+
+  if (typeof effectiveOrigin === 'string') {
+    if (effectiveOrigin === '*' && cors?.credentials) return undefined;
+    allowOrigin = effectiveOrigin;
+  } else if (Array.isArray(effectiveOrigin)) {
+    if (!requestOrigin || !effectiveOrigin.includes(requestOrigin)) return undefined;
+    if (requestOrigin === '*' && cors?.credentials) return undefined;
+    allowOrigin = requestOrigin;
+  } else if (typeof effectiveOrigin === 'function') {
+    const contextShim = {
+      req: {
+        header: (name?: string) => (name ? req.header(name) : undefined),
+        url: `http://127.0.0.1${req.target}`,
+        path: req.path,
+        method: req.method,
+        raw: new Request(`http://127.0.0.1${req.target}`, {
+          method: req.method,
+          headers: req.headers(),
+        }),
+      },
+    } as unknown as Parameters<typeof effectiveOrigin>[1];
+    const resolved = await effectiveOrigin(requestOrigin ?? '', contextShim);
+    if (!resolved || (resolved === '*' && cors?.credentials)) return undefined;
+    allowOrigin = resolved;
+  }
+
+  if (!allowOrigin) return undefined;
+  const exposeHeaders = cors?.exposeHeaders ?? defaultExposeHeaders;
+  return {
+    'access-control-allow-origin': allowOrigin,
+    ...(allowOrigin !== '*' ? { 'vary': 'Origin' } : {}),
+    ...(cors?.credentials ? { 'access-control-allow-credentials': 'true' } : {}),
+    ...(exposeHeaders.length > 0
+      ? { 'access-control-expose-headers': exposeHeaders.join(', ') }
+      : {}),
+  };
+}
 
 /**
  * Starts the native streams proxy and its factory-owned upstream server.
@@ -140,10 +201,11 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
       options.tcpConnSse === true ||
       tcpConfig?.enabled === true;
     if (tcpOptIn) {
-      const { startTcpSseHubOrFallback } = await import('@netscript/plugin-streams-core/sse');
+      const { startTcpSseHubOrFallback } = await import('@netscript/plugin-streams-core/tcp-sse');
       const hasTls = Boolean(options.serve?.tls) ||
         Boolean(Deno.env.get('NETSCRIPT_TLS_CERT_FILE') && Deno.env.get('NETSCRIPT_TLS_KEY_FILE'));
       const isPublicAuth = 'public' in options.auth && options.auth.public === true;
+      const fallbackOrigins = options.cors?.origin === undefined ? readEnvCorsOrigins() : [];
       const hubResult = startTcpSseHubOrFallback({
         enabled: true,
         hasTls,
@@ -152,28 +214,9 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
         port: tcpConfig?.port ?? 0,
         keepaliveIntervalMs: tcpConfig?.keepaliveIntervalMs,
         upstreamBaseUrl: `http://127.0.0.1:${internalPort}`,
-        resolveHeaders: (req) => {
-          const origin = options.cors?.origin;
-          if (!origin) return undefined;
-          if (typeof origin === 'string') {
-            return {
-              'access-control-allow-origin': origin,
-              ...(options.cors?.credentials && origin !== '*'
-                ? { 'access-control-allow-credentials': 'true' }
-                : {}),
-            };
-          }
-          if (Array.isArray(origin)) {
-            const requestOrigin = req.header('origin');
-            if (!requestOrigin || !origin.includes(requestOrigin)) return undefined;
-            return {
-              'access-control-allow-origin': requestOrigin,
-              'vary': 'Origin',
-              ...(options.cors?.credentials ? { 'access-control-allow-credentials': 'true' } : {}),
-            };
-          }
-          return undefined;
-        },
+        onBeforeDeliver: dataDir ? (req) => waitForFileStreamRead(server, req.path) : undefined,
+        resolveHeaders: (req) =>
+          resolveHubCorsHeaders(options.cors, req, fallbackOrigins, DEFAULT_EXPOSE_HEADERS),
         authorize: isPublicAuth ? undefined : async (req) => {
           if (!('authn' in options.auth) || !options.auth.authn) {
             return { ok: false, status: 401, message: 'Unauthorized' };
@@ -184,13 +227,11 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
           }
           if (options.auth.authz) {
             try {
-              const queryIdx = req.target.indexOf('?');
-              const rawPath = (queryIdx === -1 ? req.target : req.target.slice(0, queryIdx)) || '/';
               const decision = await options.auth.authz.authorizer.authorize({
                 principal: authResult.principal,
                 method: req.method,
                 path: req.path,
-                rawPath,
+                rawPath: req.rawPath ?? req.path,
               });
               if (!decision.allow) {
                 const status = decision.code === 'procedure_not_found'
@@ -204,7 +245,13 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
               return { ok: false, status: 403, message: 'Forbidden' };
             }
           }
-          return { ok: true };
+          return {
+            ok: true,
+            ...(authResult.responseHeaders ? { responseHeaders: authResult.responseHeaders } : {}),
+            ...(authResult.setCookies && authResult.setCookies.length > 0
+              ? { setCookies: authResult.setCookies }
+              : {}),
+          };
         },
         onWarning: (diagnostic) => {
           console.warn(JSON.stringify(diagnostic));

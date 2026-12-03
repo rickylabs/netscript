@@ -43,11 +43,13 @@ export type TcpConnSseCapabilityDecision =
 
 /** Inbound HTTP/1.1 connection metadata handed to optional `authorize` hooks. */
 export interface TcpSseRequestInfo {
-  /** HTTP request method (always `'GET'` when admitted). */
+  /** HTTP request method (`'GET'` when admitted, or `'OPTIONS'` during preflight). */
   readonly method: string;
-  /** Request path without query string. */
+  /** Canonical normalized request path without query string. */
   readonly path: string;
-  /** Raw request target including query string (`path?query`). */
+  /** Raw un-normalized request path segment before query string, when available. */
+  readonly rawPath?: string;
+  /** Canonical request target including query string (`path?query`). */
   readonly target: string;
   /** Lookup helper matching header names case-insensitively. */
   header(name: string): string | undefined;
@@ -148,17 +150,47 @@ export function formatSseEventFrame(event: TcpSseBroadcastEvent): Uint8Array {
     prefix += `retry: ${Math.floor(event.retry)}\n`;
   }
   if (typeof event.data === 'string') {
-    const body = event.data.split(/\r?\n/).map((line) => `data: ${line}`).join('\n');
+    const body = event.data.split(/\r\n|\r|\n/).map((line) => `data: ${line}`).join('\n');
     return HEADER_ENCODER.encode(`${prefix}${body}\n\n`);
   }
-  const prefixBytes = HEADER_ENCODER.encode(`${prefix}data: `);
+  const lineSlices: Uint8Array[] = [];
+  let lineStart = 0;
+  for (let i = 0; i < event.data.byteLength; i++) {
+    const byte = event.data[i];
+    if (byte === 13 || byte === 10) {
+      lineSlices.push(event.data.subarray(lineStart, i));
+      if (byte === 13 && i + 1 < event.data.byteLength && event.data[i + 1] === 10) {
+        i += 1;
+      }
+      lineStart = i + 1;
+    }
+  }
+  lineSlices.push(event.data.subarray(lineStart));
+
+  const prefixBytes = HEADER_ENCODER.encode(prefix);
+  const dataPrefixBytes = HEADER_ENCODER.encode('data: ');
+  const newlineByte = new Uint8Array([10]);
   const suffixBytes = HEADER_ENCODER.encode('\n\n');
-  const combined = new Uint8Array(
-    prefixBytes.byteLength + event.data.byteLength + suffixBytes.byteLength,
-  );
-  combined.set(prefixBytes, 0);
-  combined.set(event.data, prefixBytes.byteLength);
-  combined.set(suffixBytes, prefixBytes.byteLength + event.data.byteLength);
+  let totalBytes = prefixBytes.byteLength + suffixBytes.byteLength;
+  for (let idx = 0; idx < lineSlices.length; idx++) {
+    if (idx > 0) totalBytes += newlineByte.byteLength;
+    totalBytes += dataPrefixBytes.byteLength + lineSlices[idx].byteLength;
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  combined.set(prefixBytes, offset);
+  offset += prefixBytes.byteLength;
+  for (let idx = 0; idx < lineSlices.length; idx++) {
+    if (idx > 0) {
+      combined.set(newlineByte, offset);
+      offset += newlineByte.byteLength;
+    }
+    combined.set(dataPrefixBytes, offset);
+    offset += dataPrefixBytes.byteLength;
+    combined.set(lineSlices[idx], offset);
+    offset += lineSlices[idx].byteLength;
+  }
+  combined.set(suffixBytes, offset);
   return combined;
 }
 
@@ -166,7 +198,55 @@ export interface ParsedHttpHead {
   readonly method: string;
   readonly target: string;
   readonly path: string;
+  readonly rawPath: string;
   readonly headers: Headers;
+}
+
+function canonicalizeRequestTarget(rawTarget: string): {
+  readonly path: string;
+  readonly rawPath: string;
+  readonly target: string;
+} | null {
+  if (!rawTarget.startsWith('/') || rawTarget.startsWith('//') || rawTarget.includes('#')) {
+    return null;
+  }
+  for (let i = 0; i < rawTarget.length; i++) {
+    const code = rawTarget.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return null;
+  }
+  const queryIdx = rawTarget.indexOf('?');
+  const rawPath = queryIdx >= 0 ? rawTarget.slice(0, queryIdx) : rawTarget;
+  if (rawPath.includes('//') || rawPath.includes('\\')) {
+    return null;
+  }
+  const segments = rawPath === '/' ? [''] : rawPath.slice(1).split('/');
+  for (const segment of segments) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return null;
+    }
+    if (
+      decoded === '.' ||
+      decoded === '..' ||
+      decoded.includes('/') ||
+      decoded.includes('\\') ||
+      decoded.includes('\0')
+    ) {
+      return null;
+    }
+  }
+  const parsedUrl = URL.parse(`http://127.0.0.1${rawTarget}`);
+  if (!parsedUrl || parsedUrl.origin !== 'http://127.0.0.1') {
+    return null;
+  }
+  const path = parsedUrl.pathname;
+  return {
+    path,
+    rawPath,
+    target: `${path}${parsedUrl.search}`,
+  };
 }
 
 function parseHttpRequestHead(rawHead: string): ParsedHttpHead | null {
@@ -177,10 +257,9 @@ function parseHttpRequestHead(rawHead: string): ParsedHttpHead | null {
   const secondSpace = firstSpace > 0 ? requestLine.indexOf(' ', firstSpace + 1) : -1;
   if (firstSpace <= 0 || secondSpace <= firstSpace) return null;
   const method = requestLine.slice(0, firstSpace).toUpperCase();
-  const target = requestLine.slice(firstSpace + 1, secondSpace);
-  if (!target.startsWith('/')) return null;
-  const queryIdx = target.indexOf('?');
-  const path = queryIdx >= 0 ? target.slice(0, queryIdx) : target;
+  const rawTarget = requestLine.slice(firstSpace + 1, secondSpace);
+  const canonical = canonicalizeRequestTarget(rawTarget);
+  if (!canonical) return null;
   const headers = new Headers();
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i];
@@ -191,7 +270,13 @@ function parseHttpRequestHead(rawHead: string): ParsedHttpHead | null {
     const value = line.slice(colon + 1).trim();
     if (name) headers.append(name, value);
   }
-  return { method, target, path, headers };
+  return {
+    method,
+    target: canonical.target,
+    path: canonical.path,
+    rawPath: canonical.rawPath,
+    headers,
+  };
 }
 
 function findHeaderTerminator(buf: Uint8Array, length: number): number {
@@ -260,7 +345,25 @@ function stripAsciiControlChars(value: string, disallowColon = false): string {
   return out;
 }
 
-export function buildSseResponseHead(extraHeaders?: Readonly<Record<string, string>>): Uint8Array {
+function formatExtraHeaderLines(
+  extraHeaders?: Readonly<Record<string, string>> | Iterable<readonly [string, string]>,
+): string[] {
+  if (!extraHeaders) return [];
+  const entries = Symbol.iterator in Object(extraHeaders)
+    ? (extraHeaders as Iterable<readonly [string, string]>)
+    : Object.entries(extraHeaders as Readonly<Record<string, string>>);
+  const lines: string[] = [];
+  for (const [k, v] of entries) {
+    const sanitizedKey = stripAsciiControlChars(k, true);
+    const sanitizedVal = stripAsciiControlChars(v);
+    if (sanitizedKey) lines.push(`${sanitizedKey}: ${sanitizedVal}`);
+  }
+  return lines;
+}
+
+export function buildSseResponseHead(
+  extraHeaders?: Readonly<Record<string, string>> | Iterable<readonly [string, string]>,
+): Uint8Array {
   const lines = [
     'HTTP/1.1 200 OK',
     'Content-Type: text/event-stream; charset=utf-8',
@@ -268,28 +371,51 @@ export function buildSseResponseHead(extraHeaders?: Readonly<Record<string, stri
     'Connection: close',
     'Transfer-Encoding: chunked',
     'X-NetScript-Sse-Transport: tcpconn-http1',
+    ...formatExtraHeaderLines(extraHeaders),
+    '',
+    '',
   ];
-  if (extraHeaders) {
-    for (const [k, v] of Object.entries(extraHeaders)) {
-      const sanitizedKey = stripAsciiControlChars(k, true);
-      const sanitizedVal = stripAsciiControlChars(v);
-      if (sanitizedKey) lines.push(`${sanitizedKey}: ${sanitizedVal}`);
-    }
-  }
-  lines.push('', '');
   return HEADER_ENCODER.encode(lines.join('\r\n'));
+}
+
+export async function sendHttpEmptyResponse(
+  conn: Deno.Conn,
+  status: number,
+  reasonText: string,
+  extraHeaders?: Readonly<Record<string, string>> | Iterable<readonly [string, string]>,
+): Promise<void> {
+  const safeReason = stripAsciiControlChars(reasonText).trim() || 'OK';
+  const lines = [
+    `HTTP/1.1 ${status} ${safeReason}`,
+    'Content-Length: 0',
+    'Connection: close',
+    ...formatExtraHeaderLines(extraHeaders),
+    '',
+    '',
+  ];
+  try {
+    await writeAllToConn(conn, HEADER_ENCODER.encode(lines.join('\r\n')));
+  } catch { /* ignore socket close errors */ }
 }
 
 export async function sendHttpErrorToConn(
   conn: Deno.Conn,
   status: number,
   message: string,
+  extraHeaders?: Readonly<Record<string, string>> | Iterable<readonly [string, string]>,
 ): Promise<void> {
   const body = HEADER_ENCODER.encode(JSON.stringify({ error: message }));
   const safeReason = stripAsciiControlChars(message).trim() || 'Error';
-  const head = HEADER_ENCODER.encode(
-    `HTTP/1.1 ${status} ${safeReason}\r\nContent-Type: application/json\r\nContent-Length: ${body.byteLength}\r\nConnection: close\r\n\r\n`,
-  );
+  const lines = [
+    `HTTP/1.1 ${status} ${safeReason}`,
+    'Content-Type: application/json',
+    `Content-Length: ${body.byteLength}`,
+    'Connection: close',
+    ...formatExtraHeaderLines(extraHeaders),
+    '',
+    '',
+  ];
+  const head = HEADER_ENCODER.encode(lines.join('\r\n'));
   try {
     await writeAllToConn(conn, head);
     await writeAllToConn(conn, body);

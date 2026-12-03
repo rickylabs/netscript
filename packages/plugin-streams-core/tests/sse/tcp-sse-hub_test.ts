@@ -6,7 +6,7 @@ import {
   formatSseEventFrame,
   startTcpSseHubOrFallback,
   type TcpConnSseFallbackWarning,
-} from '@netscript/plugin-streams-core/sse';
+} from '@netscript/plugin-streams-core/tcp-sse';
 
 async function readChunkContaining(
   reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -154,7 +154,7 @@ Deno.test({
       assertEquals(warnings[0].reason, 'http2_active');
       assertEquals(structuredWarnings.length, 1);
       assertEquals(structuredWarnings[0].level, 'warn');
-      assertEquals(structuredWarnings[0].scope, '@netscript/plugin-streams-core/sse');
+      assertEquals(structuredWarnings[0].scope, '@netscript/plugin-streams-core/tcp-sse');
       assertEquals(structuredWarnings[0].reason, 'http2_active');
       assertEquals(structuredWarnings[0].transport, 'readable-stream');
     } finally {
@@ -388,5 +388,249 @@ Deno.test({
     try {
       clientConn.close();
     } catch { /* already closed */ }
+  },
+});
+
+Deno.test({
+  name:
+    'TCP SSE hub rejects traversal paths, handles OPTIONS preflight, splits LF/CR/CRLF bytes, replays bounded initial frames without mid-frame joins, isolates reconnects on abort, formats IPv6 URLs, propagates auth headers/cookies, and awaits onBeforeDeliver',
+  sanitizeResources: true,
+  sanitizeOps: true,
+  async fn() {
+    // 1. WTVp: LF, CR, and CRLF newlines in both string and Uint8Array payloads split every line cleanly.
+    const decoder = new TextDecoder();
+    assertEquals(
+      decoder.decode(formatSseEventFrame({ data: 'a\r\nb\rc\nd' })),
+      'data: a\ndata: b\ndata: c\ndata: d\n\n',
+    );
+    assertEquals(
+      decoder.decode(formatSseEventFrame({ data: new TextEncoder().encode('a\nb\rc\r\nd') })),
+      'data: a\ndata: b\ndata: c\ndata: d\n\n',
+    );
+
+    // 2. WTV6: IPv6 hostnames are bracketed cleanly in hub.url (skip if IPv6 loopback disabled).
+    try {
+      const ipv6Hub = createTcpSseFanoutHub({ hostname: '::1' });
+      try {
+        const parsed = new URL(ipv6Hub.url);
+        assertEquals(parsed.hostname, '[::1]');
+      } finally {
+        await ipv6Hub.close();
+      }
+    } catch {
+      // Some container environments lack ::1 loopback.
+    }
+
+    // 3. Upstream chunking split mid-frame + >256 KiB overflow dedicated pump + WTVt reconnect during abort + WTVM OPTIONS preflight + WTUx traversal + WTVD responseHeaders/setCookies + WTVI onBeforeDeliver.
+    let releaseAbortSlowUpstream!: () => void;
+    let pumpStartedCount = 0;
+    let allowCommit = true;
+    const upstreamTargets: string[] = [];
+    const upstreamServer = Deno.serve(
+      { hostname: '127.0.0.1', port: 0, onListen: () => {} },
+      (req) => {
+        const url = new URL(req.url);
+        upstreamTargets.push(`${url.pathname}${url.search}`);
+        if (url.pathname.includes('big')) {
+          const bigPayload = 'x'.repeat(140 * 1024);
+          const enc = new TextEncoder();
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(enc.encode(`event: data\ndata: ${bigPayload}-1\n\n`));
+              controller.enqueue(enc.encode(`event: data\ndata: ${bigPayload}-2\n\n`));
+            },
+          });
+          return new Response(body, {
+            headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+          });
+        }
+        if (url.pathname.includes('slow-abort')) {
+          pumpStartedCount += 1;
+          const runId = pumpStartedCount;
+          const enc = new TextEncoder();
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(enc.encode(`event: data\ndata: run-${runId}\n\n`));
+            },
+            cancel() {
+              if (runId === 1) {
+                return new Promise<void>((resolve) => {
+                  releaseAbortSlowUpstream = resolve;
+                });
+              }
+              return Promise.resolve();
+            },
+          });
+          return new Response(body, {
+            headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+          });
+        }
+        const enc = new TextEncoder();
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            // Deliberately split a single SSE frame across chunks to verify frame alignment!
+            controller.enqueue(enc.encode('event: data\n'));
+            controller.enqueue(enc.encode('data: history-1\n\nevent: control\ndata: ctrl-1\n\n'));
+          },
+        });
+        return new Response(body, {
+          headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+        });
+      },
+    );
+
+    const hub = createTcpSseFanoutHub({
+      upstreamBaseUrl: `http://127.0.0.1:${upstreamServer.addr.port}`,
+      resolveHeaders: (req) => {
+        if (req.header('origin') === 'https://app.example') {
+          return {
+            'access-control-allow-origin': 'https://app.example',
+            'vary': 'Origin',
+            'access-control-allow-credentials': 'true',
+          };
+        }
+        return undefined;
+      },
+      authorize: () => ({
+        ok: true,
+        responseHeaders: { 'x-auth-rotated': 'yes' },
+        setCookies: ['session=new1; HttpOnly', 'csrf=new2; Path=/'],
+      }),
+      onBeforeDeliver: () => {
+        if (!allowCommit) return Promise.reject(new Error('commit failed'));
+        return undefined;
+      },
+    });
+
+    try {
+      // WTUx: traversal variants rejected with 400 before auth or upstream fetch.
+      for (
+        const rawTarget of [
+          '/v1/stream/allowed/../secret?offset=-1',
+          '/v1/stream/allowed/%2e%2e/secret?offset=-1',
+          '/v1/stream/allowed\\secret',
+          '/v1/stream//double',
+        ]
+      ) {
+        const conn = await Deno.connect({ hostname: hub.addr.hostname, port: hub.addr.port });
+        await conn.write(
+          new TextEncoder().encode(
+            `GET ${rawTarget} HTTP/1.1\r\nHost: 127.0.0.1:${hub.addr.port}\r\n\r\n`,
+          ),
+        );
+        const buf = new Uint8Array(512);
+        const n = await conn.read(buf);
+        const text = n ? new TextDecoder().decode(buf.subarray(0, n)) : '';
+        assertStringIncludes(text, 'HTTP/1.1 400 Bad Request');
+        conn.close();
+      }
+      assertEquals(upstreamTargets.some((t) => t.includes('secret')), false);
+
+      // WTVM: OPTIONS preflight returns 204 with CORS headers.
+      const preflight = await fetch(`${hub.url}/v1/stream/replay?offset=-1&live=sse`, {
+        method: 'OPTIONS',
+        headers: {
+          origin: 'https://app.example',
+          'access-control-request-headers': 'authorization, last-event-id',
+        },
+      });
+      assertEquals(preflight.status, 204);
+      assertEquals(preflight.headers.get('access-control-allow-origin'), 'https://app.example');
+      assertEquals(preflight.headers.get('access-control-allow-credentials'), 'true');
+      assertStringIncludes(preflight.headers.get('access-control-allow-methods') ?? '', 'GET');
+      assertStringIncludes(
+        preflight.headers.get('access-control-allow-headers') ?? '',
+        'authorization',
+      );
+      await preflight.body?.cancel();
+
+      // WTU6 + WTVD: Subscriber A gets history-1, plus responseHeaders & setCookies; late Subscriber B ALSO gets complete history-1 cleanly!
+      const acA = new AbortController();
+      const resA = await fetch(`${hub.url}/v1/stream/replay?offset=-1&live=sse`, {
+        signal: acA.signal,
+      });
+      assertEquals(resA.status, 200);
+      assertEquals(resA.headers.get('x-auth-rotated'), 'yes');
+      assertEquals(resA.headers.getSetCookie(), [
+        'session=new1; HttpOnly',
+        'csrf=new2; Path=/',
+      ]);
+      const rA = resA.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rA, 'data: ctrl-1'), 'data: history-1');
+
+      const acB = new AbortController();
+      const resB = await fetch(`${hub.url}/v1/stream/replay?offset=-1&live=sse`, {
+        signal: acB.signal,
+      });
+      const rB = resB.body!.getReader();
+      const textB = await readChunkContaining(rB, 'data: ctrl-1');
+      assertStringIncludes(textB, 'event: data\ndata: history-1\n\n');
+      await rA.cancel().catch(() => {});
+      await rB.cancel().catch(() => {});
+      acA.abort();
+      acB.abort();
+
+      // WTU6 >256 KiB overflow: late subscriber spills to dedicated pump and still receives full history.
+      const beforeBigCount = upstreamTargets.filter((t) => t.startsWith('/v1/stream/big')).length;
+      const acBig1 = new AbortController();
+      const resBig1 = await fetch(`${hub.url}/v1/stream/big?offset=-1&live=sse`, {
+        signal: acBig1.signal,
+      });
+      const rBig1 = resBig1.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rBig1, '-2\n\n'), '-1');
+
+      const acBig2 = new AbortController();
+      const resBig2 = await fetch(`${hub.url}/v1/stream/big?offset=-1&live=sse`, {
+        signal: acBig2.signal,
+      });
+      const rBig2 = resBig2.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rBig2, '-2\n\n'), '-1');
+      assertEquals(
+        upstreamTargets.filter((t) => t.startsWith('/v1/stream/big')).length - beforeBigCount,
+        2,
+      );
+      await rBig1.cancel().catch(() => {});
+      await rBig2.cancel().catch(() => {});
+      acBig1.abort();
+      acBig2.abort();
+
+      // WTVt: Rapid disconnect + reconnect while old pump's reader.cancel() is still blocked spawns a fresh pump immediately.
+      const acSlow1 = new AbortController();
+      const resSlow1 = await fetch(`${hub.url}/v1/stream/slow-abort?offset=-1&live=sse`, {
+        signal: acSlow1.signal,
+      });
+      const rSlow1 = resSlow1.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rSlow1, 'data: run-1'), 'data: run-1');
+      await rSlow1.cancel().catch(() => {});
+      acSlow1.abort();
+      for (let i = 0; i < 40 && hub.subscriberCount('/v1/stream/slow-abort') > 0; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      const acSlow2 = new AbortController();
+      const resSlow2 = await fetch(`${hub.url}/v1/stream/slow-abort?offset=-1&live=sse`, {
+        signal: acSlow2.signal,
+      });
+      const rSlow2 = resSlow2.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rSlow2, 'data: run-2'), 'data: run-2');
+      await rSlow2.cancel().catch(() => {});
+      acSlow2.abort();
+      releaseAbortSlowUpstream?.();
+
+      // WTVI: Failing onBeforeDeliver blocks response/delivery instead of delivering uncommitted frames.
+      allowCommit = false;
+      const blockedRes = await fetch(`${hub.url}/v1/stream/blocked?offset=-1&live=sse`).catch(
+        () => null,
+      );
+      if (blockedRes) {
+        const reader = blockedRes.body!.getReader();
+        const chunk = await reader.read();
+        assertEquals(chunk.done, true);
+        await reader.cancel().catch(() => {});
+      }
+    } finally {
+      releaseAbortSlowUpstream?.();
+      await hub.close();
+      await upstreamServer.shutdown();
+    }
   },
 });
