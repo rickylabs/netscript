@@ -8,6 +8,7 @@ import {
   resolveMcpUiHostStyles,
   TOKEN_PRESETS,
 } from '../../tokens.ts';
+import { resolveMcpUiHostStyles as resolveFromTokenConfig } from '../../token-config.ts';
 
 Deno.test('buildTokens emits deterministic guest-tokens.css and 76-key mcp-ui-styles.json across all presets and schemes', async () => {
   assertEquals(APP_TOKEN_FILES.length, 5);
@@ -100,7 +101,34 @@ Deno.test('resolveMcpUiHostStyles returns all 76 variables from bundled or custo
     true,
   );
 
-  // Rejects unknown preset or prototype keys fail-closed
+  // Rejects unknown preset, prototype keys, and incomplete custom bundles fail-closed
   assertThrows(() => resolveMcpUiHostStyles('does-not-exist', 'light'), Error, 'Unknown');
   assertThrows(() => resolveMcpUiHostStyles('toString', 'light'), Error, 'Unknown');
+  assertThrows(
+    () => resolveMcpUiHostStyles('ns-one', 'light', null as unknown as McpUiHostStylesBundle),
+    Error,
+    'Invalid MCP UI host styles bundle',
+  );
+  assertThrows(
+    () =>
+      resolveMcpUiHostStyles('ns-one', 'light', {
+        schemaVersion: 1,
+        keys: MCP_UI_STYLE_VARIABLE_KEYS,
+        presets: { 'ns-one': {} },
+      } as unknown as McpUiHostStylesBundle),
+    Error,
+    'missing "light" scheme',
+  );
+  assertThrows(
+    () =>
+      resolveMcpUiHostStyles('ns-one', 'light', {
+        schemaVersion: 1,
+        keys: MCP_UI_STYLE_VARIABLE_KEYS,
+        presets: { 'ns-one': { light: { '--color-background-primary': '#fff' }, dark: {} } },
+      } as unknown as McpUiHostStylesBundle),
+    Error,
+    'missing valid value',
+  );
+  // Lightweight browser-safe token-config entrypoint resolves the exact same 76 variables
+  assertEquals(resolveFromTokenConfig('ns-one', 'dark').variables, dark.variables);
 });

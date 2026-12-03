@@ -25,6 +25,40 @@ export const FRESH_UI_A2UI_CATALOG: FreshUiA2uiCatalog = compileFreshUiA2uiCatal
   componentContracts,
 );
 
+export type {
+  A2uiAction,
+  A2uiCatalogDefinition,
+  A2uiComponentSchema,
+  A2uiDataBinding,
+  A2uiDynamicBoolean,
+  A2uiDynamicNumber,
+  A2uiDynamicString,
+  A2uiDynamicValue,
+  A2uiEventAction,
+  A2uiFunctionAction,
+  A2uiFunctionAllowedCaller,
+  A2uiFunctionCall,
+  A2uiFunctionReturnType,
+  A2uiFunctionSchema,
+  A2uiTemplateChildList,
+} from '@netscript/ai/a2ui';
+export type {
+  A2uiBuilderNode,
+  A2uiChildInput,
+  A2uiChildrenInput,
+  BUILDER_NODE_BRAND,
+} from '@netscript/ai/a2ui/macros';
+export type {
+  ComponentContract,
+  ComponentContractCatalog,
+  ContractAttribute,
+  ContractKey,
+  ContractPart,
+  ContractProp,
+  ContractSlot,
+  ContractValue,
+} from '../contracts/component-contract.ts';
+
 export {
   type A2uiCatalogLike,
   compileFreshUiA2uiCatalog,

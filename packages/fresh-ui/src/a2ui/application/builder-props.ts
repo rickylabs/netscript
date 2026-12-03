@@ -115,6 +115,8 @@ export interface FreshUiButtonProps extends FreshUiBuilderBaseProps {
   readonly loading?: A2uiDynamicBoolean;
   /** Optional child components inside the button. */
   readonly children?: A2uiChildrenInput;
+  /** Declarative A2UI action dispatched when the button is activated. */
+  readonly action?: A2uiAction;
 }
 
 /** Props for `freshUiComponents.card` (`Card`, spec `D3`). */
@@ -136,11 +138,11 @@ export interface FreshUiChartProps extends FreshUiBuilderBaseProps {
   /** Chart geometry type. */
   readonly type?: 'area' | 'line';
   /** Chart data points array (or dynamic data-model binding). */
-  readonly data?: A2uiDynamicValue;
+  readonly data: A2uiDynamicValue;
   /** Series configuration array (or dynamic data-model binding). */
-  readonly series?: A2uiDynamicValue;
+  readonly series: A2uiDynamicValue;
   /** Chart heading. */
-  readonly title?: A2uiDynamicString;
+  readonly title: A2uiDynamicString;
   /** Chart subtitle or summary. */
   readonly description?: A2uiDynamicString;
   /** Accessible chart label. */
@@ -183,6 +185,8 @@ export interface FreshUiCitationChipProps extends FreshUiBuilderBaseProps {
   readonly active?: A2uiDynamicBoolean;
   /** Interaction state. */
   readonly state?: 'rest' | 'hover' | 'focus' | 'active';
+  /** Declarative A2UI action dispatched on chip activation. */
+  readonly action?: A2uiAction;
 }
 
 /** Props for `freshUiComponents.codeBlock` (`CodeBlock`, spec `D8`). */
@@ -300,7 +304,7 @@ export interface FreshUiItemProps extends FreshUiBuilderBaseProps {
   /** Leading media slot child. */
   readonly media?: A2uiChildInput;
   /** Title slot child. */
-  readonly title?: A2uiChildInput;
+  readonly title: A2uiChildInput;
   /** Description slot child. */
   readonly description?: A2uiChildInput;
   /** Header slot child. */
@@ -370,7 +374,7 @@ export interface FreshUiProgressProps extends FreshUiBuilderBaseProps {
 /** Props for `freshUiComponents.prose` (`Prose`, spec `X1`). */
 export interface FreshUiProseProps extends FreshUiBuilderBaseProps {
   /** Markdown/rich text content string (or binding). */
-  readonly children?: A2uiDynamicString;
+  readonly children: A2uiDynamicString;
   /** Whether prose is actively streaming. */
   readonly streaming?: A2uiDynamicBoolean;
   /** Highlighted citation index. */
@@ -449,4 +453,6 @@ export interface FreshUiToolCallCardProps extends FreshUiBuilderBaseProps {
   readonly status?: 'running' | 'done' | 'error';
   /** Expanded disclosure state. */
   readonly open?: 'false' | 'true';
+  /** Declarative A2UI action dispatched on disclosure interaction. */
+  readonly action?: A2uiAction;
 }

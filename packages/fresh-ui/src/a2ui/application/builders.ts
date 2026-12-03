@@ -8,6 +8,7 @@
  * @module
  */
 
+import { isValidUax31Identifier } from '@netscript/ai/a2ui';
 import { type A2uiBuilderNode, createComponentBuilder } from '@netscript/ai/a2ui/macros';
 import { FRESH_UI_A2UI_CATALOG_ID } from '../domain/types.ts';
 import type {
@@ -135,6 +136,11 @@ export function createFreshUiComponentBuilder<
   component: string,
   catalogId: string = FRESH_UI_A2UI_CATALOG_ID,
 ): (props: TProps & { readonly id?: string }) => A2uiBuilderNode {
+  if (!isValidUax31Identifier(component)) {
+    throw new Error(
+      `Fresh-UI A2UI component name "${component}" must be a valid UAX #31 identifier.`,
+    );
+  }
   return buildFreshUiComponent<TProps>(component, catalogId);
 }
 

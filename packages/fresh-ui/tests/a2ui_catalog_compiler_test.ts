@@ -220,7 +220,12 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
             content: 'initials',
             status: 'online',
           }),
-          freshUiComponents.button({ label: 'Acknowledge', variant: 'primary', size: 'sm' }),
+          freshUiComponents.button({
+            label: 'Acknowledge',
+            variant: 'primary',
+            size: 'sm',
+            action: eventAction('incident.ack'),
+          }),
           freshUiComponents.codeBlock({
             code: dataPath('/snippet'),
             lang: 'ts',
@@ -344,6 +349,31 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
 Deno.test('freshUiComponents integrates cleanly with createA2uiMacroExpander and host-only visibility locking', async () => {
   const customBuilder = createFreshUiComponentBuilder<{ readonly title: string }>('Badge');
   assertEquals(customBuilder({ title: 'x' }).catalogId, FRESH_UI_A2UI_CATALOG_ID);
+  assertThrows(
+    () => createFreshUiComponentBuilder('bad name!'),
+    Error,
+    'UAX #31',
+  );
+  for (
+    const interactiveName of [
+      'Button',
+      'IconButton',
+      'ThemeToggle',
+      'SidebarToggle',
+      'DropdownMenu',
+      'Tabs',
+      'Accordion',
+      'CitationChip',
+    ]
+  ) {
+    assertEquals(
+      FRESH_UI_A2UI_CATALOG.components[interactiveName]?.properties?.action?.kind,
+      'action',
+      `expected ${interactiveName}.action to be an A2UI action`,
+    );
+  }
+  assertEquals(FRESH_UI_A2UI_CATALOG.components['Alert']?.properties?.action?.kind, 'child');
+  assertEquals(FRESH_UI_A2UI_CATALOG.components['Badge']?.properties?.action, undefined);
 
   const IncidentPanel = defineA2uiMacro({
     name: 'IncidentPanel',

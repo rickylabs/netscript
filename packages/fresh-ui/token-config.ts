@@ -14,3 +14,13 @@ export {
   PREVIEW_TOKEN_FILES,
 } from './src/tokens/domain/token-output.ts';
 export { TOKEN_PRESETS } from './src/tokens/domain/token-presets.ts';
+export type { TokenScheme } from './src/tokens/domain/token-contract.ts';
+export {
+  MCP_UI_STYLE_VARIABLE_KEYS,
+  type McpUiHostStylesBundle,
+  type McpUiPresetStyles,
+  type McpUiResolvedHostStyles,
+  type McpUiStyleVariableKey,
+  type McpUiStyleVariables,
+} from './src/tokens/guest/mcp-ui-style-keys.ts';
+export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';

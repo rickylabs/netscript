@@ -61,6 +61,15 @@ const RESERVED_A2UI_WIRE_PROPS = new Set([
   'prototype',
 ]);
 
+const INTERACTIVE_APG_RE =
+  /\/patterns\/(?:button|toolbar|checkbox|radio|switch|slider|combobox|grid|dialog-modal|alertdialog|breadcrumb|tabs|disclosure|menubar|menu-button|menu|accordion|carousel)\/|^native (?:input|textarea|select|checkbox|file input|buttons|navigation links|link|form|nonmodal popover|disclosure)/;
+
+function isInteractiveContract(contract: ComponentContract, hasCallback: boolean): boolean {
+  if (hasCallback) return true;
+  if (contract.category === 'Actions') return true;
+  return INTERACTIVE_APG_RE.test(contract.apg);
+}
+
 /** Convert a kebab-case contract name (`data-table`) into a UAX #31 PascalCase A2UI identifier (`DataTable`). */
 export function contractNameToA2uiName(contractName: string): string {
   const parts = contractName
@@ -168,7 +177,7 @@ function compileSingleContract(contract: ComponentContract): FreshUiA2uiComponen
     });
   }
 
-  if (hasCallback && !Object.hasOwn(properties, 'action')) {
+  if (isInteractiveContract(contract, hasCallback) && !Object.hasOwn(properties, 'action')) {
     properties.action = Object.freeze({
       type: 'object',
       kind: 'action',
