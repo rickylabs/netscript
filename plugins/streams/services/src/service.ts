@@ -143,6 +143,7 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
       const { startTcpSseHubOrFallback } = await import('@netscript/plugin-streams-core/sse');
       const hasTls = Boolean(options.serve?.tls) ||
         Boolean(Deno.env.get('NETSCRIPT_TLS_CERT_FILE') && Deno.env.get('NETSCRIPT_TLS_KEY_FILE'));
+      const isPublicAuth = 'public' in options.auth && options.auth.public === true;
       const hubResult = startTcpSseHubOrFallback({
         enabled: true,
         hasTls,
@@ -151,18 +152,64 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
         port: tcpConfig?.port ?? 0,
         keepaliveIntervalMs: tcpConfig?.keepaliveIntervalMs,
         upstreamBaseUrl: `http://127.0.0.1:${internalPort}`,
-        extraHeaders: { 'access-control-allow-origin': '*' },
-        authorize: 'authn' in options.auth && options.auth.authn
-          ? async (req) => {
-            if (!('authn' in options.auth) || !options.auth.authn) return true;
-            const authResult = await options.auth.authn.authenticator.authenticate(req);
-            return authResult.ok
-              ? { ok: true }
-              : { ok: false, status: 401, message: authResult.reason };
+        resolveHeaders: (req) => {
+          const origin = options.cors?.origin;
+          if (!origin) return undefined;
+          if (typeof origin === 'string') {
+            return {
+              'access-control-allow-origin': origin,
+              ...(options.cors?.credentials && origin !== '*'
+                ? { 'access-control-allow-credentials': 'true' }
+                : {}),
+            };
           }
-          : undefined,
+          if (Array.isArray(origin)) {
+            const requestOrigin = req.header('origin');
+            if (!requestOrigin || !origin.includes(requestOrigin)) return undefined;
+            return {
+              'access-control-allow-origin': requestOrigin,
+              'vary': 'Origin',
+              ...(options.cors?.credentials ? { 'access-control-allow-credentials': 'true' } : {}),
+            };
+          }
+          return undefined;
+        },
+        authorize: isPublicAuth ? undefined : async (req) => {
+          if (!('authn' in options.auth) || !options.auth.authn) {
+            return { ok: false, status: 401, message: 'Unauthorized' };
+          }
+          const authResult = await options.auth.authn.authenticator.authenticate(req);
+          if (!authResult.ok) {
+            return { ok: false, status: 401, message: authResult.reason };
+          }
+          if (options.auth.authz) {
+            try {
+              const queryIdx = req.target.indexOf('?');
+              const rawPath = (queryIdx === -1 ? req.target : req.target.slice(0, queryIdx)) || '/';
+              const decision = await options.auth.authz.authorizer.authorize({
+                principal: authResult.principal,
+                method: req.method,
+                path: req.path,
+                rawPath,
+              });
+              if (!decision.allow) {
+                const status = decision.code === 'procedure_not_found'
+                  ? 404
+                  : decision.code === 'procedure_retired'
+                  ? 410
+                  : 403;
+                return { ok: false, status, message: decision.reason || 'Forbidden' };
+              }
+            } catch {
+              return { ok: false, status: 403, message: 'Forbidden' };
+            }
+          }
+          return { ok: true };
+        },
+        onWarning: (diagnostic) => {
+          console.warn(JSON.stringify(diagnostic));
+        },
         onFallbackWarning: (warning, reason) => {
-          console.warn(`[streams] Warning: ${warning}`);
           tcpConfig?.onFallbackWarning?.(warning, reason);
         },
       });

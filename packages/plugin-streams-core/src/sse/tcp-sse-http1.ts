@@ -249,6 +249,17 @@ export function readCookieFromHeaders(headers: Headers, cookieName: string): str
   return undefined;
 }
 
+function stripAsciiControlChars(value: string, disallowColon = false): string {
+  let out = '';
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) continue;
+    if (disallowColon && code === 0x3a) continue;
+    out += value[i];
+  }
+  return out;
+}
+
 export function buildSseResponseHead(extraHeaders?: Readonly<Record<string, string>>): Uint8Array {
   const lines = [
     'HTTP/1.1 200 OK',
@@ -260,8 +271,8 @@ export function buildSseResponseHead(extraHeaders?: Readonly<Record<string, stri
   ];
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) {
-      const sanitizedKey = k.replaceAll(/[\r\n:]/g, '');
-      const sanitizedVal = v.replaceAll(/[\r\n]/g, '');
+      const sanitizedKey = stripAsciiControlChars(k, true);
+      const sanitizedVal = stripAsciiControlChars(v);
       if (sanitizedKey) lines.push(`${sanitizedKey}: ${sanitizedVal}`);
     }
   }
@@ -275,8 +286,9 @@ export async function sendHttpErrorToConn(
   message: string,
 ): Promise<void> {
   const body = HEADER_ENCODER.encode(JSON.stringify({ error: message }));
+  const safeReason = stripAsciiControlChars(message).trim() || 'Error';
   const head = HEADER_ENCODER.encode(
-    `HTTP/1.1 ${status} ${message}\r\nContent-Type: application/json\r\nContent-Length: ${body.byteLength}\r\nConnection: close\r\n\r\n`,
+    `HTTP/1.1 ${status} ${safeReason}\r\nContent-Type: application/json\r\nContent-Length: ${body.byteLength}\r\nConnection: close\r\n\r\n`,
   );
   try {
     await writeAllToConn(conn, head);

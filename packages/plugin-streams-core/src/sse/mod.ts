@@ -62,6 +62,7 @@ export type {
   TcpConnSseCapabilityDecision,
   TcpConnSseCapabilityInput,
   TcpConnSseFallbackReason,
+  TcpConnSseFallbackWarning,
   TcpSseAuthDecision,
   TcpSseBroadcastEvent,
   TcpSseFanoutHub,

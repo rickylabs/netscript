@@ -5,6 +5,7 @@ import {
   encodeHttp1SseChunk,
   formatSseEventFrame,
   startTcpSseHubOrFallback,
+  type TcpConnSseFallbackWarning,
 } from '@netscript/plugin-streams-core/sse';
 
 async function readChunkContaining(
@@ -130,18 +131,35 @@ Deno.test({
   sanitizeExit: true,
   fn() {
     const warnings: Array<{ readonly warning: string; readonly reason: string }> = [];
-    const h2Result = startTcpSseHubOrFallback({
-      enabled: true,
-      protocol: 'h2',
-      onFallbackWarning: (warning, reason) => warnings.push({ warning, reason }),
-    });
-    assertEquals(h2Result.active, false);
-    if (!h2Result.active) {
-      assertEquals(h2Result.transport, 'readable-stream');
-      assertEquals(h2Result.reason, 'http2_active');
+    const structuredWarnings: TcpConnSseFallbackWarning[] = [];
+    const originalWarn = console.warn;
+    let consoleWarnCalls = 0;
+    console.warn = () => {
+      consoleWarnCalls++;
+    };
+    try {
+      const h2Result = startTcpSseHubOrFallback({
+        enabled: true,
+        protocol: 'h2',
+        onWarning: (w) => structuredWarnings.push(w),
+        onFallbackWarning: (warning, reason) => warnings.push({ warning, reason }),
+      });
+      assertEquals(h2Result.active, false);
+      if (!h2Result.active) {
+        assertEquals(h2Result.transport, 'readable-stream');
+        assertEquals(h2Result.reason, 'http2_active');
+      }
+      assertEquals(consoleWarnCalls, 0);
+      assertEquals(warnings.length, 1);
+      assertEquals(warnings[0].reason, 'http2_active');
+      assertEquals(structuredWarnings.length, 1);
+      assertEquals(structuredWarnings[0].level, 'warn');
+      assertEquals(structuredWarnings[0].scope, '@netscript/plugin-streams-core/sse');
+      assertEquals(structuredWarnings[0].reason, 'http2_active');
+      assertEquals(structuredWarnings[0].transport, 'readable-stream');
+    } finally {
+      console.warn = originalWarn;
     }
-    assertEquals(warnings.length, 1);
-    assertEquals(warnings[0].reason, 'http2_active');
   },
 });
 
@@ -235,5 +253,140 @@ Deno.test({
     } finally {
       await hub.close();
     }
+  },
+});
+
+Deno.test({
+  name:
+    'createTcpSseFanoutHub sanitizes CRLF in error status lines, keys upstream pumps by target query, wakes on upstream failure, and bounds close() against stalled sockets',
+  sanitizeResources: true,
+  sanitizeOps: true,
+  sanitizeExit: true,
+  async fn() {
+    // 1. CRLF injection resistance in sendHttpErrorToConn status line
+    const errHub = createTcpSseFanoutHub({
+      authorize: () => ({
+        ok: false,
+        status: 403,
+        message: 'Denied\r\nX-Injected: evil',
+      }),
+    });
+    try {
+      const conn = await Deno.connect({
+        hostname: errHub.addr.hostname,
+        port: errHub.addr.port,
+      });
+      await conn.write(
+        new TextEncoder().encode(
+          `GET /events HTTP/1.1\r\nHost: 127.0.0.1:${errHub.addr.port}\r\nConnection: close\r\n\r\n`,
+        ),
+      );
+      const buf = new Uint8Array(2048);
+      let raw = '';
+      while (true) {
+        const n = await conn.read(buf);
+        if (n === null) break;
+        raw += new TextDecoder().decode(buf.subarray(0, n));
+      }
+      conn.close();
+      const headEnd = raw.indexOf('\r\n\r\n');
+      const headBlock = headEnd === -1 ? raw : raw.slice(0, headEnd);
+      assertEquals(headBlock.includes('\nX-Injected:'), false);
+      assertStringIncludes(headBlock.split('\r\n')[0], 'HTTP/1.1 403 Denied');
+    } finally {
+      await errHub.close();
+    }
+
+    // 2. Upstream pumps key on full target (path + query) and wake subscribers cleanly on !res.ok
+    const upstreamTargets: string[] = [];
+    const upstreamServer = Deno.serve(
+      { hostname: '127.0.0.1', port: 0, onListen: () => {} },
+      (req) => {
+        const url = new URL(req.url);
+        const target = `${url.pathname}${url.search}`;
+        upstreamTargets.push(target);
+        if (url.searchParams.get('fail') === '1') {
+          return new Response('upstream boom', { status: 500 });
+        }
+        const payload = `data: ${url.searchParams.get('offset') ?? 'none'}\n\n`;
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(payload));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        );
+      },
+    );
+    const relayHub = createTcpSseFanoutHub({
+      upstreamBaseUrl: `http://127.0.0.1:${upstreamServer.addr.port}`,
+    });
+    try {
+      const acA = new AbortController();
+      const acB = new AbortController();
+      const [resA, resB] = await Promise.all([
+        fetch(`${relayHub.url}/stream?offset=0`, { signal: acA.signal }),
+        fetch(`${relayHub.url}/stream?offset=42`, { signal: acB.signal }),
+      ]);
+      const rA = resA.body!.getReader();
+      const rB = resB.body!.getReader();
+      assertStringIncludes(await readChunkContaining(rA, 'data: 0'), 'data: 0');
+      assertStringIncludes(await readChunkContaining(rB, 'data: 42'), 'data: 42');
+      assertEquals(upstreamTargets.includes('/stream?offset=0'), true);
+      assertEquals(upstreamTargets.includes('/stream?offset=42'), true);
+      await rA.cancel().catch(() => {});
+      await rB.cancel().catch(() => {});
+      acA.abort();
+      acB.abort();
+
+      // Failing upstream should terminate the subscriber stream promptly instead of hanging.
+      const failRes = await fetch(`${relayHub.url}/stream?fail=1`);
+      assertEquals(failRes.status, 200);
+      const failReader = failRes.body!.getReader();
+      let failTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const firstRead = await Promise.race([
+          failReader.read(),
+          new Promise<{ done: boolean; value?: Uint8Array }>((_, reject) => {
+            failTimer = setTimeout(
+              () => reject(new Error('Subscriber hung on failing upstream')),
+              2000,
+            );
+          }),
+        ]);
+        assertEquals(firstRead.done, true);
+      } finally {
+        if (failTimer !== undefined) clearTimeout(failTimer);
+      }
+      await failReader.cancel().catch(() => {});
+    } finally {
+      await relayHub.close();
+      await upstreamServer.shutdown();
+    }
+
+    // 3. Bounded close() completes promptly even when a client socket write stalls indefinitely.
+    const realHub = createTcpSseFanoutHub();
+    const clientConn = await Deno.connect({
+      hostname: realHub.addr.hostname,
+      port: realHub.addr.port,
+    });
+    await clientConn.write(
+      new TextEncoder().encode(
+        `GET /events HTTP/1.1\r\nHost: 127.0.0.1:${realHub.addr.port}\r\n\r\n`,
+      ),
+    );
+    for (let i = 0; i < 40 && realHub.subscriberCount('/events') < 1; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const headerBuf = new Uint8Array(512);
+    await clientConn.read(headerBuf);
+    const startMs = performance.now();
+    await realHub.close();
+    const closeElapsed = performance.now() - startMs;
+    assert(closeElapsed < 1500, `close() took too long: ${closeElapsed}ms`);
+    try {
+      clientConn.close();
+    } catch { /* already closed */ }
   },
 });
