@@ -50,3 +50,22 @@ export type {
   StreamSseReductionV1,
   StreamSseReplayStateV1,
 } from '../application/stream-sse-v1.ts';
+export {
+  canUseTcpConnSseTransport,
+  createTcpSseFanoutHub,
+  encodeHttp1SseChunk,
+  formatSseEventFrame,
+  startTcpSseHubOrFallback,
+} from './tcp-sse-hub.ts';
+export type {
+  StartTcpSseHubOptions,
+  TcpConnSseCapabilityDecision,
+  TcpConnSseCapabilityInput,
+  TcpConnSseFallbackReason,
+  TcpSseAuthDecision,
+  TcpSseBroadcastEvent,
+  TcpSseFanoutHub,
+  TcpSseFanoutHubOptions,
+  TcpSseHubStartResult,
+  TcpSseRequestInfo,
+} from './tcp-sse-hub.ts';
