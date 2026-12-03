@@ -152,12 +152,6 @@ export default function A2uiSurfaceIsland(props: A2uiSurfaceIslandProps): VNode 
       class={className ? `ns-a2ui-surface-island ${className}` : 'ns-a2ui-surface-island'}
       data-scope='a2ui-surface'
       data-part='root'
-      style={{
-        display: 'block',
-        width: '100%',
-        color: 'var(--ns-fg)',
-        fontFamily: 'var(--ns-font-sans)',
-      }}
     >
       <A2uiSurface
         {...surfaceProps}

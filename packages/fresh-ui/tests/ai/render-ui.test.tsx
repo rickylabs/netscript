@@ -275,8 +275,8 @@ Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block ty
   assertStringIncludes(a2uiHtml, 'One');
   // Verify N1: adapted table preserves caption, column headers, and row cells
   assertStringIncludes(a2uiHtml, 'Rows');
-  assertStringIncludes(a2uiHtml, '<th>Key</th>');
-  assertStringIncludes(a2uiHtml, '<td>alpha</td>');
+  assertStringIncludes(a2uiHtml, 'data-part="header">Key</th>');
+  assertStringIncludes(a2uiHtml, 'data-part="cell-value">alpha</span>');
   // Verify NB2: StatsGrid slot wrappers never nest <p> inside <p>
   assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__value"><p'));
   assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__detail"><p'));

@@ -1,6 +1,5 @@
 /**
- * Checkable & interactive form input bindings for A2UI Basic Catalog v1.0
- * (`Button`, `TextField`, `CheckBox`, `ChoicePicker`, `Slider`, `DateTimeInput`).
+ * Checkable & interactive form input bindings for A2UI Basic Catalog v1.0.
  *
  * @module
  */
@@ -13,6 +12,7 @@ import type {
 } from '../domain/registry-types.ts';
 import {
   asA2uiAction,
+  dp,
   extractAccessibilityProps,
   readCheckRules,
   readNumberValue,
@@ -20,12 +20,21 @@ import {
   renderCheckMessages,
   weightStyle,
 } from './render-helpers.ts';
+const BTN_VARIANTS: Readonly<Record<string, string>> = {
+  primary: 'primary',
+  borderless: 'ghost',
+  ghost: 'ghost',
+  destructive: 'destructive',
+  danger: 'destructive',
+  secondary: 'secondary',
+};
 
 const renderButton: A2uiComponentRenderer = (props, ctx) => {
-  const variant = typeof props.variant === 'string' ? props.variant : 'default';
+  const variant = typeof props.variant === 'string' && Object.hasOwn(BTN_VARIANTS, props.variant)
+    ? BTN_VARIANTS[props.variant]!
+    : 'outline';
   const action = asA2uiAction(props.action);
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const aria = extractAccessibilityProps(ctx);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
   return h(
     'div',
     { class: 'ns-a2ui-button-wrap', style: weightStyle(props.weight) },
@@ -33,76 +42,77 @@ const renderButton: A2uiComponentRenderer = (props, ctx) => {
       'button',
       {
         type: 'button',
-        class: 'ns-button ns-a2ui-button',
-        'data-a2ui-component': 'Button',
-        'data-variant': variant,
-        disabled: !checkResult.valid,
-        onClick: (event: Event) => {
-          if (checkResult.valid) {
-            void ctx.dispatchAction(action, event);
-          }
+        class: 'ns-btn ns-a2ui-button',
+        ...dp('button', 'root', {
+          'data-a2ui-component': 'Button',
+          'data-variant': variant,
+          'data-size': 'md',
+          'data-state': chk.valid ? 'rest' : 'disabled',
+        }),
+        disabled: !chk.valid,
+        onClick: (e: Event) => {
+          if (chk.valid) void ctx.dispatchAction(action, e);
         },
-        ...aria,
+        ...extractAccessibilityProps(ctx),
       },
-      ctx.renderChild(props.child),
+      h('span', dp('button', 'label'), ctx.renderChild(props.child)),
     ),
-    renderCheckMessages(checkResult.messages, ctx.node.id),
+    renderCheckMessages(chk.messages, ctx.node.id),
   );
 };
 
 const renderTextField: A2uiComponentRenderer = (props, ctx) => {
   const label = readTextValue(ctx.readDynamicValue(props.label));
   const value = readTextValue(ctx.readDynamicValue(props.value));
-  const placeholder = readTextValue(ctx.readDynamicValue(props.placeholder));
+  const placeholder = readTextValue(ctx.readDynamicValue(props.placeholder)) || undefined;
   const variant = typeof props.variant === 'string' ? props.variant : 'shortText';
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const inputId = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
-  const aria = extractAccessibilityProps(ctx);
-  const onInput = (event: Event): void => {
-    const target = event.currentTarget as HTMLInputElement | HTMLTextAreaElement | null;
-    if (target) ctx.writeBoundValue(props.value, target.value);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
+  const id = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
+  const onInput = (e: Event): void => {
+    const el = e.currentTarget as HTMLInputElement | HTMLTextAreaElement | null;
+    if (el) ctx.writeBoundValue(props.value, el.value);
   };
-  const inputType = variant === 'obscured' ? 'password' : variant === 'number' ? 'number' : 'text';
+  const invalid = !chk.valid ? 'true' : undefined;
   const control = variant === 'longText'
     ? h('textarea', {
-      id: inputId,
+      id,
       class: 'ns-textarea ns-a2ui-textfield__input',
+      ...dp('textarea', 'root'),
       value,
-      placeholder: placeholder || undefined,
-      'aria-invalid': !checkResult.valid ? 'true' : undefined,
+      placeholder,
+      'aria-invalid': invalid,
       onInput,
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     })
     : h('input', {
-      id: inputId,
-      type: inputType,
+      id,
+      type: variant === 'obscured' ? 'password' : variant === 'number' ? 'number' : 'text',
       class: 'ns-input ns-a2ui-textfield__input',
+      ...dp('input', 'root', { 'data-size': 'md' }),
       value,
-      placeholder: placeholder || undefined,
-      'aria-invalid': !checkResult.valid ? 'true' : undefined,
+      placeholder,
+      'aria-invalid': invalid,
       onInput,
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     });
   return h(
     'div',
     {
       class: 'ns-field ns-a2ui-textfield',
-      'data-a2ui-component': 'TextField',
-      'data-variant': variant,
+      ...dp('form-field', 'root', { 'data-a2ui-component': 'TextField', 'data-variant': variant }),
       style: weightStyle(props.weight),
     },
-    label ? h('label', { for: inputId, class: 'ns-label' }, label) : null,
+    label ? h('label', { for: id, class: 'ns-label', ...dp('label', 'root') }, label) : null,
     control,
-    renderCheckMessages(checkResult.messages, inputId),
+    renderCheckMessages(chk.messages, id),
   );
 };
 
 const renderCheckBox: A2uiComponentRenderer = (props, ctx) => {
   const label = readTextValue(ctx.readDynamicValue(props.label));
   const checked = Boolean(ctx.readDynamicValue(props.value));
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const inputId = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
-  const aria = extractAccessibilityProps(ctx);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
+  const id = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
   return h(
     'div',
     {
@@ -112,49 +122,63 @@ const renderCheckBox: A2uiComponentRenderer = (props, ctx) => {
     },
     h(
       'label',
-      { for: inputId, class: 'ns-a2ui-checkbox__label' },
-      h('input', {
-        id: inputId,
-        type: 'checkbox',
-        checked,
-        'aria-invalid': !checkResult.valid ? 'true' : undefined,
-        onChange: (event: Event) => {
-          const target = event.currentTarget as HTMLInputElement | null;
-          if (target) ctx.writeBoundValue(props.value, target.checked);
-        },
-        ...aria,
-      }),
-      h('span', null, label),
+      {
+        for: id,
+        class: 'ns-choice ns-a2ui-checkbox__label',
+        ...dp('checkbox', 'root', {
+          'data-checked': checked ? 'true' : 'false',
+          'data-invalid': !chk.valid ? 'true' : undefined,
+        }),
+      },
+      h(
+        'span',
+        { class: 'ns-choice__control' },
+        h('input', {
+          id,
+          type: 'checkbox',
+          class: 'ns-checkbox',
+          ...dp('checkbox', 'control'),
+          checked,
+          'aria-invalid': !chk.valid ? 'true' : undefined,
+          onChange: (e: Event) => {
+            const el = e.currentTarget as HTMLInputElement | null;
+            if (el) ctx.writeBoundValue(props.value, el.checked);
+          },
+          ...extractAccessibilityProps(ctx),
+        }),
+        h('span', {
+          class: 'ns-checkbox__indicator',
+          ...dp('checkbox', 'indicator', { 'aria-hidden': 'true' }),
+        }, checked ? '✓' : ''),
+      ),
+      h('span', { class: 'ns-choice__body' }, h('span', { class: 'ns-choice__label' }, label)),
     ),
-    renderCheckMessages(checkResult.messages, inputId),
+    renderCheckMessages(chk.messages, id),
   );
 };
 
 const renderChoicePicker: A2uiComponentRenderer = (props, ctx) => {
   const label = readTextValue(ctx.readDynamicValue(props.label));
-  const rawSelected = ctx.readDynamicValue(props.value);
+  const rawSel = ctx.readDynamicValue(props.value);
   const selected = new Set<string>(
-    Array.isArray(rawSelected) ? rawSelected.filter((x): x is string => typeof x === 'string') : [],
+    Array.isArray(rawSel) ? rawSel.filter((x): x is string => typeof x === 'string') : [],
   );
   const options = Array.isArray(props.options)
     ? (props.options as readonly { readonly label?: unknown; readonly value?: unknown }[])
     : [];
   const multiple = props.variant !== 'mutuallyExclusive';
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const inputId = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
-  const aria = extractAccessibilityProps(ctx);
-
-  const toggle = (optionValue: string): void => {
-    if (multiple) {
-      const next = new Set(selected);
-      if (next.has(optionValue)) next.delete(optionValue);
-      else next.add(optionValue);
-      ctx.writeBoundValue(props.value, [...next]);
-    } else {
-      ctx.writeBoundValue(props.value, [optionValue]);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
+  const id = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
+  const toggle = (v: string): void => {
+    if (!multiple) {
+      ctx.writeBoundValue(props.value, [v]);
+      return;
     }
+    const next = new Set(selected);
+    if (next.has(v)) next.delete(v);
+    else next.add(v);
+    ctx.writeBoundValue(props.value, [...next]);
   };
-
   return h(
     'fieldset',
     {
@@ -162,64 +186,70 @@ const renderChoicePicker: A2uiComponentRenderer = (props, ctx) => {
       'data-a2ui-component': 'ChoicePicker',
       'data-variant': multiple ? 'multipleSelection' : 'mutuallyExclusive',
       style: weightStyle(props.weight),
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
     label ? h('legend', { class: 'ns-label' }, label) : null,
-    options.map((opt, index) => {
-      const optVal = readTextValue(opt.value);
-      const optLabel = readTextValue(ctx.readDynamicValue(opt.label)) || optVal;
-      const checked = selected.has(optVal);
+    options.map((opt, idx) => {
+      const val = readTextValue(opt.value);
       return h(
         'label',
-        { key: optVal || index, class: 'ns-a2ui-choice-picker__option' },
+        { key: val || idx, class: 'ns-a2ui-choice-picker__option' },
         h('input', {
           type: multiple ? 'checkbox' : 'radio',
-          name: inputId,
-          value: optVal,
-          checked,
-          onChange: () => toggle(optVal),
+          name: id,
+          value: val,
+          checked: selected.has(val),
+          onChange: () => toggle(val),
         }),
-        h('span', null, optLabel),
+        h('span', null, readTextValue(ctx.readDynamicValue(opt.label)) || val),
       );
     }),
-    renderCheckMessages(checkResult.messages, inputId),
+    renderCheckMessages(chk.messages, id),
   );
 };
+
+const lbl = (id: string, text: string) =>
+  text ? h('label', { for: id, class: 'ns-label', ...dp('label', 'root') }, text) : null;
 
 const renderSlider: A2uiComponentRenderer = (props, ctx) => {
   const label = readTextValue(ctx.readDynamicValue(props.label));
   const min = readNumberValue(props.min, 0);
   const max = readNumberValue(props.max, 100);
   const value = readNumberValue(ctx.readDynamicValue(props.value), min);
-  const steps = typeof props.steps === 'number' && props.steps > 0
+  const step = typeof props.steps === 'number' && props.steps > 0
     ? (max - min) / props.steps
     : undefined;
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const inputId = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
-  const aria = extractAccessibilityProps(ctx);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
+  const id = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
   return h(
     'div',
     {
-      class: 'ns-a2ui-slider',
-      'data-a2ui-component': 'Slider',
+      class: 'ns-field ns-a2ui-slider',
+      ...dp('form-field', 'root', { 'data-a2ui-component': 'Slider' }),
       style: weightStyle(props.weight),
     },
-    label ? h('label', { for: inputId, class: 'ns-label' }, label) : null,
+    h(
+      'div',
+      { class: 'ns-a2ui-slider__head' },
+      lbl(id, label),
+      h('output', { for: id, class: 'ns-a2ui-slider__value' }, String(value)),
+    ),
     h('input', {
-      id: inputId,
+      id,
       type: 'range',
+      class: 'ns-a2ui-slider__input',
       min,
       max,
-      step: steps,
+      step,
       value,
-      'aria-invalid': !checkResult.valid ? 'true' : undefined,
-      onInput: (event: Event) => {
-        const target = event.currentTarget as HTMLInputElement | null;
-        if (target) ctx.writeBoundValue(props.value, Number(target.value));
+      'aria-invalid': !chk.valid ? 'true' : undefined,
+      onInput: (e: Event) => {
+        const el = e.currentTarget as HTMLInputElement | null;
+        if (el) ctx.writeBoundValue(props.value, Number(el.value));
       },
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     }),
-    renderCheckMessages(checkResult.messages, inputId),
+    renderCheckMessages(chk.messages, id),
   );
 };
 
@@ -228,50 +258,49 @@ const renderDateTimeInput: A2uiComponentRenderer = (props, ctx) => {
   const value = readTextValue(ctx.readDynamicValue(props.value));
   const enableDate = props.enableDate !== false;
   const enableTime = props.enableTime === true;
-  const inputType = enableDate && enableTime ? 'datetime-local' : enableTime ? 'time' : 'date';
-  const checkResult = ctx.evaluateChecks(readCheckRules(ctx.node));
-  const inputId = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
-  const aria = extractAccessibilityProps(ctx);
+  const chk = ctx.evaluateChecks(readCheckRules(ctx.node));
+  const id = `ns-a2ui-${ctx.surfaceId}-${ctx.node.id}`;
   return h(
     'div',
     {
-      class: 'ns-a2ui-datetime',
-      'data-a2ui-component': 'DateTimeInput',
+      class: 'ns-field ns-a2ui-datetime',
+      ...dp('form-field', 'root', { 'data-a2ui-component': 'DateTimeInput' }),
       style: weightStyle(props.weight),
     },
-    label ? h('label', { for: inputId, class: 'ns-label' }, label) : null,
+    lbl(id, label),
     h('input', {
-      id: inputId,
-      type: inputType,
+      id,
+      type: enableDate && enableTime ? 'datetime-local' : enableTime ? 'time' : 'date',
       class: 'ns-input',
+      ...dp('input', 'root', { 'data-size': 'md' }),
       value,
       min: typeof props.min === 'string' ? props.min : undefined,
       max: typeof props.max === 'string' ? props.max : undefined,
-      'aria-invalid': !checkResult.valid ? 'true' : undefined,
-      onInput: (event: Event) => {
-        const target = event.currentTarget as HTMLInputElement | null;
-        if (target) ctx.writeBoundValue(props.value, target.value);
+      'aria-invalid': !chk.valid ? 'true' : undefined,
+      onInput: (e: Event) => {
+        const el = e.currentTarget as HTMLInputElement | null;
+        if (el) ctx.writeBoundValue(props.value, el.value);
       },
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     }),
-    renderCheckMessages(checkResult.messages, inputId),
+    renderCheckMessages(chk.messages, id),
   );
 };
 
+const INPUT_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>> = {
+  Button: renderButton,
+  TextField: renderTextField,
+  CheckBox: renderCheckBox,
+  ChoicePicker: renderChoicePicker,
+  Slider: renderSlider,
+  DateTimeInput: renderDateTimeInput,
+};
+
 /** Registry entries for the 6 interactive/checkable Basic Catalog v1.0 components. */
-export const BASIC_INPUT_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] = Object.freeze([
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Button', renderer: renderButton },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'TextField', renderer: renderTextField },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'CheckBox', renderer: renderCheckBox },
-  {
+export const BASIC_INPUT_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] = Object.freeze(
+  Object.entries(INPUT_RENDERERS).map(([componentName, renderer]) => ({
     catalogId: A2UI_BASIC_CATALOG_ID,
-    componentName: 'ChoicePicker',
-    renderer: renderChoicePicker,
-  },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Slider', renderer: renderSlider },
-  {
-    catalogId: A2UI_BASIC_CATALOG_ID,
-    componentName: 'DateTimeInput',
-    renderer: renderDateTimeInput,
-  },
-]);
+    componentName,
+    renderer,
+  })),
+);

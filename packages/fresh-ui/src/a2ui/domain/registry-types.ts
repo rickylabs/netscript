@@ -230,6 +230,16 @@ export interface A2uiSurfaceProps {
   readonly locale?: string;
   /** Optional placeholder rendered while waiting for delayed `"root"` component arrival. */
   readonly waitingFallback?: A2uiRenderChildren;
+  /** Optional explicit host chrome toggle exposing surface ID (original-case mono) and status chip. */
+  readonly showChrome?: boolean;
+  /** Optional presentation mode attribute (`'express' | 'standard'`) for developer previews. */
+  readonly presentation?: 'express' | 'standard';
+  /** Optional transport or host-level error rendered with `data-a2ui-state="error"` and `role="alert"`. */
+  readonly surfaceError?: string | { readonly code?: string; readonly message: string };
+  /** Optional retry callback wired to the error state action button when `surfaceError` is present. */
+  readonly onRetry?: () => void;
+  /** Optional footer slot rendered beneath the surface body (never duplicates surface ID). */
+  readonly footer?: A2uiRenderChildren;
 }
 
 /** Helper type guard recognizing a template child list (`{ componentId, path }`). */

@@ -887,10 +887,10 @@
   --ns-effect-l-control-shadow: #00000000;
   --ns-focus-ring-offset: 2px;
   --ns-focus-ring-width: 2px;
-  --ns-font-data: 'IBM Plex Mono', system-ui, sans-serif;
+  --ns-font-data: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-eyebrow: 'IBM Plex Sans Condensed', system-ui, sans-serif;
   --ns-font-heading: 'IBM Plex Sans Condensed', system-ui, sans-serif;
-  --ns-font-kpi: 'IBM Plex Mono', system-ui, sans-serif;
+  --ns-font-kpi: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-label: 'IBM Plex Sans Condensed', system-ui, sans-serif;
   --ns-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-sans: 'IBM Plex Sans Condensed', system-ui, sans-serif;
@@ -2072,10 +2072,10 @@
   --ns-effect-l-control-shadow: #00000000;
   --ns-focus-ring-offset: 2px;
   --ns-focus-ring-width: 2px;
-  --ns-font-data: 'IBM Plex Mono', system-ui, sans-serif;
+  --ns-font-data: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-eyebrow: 'IBM Plex Sans Condensed', system-ui, sans-serif;
   --ns-font-heading: 'IBM Plex Sans Condensed', system-ui, sans-serif;
-  --ns-font-kpi: 'IBM Plex Mono', system-ui, sans-serif;
+  --ns-font-kpi: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-label: 'IBM Plex Sans Condensed', system-ui, sans-serif;
   --ns-font-mono: 'IBM Plex Mono', ui-monospace, monospace;
   --ns-font-sans: 'IBM Plex Sans Condensed', system-ui, sans-serif;
