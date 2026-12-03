@@ -20,7 +20,10 @@ import { outputError, outputText } from '../../../../kernel/presentation/output/
 
 import { bold, cyan, gray, green, red } from '@std/fmt/colors';
 import { join } from '@std/path';
-import type { BuildResult } from '../../../../kernel/domain/deploy/compile-target.ts';
+import type {
+  BuildResult,
+  CompileTarget,
+} from '../../../../kernel/domain/deploy/compile-target.ts';
 import type { ResolvedConfig } from '../../../../kernel/domain/resolved-config.ts';
 import { buildCompileConfig } from '../../../../kernel/adapters/deploy/compile/compile-config.ts';
 import {
@@ -28,6 +31,10 @@ import {
   formatSize,
   printCompileResults,
 } from '../../../../kernel/adapters/deploy/compile/compile-format.ts';
+import {
+  binaryExtensionForTarget,
+  defaultCompileTarget,
+} from '../../../../kernel/adapters/deploy/compile/compile-platform.ts';
 import { compileAll } from '../../../../kernel/adapters/deploy/compile/compile-runner.ts';
 import {
   printResolvedV8BudgetSummary,
@@ -55,6 +62,51 @@ import { resolveInstallDir } from '../../../../kernel/adapters/runtime/platform/
 // ============================================================================
 // BUILD PIPELINE
 // ============================================================================
+
+/**
+ * Writes `scripts/container-entrypoint.sh` and `config/container-runtime.json` for
+ * `linux-container` deployments using concrete `./bin/<target>` binary entrypoints.
+ */
+export async function writeLinuxContainerDeploymentArtifacts(options: {
+  readonly targets: readonly Pick<CompileTarget, 'name' | 'type'>[];
+  readonly projectName: string;
+  readonly compileTarget?: string;
+  readonly configDir: string;
+  readonly scriptsDir: string;
+  readonly containerMemoryMb?: number;
+}): Promise<void> {
+  const ext = binaryExtensionForTarget(options.compileTarget ?? defaultCompileTarget());
+  const services = Object.fromEntries(
+    options.targets.map((t) => [t.name, `./bin/${t.name}${ext}`]),
+  );
+  const primaryTarget = options.targets.find((t) => t.type === 'service') ?? options.targets[0];
+  const primaryName = primaryTarget?.name ?? options.projectName;
+  const entrypoint = `./bin/${primaryName}${ext}`;
+
+  const containerRuntime = buildLinuxContainerRuntimeConfig({
+    mode: 'compiled',
+    entrypoint,
+    containerMemoryMb: options.containerMemoryMb,
+  });
+  const entrypointPath = join(options.scriptsDir, 'container-entrypoint.sh');
+  await Deno.writeTextFile(entrypointPath, containerRuntime.entrypointScript);
+  if (Deno.build.os !== 'windows') {
+    await Deno.chmod(entrypointPath, 0o755).catch(() => {});
+  }
+  await Deno.writeTextFile(
+    join(options.configDir, 'container-runtime.json'),
+    JSON.stringify(
+      {
+        cmd: containerRuntime.cmd,
+        denoConfig: containerRuntime.denoConfig,
+        v8Flags: containerRuntime.v8Flags,
+        services,
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+}
 
 /**
  * Run the full build pipeline for Windows Services deployment.
@@ -110,6 +162,7 @@ export async function buildWindowsDeployment(
 
   // ── Step 2: Compile ──────────────────────────────────────────────────────
   let buildResult: BuildResult;
+  const profileMode = resolveCompileProfileMode(config.deploy.compileTarget, options.profile);
 
   // Build the compile config once — used by both service compilation and CLI self-compile
   // (derives workspace from deno.json, applies nodeModulesDir: "none" for size reduction)
@@ -189,8 +242,6 @@ export async function buildWindowsDeployment(
       } total) — ${formatDuration(buildResult.durationMs)}`,
     );
 
-    const profileMode = resolveCompileProfileMode(config.deploy.compileTarget, options.profile);
-
     if (options.verbose) {
       if (profileMode === 'linux-container') {
         outputText('');
@@ -221,31 +272,6 @@ export async function buildWindowsDeployment(
       }
     }
 
-    if (profileMode === 'linux-container') {
-      const containerRuntime = buildLinuxContainerRuntimeConfig({
-        mode: 'compiled',
-        entrypoint: './bin/<service>',
-        containerMemoryMb: options.containerMemoryMb,
-      });
-      const entrypointPath = join(scriptsDir, 'container-entrypoint.sh');
-      await Deno.writeTextFile(entrypointPath, containerRuntime.entrypointScript);
-      if (Deno.build.os !== 'windows') {
-        await Deno.chmod(entrypointPath, 0o755).catch(() => {});
-      }
-      await Deno.writeTextFile(
-        join(configDir, 'container-runtime.json'),
-        JSON.stringify(
-          {
-            cmd: containerRuntime.cmd,
-            denoConfig: containerRuntime.denoConfig,
-            v8Flags: containerRuntime.v8Flags,
-          },
-          null,
-          2,
-        ) + '\n',
-      );
-    }
-
     if (failed.length > 0) {
       outputText('');
       outputText('   ⚠ Failed compilations:');
@@ -254,6 +280,17 @@ export async function buildWindowsDeployment(
       }
     }
     outputText('');
+  }
+
+  if (profileMode === 'linux-container') {
+    await writeLinuxContainerDeploymentArtifacts({
+      targets,
+      projectName: config.name,
+      compileTarget: config.deploy.compileTarget,
+      configDir,
+      scriptsDir,
+      containerMemoryMb: options.containerMemoryMb,
+    });
   }
 
   await compileWindowsCli(config, options, scriptsDir);

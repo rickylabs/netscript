@@ -11,9 +11,10 @@
  *   under low soft `ulimit -Sn 256` without `os error 24` exit.
  */
 
-import { join, resolve } from '@std/path';
+import { dirname, fromFileUrl, join, resolve } from '@std/path';
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
+import { writeLinuxContainerDeploymentArtifacts } from '../../../../public/features/deploy/build/build-windows-strategy.ts';
 import { buildCompileConfig } from './compile-config.ts';
 import {
   computeContainerV8HeapMb,
@@ -176,7 +177,8 @@ console.log(JSON.stringify(reply));
     assertEquals(result.v8Flags, ['--max-old-space-size=2048']);
     assertEquals(result.wasmEngines, ['postgresql']);
     assertEquals(scanPrismaWasmEngines('query_compiler_fast_build_postgresql'), ['postgresql']);
-    assert(target.include?.includes('services/orders/src/worker.ts'));
+    assertEquals(target.include, undefined);
+    assert(result.includedPaths?.includes('services/orders/src/worker.ts'));
 
     const run = await new Deno.Command(result.outputPath, {
       stdin: 'null',
@@ -197,7 +199,7 @@ Deno.test({
     'compiled NetScript HTTP binary raises soft RLIMIT_NOFILE and survives >1,024 simultaneous connections without os error 24',
   ignore: Deno.build.os !== 'linux',
   async fn() {
-    const repoRoot = Deno.cwd();
+    const repoRoot = resolve(dirname(fromFileUrl(import.meta.url)), '../../../../../../..');
     const fixtureRelDir = '.llm/tmp/compile-1024-fixture';
     const fixtureAbsDir = resolve(repoRoot, fixtureRelDir);
     const outRoot = await Deno.makeTempDir({ prefix: 'netscript-compile-1024-' });
@@ -350,4 +352,76 @@ await new Promise(() => {});
       await Deno.remove(fixtureAbsDir, { recursive: true }).catch(() => {});
     }
   },
+});
+
+Deno.test('compileTarget cleans up temp config on requireBundle failure, avoids target mutation, and emits concrete linux-container entrypoints', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-cleanup-' });
+  try {
+    await Deno.mkdir(join(root, 'services', 'api', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'bin'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'api', 'src', 'main.ts'),
+      `import 'jsr:@std/nonexistent-pkg-for-bundle-failure-test@0.0.0';\n`,
+    );
+
+    const target: CompileTarget = {
+      name: 'api-fail',
+      type: 'service',
+      entrypoint: 'services/api/src/main.ts',
+      workdir: 'services/api',
+      permissions: ['--allow-all'],
+      workerEntrypoints: ['services/api/src/main.ts'],
+    };
+
+    const result = await compileTarget(target, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      target: 'x86_64-unknown-linux-gnu',
+      profile: 'linux-container',
+      requireBundle: true,
+    });
+    assertEquals(result.success, false);
+    assertEquals(result.bundled, false);
+    assertEquals(target.include, undefined);
+
+    const compileConfigStat = await Deno.stat(join(root, '.compile-api-fail.json')).then(
+      () => true,
+      () => false,
+    );
+    assertEquals(compileConfigStat, false, 'temp .compile-<name>.json must be removed on failure');
+
+    const configDir = join(root, 'config');
+    const scriptsDir = join(root, 'scripts');
+    await Deno.mkdir(configDir, { recursive: true });
+    await Deno.mkdir(scriptsDir, { recursive: true });
+    await writeLinuxContainerDeploymentArtifacts({
+      targets: [
+        { name: 'users', type: 'service' },
+        { name: 'workers', type: 'plugin' },
+      ],
+      projectName: 'shop',
+      compileTarget: 'x86_64-unknown-linux-gnu',
+      configDir,
+      scriptsDir,
+      containerMemoryMb: 4096,
+    });
+
+    const runtimeJson = JSON.parse(
+      await Deno.readTextFile(join(configDir, 'container-runtime.json')),
+    ) as { cmd: string[]; services: Record<string, string>; v8Flags: string };
+    assertEquals(runtimeJson.cmd, ['./bin/users']);
+    assertEquals(runtimeJson.services, {
+      users: './bin/users',
+      workers: './bin/workers',
+    });
+    assertEquals(runtimeJson.v8Flags, '--max-old-space-size=2048');
+
+    const entrypointScript = await Deno.readTextFile(
+      join(scriptsDir, 'container-entrypoint.sh'),
+    );
+    assertEquals(entrypointScript.includes('<service>'), false);
+    assertStringIncludes(entrypointScript, './bin/users');
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
 });

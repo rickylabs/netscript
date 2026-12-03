@@ -1,4 +1,4 @@
-import { assertEquals, assertMatch } from '@std/assert';
+import { assertEquals, assertMatch, assertThrows } from '@std/assert';
 import {
   computeSafeConcurrencyLimit,
   isEmfileError,
@@ -49,6 +49,17 @@ Deno.test('computeSafeConcurrencyLimit protects low-FD environments without thro
     ),
     42,
   );
+  for (const invalid of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 1.5]) {
+    assertThrows(
+      () =>
+        computeSafeConcurrencyLimit(
+          { platform: 'linux', softLimit: 1024, hardLimit: 1024, raised: false },
+          invalid,
+        ),
+      RangeError,
+      'Invalid maxConcurrentRequests override',
+    );
+  }
 });
 
 Deno.test('isEmfileError matches EMFILE codes, errno 24, and nested causes', () => {

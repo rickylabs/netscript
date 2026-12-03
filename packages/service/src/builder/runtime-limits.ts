@@ -215,8 +215,13 @@ export function computeSafeConcurrencyLimit(
   status: NofileLimitStatus,
   override?: number,
 ): number {
-  if (override !== undefined && Number.isFinite(override) && override >= 1) {
-    return Math.floor(override);
+  if (override !== undefined) {
+    if (!Number.isFinite(override) || !Number.isInteger(override) || override < 1) {
+      throw new RangeError(
+        `Invalid maxConcurrentRequests override: expected a positive finite integer, received ${override}.`,
+      );
+    }
+    return override;
   }
   if (!Number.isFinite(status.softLimit) || status.softLimit <= 0) {
     return Infinity;

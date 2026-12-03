@@ -91,140 +91,11 @@ export async function compileTarget(
     containerMemoryBytes: options.containerMemoryBytes,
   });
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS;
-
-  // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────
+  const compileConfigFilename = `.compile-${target.name}.json`;
+  const compileConfigPath = join(options.projectRoot, compileConfigFilename);
   let compileEntrypoint = entrypointPath;
   let bundlePath: string | undefined;
   let wasmEngines: string[] = [];
-
-  const bundleResult = await bundleTarget(target, options);
-
-  if ('bundlePath' in bundleResult) {
-    compileEntrypoint = bundleResult.bundlePath;
-    bundlePath = bundleResult.bundlePath;
-    wasmEngines = bundleResult.wasmEngines;
-    if (options.verbose) {
-      const wasmNote = wasmEngines.length > 0 ? ` (wasm: ${wasmEngines.join(', ')})` : '';
-      outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}${wasmNote}`);
-    }
-  } else if ('skip' in bundleResult) {
-    if (options.verbose) {
-      outputText(`  [bundle] skipped — ${bundleResult.skip}`);
-    }
-  } else if (options.requireBundle) {
-    return {
-      name: target.name,
-      success: false,
-      outputPath,
-      sizeBytes: 0,
-      durationMs: performance.now() - startTime,
-      error: bundleResult.error,
-      profile: v8Profile.profile,
-      v8Flags: v8Profile.flagsArray,
-      bundled: false,
-    };
-  } else {
-    // Bundle failed — fall back to direct compile (larger binary but still works)
-    if (options.verbose) {
-      outputText(
-        `  [bundle] ✗ ${bundleResult.error} — falling back to direct compile`,
-      );
-    }
-  }
-
-  // ── Step 2: Compile ─────────────────────────────────────────────────────
-  // Use the temp compile config (nodeModulesDir: "none") if it was written by
-  // bundleTarget(), otherwise fall back to root deno.json.
-  // "nodeModulesDir: none" is the key optimisation: it prevents deno compile
-  // from embedding the entire node_modules directory (~280 MB) — instead only
-  // modules reachable from the bundle entrypoint are included (~85 MB).
-  // ── Ensure compile config exists ────────────────────────────────────────
-  // bundleTarget() skips pre-built .js entrypoints (e.g. Fresh compiled-entry.js)
-  // without writing the temp compile config. Write it now so deno compile uses
-  // a filtered workspace (no other apps) instead of the root deno.json which
-  // pulls all workspace members into the resolution graph.
-  const compileConfigFilename = `.compile-${target.name}.json`;
-  const compileConfigPath = join(options.projectRoot, compileConfigFilename);
-
-  // Pre-built .js app entrypoints (e.g. Fresh compiled-entry.js) are already
-  // tree-shaken by Vite — they don't need contracts/packages/plugins in the
-  // workspace. Including them pulls npm: specifiers that fail with
-  // nodeModulesDir: "none". Use a minimal workspace with only the app itself.
-  // Always write for pre-built apps to avoid stale configs from previous runs.
-  const isPrebuiltApp = target.type === 'app' &&
-    target.entrypoint.endsWith('.js');
-  const configAlreadyExists = await Deno.stat(compileConfigPath).then(
-    () => true,
-    () => false,
-  );
-
-  if (isPrebuiltApp || !configAlreadyExists) {
-    try {
-      const configContent = options.compileConfigContent ??
-        (isPrebuiltApp
-          ? await buildCompileConfig(
-            options.projectRoot,
-            [target.workdir],
-            options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
-          )
-          : await buildCompileConfig(
-            options.projectRoot,
-            undefined,
-            options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
-            target.type === 'app' ? target.workdir : undefined,
-          ));
-      await Deno.writeTextFile(compileConfigPath, configContent);
-    } catch {
-      // Fall through — will use deno.json as fallback
-    }
-  }
-
-  const compileConfigExists = await Deno.stat(compileConfigPath).then(
-    () => true,
-    () => false,
-  );
-  const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
-
-  const resolvedIncludes = await resolveTargetWorkerIncludes(options.projectRoot, target);
-  if (resolvedIncludes.length > 0) {
-    target.include = resolvedIncludes;
-  }
-  const includeFlags = resolvedIncludes.flatMap((p) => [
-    '--include',
-    join(options.projectRoot, p),
-  ]);
-
-  const args = [
-    'compile',
-    `--config=${configFlag}`,
-    `--target=${arch}`,
-    `--output=${outputPath}`,
-    // --quiet suppresses the large VFS tree output that can hang the process
-    '--quiet',
-    // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
-    '--minimum-dependency-age=0',
-    ...(options.cachedOnly ? ['--cached-only'] : []),
-    // Bake V8 memory + threading flags into the binary
-    formatV8CompileArg(v8Profile),
-    // Enable raw import attributes (e.g. scalar.min.js used by some packages)
-    '--unstable-raw-imports',
-    // Skip the workspace lockfile — using deno.lock embeds ALL workspace npm
-    // packages (~280 MB) instead of only those reachable from the entrypoint (~85 MB)
-    '--no-lock',
-    // Skip type-checking for bundles (plain JS) and app-type services
-    // (Fresh/Vite use DOM types that fail strict deno compile checking)
-    ...(bundlePath || target.type === 'app' ? ['--no-check'] : []),
-    ...includeFlags,
-    ...installationSecretPermissions(
-      target.permissions,
-      target.type === 'app' ? undefined : PACKAGED_INSTALLATION_SECRET_FILE,
-    ),
-    compileEntrypoint,
-  ];
-
-  if (options.verbose) {
-    outputText(`  [compile] deno ${args.join(' ')}`);
-  }
 
   const cleanup = async () => {
     if (bundlePath) {
@@ -232,80 +103,199 @@ export async function compileTarget(
         await Deno.remove(bundlePath);
       } catch { /* ignore */ }
     }
-    // Clean up temp compile config (written by bundleTarget)
+    // Clean up temp compile config (written by bundleTarget or Step 2)
     try {
       await Deno.remove(compileConfigPath);
     } catch { /* ignore if not present */ }
   };
 
-  const timeoutController = new AbortController();
-  const timeoutHandle = setTimeout(() => timeoutController.abort(), timeoutMs);
-
   try {
-    const cmd = new Deno.Command('deno', {
-      args,
-      cwd: options.projectRoot,
-      stdin: 'null',
-      stdout: options.verbose ? 'inherit' : 'piped',
-      stderr: 'piped',
-      signal: timeoutController.signal,
-    });
+    // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────
+    const bundleResult = await bundleTarget(target, options);
 
-    const output = await cmd.output();
-    clearTimeout(timeoutHandle);
-
-    // Clean up intermediate bundle and temp config files
-    await cleanup();
-
-    if (!output.success) {
-      const stderr = new TextDecoder().decode(output.stderr).trim();
+    if ('bundlePath' in bundleResult) {
+      compileEntrypoint = bundleResult.bundlePath;
+      bundlePath = bundleResult.bundlePath;
+      wasmEngines = bundleResult.wasmEngines;
+      if (options.verbose) {
+        const wasmNote = wasmEngines.length > 0 ? ` (wasm: ${wasmEngines.join(', ')})` : '';
+        outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}${wasmNote}`);
+      }
+    } else if ('skip' in bundleResult) {
+      if (options.verbose) {
+        outputText(`  [bundle] skipped — ${bundleResult.skip}`);
+      }
+    } else if (options.requireBundle) {
       return {
         name: target.name,
         success: false,
         outputPath,
         sizeBytes: 0,
         durationMs: performance.now() - startTime,
-        error: stderr || 'Compilation failed with non-zero exit code',
+        error: bundleResult.error,
+        profile: v8Profile.profile,
+        v8Flags: v8Profile.flagsArray,
+        bundled: false,
+      };
+    } else {
+      // Bundle failed — fall back to direct compile (larger binary but still works)
+      if (options.verbose) {
+        outputText(
+          `  [bundle] ✗ ${bundleResult.error} — falling back to direct compile`,
+        );
+      }
+    }
+
+    // ── Step 2: Compile ─────────────────────────────────────────────────────
+    // Use the temp compile config (nodeModulesDir: "none") if it was written by
+    // bundleTarget(), otherwise fall back to root deno.json.
+    // "nodeModulesDir: none" is the key optimisation: it prevents deno compile
+    // from embedding the entire node_modules directory (~280 MB) — instead only
+    // modules reachable from the bundle entrypoint are included (~85 MB).
+    // ── Ensure compile config exists ────────────────────────────────────────
+    // bundleTarget() skips pre-built .js entrypoints (e.g. Fresh compiled-entry.js)
+    // without writing the temp compile config. Write it now so deno compile uses
+    // a filtered workspace (no other apps) instead of the root deno.json which
+    // pulls all workspace members into the resolution graph.
+    const isPrebuiltApp = target.type === 'app' &&
+      target.entrypoint.endsWith('.js');
+    const configAlreadyExists = await Deno.stat(compileConfigPath).then(
+      () => true,
+      () => false,
+    );
+
+    if (isPrebuiltApp || !configAlreadyExists) {
+      try {
+        const configContent = options.compileConfigContent ??
+          (isPrebuiltApp
+            ? await buildCompileConfig(
+              options.projectRoot,
+              [target.workdir],
+              options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
+            )
+            : await buildCompileConfig(
+              options.projectRoot,
+              undefined,
+              options.bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
+              target.type === 'app' ? target.workdir : undefined,
+            ));
+        await Deno.writeTextFile(compileConfigPath, configContent);
+      } catch {
+        // Fall through — will use deno.json as fallback
+      }
+    }
+
+    const compileConfigExists = await Deno.stat(compileConfigPath).then(
+      () => true,
+      () => false,
+    );
+    const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
+
+    const resolvedIncludes = await resolveTargetWorkerIncludes(options.projectRoot, target);
+    const includeFlags = resolvedIncludes.flatMap((p) => [
+      '--include',
+      join(options.projectRoot, p),
+    ]);
+
+    const args = [
+      'compile',
+      `--config=${configFlag}`,
+      `--target=${arch}`,
+      `--output=${outputPath}`,
+      // --quiet suppresses the large VFS tree output that can hang the process
+      '--quiet',
+      // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
+      '--minimum-dependency-age=0',
+      ...(options.cachedOnly ? ['--cached-only'] : []),
+      // Bake V8 memory + threading flags into the binary
+      formatV8CompileArg(v8Profile),
+      // Enable raw import attributes (e.g. scalar.min.js used by some packages)
+      '--unstable-raw-imports',
+      // Skip the workspace lockfile — using deno.lock embeds ALL workspace npm
+      // packages (~280 MB) instead of only those reachable from the entrypoint (~85 MB)
+      '--no-lock',
+      // Skip type-checking for bundles (plain JS) and app-type services
+      // (Fresh/Vite use DOM types that fail strict deno compile checking)
+      ...(bundlePath || target.type === 'app' ? ['--no-check'] : []),
+      ...includeFlags,
+      ...installationSecretPermissions(
+        target.permissions,
+        target.type === 'app' ? undefined : PACKAGED_INSTALLATION_SECRET_FILE,
+      ),
+      compileEntrypoint,
+    ];
+
+    if (options.verbose) {
+      outputText(`  [compile] deno ${args.join(' ')}`);
+    }
+
+    const timeoutController = new AbortController();
+    const timeoutHandle = setTimeout(() => timeoutController.abort(), timeoutMs);
+
+    try {
+      const cmd = new Deno.Command('deno', {
+        args,
+        cwd: options.projectRoot,
+        stdin: 'null',
+        stdout: options.verbose ? 'inherit' : 'piped',
+        stderr: 'piped',
+        signal: timeoutController.signal,
+      });
+
+      const output = await cmd.output();
+      clearTimeout(timeoutHandle);
+
+      if (!output.success) {
+        const stderr = new TextDecoder().decode(output.stderr).trim();
+        return {
+          name: target.name,
+          success: false,
+          outputPath,
+          sizeBytes: 0,
+          durationMs: performance.now() - startTime,
+          error: stderr || 'Compilation failed with non-zero exit code',
+          profile: v8Profile.profile,
+          v8Flags: v8Profile.flagsArray,
+          bundled: Boolean(bundlePath),
+          wasmEngines,
+          includedPaths: resolvedIncludes,
+        };
+      }
+
+      let sizeBytes = 0;
+      try {
+        sizeBytes = (await Deno.stat(outputPath)).size;
+      } catch { /* binary may not be at expected path on partial failure */ }
+
+      return {
+        name: target.name,
+        success: true,
+        outputPath,
+        sizeBytes,
+        durationMs: performance.now() - startTime,
         profile: v8Profile.profile,
         v8Flags: v8Profile.flagsArray,
         bundled: Boolean(bundlePath),
         wasmEngines,
         includedPaths: resolvedIncludes,
       };
+    } catch (error) {
+      clearTimeout(timeoutHandle);
+      const isTimeout = error instanceof DOMException &&
+        error.name === 'AbortError';
+      return {
+        name: target.name,
+        success: false,
+        outputPath,
+        sizeBytes: 0,
+        durationMs: performance.now() - startTime,
+        error: isTimeout
+          ? `Timed out after ${timeoutMs}ms`
+          : (error instanceof Error ? error.message : String(error)),
+      };
     }
-
-    let sizeBytes = 0;
-    try {
-      sizeBytes = (await Deno.stat(outputPath)).size;
-    } catch { /* binary may not be at expected path on partial failure */ }
-
-    return {
-      name: target.name,
-      success: true,
-      outputPath,
-      sizeBytes,
-      durationMs: performance.now() - startTime,
-      profile: v8Profile.profile,
-      v8Flags: v8Profile.flagsArray,
-      bundled: Boolean(bundlePath),
-      wasmEngines,
-      includedPaths: resolvedIncludes,
-    };
-  } catch (error) {
-    clearTimeout(timeoutHandle);
+  } finally {
     await cleanup();
-    const isTimeout = error instanceof DOMException &&
-      error.name === 'AbortError';
-    return {
-      name: target.name,
-      success: false,
-      outputPath,
-      sizeBytes: 0,
-      durationMs: performance.now() - startTime,
-      error: isTimeout
-        ? `Timed out after ${timeoutMs}ms`
-        : (error instanceof Error ? error.message : String(error)),
-    };
   }
 }
 

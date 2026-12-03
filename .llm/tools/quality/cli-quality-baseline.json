@@ -133,7 +133,6 @@
     "packages/cli/src/public/features/db/status/status-db-command.ts": "8879a198773bb8fc82cfbdef8b2a735b55eb6469cfb9dbd2b9514bd9eb8326eb",
     "packages/cli/src/public/features/db/studio/studio-db-command.ts": "d889aa1e38880dcd18f6ec5dd56ee3772c2b45629363cd3189f604db3e942b49",
     "packages/cli/src/public/features/db/validate/validate-db-command.ts": "c97b14ba127cc16cd40c5e0f41b6837adfda576a342e5b97937ff9656d4b687e",
-    "packages/cli/src/public/features/deploy/build/build-deploy-command.ts": "00cbfa0f4773d0890f0717752fd9ffecaab749a7ad6929ab53056d75e8b9db84",
     "packages/cli/src/public/features/deploy/build/prepare-deploy-build.ts": "b639abe6ca7b4dc2af4ae3f22ec66dd127852670d77cd799b32f4b2f11834412",
     "packages/cli/src/public/features/deploy/copy/copy-deploy-command.ts": "f455485442c0e05d2c33e3ba23b56c5d69787b1bf51aa8d3db6275326c305712",
     "packages/cli/src/public/features/deploy/deno-deploy/deno-deploy-command.ts": "7be37ad4f6674d46c19a92f82ec5abc9c65ee92fd7cadde5fa17631500fedadf",
