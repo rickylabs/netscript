@@ -14,7 +14,7 @@
   },
   "imports": {
     "zod": "catalog:",
-    "typebox": "npm:typebox@^1.4.7"
+    "typebox": "catalog:"
   },
   "tasks": {
     "check": "deno check mod.ts crud.ts query.ts transform.ts commands.ts streams.ts typebox.ts",

@@ -196,3 +196,72 @@ Deno.test('typeboxSchema validates 100 KB+ batch ingestion payloads cleanly and 
   assert('issues' in stdInvalid && stdInvalid.issues !== undefined);
   assertEquals(stdInvalid.issues![0].path, ['records', 1111, 'metrics', 'latencyUs']);
 });
+
+Deno.test('typeboxSchema and typeboxObjectSchema handle Type.Refine, Type.Codec, and enumerable ~* metadata without DataCloneError', () => {
+  const PositiveScore = Type.Refine(
+    Type.Number(),
+    (value) => value > 0,
+    () => 'must be positive',
+  );
+  const StringifiedNumber = Type.Codec(Type.String())
+    .Decode((raw) => Number(raw))
+    .Encode((num) => String(num));
+
+  const RefinedSchema = typeboxSchema(PositiveScore);
+  assertEquals(RefinedSchema.parse(5), 5);
+  assertEquals(RefinedSchema.safeParse(0).success, false);
+  assertEquals(RefinedSchema.toJSONSchema(), { type: 'number' });
+
+  const CodecObject = Type.Object({
+    score: PositiveScore,
+    count: StringifiedNumber,
+  });
+  const CompiledObject = typeboxObjectSchema(CodecObject);
+  assertEquals(CompiledObject.parse({ score: 10, count: '42' }), { score: 10, count: '42' });
+  assertEquals(CompiledObject.safeParse({ score: -1, count: '42' }).success, false);
+
+  // Ensure schemas with enumerable '~refine' / '~codec' callbacks don't throw DataCloneError and strip '~*' keys.
+  const enumerableScore = Type.Refine(
+    Type.Number(),
+    (value) => value > 0,
+    () => 'must be positive',
+  );
+  Object.defineProperty(enumerableScore, '~refine', {
+    value: enumerableScore['~refine'],
+    enumerable: true,
+    configurable: true,
+  });
+  const enumerableCodec = Type.Codec(Type.String())
+    .Decode((raw) => Number(raw))
+    .Encode((num) => String(num));
+  Object.defineProperty(enumerableCodec, '~codec', {
+    value: enumerableCodec['~codec'],
+    enumerable: true,
+    configurable: true,
+  });
+  const SpreadWithEnumerableCallbacks = Type.Object({
+    score: enumerableScore,
+    count: enumerableCodec,
+  });
+  Object.defineProperty(SpreadWithEnumerableCallbacks, '~refine', {
+    value: [{ check: () => true, error: () => 'ok' }],
+    enumerable: true,
+    configurable: true,
+  });
+  const SafeWrapped = typeboxObjectSchema(SpreadWithEnumerableCallbacks);
+  const exported = SafeWrapped.toJSONSchema();
+  assertEquals('~refine' in exported, false);
+  const propsObj = exported.properties;
+  assert(typeof propsObj === 'object' && propsObj !== null);
+  const propsMap = new Map<string, unknown>(Object.entries(propsObj));
+  const scoreSchema = propsMap.get('score');
+  const countSchema = propsMap.get('count');
+  assert(typeof scoreSchema === 'object' && scoreSchema !== null);
+  assert(typeof countSchema === 'object' && countSchema !== null);
+  assertEquals('~refine' in scoreSchema, false);
+  assertEquals('~codec' in countSchema, false);
+  assertEquals(
+    '~refine' in SafeWrapped['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+    false,
+  );
+});

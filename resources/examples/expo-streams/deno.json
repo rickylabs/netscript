@@ -34,6 +34,7 @@
   "catalog": {
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@preact/signals": "2.11.4",
+    "typebox": "^1.4.7",
     "zod": "^4.4.3"
   },
   "lock": false

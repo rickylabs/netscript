@@ -100,12 +100,41 @@ function parseInstancePath(instancePath: string): readonly PropertyKey[] | undef
   return trimmed.split('/').map(decodeJsonPointerSegment);
 }
 
-function cloneJsonSchema(schema: Record<string, unknown> | TSchema): Record<string, unknown> {
-  const copy: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(schema)) {
-    copy[key] = structuredClone(value);
+function cloneJsonValue(value: unknown): unknown {
+  if (value === null) return null;
+  if (typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (
+    typeof value === 'bigint' || typeof value === 'function' || typeof value === 'symbol' ||
+    typeof value === 'undefined'
+  ) {
+    return undefined;
   }
-  return copy;
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      const cloned = cloneJsonValue(item);
+      return cloned === undefined ? null : cloned;
+    });
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) {
+      if (key.startsWith('~')) continue;
+      const cloned = cloneJsonValue(entry);
+      if (cloned !== undefined) {
+        out[key] = cloned;
+      }
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function cloneJsonSchema(schema: Record<string, unknown> | TSchema): Record<string, unknown> {
+  const cloned = cloneJsonValue(schema);
+  return typeof cloned === 'object' && cloned !== null && !Array.isArray(cloned)
+    ? cloned as Record<string, unknown>
+    : {};
 }
 
 function isTypeBoxValid<T extends TSchema>(
@@ -223,6 +252,17 @@ class CompiledTypeBoxObjectSchema<T extends TObject<TProperties>> extends Compil
  *
  * Uses zero-allocation `compiled.Check(value)` on the hot valid path and only
  * materializes diagnostic issue arrays when validation fails.
+ *
+ * @param schema TypeBox schema definition to compile once.
+ * @returns Reusable Standard Schema v1 and `ContractSchema` wrapper.
+ * @example
+ * ```ts
+ * import Type from 'typebox';
+ * import { typeboxSchema } from '@netscript/contracts/typebox';
+ *
+ * const Item = typeboxSchema(Type.Object({ id: Type.String(), qty: Type.Integer({ minimum: 1 }) }));
+ * const parsed = Item.parse({ id: 'item-1', qty: 2 });
+ * ```
  */
 export function typeboxSchema<T extends TSchema>(schema: T): TypeBoxContractSchema<Static<T>> {
   return new CompiledTypeBoxSchema(schema);
@@ -231,6 +271,19 @@ export function typeboxSchema<T extends TSchema>(schema: T): TypeBoxContractSche
 /**
  * Compile a TypeBox `Type.Object(...)` schema into a `ContractObjectSchema`-compatible adapter
  * exposing `.shape` for object-shape contract builders alongside compiled `StandardSchemaV1`.
+ *
+ * @param schema TypeBox `Type.Object(...)` schema to compile and expose `.shape` from.
+ * @returns Object-shape contract schema wrapper with `shape` and compiled validation.
+ * @example
+ * ```ts
+ * import Type from 'typebox';
+ * import { typeboxObjectSchema } from '@netscript/contracts/typebox';
+ *
+ * const OrderInput = typeboxObjectSchema(
+ *   Type.Object({ orderId: Type.String(), priority: Type.Integer({ minimum: 1 }) }),
+ * );
+ * const result = OrderInput.safeParse({ orderId: 'ord-1', priority: 1 });
+ * ```
  */
 export function typeboxObjectSchema<T extends TObject<TProperties>>(
   schema: T,
@@ -262,6 +315,15 @@ function extractTypeBoxJsonSchema(schema: unknown): Record<string, unknown> | nu
 /**
  * Create an `@orpc/openapi` `SchemaConverter` adapter so `OpenAPIGenerator` renders exact
  * JSON Schema definitions for contracts using {@link typeboxSchema} or {@link typeboxObjectSchema}.
+ *
+ * @returns An `@orpc/openapi` `SchemaConverter` handling `'~standard'.vendor === 'typebox'` schemas.
+ * @example
+ * ```ts
+ * import { createTypeBoxOpenApiConverter } from '@netscript/contracts/typebox';
+ *
+ * const converter = createTypeBoxOpenApiConverter();
+ * const handlesTypeBox = converter.condition({ '~standard': { vendor: 'typebox' } });
+ * ```
  */
 export function createTypeBoxOpenApiConverter(): TypeBoxOpenApiConverter {
   return {
