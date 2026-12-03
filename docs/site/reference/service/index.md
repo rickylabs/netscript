@@ -17,6 +17,7 @@ authentication and command execution.
 | `@netscript/service/auth` | `./src/auth/mod.ts` | [Service authentication and authorization handlers](#netscriptserviceauth-surface). |
 | `@netscript/service/rate-limit` | `./src/rate-limit/mod.ts` | [Route quotas, atomic stores, and trusted client-address resolution](#rate-limits-and-client-addresses). |
 | `@netscript/service/rpc-path` | `./src/primitives/rpc-path.ts` | Type-safe RPC route mapping utilities. |
+| `@netscript/service/http` | `./src/primitives/request-json.ts` | [Zero-double-buffering JSON request body reader (`readJsonFast`, `RawRequestContext`)](#netscriptservicehttp-surface). |
 | `@netscript/service/internal-credential` | `./src/auth/internal-credential/mod.ts` | [Dependency-free installation secret loading and internal credential derivation](#internal-procedures-and-the-internal-service-credential). |
 | `@netscript/service/commands` | `./commands.ts` | [Opaque command definitions, once-only executor and codecs](#command-definitions-and-codecs). |
 | `@netscript/service/commands/relay` | `./commands-relay.ts` | [Decoded bounded relay and checked sink lifecycle](#command-outbox-relay). |
@@ -801,6 +802,13 @@ must validate their worker receipt before returning normalized acceptance. The s
 acceptance with publication under a live-token CAS. `drainOnce(signal?)` returns settled-publication
 count; `stop()` awaits every active/queued drain and is idempotent. Neither outcome proves an
 external effect. See [reconciliation](/services-sdk/command-operations/#reconcile-a-lost-response).
+
+## `@netscript/service/http` surface
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `RawRequestContext` | interface | `interface RawRequestContext` | Minimal structural context exposing `req.raw: Request` without requiring a Hono type dependency. |
+| `readJsonFast` | function | `function readJsonFast<T = unknown>(contextOrRequest: Request \| RawRequestContext): Promise<T>` | Reads JSON directly via Web Platform `request.json()`, bypassing Hono's `c.req.text()` clone/cache after body-limit middleware. |
 
 ## Related guides
 
