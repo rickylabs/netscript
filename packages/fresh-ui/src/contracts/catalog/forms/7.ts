@@ -1,7 +1,7 @@
 import type { ComponentContract } from '../../component-contract.ts';
+import { SECRET_FIELD_STATES } from '../../../runtime/secret-field/secret-field.types.ts';
 
 const chipStates = ['rest', 'focus', 'invalid', 'disabled', 'readonly'] as const;
-const secretStates = ['unset', 'set', 'rotating', 'invalid', 'readonly'] as const;
 
 /** Contracts for the shipped Registry v2 chip and write-only secret inputs. */
 export const forms_7: readonly ComponentContract[] = [
@@ -103,7 +103,7 @@ export const forms_7: readonly ComponentContract[] = [
       name: { kind: 'text' },
       actionName: { kind: 'text', description: 'Optional companion form field for the action.' },
       hasValue: { kind: 'boolean', default: false },
-      state: { kind: 'enum', values: secretStates },
+      state: { kind: 'enum', values: SECRET_FIELD_STATES },
       readOnly: { kind: 'boolean', default: false },
       disabled: { kind: 'boolean', default: false },
       required: { kind: 'boolean', default: false },
@@ -145,7 +145,11 @@ export const forms_7: readonly ComponentContract[] = [
       { name: 'live' },
     ],
     attributes: {
-      'data-state': { values: secretStates, default: 'unset', parts: ['root', 'status'] },
+      'data-state': {
+        values: SECRET_FIELD_STATES,
+        default: 'unset',
+        parts: ['root', 'status'],
+      },
     },
     booleans: ['allowReplace', 'clearable', 'hasValue', 'readOnly', 'required'],
     slots: [],

@@ -1,4 +1,5 @@
 import type { ComponentContract } from '../../component-contract.ts';
+import { SECRET_FIELD_STATES } from '../../../runtime/secret-field/secret-field.types.ts';
 
 /** Contract for the shipped Registry v2 key-value editor. */
 export const forms_8: readonly ComponentContract[] = [{
@@ -65,7 +66,7 @@ export const forms_8: readonly ComponentContract[] = [{
     'data-state': { values: ['rest', 'invalid', 'readonly', 'disabled'], default: 'rest' },
     'data-secret': { values: ['false', 'true'], default: 'false', parts: ['row'] },
     'data-secret-state': {
-      values: ['unset', 'set', 'rotating', 'invalid', 'readonly'],
+      values: SECRET_FIELD_STATES,
       parts: ['secret-value', 'secret-status'],
       description: 'Applies to secret rows only.',
     },
