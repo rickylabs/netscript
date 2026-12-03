@@ -261,7 +261,11 @@
           "jsr:@std/async@1"
         ]
       },
-      "jsr:@netscript/database@0.0.10": {},
+      "jsr:@netscript/database@0.0.10": {
+        "dependencies": [
+          "npm:postgres@4.2.0"
+        ]
+      },
       "jsr:@netscript/directory-ldap@0.0.10": {
         "dependencies": [
           "jsr:@netscript/plugin-directory-core@0.0.10",
