@@ -1,11 +1,18 @@
 import { assertEquals, assertNotEquals, assertStrictEquals } from '@std/assert';
 import { configure, createLogger, type Logger, type LogRecord } from '@netscript/logger';
 import { Hono } from 'hono';
+import { createCompositeAuthenticator } from '../../src/auth/composite-authenticator.ts';
 import {
   type AuthRevocationEvent,
   createCachedAuthenticator,
   DEFAULT_AUTH_CACHE_MAX_ENTRIES,
 } from '../../src/auth/cached-authenticator.ts';
+import { createInstallationSecret } from '../../src/auth/internal-credential/installation-secret.ts';
+import { deriveInternalCredential } from '../../src/auth/internal-credential/internal-credential.ts';
+import {
+  createInternalCredentialAuthenticator,
+  isInternalServicePrincipal,
+} from '../../src/auth/internal-credential/internal-credential-authenticator.ts';
 import { createStaticCredentialAuthenticator } from '../../src/auth/static-credential-authenticator.ts';
 import type { AuthenticatorPort, AuthnRequest, AuthnResult } from '../../src/auth/types.ts';
 import { logInProcessAuthDecision } from '../../src/middleware/procedure-auth-audit.ts';
@@ -418,4 +425,110 @@ Deno.test('subject-hash skips disabled audit log levels and matches WebCrypto SH
   } finally {
     await configure({ reset: true, sinks: {}, loggers: [] });
   }
+});
+
+Deno.test('createCachedAuthenticator bypasses caching for internal service principals so WeakSet brand survives repeat requests', async () => {
+  const secret = await createInstallationSecret('dev-secret-key-for-cached-auth-test-0001');
+  const internalToken = await deriveInternalCredential(secret, 'orders');
+  const internalAuth = createInternalCredentialAuthenticator({ secret, service: 'orders' });
+  const userAuth = createStaticCredentialAuthenticator({
+    credentials: {
+      'user-tok': { subject: 'user:7', scopes: ['orders:read'] },
+    },
+  });
+  const composite = createCompositeAuthenticator([internalAuth, userAuth]);
+  const cached = createCachedAuthenticator(composite, { ttlMs: 60_000 });
+
+  const intFirst = await cached.authenticate(request({ authorization: `Bearer ${internalToken}` }));
+  const intSecond = await cached.authenticate(
+    request({ authorization: `Bearer ${internalToken}` }),
+  );
+  assertEquals(intFirst.ok, true);
+  assertEquals(intSecond.ok, true);
+  if (intFirst.ok && intSecond.ok) {
+    assertEquals(isInternalServicePrincipal(intFirst.principal), true);
+    assertEquals(isInternalServicePrincipal(intSecond.principal), true);
+  }
+  assertEquals(cached.size, 0);
+
+  const userFirst = await cached.authenticate(request({ authorization: 'Bearer user-tok' }));
+  const userSecond = await cached.authenticate(request({ authorization: 'Bearer user-tok' }));
+  assertEquals(userFirst.ok, true);
+  assertEquals(userSecond.ok, true);
+  if (userFirst.ok && userSecond.ok) {
+    assertEquals(isInternalServicePrincipal(userFirst.principal), false);
+    assertEquals(isInternalServicePrincipal(userSecond.principal), false);
+  }
+  assertEquals(cached.size, 1);
+
+  const directCached = createCachedAuthenticator(internalAuth, { ttlMs: 60_000 });
+  const direct1 = await directCached.authenticate(
+    request({ authorization: `Bearer ${internalToken}` }),
+  );
+  const direct2 = await directCached.authenticate(
+    request({ authorization: `Bearer ${internalToken}` }),
+  );
+  assertEquals(direct1.ok && isInternalServicePrincipal(direct1.principal), true);
+  assertEquals(direct2.ok && isInternalServicePrincipal(direct2.principal), true);
+  assertEquals(directCached.size, 0);
+
+  cached.close();
+  directCached.close();
+});
+
+Deno.test('static and cached authenticators isolate Date, Set, Map, and nested binary claims per request', async () => {
+  const staticAuth = createStaticCredentialAuthenticator({
+    credentials: {
+      'tok-slots': {
+        subject: 'user:slots',
+        claims: {
+          issuedAt: new Date(1_700_000_000_000),
+          tags: new Set(['alpha']),
+          meta: new Map([['buf', new Uint8Array([1, 2, 3])]]),
+        },
+      },
+    },
+  });
+  const cached = createCachedAuthenticator(staticAuth, { ttlMs: 60_000 });
+
+  const s1 = await staticAuth.authenticate(request({ authorization: 'Bearer tok-slots' }));
+  assertEquals(s1.ok, true);
+  if (s1.ok) {
+    (s1.principal.claims.issuedAt as Date).setTime(0);
+    (s1.principal.claims.tags as Set<string>).add('mutated');
+    const buf = (s1.principal.claims.meta as Map<string, Uint8Array>).get('buf')!;
+    buf[0] = 99;
+  }
+
+  const s2 = await staticAuth.authenticate(request({ authorization: 'Bearer tok-slots' }));
+  assertEquals(s2.ok, true);
+  if (s2.ok) {
+    assertEquals((s2.principal.claims.issuedAt as Date).getTime(), 1_700_000_000_000);
+    assertEquals([...(s2.principal.claims.tags as Set<string>)], ['alpha']);
+    assertEquals(
+      [...(s2.principal.claims.meta as Map<string, Uint8Array>).get('buf')!],
+      [1, 2, 3],
+    );
+  }
+
+  const c1 = await cached.authenticate(request({ authorization: 'Bearer tok-slots' }));
+  assertEquals(c1.ok, true);
+  if (c1.ok) {
+    (c1.principal.claims.issuedAt as Date).setTime(123);
+    (c1.principal.claims.tags as Set<string>).add('cached-mutated');
+    (c1.principal.claims.meta as Map<string, Uint8Array>).set('extra', new Uint8Array([9]));
+  }
+
+  const c2 = await cached.authenticate(request({ authorization: 'Bearer tok-slots' }));
+  assertEquals(c2.ok, true);
+  if (c2.ok) {
+    assertEquals((c2.principal.claims.issuedAt as Date).getTime(), 1_700_000_000_000);
+    assertEquals([...(c2.principal.claims.tags as Set<string>)], ['alpha']);
+    assertEquals((c2.principal.claims.meta as Map<string, Uint8Array>).has('extra'), false);
+    assertEquals(
+      [...(c2.principal.claims.meta as Map<string, Uint8Array>).get('buf')!],
+      [1, 2, 3],
+    );
+  }
+  cached.close();
 });

@@ -23,6 +23,7 @@ import {
   DEFAULT_MAX_TRUST_TTL_MS,
   validatePrincipalExpiry,
 } from '../runtime/verified-principal.ts';
+import { isInternalServicePrincipal } from './internal-credential/internal-credential-authenticator.ts';
 import {
   containsMutableBinaryValue,
   deepCloneAndFreezeRecord,
@@ -151,6 +152,12 @@ function materializePrincipal(entry: CachedPrincipalEntry): Principal {
  * {@link CachedAuthenticator.close}.
  * @example
  * ```ts
+ * import {
+ *   createCachedAuthenticator,
+ *   type AuthenticatorPort,
+ * } from "@netscript/service/auth";
+ *
+ * declare const upstreamAuth: AuthenticatorPort;
  * const cached = createCachedAuthenticator(upstreamAuth, { ttlMs: 15_000 });
  * cached.revokeSubject("user:42");
  * cached.close();
@@ -212,7 +219,12 @@ export function createCachedAuthenticator(
     result: Extract<AuthnResult, { readonly ok: true }>,
     callEpoch: number,
   ): void => {
-    if (maxEntries === 0 || ttlMs === 0 || callEpoch !== revocationEpoch) {
+    if (
+      maxEntries === 0 ||
+      ttlMs === 0 ||
+      callEpoch !== revocationEpoch ||
+      isInternalServicePrincipal(result.principal)
+    ) {
       return;
     }
     if (result.responseHeaders !== undefined || result.setCookies !== undefined) {

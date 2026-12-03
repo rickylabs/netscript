@@ -227,7 +227,8 @@ function digestCredential(credential: string): Uint8Array {
 }
 
 /**
- * Returns true if any nested property contains an `ArrayBuffer` or typed-array view.
+ * Returns true if any nested value contains a mutable-slot built-in object
+ * (`ArrayBuffer`, typed-array view, `Date`, `Set`, `Map`, `RegExp`, or `URL`).
  *
  * @internal
  */
@@ -238,7 +239,15 @@ export function containsMutableBinaryValue(
   if (typeof value !== 'object' || value === null) {
     return false;
   }
-  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+  if (
+    ArrayBuffer.isView(value) ||
+    value instanceof ArrayBuffer ||
+    value instanceof Date ||
+    value instanceof Set ||
+    value instanceof Map ||
+    value instanceof RegExp ||
+    value instanceof URL
+  ) {
     return true;
   }
   if (seen.has(value)) {
