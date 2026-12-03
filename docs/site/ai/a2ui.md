@@ -362,6 +362,15 @@ if (first && "createSurface" in first) {
 The legacy `renderUiTool` (`render_ui`) contract in `@netscript/ai/tools` is `@deprecated` in favor
 of `@netscript/ai/a2ui` and `@netscript/ai/a2ui/macros`.
 
+## A2UI MCP Catalog and A2UI-over-MCP (`@netscript/ai/a2ui/mcp`)
+
+When an A2UI surface needs to call MCP tools, reshape JSON payloads, or embed MCP Apps widgets,
+`@netscript/ai/a2ui/mcp` provides the official **A2UI MCP Catalog v1.0** (`McpApp`, `callMcpTool`,
+pure-TS JMESPath `transformData`, `updateDataModel`, `split`, and linear-time `regexCapture`) plus
+`application/a2ui+json` resource builders and extractors. See the
+[MCP client guide](/ai/mcp/#a2ui-mcp-catalog-and-a2ui-over-mcp-netscriptaia2uimcp) for end-to-end
+examples and MCP Apps sandbox security primitives (`@netscript/ai/mcp-apps`).
+
 ## Next steps
 
 - Read the [`@netscript/ai` API reference](/reference/ai/#a2ui-v10-protocol-core-netscriptaia2ui) for

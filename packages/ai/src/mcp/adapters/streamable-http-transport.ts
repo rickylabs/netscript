@@ -5,13 +5,16 @@ import type {
   McpConnectionState,
   McpConnectOptions,
   McpConnectorConfig,
+  McpProtocolVersion,
   McpReadResourceResult,
+  McpResourceDescriptor,
   McpToolDescriptor,
   McpToolResult,
   McpTransportPort,
 } from '../../ports/mcp-transport.ts';
 import { headersForAuth } from '../application/auth.ts';
 import { BaseMcpTransport } from './base-transport.ts';
+import { createRawHttpMcpConnector } from './raw-http-connector.ts';
 import { createTanstackHttpConnector } from './tanstack-connector.ts';
 
 interface StreamableHttpConnectorConfig extends McpConnectorConfig {
@@ -35,6 +38,12 @@ export interface StreamableHttpMcpTransportConfig {
   readonly fetch?: typeof fetch;
   /** Reconnect backoff policy. */
   readonly backoff?: McpBackoffConfig;
+  /** Connector mode (`'raw'` preserves `_meta`, `structuredContent`, and per-call auth; `'tanstack'` default). */
+  readonly mode?: 'tanstack' | 'raw';
+  /** MCP protocol negotiation era for raw HTTP mode (`'2025-11-25'` or `'2026-07-28'`). */
+  readonly protocolVersion?: McpProtocolVersion;
+  /** Client capabilities advertised during init / per request in raw HTTP mode. */
+  readonly clientCapabilities?: Readonly<Record<string, unknown>>;
   /** Optional low-level connector for tests. */
   readonly connector?: (
     config: McpConnectorConfig,
@@ -50,19 +59,31 @@ export class StreamableHttpMcpTransport implements McpTransportPort {
 
   /** Construct a Streamable-HTTP MCP transport from injected config. */
   constructor(config: StreamableHttpMcpTransportConfig) {
+    const authHeaders = headersForAuth(config.auth);
     const connectorConfig = {
       serverId: config.serverId,
       url: config.url,
       headers: {
-        ...headersForAuth(config.auth),
+        ...authHeaders,
         ...(config.headers ?? {}),
       },
+      authHeaderNames: Object.keys(authHeaders),
       fetch: config.fetch,
+      ...(config.protocolVersion !== undefined ? { protocolVersion: config.protocolVersion } : {}),
+      ...(config.clientCapabilities !== undefined
+        ? { clientCapabilities: config.clientCapabilities }
+        : {}),
     };
+    const defaultConnector = config.mode === 'raw'
+      ? createRawHttpMcpConnector({
+        protocolVersion: config.protocolVersion,
+        clientCapabilities: config.clientCapabilities,
+      })
+      : createTanstackHttpConnector();
     this.#delegate = new class extends BaseMcpTransport {}(
       config.serverId,
       connectorConfig,
-      config.connector ?? createTanstackHttpConnector(),
+      config.connector ?? defaultConnector,
       config.backoff,
     );
   }
@@ -107,6 +128,11 @@ export class StreamableHttpMcpTransport implements McpTransportPort {
     options?: McpConnectOptions,
   ): Promise<McpReadResourceResult> {
     return this.#delegate.readResource(uri, options);
+  }
+
+  /** List resources advertised by the Streamable-HTTP MCP server. */
+  listResources(options?: McpConnectOptions): Promise<readonly McpResourceDescriptor[]> {
+    return this.#delegate.listResources(options);
   }
 
   /** Subscribe to lifecycle state changes. */

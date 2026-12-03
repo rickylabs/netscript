@@ -1,3 +1,4 @@
+import { filterModelVisibleTools } from '../../mcp-apps/domain/visibility.ts';
 import type {
   McpConnectOptions,
   McpToolRegistry,
@@ -30,13 +31,20 @@ export async function registerMcpTools(
     registered.clear();
   };
 
+  const { signal: _discoverySignal, ...callOptions } = options;
+
   const addCurrent = async (): Promise<void> => {
     removeRegistered();
-    const tools = await transport.listTools(options);
+    const discovered = await transport.listTools(options);
+    const tools = filterModelVisibleTools(discovered);
     for (const tool of tools) {
       registry.register(
         tool,
-        async (call) => await transport.callTool(tool.name, parseArguments(call.arguments)),
+        async (call) =>
+          await transport.callTool(tool.name, parseArguments(call.arguments), {
+            ...callOptions,
+            context: { ...callOptions.context, caller: 'model' },
+          }),
       );
       registered.add(tool.name);
     }

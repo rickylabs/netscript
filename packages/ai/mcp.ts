@@ -40,6 +40,10 @@ export {
   registerMcpTools,
 } from './src/mcp/application/register-tools.ts';
 export {
+  createRawHttpMcpConnector,
+  type RawHttpMcpConnectorOptions,
+} from './src/mcp/adapters/raw-http-connector.ts';
+export {
   StdioMcpTransport,
   type StdioMcpTransportConfig,
 } from './src/mcp/adapters/stdio-transport.ts';
@@ -55,11 +59,16 @@ export {
   type McpAuthMode,
   type McpBackoffConfig,
   type McpClientConnection,
+  type McpClientConnector,
   type McpConnectionState,
   type McpConnectOptions,
   type McpConnectorConfig,
+  type McpInvocationContext,
+  type McpInvocationPrincipal,
+  type McpProtocolVersion,
   type McpReadResourceResult,
   type McpResourceContent,
+  type McpResourceDescriptor,
   type McpServerStatus,
   type McpStateChangeHandler,
   type McpToolDescriptor,

@@ -21,6 +21,8 @@ provider SDK.
 | `@netscript/ai/a2ui` | `./src/a2ui/mod.ts` | [A2UI v1.0 protocol core](#a2ui-v10-protocol-core-netscriptaia2ui): wire schemas, atomic surface store, Basic Catalog functions, and security guards. |
 | `@netscript/ai/a2ui/express` | `./src/a2ui/express/mod.ts` | [A2UI Express streaming](#a2ui-express-streaming-netscriptaia2uiexpress): zero-dependency `Express.g4` parser, compiler, decompiler, prompt generator, and `openA2uiStream`. |
 | `@netscript/ai/a2ui/macros` | `./src/a2ui/macros/mod.ts` | [A2UI TypeScript macros](#a2ui-typescript-macros-netscriptaia2uimacros): design-system-agnostic `defineA2uiMacro`, Basic Catalog builders, and transactional `createA2uiMacroExpander`. |
+| `@netscript/ai/a2ui/mcp` | `./src/a2ui/mcp/mod.ts` | [A2UI MCP Catalog & A2UI-over-MCP](#a2ui-mcp-catalog-netscriptaia2uimcp): `McpApp`, `callMcpTool`, pure-TS JMESPath `transformData`, `regexCapture`, and `application/a2ui+json` resource helpers. |
+| `@netscript/ai/mcp-apps` | `./src/mcp-apps/mod.ts` | [MCP Apps protocol & security](#mcp-apps-netscriptaimcp-apps): `io.modelcontextprotocol/ui` types, visibility enforcement, Proxy/Guest CSP builders, and pre-serialization bridge guards. |
 | `@netscript/ai/anthropic` | `./anthropic.ts` | [Anthropic model provider](#netscriptaianthropic) (wraps `@tanstack/ai-anthropic`). |
 | `@netscript/ai/openai-compatible` | `./openai-compatible.ts` | [OpenAI-compatible model provider](#netscriptaiopenai-compatible) (any base URL / key / model list). |
 | `@netscript/ai/openrouter` | `./openrouter.ts` | [OpenRouter model provider](#netscriptaiopenrouter) with reasoning-effort passthrough. |
@@ -286,19 +288,49 @@ self-contained wiring surface.
 
 ## MCP (`@netscript/ai/mcp`)
 
-MCP transport adapters and tool registration: stdio, reconnectable Streamable-HTTP, injected auth
-modes, and lifecycle state.
+MCP transport adapters, raw Streamable-HTTP connector, multi-server pooling, delegated per-call
+context, and tool registration:
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `createMcpTransport` | function | Build a transport from `McpTransportConfig` (`kind: "stdio"` or `"streamable-http"`). |
-| `registerMcpTools` | function | Discover and register a transport's tools into a `ToolRegistry`. |
+| `createRawHttpMcpConnector` | function | Raw Streamable-HTTP JSON-RPC 2.0 connector preserving `_meta`, `structuredContent`, `contentBlocks`, `resources/list`, `resources/read`, and `2025-11-25` / `2026-07-28` negotiation. |
+| `createMcpTransportPool` / `McpTransportPool` | function / class | Multi-server pool with visibility enforcement, `readResource(serverId, uri, options?)`, `listResources`, and `ui://` + `application/a2ui+json` extraction. |
+| `registerMcpTools` | function | Discover model-visible tools (`filterModelVisibleTools`) and register them with `caller: "model"` into a `ToolRegistry`. |
 | `StdioMcpTransport` / `StdioMcpTransportConfig` | class / interface | Stdio transport and its config. |
-| `StreamableHttpMcpTransport` / `StreamableHttpMcpTransportConfig` | class / interface | Reconnectable Streamable-HTTP transport and its config. |
-| `McpTransportPort` | interface | The transport seam. |
+| `StreamableHttpMcpTransport` / `StreamableHttpMcpTransportConfig` | class / interface | Reconnectable Streamable-HTTP transport (supports `mode: "raw"` and `protocolVersion`). |
+| `McpTransportPort` / `McpInvocationContext` | interface | Transport seam and per-call delegated auth/principal/trace/caller context. |
 | `McpAuthConfig` / `McpAuthMode` | type alias | Injected auth: `"none"`, `"api-token"`, or `"oauth"`. |
 | `McpConnectionState` | type alias | `"disconnected" \| "connecting" \| "connected" \| "reconnecting" \| "closed"`. |
-| `McpToolRegistration` / `McpToolDescriptor` / `McpToolResult` | interface | Registration and tool-call vocabulary. |
+| `McpToolRegistration` / `McpToolDescriptor` / `McpToolResult` / `McpPooledToolResult` | interface | Registration, tool-call, and extracted UI/A2UI resource vocabulary. |
+
+## MCP Apps (`@netscript/ai/mcp-apps`)
+
+Zero-dependency browser- and server-safe MCP Apps (`io.modelcontextprotocol/ui`, `2026-01-26`)
+protocol contracts, metadata validators, separate Proxy/Guest CSP builders, and pre-serialization
+bridge payload guards:
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `MCP_APPS_EXTENSION_ID` / `MCP_APP_RESOURCE_MIME_TYPE` / `MCP_UI_STYLE_VARIABLE_KEYS` | const | Protocol extension ID, `text/html;profile=mcp-app` MIME type, and all 76 standard CSS variable keys. |
+| `parseMcpUiToolMeta` / `parseMcpUiResourceMeta` / `resolveResourceUiMeta` | function | Strict tool-level vs resource-level `_meta.ui` parsers (`resources/read` precedence over `resources/list`). |
+| `filterModelVisibleTools` / `assertToolCallableByCaller` / `supportsMcpAppsUiExtension` | function | Discovery and invocation visibility enforcement (`model` vs `app`) and capability negotiation check. |
+| `sanitizeMcpUiCsp` / `buildProxyCspHeader` / `buildGuestCspMeta` / `buildDirectResourceCspHeader` / `buildPermissionsAllowAttribute` | function | Strict origin sanitization and separate outer proxy vs inner opaque-origin guest CSP and Permission Policy builders. |
+| `validateBridgePayload` / `parseBridgePayloadJson` / `isSandboxControlMethod` / `validateMcpUiBridgeMessage` | function | Pre-serialization cycle/depth/node/byte/prototype-key payload guards and JSON-RPC 2.0 bridge message validation. |
+| `clampWidgetDimensions` / `createDimensionThrottle` | function | Safe widget dimension clamping (`100..2000` H, `200..3000` W) and resize throttling. |
+
+## A2UI MCP Catalog (`@netscript/ai/a2ui/mcp`)
+
+Pure-TypeScript A2UI MCP Catalog v1.0 (`McpApp` + 5 standard functions) and `application/a2ui+json`
+A2UI-over-MCP resource helpers:
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `A2UI_MCP_CATALOG_ID` / `A2UI_MEDIA_TYPE` / `MCP_CATALOG_DEFINITION` | const | Official A2UI MCP Catalog URI, `application/a2ui+json` media type, and closed catalog definition. |
+| `createMcpCatalogFunctionRuntime` / `decodeMcpAppHtmlContent` | function | Executable runtime for `callMcpTool` (latest-call-wins race guard), `transformData`, `updateDataModel`, `split`, and `regexCapture`. |
+| `evaluateJmespath` / `isJmesTruthy` / `JmespathError` | function / class | Zero-dependency spec-compliant JMESPath evaluator with all 26 standard built-in functions. |
+| `safeRegexCapture` | function | Linear-time PikeVM capture-group matcher immune to catastrophic backtracking. |
+| `createA2uiMcpResource` / `createA2uiToolResource` / `extractA2uiMcpResources` | function | Build and extract validated `application/a2ui+json` MCP resources with result-level override precedence. |
 
 ## A2UI v1.0 protocol core (`@netscript/ai/a2ui`)
 

@@ -67,10 +67,43 @@ export interface McpBackoffConfig {
   readonly maxAttempts?: number;
 }
 
-/** Options passed to MCP connect/reconnect operations. */
+/** Caller principal descriptor threaded through per-call MCP invocation context. */
+export interface McpInvocationPrincipal {
+  /** Stable unique subject identifier. */
+  readonly id: string;
+  /** Optional roles assigned to the caller. */
+  readonly roles?: readonly string[];
+  /** Optional permission scopes assigned to the caller. */
+  readonly scopes?: readonly string[];
+}
+
+/** Per-call delegated authentication, principal, trace, and capability context. */
+export interface McpInvocationContext {
+  /** Per-call auth override applied to this request without mutating transport state. */
+  readonly auth?: McpAuthConfig;
+  /** Authenticated caller principal for delegated auditing and access control. */
+  readonly principal?: McpInvocationPrincipal;
+  /** W3C Trace Context `traceparent` header propagated to the upstream MCP server. */
+  readonly traceparent?: string;
+  /** Invoking audience checked against `_meta.ui.visibility` (`'model'` or `'app'`). */
+  readonly caller?: 'model' | 'app';
+  /** Per-request client capabilities (MCP `2026-07-28` stateless negotiation). */
+  readonly clientCapabilities?: Readonly<Record<string, unknown>>;
+}
+
+/** Supported MCP protocol negotiation eras. */
+export type McpProtocolVersion = '2025-11-25' | '2026-07-28';
+
+/** Options passed to MCP connect, discovery, tool-call, and resource-read operations. */
 export interface McpConnectOptions {
-  /** Cancellation signal threaded through connection setup and retry sleeps. */
+  /** Cancellation signal threaded through connection setup, retries, and RPC calls. */
   readonly signal?: AbortSignal;
+  /** Per-call delegated auth, principal, trace, caller, and capability context. */
+  readonly context?: McpInvocationContext;
+  /** Optional MCP protocol era selector (`'2025-11-25'` session init or `'2026-07-28'` per-request). */
+  readonly protocolVersion?: McpProtocolVersion;
+  /** Optional client capabilities advertised during connection initialization. */
+  readonly clientCapabilities?: Readonly<Record<string, unknown>>;
 }
 
 /** JSON Schema object describing MCP tool arguments. */
@@ -89,14 +122,20 @@ export interface McpToolParameters {
 export interface McpToolDescriptor {
   /** Unique tool name exposed to the model. */
   readonly name: string;
+  /** Optional human-readable tool title. */
+  readonly title?: string;
   /** Human-/model-readable description of what the tool does. */
   readonly description?: string;
   /** JSON-Schema input contract for the tool arguments. */
   readonly parameters: McpToolParameters;
+  /** Optional JSON-Schema output contract advertised by the MCP server. */
+  readonly outputSchema?: Readonly<Record<string, unknown>>;
   /** Id of the MCP server exposing this tool. */
   readonly serverId: string;
   /** Original tool name on the MCP server before any local prefixing. */
   readonly remoteName: string;
+  /** Raw MCP tool `_meta` preserved verbatim (including `_meta.ui` and legacy `'ui/resourceUri'`). */
+  readonly _meta?: Readonly<Record<string, unknown>>;
 }
 
 /** The outcome of executing an MCP tool call. */
@@ -105,10 +144,34 @@ export interface McpToolResult {
   readonly toolCallId: string;
   /** Result payload serialized for the AI tool loop. */
   readonly content: string;
+  /** Raw MCP content blocks preserved alongside `content` when available. */
+  readonly contentBlocks?: readonly Readonly<Record<string, unknown>>[];
+  /** Typed structured content returned by the MCP server when present. */
+  readonly structuredContent?: Readonly<Record<string, unknown>>;
+  /** Raw result-level `_meta` preserved verbatim (including UI resource overrides). */
+  readonly _meta?: Readonly<Record<string, unknown>>;
+  /** Whether the MCP tool signaled `isError: true`. */
+  readonly isError?: boolean;
   /** Terminal state, when tracked. */
   readonly state?: 'complete' | 'error';
   /** Error message when the tool failed. */
   readonly error?: string;
+}
+
+/** Resource entry returned by `resources/list` (fallback metadata source for `_meta.ui`). */
+export interface McpResourceDescriptor {
+  /** Stable resource URI (`ui://...`, `a2ui://...`, etc.). */
+  readonly uri: string;
+  /** Optional short resource name. */
+  readonly name?: string;
+  /** Optional human-readable resource title. */
+  readonly title?: string;
+  /** Optional description. */
+  readonly description?: string;
+  /** Optional advertised MIME type. */
+  readonly mimeType?: string;
+  /** Raw resource-level `_meta` (including `_meta.ui.{csp,permissions,prefersBorder,domain}`). */
+  readonly _meta?: Readonly<Record<string, unknown>>;
 }
 
 /** One resource payload returned by an MCP server. */
@@ -121,6 +184,8 @@ export interface McpResourceContent {
   readonly text?: string;
   /** Inline base64 payload, when present. */
   readonly blob?: string;
+  /** Authoritative resource-level `_meta` (including `_meta.ui.{csp,permissions,prefersBorder,domain}`). */
+  readonly _meta?: Readonly<Record<string, unknown>>;
   /** Additional protocol fields retained without leaking an SDK type. */
   readonly [key: string]: unknown;
 }
@@ -167,6 +232,8 @@ export interface McpClientConnection {
   ): Promise<McpToolResult>;
   /** Read a resource exposed by the connected server. */
   readResource(uri: string, options?: McpConnectOptions): Promise<McpReadResourceResult>;
+  /** Optionally list resources exposed by the connected server (for `_meta.ui` fallback). */
+  listResources?(options?: McpConnectOptions): Promise<readonly McpResourceDescriptor[]>;
   /** Close the client connection and release resources. */
   close(options?: McpConnectOptions): Promise<void>;
 }
@@ -230,6 +297,10 @@ export interface McpTransportPort {
     uri: string,
     options?: McpConnectOptions,
   ): Promise<McpReadResourceResult>;
+  /** List resources when the concrete transport exposes that capability. */
+  listResources?(
+    options?: McpConnectOptions,
+  ): Promise<readonly McpResourceDescriptor[]>;
   /** Subscribe to state changes; returns an unsubscribe function. */
   onStateChange(
     handler: (state: McpConnectionState, previous: McpConnectionState) => void,

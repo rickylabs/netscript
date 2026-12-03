@@ -6,12 +6,15 @@ import type {
   McpConnectOptions,
   McpConnectorConfig,
   McpReadResourceResult,
+  McpResourceDescriptor,
   McpStateChangeHandler,
   McpToolDescriptor,
   McpToolResult,
   McpTransportPort,
 } from '../../ports/mcp-transport.ts';
 import { AiError } from '../../contracts/errors.ts';
+import { McpUiError } from '../../mcp-apps/domain/types.ts';
+import { assertToolCallableByCaller } from '../../mcp-apps/domain/visibility.ts';
 import { abortableDelay, maxReconnectAttempts, retryDelayMs } from '../application/backoff.ts';
 import { combineSignals } from '../application/signal.ts';
 
@@ -103,9 +106,21 @@ export class BaseMcpTransport implements McpTransportPort {
     if (connection === undefined) {
       throw new AiError(`MCP transport "${this.serverId}" is not connected.`);
     }
-    const remoteName = this.#tools.get(name)?.remoteName ?? name;
+    const caller = options.context?.caller ?? 'model';
+    const descriptor = this.#tools.get(name);
+    if (descriptor === undefined) {
+      throw new McpUiError(
+        `MCP tool "${name}" is not discovered on server "${this.serverId}"; refusing "${caller}" call without verified visibility.`,
+        'MCP_UI_TOOL_VISIBILITY_DENIED',
+      );
+    }
+    assertToolCallableByCaller(descriptor, caller);
+    const remoteName = descriptor?.remoteName ?? name;
     const signal = combineSignals(this.#stopController.signal, options.signal);
-    return await settleOperation(connection.callTool(remoteName, args, { signal }), signal);
+    return await settleOperation(
+      connection.callTool(remoteName, args, { ...options, signal }),
+      signal,
+    );
   }
 
   async readResource(
@@ -120,7 +135,22 @@ export class BaseMcpTransport implements McpTransportPort {
       throw new AiError(`MCP transport "${this.serverId}" is not connected.`);
     }
     const signal = combineSignals(this.#stopController.signal, options.signal);
-    return await settleOperation(connection.readResource(uri, { signal }), signal);
+    return await settleOperation(connection.readResource(uri, { ...options, signal }), signal);
+  }
+
+  async listResources(
+    options: McpConnectOptions = {},
+  ): Promise<readonly McpResourceDescriptor[]> {
+    if (this.#state !== 'connected') {
+      await this.connect(options);
+    }
+    const connection = this.#connection;
+    if (connection === undefined) {
+      throw new AiError(`MCP transport "${this.serverId}" is not connected.`);
+    }
+    if (!connection.listResources) return [];
+    const signal = combineSignals(this.#stopController.signal, options.signal);
+    return await settleOperation(connection.listResources({ ...options, signal }), signal);
   }
 
   async stop(options: McpConnectOptions = {}): Promise<void> {

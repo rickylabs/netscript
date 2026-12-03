@@ -41,7 +41,12 @@ inspect.
   surface store, Basic Catalog v1.0 components and functions, and fail-closed link/secret guards;
   `@netscript/ai/a2ui/express` adds the `Express.g4` streaming parser/compiler/decompiler with
   explicit `isFinal` truncation detection; `@netscript/ai/a2ui/macros` adds the
-  design-system-agnostic TypeScript macro engine with transactional `'host-only'` data isolation.
+  design-system-agnostic TypeScript macro engine with transactional `'host-only'` data isolation;
+  `@netscript/ai/a2ui/mcp` adds the A2UI MCP Catalog (`McpApp`, `callMcpTool`, pure-TS JMESPath
+  `transformData`, linear-time `regexCapture`) and `application/a2ui+json` A2UI-over-MCP resources.
+- **MCP Apps protocol & sandbox security** — `@netscript/ai/mcp-apps` provides `io.modelcontextprotocol/ui`
+  (`2026-01-26`) metadata schemas, visibility enforcement, separate Proxy vs Guest CSP builders,
+  and pre-serialization bridge payload guards.
 - **Agent skills** — `@netscript/ai/skills` validates a small `SKILL.md` standard, matches by tag or
   opt-in embeddings, and loads full instruction bodies only on demand.
 - **Ports with safe defaults** — telemetry defaults to a no-op; capabilities that need a real
@@ -392,7 +397,11 @@ connection is closed rather than inserted into `readyClients`.
 | `./agent`             | `createAgentLoop`, `slidingWindowHistory`, the loop's port seams                                       |
 | `./skills`            | `SKILL.md` loader: metadata-only discovery, tag/embedding matching, on-demand load                     |
 | `./a2ui`              | A2UI v1.0 wire validators, atomic surface store, Basic Catalog functions, and link/secret guards       |
-| `./mcp`               | MCP transports, transport pool, `ui://` resource extraction, tool bridging                             |
+| `./a2ui/express`      | Zero-dependency `Express.g4` parser, compiler, decompiler, and `openA2uiStream` with `isFinal`         |
+| `./a2ui/macros`       | Design-system-agnostic server-side TypeScript macro engine with transactional `'host-only'` isolation  |
+| `./a2ui/mcp`          | A2UI MCP Catalog v1.0 (`McpApp`, `callMcpTool`, JMESPath `transformData`, `regexCapture`) & resources  |
+| `./mcp-apps`          | MCP Apps (`io.modelcontextprotocol/ui`) metadata, visibility, Proxy/Guest CSP, and bridge guards       |
+| `./mcp`               | MCP transports (incl. raw Streamable-HTTP), transport pool, `ui://` & A2UI extraction, tool bridging   |
 | `./testing`           | Deterministic fake ports for downstream unit tests                                                     |
 | `./anthropic`         | Self-registering Anthropic provider (wraps `@tanstack/ai-anthropic`)                                   |
 | `./openai-compatible` | Self-registering OpenAI-compatible chat + vision provider                                              |
