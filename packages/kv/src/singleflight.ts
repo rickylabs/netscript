@@ -96,7 +96,7 @@ export interface SingleflightGroup {
 
 interface InFlightEntry {
   promise?: Promise<unknown>;
-  readonly epoch: number;
+  invalidated: boolean;
 }
 
 interface CachedEntry {
@@ -147,25 +147,18 @@ export function createSingleflight(options: SingleflightOptions = {}): Singlefli
   const now = options.now ?? Date.now;
   const inFlight = new Map<string, InFlightEntry>();
   const cached = new Map<string, CachedEntry>();
-  const forgottenKeyEpochs = new Map<string, number>();
-  const maxForgottenKeyEpochs = maxCachedEntries > 0
-    ? Math.max(maxCachedEntries, 64)
-    : DEFAULT_SINGLEFLIGHT_MAX_CACHED_ENTRIES;
-  let globalEpoch = 0;
-
-  const getKeyEpoch = (key: string): number => globalEpoch + (forgottenKeyEpochs.get(key) ?? 0);
 
   const writeCache = (
     key: string,
     value: unknown,
     softTtlMs: number,
     swrMs: number,
-    callEpoch: number,
+    entry: InFlightEntry,
   ): void => {
     if (maxCachedEntries === 0 || (softTtlMs === 0 && swrMs === 0)) {
       return;
     }
-    if (getKeyEpoch(key) !== callEpoch) {
+    if (entry.invalidated || inFlight.get(key) !== entry) {
       return;
     }
     const loadedAtMs = now();
@@ -188,21 +181,24 @@ export function createSingleflight(options: SingleflightOptions = {}): Singlefli
     softTtlMs: number,
     swrMs: number,
   ): Promise<T> => {
-    const callEpoch = getKeyEpoch(key);
-    const entry: InFlightEntry = { epoch: callEpoch };
+    const entry: InFlightEntry = { invalidated: false };
+    let settled = false;
     const flightPromise: Promise<T> = (async () => {
       try {
         const value = await loader();
-        writeCache(key, value, softTtlMs, swrMs, callEpoch);
+        writeCache(key, value, softTtlMs, swrMs, entry);
         return value;
       } finally {
+        settled = true;
         if (inFlight.get(key) === entry) {
           inFlight.delete(key);
         }
       }
     })();
     entry.promise = flightPromise;
-    inFlight.set(key, entry);
+    if (!settled) {
+      inFlight.set(key, entry);
+    }
     return flightPromise;
   };
 
@@ -263,22 +259,17 @@ export function createSingleflight(options: SingleflightOptions = {}): Singlefli
     },
     execute,
     forget(key: string): void {
-      if (inFlight.has(key)) {
-        const nextEpoch = (forgottenKeyEpochs.get(key) ?? 0) + 1;
-        forgottenKeyEpochs.delete(key);
-        while (forgottenKeyEpochs.size >= maxForgottenKeyEpochs) {
-          const oldest = forgottenKeyEpochs.keys().next().value;
-          if (oldest === undefined) break;
-          forgottenKeyEpochs.delete(oldest);
-        }
-        forgottenKeyEpochs.set(key, nextEpoch);
+      const entry = inFlight.get(key);
+      if (entry) {
+        entry.invalidated = true;
       }
       cached.delete(key);
       inFlight.delete(key);
     },
     clear(): void {
-      globalEpoch += 1;
-      forgottenKeyEpochs.clear();
+      for (const entry of inFlight.values()) {
+        entry.invalidated = true;
+      }
       cached.clear();
       inFlight.clear();
     },

@@ -341,3 +341,159 @@ Deno.test('WorkerPool cleans up partial spawn on initialize failure, recovers sl
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('WorkerPool survives real uncaught worker errors, honors abort during grace period, and handles replacement spawn failures', async () => {
+  // WPt4: Real uncaught async worker error calls preventDefault() and does not crash host process.
+  const dirErr = await Deno.makeTempDir({ prefix: 'workers-uncaught-err-' });
+  const errWorkerPath = join(dirErr, 'throwing-worker.ts');
+  await Deno.writeTextFile(
+    errWorkerPath,
+    `self.onmessage = () => {
+  setTimeout(() => {
+    throw new Error('real worker uncaught crash');
+  }, 5);
+};`,
+  );
+  const errPool = createWorkerPool({
+    poolSize: 2,
+    workerUrl: toFileUrl(errWorkerPath).href,
+    abortGracePeriodMs: 100,
+  });
+  await errPool.initialize();
+  try {
+    await assertRejects(
+      () =>
+        errPool.executeJob(
+          makeMessage('j-uncaught', 'jobs.crash'),
+          { id: 'jobs.crash', handler: () => Promise.resolve({ success: true }) },
+          'exec-uncaught',
+          () => Promise.resolve(),
+        ),
+      Error,
+      'real worker uncaught crash',
+    );
+  } finally {
+    await errPool.shutdown();
+    await Deno.remove(dirErr, { recursive: true });
+  }
+
+  // WPuZ: Worker emitting 'complete' during abortGracePeriodMs must still reject as aborted.
+  const dirAbort = await Deno.makeTempDir({ prefix: 'workers-abort-complete-' });
+  const abortWorkerPath = join(dirAbort, 'abort-complete-worker.ts');
+  await Deno.writeTextFile(
+    abortWorkerPath,
+    `let currentExec = '';
+let currentJob = '';
+self.onmessage = (event) => {
+  const msg = event.data;
+  if (msg.type === 'execute') {
+    currentExec = msg.executionId;
+    currentJob = msg.jobId;
+  } else if (msg.type === 'terminate') {
+    self.postMessage({
+      type: 'complete',
+      executionId: currentExec,
+      jobId: currentJob,
+      result: { success: true, data: { unexpected: true } },
+      duration: 1,
+    });
+  }
+};`,
+  );
+  const abortPool = createWorkerPool({
+    poolSize: 2,
+    workerUrl: toFileUrl(abortWorkerPath).href,
+    abortGracePeriodMs: 120,
+  });
+  await abortPool.initialize();
+  try {
+    const ac = new AbortController();
+    const pending = abortPool.executeJob(
+      makeMessage('j-abort-race', 'jobs.abort'),
+      { id: 'jobs.abort', handler: () => Promise.resolve({ success: true }) },
+      'exec-abort-race',
+      () => Promise.resolve(),
+      ac.signal,
+    );
+    setTimeout(() => ac.abort(new Error('caller-cancelled')), 10);
+    await assertRejects(() => pending, Error, 'caller-cancelled');
+  } finally {
+    await abortPool.shutdown();
+    await Deno.remove(dirAbort, { recursive: true });
+  }
+
+  // WPug: Replacement spawn failure must settle the failing job and reject/drain waiters without hanging.
+  const OriginalWorker = globalThis.Worker;
+  const dirSpawn = await Deno.makeTempDir({ prefix: 'workers-spawn-fail-' });
+  const spawnWorkerPath = join(dirSpawn, 'ok-worker.ts');
+  await Deno.writeTextFile(
+    spawnWorkerPath,
+    `self.onmessage = (event) => {
+  const msg = event.data;
+  if (msg.type === 'execute' && msg.jobId === 'j-stay-busy') {
+    setTimeout(() => {
+      self.postMessage({
+        type: 'complete',
+        executionId: msg.executionId,
+        jobId: msg.jobId,
+        result: { success: true },
+        duration: 1,
+      });
+    }, 50);
+  }
+};`,
+  );
+  let spawns = 0;
+  try {
+    globalThis.Worker = class extends OriginalWorker {
+      constructor(specifier: string | URL, options?: WorkerOptions) {
+        spawns += 1;
+        if (spawns > 2) {
+          throw new Error('replacement spawn failed');
+        }
+        super(specifier, options);
+      }
+    } as typeof Worker;
+
+    const pool = createWorkerPool({
+      poolSize: 2,
+      workerUrl: toFileUrl(spawnWorkerPath).href,
+      abortGracePeriodMs: 100,
+    });
+    await pool.initialize();
+    try {
+      const ac1 = new AbortController();
+      const job1 = pool.executeJob(
+        makeMessage('j-fail-spawn-1', 'jobs.ok'),
+        { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+        'exec-spawn-1',
+        () => Promise.resolve(),
+        ac1.signal,
+      );
+      const ac2 = new AbortController();
+      const job2 = pool.executeJob(
+        makeMessage('j-fail-spawn-2', 'jobs.ok'),
+        { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+        'exec-spawn-2',
+        () => Promise.resolve(),
+        ac2.signal,
+      );
+      const queued = pool.executeJob(
+        makeMessage('j-queued-3', 'jobs.ok'),
+        { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+        'exec-spawn-3',
+        () => Promise.resolve(),
+      );
+      ac1.abort(new Error('first-abort'));
+      ac2.abort(new Error('second-abort'));
+      await assertRejects(() => job1, Error, 'first-abort');
+      await assertRejects(() => job2, Error, 'second-abort');
+      await assertRejects(() => queued, Error, 'replacement spawn failed');
+    } finally {
+      await pool.shutdown();
+    }
+  } finally {
+    globalThis.Worker = OriginalWorker;
+    await Deno.remove(dirSpawn, { recursive: true });
+  }
+});

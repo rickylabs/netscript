@@ -27,6 +27,7 @@ type ProgressSink = (
 interface IsolateSlot {
   worker: Worker;
   busy: boolean;
+  corrupted: boolean;
 }
 
 interface OutboundRelay {
@@ -140,10 +141,16 @@ export class WorkerPool {
     if (!this.#workerUrl) {
       throw new Error('Cannot spawn worker isolate without workerUrl.');
     }
-    return {
+    const slot: IsolateSlot = {
       worker: new Worker(this.#workerUrl, { type: 'module' }),
       busy: false,
+      corrupted: false,
     };
+    slot.worker.addEventListener('error', (event: ErrorEvent) => {
+      slot.corrupted = true;
+      event.preventDefault?.();
+    });
+    return slot;
   }
 
   initialize(): Promise<void> {
@@ -173,8 +180,29 @@ export class WorkerPool {
   }
 
   private tryAcquireSlotSync(): IsolateSlot | undefined {
-    for (const slot of this.#slots) {
+    for (let index = this.#slots.length - 1; index >= 0; index -= 1) {
+      const slot = this.#slots[index];
       if (!slot.busy) {
+        if (slot.corrupted) {
+          try {
+            slot.worker.terminate();
+          } catch {
+            // Best-effort cleanup of corrupted worker isolate.
+          }
+          try {
+            const replacement = this.spawnSlot();
+            slot.worker = replacement.worker;
+            slot.corrupted = false;
+          } catch (error) {
+            this.#slots.splice(index, 1);
+            if (this.#slots.length === 0) {
+              while (this.#waiters.length > 0) {
+                this.#waiters.shift()?.reject(error);
+              }
+            }
+            throw error;
+          }
+        }
         slot.busy = true;
         return slot;
       }
@@ -184,7 +212,15 @@ export class WorkerPool {
 
   private acquireSlot(signal?: AbortSignal): Promise<IsolateSlot> {
     signal?.throwIfAborted();
-    const immediate = this.tryAcquireSlotSync();
+    if (this.#slots.length === 0) {
+      return Promise.reject(new Error('WorkerPool has no active worker slots.'));
+    }
+    let immediate: IsolateSlot | undefined;
+    try {
+      immediate = this.tryAcquireSlotSync();
+    } catch (error) {
+      return Promise.reject(error);
+    }
     if (immediate) {
       return Promise.resolve(immediate);
     }
@@ -220,9 +256,27 @@ export class WorkerPool {
       }
       if (!this.#initialized) {
         slot.busy = false;
+        slot.corrupted = true;
         return;
       }
-      slot.worker = this.spawnSlot().worker;
+      try {
+        const replacement = this.spawnSlot();
+        slot.worker = replacement.worker;
+        slot.corrupted = false;
+      } catch (error) {
+        const slotIndex = this.#slots.indexOf(slot);
+        if (slotIndex !== -1) {
+          this.#slots.splice(slotIndex, 1);
+        }
+        slot.busy = false;
+        slot.corrupted = true;
+        if (this.#slots.length === 0) {
+          while (this.#waiters.length > 0) {
+            this.#waiters.shift()?.reject(error);
+          }
+        }
+        return;
+      }
     }
 
     const next = this.#waiters.shift();
@@ -260,6 +314,7 @@ export class WorkerPool {
       const relay = createOutboundRelay(progressSink);
       return new Promise<JobResult<unknown>>((resolve, reject) => {
         let settled = false;
+        let abortRequested = false;
         let abortTimer: ReturnType<typeof setTimeout> | undefined;
 
         const abortOnShutdown = (reason: unknown): void => {
@@ -283,16 +338,22 @@ export class WorkerPool {
           if (settled) return;
           settled = true;
           cleanup();
-          this.releaseSlot(slot, replaceWorker);
-          resolve(result);
+          try {
+            resolve(result);
+          } finally {
+            this.releaseSlot(slot, replaceWorker);
+          }
         };
 
         const finishError = (error: unknown, replaceWorker = false): void => {
           if (settled) return;
           settled = true;
           cleanup();
-          this.releaseSlot(slot, replaceWorker);
-          reject(error);
+          try {
+            reject(error);
+          } finally {
+            this.releaseSlot(slot, replaceWorker);
+          }
         };
 
         const onMessage = (event: MessageEvent<WorkerOutboundMessage>): void => {
@@ -301,9 +362,25 @@ export class WorkerPool {
             return;
           }
           if (outbound.type === 'complete' || outbound.type === 'error') {
+            if (abortRequested || signal?.aborted) {
+              finishError(signal?.reason ?? new DOMException('Aborted', 'AbortError'), true);
+              return;
+            }
             void relay.consumeOutbound(outbound).then(
-              (terminal) => finishSuccess(terminal!),
-              (err) => finishError(err),
+              (terminal) => {
+                if (abortRequested || signal?.aborted) {
+                  finishError(signal?.reason ?? new DOMException('Aborted', 'AbortError'), true);
+                  return;
+                }
+                finishSuccess(terminal!);
+              },
+              (err) => {
+                if (abortRequested || signal?.aborted) {
+                  finishError(signal?.reason ?? new DOMException('Aborted', 'AbortError'), true);
+                  return;
+                }
+                finishError(err);
+              },
             );
             return;
           }
@@ -311,6 +388,8 @@ export class WorkerPool {
         };
 
         const onError = (event: ErrorEvent): void => {
+          event.preventDefault?.();
+          slot.corrupted = true;
           finishError(
             event.error instanceof Error ? event.error : new Error(event.message || 'Worker error'),
             true,
@@ -322,6 +401,7 @@ export class WorkerPool {
         };
 
         const onAbort = (): void => {
+          abortRequested = true;
           try {
             const terminateMsg: WorkerInboundMessage = { type: 'terminate', reason: 'aborted' };
             slot.worker.postMessage(terminateMsg);
@@ -365,7 +445,15 @@ export class WorkerPool {
       });
     };
 
-    const immediateSlot = this.tryAcquireSlotSync();
+    if (this.#slots.length === 0) {
+      return Promise.reject(new Error('WorkerPool has no active worker slots.'));
+    }
+    let immediateSlot: IsolateSlot | undefined;
+    try {
+      immediateSlot = this.tryAcquireSlotSync();
+    } catch (error) {
+      return Promise.reject(error);
+    }
     if (immediateSlot) {
       return runWithSlot(immediateSlot);
     }

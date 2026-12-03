@@ -186,3 +186,79 @@ Deno.test('singleflight forget() prevents stale in-flight cache writes and bound
   await Promise.all(pending);
   assertEquals(sf.inFlightCount, 0);
 });
+
+Deno.test('singleflight retries after synchronous loader throw and isolates arbitrary forgotten/cleared flights', async () => {
+  const sf = createSingleflight({ softTtlMs: 10_000, maxCachedEntries: 2 });
+
+  // WPt_: Synchronous throw before returning a promise must not leave a stuck entry in inFlight.
+  let attempts = 0;
+  await assertRejects(
+    () =>
+      sf.do('sync-throw', () => {
+        attempts += 1;
+        throw new Error('sync boom');
+      }),
+    Error,
+    'sync boom',
+  );
+  assertEquals(sf.inFlightCount, 0);
+  const retried = await sf.do('sync-throw', () => {
+    attempts += 1;
+    return Promise.resolve('recovered');
+  });
+  assertEquals(retried, 'recovered');
+  assertEquals(attempts, 2);
+  assertEquals(sf.cachedCount, 1);
+  sf.clear();
+
+  // WPuJ: >64 pending forgotten keys with maxCachedEntries: 2 must never repopulate cache.
+  const forgottenReleases: Array<() => void> = [];
+  const forgottenPromises: Array<Promise<string>> = [];
+  for (let i = 0; i < 80; i += 1) {
+    const key = `many-forget:${i}`;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    forgottenReleases.push(release);
+    forgottenPromises.push(
+      sf.do(key, async () => {
+        await gate;
+        return `old:${i}`;
+      }),
+    );
+    sf.forget(key);
+  }
+  for (const release of forgottenReleases) release();
+  await Promise.all(forgottenPromises);
+  assertEquals(sf.cachedCount, 0);
+  assertEquals(sf.inFlightCount, 0);
+
+  // WPuR: pending(1) -> forget(k) -> pending(2) -> clear() must prevent pending(2) from repopulating cache.
+  let releaseSecond!: () => void;
+  const firstGate = new Promise<void>((resolve) => {
+    // resolves right after forget
+    queueMicrotask(resolve);
+  });
+  const secondGate = new Promise<void>((resolve) => {
+    releaseSecond = resolve;
+  });
+  const firstPending = sf.do('clear-race', async () => {
+    await firstGate;
+    return 'v1';
+  });
+  sf.forget('clear-race');
+  const secondPending = sf.do('clear-race', async () => {
+    await secondGate;
+    return 'v2';
+  });
+  sf.clear();
+  releaseSecond();
+  assertEquals(await firstPending, 'v1');
+  assertEquals(await secondPending, 'v2');
+  assertEquals(sf.cachedCount, 0);
+  assertEquals(
+    await sf.do('clear-race', () => Promise.resolve('v3')),
+    'v3',
+  );
+});

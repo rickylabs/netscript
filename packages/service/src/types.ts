@@ -293,6 +293,9 @@ export interface ServeOptions {
    * `--unstable-net` on POSIX; unsupported on Windows). When `workerUrl` is
    * set, `workers - 1` sibling Web Worker isolates are spawned and standalone
    * binaries must include that entrypoint via `deno compile --include`.
+   * During shutdown, the primary posts `{ type: 'netscript:cluster:shutdown', drainTimeoutMs }`
+   * to each sibling and waits up to `drainTimeoutMs` (default: `5_000`) for
+   * `{ type: 'netscript:cluster:shutdown-complete' }` before terminating it.
    */
   cluster?: {
     /** Total worker listeners sharing `(hostname, port)` via `reusePort: true` (`>= 1`). */

@@ -163,7 +163,7 @@ export function startServiceListener(
     ...(cluster?.reusePort ? { reusePort: true } : {}),
   };
 
-  let server: ReturnType<typeof Deno.serve>;
+  let server: ReturnType<typeof Deno.serve> | undefined;
   try {
     // Passing `cert`/`key` makes Deno serve HTTPS and auto-negotiate HTTP/2 via
     // ALPN; the plain-TCP branch keeps the unchanged HTTP/1.1 default.
@@ -186,6 +186,7 @@ export function startServiceListener(
     for (const sibling of clusterWorkers) {
       sibling.terminate();
     }
+    void server?.shutdown().catch(() => {});
     const message = error instanceof Error ? error.message : String(error);
     if (
       cluster?.reusePort && (message.includes('--unstable-net') || message.includes('reusePort'))
@@ -204,6 +205,67 @@ export function startServiceListener(
     }
   };
 
+  const clusterDrainTimeoutMs = Math.max(0, options?.drainTimeoutMs ?? 5_000);
+  const drainClusterWorkers = async (): Promise<void> => {
+    const workersToDrain = clusterWorkers.splice(0, clusterWorkers.length);
+    if (workersToDrain.length === 0) return;
+    await Promise.all(
+      workersToDrain.map((worker) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const finish = (): void => {
+            if (settled) return;
+            settled = true;
+            worker.removeEventListener('message', onMessage);
+            worker.removeEventListener('error', onError);
+            if (timer !== undefined) {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+            try {
+              worker.terminate();
+            } catch {
+              // Ignore already-closed worker.
+            }
+            resolve();
+          };
+          const onMessage = (event: MessageEvent<unknown>): void => {
+            const data = event.data;
+            if (
+              typeof data === 'object' &&
+              data !== null &&
+              'type' in data &&
+              (data as { type?: unknown }).type === 'netscript:cluster:shutdown-complete'
+            ) {
+              finish();
+            }
+          };
+          const onError = (event: ErrorEvent): void => {
+            event.preventDefault?.();
+            finish();
+          };
+          if (clusterDrainTimeoutMs > 0) {
+            timer = setTimeout(finish, clusterDrainTimeoutMs);
+          }
+          worker.addEventListener('message', onMessage);
+          worker.addEventListener('error', onError);
+          try {
+            worker.postMessage({
+              type: 'netscript:cluster:shutdown',
+              drainTimeoutMs: clusterDrainTimeoutMs,
+            });
+            if (clusterDrainTimeoutMs === 0) {
+              finish();
+            }
+          } catch {
+            finish();
+          }
+        })
+      ),
+    );
+  };
+
   const removeListeners = (): void => {
     if (listenersRemoved) return;
     listenersRemoved = true;
@@ -216,8 +278,7 @@ export function startServiceListener(
   const coordinator = new ServiceShutdownCoordinator({
     controller,
     shutdownServer: async () => {
-      terminateClusterWorkers();
-      await server.shutdown();
+      await Promise.all([drainClusterWorkers(), server.shutdown()]);
     },
     awaitServerFinished: async () => {
       await server.finished;
