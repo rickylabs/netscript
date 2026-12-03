@@ -68,30 +68,41 @@ export async function invokeAuthorizedMcpTool(
         envelope.result !== null
       ? envelope.result as Record<string, unknown>
       : envelope;
+    const structuredContent = typeof candidate.structuredContent === 'object' &&
+        candidate.structuredContent !== null &&
+        !Array.isArray(candidate.structuredContent)
+      ? candidate.structuredContent as Readonly<Record<string, unknown>>
+      : undefined;
     if (Array.isArray(candidate.content)) {
       const blocks = candidate.content.filter(
         (entry): entry is Readonly<Record<string, unknown>> =>
           typeof entry === 'object' && entry !== null && !Array.isArray(entry),
       );
-      const structuredContent = typeof candidate.structuredContent === 'object' &&
-          candidate.structuredContent !== null &&
-          !Array.isArray(candidate.structuredContent)
-        ? candidate.structuredContent as Readonly<Record<string, unknown>>
-        : undefined;
       return {
         content: blocks,
         ...(typeof candidate.isError === 'boolean' ? { isError: candidate.isError } : {}),
         ...(structuredContent ? { structuredContent } : {}),
       };
     }
-    if (typeof candidate.content === 'string') {
-      const isError = candidate.state === 'error' || typeof candidate.error === 'string';
+    if (typeof candidate.content === 'string' || Array.isArray(candidate.contentBlocks)) {
+      const isError = candidate.isError === true ||
+        candidate.state === 'error' ||
+        typeof candidate.error === 'string';
+      const contentBlocks = Array.isArray(candidate.contentBlocks)
+        ? candidate.contentBlocks.filter(
+          (entry): entry is Readonly<Record<string, unknown>> =>
+            typeof entry === 'object' && entry !== null && !Array.isArray(entry),
+        )
+        : [];
+      const fallbackText = typeof candidate.error === 'string'
+        ? candidate.error
+        : typeof candidate.content === 'string'
+        ? candidate.content
+        : '';
       return {
         ...(isError ? { isError: true } : {}),
-        content: [{
-          type: 'text',
-          text: typeof candidate.error === 'string' ? candidate.error : candidate.content,
-        }],
+        ...(structuredContent ? { structuredContent } : {}),
+        content: contentBlocks.length > 0 ? contentBlocks : [{ type: 'text', text: fallbackText }],
       };
     }
   }

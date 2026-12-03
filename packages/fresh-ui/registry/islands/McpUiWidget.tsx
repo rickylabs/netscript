@@ -149,6 +149,26 @@ export function mcpUiFrameAttributes(props: McpUiWidgetProps): McpUiFrameAttribu
 }
 
 /**
+ * Resolve `<McpAppFrame>` `theme` preset and `colorScheme` from a legacy
+ * `McpUiWidgetProps.theme` string (which may be a scheme `'light' | 'dark'`
+ * or a named preset such as `'ns-one'`).
+ */
+export function resolveMcpAppThemeProps(
+  theme: string,
+  mcpAppProps?: McpUiWidgetProps['mcpAppProps'],
+): { readonly theme?: string; readonly colorScheme: 'light' | 'dark' } {
+  const trimmed = theme.trim();
+  const isSchemeOnly = trimmed === 'light' || trimmed === 'dark';
+  const inferredScheme: 'light' | 'dark' = trimmed === 'dark' ? 'dark' : 'light';
+  const resolvedTheme = mcpAppProps?.theme ??
+    (!isSchemeOnly && trimmed.length > 0 ? trimmed : undefined);
+  return {
+    ...(resolvedTheme !== undefined ? { theme: resolvedTheme } : {}),
+    colorScheme: mcpAppProps?.colorScheme ?? inferredScheme,
+  };
+}
+
+/**
  * Renders a themed, sandboxed `ui://` widget frame.
  *
  * @param props Frame source, active theme, and optional title/sandbox overrides.
@@ -156,7 +176,7 @@ export function mcpUiFrameAttributes(props: McpUiWidgetProps): McpUiFrameAttribu
  */
 export default function McpUiWidget(props: McpUiWidgetProps): VNode {
   if (props.sandboxProxyUrl && props.resourceHtml !== undefined) {
-    const colorScheme = props.theme === 'dark' ? 'dark' : 'light';
+    const resolved = resolveMcpAppThemeProps(props.theme, props.mcpAppProps);
     return (
       <div class='ns-mcp-ui-widget' data-part='root' data-scope='mcp-ui-widget'>
         <McpAppFrame
@@ -164,7 +184,8 @@ export default function McpUiWidget(props: McpUiWidgetProps): VNode {
           sandboxProxyUrl={props.sandboxProxyUrl}
           resourceHtml={props.resourceHtml}
           title={props.title ?? props.mcpAppProps?.title ?? MCP_UI_WIDGET_DEFAULT_TITLE}
-          colorScheme={props.mcpAppProps?.colorScheme ?? colorScheme}
+          theme={resolved.theme}
+          colorScheme={resolved.colorScheme}
         />
       </div>
     );

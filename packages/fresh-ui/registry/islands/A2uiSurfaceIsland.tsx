@@ -54,13 +54,19 @@ export interface A2uiSurfaceIslandProps
   readonly onActionError?: (error: Error) => void;
 }
 
-async function postA2uiMessage(
+/**
+ * Post an A2UI renderer message (`action` or `callAgentFunction`) to the server action endpoint,
+ * propagating `X-NetScript-User-Activation: 1` whenever the interaction carried user activation.
+ */
+export async function postA2uiMessage(
   endpoint: string,
   payload: ActionMessage | CallAgentFunctionMessage,
   csrfToken?: string,
+  userActivated?: boolean,
 ): Promise<unknown> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (csrfToken) headers['x-csrf-token'] = csrfToken;
+  if (userActivated === true) headers['x-netscript-user-activation'] = '1';
   const response = await fetch(endpoint, {
     method: 'POST',
     credentials: 'same-origin',
@@ -108,7 +114,12 @@ export default function A2uiSurfaceIsland(props: A2uiSurfaceIslandProps): VNode 
       return;
     }
     try {
-      const reply = await postA2uiMessage(actionEndpoint, message, csrfToken);
+      const reply = await postA2uiMessage(
+        actionEndpoint,
+        message,
+        csrfToken,
+        context.userActivated,
+      );
       onActionReply?.(reply);
     } catch (error) {
       onActionError?.(error instanceof Error ? error : new Error(String(error)));
@@ -124,7 +135,12 @@ export default function A2uiSurfaceIsland(props: A2uiSurfaceIslandProps): VNode 
       return;
     }
     try {
-      const reply = await postA2uiMessage(actionEndpoint, message, csrfToken);
+      const reply = await postA2uiMessage(
+        actionEndpoint,
+        message,
+        csrfToken,
+        context.userActivated,
+      );
       onActionReply?.(reply);
     } catch (error) {
       onActionError?.(error instanceof Error ? error : new Error(String(error)));

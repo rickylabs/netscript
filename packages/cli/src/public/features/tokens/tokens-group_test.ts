@@ -45,3 +45,27 @@ Deno.test('tokens commands expose help and route app selection and flags through
   }]);
   assertEquals(messages, ['Built 0 token assets for studio-utility.']);
 });
+
+Deno.test('tokens build skips automatically for config-only apiOnly workspaces with no Fresh apps', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/api-only/deno.json', JSON.stringify({ netscript: { apiOnly: true } }));
+  const messages: string[] = [];
+  let resolverCalled = false;
+  const command = createTokensCommand({
+    fs,
+    resolveUiAppRoot: () => {
+      resolverCalled = true;
+      return Promise.reject(new Error('No Fresh apps were found'));
+    },
+    tokenEngine: {
+      outputFiles: () => Promise.resolve([]),
+      defaults: () =>
+        Promise.resolve({ preset: 'studio-utility', presets: ['studio-utility'], sources: {} }),
+      build: () => Promise.resolve({ preset: 'studio-utility', files: {} }),
+    },
+    print: (message) => messages.push(message),
+  });
+  await command.parse(['build', '--project-root', '/api-only']);
+  assertEquals(resolverCalled, false);
+  assertEquals(messages, ['Skipped UI token build for API-only/headless project.']);
+});

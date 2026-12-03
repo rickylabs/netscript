@@ -1,5 +1,8 @@
 import { Command } from '@cliffy/command';
-import { buildAppTokens } from '../../../kernel/application/tokens/build-app-tokens.ts';
+import {
+  buildAppTokens,
+  isHeadlessProject,
+} from '../../../kernel/application/tokens/build-app-tokens.ts';
 import { cleanAppTokens } from '../../../kernel/application/tokens/clean-app-tokens.ts';
 import { initAppTokens } from '../../../kernel/application/tokens/init-app-tokens.ts';
 import type { AppTokenDependencies } from '../../../kernel/application/tokens/token-files.ts';
@@ -49,9 +52,14 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
     .option('--api-only', 'Omit UI token files for API-only projects')
     .option('--headless', 'Omit UI token files for headless projects')
     .action(async (options: TokenCommandOptions) => {
-      if (options.apiOnly || options.headless) {
+      const workspaceRoot = options.projectRoot ?? '.';
+      if (
+        options.apiOnly ||
+        options.headless ||
+        (!options.app && await isHeadlessProject(workspaceRoot, dependencies.fs))
+      ) {
         const result = await buildAppTokens(
-          { ...options, root: options.projectRoot ?? '.' },
+          { ...options, root: workspaceRoot },
           dependencies,
         );
         print(

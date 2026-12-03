@@ -14,7 +14,8 @@ import {
   tokenOutputFile,
 } from './token-files.ts';
 
-async function isHeadlessProject(
+/** Return true when `deno.json` declares an API-only or headless NetScript project. */
+export async function isHeadlessProject(
   root: string,
   fs: AppTokenDependencies['fs'],
 ): Promise<boolean> {

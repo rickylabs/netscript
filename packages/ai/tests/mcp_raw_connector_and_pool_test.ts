@@ -550,3 +550,30 @@ Deno.test('Pass 2 regressions: delegated auth strips shared creds, tanstack fail
   );
   await tanstackTransport.stop();
 });
+
+Deno.test('McpTransportPool with default tanstack-mode StreamableHttpMcpTransport resolves remoteName calls and still fails closed on undiscovered tools', async () => {
+  const srv = makeFakeMcpServer();
+  const pool = createMcpTransportPool({
+    servers: [{
+      kind: 'streamable-http',
+      serverId: 'widgets',
+      url: 'https://mcp.acme.example/rpc',
+      fetch: srv.fetchImpl,
+    }],
+  });
+  try {
+    const tools = await pool.listTools();
+    assertEquals(tools.some((tool) => tool.name === 'widgets__view_dashboard'), true);
+
+    const res = await pool.callTool('widgets__view_dashboard', {});
+    assertEquals(res.state, 'complete');
+
+    const unknownErr = await assertRejects(
+      () => pool.callTool('widgets__never_discovered', {}),
+      McpUiError,
+    );
+    assertEquals(unknownErr.code, 'MCP_UI_TOOL_VISIBILITY_DENIED');
+  } finally {
+    await pool.stop();
+  }
+});

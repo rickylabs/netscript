@@ -3,9 +3,11 @@ import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { h } from 'preact';
 import { A2UI_BASIC_CATALOG_ID } from '@netscript/ai/a2ui';
 import { freshUiRegistryManifest } from '../../registry.manifest.ts';
-import A2uiSurfaceIsland from '../../registry/islands/A2uiSurfaceIsland.tsx';
-import McpAppFrameIsland from '../../registry/islands/McpAppFrameIsland.tsx';
-import McpUiWidget from '../../registry/islands/McpUiWidget.tsx';
+import A2uiSurfaceIsland, { postA2uiMessage } from '../../registry/islands/A2uiSurfaceIsland.tsx';
+import McpAppFrameIsland, {
+  invokeAuthorizedMcpTool,
+} from '../../registry/islands/McpAppFrameIsland.tsx';
+import McpUiWidget, { resolveMcpAppThemeProps } from '../../registry/islands/McpUiWidget.tsx';
 import { ToolApprovalCard } from '../../registry/components/ui/tool-approval-card.tsx';
 import { FlowDiagram } from '../../registry/components/ui/flow-diagram.tsx';
 
@@ -128,4 +130,96 @@ Deno.test('ToolApprovalCard and FlowDiagram render accessible token-backed marku
   assertStringIncludes(diagramHtml, 'Approval Pipeline');
   assertStringIncludes(diagramHtml, 'Single-use intent');
   assertStringIncludes(diagramHtml, 'Plan → Approve (propose)');
+});
+
+Deno.test('invokeAuthorizedMcpTool preserves contentBlocks and structuredContent on string-content McpToolResult', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ok: true,
+            result: {
+              content: 'Summary text',
+              contentBlocks: [
+                { type: 'text', text: 'Summary text' },
+                { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+              ],
+              structuredContent: { rows: 3, status: 'ready' },
+              state: 'ok',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    const result = await invokeAuthorizedMcpTool('/api/mcp-apps/call', 'grant-rich', {
+      name: 'reports.summary',
+      arguments: { period: '7d' },
+    });
+    assertEquals(result.isError, undefined);
+    assertEquals(result.content, [
+      { type: 'text', text: 'Summary text' },
+      { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+    ]);
+    assertEquals(result.structuredContent, { rows: 3, status: 'ready' });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('postA2uiMessage forwards X-NetScript-User-Activation only when userActivated is true', async () => {
+  const originalFetch = globalThis.fetch;
+  const capturedHeaders: Array<Record<string, string>> = [];
+  try {
+    globalThis.fetch = (_input, init) => {
+      capturedHeaders.push((init?.headers ?? {}) as Record<string, string>);
+      return Promise.resolve(
+        new Response(JSON.stringify({ handled: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    };
+    const payload = {
+      version: '1.0' as const,
+      callAgentFunction: {
+        surfaceId: 's-1',
+        functionCallId: 'c-1',
+        callFunction: {
+          '@call': 'deploy.rollback',
+          args: {},
+        },
+      },
+    };
+    await postA2uiMessage('/api/a2ui/action', payload, 'csrf-1', true);
+    await postA2uiMessage('/api/a2ui/action', payload, 'csrf-1', false);
+
+    assertEquals(capturedHeaders[0]['x-netscript-user-activation'], '1');
+    assertEquals(capturedHeaders[0]['x-csrf-token'], 'csrf-1');
+    assertEquals(capturedHeaders[1]['x-netscript-user-activation'], undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('McpUiWidget forwards named preset themes to McpAppFrame while keeping dark/light scheme mapping', () => {
+  assertEquals(resolveMcpAppThemeProps('ns-one'), {
+    theme: 'ns-one',
+    colorScheme: 'light',
+  });
+  assertEquals(resolveMcpAppThemeProps('ns-one', { colorScheme: 'dark' }), {
+    theme: 'ns-one',
+    colorScheme: 'dark',
+  });
+  assertEquals(resolveMcpAppThemeProps('dark'), {
+    colorScheme: 'dark',
+  });
+  assertEquals(resolveMcpAppThemeProps('light'), {
+    colorScheme: 'light',
+  });
+  assertEquals(resolveMcpAppThemeProps('ns-one', { theme: 'studio-utility' }), {
+    theme: 'studio-utility',
+    colorScheme: 'light',
+  });
 });
