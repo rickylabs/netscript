@@ -115,6 +115,8 @@ export interface RenderUiSurfaceProps extends RenderUiOptions {
 type RenderContext = { readonly maxDepth: number };
 
 const FRESH_UI_CATALOG_URI = 'https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json';
+const BASIC_CATALOG_URI = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
+const BASIC_ADAPTED_BLOCKS = new Set<string>(['stack', 'grid', 'list']);
 
 const BLOCK_TYPES = new Set<string>([
   ...RENDER_UI_BLOCK_CATEGORIES.layout,
@@ -161,49 +163,119 @@ export function adaptRenderUiPayloadToA2ui(
     if (depth > maxDepth || !BLOCK_TYPES.has(type)) {
       components.push({
         id,
-        component: 'Alert',
-        variant: 'info',
-        title: depth > maxDepth ? 'Maximum depth exceeded' : 'Unsupported block',
+        '@catalogId': BASIC_CATALOG_URI,
+        component: 'Text',
+        text: depth > maxDepth ? 'Maximum depth exceeded' : 'Unsupported block',
       });
       return;
     }
+    const isBasic = BASIC_ADAPTED_BLOCKS.has(type);
     const childIds: string[] = [];
+    if (title && (isBasic || type === 'section' || type === 'card')) {
+      seq += 1;
+      const headingId = `legacy_${seq}`;
+      childIds.push(headingId);
+      components.push({
+        id: headingId,
+        '@catalogId': BASIC_CATALOG_URI,
+        component: 'Text',
+        text: title,
+      });
+    }
     const rawChildren = props.children ?? props.items ?? props.content;
-    if (Array.isArray(rawChildren)) {
-      for (const entry of rawChildren) {
-        if (!isRecord(entry)) continue;
-        const childType = readString(entry, 'type') ?? readString(entry, 'component');
-        if (!childType) continue;
+    const childList = Array.isArray(rawChildren)
+      ? rawChildren
+      : rawChildren !== undefined
+      ? [rawChildren]
+      : [];
+    for (const entry of childList) {
+      if (isPrimitive(entry) && entry !== null && entry !== undefined) {
         seq += 1;
-        const childId = `legacy_${seq}`;
-        childIds.push(childId);
-        visit(
-          childType,
-          readRecord(entry, 'props') ?? entry,
-          readString(entry, 'title'),
-          depth + 1,
-          childId,
-        );
+        const textId = `legacy_${seq}`;
+        childIds.push(textId);
+        components.push({
+          id: textId,
+          '@catalogId': BASIC_CATALOG_URI,
+          component: 'Text',
+          text: String(entry),
+        });
+        continue;
       }
+      if (!isRecord(entry)) continue;
+      const childType = readString(entry, 'type') ?? readString(entry, 'component');
+      if (!childType) continue;
+      seq += 1;
+      const childId = `legacy_${seq}`;
+      childIds.push(childId);
+      visit(
+        childType,
+        readRecord(entry, 'props') ?? entry,
+        readString(entry, 'title'),
+        depth + 1,
+        childId,
+      );
     }
     const node: Record<string, unknown> = {
       id,
+      ...(isBasic ? { '@catalogId': BASIC_CATALOG_URI } : {}),
       component: LEGACY_TO_A2UI_COMPONENT[type] ?? 'Card',
     };
-    if (title) node.title = title;
-    if (childIds.length > 0) node.children = childIds;
-    if (type === 'chart' && Array.isArray(props.data)) node.data = props.data;
+    if (isBasic) {
+      node.children = childIds;
+    } else if (childIds.length > 0 && (type === 'section' || type === 'card')) {
+      node.children = childIds;
+    }
+    if (type === 'chart') {
+      if (title) node.title = title;
+      if (Array.isArray(props.data)) node.data = props.data;
+    }
     if (type === 'table') {
-      if (Array.isArray(props.columns)) node.columns = props.columns;
-      if (Array.isArray(props.rows)) node.rows = props.rows;
+      const caption = title ?? readString(props, 'caption');
+      if (caption) {
+        seq += 1;
+        const captionId = `legacy_${seq}`;
+        components.push({
+          id: captionId,
+          '@catalogId': BASIC_CATALOG_URI,
+          component: 'Text',
+          text: caption,
+        });
+        node.children = [captionId];
+      }
     }
     if (type === 'metric') {
+      const label = readString(props, 'label') ?? title ?? 'Metric';
+      const value = readText(props, 'value') ?? '0';
       const detail = readText(props, 'detail');
-      node.items = [{
-        label: readString(props, 'label') ?? title ?? 'Metric',
-        value: readText(props, 'value') ?? '0',
-        ...(detail ? { detail } : {}),
-      }];
+      seq += 1;
+      const labelId = `legacy_${seq}`;
+      components.push({
+        id: labelId,
+        '@catalogId': BASIC_CATALOG_URI,
+        component: 'Text',
+        text: label,
+      });
+      seq += 1;
+      const valueId = `legacy_${seq}`;
+      components.push({
+        id: valueId,
+        '@catalogId': BASIC_CATALOG_URI,
+        component: 'Text',
+        text: value,
+      });
+      node.label = labelId;
+      node.value = valueId;
+      if (detail) {
+        seq += 1;
+        const detailId = `legacy_${seq}`;
+        components.push({
+          id: detailId,
+          '@catalogId': BASIC_CATALOG_URI,
+          component: 'Text',
+          text: detail,
+        });
+        node.detail = detailId;
+      }
     }
     components.push(node);
   };

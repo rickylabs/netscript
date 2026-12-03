@@ -1,5 +1,5 @@
 /**
- * AP-24 typed component registry and reactive surface rendering contracts for
+ * Typed component registry and reactive surface rendering contracts for
  * `@netscript/fresh-ui/a2ui`.
  *
  * @module
@@ -136,7 +136,7 @@ export interface A2uiRenderContext {
   readonly guestReadablePaths?: ReadonlySet<string>;
 }
 
-/** AP-24 typed Preact renderer function for one `(catalogId, componentName)` entry. */
+/** Typed Preact renderer function for one `(catalogId, componentName)` entry. */
 export type A2uiComponentRenderer<
   TProps extends Readonly<Record<string, unknown>> = Readonly<Record<string, unknown>>,
 > = (
@@ -154,7 +154,7 @@ export interface A2uiComponentRegistryEntry {
   readonly renderer: A2uiComponentRenderer;
 }
 
-/** AP-24 typed component registry keyed strictly by `(catalogId, componentName)`. */
+/** Typed component registry keyed strictly by `(catalogId, componentName)`. */
 export interface A2uiComponentRegistry {
   /** Resolve the registered renderer for `(catalogId, componentName)` using prototype-safe lookup. */
   readonly resolve: (

@@ -129,6 +129,10 @@ export const renderFreshStatsGrid: A2uiComponentRenderer = (props, ctx) => {
     )
     : [];
   const aria = extractAccessibilityProps(ctx);
+  const labelNode = typeof props.label === 'string' ? ctx.renderChild(props.label) : null;
+  const valueNode = typeof props.value === 'string' ? ctx.renderChild(props.value) : null;
+  const detailNode = typeof props.detail === 'string' ? ctx.renderChild(props.detail) : null;
+  const hasSlotStat = labelNode !== null || valueNode !== null || detailNode !== null;
   return h(
     'div',
     {
@@ -148,6 +152,15 @@ export const renderFreshStatsGrid: A2uiComponentRenderer = (props, ctx) => {
           : null,
       )
     ),
+    hasSlotStat
+      ? h(
+        'article',
+        { class: 'ns-card ns-stats-grid__card' },
+        labelNode ? h('span', { class: 'ns-stats-grid__label' }, labelNode) : null,
+        valueNode ? h('p', { class: 'ns-stats-grid__value' }, valueNode) : null,
+        detailNode ? h('p', { class: 'ns-stats-grid__detail' }, detailNode) : null,
+      )
+      : null,
     props.children !== undefined ? ctx.renderChildList(props.children) : null,
   );
 };

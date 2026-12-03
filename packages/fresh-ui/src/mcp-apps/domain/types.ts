@@ -181,8 +181,13 @@ export interface McpAppHostPolicy {
   readonly allowedTools?: readonly string[];
   /** Host-granted A2UI function names callable by this app (empty = deny all). */
   readonly allowedFunctions?: readonly string[];
-  /** Host-granted RFC 6901 JSON Pointer paths readable/writable by the guest app. */
+  /** Host-granted RFC 6901 JSON Pointer paths readable by the guest app (two-way unless narrowed by `writableDataPaths`). */
   readonly allowedDataPaths?: readonly string[];
+  /**
+   * Optional stricter subset of `allowedDataPaths` that the guest may mutate via
+   * `ui/update-model-context`. Pass `[]` for read-only data projection; defaults to `allowedDataPaths`.
+   */
+  readonly writableDataPaths?: readonly string[];
   /** Host-granted maximum CSP allowlist (intersection upper bound). */
   readonly allowedCsp?: McpUiResourceCsp;
   /** Host-granted maximum permissions allowlist (intersection upper bound). */
@@ -239,6 +244,8 @@ export interface EffectiveMcpAppGrant {
   readonly allowedFunctions: readonly string[];
   /** Intersected alias -> RFC 6901 pointer map (`requested ∩ hostPolicy ∩ guestReadablePaths`). */
   readonly dataPaths: Readonly<Record<string, string>>;
+  /** Subset of `dataPaths` that the guest may mutate via `ui/update-model-context`. */
+  readonly writableDataPaths: Readonly<Record<string, string>>;
   /** Intersected & sanitized guest CSP. */
   readonly csp: McpUiResourceCsp;
   /** Intersected normalized permissions. */

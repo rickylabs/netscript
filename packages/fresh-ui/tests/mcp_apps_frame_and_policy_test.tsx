@@ -7,6 +7,7 @@ import { A2UI_MCP_CATALOG_ID, MCP_CATALOG_DEFINITION } from '@netscript/ai/a2ui/
 import { MCP_UI_STYLE_VARIABLE_KEYS } from '../token-config.ts';
 import { A2uiSurface, createFreshUiA2uiRegistry } from '../src/a2ui/mod.ts';
 import {
+  buildHtmlWidgetSrcdoc,
   computeMcpAppFrameAttributes,
   createMcpAppComponent,
   type HostMessageEventTarget,
@@ -549,4 +550,192 @@ Deno.test('resolveEffectiveMcpAppGrant rejects unresolved ui:// URIs even with a
   assertEquals(optedIn.grant.source, 'model-html');
   assertEquals(optedIn.grant.html, '<div>opted-in</div>');
   assertEquals(optedIn.grant.allowedTools, ['safe_tool']);
+});
+
+Deno.test('OriginCheckedPostMessageTransport rejects duplicate in-flight request IDs and distinguishes number vs string IDs', async () => {
+  const { hostWindow, dispatch } = createMockHostEventBus();
+  const sent: Array<{ data: unknown; targetOrigin: string }> = [];
+  const targetWindow = {
+    postMessage(data: unknown, targetOrigin: string) {
+      sent.push({ data, targetOrigin });
+    },
+  };
+  const rejections: TransportRejectionEvent[] = [];
+  const delivered: unknown[] = [];
+
+  const transport = new OriginCheckedPostMessageTransport({
+    sandboxOrigin: 'https://sandbox.acme.example',
+    targetWindow,
+    hostWindow,
+    maxOutstandingRequests: 32,
+    onRejectedMessage: (r) => rejections.push(r),
+  });
+  transport.onmessage = (msg) => delivered.push(msg);
+  await transport.start();
+
+  // Fill all 32 slots with distinct IDs 0..31
+  for (let i = 0; i < 32; i += 1) {
+    dispatch(
+      makeMessageEvent(
+        { jsonrpc: '2.0', id: i, method: 'tools/call', params: { name: 'ping' } },
+        'https://sandbox.acme.example',
+        targetWindow,
+      ),
+    );
+  }
+  assertEquals(delivered.length, 32);
+  assertEquals(transport.outstandingRequestCount, 32);
+
+  // Reusing in-flight ID 0 MUST be rejected with -32600 and NEVER delivered
+  for (let i = 0; i < 10; i += 1) {
+    dispatch(
+      makeMessageEvent(
+        { jsonrpc: '2.0', id: 0, method: 'tools/call', params: { name: 'ping' } },
+        'https://sandbox.acme.example',
+        targetWindow,
+      ),
+    );
+  }
+  assertEquals(delivered.length, 32);
+  assertEquals(rejections.filter((r) => r.code === 'DUPLICATE_REQUEST_ID').length, 10);
+  const dupError = sent.at(-1)?.data as { error?: { code?: number } };
+  assertEquals(dupError.error?.code, -32600);
+  await transport.close();
+
+  // Separate transport with maxOutstandingRequests: 1 verifies numeric 7 vs string "7" do not collide
+  const bus2 = createMockHostEventBus();
+  const sent2: Array<{ data: unknown; targetOrigin: string }> = [];
+  const target2 = {
+    postMessage(data: unknown, targetOrigin: string) {
+      sent2.push({ data, targetOrigin });
+    },
+  };
+  const delivered2: unknown[] = [];
+  const rejections2: TransportRejectionEvent[] = [];
+  const t2 = new OriginCheckedPostMessageTransport({
+    sandboxOrigin: 'https://sandbox.acme.example',
+    targetWindow: target2,
+    hostWindow: bus2.hostWindow,
+    maxOutstandingRequests: 1,
+    onRejectedMessage: (r) => rejections2.push(r),
+  });
+  t2.onmessage = (msg) => delivered2.push(msg);
+  await t2.start();
+
+  bus2.dispatch(
+    makeMessageEvent(
+      { jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'ping' } },
+      'https://sandbox.acme.example',
+      target2,
+    ),
+  );
+  bus2.dispatch(
+    makeMessageEvent(
+      { jsonrpc: '2.0', id: '7', method: 'tools/call', params: { name: 'ping' } },
+      'https://sandbox.acme.example',
+      target2,
+    ),
+  );
+  assertEquals(delivered2.length, 1);
+  assertEquals(rejections2[0]?.code, 'MAX_OUTSTANDING_REQUESTS');
+  assertEquals((sent2.at(-1)?.data as { error?: { code?: number } }).error?.code, -32000);
+
+  // Replying to numeric 7 frees slot 7 so string "7" now succeeds
+  await t2.send({ jsonrpc: '2.0', id: 7, result: {} });
+  assertEquals(t2.outstandingRequestCount, 0);
+  bus2.dispatch(
+    makeMessageEvent(
+      { jsonrpc: '2.0', id: '7', method: 'tools/call', params: { name: 'ping' } },
+      'https://sandbox.acme.example',
+      target2,
+    ),
+  );
+  assertEquals(delivered2.length, 2);
+  await t2.close();
+});
+
+Deno.test('McpApp policy hardens prototype inheritance, mixed-case ui://, malformed CSP, writableDataPaths, key hash, and HtmlWidget script escape', () => {
+  // Prototype-inherited allowModelHtmlApps: true MUST be ignored
+  const inheritedProto = Object.create({ allowModelHtmlApps: true }) as {
+    sandboxProxyUrl: string;
+    hostOrigin: string;
+  };
+  inheritedProto.sandboxProxyUrl = 'https://sandbox.acme.example/proxy';
+  inheritedProto.hostOrigin = 'https://app.acme.example';
+  const protoResult = resolveEffectiveMcpAppGrant(
+    { htmlContent: '<div>smuggle</div>' },
+    inheritedProto,
+  );
+  assertFalse(protoResult.allowed);
+  assertEquals(protoResult.code, 'MODEL_HTML_APPS_DISABLED');
+
+  // Mixed-case, padded, and url_encoded ui:// URIs MUST go through resolver and fail closed if missing
+  for (
+    const variant of [
+      'UI://acme/missing',
+      '  ui://acme/missing',
+      'url_encoded:ui%3A%2F%2Facme%2Fmissing',
+    ]
+  ) {
+    const res = resolveEffectiveMcpAppGrant(
+      { htmlContent: variant },
+      {
+        sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+        hostOrigin: 'https://app.acme.example',
+        allowModelHtmlApps: true,
+        resolveResource: () => undefined,
+      },
+    );
+    assertFalse(res.allowed);
+    assertEquals(res.code, 'MISSING_RESOURCE_CONTENT');
+  }
+
+  // Malformed array-like CSP and separate writableDataPaths narrowing do not throw
+  const malformedCsp: { connectDomains?: readonly string[] } = {};
+  Reflect.set(malformedCsp, 'connectDomains', { length: 1, 0: 'https://api.acme.example' });
+  const narrowed = resolveEffectiveMcpAppGrant(
+    {
+      resourceUri: 'ui://acme/app',
+      data: { paths: { view: '/public/view', edit: '/public/edit' } },
+      csp: malformedCsp,
+    },
+    {
+      sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+      hostOrigin: 'https://app.acme.example',
+      allowedDataPaths: ['/public/view', '/public/edit'],
+      writableDataPaths: ['/public/edit'],
+      allowedCsp: { connectDomains: ['https://api.acme.example'] },
+      resolveResource: () => ({ html: '<div>ok</div>' }),
+    },
+    new Set(['/public/view', '/public/edit']),
+  );
+  assert(narrowed.allowed);
+  assertEquals(narrowed.grant.dataPaths, { view: '/public/view', edit: '/public/edit' });
+  assertEquals(narrowed.grant.writableDataPaths, { edit: '/public/edit' });
+  assertEquals(narrowed.grant.csp.connectDomains, undefined);
+
+  // Changing resourceHtml changes computeMcpAppFrameAttributes key so iframe remounts cleanly
+  const k1 = computeMcpAppFrameAttributes({
+    sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+    hostOrigin: 'https://app.acme.example',
+    resourceUri: 'ui://acme/app',
+    resourceHtml: '<div>v1</div>',
+  });
+  const k2 = computeMcpAppFrameAttributes({
+    sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+    hostOrigin: 'https://app.acme.example',
+    resourceUri: 'ui://acme/app',
+    resourceHtml: '<div>v2</div>',
+  });
+  assert(k1.ok && k2.ok);
+  assert(k1.attributes.key !== k2.attributes.key);
+
+  // buildHtmlWidgetSrcdoc escapes </script> in mountId
+  const built = buildHtmlWidgetSrcdoc({
+    html: '<p>safe</p>',
+    mountId: 'evil</script><script>alert(1)</script>',
+  });
+  assert(built.ok);
+  assertFalse(built.srcdoc.includes('evil</script>'));
+  assertStringIncludes(built.srcdoc, 'evil\\u003c/script>');
 });

@@ -81,8 +81,9 @@ function extractDeclarativeRequest(
 }
 
 /**
- * Create an AP-24 {@link A2uiComponentRegistryEntry} binding `(A2UI_MCP_CATALOG_ID, "McpApp")`
- * to {@link McpAppFrame} guarded by host-owned {@link McpAppHostPolicy}.
+ * Create a catalog-qualified {@link A2uiComponentRegistryEntry} binding
+ * `(A2UI_MCP_CATALOG_ID, "McpApp")` to {@link McpAppFrame} guarded by host-owned
+ * {@link McpAppHostPolicy}.
  *
  * Register the returned entry via `createFreshUiA2uiRegistry({ extraEntries: [createMcpAppComponent(policy)] })`.
  *
@@ -92,6 +93,26 @@ function extractDeclarativeRequest(
 export function createMcpAppComponent(
   hostPolicy: McpAppHostPolicy,
 ): A2uiComponentRegistryEntry {
+  const nodeSyncState = new Map<
+    string,
+    {
+      snapshotJson: string;
+      toolInput: Readonly<Record<string, unknown>> | undefined;
+      suppressedGuestJson: string | undefined;
+    }
+  >();
+
+  const serializeSnapshot = (
+    dataSnapshot: Readonly<Record<string, unknown>>,
+    allowedFunctions: readonly string[],
+  ): string => {
+    try {
+      return JSON.stringify({ data: dataSnapshot, allowedFunctions });
+    } catch {
+      return '';
+    }
+  };
+
   const renderer: A2uiComponentRenderer = (props, ctx): JSX.Element => {
     const request = extractDeclarativeRequest(props, ctx);
     const decision = resolveEffectiveMcpAppGrant(request, hostPolicy, ctx.guestReadablePaths);
@@ -112,6 +133,7 @@ export function createMcpAppComponent(
 
     const { grant } = decision;
     const allowedToolSet = new Set(grant.allowedTools);
+    const nodeKey = `${ctx.surfaceId}:${ctx.node.id}`;
 
     // Synchronously read ONLY intersected, guest-readable bound data paths via signals.
     const syncedDataSnapshot: Record<string, unknown> = {};
@@ -119,8 +141,40 @@ export function createMcpAppComponent(
       syncedDataSnapshot[alias] = ctx.getPathSignal(pointer).value;
     }
 
-    // Synchronous write-lock prevents guest -> host -> guest echo loops (A2UI MCP spec §3.2.B).
-    let guestWriteLock = false;
+    // Persistent per-node echo suppression prevents guest -> host -> guest feedback loops
+    // by preserving referential identity of `toolInput` when the updated snapshot matches what
+    // the guest just wrote (or when the snapshot is unchanged across sibling renders).
+    const snapshotJson = serializeSnapshot(syncedDataSnapshot, grant.allowedFunctions);
+    const prevState = nodeSyncState.get(nodeKey);
+    let effectiveToolInput: Readonly<Record<string, unknown>> | undefined;
+    if (Object.keys(syncedDataSnapshot).length === 0) {
+      effectiveToolInput = undefined;
+      nodeSyncState.set(nodeKey, {
+        snapshotJson,
+        toolInput: undefined,
+        suppressedGuestJson: undefined,
+      });
+    } else if (
+      prevState &&
+      (prevState.suppressedGuestJson === snapshotJson || prevState.snapshotJson === snapshotJson)
+    ) {
+      effectiveToolInput = prevState.toolInput;
+      nodeSyncState.set(nodeKey, {
+        snapshotJson,
+        toolInput: prevState.toolInput,
+        suppressedGuestJson: undefined,
+      });
+    } else {
+      effectiveToolInput = {
+        data: syncedDataSnapshot,
+        allowedFunctions: [...grant.allowedFunctions],
+      };
+      nodeSyncState.set(nodeKey, {
+        snapshotJson,
+        toolInput: effectiveToolInput,
+        suppressedGuestJson: undefined,
+      });
+    }
 
     const guardedOnCallTool = async (
       toolRequest: McpAppToolCallRequest,
@@ -142,22 +196,31 @@ export function createMcpAppComponent(
     const guardedOnUpdateModelContext = async (
       params: Readonly<Record<string, unknown>>,
     ): Promise<void> => {
-      if (guestWriteLock) return;
       const structured = params.structuredContent;
       if (typeof structured === 'object' && structured !== null && !Array.isArray(structured)) {
         const record = structured as Record<string, unknown>;
-        guestWriteLock = true;
-        try {
-          for (const [alias, pointer] of Object.entries(grant.dataPaths)) {
-            if (!Object.hasOwn(record, alias)) continue;
-            const nextValue = record[alias];
-            const prevValue = ctx.getPathSignal(pointer).peek();
-            if (!areValuesStructurallyEqual(prevValue, nextValue)) {
-              ctx.writeBoundValue({ '@path': pointer }, nextValue);
-            }
+        let wroteAny = false;
+        const postWriteSnapshot: Record<string, unknown> = {};
+        for (const [alias, pointer] of Object.entries(grant.dataPaths)) {
+          postWriteSnapshot[alias] = ctx.getPathSignal(pointer).peek();
+        }
+        for (const [alias, pointer] of Object.entries(grant.writableDataPaths)) {
+          if (!Object.hasOwn(record, alias)) continue;
+          const nextValue = record[alias];
+          const prevValue = ctx.getPathSignal(pointer).peek();
+          if (!areValuesStructurallyEqual(prevValue, nextValue)) {
+            postWriteSnapshot[alias] = nextValue;
+            wroteAny = true;
+            ctx.writeBoundValue({ '@path': pointer }, nextValue);
           }
-        } finally {
-          guestWriteLock = false;
+        }
+        if (wroteAny) {
+          const current = nodeSyncState.get(nodeKey);
+          nodeSyncState.set(nodeKey, {
+            snapshotJson: current?.snapshotJson ?? '',
+            toolInput: current?.toolInput,
+            suppressedGuestJson: serializeSnapshot(postWriteSnapshot, grant.allowedFunctions),
+          });
         }
       }
       if (hostPolicy.onUpdateModelContext) {
@@ -178,9 +241,7 @@ export function createMcpAppComponent(
       linkPolicy: hostPolicy.linkPolicy,
       disallowedCspOrigins: hostPolicy.disallowedOrigins,
       title: request.title ?? 'MCP App',
-      toolInput: Object.keys(syncedDataSnapshot).length > 0
-        ? { data: syncedDataSnapshot, allowedFunctions: [...grant.allowedFunctions] }
-        : undefined,
+      toolInput: effectiveToolInput,
       onCallTool: guardedOnCallTool,
       onOpenLink: hostPolicy.onOpenLink,
       onDownloadFile: hostPolicy.onDownloadFile,

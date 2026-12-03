@@ -169,7 +169,7 @@ const renderFreshCard: A2uiComponentRenderer = (props, ctx) => {
     'article',
     {
       class: 'ns-card',
-      'data-a2ui-component': 'Card',
+      'data-a2ui-component': ctx.node.component,
       'data-variant': variant,
       ...aria,
     },

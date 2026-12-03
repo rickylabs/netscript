@@ -1,6 +1,6 @@
 /**
  * `@netscript/fresh-ui/a2ui` — Fresh-UI A2UI v1.0 catalog compiler, multi-catalog composition,
- * colocated typed `freshUiComponents` macro builders, AP-24 component registry, Preact +
+ * colocated typed `freshUiComponents` macro builders, catalog-qualified component registry, Preact +
  * `@preact/signals` `<A2uiSurface>` renderer, and browser `mountA2uiInMcpApp` helper.
  *
  * @module

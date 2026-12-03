@@ -73,11 +73,19 @@ export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
       computeMcpAppFrameAttributes({
         sandboxProxyUrl: props.sandboxProxyUrl,
         resourceUri: props.resourceUri,
+        resourceHtml: props.resourceHtml,
         permissions: props.permissions,
         title: props.title,
         hostOrigin: props.hostOrigin,
       }),
-    [props.sandboxProxyUrl, props.resourceUri, props.permissions, props.title, props.hostOrigin],
+    [
+      props.sandboxProxyUrl,
+      props.resourceUri,
+      props.resourceHtml,
+      props.permissions,
+      props.title,
+      props.hostOrigin,
+    ],
   );
 
   const linkPolicy = useMemo(

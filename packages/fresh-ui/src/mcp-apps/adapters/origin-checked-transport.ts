@@ -101,6 +101,7 @@ export interface TransportRejectionEvent {
     | 'INVALID_PAYLOAD'
     | 'INVALID_BRIDGE_MESSAGE'
     | 'RESERVED_SANDBOX_METHOD'
+    | 'DUPLICATE_REQUEST_ID'
     | 'MAX_OUTSTANDING_REQUESTS';
   /** Human-readable explanation. */
   readonly message: string;
@@ -130,6 +131,10 @@ function isJsonRpcRequestRecord(
     (typeof value.id === 'string' || typeof value.id === 'number') &&
     typeof value.method === 'string'
   );
+}
+
+function formatRequestIdKey(id: string | number): string {
+  return `${typeof id}:${String(id)}`;
 }
 
 function isJsonRpcResponseMessage(
@@ -289,8 +294,8 @@ export class OriginCheckedPostMessageTransport {
     }
 
     // Release tracked inbound request budget when the host sends its JSON-RPC response.
-    if (isJsonRpcResponseMessage(message)) {
-      this.#inFlightRequestIds.delete(String(message.id));
+    if (isJsonRpcResponseMessage(message) && message.id !== undefined) {
+      this.#inFlightRequestIds.delete(formatRequestIdKey(message.id));
     }
 
     this.#targetWindow.postMessage(message, this.#sandboxOrigin);
@@ -378,13 +383,28 @@ export class OriginCheckedPostMessageTransport {
       return;
     }
 
-    // 5. Enforce maximum concurrent in-flight inbound JSON-RPC requests.
+    // 5. Enforce unique in-flight request IDs (keyed by type + value) and bounded concurrency.
     if (isJsonRpcRequestRecord(record)) {
-      const requestKey = String(record.id);
-      if (
-        !this.#inFlightRequestIds.has(requestKey) &&
-        this.#inFlightRequestIds.size >= this.#maxOutstandingRequests
-      ) {
+      const requestKey = formatRequestIdKey(record.id);
+      if (this.#inFlightRequestIds.has(requestKey)) {
+        this.#reject(
+          'DUPLICATE_REQUEST_ID',
+          `Rejected duplicate in-flight JSON-RPC request id (${requestKey}).`,
+        );
+        this.#targetWindow.postMessage(
+          {
+            jsonrpc: '2.0',
+            id: record.id,
+            error: {
+              code: -32600,
+              message: 'Duplicate in-flight JSON-RPC request id.',
+            },
+          },
+          this.#sandboxOrigin,
+        );
+        return;
+      }
+      if (this.#inFlightRequestIds.size >= this.#maxOutstandingRequests) {
         this.#reject(
           'MAX_OUTSTANDING_REQUESTS',
           `Guest exceeded maximum concurrent outstanding requests (${this.#maxOutstandingRequests}).`,

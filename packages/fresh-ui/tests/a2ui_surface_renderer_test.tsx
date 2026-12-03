@@ -12,7 +12,11 @@ import {
   createOriginCheckedLinkPolicy,
   type ErrorMessage,
 } from '@netscript/ai/a2ui';
-import { A2UI_MCP_CATALOG_ID, MCP_CATALOG_DEFINITION } from '@netscript/ai/a2ui/mcp';
+import {
+  A2UI_MCP_CATALOG_ID,
+  createMcpCatalogFunctionRuntime,
+  MCP_CATALOG_DEFINITION,
+} from '@netscript/ai/a2ui/mcp';
 import {
   A2uiSurface,
   BASIC_CATALOG_COMPONENT_ENTRIES,
@@ -622,6 +626,131 @@ Deno.test('A2uiSurface template ChildList updates reactively via @preact/signals
     });
     await flushPreactTicks();
     assertStringIncludes(dom.container.textContent, 'Second');
+
+    renderDom(null, dom.container);
+  } finally {
+    dom.restore();
+  }
+});
+
+Deno.test('A2uiSurface blocks agentOnly functions, runs rendererOnly MCP updateDataModel locally, and catches invalid event contexts', async () => {
+  const dom = installMinimalDom();
+  try {
+    const customCatalogId = 'https://acme.example/a2ui/callers/v1';
+    const customCatalog: A2uiCatalogDefinition = {
+      catalogId: customCatalogId,
+      components: {},
+      functions: {
+        secretAgentFn: {
+          name: 'secretAgentFn',
+          allowedCallers: 'agentOnly',
+          returnType: 'void',
+        },
+      },
+    };
+    const storeRef: { current?: A2uiSurfaceStore } = {};
+    const mcpRuntime = createMcpCatalogFunctionRuntime({
+      onDataModelWrite: (surfaceId, path, value) => {
+        storeRef.current?.processMessage({
+          version: '1.0',
+          updateDataModel: { surfaceId, path, value },
+        });
+      },
+    });
+    const store = createA2uiSurfaceStore({
+      catalogs: [MCP_CATALOG_DEFINITION, customCatalog],
+      customFunctions: {
+        [A2UI_MCP_CATALOG_ID]: {
+          updateDataModel: (args, evalCtx) =>
+            mcpRuntime.invokeSync('updateDataModel', args, {
+              ...evalCtx,
+              surfaceId: 'caller-test',
+            }),
+        },
+      },
+    });
+    storeRef.current = store;
+
+    const created = store.processMessage({
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'caller-test',
+        catalogId: A2UI_BASIC_CATALOG_ID,
+        components: [
+          {
+            id: 'root',
+            component: 'Column',
+            children: ['agentBtn', 'localBtn', 'badCtxBtn', 'valText'],
+          },
+          { id: 'agentLbl', component: 'Text', text: 'Agent Only' },
+          {
+            id: 'agentBtn',
+            component: 'Button',
+            child: 'agentLbl',
+            action: { functionCall: { '@call': 'secretAgentFn', catalogId: customCatalogId } },
+          },
+          { id: 'localLbl', component: 'Text', text: 'Local Update' },
+          {
+            id: 'localBtn',
+            component: 'Button',
+            child: 'localLbl',
+            action: {
+              functionCall: {
+                '@call': 'updateDataModel',
+                catalogId: A2UI_MCP_CATALOG_ID,
+                args: { updates: { '/x': 'updated-locally' } },
+              },
+            },
+          },
+          { id: 'badLbl', component: 'Text', text: 'Bad Ctx' },
+          {
+            id: 'badCtxBtn',
+            component: 'Button',
+            child: 'badLbl',
+            action: { event: { name: 'bad', context: { danger: { '@path': '/__proto__' } } } },
+          },
+          { id: 'valText', component: 'Text', text: { '@path': '/x' } },
+        ],
+        dataModel: { x: 'init' },
+      },
+    });
+    assert(created.ok, JSON.stringify(created.errors));
+
+    const errors: ErrorMessage[] = [];
+    const agentCalls: unknown[] = [];
+    renderDom(
+      h(A2uiSurface, {
+        store,
+        surfaceId: 'caller-test',
+        catalogs: [BASIC_CATALOG_DEFINITION, MCP_CATALOG_DEFINITION, customCatalog],
+        onCallAgentFunction: (msg) => {
+          agentCalls.push(msg);
+        },
+        onError: (err) => errors.push(err),
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+
+    const buttons = dom.container.querySelectorAll((el) => el.localName === 'button');
+    assertEquals(buttons.length, 3);
+
+    // 1. agentOnly MUST be rejected with CALLER_NOT_ALLOWED and never forwarded
+    buttons[0]!.click({ isTrusted: true });
+    await flushPreactTicks();
+    assertEquals(agentCalls.length, 0);
+    assert(errors.some((e) => e.error.code === 'CALLER_NOT_ALLOWED'));
+
+    // 2. rendererOnly MCP updateDataModel MUST run locally without calling onCallAgentFunction
+    buttons[1]!.click({ isTrusted: true });
+    await flushPreactTicks();
+    assertEquals(agentCalls.length, 0);
+    assertEquals(store.getSurface('caller-test')?.dataModel.x, 'updated-locally');
+
+    // 3. Invalid event context (/__proto__) MUST emit ACTION_CONTEXT_INVALID instead of unhandled rejection
+    buttons[2]!.click({ isTrusted: true });
+    await flushPreactTicks();
+    assert(errors.some((e) => e.error.code === 'ACTION_CONTEXT_INVALID'));
 
     renderDom(null, dom.container);
   } finally {

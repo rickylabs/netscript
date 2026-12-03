@@ -12,6 +12,7 @@ import {
   type A2uiCatalogDefinition,
   type A2uiCheckRule,
   type A2uiDataScope,
+  type A2uiFunctionAllowedCaller,
   type A2uiFunctionSchema,
   type A2uiSurfaceStore,
   type ActionMessage,
@@ -54,6 +55,17 @@ export function emitSurfaceError(
     error: { code, surfaceId, message },
   };
   runtime.onError?.(errorMessage);
+}
+
+function isCallerAllowed(
+  allowedCallers: A2uiFunctionAllowedCaller | undefined,
+  caller: 'agent' | 'renderer',
+): boolean {
+  const mode = allowedCallers ?? 'rendererOnly';
+  if (mode === 'both' || mode === 'rendererOrAgent') return true;
+  if (mode === 'renderer' || mode === 'rendererOnly') return caller === 'renderer';
+  if (mode === 'agent' || mode === 'agentOnly') return caller === 'agent';
+  return false;
 }
 
 function lookupFunctionSchema(
@@ -141,13 +153,24 @@ export async function dispatchA2uiAction(options: {
   };
 
   if ('event' in action && action.event) {
-    const resolvedContext = resolveEventContext(
-      runtime,
-      surfaceId,
-      action.event.context,
-      scopes,
-      userActivated,
-    );
+    let resolvedContext: Record<string, unknown>;
+    try {
+      resolvedContext = resolveEventContext(
+        runtime,
+        surfaceId,
+        action.event.context,
+        scopes,
+        userActivated,
+      );
+    } catch (error) {
+      emitSurfaceError(
+        runtime,
+        surfaceId,
+        'ACTION_CONTEXT_INVALID',
+        error instanceof Error ? error.message : String(error),
+      );
+      return;
+    }
     const message: ActionMessage = {
       version: A2UI_PROTOCOL_VERSION,
       action: {
@@ -158,7 +181,16 @@ export async function dispatchA2uiAction(options: {
         context: resolvedContext,
       },
     };
-    await runtime.onAction?.(message, dispatchContext);
+    try {
+      await runtime.onAction?.(message, dispatchContext);
+    } catch (error) {
+      emitSurfaceError(
+        runtime,
+        surfaceId,
+        'ACTION_DISPATCH_FAILED',
+        error instanceof Error ? error.message : String(error),
+      );
+    }
     return;
   }
 
@@ -167,7 +199,7 @@ export async function dispatchA2uiAction(options: {
     const targetCatalogId = fnCall.catalogId ?? catalogId;
     const fnSchema = lookupFunctionSchema(runtime.catalogs, targetCatalogId, fnCall['@call']);
     if (fnSchema) {
-      if (fnSchema.allowedCallers === 'agent') {
+      if (!isCallerAllowed(fnSchema.allowedCallers, 'renderer')) {
         emitSurfaceError(
           runtime,
           surfaceId,
@@ -189,7 +221,9 @@ export async function dispatchA2uiAction(options: {
       }
     }
 
-    if (fnSchema?.allowedCallers === 'renderer' || targetCatalogId === A2UI_BASIC_CATALOG_ID) {
+    const isRendererOnly = fnSchema !== undefined &&
+      !isCallerAllowed(fnSchema.allowedCallers, 'agent');
+    if (isRendererOnly || targetCatalogId === A2UI_BASIC_CATALOG_ID) {
       try {
         runtime.store.evaluateDynamicValue(surfaceId, fnCall, scopes, {
           caller: 'renderer',
@@ -217,7 +251,16 @@ export async function dispatchA2uiAction(options: {
           callFunction: fnCall,
         },
       };
-      await runtime.onCallAgentFunction(message, dispatchContext);
+      try {
+        await runtime.onCallAgentFunction(message, dispatchContext);
+      } catch (error) {
+        emitSurfaceError(
+          runtime,
+          surfaceId,
+          'FUNCTION_EXECUTION_FAILED',
+          error instanceof Error ? error.message : String(error),
+        );
+      }
     } else {
       try {
         runtime.store.evaluateDynamicValue(surfaceId, fnCall, scopes, {

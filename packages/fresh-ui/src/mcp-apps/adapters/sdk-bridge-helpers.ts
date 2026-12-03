@@ -159,6 +159,15 @@ export function toSdkListResourcesResult(
   return { resources };
 }
 
+function hashResourceHtml(html: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < html.length; i += 1) {
+    hash ^= html.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 /**
  * Compute deterministic, validated iframe attributes for `McpAppFrame`.
  * Returns `{ ok: false, reason }` if `sandboxProxyUrl` fails two-origin validation.
@@ -166,7 +175,7 @@ export function toSdkListResourcesResult(
 export function computeMcpAppFrameAttributes(
   props: Pick<
     McpAppFrameProps,
-    'sandboxProxyUrl' | 'resourceUri' | 'permissions' | 'title' | 'hostOrigin'
+    'sandboxProxyUrl' | 'resourceUri' | 'resourceHtml' | 'permissions' | 'title' | 'hostOrigin'
   >,
 ):
   | { readonly ok: true; readonly origin: string; readonly attributes: McpAppFrameIframeAttributes }
@@ -178,7 +187,10 @@ export function computeMcpAppFrameAttributes(
   if (!validation.ok) return validation;
   const normalizedPermissions = normalizeMcpUiPermissions(props.permissions);
   const allow = buildPermissionsAllowAttribute(normalizedPermissions);
-  const key = `${validation.origin}|${props.resourceUri ?? ''}|${allow}`;
+  const htmlKey = props.resourceHtml !== undefined
+    ? `|${hashResourceHtml(props.resourceHtml)}`
+    : '';
+  const key = `${validation.origin}|${props.resourceUri ?? ''}|${allow}${htmlKey}`;
   return {
     ok: true,
     origin: validation.origin,

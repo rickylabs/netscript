@@ -439,7 +439,7 @@ console.log(expander.transformCatalogs().length);
 Render validated multi-catalog surfaces directly in Fresh islands or SSR routes with
 `<A2uiSurface>` from `@netscript/fresh-ui/a2ui`:
 
-- **AP-24 `(catalogId, componentName)` registry:** `createFreshUiA2uiRegistry()` pre-registers all
+- **Catalog-qualified `(catalogId, componentName)` registry:** `createFreshUiA2uiRegistry()` pre-registers all
   18 official Basic Catalog v1.0 components (native `<dialog>` for `Modal`, accessible `Tabs`,
   two-way bound form inputs with `@checks` validation, and `OriginCheckedLinkPolicy`-guarded media)
   plus all 87 shipped Fresh-UI catalog components. Extend it with `createMcpAppComponent(policy)` or

@@ -1,5 +1,5 @@
 /**
- * AP-24 typed A2UI component registry factory keyed strictly by `(catalogId, componentName)`.
+ * Typed A2UI component registry factory keyed strictly by `(catalogId, componentName)`.
  *
  * Uses nested `Map` storage (never plain-object property lookup) so inherited `Object.prototype`
  * names (`constructor`, `toString`, `__proto__`) can never resolve to a renderer.
@@ -88,7 +88,7 @@ function buildRegistryFromMap(
 }
 
 /**
- * Create an immutable, prototype-safe AP-24 {@link A2uiComponentRegistry} keyed strictly by
+ * Create an immutable, prototype-safe {@link A2uiComponentRegistry} keyed strictly by
  * `(catalogId, componentName)`.
  *
  * @param entries Initial component renderer entries.

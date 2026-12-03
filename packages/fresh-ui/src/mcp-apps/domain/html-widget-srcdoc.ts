@@ -43,7 +43,7 @@ export function buildHtmlWidgetSrcdoc(options: {
 
   const scheme = options.colorScheme === 'dark' ? 'dark' : 'light';
   const safeCss = (options.guestTokensCss ?? '').replace(/<\/style/gi, '<\\/style');
-  const mountIdJson = JSON.stringify(options.mountId);
+  const mountIdJson = JSON.stringify(options.mountId).replace(/</g, '\\u003c');
   const resizeScript =
     `<script>(function(){var id=${mountIdJson};function send(){var h=Math.ceil(Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0));parent.postMessage({type:"netscript.html-widget.size",mountId:id,height:h},"*");}if(typeof ResizeObserver==="function"){new ResizeObserver(send).observe(document.documentElement);}addEventListener("load",send);send();})();</script>`;
 

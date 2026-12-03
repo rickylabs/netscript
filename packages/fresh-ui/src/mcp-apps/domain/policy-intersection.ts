@@ -94,10 +94,28 @@ function intersectDataPaths(
   return Object.freeze(out);
 }
 
+const UI_SCHEME_PREFIX = /^\s*ui:\/\//i;
+
+function extractUiResourceUri(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (UI_SCHEME_PREFIX.test(trimmed)) return trimmed;
+  if (trimmed.toLowerCase().startsWith('url_encoded:')) {
+    try {
+      const decoded = decodeMcpAppHtmlContent(trimmed).trim();
+      if (UI_SCHEME_PREFIX.test(decoded)) return decoded;
+    } catch {
+      // Malformed percent-encoding falls through to INVALID_HTML_CONTENT handling below.
+    }
+  }
+  return undefined;
+}
+
 /**
  * Resolve a model-authored A2UI `McpApp` declarative request against host-owned policy grants.
  *
- * - `htmlContent` is **rejected by default** unless `hostPolicy.allowModelHtmlApps === true`.
+ * - `htmlContent` is **rejected by default** unless `hostPolicy.allowModelHtmlApps === true`
+ *   (checked strictly as an own property on `hostPolicy`).
  * - Trusted `ui://` resources resolved via `hostPolicy.resolveResource` mount independently of
  *   `allowModelHtmlApps`; unresolved `ui://` URIs fail closed as `MISSING_RESOURCE_CONTENT`.
  * - Every requested capability (`allowedTools`, `allowedFunctions`, `data.paths`, `csp`,
@@ -121,15 +139,12 @@ export function resolveEffectiveMcpAppGrant(
   let resourceCsp: McpUiResourceCsp | undefined;
   let resourcePermissions: McpUiResourcePermissionsInput | undefined;
 
-  const candidateResourceUri = typeof requested.resourceUri === 'string' &&
-      requested.resourceUri.startsWith('ui://')
-    ? requested.resourceUri
-    : typeof requested.htmlContent === 'string' && requested.htmlContent.startsWith('ui://')
-    ? requested.htmlContent
-    : undefined;
+  const candidateResourceUri = extractUiResourceUri(requested.resourceUri) ??
+    extractUiResourceUri(requested.htmlContent);
 
   if (candidateResourceUri) {
-    const resolved = hostPolicy.resolveResource?.(candidateResourceUri);
+    const normalizedUri = `ui://${candidateResourceUri.slice(5)}`;
+    const resolved = hostPolicy.resolveResource?.(normalizedUri);
     if (resolved) {
       html = resolved.html;
       source = 'trusted-resource';
@@ -140,13 +155,15 @@ export function resolveEffectiveMcpAppGrant(
         allowed: false,
         code: 'MISSING_RESOURCE_CONTENT',
         message:
-          `Trusted MCP App resource "${candidateResourceUri}" could not be resolved by host policy.`,
+          `Trusted MCP App resource "${normalizedUri}" could not be resolved by host policy.`,
       };
     }
   }
 
   if (html === undefined && typeof requested.htmlContent === 'string') {
-    if (hostPolicy.allowModelHtmlApps !== true) {
+    const allowInline = Object.hasOwn(hostPolicy, 'allowModelHtmlApps') &&
+      hostPolicy.allowModelHtmlApps === true;
+    if (!allowInline) {
       return {
         allowed: false,
         code: 'MODEL_HTML_APPS_DISABLED',
@@ -206,6 +223,13 @@ export function resolveEffectiveMcpAppGrant(
     hostPolicy.allowedDataPaths,
     surfaceGuestReadablePaths,
   );
+  const writableDataPaths = hostPolicy.writableDataPaths !== undefined
+    ? intersectDataPaths(
+      dataPaths,
+      hostPolicy.writableDataPaths,
+      surfaceGuestReadablePaths,
+    )
+    : dataPaths;
 
   return {
     allowed: true,
@@ -215,6 +239,7 @@ export function resolveEffectiveMcpAppGrant(
       allowedTools,
       allowedFunctions,
       dataPaths,
+      writableDataPaths,
       csp: effectiveCsp,
       permissions: effectivePermissions,
     }),

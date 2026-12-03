@@ -17,7 +17,10 @@ export function intersectStringLists(
   requested: readonly string[] | undefined,
   granted: readonly string[] | undefined,
 ): readonly string[] {
-  if (!requested || requested.length === 0 || !granted || granted.length === 0) {
+  if (
+    !Array.isArray(requested) || requested.length === 0 || !Array.isArray(granted) ||
+    granted.length === 0
+  ) {
     return Object.freeze([]);
   }
   const grantSet = new Set(granted);
@@ -44,7 +47,7 @@ function filterSafeRequestedOrigins(
   requested: readonly string[] | undefined,
   disallowedOrigins: readonly string[],
 ): readonly string[] | undefined {
-  if (!requested || requested.length === 0) return undefined;
+  if (!Array.isArray(requested) || requested.length === 0) return undefined;
   const safe: string[] = [];
   for (const origin of requested) {
     try {
