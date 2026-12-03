@@ -167,48 +167,10 @@ export function startServiceListener(
       activeSlotHeld = false;
       activeRequests--;
     };
-    const retainSlotAcrossBody = (resolved: Response): Response => {
-      if (resolved.status === 101 || resolved.body === null) {
-        releaseSlot();
-        return resolved;
-      }
-      let reader: ReadableStreamDefaultReader<Uint8Array>;
-      try {
-        reader = resolved.body.getReader();
-      } catch {
-        releaseSlot();
-        return resolved;
-      }
-      const wrappedBody = new ReadableStream<Uint8Array>({
-        async pull(streamController) {
-          try {
-            const { value, done } = await reader.read();
-            if (done) {
-              releaseSlot();
-              streamController.close();
-              return;
-            }
-            streamController.enqueue(value);
-          } catch (error) {
-            releaseSlot();
-            streamController.error(error);
-          }
-        },
-        async cancel(reason) {
-          releaseSlot();
-          try {
-            await reader.cancel(reason);
-          } catch {
-            // Best-effort upstream cancellation.
-          }
-        },
-      });
-      return new Response(wrappedBody, {
-        status: resolved.status,
-        statusText: resolved.statusText,
-        headers: resolved.headers,
-      });
-    };
+    const hasCompletedHook = typeof info?.completed?.then === 'function';
+    if (hasCompletedHook) {
+      void info.completed.then(releaseSlot, releaseSlot);
+    }
 
     let transferredOwnership = false;
     try {
@@ -219,7 +181,10 @@ export function startServiceListener(
       if (response instanceof Promise) {
         transferredOwnership = true;
         return response.then(
-          (resolved) => retainSlotAcrossBody(resolved),
+          (resolved) => {
+            if (!hasCompletedHook) releaseSlot();
+            return resolved;
+          },
           (error: unknown) => {
             releaseSlot();
             if (isEmfileError(error)) {
@@ -235,18 +200,24 @@ export function startServiceListener(
           },
         );
       }
-      transferredOwnership = true;
-      return retainSlotAcrossBody(response);
+      if (hasCompletedHook) {
+        transferredOwnership = true;
+      }
+      return response;
     } catch (error: unknown) {
       if (isEmfileError(error)) {
         serviceLogger.warn('Shedding request after EMFILE error', {
           service: serviceName,
         });
+        if (hasCompletedHook) {
+          transferredOwnership = true;
+        }
         return createOverloadResponse(
           'FD_EXHAUSTION',
           'Service temporarily unavailable due to file descriptor exhaustion; retry shortly',
         );
       }
+      releaseSlot();
       throw error;
     } finally {
       if (!transferredOwnership) {
