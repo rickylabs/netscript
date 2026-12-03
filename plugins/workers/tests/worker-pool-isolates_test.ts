@@ -497,3 +497,141 @@ self.onmessage = (event) => {
     await Deno.remove(dirSpawn, { recursive: true });
   }
 });
+
+Deno.test('WorkerPool detects idle error on a replacement worker and respawns instead of stranding the next job', async () => {
+  const dir = await Deno.makeTempDir({ prefix: 'workers-idle-replace-err-' });
+  const flagPath = join(dir, 'mode.txt');
+  const logPath = join(dir, 'spawns.log');
+  const workerPath = join(dir, 'idle-crash-worker.ts');
+  await Deno.writeTextFile(flagPath, 'healthy');
+  await Deno.writeTextFile(logPath, '');
+  await Deno.writeTextFile(
+    workerPath,
+    `const flagPath = ${JSON.stringify(flagPath)};
+const logPath = ${JSON.stringify(logPath)};
+const isolateId = crypto.randomUUID();
+const mode = Deno.readTextFileSync(flagPath);
+Deno.writeTextFileSync(logPath, isolateId + ':' + mode + '\\n', { append: true });
+if (mode === 'crash-next') {
+  Deno.writeTextFileSync(flagPath, 'healthy');
+  setTimeout(() => {
+    throw new Error('idle replacement crash');
+  }, 15);
+}
+self.onmessage = (event) => {
+  const msg = event.data;
+  if (msg.type !== 'execute') return;
+  if (msg.payload?.crashJob) {
+    setTimeout(() => {
+      throw new Error('initial worker crash');
+    }, 5);
+    return;
+  }
+  const complete = () => {
+    self.postMessage({
+      type: 'complete',
+      executionId: msg.executionId,
+      jobId: msg.jobId,
+      result: { success: true, data: { isolateId } },
+      duration: 1,
+    });
+  };
+  if (typeof msg.payload?.holdMs === 'number' && msg.payload.holdMs > 0) {
+    setTimeout(complete, msg.payload.holdMs);
+    return;
+  }
+  complete();
+};`,
+  );
+
+  const pool = createWorkerPool({
+    poolSize: 2,
+    workerUrl: toFileUrl(workerPath).href,
+    abortGracePeriodMs: 100,
+  });
+  await pool.initialize();
+  try {
+    // Ensure both initial worker isolates are spawned and idle before arming 'crash-next'.
+    await Promise.all([
+      pool.executeJob(
+        makeMessage('j-warm-1', 'jobs.ok', { holdMs: 40 }),
+        { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+        'exec-warm-1',
+        () => Promise.resolve(),
+      ),
+      pool.executeJob(
+        makeMessage('j-warm-2', 'jobs.ok', { holdMs: 40 }),
+        { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+        'exec-warm-2',
+        () => Promise.resolve(),
+      ),
+    ]);
+
+    // Next replacement worker (spawn #3 on the slot that handled j-crash) crashes while idle.
+    await Deno.writeTextFile(flagPath, 'crash-next');
+    await assertRejects(
+      () =>
+        pool.executeJob(
+          makeMessage('j-crash', 'jobs.crash', { crashJob: true }),
+          { id: 'jobs.crash', handler: () => Promise.resolve({ success: true }) },
+          'exec-crash-1',
+          () => Promise.resolve(),
+        ),
+      Error,
+      'initial worker crash',
+    );
+
+    // Wait until replacement worker #3 starts, resets mode to healthy, and crashes while idle.
+    const deadline = Date.now() + 2_000;
+    while (
+      Date.now() < deadline &&
+      (Deno.readTextFileSync(flagPath) !== 'healthy' ||
+        Deno.readTextFileSync(logPath).trim().split('\n').length < 3)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    try {
+      // Execute two concurrent jobs so both pool slots are exercised; the idle-crashed slot must respawn.
+      const nextResults = await Promise.race([
+        Promise.all([
+          pool.executeJob(
+            makeMessage('j-after-1', 'jobs.ok', { holdMs: 60 }),
+            { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+            'exec-after-1',
+            () => Promise.resolve(),
+          ),
+          pool.executeJob(
+            makeMessage('j-after-2', 'jobs.ok', { holdMs: 60 }),
+            { id: 'jobs.ok', handler: () => Promise.resolve({ success: true }) },
+            'exec-after-2',
+            () => Promise.resolve(),
+          ),
+        ]),
+        new Promise<never>((_resolve, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error('next job stranded on dead replacement worker')),
+            2_000,
+          );
+        }),
+      ]);
+      assertEquals(nextResults.map((r) => r.success), [true, true]);
+      const lines = Deno.readTextFileSync(logPath).trim().split('\n');
+      assertEquals(lines.length, 4);
+      const crashedReplacementId = lines[2].split(':')[0];
+      const healthyReplacementId = lines[3].split(':')[0];
+      const servedIds = nextResults.map((r) => (r.data as { isolateId: string }).isolateId);
+      assertEquals(servedIds.includes(crashedReplacementId), false);
+      assertEquals(servedIds.includes(healthyReplacementId), true);
+    } finally {
+      if (timeoutId !== undefined) {
+        clearTimeout(timeoutId);
+      }
+    }
+  } finally {
+    await pool.shutdown();
+    await Deno.remove(dir, { recursive: true });
+  }
+});

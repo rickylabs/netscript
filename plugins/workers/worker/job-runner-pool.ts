@@ -137,19 +137,36 @@ export class WorkerPool {
     return this.#poolSize > 1 && this.#workerUrl !== undefined;
   }
 
+  private attachWorkerErrorListener(slot: IsolateSlot, worker: Worker): void {
+    worker.addEventListener('error', (event: ErrorEvent) => {
+      if (slot.worker === worker) {
+        slot.corrupted = true;
+      }
+      event.preventDefault?.();
+    });
+  }
+
+  private replaceSlotWorker(slot: IsolateSlot): void {
+    if (!this.#workerUrl) {
+      throw new Error('Cannot spawn worker isolate without workerUrl.');
+    }
+    const worker = new Worker(this.#workerUrl, { type: 'module' });
+    slot.worker = worker;
+    slot.corrupted = false;
+    this.attachWorkerErrorListener(slot, worker);
+  }
+
   private spawnSlot(): IsolateSlot {
     if (!this.#workerUrl) {
       throw new Error('Cannot spawn worker isolate without workerUrl.');
     }
+    const worker = new Worker(this.#workerUrl, { type: 'module' });
     const slot: IsolateSlot = {
-      worker: new Worker(this.#workerUrl, { type: 'module' }),
+      worker,
       busy: false,
       corrupted: false,
     };
-    slot.worker.addEventListener('error', (event: ErrorEvent) => {
-      slot.corrupted = true;
-      event.preventDefault?.();
-    });
+    this.attachWorkerErrorListener(slot, worker);
     return slot;
   }
 
@@ -190,9 +207,7 @@ export class WorkerPool {
             // Best-effort cleanup of corrupted worker isolate.
           }
           try {
-            const replacement = this.spawnSlot();
-            slot.worker = replacement.worker;
-            slot.corrupted = false;
+            this.replaceSlotWorker(slot);
           } catch (error) {
             this.#slots.splice(index, 1);
             if (this.#slots.length === 0) {
@@ -260,9 +275,7 @@ export class WorkerPool {
         return;
       }
       try {
-        const replacement = this.spawnSlot();
-        slot.worker = replacement.worker;
-        slot.corrupted = false;
+        this.replaceSlotWorker(slot);
       } catch (error) {
         const slotIndex = this.#slots.indexOf(slot);
         if (slotIndex !== -1) {
