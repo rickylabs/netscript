@@ -31,6 +31,10 @@ render and keyboard coverage when they ship. Compatibility decisions are recorde
 Omit optional metadata fields rather than assigning `undefined`; catalog tests require a lossless
 JSON round-trip.
 
+Regenerate the published JSON snapshot from the repository root with
+`deno run --frozen --allow-write=packages/fresh-ui/contracts.json packages/fresh-ui/scripts/export-contracts.ts`.
+The snapshot uses one line per component to stay within the package's uncompressed size budget.
+
 `compatibilityValues` records existing headless/Utility hooks separately from the settled Figma
 vocabulary. Its `parts` identify their scope. A missing `parts` list means the root. Native inputs
 keep live checked/focus behavior in native properties and pseudo-classes; serialized state records
