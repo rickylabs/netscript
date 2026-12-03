@@ -159,7 +159,10 @@ Deno.test('command_outbox_due partial covering index is defined across SQL fixtu
   assertStringIncludes(relaySql, expectedDdl);
 
   const sagasMigrationSql = await Deno.readTextFile(
-    new URL('../../../plugins/sagas/database/command-outbox.migration.sql', import.meta.url),
+    new URL(
+      '../../../plugins/sagas/database/command-outbox-partial-index.migration.sql',
+      import.meta.url,
+    ),
   );
   assertStringIncludes(sagasMigrationSql, expectedDdl);
 

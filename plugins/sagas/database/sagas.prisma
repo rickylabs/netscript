@@ -236,7 +236,8 @@ model SagaExecutionHistory {
 }
 
 // Command intents committed atomically with saga transitions.
-// CHECK constraints and partial index predicates are contributed by command-outbox.migration.sql.
+// CHECK constraints are contributed by command-outbox.migration.sql, and partial index predicates
+// are contributed by command-outbox-partial-index.migration.sql.
 model NetScriptCommandOutbox {
   id String @id
   executionId String @map("execution_id")
