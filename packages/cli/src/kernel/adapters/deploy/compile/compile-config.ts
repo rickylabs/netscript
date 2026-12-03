@@ -44,7 +44,9 @@ function rebaseRelativeMapping(
   }
   const abs = resolve(baseDir, target);
   let rel = relative(resolve(projectRoot), abs).replaceAll('\\', '/');
-  if (!rel.startsWith('.')) {
+  if (rel === '') {
+    rel = '.';
+  } else if (rel !== '.' && !rel.startsWith('./') && !rel.startsWith('../')) {
     rel = `./${rel}`;
   }
   if (target.endsWith('/') && !rel.endsWith('/')) {

@@ -11,6 +11,7 @@
 
 import { dirname, isAbsolute, normalize, relative, resolve } from '@std/path';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
+import { extractExecutableMetaUrlSpecifiers } from './compile-bundle-sourcemap.ts';
 
 const WORKER_META_URL_PATTERNS: readonly RegExp[] = [
   /new\s+Worker\s*\(\s*new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g,
@@ -249,7 +250,7 @@ async function scanTargetModuleGraph(
   resolvedRoot: string,
   entrypoint: string,
   configPath?: string,
-): Promise<Array<{ readonly fileDir: string; readonly source: string }>> {
+): Promise<Array<{ readonly fileDir: string; readonly source: string; readonly isJsx: boolean }>> {
   const entrypointAbs = resolve(resolvedRoot, entrypoint);
   const denoInfoModules = await discoverLocalModulesViaDenoInfo(
     resolvedRoot,
@@ -258,7 +259,9 @@ async function scanTargetModuleGraph(
   );
   const visitedModules = new Set<string>();
   const queue: string[] = [entrypointAbs, ...denoInfoModules];
-  const modules: Array<{ readonly fileDir: string; readonly source: string }> = [];
+  const modules: Array<
+    { readonly fileDir: string; readonly source: string; readonly isJsx: boolean }
+  > = [];
 
   while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
     const file = queue.shift()!;
@@ -274,7 +277,8 @@ async function scanTargetModuleGraph(
 
     const fileDir = dirname(file);
     const source = stripJsComments(rawSource);
-    modules.push({ fileDir, source });
+    const isJsx = /\.[jt]sx$/i.test(file);
+    modules.push({ fileDir, source, isJsx });
 
     for (const pattern of [LOCAL_IMPORT_PATTERN, DYNAMIC_LOCAL_IMPORT_PATTERN]) {
       for (const spec of matchAllGroup1(source, pattern)) {
@@ -387,7 +391,10 @@ export async function analyzeTargetWorkerUrlReferences(
   }> = [];
 
   for (const mod of modules) {
-    for (const raw of matchImportMetaUrlSpecifiers(mod.source)) {
+    const specs = mod.isJsx
+      ? matchImportMetaUrlSpecifiers(mod.source)
+      : extractExecutableMetaUrlSpecifiers(mod.source);
+    for (const raw of specs) {
       const cleanRaw = raw.split('?')[0].split('#')[0];
       if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) continue;
       occurrencesByRaw.set(raw, (occurrencesByRaw.get(raw) ?? 0) + 1);
@@ -427,7 +434,9 @@ export async function analyzeTargetWorkerUrlReferences(
         : resolve(resolvedBundleDir, cleanRaw);
       if (absTarget === bundleDefaultAbs) continue;
       let rel = relative(resolvedBundleDir, absTarget).replaceAll('\\', '/');
-      if (!rel.startsWith('.')) {
+      if (rel === '') {
+        rel = '.';
+      } else if (rel !== '.' && !rel.startsWith('./') && !rel.startsWith('../')) {
         rel = `./${rel}`;
       }
       const suffix = raw.slice(cleanRaw.length);

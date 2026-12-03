@@ -1021,6 +1021,7 @@ console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
         imports: {
           '@lib/': './services/col-alias/lib/',
           '@lib-only/': './services/single-alias/lib/',
+          '@gen-only/': './.generated/lib/',
         },
         compilerOptions: {
           jsx: 'react',
@@ -1321,7 +1322,7 @@ export function runLibWorker() {
       bundleExternalImports: {},
     });
     assert('skip' in dynamicMetaBundle, 'cross-directory dynamic import.meta.url must skip');
-    assertStringIncludes(dynamicMetaBundle.skip, 'import.meta.url');
+    assertStringIncludes(dynamicMetaBundle.skip, 'import.meta');
 
     const dynamicMetaCompiled = await compileTarget(dynamicMetaTarget, {
       projectRoot: root,
@@ -1375,6 +1376,190 @@ console.log(u);
       () => false,
     );
     assertEquals(leftoverMap, false);
+
+    // Scenario G: Destructured `const { url } = import.meta` across directories skips bundling cleanly.
+    await Deno.mkdir(join(root, 'services', 'destructure-meta', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'destructure-meta', 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'destructure-meta', 'src', 'worker.ts'),
+      workerSource('src'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'destructure-meta', 'lib', 'worker.ts'),
+      workerSource('lib'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'destructure-meta', 'lib', 'pool.ts'),
+      `${runUrlHelper}
+export function runLibWorker() {
+  const { url } = import.meta;
+  return runWorker(new URL('./worker.ts', url));
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'destructure-meta', 'src', 'main.ts'),
+      mainBody('../lib/pool.ts'),
+    );
+    const destructureTarget: CompileTarget = {
+      name: 'destructure-meta',
+      type: 'service',
+      entrypoint: 'services/destructure-meta/src/main.ts',
+      workdir: 'services/destructure-meta',
+      include: [
+        'services/destructure-meta/src/worker.ts',
+        'services/destructure-meta/lib/worker.ts',
+      ],
+      permissions: ['--allow-all'],
+    };
+    const destructureBundle = await bundleTarget(destructureTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assert('skip' in destructureBundle, 'destructured cross-dir import.meta must skip bundling');
+    assertStringIncludes(destructureBundle.skip, 'import.meta');
+
+    const destructureCompiled = await compileTarget(destructureTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(destructureCompiled.success, true, destructureCompiled.error);
+    assertEquals(destructureCompiled.bundled, false);
+    assertEquals(
+      await runDetachedBinary(
+        destructureCompiled.outputPath,
+        join(root, 'services', 'destructure-meta'),
+        'destructure-meta',
+      ),
+      '["src","lib"]',
+    );
+
+    // Scenario H: Ordinary string and template data matching `new URL(...)` is never rewritten.
+    await Deno.mkdir(join(root, 'services', 'string-literal', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'string-literal', 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'string-literal', 'lib', 'worker.ts'),
+      workerSource('lib-only'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'string-literal', 'lib', 'pool.ts'),
+      `export function quotedExample() {
+  return "new URL('./worker.ts', import.meta.url)";
+}
+export function templateExample() {
+  return \`new URL('./worker.ts', import.meta.url)\`;
+}
+export function runRealWorker() {
+  const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'string-literal', 'src', 'main.ts'),
+      `import { quotedExample, runRealWorker, templateExample } from '../lib/pool.ts';
+console.log(JSON.stringify([quotedExample(), templateExample(), await runRealWorker()]));
+`,
+    );
+    const stringLiteralCompiled = await compileTarget(
+      {
+        name: 'string-literal',
+        type: 'service',
+        entrypoint: 'services/string-literal/src/main.ts',
+        workdir: 'services/string-literal',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(stringLiteralCompiled.success, true, stringLiteralCompiled.error);
+    assertEquals(stringLiteralCompiled.bundled, true);
+    assertEquals(
+      await runDetachedBinary(
+        stringLiteralCompiled.outputPath,
+        join(root, 'services', 'string-literal'),
+        'string-literal',
+      ),
+      '["new URL(\'./worker.ts\', import.meta.url)","new URL(\'./worker.ts\', import.meta.url)","lib-only"]',
+    );
+
+    // Scenario I: Root dot-prefixed alias `./.generated/lib/` preserves `./` in deployment config.
+    await Deno.mkdir(join(root, '.generated', 'lib'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'dot-alias', 'src'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, '.generated', 'lib', 'worker.ts'),
+      workerSource('dot-only'),
+    );
+    await Deno.writeTextFile(
+      join(root, '.generated', 'lib', 'pool.tsx'),
+      `const h = (
+  component: () => { tag: string },
+  _props: Record<string, unknown> | null,
+) => component();
+const Badge = () => ({ tag: 'dot' });
+const badge = <Badge />;
+export function runDotWorker() {
+  if (badge.tag !== 'dot') throw new Error('unexpected JSX dot tag');
+  const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'dot-alias', 'src', 'main.ts'),
+      `import { runDotWorker } from '@gen-only/pool.tsx';
+console.log(JSON.stringify(await runDotWorker()));
+`,
+    );
+    const dotCompiled = await compileTarget(
+      {
+        name: 'dot-alias',
+        type: 'service',
+        entrypoint: 'services/dot-alias/src/main.ts',
+        workdir: 'services/dot-alias',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(dotCompiled.success, true, dotCompiled.error);
+    assertEquals(dotCompiled.bundled, true);
+    const movedGenDir = join(root, '.generated-moved-aside');
+    await Deno.rename(join(root, '.generated'), movedGenDir);
+    try {
+      assertEquals(
+        await runDetachedBinary(
+          dotCompiled.outputPath,
+          join(root, 'services', 'dot-alias'),
+          'dot-alias',
+        ),
+        '"dot-only"',
+      );
+    } finally {
+      await Deno.rename(movedGenDir, join(root, '.generated')).catch(() => {});
+    }
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
