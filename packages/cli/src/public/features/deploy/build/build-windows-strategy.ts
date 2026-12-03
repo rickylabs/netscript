@@ -247,7 +247,7 @@ export async function buildWindowsDeployment(
         outputText('');
         outputText('   🧠 V8 Memory Optimization (Linux Container Profile):');
         outputText(
-          '      Multi-threaded Sparkplug JIT enabled; dynamic cgroup heap sizing via DENO_V8_FLAGS',
+          '      Multi-threaded Sparkplug JIT enabled; compiled heap baked via --v8-flags (--container-memory-mb), source containers use DENO_V8_FLAGS',
         );
       } else {
         // V8 memory budget summary

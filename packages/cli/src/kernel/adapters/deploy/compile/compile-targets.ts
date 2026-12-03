@@ -120,18 +120,6 @@ export function extractCompileTargets(config: ResolvedConfig): CompileTarget[] {
     for (const entrypoint of Object.values(processor.entrypoints)) {
       const targetEntrypoint = join(processor.workdir, entrypoint.entrypoint);
       const baseIncludes = [...(entrypoint.include ?? [])];
-      if (
-        processor.name === 'workers' &&
-        (entrypoint.name === 'worker' || entrypoint.name === 'combined')
-      ) {
-        const jobWorkerCandidate = `${processor.workdir}/worker/job-worker.ts`.replaceAll(
-          '\\',
-          '/',
-        );
-        if (!baseIncludes.includes(jobWorkerCandidate)) {
-          baseIncludes.push(jobWorkerCandidate);
-        }
-      }
       targets.push({
         name: getBackgroundCompileTargetName(processor, entrypoint.name, entrypoint.entrypoint),
         type: 'worker',

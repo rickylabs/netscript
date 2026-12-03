@@ -21,12 +21,17 @@ import {
   parseCgroupMemoryLimitBytes,
   resolveV8Profile,
 } from './compile-profiles.ts';
+import { bundleTarget } from './compile-bundler.ts';
 import { compileTarget } from './compile-runner.ts';
-import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
+import {
+  resolveTargetWorkerIncludes,
+  scanPrismaWasmEngines,
+} from './compile-worker-includes.ts';
 import {
   buildContainerDenoRunArgs,
   buildLinuxContainerRuntimeConfig,
   renderContainerCmdJson,
+  renderLinuxContainerEntrypoint,
 } from './container-runtime-bootstrap.ts';
 import { generateServiceDenoJson } from '../../../templates/service/generate-service-deno-json.ts';
 import { renderSystemdUnit } from '../../linux/systemd/systemd-unit.ts';
@@ -189,6 +194,234 @@ console.log(JSON.stringify(reply));
     const stderr = new TextDecoder().decode(run.stderr).trim();
     assertEquals(run.code, 0, stderr);
     assertEquals(JSON.parse(stdout), { pong: 'query_compiler_fast_build_postgresql' });
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test('linux container entrypoint uses comma-delimited DENO_V8_FLAGS in source mode and omits runtime DENO_V8_FLAGS in compiled mode', () => {
+  const sourceScript = renderLinuxContainerEntrypoint({
+    execArgs: ['deno', 'run', 'src/main.ts'],
+    mode: 'source',
+    defaultHeapMb: 1024,
+    extraV8Flags: ['--expose-gc', '--max-semi-space-size=64'],
+  });
+  assertStringIncludes(
+    sourceScript,
+    'CGROUP_V8_FLAG="--max-old-space-size=${HEAP_MB},--expose-gc,--max-semi-space-size=64"',
+  );
+  assertStringIncludes(sourceScript, 'export DENO_V8_FLAGS="${DENO_V8_FLAGS},${CGROUP_V8_FLAG}"');
+
+  const compiledCfg = buildLinuxContainerRuntimeConfig({
+    mode: 'compiled',
+    entrypoint: './bin/api',
+    containerMemoryMb: 4096,
+  });
+  assertStringIncludes(compiledCfg.entrypointScript, 'ulimit -Hn');
+  assertEquals(compiledCfg.entrypointScript.includes('export DENO_V8_FLAGS='), false);
+  assertStringIncludes(compiledCfg.entrypointScript, '--v8-flags');
+});
+
+Deno.test('resolveTargetWorkerIncludes is race-free across concurrent scans and compile respects cachedOnly', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-concurrent-' });
+  const emptyDenoDir = join(root, 'empty-deno-dir');
+  try {
+    await Deno.mkdir(emptyDenoDir, { recursive: true });
+    const targets: CompileTarget[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      const workdir = `services/svc-${index}`;
+      const srcDir = join(root, workdir, 'src');
+      await Deno.mkdir(srcDir, { recursive: true });
+      await Deno.writeTextFile(join(srcDir, 'w1.ts'), `self.onmessage = () => {};\n`);
+      await Deno.writeTextFile(join(srcDir, 'w2.ts'), `self.onmessage = () => {};\n`);
+      await Deno.writeTextFile(
+        join(srcDir, 'helper.ts'),
+        `export function start2() { return new Worker(new URL('./w2.ts', import.meta.url).href, { type: 'module' }); }\n`,
+      );
+      await Deno.writeTextFile(
+        join(srcDir, 'main.ts'),
+        `import { start2 } from './helper.ts';
+new Worker(new URL('./w1.ts', import.meta.url).href, { type: 'module' });
+start2();
+`,
+      );
+      targets.push({
+        name: `svc-${index}`,
+        type: 'service',
+        entrypoint: `${workdir}/src/main.ts`,
+        workdir,
+        permissions: ['--allow-all'],
+      });
+    }
+
+    const discoveredAll = await Promise.all(
+      targets.map((target) => resolveTargetWorkerIncludes(root, target)),
+    );
+    for (let index = 0; index < targets.length; index += 1) {
+      assertEquals(discoveredAll[index].sort(), [
+        `services/svc-${index}/src/w1.ts`,
+        `services/svc-${index}/src/w2.ts`,
+      ]);
+    }
+
+    // WXDy: cachedOnly skips deno bundle (which lacks --cached-only) and enforces offline deno compile.
+    const skipped = await bundleTarget(targets[0], {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      cachedOnly: true,
+    });
+    assert('skip' in skipped);
+
+    const incompatible = await compileTarget(targets[0], {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      cachedOnly: true,
+      requireBundle: true,
+    });
+    assertEquals(incompatible.success, false);
+    assertStringIncludes(incompatible.error ?? '', 'requireBundle');
+
+    const prevDenoDir = Deno.env.get('DENO_DIR');
+    Deno.env.set('DENO_DIR', emptyDenoDir);
+    try {
+      await Deno.mkdir(join(root, 'services', 'uncached', 'src'), { recursive: true });
+      await Deno.writeTextFile(
+        join(root, 'services', 'uncached', 'src', 'main.ts'),
+        `import { join } from 'jsr:@std/path@1'; console.log(join('a', 'b'));\n`,
+      );
+      const offlineFail = await compileTarget(
+        {
+          name: 'uncached',
+          type: 'service',
+          entrypoint: 'services/uncached/src/main.ts',
+          workdir: 'services/uncached',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: root,
+          binDir: join(root, 'bin'),
+          cachedOnly: true,
+        },
+      );
+      assertEquals(offlineFail.success, false);
+      assertEquals(offlineFail.bundled, false);
+    } finally {
+      if (prevDenoDir === undefined) {
+        Deno.env.delete('DENO_DIR');
+      } else {
+        Deno.env.set('DENO_DIR', prevDenoDir);
+      }
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test('bundleTarget rewrites unambiguous cross-directory worker URLs and skips colliding specifiers', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-cross-worker-' });
+  try {
+    // Unambiguous: src/main.ts imports ../pool.ts which spawns ./worker.ts at service root.
+    await Deno.mkdir(join(root, 'services', 'cross', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'bin'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ nodeModulesDir: 'none' }),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'worker.ts'),
+      `self.onmessage = (event) => { self.postMessage({ pong: event.data }); };\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'pool.ts'),
+      `export function runPool() {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (e) => {
+      worker.terminate();
+      resolve(e.data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(new Error(e.message));
+    };
+    worker.postMessage('cross-ok');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'src', 'main.ts'),
+      `import { runPool } from '../pool.ts';
+console.log(JSON.stringify(await runPool()));
+`,
+    );
+
+    const crossTarget: CompileTarget = {
+      name: 'cross',
+      type: 'service',
+      entrypoint: 'services/cross/src/main.ts',
+      workdir: 'services/cross',
+      permissions: ['--allow-all'],
+    };
+    const compileCfg = JSON.stringify({ nodeModulesDir: 'none', minimumDependencyAge: 0 });
+    const compiled = await compileTarget(crossTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
+      requireBundle: true,
+    });
+    assertEquals(compiled.success, true, compiled.error);
+    assertEquals(compiled.bundled, true);
+
+    const execOut = await new Deno.Command(compiled.outputPath, {
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      execOut.success,
+      true,
+      `compiled binary failed: ${new TextDecoder().decode(execOut.stderr)}`,
+    );
+    assertStringIncludes(new TextDecoder().decode(execOut.stdout), 'cross-ok');
+
+    // Colliding relative specifiers in two directories must skip bundling cleanly.
+    await Deno.mkdir(join(root, 'services', 'col', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'col', 'lib'), { recursive: true });
+    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), 'export {};\n');
+    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), 'export {};\n');
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'lib', 'pool.ts'),
+      `export const wLib = new URL('./worker.ts', import.meta.url);\nexport function f() { return new Worker(wLib.href, { type: 'module' }); }\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'lib', 'pool2.ts'),
+      `export function makeLibWorker() { return new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' }); }\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'src', 'main.ts'),
+      `import { makeLibWorker } from '../lib/pool2.ts';
+new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+makeLibWorker();
+`,
+    );
+
+    const colBundle = await bundleTarget(
+      {
+        name: 'col',
+        type: 'service',
+        entrypoint: 'services/col/src/main.ts',
+        workdir: 'services/col',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        compileConfigContent: compileCfg,
+      },
+    );
+    assert('skip' in colBundle);
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
@@ -421,6 +654,234 @@ Deno.test('compileTarget cleans up temp config on requireBundle failure, avoids 
     );
     assertEquals(entrypointScript.includes('<service>'), false);
     assertStringIncludes(entrypointScript, './bin/users');
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test('linux container entrypoint uses comma-delimited DENO_V8_FLAGS in source mode and omits runtime DENO_V8_FLAGS in compiled mode', () => {
+  const sourceScript = renderLinuxContainerEntrypoint({
+    execArgs: ['deno', 'run', 'src/main.ts'],
+    mode: 'source',
+    defaultHeapMb: 1024,
+    extraV8Flags: ['--expose-gc', '--max-semi-space-size=64'],
+  });
+  assertStringIncludes(
+    sourceScript,
+    'CGROUP_V8_FLAG="--max-old-space-size=${HEAP_MB},--expose-gc,--max-semi-space-size=64"',
+  );
+  assertStringIncludes(sourceScript, 'export DENO_V8_FLAGS="${DENO_V8_FLAGS},${CGROUP_V8_FLAG}"');
+
+  const compiledCfg = buildLinuxContainerRuntimeConfig({
+    mode: 'compiled',
+    entrypoint: './bin/api',
+    containerMemoryMb: 4096,
+  });
+  assertStringIncludes(compiledCfg.entrypointScript, 'ulimit -Hn');
+  assertEquals(compiledCfg.entrypointScript.includes('export DENO_V8_FLAGS='), false);
+  assertStringIncludes(compiledCfg.entrypointScript, '--v8-flags');
+});
+
+Deno.test('resolveTargetWorkerIncludes is race-free across concurrent scans and compile respects cachedOnly', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-concurrent-' });
+  const emptyDenoDir = join(root, 'empty-deno-dir');
+  try {
+    await Deno.mkdir(emptyDenoDir, { recursive: true });
+    const targets: CompileTarget[] = [];
+    for (let index = 0; index < 8; index += 1) {
+      const workdir = `services/svc-${index}`;
+      const srcDir = join(root, workdir, 'src');
+      await Deno.mkdir(srcDir, { recursive: true });
+      await Deno.writeTextFile(join(srcDir, 'w1.ts'), `self.onmessage = () => {};\n`);
+      await Deno.writeTextFile(join(srcDir, 'w2.ts'), `self.onmessage = () => {};\n`);
+      await Deno.writeTextFile(
+        join(srcDir, 'helper.ts'),
+        `export function start2() { return new Worker(new URL('./w2.ts', import.meta.url).href, { type: 'module' }); }\n`,
+      );
+      await Deno.writeTextFile(
+        join(srcDir, 'main.ts'),
+        `import { start2 } from './helper.ts';
+new Worker(new URL('./w1.ts', import.meta.url).href, { type: 'module' });
+start2();
+`,
+      );
+      targets.push({
+        name: `svc-${index}`,
+        type: 'service',
+        entrypoint: `${workdir}/src/main.ts`,
+        workdir,
+        permissions: ['--allow-all'],
+      });
+    }
+
+    const discoveredAll = await Promise.all(
+      targets.map((target) => resolveTargetWorkerIncludes(root, target)),
+    );
+    for (let index = 0; index < targets.length; index += 1) {
+      assertEquals(discoveredAll[index].sort(), [
+        `services/svc-${index}/src/w1.ts`,
+        `services/svc-${index}/src/w2.ts`,
+      ]);
+    }
+
+    // WXDy: cachedOnly skips deno bundle (which lacks --cached-only) and enforces offline deno compile.
+    const skipped = await bundleTarget(targets[0], {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      cachedOnly: true,
+    });
+    assert('skip' in skipped);
+
+    const incompatible = await compileTarget(targets[0], {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      cachedOnly: true,
+      requireBundle: true,
+    });
+    assertEquals(incompatible.success, false);
+    assertStringIncludes(incompatible.error ?? '', 'requireBundle');
+
+    const prevDenoDir = Deno.env.get('DENO_DIR');
+    Deno.env.set('DENO_DIR', emptyDenoDir);
+    try {
+      await Deno.mkdir(join(root, 'services', 'uncached', 'src'), { recursive: true });
+      await Deno.writeTextFile(
+        join(root, 'services', 'uncached', 'src', 'main.ts'),
+        `import { join } from 'jsr:@std/path@1'; console.log(join('a', 'b'));\n`,
+      );
+      const offlineFail = await compileTarget(
+        {
+          name: 'uncached',
+          type: 'service',
+          entrypoint: 'services/uncached/src/main.ts',
+          workdir: 'services/uncached',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: root,
+          binDir: join(root, 'bin'),
+          cachedOnly: true,
+        },
+      );
+      assertEquals(offlineFail.success, false);
+      assertEquals(offlineFail.bundled, false);
+    } finally {
+      if (prevDenoDir === undefined) {
+        Deno.env.delete('DENO_DIR');
+      } else {
+        Deno.env.set('DENO_DIR', prevDenoDir);
+      }
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => {});
+  }
+});
+
+Deno.test('bundleTarget rewrites unambiguous cross-directory worker URLs and skips colliding specifiers', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-cross-worker-' });
+  try {
+    // Unambiguous: src/main.ts imports ../pool.ts which spawns ./worker.ts at service root.
+    await Deno.mkdir(join(root, 'services', 'cross', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'bin'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'deno.json'),
+      JSON.stringify({ nodeModulesDir: 'none' }),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'worker.ts'),
+      `self.onmessage = (event) => { self.postMessage({ pong: event.data }); };\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'pool.ts'),
+      `export function runPool() {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    worker.onmessage = (e) => {
+      worker.terminate();
+      resolve(e.data);
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(new Error(e.message));
+    };
+    worker.postMessage('cross-ok');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'cross', 'src', 'main.ts'),
+      `import { runPool } from '../pool.ts';
+console.log(JSON.stringify(await runPool()));
+`,
+    );
+
+    const crossTarget: CompileTarget = {
+      name: 'cross',
+      type: 'service',
+      entrypoint: 'services/cross/src/main.ts',
+      workdir: 'services/cross',
+      permissions: ['--allow-all'],
+    };
+    const compileCfg = JSON.stringify({ nodeModulesDir: 'none', minimumDependencyAge: 0 });
+    const compiled = await compileTarget(crossTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
+      requireBundle: true,
+    });
+    assertEquals(compiled.success, true, compiled.error);
+    assertEquals(compiled.bundled, true);
+
+    const execOut = await new Deno.Command(compiled.outputPath, {
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      execOut.success,
+      true,
+      `compiled binary failed: ${new TextDecoder().decode(execOut.stderr)}`,
+    );
+    assertStringIncludes(new TextDecoder().decode(execOut.stdout), 'cross-ok');
+
+    // Colliding relative specifiers in two directories must skip bundling cleanly.
+    await Deno.mkdir(join(root, 'services', 'col', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'col', 'lib'), { recursive: true });
+    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), 'export {};\n');
+    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), 'export {};\n');
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'lib', 'pool.ts'),
+      `export const wLib = new URL('./worker.ts', import.meta.url);\nexport function f() { return new Worker(wLib.href, { type: 'module' }); }\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'lib', 'pool2.ts'),
+      `export function makeLibWorker() { return new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' }); }\n`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'col', 'src', 'main.ts'),
+      `import { makeLibWorker } from '../lib/pool2.ts';
+new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+makeLibWorker();
+`,
+    );
+
+    const colBundle = await bundleTarget(
+      {
+        name: 'col',
+        type: 'service',
+        entrypoint: 'services/col/src/main.ts',
+        workdir: 'services/col',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        compileConfigContent: compileCfg,
+      },
+    );
+    assert('skip' in colBundle);
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }

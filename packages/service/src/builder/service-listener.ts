@@ -161,21 +161,67 @@ export function startServiceListener(
       );
     }
     activeRequests++;
-    let asyncReturned = false;
+    let activeSlotHeld = true;
+    const releaseSlot = (): void => {
+      if (!activeSlotHeld) return;
+      activeSlotHeld = false;
+      activeRequests--;
+    };
+    const retainSlotAcrossBody = (resolved: Response): Response => {
+      if (resolved.status === 101 || resolved.body === null) {
+        releaseSlot();
+        return resolved;
+      }
+      let reader: ReadableStreamDefaultReader<Uint8Array>;
+      try {
+        reader = resolved.body.getReader();
+      } catch {
+        releaseSlot();
+        return resolved;
+      }
+      const wrappedBody = new ReadableStream<Uint8Array>({
+        async pull(streamController) {
+          try {
+            const { value, done } = await reader.read();
+            if (done) {
+              releaseSlot();
+              streamController.close();
+              return;
+            }
+            streamController.enqueue(value);
+          } catch (error) {
+            releaseSlot();
+            streamController.error(error);
+          }
+        },
+        async cancel(reason) {
+          releaseSlot();
+          try {
+            await reader.cancel(reason);
+          } catch {
+            // Best-effort upstream cancellation.
+          }
+        },
+      });
+      return new Response(wrappedBody, {
+        status: resolved.status,
+        statusText: resolved.statusText,
+        headers: resolved.headers,
+      });
+    };
+
+    let transferredOwnership = false;
     try {
       const response = app.fetch(request, {
         remoteAddr: info.remoteAddr,
         shutdownSignal: controller.signal,
       });
       if (response instanceof Promise) {
-        asyncReturned = true;
+        transferredOwnership = true;
         return response.then(
-          (resolved) => {
-            activeRequests--;
-            return resolved;
-          },
+          (resolved) => retainSlotAcrossBody(resolved),
           (error: unknown) => {
-            activeRequests--;
+            releaseSlot();
             if (isEmfileError(error)) {
               serviceLogger.warn('Shedding request after EMFILE error', {
                 service: serviceName,
@@ -189,7 +235,8 @@ export function startServiceListener(
           },
         );
       }
-      return response;
+      transferredOwnership = true;
+      return retainSlotAcrossBody(response);
     } catch (error: unknown) {
       if (isEmfileError(error)) {
         serviceLogger.warn('Shedding request after EMFILE error', {
@@ -202,8 +249,8 @@ export function startServiceListener(
       }
       throw error;
     } finally {
-      if (!asyncReturned) {
-        activeRequests--;
+      if (!transferredOwnership) {
+        releaseSlot();
       }
     }
   };

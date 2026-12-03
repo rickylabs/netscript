@@ -159,6 +159,12 @@ Deno.test('extractCompileTargets emits metadata-driven background processor targ
   const workersApi = byName.get('workers-api');
   const sagasCombined = byName.get('sagas-combined');
   assert(
+    workersCombined?.include === undefined,
+    `workers-combined should not inject nonexistent worker/job-worker.ts include: ${
+      JSON.stringify(workersCombined?.include)
+    }`,
+  );
+  assert(
     workersCombined?.concurrencyEnvVar === 'WORKERS_CONCURRENCY',
     'workers-combined should carry concurrency env var',
   );

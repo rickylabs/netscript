@@ -55,7 +55,7 @@ export interface CompileOptions {
   containerMemoryMb?: number;
   /** Explicit container memory ceiling in bytes (primarily for deterministic testing). */
   containerMemoryBytes?: number | null;
-  /** Pass `--cached-only` to `deno compile` to prevent runtime/build registry fetches. */
+  /** Skip `deno bundle` and pass `--cached-only` to `deno compile` to prevent registry fetches. */
   cachedOnly?: boolean;
   /** Fail instead of falling back to direct unbundled `deno compile` if `deno bundle` fails. */
   requireBundle?: boolean;
@@ -108,6 +108,20 @@ export async function compileTarget(
       await Deno.remove(compileConfigPath);
     } catch { /* ignore if not present */ }
   };
+
+  if (options.cachedOnly && options.requireBundle) {
+    return {
+      name: target.name,
+      success: false,
+      outputPath,
+      sizeBytes: 0,
+      durationMs: performance.now() - startTime,
+      error: 'requireBundle cannot be combined with cachedOnly because deno bundle does not support --cached-only',
+      profile: v8Profile.profile,
+      v8Flags: v8Profile.flagsArray,
+      bundled: false,
+    };
+  }
 
   try {
     // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────

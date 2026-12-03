@@ -8,7 +8,10 @@ import {
 } from '../../../constants/windows.ts';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { buildCompileConfig } from './compile-config.ts';
-import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
+import {
+  analyzeTargetWorkerUrlReferences,
+  scanPrismaWasmEngines,
+} from './compile-worker-includes.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
 // ============================================================================
@@ -56,10 +59,22 @@ export async function bundleTarget(
     return { skip: 'pre-built JS entrypoint (already tree-shaken)' };
   }
 
+  if (options.cachedOnly) {
+    return { skip: 'cached-only offline mode (deno bundle does not support --cached-only)' };
+  }
+
   const entrypointPath = join(projectRoot, target.entrypoint);
   // Keep bundle sibling to the entrypoint so relative `new URL('./worker.ts', import.meta.url)`
   // expressions inside subdirectories resolve against the same base directory in binaries.
   const bundlePath = join(dirname(entrypointPath), `.bundle-${target.name}.js`);
+  const workerUrlAnalysis = await analyzeTargetWorkerUrlReferences(
+    projectRoot,
+    target,
+    dirname(bundlePath),
+  );
+  if (workerUrlAnalysis.hasCollision) {
+    return { skip: 'ambiguous worker import.meta.url references across directories' };
+  }
   // Use a per-target config filename so parallel compilations don't conflict.
   const compileConfigFilename = `.compile-${target.name}.json`;
   const compileConfigPath = join(projectRoot, compileConfigFilename);
@@ -165,6 +180,18 @@ export async function bundleTarget(
         const before = content;
         content = content.replace(bareImport, `$1$2${npmSpecifier}$2`);
         if (content !== before) modified = true;
+      }
+
+      if (workerUrlAnalysis.rewrites.size > 0) {
+        content = content.replace(
+          /new\s+URL\(\s*(["'])([^"']+)\1\s*,\s*import\.meta\.url\s*\)/g,
+          (full: string, quote: string, spec: string): string => {
+            const rewritten = workerUrlAnalysis.rewrites.get(spec);
+            if (!rewritten) return full;
+            modified = true;
+            return `new URL(${quote}${rewritten}${quote},import.meta.url)`;
+          },
+        );
       }
 
       if (modified) {
