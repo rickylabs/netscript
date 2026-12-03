@@ -64,8 +64,28 @@ function assertContained(root: string, target: string): string {
   return resolve(target);
 }
 
+/** Validate two-origin options before any registry or route writes commit. */
+export function validateAgentUiRouteOptions(
+  targets: readonly AgentUiRouteTarget[],
+  options: { readonly sandboxOrigin?: string; readonly hostOrigin?: string },
+): void {
+  if (!targets.includes('mcp-apps')) return;
+  const hostUrl = normalizeHttpOrigin(options.hostOrigin ?? DEFAULT_MCP_HOST_ORIGIN, 'host origin');
+  const sandboxUrl = normalizeHttpOrigin(
+    options.sandboxOrigin ?? DEFAULT_MCP_SANDBOX_ORIGIN,
+    'sandbox origin',
+  );
+  if (hostUrl.origin === sandboxUrl.origin) {
+    throw new Error(
+      `MCP Apps requires distinct host and sandbox origins (received "${hostUrl.origin}" for both).`,
+    );
+  }
+}
+
 function a2uiActionRouteTemplate(): string {
   return `import {
+  type A2uiApprovalIntentStore,
+  type A2uiSurfaceCapabilityLedger,
   createA2uiActionHandler,
   createInMemoryA2uiCapabilityLedger,
   createInMemoryApprovalIntentStore,
@@ -77,17 +97,14 @@ import { createRendererToAgentProcessor } from '@netscript/ai/a2ui';
  * Replace the fail-closed authorize hook and in-memory stores with your app's
  * session authentication and durable ledger/intent stores before production deployment.
  */
-export const a2uiLedger = createInMemoryA2uiCapabilityLedger();
-export const a2uiApprovalIntents = createInMemoryApprovalIntentStore();
+export const a2uiLedger: A2uiSurfaceCapabilityLedger = createInMemoryA2uiCapabilityLedger();
+export const a2uiApprovalIntents: A2uiApprovalIntentStore = createInMemoryApprovalIntentStore();
 
 const processor = createRendererToAgentProcessor({
-  onAction: ({ action }) => {
-    return {
-      accepted: true,
-      action: action.name,
-      surfaceId: action.surfaceId,
-    };
-  },
+  onAction: (_action) => ({
+    handled: true,
+    replies: [],
+  }),
 });
 
 const handleAction = createA2uiActionHandler({
@@ -113,6 +130,7 @@ function mcpAppCallRouteTemplate(): string {
   return `import {
   createInMemoryMcpAppGrantStore,
   createMcpAppCallHandler,
+  type McpAppGrantStore,
 } from '@netscript/fresh/ai/sandbox';
 
 /**
@@ -120,10 +138,10 @@ function mcpAppCallRouteTemplate(): string {
  * Wire authorize() and resolveClient() to your per-user session and MCP client factory
  * before enabling interactive MCP Apps in production.
  */
-export const mcpAppGrantStore = createInMemoryMcpAppGrantStore();
+export const mcpAppGrantStore: McpAppGrantStore = createInMemoryMcpAppGrantStore();
 
 const handleMcpCall = createMcpAppCallHandler({
-  grantStore: mcpAppGrantStore,
+  grants: mcpAppGrantStore,
   authorize: (_request) => {
     // Fail closed by default: return { principalId, tenantId, sessionId } for authenticated callers.
     return null;
@@ -151,15 +169,26 @@ function mcpSandboxRouteTemplate(hostOrigin: string): string {
  * Deploy or run this handler ONLY on the dedicated cookieless sandbox origin
  * configured in mcp-sandbox.config.json (never on the host application origin).
  */
-export const handleMcpSandbox = createMcpSandboxHandler({
+const allowedHostOrigins = [
+  Deno.env.get('NETSCRIPT_APP_ORIGIN') ?? ${JSON.stringify(hostOrigin)},
+];
+
+export const handleMcpSandbox: (request: Request) => Promise<Response> = createMcpSandboxHandler({
   mode: 'proxy',
-  allowedHostOrigins: [
-    Deno.env.get('NETSCRIPT_APP_ORIGIN') ?? ${JSON.stringify(hostOrigin)},
-  ],
+  allowedHostOrigins,
 });
 
 export const handler = {
   GET(ctx: { readonly req: Request }): Promise<Response> {
+    const requestOrigin = new URL(ctx.req.url).origin;
+    if (allowedHostOrigins.includes(requestOrigin)) {
+      return Promise.resolve(
+        new Response(
+          'MCP Apps sandbox proxy must run on its dedicated cookieless origin, not the host origin.',
+          { status: 403, headers: { 'cache-control': 'no-store' } },
+        ),
+      );
+    }
     return handleMcpSandbox(ctx.req);
   },
 };

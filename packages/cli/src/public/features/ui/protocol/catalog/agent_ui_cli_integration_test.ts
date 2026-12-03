@@ -1,11 +1,17 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@^1';
-import { join } from 'jsr:@std/path@^1';
+import { fromFileUrl, join, toFileUrl } from 'jsr:@std/path@^1';
 import { FRESH_UI_A2UI_CATALOG_ID } from '@netscript/fresh-ui/a2ui';
 import {
   APP_TOKEN_FILES,
   GUEST_TOKEN_FILES,
   MCP_UI_STYLE_VARIABLE_KEYS,
 } from '@netscript/fresh-ui/token-config';
+import {
+  createInMemoryMcpAppGrantStore,
+  createMcpAppCallHandler,
+  mintMcpAppInvocationGrant,
+} from '@netscript/fresh/ai/sandbox';
+import { invokeAuthorizedMcpTool } from '../../../../../../../fresh-ui/registry/islands/McpAppFrameIsland.tsx';
 import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../../../kernel/adapters/scaffold/memory-fs.ts';
 import { FreshUiTokenEngine } from '../../../../../kernel/adapters/tokens/fresh-ui-token-engine.ts';
@@ -72,10 +78,19 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
     'Expected flow-diagram tracked in fresh-ui.lock.json',
   );
 
-  // Same-origin host and sandbox must fail closed.
+  // Same-origin host and sandbox must fail closed BEFORE writing any files.
+  const freshFs = new MemoryFileSystemAdapter();
+  await freshFs.writeFile(`${root}/deno.json`, '{"imports":{}}\n');
+  await freshFs.createDir(`${root}/routes`);
+  const beforeFiles = new Map(freshFs.getFiles());
+  const strictCommand = createUiAddCommand({
+    installDependencies: { fs: freshFs },
+    resolveUiAppRoot: () => Promise.resolve(root),
+    print: () => {},
+  });
   await assertRejects(
     () =>
-      command.throwErrors().parse([
+      strictCommand.throwErrors().parse([
         'mcp-apps',
         '--routes',
         '--sandbox-origin',
@@ -86,6 +101,7 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
     Error,
     'distinct host and sandbox origins',
   );
+  assertEquals(freshFs.getFiles(), beforeFiles);
 });
 
 Deno.test('netscript tokens build emits guest-tokens.css and 76-key mcp-ui-styles.json and omits UI files under --api-only / --headless', async () => {
@@ -273,5 +289,142 @@ Deno.test('netscript ui:catalog generates deterministic catalog.json and typed m
     );
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('scaffolded A2UI/MCP-Apps routes and generated catalog builders compile cleanly under deno check', async () => {
+  const repoRoot = fromFileUrl(new URL('../../../../../../../../', import.meta.url));
+  const dir = await Deno.makeTempDir({ prefix: 'netscript-agent-ui-typecheck-' });
+  const fs = new DenoFileSystem();
+  try {
+    await Deno.mkdir(join(dir, 'routes'), { recursive: true });
+    await Deno.writeTextFile(join(dir, 'deno.json'), '{"imports":{}}\n');
+
+    const addCommand = createUiAddCommand({
+      installDependencies: { fs },
+      resolveUiAppRoot: () => Promise.resolve(dir),
+      print: () => {},
+    });
+    await addCommand.parse(['a2ui', 'mcp-apps', '--routes']);
+
+    const catalogCommand = createUiCatalogCommand({
+      fs,
+      resolveUiAppRoot: () => Promise.resolve(dir),
+      print: () => {},
+    });
+    await catalogCommand.parse(['--all']);
+
+    // Type-check every scaffolded route, server, and generated macro builder file directly
+    // against the workspace import map & frozen lockfile (offline-safe, zero TS errors).
+    const check = await new Deno.Command(Deno.execPath(), {
+      cwd: repoRoot,
+      args: [
+        'check',
+        '--config',
+        join(repoRoot, 'deno.json'),
+        '--lock',
+        join(repoRoot, 'deno.lock'),
+        '--frozen',
+        '--unstable-kv',
+        join(dir, 'routes/api/a2ui/action.ts'),
+        join(dir, 'routes/api/mcp-apps/call.ts'),
+        join(dir, 'routes/mcp-sandbox.ts'),
+        join(dir, 'mcp-sandbox.server.ts'),
+        join(dir, 'ai/catalogs/builders.generated.ts'),
+      ],
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    const stderr = new TextDecoder().decode(check.stderr);
+    assertEquals(check.code, 0, `Scaffolded route/builder type-check failed:\n${stderr}`);
+
+    // Verify routes/mcp-sandbox.ts refuses requests arriving on the host origin at runtime.
+    const sandboxMod = await import(toFileUrl(join(dir, 'routes/mcp-sandbox.ts')).href);
+    const sameOriginRes = await sandboxMod.handler.GET({
+      req: new Request('http://127.0.0.1:5173/mcp-sandbox'),
+    });
+    assertEquals(sameOriginRes.status, 403);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('McpAppFrameIsland transport round-trips cleanly against createMcpAppCallHandler', async () => {
+  const grants = createInMemoryMcpAppGrantStore();
+  const grant = mintMcpAppInvocationGrant({
+    principalId: 'user-1',
+    tenantId: 'tenant-1',
+    sessionId: 'session-1',
+    surfaceId: 'surface-1',
+    serverId: 'analytics',
+    resourceUri: 'ui://analytics/chart',
+    allowedTools: ['query_metrics'],
+    ttlMs: 60_000,
+  });
+  await grants.issue(grant);
+
+  const handler = createMcpAppCallHandler({
+    grants,
+    authorize: () => ({
+      principalId: 'user-1',
+      tenantId: 'tenant-1',
+      sessionId: 'session-1',
+    }),
+    csrf: {
+      allowedOrigins: ['https://app.acme.example'],
+      verifyCsrfToken: (req: Request) => req.headers.get('x-csrf-token') === 'csrf-ok',
+    },
+    resolveClient: () => ({
+      listTools: () =>
+        Promise.resolve([{
+          name: 'analytics__query_metrics',
+          remoteName: 'query_metrics',
+          serverId: 'analytics',
+          _meta: { ui: { visibility: ['app', 'model'] } },
+        }]),
+      callTool: (remoteName, args) =>
+        Promise.resolve({
+          toolCallId: 'call-1',
+          content: JSON.stringify({ remoteName, args, total: 42 }),
+          state: 'complete',
+        }),
+    }),
+  });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === 'string'
+      ? `https://app.acme.example${input.startsWith('/') ? input : `/${input}`}`
+      : input instanceof URL
+      ? input.href
+      : input.url;
+    const headers = new Headers(init?.headers);
+    headers.set('origin', 'https://app.acme.example');
+    return handler(new Request(url, { method: init?.method, headers, body: init?.body }));
+  }) as typeof fetch;
+
+  try {
+    const okResult = await invokeAuthorizedMcpTool(
+      '/api/mcp-apps/call',
+      grant.grantId,
+      { name: 'query_metrics', arguments: { window: '7d' } },
+      'csrf-ok',
+    );
+    assertEquals(okResult.isError, undefined);
+    assertEquals(okResult.content.length, 1);
+    assertStringIncludes(String(okResult.content[0]?.text ?? ''), '"total":42');
+    assertStringIncludes(String(okResult.content[0]?.text ?? ''), '"window":"7d"');
+
+    // Ungranted tool fails closed (HTTP 403 -> isError: true).
+    const deniedResult = await invokeAuthorizedMcpTool(
+      '/api/mcp-apps/call',
+      grant.grantId,
+      { name: 'delete_everything', arguments: {} },
+      'csrf-ok',
+    );
+    assertEquals(deniedResult.isError, true);
+    assertStringIncludes(String(deniedResult.content[0]?.text ?? ''), '403');
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

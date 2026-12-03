@@ -15,6 +15,7 @@ import {
   type AgentUiRouteTarget,
   scaffoldAgentUiRoutes,
   type ScaffoldAgentUiRoutesResult,
+  validateAgentUiRouteOptions,
 } from '../../../../kernel/application/ui/agent-ui/scaffold-agent-ui-routes.ts';
 
 function isAgentUiTarget(value: string): value is AgentUiRouteTarget {
@@ -156,6 +157,15 @@ export function createUiAddCommand(
       }
       if (options.routes && agentTargets.length === 0) {
         throw new Error('--routes is supported only for a2ui and mcp-apps installs.');
+      }
+      if ((options.sandboxOrigin || options.hostOrigin) && !options.routes) {
+        throw new Error('--sandbox-origin and --host-origin require --routes.');
+      }
+      if (options.routes) {
+        validateAgentUiRouteOptions(agentTargets, {
+          sandboxOrigin: options.sandboxOrigin,
+          hostOrigin: options.hostOrigin,
+        });
       }
       if (options.dryRun) {
         if (options.routes && agentTargets.length > 0) {

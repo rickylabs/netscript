@@ -56,7 +56,7 @@ const NODE_BORDER_BY_STATUS: Readonly<Record<FlowDiagramNodeStatus, string>> = {
   idle: 'var(--ns-border)',
   active: 'var(--ns-accent)',
   done: 'var(--ns-success, var(--ns-accent))',
-  error: 'var(--ns-danger, var(--ns-destructive, #dc2626))',
+  error: 'var(--ns-destructive, var(--ns-accent))',
 };
 
 /**
@@ -150,7 +150,7 @@ export function FlowDiagram({
                   <span
                     data-scope='flow-diagram'
                     data-part='node-subtitle'
-                    style={{ fontSize: '0.75rem', color: 'var(--ns-fg-muted)' }}
+                    style={{ fontSize: '0.75rem', color: 'var(--ns-muted-fg)' }}
                   >
                     {node.subtitle}
                   </span>
@@ -195,7 +195,7 @@ export function FlowDiagram({
                     aria-hidden='true'
                     data-scope='flow-diagram'
                     data-part='connector'
-                    style={{ fontSize: '0.75rem', color: 'var(--ns-fg-muted)' }}
+                    style={{ fontSize: '0.75rem', color: 'var(--ns-muted-fg)' }}
                   >
                     {outgoing[0]?.label
                       ? `${horizontal ? '→' : '↓'} ${outgoing[0].label}`
@@ -222,7 +222,7 @@ export function FlowDiagram({
               margin: '0.75rem 0 0',
               padding: 0,
               fontSize: '0.75rem',
-              color: 'var(--ns-fg-muted)',
+              color: 'var(--ns-muted-fg)',
             }}
           >
             {edges.map((edge, index) => (

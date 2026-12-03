@@ -88,6 +88,7 @@ into validated A2UI v1.0 messages, and use `@netscript/ai/a2ui/macros` (`defineA
 ```ts
 import { openA2uiStream } from '@netscript/ai/a2ui/express';
 import {
+  basicComponents,
   createA2uiMacroExpander,
   dataPath,
   defineA2uiMacro,
@@ -117,8 +118,8 @@ const serviceStatusMacro = defineA2uiMacro({
       children: [
         freshUiComponents.alert({
           variant: 'important',
-          title: `Incident ${incidentId}`,
-          description: dataPath('/incident/summary'),
+          title: basicComponents.text({ text: `Incident ${incidentId}` }),
+          description: basicComponents.text({ text: dataPath('/incident/summary') }),
         }),
       ],
     });
@@ -199,16 +200,16 @@ Never trust client-supplied `serverId`, tool lists, or resource IDs in `POST` bo
 `adaptRenderUiPayloadToA2ui` to convert legacy payloads into A2UI v1.0 messages, or migrate each
 block directly:
 
-| Legacy `render_ui` block | A2UI v1.0 replacement                           | Target catalog           | Notes                                                                  |
-| ------------------------ | ----------------------------------------------- | ------------------------ | ---------------------------------------------------------------------- |
-| `stack`                  | `Column` / `Row`                                | Basic Catalog v1.0       | Map vertical stacks to `Column` and horizontal stacks to `Row`         |
-| `grid`                   | `StatsGrid` or `Row` / `Column`                 | Fresh UI / Basic Catalog | Preserves responsive `columns` layout                                  |
-| `section`                | `Card` or `Column` + `Divider` + heading `Text` | Basic Catalog v1.0       | Preserves titled section grouping                                      |
-| `chart`                  | `ChartBlock`                                    | Fresh UI Catalog         | Maps chart series and labels directly to `ChartBlock` props            |
-| `metric`                 | `StatsGrid`                                     | Fresh UI Catalog         | Maps KPI label, value, delta, and tone into `StatsGrid` items          |
-| `table`                  | `DataTable`                                     | Fresh UI Catalog         | Preserves columns, rows, and formatting without custom table renderers |
-| `list`                   | `List`                                          | Basic Catalog v1.0       | Supports static IDs and data-driven template child lists               |
-| `card`                   | `Card`                                          | Fresh UI / Basic Catalog | Maps title, subtitle, body, and actions cleanly                        |
+| Legacy `render_ui` block | A2UI v1.0 replacement                               | Target catalog           | Notes                                                                           |
+| ------------------------ | --------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------- |
+| `stack`                  | `Column` / `Row`                                    | Basic Catalog v1.0       | Map vertical stacks to `Column` and horizontal stacks to `Row`                  |
+| `grid`                   | `StatsGrid` or `Row` / `Column`                     | Fresh UI / Basic Catalog | Preserves responsive `columns` layout                                           |
+| `section`                | `Panel` (Fresh UI) or `Card` / `Column` + `Divider` | Fresh UI / Basic Catalog | `adaptRenderUiPayloadToA2ui` emits Fresh UI `Panel` for titled section grouping |
+| `chart`                  | `ChartBlock`                                        | Fresh UI Catalog         | Maps chart series and labels directly to `ChartBlock` props                     |
+| `metric`                 | `StatsGrid`                                         | Fresh UI Catalog         | Maps KPI label, value, delta, and tone into `StatsGrid` items                   |
+| `table`                  | `DataTable`                                         | Fresh UI Catalog         | Preserves columns, rows, and formatting without custom table renderers          |
+| `list`                   | `List`                                              | Basic Catalog v1.0       | Supports static IDs and data-driven template child lists                        |
+| `card`                   | `Card`                                              | Fresh UI / Basic Catalog | Maps title, subtitle, body, and actions cleanly                                 |
 
 ## Next steps
 

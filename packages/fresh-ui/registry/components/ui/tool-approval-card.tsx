@@ -54,7 +54,7 @@ const STATE_BADGE_LABELS: Readonly<Record<ToolApprovalState, string>> = {
 const RISK_ACCENTS: Readonly<Record<ToolApprovalRisk, string>> = {
   low: 'var(--ns-border)',
   medium: 'var(--ns-warning, var(--ns-accent))',
-  high: 'var(--ns-danger, var(--ns-destructive, #dc2626))',
+  high: 'var(--ns-destructive, var(--ns-accent))',
 };
 
 /**
@@ -124,7 +124,7 @@ export function ToolApprovalCard({
             padding: '0.125rem 0.5rem',
             borderRadius: 'var(--ns-radius-sm)',
             border: '1px solid var(--ns-border)',
-            color: 'var(--ns-fg-muted)',
+            color: 'var(--ns-muted-fg)',
           }}
         >
           {STATE_BADGE_LABELS[state]}

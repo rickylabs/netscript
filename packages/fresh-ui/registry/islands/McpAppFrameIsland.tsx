@@ -26,7 +26,11 @@ export interface McpAppFrameIslandProps extends Omit<McpAppFrameProps, 'onCallTo
   readonly onCallTool?: (request: McpAppToolCallRequest) => Promise<McpAppToolCallResult>;
 }
 
-async function invokeAuthorizedMcpTool(
+/**
+ * Execute an authorized `tools/call` against a server-side `createMcpAppCallHandler` endpoint
+ * using the canonical JSON-RPC payload shape `{ grantToken, method: 'tools/call', params }`.
+ */
+export async function invokeAuthorizedMcpTool(
   endpoint: string,
   grantToken: string,
   request: McpAppToolCallRequest,
@@ -41,8 +45,10 @@ async function invokeAuthorizedMcpTool(
     body: JSON.stringify({
       grantToken,
       method: 'tools/call',
-      toolName: request.name,
-      arguments: request.arguments ?? {},
+      params: {
+        name: request.name,
+        arguments: request.arguments ?? {},
+      },
     }),
   });
   if (!response.ok) {
@@ -55,8 +61,39 @@ async function invokeAuthorizedMcpTool(
     };
   }
   const payload = await response.json();
-  if (typeof payload === 'object' && payload !== null && Array.isArray(payload.content)) {
-    return payload as McpAppToolCallResult;
+  if (typeof payload === 'object' && payload !== null) {
+    const envelope = payload as Record<string, unknown>;
+    const candidate = envelope.ok === true &&
+        typeof envelope.result === 'object' &&
+        envelope.result !== null
+      ? envelope.result as Record<string, unknown>
+      : envelope;
+    if (Array.isArray(candidate.content)) {
+      const blocks = candidate.content.filter(
+        (entry): entry is Readonly<Record<string, unknown>> =>
+          typeof entry === 'object' && entry !== null && !Array.isArray(entry),
+      );
+      const structuredContent = typeof candidate.structuredContent === 'object' &&
+          candidate.structuredContent !== null &&
+          !Array.isArray(candidate.structuredContent)
+        ? candidate.structuredContent as Readonly<Record<string, unknown>>
+        : undefined;
+      return {
+        content: blocks,
+        ...(typeof candidate.isError === 'boolean' ? { isError: candidate.isError } : {}),
+        ...(structuredContent ? { structuredContent } : {}),
+      };
+    }
+    if (typeof candidate.content === 'string') {
+      const isError = candidate.state === 'error' || typeof candidate.error === 'string';
+      return {
+        ...(isError ? { isError: true } : {}),
+        content: [{
+          type: 'text',
+          text: typeof candidate.error === 'string' ? candidate.error : candidate.content,
+        }],
+      };
+    }
   }
   return {
     content: [{ type: 'text', text: JSON.stringify(payload) }],
