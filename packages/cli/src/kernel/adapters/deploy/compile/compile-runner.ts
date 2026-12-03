@@ -206,7 +206,11 @@ export async function compileTarget(
     );
     const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
 
-    const resolvedIncludes = await resolveTargetWorkerIncludes(options.projectRoot, target);
+    const resolvedIncludes = await resolveTargetWorkerIncludes(
+      options.projectRoot,
+      target,
+      configFlag,
+    );
     const includeFlags = resolvedIncludes.flatMap((p) => [
       '--include',
       join(options.projectRoot, p),

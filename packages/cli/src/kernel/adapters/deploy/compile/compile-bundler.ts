@@ -67,14 +67,6 @@ export async function bundleTarget(
   // Keep bundle sibling to the entrypoint so relative `new URL('./worker.ts', import.meta.url)`
   // expressions inside subdirectories resolve against the same base directory in binaries.
   const bundlePath = join(dirname(entrypointPath), `.bundle-${target.name}.js`);
-  const workerUrlAnalysis = await analyzeTargetWorkerUrlReferences(
-    projectRoot,
-    target,
-    dirname(bundlePath),
-  );
-  if (workerUrlAnalysis.hasCollision) {
-    return { skip: 'ambiguous worker import.meta.url references across directories' };
-  }
   // Use a per-target config filename so parallel compilations don't conflict.
   const compileConfigFilename = `.compile-${target.name}.json`;
   const compileConfigPath = join(projectRoot, compileConfigFilename);
@@ -85,13 +77,28 @@ export async function bundleTarget(
   // back to the compiled-in COMPILE_CONFIG constant.
   const configContent = options.compileConfigContent ??
     await buildCompileConfig(projectRoot, undefined, bundleExternalImports);
+  let wroteTempConfig = false;
   try {
     await Deno.writeTextFile(compileConfigPath, configContent);
+    wroteTempConfig = true;
   } catch {
     // If we can't write the config, fall back to root deno.json (larger binary)
     if (verbose) {
       outputText(`  [bundle] ⚠ could not write ${compileConfigFilename}, using deno.json`);
     }
+  }
+
+  const workerUrlAnalysis = await analyzeTargetWorkerUrlReferences(
+    projectRoot,
+    target,
+    dirname(bundlePath),
+    wroteTempConfig ? compileConfigFilename : undefined,
+  );
+  if (workerUrlAnalysis.hasCollision) {
+    if (wroteTempConfig) {
+      await Deno.remove(compileConfigPath).catch(() => {});
+    }
+    return { skip: 'ambiguous worker import.meta.url references across directories' };
   }
 
   const args = [
@@ -182,23 +189,26 @@ export async function bundleTarget(
         if (content !== before) modified = true;
       }
 
-      if (workerUrlAnalysis.rewrites.size > 0) {
-        const matchedCounts = new Map<string, number>();
-        content = content.replace(
-          /new\s+URL\(\s*(["'])([^"']+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g,
-          (full: string, quote: string, spec: string): string => {
-            const rewritten = workerUrlAnalysis.rewrites.get(spec);
-            if (!rewritten) return full;
-            matchedCounts.set(spec, (matchedCounts.get(spec) ?? 0) + 1);
-            modified = true;
-            return `new URL(${quote}${rewritten}${quote},import.meta.url)`;
-          },
-        );
-        for (const [spec, matchedCount] of matchedCounts) {
-          if (matchedCount > (workerUrlAnalysis.occurrencesByRaw.get(spec) ?? 0)) {
-            await Deno.remove(bundlePath).catch(() => {});
-            return { skip: 'ambiguous worker import.meta.url references in bundle output' };
+      const matchedCounts = new Map<string, number>();
+      content = content.replace(
+        /new\s+URL\(\s*(['"`])([^'"`$\r\n]+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g,
+        (full: string, quote: string, spec: string): string => {
+          const cleanSpec = spec.split('?')[0].split('#')[0];
+          if (!cleanSpec || /^[a-z]+:/i.test(cleanSpec)) return full;
+          matchedCounts.set(spec, (matchedCounts.get(spec) ?? 0) + 1);
+          const rewritten = workerUrlAnalysis.rewrites.get(spec);
+          if (!rewritten) return full;
+          modified = true;
+          return `new URL(${quote}${rewritten}${quote},import.meta.url)`;
+        },
+      );
+      for (const [spec, matchedCount] of matchedCounts) {
+        if (matchedCount > (workerUrlAnalysis.occurrencesByRaw.get(spec) ?? 0)) {
+          await Deno.remove(bundlePath).catch(() => {});
+          if (wroteTempConfig) {
+            await Deno.remove(compileConfigPath).catch(() => {});
           }
+          return { skip: 'unverified relative import.meta.url references in bundle output' };
         }
       }
 

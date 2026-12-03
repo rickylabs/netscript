@@ -23,13 +23,13 @@ const WORKER_SPECIFIER_PATTERNS: readonly RegExp[] = [
 ];
 
 const ANY_IMPORT_META_URL_PATTERN =
-  /new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+  /new\s+URL\(\s*(['"`])([^'"`$\r\n]+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g;
 
 const LOCAL_IMPORT_PATTERN =
-  /(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]/g;
+  /(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js|tsx|jsx))['"]/g;
 
 const DYNAMIC_LOCAL_IMPORT_PATTERN =
-  /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]\s*\)/g;
+  /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js|tsx|jsx))['"]\s*\)/g;
 
 const MAX_SCANNED_MODULES = 2_000;
 
@@ -46,6 +46,14 @@ export interface TargetWorkerUrlAnalysis {
   readonly occurrencesByRaw: ReadonlyMap<string, number>;
 }
 
+interface DenoInfoJson {
+  readonly modules?: ReadonlyArray<{
+    readonly specifier?: string;
+    readonly local?: string;
+    readonly mediaType?: string;
+  }>;
+}
+
 function matchAllGroup1(source: string, pattern: RegExp): string[] {
   const fresh = new RegExp(pattern.source, pattern.flags);
   const matches: string[] = [];
@@ -55,13 +63,74 @@ function matchAllGroup1(source: string, pattern: RegExp): string[] {
   return matches;
 }
 
+function matchImportMetaUrlSpecifiers(source: string): string[] {
+  const fresh = new RegExp(
+    ANY_IMPORT_META_URL_PATTERN.source,
+    ANY_IMPORT_META_URL_PATTERN.flags,
+  );
+  const matches: string[] = [];
+  for (const match of source.matchAll(fresh)) {
+    if (match[2]) matches.push(match[2]);
+  }
+  return matches;
+}
+
+async function discoverLocalModulesViaDenoInfo(
+  resolvedRoot: string,
+  entrypointAbs: string,
+  configPath?: string,
+): Promise<string[]> {
+  const args = [
+    'info',
+    '--json',
+    '--no-lock',
+    '--no-remote',
+    '--no-npm',
+    ...(configPath ? [`--config=${configPath}`] : []),
+    entrypointAbs,
+  ];
+  try {
+    const cmd = new Deno.Command('deno', {
+      args,
+      cwd: resolvedRoot,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'null',
+    });
+    const output = await cmd.output();
+    if (!output.success) return [];
+    const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
+    if (!Array.isArray(parsed.modules)) return [];
+    const paths: string[] = [];
+    for (const mod of parsed.modules) {
+      if (
+        typeof mod.local === 'string' &&
+        typeof mod.specifier === 'string' &&
+        mod.specifier.startsWith('file://') &&
+        mod.mediaType !== 'Json'
+      ) {
+        paths.push(resolve(mod.local));
+      }
+    }
+    return paths;
+  } catch {
+    return [];
+  }
+}
+
 async function scanTargetModuleGraph(
   resolvedRoot: string,
   entrypoint: string,
+  configPath?: string,
 ): Promise<Array<{ readonly fileDir: string; readonly source: string }>> {
   const entrypointAbs = resolve(resolvedRoot, entrypoint);
+  const denoInfoModules = await discoverLocalModulesViaDenoInfo(
+    resolvedRoot,
+    entrypointAbs,
+    configPath,
+  );
   const visitedModules = new Set<string>();
-  const queue: string[] = [entrypointAbs];
+  const queue: string[] = [entrypointAbs, ...denoInfoModules];
   const modules: Array<{ readonly fileDir: string; readonly source: string }> = [];
 
   while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
@@ -122,6 +191,7 @@ async function fileExists(path: string): Promise<boolean> {
 export async function resolveTargetWorkerIncludes(
   projectRoot: string,
   target: Pick<CompileTarget, 'entrypoint' | 'workdir' | 'include' | 'workerEntrypoints'>,
+  configPath?: string,
 ): Promise<string[]> {
   const resolvedRoot = resolve(projectRoot);
   const discovered: string[] = [];
@@ -154,7 +224,7 @@ export async function resolveTargetWorkerIncludes(
     await addExistingInclude(declared, baseDir);
   }
 
-  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint);
+  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint, configPath);
   for (const mod of modules) {
     for (const pattern of WORKER_SPECIFIER_PATTERNS) {
       for (const spec of matchAllGroup1(mod.source, pattern)) {
@@ -175,10 +245,11 @@ export async function analyzeTargetWorkerUrlReferences(
   projectRoot: string,
   target: Pick<CompileTarget, 'entrypoint'>,
   bundleDir: string,
+  configPath?: string,
 ): Promise<TargetWorkerUrlAnalysis> {
   const resolvedRoot = resolve(projectRoot);
   const resolvedBundleDir = resolve(bundleDir);
-  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint);
+  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint, configPath);
   const resolvedByRaw = new Map<string, Set<string>>();
   const occurrencesByRaw = new Map<string, number>();
   const candidates: Array<{
@@ -188,7 +259,7 @@ export async function analyzeTargetWorkerUrlReferences(
   }> = [];
 
   for (const mod of modules) {
-    for (const raw of matchAllGroup1(mod.source, ANY_IMPORT_META_URL_PATTERN)) {
+    for (const raw of matchImportMetaUrlSpecifiers(mod.source)) {
       const cleanRaw = raw.split('?')[0].split('#')[0];
       if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) continue;
       occurrencesByRaw.set(raw, (occurrencesByRaw.get(raw) ?? 0) + 1);
