@@ -82,6 +82,12 @@ const DIAGRAM_LABELS: Readonly<Record<FlowDiagramState, string>> = {
   error: 'Failed',
 };
 
+const DIAGRAM_ICONS: Readonly<Record<FlowDiagramState, IconName>> = {
+  running: 'loader-circle',
+  done: 'circle-check',
+  error: 'circle-alert',
+};
+
 const LEGEND_ORDER: readonly FlowDiagramNodeStatus[] = ['done', 'active', 'error', 'idle'];
 const S = 'flow-diagram';
 
@@ -146,11 +152,14 @@ export function FlowDiagram({
           data-tone={resolveStatusTone(diagramState)}
         >
           <span
-            class='ns-flow-diagram__badge-dot'
+            class='ns-flow-diagram__node-icon'
             data-scope={S}
-            data-part='badge-dot'
+            data-part='badge-icon'
+            data-status={diagramState === 'running' ? 'active' : diagramState}
             aria-hidden='true'
-          />
+          >
+            <Icon name={DIAGRAM_ICONS[diagramState]} size={13} />
+          </span>
           {DIAGRAM_LABELS[diagramState]}
         </span>
       </figcaption>
@@ -177,15 +186,6 @@ export function FlowDiagram({
                 >
                   <Icon name={NODE_ICONS[status]} size={15} />
                 </span>
-                <span
-                  class='ns-flow-diagram__node-status'
-                  data-scope={S}
-                  data-part='node-status'
-                  data-status={status}
-                  data-tone={resolveStatusTone(status)}
-                >
-                  {NODE_LABELS[status]}
-                </span>
                 {node.duration
                   ? (
                     <span
@@ -198,6 +198,15 @@ export function FlowDiagram({
                   )
                   : null}
               </div>
+              <span
+                class='ns-flow-diagram__node-status'
+                data-scope={S}
+                data-part='node-status'
+                data-status={status}
+                data-tone={resolveStatusTone(status)}
+              >
+                {NODE_LABELS[status]}
+              </span>
               <span class='ns-flow-diagram__node-label' data-scope={S} data-part='node-label'>
                 {node.label}
               </span>
@@ -292,7 +301,13 @@ export function FlowDiagram({
                 data-status={status}
                 data-tone={resolveStatusTone(status)}
               >
-                <span class='ns-flow-diagram__legend-dot' data-status={status} aria-hidden='true' />
+                <span
+                  class='ns-flow-diagram__legend-icon'
+                  data-status={status}
+                  aria-hidden='true'
+                >
+                  <Icon name={NODE_ICONS[status]} size={13} />
+                </span>
                 <span>{NODE_LABELS[status]}</span>
               </li>
             ))}

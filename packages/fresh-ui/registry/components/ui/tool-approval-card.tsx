@@ -29,8 +29,12 @@ export interface ToolApprovalCardProps
   readonly summary: string | readonly ToolApprovalSummarySegment[];
   /** Optional target resource label shown alongside the operation. */
   readonly resourceLabel?: string;
+  /** Optional term label for the target row (defaults to `'Target'`). */
+  readonly resourceTerm?: string;
   /** Optional ISO-8601 expiry timestamp displayed for operator visibility. */
   readonly expiresAt?: string;
+  /** Optional in-card consequence footnote rendered below actions. */
+  readonly footnote?: string;
   /** Optional server-verified operator or principal who resolved the intent. */
   readonly resolvedBy?: string;
   /** Optional server-verified ISO-8601 resolution timestamp. */
@@ -124,7 +128,9 @@ export function ToolApprovalCard({
   operation,
   summary,
   resourceLabel,
+  resourceTerm = 'Target',
   expiresAt,
+  footnote,
   resolvedBy,
   resolvedAt,
   auditId,
@@ -209,7 +215,7 @@ export function ToolApprovalCard({
         {resourceLabel
           ? (
             <div class='ns-tool-approval-card__meta-item'>
-              <dt class='ns-tool-approval-card__meta-term'>Target</dt>
+              <dt class='ns-tool-approval-card__meta-term'>{resourceTerm}</dt>
               <dd class='ns-tool-approval-card__meta-value'>
                 <code class='ns-tool-approval-card__code' data-scope={S} data-part='resource'>
                   {resourceLabel}
@@ -256,6 +262,7 @@ export function ToolApprovalCard({
             {resolvedBy
               ? <span data-scope={S} data-part='resolution-actor'>{resolvedBy}</span>
               : null}
+            {resolvedBy && (resolvedAt || auditId) ? <span aria-hidden='true'>·</span> : null}
             {resolvedAt
               ? (
                 <time
@@ -268,6 +275,7 @@ export function ToolApprovalCard({
                 </time>
               )
               : null}
+            {resolvedAt && auditId ? <span aria-hidden='true'>·</span> : null}
             {auditId
               ? (
                 <code
@@ -322,6 +330,13 @@ export function ToolApprovalCard({
               <span>{approveLabel}</span>
             </button>
           </div>
+        )
+        : null}
+      {footnote
+        ? (
+          <p class='ns-tool-approval-card__footnote' data-scope={S} data-part='footnote'>
+            {footnote}
+          </p>
         )
         : null}
     </section>
