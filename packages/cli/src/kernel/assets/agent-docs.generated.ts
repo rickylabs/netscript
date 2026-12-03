@@ -77,7 +77,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
 
-  "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./internal-credential","./rate-limit","./rpc-path"],
+  "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./rate-limit","./rpc-path"],
 
   "@netscript/telemetry": [".","./ai","./attributes","./commands","./config","./context","./hono","./instrumentation","./orpc","./otel","./query","./registry","./testing","./tracer"],
 
