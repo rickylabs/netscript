@@ -9,13 +9,15 @@
     "./query": "./query.ts",
     "./transform": "./transform.ts",
     "./commands": "./commands.ts",
-    "./streams": "./streams.ts"
+    "./streams": "./streams.ts",
+    "./typebox": "./typebox.ts"
   },
   "imports": {
-    "zod": "catalog:"
+    "zod": "catalog:",
+    "typebox": "npm:typebox@^1.4.7"
   },
   "tasks": {
-    "check": "deno check mod.ts crud.ts query.ts transform.ts commands.ts streams.ts",
+    "check": "deno check mod.ts crud.ts query.ts transform.ts commands.ts streams.ts typebox.ts",
     "test": "deno test --allow-all",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },
@@ -29,6 +31,7 @@
       "transform.ts",
       "commands.ts",
       "streams.ts",
+      "typebox.ts",
       "src/**/*.ts",
       "crud/**/*.ts",
       "schemas/**/*.ts"
