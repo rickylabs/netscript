@@ -1,10 +1,19 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
-import type { ComponentChildren } from 'preact';
+import { type ComponentChildren, h } from 'preact';
+import { render as renderToString } from 'npm:preact-render-to-string@^6.8.3';
+import { createA2uiSurfaceStore } from '@netscript/ai/a2ui';
 import {
+  adaptRenderUiPayloadToA2ui,
   RENDER_UI_MAX_DEPTH,
   type RenderUiFallbackReason,
   renderUiPayload,
+  RenderUiSurface,
 } from '../../src/ai/render-ui.tsx';
+import {
+  A2uiSurface,
+  FRESH_UI_A2UI_CATALOG,
+  FRESH_UI_A2UI_CATALOG_ID,
+} from '../../src/a2ui/mod.ts';
 
 function nestedStack(depth: number): ComponentChildren {
   if (depth === 0) {
@@ -175,4 +184,104 @@ Deno.test('documented renderer imports match public subpath export map and fail 
       `${location}: must contain valid imports from @netscript/fresh-ui/ai/render-ui`,
     );
   }
+});
+
+Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block types, invalid-node fallback, and @deprecated marker', async () => {
+  const fullPayload = {
+    component: 'section',
+    title: 'All Eight Blocks',
+    props: {
+      children: [
+        {
+          type: 'stack',
+          props: {
+            children: [
+              {
+                type: 'grid',
+                props: {
+                  children: [
+                    { type: 'metric', props: { label: 'Uptime', value: '99.99%', detail: '30d' } },
+                    {
+                      type: 'chart',
+                      title: 'Load',
+                      props: { data: [{ label: 'CPU', value: 65 }] },
+                    },
+                  ],
+                },
+              },
+              {
+                type: 'card',
+                title: 'Card Block',
+                props: {
+                  children: [
+                    {
+                      type: 'list',
+                      title: 'Items',
+                      props: { items: ['One', 'Two'] },
+                    },
+                    {
+                      type: 'table',
+                      title: 'Rows',
+                      props: {
+                        columns: [{ key: 'k', header: 'Key' }],
+                        rows: [{ k: 'alpha' }],
+                      },
+                    },
+                  ],
+                },
+              },
+              { invalidWithoutType: true },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  const rendered = serialize(RenderUiSurface({ payload: fullPayload }));
+  for (const block of ['section', 'stack', 'grid', 'metric', 'chart', 'card', 'list', 'table']) {
+    assertStringIncludes(
+      rendered,
+      `data-render-ui-type=\\"${block}\\"`,
+      `Missing legacy block type ${block}`,
+    );
+  }
+  assertStringIncludes(
+    rendered,
+    `data-render-ui-fallback=\\"${'invalid-node' satisfies RenderUiFallbackReason}\\"`,
+  );
+
+  // Verify A2UI v1.0 compatibility translation validates cleanly in A2uiSurfaceStore and renders via A2uiSurface
+  const adapted = adaptRenderUiPayloadToA2ui(fullPayload, { surfaceId: 'legacy-1' });
+  assertEquals(adapted.version, '1.0');
+  assertEquals(adapted.createSurface.surfaceId, 'legacy-1');
+  assertEquals(adapted.createSurface.catalogId, FRESH_UI_A2UI_CATALOG_ID);
+  assert(adapted.createSurface.components.length >= 8);
+
+  const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  const ingested = store.processMessage(adapted);
+  assert(
+    ingested.ok,
+    `Expected adapted surface to validate cleanly: ${JSON.stringify(ingested.errors)}`,
+  );
+  const a2uiHtml = renderToString(h(A2uiSurface, { store, surfaceId: 'legacy-1' }));
+  assertFalse(a2uiHtml.includes('data-a2ui-state="empty"'));
+  for (
+    const comp of ['Panel', 'Column', 'Row', 'StatsGrid', 'ChartBlock', 'Card', 'List', 'DataTable']
+  ) {
+    assertStringIncludes(a2uiHtml, `data-a2ui-component="${comp}"`);
+  }
+  assertStringIncludes(a2uiHtml, '99.99%');
+  assertStringIncludes(a2uiHtml, 'One');
+  // Verify N1: adapted table preserves caption, column headers, and row cells
+  assertStringIncludes(a2uiHtml, 'Rows');
+  assertStringIncludes(a2uiHtml, '<th>Key</th>');
+  assertStringIncludes(a2uiHtml, '<td>alpha</td>');
+  // Verify NB2: StatsGrid slot wrappers never nest <p> inside <p>
+  assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__value"><p'));
+  assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__detail"><p'));
+
+  // Verify @deprecated marker exists in render-ui.tsx
+  const source = await Deno.readTextFile(new URL('../../src/ai/render-ui.tsx', import.meta.url));
+  assertStringIncludes(source, '@deprecated');
 });

@@ -1,6 +1,7 @@
 /**
  * `@netscript/fresh-ui/a2ui` — Fresh-UI A2UI v1.0 catalog compiler, multi-catalog composition,
- * and colocated typed `freshUiComponents` macro builders.
+ * colocated typed `freshUiComponents` macro builders, catalog-qualified component registry, Preact +
+ * `@preact/signals` `<A2uiSurface>` renderer, and browser `mountA2uiInMcpApp` helper.
  *
  * @module
  */
@@ -25,22 +26,54 @@ export const FRESH_UI_A2UI_CATALOG: FreshUiA2uiCatalog = compileFreshUiA2uiCatal
   componentContracts,
 );
 
+export { A2UI_PROTOCOL_VERSION } from '@netscript/ai/a2ui';
 export type {
+  A2uiAccessibilityAttributes,
   A2uiAction,
   A2uiCatalogDefinition,
+  A2uiCheckRule,
+  A2uiChildList,
+  A2uiComponentNode,
   A2uiComponentSchema,
   A2uiDataBinding,
+  A2uiDataScope,
   A2uiDynamicBoolean,
   A2uiDynamicNumber,
   A2uiDynamicString,
   A2uiDynamicValue,
   A2uiEventAction,
+  A2uiExtensions,
   A2uiFunctionAction,
   A2uiFunctionAllowedCaller,
   A2uiFunctionCall,
+  A2uiFunctionError,
+  A2uiFunctionEvalContext,
+  A2uiFunctionResponse,
   A2uiFunctionReturnType,
   A2uiFunctionSchema,
+  A2uiGenericErrorPayload,
+  A2uiProcessResult,
+  A2uiStructuredErrorPayload,
+  A2uiSurfaceState,
+  A2uiSurfaceStore,
+  A2uiSurfaceStoreListener,
   A2uiTemplateChildList,
+  ActionMessage,
+  AgentFunctionResponseMessage,
+  AgentToRendererMessage,
+  CallAgentFunctionMessage,
+  CallRendererFunctionMessage,
+  CreateSurfaceMessage,
+  DeleteSurfaceMessage,
+  ErrorMessage,
+  LinkPolicyDecision,
+  LinkPolicyEvaluationInput,
+  LinkProvenanceSource,
+  LinkRejectionReason,
+  OriginCheckedLinkPolicy,
+  RendererFunctionResponseMessage,
+  UpdateComponentsMessage,
+  UpdateDataModelMessage,
 } from '@netscript/ai/a2ui';
 export type {
   A2uiBuilderNode,
@@ -101,3 +134,41 @@ export {
   type FreshUiTableProps,
   type FreshUiToolCallCardProps,
 } from './application/builders.ts';
+
+export {
+  A2UI_DEFAULT_MAX_DEPTH,
+  A2UI_DEFAULT_MAX_NODES,
+  type A2uiActionDispatchContext,
+  type A2uiCheckEvaluation,
+  type A2uiComponentRegistry,
+  type A2uiComponentRegistryEntry,
+  type A2uiComponentRenderer,
+  type A2uiFallbackRenderer,
+  type A2uiReadonlySignal,
+  type A2uiRenderChild,
+  type A2uiRenderChildren,
+  type A2uiRenderContext,
+  type A2uiRenderNode,
+  type A2uiSurfaceFallbackReason,
+  type A2uiSurfaceProps,
+} from './domain/registry-types.ts';
+
+export {
+  type A2uiSurfaceSignalBridge,
+  createA2uiSurfaceSignalBridge,
+} from './domain/signal-bridge.ts';
+
+export { createA2uiComponentRegistry } from './application/registry.ts';
+export { BASIC_CATALOG_COMPONENT_ENTRIES } from './presentation/basic-components.tsx';
+export {
+  createFreshUiA2uiRegistry,
+  type CreateFreshUiA2uiRegistryOptions,
+  FRESH_UI_CATALOG_COMPONENT_ENTRIES,
+} from './presentation/fresh-ui-components.tsx';
+export { A2uiSurface } from './presentation/A2uiSurface.tsx';
+export {
+  type McpAppGuestClient,
+  mountA2uiInMcpApp,
+  type MountA2uiInMcpAppOptions,
+  type MountedA2uiMcpApp,
+} from './application/mount-a2ui-in-mcp-app.ts';

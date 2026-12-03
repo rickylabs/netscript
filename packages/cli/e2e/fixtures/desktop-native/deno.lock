@@ -273,6 +273,8 @@
           "jsr:@netscript/ai@0.0.10",
           "jsr:@netscript/sdk@0.0.10",
           "jsr:@std/assert@1",
+          "npm:@modelcontextprotocol/ext-apps@2.0.4",
+          "npm:@preact/signals@2.11.4",
           "npm:highlight.js@11",
           "npm:preact@^10.29.8"
         ]
