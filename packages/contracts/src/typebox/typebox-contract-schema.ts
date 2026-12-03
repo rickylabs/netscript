@@ -7,11 +7,9 @@
  * @module
  */
 
-import Type, { type Static, type TObject, type TProperties, type TSchema } from 'typebox';
+import type { Static, TObject, TProperties, TSchema } from 'typebox';
 import { Compile } from 'typebox/compile';
 import type { ContractParseResult, ContractSchema } from '../domain/schema-types.ts';
-
-export { type Static, type TObject, type TProperties, type TSchema, Type };
 
 /** Structured validation diagnostic extracted from TypeBox `Compiled.Errors()`. */
 export interface TypeBoxValidationIssue {
