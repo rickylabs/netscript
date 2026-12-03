@@ -27,9 +27,11 @@ import {
 } from './fresh-ui-data-components.tsx';
 import {
   asA2uiAction,
+  dp,
   extractAccessibilityProps,
   readNumberValue,
   readTextValue,
+  renderStatusBadge,
   sanitizeMediaUrl,
 } from './render-helpers.ts';
 
@@ -45,21 +47,21 @@ function renderOptionalSlot(value: unknown, ctx: A2uiRenderContext): ComponentCh
   if (value === undefined || value === null) return null;
   if (typeof value === 'string') {
     const state = ctx.getSurfaceState();
-    if (state?.components.has(value)) {
-      return ctx.renderChild(value);
-    }
+    if (state?.components.has(value)) return ctx.renderChild(value);
     return value;
   }
   const childList = asA2uiChildList(value);
   if (childList) return ctx.renderChildList(childList);
   const resolved = ctx.readDynamicValue(value);
+  if (typeof resolved === 'string' && ctx.getSurfaceState()?.components.has(resolved)) {
+    return ctx.renderChild(resolved);
+  }
   return readTextValue(resolved) || null;
 }
 
-const dp = (scope: string, part: string, extra?: Record<string, unknown>) => ({
-  'data-scope': scope,
-  'data-part': part,
-  ...extra,
+const sp = (scope: string, part: string, extra?: Record<string, unknown>, cls?: string) => ({
+  class: cls ?? `ns-${scope}__${part}`,
+  ...dp(scope, part, extra),
 });
 
 const ALERT_VARIANTS: Readonly<
@@ -101,10 +103,9 @@ const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
   const variant = typeof props.variant === 'string' && Object.hasOwn(ALERT_VARIANTS, props.variant)
     ? ALERT_VARIANTS[props.variant]!
     : 'info';
-  const emphasis = props.emphasis === 'strong' ? 'strong' : 'subtle';
   const toneLabel = readStringProp(props, 'toneLabel', ctx);
-  const title = readStringProp(props, 'title', ctx);
-  const description = readStringProp(props, 'description', ctx);
+  const title = renderOptionalSlot(props.title, ctx);
+  const description = renderOptionalSlot(props.description, ctx);
   return h(
     'div',
     {
@@ -113,35 +114,31 @@ const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
       ...dp('alert', 'root', {
         'data-a2ui-component': ctx.node.component,
         'data-variant': variant,
-        'data-emphasis': emphasis,
+        'data-emphasis': props.emphasis === 'strong' ? 'strong' : 'subtle',
         'data-state': 'open',
       }),
       ...extractAccessibilityProps(ctx),
     },
     h(
       'span',
-      { class: 'ns-alert__icon', ...dp('alert', 'icon', { 'aria-hidden': 'true' }) },
+      sp('alert', 'icon', { 'aria-hidden': 'true' }),
       h(Icon, { name: ALERT_ICONS[variant] ?? 'info', size: 16 }),
     ),
     h(
       'div',
-      { class: 'ns-alert__body', ...dp('alert', 'body') },
+      sp('alert', 'body'),
       toneLabel ? h('span', { class: 'ns-alert__sr-label' }, toneLabel) : null,
-      title ? h('div', { class: 'ns-alert__title', ...dp('alert', 'title') }, title) : null,
+      title ? h('div', sp('alert', 'title'), title) : null,
       description || props.children !== undefined
         ? h(
           'div',
-          { class: 'ns-alert__description', ...dp('alert', 'description') },
+          sp('alert', 'description'),
           description || null,
           props.children !== undefined ? ctx.renderChildList(props.children) : null,
         )
         : null,
       props.action !== undefined
-        ? h(
-          'div',
-          { class: 'ns-alert__actions', ...dp('alert', 'actions') },
-          renderOptionalSlot(props.action, ctx),
-        )
+        ? h('div', sp('alert', 'actions'), renderOptionalSlot(props.action, ctx))
         : null,
     ),
   );
@@ -150,7 +147,6 @@ const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
 const renderFreshAvatar: A2uiComponentRenderer = (props, ctx) => {
   const name = readStringProp(props, 'name', ctx);
   const src = sanitizeMediaUrl(ctx.readDynamicValue(props.src), ctx.linkPolicy);
-  const size = typeof props.size === 'string' ? props.size : 'md';
   const initials =
     name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') ||
     '?';
@@ -158,7 +154,10 @@ const renderFreshAvatar: A2uiComponentRenderer = (props, ctx) => {
     'span',
     {
       class: 'ns-avatar',
-      ...dp('avatar', 'root', { 'data-a2ui-component': 'Avatar', 'data-size': size }),
+      ...dp('avatar', 'root', {
+        'data-a2ui-component': 'Avatar',
+        'data-size': typeof props.size === 'string' ? props.size : 'md',
+      }),
       ...extractAccessibilityProps(ctx),
     },
     src
@@ -170,7 +169,7 @@ const renderFreshAvatar: A2uiComponentRenderer = (props, ctx) => {
         loading: 'lazy',
         referrerpolicy: 'no-referrer',
       })
-      : h('span', { class: 'ns-avatar__fallback', ...dp('avatar', 'fallback') }, initials),
+      : h('span', sp('avatar', 'fallback'), initials),
   );
 };
 
@@ -186,7 +185,7 @@ const renderFreshBadge: A2uiComponentRenderer = (props, ctx) =>
       }),
       ...extractAccessibilityProps(ctx),
     },
-    h('span', { class: 'ns-badge__dot', ...dp('badge', 'dot', { 'aria-hidden': 'true' }) }),
+    h('span', sp('badge', 'dot', { 'aria-hidden': 'true' })),
     h('span', dp('badge', 'label'), readStringProp(props, 'label', ctx)),
   );
 
@@ -232,23 +231,11 @@ const renderFreshCard: A2uiComponentRenderer = (props, ctx) =>
       ...extractAccessibilityProps(ctx),
     },
     props.header !== undefined
-      ? h(
-        'div',
-        { class: 'ns-card__header', ...dp('card', 'header') },
-        renderOptionalSlot(props.header, ctx),
-      )
+      ? h('div', sp('card', 'header'), renderOptionalSlot(props.header, ctx))
       : null,
-    h(
-      'div',
-      { class: 'ns-card__body', ...dp('card', 'body') },
-      renderOptionalSlot(props.children, ctx),
-    ),
+    h('div', sp('card', 'body'), renderOptionalSlot(props.children, ctx)),
     props.footer !== undefined
-      ? h(
-        'div',
-        { class: 'ns-card__footer', ...dp('card', 'footer') },
-        renderOptionalSlot(props.footer, ctx),
-      )
+      ? h('div', sp('card', 'footer'), renderOptionalSlot(props.footer, ctx))
       : null,
   );
 
@@ -280,12 +267,10 @@ const renderFreshCodeBlock: A2uiComponentRenderer = (props, ctx) => {
       ...dp('code-block', 'root', { 'data-a2ui-component': 'CodeBlock', 'data-lang': lang }),
       ...extractAccessibilityProps(ctx),
     },
-    filename
-      ? h('div', { class: 'ns-code-block__header', ...dp('code-block', 'header') }, filename)
-      : null,
+    filename ? h('div', sp('code-block', 'header'), filename) : null,
     h(
       'pre',
-      { class: 'ns-code-block__pre', ...dp('code-block', 'pre') },
+      sp('code-block', 'pre'),
       h(
         'code',
         { class: lang ? `language-${lang}` : undefined },
@@ -297,14 +282,19 @@ const renderFreshCodeBlock: A2uiComponentRenderer = (props, ctx) => {
 
 const renderFreshProgress: A2uiComponentRenderer = (props, ctx) => {
   const max = Math.max(1, readNumberValue(ctx.readDynamicValue(props.max), 100));
-  const clamped = Math.max(0, Math.min(max, readNumberValue(ctx.readDynamicValue(props.value), 0)));
+  const rawVal = props.value === undefined ? undefined : ctx.readDynamicValue(props.value);
+  const indeterminate = props.state === 'loading' || rawVal === undefined || rawVal === null ||
+    (typeof rawVal === 'string' && rawVal.trim() === '');
+  const clamped = indeterminate
+    ? undefined
+    : Math.max(0, Math.min(max, readNumberValue(rawVal, 0)));
   const label = readStringProp(props, 'label', ctx);
   const aria = extractAccessibilityProps(ctx);
   return h(
     'div',
     {
       role: 'progressbar',
-      'aria-valuenow': clamped,
+      ...(clamped !== undefined ? { 'aria-valuenow': clamped } : {}),
       'aria-valuemin': 0,
       'aria-valuemax': max,
       'aria-label': aria['aria-label'] ?? (label || 'Progress'),
@@ -312,7 +302,7 @@ const renderFreshProgress: A2uiComponentRenderer = (props, ctx) => {
       ...dp('progress', 'root', {
         'data-size': typeof props.size === 'string' ? props.size : 'md',
         'data-variant': typeof props.variant === 'string' ? props.variant : 'primary',
-        'data-state': 'rest',
+        'data-state': indeterminate ? 'loading' : 'rest',
         'data-a2ui-component': 'Progress',
       }),
       ...aria,
@@ -320,11 +310,12 @@ const renderFreshProgress: A2uiComponentRenderer = (props, ctx) => {
     label ? h('span', { class: 'ns-progress__label', 'data-part': 'label' }, label) : null,
     h(
       'span',
-      { class: 'ns-progress__track', ...dp('progress', 'track') },
+      sp('progress', 'track'),
       h('span', {
-        class: 'ns-progress__bar',
-        ...dp('progress', 'bar'),
-        style: { width: `${Math.round((clamped / max) * 100)}%` },
+        ...sp('progress', 'bar'),
+        ...(clamped !== undefined
+          ? { style: { width: `${Math.round((clamped / max) * 100)}%` } }
+          : {}),
       }),
     ),
   );
@@ -349,10 +340,11 @@ const renderFreshEmptyState: A2uiComponentRenderer = (props, ctx) => {
 };
 
 const renderFreshPageHeader: A2uiComponentRenderer = (props, ctx) => {
-  const eyebrow = readStringProp(props, 'eyebrow', ctx);
-  const title = readStringProp(props, 'title', ctx);
-  const subtitle = readStringProp(props, 'subtitle', ctx) ||
-    readStringProp(props, 'description', ctx);
+  const eyebrow = renderOptionalSlot(props.eyebrow, ctx);
+  const title = renderOptionalSlot(props.title, ctx);
+  const subtitle = renderOptionalSlot(props.subtitle ?? props.description, ctx);
+  const actionsNode = props.actions !== undefined ? renderOptionalSlot(props.actions, ctx) : null;
+  const childrenNode = props.children !== undefined ? ctx.renderChildList(props.children) : null;
   return h(
     'header',
     {
@@ -381,11 +373,12 @@ const renderFreshPageHeader: A2uiComponentRenderer = (props, ctx) => {
             : null,
         ),
       ),
-      props.children !== undefined
+      actionsNode || childrenNode
         ? h(
           'div',
           { class: 'ns-cluster ns-page-header__actions', 'data-part': 'actions' },
-          ctx.renderChildList(props.children),
+          actionsNode,
+          childrenNode,
         )
         : null,
     ),
@@ -415,7 +408,10 @@ const renderFreshToolCallCard: A2uiComponentRenderer = (props, ctx) => {
   const name = readStringProp(props, 'name', ctx) || readStringProp(props, 'toolName', ctx);
   const status = typeof props.status === 'string' ? props.status : 'done';
   const summary = readStringProp(props, 'summary', ctx);
-  const tone = resolveStatusTone(status);
+  const rawOpen = ctx.readDynamicValue(props.open);
+  const isOpen = rawOpen === true || rawOpen === 'true';
+  const tc = (part: string, extra?: Record<string, unknown>) =>
+    sp('tool-call-card', part, extra, `ns-tool-call__${part}`);
   return h(
     'details',
     {
@@ -424,7 +420,7 @@ const renderFreshToolCallCard: A2uiComponentRenderer = (props, ctx) => {
         'data-a2ui-component': 'ToolCallCard',
         'data-status': status,
       }),
-      open: props.open === true || undefined,
+      open: isOpen || undefined,
       ...extractAccessibilityProps(ctx),
     },
     h(
@@ -432,7 +428,7 @@ const renderFreshToolCallCard: A2uiComponentRenderer = (props, ctx) => {
       dp('tool-call-card', 'summary'),
       h(
         'span',
-        { class: 'ns-tool-call__icon', ...dp('tool-call-card', 'icon', { 'aria-hidden': 'true' }) },
+        tc('icon', { 'aria-hidden': 'true' }),
         h(Icon, {
           name: status === 'error' || status === 'failed'
             ? 'circle-alert'
@@ -442,28 +438,18 @@ const renderFreshToolCallCard: A2uiComponentRenderer = (props, ctx) => {
           size: 14,
         }),
       ),
-      h('span', { class: 'ns-tool-call__name', ...dp('tool-call-card', 'name') }, name || 'Tool'),
+      h('span', tc('name'), name || 'Tool'),
+      renderStatusBadge(status, status),
       h(
         'span',
-        {
-          class: 'ns-badge',
-          ...dp('badge', 'root', {
-            'data-variant': tone === 'neutral' ? 'muted' : tone,
-            'data-emphasis': 'subtle',
-          }),
-        },
-        h('span', { class: 'ns-badge__dot', ...dp('badge', 'dot', { 'aria-hidden': 'true' }) }),
-        h('span', dp('badge', 'label'), status),
+        tc('chevron', { 'aria-hidden': 'true' }),
+        h(Icon, { name: 'chevron-down', size: 14 }),
       ),
-      h('span', {
-        class: 'ns-tool-call__chevron',
-        ...dp('tool-call-card', 'chevron', { 'aria-hidden': 'true' }),
-      }, h(Icon, { name: 'chevron-down', size: 14 })),
     ),
     summary || props.children !== undefined
       ? h(
         'div',
-        { class: 'ns-tool-call__panel', ...dp('tool-call-card', 'panel') },
+        tc('panel'),
         summary ? h('p', { class: 'ns-a2ui-text' }, summary) : null,
         props.children !== undefined ? ctx.renderChildList(props.children) : null,
       )

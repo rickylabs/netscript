@@ -38,35 +38,23 @@ export type SharedStatusKey =
 /** Risk level keys shared by approval cards and operator review surfaces. */
 export type SharedRiskKey = 'low' | 'medium' | 'high';
 
+function buildToneMap(): Readonly<Record<SharedStatusKey, StatusTone>> {
+  const groups: readonly (readonly [StatusTone, string])[] = [
+    ['info', 'running active submitting initializing mounting proxy-ready streaming waiting-root'],
+    ['neutral', 'waiting-resource pending awaiting-approval'],
+    ['success', 'done passed approved ready initialized live complete'],
+    ['destructive', 'error failed blocked'],
+    ['muted', 'idle queued empty rejected expired'],
+  ];
+  const out = {} as Record<SharedStatusKey, StatusTone>;
+  for (const [tone, keys] of groups) {
+    for (const k of keys.split(' ')) out[k as SharedStatusKey] = tone;
+  }
+  return Object.freeze(out);
+}
+
 /** Authoritative status-to-tone map shared across Fresh-UI agent surfaces. */
-export const STATUS_TONE_BY_KEY: Readonly<Record<SharedStatusKey, StatusTone>> = {
-  running: 'info',
-  active: 'info',
-  submitting: 'info',
-  initializing: 'info',
-  mounting: 'info',
-  'proxy-ready': 'info',
-  streaming: 'info',
-  'waiting-root': 'info',
-  'waiting-resource': 'neutral',
-  pending: 'neutral',
-  'awaiting-approval': 'neutral',
-  done: 'success',
-  passed: 'success',
-  approved: 'success',
-  ready: 'success',
-  initialized: 'success',
-  live: 'success',
-  complete: 'success',
-  error: 'destructive',
-  failed: 'destructive',
-  blocked: 'destructive',
-  idle: 'muted',
-  queued: 'muted',
-  empty: 'muted',
-  rejected: 'muted',
-  expired: 'muted',
-} as const;
+export const STATUS_TONE_BY_KEY: Readonly<Record<SharedStatusKey, StatusTone>> = buildToneMap();
 
 /** Authoritative risk-to-tone map (`low` -> neutral, `medium` -> warning, `high` -> destructive). */
 export const RISK_TONE_BY_LEVEL: Readonly<Record<SharedRiskKey, StatusTone>> = {

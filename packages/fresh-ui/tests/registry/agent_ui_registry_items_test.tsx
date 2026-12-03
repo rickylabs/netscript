@@ -10,6 +10,7 @@ import McpAppFrameIsland, {
 import McpUiWidget, { resolveMcpAppThemeProps } from '../../registry/islands/McpUiWidget.tsx';
 import { ToolApprovalCard } from '../../registry/components/ui/tool-approval-card.tsx';
 import { FlowDiagram } from '../../registry/components/ui/flow-diagram.tsx';
+import { ToolCallCard } from '../../registry/components/ui/tool-call-card.tsx';
 
 const AGENT_UI_REGISTRY_FILES = [
   'registry/islands/A2uiSurfaceIsland.tsx',
@@ -314,4 +315,37 @@ Deno.test('FlowDiagram derives root state, shows visible node status words, and 
   assertStringIncludes(errorHtml, 'data-direction="vertical"');
   assertStringIncludes(errorHtml, 'data-part="legend-item" data-status="error"');
   assert(!errorHtml.includes('data-part="legend-item" data-status="idle"'));
+  assert(
+    errorHtml.includes('<figure') &&
+      errorHtml.includes('><figcaption class="ns-flow-diagram__header"'),
+    'Expected <figcaption> as direct child of <figure> for accessible figure name',
+  );
+});
+
+Deno.test('ToolApprovalCard wraps inline resource/version identifiers in nowrap code part and ToolCallCard aligns Running to info tone', () => {
+  const stringSummaryHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_94f2a',
+    operation: 'deployments.promote_canary',
+    summary: 'Promote release v0.0.11-canary.1 to 50% traffic in eu-west after green bake window.',
+  }));
+  assertStringIncludes(
+    stringSummaryHtml,
+    'data-part="code">v0.0.11-canary.1</code>',
+  );
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">eu-west</code>');
+
+  const segmentSummaryHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_94f2b',
+    operation: 'deployments.promote_canary',
+    summary: ['Promote ', { code: 'v0.0.11-canary.1' }, ' in ', { code: 'eu-west' }, '.'],
+  }));
+  assertStringIncludes(segmentSummaryHtml, 'data-part="code">v0.0.11-canary.1</code>');
+  assertStringIncludes(segmentSummaryHtml, 'data-part="code">eu-west</code>');
+
+  const runningToolCallHtml = render(h(ToolCallCard, {
+    name: 'telemetry.verify_canary_slo',
+    status: 'running',
+  }));
+  assertStringIncludes(runningToolCallHtml, 'data-variant="info"');
+  assert(!runningToolCallHtml.includes('data-variant="warning"'));
 });

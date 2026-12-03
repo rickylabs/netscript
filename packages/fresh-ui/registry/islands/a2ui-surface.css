@@ -68,14 +68,17 @@
 .ns-a2ui-surface__skeleton-line {
   height: 0.75rem;
   border-radius: var(--ns-radius-control, var(--ns-radius-sm));
-  background: color-mix(in srgb, var(--ns-fg) 15%, var(--ns-surface));
+  background: color-mix(in srgb, var(--ns-fg) 22%, var(--ns-surface));
   animation: ns-a2ui-skeleton-pulse 1.6s ease-in-out infinite;
+}
+:root:is([data-scheme='dark'], [data-theme='dark']) .ns-a2ui-surface__skeleton-line {
+  background: color-mix(in srgb, var(--ns-fg) 26%, var(--ns-surface));
 }
 .ns-a2ui-surface__skeleton-line[data-line='title'] { width: 44%; height: 1rem; }
 .ns-a2ui-surface__skeleton-line[data-line='body'] { width: 88%; }
 .ns-a2ui-surface__skeleton-line[data-line='short'] { width: 62%; }
 .ns-a2ui-surface__skeleton-label { font-family: var(--ns-font-mono); font-size: var(--ns-text-caption, var(--ns-text-xs)); color: var(--ns-muted-fg); }
-@keyframes ns-a2ui-skeleton-pulse { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
+@keyframes ns-a2ui-skeleton-pulse { 0%, 100% { opacity: 0.75; } 50% { opacity: 1; } }
 .ns-a2ui-surface__error {
   display: flex;
   align-items: flex-start;

@@ -2421,6 +2421,9 @@
       "name": "tool-call-card",
       "description": "Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.10"
+      ],
       "registryDependencies": [
         "theme-seed",
         "badge",
@@ -3875,7 +3878,8 @@
         "jsr:@netscript/fresh-ui@0.0.10"
       ],
       "registryDependencies": [
-        "theme-seed"
+        "theme-seed",
+        "mcp-app-frame"
       ],
       "type": "registry:component",
       "files": [
@@ -5554,7 +5558,31 @@
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
-        "theme-seed"
+        "theme-seed",
+        "layout-objects",
+        "alert",
+        "avatar",
+        "badge",
+        "button",
+        "card",
+        "chart-block",
+        "checkbox",
+        "citation-chip",
+        "code-block",
+        "data-table",
+        "empty-state",
+        "form-field",
+        "input",
+        "page-header",
+        "progress",
+        "radio-group",
+        "responsive-table",
+        "section-divider",
+        "separator",
+        "slider",
+        "stats-grid",
+        "textarea",
+        "tool-call-card"
       ],
       "files": [
         {

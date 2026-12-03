@@ -15,6 +15,9 @@ export type ToolApprovalState = 'pending' | 'submitting' | 'approved' | 'rejecte
 /** Risk level styling hint for a pending approval operation. */
 export type ToolApprovalRisk = 'low' | 'medium' | 'high';
 
+/** Inline summary segment allowing technical identifiers to stay unbroken across line wraps. */
+export type ToolApprovalSummarySegment = string | { readonly code: string };
+
 /** Props for {@link ToolApprovalCard}. */
 export interface ToolApprovalCardProps
   extends Omit<JSX.HTMLAttributes<HTMLElement>, 'class' | 'title'> {
@@ -23,7 +26,7 @@ export interface ToolApprovalCardProps
   /** Human-readable operation identifier (e.g. `deployments.rollback`). */
   readonly operation: string;
   /** Concise summary of the side effect awaiting user approval. */
-  readonly summary: string;
+  readonly summary: string | readonly ToolApprovalSummarySegment[];
   /** Optional target resource label shown alongside the operation. */
   readonly resourceLabel?: string;
   /** Optional ISO-8601 expiry timestamp displayed for operator visibility. */
@@ -65,6 +68,52 @@ const RISK_LABELS: Readonly<Record<ToolApprovalRisk, string>> = {
 };
 
 const S = 'tool-approval-card';
+const IDENT_TOKEN_RE =
+  /(\bv\d[\w.-]*\b|\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b|\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z][a-z0-9_]*\.[a-z0-9_.-]+\b)/g;
+
+function renderSummaryText(text: string, prefix: string): (string | VNode)[] {
+  return text.split(IDENT_TOKEN_RE).filter((part) => part.length > 0).map((part, idx) =>
+    IDENT_TOKEN_RE.test(part)
+      ? (
+        IDENT_TOKEN_RE.lastIndex = 0,
+          (
+            <code
+              key={`${prefix}-${idx}`}
+              class='ns-tool-approval-card__code'
+              data-scope={S}
+              data-part='code'
+            >
+              {part}
+            </code>
+          )
+      )
+      : (IDENT_TOKEN_RE.lastIndex = 0, part)
+  );
+}
+
+function renderSummary(
+  summary: string | readonly ToolApprovalSummarySegment[],
+): (string | VNode)[] {
+  if (typeof summary === 'string') return renderSummaryText(summary, 's');
+  const out: (string | VNode)[] = [];
+  summary.forEach((seg, idx) => {
+    if (typeof seg === 'string') {
+      out.push(...renderSummaryText(seg, `t${idx}`));
+    } else {
+      out.push(
+        <code
+          key={`c-${idx}`}
+          class='ns-tool-approval-card__code'
+          data-scope={S}
+          data-part='code'
+        >
+          {seg.code}
+        </code>,
+      );
+    }
+  });
+  return out;
+}
 
 /** Renders a self-contained approval card for atomic server-minted Approval Intents. */
 export function ToolApprovalCard({
@@ -149,7 +198,9 @@ export function ToolApprovalCard({
         </div>
       </header>
 
-      <p class='ns-tool-approval-card__summary' data-scope={S} data-part='summary'>{summary}</p>
+      <p class='ns-tool-approval-card__summary' data-scope={S} data-part='summary'>
+        {renderSummary(summary)}
+      </p>
 
       <dl class='ns-tool-approval-card__meta' data-scope={S} data-part='meta'>
         {resourceLabel

@@ -12,6 +12,7 @@ import type {
 } from '../domain/registry-types.ts';
 import {
   asA2uiAction,
+  dp,
   extractAccessibilityProps,
   readCheckRules,
   readNumberValue,
@@ -19,12 +20,6 @@ import {
   renderCheckMessages,
   weightStyle,
 } from './render-helpers.ts';
-
-const dp = (s: string, p: string, x?: Record<string, unknown>) => ({
-  'data-scope': s,
-  'data-part': p,
-  ...x,
-});
 const BTN_VARIANTS: Readonly<Record<string, string>> = {
   primary: 'primary',
   borderless: 'ghost',
@@ -154,7 +149,7 @@ const renderCheckBox: A2uiComponentRenderer = (props, ctx) => {
         h('span', {
           class: 'ns-checkbox__indicator',
           ...dp('checkbox', 'indicator', { 'aria-hidden': 'true' }),
-        }, '✓'),
+        }, checked ? '✓' : ''),
       ),
       h('span', { class: 'ns-choice__body' }, h('span', { class: 'ns-choice__label' }, label)),
     ),
@@ -213,6 +208,9 @@ const renderChoicePicker: A2uiComponentRenderer = (props, ctx) => {
   );
 };
 
+const lbl = (id: string, text: string) =>
+  text ? h('label', { for: id, class: 'ns-label', ...dp('label', 'root') }, text) : null;
+
 const renderSlider: A2uiComponentRenderer = (props, ctx) => {
   const label = readTextValue(ctx.readDynamicValue(props.label));
   const min = readNumberValue(props.min, 0);
@@ -233,7 +231,7 @@ const renderSlider: A2uiComponentRenderer = (props, ctx) => {
     h(
       'div',
       { class: 'ns-a2ui-slider__head' },
-      label ? h('label', { for: id, class: 'ns-label', ...dp('label', 'root') }, label) : null,
+      lbl(id, label),
       h('output', { for: id, class: 'ns-a2ui-slider__value' }, String(value)),
     ),
     h('input', {
@@ -269,7 +267,7 @@ const renderDateTimeInput: A2uiComponentRenderer = (props, ctx) => {
       ...dp('form-field', 'root', { 'data-a2ui-component': 'DateTimeInput' }),
       style: weightStyle(props.weight),
     },
-    label ? h('label', { for: id, class: 'ns-label', ...dp('label', 'root') }, label) : null,
+    lbl(id, label),
     h('input', {
       id,
       type: enableDate && enableTime ? 'datetime-local' : enableTime ? 'time' : 'date',
@@ -289,16 +287,20 @@ const renderDateTimeInput: A2uiComponentRenderer = (props, ctx) => {
   );
 };
 
+const INPUT_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>> = {
+  Button: renderButton,
+  TextField: renderTextField,
+  CheckBox: renderCheckBox,
+  ChoicePicker: renderChoicePicker,
+  Slider: renderSlider,
+  DateTimeInput: renderDateTimeInput,
+};
+
 /** Registry entries for the 6 interactive/checkable Basic Catalog v1.0 components. */
-export const BASIC_INPUT_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] = Object.freeze([
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Button', renderer: renderButton },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'TextField', renderer: renderTextField },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'CheckBox', renderer: renderCheckBox },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'ChoicePicker', renderer: renderChoicePicker },
-  { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Slider', renderer: renderSlider },
-  {
+export const BASIC_INPUT_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] = Object.freeze(
+  Object.entries(INPUT_RENDERERS).map(([componentName, renderer]) => ({
     catalogId: A2UI_BASIC_CATALOG_ID,
-    componentName: 'DateTimeInput',
-    renderer: renderDateTimeInput,
-  },
-]);
+    componentName,
+    renderer,
+  })),
+);

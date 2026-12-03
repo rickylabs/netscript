@@ -187,7 +187,7 @@ Deno.test('76-key MCP UI styles enforce monotonic heading/weight/radius ramps, n
       const { variables: v } = resolveMcpUiHostStyles(preset.id, scheme);
       const label = `${preset.id}/${scheme}`;
 
-      // 1. Monotonic heading ramp (no cliffs, no regressions)
+      // 1. Monotonic heading ramp (no cliffs, no regressions; non-flat presets strictly ascend at 2xl -> 3xl)
       const headings = headingKeys.map((k) => toPx(v[k]));
       for (let i = 1; i < headings.length; i += 1) {
         assert(
@@ -195,6 +195,27 @@ Deno.test('76-key MCP UI styles enforce monotonic heading/weight/radius ramps, n
           `${label}: heading ramp regressed at ${headingKeys[i]} (${headings.join(' -> ')})`,
         );
       }
+      if (preset.id !== 'terminal') {
+        assert(
+          headings[6]! > headings[5]!,
+          `${label}: non-flat preset 3xl (${headings[6]}px) must exceed 2xl (${headings[5]}px)`,
+        );
+      }
+
+      // 1b. Descending border emphasis against primary background (primary >= secondary >= tertiary > 1.0)
+      const bgBorder = new Color(v['--color-background-primary']).to('srgb');
+      bgBorder.alpha = 1;
+      const bRatio = (val: string) =>
+        Color.contrast(bgBorder, compositeOver(new Color(val).to('srgb'), bgBorder), 'WCAG21');
+      const bp = bRatio(v['--color-border-primary']);
+      const bs = bRatio(v['--color-border-secondary']);
+      const bt = bRatio(v['--color-border-tertiary']);
+      assert(
+        bp >= bs - 0.001 && bs >= bt - 0.001 && bt > 1.0,
+        `${label}: border contrast must descend primary >= secondary >= tertiary > 1.0 (got ${
+          bp.toFixed(3)
+        } / ${bs.toFixed(3)} / ${bt.toFixed(3)})`,
+      );
 
       // 2. Monotonic font weights
       const weights = weightKeys.map((k) => Number(v[k]));

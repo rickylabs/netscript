@@ -35,14 +35,40 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
   await command.parse(['a2ui', '--routes', '--json']);
   assertEquals(await fs.exists(`${root}/islands/ui/A2uiSurfaceIsland.tsx`), true);
   assertEquals(await fs.exists(`${root}/assets/ui/a2ui-surface.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/button.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/progress.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/badge.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/checkbox.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/responsive-table.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/page-header.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/stats-grid.css`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/tool-call-card.css`), true);
   assertEquals(await fs.exists(`${root}/components/ui/tool-approval-card.tsx`), true);
   assertEquals(await fs.exists(`${root}/assets/ui/tool-approval-card.css`), true);
   assertEquals(await fs.exists(`${root}/components/ui/flow-diagram.tsx`), true);
   assertEquals(await fs.exists(`${root}/assets/ui/flow-diagram.css`), true);
+  const a2uiCss = await fs.readFile(`${root}/assets/styles.css`);
+  assertStringIncludes(a2uiCss, "./ui/a2ui-surface.css");
+  assertStringIncludes(a2uiCss, "./ui/progress.css");
+  assertStringIncludes(a2uiCss, "./ui/checkbox.css");
   assertEquals(await fs.exists(`${root}/routes/api/a2ui/action.ts`), true);
   const actionRoute = await fs.readFile(`${root}/routes/api/a2ui/action.ts`);
   assertStringIncludes(actionRoute, 'createA2uiActionHandler');
   assertStringIncludes(actionRoute, 'createInMemoryApprovalIntentStore');
+
+  // Standalone mcp-ui-widget install must also pull mcp-app-frame.css for its MCP Apps upgrade path
+  const widgetFs = new MemoryFileSystemAdapter();
+  await widgetFs.writeFile(`${root}/deno.json`, '{"imports":{}}\n');
+  await widgetFs.createDir(`${root}/routes`);
+  const widgetCmd = createUiAddCommand({
+    installDependencies: { fs: widgetFs },
+    resolveUiAppRoot: () => Promise.resolve(root),
+    print: () => {},
+  });
+  await widgetCmd.parse(['mcp-ui-widget', '--json']);
+  assertEquals(await widgetFs.exists(`${root}/assets/ui/mcp-app-frame.css`), true);
+  const widgetCss = await widgetFs.readFile(`${root}/assets/styles.css`);
+  assertStringIncludes(widgetCss, "./ui/mcp-app-frame.css");
 
   await command.parse([
     'mcp-apps',

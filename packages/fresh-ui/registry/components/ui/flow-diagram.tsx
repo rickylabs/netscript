@@ -121,13 +121,13 @@ export function FlowDiagram({
       data-direction={direction}
       data-state={diagramState}
     >
-      <div class='ns-flow-diagram__header' data-scope={S} data-part='header'>
+      <figcaption class='ns-flow-diagram__header' data-scope={S} data-part='header'>
         <div class='ns-flow-diagram__heading'>
           {title
             ? (
-              <figcaption class='ns-flow-diagram__title' data-scope={S} data-part='title'>
+              <span class='ns-flow-diagram__title' data-scope={S} data-part='title'>
                 {title}
-              </figcaption>
+              </span>
             )
             : null}
           {resolvedSummary
@@ -153,7 +153,7 @@ export function FlowDiagram({
           />
           {DIAGRAM_LABELS[diagramState]}
         </span>
-      </div>
+      </figcaption>
 
       <ol
         class='ns-flow-diagram__nodes'

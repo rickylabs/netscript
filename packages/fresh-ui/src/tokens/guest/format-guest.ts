@@ -43,46 +43,38 @@ function resolveConcreteValue(
   preferModern: boolean,
   seen: Set<string> = new Set(),
 ): string {
-  if (seen.has(name)) {
-    throw new Error(`Cyclic token reference while resolving guest token "${name}".`);
-  }
+  if (seen.has(name)) throw new Error(`Cyclic guest token reference "${name}".`);
   const token = tokens[name];
-  if (!token) throw new Error(`Missing required DTCG semantic token "${name}" for guest output.`);
+  if (!token) throw new Error(`Missing required DTCG semantic token "${name}".`);
   seen.add(name);
   try {
     if (!preferModern && token.type === 'color' && token.hex) return token.hex;
     const raw = token.value;
     if (!raw.includes('var(--ns-')) return raw;
-    return raw.replace(VAR_NS_RE, (_match, refName: string, fallback?: string) => {
-      if (Object.hasOwn(tokens, refName)) {
-        return resolveConcreteValue(tokens, refName, preferModern, new Set(seen));
+    return raw.replace(VAR_NS_RE, (_m, ref: string, fb?: string) => {
+      if (Object.hasOwn(tokens, ref)) {
+        return resolveConcreteValue(tokens, ref, preferModern, new Set(seen));
       }
-      if (fallback !== undefined) return fallback.trim();
-      throw new Error(`Unresolvable reference var(--ns-${refName}) inside token "${name}".`);
+      if (fb !== undefined) return fb.trim();
+      throw new Error(`Unresolvable var(--ns-${ref}) in "${name}".`);
     });
   } finally {
     seen.delete(name);
   }
 }
 
-function guestDeclarations(
-  context: TokenContextOutput,
-  modernKind?: ModernColorKind,
-): string {
+function guestDeclarations(context: TokenContextOutput, modernKind?: ModernColorKind): string {
   const lines: string[] = [];
   for (const name of CURATED_GUEST_TOKEN_NAMES) {
     const token = context.tokens[name];
     if (!token) continue;
-    const concreteFallback = resolveConcreteValue(context.tokens, name, false);
     if (!modernKind) {
-      lines.push(`  --ns-${name}: ${concreteFallback};`);
+      lines.push(`  --ns-${name}: ${resolveConcreteValue(context.tokens, name, false)};`);
       continue;
     }
     if (token.type !== 'color') continue;
-    const concreteModern = resolveConcreteValue(context.tokens, name, true);
-    if (classifyModernColor(concreteModern) === modernKind) {
-      lines.push(`  --ns-${name}: ${concreteModern};`);
-    }
+    const modern = resolveConcreteValue(context.tokens, name, true);
+    if (classifyModernColor(modern) === modernKind) lines.push(`  --ns-${name}: ${modern};`);
   }
   return lines.join('\n');
 }
@@ -218,14 +210,16 @@ function buildHeadingRamp(
   const t3 = Math.max(t2, titleP);
   const lgP = Math.min(t2, Math.max(mdP, Math.round(mdP * 1.33)));
   const xlP = Math.min(t2, Math.max(lgP, Math.round(lgP * 1.33)));
+  const twoXlP = Math.max(xlP, t2);
+  const threeXlP = t3 > twoXlP ? t3 : Math.round(twoXlP * 1.2);
   return [
     fmtLen(xsP, u),
     fmtLen(smP, u),
     fmtLen(mdP, u),
     fmtLen(lgP, u),
     fmtLen(xlP, u),
-    fmtLen(Math.max(xlP, t2), u),
-    fmtLen(Math.max(xlP, t2, t3), u),
+    fmtLen(twoXlP, u),
+    fmtLen(threeXlP, u),
   ];
 }
 
@@ -252,45 +246,23 @@ function buildRadii(
   ];
 }
 
-const DIRECT_MCP_KEYS: readonly (readonly [McpUiStyleVariableKey, string])[] = [
-  ['--color-background-tertiary', 'surface-raised'],
-  ['--color-background-inverse', 'inverse'],
-  ['--color-background-info', 'info-subtle'],
-  ['--color-background-danger', 'destructive-subtle'],
-  ['--color-background-success', 'success-subtle'],
-  ['--color-background-warning', 'warning-subtle'],
-  ['--color-background-disabled', 'state-disabled-container'],
-  ['--color-text-secondary', 'muted-fg'],
-  ['--color-text-tertiary', 'fg-subtle'],
-  ['--color-text-inverse', 'inverse-fg'],
-  ['--color-text-ghost', 'muted-fg'],
-  ['--color-text-info', 'info-text'],
-  ['--color-text-danger', 'destructive-text'],
-  ['--color-text-success', 'success-text'],
-  ['--color-text-warning', 'warning-text'],
-  ['--color-text-disabled', 'state-disabled-fg'],
-  ['--color-border-primary', 'border'],
-  ['--color-border-tertiary', 'border-hover'],
-  ['--color-border-inverse', 'border-strong'],
-  ['--color-border-info', 'info-border'],
-  ['--color-border-danger', 'destructive-border'],
-  ['--color-border-success', 'success-border'],
-  ['--color-border-warning', 'warning-border'],
-  ['--font-sans', 'font-sans'],
-  ['--font-mono', 'font-mono'],
-  ['--font-text-xs-size', 'text-xs'],
-  ['--font-text-sm-size', 'text-sm'],
-  ['--font-text-md-size', 'text-base'],
-  ['--font-text-lg-size', 'text-lg'],
-  ['--font-text-xs-line-height', 'leading-snug'],
-  ['--font-text-sm-line-height', 'leading-normal'],
-  ['--font-text-md-line-height', 'leading-normal'],
-  ['--font-text-lg-line-height', 'leading-relaxed'],
-  ['--border-width-regular', 'border-width'],
-  ['--shadow-sm', 'shadow-sm'],
-  ['--shadow-md', 'shadow-md'],
-  ['--shadow-lg', 'shadow-lg'],
-];
+const DIRECT_MCP_KEYS: readonly (readonly [McpUiStyleVariableKey, string])[] = (
+  '--color-background-tertiary:surface-raised --color-background-inverse:inverse ' +
+  '--color-background-info:info-subtle --color-background-danger:destructive-subtle ' +
+  '--color-background-success:success-subtle --color-background-warning:warning-subtle ' +
+  '--color-background-disabled:state-disabled-container --color-text-secondary:muted-fg ' +
+  '--color-text-tertiary:fg-subtle --color-text-inverse:inverse-fg --color-text-ghost:muted-fg ' +
+  '--color-text-info:info-text --color-text-danger:destructive-text --color-text-success:success-text ' +
+  '--color-text-warning:warning-text --color-text-disabled:state-disabled-fg ' +
+  '--color-border-inverse:border-strong --color-border-info:info-border ' +
+  '--color-border-danger:destructive-border --color-border-success:success-border ' +
+  '--color-border-warning:warning-border --font-sans:font-sans --font-mono:font-mono ' +
+  '--font-text-xs-size:text-xs --font-text-sm-size:text-sm --font-text-md-size:text-base ' +
+  '--font-text-lg-size:text-lg --font-text-xs-line-height:leading-snug ' +
+  '--font-text-sm-line-height:leading-normal --font-text-md-line-height:leading-normal ' +
+  '--font-text-lg-line-height:leading-relaxed --border-width-regular:border-width ' +
+  '--shadow-sm:shadow-sm --shadow-md:shadow-md --shadow-lg:shadow-lg'
+).split(' ').map((pair) => pair.split(':') as [McpUiStyleVariableKey, string]);
 
 function buildContextMcpUiVariables(context: TokenContextOutput): McpUiStyleVariables {
   const t = context.tokens;
@@ -324,14 +296,29 @@ function buildContextMcpUiVariables(context: TokenContextOutput): McpUiStyleVari
   rSizes.forEach((s, i) => {
     mapped[`--border-radius-${s}`] = rRamp[i]!;
   });
+  const bRaw1 = c('border');
+  const bRaw2 = bs;
+  const cRatio = (val: string) => {
+    const p = new Color(val).to('srgb');
+    p.toGamut({ space: 'srgb', method: 'css' });
+    return Color.contrast(bg1c, overBg(p, bg1c), 'WCAG21');
+  };
+  const b1 = cRatio(bRaw1) >= cRatio(bRaw2) ? bRaw1 : bRaw2;
+  const b2 = cRatio(bRaw1) >= cRatio(bRaw2) ? bRaw2 : bRaw1;
+  const b2c = overBg(new Color(b2).to('srgb'), bg1c);
+  b2c.toGamut({ space: 'srgb', method: 'css' });
+  const b3 = bg1c.range(b2c, { space: 'srgb' })(0.6).to('srgb').toString({ format: 'hex' });
+
   Object.assign(mapped, {
     '--color-background-primary': bg1,
     '--color-background-secondary': bg2,
     '--color-background-ghost': 'transparent',
     '--color-text-primary': c('fg'),
-    '--color-border-secondary': bs,
+    '--color-border-primary': b1,
+    '--color-border-secondary': b2,
+    '--color-border-tertiary': b3,
     '--color-border-ghost': 'transparent',
-    '--color-border-disabled': bs,
+    '--color-border-disabled': b2,
     '--color-ring-primary': ringOf('ring', 'border-control', 'fg'),
     '--color-ring-secondary': ringOf('ring', 'border-control', 'secondary-text', 'fg'),
     '--color-ring-inverse': ringOf('inverse', 'fg', 'border-control'),

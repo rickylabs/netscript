@@ -95,6 +95,7 @@
   flex: 0 0 auto;
   gap: 0;
 }
+.ns-flow-diagram__node-item[data-direction='vertical'] .ns-flow-diagram__node { flex: 0 0 auto; }
 .ns-flow-diagram__node {
   display: grid;
   align-content: start;

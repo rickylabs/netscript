@@ -7,7 +7,13 @@
 
 import { h } from 'preact';
 import type { A2uiComponentRenderer } from '../domain/registry-types.ts';
-import { extractAccessibilityProps, readNumberValue, readTextValue } from './render-helpers.ts';
+import {
+  dp,
+  extractAccessibilityProps,
+  readNumberValue,
+  readTextValue,
+  renderStatusBadge,
+} from './render-helpers.ts';
 
 function readStringProp(
   props: Readonly<Record<string, unknown>>,
@@ -66,22 +72,23 @@ export const renderFreshChart: A2uiComponentRenderer = (props, ctx) => {
   );
 };
 
-const dp = (scope: string, part: string, extra?: Record<string, unknown>) => ({
-  'data-scope': scope,
-  'data-part': part,
-  ...extra,
+const tc = (part: string, extra?: Record<string, unknown>) => ({
+  class: `ns-responsive-table__${part}`,
+  ...dp('table', part, extra),
 });
 
 /** Semantic Fresh-UI table renderer (`DataTable`, `Table`). */
 export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
-  const caption = readStringProp(props, 'caption', ctx.readDynamicValue) ||
-    readStringProp(props, 'title', ctx.readDynamicValue);
+  const rawCap = props.caption ?? props.title;
+  const caption = typeof rawCap === 'string' && ctx.getSurfaceState()?.components.has(rawCap)
+    ? ctx.renderChild(rawCap)
+    : readTextValue(ctx.readDynamicValue(rawCap)) || null;
   const rawCols = ctx.readDynamicValue(props.columns);
   const rawRows = ctx.readDynamicValue(props.rows);
   const columns = Array.isArray(rawCols)
     ? rawCols.map((col, idx) => {
       if (typeof col === 'string') {
-        return { key: col, header: col, align: undefined as string | undefined };
+        return { key: col, header: col, align: undefined as string | undefined, isStatus: false };
       }
       if (typeof col === 'object' && col !== null && !Array.isArray(col)) {
         const rec = col as Record<string, unknown>;
@@ -90,9 +97,16 @@ export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
           key,
           header: readTextValue(rec.header ?? rec.label) || key,
           align: typeof rec.align === 'string' ? rec.align : undefined,
+          isStatus: rec.cell === 'status' || rec.kind === 'status' || rec.format === 'status' ||
+            rec.variant === 'status',
         };
       }
-      return { key: String(idx), header: String(idx), align: undefined as string | undefined };
+      return {
+        key: String(idx),
+        header: String(idx),
+        align: undefined as string | undefined,
+        isStatus: false,
+      };
     })
     : [];
   const rows = Array.isArray(rawRows) ? rawRows : [];
@@ -115,59 +129,50 @@ export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
       : null,
     h(
       'div',
-      { class: 'ns-responsive-table__scroller', ...dp('table', 'scroller') },
+      tc('scroller'),
       h(
         'table',
-        { class: 'ns-responsive-table__table', ...dp('table', 'table') },
-        caption
-          ? h(
-            'caption',
-            { class: 'ns-responsive-table__caption', ...dp('table', 'caption') },
-            caption,
-          )
-          : null,
+        tc('table'),
+        caption ? h('caption', tc('caption'), caption) : null,
         columns.length > 0
           ? h(
             'thead',
-            { class: 'ns-responsive-table__head', ...dp('table', 'head') },
+            tc('head'),
             h(
               'tr',
               null,
               columns.map((c) =>
-                h('th', {
-                  key: c.key,
-                  scope: 'col',
-                  class: 'ns-responsive-table__header',
-                  ...dp('table', 'header', { 'data-align': c.align }),
-                }, c.header)
+                h(
+                  'th',
+                  { key: c.key, scope: 'col', ...tc('header', { 'data-align': c.align }) },
+                  c.header,
+                )
               ),
             ),
           )
           : null,
         h(
           'tbody',
-          { class: 'ns-responsive-table__body', ...dp('table', 'body') },
+          tc('body'),
           rows.map((row, rowIndex) => {
             const rec = typeof row === 'object' && row !== null && !Array.isArray(row)
               ? (row as Record<string, unknown>)
               : undefined;
             return h(
               'tr',
-              { key: rowIndex, class: 'ns-responsive-table__row', ...dp('table', 'row') },
-              columns.map((c) =>
-                h(
+              { key: rowIndex, ...tc('row') },
+              columns.map((c) => {
+                const text = readTextValue(rec ? rec[c.key] : row);
+                return h(
                   'td',
-                  {
-                    key: c.key,
-                    class: 'ns-responsive-table__cell',
-                    ...dp('table', 'cell', { 'data-label': c.header, 'data-align': c.align }),
-                  },
-                  h('span', {
-                    class: 'ns-responsive-table__cell-value',
-                    ...dp('table', 'cell-value'),
-                  }, rec ? readTextValue(rec[c.key]) : readTextValue(row)),
-                )
-              ),
+                  { key: c.key, ...tc('cell', { 'data-label': c.header, 'data-align': c.align }) },
+                  h(
+                    'span',
+                    tc('cell-value'),
+                    c.isStatus && text ? renderStatusBadge(text, text) : text,
+                  ),
+                );
+              }),
             );
           }),
         ),
@@ -188,6 +193,10 @@ export const renderFreshStatsGrid: A2uiComponentRenderer = (props, ctx) => {
   const labelNode = typeof props.label === 'string' ? ctx.renderChild(props.label) : null;
   const valueNode = typeof props.value === 'string' ? ctx.renderChild(props.value) : null;
   const detailNode = typeof props.detail === 'string' ? ctx.renderChild(props.detail) : null;
+  const sc = (part: string, extra?: Record<string, unknown>) => ({
+    class: `ns-stats-grid__${part}`,
+    ...dp('stats-grid', part, extra),
+  });
   const card = (
     key: number | undefined,
     lbl: unknown,
@@ -209,27 +218,9 @@ export const renderFreshStatsGrid: A2uiComponentRenderer = (props, ctx) => {
           'data-gap': 'sm',
           ...dp('stats-grid', 'body'),
         },
-        lbl
-          ? h(
-            'div',
-            { class: 'ns-stats-grid__header', ...dp('stats-grid', 'header') },
-            h('span', { class: 'ns-stats-grid__label', ...dp('stats-grid', 'label') }, lbl),
-          )
-          : null,
-        val !== null
-          ? h(
-            slot ? 'div' : 'p',
-            { class: 'ns-stats-grid__value', ...dp('stats-grid', 'value') },
-            val,
-          )
-          : null,
-        det !== null
-          ? h(
-            slot ? 'div' : 'p',
-            { class: 'ns-stats-grid__detail', ...dp('stats-grid', 'detail') },
-            det,
-          )
-          : null,
+        lbl ? h('div', sc('header'), h('span', sc('label'), lbl)) : null,
+        val !== null ? h(slot ? 'div' : 'p', sc('value'), val) : null,
+        det !== null ? h(slot ? 'div' : 'p', sc('detail'), det) : null,
       ),
     );
   return h(
