@@ -328,11 +328,13 @@ result. The engine extracts these resources and never renders them.
 Rendering belongs to the web layer, behind two guardrails that you install with
 `netscript ui:add ai`:
 
-- the `McpUiWidget` island, from the `@netscript/fresh-ui` copy registry, renders a `ui://`
-  resource in a sandboxed frame: sanitized, themed through the sandbox route and `no-referrer`;
-- the `createMcpSandboxHandler` route on `@netscript/fresh/ai/sandbox` serves the resource with
-  the active theme's tokens and a per-response CSP; see
-  [the `ui://` sandbox](/ai/durable-chat/#the-ui-sandbox).
+- the `McpAppFrameIsland` and `McpUiWidget` islands from the `@netscript/fresh-ui` copy registry
+  (`netscript ui:add mcp-apps --routes`) render `ui://` resources inside a two-origin sandboxed
+  frame;
+- the `createMcpSandboxHandler` route on `@netscript/fresh/ai/sandbox` serves the dedicated
+  cookieless proxy origin with per-response CSP and 76-key `McpUiHostStyles` theme tokens; see
+  [the two-origin MCP Apps sandbox](/ai/durable-chat/#the-two-origin-mcp-apps-sandbox-authorized-handlers)
+  and [Build generative UI with A2UI and MCP Apps](/ai/how-to/build-generative-ui/).
 
 > [!CAUTION]
 > Treat `ui://` resources as untrusted. Like the [`render_ui` tool](/ai/chat-ui/), model- or

@@ -20,6 +20,9 @@ interface TokenCommandOptions {
   readonly override?: string;
   readonly force?: boolean;
   readonly previews?: boolean;
+  readonly guestTokens?: boolean;
+  readonly apiOnly?: boolean;
+  readonly headless?: boolean;
 }
 
 /** Create the app-owned token source, build and cleanup commands. */
@@ -39,8 +42,30 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
     .option('--preset <id:string>', 'Language preset (defaults to app configuration)')
     .option('--previews', 'Write optional development design preset stylesheets')
     .option('--override <path:string>', 'Semantic DTCG override relative to the selected app')
+    .option(
+      '--no-guest-tokens',
+      'Skip standalone guest-tokens.css and 76-key mcp-ui-styles.json outputs',
+    )
+    .option('--api-only', 'Omit UI token files for API-only projects')
+    .option('--headless', 'Omit UI token files for headless projects')
     .action(async (options: TokenCommandOptions) => {
+      if (options.apiOnly || options.headless) {
+        const result = await buildAppTokens(
+          { ...options, root: options.projectRoot ?? '.' },
+          dependencies,
+        );
+        print(
+          result.skipped
+            ? 'Skipped UI token build for API-only/headless project.'
+            : `Built ${result.files.length} token assets for ${result.preset}.`,
+        );
+        return;
+      }
       const result = await buildAppTokens({ ...options, root: await root(options) }, dependencies);
+      if (result.skipped) {
+        print('Skipped UI token build for API-only/headless project.');
+        return;
+      }
       print(`Built ${result.files.length} token assets for ${result.preset}.`);
     });
   const clean = appCommand('clean', 'Remove generated token assets while retaining app sources')

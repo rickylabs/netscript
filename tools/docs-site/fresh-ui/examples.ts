@@ -121,6 +121,14 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   'desktop-only':
     '<C fallback={<p>Desktop binding unavailable in this browser.</p>}>Desktop content</C>',
   'mcp-ui-widget': '<C src="./widget/" theme="studio-utility" title="Host-provided MCP widget" />',
+  'a2ui-surface':
+    '<C surfaceId="demo-surface" messages={[{version:"1.0",createSurface:{surfaceId:"demo-surface",catalogId:"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}},{version:"1.0",updateComponents:{surfaceId:"demo-surface",components:[{id:"root",component:"Text",text:"All services operational"}]}}]} />',
+  'mcp-app-frame':
+    '<C sandboxProxyUrl="https://sandbox.acme.example/mcp-sandbox" title="Interactive MCP App" />',
+  'tool-approval-card':
+    '<C intentId="intent-42" operation="deployments.rollback" summary="Roll back checkout-api to revision 18." resourceLabel="service/checkout-api" risk="high" onApprove={(id)=>report(`Approved ${id}`)} onReject={(id)=>report(`Rejected ${id}`)} />',
+  'flow-diagram':
+    '<C title="Approval pipeline" nodes={[{id:"plan",label:"Plan",status:"done"},{id:"approve",label:"Approve",subtitle:"Single-use intent",status:"active"},{id:"deploy",label:"Deploy",status:"idle"}]} edges={[{from:"plan",to:"approve",label:"propose"},{from:"approve",to:"deploy",label:"execute"}]} onSelectNode={(id)=>report(`Selected ${id}`)} />',
 };
 
 /** New simple registry entries automatically get a real minimal component example. */

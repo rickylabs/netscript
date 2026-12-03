@@ -305,7 +305,7 @@ All three commands select a Fresh app with `--app <name>` from a workspace, or a
 | Command | Description |
 | --- | --- |
 | `netscript tokens init` | Copy the editable DTCG sources, `tokens.config.json`, and an empty semantic override. Flags: `--preset <id>` (NS One by default), `--force` (replace existing token sources and settings). |
-| `netscript tokens build` | Validate and compile five core web assets plus 24 opt-in preset stylesheets into app `assets/` (core) and `static/presets/` (previews). Flags: `--preset <id>` (override app settings), `--override <path>` (app-relative semantic alias layer applied last), `--previews` (explicitly write the 24 development preview stylesheets; default builds write only five core files). |
+| `netscript tokens build` | Validate and compile five core web assets plus `guest-tokens.css` and 76-key `mcp-ui-styles.json` into app `assets/`, plus 24 opt-in preset stylesheets into `static/presets/`. Flags: `--preset <id>` (override app settings), `--override <path>` (app-relative semantic alias layer applied last), `--previews` (explicitly write the 24 development preview stylesheets), `--no-guest-tokens` (omit standalone guest token outputs), `--api-only` / `--headless` (skip UI token files in API-only/headless projects). |
 | `netscript tokens clean` | Remove generated token files from `assets/` and the 24 known generated CSS files from `static/presets/`, preserving `theme-preset.json` so a non-default preset survives rebuild. Keep app CSS, settings, source documents and unrelated static files. |
 
 Build works with bundled sources before initialization and retains the app's installed registry
@@ -351,8 +351,9 @@ following registry and preset commands complete the setup and discovery workflow
 | Command | Behavior |
 | --- | --- |
 | `netscript ui:build --registry registry.json --source-root . --output public/r` | Validate local authoring and publish a static catalog plus one JSON file per item. Resolve source paths inside the declared source root. |
+| `netscript ui:catalog [--out <path>] [--builders <path>] [--app-contracts <path>] [--all] [--check] [--json]` | Compile `@netscript/fresh-ui/contracts` (`specId` / `tokenRoles`), `fresh-ui.lock.json`, and optional app contracts into deterministic A2UI v1.0 `catalog.json` and typed TypeScript macro builder stubs. |
 | `netscript ui:init --preset <code>` | Initialize the foundation using a token preset id, encoded/share preset, or URL theme/preset JSON. |
-| `netscript ui:add <name\|@namespace/name\|url> --diff` | Show installed/local/registry differences without writing application files. Omit `--diff` to install. Install a `registry:style` item or apply a preset with a `style` field to select component sources. |
+| `netscript ui:add <name\|@namespace/name\|url> --diff` | Show installed/local/registry differences without writing application files. Omit `--diff` to install. Install a `registry:style` item or apply a preset with a `style` field to select component sources. Pass `a2ui` or `mcp-apps` with `--routes` (plus `--sandbox-origin` / `--host-origin`) to scaffold `/api/a2ui/action`, `/api/mcp-apps/call`, and two-origin sandbox proxy files alongside the copy-owned islands. |
 | `netscript ui:view <reference>` | Print portable metadata and exact source files without installing. |
 | `netscript ui:search [query] --registry @acme` | Search item metadata in the built-in catalog or a configured namespace. |
 | `netscript ui:docs <reference>` | Show publisher documentation and Markdown file locations. |

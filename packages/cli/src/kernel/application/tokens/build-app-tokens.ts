@@ -14,6 +14,26 @@ import {
   tokenOutputFile,
 } from './token-files.ts';
 
+async function isHeadlessProject(
+  root: string,
+  fs: AppTokenDependencies['fs'],
+): Promise<boolean> {
+  const denoJsonPath = join(root, 'deno.json');
+  if (await fs.exists(denoJsonPath)) {
+    try {
+      const parsed = JSON.parse(await fs.readFile(denoJsonPath)) as {
+        readonly netscript?: { readonly apiOnly?: unknown; readonly headless?: unknown };
+      };
+      if (parsed.netscript?.apiOnly === true || parsed.netscript?.headless === true) {
+        return true;
+      }
+    } catch {
+      // Fall through to standard Fresh app validation below.
+    }
+  }
+  return false;
+}
+
 /** Validate the entire build before replacing the declared generated application assets. */
 export async function buildAppTokens(
   input: {
@@ -21,10 +41,20 @@ export async function buildAppTokens(
     readonly preset?: string;
     readonly override?: string;
     readonly previews?: boolean;
+    readonly guestTokens?: boolean;
+    readonly apiOnly?: boolean;
+    readonly headless?: boolean;
   },
   dependencies: AppTokenDependencies,
-): Promise<{ readonly preset: string; readonly files: readonly string[] }> {
+): Promise<{
+  readonly preset: string;
+  readonly files: readonly string[];
+  readonly skipped?: boolean;
+}> {
   const { fs, tokenEngine } = dependencies;
+  if (input.apiOnly || input.headless || await isHeadlessProject(input.root, fs)) {
+    return { preset: input.preset ?? 'none', files: [], skipped: true };
+  }
   await assertTokenApp(input.root, fs);
   const config = await readTokenConfig(input.root, fs);
   const defaults = await tokenEngine.defaults();
@@ -45,8 +75,17 @@ export async function buildAppTokens(
     ? await readTokenSources(input.root, config.sourceRoot, fs)
     : undefined;
   const override = await readTokenOverride(input.root, overridePath, fs);
-  const result = await tokenEngine.build({ preset, sources, override, previews: input.previews });
-  const outputFiles = await tokenEngine.outputFiles(input.previews);
+  const buildOptions = {
+    preset,
+    sources,
+    override,
+    previews: input.previews,
+    ...(input.guestTokens === false ? { guestTokens: false } : {}),
+  };
+  const result = await tokenEngine.build(buildOptions);
+  const outputFiles = input.guestTokens === false
+    ? await tokenEngine.outputFiles(input.previews, { guestTokens: false })
+    : await tokenEngine.outputFiles(input.previews);
   for (const name of outputFiles) {
     if (typeof result.files[name] !== 'string') throw new Error(`Token engine omitted ${name}`);
     appTokenPath(input.root, tokenOutputFile(name));

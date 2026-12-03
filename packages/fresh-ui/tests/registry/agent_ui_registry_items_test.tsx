@@ -1,0 +1,131 @@
+import { assert, assertEquals, assertExists, assertStringIncludes } from '@std/assert';
+import { render } from 'npm:preact-render-to-string@^6.8.3';
+import { h } from 'preact';
+import { A2UI_BASIC_CATALOG_ID } from '@netscript/ai/a2ui';
+import { freshUiRegistryManifest } from '../../registry.manifest.ts';
+import A2uiSurfaceIsland from '../../registry/islands/A2uiSurfaceIsland.tsx';
+import McpAppFrameIsland from '../../registry/islands/McpAppFrameIsland.tsx';
+import McpUiWidget from '../../registry/islands/McpUiWidget.tsx';
+import { ToolApprovalCard } from '../../registry/components/ui/tool-approval-card.tsx';
+import { FlowDiagram } from '../../registry/components/ui/flow-diagram.tsx';
+
+const AGENT_UI_REGISTRY_FILES = [
+  'registry/islands/A2uiSurfaceIsland.tsx',
+  'registry/islands/McpAppFrameIsland.tsx',
+  'registry/islands/McpUiWidget.tsx',
+  'registry/components/ui/tool-approval-card.tsx',
+  'registry/components/ui/flow-diagram.tsx',
+] as const;
+
+Deno.test('agent-UI Registry v2 items have zero L2->L2 registry imports', async () => {
+  for (const rel of AGENT_UI_REGISTRY_FILES) {
+    const source = await Deno.readTextFile(new URL(`../../${rel}`, import.meta.url));
+    const imports = [...source.matchAll(/from\s+['"]([^'"]+)['"]/g)].map((match) => match[1]);
+    for (const specifier of imports) {
+      assert(
+        !specifier.startsWith('./') &&
+          !specifier.includes('/components/ui/') &&
+          !specifier.startsWith('@/components/ui/'),
+        `${rel} must not import sibling L2 registry component: ${specifier}`,
+      );
+    }
+  }
+});
+
+Deno.test('manifest exposes a2ui and mcp-apps collections with the new Registry v2 items', () => {
+  const a2ui = freshUiRegistryManifest.collections.find((entry) => entry.name === 'a2ui');
+  assertExists(a2ui);
+  assertEquals(a2ui.items, ['theme-seed', 'a2ui-surface', 'tool-approval-card', 'flow-diagram']);
+
+  const mcpApps = freshUiRegistryManifest.collections.find((entry) => entry.name === 'mcp-apps');
+  assertExists(mcpApps);
+  assertEquals(mcpApps.items, ['theme-seed', 'mcp-app-frame', 'mcp-ui-widget']);
+
+  const ai = freshUiRegistryManifest.collections.find((entry) => entry.name === 'ai');
+  assertExists(ai);
+  for (const name of ['a2ui-surface', 'mcp-app-frame', 'tool-approval-card', 'flow-diagram']) {
+    assert(ai.items.includes(name), `Expected ai collection to include ${name}`);
+  }
+});
+
+Deno.test('A2uiSurfaceIsland renders A2UI v1.0 messages with Fresh UI registry', () => {
+  const html = render(h(A2uiSurfaceIsland, {
+    surfaceId: 's-1',
+    messages: [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 's-1',
+          catalogId: A2UI_BASIC_CATALOG_ID,
+        },
+      },
+      {
+        version: '1.0',
+        updateComponents: {
+          surfaceId: 's-1',
+          components: [{ id: 'root', component: 'Text', text: 'Cluster healthy' }],
+        },
+      },
+    ],
+  }));
+  assertStringIncludes(html, 'data-scope="a2ui-surface"');
+  assertStringIncludes(html, 'Cluster healthy');
+});
+
+Deno.test('McpAppFrameIsland and upgraded McpUiWidget render McpAppFrame SSR fallback cleanly', () => {
+  const islandHtml = render(h(McpAppFrameIsland, {
+    sandboxProxyUrl: 'https://sandbox.acme.example/mcp-sandbox',
+    resourceHtml: '<!doctype html><html><body>Hi</body></html>',
+    hostOrigin: 'https://app.acme.example',
+    grantToken: 'grant-1',
+  }));
+  assertStringIncludes(islandHtml, 'data-scope="mcp-app-frame"');
+
+  const upgradedWidgetHtml = render(h(McpUiWidget, {
+    src: '/mcp/ui?uri=ui://widget/chart',
+    theme: 'dark',
+    title: 'Interactive Chart',
+    sandboxProxyUrl: 'https://sandbox.acme.example/mcp-sandbox',
+    resourceHtml: '<!doctype html><html><body>Chart</body></html>',
+    mcpAppProps: { hostOrigin: 'https://app.acme.example' },
+  }));
+  assertStringIncludes(upgradedWidgetHtml, 'data-scope="mcp-ui-widget"');
+  assertStringIncludes(upgradedWidgetHtml, 'ns-mcp-app-frame');
+  assertStringIncludes(upgradedWidgetHtml, 'data-mcp-app-origin="https://sandbox.acme.example"');
+  assert(
+    !upgradedWidgetHtml.includes('/mcp/ui?uri='),
+    'Expected McpAppFrame path when sandboxProxyUrl + resourceHtml are provided',
+  );
+});
+
+Deno.test('ToolApprovalCard and FlowDiagram render accessible token-backed markup', () => {
+  const approvalHtml = render(h(ToolApprovalCard, {
+    intentId: 'intent-42',
+    operation: 'deployments.rollback',
+    summary: 'Roll back checkout service to revision 18.',
+    resourceLabel: 'service/checkout',
+    risk: 'high',
+    state: 'pending',
+  }));
+  assertStringIncludes(approvalHtml, 'data-scope="tool-approval-card"');
+  assertStringIncludes(approvalHtml, 'deployments.rollback');
+  assertStringIncludes(approvalHtml, 'intent-42');
+  assertStringIncludes(approvalHtml, 'Approve');
+
+  const diagramHtml = render(h(FlowDiagram, {
+    title: 'Approval Pipeline',
+    nodes: [
+      { id: 'plan', label: 'Plan', status: 'done' },
+      { id: 'approve', label: 'Approve', subtitle: 'Single-use intent', status: 'active' },
+      { id: 'deploy', label: 'Deploy', status: 'idle' },
+    ],
+    edges: [
+      { from: 'plan', to: 'approve', label: 'propose' },
+      { from: 'approve', to: 'deploy', label: 'execute' },
+    ],
+  }));
+  assertStringIncludes(diagramHtml, 'data-scope="flow-diagram"');
+  assertStringIncludes(diagramHtml, 'Approval Pipeline');
+  assertStringIncludes(diagramHtml, 'Single-use intent');
+  assertStringIncludes(diagramHtml, 'Plan → Approve (propose)');
+});

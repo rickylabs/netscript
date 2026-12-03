@@ -11,6 +11,15 @@ import {
   scaffoldUiPage,
   type UiGeneratedFileRole,
 } from '../../../../kernel/application/ui/page/web-scaffold.ts';
+import {
+  type AgentUiRouteTarget,
+  scaffoldAgentUiRoutes,
+  type ScaffoldAgentUiRoutesResult,
+} from '../../../../kernel/application/ui/agent-ui/scaffold-agent-ui-routes.ts';
+
+function isAgentUiTarget(value: string): value is AgentUiRouteTarget {
+  return value === 'a2ui' || value === 'mcp-apps';
+}
 /** Semantic roles emitted by the public data-screen scaffold. */
 export const UI_DATA_SCREEN_FILE_ROLES = [
   'page',
@@ -85,6 +94,19 @@ export function createUiAddCommand(
       '--client <service:string>',
       'Select the generated service query client for a data-bound page or island',
     )
+    .option(
+      '--routes',
+      'For a2ui and mcp-apps installs, scaffold optional Fresh API routes and two-origin sandbox proxy configuration',
+      { default: false },
+    )
+    .option(
+      '--sandbox-origin <origin:string>',
+      'Dedicated cookieless sandbox origin for mcp-apps --routes (defaults to http://127.0.0.1:8788)',
+    )
+    .option(
+      '--host-origin <origin:string>',
+      'Allowed host origin for mcp-apps --routes (defaults to http://127.0.0.1:5173)',
+    )
     .action(async (options: UiAddCommandInput, kind: string, name?: string): Promise<void> => {
       const projectRoot = await requireUiAppRoot(
         dependencies.resolveUiAppRoot,
@@ -121,10 +143,38 @@ export function createUiAddCommand(
         reportScaffold(result, options.dryRun ?? false, print);
         return;
       }
+      const agentTargets: AgentUiRouteTarget[] = [];
+      const installNames: string[] = [kind];
+      if (isAgentUiTarget(kind)) agentTargets.push(kind);
+      if (name) {
+        if (isAgentUiTarget(kind) && isAgentUiTarget(name) && kind !== name) {
+          installNames.push(name);
+          agentTargets.push(name);
+        } else {
+          throw new Error('Registry installation accepts one item reference.');
+        }
+      }
+      if (options.routes && agentTargets.length === 0) {
+        throw new Error('--routes is supported only for a2ui and mcp-apps installs.');
+      }
       if (options.dryRun) {
+        if (options.routes && agentTargets.length > 0) {
+          for (const target of agentTargets) {
+            const planned = await scaffoldAgentUiRoutes({
+              projectRoot,
+              target,
+              sandboxOrigin: options.sandboxOrigin,
+              hostOrigin: options.hostOrigin,
+              force: options.force,
+              dryRun: true,
+            }, dependencies.installDependencies.fs);
+            for (const file of planned.files) print(`Planned ${file.role}: ${file.path}`);
+            for (const step of planned.nextSteps) print(`Next: ${step}`);
+          }
+          return;
+        }
         throw new Error('--dry-run is supported only for page and island scaffolds.');
       }
-      if (name) throw new Error('Registry installation accepts one item reference.');
       if (options.registryRoot) {
         if (options.diff) {
           throw new Error('--diff requires a JSON registry rather than a legacy module override.');
@@ -132,21 +182,55 @@ export function createUiAddCommand(
         const result = await installUiRegistryItems({
           projectRoot,
           registryRoot: options.registryRoot,
-          names: [kind],
+          names: installNames,
           overwrite: options.force ?? false,
           theme: options.theme,
         }, dependencies.installDependencies);
         print(`Installed ${result.installedItems.length} Fresh UI registry items.`);
         print(`Copied ${result.copiedFiles.length} files.`);
+        if (options.routes) {
+          for (const target of agentTargets) {
+            const scaffolded = await scaffoldAgentUiRoutes({
+              projectRoot,
+              target,
+              sandboxOrigin: options.sandboxOrigin,
+              hostOrigin: options.hostOrigin,
+              force: options.force,
+            }, dependencies.installDependencies.fs);
+            for (const file of scaffolded.files) {
+              if (!scaffolded.skipped.includes(file.path)) {
+                print(`Generated ${file.role}: ${file.path}`);
+              }
+            }
+            for (const skipped of scaffolded.skipped) {
+              print(`Skipped existing route file: ${skipped}`);
+            }
+            for (const step of scaffolded.nextSteps) print(`Next: ${step}`);
+          }
+        }
         return;
       }
       const result = await installUiRegistry({
         root: projectRoot,
-        names: [kind],
+        names: installNames,
         force: options.force,
         theme: options.theme,
         diff: options.diff,
       }, dependencies.installDependencies);
-      reportUiRegistry(result, options, print);
+      const scaffoldedRoutes: ScaffoldAgentUiRoutesResult[] = [];
+      if (options.routes && !options.diff) {
+        for (const target of agentTargets) {
+          scaffoldedRoutes.push(
+            await scaffoldAgentUiRoutes({
+              projectRoot,
+              target,
+              sandboxOrigin: options.sandboxOrigin,
+              hostOrigin: options.hostOrigin,
+              force: options.force,
+            }, dependencies.installDependencies.fs),
+          );
+        }
+      }
+      reportUiRegistry(result, options, print, scaffoldedRoutes);
     });
 }

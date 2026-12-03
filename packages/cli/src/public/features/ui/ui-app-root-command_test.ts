@@ -1,8 +1,4 @@
-import {
-  assert,
-  assertEquals,
-  assertStringIncludes,
-} from 'jsr:@std/assert@^1';
+import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { join, resolve } from 'jsr:@std/path@^1';
 import { fromFileUrl } from 'jsr:@std/path@^1';
 import { stripAnsiCode } from '@std/fmt/colors';
@@ -10,6 +6,7 @@ import { stripAnsiCode } from '@std/fmt/colors';
 import { DenoFileSystem } from '../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { createPublicCommandTree } from '../root/public-command-tree.ts';
 import { createUiAddCommand } from './add/add-ui-command.ts';
+import { createUiCatalogCommand } from './protocol/catalog/catalog-ui-command.ts';
 import { createUiInitCommand } from './init/init-ui-command.ts';
 import { createUiListCommand } from './list/list-ui-command.ts';
 import { createUiRemoveCommand } from './remove/remove-ui-command.ts';
@@ -82,6 +79,10 @@ Deno.test('every ui command help documents --app', () => {
   const commands = [
     createUiInitCommand(dependencies),
     createUiAddCommand(dependencies),
+    createUiCatalogCommand({
+      fs,
+      resolveUiAppRoot: dependencies.resolveUiAppRoot,
+    }),
     createUiListCommand(dependencies),
     createUiUpdateCommand(dependencies),
     createUiRemoveCommand(dependencies),
@@ -91,7 +92,7 @@ Deno.test('every ui command help documents --app', () => {
     const help = stripAnsiCode(command.getHelp()).replace(/\s+/g, ' ');
     assertStringIncludes(help, '--app <name>');
   }
-  assertEquals(commands.length, 5);
+  assertEquals(commands.length, 6);
 });
 
 Deno.test('ambiguous ui command process exits non-zero and prints actual candidate apps', async () => {

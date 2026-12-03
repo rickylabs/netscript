@@ -1,4 +1,5 @@
 import type { UiScaffoldResult } from '../../../../kernel/application/ui/page/web-scaffold.ts';
+import type { ScaffoldAgentUiRoutesResult } from '../../../../kernel/application/ui/agent-ui/scaffold-agent-ui-routes.ts';
 import type { UiRegistryInstallPlan } from '../../../../kernel/application/ui/v2/install-registry.ts';
 
 /** Render scaffold plans without exposing filesystem adapters to command presentation. */
@@ -17,7 +18,11 @@ export function reportUiRegistry(
   result: UiRegistryInstallPlan,
   options: { diff?: boolean; json?: boolean },
   print: (message: string) => void,
+  routes?: readonly ScaffoldAgentUiRoutesResult[],
 ): void {
+  const routeFiles = routes?.flatMap((entry) => entry.files.map((file) => file.path)) ?? [];
+  const skippedRoutes = routes?.flatMap((entry) => entry.skipped) ?? [];
+  const nextSteps = routes?.flatMap((entry) => entry.nextSteps) ?? [];
   if (options.json) {
     print(
       JSON.stringify(
@@ -26,6 +31,7 @@ export function reportUiRegistry(
           copiedFiles: result.copiedFiles,
           drifted: result.drifted,
           diffs: result.diffs,
+          ...(routes && routes.length > 0 ? { scaffoldedRoutes: routeFiles, skippedRoutes } : {}),
         },
         null,
         2,
@@ -42,5 +48,12 @@ export function reportUiRegistry(
     print(`Installed ${result.entries.length} Fresh UI registry items.`);
     print(`Copied ${result.copiedFiles.length} files.`);
     for (const path of result.drifted) print(`Skipped locally edited copy: ${path}`);
+    for (const entry of routes ?? []) {
+      for (const file of entry.files) {
+        if (!entry.skipped.includes(file.path)) print(`Generated ${file.role}: ${file.path}`);
+      }
+      for (const skipped of entry.skipped) print(`Skipped existing route file: ${skipped}`);
+    }
+    for (const step of nextSteps) print(`Next: ${step}`);
   }
 }

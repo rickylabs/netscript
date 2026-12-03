@@ -17,9 +17,16 @@ export class FreshUiTokenEngine implements TokenEnginePort {
     );
   }
 
-  async outputFiles(previews = false): Promise<readonly string[]> {
+  async outputFiles(
+    previews = false,
+    options?: { readonly guestTokens?: boolean },
+  ): Promise<readonly string[]> {
     const metadata = await import('@netscript/fresh-ui/token-config');
-    return [...metadata.APP_TOKEN_FILES, ...(previews ? metadata.PREVIEW_TOKEN_FILES : [])];
+    return [
+      ...metadata.APP_TOKEN_FILES,
+      ...(options?.guestTokens === false ? [] : metadata.GUEST_TOKEN_FILES),
+      ...(previews ? metadata.PREVIEW_TOKEN_FILES : []),
+    ];
   }
 
   async defaults(): Promise<TokenEngineDefaults> {
@@ -46,6 +53,7 @@ export class FreshUiTokenEngine implements TokenEnginePort {
       preset: options.preset,
       target: 'app',
       previews: options.previews,
+      guestTokens: options.guestTokens ?? true,
       sources: options.sources
         ? {
           resolver: JSON.parse(resolver),

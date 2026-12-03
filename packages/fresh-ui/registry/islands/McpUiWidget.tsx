@@ -19,11 +19,12 @@
 
 import { h } from 'preact';
 import type { VNode } from 'preact';
+import { McpAppFrame, type McpAppFrameProps } from '@netscript/fresh-ui/mcp-apps';
 
 /** Props for {@link McpUiWidget}. */
 export interface McpUiWidgetProps {
   /**
-   * The resolved `ui://` source served by the FA3 sandbox route (an absolute
+   * The resolved `ui://` source served by the sandbox route (an absolute
    * URL or an app-relative path to that handler). This is the frame origin; it
    * must never be a same-origin application route.
    */
@@ -38,6 +39,16 @@ export interface McpUiWidgetProps {
    * every render path. Defaults to {@link MCP_UI_WIDGET_DEFAULT_SANDBOX}.
    */
   sandbox?: string;
+  /**
+   * Optional dedicated two-origin MCP Apps sandbox proxy URL. When paired with
+   * `resourceHtml`, `<McpUiWidget>` mounts {@link McpAppFrame} with full
+   * JSON-RPC 2.0 host-bridge support instead of a display-only `<iframe>`.
+   */
+  sandboxProxyUrl?: string;
+  /** Optional server-fetched MCP App HTML document paired with `sandboxProxyUrl`. */
+  resourceHtml?: string;
+  /** Optional additional {@link McpAppFrameProps} forwarded when mounting `<McpAppFrame>`. */
+  mcpAppProps?: Omit<McpAppFrameProps, 'sandboxProxyUrl' | 'resourceHtml'>;
 }
 
 /** The only sandbox token granted by default: scripts, never same-origin. */
@@ -144,6 +155,21 @@ export function mcpUiFrameAttributes(props: McpUiWidgetProps): McpUiFrameAttribu
  * @returns A hydrated iframe keyed on the active theme.
  */
 export default function McpUiWidget(props: McpUiWidgetProps): VNode {
+  if (props.sandboxProxyUrl && props.resourceHtml !== undefined) {
+    const colorScheme = props.theme === 'dark' ? 'dark' : 'light';
+    return (
+      <div class='ns-mcp-ui-widget' data-part='root' data-scope='mcp-ui-widget'>
+        <McpAppFrame
+          {...props.mcpAppProps}
+          sandboxProxyUrl={props.sandboxProxyUrl}
+          resourceHtml={props.resourceHtml}
+          title={props.title ?? props.mcpAppProps?.title ?? MCP_UI_WIDGET_DEFAULT_TITLE}
+          colorScheme={props.mcpAppProps?.colorScheme ?? colorScheme}
+        />
+      </div>
+    );
+  }
+
   const attributes = mcpUiFrameAttributes(props);
 
   // The frame is created with `h()` instead of a JSX literal: the precompile

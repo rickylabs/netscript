@@ -4,6 +4,8 @@ export interface TokenEngineBuildOptions {
   readonly sources?: Readonly<Record<string, string>>;
   readonly override?: string;
   readonly previews?: boolean;
+  /** Emit standalone guest-iframe CSS and 76-key MCP Apps styles alongside core app tokens. */
+  readonly guestTokens?: boolean;
 }
 
 /** Bundled inputs and the web output contract, loaded only for token commands. */
@@ -17,7 +19,10 @@ export interface TokenEngineDefaults {
 export interface TokenEnginePort {
   /** Convert validated Figma transport with the public shared importer, without filesystem IO. */
   figmaSources?(bundle: unknown): Promise<Readonly<Record<string, string>>>;
-  outputFiles(previews?: boolean): Promise<readonly string[]>;
+  outputFiles(
+    previews?: boolean,
+    options?: { readonly guestTokens?: boolean },
+  ): Promise<readonly string[]>;
   defaults(): Promise<TokenEngineDefaults>;
   build(options: TokenEngineBuildOptions): Promise<{
     readonly preset: string;

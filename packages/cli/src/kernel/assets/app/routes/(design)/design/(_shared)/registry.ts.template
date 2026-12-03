@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 117,
+  'total': 121,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -786,6 +786,34 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'description':
       'Wrapping multi-value token input with delimiter and paste splitting, per-chip validation, and optional Combobox suggestions.',
   },
+  {
+    'name': 'a2ui-surface',
+    'kind': 'island',
+    'layer': 3,
+    'description':
+      'Copy-owned Preact island rendering A2UI v1.0 declarative surfaces over the Fresh UI catalog with action POST bindings.',
+  },
+  {
+    'name': 'mcp-app-frame',
+    'kind': 'island',
+    'layer': 3,
+    'description':
+      'Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame wired to /api/mcp-apps/call.',
+  },
+  {
+    'name': 'tool-approval-card',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.',
+  },
+  {
+    'name': 'flow-diagram',
+    'kind': 'component',
+    'layer': 2,
+    'description':
+      'Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.',
+  },
 ];
 
 export const registryCollections: readonly RegistryCatalogCollection[] = [
@@ -857,7 +885,28 @@ export const registryCollections: readonly RegistryCatalogCollection[] = [
       'markdown',
       'chat-render',
       'mcp-ui-widget',
+      'a2ui-surface',
+      'mcp-app-frame',
+      'tool-approval-card',
+      'flow-diagram',
       'render-ui',
+    ],
+  },
+  {
+    'name': 'a2ui',
+    'items': [
+      'theme-seed',
+      'a2ui-surface',
+      'tool-approval-card',
+      'flow-diagram',
+    ],
+  },
+  {
+    'name': 'mcp-apps',
+    'items': [
+      'theme-seed',
+      'mcp-app-frame',
+      'mcp-ui-widget',
     ],
   },
   {

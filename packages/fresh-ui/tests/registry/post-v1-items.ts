@@ -28,8 +28,15 @@ export const POST_V1_COMPONENTS: readonly string[] = [
   'chips-input',
 ];
 
-/** Non-component support items added after the frozen v1 baseline. */
-export const POST_V1_SUPPORT: readonly string[] = ['calendar-date', 'menu-items'];
+/** Non-component support and agent-UI items added after the frozen v1 baseline. */
+export const POST_V1_SUPPORT: readonly string[] = [
+  'calendar-date',
+  'menu-items',
+  'a2ui-surface',
+  'mcp-app-frame',
+  'tool-approval-card',
+  'flow-diagram',
+];
 
 /** Existing copies missing only their actual package runtime dependency. */
 export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
@@ -37,6 +44,7 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'command-palette',
   'code-block',
   'pagination',
+  'mcp-ui-widget',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */

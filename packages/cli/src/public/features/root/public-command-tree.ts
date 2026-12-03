@@ -1,4 +1,5 @@
 import { createUiApplyCommand } from '../ui/apply/apply-ui-command.ts';
+import { createUiCatalogCommand } from '../ui/protocol/catalog/catalog-ui-command.ts';
 import { createUiInspectCommand } from '../ui/protocol/inspect/inspect-ui-command.ts';
 import { createUiRegistryCommand } from '../ui/protocol/registry/ui-registry-command.ts';
 import { createUiPresetCommand } from '../ui/protocol/preset/ui-preset-command.ts';
@@ -106,6 +107,14 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
         fs: dependencies.fs,
         paths: dependencies.uiRegistryPaths,
         resolvePath: host.resolvePath,
+      }),
+  });
+  registry.register('ui:catalog', {
+    id: 'ui:catalog',
+    create: ({ dependencies }) =>
+      createUiCatalogCommand({
+        fs: dependencies.fs,
+        resolveUiAppRoot: dependencies.resolveUiAppRoot,
       }),
   });
   registry.register('ui:add', {
