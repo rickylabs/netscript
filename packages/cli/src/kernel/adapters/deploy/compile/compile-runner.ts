@@ -116,7 +116,8 @@ export async function compileTarget(
       outputPath,
       sizeBytes: 0,
       durationMs: performance.now() - startTime,
-      error: 'requireBundle cannot be combined with cachedOnly because deno bundle does not support --cached-only',
+      error:
+        'requireBundle cannot be combined with cachedOnly because deno bundle does not support --cached-only',
       profile: v8Profile.profile,
       v8Flags: v8Profile.flagsArray,
       bundled: false,

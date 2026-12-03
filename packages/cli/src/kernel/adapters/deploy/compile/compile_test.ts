@@ -85,55 +85,59 @@ async function createCompileProject(): Promise<string> {
   );
   await Deno.writeTextFile(
     resolve(projectRoot, 'dotnet', 'AppHost', 'appsettings.json'),
-    JSON.stringify({
-      NetScript: {
-        Services: {
-          users: {
-            Runtime: 'deno',
-            Port: 3001,
-            Entrypoint: 'src/main.ts',
-            Workdir: 'services/users',
+    JSON.stringify(
+      {
+        NetScript: {
+          Services: {
+            users: {
+              Runtime: 'deno',
+              Port: 3001,
+              Entrypoint: 'src/main.ts',
+              Workdir: 'services/users',
+            },
+            orders: {
+              Runtime: 'deno',
+              Port: 3002,
+              Entrypoint: 'src/main.ts',
+              Workdir: 'services/orders',
+              ServiceReferences: ['users'],
+            },
           },
-          orders: {
-            Runtime: 'deno',
-            Port: 3002,
-            Entrypoint: 'src/main.ts',
-            Workdir: 'services/orders',
-            ServiceReferences: ['users'],
+          Plugins: {
+            'workers-api': {
+              Enabled: true,
+              Workdir: 'plugins/workers',
+              Entrypoint: 'services/src/main.ts',
+            },
           },
-        },
-        Plugins: {
-          'workers-api': {
-            Enabled: true,
-            Workdir: 'plugins/workers',
-            Entrypoint: 'services/src/main.ts',
-          },
-        },
-        BackgroundProcessors: {
-          workers: {
-            Enabled: true,
-            Workdir: 'workers',
-            Entrypoint: 'bin/combined.ts',
-            Concurrency: 2,
-            ConcurrencyEnvVar: 'WORKERS_CONCURRENCY',
-          },
-          sagas: {
-            Enabled: true,
-            Workdir: 'sagas',
-            Entrypoint: 'bin/combined.ts',
-            ConcurrencyEnvVar: 'SAGA_CONCURRENCY',
-          },
-          triggers: {
-            Enabled: true,
-            Workdir: 'plugins/triggers',
-            Entrypoint: 'src/runtime/trigger-processor.ts',
-            Concurrency: 10,
-            ConcurrencyEnvVar: 'TRIGGER_CONCURRENCY',
-            WatchDirs: ['plugins/triggers/events'],
+          BackgroundProcessors: {
+            workers: {
+              Enabled: true,
+              Workdir: 'workers',
+              Entrypoint: 'bin/combined.ts',
+              Concurrency: 2,
+              ConcurrencyEnvVar: 'WORKERS_CONCURRENCY',
+            },
+            sagas: {
+              Enabled: true,
+              Workdir: 'sagas',
+              Entrypoint: 'bin/combined.ts',
+              ConcurrencyEnvVar: 'SAGA_CONCURRENCY',
+            },
+            triggers: {
+              Enabled: true,
+              Workdir: 'plugins/triggers',
+              Entrypoint: 'src/runtime/trigger-processor.ts',
+              Concurrency: 10,
+              ConcurrencyEnvVar: 'TRIGGER_CONCURRENCY',
+              WatchDirs: ['plugins/triggers/events'],
+            },
           },
         },
       },
-    }, null, 2),
+      null,
+      2,
+    ),
   );
   return projectRoot;
 }

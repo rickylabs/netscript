@@ -23,10 +23,7 @@ import {
 } from './compile-profiles.ts';
 import { bundleTarget } from './compile-bundler.ts';
 import { compileTarget } from './compile-runner.ts';
-import {
-  resolveTargetWorkerIncludes,
-  scanPrismaWasmEngines,
-} from './compile-worker-includes.ts';
+import { resolveTargetWorkerIncludes, scanPrismaWasmEngines } from './compile-worker-includes.ts';
 import {
   buildContainerDenoRunArgs,
   buildLinuxContainerRuntimeConfig,
