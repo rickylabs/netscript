@@ -26,6 +26,7 @@ Deno.test('MCP tool calls prefer the active request, then the remote carrier, th
   const tracer = provider.getTracer('mcp-app-parenting-test');
   const handler = createMcpAppCallHandler({
     tracer,
+    allowUnauthenticatedDevMode: true,
     clients: {
       server: () => ({
         listTools: () =>

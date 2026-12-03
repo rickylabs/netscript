@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import {
   createMcpTransportPoolFromTransports,
   type McpConnectionState,
@@ -99,10 +99,19 @@ function jsonRequest(serverId: string, body: Readonly<Record<string, unknown>>):
   });
 }
 
+Deno.test('createMcpAppCallHandler throws at startup when authorize is omitted without dev opt-out', () => {
+  const transport = new FakeMcpTransport('widgets', 'weather');
+  const pool = new RecordingPool({ transports: [transport] });
+  assertThrows(() => createMcpAppCallHandler({ clients: pool }));
+});
+
 Deno.test('createMcpAppCallHandler routes same-server tool calls through the pool', async () => {
   const transport = new FakeMcpTransport('widgets', 'weather');
   const pool = new RecordingPool({ transports: [transport] });
-  const handler = createMcpAppCallHandler({ clients: pool });
+  const handler = createMcpAppCallHandler({
+    clients: pool,
+    allowUnauthenticatedDevMode: true,
+  });
 
   const response = await handler(jsonRequest('widgets', {
     threadId: 'thread-1',
@@ -123,7 +132,10 @@ Deno.test('createMcpAppCallHandler rejects cross-server body ids before transpor
   const widgets = new FakeMcpTransport('widgets', 'weather');
   const admin = new FakeMcpTransport('admin', 'delete_all');
   const pool = createMcpTransportPoolFromTransports({ transports: [widgets, admin] });
-  const handler = createMcpAppCallHandler({ clients: pool });
+  const handler = createMcpAppCallHandler({
+    clients: pool,
+    allowUnauthenticatedDevMode: true,
+  });
 
   const response = await handler(jsonRequest('widgets', {
     serverId: 'admin',
@@ -143,7 +155,10 @@ Deno.test('createMcpAppCallHandler rejects cross-server body ids before transpor
 Deno.test('createMcpAppCallHandler uses the warm pool client for stdio-like transports', async () => {
   const stdio = new FakeMcpTransport('stdio-demo', 'inspect');
   const pool = createMcpTransportPoolFromTransports({ transports: [stdio] });
-  const handler = createMcpAppCallHandler({ clients: pool });
+  const handler = createMcpAppCallHandler({
+    clients: pool,
+    allowUnauthenticatedDevMode: true,
+  });
 
   const response = await handler(jsonRequest('stdio-demo', {
     serverId: 'stdio-demo',
@@ -162,7 +177,11 @@ Deno.test('createMcpAppCallHandler emits an mcp.tool.call span', async () => {
   const transport = new FakeMcpTransport('widgets', 'weather');
   const pool = createMcpTransportPoolFromTransports({ transports: [transport] });
   const tracer = createInMemorySpanRecorder();
-  const handler = createMcpAppCallHandler({ clients: pool, tracer });
+  const handler = createMcpAppCallHandler({
+    clients: pool,
+    tracer,
+    allowUnauthenticatedDevMode: true,
+  });
 
   const response = await handler(jsonRequest('widgets', {
     serverId: 'widgets',

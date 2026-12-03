@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import { createMcpSandboxHandler } from './sandbox.ts';
 
 const sampleUri = 'ui://widgets.example/weather/card.js';
@@ -73,9 +73,9 @@ Deno.test('falls back to the first record theme when the default theme is absent
   assertStringIncludes(body, '--ns-color-text: #eeeeee;');
 });
 
-Deno.test('derives the CSP header and meta tag from a representative ui:// URI', async () => {
+Deno.test('enforces hardened direct-resource CSP with sandbox allow-scripts and no ui:// source', async () => {
   const handler = createMcpSandboxHandler({
-    resolveResource: () => '<script src="ui://widgets.example/weather/card.js"></script>',
+    resolveResource: () => '<script>window.__ok = true;</script>',
     themes: { default: { '--ns-color-accent': 'oklch(65% 0.2 240)' } },
   });
 
@@ -85,11 +85,84 @@ Deno.test('derives the CSP header and meta tag from a representative ui:// URI',
 
   assertEquals(
     csp,
-    "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; img-src 'self' data: blob:; style-src 'self' 'sha256-xfXIkm+dPbavfhs+2rhrubbW9eeLXPX7NrQGUFFDg2A='; script-src 'self' 'ui://widgets.example/weather/card.js'; frame-src 'self' 'ui://widgets.example/weather/card.js'",
+    "sandbox allow-scripts; frame-ancestors https://app.test; default-src 'none'; object-src 'none'; form-action 'none'; base-uri 'self'; frame-src 'none'; connect-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; media-src 'none'; worker-src 'none'",
   );
+  assert(!csp?.includes('ui://'), 'direct-resource CSP must never emit invalid ui:// source');
+  assertEquals(response.headers.get('cache-control'), 'no-store');
+  assertEquals(response.headers.get('x-netscript-mcp-sandbox-mode'), 'direct-resource');
   assertStringIncludes(
     body,
     'http-equiv="Content-Security-Policy" content="default-src \'none\';',
+  );
+});
+
+Deno.test('mode: proxy serves cookieless nonce-gated two-origin outer proxy and rejects wildcard hosts', async () => {
+  assertThrows(() =>
+    createMcpSandboxHandler({
+      mode: 'proxy',
+      allowedHostOrigins: ['*'],
+    })
+  );
+  assertThrows(() =>
+    createMcpSandboxHandler({
+      mode: 'proxy',
+      allowedHostOrigins: [],
+    })
+  );
+
+  const handler = createMcpSandboxHandler({
+    mode: 'proxy',
+    allowedHostOrigins: ['https://app.acme.example'],
+  });
+
+  const postRes = await handler(new Request('https://sandbox.acme.example/', { method: 'POST' }));
+  assertEquals(postRes.status, 405);
+
+  const response = await handler(new Request('https://sandbox.acme.example/'));
+  const body = await response.text();
+  const csp = response.headers.get('content-security-policy') ?? '';
+
+  assertEquals(response.status, 200);
+  assertEquals(response.headers.get('x-frame-options'), null);
+  assertEquals(response.headers.get('set-cookie'), null);
+  assertEquals(response.headers.get('cache-control'), 'no-store');
+  assertEquals(response.headers.get('x-netscript-mcp-sandbox-mode'), 'proxy');
+  assertStringIncludes(csp, "default-src 'none'");
+  assertStringIncludes(csp, "connect-src 'none'");
+  assertStringIncludes(csp, "frame-src 'self'");
+  assertStringIncludes(csp, 'frame-ancestors https://app.acme.example');
+  assert(!csp.includes("'unsafe-inline'"), 'outer proxy CSP must use nonce, never unsafe-inline');
+  assertStringIncludes(body, 'ui/notifications/sandbox-proxy-ready');
+  assertStringIncludes(body, 'ui/notifications/sandbox-resource-ready');
+
+  // Guest shell enforces server-validated HTTP sandbox CSP and fails closed on hostile origins.
+  const guestUrl = new URL('https://sandbox.acme.example/');
+  guestUrl.searchParams.set('__netscript_mcp_guest', '1');
+  guestUrl.searchParams.set(
+    'csp',
+    JSON.stringify({ connectDomains: ['https://api.acme.example'] }),
+  );
+  const guestRes = await handler(new Request(guestUrl.href));
+  const guestCsp = guestRes.headers.get('content-security-policy') ?? '';
+  assertEquals(guestRes.status, 200);
+  assertEquals(guestRes.headers.get('x-netscript-mcp-sandbox-mode'), 'guest-shell');
+  assertStringIncludes(guestCsp, 'sandbox allow-scripts;');
+  assertStringIncludes(
+    guestCsp,
+    'frame-ancestors https://sandbox.acme.example https://app.acme.example;',
+  );
+  assertStringIncludes(guestCsp, 'connect-src https://api.acme.example;');
+
+  const hostileUrl = new URL('https://sandbox.acme.example/');
+  hostileUrl.searchParams.set('__netscript_mcp_guest', '1');
+  hostileUrl.searchParams.set(
+    'csp',
+    JSON.stringify({ connectDomains: ['https://app.acme.example'] }),
+  );
+  const hostileRes = await handler(new Request(hostileUrl.href));
+  assertStringIncludes(
+    hostileRes.headers.get('content-security-policy') ?? '',
+    "connect-src 'none';",
   );
 });
 

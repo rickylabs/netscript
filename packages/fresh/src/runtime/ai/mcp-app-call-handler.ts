@@ -1,383 +1,360 @@
 /**
- * FA4 — MCP App widget action call handler for `@netscript/fresh/ai`.
+ * MCP App widget call and resource handler for `@netscript/fresh/ai/sandbox`.
  *
- * The handler is intentionally route-agnostic: a Fresh route mounts it at the
- * server-rendered widget call endpoint and stamps that endpoint with
- * `?serverId=<mcp-server>`. Widget JSON may echo a `serverId`, but this handler
- * treats the body value as untrusted and rejects it when it differs from the
- * server id carried by the route URL. Calls then execute through the shared
- * keep-alive {@linkcode McpTransportPool}, so chat turns and widget actions use
- * the same warm MCP transports, including non-reconnectable stdio children.
+ * Enforces fail-closed server-held authorization in strict order:
+ * 1. Startup `authorize` guard (throws unless `allowUnauthenticatedDevMode: true`).
+ * 2. Raw HTTP body byte cap (`<= 64 KiB`) BEFORE `JSON.parse` + bounded `validateBridgePayload`.
+ * 3. CSRF verification (`Origin` / `Sec-Fetch-Site` + optional token verifier).
+ * 4. Principal authentication (`authorize(req)`).
+ * 5. Server-held or HMAC-signed App Invocation Grant lookup/verification (authoritative `serverId`,
+ *    `resourceUri`, and `allowedTools` come exclusively from the grant).
+ * 6. Per-user delegated `resolveClient(ctx)` for BOTH `resources/read` and `tools/call` — failing
+ *    closed (`403`) on resolution failure without ever falling back to a shared `clients` pool.
+ * 7. `_meta.ui.visibility` enforcement ensuring model-only tools cannot be invoked by apps.
+ * 8. OpenTelemetry `mcp.tool.call` / `mcp.resource.read` span with W3C `traceparent` propagation.
  *
  * @module
  */
 
-import { getParentContextFromHeaders, hasActiveSpan } from '@netscript/telemetry/context';
-import { getActiveContext, getTracer } from '@netscript/telemetry/tracer';
+import { assertToolCallableByCaller } from '@netscript/ai/mcp-apps';
+import type { McpAppInvocationGrant } from './sandbox-handlers/mcp-app-grants.ts';
+import {
+  findExposedTool,
+  freshAiMcpTracer,
+  isResourcePermittedByGrant,
+  type McpAppCallAttributes,
+  type McpAppCallAttributeValue,
+  type McpAppCallClientPool,
+  type McpAppCallDelegatedClient,
+  type McpAppCallHandlerOptions,
+  type McpAppCallResourceResult,
+  type McpAppCallServerClient,
+  type McpAppCallSpan,
+  type McpAppCallSpanKind,
+  type McpAppCallSpanOptions,
+  type McpAppCallToolDescriptor,
+  type McpAppCallToolResult,
+  type McpAppCallTraceContext,
+  type McpAppCallTracer,
+  type McpAppResolveClientContext,
+  parentFromRequest,
+  parseMcpAppBody,
+  prefixedToolName,
+  principalMatchesGrant,
+  requestServerId,
+  withMcpAppSpan,
+} from './sandbox-handlers/mcp-app-call-types.ts';
+import {
+  DEFAULT_MAX_JSON_BODY_BYTES,
+  readBoundedJsonBody,
+  runSandboxAuthorize,
+  sandboxJsonResponse,
+  type SandboxPrincipal,
+  verifyCsrfRequest,
+} from './sandbox-handlers/security-guards.ts';
 
-const DEFAULT_SERVER_QUERY_PARAM = 'serverId';
-const DEFAULT_TOOL_NAME_SEPARATOR = '__';
-const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
-const MCP_APP_CALL_SPAN = 'mcp.tool.call';
-const MCP_APP_TRACER = '@netscript/fresh/ai/mcp-app';
-const SPAN_KIND_CLIENT: McpAppCallSpanKind = 2;
-const SPAN_STATUS_OK = 1;
-const SPAN_STATUS_ERROR = 2;
-
-/** Span context propagated into MCP App call spans. */
-export interface McpAppCallTraceContext {
-  /** Read a value from the context. */
-  getValue(key: symbol): unknown;
-  /** Return a context with the value set. */
-  setValue(key: symbol, value: unknown): McpAppCallTraceContext;
-  /** Return a context with the value removed. */
-  deleteValue(key: symbol): McpAppCallTraceContext;
-}
-
-/** Attribute value accepted by MCP App call spans. */
-export type McpAppCallAttributeValue =
-  | string
-  | number
-  | boolean
-  | string[]
-  | number[]
-  | boolean[];
-
-/** Span kind value accepted by MCP App call spans. */
-export type McpAppCallSpanKind = 0 | 1 | 2 | 3 | 4;
-
-/** Attribute bag attached to MCP App call spans. */
-export type McpAppCallAttributes = Readonly<Record<string, McpAppCallAttributeValue | undefined>>;
-
-/** Span options used when starting an MCP App call span. */
-export interface McpAppCallSpanOptions {
-  /** Span kind; client spans use `2`, matching OpenTelemetry's CLIENT value. */
-  readonly kind?: McpAppCallSpanKind;
-  /** Initial span attributes. */
-  readonly attributes?: McpAppCallAttributes;
-}
-
-/** Minimal span contract used by the MCP App call handler. */
-export interface McpAppCallSpan {
-  /** Set a single span attribute. */
-  setAttribute(key: string, value: McpAppCallAttributeValue): this;
-  /** Set several span attributes. */
-  setAttributes(attributes: McpAppCallAttributes): this;
-  /** Set the terminal span status. */
-  setStatus(status: { readonly code: number; readonly message?: string }): this;
-  /** Record an exception on the span. */
-  recordException(exception: Error | string): void;
-  /** End the span. */
-  end(): void;
-}
-
-/** Minimal tracer contract used by the MCP App call handler. */
-export interface McpAppCallTracer {
-  /** Start a span with optional parent context. */
-  startSpan(
-    name: string,
-    options?: McpAppCallSpanOptions,
-    context?: McpAppCallTraceContext,
-  ): McpAppCallSpan;
-}
-
-/** Tool descriptor shape read from the source MCP server before a widget call. */
-export interface McpAppCallToolDescriptor {
-  /** Tool name exposed by the transport or pool. */
-  readonly name: string;
-  /** Server-native tool name before any local prefixing. */
-  readonly remoteName: string;
-  /** Id of the MCP server exposing this tool. */
-  readonly serverId: string;
-}
-
-/** Result shape returned from a pooled MCP tool call. */
-export interface McpAppCallToolResult {
-  /** Id of the tool call this result answers. */
-  readonly toolCallId: string;
-  /** Serialized result payload. */
-  readonly content: string;
-  /** Terminal state, when tracked. */
-  readonly state?: 'complete' | 'error';
-  /** Error message when the tool failed. */
-  readonly error?: string;
-  /** `ui://` resources extracted by the shared MCP pool, when present. */
-  readonly uiResources?: readonly unknown[];
-}
-
-/** Warm source-server client read from the shared MCP pool. */
-export interface McpAppCallServerClient {
-  /** List tools exposed by this source MCP server. */
-  listTools(
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<readonly McpAppCallToolDescriptor[]>;
-}
-
-/** Shared keep-alive MCP pool consumed by {@linkcode createMcpAppCallHandler}. */
-export interface McpAppCallClientPool {
-  /** Read a warm pooled client by MCP server id. */
-  server(serverId: string): McpAppCallServerClient | undefined;
-  /** Call a server-prefixed MCP tool through the shared pool. */
-  callTool(
-    name: string,
-    args: Readonly<Record<string, unknown>>,
-    options?: { readonly signal?: AbortSignal },
-  ): Promise<McpAppCallToolResult>;
-}
-
-/** Options for {@link createMcpAppCallHandler}. */
-export interface McpAppCallHandlerOptions {
-  /**
-   * Shared keep-alive MCP transport pool.
-   *
-   * Pass the `McpTransportPool` returned by `createMcpTransportPool(...)` from
-   * `@netscript/ai/mcp`. Use the same pool for chat turns and widget action
-   * calls so non-reconnectable stdio transports are reused instead of reopened
-   * per widget click.
-   */
-  readonly clients: McpAppCallClientPool;
-  /**
-   * Query parameter that carries the server-selected MCP server id. Defaults to
-   * `"serverId"`.
-   */
-  readonly serverIdQueryParam?: string;
-  /** Tracer override for tests; defaults to the Fresh AI MCP-App tracer. */
-  readonly tracer?: McpAppCallTracer;
-}
-
-type McpAppCallBody = {
-  readonly threadId?: string;
-  readonly serverId?: string;
-  readonly toolName: string;
-  readonly args?: Readonly<Record<string, unknown>>;
-  readonly messageId?: string;
+export type {
+  McpAppCallAttributes,
+  McpAppCallAttributeValue,
+  McpAppCallClientPool,
+  McpAppCallDelegatedClient,
+  McpAppCallHandlerOptions,
+  McpAppCallResourceResult,
+  McpAppCallServerClient,
+  McpAppCallSpan,
+  McpAppCallSpanKind,
+  McpAppCallSpanOptions,
+  McpAppCallToolDescriptor,
+  McpAppCallToolResult,
+  McpAppCallTraceContext,
+  McpAppCallTracer,
+  McpAppResolveClientContext,
 };
 
-type McpAppCallResult =
-  | { readonly ok: true; readonly result: McpAppCallToolResult }
-  | { readonly ok: false; readonly error: string };
-
-function jsonResponse(result: McpAppCallResult, status = 200): Response {
-  return new Response(JSON.stringify(result), {
-    status,
-    headers: { 'content-type': JSON_CONTENT_TYPE },
-  });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function stringField(record: Readonly<Record<string, unknown>>, name: string): string | undefined {
-  const value = record[name];
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
-function objectField(
-  record: Readonly<Record<string, unknown>>,
-  name: string,
-): Readonly<Record<string, unknown>> | undefined {
-  const value = record[name];
-  if (value === undefined) {
-    return undefined;
-  }
-  return isRecord(value) ? value : undefined;
-}
-
-function normalizeArgs(value: unknown): Readonly<Record<string, unknown>> | undefined {
-  if (value === undefined) {
-    return {};
-  }
-  return isRecord(value) ? value : undefined;
-}
-
-function parseMcpAppCallBody(value: unknown): McpAppCallBody | null {
-  if (!isRecord(value)) {
-    return null;
-  }
-
-  if (value.method === 'tools/call') {
-    const params = objectField(value, 'params');
-    if (params === undefined) {
-      return null;
-    }
-    const toolName = stringField(params, 'name');
-    const args = normalizeArgs(params.arguments);
-    if (toolName === undefined || args === undefined) {
-      return null;
-    }
-    return {
-      threadId: stringField(value, 'threadId'),
-      serverId: stringField(value, 'serverId'),
-      toolName,
-      args,
-      messageId: stringField(value, 'messageId'),
-    };
-  }
-
-  const toolName = stringField(value, 'toolName');
-  const args = normalizeArgs(value.args);
-  if (toolName === undefined || args === undefined) {
-    return null;
-  }
-  return {
-    threadId: stringField(value, 'threadId'),
-    serverId: stringField(value, 'serverId'),
-    toolName,
-    args,
-    messageId: stringField(value, 'messageId'),
-  };
-}
-
-async function readCallBody(request: Request): Promise<McpAppCallBody | null> {
-  try {
-    return parseMcpAppCallBody(await request.json());
-  } catch {
-    return null;
-  }
-}
-
-function requestServerId(request: Request, queryParam: string): string | null {
-  const value = new URL(request.url).searchParams.get(queryParam);
-  return value && value.trim().length > 0 ? value : null;
-}
-
-function parentFromRequest(request: Request): ReturnType<typeof getParentContextFromHeaders> {
-  const active = getActiveContext();
-  if (hasActiveSpan(active)) return active;
-  return getParentContextFromHeaders(Object.fromEntries(request.headers));
-}
-
-function isToolExposed(
-  tool: McpAppCallToolDescriptor,
-  serverId: string,
-  toolName: string,
-): boolean {
-  return tool.remoteName === toolName ||
-    tool.name === toolName ||
-    tool.name === `${serverId}${DEFAULT_TOOL_NAME_SEPARATOR}${toolName}`;
-}
-
-function prefixedToolName(serverId: string, toolName: string): string {
-  return `${serverId}${DEFAULT_TOOL_NAME_SEPARATOR}${toolName}`;
-}
-
-function freshAiMcpTracer(): McpAppCallTracer {
-  const tracer = getTracer(MCP_APP_TRACER);
-  return {
-    startSpan(name, options, context) {
-      return tracer.startSpan(name, options, context);
-    },
-  };
-}
-
-async function withMcpAppCallSpan<T>(
-  tracer: McpAppCallTracer,
-  parentContext: McpAppCallTraceContext,
-  run: (span: McpAppCallSpan) => Promise<T>,
-): Promise<T> {
-  const span = tracer.startSpan(
-    MCP_APP_CALL_SPAN,
-    { kind: SPAN_KIND_CLIENT },
-    parentContext,
-  );
-  try {
-    const result = await run(span);
-    span.setStatus({ code: SPAN_STATUS_OK });
-    return result;
-  } catch (error: unknown) {
-    const exception = error instanceof Error ? error : new Error(String(error));
-    span.setStatus({ code: SPAN_STATUS_ERROR, message: exception.message });
-    span.recordException(exception);
-    throw error;
-  } finally {
-    span.end();
-  }
-}
+const DEFAULT_SERVER_QUERY_PARAM = 'serverId';
+const DEFAULT_GRANT_HEADER = 'x-netscript-mcp-grant';
+const MCP_APP_CALL_SPAN = 'mcp.tool.call';
+const MCP_APP_READ_RESOURCE_SPAN = 'mcp.resource.read';
 
 /**
- * Build a Fresh-compatible MCP App widget action route handler.
+ * Build a Fresh-compatible MCP App widget call and resource route handler.
  *
- * The returned handler accepts `POST` JSON from an MCP App bridge, verifies that
- * any body `serverId` matches the server id selected by the route URL, checks
- * the target tool is exposed by that same server, and invokes the tool through
- * the supplied {@linkcode McpTransportPool}. This pool-sharing pattern is the
- * intended FA3/FA4 wiring: one keep-alive MCP pool serves both chat turns and
- * rendered widget action calls.
+ * Throws synchronously at startup if `authorize` is omitted without
+ * `allowUnauthenticatedDevMode: true`, or if neither `resolveClient` nor `clients` is supplied.
  *
- * @param options Shared MCP pool, optional route query parameter, and tracer override.
+ * @param options Auth, CSRF, grant store/verifier, delegated client resolver or pool, and tracer.
  * @returns A request handler suitable for Fresh route exports.
- *
- * @example
- * ```ts
- * import { createMcpTransportPool } from '@netscript/ai/mcp';
- * import { createMcpAppCallHandler } from '@netscript/fresh/ai/sandbox';
- *
- * const clients = createMcpTransportPool({
- *   servers: [{ kind: 'streamable-http', serverId: 'widgets', url: 'https://mcp.example.test' }],
- * });
- *
- * export const handler = {
- *   POST: createMcpAppCallHandler({ clients }),
- * };
- * ```
  */
 export function createMcpAppCallHandler(
   options: McpAppCallHandlerOptions,
 ): (request: Request) => Promise<Response> {
+  if (!options.authorize && options.allowUnauthenticatedDevMode !== true) {
+    throw new Error(
+      'createMcpAppCallHandler requires an `authorize` hook (pass `allowUnauthenticatedDevMode: true` only for local development).',
+    );
+  }
+  if (!options.resolveClient && !options.clients) {
+    throw new Error('createMcpAppCallHandler requires either `resolveClient` or `clients`.');
+  }
+
   const queryParam = options.serverIdQueryParam ?? DEFAULT_SERVER_QUERY_PARAM;
+  const grantHeader = options.grantHeaderName ?? DEFAULT_GRANT_HEADER;
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_JSON_BODY_BYTES;
   const tracer = options.tracer ?? freshAiMcpTracer();
+  const now = options.now ?? Date.now;
+  const hasGrantEnforcement = options.grants !== undefined || options.verifyGrant !== undefined;
 
   return async (request: Request): Promise<Response> => {
-    const body = await readCallBody(request);
+    if (request.method !== 'POST') {
+      return new Response(JSON.stringify({ ok: false, error: 'Method Not Allowed.' }), {
+        status: 405,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          allow: 'POST',
+          'cache-control': 'no-store',
+        },
+      });
+    }
+
+    const bodyRead = await readBoundedJsonBody(request, maxBodyBytes);
+    if (!bodyRead.ok) return bodyRead.response;
+
+    const csrfFailure = await verifyCsrfRequest(request, options.csrf);
+    if (csrfFailure) return csrfFailure;
+
+    let principal: SandboxPrincipal | undefined;
+    if (options.authorize) {
+      const auth = await runSandboxAuthorize(options.authorize, request);
+      if (!auth.ok) return auth.response;
+      principal = auth.principal;
+    }
+
+    const body = parseMcpAppBody(bodyRead.value);
     if (body === null) {
-      return jsonResponse({ ok: false, error: 'Expected a JSON tools/call body.' }, 400);
+      return sandboxJsonResponse(
+        { ok: false, error: 'Expected a JSON tools/call or resources/read body.' },
+        400,
+      );
     }
 
-    const serverId = requestServerId(request, queryParam);
-    if (serverId === null) {
-      return jsonResponse({ ok: false, error: `Expected ?${queryParam}=<server-id>.` }, 400);
+    let verifiedGrant: McpAppInvocationGrant | undefined;
+    let authoritativeServerId: string;
+
+    if (hasGrantEnforcement) {
+      const token = request.headers.get(grantHeader)?.trim() || body.grantToken;
+      if (!token) {
+        return sandboxJsonResponse({ ok: false, error: 'Missing MCP App invocation grant.' }, 403);
+      }
+      let grant: McpAppInvocationGrant | null | undefined = null;
+      try {
+        if (options.verifyGrant) {
+          grant = await options.verifyGrant(token, request);
+        } else if (options.grants) {
+          grant = await options.grants.lookup(token);
+        }
+      } catch {
+        grant = null;
+      }
+      if (!grant || grant.expiresAt <= now()) {
+        return sandboxJsonResponse(
+          { ok: false, error: 'Invalid or expired MCP App invocation grant.' },
+          403,
+        );
+      }
+      if (!principalMatchesGrant(grant, principal)) {
+        return sandboxJsonResponse(
+          { ok: false, error: 'MCP App invocation grant does not match caller principal.' },
+          403,
+        );
+      }
+      const queryServerId = requestServerId(request, queryParam);
+      if (queryServerId !== null && queryServerId !== grant.serverId) {
+        return sandboxJsonResponse(
+          { ok: false, error: 'Query serverId does not match invocation grant.' },
+          403,
+        );
+      }
+      if (body.serverId !== undefined && body.serverId !== grant.serverId) {
+        return sandboxJsonResponse(
+          { ok: false, error: 'MCP widget may only call tools on its granted source server.' },
+          403,
+        );
+      }
+      if (
+        body.resourceUri !== undefined && !isResourcePermittedByGrant(grant, body.resourceUri)
+      ) {
+        return sandboxJsonResponse(
+          { ok: false, error: 'Resource URI is not permitted by invocation grant.' },
+          403,
+        );
+      }
+      if (body.operation === 'tools/call' && !grant.allowedTools.includes(body.toolName)) {
+        return sandboxJsonResponse(
+          { ok: false, error: `Tool "${body.toolName}" is not permitted by invocation grant.` },
+          403,
+        );
+      }
+      verifiedGrant = grant;
+      authoritativeServerId = grant.serverId;
+    } else {
+      const queryServerId = requestServerId(request, queryParam);
+      if (queryServerId === null) {
+        return sandboxJsonResponse(
+          { ok: false, error: `Expected ?${queryParam}=<server-id>.` },
+          400,
+        );
+      }
+      authoritativeServerId = queryServerId;
     }
 
-    return await withMcpAppCallSpan(
-      tracer,
-      parentFromRequest(request),
-      async (span) => {
-        span.setAttributes({
-          'mcp.server.id': serverId,
-          'mcp.tool.name': body.toolName,
-          'mcp.tool.thread_id': body.threadId,
-          'mcp.tool.message_id': body.messageId,
-        });
+    const spanName = body.operation === 'resources/read'
+      ? MCP_APP_READ_RESOURCE_SPAN
+      : MCP_APP_CALL_SPAN;
 
-        if (body.serverId !== undefined && body.serverId !== serverId) {
+    return await withMcpAppSpan(tracer, spanName, parentFromRequest(request), async (span) => {
+      span.setAttributes({
+        'mcp.server.id': authoritativeServerId,
+        ...(body.operation === 'tools/call'
+          ? { 'mcp.tool.name': body.toolName }
+          : { 'mcp.resource.uri': body.resourceUri }),
+        'mcp.tool.thread_id': body.threadId,
+        'mcp.tool.message_id': body.messageId,
+        ...(principal ? { 'mcp.principal.id': principal.principalId } : {}),
+      });
+
+      if (body.serverId !== undefined && body.serverId !== authoritativeServerId) {
+        span.setAttribute('mcp.tool.ok', false);
+        return sandboxJsonResponse(
+          { ok: false, error: 'MCP widget may only call tools on its source server.' },
+          403,
+        );
+      }
+
+      if (options.resolveClient) {
+        let delegated: McpAppCallDelegatedClient | null | undefined = null;
+        try {
+          delegated = await options.resolveClient({
+            request,
+            signal: request.signal,
+            principal,
+            grant: verifiedGrant,
+            serverId: authoritativeServerId,
+            operation: body.operation,
+          });
+        } catch {
+          delegated = null;
+        }
+        if (!delegated) {
           span.setAttribute('mcp.tool.ok', false);
-          return jsonResponse(
-            { ok: false, error: 'MCP widget may only call tools on its source server.' },
+          return sandboxJsonResponse(
+            { ok: false, error: 'Delegated MCP client resolution denied.' },
             403,
           );
         }
 
-        const server = options.clients.server(serverId);
-        if (server === undefined) {
-          span.setAttribute('mcp.tool.ok', false);
-          return jsonResponse({ ok: false, error: `Unknown MCP server: ${serverId}` }, 404);
+        if (body.operation === 'resources/read') {
+          if (!delegated.readResource) {
+            span.setAttribute('mcp.tool.ok', false);
+            return sandboxJsonResponse(
+              { ok: false, error: 'Delegated MCP client does not support resources/read.' },
+              403,
+            );
+          }
+          const resource = await delegated.readResource(body.resourceUri, {
+            signal: request.signal,
+          });
+          span.setAttribute('mcp.tool.ok', true);
+          return sandboxJsonResponse({ ok: true, result: resource });
         }
 
-        const tools = await server.listTools({ signal: request.signal });
-        if (!tools.some((tool) => isToolExposed(tool, serverId, body.toolName))) {
+        const tools = await delegated.listTools({ signal: request.signal });
+        const matchedTool = findExposedTool(tools, authoritativeServerId, body.toolName);
+        if (!matchedTool) {
           span.setAttribute('mcp.tool.ok', false);
-          return jsonResponse({ ok: false, error: `Tool not allowed: ${body.toolName}` }, 403);
+          return sandboxJsonResponse(
+            { ok: false, error: `Tool not allowed: ${body.toolName}` },
+            403,
+          );
         }
-
-        const result = await options.clients.callTool(
-          prefixedToolName(serverId, body.toolName),
-          body.args ?? {},
-          { signal: request.signal },
-        );
+        try {
+          assertToolCallableByCaller(
+            { name: matchedTool.name, _meta: matchedTool._meta },
+            'app',
+          );
+        } catch {
+          span.setAttribute('mcp.tool.ok', false);
+          return sandboxJsonResponse(
+            { ok: false, error: `Tool "${body.toolName}" is not callable by MCP Apps.` },
+            403,
+          );
+        }
+        const result = await delegated.callTool(matchedTool.remoteName, body.args, {
+          signal: request.signal,
+        });
         span.setAttribute('mcp.tool.ok', true);
-        return jsonResponse({ ok: true, result });
-      },
-    );
+        return sandboxJsonResponse({ ok: true, result });
+      }
+
+      const pool = options.clients!;
+      const server = pool.server(authoritativeServerId);
+      if (server === undefined) {
+        span.setAttribute('mcp.tool.ok', false);
+        return sandboxJsonResponse(
+          { ok: false, error: `Unknown MCP server: ${authoritativeServerId}` },
+          404,
+        );
+      }
+
+      if (body.operation === 'resources/read') {
+        const readFn = pool.readResource
+          ? () =>
+            pool.readResource!(authoritativeServerId, body.resourceUri, {
+              signal: request.signal,
+            })
+          : server.readResource
+          ? () => server.readResource!(body.resourceUri, { signal: request.signal })
+          : null;
+        if (!readFn) {
+          span.setAttribute('mcp.tool.ok', false);
+          return sandboxJsonResponse(
+            { ok: false, error: 'MCP server pool does not support resources/read.' },
+            403,
+          );
+        }
+        const resource = await readFn();
+        span.setAttribute('mcp.tool.ok', true);
+        return sandboxJsonResponse({ ok: true, result: resource });
+      }
+
+      const tools = await server.listTools({ signal: request.signal });
+      const matchedTool = findExposedTool(tools, authoritativeServerId, body.toolName);
+      if (!matchedTool) {
+        span.setAttribute('mcp.tool.ok', false);
+        return sandboxJsonResponse(
+          { ok: false, error: `Tool not allowed: ${body.toolName}` },
+          403,
+        );
+      }
+      try {
+        assertToolCallableByCaller(
+          { name: matchedTool.name, _meta: matchedTool._meta },
+          'app',
+        );
+      } catch {
+        span.setAttribute('mcp.tool.ok', false);
+        return sandboxJsonResponse(
+          { ok: false, error: `Tool "${body.toolName}" is not callable by MCP Apps.` },
+          403,
+        );
+      }
+
+      const result = await pool.callTool(
+        prefixedToolName(authoritativeServerId, matchedTool.remoteName),
+        body.args,
+        { signal: request.signal },
+      );
+      span.setAttribute('mcp.tool.ok', true);
+      return sandboxJsonResponse({ ok: true, result });
+    });
   };
 }
