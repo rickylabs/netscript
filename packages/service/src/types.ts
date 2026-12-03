@@ -286,6 +286,20 @@ export interface ServeOptions {
    * set) before defaulting to plain HTTP/1.1.
    */
   tls?: ServiceTlsOptions;
+
+  /**
+   * Automatically raise Linux soft `RLIMIT_NOFILE` up to `ulimit -Hn` on listener
+   * startup when FFI access is permitted. Defaults to `true`.
+   */
+  raiseNofileLimit?: boolean;
+
+  /**
+   * Maximum concurrent in-flight non-liveness requests before returning HTTP
+   * `503 Service Unavailable` (`Retry-After: 1`, `Connection: close`) to prevent
+   * `EMFILE` (`os error 24`) exhaustion. Defaults to an auto-sized watermark
+   * derived from active `RLIMIT_NOFILE`.
+   */
+  maxConcurrentRequests?: number;
 }
 
 /** Result returned by oRPC-compatible fetch handlers. */

@@ -21,11 +21,14 @@ function stringifyCompileConfig(
   imports: Record<string, string>,
   workspace?: string[],
   unstable: string[] = DEFAULT_UNSTABLE_FLAGS,
+  catalog?: Record<string, string>,
 ): string {
   return JSON.stringify(
     {
       version: '1.0.0',
       nodeModulesDir: 'none',
+      minimumDependencyAge: 0,
+      ...(catalog && Object.keys(catalog).length > 0 ? { catalog } : {}),
       imports,
       ...(workspace ? { workspace } : {}),
       unstable,
@@ -56,9 +59,24 @@ export async function buildCompileConfig(
 ): Promise<string> {
   const imports = bundleExternalImports ?? DEFAULT_BUNDLE_EXTERNAL_IMPORTS;
 
+  let rootDenoJson: { unstable?: string[]; catalog?: Record<string, string> } | undefined;
+  try {
+    rootDenoJson = JSON.parse(await Deno.readTextFile(join(projectRoot, 'deno.json'))) as {
+      unstable?: string[];
+      catalog?: Record<string, string>;
+    };
+  } catch {
+    rootDenoJson = undefined;
+  }
+
   // Use explicit override if provided
   if (workspaceOverride) {
-    return stringifyCompileConfig(imports, workspaceOverride);
+    return stringifyCompileConfig(
+      imports,
+      workspaceOverride,
+      rootDenoJson?.unstable ?? DEFAULT_UNSTABLE_FLAGS,
+      rootDenoJson?.catalog,
+    );
   }
 
   // Derive workspace from the named Deno workspace members, filtering apps/*.
@@ -74,18 +92,24 @@ export async function buildCompileConfig(
     }
 
     if (workspace.length > 0) {
-      return stringifyCompileConfig(imports, workspace);
+      return stringifyCompileConfig(
+        imports,
+        workspace,
+        rootDenoJson?.unstable ?? DEFAULT_UNSTABLE_FLAGS,
+        rootDenoJson?.catalog,
+      );
     }
   } catch {
     // Fall through to the root deno.json unstable flags / static fallback.
   }
 
-  try {
-    const denoJsonText = await Deno.readTextFile(join(projectRoot, 'deno.json'));
-    const denoJson = JSON.parse(denoJsonText) as { unstable?: string[] };
-    return stringifyCompileConfig(imports, undefined, denoJson.unstable ?? DEFAULT_UNSTABLE_FLAGS);
-  } catch {
-    // Fall through to the static fallback config.
+  if (rootDenoJson) {
+    return stringifyCompileConfig(
+      imports,
+      undefined,
+      rootDenoJson.unstable ?? DEFAULT_UNSTABLE_FLAGS,
+      rootDenoJson.catalog,
+    );
   }
 
   // Fallback: use the compiled-in base config (no hardcoded workspace members).

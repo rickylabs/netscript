@@ -14,7 +14,9 @@ import { buildCompileConfig } from './compile-config.ts';
 import { bundleTarget } from './compile-bundler.ts';
 import { formatSize } from './compile-format.ts';
 import { binaryExtensionForTarget, defaultCompileTarget } from './compile-platform.ts';
-import { formatV8CompileArg, getV8Profile } from '../../windows/runtime/v8-profiles.ts';
+import { type CompileRuntimeProfile, resolveV8Profile } from './compile-profiles.ts';
+import { resolveTargetWorkerIncludes } from './compile-worker-includes.ts';
+import { formatV8CompileArg } from '../../windows/runtime/v8-profiles.ts';
 import { PACKAGED_INSTALLATION_SECRET_FILE } from '../../../domain/deploy/packaged-installation-credential.ts';
 import { installationSecretPermissions } from '../../secrets/installation-secret-file.ts';
 
@@ -44,19 +46,32 @@ export interface CompileOptions {
   bundleExternalImports?: Record<string, string>;
   /** Per-service bundle timeout in ms. Defaults to DEFAULT_BUNDLE_TIMEOUT_MS. */
   bundleTimeoutMs?: number;
+  /**
+   * Runtime V8 profile selector (`'auto'` selects `'linux-container'` for Linux
+   * triples and `'windows-service'` for Windows triples).
+   */
+  profile?: CompileRuntimeProfile;
+  /** Explicit container memory ceiling in MiB for dynamic cgroup V8 heap sizing. */
+  containerMemoryMb?: number;
+  /** Explicit container memory ceiling in bytes (primarily for deterministic testing). */
+  containerMemoryBytes?: number | null;
+  /** Pass `--cached-only` to `deno compile` to prevent runtime/build registry fetches. */
+  cachedOnly?: boolean;
+  /** Fail instead of falling back to direct unbundled `deno compile` if `deno bundle` fails. */
+  requireBundle?: boolean;
 }
 
 /**
- * Compile a single target to a Windows .exe binary.
+ * Compile a single target to a standalone binary (`deno compile`).
  *
  * Uses a two-step pipeline:
- *   1. `deno bundle` — tree-shakes npm packages into a single JS file,
- *      eliminating unused code (e.g. non-PostgreSQL Prisma WASM engines).
- *      Falls back to direct compile if bundling fails.
- *   2. `deno compile` — compiles the bundle (or raw entrypoint as fallback)
- *      into a standalone Windows binary.
- *
- * Embeds V8 flags appropriate to the service type.
+ *   1. `deno bundle --platform=deno` — tree-shakes npm packages into a single
+ *      JS file, eliminating unused code (e.g. non-PostgreSQL Prisma WASM engines).
+ *      Falls back to direct compile unless `options.requireBundle` is `true`.
+ *   2. Auto-populates `target.include` with declared Web Worker entrypoints so
+ *      compiled binaries can spawn `plugins/workers` and `cluster` isolates.
+ *   3. `deno compile` — compiles the bundle (or raw entrypoint as fallback)
+ *      with OS/container-appropriate V8 flags and `--minimum-dependency-age=0`.
  */
 export async function compileTarget(
   target: CompileTarget,
@@ -69,25 +84,45 @@ export async function compileTarget(
     `${target.name}${binaryExtensionForTarget(arch)}`,
   );
   const entrypointPath = join(options.projectRoot, target.entrypoint);
-  const v8Profile = getV8Profile(target);
+  const v8Profile = resolveV8Profile(target, {
+    targetTriple: arch,
+    profile: options.profile,
+    containerMemoryMb: options.containerMemoryMb,
+    containerMemoryBytes: options.containerMemoryBytes,
+  });
   const timeoutMs = options.timeoutMs ?? DEFAULT_COMPILE_TIMEOUT_MS;
 
   // ── Step 1: Bundle (tree-shake npm packages) ────────────────────────────
   let compileEntrypoint = entrypointPath;
   let bundlePath: string | undefined;
+  let wasmEngines: string[] = [];
 
   const bundleResult = await bundleTarget(target, options);
 
   if ('bundlePath' in bundleResult) {
     compileEntrypoint = bundleResult.bundlePath;
     bundlePath = bundleResult.bundlePath;
+    wasmEngines = bundleResult.wasmEngines;
     if (options.verbose) {
-      outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}`);
+      const wasmNote = wasmEngines.length > 0 ? ` (wasm: ${wasmEngines.join(', ')})` : '';
+      outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}${wasmNote}`);
     }
   } else if ('skip' in bundleResult) {
     if (options.verbose) {
       outputText(`  [bundle] skipped — ${bundleResult.skip}`);
     }
+  } else if (options.requireBundle) {
+    return {
+      name: target.name,
+      success: false,
+      outputPath,
+      sizeBytes: 0,
+      durationMs: performance.now() - startTime,
+      error: bundleResult.error,
+      profile: v8Profile.profile,
+      v8Flags: v8Profile.flagsArray,
+      bundled: false,
+    };
   } else {
     // Bundle failed — fall back to direct compile (larger binary but still works)
     if (options.verbose) {
@@ -150,7 +185,11 @@ export async function compileTarget(
   );
   const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
 
-  const includeFlags = (target.include ?? []).flatMap((p) => [
+  const resolvedIncludes = await resolveTargetWorkerIncludes(options.projectRoot, target);
+  if (resolvedIncludes.length > 0) {
+    target.include = resolvedIncludes;
+  }
+  const includeFlags = resolvedIncludes.flatMap((p) => [
     '--include',
     join(options.projectRoot, p),
   ]);
@@ -162,6 +201,9 @@ export async function compileTarget(
     `--output=${outputPath}`,
     // --quiet suppresses the large VFS tree output that can hang the process
     '--quiet',
+    // Prevent Deno 2.9.8 24-hour minimum dependency age boot traps during compilation
+    '--minimum-dependency-age=0',
+    ...(options.cachedOnly ? ['--cached-only'] : []),
     // Bake V8 memory + threading flags into the binary
     formatV8CompileArg(v8Profile),
     // Enable raw import attributes (e.g. scalar.min.js used by some packages)
@@ -224,6 +266,11 @@ export async function compileTarget(
         sizeBytes: 0,
         durationMs: performance.now() - startTime,
         error: stderr || 'Compilation failed with non-zero exit code',
+        profile: v8Profile.profile,
+        v8Flags: v8Profile.flagsArray,
+        bundled: Boolean(bundlePath),
+        wasmEngines,
+        includedPaths: resolvedIncludes,
       };
     }
 
@@ -238,6 +285,11 @@ export async function compileTarget(
       outputPath,
       sizeBytes,
       durationMs: performance.now() - startTime,
+      profile: v8Profile.profile,
+      v8Flags: v8Profile.flagsArray,
+      bundled: Boolean(bundlePath),
+      wasmEngines,
+      includedPaths: resolvedIncludes,
     };
   } catch (error) {
     clearTimeout(timeoutHandle);

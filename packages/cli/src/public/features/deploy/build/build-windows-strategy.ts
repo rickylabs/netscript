@@ -19,6 +19,7 @@ import { outputError, outputText } from '../../../../kernel/presentation/output/
  */
 
 import { bold, cyan, gray, green, red } from '@std/fmt/colors';
+import { join } from '@std/path';
 import type { BuildResult } from '../../../../kernel/domain/deploy/compile-target.ts';
 import type { ResolvedConfig } from '../../../../kernel/domain/resolved-config.ts';
 import { buildCompileConfig } from '../../../../kernel/adapters/deploy/compile/compile-config.ts';
@@ -28,6 +29,11 @@ import {
   printCompileResults,
 } from '../../../../kernel/adapters/deploy/compile/compile-format.ts';
 import { compileAll } from '../../../../kernel/adapters/deploy/compile/compile-runner.ts';
+import {
+  printResolvedV8BudgetSummary,
+  resolveCompileProfileMode,
+} from '../../../../kernel/adapters/deploy/compile/compile-profiles.ts';
+import { buildLinuxContainerRuntimeConfig } from '../../../../kernel/adapters/deploy/compile/container-runtime-bootstrap.ts';
 import { prepareDeployBuild } from './prepare-deploy-build.ts';
 import {
   writeEnvFile,
@@ -39,7 +45,6 @@ import {
   generateServiceManifest,
   writeServiceManifest,
 } from '../../../../kernel/adapters/windows/manifest/manifest.ts';
-import { printV8BudgetSummary } from '../../../../kernel/adapters/windows/runtime/v8-profiles.ts';
 import { compileWindowsCli } from './build-windows-cli.ts';
 import { copyWindowsTaskFiles } from './build-windows-tasks.ts';
 import { runAppPrebuilds } from './build-windows-prebuild.ts';
@@ -91,7 +96,11 @@ export async function buildWindowsDeployment(
   outputText(gray('─'.repeat(55)));
 
   if (options.verbose) {
-    printV8BudgetSummary(targets);
+    printResolvedV8BudgetSummary(targets, {
+      targetTriple: config.deploy.compileTarget,
+      profile: options.profile,
+      containerMemoryMb: options.containerMemoryMb,
+    });
   }
 
   const prebuildFailure = await runAppPrebuilds(config, options, binDir, startTime);
@@ -136,6 +145,9 @@ export async function buildWindowsDeployment(
       parallel: options.parallel,
       maxConcurrency: options.maxConcurrency ?? config.deploy.concurrency,
       verbose: options.verbose,
+      profile: options.profile,
+      containerMemoryMb: options.containerMemoryMb,
+      cachedOnly: options.cachedOnly,
       onProgress: options.verbose ? undefined : (completed, total, name) => {
         // \r\x1b[K: return to column 0, then erase to end of line before
         // writing the new text — prevents leftover chars when a shorter
@@ -177,25 +189,60 @@ export async function buildWindowsDeployment(
       } total) — ${formatDuration(buildResult.durationMs)}`,
     );
 
+    const profileMode = resolveCompileProfileMode(config.deploy.compileTarget, options.profile);
+
     if (options.verbose) {
-      // V8 memory budget summary
-      const memoryBudget = targets.reduce((sum, t) => {
-        const heapMb: Record<string, number> = {
-          service: 256,
-          plugin: 256,
-          worker: 512,
-          app: 128,
-        };
-        return sum + (heapMb[t.type] ?? 256);
-      }, 0);
-      const threadSavings = targets.length * 40;
-      outputText('');
-      outputText('   🧠 V8 Memory Optimization:');
-      outputText(
-        `      Total heap ceiling: ~${memoryBudget} MB across ${targets.length} services`,
-      );
-      outputText(
-        `      Thread savings: ~${threadSavings} MB (--single-threaded eliminates 7 V8 threads/process)`,
+      if (profileMode === 'linux-container') {
+        outputText('');
+        outputText('   🧠 V8 Memory Optimization (Linux Container Profile):');
+        outputText(
+          '      Multi-threaded Sparkplug JIT enabled; dynamic cgroup heap sizing via DENO_V8_FLAGS',
+        );
+      } else {
+        // V8 memory budget summary
+        const memoryBudget = targets.reduce((sum, t) => {
+          const heapMb: Record<string, number> = {
+            service: 256,
+            plugin: 256,
+            worker: 512,
+            app: 128,
+          };
+          return sum + (heapMb[t.type] ?? 256);
+        }, 0);
+        const threadSavings = targets.length * 40;
+        outputText('');
+        outputText('   🧠 V8 Memory Optimization:');
+        outputText(
+          `      Total heap ceiling: ~${memoryBudget} MB across ${targets.length} services`,
+        );
+        outputText(
+          `      Thread savings: ~${threadSavings} MB (--single-threaded eliminates 7 V8 threads/process)`,
+        );
+      }
+    }
+
+    if (profileMode === 'linux-container') {
+      const containerRuntime = buildLinuxContainerRuntimeConfig({
+        mode: 'compiled',
+        entrypoint: './bin/<service>',
+        containerMemoryMb: options.containerMemoryMb,
+      });
+      const entrypointPath = join(scriptsDir, 'container-entrypoint.sh');
+      await Deno.writeTextFile(entrypointPath, containerRuntime.entrypointScript);
+      if (Deno.build.os !== 'windows') {
+        await Deno.chmod(entrypointPath, 0o755).catch(() => {});
+      }
+      await Deno.writeTextFile(
+        join(configDir, 'container-runtime.json'),
+        JSON.stringify(
+          {
+            cmd: containerRuntime.cmd,
+            denoConfig: containerRuntime.denoConfig,
+            v8Flags: containerRuntime.v8Flags,
+          },
+          null,
+          2,
+        ) + '\n',
       );
     }
 

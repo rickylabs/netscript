@@ -1,6 +1,6 @@
 import { outputText } from '../../../presentation/output/default-output.ts';
 /** Bundle a TypeScript compile target before deno compile. */
-import { join } from '@std/path';
+import { dirname, join } from '@std/path';
 import {
   DEFAULT_BUNDLE_EXTERNAL,
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
@@ -8,6 +8,7 @@ import {
 } from '../../../constants/windows.ts';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { buildCompileConfig } from './compile-config.ts';
+import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
 // ============================================================================
@@ -18,7 +19,7 @@ import type { CompileOptions } from './compile-runner.ts';
  * Result of bundling a single target.
  */
 type BundleResult =
-  | { bundlePath: string; bundleSizeBytes: number }
+  | { bundlePath: string; bundleSizeBytes: number; wasmEngines: string[] }
   | { skip: string }
   | { error: string };
 
@@ -56,7 +57,9 @@ export async function bundleTarget(
   }
 
   const entrypointPath = join(projectRoot, target.entrypoint);
-  const bundlePath = join(projectRoot, `.bundle-${target.name}.js`);
+  // Keep bundle sibling to the entrypoint so relative `new URL('./worker.ts', import.meta.url)`
+  // expressions inside subdirectories resolve against the same base directory in binaries.
+  const bundlePath = join(dirname(entrypointPath), `.bundle-${target.name}.js`);
   // Use a per-target config filename so parallel compilations don't conflict.
   const compileConfigFilename = `.compile-${target.name}.json`;
   const compileConfigPath = join(projectRoot, compileConfigFilename);
@@ -80,6 +83,7 @@ export async function bundleTarget(
     'bundle',
     `--config=${compileConfigFilename}`,
     '--no-lock',
+    '--minimum-dependency-age=0',
     '--platform=deno',
     '--quiet',
     '--unstable-raw-imports',
@@ -114,12 +118,14 @@ export async function bundleTarget(
       return { error: `Bundle failed: ${stderr || 'non-zero exit'}` };
     }
 
+    let wasmEngines: string[] = [];
     // Post-bundle fixes: patch the bundle JS so deno compile can resolve it
     // using only --config=deno.json (no --import-map, which would displace
     // workspace member import maps and break subpath exports).
     try {
       let content = await Deno.readTextFile(bundlePath);
       let modified = false;
+      wasmEngines = scanPrismaWasmEngines(content);
 
       // Fix 1: patch esbuild's broken minified CJS shim.
       // esbuild's minifier replaces the working `createRequire`-based CJS shim
@@ -171,7 +177,7 @@ export async function bundleTarget(
       bundleSizeBytes = (await Deno.stat(bundlePath)).size;
     } catch { /* ignore */ }
 
-    return { bundlePath, bundleSizeBytes };
+    return { bundlePath, bundleSizeBytes, wasmEngines };
   } catch (error) {
     clearTimeout(handle);
     const isTimeout = error instanceof DOMException && error.name === 'AbortError';
