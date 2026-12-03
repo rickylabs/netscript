@@ -57,7 +57,7 @@ export interface CompileOptions {
   containerMemoryBytes?: number | null;
   /** Skip `deno bundle` and pass `--cached-only` to `deno compile` to prevent registry fetches. */
   cachedOnly?: boolean;
-  /** Fail instead of falling back to direct unbundled `deno compile` if `deno bundle` fails. */
+  /** Fail instead of falling back to direct unbundled `deno compile` if bundling fails or is skipped for safety. */
   requireBundle?: boolean;
 }
 
@@ -137,6 +137,19 @@ export async function compileTarget(
         outputText(`  [bundle] ✓ ${formatSize(bundleResult.bundleSizeBytes)}${wasmNote}`);
       }
     } else if ('skip' in bundleResult) {
+      if (options.requireBundle && !bundleResult.prebuilt) {
+        return {
+          name: target.name,
+          success: false,
+          outputPath,
+          sizeBytes: 0,
+          durationMs: performance.now() - startTime,
+          error: `Bundle required but skipped: ${bundleResult.skip}`,
+          profile: v8Profile.profile,
+          v8Flags: v8Profile.flagsArray,
+          bundled: false,
+        };
+      }
       if (options.verbose) {
         outputText(`  [bundle] skipped — ${bundleResult.skip}`);
       }

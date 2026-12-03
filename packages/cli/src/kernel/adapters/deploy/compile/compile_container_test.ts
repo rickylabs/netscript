@@ -1560,6 +1560,179 @@ console.log(JSON.stringify(await runDotWorker()));
     } finally {
       await Deno.rename(movedGenDir, join(root, '.generated')).catch(() => {});
     }
+
+    // Scenario J: Fragment/query/empty/relative-file URL base in `lib/pool.ts` preserves ownership.
+    await Deno.mkdir(join(root, 'services', 'fragment-meta', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'fragment-meta', 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'fragment-meta', 'src', 'worker.ts'),
+      workerSource('src'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'fragment-meta', 'lib', 'worker.ts'),
+      workerSource('lib'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'fragment-meta', 'lib', 'pool.ts'),
+      `${runUrlHelper}
+const moduleUrl = new URL('#worker', import.meta.url);
+export function runLibWorker() {
+  return runWorker(new URL('./worker.ts', moduleUrl));
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'fragment-meta', 'src', 'main.ts'),
+      mainBody('../lib/pool.ts'),
+    );
+
+    const fragmentTarget: CompileTarget = {
+      name: 'fragment-meta',
+      type: 'service',
+      entrypoint: 'services/fragment-meta/src/main.ts',
+      workdir: 'services/fragment-meta',
+      include: ['services/fragment-meta/src/worker.ts', 'services/fragment-meta/lib/worker.ts'],
+      permissions: ['--allow-all'],
+    };
+    const fragmentBundle = await bundleTarget(fragmentTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assert('skip' in fragmentBundle, 'fragment-only import.meta.url in subdirectory must skip');
+    assertStringIncludes(fragmentBundle.skip, 'import.meta');
+
+    const fragmentCompiled = await compileTarget(fragmentTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(fragmentCompiled.success, true, fragmentCompiled.error);
+    assertEquals(fragmentCompiled.bundled, false);
+    assertEquals(
+      await runDetachedBinary(
+        fragmentCompiled.outputPath,
+        join(root, 'services', 'fragment-meta'),
+        'fragment-meta',
+      ),
+      '["src","lib"]',
+    );
+
+    const fragmentRequired = await compileTarget(fragmentTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+      requireBundle: true,
+    });
+    assertEquals(fragmentRequired.success, false);
+    assertEquals(fragmentRequired.bundled, false);
+    assertStringIncludes(fragmentRequired.error ?? '', 'Bundle required but skipped');
+    const fragmentTempCfgExists = await Deno.stat(join(root, '.compile-fragment-meta.json')).then(
+      () => true,
+      () => false,
+    );
+    assertEquals(fragmentTempCfgExists, false);
+
+    for (
+      const [suffix, specExpr] of [
+        ['query', "'?v=1'"],
+        ['empty', "''"],
+        ['file', "'file:./worker.ts'"],
+      ] as const
+    ) {
+      await Deno.writeTextFile(
+        join(root, 'services', 'fragment-meta', 'lib', 'pool.ts'),
+        `${runUrlHelper}
+const moduleUrl = new URL(${specExpr}, import.meta.url);
+export function runLibWorker() {
+  return runWorker(new URL('./worker.ts', moduleUrl));
+}
+`,
+      );
+      const subBundle = await bundleTarget(fragmentTarget, {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assert('skip' in subBundle, `cross-directory ${suffix} import.meta.url must skip`);
+      assertStringIncludes(subBundle.skip, 'import.meta');
+    }
+
+    // Scenario K: URL-shaped string/template literals in `.tsx` do not trigger false collision.
+    await Deno.mkdir(join(root, 'services', 'tsx-strings', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'tsx-strings', 'lib'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'tsx-strings', 'display'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'tsx-strings', 'lib', 'worker.ts'),
+      workerSource('lib-only'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'tsx-strings', 'lib', 'pool.ts'),
+      `export function runRealWorker() {
+  const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'tsx-strings', 'display', 'examples.tsx'),
+      `const h = (
+  component: () => { tag: string },
+  _props: Record<string, unknown> | null,
+) => component();
+const Badge = () => ({ tag: 'tsx' });
+const badge = <Badge />;
+export function quotedTsxExample() {
+  if (badge.tag !== 'tsx') throw new Error('unexpected JSX tag');
+  return "new URL('./worker.ts', import.meta.url)";
+}
+export function templateTsxExample() {
+  return \`new URL('./worker.ts', import.meta.url)\`;
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'tsx-strings', 'src', 'main.ts'),
+      `import { quotedTsxExample, templateTsxExample } from '../display/examples.tsx';
+import { runRealWorker } from '../lib/pool.ts';
+console.log(JSON.stringify([quotedTsxExample(), templateTsxExample(), await runRealWorker()]));
+`,
+    );
+
+    const tsxStringsCompiled = await compileTarget(
+      {
+        name: 'tsx-strings',
+        type: 'service',
+        entrypoint: 'services/tsx-strings/src/main.ts',
+        workdir: 'services/tsx-strings',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: root,
+        binDir: join(root, 'bin'),
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(tsxStringsCompiled.success, true, tsxStringsCompiled.error);
+    assertEquals(tsxStringsCompiled.bundled, true);
+    assertEquals(
+      await runDetachedBinary(
+        tsxStringsCompiled.outputPath,
+        join(root, 'services', 'tsx-strings'),
+        'tsx-strings',
+      ),
+      '["new URL(\'./worker.ts\', import.meta.url)","new URL(\'./worker.ts\', import.meta.url)","lib-only"]',
+    );
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }

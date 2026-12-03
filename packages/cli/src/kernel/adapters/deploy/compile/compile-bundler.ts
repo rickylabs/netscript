@@ -8,10 +8,7 @@ import {
 } from '../../../constants/windows.ts';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { buildCompileConfig } from './compile-config.ts';
-import {
-  analyzeTargetWorkerUrlReferences,
-  scanPrismaWasmEngines,
-} from './compile-worker-includes.ts';
+import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
 import { verifyAndRewriteBundleMetaUrls } from './compile-bundle-sourcemap.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
@@ -24,7 +21,7 @@ import type { CompileOptions } from './compile-runner.ts';
  */
 type BundleResult =
   | { bundlePath: string; bundleSizeBytes: number; wasmEngines: string[] }
-  | { skip: string }
+  | { skip: string; prebuilt?: boolean }
   | { error: string };
 
 /**
@@ -57,7 +54,7 @@ export async function bundleTarget(
 
   // Skip pre-built JS entrypoints (e.g. Fresh 2 compiled-entry.js)
   if (target.entrypoint.endsWith('.js')) {
-    return { skip: 'pre-built JS entrypoint (already tree-shaken)' };
+    return { skip: 'pre-built JS entrypoint (already tree-shaken)', prebuilt: true };
   }
 
   if (options.cachedOnly) {
@@ -87,19 +84,6 @@ export async function bundleTarget(
     if (verbose) {
       outputText(`  [bundle] ⚠ could not write ${compileConfigFilename}, using deno.json`);
     }
-  }
-
-  const workerUrlAnalysis = await analyzeTargetWorkerUrlReferences(
-    projectRoot,
-    target,
-    dirname(bundlePath),
-    wroteTempConfig ? compileConfigFilename : undefined,
-  );
-  if (workerUrlAnalysis.hasCollision) {
-    if (wroteTempConfig) {
-      await Deno.remove(compileConfigPath).catch(() => {});
-    }
-    return { skip: 'ambiguous worker import.meta.url references across directories' };
   }
 
   const args = [

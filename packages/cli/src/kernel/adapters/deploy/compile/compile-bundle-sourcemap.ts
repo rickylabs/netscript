@@ -591,15 +591,6 @@ function findLiteralMetaUrlTokens(tokens: readonly JsToken[]): LiteralMetaUrlTok
   return matches;
 }
 
-/**
- * Extract relative or plain specifiers passed to executable
- * `new URL('<spec>', import.meta.url)` calls in tokenized JS/TS source.
- */
-export function extractExecutableMetaUrlSpecifiers(source: string): string[] {
-  const tokens = tokenizeJs(source);
-  return findLiteralMetaUrlTokens(tokens).map((match) => match.spec);
-}
-
 function decodeVlqSegment(segment: string): number[] | null {
   const values: number[] = [];
   let index = 0;
@@ -810,9 +801,20 @@ export async function verifyAndRewriteBundleMetaUrls(
   const callsites: RelativeUrlCallsite[] = [];
 
   for (const match of findLiteralMetaUrlTokens(tokens)) {
+    const trimmedSpec = match.spec.trim();
+    const hasWhitespaceOrControl = match.spec !== trimmedSpec || /[\r\n\t]/.test(match.spec);
+    if (hasWhitespaceOrControl) continue;
+    const isRelativeFileScheme = /^file:(?!\/\/)/i.test(trimmedSpec);
+    if (/^[a-z][a-z0-9+.-]*:/i.test(trimmedSpec) && !isRelativeFileScheme) {
+      handledImportMetaTokens.add(match.importTokenIdx);
+      continue;
+    }
+    if (isRelativeFileScheme || trimmedSpec.includes('\\')) continue;
+
+    const cleanSpec = trimmedSpec.split('?')[0].split('#')[0];
+    if (!cleanSpec || cleanSpec.includes('%')) continue;
+
     handledImportMetaTokens.add(match.importTokenIdx);
-    const cleanSpec = match.spec.split('?')[0].split('#')[0];
-    if (!cleanSpec || /^[a-z]+:/i.test(cleanSpec)) continue;
 
     const startSrc = lookupRawSourceAtOffset(sourceMap, lineStarts, match.callStartOffset);
     const metaSrc = lookupRawSourceAtOffset(sourceMap, lineStarts, match.importStartOffset);

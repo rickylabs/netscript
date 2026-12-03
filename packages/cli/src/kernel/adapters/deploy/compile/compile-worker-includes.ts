@@ -11,7 +11,6 @@
 
 import { dirname, isAbsolute, normalize, relative, resolve } from '@std/path';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
-import { extractExecutableMetaUrlSpecifiers } from './compile-bundle-sourcemap.ts';
 
 const WORKER_META_URL_PATTERNS: readonly RegExp[] = [
   /new\s+Worker\s*\(\s*new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g,
@@ -23,9 +22,6 @@ const WORKER_SPECIFIER_PATTERNS: readonly RegExp[] = [
   /workerUrl\s*:\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]/g,
 ];
 
-const ANY_IMPORT_META_URL_PATTERN =
-  /new\s+URL\(\s*(['"`])([^'"`$\r\n]+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g;
-
 const LOCAL_IMPORT_PATTERN =
   /(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js|tsx|jsx))['"]/g;
 
@@ -36,16 +32,6 @@ const MAX_SCANNED_MODULES = 2_000;
 
 const PRISMA_WASM_ENGINE_PATTERN =
   /query_compiler_(?:bg|fast_build)_?(postgresql|mysql|sqlite|sqlserver|cockroachdb)\b/gi;
-
-/** Cross-directory `new URL(..., import.meta.url)` analysis for a bundled target. */
-export interface TargetWorkerUrlAnalysis {
-  /** `true` when identical relative specifiers resolve to distinct files across modules. */
-  readonly hasCollision: boolean;
-  /** Unambiguous `rawSpecifier -> bundle-relative specifier` rewrites needed after bundling. */
-  readonly rewrites: ReadonlyMap<string, string>;
-  /** Count of observed static `new URL(<specifier>, import.meta.url)` occurrences per raw specifier. */
-  readonly occurrencesByRaw: ReadonlyMap<string, number>;
-}
 
 interface DenoInfoJson {
   readonly modules?: ReadonlyArray<{
@@ -60,18 +46,6 @@ function matchAllGroup1(source: string, pattern: RegExp): string[] {
   const matches: string[] = [];
   for (const match of source.matchAll(fresh)) {
     if (match[1]) matches.push(match[1]);
-  }
-  return matches;
-}
-
-function matchImportMetaUrlSpecifiers(source: string): string[] {
-  const fresh = new RegExp(
-    ANY_IMPORT_META_URL_PATTERN.source,
-    ANY_IMPORT_META_URL_PATTERN.flags,
-  );
-  const matches: string[] = [];
-  for (const match of source.matchAll(fresh)) {
-    if (match[2]) matches.push(match[2]);
   }
   return matches;
 }
@@ -250,7 +224,7 @@ async function scanTargetModuleGraph(
   resolvedRoot: string,
   entrypoint: string,
   configPath?: string,
-): Promise<Array<{ readonly fileDir: string; readonly source: string; readonly isJsx: boolean }>> {
+): Promise<Array<{ readonly fileDir: string; readonly source: string }>> {
   const entrypointAbs = resolve(resolvedRoot, entrypoint);
   const denoInfoModules = await discoverLocalModulesViaDenoInfo(
     resolvedRoot,
@@ -259,9 +233,7 @@ async function scanTargetModuleGraph(
   );
   const visitedModules = new Set<string>();
   const queue: string[] = [entrypointAbs, ...denoInfoModules];
-  const modules: Array<
-    { readonly fileDir: string; readonly source: string; readonly isJsx: boolean }
-  > = [];
+  const modules: Array<{ readonly fileDir: string; readonly source: string }> = [];
 
   while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
     const file = queue.shift()!;
@@ -277,8 +249,7 @@ async function scanTargetModuleGraph(
 
     const fileDir = dirname(file);
     const source = stripJsComments(rawSource);
-    const isJsx = /\.[jt]sx$/i.test(file);
-    modules.push({ fileDir, source, isJsx });
+    modules.push({ fileDir, source });
 
     for (const pattern of [LOCAL_IMPORT_PATTERN, DYNAMIC_LOCAL_IMPORT_PATTERN]) {
       for (const spec of matchAllGroup1(source, pattern)) {
@@ -366,85 +337,6 @@ export async function resolveTargetWorkerIncludes(
   }
 
   return discovered;
-}
-
-/**
- * Analyze `new URL('<specifier>', import.meta.url)` worker references across imported
- * modules relative to `bundleDir` so `bundleTarget()` can rewrite cross-directory
- * literals safely or fall back to direct compilation when ambiguous.
- */
-export async function analyzeTargetWorkerUrlReferences(
-  projectRoot: string,
-  target: Pick<CompileTarget, 'entrypoint'>,
-  bundleDir: string,
-  configPath?: string,
-): Promise<TargetWorkerUrlAnalysis> {
-  const resolvedRoot = resolve(projectRoot);
-  const resolvedBundleDir = resolve(bundleDir);
-  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint, configPath);
-  const resolvedByRaw = new Map<string, Set<string>>();
-  const occurrencesByRaw = new Map<string, number>();
-  const candidates: Array<{
-    readonly raw: string;
-    readonly cleanRaw: string;
-    readonly absTarget: string;
-  }> = [];
-
-  for (const mod of modules) {
-    const specs = mod.isJsx
-      ? matchImportMetaUrlSpecifiers(mod.source)
-      : extractExecutableMetaUrlSpecifiers(mod.source);
-    for (const raw of specs) {
-      const cleanRaw = raw.split('?')[0].split('#')[0];
-      if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) continue;
-      occurrencesByRaw.set(raw, (occurrencesByRaw.get(raw) ?? 0) + 1);
-      const absTarget = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(mod.fileDir, cleanRaw);
-      let targets = resolvedByRaw.get(raw);
-      if (!targets) {
-        targets = new Set<string>();
-        resolvedByRaw.set(raw, targets);
-      }
-      targets.add(absTarget);
-      if (await fileExists(absTarget)) {
-        candidates.push({ raw, cleanRaw, absTarget });
-      }
-    }
-  }
-
-  let hasCollision = false;
-  for (const [raw, targets] of resolvedByRaw) {
-    if (targets.size > 1) {
-      const cleanRaw = raw.split('?')[0].split('#')[0];
-      const bundleDefaultAbs = isAbsolute(cleanRaw)
-        ? normalize(cleanRaw)
-        : resolve(resolvedBundleDir, cleanRaw);
-      if ([...targets].some((abs) => abs !== bundleDefaultAbs)) {
-        hasCollision = true;
-        break;
-      }
-    }
-  }
-
-  const rewrites = new Map<string, string>();
-  if (!hasCollision) {
-    for (const { raw, cleanRaw, absTarget } of candidates) {
-      if ((resolvedByRaw.get(raw)?.size ?? 0) !== 1) continue;
-      const bundleDefaultAbs = isAbsolute(cleanRaw)
-        ? normalize(cleanRaw)
-        : resolve(resolvedBundleDir, cleanRaw);
-      if (absTarget === bundleDefaultAbs) continue;
-      let rel = relative(resolvedBundleDir, absTarget).replaceAll('\\', '/');
-      if (rel === '') {
-        rel = '.';
-      } else if (rel !== '.' && !rel.startsWith('./') && !rel.startsWith('../')) {
-        rel = `./${rel}`;
-      }
-      const suffix = raw.slice(cleanRaw.length);
-      rewrites.set(raw, `${rel}${suffix}`);
-    }
-  }
-
-  return { hasCollision, rewrites, occurrencesByRaw };
 }
 
 /**
