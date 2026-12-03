@@ -55,6 +55,7 @@ export class McpTransportPool implements McpTransportPort {
   /** Stable id assigned to this pool. */
   readonly serverId: string;
   readonly #transports = new Map<string, McpTransportPort>();
+  readonly #serverHandles = new Map<string, McpTransportPort>();
   readonly #routes = new Map<string, ToolRoute>();
   readonly #lastErrors = new Map<string, string>();
   readonly #readyServerIds = new Set<string>();
@@ -85,9 +86,46 @@ export class McpTransportPool implements McpTransportPort {
     return [...this.#transports.keys()];
   }
 
-  /** Read a pooled transport by server id. */
+  /** Read a pooled transport handle by server id (keeps pool route cache synced on discovery). */
   server(serverId: string): McpTransportPort | undefined {
-    return this.#transports.get(serverId);
+    const existing = this.#serverHandles.get(serverId);
+    if (existing !== undefined) return existing;
+    const transport = this.#transports.get(serverId);
+    if (transport === undefined) return undefined;
+    const handle: McpTransportPort = {
+      get serverId() {
+        return transport.serverId;
+      },
+      get state() {
+        return transport.state;
+      },
+      connect: async (options?: McpConnectOptions) => {
+        const tools = await transport.connect(options);
+        this.#recordServerTools(transport, tools);
+        return tools;
+      },
+      reconnect: async (options?: McpConnectOptions) => {
+        const tools = await transport.reconnect(options);
+        this.#recordServerTools(transport, tools);
+        return tools;
+      },
+      listTools: async (options?: McpConnectOptions) => {
+        const tools = await transport.listTools(options);
+        this.#recordServerTools(transport, tools);
+        return tools;
+      },
+      callTool: (name, args, options) => transport.callTool(name, args, options),
+      ...(transport.readResource
+        ? { readResource: (uri, options) => transport.readResource!(uri, options) }
+        : {}),
+      ...(transport.listResources
+        ? { listResources: (options) => transport.listResources!(options) }
+        : {}),
+      onStateChange: (handler) => transport.onStateChange(handler),
+      stop: (options) => transport.stop(options),
+    };
+    this.#serverHandles.set(serverId, handle);
+    return handle;
   }
 
   /** Read current per-server status and ready clients without network I/O. */
@@ -143,7 +181,8 @@ export class McpTransportPool implements McpTransportPort {
     }
     const caller = options.context?.caller ?? 'model';
     if (route.descriptor === undefined) {
-      await this.listTools(options);
+      const discovered = await route.transport.listTools(options);
+      this.#recordServerTools(route.transport, discovered);
       route = this.#routes.get(name);
     }
     if (route?.descriptor === undefined) {
@@ -276,22 +315,35 @@ export class McpTransportPool implements McpTransportPort {
         this.#lastErrors.set(transport.serverId, errorMessage(result.reason));
         continue;
       }
-      this.#readyServerIds.add(transport.serverId);
-      this.#lastErrors.delete(transport.serverId);
-      for (const tool of result.value) {
-        const prefixed = this.#prefixTool(transport.serverId, tool);
-        if (this.#routes.has(prefixed.name)) {
-          throw new AiError(`Duplicate MCP tool name "${prefixed.name}" in pool.`);
-        }
-        this.#routes.set(prefixed.name, {
-          transport,
-          remoteName: prefixed.remoteName,
-          descriptor: prefixed,
-        });
-        allTools.push(prefixed);
-      }
+      this.#recordServerTools(transport, result.value, allTools);
     }
     return allTools;
+  }
+
+  #recordServerTools(
+    transport: McpTransportPort,
+    tools: readonly McpToolDescriptor[],
+    collectInto?: McpToolDescriptor[],
+  ): void {
+    for (const [key, existing] of this.#routes) {
+      if (existing.transport.serverId === transport.serverId) {
+        this.#routes.delete(key);
+      }
+    }
+    this.#readyServerIds.add(transport.serverId);
+    this.#lastErrors.delete(transport.serverId);
+    for (const tool of tools) {
+      const prefixed = this.#prefixTool(transport.serverId, tool);
+      if (this.#routes.has(prefixed.name)) {
+        throw new AiError(`Duplicate MCP tool name "${prefixed.name}" in pool.`);
+      }
+      this.#routes.set(prefixed.name, {
+        transport,
+        remoteName: prefixed.remoteName,
+        descriptor: prefixed,
+      });
+      collectInto?.push(prefixed);
+    }
   }
 
   #prefixTool(serverId: string, tool: McpToolDescriptor): McpToolDescriptor {
