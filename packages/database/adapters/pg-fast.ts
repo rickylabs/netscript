@@ -110,6 +110,16 @@ export interface PgFastSqlClient {
 
 const DEFAULT_MAX_CONNECTIONS = 10;
 
+function stripPgBouncerQueryParam(normalizedUri: string): string {
+  const parsed = new URL(normalizedUri);
+  for (const key of [...parsed.searchParams.keys()]) {
+    if (key.toLowerCase() === 'pgbouncer') {
+      parsed.searchParams.delete(key);
+    }
+  }
+  return parsed.href;
+}
+
 function hasPgBouncerParam(normalizedUri: string): boolean {
   const parsed = new URL(normalizedUri);
   for (const [key, value] of parsed.searchParams.entries()) {
@@ -248,7 +258,7 @@ function wrapSqlClient(
  */
 export function createPgFastClient(options: PgFastOptions): PgFastSqlClient {
   const resolved = resolvePgFastConfig(options);
-  const driver = postgres(resolved.connectionString, {
+  const driver = postgres(stripPgBouncerQueryParam(resolved.connectionString), {
     prepare: resolved.prepare,
     max: resolved.max,
     ...(resolved.idleTimeoutSeconds !== undefined

@@ -305,7 +305,7 @@ migration; import and construction perform no I/O or DDL.
 
 ## Opt-in `pg-fast` client
 
-Exported from `@netscript/database/pg-fast` for opt-in high-throughput SQL workloads without changing `@netscript/database`'s Prisma default. Enforces `prepare: false` automatically when PgBouncer transaction mode (`pooling: 'transaction'` or `?pgbouncer=true`) is active.
+Exported from `@netscript/database/pg-fast` for opt-in high-throughput SQL workloads without changing `@netscript/database`'s Prisma default. Enforces `prepare: false` automatically when PgBouncer transaction mode (`poolingMode: 'transaction'` or `?pgbouncer=true`) is active.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |

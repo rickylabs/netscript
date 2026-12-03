@@ -240,3 +240,39 @@ Deno.test('@netscript/database/pg-fast auto-detects ?pgbouncer=true, honors pool
   assertEquals(sessionClient.prepare, true);
   await sessionClient[Symbol.asyncDispose]();
 });
+
+Deno.test('@netscript/database/pg-fast strips case-insensitive pgbouncer query param before postgres startup packet', async () => {
+  const listener = Deno.listen({ hostname: '127.0.0.1', port: 0 });
+  const port = listener.addr.port;
+  const startupPromise = (async (): Promise<string> => {
+    const conn = await listener.accept();
+    try {
+      const buf = new Uint8Array(1024);
+      const n = await conn.read(buf);
+      return new TextDecoder().decode(buf.subarray(0, n ?? 0));
+    } finally {
+      conn.close();
+    }
+  })();
+
+  const client = createPgFastClient({
+    connectionString:
+      `postgres://app:secret@127.0.0.1:${port}/orders?PgBouncer=TRUE&application_name=netscript_fast`,
+    max: 1,
+    connectTimeoutSeconds: 1,
+    ssl: false,
+  });
+  assertEquals(client.poolingMode, 'transaction');
+  assertEquals(client.prepare, false);
+
+  try {
+    const queryPromise = client.unsafe('SELECT 1').catch(() => undefined);
+    const startupPayload = await startupPromise;
+    assertEquals(startupPayload.toLowerCase().includes('pgbouncer'), false);
+    assertStringIncludes(startupPayload, 'application_name\0netscript_fast\0');
+    await client.end({ timeoutSeconds: 0 });
+    await queryPromise;
+  } finally {
+    listener.close();
+  }
+});
