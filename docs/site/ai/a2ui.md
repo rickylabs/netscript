@@ -434,9 +434,75 @@ const expander = createA2uiMacroExpander({ baseCatalogs: catalogs, macros: [Serv
 console.log(expander.transformCatalogs().length);
 ```
 
+## Preact + `@preact/signals` renderer (`<A2uiSurface>`)
+
+Render validated multi-catalog surfaces directly in Fresh islands or SSR routes with
+`<A2uiSurface>` from `@netscript/fresh-ui/a2ui`:
+
+- **AP-24 `(catalogId, componentName)` registry:** `createFreshUiA2uiRegistry()` pre-registers all
+  18 official Basic Catalog v1.0 components (native `<dialog>` for `Modal`, accessible `Tabs`,
+  two-way bound form inputs with `@checks` validation, and `OriginCheckedLinkPolicy`-guarded media)
+  plus all 87 shipped Fresh-UI catalog components. Extend it with `createMcpAppComponent(policy)` or
+  your own domain components via `extraEntries`.
+- **Fine-grained `@preact/signals` reactivity:** `createA2uiSurfaceSignalBridge()` tracks per-path
+  RFC 6901 signals separately from structural updates so `updateDataModel` updates ONLY bound leaf
+  components without remounting or re-rendering siblings.
+- **Hard guardrails & action security:** Enforces `maxDepth = 12`, `maxNodes = 500`, cycle
+  protection, inert unknown-component fallbacks, catalog `allowedCallers`, `requiresUserActivation`
+  on `openUrl`, and `OriginCheckedLinkPolicy`.
+- **A2UI inside MCP Apps (Pattern 3):** Use `mountA2uiInMcpApp()` to host a reactive `<A2uiSurface>`
+  inside an MCP App guest document that runs in non-A2UI hosts.
+
+```tsx
+import { A2UI_BASIC_CATALOG_ID, createA2uiSurfaceStore } from "@netscript/ai/a2ui";
+import { A2uiSurface, createFreshUiA2uiRegistry, FRESH_UI_A2UI_CATALOG } from "@netscript/fresh-ui/a2ui";
+
+const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+store.processMessage({
+  version: "1.0",
+  createSurface: {
+    surfaceId: "ops-status",
+    catalogId: A2UI_BASIC_CATALOG_ID,
+    components: [
+      { id: "root", component: "Column", children: ["heading"] },
+      { id: "heading", component: "Text", text: { "@path": "/status" }, variant: "body" },
+    ],
+    dataModel: { status: "All services nominal" },
+  },
+});
+
+const registry = createFreshUiA2uiRegistry();
+
+export function OpsPanel() {
+  return <A2uiSurface store={store} surfaceId="ops-status" registry={registry} />;
+}
+```
+
+## Two-origin MCP Apps & Tier 3 widgets (`@netscript/fresh-ui/mcp-apps`)
+
+When a tool or A2UI surface embeds an interactive HTML/canvas widget, `@netscript/fresh-ui/mcp-apps`
+provides fail-closed browser hosts backed by `@modelcontextprotocol/ext-apps@2.0.4/app-bridge`:
+
+- **`<McpAppFrame>` (Tier 2):** Requires a dedicated, cookieless `sandboxProxyUrl` on an origin
+  strictly distinct from the host page (failing closed if same-origin). Wraps `AppBridge` over
+  `OriginCheckedPostMessageTransport` (enforcing `event.origin === sandboxOrigin`,
+  `event.source === iframe.contentWindow`, reserved `ui/notifications/sandbox-*` boundaries, and
+  `maxOutstandingRequests = 32`), delivers all 76 DTCG-derived `McpUiHostStyles` variables from
+  lightweight `@netscript/fresh-ui/token-config`, clamps `ui/notifications/size-changed`, guards
+  `ui/open-link` with `OriginCheckedLinkPolicy` + transient user activation, denies
+  `ui/download-file` without explicit confirmation, and mounts iframes via `h('iframe', { key })`.
+- **`createMcpAppComponent(hostPolicy)` (A2UI MCP Catalog `McpApp`):** Treats every model-authored
+  declarative field as an untrusted request. Inline `McpApp.htmlContent` is **denied by default**
+  (`allowModelHtmlApps: false`); trusted server-resolved `ui://` resources mount independently, and
+  `allowedTools`, `allowedFunctions`, `data.paths` (intersected with surface `'guest-readable'`
+  visibility), `csp`, and `permissions` are strictly intersected with host grants.
+- **`<HtmlWidgetFrame>` (Tier 3 opt-in):** Disabled by default (`allowUntrustedHtmlWidgets: false`).
+  When explicitly enabled, enforces opaque `sandbox="allow-scripts"` (never `allow-same-origin`),
+  a zero-network CSP, `--ns-*` guest tokens, and a 32 KiB UTF-8 payload cap.
+
 ## Next steps
 
 - Read the [`@netscript/ai` API reference](/reference/ai/#a2ui-v10-protocol-core-netscriptaia2ui) for
   exported symbols across `@netscript/ai/a2ui`, `@netscript/ai/a2ui/express`, and
-  `@netscript/ai/a2ui/macros`, and the [`@netscript/fresh-ui` A2UI reference](/reference/fresh-ui/#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui).
-- Combine A2UI with [MCP client](/ai/mcp/) and [Durable chat](/ai/durable-chat/) in the AI stack.
+  `@netscript/ai/a2ui/macros`, and the [`@netscript/fresh-ui` A2UI & MCP Apps reference](/reference/fresh-ui/#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui).
+- Combine A2UI with [MCP client](/ai/mcp/), [Chat UI](/ai/chat-ui/), and [Durable chat](/ai/durable-chat/) in the AI stack.

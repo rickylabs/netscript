@@ -29,11 +29,15 @@ tokens; the components never know.
   attributes for styleable, accessible behavior.
 - **Runtime helpers** — `cn` for class merging and the redirect-flash `withToast` / `getToast` /
   `stripToastFromUrl` cycle for carrying notifications across server redirects.
-- **Generative-UI & A2UI catalog** — `./a2ui` compiles `contracts.json` into the unified Fresh-UI
-  A2UI v1.0 catalog (`FRESH_UI_A2UI_CATALOG`) alongside colocated `freshUiComponents` macro
-  builders; `./tokens` emits standalone `guest-tokens.css` and 76-key `mcp-ui-styles.json`
-  (`resolveMcpUiHostStyles`) for sandboxed MCP Apps; `./ai/render-ui` safely renders legacy
-  `render_ui` tool payloads.
+- **Generative-UI, A2UI & MCP Apps** — `./a2ui` compiles `contracts.json` into the unified Fresh-UI
+  A2UI v1.0 catalog (`FRESH_UI_A2UI_CATALOG`), ships colocated `freshUiComponents` macro builders,
+  and renders surfaces reactively via `<A2uiSurface>` (`@preact/signals`, `createFreshUiA2uiRegistry`,
+  `mountA2uiInMcpApp`); `./mcp-apps` hosts hardened two-origin MCP Apps (`<McpAppFrame>` over
+  `@modelcontextprotocol/ext-apps@2.0.4/app-bridge`, `createMcpAppComponent` host-policy
+  intersection, and opt-in Tier 3 `<HtmlWidgetFrame>`); `./tokens` & `./token-config` emit and
+  resolve `guest-tokens.css` and 76-key `mcp-ui-styles.json` (`resolveMcpUiHostStyles`);
+  `./ai/render-ui` remains a `@deprecated` compatibility adapter for legacy 8-block `render_ui`
+  payloads.
 - **AI surface collection** — `netscript ui:add ai` installs the chat seams: message thread,
   composer, model picker, tool-call disclosure, and the widget island that renders MCP `ui://`
   resources.

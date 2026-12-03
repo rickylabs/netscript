@@ -1,10 +1,13 @@
 import { assert, assertEquals, assertFalse, assertStringIncludes } from '@std/assert';
 import type { ComponentChildren } from 'preact';
 import {
+  adaptRenderUiPayloadToA2ui,
   RENDER_UI_MAX_DEPTH,
   type RenderUiFallbackReason,
   renderUiPayload,
+  RenderUiSurface,
 } from '../../src/ai/render-ui.tsx';
+import { FRESH_UI_A2UI_CATALOG_ID } from '../../src/a2ui/mod.ts';
 
 function nestedStack(depth: number): ComponentChildren {
   if (depth === 0) {
@@ -175,4 +178,81 @@ Deno.test('documented renderer imports match public subpath export map and fail 
       `${location}: must contain valid imports from @netscript/fresh-ui/ai/render-ui`,
     );
   }
+});
+
+Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block types, invalid-node fallback, and @deprecated marker', async () => {
+  const fullPayload = {
+    component: 'section',
+    title: 'All Eight Blocks',
+    props: {
+      children: [
+        {
+          type: 'stack',
+          props: {
+            children: [
+              {
+                type: 'grid',
+                props: {
+                  children: [
+                    { type: 'metric', props: { label: 'Uptime', value: '99.99%', detail: '30d' } },
+                    {
+                      type: 'chart',
+                      title: 'Load',
+                      props: { data: [{ label: 'CPU', value: 65 }] },
+                    },
+                  ],
+                },
+              },
+              {
+                type: 'card',
+                title: 'Card Block',
+                props: {
+                  children: [
+                    {
+                      type: 'list',
+                      title: 'Items',
+                      props: { items: ['One', 'Two'] },
+                    },
+                    {
+                      type: 'table',
+                      title: 'Rows',
+                      props: {
+                        columns: [{ key: 'k', header: 'Key' }],
+                        rows: [{ k: 'alpha' }],
+                      },
+                    },
+                  ],
+                },
+              },
+              { invalidWithoutType: true },
+            ],
+          },
+        },
+      ],
+    },
+  };
+
+  const rendered = serialize(RenderUiSurface({ payload: fullPayload }));
+  for (const block of ['section', 'stack', 'grid', 'metric', 'chart', 'card', 'list', 'table']) {
+    assertStringIncludes(
+      rendered,
+      `data-render-ui-type=\\"${block}\\"`,
+      `Missing legacy block type ${block}`,
+    );
+  }
+  assertStringIncludes(
+    rendered,
+    `data-render-ui-fallback=\\"${'invalid-node' satisfies RenderUiFallbackReason}\\"`,
+  );
+
+  // Verify A2UI v1.0 compatibility translation
+  const adapted = adaptRenderUiPayloadToA2ui(fullPayload, { surfaceId: 'legacy-1' });
+  assertEquals(adapted.version, '1.0');
+  assertEquals(adapted.createSurface.surfaceId, 'legacy-1');
+  assertEquals(adapted.createSurface.catalogId, FRESH_UI_A2UI_CATALOG_ID);
+  assert(adapted.createSurface.components.length >= 8);
+
+  // Verify @deprecated marker exists in render-ui.tsx
+  const source = await Deno.readTextFile(new URL('../../src/ai/render-ui.tsx', import.meta.url));
+  assertStringIncludes(source, '@deprecated');
 });

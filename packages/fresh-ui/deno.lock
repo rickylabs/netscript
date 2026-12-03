@@ -91,6 +91,7 @@
     "npm:@durable-streams/server@0.3.9": "0.3.9_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/state@0.3.2": "0.3.2_@tanstack+db@0.15.2_typescript@7.0.2",
     "npm:@durable-streams/tanstack-ai-transport@0.0.10": "0.0.10",
+    "npm:@modelcontextprotocol/ext-apps@2.0.4": "2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextprotocol+core@2.3.1_react@19.3.1_zod@4.6.7",
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
     "npm:@opentelemetry/api@^1.9.0": "1.9.1",
     "npm:@opentelemetry/api@^1.9.1": "1.9.1",
@@ -1344,10 +1345,10 @@
     "@microsoft/fetch-event-source@2.0.1": {
       "integrity": "sha512-W6CLUJ2eBMw3Rec70qrsEW0jOm/3twwJv21mrmj2yORiaVmVYGS4sSS5yUwvQc1ZlDLYGPnClVWmUUMagKNsfA=="
     },
-    "@modelcontextprotocol/client@2.3.1": {
-      "integrity": "sha512-mIGZXpHsjnZ6lD+gD/WCMpR5k8yVQQ8nNFH1N0Srf7AvnwTUMYD6pvTY8ng2+He5FfV7YMZLmrjL7cLa/cc3dQ==",
+    "@modelcontextprotocol/client@2.4.0": {
+      "integrity": "sha512-LgrD2OphHuG12vfKFKz6SOnq7bKHQmhGJIAYdD+MZBn2npHEyry6uD8zvktodtl5CQM85MO0anUyD9JwmUmxww==",
       "dependencies": [
-        "@modelcontextprotocol/core",
+        "@modelcontextprotocol/core@2.4.0",
         "cross-spawn",
         "eventsource",
         "eventsource-parser",
@@ -1360,6 +1361,25 @@
       "integrity": "sha512-laVmIhPGpWi7rG9q+0UigblRN0Hws/Yjlb6qLFtVqryXVLkc4h+yN8z731POD2LnAGQlFe7/tXhUm7Bi0YB91g==",
       "dependencies": [
         "zod@4.6.7"
+      ]
+    },
+    "@modelcontextprotocol/core@2.4.0": {
+      "integrity": "sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==",
+      "dependencies": [
+        "zod@4.6.7"
+      ]
+    },
+    "@modelcontextprotocol/ext-apps@2.0.4_@modelcontextprotocol+client@2.4.0_@modelcontextprotocol+core@2.3.1_react@19.3.1_zod@4.6.7": {
+      "integrity": "sha512-B+PcbuGiaf0e5I3uy4iO5tS3Abo+5w8JvZFzHMzQdq9yVwP836zJkw2+KCGOQ0r4TM1fuQi4JdnbuWjkS4aBvg==",
+      "dependencies": [
+        "@modelcontextprotocol/client",
+        "@modelcontextprotocol/core@2.3.1",
+        "@standard-schema/spec",
+        "react",
+        "zod@4.6.7"
+      ],
+      "optionalPeers": [
+        "react"
       ]
     },
     "@modelcontextprotocol/sdk@1.30.0_zod@4.6.7": {
@@ -1387,7 +1407,7 @@
     "@modelcontextprotocol/server@2.3.1": {
       "integrity": "sha512-e59MfWuSssj6DoQ96JCTqdW1AXT5/XtnTl0WWd6MU1Ka434fFUGGosCLJbGNySDhHGvxQWoRWK137FXYFkYNWw==",
       "dependencies": [
-        "@modelcontextprotocol/core",
+        "@modelcontextprotocol/core@2.3.1",
         "zod@4.6.7"
       ]
     },
@@ -4840,6 +4860,8 @@
           "jsr:@netscript/ai@0.0.10",
           "jsr:@netscript/sdk@0.0.10",
           "jsr:@std/assert@1",
+          "npm:@modelcontextprotocol/ext-apps@2.0.4",
+          "npm:@preact/signals@2.11.4",
           "npm:highlight.js@11",
           "npm:preact@^10.29.8",
           "npm:zod@^4.6.7"

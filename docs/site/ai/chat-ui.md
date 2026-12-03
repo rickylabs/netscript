@@ -97,10 +97,30 @@ Churn: 3% @negative
 chunks arrive. `prompt-input` is the composer: a textarea that grows with its input, plus the
 toolbar described in the table above.
 
+## Progressive generative-UI renderers
+
+For structured agent UI beyond fenced markdown blocks, use NetScript's progressive rendering
+subpaths on `@netscript/fresh-ui`:
+
+- **Tier 1 (Default) — `<A2uiSurface>` (`@netscript/fresh-ui/a2ui`):** Declarative A2UI v1.0
+  surfaces rendered with Preact + per-path `@preact/signals` over closed Basic + Fresh-UI catalogs
+  (`createFreshUiA2uiRegistry`).
+- **Tier 2 — `<McpAppFrame>` (`@netscript/fresh-ui/mcp-apps`):** Two-origin sandboxed MCP Apps host
+  wrapping `@modelcontextprotocol/ext-apps@2.0.4/app-bridge` with automatic 76-key `McpUiHostStyles`
+  and fail-closed `createMcpAppComponent(hostPolicy)` A2UI integration.
+- **Tier 3 (Opt-in) — `<HtmlWidgetFrame>` (`@netscript/fresh-ui/mcp-apps`):** Strictly opt-in
+  (`allowUntrustedHtmlWidgets: true`) opaque-origin zero-network static HTML/SVG frame capped at
+  32 KiB.
+- **Legacy `render_ui` compatibility:** `@netscript/fresh-ui/ai/render-ui` (`renderUiPayload` /
+  `RenderUiSurface`) is `@deprecated` in favor of `@netscript/fresh-ui/a2ui` while preserving all
+  8 legacy block types (`stack`, `grid`, `section`, `chart`, `metric`, `table`, `list`, `card`) and
+  providing `adaptRenderUiPayloadToA2ui` for incremental migration.
+
 ## Next steps
 
 Copy the collection and adapt it with [Customize Fresh UI](/web-layer/how-to/customize-fresh-ui/).
 
+- Read [A2UI declarative UI](/ai/a2ui/) for `<A2uiSurface>`, `<McpAppFrame>`, and `<HtmlWidgetFrame>`.
 - [Durable chat](/ai/durable-chat/) produces the transcript these components render.
 - The [AI Chat tutorial](/tutorials/chat/) builds a complete chat end to end.
-- The [`@netscript/fresh-ui` reference](/reference/fresh-ui/) covers the copy-registry manifest.
+- The [`@netscript/fresh-ui` reference](/reference/fresh-ui/) covers the copy-registry manifest and package subpaths.

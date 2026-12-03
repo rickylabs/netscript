@@ -7,6 +7,29 @@ async function read(path: string): Promise<unknown> {
   return JSON.parse(await Deno.readTextFile(new URL(path, root)));
 }
 
+async function formatAndWrite(path: string, source: string): Promise<void> {
+  const process = new Deno.Command(Deno.execPath(), {
+    args: ['fmt', '--ext', 'ts', '-'],
+    cwd: root,
+    stdin: 'piped',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).spawn();
+  const writer = process.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(source));
+  await writer.close();
+  const result = await process.output();
+  if (result.code !== 0) throw new Error(new TextDecoder().decode(result.stderr));
+  const content = new TextDecoder().decode(result.stdout);
+  const target = new URL(path, root);
+  if (check) {
+    if (await Deno.readTextFile(target).catch(() => undefined) !== content) stale.push(path);
+  } else {
+    await Deno.mkdir(new URL('./', target), { recursive: true });
+    await Deno.writeTextFile(target, content);
+  }
+}
+
 async function emit(
   path: string,
   imports: string,
@@ -34,27 +57,7 @@ async function emit(
         .stream().pipeThrough(new DecompressionStream('gzip')),
     ).text());\n`);
   }
-  const source = header + imports + '\n\n' + declarations.join('\n');
-  const process = new Deno.Command(Deno.execPath(), {
-    args: ['fmt', '--ext', 'ts', '-'],
-    cwd: root,
-    stdin: 'piped',
-    stdout: 'piped',
-    stderr: 'piped',
-  }).spawn();
-  const writer = process.stdin.getWriter();
-  await writer.write(new TextEncoder().encode(source));
-  await writer.close();
-  const result = await process.output();
-  if (result.code !== 0) throw new Error(new TextDecoder().decode(result.stderr));
-  const content = new TextDecoder().decode(result.stdout);
-  const target = new URL(path, root);
-  if (check) {
-    if (await Deno.readTextFile(target).catch(() => undefined) !== content) stale.push(path);
-  } else {
-    await Deno.mkdir(new URL('./', target), { recursive: true });
-    await Deno.writeTextFile(target, content);
-  }
+  await formatAndWrite(path, header + imports + '\n\n' + declarations.join('\n'));
 }
 
 const documents = ['primitives', 'semantic', 'presets', 'density', 'component'];
@@ -108,6 +111,7 @@ for (
   collections.push(await read(`tokens/figma/${name}.json`));
 }
 // The Plugin API sandbox lacks DecompressionStream; name-only data must be synchronous.
+// Encode synchronously with a segment pool so the bundle stays compact without async decompression.
 const nameInventory = (collections as {
   collection: string;
   modes: string[];
@@ -121,33 +125,95 @@ const nameInventory = (collections as {
     ...(codeSyntax ? { codeSyntax } : {}),
   })),
 }));
-await emit(
-  assets + 'figma-names.generated.ts',
-  "import type { FigmaVariable } from '../domain/token-contract.ts';",
-  [
-    {
-      name: 'figmaNameInventory',
-      type:
-        "readonly { collection: string; modes: readonly string[]; variables: readonly Pick<FigmaVariable, 'name' | 'type' | 'codeSyntax'>[] }[]",
-      value: nameInventory,
-      plain: true,
-    },
-    {
-      name: 'figmaRegisteredNames',
-      type: 'readonly string[]',
-      value: Object.keys(
-        (await read('tokens/role-manifest.json') as { roles: Record<string, string> }).roles,
-      ),
-      plain: true,
-    },
-    {
-      name: 'figmaNameMigrations',
-      type: 'readonly { collection: string; variable: string; cssVar: string }[]',
-      value: (await read('tokens/name-migrations.json') as { migrations: object[] }).migrations,
-      plain: true,
-    },
-  ],
+const registeredNames = Object.keys(
+  (await read('tokens/role-manifest.json') as { roles: Record<string, string> }).roles,
 );
+const rawMigrations = (await read('tokens/name-migrations.json') as {
+  migrations: { collection: string; variable: string; cssVar: string }[];
+}).migrations;
+{
+  const segIndex = new Map<string, number>();
+  const segPool: string[] = [];
+  const intern = (segment: string): string => {
+    let idx = segIndex.get(segment);
+    if (idx === undefined) {
+      idx = segPool.length;
+      segPool.push(segment);
+      segIndex.set(segment, idx);
+    }
+    return idx.toString(36);
+  };
+  const encodeJoined = (value: string, sep: string): string =>
+    value.split(sep).map(intern).join('.');
+  const packedCollections = nameInventory.map((col) => [
+    col.collection,
+    col.modes,
+    col.variables.map((v) => {
+      const nameEnc = encodeJoined(v.name, '/');
+      const typeEnc = v.type === 'COLOR' ? '' : intern(v.type);
+      let syntaxEnc = '';
+      if (v.codeSyntax) {
+        if (v.codeSyntax === `var(--ns-${v.name.replaceAll('/', '-')})`) {
+          syntaxEnc = '1';
+        } else if (v.codeSyntax.startsWith('var(--ns-') && v.codeSyntax.endsWith(')')) {
+          syntaxEnc = `~${encodeJoined(v.codeSyntax.slice(9, -1), '-')}`;
+        } else {
+          syntaxEnc = `!${intern(v.codeSyntax)}`;
+        }
+      }
+      return typeEnc || syntaxEnc ? `${nameEnc};${typeEnc};${syntaxEnc}` : nameEnc;
+    }).join(','),
+  ]);
+  const packedRegistered = registeredNames.map((n) =>
+    n.startsWith('--ns-') ? encodeJoined(n.slice(5), '-') : `!${intern(n)}`
+  ).join(',');
+  const packedMigrations = rawMigrations.map((m) => [m.collection, m.variable, m.cssVar]);
+  const packedJson = JSON.stringify({
+    p: segPool,
+    c: packedCollections,
+    r: packedRegistered,
+    m: packedMigrations,
+  });
+  const figmaNamesSource = '// @generated by scripts/embed-token-assets.ts\n' +
+    '// Do not edit. Run `deno task tokens:embed`. JSON sources remain authoritative.\n\n' +
+    "import type { FigmaVariable } from '../domain/token-contract.ts';\n\n" +
+    `const _d = JSON.parse(${JSON.stringify(packedJson)}) as {\n` +
+    '  p: string[];\n' +
+    '  c: [string, string[], string][];\n' +
+    '  r: string;\n' +
+    '  m: [string, string, string][];\n' +
+    '};\n' +
+    "const _dec = (raw: string, sep: string): string => raw.split('.').map((i) => _d.p[parseInt(i, 36)]).join(sep);\n\n" +
+    'export const figmaNameInventory: readonly {\n' +
+    '  collection: string;\n' +
+    '  modes: readonly string[];\n' +
+    "  variables: readonly Pick<FigmaVariable, 'name' | 'type' | 'codeSyntax'>[];\n" +
+    '}[] = _d.c.map(([collection, modes, rawVars]) => ({\n' +
+    '  collection,\n' +
+    '  modes,\n' +
+    "  variables: rawVars ? rawVars.split(',').map((entry) => {\n" +
+    "    const [nameEnc, typeEnc = '', syntaxEnc = ''] = entry.split(';');\n" +
+    "    const name = _dec(nameEnc, '/');\n" +
+    "    const type = (typeEnc ? _d.p[parseInt(typeEnc, 36)] : 'COLOR') as FigmaVariable['type'];\n" +
+    '    if (!syntaxEnc) return { name, type };\n' +
+    "    const codeSyntax = syntaxEnc === '1'\n" +
+    "      ? `var(--ns-${name.replaceAll('/', '-')})`\n" +
+    "      : syntaxEnc.startsWith('~')\n" +
+    "      ? `var(--ns-${_dec(syntaxEnc.slice(1), '-')})`\n" +
+    '      : _d.p[parseInt(syntaxEnc.slice(1), 36)];\n' +
+    '    return { name, type, codeSyntax };\n' +
+    '  }) : [],\n' +
+    '}));\n\n' +
+    "export const figmaRegisteredNames: readonly string[] = _d.r ? _d.r.split(',').map((entry) =>\n" +
+    "  entry.startsWith('!') ? _d.p[parseInt(entry.slice(1), 36)] : `--ns-${_dec(entry, '-')}`\n" +
+    ') : [];\n\n' +
+    'export const figmaNameMigrations: readonly {\n' +
+    '  collection: string;\n' +
+    '  variable: string;\n' +
+    '  cssVar: string;\n' +
+    '}[] = _d.m.map(([collection, variable, cssVar]) => ({ collection, variable, cssVar }));\n';
+  await formatAndWrite(assets + 'figma-names.generated.ts', figmaNamesSource);
+}
 await emit(
   assets + 'figma.generated.ts',
   "import type { FigmaCollection } from '../domain/token-contract.ts';",
@@ -218,17 +284,70 @@ await emit(
     },
   ],
 );
-await emit(
-  assets + 'mcp-ui-styles.generated.ts',
-  "import type { McpUiHostStylesBundle } from '../guest/mcp-ui-style-keys.ts';",
-  [
-    {
-      name: 'mcpUiStyles',
-      type: 'McpUiHostStylesBundle',
-      value: await read('registry/theme/mcp-ui-styles.json'),
-      plain: true,
-    },
-  ],
-);
+// Synchronous string-pool table so browser/SSR consumers resolve all 76 MCP UI host styles
+// without top-level await or DecompressionStream while staying well under package size budgets.
+{
+  const bundle = await read('registry/theme/mcp-ui-styles.json') as {
+    version: 1;
+    generatedBy: string;
+    defaultPreset: string;
+    presets: Record<string, { light: Record<string, string>; dark: Record<string, string> }>;
+  };
+  const keys = Object.keys(bundle.presets[bundle.defaultPreset].light);
+  const valIndex = new Map<string, number>();
+  const valPool: string[] = [];
+  const internVal = (val: string): string => {
+    let idx = valIndex.get(val);
+    if (idx === undefined) {
+      idx = valPool.length;
+      valPool.push(val);
+      valIndex.set(val, idx);
+    }
+    return idx.toString(36);
+  };
+  const table: Record<string, [string, string]> = {};
+  for (const [presetId, schemes] of Object.entries(bundle.presets)) {
+    table[presetId] = [
+      keys.map((k) => internVal(schemes.light[k])).join(','),
+      keys.map((k) => internVal(schemes.dark[k])).join(','),
+    ];
+  }
+  const packedJson = JSON.stringify({
+    v: bundle.version,
+    g: bundle.generatedBy,
+    d: bundle.defaultPreset,
+    k: keys,
+    p: valPool,
+    t: table,
+  });
+  const mcpStylesSource = '// @generated by scripts/embed-token-assets.ts\n' +
+    '// Do not edit. Run `deno task tokens:embed`. JSON sources remain authoritative.\n\n' +
+    "import type { McpUiHostStylesBundle, McpUiStyleVariableKey, McpUiStyleVariables } from '../guest/mcp-ui-style-keys.ts';\n\n" +
+    `const _d = JSON.parse(${JSON.stringify(packedJson)}) as {\n` +
+    '  v: 1;\n' +
+    '  g: string;\n' +
+    '  d: string;\n' +
+    '  k: McpUiStyleVariableKey[];\n' +
+    '  p: string[];\n' +
+    '  t: Record<string, [string, string]>;\n' +
+    '};\n' +
+    'const _inflate = (csv: string): McpUiStyleVariables => {\n' +
+    "  const idxs = csv.split(',');\n" +
+    '  const out = {} as Record<McpUiStyleVariableKey, string>;\n' +
+    '  for (let i = 0; i < _d.k.length; i += 1) out[_d.k[i]] = _d.p[parseInt(idxs[i], 36)];\n' +
+    '  return out;\n' +
+    '};\n' +
+    'const _presets: Record<string, { readonly light: McpUiStyleVariables; readonly dark: McpUiStyleVariables }> = {};\n' +
+    'for (const [id, [lightCsv, darkCsv]] of Object.entries(_d.t)) {\n' +
+    '  _presets[id] = { light: _inflate(lightCsv), dark: _inflate(darkCsv) };\n' +
+    '}\n\n' +
+    'export const mcpUiStyles: McpUiHostStylesBundle = {\n' +
+    '  version: _d.v,\n' +
+    '  generatedBy: _d.g,\n' +
+    '  defaultPreset: _d.d,\n' +
+    '  presets: _presets,\n' +
+    '};\n';
+  await formatAndWrite(assets + 'mcp-ui-styles.generated.ts', mcpStylesSource);
+}
 if (stale.length) throw new Error(`Stale embedded token assets: ${stale.join(', ')}`);
 console.log(`Token JSON embeddings ${check ? 'checked' : 'generated'}.`);
