@@ -123,7 +123,8 @@ export const docs_kit_1: readonly ComponentContract[] = [
     ],
     'tokenRoles': [
       'SF:prose/code/size',
-      'SF:prose/h2|h3|h4/size|line|tracking',
+      'SF:prose/h2|h3|h4/size|line',
+      'SF:prose/h2|h3/tracking',
       'SF:prose/measure',
       'border/subtle',
       'font/heading',

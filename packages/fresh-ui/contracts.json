@@ -3016,6 +3016,786 @@
       ]
     },
     {
+      "name": "chips-input",
+      "specId": "registry:chips-input",
+      "category": "Forms",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "id": {
+          "kind": "text"
+        },
+        "label": {
+          "kind": "text",
+          "required": true
+        },
+        "name": {
+          "kind": "text",
+          "description": "Name used for hidden form inputs."
+        },
+        "value": {
+          "kind": "collection",
+          "description": "Controlled list of strings."
+        },
+        "defaultValue": {
+          "kind": "collection",
+          "description": "Initial uncontrolled list of strings."
+        },
+        "onValueChange": {
+          "kind": "callback"
+        },
+        "validate": {
+          "kind": "callback"
+        },
+        "invalidBehavior": {
+          "kind": "enum",
+          "values": [
+            "mark",
+            "reject"
+          ],
+          "default": "mark"
+        },
+        "delimiters": {
+          "kind": "collection",
+          "description": "Additional commit keys, default comma."
+        },
+        "suggestions": {
+          "kind": "collection"
+        },
+        "emptySuggestionsText": {
+          "kind": "text",
+          "default": "No matching suggestions"
+        },
+        "allowDuplicates": {
+          "kind": "boolean",
+          "default": false
+        },
+        "caseInsensitive": {
+          "kind": "boolean",
+          "default": true
+        },
+        "maxChips": {
+          "kind": "number"
+        },
+        "commitOnBlur": {
+          "kind": "boolean",
+          "default": false
+        },
+        "submitFormat": {
+          "kind": "enum",
+          "values": [
+            "multiple",
+            "csv"
+          ],
+          "default": "multiple"
+        },
+        "placeholder": {
+          "kind": "text",
+          "default": "Add item"
+        },
+        "listLabel": {
+          "kind": "text"
+        },
+        "error": {
+          "kind": "text"
+        },
+        "helpText": {
+          "kind": "text"
+        },
+        "state": {
+          "kind": "enum",
+          "values": [
+            "rest",
+            "focus",
+            "invalid",
+            "disabled",
+            "readonly"
+          ]
+        },
+        "readOnly": {
+          "kind": "boolean",
+          "default": false
+        },
+        "disabled": {
+          "kind": "boolean",
+          "default": false
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        },
+        {
+          "name": "label"
+        },
+        {
+          "name": "control"
+        },
+        {
+          "name": "list",
+          "when": "there are committed chips"
+        },
+        {
+          "name": "chip",
+          "when": "per committed chip"
+        },
+        {
+          "name": "chip-label",
+          "when": "per committed chip"
+        },
+        {
+          "name": "chip-remove",
+          "when": "per committed chip while editable"
+        },
+        {
+          "name": "input",
+          "when": "editable"
+        },
+        {
+          "name": "suggestions",
+          "when": "the suggestion popup is open"
+        },
+        {
+          "name": "suggestion",
+          "when": "per matching suggestion in the popup"
+        },
+        {
+          "name": "empty",
+          "when": "the open popup has no matches"
+        },
+        {
+          "name": "error",
+          "when": "there is an active error"
+        },
+        {
+          "name": "description",
+          "when": "help text is supplied with no active error"
+        },
+        {
+          "name": "live"
+        }
+      ],
+      "attributes": {
+        "data-state": {
+          "values": [
+            "rest",
+            "focus",
+            "invalid",
+            "disabled",
+            "readonly"
+          ],
+          "default": "rest"
+        }
+      },
+      "booleans": [
+        "readOnly",
+        "disabled"
+      ],
+      "slots": [],
+      "apg": "native text input and remove buttons, with optional combobox suggestions",
+      "keyboard": [
+        {
+          "key": "Enter / delimiter",
+          "action": "Commit a draft or choose the active suggestion."
+        },
+        {
+          "key": "Backspace",
+          "action": "Remove the last chip from an empty input."
+        },
+        {
+          "key": "Arrow Left / Arrow Right",
+          "action": "Navigate chips and return to the text input."
+        },
+        {
+          "key": "Delete / Backspace",
+          "action": "Remove the focused chip."
+        },
+        {
+          "key": "Arrow Down / Arrow Up / Escape",
+          "action": "Operate the suggestion combobox."
+        }
+      ],
+      "tokenRoles": [
+        "border/default",
+        "border/input",
+        "border/ring",
+        "destructive/border",
+        "destructive/default",
+        "destructive/subtle",
+        "destructive/text",
+        "font/label",
+        "radius/card",
+        "radius/input",
+        "space/control/height",
+        "space/control/height-xs",
+        "surface/card",
+        "surface/hover",
+        "surface/muted",
+        "surface/raised",
+        "surface/surface",
+        "text/fg",
+        "text/muted",
+        "type/label/size|line|style"
+      ],
+      "notes": [
+        "Chips mark invalid items with data-invalid=true. Combobox owns the transient data-highlighted marker.",
+        "The optional pasteSplitPattern accepts a RegExp. Focus and validation can change the rendered state."
+      ]
+    },
+    {
+      "name": "secret-field",
+      "specId": "registry:secret-field",
+      "category": "Forms",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "id": {
+          "kind": "text"
+        },
+        "label": {
+          "kind": "text",
+          "required": true
+        },
+        "name": {
+          "kind": "text"
+        },
+        "actionName": {
+          "kind": "text",
+          "description": "Optional companion form field for the action."
+        },
+        "hasValue": {
+          "kind": "boolean",
+          "default": false
+        },
+        "state": {
+          "kind": "enum",
+          "values": [
+            "unset",
+            "set",
+            "rotating",
+            "invalid",
+            "readonly"
+          ]
+        },
+        "readOnly": {
+          "kind": "boolean",
+          "default": false
+        },
+        "disabled": {
+          "kind": "boolean",
+          "default": false
+        },
+        "required": {
+          "kind": "boolean",
+          "default": false
+        },
+        "invalid": {
+          "kind": "boolean",
+          "default": false
+        },
+        "error": {
+          "kind": "text"
+        },
+        "helpText": {
+          "kind": "text"
+        },
+        "placeholder": {
+          "kind": "text"
+        },
+        "unchangedMode": {
+          "kind": "enum",
+          "values": [
+            "token",
+            "omit"
+          ],
+          "default": "token"
+        },
+        "unchangedToken": {
+          "kind": "text"
+        },
+        "clearToken": {
+          "kind": "text"
+        },
+        "allowReplace": {
+          "kind": "boolean",
+          "default": true
+        },
+        "clearable": {
+          "kind": "boolean",
+          "description": "Defaults to the inverse of required."
+        },
+        "replaceLabel": {
+          "kind": "text",
+          "default": "Replace"
+        },
+        "clearLabel": {
+          "kind": "text",
+          "default": "Clear"
+        },
+        "cancelLabel": {
+          "kind": "text",
+          "default": "Cancel"
+        },
+        "keepLabel": {
+          "kind": "text",
+          "default": "Keep"
+        },
+        "statusLabels": {
+          "kind": "collection",
+          "description": "Optional labels keyed by secret state."
+        },
+        "onStateChange": {
+          "kind": "callback"
+        },
+        "onDraftChange": {
+          "kind": "callback",
+          "description": "Reports only whether a draft is present."
+        },
+        "onClear": {
+          "kind": "callback"
+        },
+        "onCancel": {
+          "kind": "callback"
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        },
+        {
+          "name": "label"
+        },
+        {
+          "name": "control"
+        },
+        {
+          "name": "icon"
+        },
+        {
+          "name": "value"
+        },
+        {
+          "name": "input",
+          "when": "the field is editable"
+        },
+        {
+          "name": "mask",
+          "when": "a stored secret is preserved and the input is hidden"
+        },
+        {
+          "name": "placeholder",
+          "when": "the input is hidden and no stored secret is preserved"
+        },
+        {
+          "name": "status"
+        },
+        {
+          "name": "status-dot"
+        },
+        {
+          "name": "actions",
+          "when": "state is other than readonly"
+        },
+        {
+          "name": "action",
+          "when": "per applicable Replace, Cancel, Keep or Clear button"
+        },
+        {
+          "name": "error",
+          "when": "an error is supplied"
+        },
+        {
+          "name": "description",
+          "when": "help text is supplied with no error"
+        },
+        {
+          "name": "live"
+        }
+      ],
+      "attributes": {
+        "data-state": {
+          "values": [
+            "unset",
+            "set",
+            "rotating",
+            "invalid",
+            "readonly"
+          ],
+          "default": "unset",
+          "parts": [
+            "root",
+            "status"
+          ]
+        }
+      },
+      "booleans": [
+        "allowReplace",
+        "clearable",
+        "hasValue",
+        "readOnly",
+        "required"
+      ],
+      "slots": [],
+      "apg": "native password input, label, buttons and live status",
+      "keyboard": [
+        {
+          "key": "Tab",
+          "action": "Move through the available input and enabled actions."
+        },
+        {
+          "key": "Enter / Space",
+          "action": "Activate the focused action button."
+        },
+        {
+          "key": "Escape",
+          "action": "Cancel rotation of a stored secret from the password input."
+        }
+      ],
+      "tokenRoles": [
+        "border/control",
+        "border/default",
+        "border/hover",
+        "border/input",
+        "border/ring",
+        "destructive/border",
+        "destructive/default",
+        "destructive/subtle",
+        "destructive/text",
+        "font/label",
+        "font/mono",
+        "radius/badge",
+        "radius/control",
+        "radius/input",
+        "space/badge/padding-x",
+        "space/control/gap",
+        "space/control/height",
+        "space/control/height-xs",
+        "space/control/padding-x",
+        "success/border",
+        "success/default",
+        "success/subtle",
+        "success/text",
+        "surface/card",
+        "surface/hover",
+        "surface/muted",
+        "surface/raised",
+        "text/fg",
+        "text/muted",
+        "type/label/size|line|style",
+        "warning/border",
+        "warning/default",
+        "warning/subtle",
+        "warning/text"
+      ],
+      "notes": [
+        "The field accepts stored-value presence and state only. The password input owns the new draft.",
+        "Disabled is a separate data-disabled=true marker. Each action button carries its own data-action (replace, cancel, keep, clear)."
+      ]
+    },
+    {
+      "name": "key-value-editor",
+      "specId": "registry:key-value-editor",
+      "category": "Forms",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "id": {
+          "kind": "text"
+        },
+        "label": {
+          "kind": "text",
+          "required": true
+        },
+        "name": {
+          "kind": "text",
+          "description": "Base name for indexed row form inputs."
+        },
+        "rows": {
+          "kind": "collection",
+          "description": "Controlled plain or write-only secret rows."
+        },
+        "defaultRows": {
+          "kind": "collection",
+          "description": "Initial uncontrolled rows."
+        },
+        "onRowsChange": {
+          "kind": "callback"
+        },
+        "keyPattern": {
+          "kind": "text",
+          "description": "Accepts a pattern source string or RegExp."
+        },
+        "keyPatternMessage": {
+          "kind": "text"
+        },
+        "caseInsensitiveKeys": {
+          "kind": "boolean",
+          "default": false
+        },
+        "allowEmptyKeys": {
+          "kind": "boolean",
+          "default": false
+        },
+        "validateEmptyRows": {
+          "kind": "boolean",
+          "default": false
+        },
+        "emptyKeyMessage": {
+          "kind": "text"
+        },
+        "duplicateKeyMessage": {
+          "kind": "text"
+        },
+        "unchangedMode": {
+          "kind": "enum",
+          "values": [
+            "token",
+            "omit"
+          ],
+          "default": "token"
+        },
+        "unchangedToken": {
+          "kind": "text"
+        },
+        "clearToken": {
+          "kind": "text"
+        },
+        "keyLabel": {
+          "kind": "text",
+          "default": "Key"
+        },
+        "valueLabel": {
+          "kind": "text",
+          "default": "Value"
+        },
+        "actionsLabel": {
+          "kind": "text",
+          "default": "Actions"
+        },
+        "keyPlaceholder": {
+          "kind": "text",
+          "default": "Name"
+        },
+        "valuePlaceholder": {
+          "kind": "text",
+          "default": "Value"
+        },
+        "secretPlaceholder": {
+          "kind": "text",
+          "default": "Enter secret"
+        },
+        "addLabel": {
+          "kind": "text",
+          "default": "Add row"
+        },
+        "readOnly": {
+          "kind": "boolean",
+          "default": false
+        },
+        "disabled": {
+          "kind": "boolean",
+          "default": false
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        },
+        {
+          "name": "header"
+        },
+        {
+          "name": "label"
+        },
+        {
+          "name": "scroll"
+        },
+        {
+          "name": "table"
+        },
+        {
+          "name": "empty",
+          "when": "there are no rows"
+        },
+        {
+          "name": "row",
+          "when": "per configured row"
+        },
+        {
+          "name": "key-input",
+          "when": "per configured row"
+        },
+        {
+          "name": "value-input",
+          "when": "per plain row or editable secret row"
+        },
+        {
+          "name": "row-error",
+          "when": "the row has a validation error"
+        },
+        {
+          "name": "secret-value",
+          "when": "per secret row"
+        },
+        {
+          "name": "secret-placeholder",
+          "when": "a secret row has neither an editable draft nor a mask"
+        },
+        {
+          "name": "secret-mask",
+          "when": "a secret row preserves a stored value with the input hidden"
+        },
+        {
+          "name": "secret-status",
+          "when": "per secret row"
+        },
+        {
+          "name": "secret-replace",
+          "when": "a set secret row can be replaced"
+        },
+        {
+          "name": "secret-clear",
+          "when": "a set secret row can be cleared"
+        },
+        {
+          "name": "secret-cancel",
+          "when": "the secret row can cancel replacement"
+        },
+        {
+          "name": "secret-keep",
+          "when": "the secret row can undo a pending clear"
+        },
+        {
+          "name": "secret-toggle",
+          "when": "per configured row"
+        },
+        {
+          "name": "remove",
+          "when": "per configured row"
+        },
+        {
+          "name": "footer"
+        },
+        {
+          "name": "add",
+          "when": "the editor is not readonly"
+        },
+        {
+          "name": "summary"
+        },
+        {
+          "name": "live"
+        }
+      ],
+      "attributes": {
+        "data-state": {
+          "values": [
+            "rest",
+            "invalid",
+            "readonly",
+            "disabled"
+          ],
+          "default": "rest"
+        },
+        "data-secret": {
+          "values": [
+            "false",
+            "true"
+          ],
+          "default": "false",
+          "parts": [
+            "row"
+          ]
+        },
+        "data-secret-state": {
+          "values": [
+            "unset",
+            "set",
+            "rotating",
+            "invalid",
+            "readonly"
+          ],
+          "parts": [
+            "secret-value",
+            "secret-status"
+          ],
+          "description": "Applies to secret rows only."
+        }
+      },
+      "booleans": [
+        "readOnly"
+      ],
+      "slots": [],
+      "apg": "native table with form inputs and buttons",
+      "keyboard": [
+        {
+          "key": "Tab",
+          "action": "Move through enabled inputs and row actions in document order."
+        },
+        {
+          "key": "Enter / Space",
+          "action": "Activate the focused button."
+        },
+        {
+          "key": "Escape",
+          "action": "Cancel rotation from the password input on a stored secret row."
+        }
+      ],
+      "tokenRoles": [
+        "border/default",
+        "border/hover",
+        "border/input",
+        "border/ring",
+        "destructive/border",
+        "destructive/default",
+        "destructive/subtle",
+        "destructive/text",
+        "font/label",
+        "font/mono",
+        "radius/badge",
+        "radius/card",
+        "radius/control",
+        "radius/input",
+        "space/badge/padding-x",
+        "space/control/gap",
+        "space/control/height-sm",
+        "space/control/height-xs",
+        "space/control/padding-x-sm",
+        "space/table/cell-padding-x",
+        "success/border",
+        "success/default",
+        "success/subtle",
+        "success/text",
+        "surface/card",
+        "surface/hover",
+        "surface/muted",
+        "surface/surface",
+        "table/head-rule",
+        "table/row-rule",
+        "text/fg",
+        "text/muted",
+        "type/label/size|line|style|tracking",
+        "warning/border",
+        "warning/default",
+        "warning/subtle",
+        "warning/text"
+      ],
+      "notes": [
+        "Rows mark validation errors with data-invalid=true. The toggle reflects data-secret through data-pressed and aria-pressed.",
+        "Secret rows receive stored-value presence only. Replacement drafts stay inside password inputs.",
+        "Each controlled secret row requires a stable, nonempty id."
+      ]
+    },
+    {
       "name": "breadcrumb",
       "specId": "N1",
       "category": "Navigation",
@@ -8038,6 +8818,131 @@
       ]
     },
     {
+      "name": "flow-diagram",
+      "specId": "registry:flow-diagram",
+      "category": "Data display",
+      "priority": "P2",
+      "shipped": true,
+      "props": {
+        "nodes": {
+          "kind": "collection",
+          "required": true
+        },
+        "edges": {
+          "kind": "collection"
+        },
+        "direction": {
+          "kind": "enum",
+          "values": [
+            "horizontal",
+            "vertical"
+          ],
+          "default": "horizontal"
+        },
+        "title": {
+          "kind": "text"
+        },
+        "onSelectNode": {
+          "kind": "callback"
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        },
+        {
+          "name": "title",
+          "when": "a nonempty caption is supplied"
+        },
+        {
+          "name": "nodes"
+        },
+        {
+          "name": "node-item",
+          "when": "per node"
+        },
+        {
+          "name": "node",
+          "when": "per node"
+        },
+        {
+          "name": "node-label",
+          "when": "per node"
+        },
+        {
+          "name": "node-subtitle",
+          "when": "the node has a subtitle"
+        },
+        {
+          "name": "connector",
+          "when": "the node precedes another node or has a valid outgoing edge"
+        },
+        {
+          "name": "edges",
+          "when": "edges are supplied"
+        },
+        {
+          "name": "edge",
+          "when": "per supplied edge"
+        }
+      ],
+      "attributes": {
+        "data-direction": {
+          "values": [
+            "horizontal",
+            "vertical"
+          ],
+          "default": "horizontal"
+        },
+        "data-status": {
+          "values": [
+            "idle",
+            "active",
+            "done",
+            "error"
+          ],
+          "default": "idle",
+          "parts": [
+            "node-item"
+          ],
+          "description": "Per-node status from nodes[].status."
+        }
+      },
+      "booleans": [],
+      "slots": [],
+      "apg": "native figure and lists with optional native node buttons",
+      "keyboard": [
+        {
+          "key": "Tab",
+          "action": "Move through node buttons when selection is enabled."
+        },
+        {
+          "key": "Enter / Space",
+          "action": "Select the node represented by the focused button."
+        }
+      ],
+      "tokenRoles": [
+        "accent/default",
+        "border/default",
+        "destructive/default",
+        "font/sans",
+        "radius/card",
+        "radius/input",
+        "success/default",
+        "surface/raised",
+        "surface/surface",
+        "text/fg",
+        "text/muted"
+      ],
+      "notes": [
+        "Node parts carry data-node-id as open-ended record identity. Without onSelectNode, nodes render as static content.",
+        "Studio Utility routes the legacy radius values through its card and input roles."
+      ]
+    },
+    {
       "name": "alert",
       "specId": "B1",
       "category": "Feedback",
@@ -9196,13 +10101,19 @@
         }
       ],
       "tokenRoles": [
+        "font/eyebrow",
+        "font/heading",
+        "font/mono",
+        "font/sans",
+        "prose/measure",
+        "space/page/padding-y",
         "space/section/gap",
-        "space/stack/gap",
         "text/fg",
         "text/muted",
-        "type/title",
-        "type/eyebrow",
-        "type/body"
+        "type/body/size|line|style|tracking",
+        "type/caption/size|line|style|tracking",
+        "type/label/size|line|tracking",
+        "type/title/size|line|style|tracking"
       ],
       "notes": [
         "Native DOM attributes pass through; title is the native h1 content rather than a root tooltip attribute.",
@@ -11053,7 +11964,8 @@
       ],
       "tokenRoles": [
         "SF:prose/code/size",
-        "SF:prose/h2|h3|h4/size|line|tracking",
+        "SF:prose/h2|h3|h4/size|line",
+        "SF:prose/h2|h3/tracking",
         "SF:prose/measure",
         "border/subtle",
         "font/heading",
@@ -11955,6 +12867,378 @@
       "notes": [
         "Source: completed Figma base library handoff (#2486); ledger takes precedence over research spec.",
         "ledger-ai media sizes40/32/24; xs horizontal omits description and uses trailing state glyph."
+      ]
+    },
+    {
+      "name": "a2ui-surface",
+      "specId": "registry:a2ui-surface",
+      "category": "AI",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "surfaceId": {
+          "kind": "text",
+          "required": true
+        },
+        "messages": {
+          "kind": "collection",
+          "description": "Messages used when no store is supplied."
+        },
+        "catalogs": {
+          "kind": "collection",
+          "description": "Catalog definitions for the internal store."
+        },
+        "customEntries": {
+          "kind": "collection",
+          "description": "Host-owned component registry entries."
+        },
+        "maxDepth": {
+          "kind": "number",
+          "default": 12
+        },
+        "maxNodes": {
+          "kind": "number",
+          "default": 500
+        },
+        "locale": {
+          "kind": "text",
+          "default": "en-US"
+        },
+        "waitingFallback": {
+          "kind": "slot"
+        },
+        "fallbackRenderer": {
+          "kind": "callback",
+          "description": "Render unsupported nodes or limits."
+        },
+        "onOpenUrl": {
+          "kind": "callback"
+        },
+        "onError": {
+          "kind": "callback",
+          "description": "Receive structured renderer diagnostics."
+        },
+        "onAction": {
+          "kind": "callback",
+          "description": "Override the default action POST."
+        },
+        "onCallAgentFunction": {
+          "kind": "callback",
+          "description": "Override the default function POST."
+        },
+        "actionEndpoint": {
+          "kind": "text",
+          "default": "/api/a2ui/action"
+        },
+        "csrfToken": {
+          "kind": "text"
+        },
+        "onActionReply": {
+          "kind": "callback"
+        },
+        "onActionError": {
+          "kind": "callback"
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        }
+      ],
+      "attributes": {},
+      "booleans": [],
+      "slots": [
+        {
+          "name": "waitingFallback",
+          "part": "root"
+        }
+      ],
+      "apg": "noninteractive host container with catalog-owned child semantics",
+      "keyboard": [],
+      "tokenRoles": [
+        "font/sans",
+        "text/fg"
+      ],
+      "notes": [
+        "This is A2uiSurfaceIsland, the copy-owned host. Its child owns data-a2ui-state (empty, waiting-root, ready) and the rendered catalog tree.",
+        "The island also accepts the host store, registry, linkPolicy and guestReadablePaths as typed runtime inputs."
+      ]
+    },
+    {
+      "name": "mcp-app-frame",
+      "specId": "registry:mcp-app-frame",
+      "category": "AI",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "sandboxProxyUrl": {
+          "kind": "text",
+          "required": true,
+          "description": "Dedicated sandbox origin."
+        },
+        "resourceHtml": {
+          "kind": "text",
+          "description": "Server-fetched MCP App resource."
+        },
+        "resourceUri": {
+          "kind": "text"
+        },
+        "theme": {
+          "kind": "text",
+          "default": "studio-utility"
+        },
+        "colorScheme": {
+          "kind": "enum",
+          "values": [
+            "light",
+            "dark"
+          ],
+          "default": "light"
+        },
+        "title": {
+          "kind": "text",
+          "default": "MCP App",
+          "description": "Accessible iframe title."
+        },
+        "initialHeight": {
+          "kind": "number",
+          "default": 320
+        },
+        "fallback": {
+          "kind": "slot"
+        },
+        "maxOutstandingRequests": {
+          "kind": "number",
+          "default": 32
+        },
+        "disallowedCspOrigins": {
+          "kind": "collection"
+        },
+        "onCallTool": {
+          "kind": "callback",
+          "description": "Override the grant-backed tool call handler."
+        },
+        "onReadResource": {
+          "kind": "callback"
+        },
+        "onListResources": {
+          "kind": "callback"
+        },
+        "onMessage": {
+          "kind": "callback"
+        },
+        "onUpdateModelContext": {
+          "kind": "callback"
+        },
+        "onOpenLink": {
+          "kind": "callback"
+        },
+        "onDownloadFile": {
+          "kind": "callback"
+        },
+        "onRequestDisplayMode": {
+          "kind": "callback"
+        },
+        "onSizeChange": {
+          "kind": "callback"
+        },
+        "onInitialized": {
+          "kind": "callback"
+        },
+        "onError": {
+          "kind": "callback"
+        },
+        "grantToken": {
+          "kind": "text",
+          "description": "Server-minted App Invocation Grant."
+        },
+        "callEndpoint": {
+          "kind": "text",
+          "default": "/api/mcp-apps/call"
+        },
+        "csrfToken": {
+          "kind": "text"
+        },
+        "hostOrigin": {
+          "kind": "text"
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        }
+      ],
+      "attributes": {},
+      "booleans": [],
+      "slots": [
+        {
+          "name": "fallback",
+          "part": "root"
+        }
+      ],
+      "apg": "native iframe semantics owned by the child frame",
+      "keyboard": [],
+      "tokenRoles": [
+        "border/default",
+        "radius/card",
+        "surface/raised"
+      ],
+      "notes": [
+        "This is McpAppFrameIsland, the copy-owned host. The package frame owns the iframe, fallback and data-mcp-app-* attributes. The guest owns its internal anatomy.",
+        "The island also forwards typed csp, permissions, customStylesBundle, hostInfo, toolInput, toolInputPartial, toolResult, toolCancelled and linkPolicy inputs.",
+        "Studio Utility routes the shell’s legacy --ns-radius-lg to --ns-radius-card."
+      ]
+    },
+    {
+      "name": "tool-approval-card",
+      "specId": "registry:tool-approval-card",
+      "category": "AI",
+      "priority": "P1",
+      "shipped": true,
+      "props": {
+        "intentId": {
+          "kind": "text",
+          "required": true
+        },
+        "operation": {
+          "kind": "text",
+          "required": true
+        },
+        "summary": {
+          "kind": "text",
+          "required": true
+        },
+        "resourceLabel": {
+          "kind": "text"
+        },
+        "expiresAt": {
+          "kind": "text"
+        },
+        "state": {
+          "kind": "enum",
+          "values": [
+            "pending",
+            "submitting",
+            "approved",
+            "rejected",
+            "expired"
+          ],
+          "default": "pending"
+        },
+        "risk": {
+          "kind": "enum",
+          "values": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "default": "medium"
+        },
+        "approveLabel": {
+          "kind": "text",
+          "default": "Approve"
+        },
+        "rejectLabel": {
+          "kind": "text",
+          "default": "Reject"
+        },
+        "onApprove": {
+          "kind": "callback"
+        },
+        "onReject": {
+          "kind": "callback"
+        },
+        "class": {
+          "kind": "text"
+        }
+      },
+      "parts": [
+        {
+          "name": "root"
+        },
+        {
+          "name": "header"
+        },
+        {
+          "name": "operation"
+        },
+        {
+          "name": "status"
+        },
+        {
+          "name": "summary"
+        },
+        {
+          "name": "meta"
+        },
+        {
+          "name": "actions"
+        },
+        {
+          "name": "reject"
+        },
+        {
+          "name": "approve"
+        }
+      ],
+      "attributes": {
+        "data-state": {
+          "values": [
+            "pending",
+            "submitting",
+            "approved",
+            "rejected",
+            "expired"
+          ],
+          "default": "pending"
+        },
+        "data-risk": {
+          "values": [
+            "low",
+            "medium",
+            "high"
+          ],
+          "default": "medium"
+        }
+      },
+      "booleans": [],
+      "slots": [],
+      "apg": "named section with native buttons",
+      "keyboard": [
+        {
+          "key": "Tab",
+          "action": "Move between enabled actions in document order."
+        },
+        {
+          "key": "Enter / Space",
+          "action": "Activate the focused action while pending."
+        }
+      ],
+      "tokenRoles": [
+        "accent/default",
+        "accent/fg",
+        "border/default",
+        "destructive/default",
+        "font/mono",
+        "font/sans",
+        "radius/card",
+        "radius/control",
+        "radius/input",
+        "surface/raised",
+        "surface/surface",
+        "text/fg",
+        "text/muted",
+        "warning/default"
+      ],
+      "notes": [
+        "Both actions remain rendered and become disabled outside pending. The caller owns intent authorization and state updates.",
+        "Studio Utility routes the legacy radius values through its card, input and control roles."
       ]
     },
     {
