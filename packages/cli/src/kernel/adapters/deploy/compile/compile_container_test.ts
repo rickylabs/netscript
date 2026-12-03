@@ -964,32 +964,72 @@ console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
   }
 });
 
-Deno.test('bundleTarget detects worker collisions via Deno import-map aliases, .tsx bridges, and unverified bundle URLs', async () => {
-  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-alias-tsx-' });
+Deno.test('deployment buildCompileConfig and sourcemap verification handle aliases, JSX .tsx bridges, comments, dead code, and dynamic import.meta.url safely', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-compile-sourcemap-' });
   const workerSource = (label: string) =>
     `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
-  const mainBody = (importSpec: string) =>
-    `import { runLibWorker } from ${JSON.stringify(importSpec)};
-function runSrcWorker() {
-  const srcWorkerUrl = new URL('./worker.ts', import.meta.url);
-  const w = new Worker(srcWorkerUrl.href, { type: 'module' });
+  const runUrlHelper = `function runWorker(workerUrl: URL | string) {
+  const w = new Worker(typeof workerUrl === 'string' ? workerUrl : workerUrl.href, { type: 'module' });
   return new Promise((resolve, reject) => {
     w.onmessage = (e) => { w.terminate(); resolve(e.data); };
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
     w.postMessage('go');
   });
+}`;
+  const mainBody = (importSpec: string, includeDeadHelper = false) =>
+    `import { runLibWorker } from ${JSON.stringify(importSpec)};
+${runUrlHelper}
+${
+      includeDeadHelper
+        ? "function unusedHelper() { return new URL('./worker.ts', import.meta.url).href; }"
+        : ''
+    }
+function runSrcWorker() {
+  return runWorker(new URL('./worker.ts', import.meta.url));
 }
 console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
 `;
+  const runDetachedBinary = async (
+    binPath: string,
+    serviceDir: string,
+    label: string,
+  ): Promise<string> => {
+    const movedDir = `${serviceDir}-moved-aside`;
+    await Deno.rename(serviceDir, movedDir);
+    try {
+      const out = await new Deno.Command(binPath, {
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        out.success,
+        true,
+        `${label} binary failed: ${new TextDecoder().decode(out.stderr)}`,
+      );
+      return new TextDecoder().decode(out.stdout).trim();
+    } finally {
+      await Deno.rename(movedDir, serviceDir).catch(() => {});
+    }
+  };
 
   try {
     await Deno.mkdir(join(root, 'bin'), { recursive: true });
     await Deno.writeTextFile(
       join(root, 'deno.json'),
-      JSON.stringify({ nodeModulesDir: 'none' }),
+      JSON.stringify({
+        nodeModulesDir: 'none',
+        imports: {
+          '@lib/': './services/col-alias/lib/',
+          '@lib-only/': './services/single-alias/lib/',
+        },
+        compilerOptions: {
+          jsx: 'react',
+          jsxFactory: 'h',
+        },
+      }),
     );
 
-    // Scenario A: Import-map alias collision (`@lib/bridge.ts` -> `lib/pool.ts`).
+    // Scenario A: Root deno.json `@lib/` alias collision built via deployment `buildCompileConfig`.
     await Deno.mkdir(join(root, 'services', 'col-alias', 'src'), { recursive: true });
     await Deno.mkdir(join(root, 'services', 'col-alias', 'lib'), { recursive: true });
     await Deno.writeTextFile(
@@ -1002,14 +1042,10 @@ console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col-alias', 'lib', 'pool.ts'),
-      `const libWorkerUrl = new URL('./worker.ts', import.meta.url);
+      `${runUrlHelper}
+const libWorkerUrl = new URL('./worker.ts', import.meta.url);
 export function runLibWorker() {
-  const w = new Worker(libWorkerUrl.href, { type: 'module' });
-  return new Promise((resolve, reject) => {
-    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
-    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-    w.postMessage('go');
-  });
+  return runWorker(libWorkerUrl);
 }
 `,
     );
@@ -1022,11 +1058,6 @@ export function runLibWorker() {
       mainBody('@lib/bridge.ts'),
     );
 
-    const aliasCfg = JSON.stringify({
-      nodeModulesDir: 'none',
-      minimumDependencyAge: 0,
-      imports: { '@lib/': './services/col-alias/lib/' },
-    });
     const aliasTarget: CompileTarget = {
       name: 'col-alias',
       type: 'service',
@@ -1038,31 +1069,32 @@ export function runLibWorker() {
     const aliasBundle = await bundleTarget(aliasTarget, {
       projectRoot: root,
       binDir: join(root, 'bin'),
-      compileConfigContent: aliasCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
     });
-    assert('skip' in aliasBundle, 'import-map alias collision must skip bundling');
+    assert(
+      'skip' in aliasBundle,
+      'deployment buildCompileConfig alias collision must skip bundling',
+    );
 
     const aliasCompiled = await compileTarget(aliasTarget, {
       projectRoot: root,
       binDir: join(root, 'bin'),
-      compileConfigContent: aliasCfg,
       bundleExternal: [],
       bundleExternalImports: {},
     });
     assertEquals(aliasCompiled.success, true, aliasCompiled.error);
     assertEquals(aliasCompiled.bundled, false);
-    const aliasBinOut = await new Deno.Command(aliasCompiled.outputPath, {
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
     assertEquals(
-      aliasBinOut.success,
-      true,
-      `alias binary failed: ${new TextDecoder().decode(aliasBinOut.stderr)}`,
+      await runDetachedBinary(
+        aliasCompiled.outputPath,
+        join(root, 'services', 'col-alias'),
+        'col-alias',
+      ),
+      '["src","lib"]',
     );
-    assertEquals(new TextDecoder().decode(aliasBinOut.stdout).trim(), '["src","lib"]');
 
-    // Scenario B: Relative `.tsx` bridge collision.
+    // Scenario B: Relative `.tsx` JSX-evaluating bridge collision via deployment `buildCompileConfig`.
     await Deno.mkdir(join(root, 'services', 'col-tsx', 'src'), { recursive: true });
     await Deno.mkdir(join(root, 'services', 'col-tsx', 'lib', 'nested'), { recursive: true });
     await Deno.writeTextFile(
@@ -1075,27 +1107,33 @@ export function runLibWorker() {
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col-tsx', 'lib', 'pool.ts'),
-      `const libWorkerUrl = new URL('./worker.ts', import.meta.url);
+      `${runUrlHelper}
+const libWorkerUrl = new URL('./worker.ts', import.meta.url);
 export function runLibWorker() {
-  const w = new Worker(libWorkerUrl.href, { type: 'module' });
-  return new Promise((resolve, reject) => {
-    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
-    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
-    w.postMessage('go');
-  });
+  return runWorker(libWorkerUrl);
 }
 `,
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col-tsx', 'lib', 'nested', 'bridge.tsx'),
-      `export const tagTsx = <T,>(value: T): T => value;\nexport { runLibWorker } from '../pool.ts';\n`,
+      `import { runLibWorker as innerRun } from '../pool.ts';
+const h = (
+  component: () => { tag: string },
+  _props: Record<string, unknown> | null,
+) => component();
+const Tag = () => ({ tag: 'span' });
+const tagNode = <Tag />;
+export async function runLibWorker() {
+  if (tagNode.tag !== 'span') throw new Error('unexpected JSX tag');
+  return await innerRun();
+}
+`,
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col-tsx', 'src', 'main.ts'),
       mainBody('../lib/nested/bridge.tsx'),
     );
 
-    const baseCfg = JSON.stringify({ nodeModulesDir: 'none', minimumDependencyAge: 0 });
     const tsxTarget: CompileTarget = {
       name: 'col-tsx',
       type: 'service',
@@ -1107,31 +1145,25 @@ export function runLibWorker() {
     const tsxBundle = await bundleTarget(tsxTarget, {
       projectRoot: root,
       binDir: join(root, 'bin'),
-      compileConfigContent: baseCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
     });
-    assert('skip' in tsxBundle, '.tsx bridge collision must skip bundling');
+    assert('skip' in tsxBundle, '.tsx JSX bridge collision must skip bundling');
 
     const tsxCompiled = await compileTarget(tsxTarget, {
       projectRoot: root,
       binDir: join(root, 'bin'),
-      compileConfigContent: baseCfg,
       bundleExternal: [],
       bundleExternalImports: {},
     });
     assertEquals(tsxCompiled.success, true, tsxCompiled.error);
     assertEquals(tsxCompiled.bundled, false);
-    const tsxBinOut = await new Deno.Command(tsxCompiled.outputPath, {
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
     assertEquals(
-      tsxBinOut.success,
-      true,
-      `.tsx binary failed: ${new TextDecoder().decode(tsxBinOut.stderr)}`,
+      await runDetachedBinary(tsxCompiled.outputPath, join(root, 'services', 'col-tsx'), 'col-tsx'),
+      '["src","lib"]',
     );
-    assertEquals(new TextDecoder().decode(tsxBinOut.stdout).trim(), '["src","lib"]');
 
-    // Scenario C: Unambiguous import-map + .tsx single worker still bundles and rewrites cleanly.
+    // Scenario C: Unambiguous `@lib-only/` + `.tsx` JSX single worker bundles and runs detached.
     await Deno.mkdir(join(root, 'services', 'single-alias', 'src'), { recursive: true });
     await Deno.mkdir(join(root, 'services', 'single-alias', 'lib'), { recursive: true });
     await Deno.writeTextFile(
@@ -1140,8 +1172,14 @@ export function runLibWorker() {
     );
     await Deno.writeTextFile(
       join(root, 'services', 'single-alias', 'lib', 'pool.tsx'),
-      `export const tagTsx = <T,>(value: T): T => value;
+      `const h = (
+  component: () => { tag: string },
+  _props: Record<string, unknown> | null,
+) => component();
+const Marker = () => ({ tag: 'section' });
+const jsxMarker = <Marker />;
 export function runOnlyWorker() {
+  if (jsxMarker.tag !== 'section') throw new Error('unexpected JSX marker');
   const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
   return new Promise((resolve, reject) => {
     w.onmessage = (e) => { w.terminate(); resolve(e.data); };
@@ -1158,11 +1196,6 @@ console.log(JSON.stringify(await runOnlyWorker()));
 `,
     );
 
-    const singleCfg = JSON.stringify({
-      nodeModulesDir: 'none',
-      minimumDependencyAge: 0,
-      imports: { '@lib-only/': './services/single-alias/lib/' },
-    });
     const singleCompiled = await compileTarget(
       {
         name: 'single-alias',
@@ -1174,7 +1207,6 @@ console.log(JSON.stringify(await runOnlyWorker()));
       {
         projectRoot: root,
         binDir: join(root, 'bin'),
-        compileConfigContent: singleCfg,
         bundleExternal: [],
         bundleExternalImports: {},
         requireBundle: true,
@@ -1182,18 +1214,133 @@ console.log(JSON.stringify(await runOnlyWorker()));
     );
     assertEquals(singleCompiled.success, true, singleCompiled.error);
     assertEquals(singleCompiled.bundled, true);
-    const singleBinOut = await new Deno.Command(singleCompiled.outputPath, {
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
     assertEquals(
-      singleBinOut.success,
-      true,
-      `single-alias binary failed: ${new TextDecoder().decode(singleBinOut.stderr)}`,
+      await runDetachedBinary(
+        singleCompiled.outputPath,
+        join(root, 'services', 'single-alias'),
+        'single-alias',
+      ),
+      '"lib-only"',
     );
-    assertEquals(new TextDecoder().decode(singleBinOut.stdout).trim(), '"lib-only"');
 
-    // Scenario D: Post-bundle count guard skips bundling even when rewrites map is empty.
+    // Scenario D: Dead helper in `src` + inline block comment in `lib` must not fool bundler.
+    await Deno.mkdir(join(root, 'services', 'comment-dead', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'comment-dead', 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'comment-dead', 'src', 'worker.ts'),
+      workerSource('src'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'comment-dead', 'lib', 'worker.ts'),
+      workerSource('lib'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'comment-dead', 'lib', 'pool.ts'),
+      `${runUrlHelper}
+const libWorkerUrl = new URL(/* relative to this module */ './worker.ts', import.meta.url);
+export function runLibWorker() {
+  return runWorker(libWorkerUrl);
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'comment-dead', 'src', 'main.ts'),
+      mainBody('../lib/pool.ts', true),
+    );
+
+    const commentDeadTarget: CompileTarget = {
+      name: 'comment-dead',
+      type: 'service',
+      entrypoint: 'services/comment-dead/src/main.ts',
+      workdir: 'services/comment-dead',
+      include: ['services/comment-dead/src/worker.ts', 'services/comment-dead/lib/worker.ts'],
+      permissions: ['--allow-all'],
+    };
+    const commentDeadBundle = await bundleTarget(commentDeadTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assert('skip' in commentDeadBundle, 'comment + dead helper collision must skip bundling');
+
+    const commentDeadCompiled = await compileTarget(commentDeadTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(commentDeadCompiled.success, true, commentDeadCompiled.error);
+    assertEquals(commentDeadCompiled.bundled, false);
+    assertEquals(
+      await runDetachedBinary(
+        commentDeadCompiled.outputPath,
+        join(root, 'services', 'comment-dead'),
+        'comment-dead',
+      ),
+      '["src","lib"]',
+    );
+
+    // Scenario E: Dynamic cross-directory `new URL(rel, import.meta.url)` is caught via sourcemap.
+    await Deno.mkdir(join(root, 'services', 'dynamic-meta', 'src'), { recursive: true });
+    await Deno.mkdir(join(root, 'services', 'dynamic-meta', 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(root, 'services', 'dynamic-meta', 'src', 'worker.ts'),
+      workerSource('src'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'dynamic-meta', 'lib', 'worker.ts'),
+      workerSource('lib'),
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'dynamic-meta', 'lib', 'pool.ts'),
+      `${runUrlHelper}
+export function runLibWorker() {
+  const rel = './worker.ts';
+  return runWorker(new URL(rel, import.meta.url));
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(root, 'services', 'dynamic-meta', 'src', 'main.ts'),
+      mainBody('../lib/pool.ts'),
+    );
+
+    const dynamicMetaTarget: CompileTarget = {
+      name: 'dynamic-meta',
+      type: 'service',
+      entrypoint: 'services/dynamic-meta/src/main.ts',
+      workdir: 'services/dynamic-meta',
+      include: ['services/dynamic-meta/src/worker.ts', 'services/dynamic-meta/lib/worker.ts'],
+      permissions: ['--allow-all'],
+    };
+    const dynamicMetaBundle = await bundleTarget(dynamicMetaTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assert('skip' in dynamicMetaBundle, 'cross-directory dynamic import.meta.url must skip');
+    assertStringIncludes(dynamicMetaBundle.skip, 'import.meta.url');
+
+    const dynamicMetaCompiled = await compileTarget(dynamicMetaTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(dynamicMetaCompiled.success, true, dynamicMetaCompiled.error);
+    assertEquals(dynamicMetaCompiled.bundled, false);
+    assertEquals(
+      await runDetachedBinary(
+        dynamicMetaCompiled.outputPath,
+        join(root, 'services', 'dynamic-meta'),
+        'dynamic-meta',
+      ),
+      '["src","lib"]',
+    );
+
+    // Scenario F: Unverified base64 `data:` module URL skips bundling and leaves no .map behind.
     const encodedHelper = btoa(
       'export const u = new URL("./worker.ts", import.meta.url).href;',
     );
@@ -1215,11 +1362,19 @@ console.log(u);
       {
         projectRoot: root,
         binDir: join(root, 'bin'),
-        compileConfigContent: baseCfg,
+        bundleExternal: [],
+        bundleExternalImports: {},
       },
     );
     assert('skip' in unverifiedBundle);
     assertStringIncludes(unverifiedBundle.skip, 'unverified');
+    const leftoverMap = await Deno.stat(
+      join(root, 'services', 'unverified-url', 'src', '.bundle-unverified-url.js.map'),
+    ).then(
+      () => true,
+      () => false,
+    );
+    assertEquals(leftoverMap, false);
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }

@@ -118,6 +118,133 @@ async function discoverLocalModulesViaDenoInfo(
   }
 }
 
+function skipTemplateSegment(
+  source: string,
+  startIndex: number,
+  braceDepth: number,
+  templateResumeDepths: number[],
+): number {
+  let i = startIndex;
+  const len = source.length;
+  while (i < len) {
+    const tc = source.charCodeAt(i);
+    if (tc === 92) {
+      i += 2;
+    } else if (tc === 96) {
+      return i + 1;
+    } else if (tc === 36 && i + 1 < len && source.charCodeAt(i + 1) === 123) {
+      templateResumeDepths.push(braceDepth);
+      return i + 2;
+    } else {
+      i += 1;
+    }
+  }
+  return i;
+}
+
+function stripJsComments(source: string): string {
+  const chunks: string[] = [];
+  let cursor = 0;
+  let i = 0;
+  let braceDepth = 0;
+  const templateResumeDepths: number[] = [];
+  const len = source.length;
+
+  const replaceRangeWithSpaces = (start: number, end: number): void => {
+    if (start > cursor) chunks.push(source.slice(cursor, start));
+    let replacement = '';
+    for (let k = start; k < end; k += 1) {
+      const ch = source.charCodeAt(k);
+      replacement += ch === 10 || ch === 13 ? source[k] : ' ';
+    }
+    chunks.push(replacement);
+    cursor = end;
+  };
+
+  while (i < len) {
+    const ch = source.charCodeAt(i);
+    if (ch === 39 || ch === 34) {
+      i += 1;
+      while (i < len) {
+        const sc = source.charCodeAt(i);
+        if (sc === 92) {
+          i += 2;
+        } else if (sc === ch || sc === 10 || sc === 13) {
+          i += 1;
+          break;
+        } else {
+          i += 1;
+        }
+      }
+      continue;
+    }
+
+    if (ch === 96) {
+      const prevLen = templateResumeDepths.length;
+      i = skipTemplateSegment(source, i + 1, braceDepth, templateResumeDepths);
+      if (templateResumeDepths.length > prevLen) {
+        braceDepth += 1;
+      }
+      continue;
+    }
+
+    if (ch === 123) {
+      braceDepth += 1;
+      i += 1;
+      continue;
+    }
+
+    if (ch === 125) {
+      if (braceDepth > 0) braceDepth -= 1;
+      if (
+        templateResumeDepths.length > 0 &&
+        braceDepth === templateResumeDepths[templateResumeDepths.length - 1]
+      ) {
+        templateResumeDepths.pop();
+        const prevLen = templateResumeDepths.length;
+        i = skipTemplateSegment(source, i + 1, braceDepth, templateResumeDepths);
+        if (templateResumeDepths.length > prevLen) {
+          braceDepth += 1;
+        }
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (ch === 47 && i + 1 < len) {
+      const next = source.charCodeAt(i + 1);
+      if (next === 47) {
+        let end = i + 2;
+        while (end < len && source.charCodeAt(end) !== 10 && source.charCodeAt(end) !== 13) {
+          end += 1;
+        }
+        replaceRangeWithSpaces(i, end);
+        i = end;
+        continue;
+      }
+      if (next === 42) {
+        let end = i + 2;
+        while (
+          end + 1 < len && !(source.charCodeAt(end) === 42 && source.charCodeAt(end + 1) === 47)
+        ) {
+          end += 1;
+        }
+        end = end + 1 < len ? end + 2 : len;
+        replaceRangeWithSpaces(i, end);
+        i = end;
+        continue;
+      }
+    }
+
+    i += 1;
+  }
+
+  if (cursor === 0) return source;
+  if (cursor < len) chunks.push(source.slice(cursor));
+  return chunks.join('');
+}
+
 async function scanTargetModuleGraph(
   resolvedRoot: string,
   entrypoint: string,
@@ -138,14 +265,15 @@ async function scanTargetModuleGraph(
     if (visitedModules.has(file)) continue;
     visitedModules.add(file);
 
-    let source: string;
+    let rawSource: string;
     try {
-      source = await Deno.readTextFile(file);
+      rawSource = await Deno.readTextFile(file);
     } catch {
       continue;
     }
 
     const fileDir = dirname(file);
+    const source = stripJsComments(rawSource);
     modules.push({ fileDir, source });
 
     for (const pattern of [LOCAL_IMPORT_PATTERN, DYNAMIC_LOCAL_IMPORT_PATTERN]) {

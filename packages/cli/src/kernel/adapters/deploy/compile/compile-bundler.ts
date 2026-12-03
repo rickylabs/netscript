@@ -12,6 +12,7 @@ import {
   analyzeTargetWorkerUrlReferences,
   scanPrismaWasmEngines,
 } from './compile-worker-includes.ts';
+import { verifyAndRewriteBundleMetaUrls } from './compile-bundle-sourcemap.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
 // ============================================================================
@@ -110,10 +111,12 @@ export async function bundleTarget(
     '--quiet',
     '--unstable-raw-imports',
     '--minify',
+    '--sourcemap=external',
     ...externalFlags,
     `--output=${bundlePath}`,
     entrypointPath,
   ];
+  const bundleMapPath = `${bundlePath}.map`;
 
   if (verbose) {
     outputText(`  [bundle] deno ${args.join(' ')}`);
@@ -136,8 +139,33 @@ export async function bundleTarget(
     clearTimeout(handle);
 
     if (!output.success) {
+      await Deno.remove(bundleMapPath).catch(() => {});
       const stderr = new TextDecoder().decode(output.stderr).trim();
       return { error: `Bundle failed: ${stderr || 'non-zero exit'}` };
+    }
+
+    let rawContent = '';
+    let sourceMapJson: string | null = null;
+    try {
+      rawContent = await Deno.readTextFile(bundlePath);
+      sourceMapJson = await Deno.readTextFile(bundleMapPath).catch(() => null);
+    } catch {
+      return { error: `Bundle output missing at ${bundlePath}` };
+    } finally {
+      await Deno.remove(bundleMapPath).catch(() => {});
+    }
+
+    const verified = await verifyAndRewriteBundleMetaUrls(
+      rawContent,
+      sourceMapJson,
+      dirname(bundlePath),
+    );
+    if (!verified.ok) {
+      await Deno.remove(bundlePath).catch(() => {});
+      if (wroteTempConfig) {
+        await Deno.remove(compileConfigPath).catch(() => {});
+      }
+      return { skip: verified.skipReason };
     }
 
     let wasmEngines: string[] = [];
@@ -145,8 +173,8 @@ export async function bundleTarget(
     // using only --config=deno.json (no --import-map, which would displace
     // workspace member import maps and break subpath exports).
     try {
-      let content = await Deno.readTextFile(bundlePath);
-      let modified = false;
+      let content = verified.content;
+      let modified = verified.modified;
       wasmEngines = scanPrismaWasmEngines(content);
 
       // Fix 1: patch esbuild's broken minified CJS shim.
@@ -189,29 +217,6 @@ export async function bundleTarget(
         if (content !== before) modified = true;
       }
 
-      const matchedCounts = new Map<string, number>();
-      content = content.replace(
-        /new\s+URL\(\s*(['"`])([^'"`$\r\n]+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g,
-        (full: string, quote: string, spec: string): string => {
-          const cleanSpec = spec.split('?')[0].split('#')[0];
-          if (!cleanSpec || /^[a-z]+:/i.test(cleanSpec)) return full;
-          matchedCounts.set(spec, (matchedCounts.get(spec) ?? 0) + 1);
-          const rewritten = workerUrlAnalysis.rewrites.get(spec);
-          if (!rewritten) return full;
-          modified = true;
-          return `new URL(${quote}${rewritten}${quote},import.meta.url)`;
-        },
-      );
-      for (const [spec, matchedCount] of matchedCounts) {
-        if (matchedCount > (workerUrlAnalysis.occurrencesByRaw.get(spec) ?? 0)) {
-          await Deno.remove(bundlePath).catch(() => {});
-          if (wroteTempConfig) {
-            await Deno.remove(compileConfigPath).catch(() => {});
-          }
-          return { skip: 'unverified relative import.meta.url references in bundle output' };
-        }
-      }
-
       if (modified) {
         await Deno.writeTextFile(bundlePath, content);
       }
@@ -225,6 +230,7 @@ export async function bundleTarget(
     return { bundlePath, bundleSizeBytes, wasmEngines };
   } catch (error) {
     clearTimeout(handle);
+    await Deno.remove(bundleMapPath).catch(() => {});
     const isTimeout = error instanceof DOMException && error.name === 'AbortError';
     return {
       error: isTimeout
