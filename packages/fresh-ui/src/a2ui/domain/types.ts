@@ -13,7 +13,7 @@ export const FRESH_UI_A2UI_CATALOG_ID =
 
 /** Compiled A2UI v1.0 component schema enriched with real Fresh-UI contract provenance. */
 export interface FreshUiA2uiComponentSchema extends A2uiComponentSchema {
-  /** UAX #31 PascalCase A2UI component identifier (e.g. `DataTable`, `Badge`, `CodeBlock`). */
+  /** UAX 31 PascalCase A2UI component identifier (e.g. `DataTable`, `Badge`, `CodeBlock`). */
   readonly name: string;
   /** Human-readable component summary. */
   readonly description?: string;
@@ -48,7 +48,7 @@ export interface FreshUiA2uiCatalog extends A2uiCatalogDefinition {
   readonly title: string;
   /** Prompt-generation guidance describing Fresh-UI catalog conventions. */
   readonly instructions: string;
-  /** Compiled Fresh-UI component schemas keyed by UAX #31 PascalCase name. */
+  /** Compiled Fresh-UI component schemas keyed by UAX 31 PascalCase name. */
   readonly components: Readonly<Record<string, FreshUiA2uiComponentSchema>>;
 }
 

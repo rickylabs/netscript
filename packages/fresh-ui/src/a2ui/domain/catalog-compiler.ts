@@ -70,7 +70,7 @@ function isInteractiveContract(contract: ComponentContract, hasCallback: boolean
   return INTERACTIVE_APG_RE.test(contract.apg);
 }
 
-/** Convert a kebab-case contract name (`data-table`) into a UAX #31 PascalCase A2UI identifier (`DataTable`). */
+/** Convert a kebab-case contract name (`data-table`) into a UAX 31 PascalCase A2UI identifier (`DataTable`). */
 export function contractNameToA2uiName(contractName: string): string {
   const parts = contractName
     .trim()

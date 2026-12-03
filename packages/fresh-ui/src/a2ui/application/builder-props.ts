@@ -18,7 +18,7 @@ import type { A2uiChildInput, A2uiChildrenInput } from '@netscript/ai/a2ui/macro
 
 /** Common optional props accepted by every Fresh-UI A2UI component builder. */
 export interface FreshUiBuilderBaseProps {
-  /** Optional explicit UAX #31 component ID override when flattened into a surface. */
+  /** Optional explicit UAX 31 component ID override when flattened into a surface. */
   readonly id?: string;
   /** Optional relative layout weight hint. */
   readonly weight?: number;
