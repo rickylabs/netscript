@@ -383,42 +383,82 @@ console.log(JSON.stringify(await runPool()));
     );
     assertStringIncludes(new TextDecoder().decode(execOut.stdout), 'cross-ok');
 
-    // Colliding relative specifiers in two directories must skip bundling cleanly.
+    // Colliding relative specifiers in two directories (including variable-assigned URLs)
+    // must skip bundling cleanly and preserve exact per-directory worker resolution when compiled.
     await Deno.mkdir(join(root, 'services', 'col', 'src'), { recursive: true });
-    await Deno.mkdir(join(root, 'services', 'col', 'lib'), { recursive: true });
-    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), 'export {};\n');
-    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), 'export {};\n');
+    await Deno.mkdir(join(root, 'services', 'col', 'lib', 'deep', 'nested'), { recursive: true });
+    const workerCode = (label: string) =>
+      `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
+    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), workerCode('src'));
+    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), workerCode('lib'));
     await Deno.writeTextFile(
       join(root, 'services', 'col', 'lib', 'pool.ts'),
-      `export const wLib = new URL('./worker.ts', import.meta.url);\nexport function f() { return new Worker(wLib.href, { type: 'module' }); }\n`,
+      `const libWorkerUrl = new URL('./worker.ts', import.meta.url);
+export function runLibWorker() {
+  const w = new Worker(libWorkerUrl.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
     );
     await Deno.writeTextFile(
-      join(root, 'services', 'col', 'lib', 'pool2.ts'),
-      `export function makeLibWorker() { return new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' }); }\n`,
+      join(root, 'services', 'col', 'lib', 'deep', 'nested', 'bridge.ts'),
+      `export { runLibWorker } from '../../pool.ts';\n`,
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col', 'src', 'main.ts'),
-      `import { makeLibWorker } from '../lib/pool2.ts';
-new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
-makeLibWorker();
+      `import { runLibWorker } from '../lib/deep/nested/bridge.ts';
+function runSrcWorker() {
+  const srcWorkerUrl = new URL('./worker.ts', import.meta.url);
+  const w = new Worker(srcWorkerUrl.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
 `,
     );
 
-    const colBundle = await bundleTarget(
-      {
-        name: 'col',
-        type: 'service',
-        entrypoint: 'services/col/src/main.ts',
-        workdir: 'services/col',
-        permissions: ['--allow-all'],
-      },
-      {
-        projectRoot: root,
-        binDir: join(root, 'bin'),
-        compileConfigContent: compileCfg,
-      },
-    );
+    const colTarget: CompileTarget = {
+      name: 'col',
+      type: 'service',
+      entrypoint: 'services/col/src/main.ts',
+      workdir: 'services/col',
+      include: ['services/col/src/worker.ts', 'services/col/lib/worker.ts'],
+      permissions: ['--allow-all'],
+    };
+    const colBundle = await bundleTarget(colTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+    });
     assert('skip' in colBundle);
+
+    const colCompiled = await compileTarget(colTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(colCompiled.success, true, colCompiled.error);
+    assertEquals(colCompiled.bundled, false);
+
+    const colBinOut = await new Deno.Command(colCompiled.outputPath, {
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      colBinOut.success,
+      true,
+      `colliding worker binary failed: ${new TextDecoder().decode(colBinOut.stderr)}`,
+    );
+    assertEquals(new TextDecoder().decode(colBinOut.stdout).trim(), '["src","lib"]');
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
@@ -843,42 +883,82 @@ console.log(JSON.stringify(await runPool()));
     );
     assertStringIncludes(new TextDecoder().decode(execOut.stdout), 'cross-ok');
 
-    // Colliding relative specifiers in two directories must skip bundling cleanly.
+    // Colliding relative specifiers in two directories (including variable-assigned URLs)
+    // must skip bundling cleanly and preserve exact per-directory worker resolution when compiled.
     await Deno.mkdir(join(root, 'services', 'col', 'src'), { recursive: true });
-    await Deno.mkdir(join(root, 'services', 'col', 'lib'), { recursive: true });
-    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), 'export {};\n');
-    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), 'export {};\n');
+    await Deno.mkdir(join(root, 'services', 'col', 'lib', 'deep', 'nested'), { recursive: true });
+    const workerCode = (label: string) =>
+      `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
+    await Deno.writeTextFile(join(root, 'services', 'col', 'src', 'worker.ts'), workerCode('src'));
+    await Deno.writeTextFile(join(root, 'services', 'col', 'lib', 'worker.ts'), workerCode('lib'));
     await Deno.writeTextFile(
       join(root, 'services', 'col', 'lib', 'pool.ts'),
-      `export const wLib = new URL('./worker.ts', import.meta.url);\nexport function f() { return new Worker(wLib.href, { type: 'module' }); }\n`,
+      `const libWorkerUrl = new URL('./worker.ts', import.meta.url);
+export function runLibWorker() {
+  const w = new Worker(libWorkerUrl.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
     );
     await Deno.writeTextFile(
-      join(root, 'services', 'col', 'lib', 'pool2.ts'),
-      `export function makeLibWorker() { return new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' }); }\n`,
+      join(root, 'services', 'col', 'lib', 'deep', 'nested', 'bridge.ts'),
+      `export { runLibWorker } from '../../pool.ts';\n`,
     );
     await Deno.writeTextFile(
       join(root, 'services', 'col', 'src', 'main.ts'),
-      `import { makeLibWorker } from '../lib/pool2.ts';
-new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
-makeLibWorker();
+      `import { runLibWorker } from '../lib/deep/nested/bridge.ts';
+function runSrcWorker() {
+  const srcWorkerUrl = new URL('./worker.ts', import.meta.url);
+  const w = new Worker(srcWorkerUrl.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+console.log(JSON.stringify([await runSrcWorker(), await runLibWorker()]));
 `,
     );
 
-    const colBundle = await bundleTarget(
-      {
-        name: 'col',
-        type: 'service',
-        entrypoint: 'services/col/src/main.ts',
-        workdir: 'services/col',
-        permissions: ['--allow-all'],
-      },
-      {
-        projectRoot: root,
-        binDir: join(root, 'bin'),
-        compileConfigContent: compileCfg,
-      },
-    );
+    const colTarget: CompileTarget = {
+      name: 'col',
+      type: 'service',
+      entrypoint: 'services/col/src/main.ts',
+      workdir: 'services/col',
+      include: ['services/col/src/worker.ts', 'services/col/lib/worker.ts'],
+      permissions: ['--allow-all'],
+    };
+    const colBundle = await bundleTarget(colTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+    });
     assert('skip' in colBundle);
+
+    const colCompiled = await compileTarget(colTarget, {
+      projectRoot: root,
+      binDir: join(root, 'bin'),
+      compileConfigContent: compileCfg,
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(colCompiled.success, true, colCompiled.error);
+    assertEquals(colCompiled.bundled, false);
+
+    const colBinOut = await new Deno.Command(colCompiled.outputPath, {
+      stdout: 'piped',
+      stderr: 'piped',
+    }).output();
+    assertEquals(
+      colBinOut.success,
+      true,
+      `colliding worker binary failed: ${new TextDecoder().decode(colBinOut.stderr)}`,
+    );
+    assertEquals(new TextDecoder().decode(colBinOut.stdout).trim(), '["src","lib"]');
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }

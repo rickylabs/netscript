@@ -183,15 +183,23 @@ export async function bundleTarget(
       }
 
       if (workerUrlAnalysis.rewrites.size > 0) {
+        const matchedCounts = new Map<string, number>();
         content = content.replace(
-          /new\s+URL\(\s*(["'])([^"']+)\1\s*,\s*import\.meta\.url\s*\)/g,
+          /new\s+URL\(\s*(["'])([^"']+)\1\s*,\s*import\.meta\.url\s*,?\s*\)/g,
           (full: string, quote: string, spec: string): string => {
             const rewritten = workerUrlAnalysis.rewrites.get(spec);
             if (!rewritten) return full;
+            matchedCounts.set(spec, (matchedCounts.get(spec) ?? 0) + 1);
             modified = true;
             return `new URL(${quote}${rewritten}${quote},import.meta.url)`;
           },
         );
+        for (const [spec, matchedCount] of matchedCounts) {
+          if (matchedCount > (workerUrlAnalysis.occurrencesByRaw.get(spec) ?? 0)) {
+            await Deno.remove(bundlePath).catch(() => {});
+            return { skip: 'ambiguous worker import.meta.url references in bundle output' };
+          }
+        }
       }
 
       if (modified) {

@@ -22,8 +22,16 @@ const WORKER_SPECIFIER_PATTERNS: readonly RegExp[] = [
   /workerUrl\s*:\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]/g,
 ];
 
+const ANY_IMPORT_META_URL_PATTERN =
+  /new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*,?\s*\)/g;
+
 const LOCAL_IMPORT_PATTERN =
   /(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]/g;
+
+const DYNAMIC_LOCAL_IMPORT_PATTERN =
+  /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]\s*\)/g;
+
+const MAX_SCANNED_MODULES = 2_000;
 
 const PRISMA_WASM_ENGINE_PATTERN =
   /query_compiler_(?:bg|fast_build)_?(postgresql|mysql|sqlite|sqlserver|cockroachdb)\b/gi;
@@ -34,6 +42,8 @@ export interface TargetWorkerUrlAnalysis {
   readonly hasCollision: boolean;
   /** Unambiguous `rawSpecifier -> bundle-relative specifier` rewrites needed after bundling. */
   readonly rewrites: ReadonlyMap<string, string>;
+  /** Count of observed static `new URL(<specifier>, import.meta.url)` occurrences per raw specifier. */
+  readonly occurrencesByRaw: ReadonlyMap<string, number>;
 }
 
 function matchAllGroup1(source: string, pattern: RegExp): string[] {
@@ -51,31 +61,29 @@ async function scanTargetModuleGraph(
 ): Promise<Array<{ readonly fileDir: string; readonly source: string }>> {
   const entrypointAbs = resolve(resolvedRoot, entrypoint);
   const visitedModules = new Set<string>();
-  const queue: Array<{ readonly file: string; readonly depth: number }> = [
-    { file: entrypointAbs, depth: 0 },
-  ];
+  const queue: string[] = [entrypointAbs];
   const modules: Array<{ readonly fileDir: string; readonly source: string }> = [];
 
-  while (queue.length > 0) {
-    const item = queue.shift()!;
-    if (visitedModules.has(item.file)) continue;
-    visitedModules.add(item.file);
+  while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
+    const file = queue.shift()!;
+    if (visitedModules.has(file)) continue;
+    visitedModules.add(file);
 
     let source: string;
     try {
-      source = await Deno.readTextFile(item.file);
+      source = await Deno.readTextFile(file);
     } catch {
       continue;
     }
 
-    const fileDir = dirname(item.file);
+    const fileDir = dirname(file);
     modules.push({ fileDir, source });
 
-    if (item.depth < 2) {
-      for (const spec of matchAllGroup1(source, LOCAL_IMPORT_PATTERN)) {
+    for (const pattern of [LOCAL_IMPORT_PATTERN, DYNAMIC_LOCAL_IMPORT_PATTERN]) {
+      for (const spec of matchAllGroup1(source, pattern)) {
         const nextAbs = resolve(fileDir, spec);
         if (!visitedModules.has(nextAbs) && toProjectRelativePosix(resolvedRoot, nextAbs)) {
-          queue.push({ file: nextAbs, depth: item.depth + 1 });
+          queue.push(nextAbs);
         }
       }
     }
@@ -106,7 +114,7 @@ async function fileExists(path: string): Promise<boolean> {
 
 /**
  * Resolve explicit `workerEntrypoints` and static `new Worker(new URL(...))` /
- * `workerUrl` references reachable from `target.entrypoint` up to 2 local import hops.
+ * `workerUrl` references reachable across local imports from `target.entrypoint`.
  *
  * Returns projectRoot-relative POSIX paths for existing files, merged cleanly
  * with `target.include` without duplicates.
@@ -172,6 +180,7 @@ export async function analyzeTargetWorkerUrlReferences(
   const resolvedBundleDir = resolve(bundleDir);
   const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint);
   const resolvedByRaw = new Map<string, Set<string>>();
+  const occurrencesByRaw = new Map<string, number>();
   const candidates: Array<{
     readonly raw: string;
     readonly cleanRaw: string;
@@ -179,20 +188,18 @@ export async function analyzeTargetWorkerUrlReferences(
   }> = [];
 
   for (const mod of modules) {
-    for (const pattern of WORKER_META_URL_PATTERNS) {
-      for (const raw of matchAllGroup1(mod.source, pattern)) {
-        const cleanRaw = raw.split('?')[0].split('#')[0];
-        if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) continue;
-        const absTarget = isAbsolute(cleanRaw)
-          ? normalize(cleanRaw)
-          : resolve(mod.fileDir, cleanRaw);
-        if (!(await fileExists(absTarget))) continue;
-        let targets = resolvedByRaw.get(raw);
-        if (!targets) {
-          targets = new Set<string>();
-          resolvedByRaw.set(raw, targets);
-        }
-        targets.add(absTarget);
+    for (const raw of matchAllGroup1(mod.source, ANY_IMPORT_META_URL_PATTERN)) {
+      const cleanRaw = raw.split('?')[0].split('#')[0];
+      if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) continue;
+      occurrencesByRaw.set(raw, (occurrencesByRaw.get(raw) ?? 0) + 1);
+      const absTarget = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(mod.fileDir, cleanRaw);
+      let targets = resolvedByRaw.get(raw);
+      if (!targets) {
+        targets = new Set<string>();
+        resolvedByRaw.set(raw, targets);
+      }
+      targets.add(absTarget);
+      if (await fileExists(absTarget)) {
         candidates.push({ raw, cleanRaw, absTarget });
       }
     }
@@ -215,6 +222,7 @@ export async function analyzeTargetWorkerUrlReferences(
   const rewrites = new Map<string, string>();
   if (!hasCollision) {
     for (const { raw, cleanRaw, absTarget } of candidates) {
+      if ((resolvedByRaw.get(raw)?.size ?? 0) !== 1) continue;
       const bundleDefaultAbs = isAbsolute(cleanRaw)
         ? normalize(cleanRaw)
         : resolve(resolvedBundleDir, cleanRaw);
@@ -228,7 +236,7 @@ export async function analyzeTargetWorkerUrlReferences(
     }
   }
 
-  return { hasCollision, rewrites };
+  return { hasCollision, rewrites, occurrencesByRaw };
 }
 
 /**
