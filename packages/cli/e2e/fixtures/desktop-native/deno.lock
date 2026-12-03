@@ -318,7 +318,7 @@
       },
       "jsr:@netscript/logger@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@logtape/logtape@2",
           "jsr:@std/assert@1"
         ]
@@ -377,7 +377,7 @@
       },
       "jsr:@netscript/plugin-sagas-core@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/database@0.0.10",
           "jsr:@netscript/kv@0.0.10",
           "jsr:@netscript/plugin-streams-core@0.0.10",
@@ -390,7 +390,7 @@
       },
       "jsr:@netscript/plugin-sagas@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/config@0.0.10",
           "jsr:@netscript/contracts@0.0.10",
           "jsr:@netscript/kv@0.0.10",
@@ -413,7 +413,7 @@
       },
       "jsr:@netscript/plugin-streams@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/aspire@0.0.10",
           "jsr:@netscript/contracts@0.0.10",
           "jsr:@netscript/plugin-streams-core@0.0.10",
@@ -434,7 +434,7 @@
       },
       "jsr:@netscript/plugin-triggers@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/config@0.0.10",
           "jsr:@netscript/contracts@0.0.10",
           "jsr:@netscript/kv@0.0.10",
@@ -464,7 +464,7 @@
       },
       "jsr:@netscript/plugin-workers@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/config@0.0.10",
           "jsr:@netscript/contracts@0.0.10",
           "jsr:@netscript/cron@0.0.10",
@@ -522,13 +522,13 @@
       },
       "jsr:@netscript/service@0.0.10": {
         "dependencies": [
-          "jsr:@hono/hono@4.13.22",
+          "jsr:@hono/hono@4.13.23",
           "jsr:@netscript/database@0.0.10",
           "jsr:@netscript/kv@0.0.10",
           "jsr:@netscript/telemetry@0.0.10",
           "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1",
-          "npm:rou3@~0.7.12"
+          "npm:rou3@1"
         ]
       },
       "jsr:@netscript/telemetry@0.0.10": {

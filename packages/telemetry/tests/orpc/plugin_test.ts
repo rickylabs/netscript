@@ -3,6 +3,11 @@ import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import {
+  clearProviderRegistration,
+  isTelemetryEnabled,
+  markProviderRegistered,
+} from '../../config.ts';
+import {
   type ErrorContext,
   ErrorHandlingPlugin,
   type GenericHandlerOptions,
@@ -390,4 +395,33 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
   assertEquals(v1NotFound.status, 404);
   assertEquals(v1NotFound.span.attributes['rpc.error.status'], 404);
   assertEquals(v1NotFound.warnings.length, 1);
+});
+
+Deno.test('TracingPlugin short-circuits init when telemetry is disabled unless enabled or opted in', () => {
+  clearProviderRegistration();
+  const prevOtelDeno = Deno.env.get('OTEL_DENO');
+  const prevTelemetry = Deno.env.get('NETSCRIPT_TELEMETRY_ENABLED');
+  Deno.env.delete('OTEL_DENO');
+  Deno.env.delete('NETSCRIPT_TELEMETRY_ENABLED');
+
+  try {
+    assertEquals(isTelemetryEnabled(), false);
+
+    const disabledOptions: GenericHandlerOptions = {};
+    new TracingPlugin({ serviceName: 'users' }).init(disabledOptions);
+    assertEquals(disabledOptions.rootInterceptors, undefined);
+    assertEquals(disabledOptions.clientInterceptors, undefined);
+
+    markProviderRegistered();
+    assertEquals(isTelemetryEnabled(), true);
+
+    const enabledOptions: GenericHandlerOptions = {};
+    new TracingPlugin({ serviceName: 'users' }).init(enabledOptions);
+    assertEquals(enabledOptions.rootInterceptors?.length, 1);
+    assertEquals(enabledOptions.clientInterceptors?.length, 1);
+  } finally {
+    clearProviderRegistration();
+    if (prevOtelDeno !== undefined) Deno.env.set('OTEL_DENO', prevOtelDeno);
+    if (prevTelemetry !== undefined) Deno.env.set('NETSCRIPT_TELEMETRY_ENABLED', prevTelemetry);
+  }
 });

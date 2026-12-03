@@ -10,6 +10,8 @@
 
 import { httpInstrumentationMiddleware } from '@hono/otel';
 import { type AttributeValue, trace } from '@opentelemetry/api';
+import { hasActiveGlobalTracerProvider } from '../application/tracer-state.ts';
+import { isTelemetryEnabled } from '../config/mod.ts';
 
 type UpstreamHonoOtelConfig = NonNullable<Parameters<typeof httpInstrumentationMiddleware>[0]>;
 
@@ -51,13 +53,30 @@ export function createHonoTracingMiddleware(
   options: HonoTracingMiddlewareOptions,
 ): HonoTracingMiddleware {
   const { attributePrefix = '', serviceName, ...upstreamConfig } = options;
-  const middleware = httpInstrumentationMiddleware({
-    ...upstreamConfig,
-    serviceName,
-  });
+  const hasExplicitTracerProvider = upstreamConfig.tracerProvider !== undefined;
+  let middleware: HonoTracingMiddleware | undefined;
+  const ensureMiddleware = (): HonoTracingMiddleware => {
+    middleware ??= httpInstrumentationMiddleware({
+      ...upstreamConfig,
+      serviceName,
+    });
+    return middleware;
+  };
 
-  return async (context, next) => {
-    return await middleware(context, async () => {
+  return (context, next) => {
+    if (upstreamConfig.disableTracing === true) {
+      return next();
+    }
+    if (
+      !hasExplicitTracerProvider &&
+      !isTelemetryEnabled() &&
+      !hasActiveGlobalTracerProvider()
+    ) {
+      return next();
+    }
+
+    const activeMiddleware = ensureMiddleware();
+    return activeMiddleware(context, async () => {
       setActiveHonoAttributes({
         attributes: {
           [`${attributePrefix}netscript.http.service`]: serviceName,

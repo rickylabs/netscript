@@ -1,5 +1,5 @@
-import { assertEquals, assertExists } from '@std/assert';
-import { Hono } from 'jsr:@hono/hono@4.13.22';
+import { assertEquals, assertExists, assertStrictEquals } from '@std/assert';
+import { Hono } from 'jsr:@hono/hono@4.13.23';
 import { context, propagation, SpanKind, trace } from '@opentelemetry/api';
 import { W3CTraceContextPropagator } from 'npm:@opentelemetry/core@^2.5.0';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
@@ -9,6 +9,11 @@ import {
   type ReadableSpan,
   SimpleSpanProcessor,
 } from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
+import {
+  clearProviderRegistration,
+  isTelemetryEnabled,
+  markProviderRegistered,
+} from '../../config.ts';
 import { createHonoTracingMiddleware } from '../../hono.ts';
 
 const INBOUND_TRACE_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -65,6 +70,51 @@ Deno.test('createHonoTracingMiddleware is a no-op enrichment path without an act
 
   assertEquals(response.status, 200);
   assertEquals(await response.text(), 'ok');
+});
+
+Deno.test('createHonoTracingMiddleware short-circuits when telemetry is disabled and enables dynamically', async () => {
+  clearProviderRegistration();
+  trace.disable();
+  const prevOtelDeno = Deno.env.get('OTEL_DENO');
+  const prevTelemetry = Deno.env.get('NETSCRIPT_TELEMETRY_ENABLED');
+  Deno.env.delete('OTEL_DENO');
+  Deno.env.delete('NETSCRIPT_TELEMETRY_ENABLED');
+
+  try {
+    assertEquals(isTelemetryEnabled(), false);
+
+    const app = new Hono();
+    const middleware = createHonoTracingMiddleware({ serviceName: 'noop-test' });
+    app.use('*', middleware);
+    app.get('/ping', (c) => c.text('pong'));
+
+    const nextSentinel = Promise.resolve();
+    const nextSpy = () => nextSentinel;
+    const directReturn = middleware({} as Parameters<typeof middleware>[0], nextSpy);
+    assertStrictEquals(directReturn, nextSentinel);
+
+    const skipped = await app.request('/ping');
+    assertEquals(skipped.status, 200);
+    assertEquals(await skipped.text(), 'pong');
+    assertEquals(trace.getActiveSpan(), undefined);
+
+    await withRecordingProvider(async ({ exporter, provider: activeProvider }) => {
+      trace.setGlobalTracerProvider(activeProvider);
+      markProviderRegistered();
+      assertEquals(isTelemetryEnabled(), true);
+
+      const traced = await app.request('/ping');
+      assertEquals(traced.status, 200);
+      await activeProvider.forceFlush();
+      const spans = exporter.getFinishedSpans();
+      assertEquals(spans.some((span) => span.attributes['rpc.service'] === 'noop-test'), true);
+    });
+  } finally {
+    clearProviderRegistration();
+    trace.disable();
+    if (prevOtelDeno !== undefined) Deno.env.set('OTEL_DENO', prevOtelDeno);
+    if (prevTelemetry !== undefined) Deno.env.set('NETSCRIPT_TELEMETRY_ENABLED', prevTelemetry);
+  }
 });
 
 interface RecordingProviderFixture {

@@ -12,6 +12,8 @@ import '@opentelemetry/instrumentation';
 import { type Span, SpanStatusCode, trace } from '@opentelemetry/api';
 import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/otel';
 import type { Attributes, AttributeValue } from '../application/mod.ts';
+import { hasActiveGlobalTracerProvider } from '../application/tracer-state.ts';
+import { isTelemetryEnabled } from '../config/mod.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   attachRootHandlerInterceptor,
@@ -180,7 +182,9 @@ export class TracingPlugin {
     >
   >;
   private readonly errorStatusMap?: Readonly<Record<string, number>>;
-  private readonly instrumentation: Pick<ORPCInstrumentation, 'enable'>;
+  private readonly explicitInstrumentation?: Pick<ORPCInstrumentation, 'enable'>;
+  private readonly instrumentationConfig?: ORPCInstrumentationConfig;
+  private readonly hasExplicitTelemetryHooks: boolean;
   private readonly activeSpanProvider: () => Span | undefined;
 
   /**
@@ -197,8 +201,10 @@ export class TracingPlugin {
    * Create an oRPC tracing plugin.
    */
   constructor(options: TracingPluginOptions = {}) {
-    this.instrumentation = options.instrumentation ??
-      getOrCreateInstrumentation(options.instrumentationConfig);
+    this.explicitInstrumentation = options.instrumentation;
+    this.instrumentationConfig = options.instrumentationConfig;
+    this.hasExplicitTelemetryHooks = options.instrumentation !== undefined ||
+      options.activeSpanProvider !== undefined;
     this.activeSpanProvider = options.activeSpanProvider ?? (() => trace.getActiveSpan());
     this.errorStatusMap = options.errorStatusMap;
     this.options = {
@@ -214,7 +220,17 @@ export class TracingPlugin {
    * NetScript attribute interceptors to the handler options.
    */
   init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
-    this.instrumentation.enable();
+    if (
+      !this.hasExplicitTelemetryHooks &&
+      !isTelemetryEnabled() &&
+      !hasActiveGlobalTracerProvider()
+    ) {
+      return handlerOptions;
+    }
+
+    const instrumentation = this.explicitInstrumentation ??
+      getOrCreateInstrumentation(this.instrumentationConfig);
+    instrumentation.enable();
 
     const { serviceName, recordInputKeys, maxInputKeys, attributePrefix } = this.options;
     const errorStatusMap = this.errorStatusMap;
