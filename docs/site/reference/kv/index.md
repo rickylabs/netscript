@@ -16,6 +16,7 @@ locally and Redis in production.
 | `@netscript/kv` | `./mod.ts` | [Shared lifecycle](#shared-lifecycle), [adapters](#adapters) for Deno KV and memory, and the portable KV types. |
 | `@netscript/kv/redis` | `./redis.ts` | [Redis adapter](#netscriptkvredis); registers the `'redis'` provider on import. |
 | `@netscript/kv/kvdex` | `./kvdex.ts` | [kvdex bridge factory](#netscriptkvkvdex) and re-exported [kvdex](https://jsr.io/@olli/kvdex) core APIs. |
+| `@netscript/kv/singleflight` | `./singleflight.ts` | [Opt-in singleflight request coalescing (`createSingleflight`) and soft-TTL / SWR cache](#netscriptkvsingleflight). |
 | `@netscript/kv/testing` | `./src/testing/mod.ts` | [Shared KV port contract harness](#netscriptkvtesting) for adapter authors. |
 
 ## Shared lifecycle
@@ -131,6 +132,21 @@ This entrypoint also re-exports the kvdex Deno-KV compatibility types: `KvProvid
 `DenoKvCommitResult`, `DenoKvEnqueueOptions`, `DenoKvEntryMaybe`, `DenoKvGetOptions`,
 `DenoKvKeyPart`, `DenoKvListIterator`, `DenoKvListOptions`, `DenoKvListSelector`,
 `DenoKvSetOptions`, `DenoKvStrictKey`, and `DenoKvWatchOptions`.
+
+## `@netscript/kv/singleflight`
+
+Opt-in per-process singleflight request coalescing with optional soft-TTL and
+stale-while-revalidate caching. Existing `getKv()` and store adapters stay unchanged unless you
+construct `createSingleflight()` explicitly.
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `createSingleflight` | function | `function createSingleflight(options?: SingleflightOptions): SingleflightGroup` | Create an opt-in singleflight request coalescer and bounded cache. |
+| `DEFAULT_SINGLEFLIGHT_MAX_CACHED_ENTRIES` | const | `const DEFAULT_SINGLEFLIGHT_MAX_CACHED_ENTRIES: number` | Default maximum cached entry limit when soft-TTL or SWR caching is enabled. |
+| `SingleflightCallOptions` | interface | `interface SingleflightCallOptions` | Per-call TTL/SWR and bypass options passed to `do(key, fn, options?)`. |
+| `SingleflightGroup` | interface | `interface SingleflightGroup` | Coalescing group handle exposing `do`, `invalidate`, `clear`, and metrics. |
+| `SingleflightOptions` | interface | `interface SingleflightOptions` | Default soft-TTL, SWR window, and max cached entries for `createSingleflight`. |
+| `SingleflightResult` | interface | `interface SingleflightResult<T>` | Result metadata indicating fresh, coalesced, or stale-while-revalidate hit. |
 
 ## `@netscript/kv/testing`
 
