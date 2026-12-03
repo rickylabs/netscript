@@ -23,7 +23,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/config": [".","./merge","./paths","./schema/plugins"],
 
-  "@netscript/contracts": [".","./commands","./crud","./query","./streams","./transform"],
+  "@netscript/contracts": [".","./commands","./crud","./query","./streams","./transform","./typebox"],
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
