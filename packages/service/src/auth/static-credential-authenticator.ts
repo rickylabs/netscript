@@ -150,20 +150,10 @@ function cloneAndFreezeValue(value: unknown, seen: WeakMap<object, unknown>): un
   try {
     const cloned = structuredClone(value);
     seen.set(value, cloned);
-    if (
-      typeof cloned === 'object' &&
-      cloned !== null &&
-      !ArrayBuffer.isView(cloned) &&
-      !(cloned instanceof ArrayBuffer) &&
-      !Object.isFrozen(cloned)
-    ) {
-      Object.freeze(cloned);
-    }
+    deepFreezeInPlace(cloned);
     return cloned;
   } catch {
-    if (!Object.isFrozen(value)) {
-      Object.freeze(value);
-    }
+    deepFreezeInPlace(value);
     return value;
   }
 }
@@ -255,7 +245,17 @@ export function containsMutableBinaryValue(
   }
   seen.add(value);
   if (Array.isArray(value)) {
+    if (!Object.isFrozen(value)) {
+      return true;
+    }
     return value.some((item) => containsMutableBinaryValue(item, seen));
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) {
+    return true;
+  }
+  if (!Object.isFrozen(value)) {
+    return true;
   }
   for (const key of Object.keys(value)) {
     if (containsMutableBinaryValue(Reflect.get(value, key), seen)) {

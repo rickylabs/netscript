@@ -104,19 +104,24 @@ function sha256Hex(input: string): string {
 }
 
 function defaultExtractCredential(request: AuthnRequest): ExtractedAuthCredential | undefined {
-  const authorization = request.header('authorization');
-  if (authorization) {
-    const trimmed = authorization.trim();
-    const spaceIndex = trimmed.search(/\s+/);
-    if (spaceIndex <= 0) {
-      return undefined;
-    }
-    const scheme = trimmed.slice(0, spaceIndex).toLowerCase();
-    const token = trimmed.slice(spaceIndex).trim();
-    return token ? { scheme, token } : undefined;
+  // Never extract a cache key when cookies or multiple credential headers coexist:
+  // fallback/session authenticators (e.g. cookies) could authenticate another header's value.
+  if (request.header('cookie')?.trim()) {
+    return undefined;
   }
 
+  const authorization = request.header('authorization')?.trim();
   const apiKey = request.header('x-api-key')?.trim();
+  if (authorization && apiKey) {
+    return undefined;
+  }
+
+  if (authorization) {
+    const match = /^Bearer\s+(.+)$/i.exec(authorization);
+    const token = match?.[1]?.trim();
+    return token ? { scheme: 'bearer', token } : undefined;
+  }
+
   if (apiKey) {
     return { scheme: 'api-key', token: apiKey };
   }
@@ -143,7 +148,10 @@ function materializePrincipal(entry: CachedPrincipalEntry): Principal {
  * LRU/TTL cache and synchronous token/subject revocation.
  *
  * Never caches failed authentications, responses carrying `Set-Cookie` or
- * `responseHeaders`, or credentials with invalid or expired `claims.exp`.
+ * `responseHeaders`, credentials with invalid or expired `claims.exp`, or
+ * (under the default extractor) requests carrying `Cookie`, ambiguous dual
+ * credential headers, or principals whose `scheme` does not match the
+ * extracted credential scheme.
  *
  * @param authenticator Upstream authenticator delegated on cache misses.
  * @param options Optional cache sizing, TTL, clock, extractor, and revocation hook settings.
@@ -170,6 +178,7 @@ export function createCachedAuthenticator(
   const maxEntries = options.maxEntries ?? DEFAULT_AUTH_CACHE_MAX_ENTRIES;
   const ttlMs = options.ttlMs ?? DEFAULT_AUTH_CACHE_TTL_MS;
   const maxTrustTtlMs = options.maxTrustTtlMs ?? DEFAULT_MAX_TRUST_TTL_MS;
+  const usingDefaultExtractor = options.extractCredential === undefined;
   const extractCredential = options.extractCredential ?? defaultExtractCredential;
   const now = options.now ?? Date.now;
 
@@ -216,6 +225,7 @@ export function createCachedAuthenticator(
   const storeEntry = (
     cacheKey: string,
     tokenDigest: string,
+    extractedScheme: string,
     result: Extract<AuthnResult, { readonly ok: true }>,
     callEpoch: number,
   ): void => {
@@ -225,6 +235,9 @@ export function createCachedAuthenticator(
       callEpoch !== revocationEpoch ||
       isInternalServicePrincipal(result.principal)
     ) {
+      return;
+    }
+    if (usingDefaultExtractor && result.principal.scheme !== extractedScheme) {
       return;
     }
     if (result.responseHeaders !== undefined || result.setCookies !== undefined) {
@@ -370,14 +383,14 @@ export function createCachedAuthenticator(
 
       if (!isPromiseLike(upstream)) {
         if (upstream.ok) {
-          storeEntry(cacheKey, tokenDigest, upstream, callEpoch);
+          storeEntry(cacheKey, tokenDigest, scheme, upstream, callEpoch);
         }
         return upstream;
       }
 
       return upstream.then((resolved) => {
         if (resolved.ok) {
-          storeEntry(cacheKey, tokenDigest, resolved, callEpoch);
+          storeEntry(cacheKey, tokenDigest, scheme, resolved, callEpoch);
         }
         return resolved;
       });

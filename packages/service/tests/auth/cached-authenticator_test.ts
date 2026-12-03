@@ -1,4 +1,4 @@
-import { assertEquals, assertNotEquals, assertStrictEquals } from '@std/assert';
+import { assertEquals, assertNotEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import { configure, createLogger, type Logger, type LogRecord } from '@netscript/logger';
 import { Hono } from 'hono';
 import { createCompositeAuthenticator } from '../../src/auth/composite-authenticator.ts';
@@ -529,6 +529,124 @@ Deno.test('static and cached authenticators isolate Date, Set, Map, and nested b
       [...(c2.principal.claims.meta as Map<string, Uint8Array>).get('buf')!],
       [1, 2, 3],
     );
+  }
+  cached.close();
+});
+
+Deno.test('createCachedAuthenticator prevents cookie/Bearer cross-scheme poisoning and dual-header cache smuggling', async () => {
+  const bearerAuth = createStaticCredentialAuthenticator({
+    credentials: { 'real-bearer': { subject: 'user:bearer', scopes: ['read'] } },
+  });
+  const cookieAuth: AuthenticatorPort = {
+    authenticate(req) {
+      if (req.header('cookie') === 'session=valid') {
+        return {
+          ok: true,
+          principal: {
+            subject: 'user:cookie-owner',
+            scopes: ['admin'],
+            roles: ['owner'],
+            scheme: 'custom',
+            claims: { sessionId: 'sess_1' },
+          },
+        };
+      }
+      return { ok: false, reason: 'missing-credential' };
+    },
+  };
+  const trustedHeaderAuth: AuthenticatorPort = {
+    authenticate(req) {
+      const sub = req.header('x-forwarded-user');
+      if (sub) {
+        return {
+          ok: true,
+          principal: { subject: sub, scopes: [], roles: [], scheme: 'trusted-header', claims: {} },
+        };
+      }
+      return { ok: false, reason: 'missing-credential' };
+    },
+  };
+
+  const compositeWithCookie = createCompositeAuthenticator([bearerAuth, cookieAuth]);
+  const cached = createCachedAuthenticator(compositeWithCookie, { ttlMs: 60_000 });
+
+  // 1. Cookie + arbitrary Bearer must NOT cache cookie principal under "Bearer public"
+  const cookieRes = await cached.authenticate(
+    request({ authorization: 'Bearer public', cookie: 'session=valid' }),
+  );
+  assertEquals(cookieRes.ok, true);
+  assertEquals(cached.size, 0);
+
+  const bearerOnly = await cached.authenticate(request({ authorization: 'Bearer public' }));
+  assertEquals(bearerOnly.ok, false);
+  assertEquals(cached.size, 0);
+
+  // 2. Trusted-header fallback without Cookie must NOT cache under Bearer due to scheme mismatch
+  const compositeWithTrusted = createCompositeAuthenticator([bearerAuth, trustedHeaderAuth]);
+  const cachedTrusted = createCachedAuthenticator(compositeWithTrusted, { ttlMs: 60_000 });
+  const trustedRes = await cachedTrusted.authenticate(
+    request({ authorization: 'Bearer spoof', 'x-forwarded-user': 'admin:1' }),
+  );
+  assertEquals(trustedRes.ok, true);
+  assertEquals(cachedTrusted.size, 0);
+  const afterSpoof = await cachedTrusted.authenticate(request({ authorization: 'Bearer spoof' }));
+  assertEquals(afterSpoof.ok, false);
+
+  // 3. Dual Authorization + x-api-key headers bypass cache
+  const dualRes = await cached.authenticate(
+    request({ authorization: 'Bearer wrong', 'x-api-key': 'real-bearer' }),
+  );
+  assertEquals(dualRes.ok, false);
+  assertEquals(cached.size, 0);
+
+  cached.close();
+  cachedTrusted.close();
+});
+
+Deno.test('static and cached authenticators freeze nested arrays inside custom class instances in claims', async () => {
+  class Context {
+    permissions = ['read'];
+    nested = { tags: ['alpha'] };
+  }
+
+  const staticAuth = createStaticCredentialAuthenticator({
+    credentials: {
+      'tok-class': {
+        subject: 'user:ctx',
+        claims: { context: new Context() },
+      },
+    },
+  });
+  const cached = createCachedAuthenticator(staticAuth, { ttlMs: 60_000 });
+
+  const s1 = await staticAuth.authenticate(request({ authorization: 'Bearer tok-class' }));
+  assertEquals(s1.ok, true);
+  if (s1.ok) {
+    const ctx = s1.principal.claims.context as {
+      permissions: string[];
+      nested: { tags: string[] };
+    };
+    assertThrows(() => ctx.permissions.push('admin'), TypeError);
+    assertThrows(() => ctx.nested.tags.push('beta'), TypeError);
+  }
+  const s2 = await staticAuth.authenticate(request({ authorization: 'Bearer tok-class' }));
+  assertEquals(s2.ok, true);
+  if (s2.ok) {
+    const ctx = s2.principal.claims.context as { permissions: string[] };
+    assertEquals(ctx.permissions, ['read']);
+  }
+
+  const c1 = await cached.authenticate(request({ authorization: 'Bearer tok-class' }));
+  assertEquals(c1.ok, true);
+  if (c1.ok) {
+    const ctx = c1.principal.claims.context as { permissions: string[] };
+    assertThrows(() => ctx.permissions.push('mutated'), TypeError);
+  }
+  const c2 = await cached.authenticate(request({ authorization: 'Bearer tok-class' }));
+  assertEquals(c2.ok, true);
+  if (c2.ok) {
+    const ctx = c2.principal.claims.context as { permissions: string[] };
+    assertEquals(ctx.permissions, ['read']);
   }
   cached.close();
 });
