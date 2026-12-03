@@ -163,45 +163,77 @@ function concatUint8(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
+interface SseFrameParserState {
+  pendingLfAfterCr: boolean;
+}
+
 function extractCompleteSseFrames(
   buffer: Uint8Array,
+  state: SseFrameParserState,
 ): { readonly frames: Uint8Array[]; readonly rest: Uint8Array } {
+  if (buffer.byteLength === 0) {
+    return { frames: [], rest: buffer };
+  }
+
   const frames: Uint8Array[] = [];
   let start = 0;
   let i = 0;
-  while (i < buffer.byteLength) {
-    let boundaryEnd = -1;
-    if (buffer[i] === 13) {
-      if (
-        i + 3 < buffer.byteLength &&
-        buffer[i + 1] === 10 &&
-        buffer[i + 2] === 13 &&
-        buffer[i + 3] === 10
-      ) {
-        boundaryEnd = i + 4;
-      } else if (i + 2 < buffer.byteLength && buffer[i + 1] === 10 && buffer[i + 2] === 10) {
-        boundaryEnd = i + 3;
-      } else if (i + 1 < buffer.byteLength && buffer[i + 1] === 13) {
-        boundaryEnd = i + 2;
-      }
-    } else if (buffer[i] === 10) {
-      if (i + 1 < buffer.byteLength && buffer[i + 1] === 10) {
-        boundaryEnd = i + 2;
-      } else if (i + 2 < buffer.byteLength && buffer[i + 1] === 13 && buffer[i + 2] === 10) {
-        boundaryEnd = i + 3;
-      }
+
+  if (state.pendingLfAfterCr) {
+    state.pendingLfAfterCr = false;
+    if (buffer[0] === 10) {
+      // Consume trailing LF of a CRLF blank line split across chunks.
+      start = 1;
+      i = 1;
     }
-    if (boundaryEnd !== -1) {
-      frames.push(buffer.slice(start, boundaryEnd));
-      start = boundaryEnd;
-      i = boundaryEnd;
+  }
+
+  let lineHasBytes = false;
+  let hasNonEmptyLine = false;
+  while (i < buffer.byteLength) {
+    const byte = buffer[i];
+    if (byte === 13 || byte === 10) {
+      if (byte === 13 && i + 1 === buffer.byteLength) {
+        if (!lineHasBytes && hasNonEmptyLine) {
+          frames.push(buffer.slice(start, i + 1));
+          state.pendingLfAfterCr = true;
+          start = i + 1;
+          i += 1;
+          lineHasBytes = false;
+          hasNonEmptyLine = false;
+          continue;
+        }
+        // Hold trailing CR from a content line (or leading empty line) until the next byte resolves CR vs CRLF.
+        break;
+      }
+
+      const eolLen = byte === 13 && i + 1 < buffer.byteLength && buffer[i + 1] === 10 ? 2 : 1;
+      const eolEnd = i + eolLen;
+      if (!lineHasBytes && hasNonEmptyLine) {
+        frames.push(buffer.slice(start, eolEnd));
+        start = eolEnd;
+        i = eolEnd;
+        lineHasBytes = false;
+        hasNonEmptyLine = false;
+        continue;
+      }
+
+      lineHasBytes = false;
+      i = eolEnd;
     } else {
+      lineHasBytes = true;
+      hasNonEmptyLine = true;
       i += 1;
     }
   }
+
   return {
     frames,
-    rest: start === 0 ? buffer : buffer.slice(start),
+    rest: start === 0
+      ? buffer
+      : start < buffer.byteLength
+      ? buffer.slice(start)
+      : new Uint8Array(0),
   };
 }
 
@@ -393,6 +425,7 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
           return;
         }
         const reader = res.body.getReader();
+        const sseState: SseFrameParserState = { pendingLfAfterCr: false };
         let pendingBytes: Uint8Array = new Uint8Array(0);
 
         const broadcastFrame = async (frameBytes: Uint8Array): Promise<boolean> => {
@@ -421,7 +454,7 @@ export function createTcpSseFanoutHub(options: TcpSseFanoutHubOptions = {}): Tcp
             if (done || !value) break;
             if (value.byteLength === 0) continue;
             pendingBytes = concatUint8(pendingBytes, value);
-            const { frames, rest } = extractCompleteSseFrames(pendingBytes);
+            const { frames, rest } = extractCompleteSseFrames(pendingBytes, sseState);
             pendingBytes = rest;
             for (const frameBytes of frames) {
               if (!(await broadcastFrame(frameBytes))) break;

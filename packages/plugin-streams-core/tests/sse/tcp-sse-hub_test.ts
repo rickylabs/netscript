@@ -634,3 +634,89 @@ Deno.test({
     }
   },
 });
+
+Deno.test({
+  name:
+    'createTcpSseFanoutHub flushes mixed WHATWG SSE EOL combinations and split boundaries immediately',
+  sanitizeResources: true,
+  sanitizeOps: true,
+  sanitizeExit: true,
+  async fn() {
+    const enc = new TextEncoder();
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+
+    const upstreamServer = Deno.serve(
+      { port: 0, hostname: '127.0.0.1', onListen: () => {} },
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              streamController = controller;
+            },
+          }),
+          {
+            status: 200,
+            headers: {
+              'content-type': 'text/event-stream; charset=utf-8',
+              'cache-control': 'no-cache',
+            },
+          },
+        ),
+    );
+    const upstreamAddr = upstreamServer.addr as Deno.NetAddr;
+    const hub = createTcpSseFanoutHub({
+      keepaliveIntervalMs: 30_000,
+      upstreamBaseUrl: `http://127.0.0.1:${upstreamAddr.port}`,
+    });
+
+    const ac = new AbortController();
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      const res = await fetch(`${hub.url}/events`, { signal: ac.signal });
+      assertEquals(res.status, 200);
+      reader = res.body!.getReader();
+
+      for (let i = 0; i < 40 && !streamController; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+      }
+      assert(streamController !== undefined, 'upstream stream did not open');
+
+      // 1. LF content line followed by CR blank line must flush immediately without waiting for next chunk.
+      streamController.enqueue(enc.encode('data: lf-cr\n\r'));
+      assertStringIncludes(await readChunkContaining(reader, 'data: lf-cr'), 'data: lf-cr\n\r');
+
+      // 2. Chunk-split \n\r + \n: event 1 flushes immediately; trailing \n from blank line is consumed cleanly.
+      streamController.enqueue(enc.encode('data: split-1\n\r'));
+      assertStringIncludes(
+        await readChunkContaining(reader, 'data: split-1'),
+        'data: split-1\n\r',
+      );
+      streamController.enqueue(enc.encode('\ndata: split-2\n\n'));
+      const second = await readChunkContaining(reader, 'data: split-2\n\n');
+      assertEquals(second, 'data: split-2\n\n');
+
+      // 3. Remaining mixed WHATWG EOL boundaries on a live connection.
+      streamController.enqueue(enc.encode('data: cr-crlf\r\r\n'));
+      assertStringIncludes(
+        await readChunkContaining(reader, 'data: cr-crlf'),
+        'data: cr-crlf\r\r\n',
+      );
+
+      streamController.enqueue(enc.encode('data: crlf-cr\r\n\r'));
+      assertStringIncludes(
+        await readChunkContaining(reader, 'data: crlf-cr'),
+        'data: crlf-cr\r\n\r',
+      );
+    } finally {
+      try {
+        streamController?.close();
+      } catch {
+        // Already closed.
+      }
+      await reader?.cancel().catch(() => {});
+      ac.abort();
+      await hub.close();
+      await upstreamServer.shutdown();
+    }
+  },
+});
