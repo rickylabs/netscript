@@ -20,8 +20,9 @@ export function tokenCssValue(type: string, value: TokenValue, mono = false): st
         ? String(family)
         : `'${String(family).replaceAll("'", "\\'")}'`
     ).join(', ');
+    const isMono = mono || /mono/i.test(css);
     return families.length === 1
-      ? `${css}, ${mono ? 'ui-monospace, monospace' : 'system-ui, sans-serif'}`
+      ? `${css}, ${isMono ? 'ui-monospace, monospace' : 'system-ui, sans-serif'}`
       : css;
   }
   if (type === 'cubicBezier' && Array.isArray(value)) return `cubic-bezier(${value.join(', ')})`;

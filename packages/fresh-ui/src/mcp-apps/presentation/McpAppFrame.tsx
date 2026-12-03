@@ -80,16 +80,16 @@ export function McpAppFrameInternal(
     readonly status: McpAppBridgeStatus;
     readonly error: { readonly code: string; readonly message: string } | null;
   }>({ id: '', status: 'waiting-resource', error: null });
-  const [uncontrolledDisplayMode, setUncontrolledDisplayMode] = useState<'inline' | 'fullscreen'>(
+  const [localMode, setLocalMode] = useState<'inline' | 'fullscreen'>(
     fp.displayMode ?? 'inline',
   );
 
-  const displayMode = fp.displayMode ?? uncontrolledDisplayMode;
+  const displayMode = fp.displayMode ?? localMode;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
-  const lastSentToolInputJsonRef = useRef<string | undefined>(undefined);
+  const lastInputRef = useRef<string | undefined>(undefined);
   const propsRef = useRef<McpAppFrameProps>(fp);
   propsRef.current = fp;
 
@@ -120,8 +120,15 @@ export function McpAppFrameInternal(
     }
   }, [theme, colorScheme, fp.customStylesBundle]);
 
-  const bridgeIdentity = computed.ok && fp.resourceHtml !== undefined
-    ? `${computed.attributes.key}\0${fp.resourceHtml}`
+  const canMount = computed.ok && fp.resourceHtml !== undefined && hostStyleCheck.ok;
+  const mountRef = useRef({ on: false, epoch: 0 });
+  if (!canMount) mountRef.current.on = false;
+  else if (!mountRef.current.on) {
+    mountRef.current.on = true;
+    mountRef.current.epoch += 1;
+  }
+  const bridgeIdentity = canMount
+    ? `${computed.attributes.key}\0${fp.resourceHtml}\0${mountRef.current.epoch}`
     : '';
   const matchesIdentity = bridgeIdentity !== '' && bridgeState.id === bridgeIdentity;
   const effectiveState: McpAppBridgeStatus = !computed.ok
@@ -150,7 +157,7 @@ export function McpAppFrameInternal(
   const rootClass = fp.class ? `ns-mcp-app-frame ${fp.class}` : 'ns-mcp-app-frame';
 
   const setDisplayMode = (next: 'inline' | 'fullscreen'): void => {
-    if (fp.displayMode === undefined) setUncontrolledDisplayMode(next);
+    if (fp.displayMode === undefined) setLocalMode(next);
     fp.onDisplayModeChange?.(next);
   };
 
@@ -202,18 +209,18 @@ export function McpAppFrameInternal(
     const bridge = bridgeRef.current;
     if (!bridge || !isVerifiedReady || fp.toolInput === undefined) return;
     const nextJson = serializeToolInput(fp.toolInput);
-    if (lastSentToolInputJsonRef.current !== undefined && nextJson !== undefined) {
-      if (nextJson === lastSentToolInputJsonRef.current) return;
+    if (lastInputRef.current !== undefined && nextJson !== undefined) {
+      if (nextJson === lastInputRef.current) return;
       if (suppressedToolInputJsonRef?.current === nextJson) {
         suppressedToolInputJsonRef.current = undefined;
-        lastSentToolInputJsonRef.current = nextJson;
+        lastInputRef.current = nextJson;
         return;
       }
     }
     if (suppressedToolInputJsonRef && suppressedToolInputJsonRef.current === nextJson) {
       suppressedToolInputJsonRef.current = undefined;
     }
-    lastSentToolInputJsonRef.current = nextJson;
+    lastInputRef.current = nextJson;
     void bridge.sendToolInput({ arguments: { ...fp.toolInput } });
   }, [fp.toolInput, isVerifiedReady]);
 
@@ -240,7 +247,7 @@ export function McpAppFrameInternal(
   }, [fp.toolCancelled, isVerifiedReady]);
 
   useEffect(() => {
-    lastSentToolInputJsonRef.current = undefined;
+    lastInputRef.current = undefined;
     if (!computed.ok) {
       setBridgeState({
         id: '',
@@ -265,7 +272,8 @@ export function McpAppFrameInternal(
     const myId = bridgeIdentity;
     setBridgeState({ id: myId, status: 'mounting', error: null });
 
-    const cur0 = propsRef.current;
+    const cur = () => propsRef.current;
+    const cur0 = cur();
     const hostOrigin = resolveCurrentHostOrigin(cur0.hostOrigin);
     const sanitizedCsp = sanitizeMcpUiCsp(cur0.csp, {
       disallowedOrigins: [
@@ -297,7 +305,7 @@ export function McpAppFrameInternal(
     const applyDims = (dims: { readonly width?: number; readonly height?: number }): void => {
       if (disposed) return;
       if (dims.height !== undefined) setHeight(dims.height);
-      propsRef.current.onSizeChange?.(dims);
+      cur().onSizeChange?.(dims);
     };
 
     const scheduleResize = (
@@ -323,10 +331,11 @@ export function McpAppFrameInternal(
     };
 
     bridge.onsandboxready = () => {
-      if (disposed || propsRef.current.resourceHtml === undefined) return;
+      const html = cur().resourceHtml;
+      if (disposed || html === undefined) return;
       setBridgeState({ id: myId, status: 'proxy-ready', error: null });
       void bridge.sendSandboxResourceReady({
-        html: propsRef.current.resourceHtml,
+        html,
         sandbox: MCP_APP_INNER_GUEST_SANDBOX,
         csp: toSdkCsp(sanitizedCsp),
         permissions: toSdkPermissions(normalizedPermissions),
@@ -336,7 +345,7 @@ export function McpAppFrameInternal(
     bridge.oninitialized = () => {
       if (disposed) return;
       setBridgeState({ id: myId, status: 'initialized', error: null });
-      propsRef.current.onInitialized?.();
+      cur().onInitialized?.();
     };
 
     bridge.onsizechange = (params) => {
@@ -354,13 +363,15 @@ export function McpAppFrameInternal(
         emitErr('OPEN_LINK_DENIED', `Blocked ui/open-link (${decision.reason}).`);
         return { isError: true };
       }
-      if (!propsRef.current.onOpenLink) return { isError: true };
-      await propsRef.current.onOpenLink(decision.url);
+      const cb = cur().onOpenLink;
+      if (!cb) return { isError: true };
+      await cb(decision.url);
       return { isError: false };
     };
 
     bridge.ondownloadfile = async (params) => {
-      if (!propsRef.current.onDownloadFile) {
+      const cb = cur().onDownloadFile;
+      if (!cb) {
         emitErr(
           'DOWNLOAD_DENIED',
           'ui/download-file requires an explicit host confirmation callback.',
@@ -368,41 +379,36 @@ export function McpAppFrameInternal(
         return { isError: true };
       }
       const rawContents = Array.isArray(params.contents) ? params.contents : [];
-      const confirmed = await propsRef.current.onDownloadFile({
-        contents: rawContents.map((entry) => ({ ...entry })),
-      });
-      return { isError: !confirmed };
+      return { isError: !(await cb({ contents: rawContents.map((entry) => ({ ...entry })) })) };
     };
 
-    bridge.oncalltool = async (params) =>
-      propsRef.current.onCallTool
-        ? toSdkToolResult(
-          await propsRef.current.onCallTool({ name: params.name, arguments: params.arguments }),
-        )
+    bridge.oncalltool = async (params) => {
+      const cb = cur().onCallTool;
+      return cb
+        ? toSdkToolResult(await cb({ name: params.name, arguments: params.arguments }))
         : {
           isError: true,
           content: [{ type: 'text', text: 'Tool invocation is not permitted by host policy.' }],
         };
+    };
 
-    bridge.onreadresource = async (params) =>
-      propsRef.current.onReadResource
-        ? toSdkReadResourceResult(await propsRef.current.onReadResource({ uri: params.uri }))
-        : { contents: [] };
+    bridge.onreadresource = async (params) => {
+      const cb = cur().onReadResource;
+      return cb ? toSdkReadResourceResult(await cb({ uri: params.uri })) : { contents: [] };
+    };
 
-    bridge.onlistresources = async () =>
-      propsRef.current.onListResources
-        ? toSdkListResourcesResult(await propsRef.current.onListResources())
-        : { resources: [] };
+    bridge.onlistresources = async () => {
+      const cb = cur().onListResources;
+      return cb ? toSdkListResourcesResult(await cb()) : { resources: [] };
+    };
 
-    bridge.onmessage = async (params) =>
-      propsRef.current.onMessage
-        ? await propsRef.current.onMessage({ ...params })
-        : { isError: true };
+    bridge.onmessage = async (params) => {
+      const cb = cur().onMessage;
+      return cb ? await cb({ ...params }) : { isError: true };
+    };
 
     bridge.onupdatemodelcontext = async (params) => {
-      if (propsRef.current.onUpdateModelContext) {
-        await propsRef.current.onUpdateModelContext({ ...params });
-      }
+      await cur().onUpdateModelContext?.({ ...params });
       return {};
     };
 
@@ -410,12 +416,12 @@ export function McpAppFrameInternal(
       const requestedMode = params.mode === 'fullscreen' || params.mode === 'pip'
         ? params.mode
         : 'inline';
-      const cur = propsRef.current;
-      if (!cur.onRequestDisplayMode) return { mode: cur.displayMode ?? 'inline' };
-      const resolved = await cur.onRequestDisplayMode(requestedMode);
+      const c0 = cur();
+      if (!c0.onRequestDisplayMode) return { mode: c0.displayMode ?? 'inline' };
+      const resolved = await c0.onRequestDisplayMode(requestedMode);
       if (resolved === 'fullscreen' || resolved === 'inline') {
-        if (cur.displayMode === undefined) setDisplayMode(resolved);
-        else cur.onDisplayModeChange?.(resolved);
+        if (c0.displayMode === undefined) setDisplayMode(resolved);
+        else c0.onDisplayModeChange?.(resolved);
       }
       return { mode: resolved };
     };
@@ -450,7 +456,7 @@ export function McpAppFrameInternal(
         void bridge.close().catch(() => undefined);
       });
     };
-  }, [bridgeIdentity, hostStyleCheck.ok, linkPolicy]);
+  }, [bridgeIdentity, linkPolicy]);
 
   const fallbackNode = fp.fallback as ComponentChildren;
   const isConnecting = effectiveState === 'mounting' || effectiveState === 'proxy-ready';
@@ -465,7 +471,14 @@ export function McpAppFrameInternal(
   const c = (el: string) => `ns-mcp-app-frame__${el}`;
 
   const statusNode = isVerifiedReady
-    ? h('span', { class: c('trust'), ...p('trust') }, `Sandboxed · ${verifiedHost}`)
+    ? h(
+      'span',
+      {
+        class: c('trust'),
+        ...p('trust', { title: `two-origin · 76 vars · ${theme} (${colorScheme})` }),
+      },
+      `Sandboxed · ${verifiedHost}`,
+    )
     : h(
       'span',
       {
@@ -501,14 +514,7 @@ export function McpAppFrameInternal(
           class: c('globe'),
           ...p('globe', { 'data-state': effectiveState, 'aria-hidden': 'true' }),
         },
-        h(Icon, {
-          name: effectiveState === 'blocked'
-            ? 'shield-x'
-            : effectiveState === 'error'
-            ? 'circle-alert'
-            : 'globe',
-          size: 14,
-        }),
+        h(Icon, { name: effectiveState === 'error' ? 'circle-alert' : 'globe', size: 14 }),
       ),
       h('span', { class: c('uri'), ...p('uri', { title: displayUri }) }, displayUri),
     ),
@@ -516,12 +522,6 @@ export function McpAppFrameInternal(
       'div',
       { class: c('chrome-meta'), ...p('chrome-meta') },
       statusNode,
-      computed.ok
-        ? h('span', {
-          class: c('token-sync'),
-          ...p('token-sync', { title: `two-origin · 76 vars · ${theme} (${colorScheme})` }),
-        }, '76 vars')
-        : null,
       displayMode === 'fullscreen'
         ? h('span', { class: c('esc-hint'), 'data-part': 'esc-hint' }, 'Esc')
         : null,
@@ -600,7 +600,7 @@ export function McpAppFrameInternal(
     );
   } else {
     const iframe = h('iframe', {
-      key: computed.attributes.key,
+      key: bridgeIdentity,
       ref: iframeRef,
       class: c('iframe'),
       ...p('frame', { 'data-mcp-app-origin': computed.origin }),

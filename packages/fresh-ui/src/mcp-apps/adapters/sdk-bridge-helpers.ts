@@ -190,7 +190,7 @@ export function computeMcpAppFrameAttributes(
   const htmlKey = props.resourceHtml !== undefined
     ? `|${hashResourceHtml(props.resourceHtml)}`
     : '';
-  const key = `${validation.origin}|${props.resourceUri ?? ''}|${allow}${htmlKey}`;
+  const key = `${validation.url}|${props.resourceUri ?? ''}|${allow}${htmlKey}`;
   return {
     ok: true,
     origin: validation.origin,

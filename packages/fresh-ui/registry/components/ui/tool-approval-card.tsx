@@ -68,26 +68,29 @@ const RISK_LABELS: Readonly<Record<ToolApprovalRisk, string>> = {
 };
 
 const S = 'tool-approval-card';
-const IDENT_TOKEN_RE =
-  /(\bv\d[\w.-]*\b|\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b|\b[a-z][a-z0-9]*_[a-z0-9_]+\b|\b[a-z][a-z0-9_]*\.[a-z0-9_.-]+\b)/g;
+const IDENT_SPLIT_RE = /(\b[a-z0-9]+(?:[._-][a-z0-9]+)+\b)/g;
+const IDENT_TEST_RE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/;
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
+
+function formatTimestamp(value: string): string {
+  const m = ISO_UTC_RE.exec(value.trim());
+  return m ? `${m[1]} UTC` : value;
+}
 
 function renderSummaryText(text: string, prefix: string): (string | VNode)[] {
-  return text.split(IDENT_TOKEN_RE).filter((part) => part.length > 0).map((part, idx) =>
-    IDENT_TOKEN_RE.test(part)
+  return text.split(IDENT_SPLIT_RE).filter((part) => part.length > 0).map((part, idx) =>
+    IDENT_TEST_RE.test(part) && !/^\d+\.\d+$/.test(part)
       ? (
-        IDENT_TOKEN_RE.lastIndex = 0,
-          (
-            <code
-              key={`${prefix}-${idx}`}
-              class='ns-tool-approval-card__code'
-              data-scope={S}
-              data-part='code'
-            >
-              {part}
-            </code>
-          )
+        <code
+          key={`${prefix}-${idx}`}
+          class='ns-tool-approval-card__code'
+          data-scope={S}
+          data-part='code'
+        >
+          {part}
+        </code>
       )
-      : (IDENT_TOKEN_RE.lastIndex = 0, part)
+      : part
   );
 }
 
@@ -234,7 +237,7 @@ export function ToolApprovalCard({
                   data-part='expires'
                   dateTime={expiresAt}
                 >
-                  {expiresAt}
+                  {formatTimestamp(expiresAt)}
                 </time>
               </dd>
             </div>
@@ -261,7 +264,7 @@ export function ToolApprovalCard({
                   data-part='resolution-time'
                   dateTime={resolvedAt}
                 >
-                  {resolvedAt}
+                  {formatTimestamp(resolvedAt)}
                 </time>
               )
               : null}

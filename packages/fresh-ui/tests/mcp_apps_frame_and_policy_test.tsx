@@ -984,6 +984,8 @@ Deno.test('McpAppFrame wraps all states in shared host chrome, never asserts San
   assertFalse(blocked.includes('data-part="trust"'));
   assertFalse(blocked.includes('Sandboxed'));
   assertFalse(blocked.includes('data-part="display-toggle"'));
+  assertFalse(blocked.includes('data-part="token-sync"'));
+  assertEquals(blocked.split('M20 13c0 5-3.5 7.5-7.66 8.95').length - 1, 1);
 
   const waiting = renderToString(
     h(McpAppFrame, {
@@ -1189,6 +1191,91 @@ Deno.test('McpAppFrame binds verification to guest identity, recovers from INVAL
     sendC({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
     await flushPreactTicks();
     assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'initialized');
+
+    // 5. Initialized -> INVALID_HOST_STYLES -> restore valid theme on SAME resource:
+    //    new iframe MUST synchronously start in mounting (no Sandboxed/toggle flash).
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'nonexistent-theme-preset',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'error');
+    assertEquals(dom.container.querySelector((el) => el.localName === 'iframe'), null);
+
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'studio-utility',
+      }),
+      dom.container,
+    );
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assertFalse(dom.container.textContent.includes('Sandboxed'));
+    assertEquals(
+      dom.container.querySelector((el) => el.getAttribute('data-part') === 'display-toggle'),
+      null,
+    );
+    await flushPreactTicks();
+    assert(activeWin, 'Expected fresh contentWindow on restored same-resource iframe');
+    const winC2 = activeWin;
+    const sendC2 = (data: unknown) =>
+      bus.dispatch(makeMessageEvent(data, 'https://sandbox-b.example', winC2));
+    sendC2({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
+    await flushPreactTicks();
+    sendC2({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'c', version: '1.0.0' },
+        appCapabilities: {},
+      },
+    });
+    await flushPreactTicks();
+    sendC2({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'initialized');
+
+    // 6. Same-origin proxy pathname change MUST invalidate readiness and key synchronously.
+    const kPathA = computeMcpAppFrameAttributes({
+      sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+      hostOrigin: 'https://app.example',
+      resourceUri: 'ui://acme/c',
+      resourceHtml: '<div>C</div>',
+    });
+    const kPathB = computeMcpAppFrameAttributes({
+      sandboxProxyUrl: 'https://sandbox-b.example/proxy-v2',
+      hostOrigin: 'https://app.example',
+      resourceUri: 'ui://acme/c',
+      resourceHtml: '<div>C</div>',
+    });
+    assert(kPathA.ok && kPathB.ok && kPathA.attributes.key !== kPathB.attributes.key);
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy-v2',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'studio-utility',
+      }),
+      dom.container,
+    );
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assertFalse(dom.container.textContent.includes('Sandboxed'));
+    assertEquals(
+      dom.container.querySelector((el) => el.getAttribute('data-part') === 'display-toggle'),
+      null,
+    );
 
     renderDom(null, dom.container);
   } finally {

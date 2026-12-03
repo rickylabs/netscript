@@ -782,7 +782,7 @@
   --ns-studio-chart-l-4: #0a9088;
   --ns-studio-chart-l-5: #7559a2;
   --ns-studio-deco-marker: 1;
-  --ns-studio-font-eyebrow: 'Fragment Mono', system-ui, sans-serif;
+  --ns-studio-font-eyebrow: 'Fragment Mono', ui-monospace, monospace;
   --ns-studio-frame-inset: 0px;
   --ns-studio-hero-pad: 0px;
   --ns-studio-icon-stroke: 1.5px;
@@ -887,11 +887,11 @@
   --ns-effect-l-control-shadow: #e8e0d3;
   --ns-focus-ring-offset: 2px;
   --ns-focus-ring-width: 2px;
-  --ns-font-data: 'JetBrains Mono', system-ui, sans-serif;
-  --ns-font-eyebrow: 'Space Mono', system-ui, sans-serif;
+  --ns-font-data: 'JetBrains Mono', ui-monospace, monospace;
+  --ns-font-eyebrow: 'Space Mono', ui-monospace, monospace;
   --ns-font-heading: 'Pixelify Sans', system-ui, sans-serif;
   --ns-font-kpi: 'Pixelify Sans', system-ui, sans-serif;
-  --ns-font-label: 'Space Mono', system-ui, sans-serif;
+  --ns-font-label: 'Space Mono', ui-monospace, monospace;
   --ns-font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --ns-font-sans: 'Inter', system-ui, sans-serif;
   --ns-frame-inset: 0px;
@@ -1967,7 +1967,7 @@
   --ns-studio-chart-l-4: #0a9088;
   --ns-studio-chart-l-5: #7559a2;
   --ns-studio-deco-marker: 1;
-  --ns-studio-font-eyebrow: 'Fragment Mono', system-ui, sans-serif;
+  --ns-studio-font-eyebrow: 'Fragment Mono', ui-monospace, monospace;
   --ns-studio-frame-inset: 0px;
   --ns-studio-hero-pad: 0px;
   --ns-studio-icon-stroke: 1.5px;
@@ -2072,11 +2072,11 @@
   --ns-effect-l-control-shadow: #e8e0d3;
   --ns-focus-ring-offset: 2px;
   --ns-focus-ring-width: 2px;
-  --ns-font-data: 'JetBrains Mono', system-ui, sans-serif;
-  --ns-font-eyebrow: 'Space Mono', system-ui, sans-serif;
+  --ns-font-data: 'JetBrains Mono', ui-monospace, monospace;
+  --ns-font-eyebrow: 'Space Mono', ui-monospace, monospace;
   --ns-font-heading: 'Pixelify Sans', system-ui, sans-serif;
   --ns-font-kpi: 'Pixelify Sans', system-ui, sans-serif;
-  --ns-font-label: 'Space Mono', system-ui, sans-serif;
+  --ns-font-label: 'Space Mono', ui-monospace, monospace;
   --ns-font-mono: 'JetBrains Mono', ui-monospace, monospace;
   --ns-font-sans: 'Inter', system-ui, sans-serif;
   --ns-frame-inset: 0px;

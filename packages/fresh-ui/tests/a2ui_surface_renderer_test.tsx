@@ -850,15 +850,29 @@ Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming
       surfaceId: 'wire-1',
       catalogId: A2UI_BASIC_CATALOG_ID,
       components: [
-        { id: 'root', component: 'Column', children: ['hdr', 'prog', 'tc', 'cb', 'tbl'] },
+        { id: 'root', component: 'Column', children: ['hdr', 'al', 'prog', 'tc', 'cb', 'tbl'] },
+        { id: 'hdrEye', component: 'Text', text: 'Release Ops' },
         { id: 'hdrTitle', component: 'Text', text: 'Resolved Header Title' },
+        { id: 'hdrDesc', component: 'Text', text: 'Canary rollout controls' },
         { id: 'hdrAct', '@catalogId': FRESH_UI_A2UI_CATALOG_ID, component: 'Button', label: 'Go' },
+        { id: 'alIcon', component: 'Icon', name: 'wrench' },
+        { id: 'alTitle', component: 'Text', text: 'Rollout Alert' },
         {
           id: 'hdr',
           '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
           component: 'PageHeader',
+          eyebrow: 'hdrEye',
           title: 'hdrTitle',
+          description: 'hdrDesc',
           actions: ['hdrAct'],
+        },
+        {
+          id: 'al',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Alert',
+          variant: 'warning',
+          icon: 'alIcon',
+          title: 'alTitle',
         },
         {
           id: 'prog',
@@ -898,8 +912,21 @@ Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming
   const wireHtml = renderToString(
     h(A2uiSurface, { store: wireStore, surfaceId: 'wire-1', catalogs: [FRESH_UI_A2UI_CATALOG] }),
   );
+  assertStringIncludes(
+    wireHtml,
+    '<div class="ns-page-header__eyebrow" data-part="eyebrow"><p class="ns-a2ui-text"',
+  );
+  assertStringIncludes(wireHtml, 'Release Ops');
   assertStringIncludes(wireHtml, 'Resolved Header Title');
+  assertStringIncludes(
+    wireHtml,
+    '<div class="ns-page-header__description" data-part="description"><p class="ns-a2ui-text"',
+  );
+  assertStringIncludes(wireHtml, 'Canary rollout controls');
+  assert(!wireHtml.includes('<p class="ns-page-header__eyebrow"'));
+  assert(!wireHtml.includes('<p class="ns-page-header__description"'));
   assert(!wireHtml.includes('>hdrTitle<'));
+  assertStringIncludes(wireHtml, 'data-part="icon" aria-hidden="true"><span class="ns-a2ui-icon"');
   assertStringIncludes(wireHtml, 'ns-page-header__actions');
   assertStringIncludes(wireHtml, '>Go<');
   assertStringIncludes(wireHtml, 'data-state="loading"');

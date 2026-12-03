@@ -106,6 +106,7 @@ const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
   const toneLabel = readStringProp(props, 'toneLabel', ctx);
   const title = renderOptionalSlot(props.title, ctx);
   const description = renderOptionalSlot(props.description, ctx);
+  const customIcon = props.icon !== undefined ? renderOptionalSlot(props.icon, ctx) : null;
   return h(
     'div',
     {
@@ -122,7 +123,7 @@ const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
     h(
       'span',
       sp('alert', 'icon', { 'aria-hidden': 'true' }),
-      h(Icon, { name: ALERT_ICONS[variant] ?? 'info', size: 16 }),
+      customIcon || h(Icon, { name: ALERT_ICONS[variant] ?? 'info', size: 16 }),
     ),
     h(
       'div',
@@ -365,11 +366,15 @@ const renderFreshPageHeader: A2uiComponentRenderer = (props, ctx) => {
           'div',
           { class: 'ns-stack ns-page-header__intro' },
           eyebrow
-            ? h('p', { class: 'ns-page-header__eyebrow', 'data-part': 'eyebrow' }, eyebrow)
+            ? h('div', { class: 'ns-page-header__eyebrow', 'data-part': 'eyebrow' }, eyebrow)
             : null,
           title ? h('h1', { class: 'ns-page-header__title', 'data-part': 'title' }, title) : null,
           subtitle
-            ? h('p', { class: 'ns-page-header__description', 'data-part': 'description' }, subtitle)
+            ? h(
+              'div',
+              { class: 'ns-page-header__description', 'data-part': 'description' },
+              subtitle,
+            )
             : null,
         ),
       ),

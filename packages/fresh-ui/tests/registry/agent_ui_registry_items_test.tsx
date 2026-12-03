@@ -245,7 +245,7 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
   assertStringIncludes(pendingHtml, 'Awaiting approval');
   assertStringIncludes(pendingHtml, '<dl class="ns-tool-approval-card__meta"');
   assertStringIncludes(pendingHtml, 'data-part="resource">eu-west</code>');
-  assertStringIncludes(pendingHtml, 'datetime="2026-12-03T14:30:00Z"');
+  assertStringIncludes(pendingHtml, 'datetime="2026-12-03T14:30:00Z">14:30 UTC</time>');
 
   const submittingHtml = render(h(ToolApprovalCard, {
     intentId: 'int_sub',
@@ -281,6 +281,7 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
   }));
   assertStringIncludes(approvedWithResolution, 'data-part="resolution"');
   assertStringIncludes(approvedWithResolution, 'ops@netscript.dev');
+  assertStringIncludes(approvedWithResolution, 'datetime="2026-12-03T12:18:04Z">12:18 UTC</time>');
   assertStringIncludes(approvedWithResolution, 'aud_8812c');
 });
 
@@ -326,13 +327,14 @@ Deno.test('ToolApprovalCard wraps inline resource/version identifiers in nowrap 
   const stringSummaryHtml = render(h(ToolApprovalCard, {
     intentId: 'int_94f2a',
     operation: 'deployments.promote_canary',
-    summary: 'Promote release v0.0.11-canary.1 to 50% traffic in eu-west after green bake window.',
+    summary:
+      'Promote the current release 0.0.11-canary.1 and v0.0.11-canary.1 to 12.5% traffic in eu-west-1.example via deployments.promote_canary.',
   }));
-  assertStringIncludes(
-    stringSummaryHtml,
-    'data-part="code">v0.0.11-canary.1</code>',
-  );
-  assertStringIncludes(stringSummaryHtml, 'data-part="code">eu-west</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">0.0.11-canary.1</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">v0.0.11-canary.1</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">eu-west-1.example</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">deployments.promote_canary</code>');
+  assert(!stringSummaryHtml.includes('data-part="code">12.5</code>'));
 
   const segmentSummaryHtml = render(h(ToolApprovalCard, {
     intentId: 'int_94f2b',

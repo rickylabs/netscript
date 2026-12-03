@@ -782,7 +782,7 @@
   --ns-studio-chart-l-4: #0a9088;
   --ns-studio-chart-l-5: #7559a2;
   --ns-studio-deco-marker: 1;
-  --ns-studio-font-eyebrow: 'Fragment Mono', system-ui, sans-serif;
+  --ns-studio-font-eyebrow: 'Fragment Mono', ui-monospace, monospace;
   --ns-studio-frame-inset: 0px;
   --ns-studio-hero-pad: 0px;
   --ns-studio-icon-stroke: 1.5px;
@@ -1967,7 +1967,7 @@
   --ns-studio-chart-l-4: #0a9088;
   --ns-studio-chart-l-5: #7559a2;
   --ns-studio-deco-marker: 1;
-  --ns-studio-font-eyebrow: 'Fragment Mono', system-ui, sans-serif;
+  --ns-studio-font-eyebrow: 'Fragment Mono', ui-monospace, monospace;
   --ns-studio-frame-inset: 0px;
   --ns-studio-hero-pad: 0px;
   --ns-studio-icon-stroke: 1.5px;
