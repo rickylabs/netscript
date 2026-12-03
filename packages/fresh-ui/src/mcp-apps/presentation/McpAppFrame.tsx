@@ -44,63 +44,73 @@ export {
   type McpAppFrameIframeAttributes,
 };
 
-/**
- * Hardened two-origin MCP Apps Preact host wrapping `@modelcontextprotocol/ext-apps@2.0.4/app-bridge`.
- *
- * @param props Sandbox proxy URL, resource HTML, theme/scheme, policy hooks, and tool data.
- * @returns SSR-safe and hydration-safe Preact VNode.
- */
-export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
-  const theme = props.theme ?? 'studio-utility';
-  const colorScheme = props.colorScheme ?? 'light';
-  const initialHeight = props.initialHeight !== undefined && Number.isFinite(props.initialHeight)
-    ? clampWidgetDimensions({ height: props.initialHeight }).height ?? 320
+function serializeToolInput(value: Readonly<Record<string, unknown>>): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Internal frame component supporting per-mount guest echo suppression without mutating `toolInput`. */
+export function McpAppFrameInternal(
+  props: McpAppFrameProps & {
+    readonly suppressedToolInputJsonRef?: { current: string | undefined };
+  },
+): A2uiRenderNode {
+  const { suppressedToolInputJsonRef, ...frameProps } = props;
+  const theme = frameProps.theme ?? 'studio-utility';
+  const colorScheme = frameProps.colorScheme ?? 'light';
+  const initialHeight = frameProps.initialHeight !== undefined &&
+      Number.isFinite(frameProps.initialHeight)
+    ? clampWidgetDimensions({ height: frameProps.initialHeight }).height ?? 320
     : 320;
 
   const [height, setHeight] = useState<number>(initialHeight);
   const [status, setStatus] = useState<McpAppBridgeStatus>(
-    props.resourceHtml === undefined ? 'waiting-resource' : 'mounting',
+    frameProps.resourceHtml === undefined ? 'waiting-resource' : 'mounting',
   );
   const [initialized, setInitialized] = useState<boolean>(false);
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
-  const propsRef = useRef<McpAppFrameProps>(props);
-  propsRef.current = props;
+  const lastSentToolInputJsonRef = useRef<string | undefined>(undefined);
+  const propsRef = useRef<McpAppFrameProps>(frameProps);
+  propsRef.current = frameProps;
 
   const computed = useMemo(
     () =>
       computeMcpAppFrameAttributes({
-        sandboxProxyUrl: props.sandboxProxyUrl,
-        resourceUri: props.resourceUri,
-        resourceHtml: props.resourceHtml,
-        permissions: props.permissions,
-        title: props.title,
-        hostOrigin: props.hostOrigin,
+        sandboxProxyUrl: frameProps.sandboxProxyUrl,
+        resourceUri: frameProps.resourceUri,
+        resourceHtml: frameProps.resourceHtml,
+        permissions: frameProps.permissions,
+        title: frameProps.title,
+        hostOrigin: frameProps.hostOrigin,
       }),
     [
-      props.sandboxProxyUrl,
-      props.resourceUri,
-      props.resourceHtml,
-      props.permissions,
-      props.title,
-      props.hostOrigin,
+      frameProps.sandboxProxyUrl,
+      frameProps.resourceUri,
+      frameProps.resourceHtml,
+      frameProps.permissions,
+      frameProps.title,
+      frameProps.hostOrigin,
     ],
   );
 
   const linkPolicy = useMemo(
-    () => props.linkPolicy ?? createOriginCheckedLinkPolicy(),
-    [props.linkPolicy],
+    () => frameProps.linkPolicy ?? createOriginCheckedLinkPolicy(),
+    [frameProps.linkPolicy],
   );
 
-  const rootClass = props.class ? `ns-mcp-app-frame ${props.class}` : 'ns-mcp-app-frame';
+  const rootClass = frameProps.class ? `ns-mcp-app-frame ${frameProps.class}` : 'ns-mcp-app-frame';
 
   // Sync live 76-key DTCG host styles to an already-initialized AppBridge on theme/scheme change.
   useEffect(() => {
     const bridge = bridgeRef.current;
     if (!bridge || !initialized) return;
     try {
-      const nextContext = buildMcpUiHostContext(theme, colorScheme, props.customStylesBundle);
+      const nextContext = buildMcpUiHostContext(theme, colorScheme, frameProps.customStylesBundle);
       void bridge.sendHostContextChange(nextContext);
     } catch (error) {
       propsRef.current.onError?.({
@@ -108,41 +118,58 @@ export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [theme, colorScheme, props.customStylesBundle, initialized]);
+  }, [theme, colorScheme, frameProps.customStylesBundle, initialized]);
 
   // Deliver tool-input / tool-input-partial / tool-result / tool-cancelled once initialized.
+  // Freshly initialized bridges (including remounts) ALWAYS receive the latest `toolInput`;
+  // active bridges suppress redundant identical or guest-originated echo updates.
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || props.toolInput === undefined) return;
-    void bridge.sendToolInput({ arguments: { ...props.toolInput } });
-  }, [props.toolInput, initialized]);
+    if (!bridge || !initialized || frameProps.toolInput === undefined) return;
+    const nextJson = serializeToolInput(frameProps.toolInput);
+    const alreadySyncedThisBridge = lastSentToolInputJsonRef.current !== undefined;
+    if (alreadySyncedThisBridge && nextJson !== undefined) {
+      if (nextJson === lastSentToolInputJsonRef.current) return;
+      if (suppressedToolInputJsonRef?.current === nextJson) {
+        suppressedToolInputJsonRef.current = undefined;
+        lastSentToolInputJsonRef.current = nextJson;
+        return;
+      }
+    }
+    if (suppressedToolInputJsonRef && suppressedToolInputJsonRef.current === nextJson) {
+      suppressedToolInputJsonRef.current = undefined;
+    }
+    lastSentToolInputJsonRef.current = nextJson;
+    void bridge.sendToolInput({ arguments: { ...frameProps.toolInput } });
+  }, [frameProps.toolInput, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || props.toolInputPartial === undefined) return;
-    void bridge.sendToolInputPartial({ arguments: { ...props.toolInputPartial } });
-  }, [props.toolInputPartial, initialized]);
+    if (!bridge || !initialized || frameProps.toolInputPartial === undefined) return;
+    void bridge.sendToolInputPartial({ arguments: { ...frameProps.toolInputPartial } });
+  }, [frameProps.toolInputPartial, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || props.toolResult === undefined) return;
-    void bridge.sendToolResult(toSdkToolResult(props.toolResult));
-  }, [props.toolResult, initialized]);
+    if (!bridge || !initialized || frameProps.toolResult === undefined) return;
+    void bridge.sendToolResult(toSdkToolResult(frameProps.toolResult));
+  }, [frameProps.toolResult, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || props.toolCancelled === undefined) return;
-    void bridge.sendToolCancelled({ reason: props.toolCancelled.reason });
-  }, [props.toolCancelled, initialized]);
+    if (!bridge || !initialized || frameProps.toolCancelled === undefined) return;
+    void bridge.sendToolCancelled({ reason: frameProps.toolCancelled.reason });
+  }, [frameProps.toolCancelled, initialized]);
 
   // Mount & wire AppBridge + OriginCheckedPostMessageTransport whenever sandbox key or HTML changes.
   useEffect(() => {
+    lastSentToolInputJsonRef.current = undefined;
     if (!computed.ok) {
       setStatus('blocked');
       propsRef.current.onError?.({ code: 'INVALID_SANDBOX_PROXY_URL', message: computed.reason });
       return;
     }
-    if (props.resourceHtml === undefined) {
+    if (frameProps.resourceHtml === undefined) {
       setStatus('waiting-resource');
       setInitialized(false);
       return;
@@ -361,9 +388,9 @@ export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
         void bridge.close().catch(() => undefined);
       });
     };
-  }, [computed.ok ? computed.attributes.key : 'invalid', props.resourceHtml, linkPolicy]);
+  }, [computed.ok ? computed.attributes.key : 'invalid', frameProps.resourceHtml, linkPolicy]);
 
-  const fallbackNode = props.fallback as ComponentChildren;
+  const fallbackNode = frameProps.fallback as ComponentChildren;
 
   if (!computed.ok) {
     return h(
@@ -378,7 +405,7 @@ export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
     );
   }
 
-  if (props.resourceHtml === undefined) {
+  if (frameProps.resourceHtml === undefined) {
     return h(
       'div',
       {
@@ -417,4 +444,14 @@ export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
     },
     iframe,
   );
+}
+
+/**
+ * Hardened two-origin MCP Apps Preact host wrapping `@modelcontextprotocol/ext-apps@2.0.4/app-bridge`.
+ *
+ * @param props Sandbox proxy URL, resource HTML, theme/scheme, policy hooks, and tool data.
+ * @returns SSR-safe and hydration-safe Preact VNode.
+ */
+export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
+  return h(McpAppFrameInternal, props);
 }

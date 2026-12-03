@@ -170,8 +170,9 @@ export function adaptRenderUiPayloadToA2ui(
       return;
     }
     const isBasic = BASIC_ADAPTED_BLOCKS.has(type);
+    const isContainer = isBasic || type === 'section' || type === 'card';
     const childIds: string[] = [];
-    if (title && (isBasic || type === 'section' || type === 'card')) {
+    if (title && isContainer) {
       seq += 1;
       const headingId = `legacy_${seq}`;
       childIds.push(headingId);
@@ -182,38 +183,40 @@ export function adaptRenderUiPayloadToA2ui(
         text: title,
       });
     }
-    const rawChildren = props.children ?? props.items ?? props.content;
-    const childList = Array.isArray(rawChildren)
-      ? rawChildren
-      : rawChildren !== undefined
-      ? [rawChildren]
-      : [];
-    for (const entry of childList) {
-      if (isPrimitive(entry) && entry !== null && entry !== undefined) {
+    if (isContainer) {
+      const rawChildren = props.children ?? props.items ?? props.content;
+      const childList = Array.isArray(rawChildren)
+        ? rawChildren
+        : rawChildren !== undefined
+        ? [rawChildren]
+        : [];
+      for (const entry of childList) {
+        if (isPrimitive(entry) && entry !== null && entry !== undefined) {
+          seq += 1;
+          const textId = `legacy_${seq}`;
+          childIds.push(textId);
+          components.push({
+            id: textId,
+            '@catalogId': BASIC_CATALOG_URI,
+            component: 'Text',
+            text: String(entry),
+          });
+          continue;
+        }
+        if (!isRecord(entry)) continue;
+        const childType = readString(entry, 'type') ?? readString(entry, 'component');
+        if (!childType) continue;
         seq += 1;
-        const textId = `legacy_${seq}`;
-        childIds.push(textId);
-        components.push({
-          id: textId,
-          '@catalogId': BASIC_CATALOG_URI,
-          component: 'Text',
-          text: String(entry),
-        });
-        continue;
+        const childId = `legacy_${seq}`;
+        childIds.push(childId);
+        visit(
+          childType,
+          readRecord(entry, 'props') ?? entry,
+          readString(entry, 'title'),
+          depth + 1,
+          childId,
+        );
       }
-      if (!isRecord(entry)) continue;
-      const childType = readString(entry, 'type') ?? readString(entry, 'component');
-      if (!childType) continue;
-      seq += 1;
-      const childId = `legacy_${seq}`;
-      childIds.push(childId);
-      visit(
-        childType,
-        readRecord(entry, 'props') ?? entry,
-        readString(entry, 'title'),
-        depth + 1,
-        childId,
-      );
     }
     const node: Record<string, unknown> = {
       id,
@@ -230,6 +233,8 @@ export function adaptRenderUiPayloadToA2ui(
       if (Array.isArray(props.data)) node.data = props.data;
     }
     if (type === 'table') {
+      if (Array.isArray(props.columns)) node.columns = props.columns;
+      if (Array.isArray(props.rows)) node.rows = props.rows;
       const caption = title ?? readString(props, 'caption');
       if (caption) {
         seq += 1;

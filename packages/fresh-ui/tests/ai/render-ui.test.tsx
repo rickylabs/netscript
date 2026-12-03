@@ -273,6 +273,13 @@ Deno.test('renderUiPayload compatibility adapter preserves all 8 legacy block ty
   }
   assertStringIncludes(a2uiHtml, '99.99%');
   assertStringIncludes(a2uiHtml, 'One');
+  // Verify N1: adapted table preserves caption, column headers, and row cells
+  assertStringIncludes(a2uiHtml, 'Rows');
+  assertStringIncludes(a2uiHtml, '<th>Key</th>');
+  assertStringIncludes(a2uiHtml, '<td>alpha</td>');
+  // Verify NB2: StatsGrid slot wrappers never nest <p> inside <p>
+  assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__value"><p'));
+  assertFalse(a2uiHtml.includes('<p class="ns-stats-grid__detail"><p'));
 
   // Verify @deprecated marker exists in render-ui.tsx
   const source = await Deno.readTextFile(new URL('../../src/ai/render-ui.tsx', import.meta.url));

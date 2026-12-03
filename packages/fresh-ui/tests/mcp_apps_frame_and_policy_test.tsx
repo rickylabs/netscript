@@ -739,3 +739,230 @@ Deno.test('McpApp policy hardens prototype inheritance, mixed-case ui://, malfor
   assertFalse(built.srcdoc.includes('evil</script>'));
   assertStringIncludes(built.srcdoc, 'evil\\u003c/script>');
 });
+
+Deno.test('McpApp guest write suppresses echo on active bridge and delivers fresh data on remount', async () => {
+  // Verify live McpApp guest write updates store without echoing tool-input, AND remount sends fresh value
+  const dom = installMinimalDom();
+  try {
+    const store = createA2uiSurfaceStore({ catalogs: [MCP_CATALOG_DEFINITION] });
+    const created = store.processMessage({
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'sync-1',
+        catalogId: A2UI_MCP_CATALOG_ID,
+        components: [
+          {
+            id: 'root',
+            component: 'McpApp',
+            htmlContent: 'ui://acme/counter',
+            data: { paths: { count: '/count' } },
+          },
+        ],
+        dataModel: { count: 4 },
+      },
+    });
+    assert(created.ok);
+
+    const registry = createFreshUiA2uiRegistry({
+      extraEntries: [
+        createMcpAppComponent({
+          sandboxProxyUrl: 'https://sandbox.acme.example/proxy',
+          hostOrigin: 'https://app.acme.example',
+          allowedDataPaths: ['/count'],
+          resolveResource: (uri) =>
+            uri === 'ui://acme/counter' ? { html: '<div>counter</div>' } : undefined,
+        }),
+      ],
+    });
+
+    const bus = createMockHostEventBus();
+    const origAdd = globalThis.addEventListener;
+    const origRemove = globalThis.removeEventListener;
+    const origCreateElement = dom.document.createElement;
+    const origCreateElementNS = dom.document.createElementNS;
+    let activeSent: Array<{ data: Record<string, unknown>; targetOrigin: string }> = [];
+    let activeContentWindow: { postMessage(data: unknown, targetOrigin: string): void } | undefined;
+
+    const attachIframeWindow = (
+      tag: string,
+      el: ReturnType<typeof origCreateElement>,
+    ): ReturnType<typeof origCreateElement> => {
+      if (tag.toLowerCase() === 'iframe') {
+        activeSent = [];
+        activeContentWindow = {
+          postMessage(data: unknown, targetOrigin: string) {
+            activeSent.push({ data: data as Record<string, unknown>, targetOrigin });
+          },
+        };
+        el.contentWindow = activeContentWindow;
+      }
+      return el;
+    };
+
+    Object.defineProperty(globalThis, 'addEventListener', {
+      configurable: true,
+      writable: true,
+      value: (type: string, listener: EventListenerOrEventListenerObject) => {
+        if (type === 'message' && typeof listener === 'function') {
+          bus.hostWindow.addEventListener('message', listener as (event: MessageEvent) => void);
+          return;
+        }
+        origAdd.call(globalThis, type, listener);
+      },
+    });
+    Object.defineProperty(globalThis, 'removeEventListener', {
+      configurable: true,
+      writable: true,
+      value: (type: string, listener: EventListenerOrEventListenerObject) => {
+        if (type === 'message' && typeof listener === 'function') {
+          bus.hostWindow.removeEventListener('message', listener as (event: MessageEvent) => void);
+          return;
+        }
+        origRemove.call(globalThis, type, listener);
+      },
+    });
+    (dom.document as { createElement: typeof origCreateElement }).createElement = (tag: string) =>
+      attachIframeWindow(tag, origCreateElement(tag));
+    (dom.document as { createElementNS: typeof origCreateElementNS }).createElementNS = (
+      ns: string,
+      tag: string,
+    ) => attachIframeWindow(tag, origCreateElementNS(ns, tag));
+
+    try {
+      const mountAndInitialize = async (): Promise<{
+        readonly sent: Array<{ data: Record<string, unknown>; targetOrigin: string }>;
+        readonly dispatchFromGuest: (data: unknown) => void;
+      }> => {
+        renderDom(
+          h(A2uiSurface, {
+            store,
+            surfaceId: 'sync-1',
+            registry,
+            guestReadablePaths: new Set(['/count']),
+          }),
+          dom.container,
+        );
+        await flushPreactTicks();
+
+        const iframe = dom.container.querySelector((el) => el.localName === 'iframe');
+        assert(iframe && activeContentWindow, 'Expected mounted McpApp iframe with contentWindow');
+        const sent = activeSent;
+        const win = activeContentWindow;
+
+        const dispatchFromGuest = (data: unknown) => {
+          bus.dispatch(makeMessageEvent(data, 'https://sandbox.acme.example', win));
+        };
+
+        dispatchFromGuest({
+          jsonrpc: '2.0',
+          method: 'ui/notifications/sandbox-proxy-ready',
+          params: {},
+        });
+        await flushPreactTicks();
+        dispatchFromGuest({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'ui/initialize',
+          params: {
+            protocolVersion: '2026-01-26',
+            appInfo: { name: 'counter', version: '1.0.0' },
+            appCapabilities: {},
+          },
+        });
+        await flushPreactTicks();
+        dispatchFromGuest({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+        await flushPreactTicks();
+
+        return { sent, dispatchFromGuest };
+      };
+
+      const session1 = await mountAndInitialize();
+      const initialToolInputs = session1.sent.filter((m) =>
+        m.data.method === 'ui/notifications/tool-input'
+      );
+      assertEquals(initialToolInputs.length, 1);
+      assertEquals(
+        ((initialToolInputs[0]!.data.params as Record<string, unknown>).arguments as Record<
+          string,
+          unknown
+        >).data,
+        { count: 4 },
+      );
+
+      // Guest writes count = 5 via ui/update-model-context
+      session1.dispatchFromGuest({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'ui/update-model-context',
+        params: { structuredContent: { count: 5 } },
+      });
+      await flushPreactTicks();
+
+      // Store MUST reflect 5, and active bridge MUST NOT echo tool-input back
+      assertEquals(store.getSurface('sync-1')?.dataModel.count, 5);
+      const afterGuestWriteInputs = session1.sent.filter((m) =>
+        m.data.method === 'ui/notifications/tool-input'
+      );
+      assertEquals(afterGuestWriteInputs.length, 1);
+
+      // Host external update count = 6 MUST push to active bridge
+      store.processMessage({
+        version: '1.0',
+        updateDataModel: { surfaceId: 'sync-1', path: '/count', value: 6 },
+      });
+      await flushPreactTicks();
+      const afterHostUpdateInputs = session1.sent.filter((m) =>
+        m.data.method === 'ui/notifications/tool-input'
+      );
+      assertEquals(afterHostUpdateInputs.length, 2);
+      assertEquals(
+        ((afterHostUpdateInputs[1]!.data.params as Record<string, unknown>).arguments as Record<
+          string,
+          unknown
+        >).data,
+        { count: 6 },
+      );
+
+      // Guest writes count = 7, then frame unmounts and remounts -> remounted guest MUST receive fresh 7!
+      session1.dispatchFromGuest({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'ui/update-model-context',
+        params: { structuredContent: { count: 7 } },
+      });
+      await flushPreactTicks();
+      assertEquals(store.getSurface('sync-1')?.dataModel.count, 7);
+
+      // Unmount and remount
+      renderDom(null, dom.container);
+      await flushPreactTicks();
+      const session2 = await mountAndInitialize();
+      const remountToolInputs = session2.sent.filter((m) =>
+        m.data.method === 'ui/notifications/tool-input'
+      );
+      assertEquals(remountToolInputs.length, 1);
+      assertEquals(
+        ((remountToolInputs[0]!.data.params as Record<string, unknown>).arguments as Record<
+          string,
+          unknown
+        >).data,
+        { count: 7 },
+      );
+
+      renderDom(null, dom.container);
+    } finally {
+      Object.defineProperty(globalThis, 'addEventListener', {
+        configurable: true,
+        writable: true,
+        value: origAdd,
+      });
+      Object.defineProperty(globalThis, 'removeEventListener', {
+        configurable: true,
+        writable: true,
+        value: origRemove,
+      });
+    }
+  } finally {
+    dom.restore();
+  }
+});

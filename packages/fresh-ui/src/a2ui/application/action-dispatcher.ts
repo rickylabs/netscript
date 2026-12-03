@@ -54,7 +54,11 @@ export function emitSurfaceError(
     version: A2UI_PROTOCOL_VERSION,
     error: { code, surfaceId, message },
   };
-  runtime.onError?.(errorMessage);
+  try {
+    runtime.onError?.(errorMessage);
+  } catch {
+    // Host error observers must not turn surface errors into unhandled promise rejections.
+  }
 }
 
 function isCallerAllowed(
@@ -198,31 +202,37 @@ export async function dispatchA2uiAction(options: {
     const fnCall = action.functionCall;
     const targetCatalogId = fnCall.catalogId ?? catalogId;
     const fnSchema = lookupFunctionSchema(runtime.catalogs, targetCatalogId, fnCall['@call']);
-    if (fnSchema) {
-      if (!isCallerAllowed(fnSchema.allowedCallers, 'renderer')) {
-        emitSurfaceError(
-          runtime,
-          surfaceId,
-          'CALLER_NOT_ALLOWED',
-          `Function "${
-            fnCall['@call']
-          }" in catalog "${targetCatalogId}" may only be called by the agent.`,
-        );
-        return;
-      }
-      if (fnSchema.requiresUserActivation === true && !userActivated) {
-        emitSurfaceError(
-          runtime,
-          surfaceId,
-          'USER_ACTIVATION_REQUIRED',
-          `Function "${fnCall['@call']}" requires transient user activation.`,
-        );
-        return;
-      }
+    if (!fnSchema) {
+      emitSurfaceError(
+        runtime,
+        surfaceId,
+        'UNKNOWN_FUNCTION',
+        `Function "${fnCall['@call']}" is not declared in loaded catalog "${targetCatalogId}".`,
+      );
+      return;
+    }
+    if (!isCallerAllowed(fnSchema.allowedCallers, 'renderer')) {
+      emitSurfaceError(
+        runtime,
+        surfaceId,
+        'CALLER_NOT_ALLOWED',
+        `Function "${
+          fnCall['@call']
+        }" in catalog "${targetCatalogId}" may only be called by the agent.`,
+      );
+      return;
+    }
+    if (fnSchema.requiresUserActivation === true && !userActivated) {
+      emitSurfaceError(
+        runtime,
+        surfaceId,
+        'USER_ACTIVATION_REQUIRED',
+        `Function "${fnCall['@call']}" requires transient user activation.`,
+      );
+      return;
     }
 
-    const isRendererOnly = fnSchema !== undefined &&
-      !isCallerAllowed(fnSchema.allowedCallers, 'agent');
+    const isRendererOnly = !isCallerAllowed(fnSchema.allowedCallers, 'agent');
     if (isRendererOnly || targetCatalogId === A2UI_BASIC_CATALOG_ID) {
       try {
         runtime.store.evaluateDynamicValue(surfaceId, fnCall, scopes, {

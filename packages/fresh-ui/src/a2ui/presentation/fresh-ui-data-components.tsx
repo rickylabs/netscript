@@ -92,6 +92,9 @@ export const renderFreshTable: A2uiComponentRenderer = (props, ctx) => {
       'data-a2ui-component': ctx.node.component,
       ...aria,
     },
+    props.children !== undefined
+      ? h('div', { class: 'ns-data-table__header' }, ctx.renderChildList(props.children))
+      : null,
     h(
       'table',
       { class: 'ns-table' },
@@ -156,9 +159,9 @@ export const renderFreshStatsGrid: A2uiComponentRenderer = (props, ctx) => {
       ? h(
         'article',
         { class: 'ns-card ns-stats-grid__card' },
-        labelNode ? h('span', { class: 'ns-stats-grid__label' }, labelNode) : null,
-        valueNode ? h('p', { class: 'ns-stats-grid__value' }, valueNode) : null,
-        detailNode ? h('p', { class: 'ns-stats-grid__detail' }, detailNode) : null,
+        labelNode ? h('div', { class: 'ns-stats-grid__label' }, labelNode) : null,
+        valueNode ? h('div', { class: 'ns-stats-grid__value' }, valueNode) : null,
+        detailNode ? h('div', { class: 'ns-stats-grid__detail' }, detailNode) : null,
       )
       : null,
     props.children !== undefined ? ctx.renderChildList(props.children) : null,

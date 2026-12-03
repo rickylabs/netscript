@@ -10,12 +10,14 @@
  *   surface's `'guest-readable'` visibility set when present).
  * - Guest tool calls outside the intersected `allowedTools` set fail closed before reaching
  *   `hostPolicy.onCallTool`.
- * - Data path sync uses synchronous write-lock echo suppression + structural equality checks.
+ * - Data path sync uses per-mount echo suppression + structural equality checks so guest writes
+ *   do not loop back on active bridges while remounted frames always receive fresh data.
  *
  * @module
  */
 
 import { h, type JSX } from 'preact';
+import { useRef } from 'preact/hooks';
 import { A2UI_MCP_CATALOG_ID } from '@netscript/ai/a2ui/mcp';
 import type { McpUiResourceCsp, McpUiResourcePermissionsInput } from '@netscript/ai/mcp-apps';
 import type {
@@ -26,12 +28,13 @@ import type {
 import { areValuesStructurallyEqual } from '../../a2ui/domain/signal-bridge.ts';
 import { resolveEffectiveMcpAppGrant } from '../domain/policy-intersection.ts';
 import type {
+  EffectiveMcpAppGrant,
   McpAppDeclarativeRequest,
   McpAppHostPolicy,
   McpAppToolCallRequest,
   McpAppToolCallResult,
 } from '../domain/types.ts';
-import { McpAppFrame } from './McpAppFrame.tsx';
+import { McpAppFrameInternal } from './McpAppFrame.tsx';
 
 function asStringArray(value: unknown): readonly string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -80,6 +83,109 @@ function extractDeclarativeRequest(
   };
 }
 
+function serializeToolInputSnapshot(
+  dataSnapshot: Readonly<Record<string, unknown>>,
+  allowedFunctions: readonly string[],
+): string | undefined {
+  try {
+    return JSON.stringify({ data: dataSnapshot, allowedFunctions });
+  } catch {
+    return undefined;
+  }
+}
+
+interface McpAppBoundHostProps {
+  readonly grant: EffectiveMcpAppGrant;
+  readonly hostPolicy: McpAppHostPolicy;
+  readonly request: McpAppDeclarativeRequest;
+  readonly ctx: A2uiRenderContext;
+  readonly syncedDataSnapshot: Readonly<Record<string, unknown>>;
+}
+
+function McpAppBoundHost(
+  { grant, hostPolicy, request, ctx, syncedDataSnapshot }: McpAppBoundHostProps,
+): JSX.Element {
+  const suppressedToolInputJsonRef = useRef<string | undefined>(undefined);
+  const allowedToolSet = new Set(grant.allowedTools);
+
+  // Always pass the fresh snapshot as `toolInput` so remounted/re-initialized frames never see
+  // stale data; `McpAppFrameInternal` skips echoing when an active bridge matches `suppressedToolInputJsonRef`.
+  const freshToolInput = Object.keys(syncedDataSnapshot).length > 0
+    ? { data: syncedDataSnapshot, allowedFunctions: [...grant.allowedFunctions] }
+    : undefined;
+
+  const guardedOnCallTool = async (
+    toolRequest: McpAppToolCallRequest,
+  ): Promise<McpAppToolCallResult> => {
+    if (!allowedToolSet.has(toolRequest.name) || !hostPolicy.onCallTool) {
+      hostPolicy.onError?.({
+        code: 'MCP_APP_TOOL_DENIED',
+        message: `Tool "${toolRequest.name}" is not in the effective intersected allowedTools set.`,
+      });
+      return {
+        isError: true,
+        content: [{ type: 'text', text: `Tool "${toolRequest.name}" is not permitted.` }],
+      };
+    }
+    return await hostPolicy.onCallTool(toolRequest);
+  };
+
+  const guardedOnUpdateModelContext = async (
+    params: Readonly<Record<string, unknown>>,
+  ): Promise<void> => {
+    const structured = params.structuredContent;
+    if (typeof structured === 'object' && structured !== null && !Array.isArray(structured)) {
+      const record = structured as Record<string, unknown>;
+      let wroteAny = false;
+      const postWriteSnapshot: Record<string, unknown> = {};
+      for (const [alias, pointer] of Object.entries(grant.dataPaths)) {
+        postWriteSnapshot[alias] = ctx.getPathSignal(pointer).peek();
+      }
+      for (const [alias, pointer] of Object.entries(grant.writableDataPaths)) {
+        if (!Object.hasOwn(record, alias)) continue;
+        const nextValue = record[alias];
+        const prevValue = ctx.getPathSignal(pointer).peek();
+        if (!areValuesStructurallyEqual(prevValue, nextValue)) {
+          postWriteSnapshot[alias] = nextValue;
+          wroteAny = true;
+          ctx.writeBoundValue({ '@path': pointer }, nextValue);
+        }
+      }
+      if (wroteAny) {
+        suppressedToolInputJsonRef.current = serializeToolInputSnapshot(
+          postWriteSnapshot,
+          grant.allowedFunctions,
+        );
+      }
+    }
+    if (hostPolicy.onUpdateModelContext) {
+      await hostPolicy.onUpdateModelContext(params);
+    }
+  };
+
+  return h(McpAppFrameInternal, {
+    sandboxProxyUrl: hostPolicy.sandboxProxyUrl,
+    hostOrigin: hostPolicy.hostOrigin,
+    resourceHtml: grant.html,
+    resourceUri: request.resourceUri ?? `a2ui-mcp-app://${ctx.surfaceId}/${ctx.node.id}`,
+    csp: grant.csp,
+    permissions: grant.permissions,
+    theme: hostPolicy.theme,
+    colorScheme: hostPolicy.colorScheme,
+    customStylesBundle: hostPolicy.customStylesBundle,
+    linkPolicy: hostPolicy.linkPolicy,
+    disallowedCspOrigins: hostPolicy.disallowedOrigins,
+    title: request.title ?? 'MCP App',
+    toolInput: freshToolInput,
+    onCallTool: guardedOnCallTool,
+    onOpenLink: hostPolicy.onOpenLink,
+    onDownloadFile: hostPolicy.onDownloadFile,
+    onUpdateModelContext: guardedOnUpdateModelContext,
+    onError: hostPolicy.onError,
+    suppressedToolInputJsonRef,
+  }) as JSX.Element;
+}
+
 /**
  * Create a catalog-qualified {@link A2uiComponentRegistryEntry} binding
  * `(A2UI_MCP_CATALOG_ID, "McpApp")` to {@link McpAppFrame} guarded by host-owned
@@ -93,26 +199,6 @@ function extractDeclarativeRequest(
 export function createMcpAppComponent(
   hostPolicy: McpAppHostPolicy,
 ): A2uiComponentRegistryEntry {
-  const nodeSyncState = new Map<
-    string,
-    {
-      snapshotJson: string;
-      toolInput: Readonly<Record<string, unknown>> | undefined;
-      suppressedGuestJson: string | undefined;
-    }
-  >();
-
-  const serializeSnapshot = (
-    dataSnapshot: Readonly<Record<string, unknown>>,
-    allowedFunctions: readonly string[],
-  ): string => {
-    try {
-      return JSON.stringify({ data: dataSnapshot, allowedFunctions });
-    } catch {
-      return '';
-    }
-  };
-
   const renderer: A2uiComponentRenderer = (props, ctx): JSX.Element => {
     const request = extractDeclarativeRequest(props, ctx);
     const decision = resolveEffectiveMcpAppGrant(request, hostPolicy, ctx.guestReadablePaths);
@@ -132,121 +218,19 @@ export function createMcpAppComponent(
     }
 
     const { grant } = decision;
-    const allowedToolSet = new Set(grant.allowedTools);
-    const nodeKey = `${ctx.surfaceId}:${ctx.node.id}`;
-
     // Synchronously read ONLY intersected, guest-readable bound data paths via signals.
     const syncedDataSnapshot: Record<string, unknown> = {};
     for (const [alias, pointer] of Object.entries(grant.dataPaths)) {
       syncedDataSnapshot[alias] = ctx.getPathSignal(pointer).value;
     }
 
-    // Persistent per-node echo suppression prevents guest -> host -> guest feedback loops
-    // by preserving referential identity of `toolInput` when the updated snapshot matches what
-    // the guest just wrote (or when the snapshot is unchanged across sibling renders).
-    const snapshotJson = serializeSnapshot(syncedDataSnapshot, grant.allowedFunctions);
-    const prevState = nodeSyncState.get(nodeKey);
-    let effectiveToolInput: Readonly<Record<string, unknown>> | undefined;
-    if (Object.keys(syncedDataSnapshot).length === 0) {
-      effectiveToolInput = undefined;
-      nodeSyncState.set(nodeKey, {
-        snapshotJson,
-        toolInput: undefined,
-        suppressedGuestJson: undefined,
-      });
-    } else if (
-      prevState &&
-      (prevState.suppressedGuestJson === snapshotJson || prevState.snapshotJson === snapshotJson)
-    ) {
-      effectiveToolInput = prevState.toolInput;
-      nodeSyncState.set(nodeKey, {
-        snapshotJson,
-        toolInput: prevState.toolInput,
-        suppressedGuestJson: undefined,
-      });
-    } else {
-      effectiveToolInput = {
-        data: syncedDataSnapshot,
-        allowedFunctions: [...grant.allowedFunctions],
-      };
-      nodeSyncState.set(nodeKey, {
-        snapshotJson,
-        toolInput: effectiveToolInput,
-        suppressedGuestJson: undefined,
-      });
-    }
-
-    const guardedOnCallTool = async (
-      toolRequest: McpAppToolCallRequest,
-    ): Promise<McpAppToolCallResult> => {
-      if (!allowedToolSet.has(toolRequest.name) || !hostPolicy.onCallTool) {
-        hostPolicy.onError?.({
-          code: 'MCP_APP_TOOL_DENIED',
-          message:
-            `Tool "${toolRequest.name}" is not in the effective intersected allowedTools set.`,
-        });
-        return {
-          isError: true,
-          content: [{ type: 'text', text: `Tool "${toolRequest.name}" is not permitted.` }],
-        };
-      }
-      return await hostPolicy.onCallTool(toolRequest);
-    };
-
-    const guardedOnUpdateModelContext = async (
-      params: Readonly<Record<string, unknown>>,
-    ): Promise<void> => {
-      const structured = params.structuredContent;
-      if (typeof structured === 'object' && structured !== null && !Array.isArray(structured)) {
-        const record = structured as Record<string, unknown>;
-        let wroteAny = false;
-        const postWriteSnapshot: Record<string, unknown> = {};
-        for (const [alias, pointer] of Object.entries(grant.dataPaths)) {
-          postWriteSnapshot[alias] = ctx.getPathSignal(pointer).peek();
-        }
-        for (const [alias, pointer] of Object.entries(grant.writableDataPaths)) {
-          if (!Object.hasOwn(record, alias)) continue;
-          const nextValue = record[alias];
-          const prevValue = ctx.getPathSignal(pointer).peek();
-          if (!areValuesStructurallyEqual(prevValue, nextValue)) {
-            postWriteSnapshot[alias] = nextValue;
-            wroteAny = true;
-            ctx.writeBoundValue({ '@path': pointer }, nextValue);
-          }
-        }
-        if (wroteAny) {
-          const current = nodeSyncState.get(nodeKey);
-          nodeSyncState.set(nodeKey, {
-            snapshotJson: current?.snapshotJson ?? '',
-            toolInput: current?.toolInput,
-            suppressedGuestJson: serializeSnapshot(postWriteSnapshot, grant.allowedFunctions),
-          });
-        }
-      }
-      if (hostPolicy.onUpdateModelContext) {
-        await hostPolicy.onUpdateModelContext(params);
-      }
-    };
-
-    return h(McpAppFrame, {
-      sandboxProxyUrl: hostPolicy.sandboxProxyUrl,
-      hostOrigin: hostPolicy.hostOrigin,
-      resourceHtml: grant.html,
-      resourceUri: request.resourceUri ?? `a2ui-mcp-app://${ctx.surfaceId}/${ctx.node.id}`,
-      csp: grant.csp,
-      permissions: grant.permissions,
-      theme: hostPolicy.theme,
-      colorScheme: hostPolicy.colorScheme,
-      customStylesBundle: hostPolicy.customStylesBundle,
-      linkPolicy: hostPolicy.linkPolicy,
-      disallowedCspOrigins: hostPolicy.disallowedOrigins,
-      title: request.title ?? 'MCP App',
-      toolInput: effectiveToolInput,
-      onCallTool: guardedOnCallTool,
-      onOpenLink: hostPolicy.onOpenLink,
-      onDownloadFile: hostPolicy.onDownloadFile,
-      onUpdateModelContext: guardedOnUpdateModelContext,
-      onError: hostPolicy.onError,
+    return h(McpAppBoundHost, {
+      key: `${ctx.surfaceId}:${ctx.node.id}`,
+      grant,
+      hostPolicy,
+      request,
+      ctx,
+      syncedDataSnapshot,
     });
   };
 
