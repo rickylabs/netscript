@@ -89,8 +89,12 @@ export function resolveClusterConfig(options?: ServeOptions): {
       `[netscript.service] ServeOptions.cluster.workers must be a positive integer, got ${cluster.workers}.`,
     );
   }
-  if (cluster.workers === 1 && cluster.workerUrl === undefined) {
-    return { workers: 1, reusePort: false };
+  if (cluster.workers <= 1) {
+    return {
+      workers: 1,
+      reusePort: false,
+      ...(cluster.workerUrl !== undefined ? { workerUrl: cluster.workerUrl } : {}),
+    };
   }
   if (Deno.build.os === 'windows') {
     throw new Error(

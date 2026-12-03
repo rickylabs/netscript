@@ -6,8 +6,10 @@
  * ```ts
  * import { createSingleflight } from '@netscript/kv/singleflight';
  *
+ * const fetchUserFromDb = (id: string) => Promise.resolve({ id });
  * const sf = createSingleflight();
  * const user = await sf.do('user:42', () => fetchUserFromDb('42'));
+ * void user;
  * ```
  *
  * @module
@@ -123,8 +125,12 @@ function assertNonNegativeFinite(name: string, value: number): number {
  * @returns Configured {@link SingleflightGroup} coalescer.
  * @example
  * ```ts
+ * import { createSingleflight } from '@netscript/kv/singleflight';
+ *
+ * const queryStats = () => Promise.resolve({ visits: 1 });
  * const group = createSingleflight({ softTtlMs: 1_000, staleWhileRevalidateMs: 5_000 });
  * const value = await group.do('stats:daily', () => queryStats());
+ * void value;
  * ```
  */
 export function createSingleflight(options: SingleflightOptions = {}): SingleflightGroup {
@@ -142,6 +148,9 @@ export function createSingleflight(options: SingleflightOptions = {}): Singlefli
   const inFlight = new Map<string, InFlightEntry>();
   const cached = new Map<string, CachedEntry>();
   const forgottenKeyEpochs = new Map<string, number>();
+  const maxForgottenKeyEpochs = maxCachedEntries > 0
+    ? Math.max(maxCachedEntries, 64)
+    : DEFAULT_SINGLEFLIGHT_MAX_CACHED_ENTRIES;
   let globalEpoch = 0;
 
   const getKeyEpoch = (key: string): number => globalEpoch + (forgottenKeyEpochs.get(key) ?? 0);
@@ -254,7 +263,16 @@ export function createSingleflight(options: SingleflightOptions = {}): Singlefli
     },
     execute,
     forget(key: string): void {
-      forgottenKeyEpochs.set(key, (forgottenKeyEpochs.get(key) ?? 0) + 1);
+      if (inFlight.has(key)) {
+        const nextEpoch = (forgottenKeyEpochs.get(key) ?? 0) + 1;
+        forgottenKeyEpochs.delete(key);
+        while (forgottenKeyEpochs.size >= maxForgottenKeyEpochs) {
+          const oldest = forgottenKeyEpochs.keys().next().value;
+          if (oldest === undefined) break;
+          forgottenKeyEpochs.delete(oldest);
+        }
+        forgottenKeyEpochs.set(key, nextEpoch);
+      }
       cached.delete(key);
       inFlight.delete(key);
     },

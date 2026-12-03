@@ -46,6 +46,11 @@ Deno.test('resolveClusterConfig validates workers and activates reusePort only w
     workers: 1,
     reusePort: false,
   });
+  assertEquals(resolveClusterConfig({ cluster: { workers: 1, workerUrl: 'file:///worker.ts' } }), {
+    workers: 1,
+    reusePort: false,
+    workerUrl: 'file:///worker.ts',
+  });
   assertEquals(resolveClusterConfig({ cluster: { workers: 4 } }), {
     workers: 4,
     reusePort: true,

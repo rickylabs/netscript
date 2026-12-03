@@ -182,3 +182,162 @@ self.onmessage = async (event) => {
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('WorkerPool cleans up partial spawn on initialize failure, recovers slots on DataCloneError, honors abortGracePeriodMs, and rejects active jobs on shutdown', async () => {
+  // 1. initialize() rolls back partial workers on spawn error and allows retry.
+  const OriginalWorker = globalThis.Worker;
+  let spawnCalls = 0;
+  let terminatedPartial = 0;
+  try {
+    globalThis.Worker = class MockPartialFailWorker {
+      constructor(_specifier: string | URL, _options?: WorkerOptions) {
+        spawnCalls += 1;
+        if (spawnCalls === 2) {
+          throw new Error('spawn-2-failed');
+        }
+      }
+      terminate(): void {
+        terminatedPartial += 1;
+      }
+      addEventListener(): void {}
+      removeEventListener(): void {}
+      postMessage(): void {}
+    } as unknown as typeof Worker;
+
+    const retryPool = createWorkerPool({
+      poolSize: 2,
+      workerUrl: 'file:///tmp/unused-worker.ts',
+    });
+    await assertRejects(() => retryPool.initialize(), Error, 'spawn-2-failed');
+    assertEquals(terminatedPartial, 1);
+
+    globalThis.Worker = OriginalWorker;
+    const dirRetry = await Deno.makeTempDir({ prefix: 'workers-retry-pool-' });
+    try {
+      const okWorkerPath = join(dirRetry, 'ok-worker.ts');
+      await Deno.writeTextFile(
+        okWorkerPath,
+        `self.onmessage = (event) => {
+  const msg = event.data;
+  if (msg.type !== 'execute') return;
+  self.postMessage({ type: 'complete', executionId: msg.executionId, jobId: msg.jobId, result: { success: true, data: msg.payload }, duration: 1 });
+};`,
+      );
+      const recoverablePool = createWorkerPool({
+        poolSize: 2,
+        workerUrl: toFileUrl(okWorkerPath).href,
+        abortGracePeriodMs: 120,
+      });
+
+      // Inject 1 failure then restore real Worker using subclass swap.
+      let failOnce = true;
+      globalThis.Worker = function (url: string | URL, opts?: WorkerOptions) {
+        if (failOnce) {
+          failOnce = false;
+          spawnCalls += 1;
+          return new OriginalWorker(url, opts);
+        }
+        throw new Error('transient-spawn-err');
+      } as unknown as typeof Worker;
+      await assertRejects(() => recoverablePool.initialize(), Error, 'transient-spawn-err');
+
+      globalThis.Worker = OriginalWorker;
+      await recoverablePool.initialize();
+      try {
+        const jobDef: JobDefinition = {
+          id: 'ok-job',
+          topic: 'jobs.ok',
+          handler: () => Promise.resolve({ success: true }),
+        };
+
+        // 2. Synchronous postMessage DataCloneError rejects Promise without leaking the slot.
+        await assertRejects(
+          () =>
+            recoverablePool.executeJob(
+              makeMessage('j-clone-err', 'jobs.ok', { uncloneable: () => 'fn' }),
+              jobDef,
+              'exec-clone-err',
+              () => Promise.resolve(),
+            ),
+          Error,
+        );
+        const recovered = await Promise.all([
+          recoverablePool.executeJob(
+            makeMessage('j-after-1', 'jobs.ok', { n: 1 }),
+            jobDef,
+            'exec-after-1',
+            () => Promise.resolve(),
+          ),
+          recoverablePool.executeJob(
+            makeMessage('j-after-2', 'jobs.ok', { n: 2 }),
+            jobDef,
+            'exec-after-2',
+            () => Promise.resolve(),
+          ),
+        ]);
+        assertEquals(recovered.map((r) => r.success), [true, true]);
+      } finally {
+        await recoverablePool.shutdown();
+      }
+    } finally {
+      await Deno.remove(dirRetry, { recursive: true });
+    }
+  } finally {
+    globalThis.Worker = OriginalWorker;
+  }
+
+  // 3. abortGracePeriodMs > 50 ms is honored (not clamped to 50 ms) and shutdown rejects active jobs.
+  const dir = await Deno.makeTempDir({ prefix: 'workers-abort-shutdown-' });
+  const workerPath = join(dir, 'slow-worker.ts');
+  await Deno.writeTextFile(
+    workerPath,
+    `self.onmessage = (_event) => {
+  // Intentionally ignore terminate to exercise full abortGracePeriodMs wait.
+};`,
+  );
+  const pool = createWorkerPool({
+    poolSize: 2,
+    workerUrl: toFileUrl(workerPath).href,
+    abortGracePeriodMs: 120,
+  });
+  await pool.initialize();
+  try {
+    const jobDef: JobDefinition = {
+      id: 'slow-job',
+      topic: 'jobs.slow',
+      handler: () => Promise.resolve({ success: true }),
+    };
+
+    const ac = new AbortController();
+    const startMs = performance.now();
+    const abortedJob = pool.executeJob(
+      makeMessage('j-grace', 'jobs.slow'),
+      jobDef,
+      'exec-grace',
+      () => Promise.resolve(),
+      ac.signal,
+    );
+    setTimeout(() => ac.abort(new Error('grace-abort')), 5);
+    await assertRejects(() => abortedJob, Error, 'grace-abort');
+    const elapsedMs = performance.now() - startMs;
+    assertEquals(elapsedMs >= 100, true, `expected >= 100ms grace delay, got ${elapsedMs}ms`);
+
+    const active1 = pool.executeJob(
+      makeMessage('j-shut-1', 'jobs.slow'),
+      jobDef,
+      'exec-shut-1',
+      () => Promise.resolve(),
+    );
+    const active2 = pool.executeJob(
+      makeMessage('j-shut-2', 'jobs.slow'),
+      jobDef,
+      'exec-shut-2',
+      () => Promise.resolve(),
+    );
+    await pool.shutdown();
+    await assertRejects(() => active1, Error, 'WorkerPool shut down.');
+    await assertRejects(() => active2, Error, 'WorkerPool shut down.');
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

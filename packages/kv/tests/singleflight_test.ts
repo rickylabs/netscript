@@ -134,3 +134,55 @@ Deno.test('singleflight supports soft-TTL, coalesced stale-while-revalidate, bac
   sf.clear();
   assertEquals(sf.cachedCount, 0);
 });
+
+Deno.test('singleflight forget() prevents stale in-flight cache writes and bounds epoch tracking', async () => {
+  const sf = createSingleflight({ softTtlMs: 10_000, maxCachedEntries: 2 });
+
+  // Calling forget() on keys not in flight should be a cheap no-op.
+  for (let i = 0; i < 5_000; i += 1) {
+    sf.forget(`idle:${i}`);
+  }
+  assertEquals(sf.cachedCount, 0);
+  assertEquals(sf.inFlightCount, 0);
+
+  let releaseStale!: () => void;
+  const staleGate = new Promise<void>((resolve) => {
+    releaseStale = resolve;
+  });
+  const stalePromise = sf.do('race-key', async () => {
+    await staleGate;
+    return 'stale-value';
+  });
+  sf.forget('race-key');
+
+  const freshValue = await sf.do('race-key', () => Promise.resolve('fresh-value'));
+  assertEquals(freshValue, 'fresh-value');
+  releaseStale();
+  assertEquals(await stalePromise, 'stale-value');
+
+  // The forgotten in-flight execution must not overwrite the newer cached entry.
+  assertEquals(
+    await sf.do('race-key', () => Promise.resolve('should-hit-fresh')),
+    'fresh-value',
+  );
+
+  // Evict beyond the LRU forgotten-epoch cap without affecting active flights.
+  const pending: Promise<string>[] = [];
+  for (let i = 0; i < 150; i += 1) {
+    const k = `inflight:${i}`;
+    let done!: () => void;
+    const g = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    pending.push(
+      sf.do(k, async () => {
+        await g;
+        return `val:${i}`;
+      }),
+    );
+    sf.forget(k);
+    done();
+  }
+  await Promise.all(pending);
+  assertEquals(sf.inFlightCount, 0);
+});
