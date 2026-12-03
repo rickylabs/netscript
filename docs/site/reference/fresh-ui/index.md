@@ -15,13 +15,14 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
 | `@netscript/fresh-ui` | `./mod.ts` | Stable runtime helpers: [`cn`](#class-name-helper), [redirect-flash toast helpers](#redirect-flash-toast-helpers), the [`Icon` primitive](#icon-primitive) and [`DataGrid`](#datagrid). |
+| `@netscript/fresh-ui/a2ui` | `./src/a2ui/mod.ts` | [Fresh-UI A2UI v1.0 catalog compiler and macro builders](#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui) (`FRESH_UI_A2UI_CATALOG`, `compileFreshUiA2uiCatalog`, `composeA2uiCatalogs`, `freshUiComponents`). |
 | `@netscript/fresh-ui/ai/render-ui` | `./src/ai/render-ui.tsx` | [Safe, bounded generative-UI renderer](#generative-ui-renderer-netscriptfresh-uiairender-ui) (`renderUiPayload`, `RenderUiSurface`, block vocabulary). |
 | `@netscript/fresh-ui/desktop` | `./desktop.ts` | [Browser-safe native desktop chrome helpers](#desktop-chrome) and IPC bridge definitions (`createDesktopChrome`). |
 | `@netscript/fresh-ui/interactive` | `./interactive.ts` | [Package-owned interactive compound namespaces](#interactive-namespaces-and-contracts) (`Accordion`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip`). |
 | `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
-| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `PREVIEW_TOKEN_FILES` and `TOKEN_PRESETS` metadata, with no Style Dictionary or source corpus. |
+| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
 | `@netscript/fresh-ui/tokens` | `./tokens.ts` | [DTCG sources, language presets and the IO-free Style Dictionary token builder](#token-build-tooling) for CLI and build tooling. |
 | `@netscript/fresh-ui/contracts` | `./contracts.ts` | Shared component types, catalog and JSON serializer. |
 | `@netscript/fresh-ui/contracts.json` | `./contracts.json` | JSON module containing the same catalog. |
@@ -554,6 +555,10 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `defaultTokenSources` | function | Returns the bundled resolver and DTCG source documents. Clone before editing caller-owned inputs. |
 | `PREVIEW_TOKEN_FILES` | const | The 18 optional design preview stylesheets. Install with ui:add theme-previews or tokens build --previews. Also exported from token-config without the compiler. |
 | `APP_TOKEN_FILES` | const | The five core app files: tokens.css, theme-bridge.css, tokens.json, fonts.json and theme-preset.json. Also available from the lightweight token-config entrypoint. |
+| `GUEST_TOKEN_FILES` | const | Standalone sandboxed guest token outputs: `guest-tokens.css` (`netscript/guest-css`) and `mcp-ui-styles.json` (`netscript/mcp-ui-styles`). Also exported from `token-config`. |
+| `MCP_UI_STYLE_VARIABLE_KEYS` | const array | Exact 76 standard MCP Apps (`2026-01-26`) CSS variable keys mapped from NetScript DTCG semantic roles. |
+| `resolveMcpUiHostStyles` | function | Resolves all 76 concrete MCP Apps CSS variables for a Fresh-UI preset and scheme (`light` or `dark`), accepting an optional custom `McpUiHostStylesBundle`. |
+| `McpUiStyleVariableKey` / `McpUiStyleVariables` / `McpUiPresetStyles` / `McpUiHostStylesBundle` / `McpUiResolvedHostStyles` | type / interfaces | Typed contracts for the 76-key `mcp-ui-styles.json` bundle and resolved host context styles. |
 | `TOKEN_PRESETS` | const array | The registered language presets and their fixed Figma modes, density and optional Studio flavor. |
 | `TOKEN_SCHEMES` | const tuple | Supported scheme contexts: light and dark. |
 | `TOKEN_DENSITIES` | const tuple | Supported density contexts: comfortable and compact. |
@@ -594,3 +599,24 @@ The generated Figma collections keep the original index/collection structure and
 migrations. Dimensions are pixel floats, durations are milliseconds, and composite shadow/transition
 values use lossless strings. CSS keeps live semantic references and native mixes with hex fallbacks
 guarded by feature support. Existing NS One declarations and the legacy dark selector remain valid.
+
+## Fresh-UI A2UI catalog and builders (`@netscript/fresh-ui/a2ui`)
+
+`@netscript/fresh-ui/a2ui` deterministically compiles `packages/fresh-ui/contracts.json` (plus
+optional `fresh-ui.lock.json` filtering and app-owned `ComponentContract` definitions) into the
+unified Fresh-UI A2UI v1.0 catalog (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`) and
+colocates typed macro builders (`freshUiComponents`) stamped with that catalog URI.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `FRESH_UI_A2UI_CATALOG_ID` | const | Single canonical catalog URI (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`). |
+| `FRESH_UI_A2UI_CATALOG` | const | Precompiled `FreshUiA2uiCatalog` covering all 87 shipped Fresh-UI contracts. |
+| `compileFreshUiA2uiCatalog` | function | Compiles `ComponentContractCatalog` or `ComponentContract[]` with optional `installedLock`, `include`/`exclude`, `includeUnshipped`, and `appContracts`. |
+| `composeA2uiCatalogs` | function | Composes multiple A2UI v1.0 catalogs in deterministic order, deduplicating identical definitions and rejecting conflicting duplicate IDs. |
+| `contractNameToA2uiName` | function | Converts a kebab-case Fresh-UI contract name (e.g. `data-table`) into a UAX #31 PascalCase A2UI identifier (`DataTable`). |
+| `freshUiComponents` | const | Typed colocated A2UI macro builders (`alert`, `avatar`, `badge`, `button`, `card`, `chart`, `chartBlock`, `citationChip`, `codeBlock`, `dataTable`, `detailLayout`, `donut`, `emptyState`, `inlineNotice`, `item`, `pageHeader`, `panel`, `progress`, `prose`, `sectionDivider`, `separator`, `statsGrid`, `table`, `toolCallCard`). |
+| `createFreshUiComponentBuilder` | function | Creates a catalog-stamped A2UI macro builder for any Fresh-UI or app-owned contract component. |
+| `FreshUiA2uiCatalog` / `FreshUiA2uiComponentSchema` / `CompileFreshUiA2uiCatalogOptions` / `FreshUiLockFilterInput` / `A2uiCatalogLike` | interfaces | Typed contracts for compiled catalogs, contract provenance (`specId`, `tokenRoles`, `apg`), catalog composition input, and compiler options. |
+| `FreshUiBuilderBaseProps` / `FreshUiComponentsNamespace` | interfaces | Shared builder base props and namespace type for `freshUiComponents`. |
+| `FreshUiAlertProps` / `FreshUiAvatarProps` / `FreshUiBadgeProps` / `FreshUiButtonProps` / `FreshUiCardProps` / `FreshUiChartBlockProps` / `FreshUiChartProps` / `FreshUiCitationChipProps` / `FreshUiCodeBlockProps` / `FreshUiDataTableProps` / `FreshUiDetailLayoutProps` / `FreshUiDonutProps` / `FreshUiEmptyStateProps` / `FreshUiInlineNoticeProps` / `FreshUiItemProps` / `FreshUiPageHeaderProps` / `FreshUiPanelProps` / `FreshUiProgressProps` / `FreshUiProseProps` / `FreshUiSectionDividerProps` / `FreshUiSeparatorProps` / `FreshUiStatsGridProps` / `FreshUiTableProps` / `FreshUiToolCallCardProps` | interfaces | Typed prop contracts for each colocated `freshUiComponents` builder. |
+| `A2uiAction` / `A2uiCatalogDefinition` / `A2uiComponentSchema` / `A2uiDataBinding` / `A2uiDynamicBoolean` / `A2uiDynamicNumber` / `A2uiDynamicString` / `A2uiDynamicValue` / `A2uiEventAction` / `A2uiFunctionAction` / `A2uiFunctionAllowedCaller` / `A2uiFunctionCall` / `A2uiFunctionReturnType` / `A2uiFunctionSchema` / `A2uiTemplateChildList` / `A2uiBuilderNode` / `A2uiChildInput` / `A2uiChildrenInput` / `BUILDER_NODE_BRAND` | type aliases / interfaces / symbol | Re-exported A2UI v1.0 schema, dynamic binding, action, and macro-builder contracts referenced by the catalog and builder signatures. |

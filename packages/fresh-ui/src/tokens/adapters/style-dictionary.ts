@@ -28,6 +28,7 @@ import {
 } from './format-data.ts';
 import { figmaCollections } from './figma-collections.ts';
 import { formatFigmaCollection, formatFigmaPreset } from './format-figma.ts';
+import { formatGuestTokensCss, formatMcpUiStylesJson } from '../guest/format-guest.ts';
 
 const json = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
@@ -101,6 +102,7 @@ export async function buildTokens(options: TokenBuildOptions = {}): Promise<Toke
   const selected = contexts.find((context) =>
     context.preset.id === preset.id && context.scheme === 'light'
   )!;
+  const includeGuestFiles = options.target !== 'app' || options.guestTokens === true;
   const formats: NonNullable<Config['hooks']>['formats'] = {
     'netscript/css': () => formatTokensCss(contexts, preset.id),
     'netscript/bridge': () => formatThemeBridge(selected, legacy.bridge),
@@ -108,6 +110,8 @@ export async function buildTokens(options: TokenBuildOptions = {}): Promise<Toke
     'netscript/fonts': () => json(formatFontImports(contexts)),
     'netscript/preset': () => json(presetConfiguration(selected)),
     'netscript/themes': () => json(formatThemeItems(contexts)),
+    'netscript/guest-css': () => formatGuestTokensCss(contexts, preset.id),
+    'netscript/mcp-ui-styles': () => json(formatMcpUiStylesJson(contexts, preset.id)),
   };
   const files = [
     { destination: 'tokens.css', format: 'netscript/css' },
@@ -115,6 +119,12 @@ export async function buildTokens(options: TokenBuildOptions = {}): Promise<Toke
     { destination: 'tokens.json', format: 'netscript/json' },
     { destination: 'fonts.json', format: 'netscript/fonts' },
     { destination: 'theme-preset.json', format: 'netscript/preset' },
+    ...(includeGuestFiles
+      ? [
+        { destination: 'guest-tokens.css', format: 'netscript/guest-css' },
+        { destination: 'mcp-ui-styles.json', format: 'netscript/mcp-ui-styles' },
+      ]
+      : []),
     ...(options.target === 'app'
       ? []
       : [{ destination: 'theme-items.json', format: 'netscript/themes' }]),

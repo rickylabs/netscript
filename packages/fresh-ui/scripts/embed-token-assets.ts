@@ -218,5 +218,17 @@ await emit(
     },
   ],
 );
+await emit(
+  assets + 'mcp-ui-styles.generated.ts',
+  "import type { McpUiHostStylesBundle } from '../guest/mcp-ui-style-keys.ts';",
+  [
+    {
+      name: 'mcpUiStyles',
+      type: 'McpUiHostStylesBundle',
+      value: await read('registry/theme/mcp-ui-styles.json'),
+      plain: true,
+    },
+  ],
+);
 if (stale.length) throw new Error(`Stale embedded token assets: ${stale.join(', ')}`);
 console.log(`Token JSON embeddings ${check ? 'checked' : 'generated'}.`);

@@ -215,6 +215,24 @@ Keep the page to its own content:
 - Never copy a header, navigation, or `ThemeToggle` into a page. Duplicated chrome drifts and breaks
   client navigation. Edit `navigation.ts` or `_layout.tsx` instead.
 
+## Sandboxed guest tokens and MCP Apps styles
+
+Every Style Dictionary token build also derives standalone outputs for sandboxed guest iframes and
+MCP Apps (`io.modelcontextprotocol/ui`) from the same DTCG and Figma token graph:
+
+- `guest-tokens.css` (`netscript/guest-css`) emits curated `--ns-*` semantic variables for `:root`
+  (light) and `[data-scheme='dark'], [data-theme='dark']` (dark) with standalone sRGB hex fallbacks
+  and `@supports` `oklch` / `color-mix` progressive enhancement — zero dangling `var(--ns-*)`
+  references so isolated `srcdoc` widgets inherit the active theme without loading host stylesheets.
+- `mcp-ui-styles.json` (`netscript/mcp-ui-styles`) maps semantic roles to all 76 standard
+  `McpUiStyleVariableKey` variables across both `light` and `dark` schemes for every shipped preset.
+
+Request guest artifacts on app builds via `buildTokens({ target: 'app', guestTokens: true })` (or
+look up pre-built preset maps at runtime with `resolveMcpUiHostStyles(theme, colorScheme)` from
+`@netscript/fresh-ui/tokens`). Because Figma exports and `tokens/semantic.tokens.json` overrides
+feed the same build, updating a brand color or radius re-themes the host app, A2UI surfaces, and
+sandboxed MCP App frames together.
+
 ## Upgrade an older app
 
 See [Upgrade an app to tokens v2](/web-layer/how-to/upgrade-tokens-v2/) to adopt the theme

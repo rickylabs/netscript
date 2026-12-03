@@ -12,7 +12,11 @@
 export { buildTokens } from './src/tokens/adapters/style-dictionary.ts';
 export { defaultTokenSources } from './src/tokens/adapters/default-token-sources.ts';
 export type { TokenSources } from './src/tokens/domain/resolve-tokens.ts';
-export { APP_TOKEN_FILES, PREVIEW_TOKEN_FILES } from './src/tokens/domain/token-output.ts';
+export {
+  APP_TOKEN_FILES,
+  GUEST_TOKEN_FILES,
+  PREVIEW_TOKEN_FILES,
+} from './src/tokens/domain/token-output.ts';
 export type {
   BuiltToken,
   ExportedToken,
@@ -45,3 +49,12 @@ export {
 } from './src/tokens/adapters/figma/figma-round-trip.ts';
 export type { FigmaTokenBundle } from './src/tokens/domain/figma/figma-token-bundle.ts';
 export { assertFigmaTokenNames } from './src/tokens/adapters/figma/figma-token-names.ts';
+export {
+  MCP_UI_STYLE_VARIABLE_KEYS,
+  type McpUiHostStylesBundle,
+  type McpUiPresetStyles,
+  type McpUiResolvedHostStyles,
+  type McpUiStyleVariableKey,
+  type McpUiStyleVariables,
+} from './src/tokens/guest/mcp-ui-style-keys.ts';
+export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';

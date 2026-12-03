@@ -371,9 +371,72 @@ pure-TS JMESPath `transformData`, `updateDataModel`, `split`, and linear-time `r
 [MCP client guide](/ai/mcp/#a2ui-mcp-catalog-and-a2ui-over-mcp-netscriptaia2uimcp) for end-to-end
 examples and MCP Apps sandbox security primitives (`@netscript/ai/mcp-apps`).
 
+## Fresh-UI catalog and typed builders (`@netscript/fresh-ui/a2ui`)
+
+When your application uses `@netscript/fresh-ui`, compile its Figma-backed component contracts
+(`contracts.json`) into the unified **Fresh-UI A2UI v1.0 Catalog**
+(`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`) and compose it alongside Basic Catalog
+(and optional app-owned contracts or `fresh-ui.lock.json` filters):
+
+- **`compileFreshUiA2uiCatalog(componentContracts, options?)`** projects all 87 shipped Fresh-UI
+  components with real `specId`, `tokenRoles`, exact prop names (`Badge.variant`/`emphasis`,
+  `CodeBlock.lang`, `StatsGrid.columns`/`variant`), closed enum vocabularies (`allowBinding: false`),
+  and deterministic ordering.
+- **`composeA2uiCatalogs(...catalogs)`** merges Basic + Fresh-UI + MCP + app-local catalogs in
+  order, deduplicating identical definitions and rejecting conflicting catalog IDs.
+- **`freshUiComponents`** provides colocated typed macro builders (`card`, `badge`, `alert`,
+  `codeBlock`, `statsGrid`, `dataTable`, `table`, `chart`, `chartBlock`, `donut`, `pageHeader`,
+  `panel`, `item`, `prose`, `progress`, etc.) stamped with `FRESH_UI_A2UI_CATALOG_ID`.
+
+```ts
+import { BASIC_CATALOG_DEFINITION } from "@netscript/ai/a2ui";
+import { createA2uiMacroExpander, dataPath, defineA2uiMacro, macroParamsObject } from "@netscript/ai/a2ui/macros";
+import {
+  compileFreshUiA2uiCatalog,
+  composeA2uiCatalogs,
+  freshUiComponents,
+} from "@netscript/fresh-ui/a2ui";
+import { componentContracts } from "@netscript/fresh-ui/contracts";
+
+const freshUiCatalog = compileFreshUiA2uiCatalog(componentContracts);
+const catalogs = composeA2uiCatalogs(BASIC_CATALOG_DEFINITION, freshUiCatalog);
+
+const ServiceCard = defineA2uiMacro({
+  name: "ServiceCard",
+  params: macroParamsObject({
+    serviceId: {
+      "~standard": {
+        version: 1,
+        vendor: "example",
+        validate: (v) =>
+          typeof v === "string" && v.length > 0
+            ? { value: v }
+            : { issues: [{ message: "Expected non-empty serviceId" }] },
+      },
+    },
+  }),
+  expand: ({ serviceId }, ctx) => {
+    ctx.setData(`/svc/${serviceId}/status`, "healthy", { visibility: "model-visible" });
+    return freshUiComponents.card({
+      variant: "default",
+      children: [
+        freshUiComponents.badge({
+          variant: "success",
+          emphasis: "subtle",
+          label: dataPath(`/svc/${serviceId}/status`),
+        }),
+      ],
+    });
+  },
+});
+
+const expander = createA2uiMacroExpander({ baseCatalogs: catalogs, macros: [ServiceCard] });
+console.log(expander.transformCatalogs().length);
+```
+
 ## Next steps
 
 - Read the [`@netscript/ai` API reference](/reference/ai/#a2ui-v10-protocol-core-netscriptaia2ui) for
   exported symbols across `@netscript/ai/a2ui`, `@netscript/ai/a2ui/express`, and
-  `@netscript/ai/a2ui/macros`.
+  `@netscript/ai/a2ui/macros`, and the [`@netscript/fresh-ui` A2UI reference](/reference/fresh-ui/#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui).
 - Combine A2UI with [MCP client](/ai/mcp/) and [Durable chat](/ai/durable-chat/) in the AI stack.
