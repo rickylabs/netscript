@@ -25,6 +25,7 @@ migrations, and persist command receipts and outbox rows.
 | `@netscript/database/tracing` | `./prisma-tracing.ts` | [Prisma OpenTelemetry tracing helpers](#tracing). |
 | `@netscript/database/commands` | `./commands.ts` | [Bound command port and logical rows](#command-persistence). |
 | `@netscript/database/commands/postgres` | `./commands-postgres.ts` | [Callback-bound PostgreSQL command store](#postgresql-command-adapter). |
+| `@netscript/database/pg-fast` | `./pg-fast.ts` | [Opt-in high-throughput `postgres` client (`createPgFastClient`, PgBouncer-safe config)](#opt-in-pg-fast-client). |
 | `@netscript/database/testing` | `./testing/mod.ts` | [Mock adapter and shared port contract tests](#testing). |
 
 ## Ports
@@ -301,3 +302,19 @@ it composes this outbox seam with canonical terminal-state and per-definition re
 Atomic producers such as the saga transition store bind this writer inside their existing physical
 transaction. Root/lifecycle handles are refused. The consumer owns the callback lifetime and
 migration; import and construction perform no I/O or DDL.
+
+## Opt-in `pg-fast` client
+
+Exported from `@netscript/database/pg-fast` for opt-in high-throughput SQL workloads without changing `@netscript/database`'s Prisma default. Enforces `prepare: false` automatically when PgBouncer transaction mode (`pooling: 'transaction'` or `?pgbouncer=true`) is active.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `createPgFastClient` | function | Creates an opt-in `PgFastSqlClient` backed by `postgres@4.2.0` with normalized TLS and PgBouncer transaction-mode guards. |
+| `resolvePgFastConfig` | function | Resolves connection string, TLS, and prepared-statement safety settings cleanly without opening a socket. |
+| `PgFastOptions` | interface | Connection and pool configuration accepted by `createPgFastClient`. |
+| `PgFastParameter` | type alias | Parameter value type accepted in tagged template and parameterised SQL calls. |
+| `PgFastPoolingMode` | type alias | Pooling mode selector (`'session' \| 'transaction'`). |
+| `PgFastResolvedConfig` | interface | Normalized configuration returned by `resolvePgFastConfig`. |
+| `PgFastRow` | type alias | Default record shape returned for decoded SQL rows. |
+| `PgFastSqlClient` | interface | Query, transaction, tagged-template, and `end()` handle returned by `createPgFastClient`. |
+| `PgFastSslOption` | type alias | TLS verification mode supported by `@netscript/database/pg-fast`. |
