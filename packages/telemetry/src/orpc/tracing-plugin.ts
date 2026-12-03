@@ -215,110 +215,130 @@ export class TracingPlugin {
     };
   }
 
+  #isTracingActive(): boolean {
+    return this.hasExplicitTelemetryHooks || isTelemetryEnabled() ||
+      hasActiveGlobalTracerProvider();
+  }
+
   /**
    * Initialize the plugin by registering upstream instrumentation and adding
    * NetScript attribute interceptors to the handler options.
    */
   init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
-    if (
-      !this.hasExplicitTelemetryHooks &&
-      !isTelemetryEnabled() &&
-      !hasActiveGlobalTracerProvider()
-    ) {
-      return handlerOptions;
-    }
+    let instrumentationEnabled = false;
+    const ensureInstrumentationEnabled = (): void => {
+      if (instrumentationEnabled) {
+        return;
+      }
+      instrumentationEnabled = true;
+      const instrumentation = this.explicitInstrumentation ??
+        getOrCreateInstrumentation(this.instrumentationConfig);
+      instrumentation.enable();
+    };
 
-    const instrumentation = this.explicitInstrumentation ??
-      getOrCreateInstrumentation(this.instrumentationConfig);
-    instrumentation.enable();
+    if (this.#isTracingActive()) {
+      ensureInstrumentationEnabled();
+    }
 
     const { serviceName, recordInputKeys, maxInputKeys, attributePrefix } = this.options;
     const errorStatusMap = this.errorStatusMap;
 
-    attachRootHandlerInterceptor(handlerOptions, async (options) => {
-      const span = this.activeSpanProvider();
-      span?.setAttributes(prefixedAttributes(attributePrefix, {
-        'rpc.system': 'orpc',
-        'rpc.service': serviceName,
-        'netscript.rpc.transport': 'orpc',
-      }));
-
-      try {
-        const result = await options.next();
-        span?.setStatus({ code: SpanStatusCode.OK });
-        return result;
-      } catch (error) {
-        if (span) {
-          const err = toErrorLike(error);
-          span.setStatus({
-            code: SpanStatusCode.ERROR,
-            message: err.message,
-          });
-          span.setAttributes(prefixedAttributes(attributePrefix, {
-            'rpc.error.code': err.code ?? 'UNKNOWN',
-          }));
-          recordException(span, error);
-        }
-        throw error;
+    attachRootHandlerInterceptor(handlerOptions, (options) => {
+      if (!this.#isTracingActive()) {
+        return options.next();
       }
+      ensureInstrumentationEnabled();
+      return (async () => {
+        const span = this.activeSpanProvider();
+        span?.setAttributes(prefixedAttributes(attributePrefix, {
+          'rpc.system': 'orpc',
+          'rpc.service': serviceName,
+          'netscript.rpc.transport': 'orpc',
+        }));
+
+        try {
+          const result = await options.next();
+          span?.setStatus({ code: SpanStatusCode.OK });
+          return result;
+        } catch (error) {
+          if (span) {
+            const err = toErrorLike(error);
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: err.message,
+            });
+            span.setAttributes(prefixedAttributes(attributePrefix, {
+              'rpc.error.code': err.code ?? 'UNKNOWN',
+            }));
+            recordException(span, error);
+          }
+          throw error;
+        }
+      })();
     });
 
     handlerOptions.clientInterceptors ??= [];
-    handlerOptions.clientInterceptors.push(async (options) => {
-      const span = this.activeSpanProvider();
-      const procedurePath = options.path.join('.');
-
-      if (span) {
-        span.setAttributes(prefixedAttributes(attributePrefix, {
-          'rpc.method': procedurePath,
-          'netscript.rpc.procedure': procedurePath,
-        }));
-
-        const input = options.input;
-        if (recordInputKeys && input) {
-          const inputKeys = extractInputKeys(input, maxInputKeys);
-          if (inputKeys.length > 0) {
-            span.setAttribute(`${attributePrefix}rpc.input_keys`, inputKeys.join(','));
-          }
-        }
-
-        span.addEvent('rpc.procedure.start', {
-          'rpc.method': procedurePath,
-        });
+    handlerOptions.clientInterceptors.push((options) => {
+      if (!this.#isTracingActive()) {
+        return options.next();
       }
+      ensureInstrumentationEnabled();
+      return (async () => {
+        const span = this.activeSpanProvider();
+        const procedurePath = options.path.join('.');
 
-      try {
-        const result = await options.next();
-        span?.addEvent('rpc.procedure.success');
-        return result;
-      } catch (error) {
         if (span) {
-          const err = toErrorLike(error);
-          const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap);
-
-          span.setStatus({
-            code: SpanStatusCode.ERROR,
-            message: err.message ?? 'Unknown oRPC error',
-          });
-
           span.setAttributes(prefixedAttributes(attributePrefix, {
-            'rpc.error.code': err.code ?? 'UNKNOWN',
-            'rpc.error.message': err.message ?? 'Unknown oRPC error',
+            'rpc.method': procedurePath,
+            'netscript.rpc.procedure': procedurePath,
           }));
 
-          if (resolvedStatus !== undefined) {
-            span.setAttribute(`${attributePrefix}rpc.error.status`, resolvedStatus);
+          const input = options.input;
+          if (recordInputKeys && input) {
+            const inputKeys = extractInputKeys(input, maxInputKeys);
+            if (inputKeys.length > 0) {
+              span.setAttribute(`${attributePrefix}rpc.input_keys`, inputKeys.join(','));
+            }
           }
 
-          recordException(span, error);
-          span.addEvent('rpc.procedure.error', {
-            'error.code': err.code ?? 'UNKNOWN',
-            'error.message': err.message ?? 'Unknown oRPC error',
+          span.addEvent('rpc.procedure.start', {
+            'rpc.method': procedurePath,
           });
         }
 
-        throw error;
-      }
+        try {
+          const result = await options.next();
+          span?.addEvent('rpc.procedure.success');
+          return result;
+        } catch (error) {
+          if (span) {
+            const err = toErrorLike(error);
+            const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap);
+
+            span.setStatus({
+              code: SpanStatusCode.ERROR,
+              message: err.message ?? 'Unknown oRPC error',
+            });
+
+            span.setAttributes(prefixedAttributes(attributePrefix, {
+              'rpc.error.code': err.code ?? 'UNKNOWN',
+              'rpc.error.message': err.message ?? 'Unknown oRPC error',
+            }));
+
+            if (resolvedStatus !== undefined) {
+              span.setAttribute(`${attributePrefix}rpc.error.status`, resolvedStatus);
+            }
+
+            recordException(span, error);
+            span.addEvent('rpc.procedure.error', {
+              'error.code': err.code ?? 'UNKNOWN',
+              'error.message': err.message ?? 'Unknown oRPC error',
+            });
+          }
+
+          throw error;
+        }
+      })();
     });
 
     return handlerOptions;

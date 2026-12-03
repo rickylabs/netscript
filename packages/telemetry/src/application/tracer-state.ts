@@ -1,4 +1,4 @@
-import { ProxyTracerProvider, trace } from '@opentelemetry/api';
+import { metrics, ProxyTracerProvider, trace } from '@opentelemetry/api';
 
 /**
  * Reports whether an OpenTelemetry `TracerProvider` has been registered globally
@@ -10,4 +10,13 @@ export function hasActiveGlobalTracerProvider(): boolean {
     return provider.getDelegate().constructor.name !== 'NoopTracerProvider';
   }
   return provider.constructor.name !== 'NoopTracerProvider';
+}
+
+/**
+ * Reports whether an OpenTelemetry `MeterProvider` has been registered globally
+ * via `@opentelemetry/api` (beyond the default noop provider).
+ */
+export function hasActiveGlobalMeterProvider(): boolean {
+  const provider = metrics.getMeterProvider();
+  return provider.constructor.name !== 'NoopMeterProvider';
 }

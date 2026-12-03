@@ -117,6 +117,7 @@
     "npm:@multiformats/base-x@^4.0.1": "4.0.1",
     "npm:@opentelemetry/api@^1.9.0": "1.9.1",
     "npm:@opentelemetry/api@^1.9.1": "1.9.1",
+    "npm:@opentelemetry/api@~1.9.1": "1.9.1",
     "npm:@opentelemetry/context-async-hooks@2": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/context-async-hooks@^2.9.0": "2.9.0_@opentelemetry+api@1.9.1",
     "npm:@opentelemetry/core@^2.5.0": "2.12.1_@opentelemetry+api@1.9.1",
@@ -128,6 +129,7 @@
     "npm:@opentelemetry/semantic-conventions@1.41.1": "1.41.1",
     "npm:@opentelemetry/semantic-conventions@1.45.0": "1.45.0",
     "npm:@opentelemetry/semantic-conventions@^1.28.0": "1.45.0",
+    "npm:@opentelemetry/semantic-conventions@^1.40.0": "1.45.0",
     "npm:@orpc/client@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
     "npm:@orpc/contract@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
     "npm:@orpc/openapi@^1.17.3": "1.17.3_@opentelemetry+api@1.9.1",
@@ -351,9 +353,11 @@
         "jsr:@fedify/webfinger",
         "jsr:@logtape/logtape@^2.2.0",
         "jsr:@standard-schema/spec@^1.1.0",
+        "npm:@opentelemetry/api@~1.9.1",
         "npm:@opentelemetry/core@^2.7.1",
         "npm:@opentelemetry/sdk-metrics",
         "npm:@opentelemetry/sdk-trace-base@^2.7.1",
+        "npm:@opentelemetry/semantic-conventions@^1.40.0",
         "npm:byte-encodings",
         "npm:devalue",
         "npm:es-toolkit",
@@ -378,6 +382,7 @@
         "jsr:@fedify/vocab-runtime",
         "jsr:@fedify/webfinger",
         "jsr:@logtape/logtape@^2.2.0",
+        "npm:@opentelemetry/api@~1.9.1",
         "npm:es-toolkit"
       ]
     },
@@ -386,6 +391,7 @@
       "dependencies": [
         "jsr:@logtape/logtape@^2.2.0",
         "npm:@multiformats/base-x",
+        "npm:@opentelemetry/api@~1.9.1",
         "npm:asn1js",
         "npm:byte-encodings",
         "npm:jsonld",
@@ -397,7 +403,8 @@
       "integrity": "cc70db30d185e8f33847b460ddf8b35ddbb94007826aace8cf759263d54619f9",
       "dependencies": [
         "jsr:@fedify/vocab-runtime",
-        "jsr:@logtape/logtape@^2.2.0"
+        "jsr:@logtape/logtape@^2.2.0",
+        "npm:@opentelemetry/api@~1.9.1"
       ]
     },
     "@fresh/build-id@1.0.1": {
@@ -422,6 +429,7 @@
         "jsr:@std/path@^1.1.2",
         "jsr:@std/semver@^1.0.6",
         "jsr:@std/uuid",
+        "npm:@opentelemetry/api@^1.9.0",
         "npm:@preact/signals@^2.5.1",
         "npm:esbuild-wasm",
         "npm:esbuild@0.25.7",
