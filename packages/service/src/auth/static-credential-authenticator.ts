@@ -19,7 +19,10 @@
  * @module
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AuthenticatorPort, AuthnRequest, AuthnResult, Principal } from './types.ts';
+
+const CREDENTIAL_ENCODER = new TextEncoder();
 
 /**
  * Recursively clones a plain claim record and deep-freezes the clone so
@@ -210,46 +213,78 @@ export interface StaticCredentialAuthenticatorOptions {
   readonly scheme?: Principal['scheme'];
 }
 
-/** Compares two credential strings using Web Crypto digest equality. */
-async function constantTimeCredentialEquals(
-  candidate: string,
-  stored: string,
-): Promise<boolean> {
-  const encoder = new TextEncoder();
-  const [candidateDigest, storedDigest] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(candidate)),
-    crypto.subtle.digest('SHA-256', encoder.encode(stored)),
-  ]);
+interface PrecomputedStaticCredential {
+  readonly digest: Uint8Array;
+  readonly subject: string;
+  readonly scopes: readonly string[];
+  readonly roles: readonly string[];
+  readonly claims: Readonly<Record<string, unknown>>;
+  readonly hasMutableBinaryClaims: boolean;
+}
 
-  const left = new Uint8Array(candidateDigest);
-  const right = new Uint8Array(storedDigest);
-  let diff = left.length ^ right.length;
-  const maxLength = Math.max(left.length, right.length);
+function digestCredential(credential: string): Uint8Array {
+  return createHash('sha256').update(CREDENTIAL_ENCODER.encode(credential)).digest();
+}
 
-  for (let index = 0; index < maxLength; index += 1) {
-    diff |= (left[index] ?? 0) ^ (right[index] ?? 0);
+/**
+ * Returns true if any nested property contains an `ArrayBuffer` or typed-array view.
+ *
+ * @internal
+ */
+export function containsMutableBinaryValue(
+  value: unknown,
+  seen: WeakSet<object> = new WeakSet<object>(),
+): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
   }
-
-  return diff === 0;
+  if (ArrayBuffer.isView(value) || value instanceof ArrayBuffer) {
+    return true;
+  }
+  if (seen.has(value)) {
+    return false;
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    return value.some((item) => containsMutableBinaryValue(item, seen));
+  }
+  for (const key of Object.keys(value)) {
+    if (containsMutableBinaryValue(Reflect.get(value, key), seen)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Creates an authenticator that accepts configured bearer tokens or API keys. */
 export function createStaticCredentialAuthenticator(
   options: StaticCredentialAuthenticatorOptions,
 ): AuthenticatorPort {
-  const entries = Object.entries(options.credentials);
+  const precomputedEntries: PrecomputedStaticCredential[] = Object.entries(options.credentials)
+    .map(([token, principal]) => {
+      const frozenClaims = deepCloneAndFreezeRecord(principal.claims ?? {});
+      return {
+        digest: digestCredential(token),
+        subject: principal.subject,
+        scopes: deepCloneAndFreezeStringArray(principal.scopes ?? []),
+        roles: deepCloneAndFreezeStringArray(principal.roles ?? []),
+        claims: frozenClaims,
+        hasMutableBinaryClaims: containsMutableBinaryValue(frozenClaims, new WeakSet<object>()),
+      };
+    });
 
   return {
-    async authenticate(request: AuthnRequest): Promise<AuthnResult> {
+    authenticate(request: AuthnRequest): AuthnResult {
       const presented = readPresentedCredential(request);
       if (!presented) {
         return { ok: false, reason: 'missing-credential' };
       }
 
-      let matched: StaticCredentialPrincipal | undefined;
-      for (const [token, principal] of entries) {
-        if (await constantTimeCredentialEquals(presented.token, token)) {
-          matched = principal;
+      const presentedDigest = digestCredential(presented.token);
+      let matched: PrecomputedStaticCredential | undefined;
+      for (const entry of precomputedEntries) {
+        if (timingSafeEqual(presentedDigest, entry.digest)) {
+          matched = entry;
         }
       }
 
@@ -261,10 +296,12 @@ export function createStaticCredentialAuthenticator(
         ok: true,
         principal: Object.freeze({
           subject: matched.subject,
-          scopes: deepCloneAndFreezeStringArray(matched.scopes ?? []),
-          roles: deepCloneAndFreezeStringArray(matched.roles ?? []),
+          scopes: matched.scopes,
+          roles: matched.roles,
           scheme: options.scheme ?? presented.scheme,
-          claims: deepCloneAndFreezeRecord(matched.claims ?? {}),
+          claims: matched.hasMutableBinaryClaims
+            ? deepCloneAndFreezeRecord(matched.claims)
+            : matched.claims,
         }),
       };
     },
