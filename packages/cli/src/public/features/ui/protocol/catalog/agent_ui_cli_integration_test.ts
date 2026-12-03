@@ -48,9 +48,9 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
   assertEquals(await fs.exists(`${root}/components/ui/flow-diagram.tsx`), true);
   assertEquals(await fs.exists(`${root}/assets/ui/flow-diagram.css`), true);
   const a2uiCss = await fs.readFile(`${root}/assets/styles.css`);
-  assertStringIncludes(a2uiCss, "./ui/a2ui-surface.css");
-  assertStringIncludes(a2uiCss, "./ui/progress.css");
-  assertStringIncludes(a2uiCss, "./ui/checkbox.css");
+  assertStringIncludes(a2uiCss, './ui/a2ui-surface.css');
+  assertStringIncludes(a2uiCss, './ui/progress.css');
+  assertStringIncludes(a2uiCss, './ui/checkbox.css');
   assertEquals(await fs.exists(`${root}/routes/api/a2ui/action.ts`), true);
   const actionRoute = await fs.readFile(`${root}/routes/api/a2ui/action.ts`);
   assertStringIncludes(actionRoute, 'createA2uiActionHandler');
@@ -68,7 +68,7 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
   await widgetCmd.parse(['mcp-ui-widget', '--json']);
   assertEquals(await widgetFs.exists(`${root}/assets/ui/mcp-app-frame.css`), true);
   const widgetCss = await widgetFs.readFile(`${root}/assets/styles.css`);
-  assertStringIncludes(widgetCss, "./ui/mcp-app-frame.css");
+  assertStringIncludes(widgetCss, './ui/mcp-app-frame.css');
 
   await command.parse([
     'mcp-apps',

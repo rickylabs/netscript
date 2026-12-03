@@ -384,12 +384,10 @@ export function McpAppFrameInternal(
 
     bridge.oncalltool = async (params) => {
       const cb = cur().onCallTool;
-      return cb
-        ? toSdkToolResult(await cb({ name: params.name, arguments: params.arguments }))
-        : {
-          isError: true,
-          content: [{ type: 'text', text: 'Tool invocation is not permitted by host policy.' }],
-        };
+      return cb ? toSdkToolResult(await cb({ name: params.name, arguments: params.arguments })) : {
+        isError: true,
+        content: [{ type: 'text', text: 'Tool invocation is not permitted by host policy.' }],
+      };
     };
 
     bridge.onreadresource = async (params) => {

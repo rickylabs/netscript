@@ -284,7 +284,10 @@ Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides
   assertStringIncludes(approvedWithResolution, 'ops@netscript.dev');
   assertStringIncludes(approvedWithResolution, 'datetime="2026-12-03T12:18:04Z">12:18 UTC</time>');
   assertStringIncludes(approvedWithResolution, 'aud_8812c');
-  assertStringIncludes(approvedWithResolution, 'data-part="footnote">Traffic after approval · 100% canary</p>');
+  assertStringIncludes(
+    approvedWithResolution,
+    'data-part="footnote">Traffic after approval · 100% canary</p>',
+  );
 });
 
 Deno.test('FlowDiagram derives root state, shows visible node status words, and builds dynamic legend from present statuses only', () => {
