@@ -1,7 +1,13 @@
-/** Native message append policy over the existing TanStack chunk protocol. @module */
+/** Native message, A2UI, and MCP App append replay policy over the TanStack chunk protocol. @module */
 import type { StreamChunk, UIMessage } from '@tanstack/ai';
 import { StreamProcessor } from '@tanstack/ai/client';
 import { toMessageEchoChunks } from '@durable-streams/tanstack-ai-transport';
+import {
+  foldA2uiCustomChunk,
+  foldMcpAppCustomChunk,
+  NETSCRIPT_CHAT_A2UI_CHUNK,
+  NETSCRIPT_CHAT_MCP_APP_CHUNK,
+} from '../runtime/ai/a2ui/durable-chunks.ts';
 
 const MESSAGE_APPEND = 'netscript.chat.messages';
 
@@ -16,13 +22,14 @@ export function chatMessageChunks(messages: readonly unknown[]): readonly unknow
   return chunks;
 }
 
-/** Replay native appends and ordinary chunks through one upstream reducer. */
+/** Replay native appends, A2UI/MCP-App CUSTOM chunks, and ordinary chunks through one upstream reducer. */
 export function createChatMessageReplay(initialMessages: readonly unknown[] = []): {
   readonly apply: (chunk: unknown) => unknown;
   readonly messages: () => readonly unknown[];
 } {
   const processor = new StreamProcessor();
   processor.setMessages(structuredClone(initialMessages) as UIMessage[]);
+  const seenA2uiSeqs = new Set<string>();
   return {
     messages: () => processor.getMessages(),
     apply(chunk) {
@@ -34,6 +41,18 @@ export function createChatMessageReplay(initialMessages: readonly unknown[] = []
         for (const message of record.value as UIMessage[]) messages.set(message.id, message);
         processor.setMessages([...messages.values()]);
         // Consumers speak the standard snapshot protocol, not the storage extension.
+        return { type: 'MESSAGES_SNAPSHOT', messages: processor.getMessages() };
+      }
+      if (record.type === 'CUSTOM' && record.name === NETSCRIPT_CHAT_A2UI_CHUNK) {
+        const cloned: unknown[] = structuredClone(processor.getMessages());
+        foldA2uiCustomChunk(cloned, record.value, seenA2uiSeqs);
+        processor.setMessages(cloned as UIMessage[]);
+        return { type: 'MESSAGES_SNAPSHOT', messages: processor.getMessages() };
+      }
+      if (record.type === 'CUSTOM' && record.name === NETSCRIPT_CHAT_MCP_APP_CHUNK) {
+        const cloned: unknown[] = structuredClone(processor.getMessages());
+        foldMcpAppCustomChunk(cloned, record.value);
+        processor.setMessages(cloned as UIMessage[]);
         return { type: 'MESSAGES_SNAPSHOT', messages: processor.getMessages() };
       }
       const previousLength = processor.getMessages().length;

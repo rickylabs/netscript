@@ -31,8 +31,8 @@ import {
 import { stream } from '@durable-streams/client';
 import { buildStreamUrl, getStreamsAuth, getStreamsUrl } from '@netscript/plugin-streams-core';
 import type { ModelMessage, UIMessage } from '@tanstack/ai';
-import { projectChatSnapshot } from './project-chat-snapshot.ts';
-export { projectChatSnapshot } from './project-chat-snapshot.ts';
+import { projectChatSnapshot, type RenderPart } from './project-chat-snapshot.ts';
+export { projectChatSnapshot, type RenderPart } from './project-chat-snapshot.ts';
 import { createChatSubscriptionHub } from '../../internal/chat-subscription-hub.ts';
 import { subscribeChatStream } from '../../internal/chat-stream-subscription.ts';
 import type { NetScriptChatProducer } from './chat-producer.ts';
@@ -132,33 +132,7 @@ export type NetScriptChatSendMessage =
     }
   >;
 
-/**
- * A minimal, NetScript-owned renderable unit emitted by the one-projection
- * reducer ({@link projectChatSnapshot}).
- *
- * The rich `RenderPart` used by the chat UI is owned by fresh-ui / FB2; this is
- * the self-contained local shape that keeps `@netscript/fresh/ai` doc-lint clean
- * and gives FB2 a stable contract to widen. A part is either reduced message
- * `text` or a `tool` card reduced from the same chunk log.
- */
-export interface RenderPart {
-  /** Whether this part renders message text or a tool card. */
-  readonly kind: 'text' | 'tool';
-  /** Stable id of this part within the transcript. */
-  readonly id: string;
-  /** Author role the part belongs to. */
-  readonly role: 'system' | 'user' | 'assistant' | 'tool';
-  /** Reduced text (present when `kind === 'text'`). */
-  readonly text?: string;
-  /** Invoked tool name (present when `kind === 'tool'`). */
-  readonly toolName?: string;
-  /** Lifecycle state of the tool card as reduced from the chunk log. */
-  readonly toolState?: 'pending' | 'streaming' | 'complete' | 'error';
-  /** Reduced tool input (may be partial while `streaming`). */
-  readonly input?: unknown;
-  /** Reduced tool output, present once `complete`. */
-  readonly output?: unknown;
-}
+/** Re-exported from `./project-chat-snapshot.ts` to preserve the F-1 file budget. */
 
 /**
  * Authorization hook for a durable chat session.

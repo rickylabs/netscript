@@ -209,23 +209,24 @@ uses the unmodified region name as the native Preact key and does not rewrite se
 
 ## Subpaths at a glance
 
-| Subpath         | What it gives you                                                                     |
-| --------------- | ------------------------------------------------------------------------------------- |
-| `.`             | Cross-cutting page-loader cache helpers (`hasAllCacheEntries`, `minCachedAt`)         |
-| `./builders`    | `definePage`, `definePartial`, `defineStatsPartial` — the fluent page builders        |
-| `./route`       | `defineRouteContract`, `bindRoutePattern`, `paginationSearchSchema`, route references |
-| `./form`        | The `Form` component, Standard Schema adapter, CSRF and intent helpers                |
-| `./defer`       | `DeferPage`, `Deferred`, defer policies and decision helpers                          |
-| `./query`       | `QueryIsland`, hydration, query hooks, server-cache invalidation helper               |
-| `./server`      | `defineFreshApp`, standard cache route, streaming response helpers                    |
-| `./desktop`     | `bindDesktopRpcWindow` — oRPC over one Deno Desktop window, inert elsewhere           |
-| `./streams`     | `createNetScriptStreamDB`, `useLiveQuery`, `useLiveSuspenseQuery`                     |
-| `./ai`          | Chat connection and stream-proxy helpers for AI-backed pages                          |
-| `./interactive` | `usePromise` and promise helpers for interactive islands                              |
-| `./navigation`  | Ordered partial navigation lifecycle, route events, and keyed Fresh boundaries        |
-| `./vite`        | `createNetScriptVitePlugin` — codegen for routes and bindings                         |
-| `./error`       | `ErrorDisplay`, `errorHandler`, typed error classification and extraction             |
-| `./testing`     | Mock route contexts and defer policies for page tests                                 |
+| Subpath         | What it gives you                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------------------------ |
+| `.`             | Cross-cutting page-loader cache helpers (`hasAllCacheEntries`, `minCachedAt`)                                |
+| `./builders`    | `definePage`, `definePartial`, `defineStatsPartial` — the fluent page builders                               |
+| `./route`       | `defineRouteContract`, `bindRoutePattern`, `paginationSearchSchema`, route references                        |
+| `./form`        | The `Form` component, Standard Schema adapter, CSRF and intent helpers                                       |
+| `./defer`       | `DeferPage`, `Deferred`, defer policies and decision helpers                                                 |
+| `./query`       | `QueryIsland`, hydration, query hooks, server-cache invalidation helper                                      |
+| `./server`      | `defineFreshApp`, standard cache route, streaming response helpers                                           |
+| `./desktop`     | `bindDesktopRpcWindow` — oRPC over one Deno Desktop window, inert elsewhere                                  |
+| `./streams`     | `createNetScriptStreamDB`, `useLiveQuery`, `useLiveSuspenseQuery`                                            |
+| `./ai`          | Browser-safe durable chat connections, One-Projection Law A2UI/MCP-App folding, and `projectHistoryForModel` |
+| `./ai/sandbox`  | Two-origin MCP Apps sandbox proxy, server-held invocation grants, and A2UI action/approval handlers          |
+| `./interactive` | `usePromise` and promise helpers for interactive islands                                                     |
+| `./navigation`  | Ordered partial navigation lifecycle, route events, and keyed Fresh boundaries                               |
+| `./vite`        | `createNetScriptVitePlugin` — codegen for routes and bindings                                                |
+| `./error`       | `ErrorDisplay`, `errorHandler`, typed error classification and extraction                                    |
+| `./testing`     | Mock route contexts and defer policies for page tests                                                        |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/fresh@<version>`](https://jsr.io/@netscript/fresh/doc).

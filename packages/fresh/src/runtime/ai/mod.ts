@@ -107,3 +107,61 @@ export {
   type NetScriptChatStreamProxyHandler,
   type NetScriptChatStreamProxyOptions,
 } from './stream-proxy.ts';
+
+// ---------------------------------------------------------------------------
+// RFC 0014 S6 — Durable A2UI v1.0 & MCP App projection + model-facing history
+// boundary (100% browser-safe; zero server-only runtime imports).
+// ---------------------------------------------------------------------------
+
+export { A2UI_PROTOCOL_VERSION } from '@netscript/ai/a2ui';
+export type {
+  A2uiAccessibilityAttributes,
+  A2uiAction,
+  A2uiCheckRule,
+  A2uiChildList,
+  A2uiComponentNode,
+  A2uiDataBinding,
+  A2uiDynamicBoolean,
+  A2uiDynamicString,
+  A2uiDynamicValue,
+  A2uiEventAction,
+  A2uiExtensions,
+  A2uiFunctionAction,
+  A2uiFunctionCall,
+  A2uiFunctionError,
+  A2uiFunctionResponse,
+  A2uiTemplateChildList,
+  AgentFunctionResponseMessage,
+  AgentToRendererMessage,
+  CallRendererFunctionMessage,
+  CreateSurfaceMessage,
+  DeleteSurfaceMessage,
+  UpdateComponentsMessage,
+  UpdateDataModelMessage,
+} from '@netscript/ai/a2ui';
+export type {
+  McpUiResourceCsp,
+  McpUiResourceMeta,
+  McpUiResourcePermissions,
+} from '@netscript/ai/mcp-apps';
+
+export {
+  type ProjectChatSnapshotOptions,
+  type TypedResultA2uiProjector,
+} from './project-chat-snapshot.ts';
+export {
+  type ChatA2uiCustomPayload,
+  type ChatA2uiStreamStatus,
+  type ChatMcpAppCustomPayload,
+  createChatA2uiChunk,
+  createChatMcpAppChunk,
+  type DurableA2uiSurfacePart,
+  type DurableA2uiSurfaceState,
+  type DurableMcpAppPart,
+  NETSCRIPT_CHAT_A2UI_CHUNK,
+  NETSCRIPT_CHAT_MCP_APP_CHUNK,
+} from './a2ui/durable-chunks.ts';
+export {
+  projectHistoryForModel,
+  type ProjectHistoryForModelOptions,
+} from './a2ui/history-projection.ts';
