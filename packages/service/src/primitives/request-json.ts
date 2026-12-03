@@ -41,6 +41,12 @@ export interface RawRequestContext {
  * @returns Parsed JSON body resolved from `request.json()`.
  * @example
  * ```ts
+ * import {
+ *   readJsonFast,
+ *   type RawRequestContext,
+ * } from '@netscript/service/http';
+ *
+ * declare const c: RawRequestContext;
  * const body = await readJsonFast<{ id: string }>(c);
  * ```
  */
