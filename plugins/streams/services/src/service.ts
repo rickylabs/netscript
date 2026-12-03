@@ -92,6 +92,13 @@ async function resolveHubCorsHeaders(
   },
   fallbackOrigins: readonly string[],
   defaultExposeHeaders: readonly string[],
+  resolveDynamicOrigin?: (req: {
+    readonly method: string;
+    readonly path: string;
+    readonly target: string;
+    header(name: string): string | undefined;
+    headers(): Headers;
+  }) => Promise<string | undefined>,
 ): Promise<Readonly<Record<string, string>> | undefined> {
   const effectiveOrigin = cors?.origin ?? fallbackOrigins;
   const requestOrigin = req.header('origin');
@@ -104,20 +111,8 @@ async function resolveHubCorsHeaders(
     if (!requestOrigin || !effectiveOrigin.includes(requestOrigin)) return undefined;
     if (requestOrigin === '*' && cors?.credentials) return undefined;
     allowOrigin = requestOrigin;
-  } else if (typeof effectiveOrigin === 'function') {
-    const contextShim = {
-      req: {
-        header: (name?: string) => (name ? req.header(name) : undefined),
-        url: `http://127.0.0.1${req.target}`,
-        path: req.path,
-        method: req.method,
-        raw: new Request(`http://127.0.0.1${req.target}`, {
-          method: req.method,
-          headers: req.headers(),
-        }),
-      },
-    } as unknown as Parameters<typeof effectiveOrigin>[1];
-    const resolved = await effectiveOrigin(requestOrigin ?? '', contextShim);
+  } else if (typeof effectiveOrigin === 'function' && resolveDynamicOrigin) {
+    const resolved = await resolveDynamicOrigin(req);
     if (!resolved || (resolved === '*' && cors?.credentials)) return undefined;
     allowOrigin = resolved;
   }
@@ -206,6 +201,34 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
         Boolean(Deno.env.get('NETSCRIPT_TLS_CERT_FILE') && Deno.env.get('NETSCRIPT_TLS_KEY_FILE'));
       const isPublicAuth = 'public' in options.auth && options.auth.public === true;
       const fallbackOrigins = options.cors?.origin === undefined ? readEnvCorsOrigins() : [];
+      const originFn = typeof options.cors?.origin === 'function' ? options.cors.origin : undefined;
+      let resolveDynamicOrigin:
+        | ((req: {
+          readonly method: string;
+          readonly target: string;
+          headers(): Headers;
+        }) => Promise<string | undefined>)
+        | undefined;
+      if (originFn) {
+        const { Hono } = await import('hono');
+        const originApp = new Hono();
+        originApp.all('*', async (c) => {
+          const resolved = await originFn(c.req.header('origin') ?? '', c);
+          return new Response(null, {
+            status: 204,
+            headers: resolved ? { 'x-resolved-origin': resolved } : undefined,
+          });
+        });
+        resolveDynamicOrigin = async (req) => {
+          const res = await originApp.fetch(
+            new Request(`http://127.0.0.1${req.target}`, {
+              method: req.method,
+              headers: req.headers(),
+            }),
+          );
+          return res.headers.get('x-resolved-origin') ?? undefined;
+        };
+      }
       const hubResult = startTcpSseHubOrFallback({
         enabled: true,
         hasTls,
@@ -216,7 +239,13 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
         upstreamBaseUrl: `http://127.0.0.1:${internalPort}`,
         onBeforeDeliver: dataDir ? (req) => waitForFileStreamRead(server, req.path) : undefined,
         resolveHeaders: (req) =>
-          resolveHubCorsHeaders(options.cors, req, fallbackOrigins, DEFAULT_EXPOSE_HEADERS),
+          resolveHubCorsHeaders(
+            options.cors,
+            req,
+            fallbackOrigins,
+            DEFAULT_EXPOSE_HEADERS,
+            resolveDynamicOrigin,
+          ),
         authorize: isPublicAuth ? undefined : async (req) => {
           if (!('authn' in options.auth) || !options.auth.authn) {
             return { ok: false, status: 401, message: 'Unauthorized' };
