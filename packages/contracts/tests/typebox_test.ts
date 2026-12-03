@@ -300,6 +300,19 @@ Deno.test('typeboxSchema normalizes tuples for Draft 2020-12/OpenAPI 3.1 while r
   assertEquals('prefixItems' in emptyJson, false);
   assertEquals('additionalItems' in emptyJson, false);
 
+  const emptyDraft07In = EmptyTuple['~standard'].jsonSchema.input({ target: 'draft-07' });
+  const emptyDraft07Out = EmptyTuple['~standard'].jsonSchema.output({ target: 'draft-07' });
+  for (const draft07Empty of [emptyDraft07In, emptyDraft07Out]) {
+    assertEquals(draft07Empty, {
+      type: 'array',
+      items: false,
+      minItems: 0,
+      maxItems: 0,
+    });
+    assertEquals('prefixItems' in draft07Empty, false);
+    assertEquals('additionalItems' in draft07Empty, false);
+  }
+
   const converter = createTypeBoxOpenApiConverter();
   const [, converted] = converter.convert(Pair, {});
   assertEquals('prefixItems' in converted, true);

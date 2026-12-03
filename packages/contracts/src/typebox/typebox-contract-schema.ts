@@ -240,12 +240,15 @@ function cloneJsonSchemaNode(
   target: string,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const isEmptyTuple = Array.isArray(node.items) && node.items.length === 0;
   const isDraft2020Tuple = target !== 'draft-07' && Array.isArray(node.items);
 
   for (const [key, entry] of Object.entries(node)) {
     // Strip internal TypeBox metadata ('~kind', '~refine', '~codec', etc.) only at schema-keyword positions.
     if (key.startsWith('~')) continue;
-    if (isDraft2020Tuple && (key === 'items' || key === 'additionalItems')) continue;
+    if ((isDraft2020Tuple || isEmptyTuple) && (key === 'items' || key === 'additionalItems')) {
+      continue;
+    }
 
     let cloned: unknown;
     if (SCHEMA_MAP_KEYWORDS.has(key)) {
@@ -275,32 +278,25 @@ function cloneJsonSchemaNode(
     }
   }
 
-  if (isDraft2020Tuple) {
+  if (isEmptyTuple) {
+    setOwnDataProperty(out, 'items', false);
+    if (typeof out.maxItems !== 'number') {
+      setOwnDataProperty(out, 'maxItems', 0);
+    }
+  } else if (isDraft2020Tuple) {
     const tupleItems = node.items as readonly unknown[];
-    if (tupleItems.length > 0) {
-      setOwnDataProperty(
-        out,
-        'prefixItems',
-        tupleItems.map((item) => {
-          const itemCloned = cloneJsonSchemaValueOrBool(item, target);
-          return itemCloned === undefined ? null : itemCloned;
-        }),
-      );
-      if (node.additionalItems !== undefined) {
-        const clonedItems = cloneJsonSchemaValueOrBool(node.additionalItems, target);
-        if (clonedItems !== undefined) {
-          setOwnDataProperty(out, 'items', clonedItems);
-        }
-      }
-    } else {
-      if (node.additionalItems !== undefined) {
-        const clonedItems = cloneJsonSchemaValueOrBool(node.additionalItems, target);
-        if (clonedItems !== undefined) {
-          setOwnDataProperty(out, 'items', clonedItems);
-        }
-      }
-      if (node.additionalItems === false && node.maxItems === undefined) {
-        setOwnDataProperty(out, 'maxItems', 0);
+    setOwnDataProperty(
+      out,
+      'prefixItems',
+      tupleItems.map((item) => {
+        const itemCloned = cloneJsonSchemaValueOrBool(item, target);
+        return itemCloned === undefined ? null : itemCloned;
+      }),
+    );
+    if (node.additionalItems !== undefined) {
+      const clonedItems = cloneJsonSchemaValueOrBool(node.additionalItems, target);
+      if (clonedItems !== undefined) {
+        setOwnDataProperty(out, 'items', clonedItems);
       }
     }
   }
