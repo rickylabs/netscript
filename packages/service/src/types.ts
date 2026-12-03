@@ -286,6 +286,20 @@ export interface ServeOptions {
    * set) before defaulting to plain HTTP/1.1.
    */
   tls?: ServiceTlsOptions;
+
+  /**
+   * Opt-in multi-worker `SO_REUSEPORT` listener clustering configuration.
+   * Passing `workers > 1` enables `Deno.serve({ reusePort: true })` (requires
+   * `--unstable-net` on POSIX; unsupported on Windows). When `workerUrl` is
+   * set, `workers - 1` sibling Web Worker isolates are spawned and standalone
+   * binaries must include that entrypoint via `deno compile --include`.
+   */
+  cluster?: {
+    /** Total worker listeners sharing `(hostname, port)` via `reusePort: true` (`>= 1`). */
+    readonly workers: number;
+    /** Optional sibling Web Worker module URL spawned for clustered listeners. */
+    readonly workerUrl?: string | URL;
+  };
 }
 
 /** Result returned by oRPC-compatible fetch handlers. */
