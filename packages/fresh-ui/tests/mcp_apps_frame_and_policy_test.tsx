@@ -966,3 +966,51 @@ Deno.test('McpApp guest write suppresses echo on active bridge and delivers fres
     dom.restore();
   }
 });
+
+Deno.test('McpAppFrame wraps all states in shared host chrome, never asserts Sandboxed before initialized, surfaces blocked error code visibly, and sizes iframe via CSS custom property', () => {
+  const blocked = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://console.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+      resourceHtml: '<div>blocked</div>',
+    }),
+  );
+  assertStringIncludes(blocked, 'data-part="chrome"');
+  assertStringIncludes(blocked, 'data-part="source-row"');
+  assertStringIncludes(blocked, 'ui://netscript/traffic-split');
+  assertStringIncludes(blocked, 'INVALID_SANDBOX_PROXY_URL');
+  assertStringIncludes(blocked, 'data-part="error-notice"');
+  assertFalse(blocked.includes('data-part="trust"'));
+  assertFalse(blocked.includes('Sandboxed'));
+  assertFalse(blocked.includes('data-part="display-toggle"'));
+
+  const waiting = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://sandbox.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+    }),
+  );
+  assertStringIncludes(waiting, 'data-part="chrome"');
+  assertStringIncludes(waiting, 'data-part="loading-skeleton"');
+  assertStringIncludes(waiting, 'Verifying origin…');
+  assertFalse(waiting.includes('data-part="trust"'));
+  assertFalse(waiting.includes('Sandboxed'));
+  assertFalse(waiting.includes('data-part="display-toggle"'));
+
+  const mounting = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://sandbox.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+      resourceHtml: '<div>guest</div>',
+      initialHeight: 360,
+    }),
+  );
+  assertStringIncludes(mounting, 'data-display-mode="inline"');
+  assertStringIncludes(mounting, '--ns-mcp-app-height: 360px');
+  assertStringIncludes(mounting, 'Connecting…');
+  assertFalse(mounting.includes('data-part="trust"'));
+  assertFalse(mounting.includes('Sandboxed'));
+});

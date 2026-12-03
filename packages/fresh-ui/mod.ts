@@ -20,6 +20,13 @@ export {
   type PrimitiveChild,
   type PrimitiveChildren,
   type PrimitiveNode,
+  resolveRiskTone,
+  resolveStatusTone,
+  RISK_TONE_BY_LEVEL,
+  type SharedRiskKey,
+  type SharedStatusKey,
+  STATUS_TONE_BY_KEY,
+  type StatusTone,
   type VisuallyHiddenStyle,
 } from './primitives.tsx';
 export {

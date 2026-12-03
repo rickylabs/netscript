@@ -34,8 +34,11 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
 
   await command.parse(['a2ui', '--routes', '--json']);
   assertEquals(await fs.exists(`${root}/islands/ui/A2uiSurfaceIsland.tsx`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/a2ui-surface.css`), true);
   assertEquals(await fs.exists(`${root}/components/ui/tool-approval-card.tsx`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/tool-approval-card.css`), true);
   assertEquals(await fs.exists(`${root}/components/ui/flow-diagram.tsx`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/flow-diagram.css`), true);
   assertEquals(await fs.exists(`${root}/routes/api/a2ui/action.ts`), true);
   const actionRoute = await fs.readFile(`${root}/routes/api/a2ui/action.ts`);
   assertStringIncludes(actionRoute, 'createA2uiActionHandler');
@@ -50,6 +53,7 @@ Deno.test('netscript ui:add a2ui and mcp-apps install copy-owned islands and opt
     'http://127.0.0.1:5173',
   ]);
   assertEquals(await fs.exists(`${root}/islands/ui/McpAppFrameIsland.tsx`), true);
+  assertEquals(await fs.exists(`${root}/assets/ui/mcp-app-frame.css`), true);
   assertEquals(await fs.exists(`${root}/islands/ui/McpUiWidget.tsx`), true);
   assertEquals(await fs.exists(`${root}/routes/api/mcp-apps/call.ts`), true);
   assertEquals(await fs.exists(`${root}/routes/mcp-sandbox.ts`), true);

@@ -15,6 +15,7 @@ import {
   normalizeMcpUiPermissions,
   sanitizeMcpUiCsp,
 } from '@netscript/ai/mcp-apps';
+import { Icon } from '../../presentation/primitives.tsx';
 import type { A2uiRenderNode } from '../../a2ui/domain/registry-types.ts';
 import { OriginCheckedPostMessageTransport } from '../adapters/origin-checked-transport.ts';
 import {
@@ -52,81 +53,108 @@ function serializeToolInput(value: Readonly<Record<string, unknown>>): string | 
   }
 }
 
+function extractOriginHostname(origin: string): string {
+  try {
+    return new URL(origin).hostname;
+  } catch {
+    return origin;
+  }
+}
+
 /** Internal frame component supporting per-mount guest echo suppression without mutating `toolInput`. */
 export function McpAppFrameInternal(
   props: McpAppFrameProps & {
     readonly suppressedToolInputJsonRef?: { current: string | undefined };
   },
 ): A2uiRenderNode {
-  const { suppressedToolInputJsonRef, ...frameProps } = props;
-  const theme = frameProps.theme ?? 'studio-utility';
-  const colorScheme = frameProps.colorScheme ?? 'light';
-  const initialHeight = frameProps.initialHeight !== undefined &&
-      Number.isFinite(frameProps.initialHeight)
-    ? clampWidgetDimensions({ height: frameProps.initialHeight }).height ?? 320
+  const { suppressedToolInputJsonRef, ...fp } = props;
+  const theme = fp.theme ?? 'studio-utility';
+  const colorScheme = fp.colorScheme ?? 'light';
+  const initialHeight = fp.initialHeight !== undefined && Number.isFinite(fp.initialHeight)
+    ? clampWidgetDimensions({ height: fp.initialHeight }).height ?? 320
     : 320;
 
   const [height, setHeight] = useState<number>(initialHeight);
   const [status, setStatus] = useState<McpAppBridgeStatus>(
-    frameProps.resourceHtml === undefined ? 'waiting-resource' : 'mounting',
+    fp.resourceHtml === undefined ? 'waiting-resource' : 'mounting',
   );
   const [initialized, setInitialized] = useState<boolean>(false);
+  const [errorDetail, setErrorDetail] = useState<
+    { readonly code: string; readonly message: string } | null
+  >(null);
+  const [uncontrolledDisplayMode, setUncontrolledDisplayMode] = useState<'inline' | 'fullscreen'>(
+    fp.displayMode ?? 'inline',
+  );
+
+  const displayMode = fp.displayMode ?? uncontrolledDisplayMode;
 
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const bridgeRef = useRef<AppBridge | null>(null);
   const lastSentToolInputJsonRef = useRef<string | undefined>(undefined);
-  const propsRef = useRef<McpAppFrameProps>(frameProps);
-  propsRef.current = frameProps;
+  const propsRef = useRef<McpAppFrameProps>(fp);
+  propsRef.current = fp;
 
   const computed = useMemo(
     () =>
       computeMcpAppFrameAttributes({
-        sandboxProxyUrl: frameProps.sandboxProxyUrl,
-        resourceUri: frameProps.resourceUri,
-        resourceHtml: frameProps.resourceHtml,
-        permissions: frameProps.permissions,
-        title: frameProps.title,
-        hostOrigin: frameProps.hostOrigin,
+        sandboxProxyUrl: fp.sandboxProxyUrl,
+        resourceUri: fp.resourceUri,
+        resourceHtml: fp.resourceHtml,
+        permissions: fp.permissions,
+        title: fp.title,
+        hostOrigin: fp.hostOrigin,
       }),
-    [
-      frameProps.sandboxProxyUrl,
-      frameProps.resourceUri,
-      frameProps.resourceHtml,
-      frameProps.permissions,
-      frameProps.title,
-      frameProps.hostOrigin,
-    ],
+    [fp.sandboxProxyUrl, fp.resourceUri, fp.resourceHtml, fp.permissions, fp.title, fp.hostOrigin],
   );
 
   const linkPolicy = useMemo(
-    () => frameProps.linkPolicy ?? createOriginCheckedLinkPolicy(),
-    [frameProps.linkPolicy],
+    () => fp.linkPolicy ?? createOriginCheckedLinkPolicy(),
+    [fp.linkPolicy],
   );
 
-  const rootClass = frameProps.class ? `ns-mcp-app-frame ${frameProps.class}` : 'ns-mcp-app-frame';
+  const rootClass = fp.class ? `ns-mcp-app-frame ${fp.class}` : 'ns-mcp-app-frame';
 
-  // Sync live 76-key DTCG host styles to an already-initialized AppBridge on theme/scheme change.
+  const setDisplayMode = (next: 'inline' | 'fullscreen'): void => {
+    if (fp.displayMode === undefined) setUncontrolledDisplayMode(next);
+    fp.onDisplayModeChange?.(next);
+  };
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (displayMode === 'fullscreen') {
+      if (typeof dialog.showModal === 'function' && !dialog.open) {
+        try {
+          dialog.showModal();
+        } catch {
+          // Minimal test DOMs fall back cleanly via data-display-mode.
+        }
+      }
+    } else if (typeof dialog.close === 'function' && dialog.open) {
+      dialog.close();
+    }
+  }, [displayMode]);
+
   useEffect(() => {
     const bridge = bridgeRef.current;
     if (!bridge || !initialized) return;
     try {
-      const nextContext = buildMcpUiHostContext(theme, colorScheme, frameProps.customStylesBundle);
-      void bridge.sendHostContextChange(nextContext);
+      void bridge.sendHostContextChange(
+        buildMcpUiHostContext(theme, colorScheme, fp.customStylesBundle),
+      );
     } catch (error) {
       propsRef.current.onError?.({
         code: 'HOST_CONTEXT_SYNC_FAILED',
         message: error instanceof Error ? error.message : String(error),
       });
     }
-  }, [theme, colorScheme, frameProps.customStylesBundle, initialized]);
+  }, [theme, colorScheme, fp.customStylesBundle, initialized]);
 
-  // Deliver tool-input / tool-input-partial / tool-result / tool-cancelled once initialized.
-  // Freshly initialized bridges (including remounts) ALWAYS receive the latest `toolInput`;
-  // active bridges suppress redundant identical or guest-originated echo updates.
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || frameProps.toolInput === undefined) return;
-    const nextJson = serializeToolInput(frameProps.toolInput);
+    if (!bridge || !initialized || fp.toolInput === undefined) return;
+    const nextJson = serializeToolInput(fp.toolInput);
     const alreadySyncedThisBridge = lastSentToolInputJsonRef.current !== undefined;
     if (alreadySyncedThisBridge && nextJson !== undefined) {
       if (nextJson === lastSentToolInputJsonRef.current) return;
@@ -140,36 +168,37 @@ export function McpAppFrameInternal(
       suppressedToolInputJsonRef.current = undefined;
     }
     lastSentToolInputJsonRef.current = nextJson;
-    void bridge.sendToolInput({ arguments: { ...frameProps.toolInput } });
-  }, [frameProps.toolInput, initialized]);
+    void bridge.sendToolInput({ arguments: { ...fp.toolInput } });
+  }, [fp.toolInput, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || frameProps.toolInputPartial === undefined) return;
-    void bridge.sendToolInputPartial({ arguments: { ...frameProps.toolInputPartial } });
-  }, [frameProps.toolInputPartial, initialized]);
+    if (!bridge || !initialized || fp.toolInputPartial === undefined) return;
+    void bridge.sendToolInputPartial({ arguments: { ...fp.toolInputPartial } });
+  }, [fp.toolInputPartial, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || frameProps.toolResult === undefined) return;
-    void bridge.sendToolResult(toSdkToolResult(frameProps.toolResult));
-  }, [frameProps.toolResult, initialized]);
+    if (!bridge || !initialized || fp.toolResult === undefined) return;
+    void bridge.sendToolResult(toSdkToolResult(fp.toolResult));
+  }, [fp.toolResult, initialized]);
 
   useEffect(() => {
     const bridge = bridgeRef.current;
-    if (!bridge || !initialized || frameProps.toolCancelled === undefined) return;
-    void bridge.sendToolCancelled({ reason: frameProps.toolCancelled.reason });
-  }, [frameProps.toolCancelled, initialized]);
+    if (!bridge || !initialized || fp.toolCancelled === undefined) return;
+    void bridge.sendToolCancelled({ reason: fp.toolCancelled.reason });
+  }, [fp.toolCancelled, initialized]);
 
-  // Mount & wire AppBridge + OriginCheckedPostMessageTransport whenever sandbox key or HTML changes.
   useEffect(() => {
     lastSentToolInputJsonRef.current = undefined;
+    setErrorDetail(null);
     if (!computed.ok) {
       setStatus('blocked');
+      setErrorDetail({ code: 'INVALID_SANDBOX_PROXY_URL', message: computed.reason });
       propsRef.current.onError?.({ code: 'INVALID_SANDBOX_PROXY_URL', message: computed.reason });
       return;
     }
-    if (frameProps.resourceHtml === undefined) {
+    if (fp.resourceHtml === undefined) {
       setStatus('waiting-resource');
       setInitialized(false);
       return;
@@ -186,41 +215,40 @@ export function McpAppFrameInternal(
 
     let initialHostContext: McpUiHostContext;
     try {
+      const cur = propsRef.current;
       initialHostContext = buildMcpUiHostContext(
-        propsRef.current.theme ?? 'studio-utility',
-        propsRef.current.colorScheme ?? 'light',
-        propsRef.current.customStylesBundle,
+        cur.theme ?? 'studio-utility',
+        cur.colorScheme ?? 'light',
+        cur.customStylesBundle,
       );
     } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
       setStatus('error');
-      propsRef.current.onError?.({
-        code: 'INVALID_HOST_STYLES',
-        message: error instanceof Error ? error.message : String(error),
-      });
+      setErrorDetail({ code: 'INVALID_HOST_STYLES', message: msg });
+      propsRef.current.onError?.({ code: 'INVALID_HOST_STYLES', message: msg });
       return;
     }
 
-    const hostOrigin = resolveCurrentHostOrigin(propsRef.current.hostOrigin);
+    const cur0 = propsRef.current;
+    const hostOrigin = resolveCurrentHostOrigin(cur0.hostOrigin);
     const disallowedOrigins = [
-      ...(propsRef.current.disallowedCspOrigins ?? []),
+      ...(cur0.disallowedCspOrigins ?? []),
       computed.origin,
       ...(hostOrigin ? [hostOrigin] : []),
     ];
-    const sanitizedCsp = sanitizeMcpUiCsp(propsRef.current.csp, { disallowedOrigins });
-    const normalizedPermissions = normalizeMcpUiPermissions(propsRef.current.permissions);
+    const sanitizedCsp = sanitizeMcpUiCsp(cur0.csp, { disallowedOrigins });
+    const normalizedPermissions = normalizeMcpUiPermissions(cur0.permissions);
 
     const bridge = new AppBridge(
       null,
-      propsRef.current.hostInfo ?? { name: 'netscript-fresh-ui', version: '0.0.10' },
+      cur0.hostInfo ?? { name: 'netscript-fresh-ui', version: '0.0.10' },
       {
-        openLinks: propsRef.current.onOpenLink ? {} : undefined,
-        serverTools: propsRef.current.onCallTool ? {} : undefined,
-        serverResources: propsRef.current.onReadResource || propsRef.current.onListResources
-          ? {}
-          : undefined,
-        downloadFile: propsRef.current.onDownloadFile ? {} : undefined,
-        message: propsRef.current.onMessage ? { text: {} } : undefined,
-        updateModelContext: propsRef.current.onUpdateModelContext ? { text: {} } : undefined,
+        openLinks: cur0.onOpenLink ? {} : undefined,
+        serverTools: cur0.onCallTool ? {} : undefined,
+        serverResources: cur0.onReadResource || cur0.onListResources ? {} : undefined,
+        downloadFile: cur0.onDownloadFile ? {} : undefined,
+        message: cur0.onMessage ? { text: {} } : undefined,
+        updateModelContext: cur0.onUpdateModelContext ? { text: {} } : undefined,
       },
       { hostContext: initialHostContext },
     );
@@ -278,8 +306,7 @@ export function McpAppFrameInternal(
     };
 
     bridge.onsizechange = (params) => {
-      if (disposed) return;
-      scheduleResize({ width: params.width, height: params.height });
+      if (!disposed) scheduleResize({ width: params.width, height: params.height });
     };
 
     bridge.onopenlink = async (params) => {
@@ -354,14 +381,22 @@ export function McpAppFrameInternal(
       const requestedMode = params.mode === 'fullscreen' || params.mode === 'pip'
         ? params.mode
         : 'inline';
-      if (!propsRef.current.onRequestDisplayMode) return { mode: 'inline' };
-      return { mode: await propsRef.current.onRequestDisplayMode(requestedMode) };
+      if (propsRef.current.onRequestDisplayMode) {
+        const resolved = await propsRef.current.onRequestDisplayMode(requestedMode);
+        if (resolved === 'fullscreen' || resolved === 'inline') setDisplayMode(resolved);
+        return { mode: resolved };
+      }
+      if (requestedMode === 'fullscreen' || requestedMode === 'inline') {
+        setDisplayMode(requestedMode);
+        return { mode: requestedMode };
+      }
+      return { mode: 'inline' };
     };
 
     const transport = new OriginCheckedPostMessageTransport({
       sandboxOrigin: computed.origin,
       targetWindow: contentWindow,
-      maxOutstandingRequests: propsRef.current.maxOutstandingRequests ??
+      maxOutstandingRequests: cur0.maxOutstandingRequests ??
         MCP_APP_DEFAULT_MAX_OUTSTANDING_REQUESTS,
       onRejectedMessage: (rejection) => {
         propsRef.current.onError?.({ code: rejection.code, message: rejection.message });
@@ -370,11 +405,10 @@ export function McpAppFrameInternal(
 
     void bridge.connect(transport).catch((error: unknown) => {
       if (disposed) return;
+      const msg = error instanceof Error ? error.message : String(error);
       setStatus('error');
-      propsRef.current.onError?.({
-        code: 'BRIDGE_CONNECT_FAILED',
-        message: error instanceof Error ? error.message : String(error),
-      });
+      setErrorDetail({ code: 'BRIDGE_CONNECT_FAILED', message: msg });
+      propsRef.current.onError?.({ code: 'BRIDGE_CONNECT_FAILED', message: msg });
     });
 
     return () => {
@@ -388,69 +422,202 @@ export function McpAppFrameInternal(
         void bridge.close().catch(() => undefined);
       });
     };
-  }, [computed.ok ? computed.attributes.key : 'invalid', frameProps.resourceHtml, linkPolicy]);
+  }, [computed.ok ? computed.attributes.key : 'invalid', fp.resourceHtml, linkPolicy]);
 
-  const fallbackNode = frameProps.fallback as ComponentChildren;
+  const fallbackNode = fp.fallback as ComponentChildren;
+  const effectiveState: McpAppBridgeStatus = !computed.ok
+    ? 'blocked'
+    : fp.resourceHtml === undefined
+    ? 'waiting-resource'
+    : status;
+  const isVerifiedReady = effectiveState === 'initialized' && computed.ok;
+  const isConnecting = effectiveState === 'mounting' || effectiveState === 'proxy-ready';
+  const displayUri = fp.resourceUri ?? fp.title ?? 'MCP App';
+  const verifiedHost = computed.ok ? extractOriginHostname(computed.origin) : '';
 
-  if (!computed.ok) {
-    return h(
-      'div',
-      {
-        role: 'alert',
-        class: rootClass,
-        'data-mcp-app-state': 'blocked',
-        'data-mcp-app-error': 'INVALID_SANDBOX_PROXY_URL',
-      },
-      fallbackNode ?? `MCP App blocked: ${computed.reason}`,
+  const p = (part: string, x?: Record<string, unknown>) => ({
+    'data-scope': 'mcp-app-frame',
+    'data-part': part,
+    ...x,
+  });
+  const c = (el: string) => `ns-mcp-app-frame__${el}`;
+
+  const statusNode = isVerifiedReady
+    ? h('span', { class: c('trust'), ...p('trust') }, `Sandboxed · ${verifiedHost}`)
+    : effectiveState === 'waiting-resource'
+    ? h('span', { class: c('status-label'), ...p('status-label') }, 'Verifying origin…')
+    : isConnecting
+    ? h(
+      'span',
+      { class: c('status-label'), ...p('status-label', { title: 'ui/initialize' }) },
+      'Connecting…',
+    )
+    : h(
+      'span',
+      { class: c('status-label'), ...p('status-label', { 'data-tone': 'danger' }) },
+      effectiveState === 'blocked' ? 'Blocked' : 'Unavailable',
     );
-  }
 
-  if (frameProps.resourceHtml === undefined) {
-    return h(
+  const chrome = h(
+    'header',
+    { class: c('chrome'), ...p('chrome') },
+    h(
+      'div',
+      { class: c('source-row'), ...p('source-row') },
+      h(
+        'span',
+        {
+          class: c('globe'),
+          ...p('globe', { 'data-state': effectiveState, 'aria-hidden': 'true' }),
+        },
+        h(Icon, {
+          name: effectiveState === 'blocked'
+            ? 'shield-x'
+            : effectiveState === 'error'
+            ? 'circle-alert'
+            : 'globe',
+          size: 14,
+        }),
+      ),
+      h('span', { class: c('uri'), ...p('uri', { title: displayUri }) }, displayUri),
+    ),
+    h(
+      'div',
+      { class: c('chrome-meta'), ...p('chrome-meta') },
+      statusNode,
+      computed.ok
+        ? h('span', {
+          class: c('token-sync'),
+          ...p('token-sync', { title: `two-origin · 76 vars · ${theme} (${colorScheme})` }),
+        }, '76 vars')
+        : null,
+      displayMode === 'fullscreen'
+        ? h('span', { class: c('esc-hint'), 'data-part': 'esc-hint' }, 'Esc')
+        : null,
+      isVerifiedReady
+        ? h(
+          'button',
+          {
+            type: 'button',
+            class: c('display-toggle'),
+            ...p('display-toggle', {
+              'aria-label': displayMode === 'fullscreen' ? 'Exit fullscreen' : 'Enter fullscreen',
+              title: displayMode === 'fullscreen' ? 'Exit fullscreen (Esc)' : 'Enter fullscreen',
+            }),
+            onClick: () => setDisplayMode(displayMode === 'fullscreen' ? 'inline' : 'fullscreen'),
+          },
+          h(Icon, { name: displayMode === 'fullscreen' ? 'minimize-2' : 'maximize-2', size: 14 }),
+          displayMode === 'fullscreen' ? h('span', null, 'Exit fullscreen') : null,
+        )
+        : null,
+    ),
+  );
+
+  const renderNotice = (
+    st: 'blocked' | 'error',
+    icon: 'shield-x' | 'circle-alert',
+    msg: ComponentChildren,
+    code?: string,
+  ): ComponentChildren =>
+    h(
+      'div',
+      { role: 'alert', class: c('error-notice'), ...p('error-notice', { 'data-state': st }) },
+      h(
+        'span',
+        { class: c('notice-icon'), 'aria-hidden': 'true' },
+        h(Icon, { name: icon, size: 18 }),
+      ),
+      h(
+        'div',
+        { class: c('notice-body') },
+        h('p', { class: c('notice-message') }, msg),
+        code ? h('code', { class: c('error-code'), ...p('error-code') }, code) : null,
+      ),
+    );
+
+  const renderSkeleton = (caption: ComponentChildren, overlay?: boolean): ComponentChildren =>
+    h(
       'div',
       {
         role: 'status',
-        class: rootClass,
-        'data-mcp-app-state': 'waiting-resource',
+        'aria-live': 'polite',
+        class: c('loading-skeleton'),
+        ...p('loading-skeleton', overlay ? { 'data-overlay': 'true' } : undefined),
       },
-      fallbackNode ?? 'Loading MCP App resource…',
+      h('div', { class: c('skeleton-bar'), 'data-width': 'wide' }),
+      h('div', { class: c('skeleton-bar'), 'data-width': 'mid' }),
+      overlay ? null : h('div', { class: c('skeleton-bar'), 'data-width': 'short' }),
+      h('p', { class: c('loading-caption') }, caption),
     );
+
+  let viewportContent: ComponentChildren;
+  if (!computed.ok) {
+    viewportContent = renderNotice(
+      'blocked',
+      'shield-x',
+      fallbackNode ?? `MCP App blocked: ${computed.reason}`,
+      'INVALID_SANDBOX_PROXY_URL',
+    );
+  } else if (fp.resourceHtml === undefined) {
+    viewportContent = renderSkeleton(fallbackNode ?? 'Loading MCP App resource…');
+  } else if (effectiveState === 'error') {
+    viewportContent = renderNotice(
+      'error',
+      'circle-alert',
+      errorDetail?.message ?? 'Unable to initialize MCP App.',
+      errorDetail?.code,
+    );
+  } else {
+    const iframe = h('iframe', {
+      key: computed.attributes.key,
+      ref: iframeRef,
+      class: c('iframe'),
+      ...p('frame', { 'data-mcp-app-origin': computed.origin }),
+      src: computed.attributes.src,
+      title: computed.attributes.title,
+      sandbox: computed.attributes.sandbox,
+      allow: computed.attributes.allow,
+      referrerpolicy: computed.attributes.referrerpolicy,
+      style: `--ns-mcp-app-height: ${height}px;`,
+    });
+    viewportContent = isConnecting ? [iframe, renderSkeleton('Connecting…', true)] : iframe;
   }
 
-  // Always create the iframe via `h('iframe', { key })` rather than JSX so Fresh's precompile
-  // JSX transform never strips `key`, guaranteeing clean AppBridge recreation on proxy changes.
-  const iframe = h('iframe', {
-    key: computed.attributes.key,
-    ref: iframeRef,
-    class: 'ns-mcp-app-frame__iframe',
-    'data-part': 'frame',
-    'data-mcp-app-origin': computed.origin,
-    src: computed.attributes.src,
-    title: computed.attributes.title,
-    sandbox: computed.attributes.sandbox,
-    allow: computed.attributes.allow,
-    referrerpolicy: computed.attributes.referrerpolicy,
-    style: { width: '100%', height: `${height}px`, border: '0' },
-  });
-
   return h(
-    'div',
+    'dialog',
     {
+      ref: dialogRef,
       class: rootClass,
-      'data-part': 'root',
-      'data-mcp-app-state': status,
-      'data-mcp-app-theme': theme,
-      'data-mcp-app-scheme': colorScheme,
+      ...p('root', {
+        'data-mcp-app-state': effectiveState,
+        'data-mcp-app-error': !computed.ok
+          ? 'INVALID_SANDBOX_PROXY_URL'
+          : effectiveState === 'error'
+          ? errorDetail?.code
+          : undefined,
+        'data-mcp-app-theme': theme,
+        'data-mcp-app-scheme': colorScheme,
+        'data-display-mode': displayMode,
+      }),
+      onCancel: (event: Event) => {
+        event.preventDefault();
+        setDisplayMode('inline');
+      },
+      onClose: () => {
+        if (displayMode === 'fullscreen') setDisplayMode('inline');
+      },
     },
-    iframe,
+    chrome,
+    h(
+      'div',
+      { class: c('viewport'), ...p('viewport', { 'data-state': effectiveState }) },
+      viewportContent,
+    ),
   );
 }
 
 /**
- * Hardened two-origin MCP Apps Preact host wrapping `@modelcontextprotocol/ext-apps@2.0.4/app-bridge`.
- *
- * @param props Sandbox proxy URL, resource HTML, theme/scheme, policy hooks, and tool data.
- * @returns SSR-safe and hydration-safe Preact VNode.
+ * Hardened two-origin MCP Apps Preact host wrapping `@modelcontextprotocol/ext-apps/app-bridge`.
  */
 export function McpAppFrame(props: McpAppFrameProps): A2uiRenderNode {
   return h(McpAppFrameInternal, props);

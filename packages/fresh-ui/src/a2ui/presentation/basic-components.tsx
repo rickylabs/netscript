@@ -277,11 +277,18 @@ const renderCard: A2uiComponentRenderer = (props, ctx) => {
     'article',
     {
       class: 'ns-card ns-a2ui-card',
+      'data-scope': 'card',
+      'data-part': 'root',
+      'data-variant': 'default',
       'data-a2ui-component': 'Card',
       style: weightStyle(props.weight),
       ...aria,
     },
-    h('div', { class: 'ns-card__body' }, ctx.renderChild(props.child)),
+    h(
+      'div',
+      { class: 'ns-card__body', 'data-scope': 'card', 'data-part': 'body' },
+      ctx.renderChild(props.child),
+    ),
   );
 };
 
@@ -390,7 +397,15 @@ function BasicModalView(
       h('div', { class: 'ns-a2ui-modal__content' }, ctx.renderChild(contentId)),
       h(
         'button',
-        { type: 'button', class: 'ns-button ns-a2ui-modal__close', onClick: closeModal },
+        {
+          type: 'button',
+          class: 'ns-btn ns-a2ui-modal__close',
+          'data-scope': 'button',
+          'data-part': 'root',
+          'data-variant': 'outline',
+          'data-size': 'sm',
+          onClick: closeModal,
+        },
         'Close',
       ),
     ),

@@ -1,15 +1,10 @@
 /**
- * Style Dictionary formats deriving `guest-tokens.css` (`netscript/guest-css`) and
- * 76-key `mcp-ui-styles.json` (`netscript/mcp-ui-styles`) directly from NetScript's
- * DTCG 2025.10 + Figma token graph.
- *
- * Every emitted value is transitively resolved to a standalone CSS literal (zero dangling
- * `var(--ns-*)` references) so sandboxed guest iframes and third-party MCP Apps render
- * identically to the host design language without loading host stylesheets.
+ * Style Dictionary formats deriving `guest-tokens.css` and 76-key `mcp-ui-styles.json`.
  *
  * @module
  */
 
+import Color from 'npm:colorjs.io@0.5.2';
 import { effectiveContexts } from '../adapters/format-css.ts';
 import type { BuiltToken, TokenContextOutput } from '../domain/token-output.ts';
 import {
@@ -22,94 +17,17 @@ import {
 
 const VAR_NS_RE = /var\(--ns-([a-z0-9-]+)(?:\s*,\s*([^)]+))?\)/g;
 
-const CURATED_GUEST_TOKEN_NAMES: readonly string[] = [
-  'bg',
-  'surface',
-  'surface-raised',
-  'card',
-  'card-bg',
-  'card-fg',
-  'card-border',
-  'muted',
-  'muted-fg',
-  'fg',
-  'fg-subtle',
-  'inverse',
-  'inverse-fg',
-  'accent',
-  'accent-fg',
-  'accent-subtle',
-  'accent-border',
-  'accent-text',
-  'secondary',
-  'secondary-fg',
-  'secondary-subtle',
-  'secondary-border',
-  'secondary-text',
-  'info',
-  'info-fg',
-  'info-subtle',
-  'info-border',
-  'info-text',
-  'success',
-  'success-fg',
-  'success-subtle',
-  'success-border',
-  'success-text',
-  'warning',
-  'warning-fg',
-  'warning-subtle',
-  'warning-border',
-  'warning-text',
-  'destructive',
-  'destructive-fg',
-  'destructive-subtle',
-  'destructive-border',
-  'destructive-text',
-  'border',
-  'border-subtle',
-  'border-strong',
-  'border-hover',
-  'border-control',
-  'border-width',
-  'ring',
-  'state-disabled-container',
-  'state-disabled-fg',
-  'font-sans',
-  'font-mono',
-  'font-heading',
-  'weight-body',
-  'weight-label',
-  'weight-strong',
-  'weight-heading',
-  'text-xs',
-  'text-sm',
-  'text-base',
-  'text-lg',
-  'text-xl',
-  'text-2xl',
-  'text-3xl',
-  'text-4xl',
-  'leading-tight',
-  'leading-snug',
-  'leading-normal',
-  'leading-relaxed',
-  'radius-checkbox',
-  'radius-sm',
-  'radius-md',
-  'radius-lg',
-  'radius-xl',
-  'radius-2xl',
-  'radius-full',
-  'radius-card',
-  'radius-control',
-  'radius-badge',
-  'shadow-xs',
-  'shadow-sm',
-  'shadow-md',
-  'shadow-lg',
-  'shadow-xl',
-];
+const CURATED_GUEST_TOKEN_NAMES: readonly string[] = (
+  'bg surface surface-raised card card-bg card-fg card-border muted muted-fg fg fg-subtle inverse inverse-fg ' +
+  'accent accent-fg accent-subtle accent-border accent-text secondary secondary-fg secondary-subtle secondary-border secondary-text ' +
+  'info info-fg info-subtle info-border info-text success success-fg success-subtle success-border success-text ' +
+  'warning warning-fg warning-subtle warning-border warning-text destructive destructive-fg destructive-subtle destructive-border destructive-text ' +
+  'border border-subtle border-strong border-hover border-control border-width ring state-disabled-container state-disabled-fg ' +
+  'font-sans font-mono font-heading weight-body weight-label weight-strong weight-heading ' +
+  'text-xs text-sm text-base text-lg text-xl text-2xl text-3xl text-4xl leading-tight leading-snug leading-normal leading-relaxed ' +
+  'radius-checkbox radius-sm radius-md radius-lg radius-xl radius-2xl radius-full radius-card radius-control radius-badge ' +
+  'shadow-xs shadow-sm shadow-md shadow-lg shadow-xl'
+).split(' ');
 
 type ModernColorKind = 'oklch' | 'mix';
 
@@ -212,106 +130,223 @@ export function formatGuestTokensCss(
   return blocks.join('\n\n') + '\n';
 }
 
+function parsePx(raw: string): { readonly px: number; readonly unit: 'px' | 'rem' } | null {
+  const m = /^(-?\d+(?:\.\d+)?)(px|rem)$/i.exec(raw.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!Number.isFinite(n)) return null;
+  const unit = m[2]!.toLowerCase() === 'rem' ? 'rem' : 'px';
+  return { px: unit === 'rem' ? n * 16 : n, unit };
+}
+
+function fmtLen(px: number, unit: 'px' | 'rem'): string {
+  return unit === 'rem' ? `${Number((px / 16).toFixed(4))}rem` : `${Math.round(px)}px`;
+}
+
+function parseWeight(raw: string, fb: number): number {
+  const n = Number(raw.trim());
+  return Number.isFinite(n) && n >= 100 && n <= 950 ? Math.round(n) : fb;
+}
+
+function isFlatShadow(raw: string): boolean {
+  const s = raw.trim().toLowerCase();
+  return s === 'none' || s === '0' ||
+    /^0(?:px)?\s+0(?:px)?\s+0(?:px)?(?:\s+0(?:px)?)?(?:\s+(?:transparent|#[0-9a-f]{6}00))?$/.test(
+      s,
+    );
+}
+
+function overBg(fg: Color, bg: Color): Color {
+  const a = Number(fg.alpha);
+  if (!Number.isFinite(a) || a >= 1) return fg.to('srgb');
+  const solid = fg.clone();
+  solid.alpha = 1;
+  return bg.range(solid, { space: 'srgb', premultiplied: true })(Math.max(0, a)).to('srgb');
+}
+
+function pickRing(candidates: readonly string[], bg1: Color, bg2: Color): string {
+  let best = candidates[0]!;
+  let bestRatio = -1;
+  for (const val of candidates) {
+    try {
+      const p = new Color(val).to('srgb');
+      p.toGamut({ space: 'srgb', method: 'css' });
+      const r = Math.min(
+        Color.contrast(bg1, overBg(p, bg1), 'WCAG21'),
+        Color.contrast(bg2, overBg(p, bg2), 'WCAG21'),
+      );
+      if (r >= 3.0) return val;
+      if (r > bestRatio) {
+        bestRatio = r;
+        best = val;
+      }
+    } catch { /* skip unparseable candidate */ }
+  }
+  return best;
+}
+
+function buildHeadingRamp(
+  t: Readonly<Record<string, BuiltToken>>,
+  c: (name: string) => string,
+): readonly [string, string, string, string, string, string, string] {
+  const xs = parsePx(c('text-sm'));
+  const sm = parsePx(c('text-base'));
+  const md = parsePx(c('text-lg'));
+  if (!xs || !sm || !md) {
+    return [
+      c('text-sm'),
+      c('text-base'),
+      c('text-lg'),
+      c('text-xl'),
+      c('text-2xl'),
+      c('text-3xl'),
+      c('text-4xl'),
+    ];
+  }
+  const u = md.unit;
+  const xsP = xs.px;
+  const smP = Math.max(xsP, sm.px);
+  const mdP = Math.max(smP, md.px);
+  const kpiP = parsePx(Object.hasOwn(t, 'text-kpi') ? c('text-kpi') : c('text-3xl'))?.px ?? mdP;
+  const titleP = parsePx(Object.hasOwn(t, 'text-title') ? c('text-title') : c('text-4xl'))?.px ??
+    kpiP;
+  if (Math.max(mdP, kpiP, titleP, parsePx(c('text-4xl'))?.px ?? mdP) <= mdP) {
+    const f = fmtLen(mdP, u);
+    return [fmtLen(xsP, u), fmtLen(smP, u), f, f, f, f, f];
+  }
+  const t2 = Math.max(mdP, kpiP);
+  const t3 = Math.max(t2, titleP);
+  const lgP = Math.min(t2, Math.max(mdP, Math.round(mdP * 1.33)));
+  const xlP = Math.min(t2, Math.max(lgP, Math.round(lgP * 1.33)));
+  return [
+    fmtLen(xsP, u),
+    fmtLen(smP, u),
+    fmtLen(mdP, u),
+    fmtLen(lgP, u),
+    fmtLen(xlP, u),
+    fmtLen(Math.max(xlP, t2), u),
+    fmtLen(Math.max(xlP, t2, t3), u),
+  ];
+}
+
+function buildRadii(
+  c: (name: string) => string,
+): readonly [string, string, string, string, string, string] {
+  const np = (raw: string, fb: number) => {
+    const p = parsePx(raw);
+    return !p || p.px >= 999 ? fb : Math.max(0, p.px);
+  };
+  const u = parsePx(c('radius-md'))?.unit ?? 'px';
+  const md = np(c('radius-md'), 6);
+  const lg = Math.max(md, np(c('radius-lg'), md));
+  const xl = Math.max(lg, np(c('radius-xl'), lg));
+  const sm = Math.min(Math.max(0, parsePx(c('radius-control'))?.px ?? md), md);
+  const xs = Math.min(Math.max(0, parsePx(c('radius-checkbox'))?.px ?? sm), sm);
+  return [
+    fmtLen(xs, u),
+    fmtLen(sm, u),
+    fmtLen(md, u),
+    fmtLen(lg, u),
+    fmtLen(xl, u),
+    c('radius-full'),
+  ];
+}
+
+const DIRECT_MCP_KEYS: readonly (readonly [McpUiStyleVariableKey, string])[] = [
+  ['--color-background-tertiary', 'surface-raised'],
+  ['--color-background-inverse', 'inverse'],
+  ['--color-background-info', 'info-subtle'],
+  ['--color-background-danger', 'destructive-subtle'],
+  ['--color-background-success', 'success-subtle'],
+  ['--color-background-warning', 'warning-subtle'],
+  ['--color-background-disabled', 'state-disabled-container'],
+  ['--color-text-secondary', 'muted-fg'],
+  ['--color-text-tertiary', 'fg-subtle'],
+  ['--color-text-inverse', 'inverse-fg'],
+  ['--color-text-ghost', 'muted-fg'],
+  ['--color-text-info', 'info-text'],
+  ['--color-text-danger', 'destructive-text'],
+  ['--color-text-success', 'success-text'],
+  ['--color-text-warning', 'warning-text'],
+  ['--color-text-disabled', 'state-disabled-fg'],
+  ['--color-border-primary', 'border'],
+  ['--color-border-tertiary', 'border-hover'],
+  ['--color-border-inverse', 'border-strong'],
+  ['--color-border-info', 'info-border'],
+  ['--color-border-danger', 'destructive-border'],
+  ['--color-border-success', 'success-border'],
+  ['--color-border-warning', 'warning-border'],
+  ['--font-sans', 'font-sans'],
+  ['--font-mono', 'font-mono'],
+  ['--font-text-xs-size', 'text-xs'],
+  ['--font-text-sm-size', 'text-sm'],
+  ['--font-text-md-size', 'text-base'],
+  ['--font-text-lg-size', 'text-lg'],
+  ['--font-text-xs-line-height', 'leading-snug'],
+  ['--font-text-sm-line-height', 'leading-normal'],
+  ['--font-text-md-line-height', 'leading-normal'],
+  ['--font-text-lg-line-height', 'leading-relaxed'],
+  ['--border-width-regular', 'border-width'],
+  ['--shadow-sm', 'shadow-sm'],
+  ['--shadow-md', 'shadow-md'],
+  ['--shadow-lg', 'shadow-lg'],
+];
+
 function buildContextMcpUiVariables(context: TokenContextOutput): McpUiStyleVariables {
   const t = context.tokens;
   const c = (name: string): string => resolveConcreteValue(t, name, false);
-  const headingWeight = Number(c('weight-heading'));
-  const boldWeight = Number.isFinite(headingWeight) && headingWeight >= 700
-    ? String(headingWeight)
-    : '700';
+  const bg1 = c('bg');
+  const bg2 = c('surface');
+  const bg1c = new Color(bg1).to('srgb');
+  bg1c.alpha = 1;
+  const bg2c = overBg(new Color(bg2).to('srgb'), bg1c);
+  const bs = c('border-subtle');
 
-  const mapped: Record<McpUiStyleVariableKey, string> = {
-    // Background colors (10)
-    '--color-background-primary': c('bg'),
-    '--color-background-secondary': c('surface'),
-    '--color-background-tertiary': c('surface-raised'),
-    '--color-background-inverse': c('inverse'),
+  const wNorm = parseWeight(c('weight-body'), 400);
+  const wMed = Math.max(wNorm, parseWeight(c('weight-label'), 500));
+  const wSemi = Math.max(wMed, parseWeight(c('weight-strong'), 600), wMed < 600 ? 600 : wMed);
+  const wBold = Math.max(wSemi, parseWeight(c('weight-heading'), 700), 700);
+  const hRamp = buildHeadingRamp(t, c);
+  const rRamp = buildRadii(c);
+  const rawXs = c('shadow-xs');
+  const ringOf = (...names: string[]) => pickRing(names.map(c), bg1c, bg2c);
+
+  const mapped = {} as Record<McpUiStyleVariableKey, string>;
+  for (const [k, tok] of DIRECT_MCP_KEYS) mapped[k] = c(tok);
+  const hSizes = ['xs', 'sm', 'md', 'lg', 'xl', '2xl', '3xl'] as const;
+  const rSizes = ['xs', 'sm', 'md', 'lg', 'xl', 'full'] as const;
+  const lSnug = c('leading-snug');
+  const lTight = c('leading-tight');
+  hSizes.forEach((s, i) => {
+    mapped[`--font-heading-${s}-size`] = hRamp[i]!;
+    mapped[`--font-heading-${s}-line-height`] = i < 3 ? lSnug : lTight;
+  });
+  rSizes.forEach((s, i) => {
+    mapped[`--border-radius-${s}`] = rRamp[i]!;
+  });
+  Object.assign(mapped, {
+    '--color-background-primary': bg1,
+    '--color-background-secondary': bg2,
     '--color-background-ghost': 'transparent',
-    '--color-background-info': c('info-subtle'),
-    '--color-background-danger': c('destructive-subtle'),
-    '--color-background-success': c('success-subtle'),
-    '--color-background-warning': c('warning-subtle'),
-    '--color-background-disabled': c('state-disabled-container'),
-    // Text colors (10)
     '--color-text-primary': c('fg'),
-    '--color-text-secondary': c('muted-fg'),
-    '--color-text-tertiary': c('fg-subtle'),
-    '--color-text-inverse': c('inverse-fg'),
-    '--color-text-ghost': c('muted-fg'),
-    '--color-text-info': c('info-text'),
-    '--color-text-danger': c('destructive-text'),
-    '--color-text-success': c('success-text'),
-    '--color-text-warning': c('warning-text'),
-    '--color-text-disabled': c('state-disabled-fg'),
-    // Border colors (10)
-    '--color-border-primary': c('border'),
-    '--color-border-secondary': c('border-subtle'),
-    '--color-border-tertiary': c('border-control'),
-    '--color-border-inverse': c('border-strong'),
+    '--color-border-secondary': bs,
     '--color-border-ghost': 'transparent',
-    '--color-border-info': c('info-border'),
-    '--color-border-danger': c('destructive-border'),
-    '--color-border-success': c('success-border'),
-    '--color-border-warning': c('warning-border'),
-    '--color-border-disabled': c('border-subtle'),
-    // Ring colors (7)
-    '--color-ring-primary': c('ring'),
-    '--color-ring-secondary': c('secondary'),
-    '--color-ring-inverse': c('inverse'),
-    '--color-ring-info': c('info'),
-    '--color-ring-danger': c('destructive'),
-    '--color-ring-success': c('success'),
-    '--color-ring-warning': c('warning'),
-    // Typography - Family (2)
-    '--font-sans': c('font-sans'),
-    '--font-mono': c('font-mono'),
-    // Typography - Weight (4)
-    '--font-weight-normal': c('weight-body'),
-    '--font-weight-medium': c('weight-label'),
-    '--font-weight-semibold': c('weight-strong'),
-    '--font-weight-bold': boldWeight,
-    // Typography - Text Size (4)
-    '--font-text-xs-size': c('text-xs'),
-    '--font-text-sm-size': c('text-sm'),
-    '--font-text-md-size': c('text-base'),
-    '--font-text-lg-size': c('text-lg'),
-    // Typography - Heading Size (7)
-    '--font-heading-xs-size': c('text-sm'),
-    '--font-heading-sm-size': c('text-base'),
-    '--font-heading-md-size': c('text-lg'),
-    '--font-heading-lg-size': c('text-xl'),
-    '--font-heading-xl-size': c('text-2xl'),
-    '--font-heading-2xl-size': c('text-3xl'),
-    '--font-heading-3xl-size': c('text-4xl'),
-    // Typography - Text Line Height (4)
-    '--font-text-xs-line-height': c('leading-snug'),
-    '--font-text-sm-line-height': c('leading-normal'),
-    '--font-text-md-line-height': c('leading-normal'),
-    '--font-text-lg-line-height': c('leading-relaxed'),
-    // Typography - Heading Line Height (7)
-    '--font-heading-xs-line-height': c('leading-snug'),
-    '--font-heading-sm-line-height': c('leading-snug'),
-    '--font-heading-md-line-height': c('leading-snug'),
-    '--font-heading-lg-line-height': c('leading-tight'),
-    '--font-heading-xl-line-height': c('leading-tight'),
-    '--font-heading-2xl-line-height': c('leading-tight'),
-    '--font-heading-3xl-line-height': c('leading-tight'),
-    // Border radius (6)
-    '--border-radius-xs': c('radius-checkbox'),
-    '--border-radius-sm': c('radius-sm'),
-    '--border-radius-md': c('radius-md'),
-    '--border-radius-lg': c('radius-lg'),
-    '--border-radius-xl': c('radius-xl'),
-    '--border-radius-full': c('radius-full'),
-    // Border width (1)
-    '--border-width-regular': c('border-width'),
-    // Shadows (4)
-    '--shadow-hairline': c('shadow-xs'),
-    '--shadow-sm': c('shadow-sm'),
-    '--shadow-md': c('shadow-md'),
-    '--shadow-lg': c('shadow-lg'),
-  };
+    '--color-border-disabled': bs,
+    '--color-ring-primary': ringOf('ring', 'border-control', 'fg'),
+    '--color-ring-secondary': ringOf('ring', 'border-control', 'secondary-text', 'fg'),
+    '--color-ring-inverse': ringOf('inverse', 'fg', 'border-control'),
+    '--color-ring-info': ringOf('info', 'info-text', 'ring', 'fg'),
+    '--color-ring-danger': ringOf('destructive', 'destructive-text', 'ring', 'fg'),
+    '--color-ring-success': ringOf('success', 'success-text', 'ring', 'fg'),
+    '--color-ring-warning': ringOf('warning', 'warning-text', 'ring', 'border-control', 'fg'),
+    '--font-weight-normal': String(wNorm),
+    '--font-weight-medium': String(wMed),
+    '--font-weight-semibold': String(wSemi),
+    '--font-weight-bold': String(wBold),
+    '--shadow-hairline': isFlatShadow(rawXs) ? `0 0 0 1px ${bs}` : rawXs,
+  });
 
+  const ordered = {} as Record<McpUiStyleVariableKey, string>;
   for (const key of MCP_UI_STYLE_VARIABLE_KEYS) {
     const val = mapped[key];
     if (!val || val.includes('var(--ns-')) {
@@ -319,8 +354,9 @@ function buildContextMcpUiVariables(context: TokenContextOutput): McpUiStyleVari
         `Invalid MCP UI style value for "${key}" in preset "${context.preset.id}/${context.scheme}": ${val}`,
       );
     }
+    ordered[key] = val;
   }
-  return Object.freeze(mapped);
+  return Object.freeze(ordered);
 }
 
 /**

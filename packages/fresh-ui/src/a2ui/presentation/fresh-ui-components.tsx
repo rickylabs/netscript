@@ -1,19 +1,14 @@
 /**
- * Preact component bindings for the **Fresh-UI A2UI v1.0 Catalog**
- * (`https://netscript.dev/a2ui/fresh-ui/v1.0/catalog.json`) and
+ * Preact component bindings for the Fresh-UI A2UI v1.0 Catalog and
  * {@link createFreshUiA2uiRegistry}.
- *
- * Provides semantic Fresh-UI renderers for all primary catalog components (`Alert`, `Avatar`,
- * `Badge`, `Button`, `Card`, `Chart`, `ChartBlock`, `CitationChip`, `CodeBlock`, `DataTable`,
- * `DetailLayout`, `Donut`, `EmptyState`, `InlineNotice`, `Item`, `PageHeader`, `Panel`,
- * `Progress`, `Prose`, `SectionDivider`, `Separator`, `StatsGrid`, `Table`, `ToolCallCard`)
- * plus deterministic contract-driven rendering for all remaining shipped Fresh-UI contracts.
  *
  * @module
  */
 
 import { type ComponentChildren, h, type JSX } from 'preact';
 import { componentContracts } from '../../../contracts.ts';
+import { Icon, type IconName } from '../../presentation/primitives.tsx';
+import { resolveStatusTone } from '../../presentation/status-tones.ts';
 import { compileFreshUiA2uiCatalog } from '../domain/catalog-compiler.ts';
 import {
   type A2uiComponentRegistry,
@@ -61,30 +56,94 @@ function renderOptionalSlot(value: unknown, ctx: A2uiRenderContext): ComponentCh
   return readTextValue(resolved) || null;
 }
 
+const dp = (scope: string, part: string, extra?: Record<string, unknown>) => ({
+  'data-scope': scope,
+  'data-part': part,
+  ...extra,
+});
+
+const ALERT_VARIANTS: Readonly<
+  Record<string, 'info' | 'success' | 'warning' | 'destructive' | 'neutral' | 'important'>
+> = {
+  danger: 'destructive',
+  destructive: 'destructive',
+  error: 'destructive',
+  success: 'success',
+  warning: 'warning',
+  neutral: 'neutral',
+  important: 'important',
+};
+const ALERT_ICONS: Readonly<Record<string, IconName>> = {
+  success: 'circle-check',
+  warning: 'alert-triangle',
+  destructive: 'circle-alert',
+};
+const BADGE_DIRECT = new Set([
+  'primary',
+  'secondary',
+  'info',
+  'success',
+  'warning',
+  'destructive',
+  'muted',
+]);
+
+function normalizeBadgeVariant(raw: unknown): string {
+  if (typeof raw !== 'string') return 'muted';
+  if (raw === 'danger' || raw === 'error') return 'destructive';
+  if (raw === 'neutral') return 'muted';
+  if (BADGE_DIRECT.has(raw)) return raw;
+  const tone = resolveStatusTone(raw);
+  return tone === 'neutral' ? 'muted' : tone;
+}
+
 const renderFreshAlert: A2uiComponentRenderer = (props, ctx) => {
-  const variant = typeof props.variant === 'string' ? props.variant : 'info';
-  const emphasis = typeof props.emphasis === 'string' ? props.emphasis : 'subtle';
+  const variant = typeof props.variant === 'string' && Object.hasOwn(ALERT_VARIANTS, props.variant)
+    ? ALERT_VARIANTS[props.variant]!
+    : 'info';
+  const emphasis = props.emphasis === 'strong' ? 'strong' : 'subtle';
   const toneLabel = readStringProp(props, 'toneLabel', ctx);
   const title = readStringProp(props, 'title', ctx);
-  const aria = extractAccessibilityProps(ctx);
+  const description = readStringProp(props, 'description', ctx);
   return h(
     'div',
     {
-      role: variant === 'danger' ? 'alert' : 'status',
+      role: variant === 'destructive' ? 'alert' : 'status',
       class: 'ns-alert',
-      'data-a2ui-component': 'Alert',
-      'data-variant': variant,
-      'data-emphasis': emphasis,
-      ...aria,
+      ...dp('alert', 'root', {
+        'data-a2ui-component': ctx.node.component,
+        'data-variant': variant,
+        'data-emphasis': emphasis,
+        'data-state': 'open',
+      }),
+      ...extractAccessibilityProps(ctx),
     },
-    toneLabel ? h('span', { class: 'ns-alert__tone' }, toneLabel) : null,
-    title ? h('p', { class: 'ns-alert__title' }, title) : null,
-    props.children !== undefined
-      ? h('div', { class: 'ns-alert__body' }, ctx.renderChildList(props.children))
-      : null,
-    props.action !== undefined
-      ? h('div', { class: 'ns-alert__action' }, renderOptionalSlot(props.action, ctx))
-      : null,
+    h(
+      'span',
+      { class: 'ns-alert__icon', ...dp('alert', 'icon', { 'aria-hidden': 'true' }) },
+      h(Icon, { name: ALERT_ICONS[variant] ?? 'info', size: 16 }),
+    ),
+    h(
+      'div',
+      { class: 'ns-alert__body', ...dp('alert', 'body') },
+      toneLabel ? h('span', { class: 'ns-alert__sr-label' }, toneLabel) : null,
+      title ? h('div', { class: 'ns-alert__title', ...dp('alert', 'title') }, title) : null,
+      description || props.children !== undefined
+        ? h(
+          'div',
+          { class: 'ns-alert__description', ...dp('alert', 'description') },
+          description || null,
+          props.children !== undefined ? ctx.renderChildList(props.children) : null,
+        )
+        : null,
+      props.action !== undefined
+        ? h(
+          'div',
+          { class: 'ns-alert__actions', ...dp('alert', 'actions') },
+          renderOptionalSlot(props.action, ctx),
+        )
+        : null,
+    ),
   );
 };
 
@@ -92,227 +151,323 @@ const renderFreshAvatar: A2uiComponentRenderer = (props, ctx) => {
   const name = readStringProp(props, 'name', ctx);
   const src = sanitizeMediaUrl(ctx.readDynamicValue(props.src), ctx.linkPolicy);
   const size = typeof props.size === 'string' ? props.size : 'md';
-  const aria = extractAccessibilityProps(ctx);
-  const initials = name
-    .split(/\s+/)
-    .filter((p) => p.length > 0)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('') || '?';
+  const initials =
+    name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('') ||
+    '?';
   return h(
     'span',
     {
       class: 'ns-avatar',
-      'data-a2ui-component': 'Avatar',
-      'data-size': size,
-      ...aria,
+      ...dp('avatar', 'root', { 'data-a2ui-component': 'Avatar', 'data-size': size }),
+      ...extractAccessibilityProps(ctx),
     },
     src
       ? h('img', {
         src,
         alt: name,
         class: 'ns-avatar__img',
+        ...dp('avatar', 'image'),
         loading: 'lazy',
         referrerpolicy: 'no-referrer',
       })
-      : h('span', { class: 'ns-avatar__fallback' }, initials),
+      : h('span', { class: 'ns-avatar__fallback', ...dp('avatar', 'fallback') }, initials),
   );
 };
 
-const renderFreshBadge: A2uiComponentRenderer = (props, ctx) => {
-  const label = readStringProp(props, 'label', ctx);
-  const variant = typeof props.variant === 'string' ? props.variant : 'neutral';
-  const emphasis = typeof props.emphasis === 'string' ? props.emphasis : 'subtle';
-  const aria = extractAccessibilityProps(ctx);
-  return h(
+const renderFreshBadge: A2uiComponentRenderer = (props, ctx) =>
+  h(
     'span',
     {
       class: 'ns-badge',
-      'data-a2ui-component': 'Badge',
-      'data-variant': variant,
-      'data-emphasis': emphasis,
-      ...aria,
+      ...dp('badge', 'root', {
+        'data-a2ui-component': 'Badge',
+        'data-variant': normalizeBadgeVariant(props.variant),
+        'data-emphasis': typeof props.emphasis === 'string' ? props.emphasis : 'subtle',
+      }),
+      ...extractAccessibilityProps(ctx),
     },
-    label,
+    h('span', { class: 'ns-badge__dot', ...dp('badge', 'dot', { 'aria-hidden': 'true' }) }),
+    h('span', dp('badge', 'label'), readStringProp(props, 'label', ctx)),
   );
-};
 
 const renderFreshButton: A2uiComponentRenderer = (props, ctx) => {
-  const variant = typeof props.variant === 'string' ? props.variant : 'primary';
-  const size = typeof props.size === 'string' ? props.size : 'md';
   const disabled = Boolean(ctx.readDynamicValue(props.disabled));
   const action = asA2uiAction(props.action);
-  const aria = extractAccessibilityProps(ctx);
-  const label = readStringProp(props, 'label', ctx);
   return h(
     'button',
     {
       type: 'button',
-      class: 'ns-button',
-      'data-a2ui-component': 'Button',
-      'data-variant': variant,
-      'data-size': size,
+      class: 'ns-btn',
+      ...dp('button', 'root', {
+        'data-a2ui-component': 'Button',
+        'data-variant': typeof props.variant === 'string' ? props.variant : 'primary',
+        'data-size': typeof props.size === 'string' ? props.size : 'md',
+        'data-state': disabled ? 'disabled' : 'rest',
+      }),
       disabled,
       onClick: (event: Event) => {
         if (!disabled && action) void ctx.dispatchAction(action, event);
       },
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
-    props.children !== undefined ? ctx.renderChildList(props.children) : label,
+    h(
+      'span',
+      dp('button', 'label'),
+      props.children !== undefined
+        ? ctx.renderChildList(props.children)
+        : readStringProp(props, 'label', ctx),
+    ),
   );
 };
 
-const renderFreshCard: A2uiComponentRenderer = (props, ctx) => {
-  const variant = typeof props.variant === 'string' ? props.variant : 'default';
-  const aria = extractAccessibilityProps(ctx);
-  return h(
+const renderFreshCard: A2uiComponentRenderer = (props, ctx) =>
+  h(
     'article',
     {
       class: 'ns-card',
-      'data-a2ui-component': ctx.node.component,
-      'data-variant': variant,
-      ...aria,
+      ...dp('card', 'root', {
+        'data-a2ui-component': ctx.node.component,
+        'data-variant': typeof props.variant === 'string' ? props.variant : 'default',
+      }),
+      ...extractAccessibilityProps(ctx),
     },
     props.header !== undefined
-      ? h('div', { class: 'ns-card__header' }, renderOptionalSlot(props.header, ctx))
+      ? h(
+        'div',
+        { class: 'ns-card__header', ...dp('card', 'header') },
+        renderOptionalSlot(props.header, ctx),
+      )
       : null,
-    h('div', { class: 'ns-card__body' }, renderOptionalSlot(props.children, ctx)),
+    h(
+      'div',
+      { class: 'ns-card__body', ...dp('card', 'body') },
+      renderOptionalSlot(props.children, ctx),
+    ),
     props.footer !== undefined
-      ? h('div', { class: 'ns-card__footer' }, renderOptionalSlot(props.footer, ctx))
+      ? h(
+        'div',
+        { class: 'ns-card__footer', ...dp('card', 'footer') },
+        renderOptionalSlot(props.footer, ctx),
+      )
       : null,
   );
-};
 
 const renderFreshCitationChip: A2uiComponentRenderer = (props, ctx) => {
-  const title = readStringProp(props, 'title', ctx);
-  const label = readStringProp(props, 'label', ctx) || title;
+  const label = readStringProp(props, 'label', ctx) || readStringProp(props, 'title', ctx);
   const action = asA2uiAction(props.action);
-  const aria = extractAccessibilityProps(ctx);
   return h(
     'button',
     {
       type: 'button',
       class: 'ns-citation-chip',
-      'data-a2ui-component': 'CitationChip',
+      ...dp('citation-chip', 'root', { 'data-a2ui-component': 'CitationChip' }),
       onClick: (event: Event) => {
         if (action) void ctx.dispatchAction(action, event);
       },
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
     label,
   );
 };
 
 const renderFreshCodeBlock: A2uiComponentRenderer = (props, ctx) => {
-  const code = readStringProp(props, 'code', ctx);
   const lang = typeof props.lang === 'string' ? props.lang : undefined;
   const filename = readStringProp(props, 'filename', ctx);
-  const aria = extractAccessibilityProps(ctx);
   return h(
     'div',
     {
       class: 'ns-code-block',
-      'data-a2ui-component': 'CodeBlock',
-      'data-lang': lang,
-      ...aria,
+      ...dp('code-block', 'root', { 'data-a2ui-component': 'CodeBlock', 'data-lang': lang }),
+      ...extractAccessibilityProps(ctx),
     },
-    filename ? h('div', { class: 'ns-code-block__header' }, filename) : null,
+    filename
+      ? h('div', { class: 'ns-code-block__header', ...dp('code-block', 'header') }, filename)
+      : null,
     h(
       'pre',
-      { class: 'ns-code-block__pre' },
-      h('code', { class: lang ? `language-${lang}` : undefined }, code),
+      { class: 'ns-code-block__pre', ...dp('code-block', 'pre') },
+      h(
+        'code',
+        { class: lang ? `language-${lang}` : undefined },
+        readStringProp(props, 'code', ctx),
+      ),
     ),
   );
 };
 
 const renderFreshProgress: A2uiComponentRenderer = (props, ctx) => {
-  const value = readNumberValue(ctx.readDynamicValue(props.value), 0);
   const max = Math.max(1, readNumberValue(ctx.readDynamicValue(props.max), 100));
+  const clamped = Math.max(0, Math.min(max, readNumberValue(ctx.readDynamicValue(props.value), 0)));
   const label = readStringProp(props, 'label', ctx);
   const aria = extractAccessibilityProps(ctx);
   return h(
     'div',
-    { class: 'ns-progress', 'data-a2ui-component': 'Progress', ...aria },
-    label ? h('span', { class: 'ns-progress__label' }, label) : null,
-    h('progress', { class: 'ns-progress__bar', value, max }),
+    {
+      role: 'progressbar',
+      'aria-valuenow': clamped,
+      'aria-valuemin': 0,
+      'aria-valuemax': max,
+      'aria-label': aria['aria-label'] ?? (label || 'Progress'),
+      class: 'ns-progress',
+      ...dp('progress', 'root', {
+        'data-size': typeof props.size === 'string' ? props.size : 'md',
+        'data-variant': typeof props.variant === 'string' ? props.variant : 'primary',
+        'data-state': 'rest',
+        'data-a2ui-component': 'Progress',
+      }),
+      ...aria,
+    },
+    label ? h('span', { class: 'ns-progress__label', 'data-part': 'label' }, label) : null,
+    h(
+      'span',
+      { class: 'ns-progress__track', ...dp('progress', 'track') },
+      h('span', {
+        class: 'ns-progress__bar',
+        ...dp('progress', 'bar'),
+        style: { width: `${Math.round((clamped / max) * 100)}%` },
+      }),
+    ),
   );
 };
 
 const renderFreshEmptyState: A2uiComponentRenderer = (props, ctx) => {
   const title = readStringProp(props, 'title', ctx);
   const description = readStringProp(props, 'description', ctx);
-  const aria = extractAccessibilityProps(ctx);
   return h(
     'div',
-    { class: 'ns-empty-state', 'data-a2ui-component': 'EmptyState', ...aria },
-    title ? h('h3', { class: 'ns-empty-state__title' }, title) : null,
-    description ? h('p', { class: 'ns-empty-state__description' }, description) : null,
+    {
+      class: 'ns-empty-state',
+      ...dp('empty-state', 'root', { 'data-a2ui-component': 'EmptyState' }),
+      ...extractAccessibilityProps(ctx),
+    },
+    title ? h('h3', { class: 'ns-empty-state__title', 'data-part': 'title' }, title) : null,
+    description
+      ? h('p', { class: 'ns-empty-state__description', 'data-part': 'description' }, description)
+      : null,
     props.action !== undefined ? renderOptionalSlot(props.action, ctx) : null,
   );
 };
 
 const renderFreshPageHeader: A2uiComponentRenderer = (props, ctx) => {
+  const eyebrow = readStringProp(props, 'eyebrow', ctx);
   const title = readStringProp(props, 'title', ctx);
   const subtitle = readStringProp(props, 'subtitle', ctx) ||
     readStringProp(props, 'description', ctx);
-  const aria = extractAccessibilityProps(ctx);
   return h(
     'header',
-    { class: 'ns-page-header', 'data-a2ui-component': 'PageHeader', ...aria },
-    title ? h('h1', { class: 'ns-page-header__title' }, title) : null,
-    subtitle ? h('p', { class: 'ns-page-header__subtitle' }, subtitle) : null,
-    props.children !== undefined ? ctx.renderChildList(props.children) : null,
+    {
+      class: 'ns-page-header',
+      ...dp('page-header', 'root', {
+        'data-variant': 'default',
+        'data-a2ui-component': 'PageHeader',
+      }),
+      ...extractAccessibilityProps(ctx),
+    },
+    h(
+      'div',
+      { class: 'ns-page-header__heading', ...dp('page-header', 'layout') },
+      h(
+        'div',
+        { class: 'ns-stack ns-page-header__main' },
+        h(
+          'div',
+          { class: 'ns-stack ns-page-header__intro' },
+          eyebrow
+            ? h('p', { class: 'ns-page-header__eyebrow', 'data-part': 'eyebrow' }, eyebrow)
+            : null,
+          title ? h('h1', { class: 'ns-page-header__title', 'data-part': 'title' }, title) : null,
+          subtitle
+            ? h('p', { class: 'ns-page-header__description', 'data-part': 'description' }, subtitle)
+            : null,
+        ),
+      ),
+      props.children !== undefined
+        ? h(
+          'div',
+          { class: 'ns-cluster ns-page-header__actions', 'data-part': 'actions' },
+          ctx.renderChildList(props.children),
+        )
+        : null,
+    ),
   );
 };
 
-const renderFreshProse: A2uiComponentRenderer = (props, ctx) => {
-  const aria = extractAccessibilityProps(ctx);
-  return h(
-    'div',
-    { class: 'ns-prose', 'data-a2ui-component': 'Prose', ...aria },
-    renderOptionalSlot(props.children ?? props.content, ctx),
-  );
-};
+const renderFreshProse: A2uiComponentRenderer = (props, ctx) =>
+  h('div', {
+    class: 'ns-prose',
+    ...dp('prose', 'root', { 'data-a2ui-component': 'Prose' }),
+    ...extractAccessibilityProps(ctx),
+  }, renderOptionalSlot(props.children ?? props.content, ctx));
 
 const renderFreshSeparator: A2uiComponentRenderer = (props, ctx) => {
   const label = readStringProp(props, 'label', ctx);
-  const aria = extractAccessibilityProps(ctx);
+  const common = {
+    role: 'separator',
+    ...dp('separator', 'root', { 'data-a2ui-component': ctx.node.component }),
+    ...extractAccessibilityProps(ctx),
+  };
   return label
-    ? h('div', {
-      role: 'separator',
-      class: 'ns-section-divider',
-      'data-a2ui-component': ctx.node.component,
-      ...aria,
-    }, label)
-    : h('hr', {
-      role: 'separator',
-      class: 'ns-separator',
-      'data-a2ui-component': ctx.node.component,
-      ...aria,
-    });
+    ? h('div', { ...common, class: 'ns-section-divider' }, label)
+    : h('hr', { ...common, class: 'ns-separator' });
 };
 
 const renderFreshToolCallCard: A2uiComponentRenderer = (props, ctx) => {
   const name = readStringProp(props, 'name', ctx) || readStringProp(props, 'toolName', ctx);
-  const status = typeof props.status === 'string' ? props.status : 'complete';
+  const status = typeof props.status === 'string' ? props.status : 'done';
   const summary = readStringProp(props, 'summary', ctx);
-  const aria = extractAccessibilityProps(ctx);
+  const tone = resolveStatusTone(status);
   return h(
-    'article',
+    'details',
     {
-      class: 'ns-tool-call-card',
-      'data-a2ui-component': 'ToolCallCard',
-      'data-status': status,
-      ...aria,
+      class: 'ns-tool-call',
+      ...dp('tool-call-card', 'root', {
+        'data-a2ui-component': 'ToolCallCard',
+        'data-status': status,
+      }),
+      open: props.open === true || undefined,
+      ...extractAccessibilityProps(ctx),
     },
     h(
-      'div',
-      { class: 'ns-tool-call-card__header' },
-      h('strong', null, name || 'Tool'),
-      h('span', null, status),
+      'summary',
+      dp('tool-call-card', 'summary'),
+      h(
+        'span',
+        { class: 'ns-tool-call__icon', ...dp('tool-call-card', 'icon', { 'aria-hidden': 'true' }) },
+        h(Icon, {
+          name: status === 'error' || status === 'failed'
+            ? 'circle-alert'
+            : status === 'done' || status === 'complete'
+            ? 'circle-check'
+            : 'wrench',
+          size: 14,
+        }),
+      ),
+      h('span', { class: 'ns-tool-call__name', ...dp('tool-call-card', 'name') }, name || 'Tool'),
+      h(
+        'span',
+        {
+          class: 'ns-badge',
+          ...dp('badge', 'root', {
+            'data-variant': tone === 'neutral' ? 'muted' : tone,
+            'data-emphasis': 'subtle',
+          }),
+        },
+        h('span', { class: 'ns-badge__dot', ...dp('badge', 'dot', { 'aria-hidden': 'true' }) }),
+        h('span', dp('badge', 'label'), status),
+      ),
+      h('span', {
+        class: 'ns-tool-call__chevron',
+        ...dp('tool-call-card', 'chevron', { 'aria-hidden': 'true' }),
+      }, h(Icon, { name: 'chevron-down', size: 14 })),
     ),
-    summary ? h('p', { class: 'ns-tool-call-card__summary' }, summary) : null,
-    props.children !== undefined ? ctx.renderChildList(props.children) : null,
+    summary || props.children !== undefined
+      ? h(
+        'div',
+        { class: 'ns-tool-call__panel', ...dp('tool-call-card', 'panel') },
+        summary ? h('p', { class: 'ns-a2ui-text' }, summary) : null,
+        props.children !== undefined ? ctx.renderChildList(props.children) : null,
+      )
+      : null,
   );
 };
 
@@ -404,16 +559,7 @@ export interface CreateFreshUiA2uiRegistryOptions {
   readonly extraEntries?: readonly A2uiComponentRegistryEntry[];
 }
 
-/**
- * Create the default multi-catalog {@link A2uiComponentRegistry} pre-populated with all 18
- * **Basic Catalog v1.0** renderers and all 87 shipped **Fresh-UI Catalog** renderers.
- *
- * Pass `extraEntries` (for example from `createMcpAppComponent(...)` in `@netscript/fresh-ui/mcp-apps`)
- * to register additional catalogs or app-owned domain components.
- *
- * @param options Optional extra component entries.
- * @returns Immutable multi-catalog component registry.
- */
+/** Create the default multi-catalog {@link A2uiComponentRegistry} (Basic v1.0 + Fresh-UI). */
 export function createFreshUiA2uiRegistry(
   options: CreateFreshUiA2uiRegistryOptions = {},
 ): A2uiComponentRegistry {

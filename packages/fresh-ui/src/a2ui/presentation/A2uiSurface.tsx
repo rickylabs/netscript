@@ -1,13 +1,6 @@
 /**
  * `<A2uiSurface>` — Preact + `@preact/signals` reactive A2UI v1.0 surface renderer.
  *
- * - Drives fine-grained per-path updates via {@link createA2uiSurfaceSignalBridge} so
- *   `updateDataModel` updates bound leaves without remounting or re-rendering siblings.
- * - Enforces hard render guardrails (`maxDepth = 12`, `maxNodes = 500`, cycle detection,
- *   inert unknown-component fallback, and SSR safety).
- * - Enforces catalog `allowedCallers`, `requiresUserActivation`, and `OriginCheckedLinkPolicy`
- *   on actions and renderer function calls.
- *
  * @module
  */
 
@@ -53,6 +46,8 @@ import {
   createA2uiSurfaceSignalBridge,
   normalizeScopedPointer,
 } from '../domain/signal-bridge.ts';
+import { Icon } from '../../presentation/primitives.tsx';
+import { resolveStatusTone } from '../../presentation/status-tones.ts';
 import { createFreshUiA2uiRegistry } from './fresh-ui-components.tsx';
 
 interface SurfaceRuntimeBag extends A2uiActionRuntime {
@@ -312,16 +307,7 @@ function A2uiNodeView(
   }
 }
 
-/**
- * Reactive A2UI v1.0 Preact surface host driven by per-path `@preact/signals`.
- *
- * Updates bound leaf components on `updateDataModel` without remounting or re-rendering siblings,
- * enforces depth/node/cycle bounds, and guards actions with `allowedCallers`,
- * `requiresUserActivation`, and {@link OriginCheckedLinkPolicy}.
- *
- * @param props Surface store/messages, registry, guardrails, and event callbacks.
- * @returns Rendered Preact surface tree (SSR-safe and hydration-safe).
- */
+/** Reactive A2UI v1.0 Preact surface host driven by per-path `@preact/signals`. */
 export function A2uiSurface(props: A2uiSurfaceProps): A2uiRenderNode {
   const linkPolicy = useMemo(
     () => props.linkPolicy ?? createOriginCheckedLinkPolicy(),
@@ -403,36 +389,119 @@ export function A2uiSurface(props: A2uiSurfaceProps): A2uiRenderNode {
   const state = signalBridge.peekState();
   const rootClass = props.class ? `ns-a2ui-surface ${props.class}` : 'ns-a2ui-surface';
   const waitingNode = (props.waitingFallback ?? null) as ComponentChildren;
+  const errorInfo = props.surfaceError === undefined
+    ? undefined
+    : typeof props.surfaceError === 'string'
+    ? { code: undefined, message: props.surfaceError }
+    : props.surfaceError;
 
-  if (!exists || !state) {
-    return h(
+  const surfaceState: 'empty' | 'waiting-root' | 'ready' | 'error' = errorInfo
+    ? 'error'
+    : !exists || !state
+    ? 'empty'
+    : !state.isRootReady || !state.components.has('root')
+    ? 'waiting-root'
+    : 'ready';
+
+  const sp = (part: string, extra?: Record<string, unknown>) => ({
+    'data-scope': 'a2ui-surface',
+    'data-part': part,
+    ...extra,
+  });
+  const cls = (part: string) => `ns-a2ui-surface__${part}`;
+  const statusLabels: Readonly<Record<typeof surfaceState, string>> = {
+    empty: 'Idle',
+    'waiting-root': 'Streaming',
+    ready: 'Ready',
+    error: 'Error',
+  };
+
+  const chromeHeader = props.showChrome
+    ? h(
+      'header',
+      { class: cls('header'), ...sp('header') },
+      h(
+        'div',
+        { class: cls('identity') },
+        h('code', { class: cls('id'), ...sp('surface-id') }, props.surfaceId),
+        props.presentation
+          ? h(
+            'span',
+            {
+              class: cls('mode-badge'),
+              ...sp('mode-badge', { 'data-presentation': props.presentation }),
+            },
+            props.presentation,
+          )
+          : null,
+      ),
+      h(
+        'span',
+        {
+          class: cls('status'),
+          ...sp('status', {
+            'data-state': surfaceState,
+            'data-tone': resolveStatusTone(surfaceState),
+          }),
+        },
+        h('span', { class: cls('status-dot'), 'aria-hidden': 'true' }),
+        statusLabels[surfaceState],
+      ),
+    )
+    : null;
+
+  const footerNode = props.footer !== undefined && props.footer !== null
+    ? h('footer', { class: cls('footer'), ...sp('footer') }, props.footer as ComponentChildren)
+    : null;
+
+  const bodyContent: ComponentChildren = surfaceState === 'error' && errorInfo
+    ? h(
       'div',
-      { class: rootClass, 'data-a2ui-surface-id': props.surfaceId, 'data-a2ui-state': 'empty' },
-      waitingNode,
-    );
-  }
-
-  if (!state.isRootReady || !state.components.has('root')) {
-    return h(
+      { role: 'alert', class: cls('error'), ...sp('error-notice') },
+      h(
+        'span',
+        { class: cls('error-icon'), 'aria-hidden': 'true' },
+        h(Icon, { name: 'circle-alert', size: 16 }),
+      ),
+      h(
+        'div',
+        { class: cls('error-body') },
+        h('p', { class: cls('error-message') }, errorInfo.message),
+        errorInfo.code ? h('code', { class: cls('error-code') }, errorInfo.code) : null,
+      ),
+      props.onRetry
+        ? h(
+          'button',
+          {
+            type: 'button',
+            class: `ns-btn ${cls('retry')}`,
+            'data-scope': 'button',
+            'data-part': 'root',
+            'data-variant': 'outline',
+            'data-size': 'sm',
+            onClick: () => props.onRetry?.(),
+          },
+          'Retry',
+        )
+        : null,
+    )
+    : surfaceState === 'empty'
+    ? waitingNode
+    : surfaceState === 'waiting-root'
+    ? (waitingNode ?? h(
       'div',
       {
-        class: rootClass,
-        'data-a2ui-surface-id': props.surfaceId,
-        'data-a2ui-state': 'waiting-root',
+        role: 'status',
+        'aria-live': 'polite',
+        class: cls('skeleton'),
+        ...sp('skeleton'),
       },
-      waitingNode,
-    );
-  }
-
-  return h(
-    'div',
-    {
-      class: rootClass,
-      'data-a2ui-surface-id': props.surfaceId,
-      'data-a2ui-state': 'ready',
-      'data-a2ui-catalog': state.catalogId ?? A2UI_BASIC_CATALOG_ID,
-    },
-    h(A2uiNodeView, {
+      h('div', { class: cls('skeleton-line'), 'data-line': 'title' }),
+      h('div', { class: cls('skeleton-line'), 'data-line': 'body' }),
+      h('div', { class: cls('skeleton-line'), 'data-line': 'short' }),
+      h('span', { class: cls('skeleton-label') }, 'Streaming surface…'),
+    ))
+    : h(A2uiNodeView, {
       key: 'root',
       componentId: 'root',
       slotKey: 'root',
@@ -441,6 +510,23 @@ export function A2uiSurface(props: A2uiSurfaceProps): A2uiRenderNode {
       scopes: [],
       runtime,
       structureEpoch,
-    }),
+    });
+
+  return h(
+    'div',
+    {
+      class: rootClass,
+      ...sp('surface', {
+        'data-a2ui-surface-id': props.surfaceId,
+        'data-a2ui-state': surfaceState,
+        ...(props.presentation ? { 'data-a2ui-presentation': props.presentation } : {}),
+        ...(surfaceState === 'ready' && state
+          ? { 'data-a2ui-catalog': state.catalogId ?? A2UI_BASIC_CATALOG_ID }
+          : {}),
+      }),
+    },
+    chromeHeader,
+    h('div', { class: cls('body'), ...sp('body') }, bodyContent),
+    footerNode,
   );
 }

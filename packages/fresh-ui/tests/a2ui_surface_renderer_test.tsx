@@ -757,3 +757,86 @@ Deno.test('A2uiSurface blocks agentOnly functions, runs rendererOnly MCP updateD
     dom.restore();
   }
 });
+
+Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming skeleton uses role=status, error state uses role=alert, and renderers emit canonical Fresh-UI anatomy', () => {
+  const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  store.processMessage({
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'ops-canary',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [{ id: 'pending', component: 'Text', text: 'Pending' }],
+    },
+  });
+
+  const streamingHtml = renderToString(
+    h(A2uiSurface, { store, surfaceId: 'ops-canary', showChrome: true, presentation: 'express' }),
+  );
+  assertStringIncludes(streamingHtml, 'data-a2ui-state="waiting-root"');
+  assertStringIncludes(streamingHtml, 'data-a2ui-presentation="express"');
+  assertStringIncludes(streamingHtml, 'data-part="surface-id">ops-canary</code>');
+  assertEquals(streamingHtml.split('>ops-canary<').length - 1, 1);
+  assertStringIncludes(streamingHtml, 'role="status"');
+  assertStringIncludes(streamingHtml, 'aria-live="polite"');
+
+  const errorHtml = renderToString(
+    h(A2uiSurface, {
+      store,
+      surfaceId: 'ops-canary',
+      showChrome: true,
+      surfaceError: { code: 'STREAM_INTERRUPTED', message: 'Stream lost.' },
+      onRetry: () => {},
+    }),
+  );
+  assertStringIncludes(errorHtml, 'data-a2ui-state="error"');
+  assertStringIncludes(errorHtml, 'role="alert"');
+  assertStringIncludes(errorHtml, 'STREAM_INTERRUPTED');
+  assertStringIncludes(errorHtml, 'Retry');
+
+  // Verify canonical Fresh-UI classes on Button, Progress, Alert (danger->destructive), Badge dot
+  const readyStore = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  const ok = readyStore.processMessage({
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'ui-canon',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [
+        { id: 'root', component: 'Column', children: ['b', 'p', 'a', 'bg'] },
+        { id: 'b', '@catalogId': FRESH_UI_A2UI_CATALOG_ID, component: 'Button', label: 'Run' },
+        {
+          id: 'p',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Progress',
+          value: 40,
+          max: 100,
+        },
+        {
+          id: 'a',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Alert',
+          variant: 'destructive',
+          title: 'Fault',
+        },
+        {
+          id: 'bg',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Badge',
+          variant: 'info',
+          label: 'Running',
+        },
+      ],
+    },
+  });
+  assert(ok.ok, JSON.stringify(ok.errors));
+  const canonHtml = renderToString(
+    h(A2uiSurface, { store: readyStore, surfaceId: 'ui-canon', catalogs: [FRESH_UI_A2UI_CATALOG] }),
+  );
+  assertStringIncludes(canonHtml, 'class="ns-btn"');
+  assertStringIncludes(canonHtml, 'role="progressbar"');
+  assertStringIncludes(canonHtml, 'class="ns-progress__track"');
+  assertStringIncludes(
+    canonHtml,
+    'data-scope="alert" data-part="root" data-a2ui-component="Alert" data-variant="destructive"',
+  );
+  assertStringIncludes(canonHtml, 'class="ns-badge__dot"');
+});
