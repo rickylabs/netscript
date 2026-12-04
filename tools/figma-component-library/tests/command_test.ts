@@ -453,8 +453,9 @@ Deno.test('publication cleanup removes tracked files one by one and the staging 
       'a.json': 'first',
       get 'b.json'(): string {
         staging = `${root}/${stagingLeftovers(root)[0]}`;
-        Deno.removeSync(`${staging}/a.json`);
-        Deno.writeTextFileSync(`${staging}/a.json`, 'impostor');
+        // Create the replacement before unlinking a.json so ext4 cannot reuse the freed inode.
+        Deno.writeTextFileSync(`${root}/impostor.json`, 'impostor');
+        Deno.renameSync(`${root}/impostor.json`, `${staging}/a.json`);
         throw new Error('Injected output failure');
       },
     };
