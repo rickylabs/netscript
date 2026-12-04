@@ -322,3 +322,15 @@ Legacy `header="tabs"` without a file collection renders the filename/copy heade
 `Card variant='rule' size='sm'` provides the docs surface with a top border, no resting fill/radius/shadow and compact sections. Existing Header/Title/Description/Body/Footer composition remains, with optional `Card.Action`. Section visibility follows composition. `interactive` enables hover/focus-within styling; the card adds no aggregate tab stop or click handler. Native child actions retain their behavior; `state` can supply a visual snapshot.
 
 `Pagination variant='pager'` composes `Pagination.Previous` and `Pagination.Next` with native `href` destinations and automatic previous/next relations. Numbered pagination retains Meta/Actions and adds Link/current/disabled plus decorative Ellipsis. Disabled destinations have no href or tab stop and block activation callbacks. Horizontal arrows mirror with document direction; narrow layouts stack document tiles. The existing Icon primitive also supports arrow-left/right, sourced from [Lucide](https://lucide.dev/icons/arrow-left) with its Lucide/Feather notices retained in source.
+
+### Agent UI (`a2ui` & `mcp-apps`) Contract Vocabulary
+
+`ToolApprovalCard`, `FlowDiagram`, `A2uiSurfaceIsland`, and `McpAppFrameIsland` ship external CSS sheets (`@assets/ui/{tool-approval-card,flow-diagram,a2ui-surface,mcp-app-frame}.css`) and share L1 `STATUS_TONE_BY_KEY` / `RISK_TONE_BY_LEVEL` (`@netscript/fresh-ui/primitives`):
+
+| Family | Figma axis | Runtime attribute |
+|---|---|---|
+| `FlowDiagram` | `orientation`, node status | `data-direction`, `data-status`, root `data-state="running\|done\|error"` |
+| `ToolApprovalCard` | `state` × `risk` | `data-state`, `data-risk` |
+| `McpAppFrame` | `waiting-resource\|initializing\|ready\|error\|blocked` | `data-mcp-app-state` (`initializing`=`mounting\|proxy-ready`, `ready`=`initialized`), `data-display-mode` |
+| `A2uiSurface` | `empty\|streaming\|ready\|error` | `data-a2ui-state` (`streaming`=`waiting-root`), `data-a2ui-presentation` |
+

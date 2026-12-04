@@ -92,6 +92,48 @@ skipped:
 - `gh` CLI unavailable: use the GitHub MCP `add_issue_comment` for PR
   comments. Raw `git` (not rtk) for verdict-bearing reads.
 
+## Fresh-UI Code Design & Figma Parity Scorecard
+
+When a slice aligns `@netscript/fresh-ui` components, islands, or A2UI/MCP Apps surfaces with
+Figma or ships a multi-theme design-system upgrade, pair the browser gate above with an
+**independent cross-family visual review** (different model family from the implementer) over
+**100% real-Fresh-UI-CSS** Chromium renders (real `tokens.css` + `styles.css` +
+`theme-bridge.css` + `presets/*.css` + shipped `registry/components/ui/*.css` and
+`registry/islands/*.css` — never standalone inline styles or mocked theme sheets).
+
+### Capture & verification protocol
+
+1. **Exact Figma close-up parity frames:** Render every modified component family in Studio
+   Utility Light and Dark at its Figma close-up dimensions (e.g. `520×232` approval card,
+   `358×322` touch approval, `800×203` flow diagram, `688×326` MCP App frame, `520×288`
+   A2UI surface) plus full `1440×900` desktop and `390×844` mobile screenshots.
+2. **1:1 crops & pixel-sampled contrast:** Slice wide boards/renders into 1:1 tiles (never
+   judge from shrunk thumbnails) and verify WCAG 2.1 contrast (`>= 4.5:1` body text,
+   `>= 3.0:1` UI/icons/focus rings, `>= 1.3:1` dark loading skeletons) directly against
+   rendered pixels and built token values.
+3. **Parallel code alignment:** Once a review locks clear code-alignment items (`C-*`),
+   implement approved code alignment in a clean worktree in parallel with any Figma polish
+   pass; hold final release sign-off until post-fix Figma exports and real-CSS renders pass
+   side-by-side parity.
+
+### 7-Axis Fresh-UI Code & Figma Parity Rubric (0–10 per axis)
+
+| Axis | What earns >= 8.5 / 10 |
+|---|---|
+| **1. Real-CSS visual fidelity & craft** | 100% shipped Fresh-UI CSS (`--ns-*` only, zero inline `style={{}}` except dynamic CSS custom properties like `--ns-mcp-app-height`), crisp borders/typography/alignment. |
+| **2. Multi-theme & token integrity** | Zero raw hex or missing tokens (`--ns-muted-fg`, never `--ns-fg-muted`); monotonic heading/weight/radius ramps and `>= 3:1` focus rings across every built-in preset × scheme. |
+| **3. Hierarchy & breathing room** | Clean visual grouping, consistent spacing tokens, no double borders/insets, zero dead space or duplicated status copy. |
+| **4. Dark-mode craft & contrast** | Active states outrank passive ones; dark skeletons legible (`>= 1.3:1`); clear primary vs secondary action separation without washed-out fills. |
+| **5. Mobile (`390×844`) & touch ergonomics** | `scrollWidth <= innerWidth`, `>= 44px` (`48px` primary) stacked touch actions with commit last, `white-space: nowrap` on code/identifiers so short slugs never split mid-token. |
+| **6. Semantic & protocol completeness** | Canonical `data-scope`/`data-part`/`data-state` anatomy, accurate ARIA roles (`alert`, `status`, `<dl>`, `<time>`, native `<dialog>`), zero L2→L2 imports, honest security/trust chrome. |
+| **7. Figma Parity Score** | Side-by-side comparison of real-Fresh-UI-CSS renders against post-fix Figma exports: `<= 1px` geometry tolerance on close-ups, matching copy/parts/states, and synchronized status→tone tokens. |
+
+Every review outputs four structured sections: **Verdict** (`APPROVE` or `CHANGES_REQUESTED`),
+**7-Axis Scorecard table** (score + one-line takeaway per axis, including **Figma Parity
+Score**), numbered **Blocking (`B-*`)** / **Polish (`P-*`)** / **Code-Alignment (`C-*`)**
+findings with file/crop evidence and concrete fixes, and a **Gate Verification Matrix**.
+Nothing ships with an open `B-*` finding or any axis `< 8.0`.
+
 ## Hard prohibitions
 
 - No self-evaluation, no merging, no editing locked plan tables.

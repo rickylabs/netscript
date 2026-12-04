@@ -7,6 +7,7 @@
  */
 
 import type { JSX, VNode } from 'preact';
+import { resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 import { Badge, type BadgeVariant } from './badge.tsx';
 import { Spinner } from './spinner.tsx';
@@ -30,11 +31,10 @@ interface ToolCallCardProps extends Omit<JSX.HTMLAttributes<HTMLDetailsElement>,
   class?: string;
 }
 
-const STATUS_VARIANT: Record<ToolCallStatus, BadgeVariant> = {
-  running: 'warning',
-  done: 'success',
-  error: 'destructive',
-};
+function statusToBadgeVariant(status: ToolCallStatus): BadgeVariant {
+  const tone = resolveStatusTone(status);
+  return tone === 'neutral' ? 'muted' : tone;
+}
 
 const STATUS_LABEL: Record<ToolCallStatus, string> = {
   running: 'Running',
@@ -68,7 +68,7 @@ export function ToolCallCard(
         </span>
         <span class='ns-tool-call__name' data-part='name' data-scope='tool-call-card'>{name}</span>
         {status === 'running' ? <Spinner size='sm' /> : null}
-        <Badge variant={STATUS_VARIANT[status]}>{STATUS_LABEL[status]}</Badge>
+        <Badge variant={statusToBadgeVariant(status)}>{STATUS_LABEL[status]}</Badge>
         <span
           class='ns-tool-call__chevron'
           data-part='chevron'

@@ -9,6 +9,7 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     component: 'a2ui-surface',
     scenario: 'host shell with waiting content',
     props: ['surfaceId', 'waitingFallback', 'class'],
+    attributes: ['data-a2ui-state'],
     render: () => (
       <A2uiSurfaceIsland
         surfaceId='contract-surface'
@@ -21,6 +22,8 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     component: 'mcp-app-frame',
     scenario: 'host shell with loading content',
     props: ['sandboxProxyUrl', 'fallback', 'class'],
+    parts: ['status-label', 'loading-skeleton'],
+    attributes: ['data-mcp-app-state', 'data-mcp-app-scheme', 'data-display-mode', 'data-state'],
     render: () => (
       <McpAppFrameIsland
         sandboxProxyUrl='https://sandbox.example/proxy'
@@ -33,7 +36,7 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     component: 'flow-diagram',
     scenario: 'empty figure',
     props: ['nodes'],
-    attributes: ['data-direction'],
+    attributes: ['data-direction', 'data-state'],
     render: () => <FlowDiagram nodes={[]} />,
   },
   {
@@ -42,15 +45,21 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     props: ['nodes', 'edges', 'direction', 'title', 'onSelectNode'],
     parts: [
       'title',
+      'summary',
       'node-item',
       'node',
+      'node-head',
+      'node-icon',
+      'node-status',
       'node-label',
       'node-subtitle',
       'connector',
+      'legend',
+      'legend-item',
       'edges',
       'edge',
     ],
-    attributes: ['data-direction', 'data-status'],
+    attributes: ['data-direction', 'data-state', 'data-status', 'data-tone', 'data-interactive'],
     render: () => (
       <FlowDiagram
         title='Workflow'
@@ -68,7 +77,8 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     component: 'tool-approval-card',
     scenario: 'pending approval',
     props: ['intentId', 'operation', 'summary'],
-    attributes: ['data-state', 'data-risk'],
+    parts: ['actions', 'reject', 'approve'],
+    attributes: ['data-state', 'data-risk', 'data-status', 'data-tone'],
     render: () => (
       <ToolApprovalCard intentId='fixture-id' operation='config.save' summary='Save settings' />
     ),
@@ -77,7 +87,7 @@ export const registryAgentUiFixtures: readonly ContractRenderFixture[] = [
     component: 'tool-approval-card',
     scenario: 'expired high-risk approval',
     props: ['intentId', 'operation', 'summary', 'state', 'risk'],
-    attributes: ['data-state', 'data-risk'],
+    attributes: ['data-state', 'data-risk', 'data-status', 'data-tone'],
     render: () => (
       <ToolApprovalCard
         intentId='fixture-id'

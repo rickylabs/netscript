@@ -1,18 +1,11 @@
 /**
  * `<A2uiSurface>` — Preact + `@preact/signals` reactive A2UI v1.0 surface renderer.
  *
- * - Drives fine-grained per-path updates via {@link createA2uiSurfaceSignalBridge} so
- *   `updateDataModel` updates bound leaves without remounting or re-rendering siblings.
- * - Enforces hard render guardrails (`maxDepth = 12`, `maxNodes = 500`, cycle detection,
- *   inert unknown-component fallback, and SSR safety).
- * - Enforces catalog `allowedCallers`, `requiresUserActivation`, and `OriginCheckedLinkPolicy`
- *   on actions and renderer function calls.
- *
  * @module
  */
 
 import { type ComponentChildren, h } from 'preact';
-import { useEffect, useMemo } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   A2UI_BASIC_CATALOG_ID,
   A2UI_PROTOCOL_VERSION,
@@ -53,6 +46,8 @@ import {
   createA2uiSurfaceSignalBridge,
   normalizeScopedPointer,
 } from '../domain/signal-bridge.ts';
+import { Icon } from '../../presentation/primitives.tsx';
+import { resolveStatusTone } from '../../presentation/status-tones.ts';
 import { createFreshUiA2uiRegistry } from './fresh-ui-components.tsx';
 
 interface SurfaceRuntimeBag extends A2uiActionRuntime {
@@ -152,8 +147,9 @@ function A2uiTemplateListView(
   );
 }
 
-function A2uiNodeView(
+function evaluateA2uiNode(
   { componentId, slotKey, depth, ancestors, scopes, runtime, structureEpoch }: A2uiNodeViewProps,
+  rethrowOnError?: boolean,
 ): A2uiRenderNode {
   if (depth > runtime.maxDepth) {
     return renderFallbackNode(runtime, { reason: 'max-depth', componentId });
@@ -187,19 +183,28 @@ function A2uiNodeView(
 
   const nextAncestors: readonly string[] = [...ancestors, componentId];
 
-  const renderChild = (childId: unknown): A2uiRenderChildren => {
-    if (typeof childId !== 'string' || childId.length === 0) return null;
-    return h(A2uiNodeView, {
-      key: childId,
-      componentId: childId,
-      slotKey: `${slotKey}/${childId}`,
-      depth: depth + 1,
-      ancestors: nextAncestors,
-      scopes,
-      runtime,
-      structureEpoch,
-    }) as A2uiRenderNode;
-  };
+  const childProps = (
+    id: string,
+    childSlotKey: string,
+    nextDepth: number,
+    nextScopes: readonly A2uiDataScope[],
+  ): A2uiNodeViewProps => ({
+    componentId: id,
+    slotKey: childSlotKey,
+    depth: nextDepth,
+    ancestors: nextAncestors,
+    scopes: nextScopes,
+    runtime,
+    structureEpoch,
+  });
+
+  const renderChild = (childId: unknown): A2uiRenderChildren =>
+    typeof childId === 'string' && childId.length > 0
+      ? (h(A2uiNodeView, {
+        key: childId,
+        ...childProps(childId, `${slotKey}/${childId}`, depth + 1, scopes),
+      }) as A2uiRenderNode)
+      : null;
 
   const renderChildList = (rawChildList: unknown): A2uiRenderChildren => {
     const childList = asA2uiChildList(rawChildList);
@@ -220,13 +225,7 @@ function A2uiNodeView(
     return childList.map((id, idx) =>
       h(A2uiNodeView, {
         key: `${id}:${idx}`,
-        componentId: id,
-        slotKey: `${slotKey}/${id}#${idx}`,
-        depth: depth + 1,
-        ancestors: nextAncestors,
-        scopes,
-        runtime,
-        structureEpoch,
+        ...childProps(id, `${slotKey}/${id}#${idx}`, depth + 1, scopes),
       }) as A2uiRenderNode
     );
   };
@@ -297,12 +296,9 @@ function A2uiNodeView(
   try {
     return renderer(node, context) as A2uiRenderNode;
   } catch (error) {
-    emitSurfaceError(
-      runtime,
-      state.surfaceId,
-      'RENDER_ERROR',
-      error instanceof Error ? error.message : String(error),
-    );
+    const msg = error instanceof Error ? error.message : String(error);
+    emitSurfaceError(runtime, state.surfaceId, 'RENDER_ERROR', msg);
+    if (rethrowOnError) throw error;
     return renderFallbackNode(runtime, {
       reason: 'render-error',
       componentId,
@@ -312,59 +308,46 @@ function A2uiNodeView(
   }
 }
 
-/**
- * Reactive A2UI v1.0 Preact surface host driven by per-path `@preact/signals`.
- *
- * Updates bound leaf components on `updateDataModel` without remounting or re-rendering siblings,
- * enforces depth/node/cycle bounds, and guards actions with `allowedCallers`,
- * `requiresUserActivation`, and {@link OriginCheckedLinkPolicy}.
- *
- * @param props Surface store/messages, registry, guardrails, and event callbacks.
- * @returns Rendered Preact surface tree (SSR-safe and hydration-safe).
- */
-export function A2uiSurface(props: A2uiSurfaceProps): A2uiRenderNode {
-  const linkPolicy = useMemo(
-    () => props.linkPolicy ?? createOriginCheckedLinkPolicy(),
-    [props.linkPolicy],
-  );
-  const registry = useMemo(
-    () => props.registry ?? createFreshUiA2uiRegistry(),
-    [props.registry],
-  );
+function A2uiNodeView(props: A2uiNodeViewProps): A2uiRenderNode {
+  return evaluateA2uiNode(props);
+}
+
+/** Reactive A2UI v1.0 Preact surface host driven by per-path `@preact/signals`. */
+export function A2uiSurface(p: A2uiSurfaceProps): A2uiRenderNode {
+  const linkPolicy = useMemo(() => p.linkPolicy ?? createOriginCheckedLinkPolicy(), [p.linkPolicy]);
+  const registry = useMemo(() => p.registry ?? createFreshUiA2uiRegistry(), [p.registry]);
   const catalogMap = useMemo(() => {
-    const map = new Map<string, A2uiCatalogDefinition>();
-    map.set(BASIC_CATALOG_DEFINITION.catalogId, BASIC_CATALOG_DEFINITION);
-    for (const catalog of props.catalogs ?? []) {
-      map.set(catalog.catalogId, catalog);
-    }
+    const map = new Map<string, A2uiCatalogDefinition>([
+      [BASIC_CATALOG_DEFINITION.catalogId, BASIC_CATALOG_DEFINITION],
+    ]);
+    for (const catalog of p.catalogs ?? []) map.set(catalog.catalogId, catalog);
     return map;
-  }, [props.catalogs]);
+  }, [p.catalogs]);
 
   const internalStore: A2uiSurfaceStore | undefined = useMemo(() => {
-    if (props.store) return undefined;
-    const store = createA2uiSurfaceStore({
-      catalogs: props.catalogs,
+    if (p.store) return undefined;
+    const s = createA2uiSurfaceStore({
+      catalogs: p.catalogs,
       linkPolicy,
-      onOpenUrl: props.onOpenUrl,
-      locale: props.locale,
+      onOpenUrl: p.onOpenUrl,
+      locale: p.locale,
     });
-    if (props.messages && props.messages.length > 0) {
-      const result = store.processMessages(props.messages);
-      if (!result.ok && props.onError) {
-        for (const err of result.errors) props.onError(err);
-      }
+    if (p.messages?.length) {
+      const r = s.processMessages(p.messages);
+      if (!r.ok && p.onError) { for (const err of r.errors) p.onError(err); }
     }
-    return store;
-  }, [props.store, props.messages, props.catalogs, linkPolicy, props.onOpenUrl, props.locale]);
+    return s;
+  }, [p.store, p.messages, p.catalogs, linkPolicy, p.onOpenUrl, p.locale]);
 
-  const store = props.store ?? internalStore!;
+  const store = p.store ?? internalStore!;
   const signalBridge = useMemo(
-    () => createA2uiSurfaceSignalBridge(store, props.surfaceId),
-    [store, props.surfaceId],
+    () => createA2uiSurfaceSignalBridge(store, p.surfaceId),
+    [store, p.surfaceId],
   );
 
   useEffect(() => signalBridge.connect(), [signalBridge]);
 
+  const [retrySeq, setRetrySeq] = useState(0);
   const exists = signalBridge.exists.value;
   const structureEpoch = signalBridge.structureVersion.value;
 
@@ -374,73 +357,189 @@ export function A2uiSurface(props: A2uiSurfaceProps): A2uiRenderNode {
     registry,
     catalogs: catalogMap,
     linkPolicy,
-    maxDepth: normalizeLimit(props.maxDepth, A2UI_DEFAULT_MAX_DEPTH),
-    maxNodes: normalizeLimit(props.maxNodes, A2UI_DEFAULT_MAX_NODES),
-    locale: props.locale ?? 'en-US',
+    maxDepth: normalizeLimit(p.maxDepth, A2UI_DEFAULT_MAX_DEPTH),
+    maxNodes: normalizeLimit(p.maxNodes, A2UI_DEFAULT_MAX_NODES),
+    locale: p.locale ?? 'en-US',
     renderedSlots: new Set<string>(),
-    guestReadablePaths: props.guestReadablePaths,
-    fallbackRenderer: props.fallbackRenderer,
-    onAction: props.onAction,
-    onCallAgentFunction: props.onCallAgentFunction,
-    onError: props.onError,
+    guestReadablePaths: p.guestReadablePaths,
+    fallbackRenderer: p.fallbackRenderer,
+    onAction: p.onAction,
+    onCallAgentFunction: p.onCallAgentFunction,
+    onError: p.onError,
   }), [
     store,
     signalBridge,
     registry,
     catalogMap,
     linkPolicy,
-    props.maxDepth,
-    props.maxNodes,
-    props.locale,
-    props.guestReadablePaths,
-    props.fallbackRenderer,
-    props.onAction,
-    props.onCallAgentFunction,
-    props.onError,
+    p.maxDepth,
+    p.maxNodes,
+    p.locale,
+    p.guestReadablePaths,
+    p.fallbackRenderer,
+    p.onAction,
+    p.onCallAgentFunction,
+    p.onError,
     structureEpoch,
+    retrySeq,
   ]);
 
   const state = signalBridge.peekState();
-  const rootClass = props.class ? `ns-a2ui-surface ${props.class}` : 'ns-a2ui-surface';
-  const waitingNode = (props.waitingFallback ?? null) as ComponentChildren;
+  const rootClass = p.class ? `ns-a2ui-surface ${p.class}` : 'ns-a2ui-surface';
+  const waitingNode = (p.waitingFallback ?? null) as ComponentChildren;
+  let errorInfo: { readonly code?: string; readonly message: string } | undefined =
+    p.surfaceError === undefined
+      ? undefined
+      : typeof p.surfaceError === 'string'
+      ? { code: undefined, message: p.surfaceError }
+      : p.surfaceError;
 
-  if (!exists || !state) {
-    return h(
-      'div',
-      { class: rootClass, 'data-a2ui-surface-id': props.surfaceId, 'data-a2ui-state': 'empty' },
-      waitingNode,
-    );
+  let renderedRoot: ComponentChildren = null;
+  let surfaceState: 'empty' | 'waiting-root' | 'ready' | 'error' = errorInfo
+    ? 'error'
+    : !exists || !state
+    ? 'empty'
+    : !state.isRootReady || !state.components.has('root')
+    ? 'waiting-root'
+    : 'ready';
+
+  if (surfaceState === 'ready') {
+    runtime.renderedSlots.clear();
+    try {
+      renderedRoot = evaluateA2uiNode(
+        {
+          componentId: 'root',
+          slotKey: 'root',
+          depth: 0,
+          ancestors: [],
+          scopes: [],
+          runtime,
+          structureEpoch,
+        },
+        true,
+      ) as ComponentChildren;
+    } catch (error) {
+      surfaceState = 'error';
+      errorInfo = {
+        code: 'RENDER_ERROR',
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
   }
 
-  if (!state.isRootReady || !state.components.has('root')) {
-    return h(
+  const sp = (part: string, extra?: Record<string, unknown>) => ({
+    'data-scope': 'a2ui-surface',
+    'data-part': part,
+    ...extra,
+  });
+  const cls = (part: string) => `ns-a2ui-surface__${part}`;
+  const statusLabels: Readonly<Record<typeof surfaceState, string>> = {
+    empty: 'Idle',
+    'waiting-root': 'Streaming',
+    ready: 'Ready',
+    error: 'Error',
+  };
+
+  const chromeHeader = p.showChrome
+    ? h(
+      'header',
+      { class: cls('header'), ...sp('header') },
+      h(
+        'div',
+        { class: cls('identity') },
+        h('code', { class: cls('id'), ...sp('surface-id') }, p.surfaceId),
+        p.presentation
+          ? h(
+            'span',
+            {
+              class: cls('mode-badge'),
+              ...sp('mode-badge', { 'data-presentation': p.presentation }),
+            },
+            p.presentation,
+          )
+          : null,
+      ),
+      h(
+        'span',
+        {
+          class: cls('status'),
+          ...sp('status', {
+            'data-state': surfaceState,
+            'data-tone': resolveStatusTone(surfaceState),
+          }),
+        },
+        h('span', { class: cls('status-dot'), 'aria-hidden': 'true' }),
+        statusLabels[surfaceState],
+      ),
+    )
+    : null;
+
+  const footerNode = p.footer !== undefined && p.footer !== null
+    ? h('footer', { class: cls('footer'), ...sp('footer') }, p.footer as ComponentChildren)
+    : null;
+
+  const bodyContent: ComponentChildren = surfaceState === 'error' && errorInfo
+    ? h(
       'div',
-      {
-        class: rootClass,
-        'data-a2ui-surface-id': props.surfaceId,
-        'data-a2ui-state': 'waiting-root',
-      },
-      waitingNode,
-    );
-  }
+      { role: 'alert', class: cls('error'), ...sp('error-notice') },
+      h(
+        'span',
+        { class: cls('error-icon'), 'aria-hidden': 'true' },
+        h(Icon, { name: 'circle-alert', size: 16 }),
+      ),
+      h(
+        'div',
+        { class: cls('error-body') },
+        h('p', { class: cls('error-message') }, errorInfo.message),
+        errorInfo.code ? h('code', { class: cls('error-code') }, errorInfo.code) : null,
+      ),
+      p.onRetry
+        ? h(
+          'button',
+          {
+            type: 'button',
+            class: `ns-btn ${cls('retry')}`,
+            'data-scope': 'button',
+            'data-part': 'root',
+            'data-variant': 'outline',
+            'data-size': 'sm',
+            onClick: () => {
+              setRetrySeq((n) => n + 1);
+              p.onRetry?.();
+            },
+          },
+          'Retry',
+        )
+        : null,
+    )
+    : surfaceState === 'empty'
+    ? waitingNode
+    : surfaceState === 'waiting-root'
+    ? (waitingNode ?? h(
+      'div',
+      { role: 'status', 'aria-live': 'polite', class: cls('skeleton'), ...sp('skeleton') },
+      ...(['title', 'body', 'short'] as const).map((line) =>
+        h('div', { class: cls('skeleton-line'), 'data-line': line })
+      ),
+      h('span', { class: cls('skeleton-label') }, 'Streaming surface…'),
+    ))
+    : renderedRoot;
 
   return h(
     'div',
     {
       class: rootClass,
-      'data-a2ui-surface-id': props.surfaceId,
-      'data-a2ui-state': 'ready',
-      'data-a2ui-catalog': state.catalogId ?? A2UI_BASIC_CATALOG_ID,
+      ...sp('surface', {
+        'data-a2ui-surface-id': p.surfaceId,
+        'data-a2ui-state': surfaceState,
+        ...(p.presentation ? { 'data-a2ui-presentation': p.presentation } : {}),
+        ...(surfaceState === 'ready' && state
+          ? { 'data-a2ui-catalog': state.catalogId ?? A2UI_BASIC_CATALOG_ID }
+          : {}),
+      }),
     },
-    h(A2uiNodeView, {
-      key: 'root',
-      componentId: 'root',
-      slotKey: 'root',
-      depth: 0,
-      ancestors: [],
-      scopes: [],
-      runtime,
-      structureEpoch,
-    }),
+    chromeHeader,
+    h('div', { class: cls('body'), ...sp('body') }, bodyContent),
+    footerNode,
   );
 }

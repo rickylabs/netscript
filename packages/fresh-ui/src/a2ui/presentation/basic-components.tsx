@@ -26,63 +26,43 @@ import {
   weightStyle,
 } from './render-helpers.ts';
 
-function mapJustify(value: unknown): string | undefined {
-  switch (value) {
-    case 'start':
-      return 'flex-start';
-    case 'center':
-      return 'center';
-    case 'end':
-      return 'flex-end';
-    case 'spaceBetween':
-      return 'space-between';
-    case 'spaceAround':
-      return 'space-around';
-    case 'spaceEvenly':
-      return 'space-evenly';
-    case 'stretch':
-      return 'stretch';
-    default:
-      return undefined;
-  }
-}
-
-function mapAlign(value: unknown): string | undefined {
-  switch (value) {
-    case 'start':
-      return 'flex-start';
-    case 'center':
-      return 'center';
-    case 'end':
-      return 'flex-end';
-    case 'stretch':
-      return 'stretch';
-    default:
-      return undefined;
-  }
-}
+const JUSTIFY_MAP: Readonly<Record<string, string>> = {
+  start: 'flex-start',
+  center: 'center',
+  end: 'flex-end',
+  spaceBetween: 'space-between',
+  spaceAround: 'space-around',
+  spaceEvenly: 'space-evenly',
+  stretch: 'stretch',
+};
+const ALIGN_MAP: Readonly<Record<string, string>> = {
+  start: 'flex-start',
+  center: 'center',
+  end: 'flex-end',
+  stretch: 'stretch',
+};
+const mapJustify = (v: unknown): string | undefined =>
+  typeof v === 'string' ? JUSTIFY_MAP[v] : undefined;
+const mapAlign = (v: unknown): string | undefined =>
+  typeof v === 'string' ? ALIGN_MAP[v] : undefined;
 
 const renderText: A2uiComponentRenderer = (props, ctx) => {
-  const content = readTextValue(ctx.readDynamicValue(props.text));
   const variant = props.variant === 'caption' ? 'caption' : 'body';
-  const aria = extractAccessibilityProps(ctx);
-  const tag = variant === 'caption' ? 'span' : 'p';
   return h(
-    tag,
+    variant === 'caption' ? 'span' : 'p',
     {
       class: 'ns-a2ui-text',
       'data-a2ui-component': 'Text',
       'data-variant': variant,
       style: weightStyle(props.weight),
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
-    content,
+    readTextValue(ctx.readDynamicValue(props.text)),
   );
 };
 
 const renderImage: A2uiComponentRenderer = (props, ctx) => {
-  const rawUrl = ctx.readDynamicValue(props.url);
-  const safeUrl = sanitizeMediaUrl(rawUrl, ctx.linkPolicy);
+  const safeUrl = sanitizeMediaUrl(ctx.readDynamicValue(props.url), ctx.linkPolicy);
   const alt = readTextValue(ctx.readDynamicValue(props.description));
   const aria = extractAccessibilityProps(ctx);
   if (!safeUrl) {
@@ -100,13 +80,12 @@ const renderImage: A2uiComponentRenderer = (props, ctx) => {
     );
   }
   const fit = typeof props.fit === 'string' ? props.fit : undefined;
-  const variant = typeof props.variant === 'string' ? props.variant : undefined;
   return h('img', {
     src: safeUrl,
     alt,
     class: 'ns-a2ui-image',
     'data-a2ui-component': 'Image',
-    'data-variant': variant,
+    'data-variant': typeof props.variant === 'string' ? props.variant : undefined,
     'data-fit': fit,
     loading: 'lazy',
     referrerpolicy: 'no-referrer',
@@ -126,35 +105,22 @@ const renderIcon: A2uiComponentRenderer = (props, ctx) => {
     ? readTextValue((rawName as Record<string, unknown>).name)
     : '';
   const aria = extractAccessibilityProps(ctx);
-  if (Object.hasOwn(ICON_PATHS, iconName)) {
-    return h(
-      'span',
-      {
-        class: 'ns-a2ui-icon',
-        'data-a2ui-component': 'Icon',
-        'data-icon-name': iconName,
-        style: weightStyle(props.weight),
-        ...aria,
-      },
-      h(Icon, { name: iconName as IconName, title: aria['aria-label'] }),
-    );
-  }
+  const known = Object.hasOwn(ICON_PATHS, iconName);
   return h(
     'span',
     {
       class: 'ns-a2ui-icon',
       'data-a2ui-component': 'Icon',
-      'data-icon-name': iconName || 'unknown',
+      'data-icon-name': known ? iconName : (iconName || 'unknown'),
       style: weightStyle(props.weight),
       ...aria,
     },
-    iconName,
+    known ? h(Icon, { name: iconName as IconName, title: aria['aria-label'] }) : iconName,
   );
 };
 
 const renderVideo: A2uiComponentRenderer = (props, ctx) => {
   const safeUrl = sanitizeMediaUrl(ctx.readDynamicValue(props.url), ctx.linkPolicy);
-  const safePoster = sanitizeMediaUrl(ctx.readDynamicValue(props.posterUrl), ctx.linkPolicy);
   const aria = extractAccessibilityProps(ctx);
   if (!safeUrl) {
     return h(
@@ -170,7 +136,7 @@ const renderVideo: A2uiComponentRenderer = (props, ctx) => {
   }
   return h('video', {
     src: safeUrl,
-    poster: safePoster,
+    poster: sanitizeMediaUrl(ctx.readDynamicValue(props.posterUrl), ctx.linkPolicy),
     controls: true,
     preload: 'metadata',
     class: 'ns-a2ui-video',
@@ -209,81 +175,65 @@ const renderAudioPlayer: A2uiComponentRenderer = (props, ctx) => {
   );
 };
 
-const renderRow: A2uiComponentRenderer = (props, ctx) => {
-  const aria = extractAccessibilityProps(ctx);
+function renderFlex(
+  props: Readonly<Record<string, unknown>>,
+  ctx: A2uiRenderContext,
+  component: 'Row' | 'Column' | 'List',
+  className: string,
+  dir: 'row' | 'column',
+  extra?: Record<string, unknown>,
+): JSX.Element {
+  const j = component === 'List' ? undefined : mapJustify(props.justify);
+  const a = mapAlign(props.align);
   return h(
     'div',
     {
-      class: 'ns-a2ui-row',
-      'data-a2ui-component': 'Row',
+      class: className,
+      'data-a2ui-component': component,
+      ...extra,
       style: {
         display: 'flex',
-        flexDirection: 'row',
-        ...(mapJustify(props.justify) ? { justifyContent: mapJustify(props.justify) } : {}),
-        ...(mapAlign(props.align) ? { alignItems: mapAlign(props.align) } : {}),
+        flexDirection: dir,
+        ...(j ? { justifyContent: j } : {}),
+        ...(a ? { alignItems: a } : {}),
         ...(weightStyle(props.weight) ?? {}),
       },
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
     ctx.renderChildList(props.children),
   );
+}
+
+const renderRow: A2uiComponentRenderer = (p, ctx) =>
+  renderFlex(p, ctx, 'Row', 'ns-a2ui-row', 'row');
+const renderColumn: A2uiComponentRenderer = (p, ctx) =>
+  renderFlex(p, ctx, 'Column', 'ns-stack ns-a2ui-column', 'column');
+const renderList: A2uiComponentRenderer = (p, ctx) => {
+  const d = p.direction === 'horizontal' ? 'horizontal' : 'vertical';
+  return renderFlex(p, ctx, 'List', 'ns-a2ui-list', d === 'horizontal' ? 'row' : 'column', {
+    role: 'list',
+    'data-direction': d,
+  });
 };
 
-const renderColumn: A2uiComponentRenderer = (props, ctx) => {
-  const aria = extractAccessibilityProps(ctx);
-  return h(
-    'div',
-    {
-      class: 'ns-stack ns-a2ui-column',
-      'data-a2ui-component': 'Column',
-      style: {
-        display: 'flex',
-        flexDirection: 'column',
-        ...(mapJustify(props.justify) ? { justifyContent: mapJustify(props.justify) } : {}),
-        ...(mapAlign(props.align) ? { alignItems: mapAlign(props.align) } : {}),
-        ...(weightStyle(props.weight) ?? {}),
-      },
-      ...aria,
-    },
-    ctx.renderChildList(props.children),
-  );
-};
-
-const renderList: A2uiComponentRenderer = (props, ctx) => {
-  const direction = props.direction === 'horizontal' ? 'horizontal' : 'vertical';
-  const aria = extractAccessibilityProps(ctx);
-  return h(
-    'div',
-    {
-      role: 'list',
-      class: 'ns-a2ui-list',
-      'data-a2ui-component': 'List',
-      'data-direction': direction,
-      style: {
-        display: 'flex',
-        flexDirection: direction === 'horizontal' ? 'row' : 'column',
-        ...(mapAlign(props.align) ? { alignItems: mapAlign(props.align) } : {}),
-        ...(weightStyle(props.weight) ?? {}),
-      },
-      ...aria,
-    },
-    ctx.renderChildList(props.children),
-  );
-};
-
-const renderCard: A2uiComponentRenderer = (props, ctx) => {
-  const aria = extractAccessibilityProps(ctx);
-  return h(
+const renderCard: A2uiComponentRenderer = (props, ctx) =>
+  h(
     'article',
     {
       class: 'ns-card ns-a2ui-card',
+      'data-scope': 'card',
+      'data-part': 'root',
+      'data-variant': 'default',
       'data-a2ui-component': 'Card',
       style: weightStyle(props.weight),
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
-    h('div', { class: 'ns-card__body' }, ctx.renderChild(props.child)),
+    h(
+      'div',
+      { class: 'ns-card__body', 'data-scope': 'card', 'data-part': 'body' },
+      ctx.renderChild(props.child),
+    ),
   );
-};
 
 function BasicTabsView(
   { tabs, weight, ctx }: {
@@ -294,21 +244,19 @@ function BasicTabsView(
 ): JSX.Element {
   const [activeIndex, setActiveIndex] = useState(0);
   const safeIndex = tabs.length > 0 ? Math.min(activeIndex, tabs.length - 1) : 0;
-  const aria = extractAccessibilityProps(ctx);
   return h(
     'div',
     {
       class: 'ns-tabs ns-a2ui-tabs',
       'data-a2ui-component': 'Tabs',
       style: weightStyle(weight),
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
     h(
       'div',
       { role: 'tablist', class: 'ns-tabs__list' },
       tabs.map((tab, index) => {
         const selected = index === safeIndex;
-        const label = readTextValue(ctx.readDynamicValue(tab.title)) || `Tab ${index + 1}`;
         return h(
           'button',
           {
@@ -320,7 +268,7 @@ function BasicTabsView(
             class: 'ns-tabs__trigger',
             onClick: () => setActiveIndex(index),
           },
-          label,
+          readTextValue(ctx.readDynamicValue(tab.title)) || `Tab ${index + 1}`,
         );
       }),
     ),
@@ -334,12 +282,14 @@ function BasicTabsView(
   );
 }
 
-const renderTabs: A2uiComponentRenderer = (props, ctx) => {
-  const rawTabs = Array.isArray(props.tabs)
-    ? (props.tabs as readonly { readonly title?: unknown; readonly child?: unknown }[])
-    : [];
-  return h(BasicTabsView, { tabs: rawTabs, weight: props.weight, ctx });
-};
+const renderTabs: A2uiComponentRenderer = (props, ctx) =>
+  h(BasicTabsView, {
+    tabs: Array.isArray(props.tabs)
+      ? (props.tabs as readonly { readonly title?: unknown; readonly child?: unknown }[])
+      : [],
+    weight: props.weight,
+    ctx,
+  });
 
 function BasicModalView(
   { triggerId, contentId, weight, ctx }: {
@@ -351,24 +301,16 @@ function BasicModalView(
 ): JSX.Element {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const aria = extractAccessibilityProps(ctx);
-
   const openModal = (): void => {
     setOpen(true);
     const el = dialogRef.current;
-    if (el && typeof el.showModal === 'function' && !el.open) {
-      el.showModal();
-    }
+    if (el && typeof el.showModal === 'function' && !el.open) el.showModal();
   };
-
   const closeModal = (): void => {
     setOpen(false);
     const el = dialogRef.current;
-    if (el && typeof el.close === 'function' && el.open) {
-      el.close();
-    }
+    if (el && typeof el.close === 'function' && el.open) el.close();
   };
-
   return h(
     'div',
     {
@@ -376,7 +318,7 @@ function BasicModalView(
       'data-a2ui-component': 'Modal',
       'data-state': open ? 'open' : 'closed',
       style: weightStyle(weight),
-      ...aria,
+      ...extractAccessibilityProps(ctx),
     },
     h('div', { class: 'ns-a2ui-modal__trigger', onClick: openModal }, ctx.renderChild(triggerId)),
     h(
@@ -390,7 +332,15 @@ function BasicModalView(
       h('div', { class: 'ns-a2ui-modal__content' }, ctx.renderChild(contentId)),
       h(
         'button',
-        { type: 'button', class: 'ns-button ns-a2ui-modal__close', onClick: closeModal },
+        {
+          type: 'button',
+          class: 'ns-btn ns-a2ui-modal__close',
+          'data-scope': 'button',
+          'data-part': 'root',
+          'data-variant': 'outline',
+          'data-size': 'sm',
+          onClick: closeModal,
+        },
         'Close',
       ),
     ),
@@ -406,9 +356,9 @@ const renderModal: A2uiComponentRenderer = (props, ctx) =>
   });
 
 const renderDivider: A2uiComponentRenderer = (props, ctx) => {
-  const rawOrientation = Object.hasOwn(props, 'axis') ? props['axis'] : undefined;
-  const orientation = rawOrientation === 'vertical' ? 'vertical' : 'horizontal';
-  const aria = extractAccessibilityProps(ctx);
+  const orientation = Object.hasOwn(props, 'axis') && props['axis'] === 'vertical'
+    ? 'vertical'
+    : 'horizontal';
   return h('hr', {
     role: 'separator',
     'aria-orientation': orientation,
@@ -416,25 +366,33 @@ const renderDivider: A2uiComponentRenderer = (props, ctx) => {
     'data-a2ui-component': 'Divider',
     'data-orientation': orientation,
     style: weightStyle(props.weight),
-    ...aria,
+    ...extractAccessibilityProps(ctx),
   });
+};
+
+const BASIC_LAYOUT_RENDERERS: Readonly<Record<string, A2uiComponentRenderer>> = {
+  Text: renderText,
+  Image: renderImage,
+  Icon: renderIcon,
+  Video: renderVideo,
+  AudioPlayer: renderAudioPlayer,
+  Row: renderRow,
+  Column: renderColumn,
+  List: renderList,
+  Card: renderCard,
+  Tabs: renderTabs,
+  Modal: renderModal,
+  Divider: renderDivider,
 };
 
 /** Pre-built registry entries covering all 18 official A2UI Basic Catalog v1.0 components. */
 export const BASIC_CATALOG_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] = Object.freeze(
   [
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Text', renderer: renderText },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Image', renderer: renderImage },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Icon', renderer: renderIcon },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Video', renderer: renderVideo },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'AudioPlayer', renderer: renderAudioPlayer },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Row', renderer: renderRow },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Column', renderer: renderColumn },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'List', renderer: renderList },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Card', renderer: renderCard },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Tabs', renderer: renderTabs },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Modal', renderer: renderModal },
-    { catalogId: A2UI_BASIC_CATALOG_ID, componentName: 'Divider', renderer: renderDivider },
+    ...Object.entries(BASIC_LAYOUT_RENDERERS).map(([componentName, renderer]) => ({
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      componentName,
+      renderer,
+    })),
     ...BASIC_INPUT_COMPONENT_ENTRIES,
   ],
 );
