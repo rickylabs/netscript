@@ -33,11 +33,13 @@ Deno.test('maintained templates preserve scoped data attributes for every varian
   const sources = fixtureInput();
   const bundle = generateLibrary(sources);
   const api = new MockFigma(sources.collections);
+  assert(api.fileKey);
   const receipt = await importLibrary(api, bundle, sources, {
     provenance: 'fixture',
     fileKey: api.fileKey,
     signal: new AbortController().signal,
   });
+  assertEquals(receipt.fileKeyProvenance, 'host-verified');
   await assertRejects(() => codeConnectFiles(bundle, receipt, sources), Error, 'Fixture receipt');
   const preview = await codeConnectFiles(bundle, receipt, sources, { dryRun: true });
   assert(!Object.keys(preview).some((name) => name.endsWith('.figma.ts')));
@@ -83,10 +85,11 @@ Deno.test('maintained templates preserve scoped data attributes for every varian
   );
 });
 
-Deno.test('receipt coverage rejects stale hashes and missing, unknown, duplicate or mismatched references', async () => {
+Deno.test('receipt coverage rejects unverified file keys, stale hashes and missing, unknown, duplicate or mismatched references', async () => {
   const sources = fixtureInput();
   const bundle = generateLibrary(sources);
   const api = new MockFigma(sources.collections);
+  assert(api.fileKey);
   const receipt = await importLibrary(api, bundle, sources, {
     provenance: 'fixture',
     fileKey: api.fileKey,
@@ -94,6 +97,7 @@ Deno.test('receipt coverage rejects stale hashes and missing, unknown, duplicate
   });
   const good: ImportReceipt = { ...receipt, provenance: 'figma-editor' };
   const cases: readonly [unknown, string][] = [
+    [{ ...good, fileKeyProvenance: 'operator-entered' }, 'Unverified file key'],
     [{ ...good, bundleHash: '0'.repeat(64) }, 'Stale receipt'],
     [{ ...good, components: [] }, 'components'],
     [{ ...good, components: [...good.components, good.components[0]] }, 'Duplicate receipt'],
@@ -115,6 +119,14 @@ Deno.test('receipt coverage rejects stale hashes and missing, unknown, duplicate
   for (const [bad, reason] of cases) {
     await assertRejects(() => validateReceipt(bad, bundle), Error, reason);
   }
+  const preview = await codeConnectFiles(
+    bundle,
+    { ...good, fileKeyProvenance: 'operator-entered' },
+    sources,
+    { dryRun: true },
+  );
+  assert(preview['example-button.figma.preview.ts']);
+  assert(!preview['example-button.figma.ts']);
 });
 
 Deno.test('HTML enum interpolation escapes markup rather than emitting arbitrary attribute text', async () => {
@@ -131,6 +143,7 @@ Deno.test('HTML enum interpolation escapes markup rather than emitting arbitrary
   };
   const bundle = generateLibrary(sources);
   const api = new MockFigma(sources.collections);
+  assert(api.fileKey);
   const receipt = await importLibrary(api, bundle, sources, {
     provenance: 'fixture',
     fileKey: api.fileKey,

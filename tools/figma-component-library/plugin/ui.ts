@@ -160,8 +160,10 @@ globalThis.onmessage = async (event: MessageEvent<unknown>) => {
     } else if (message.type === 'result') {
       if (!sources) throw new Error('Missing code-owned source context');
       bundle = validateLibrary(message.bundle, sources);
-      receipt = await validateReceipt(message.receipt, bundle);
-      connect.disabled = false;
+      receipt = await validateReceipt(message.receipt, bundle, { dryRun: true });
+      const publishable = receipt.provenance === 'figma-editor' &&
+        receipt.fileKeyProvenance === 'host-verified';
+      connect.disabled = !publishable;
       download({
         'library.json': serializeLibrary(bundle),
         'receipt.json': serializeLibrary(receipt),
@@ -171,7 +173,7 @@ globalThis.onmessage = async (event: MessageEvent<unknown>) => {
           bundle.coverage.complete
             ? 'Current registry inventory.'
             : 'Selected subset: partial coverage.'
-        }`;
+        }${publishable ? '' : ' File key unverified by host: CLI preview (--dry-run) only.'}`;
     } else report(new Error(message.message));
   } catch (error) {
     report(error);

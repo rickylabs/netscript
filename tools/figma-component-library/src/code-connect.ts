@@ -5,6 +5,7 @@ import { libraryHash, serializeLibrary, validateLibrary } from './validate-libra
 const receiptSchema: z.ZodType<ImportReceipt> = z.object({
   schemaVersion: z.literal(1),
   provenance: z.enum(['figma-editor', 'fixture']),
+  fileKeyProvenance: z.enum(['host-verified', 'operator-entered']),
   bundleHash: z.string().regex(/^[0-9a-f]{64}$/),
   fileKey: z.string().regex(/^[A-Za-z0-9_-]{6,128}$/),
   pageId: z.string().regex(/^[0-9]+:[0-9]+$/),
@@ -17,15 +18,24 @@ const receiptSchema: z.ZodType<ImportReceipt> = z.object({
   ).min(1),
 }).strict();
 
-/** Refuse fixture-tagged, stale, incomplete, duplicate and mismatched native receipts. */
+/** Refuse fixture, unverified-fileKey, stale, incomplete, duplicate and mismatched native receipts. */
 export async function validateReceipt(
   input: unknown,
   bundle: LibraryBundle,
   options: { readonly dryRun?: boolean } = {},
 ): Promise<ImportReceipt> {
   const receipt = receiptSchema.parse(input);
-  if (receipt.provenance !== 'figma-editor' && !options.dryRun) {
-    throw new Error('Fixture receipt cannot produce publication output; use a real editor import');
+  if (!options.dryRun) {
+    if (receipt.provenance !== 'figma-editor') {
+      throw new Error(
+        'Fixture receipt cannot produce publication output; use a real editor import',
+      );
+    }
+    if (receipt.fileKeyProvenance !== 'host-verified') {
+      throw new Error(
+        'Unverified file key cannot produce publishable mappings; require host-verified figma.fileKey or use --dry-run',
+      );
+    }
   }
   if (receipt.bundleHash !== await libraryHash(bundle)) {
     throw new Error('Stale receipt bundle hash');
@@ -67,7 +77,9 @@ function template(
     `// component=${component.contract.name}`,
   ];
   if (dryRun) {
-    lines.push('// DRY RUN: fixture provenance; not evidence of editor execution or publication.');
+    lines.push(
+      '// DRY RUN: fixture or unverified file-key provenance; not evidence of verified editor publication.',
+    );
   }
   lines.push("import figma from 'figma';");
   if (component.axes.length) lines.push('const instance = figma.selectedInstance;');
@@ -153,6 +165,7 @@ export async function codeConnectFiles(
     schemaVersion: 1,
     bundleHash: receipt.bundleHash,
     provenance: receipt.provenance,
+    fileKeyProvenance: receipt.fileKeyProvenance,
     dryRun: options.dryRun === true,
     coverage: bundle.coverage,
     mappings,

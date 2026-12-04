@@ -18,21 +18,25 @@ type Collection = { id: string; name: string; modes: { modeId: string; name: str
 
 /** Stateful native tree with automatic original-page attachment and real reparent/remove semantics. */
 export class MockFigma implements FigmaComponentsPort {
-  readonly fileKey = 'FixtureFileKey123';
+  readonly fileKey?: string;
   readonly root: { children: NativePage[] } = { children: [] };
   readonly localCollections: Collection[] = [];
   readonly localVariables: NativeVariable[] = [];
   readonly originalPage: NativePage;
+  private _currentPage!: NativePage;
   readonly mutableChildren: Map<string, NativeScene[]> = new Map();
   readonly nodes: Map<string, NativeNode> = new Map();
   readonly parent: Map<string, string> = new Map();
   mutations = 0;
+  originalPageWrites = 0;
   failFrameAfter?: number;
   failReparent = false;
   failFont = false;
+  readonly failRemoveIds: Set<string> = new Set();
   private sequence = 1;
   private frames = 0;
-  constructor(snapshot: unknown) {
+  constructor(snapshot: unknown, options: { readonly fileKey?: string } = {}) {
+    this.fileKey = 'fileKey' in options ? options.fileKey : 'FixtureFileKey123';
     const collections = validateFigmaSnapshot(snapshot);
     const valueByIdentity = new Map<string, { type: FigmaVariable['type']; value: unknown }>();
     collections.forEach((collection, index) => {
@@ -81,7 +85,18 @@ export class MockFigma implements FigmaComponentsPort {
     });
     this.originalPage = this.createPage();
     this.originalPage.name = 'Existing design — never mutate';
+    this._currentPage = this.originalPage;
     this.mutations = 0;
+    this.originalPageWrites = 0;
+  }
+  get currentPage(): NativePage {
+    return this._currentPage;
+  }
+  setCurrentPageAsync(page: NativePage): Promise<void> {
+    this.mutations++;
+    if (page.removed) return Promise.reject(new Error('Cannot activate removed page'));
+    this._currentPage = page;
+    return Promise.resolve();
   }
   readonly variables: FigmaComponentsPort['variables'] = {
     getLocalVariableCollectionsAsync: () => Promise.resolve(this.localCollections),
@@ -107,11 +122,14 @@ export class MockFigma implements FigmaComponentsPort {
       getPluginData: (key) => data.get(key) ?? '',
       setPluginData: (key, value) => {
         this.mutations++;
+        if (this.originalPage && id === this.originalPage.id) this.originalPageWrites++;
         data.set(key, value);
       },
       remove: () => {
         if (removed) return;
+        if (this.failRemoveIds.delete(id)) throw new Error(`Mock remove failed: ${id}`);
         this.mutations++;
+        if (this.originalPage && id === this.originalPage.id) this.originalPageWrites++;
         for (const child of [...this.mutableChildren.get(id) ?? []]) child.remove();
         this.detach(id);
         const index = this.root.children.findIndex((p) => p.id === id);
@@ -123,9 +141,13 @@ export class MockFigma implements FigmaComponentsPort {
     return node;
   }
   private detach(id: string): void {
-    const siblings = this.mutableChildren.get(this.parent.get(id) ?? '');
+    const parentId = this.parent.get(id) ?? '';
+    const siblings = this.mutableChildren.get(parentId);
     const index = siblings?.findIndex((node) => node.id === id) ?? -1;
-    if (siblings && index >= 0) siblings.splice(index, 1);
+    if (siblings && index >= 0) {
+      if (this.originalPage && parentId === this.originalPage.id) this.originalPageWrites++;
+      siblings.splice(index, 1);
+    }
     this.parent.delete(id);
   }
   private append(parent: NativeNode, child: NativeScene): void {
@@ -133,6 +155,7 @@ export class MockFigma implements FigmaComponentsPort {
       throw new Error('Mock reparent failure');
     }
     this.mutations++;
+    if (this.originalPage && parent.id === this.originalPage.id) this.originalPageWrites++;
     this.detach(child.id);
     this.mutableChildren.get(parent.id)?.push(child);
     this.parent.set(child.id, parent.id);
@@ -197,7 +220,7 @@ export class MockFigma implements FigmaComponentsPort {
       appendChild: (node) => this.append(frame, node),
     };
     this.mutableChildren.set(frame.id, children);
-    this.originalPage.appendChild(frame);
+    this._currentPage.appendChild(frame);
     return frame;
   }
   createComponent(): NativeComponent {
@@ -219,7 +242,7 @@ export class MockFigma implements FigmaComponentsPort {
       appendChild: (node) => this.append(component, node),
     };
     this.mutableChildren.set(component.id, children);
-    this.originalPage.appendChild(component);
+    this._currentPage.appendChild(component);
     return component;
   }
   createText(): NativeText {
@@ -241,7 +264,7 @@ export class MockFigma implements FigmaComponentsPort {
         else delete bound[field];
       },
     };
-    this.originalPage.appendChild(text);
+    this._currentPage.appendChild(text);
     return text;
   }
   combineAsVariants(nodes: readonly NativeComponent[], parent: NativePage): NativeSet {

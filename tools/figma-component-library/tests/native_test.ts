@@ -8,7 +8,11 @@ import { fixtureCatalog, fixtureCollections, fixtureInput } from './fixture.ts';
 import { MockFigma } from './mock-figma.ts';
 
 function context(api: MockFigma): NativeContext {
-  return { provenance: 'fixture', fileKey: api.fileKey, signal: new AbortController().signal };
+  return {
+    provenance: 'fixture',
+    fileKey: api.fileKey ?? 'FixtureFileKey123',
+    signal: new AbortController().signal,
+  };
 }
 
 Deno.test('native round trip inspects variants/parts/bindings, preserves exact identity and is idempotent', async () => {
@@ -17,8 +21,11 @@ Deno.test('native round trip inspects variants/parts/bindings, preserves exact i
   const api = new MockFigma(sources.collections);
   const sentinel = api.createFrame();
   sentinel.name = 'Existing hand-designed frame';
+  api.originalPageWrites = 0;
   const receipt = await importLibrary(api, bundle, sources, context(api));
   assertEquals(receipt.provenance, 'fixture');
+  assertEquals(receipt.fileKeyProvenance, 'host-verified');
+  assertEquals(api.originalPageWrites, 0);
   assertEquals(receipt.components.map((c) => [c.item, c.registryItem]), [[
     'example-button',
     'fixture-button',
@@ -29,6 +36,7 @@ Deno.test('native round trip inspects variants/parts/bindings, preserves exact i
   const count = api.mutations;
   assertEquals(await importLibrary(api, bundle, sources, context(api)), receipt);
   assertEquals(api.mutations, count);
+  assertEquals(api.originalPageWrites, 0);
   assertEquals(api.originalPage.children, [sentinel]);
   assertEquals(sentinel.name, 'Existing hand-designed frame');
   const page = api.root.children.find((p) => p.getPluginData(DATA_KEYS.owner));
@@ -104,18 +112,27 @@ Deno.test('invalid library and missing, ambiguous, mistyped or renamed native va
   assertEquals(api.mutations, 0);
 });
 
-Deno.test('runtime creation and reparent failures roll back owned nodes including original-page attachments', async () => {
+Deno.test('runtime creation and reparent failures roll back owned nodes without touching foreign pages', async () => {
   const sources = fixtureInput();
   const bundle = generateLibrary(sources);
-  for (const failure of ['frame', 'reparent']) {
+  for (const failure of ['frame', 'reparent', 'cleanup']) {
     const api = new MockFigma(sources.collections);
     const sentinel = api.createFrame();
     sentinel.name = 'Keep';
+    api.originalPageWrites = 0;
     if (failure === 'frame') api.failFrameAfter = 3;
-    else api.failReparent = true;
+    else if (failure === 'reparent') api.failReparent = true;
+    else {
+      api.failFrameAfter = 4;
+      // Inject a single-handle removal exception mid-cleanup; remaining nodes and staging page still clean up.
+      api.failRemoveIds.add('10:7');
+    }
     await assertRejects(() => importLibrary(api, bundle, sources, context(api)), Error, 'Mock');
     assertEquals(api.root.children, [api.originalPage]);
+    assertEquals(api.currentPage, api.originalPage);
     assertEquals(api.originalPage.children, [sentinel]);
+    assertEquals(api.originalPageWrites, 0);
+    assertEquals(api.failRemoveIds.size, 0);
     assertEquals(sentinel.name, 'Keep');
   }
 });

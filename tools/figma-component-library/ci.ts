@@ -63,7 +63,7 @@ const commands: readonly { readonly gate: string; readonly args: readonly string
   },
 ];
 
-/** Run the declared scoped wrappers and native build; inventory readiness remains a separate fact. */
+/** Run the declared scoped wrappers, native build and full inventory readiness gate. */
 export async function runComponentLibraryCi(reportPath?: string): Promise<boolean> {
   const results: {
     gate: string;
@@ -104,12 +104,13 @@ export async function runComponentLibraryCi(reportPath?: string): Promise<boolea
     results.push(result);
   }
   const inventory = await runLibraryCommand(['inventory']);
-  const ok = results.every((result) => result.exitCode === 0);
+  const fullInventoryReady = inventory.ok === true;
+  const ok = fullInventoryReady && results.every((result) => result.exitCode === 0);
   const report = {
     schemaVersion: 1,
-    scope: 'pipeline-fixtures-and-current-source-audit',
+    scope: 'pipeline-fixtures-and-full-inventory',
     ok,
-    fullInventoryReady: inventory.ok,
+    fullInventoryReady,
     inventory,
     gates: results,
     liveEditor: 'UNPROVEN',

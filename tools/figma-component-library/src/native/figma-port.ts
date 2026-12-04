@@ -104,6 +104,7 @@ export interface NativeVariable {
 /** Actual external effects; tests substitute a stateful native tree, never editor evidence. */
 export interface FigmaComponentsPort {
   readonly fileKey?: string;
+  readonly currentPage: NativePage;
   readonly root: { readonly children: readonly NativePage[] };
   readonly variables: {
     getLocalVariableCollectionsAsync(): Promise<
@@ -121,6 +122,7 @@ export interface FigmaComponentsPort {
     ): NativePaint;
   };
   loadFontAsync(font: { readonly family: string; readonly style: string }): Promise<void>;
+  setCurrentPageAsync(page: NativePage): Promise<void>;
   createPage(): NativePage;
   createFrame(): NativeFrame;
   createText(): NativeText;

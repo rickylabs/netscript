@@ -77,6 +77,7 @@ export interface LibraryBundle {
 export interface ImportReceipt {
   readonly schemaVersion: 1;
   readonly provenance: 'figma-editor' | 'fixture';
+  readonly fileKeyProvenance: 'host-verified' | 'operator-entered';
   readonly bundleHash: string;
   readonly fileKey: string;
   readonly pageId: string;

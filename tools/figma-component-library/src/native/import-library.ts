@@ -73,6 +73,7 @@ export async function importLibrary(
   }
   context.signal.throwIfAborted();
   const hash = await libraryHash(bundle, context.digest);
+  const previousPage = api.currentPage;
   const created: NativeScene[] = [];
   const page = api.createPage();
   const track = <T extends NativeScene>(node: T): T => {
@@ -83,6 +84,8 @@ export async function importLibrary(
     page.name = `${LIBRARY_OWNER} — staging`;
     page.setPluginData(DATA_KEYS.owner, LIBRARY_OWNER);
     page.setPluginData(DATA_KEYS.status, 'staging');
+    // Activate the owned page under dynamic-page access so newly constructed nodes never attach to foreign pages.
+    await api.setCurrentPageAsync(page);
     for (const [index, component] of bundle.components.entries()) {
       context.signal.throwIfAborted();
       const variants: NativeComponent[] = [];
@@ -141,9 +144,26 @@ export async function importLibrary(
     }`;
     return receipt;
   } catch (error) {
-    // Native creators initially attach to the current page; track handles before reparenting as well.
-    for (const node of created.reverse()) if (!node.removed) node.remove();
-    if (!page.removed) page.remove();
+    // Remove every owned handle independently so one removal failure cannot strand siblings or the staging page.
+    for (const node of [...created].reverse()) {
+      try {
+        if (!node.removed) node.remove();
+      } catch {
+        // Continue rolling back the remaining staging handles.
+      }
+    }
+    try {
+      if (api.currentPage === page && previousPage !== page && !previousPage.removed) {
+        await api.setCurrentPageAsync(previousPage);
+      }
+    } catch {
+      // Continue attempting staging page cleanup even if page restoration fails.
+    }
+    try {
+      if (!page.removed) page.remove();
+    } catch {
+      // Preserve the originating error while leaving foreign pages untouched.
+    }
     throw error;
   }
 }

@@ -57,17 +57,19 @@ directory. Semantic regeneration rejects missing, duplicate, unknown or changed 
 variants, references and bindings. Output IO errors remove only the newly created output directory.
 This is validation before effects and rollback, not a crash-safe filesystem transaction.
 
-On the current registry, `inventory` reports seven visual items without contracts (`a2ui-surface`,
-`chips-input`, `flow-diagram`, `key-value-editor`, `mcp-app-frame`, `secret-field`,
-`tool-approval-card`) and two missing token bindings (`markdown` → `Theme set/prose/h4/tracking`,
-`page-header` → `type/body`). Full generation fails before output. Use the inventory report after
-each source update. Once it passes, omit `--items` to generate the full library into a new
-directory.
+On the current registry, all 80 visual items have shipped contracts and complete token bindings
+(`7,530` total variants across the full inventory). Both `inventory` and un-scoped
+`generate --output ...` succeed cleanly into a new directory:
 
-The sample selection emits `complete: false` and enumerates its omissions. Source defaults lead the
-native variant order. Expansion limits are 4,096 variants per component and 8,192 per library. The
-code-block contract alone has 4,032 combinations, so use a small selection for initial editor
-validation.
+```sh
+deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.ts generate --output .llm/tmp/component-library-full
+deno run --frozen --allow-read tools/figma-component-library/cli.ts verify --library .llm/tmp/component-library-full/library.json
+```
+
+Use `--items` for fast partial iteration during editor development. The sample selection emits
+`complete: false` and enumerates its omissions. Source defaults lead the native variant order.
+Expansion limits are 4,096 variants per component and 8,192 per library. The code-block contract
+alone has 4,032 combinations, so use a small selection for initial editor validation.
 [Figma guidance on large component sets](https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants)
 
 ## Import and inspect in Figma
@@ -101,9 +103,12 @@ replace a generated library, first preserve needed work and explicitly remove th
 in the editor; the tool does not replace it automatically.
 
 Download `library.json` and `receipt.json` after native inspection and save the receipt as
-`.llm/tmp/receipt.json` for the next command. Receipts contain the exact bundle hash, file key, page
-ID and registry-item/node pairs. Provenance is host-reported evidence, not cryptographic proof of
-editor execution. Never hand-edit a fixture receipt into an editor claim.
+`.llm/tmp/receipt.json` for the next command. Receipts contain the exact bundle hash, file key,
+`fileKeyProvenance` (`host-verified` or `operator-entered`), page ID and registry-item/node pairs.
+Provenance is host-reported evidence, not cryptographic proof of editor execution. Never hand-edit a
+fixture receipt into an editor claim. Publishable `*.figma.ts` generation requires both
+`provenance: 'figma-editor'` and `fileKeyProvenance: 'host-verified'`; receipts produced when Figma
+withholds `figma.fileKey` require `--dry-run`.
 
 The build evaluates the existing compressed carriers in Deno and emits synchronous projections for
 the native sandbox. An injected digest port uses the iframe's standard WebCrypto; there is no second
@@ -116,13 +121,14 @@ identity/hash/selection records are stored as plugin data, not a multi-megabyte 
 deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.ts connect --library .llm/tmp/component-library-selection/library.json --receipt .llm/tmp/receipt.json --output .llm/tmp/code-connect
 ```
 
-The command checks receipt hash, provenance, unique native IDs and exact registry mapping coverage
-before output. It emits one `.figma.ts` file per generated component, `figma.config.json` with
-HTML/html, and `mappings.json` with source/registry/node coverage. Each template uses its actual
-receipt URL, a source header, `figma.selectedInstance.getEnum` and `figma.code`. Attributes are
-placed on their declared parts; non-DOM anatomy is represented as comments. These are HTML contract
-skeletons linked to the exact registry implementation, preserving freedom for styles to change tags
-and layout. They are not fictional custom elements or a second Preact implementation.
+The command checks receipt hash, provenance, `fileKeyProvenance`, unique native IDs and exact
+registry mapping coverage before output. It emits one `.figma.ts` file per generated component,
+`figma.config.json` with HTML/html, and `mappings.json` with source/registry/node coverage. Each
+template uses its actual receipt URL, a source header, `figma.selectedInstance.getEnum` and
+`figma.code`. Attributes are placed on their declared parts; non-DOM anatomy is represented as
+comments. These are HTML contract skeletons linked to the exact registry implementation, preserving
+freedom for styles to change tags and layout. They are not fictional custom elements or a second
+Preact implementation.
 
 This uses Figma's maintained
 [template-file format](https://developers.figma.com/docs/code-connect/template-files/) and
@@ -156,9 +162,9 @@ deno run --frozen --allow-read --allow-write --allow-run tools/figma-component-l
 ```
 
 The dedicated CI workflow runs structured check/test/lint/format wrappers, a zero-allowance tools
-quality scan and both bundles through the repository's allowlisted gate runner. Root wrappers alone
-exclude tools. The domain report distinguishes pipeline/fixture success from full inventory
-readiness and records source gaps. Required checks and the dedicated `figma-component-library` check
+quality scan, both plugin builds and the full 80/80 inventory readiness check through the
+repository's allowlisted gate runner (`fullInventoryReady: true` is required for `ci.ts` to exit 0).
+Root wrappers alone exclude tools. Required checks and the dedicated `figma-component-library` check
 must pass before readiness is reported.
 
 Tests cover deterministic JSON/native round trips, all fixture variants, scoped template rendering,

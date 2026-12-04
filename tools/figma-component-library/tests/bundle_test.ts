@@ -23,6 +23,7 @@ Deno.test('separate bundled sandbox runs without browser globals and validates n
     assert(!html.includes('<!-- SCRIPT -->'));
     const sources = defaultLibraryInput();
     const api = new MockFigma(sources.collections);
+    assert(api.fileKey);
     let outcome: ReturnType<typeof Promise.withResolvers<unknown>> | undefined;
     const ui: ComponentPluginHost['ui'] = {
       onmessage: undefined,

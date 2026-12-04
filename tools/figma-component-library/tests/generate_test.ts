@@ -293,56 +293,74 @@ Deno.test('current inventory is dynamic; every eligible item generates or expose
       componentContracts.components.find((s) => s.name === c.name)?.shipped,
     );
   }
-  const contractGaps = [
-    'a2ui-surface',
-    'chips-input',
-    'flow-diagram',
-    'key-value-editor',
-    'mcp-app-frame',
-    'secret-field',
-    'tool-approval-card',
-  ];
-  const tokenGaps: Readonly<Record<string, string>> = {
-    markdown: 'prose/h4/tracking',
-    'page-header': 'type/body -> type/body',
-  };
   const resolved = inventory.entries.map((entry) => entry.item);
   const unresolved = inventory.coverage.available.filter((item) => !resolved.includes(item));
-  for (const item of unresolved) {
-    assert(contractGaps.includes(item), `Unexpected contract gap: ${item}`);
-    assertThrows(
-      () => generateLibrary(source, { items: [item] }),
-      Error,
-      `Missing contract for registry item: ${item}`,
-    );
-  }
+  assertEquals(unresolved, []);
   const valid: string[] = [];
   for (const entry of inventory.entries) {
-    try {
-      const result = generateLibrary(source, { items: [entry.item] });
-      assertEquals(result.components[0].registryItem, entry.sourceItem.name);
-      assertEquals(result.components[0].contract.name, entry.contract.name);
-      assertEquals(result.coverage.selected, [entry.item]);
-      assertEquals(result.coverage.complete, inventory.coverage.available.length === 1);
-      valid.push(entry.item);
-    } catch (error) {
-      const gap = tokenGaps[entry.item];
-      if (!gap || !(error instanceof Error) || !error.message.includes(gap)) throw error;
-    }
+    const result = generateLibrary(source, { items: [entry.item] });
+    assertEquals(result.components[0].registryItem, entry.sourceItem.name);
+    assertEquals(result.components[0].contract.name, entry.contract.name);
+    assertEquals(result.coverage.selected, [entry.item]);
+    assertEquals(result.coverage.complete, inventory.coverage.available.length === 1);
+    valid.push(entry.item);
   }
   const result = generateLibrary(source, { items: valid });
   assertEquals(result.coverage.selected, valid);
-  assertEquals(
-    result.coverage.omitted,
-    inventory.coverage.available.filter((item) => !valid.includes(item)),
+  assertEquals(result.coverage.omitted, []);
+  assertEquals(result.coverage.complete, true);
+  assertEquals(generateLibrary(source), result);
+});
+
+Deno.test('token role expansion enforces cumulative budget across sibling ranges and wildcards', () => {
+  assertThrows(
+    () => expandTokenRole('chart/0..100|101..150'),
+    Error,
+    'Token role expansion limit',
   );
-  assertEquals(result.coverage.complete, result.coverage.omitted.length === 0);
-  if (result.coverage.complete) assertEquals(generateLibrary(source), result);
-  else {assertThrows(
-      () => generateLibrary(source),
-      Error,
-      unresolved.length ? 'Missing contract' : 'Missing token binding',
-    );}
+  assertThrows(
+    () => expandTokenRole('a|b/0..100'),
+    Error,
+    'Token role expansion limit',
+  );
+  const oversized = {
+    collection: 'Scheme',
+    modes: ['Light'],
+    variables: Array.from({ length: 129 }, (_, index) => ({
+      name: `palette/${index}`,
+      type: 'FLOAT' as const,
+      scopes: ['GAP' as const],
+      values: { Light: index },
+    })),
+  };
+  assertThrows(
+    () => resolveBindings(['palette/*'], [oversized]),
+    Error,
+    'Token role expansion limit',
+  );
+  const splitWildcard = {
+    collection: 'Scheme',
+    modes: ['Light'],
+    variables: [
+      ...Array.from({ length: 80 }, (_, index) => ({
+        name: `alpha/${index}`,
+        type: 'FLOAT' as const,
+        scopes: ['GAP' as const],
+        values: { Light: index },
+      })),
+      ...Array.from({ length: 80 }, (_, index) => ({
+        name: `beta/${index}`,
+        type: 'FLOAT' as const,
+        scopes: ['GAP' as const],
+        values: { Light: index },
+      })),
+    ],
+  };
+  assertThrows(
+    () => resolveBindings(['alpha|beta/*'], [splitWildcard]),
+    Error,
+    'Token role expansion limit',
+  );
 });
 
 Deno.test('zero-attribute component remains a single identity and large Cartesian products fail', () => {

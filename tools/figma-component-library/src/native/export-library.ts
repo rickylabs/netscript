@@ -172,6 +172,7 @@ export async function inspectLibraryPage(
   return {
     schemaVersion: 1,
     provenance: context.provenance,
+    fileKeyProvenance: api.fileKey ? 'host-verified' : 'operator-entered',
     bundleHash: await libraryHash(bundle, context.digest),
     fileKey: context.fileKey,
     pageId: page.id,
