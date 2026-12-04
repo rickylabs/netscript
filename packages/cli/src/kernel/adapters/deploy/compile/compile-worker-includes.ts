@@ -9,26 +9,36 @@
  * WASM tree-shaking (`@prisma/client` query compiler engines).
  */
 
-import { dirname, isAbsolute, normalize, relative, resolve } from '@std/path';
+import {
+  dirname,
+  fromFileUrl,
+  isAbsolute,
+  normalize,
+  relative,
+  resolve,
+  toFileUrl,
+} from '@std/path';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
-
-const WORKER_META_URL_PATTERNS: readonly RegExp[] = [
-  /new\s+Worker\s*\(\s*new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g,
-  /workerUrl\s*:\s*new\s+URL\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g,
-];
-
-const WORKER_SPECIFIER_PATTERNS: readonly RegExp[] = [
-  ...WORKER_META_URL_PATTERNS,
-  /workerUrl\s*:\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js))['"]/g,
-];
-
-const LOCAL_IMPORT_PATTERN =
-  /(?:import|export)\s+(?:[^'"]*?\sfrom\s+)?['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js|tsx|jsx))['"]/g;
-
-const DYNAMIC_LOCAL_IMPORT_PATTERN =
-  /\bimport\s*\(\s*['"](\.{1,2}\/[^'"]+\.(?:[cm]?ts|[cm]?js|tsx|jsx))['"]\s*\)/g;
+import { type JsToken, tokenizeJs } from './compile-bundle-sourcemap.ts';
 
 const MAX_SCANNED_MODULES = 2_000;
+
+const LOCAL_MODULE_EXTENSIONS = /\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/i;
+const PLAIN_WORKER_EXTENSIONS = /\.(?:[cm]?ts|[cm]?js)$/i;
+
+const IMPORT_STATEMENT_STOP_KEYWORDS = new Set([
+  'function',
+  'class',
+  'const',
+  'let',
+  'var',
+  'interface',
+  'enum',
+  'declare',
+  'abstract',
+  'import',
+  'export',
+]);
 
 const PRISMA_WASM_ENGINE_PATTERN =
   /query_compiler_(?:bg|fast_build)_?(postgresql|mysql|sqlite|sqlserver|cockroachdb)\b/gi;
@@ -41,13 +51,10 @@ interface DenoInfoJson {
   }>;
 }
 
-function matchAllGroup1(source: string, pattern: RegExp): string[] {
-  const fresh = new RegExp(pattern.source, pattern.flags);
-  const matches: string[] = [];
-  for (const match of source.matchAll(fresh)) {
-    if (match[1]) matches.push(match[1]);
-  }
-  return matches;
+interface ScannedModuleReferences {
+  readonly filePath: string;
+  readonly urlWorkerSpecs: readonly string[];
+  readonly stringWorkerSpecs: readonly string[];
 }
 
 async function discoverLocalModulesViaDenoInfo(
@@ -93,138 +100,168 @@ async function discoverLocalModulesViaDenoInfo(
   }
 }
 
-function skipTemplateSegment(
-  source: string,
-  startIndex: number,
-  braceDepth: number,
-  templateResumeDepths: number[],
-): number {
-  let i = startIndex;
-  const len = source.length;
-  while (i < len) {
-    const tc = source.charCodeAt(i);
-    if (tc === 92) {
-      i += 2;
-    } else if (tc === 96) {
-      return i + 1;
-    } else if (tc === 36 && i + 1 < len && source.charCodeAt(i + 1) === 123) {
-      templateResumeDepths.push(braceDepth);
-      return i + 2;
-    } else {
-      i += 1;
-    }
+function matchNewUrlImportMetaUrl(tokens: readonly JsToken[], startIdx: number): string | null {
+  if (tokens[startIdx - 1]?.text === '.') return null;
+  if (
+    tokens[startIdx]?.kind !== 'ident' || tokens[startIdx].text !== 'new' ||
+    tokens[startIdx + 1]?.kind !== 'ident' || tokens[startIdx + 1].text !== 'URL' ||
+    tokens[startIdx + 2]?.kind !== 'punct' || tokens[startIdx + 2].text !== '('
+  ) {
+    return null;
   }
-  return i;
+  const specTok = tokens[startIdx + 3];
+  if (!specTok || (specTok.kind !== 'string' && specTok.kind !== 'template-plain')) {
+    return null;
+  }
+  if (
+    tokens[startIdx + 4]?.kind !== 'punct' || tokens[startIdx + 4].text !== ',' ||
+    tokens[startIdx + 5]?.kind !== 'ident' || tokens[startIdx + 5].text !== 'import' ||
+    tokens[startIdx + 6]?.kind !== 'punct' || tokens[startIdx + 6].text !== '.' ||
+    tokens[startIdx + 7]?.kind !== 'ident' || tokens[startIdx + 7].text !== 'meta' ||
+    tokens[startIdx + 8]?.kind !== 'punct' || tokens[startIdx + 8].text !== '.' ||
+    tokens[startIdx + 9]?.kind !== 'ident' || tokens[startIdx + 9].text !== 'url'
+  ) {
+    return null;
+  }
+  const closeTok = tokens[startIdx + 10];
+  const afterComma = tokens[startIdx + 11];
+  const hasValidClose = (closeTok?.kind === 'punct' && closeTok.text === ')') ||
+    (closeTok?.kind === 'punct' && closeTok.text === ',' &&
+      afterComma?.kind === 'punct' && afterComma.text === ')');
+  return hasValidClose ? specTok.value : null;
 }
 
-function stripJsComments(source: string): string {
-  const chunks: string[] = [];
-  let cursor = 0;
-  let i = 0;
-  let braceDepth = 0;
-  const templateResumeDepths: number[] = [];
-  const len = source.length;
+function extractStaticImportSpec(tokens: readonly JsToken[], startIdx: number): string | null {
+  const kw = tokens[startIdx];
+  if (kw.kind !== 'ident' || (kw.text !== 'import' && kw.text !== 'export')) {
+    return null;
+  }
+  if (tokens[startIdx - 1]?.text === '.') return null;
 
-  const replaceRangeWithSpaces = (start: number, end: number): void => {
-    if (start > cursor) chunks.push(source.slice(cursor, start));
-    let replacement = '';
-    for (let k = start; k < end; k += 1) {
-      const ch = source.charCodeAt(k);
-      replacement += ch === 10 || ch === 13 ? source[k] : ' ';
+  const next = tokens[startIdx + 1];
+  if (!next) return null;
+  if (kw.text === 'import') {
+    if (next.kind === 'punct' && (next.text === '(' || next.text === '.')) {
+      return null;
     }
-    chunks.push(replacement);
-    cursor = end;
-  };
-
-  while (i < len) {
-    const ch = source.charCodeAt(i);
-    if (ch === 39 || ch === 34) {
-      i += 1;
-      while (i < len) {
-        const sc = source.charCodeAt(i);
-        if (sc === 92) {
-          i += 2;
-        } else if (sc === ch || sc === 10 || sc === 13) {
-          i += 1;
-          break;
-        } else {
-          i += 1;
-        }
-      }
-      continue;
+    if (next.kind === 'string') {
+      return next.value;
     }
-
-    if (ch === 96) {
-      const prevLen = templateResumeDepths.length;
-      i = skipTemplateSegment(source, i + 1, braceDepth, templateResumeDepths);
-      if (templateResumeDepths.length > prevLen) {
-        braceDepth += 1;
-      }
-      continue;
-    }
-
-    if (ch === 123) {
-      braceDepth += 1;
-      i += 1;
-      continue;
-    }
-
-    if (ch === 125) {
-      if (braceDepth > 0) braceDepth -= 1;
-      if (
-        templateResumeDepths.length > 0 &&
-        braceDepth === templateResumeDepths[templateResumeDepths.length - 1]
-      ) {
-        templateResumeDepths.pop();
-        const prevLen = templateResumeDepths.length;
-        i = skipTemplateSegment(source, i + 1, braceDepth, templateResumeDepths);
-        if (templateResumeDepths.length > prevLen) {
-          braceDepth += 1;
-        }
-        continue;
-      }
-      i += 1;
-      continue;
-    }
-
-    if (ch === 47 && i + 1 < len) {
-      const next = source.charCodeAt(i + 1);
-      if (next === 47) {
-        let end = i + 2;
-        while (end < len && source.charCodeAt(end) !== 10 && source.charCodeAt(end) !== 13) {
-          end += 1;
-        }
-        replaceRangeWithSpaces(i, end);
-        i = end;
-        continue;
-      }
-      if (next === 42) {
-        let end = i + 2;
-        while (
-          end + 1 < len && !(source.charCodeAt(end) === 42 && source.charCodeAt(end + 1) === 47)
-        ) {
-          end += 1;
-        }
-        end = end + 1 < len ? end + 2 : len;
-        replaceRangeWithSpaces(i, end);
-        i = end;
-        continue;
-      }
-    }
-
-    i += 1;
   }
 
-  if (cursor === 0) return source;
-  if (cursor < len) chunks.push(source.slice(cursor));
-  return chunks.join('');
+  let braceDepth = 0;
+  for (let m = startIdx + 1; m < tokens.length; m += 1) {
+    const tok = tokens[m];
+    if (tok.kind === 'punct') {
+      if (tok.text === ';') return null;
+      if (tok.text === '{') {
+        braceDepth += 1;
+        continue;
+      }
+      if (tok.text === '}') {
+        if (braceDepth === 0) return null;
+        braceDepth -= 1;
+        continue;
+      }
+      if (braceDepth === 0 && (tok.text === '=' || tok.text === '(')) {
+        return null;
+      }
+      continue;
+    }
+    if (braceDepth !== 0 || tok.kind !== 'ident') continue;
+    if (IMPORT_STATEMENT_STOP_KEYWORDS.has(tok.text)) return null;
+    if (tok.text === 'from' && tokens[m + 1]?.kind === 'string') {
+      return tokens[m + 1].value;
+    }
+  }
+  return null;
+}
+
+function extractModuleReferences(
+  rawSource: string,
+  filePath: string,
+): {
+  readonly localImports: readonly string[];
+  readonly urlWorkerSpecs: readonly string[];
+  readonly stringWorkerSpecs: readonly string[];
+} {
+  const tokens = tokenizeJs(rawSource, { jsx: /\.[jt]sx$/i.test(filePath) });
+  const localImports: string[] = [];
+  const urlWorkerSpecs: string[] = [];
+  const stringWorkerSpecs: string[] = [];
+
+  for (let k = 0; k < tokens.length; k += 1) {
+    const tok = tokens[k];
+    if (tok.kind !== 'ident') continue;
+
+    if ((tok.text === 'import' || tok.text === 'export') && tokens[k - 1]?.text !== '.') {
+      const staticSpec = extractStaticImportSpec(tokens, k);
+      if (staticSpec) {
+        localImports.push(staticSpec);
+        continue;
+      }
+      if (
+        tok.text === 'import' &&
+        tokens[k + 1]?.kind === 'punct' &&
+        tokens[k + 1].text === '(' &&
+        (tokens[k + 2]?.kind === 'string' || tokens[k + 2]?.kind === 'template-plain') &&
+        tokens[k + 3]?.kind === 'punct' &&
+        (tokens[k + 3].text === ')' || tokens[k + 3].text === ',')
+      ) {
+        localImports.push(tokens[k + 2].value);
+        continue;
+      }
+    }
+
+    if (
+      tok.text === 'new' &&
+      tokens[k - 1]?.text !== '.' &&
+      tokens[k + 1]?.kind === 'ident' &&
+      tokens[k + 1].text === 'Worker' &&
+      tokens[k + 2]?.kind === 'punct' &&
+      tokens[k + 2].text === '('
+    ) {
+      const spec = matchNewUrlImportMetaUrl(tokens, k + 3);
+      if (spec !== null) urlWorkerSpecs.push(spec);
+      continue;
+    }
+
+    if (
+      tok.text === 'workerUrl' &&
+      tokens[k - 1]?.text !== '.' &&
+      tokens[k + 1]?.kind === 'punct' &&
+      tokens[k + 1].text === ':'
+    ) {
+      const urlSpec = matchNewUrlImportMetaUrl(tokens, k + 2);
+      if (urlSpec !== null) {
+        urlWorkerSpecs.push(urlSpec);
+        continue;
+      }
+      const lit = tokens[k + 2];
+      if (lit && (lit.kind === 'string' || lit.kind === 'template-plain')) {
+        stringWorkerSpecs.push(lit.value);
+      }
+    }
+  }
+
+  return { localImports, urlWorkerSpecs, stringWorkerSpecs };
+}
+
+function resolveFileUrlSpec(rawSpec: string, baseFilePath: string): string | null {
+  try {
+    const resolved = new URL(rawSpec, toFileUrl(baseFilePath));
+    if (resolved.protocol !== 'file:') return null;
+    return fromFileUrl(resolved);
+  } catch {
+    return null;
+  }
 }
 
 async function scanTargetModuleGraph(
   resolvedRoot: string,
   entrypoint: string,
   configPath?: string,
-): Promise<Array<{ readonly fileDir: string; readonly source: string }>> {
+): Promise<ScannedModuleReferences[]> {
   const entrypointAbs = resolve(resolvedRoot, entrypoint);
   const denoInfoModules = await discoverLocalModulesViaDenoInfo(
     resolvedRoot,
@@ -233,7 +270,7 @@ async function scanTargetModuleGraph(
   );
   const visitedModules = new Set<string>();
   const queue: string[] = [entrypointAbs, ...denoInfoModules];
-  const modules: Array<{ readonly fileDir: string; readonly source: string }> = [];
+  const modules: ScannedModuleReferences[] = [];
 
   while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
     const file = queue.shift()!;
@@ -247,16 +284,24 @@ async function scanTargetModuleGraph(
       continue;
     }
 
-    const fileDir = dirname(file);
-    const source = stripJsComments(rawSource);
-    modules.push({ fileDir, source });
+    const refs = extractModuleReferences(rawSource, file);
+    modules.push({
+      filePath: file,
+      urlWorkerSpecs: refs.urlWorkerSpecs,
+      stringWorkerSpecs: refs.stringWorkerSpecs,
+    });
 
-    for (const pattern of [LOCAL_IMPORT_PATTERN, DYNAMIC_LOCAL_IMPORT_PATTERN]) {
-      for (const spec of matchAllGroup1(source, pattern)) {
-        const nextAbs = resolve(fileDir, spec);
-        if (!visitedModules.has(nextAbs) && toProjectRelativePosix(resolvedRoot, nextAbs)) {
-          queue.push(nextAbs);
-        }
+    for (const spec of refs.localImports) {
+      const trimmed = spec.trim();
+      if (!/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) continue;
+      const nextAbs = resolveFileUrlSpec(trimmed, file);
+      if (
+        nextAbs &&
+        LOCAL_MODULE_EXTENSIONS.test(nextAbs) &&
+        !visitedModules.has(nextAbs) &&
+        toProjectRelativePosix(resolvedRoot, nextAbs)
+      ) {
+        queue.push(nextAbs);
       }
     }
   }
@@ -300,16 +345,21 @@ export async function resolveTargetWorkerIncludes(
   const discovered: string[] = [];
   const seen = new Set<string>();
 
-  const addExistingInclude = async (rawPath: string, baseDir: string): Promise<void> => {
-    const cleanRaw = rawPath.split('?')[0].split('#')[0];
-    if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) return;
-    const abs = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(baseDir, cleanRaw);
-    if (!(await fileExists(abs))) return;
+  const addExistingFile = async (abs: string): Promise<boolean> => {
+    if (!(await fileExists(abs))) return false;
     const rel = toProjectRelativePosix(resolvedRoot, abs);
     if (rel && !seen.has(rel)) {
       seen.add(rel);
       discovered.push(rel);
     }
+    return true;
+  };
+
+  const addExistingPathSpec = async (rawPath: string, baseDir: string): Promise<void> => {
+    const cleanRaw = rawPath.split('?')[0].split('#')[0];
+    if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) return;
+    const abs = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(baseDir, cleanRaw);
+    await addExistingFile(abs);
   };
 
   for (const explicit of target.include ?? []) {
@@ -324,14 +374,28 @@ export async function resolveTargetWorkerIncludes(
     const baseDir = declared.startsWith('./') || declared.startsWith('../')
       ? resolve(resolvedRoot, target.workdir)
       : resolvedRoot;
-    await addExistingInclude(declared, baseDir);
+    await addExistingPathSpec(declared, baseDir);
   }
 
   const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint, configPath);
   for (const mod of modules) {
-    for (const pattern of WORKER_SPECIFIER_PATTERNS) {
-      for (const spec of matchAllGroup1(mod.source, pattern)) {
-        await addExistingInclude(spec, mod.fileDir);
+    for (const urlSpec of mod.urlWorkerSpecs) {
+      const abs = resolveFileUrlSpec(urlSpec, mod.filePath);
+      if (abs) await addExistingFile(abs);
+    }
+    for (const strSpec of mod.stringWorkerSpecs) {
+      const trimmed = strSpec.trim();
+      if (!(trimmed.startsWith('./') || trimmed.startsWith('../'))) continue;
+      const cleanRaw = trimmed.split('?')[0].split('#')[0];
+      if (PLAIN_WORKER_EXTENSIONS.test(cleanRaw)) {
+        const added = await addExistingFile(resolve(dirname(mod.filePath), cleanRaw));
+        if (added) continue;
+      }
+      if (trimmed.includes('%')) {
+        const urlAbs = resolveFileUrlSpec(trimmed, mod.filePath);
+        if (urlAbs && PLAIN_WORKER_EXTENSIONS.test(urlAbs)) {
+          await addExistingFile(urlAbs);
+        }
       }
     }
   }

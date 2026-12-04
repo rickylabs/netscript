@@ -379,7 +379,7 @@ function scanRegexLiteral(
  * Lightweight JS/TS lexer that distinguishes executable identifiers, strings,
  * plain templates, comments, and regex literals cleanly.
  */
-export function tokenizeJs(code: string): JsToken[] {
+export function tokenizeJs(code: string, options?: { readonly jsx?: boolean }): JsToken[] {
   const tokens: JsToken[] = [];
   const len = code.length;
   let i = 0;
@@ -428,7 +428,14 @@ export function tokenizeJs(code: string): JsToken[] {
       continue;
     }
 
-    if (ch === 47 && canPrecedingTokenStartRegex(tokens, lastParenWasControl)) {
+    const prevToken = tokens.length > 0 ? tokens[tokens.length - 1] : undefined;
+    const isJsxNonRegexSlash = Boolean(options?.jsx) &&
+      prevToken?.kind === 'punct' &&
+      (prevToken.text === '<' || prevToken.text === '>');
+
+    if (
+      ch === 47 && !isJsxNonRegexSlash && canPrecedingTokenStartRegex(tokens, lastParenWasControl)
+    ) {
       const res = scanRegexLiteral(code, i);
       tokens.push(res.token);
       i = res.nextIndex;
@@ -889,6 +896,16 @@ export async function verifyAndRewriteBundleMetaUrls(
         skipReason: 'cross-directory import.meta usage in bundle output',
       };
     }
+    const isDirnameAccess = tokens[idx + 3]?.kind === 'punct' &&
+      tokens[idx + 3].text === '.' &&
+      tokens[idx + 4]?.kind === 'ident' &&
+      tokens[idx + 4].text === 'dirname';
+    if (!isDirnameAccess) {
+      return {
+        ok: false,
+        skipReason: 'filename-sensitive import.meta usage in bundle output',
+      };
+    }
   }
 
   for (const targets of targetsBySpec.values()) {
@@ -916,6 +933,12 @@ export async function verifyAndRewriteBundleMetaUrls(
       rel = '.';
     } else if (rel !== '.' && !rel.startsWith('./') && !rel.startsWith('../')) {
       rel = `./${rel}`;
+    }
+    if (/[#?%]/.test(rel)) {
+      return {
+        ok: false,
+        skipReason: 'special-character path in relative import.meta.url target',
+      };
     }
     const suffix = site.spec.slice(site.cleanSpec.length);
     replacements.push({

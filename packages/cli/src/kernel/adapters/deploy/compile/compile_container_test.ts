@@ -1737,3 +1737,291 @@ console.log(JSON.stringify([quotedTsxExample(), templateTsxExample(), await runR
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test('deployment compiler guards same-dir filename-sensitive import.meta, template worker literals, and percent-encoded worker paths', async () => {
+  const outer = await Deno.makeTempDir({ prefix: 'netscript-compile-r10-' });
+  const projectRoot = join(outer, 'project');
+  const movedProjectRoot = join(outer, 'project-moved-aside');
+  const binDir = join(outer, 'bin');
+
+  const workerSource = (label: string) =>
+    `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
+  const runUrlHelper = `function runWorker(workerUrl: URL | string) {
+  const w = new Worker(typeof workerUrl === 'string' ? workerUrl : workerUrl.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}`;
+
+  const runDetachedFromMovedProject = async (binPath: string, label: string): Promise<string> => {
+    await Deno.rename(projectRoot, movedProjectRoot);
+    try {
+      const out = await new Deno.Command(binPath, {
+        cwd: binDir,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        out.success,
+        true,
+        `${label} detached binary failed: ${new TextDecoder().decode(out.stderr)}`,
+      );
+      return new TextDecoder().decode(out.stdout).trim();
+    } finally {
+      await Deno.rename(movedProjectRoot, projectRoot).catch(() => {});
+    }
+  };
+
+  try {
+    await Deno.mkdir(projectRoot, { recursive: true });
+    await Deno.mkdir(binDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(projectRoot, 'deno.json'),
+      JSON.stringify({ nodeModulesDir: 'none' }, null, 2),
+    );
+
+    // 1. Same-directory `#worker` URL base changes filename in `.bundle-*.js`; must skip bundling cleanly.
+    const sameDirDir = join(projectRoot, 'services', 'same-dir-fragment-meta', 'src');
+    await Deno.mkdir(sameDirDir, { recursive: true });
+    await Deno.writeTextFile(join(sameDirDir, 'worker.ts'), workerSource('src'));
+    await Deno.writeTextFile(join(sameDirDir, 'pool.worker.ts'), workerSource('pool-sibling'));
+    await Deno.writeTextFile(
+      join(sameDirDir, 'pool.ts'),
+      `${runUrlHelper}
+const moduleUrl = new URL('#worker', import.meta.url);
+export function runPoolWorker() {
+  const siblingUrl = new URL(moduleUrl.href.replace(/\\.ts(?:#.*)?$/, '.worker.ts'));
+  return runWorker(siblingUrl);
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(sameDirDir, 'main.ts'),
+      `import { runPoolWorker } from './pool.ts';
+${runUrlHelper}
+function runSrcWorker() {
+  return runWorker(new URL('./worker.ts', import.meta.url));
+}
+console.log(JSON.stringify([await runSrcWorker(), await runPoolWorker()]));
+`,
+    );
+
+    const sameDirTarget: CompileTarget = {
+      name: 'same-dir-fragment-meta',
+      type: 'service',
+      entrypoint: 'services/same-dir-fragment-meta/src/main.ts',
+      workdir: 'services/same-dir-fragment-meta',
+      include: [
+        'services/same-dir-fragment-meta/src/worker.ts',
+        'services/same-dir-fragment-meta/src/pool.worker.ts',
+      ],
+      permissions: ['--allow-all'],
+    };
+    const sameDirBundle = await bundleTarget(sameDirTarget, {
+      projectRoot,
+      binDir,
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assert('skip' in sameDirBundle, 'same-directory fragment import.meta.url must skip bundling');
+    assertStringIncludes(sameDirBundle.skip, 'import.meta');
+
+    const sameDirCompiled = await compileTarget(sameDirTarget, {
+      projectRoot,
+      binDir,
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(sameDirCompiled.success, true, sameDirCompiled.error);
+    assertEquals(sameDirCompiled.bundled, false);
+    assertEquals(
+      await runDetachedFromMovedProject(sameDirCompiled.outputPath, 'same-dir-fragment-meta'),
+      '["src","pool-sibling"]',
+    );
+
+    const sameDirRequired = await compileTarget(sameDirTarget, {
+      projectRoot,
+      binDir,
+      bundleExternal: [],
+      bundleExternalImports: {},
+      requireBundle: true,
+    });
+    assertEquals(sameDirRequired.success, false);
+    assertEquals(sameDirRequired.bundled, false);
+    assertStringIncludes(sameDirRequired.error ?? '', 'Bundle required but skipped');
+
+    // 2. Same-directory `import.meta.dirname` remains valid when bundled into `src/.bundle-*.js`.
+    const dirnameDir = join(projectRoot, 'services', 'same-dir-dirname-meta', 'src');
+    await Deno.mkdir(dirnameDir, { recursive: true });
+    await Deno.writeTextFile(join(dirnameDir, 'worker.ts'), workerSource('dirname-ok'));
+    await Deno.writeTextFile(
+      join(dirnameDir, 'main.ts'),
+      `const dirBase = (import.meta.dirname ?? '').split(/[\\\\/]/).at(-1) ?? '';
+const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+const reply = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify([dirBase, reply]));
+`,
+    );
+
+    const dirnameCompiled = await compileTarget(
+      {
+        name: 'same-dir-dirname-meta',
+        type: 'service',
+        entrypoint: 'services/same-dir-dirname-meta/src/main.ts',
+        workdir: 'services/same-dir-dirname-meta',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(dirnameCompiled.success, true, dirnameCompiled.error);
+    assertEquals(dirnameCompiled.bundled, true);
+    assertEquals(
+      dirnameCompiled.includedPaths?.includes('services/same-dir-dirname-meta/src/worker.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(dirnameCompiled.outputPath, 'same-dir-dirname-meta'),
+      '["src","dirname-ok"]',
+    );
+
+    // 3. Static template-literal worker discovery succeeds without false `.tsx` string-literal includes.
+    const tplRoot = join(projectRoot, 'services', 'template-worker');
+    await Deno.mkdir(join(tplRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(tplRoot, 'lib'), { recursive: true });
+    await Deno.mkdir(join(tplRoot, 'display'), { recursive: true });
+    await Deno.writeTextFile(join(tplRoot, 'lib', 'worker.ts'), workerSource('lib-template'));
+    await Deno.writeTextFile(join(tplRoot, 'display', 'worker.ts'), workerSource('wrong-display'));
+    await Deno.writeTextFile(
+      join(tplRoot, 'lib', 'pool.ts'),
+      `export function runTemplateWorker() {
+  const w = new Worker(new URL(\`./worker.ts\`, import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(tplRoot, 'display', 'examples.tsx'),
+      `/** @jsx h */
+const h = (tag: string, _props: Record<string, unknown> | null, ...children: string[]) =>
+  \`<\${tag}>\${children.join('')}</\${tag}>\`;
+const Badge = <div><strong>demo</strong></div>;
+export function quotedWorkerExample() {
+  if (!Badge.includes('demo')) throw new Error('unexpected JSX markup');
+  return "new Worker(new URL('./worker.ts', import.meta.url))";
+}
+export function templateWorkerExample() {
+  return \`new Worker(new URL('./worker.ts', import.meta.url))\`;
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(tplRoot, 'src', 'main.ts'),
+      `import { quotedWorkerExample, templateWorkerExample } from '../display/examples.tsx';
+import { runTemplateWorker } from '../lib/pool.ts';
+console.log(JSON.stringify([quotedWorkerExample(), templateWorkerExample(), await runTemplateWorker()]));
+`,
+    );
+
+    const templateCompiled = await compileTarget(
+      {
+        name: 'template-worker',
+        type: 'service',
+        entrypoint: 'services/template-worker/src/main.ts',
+        workdir: 'services/template-worker',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(templateCompiled.success, true, templateCompiled.error);
+    assertEquals(templateCompiled.bundled, true);
+    assertEquals(
+      templateCompiled.includedPaths?.includes('services/template-worker/lib/worker.ts'),
+      true,
+    );
+    assertEquals(
+      templateCompiled.includedPaths?.includes('services/template-worker/display/worker.ts'),
+      false,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(templateCompiled.outputPath, 'template-worker'),
+      '["new Worker(new URL(\'./worker.ts\', import.meta.url))","new Worker(new URL(\'./worker.ts\', import.meta.url))","lib-template"]',
+    );
+
+    // 4. Percent-encoded worker spec resolves via WHATWG URL in direct fallback without explicit include.
+    const pctRoot = join(projectRoot, 'services', 'percent-encoded-worker');
+    await Deno.mkdir(join(pctRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(pctRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(pctRoot, 'lib', 'worker file.ts'),
+      workerSource('percent-space'),
+    );
+    await Deno.writeTextFile(
+      join(pctRoot, 'lib', 'pool.ts'),
+      `export function runSpaceWorker() {
+  const w = new Worker(new URL('./worker%20file.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(pctRoot, 'src', 'main.ts'),
+      `import { runSpaceWorker } from '../lib/pool.ts';
+console.log(JSON.stringify(await runSpaceWorker()));
+`,
+    );
+
+    const percentCompiled = await compileTarget(
+      {
+        name: 'percent-encoded-worker',
+        type: 'service',
+        entrypoint: 'services/percent-encoded-worker/src/main.ts',
+        workdir: 'services/percent-encoded-worker',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      },
+    );
+    assertEquals(percentCompiled.success, true, percentCompiled.error);
+    assertEquals(percentCompiled.bundled, false);
+    assertEquals(
+      percentCompiled.includedPaths?.includes('services/percent-encoded-worker/lib/worker file.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(percentCompiled.outputPath, 'percent-encoded-worker'),
+      '"percent-space"',
+    );
+  } finally {
+    await Deno.remove(outer, { recursive: true }).catch(() => {});
+  }
+});
