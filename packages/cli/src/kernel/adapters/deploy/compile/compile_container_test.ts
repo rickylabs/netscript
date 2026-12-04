@@ -2699,3 +2699,286 @@ console.log(JSON.stringify(result));
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test('deployment compiler resolves remote intermediaries, enforces cachedOnly worker dependencies, and rebases external import-map keys', async () => {
+  const outer = await Deno.makeTempDir({ prefix: 'netscript-compile-r15-' });
+  const cacheDir = join(outer, 'deno-dir');
+  const binDir = join(outer, 'bin');
+  const prevDenoDir = Deno.env.get('DENO_DIR');
+
+  const leafWorkerSource = (label: string) =>
+    `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
+
+  const relayWorkerSource = (importCode: string) =>
+    `${importCode}
+self.onmessage = async () => {
+  try {
+    const val = await spawnChild();
+    self.postMessage(val);
+  } catch (err) {
+    self.postMessage({ error: String(err) });
+  }
+};
+`;
+
+  const runDetached = async (
+    binPath: string,
+    projectDir: string,
+    label: string,
+  ): Promise<string> => {
+    const movedDir = `${projectDir}-moved-aside`;
+    await Deno.rename(projectDir, movedDir);
+    try {
+      const out = await new Deno.Command(binPath, {
+        cwd: binDir,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        out.success,
+        true,
+        `${label} detached binary failed: ${new TextDecoder().decode(out.stderr)}`,
+      );
+      return new TextDecoder().decode(out.stdout).trim();
+    } finally {
+      await Deno.rename(movedDir, projectDir).catch(() => {});
+    }
+  };
+
+  try {
+    await Deno.mkdir(cacheDir, { recursive: true });
+    await Deno.mkdir(binDir, { recursive: true });
+    Deno.env.set('DENO_DIR', cacheDir);
+
+    // 1. Remote HTTP intermediary importing an HTTPS-mapped local helper that spawns a leaf worker.
+    let serverHits = 0;
+    const server = Deno.serve({ port: 0, onListen: () => {} }, (req) => {
+      serverHits += 1;
+      if (new URL(req.url).pathname === '/mid.ts') {
+        return new Response(
+          `export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      return new Response('not found', { status: 404 });
+    });
+
+    const remoteProject = join(outer, 'remote-project');
+    let bundledBinPath = '';
+    let cachedBinPath = '';
+    try {
+      const port = server.addr.port;
+      const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
+      await Deno.mkdir(join(remoteSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(remoteSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      await Deno.writeTextFile(join(remoteSvc, 'lib', 'leaf.ts'), leafWorkerSource('leaf'));
+      await Deno.writeTextFile(
+        join(remoteSvc, 'lib', 'spawn-leaf.ts'),
+        `export async function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  return \`mixed:\${leaf}\`;
+}
+`,
+      );
+      await Deno.writeTextFile(
+        join(remoteSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(remoteSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+
+      const remoteTarget: CompileTarget = {
+        name: 'remote-mid-worker',
+        type: 'service',
+        entrypoint: 'services/remote-mid-worker/src/main.ts',
+        workdir: 'services/remote-mid-worker',
+        permissions: ['--allow-all'],
+      };
+
+      const coldCachedFail = await compileTarget(remoteTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(coldCachedFail.success, false);
+      assertEquals(coldCachedFail.bundled, false);
+      assertStringIncludes(coldCachedFail.error ?? '', 'Cached-only');
+      assertEquals(serverHits, 0);
+      const coldTempCfg = await Deno.stat(join(remoteProject, '.compile-remote-mid-worker.json'))
+        .then(() => true, () => false);
+      assertEquals(coldTempCfg, false);
+
+      const warmBundleOk = await compileTarget(remoteTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        requireBundle: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(warmBundleOk.success, true, warmBundleOk.error);
+      assertEquals(warmBundleOk.bundled, true);
+      assertEquals(serverHits, 1);
+      assertEquals(
+        warmBundleOk.includedPaths?.includes('services/remote-mid-worker/lib/worker.ts'),
+        true,
+      );
+      assertEquals(
+        warmBundleOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      bundledBinPath = warmBundleOk.outputPath;
+
+      const warmCachedOk = await compileTarget(
+        { ...remoteTarget, name: 'remote-mid-worker-cached' },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(warmCachedOk.success, true, warmCachedOk.error);
+      assertEquals(warmCachedOk.bundled, false);
+      assertEquals(serverHits, 1);
+      assertEquals(
+        warmCachedOk.includedPaths?.includes('services/remote-mid-worker/lib/worker.ts'),
+        true,
+      );
+      assertEquals(
+        warmCachedOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      cachedBinPath = warmCachedOk.outputPath;
+    } finally {
+      await server.shutdown();
+    }
+
+    assertEquals(
+      await runDetached(bundledBinPath, remoteProject, 'remote-mid-worker-bundled'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(cachedBinPath, remoteProject, 'remote-mid-worker-cached'),
+      '"mixed:leaf"',
+    );
+
+    // 2. External import map with relative keys rebases both key and value cleanly.
+    const extMapProject = join(outer, 'ext-map-project');
+    await Deno.mkdir(join(extMapProject, 'maps'), { recursive: true });
+    await Deno.mkdir(join(extMapProject, 'src'), { recursive: true });
+    await Deno.mkdir(join(extMapProject, 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(extMapProject, 'deno.json'),
+      JSON.stringify({ nodeModulesDir: 'none', importMap: './maps/imports.json' }, null, 2),
+    );
+    await Deno.writeTextFile(
+      join(extMapProject, 'maps', 'imports.json'),
+      JSON.stringify({ imports: { '../lib/default.ts': '../lib/spawn.ts' } }, null, 2),
+    );
+    await Deno.writeTextFile(join(extMapProject, 'lib', 'decoy.ts'), leafWorkerSource('decoy'));
+    await Deno.writeTextFile(join(extMapProject, 'lib', 'leaf.ts'), leafWorkerSource('leaf'));
+    await Deno.writeTextFile(
+      join(extMapProject, 'lib', 'default.ts'),
+      `export function spawnChild() {
+  const w = new Worker(new URL('./decoy.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(extMapProject, 'lib', 'spawn.ts'),
+      `export function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(extMapProject, 'lib', 'worker.ts'),
+      relayWorkerSource(`import { spawnChild } from './default.ts';`),
+    );
+    await Deno.writeTextFile(
+      join(extMapProject, 'src', 'main.ts'),
+      `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const extMapCompiled = await compileTarget(
+      {
+        name: 'ext-map-worker',
+        type: 'service',
+        entrypoint: 'src/main.ts',
+        workdir: '.',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot: extMapProject,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(extMapCompiled.success, true, extMapCompiled.error);
+    assertEquals(extMapCompiled.bundled, true);
+    assertEquals(extMapCompiled.includedPaths?.includes('lib/worker.ts'), true);
+    assertEquals(extMapCompiled.includedPaths?.includes('lib/leaf.ts'), true);
+    assertEquals(extMapCompiled.includedPaths?.includes('lib/decoy.ts'), false);
+    assertEquals(
+      await runDetached(extMapCompiled.outputPath, extMapProject, 'ext-map-worker'),
+      '"leaf"',
+    );
+  } finally {
+    if (prevDenoDir === undefined) {
+      Deno.env.delete('DENO_DIR');
+    } else {
+      Deno.env.set('DENO_DIR', prevDenoDir);
+    }
+    await Deno.remove(outer, { recursive: true }).catch(() => {});
+  }
+});

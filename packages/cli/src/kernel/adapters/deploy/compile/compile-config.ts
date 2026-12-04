@@ -64,7 +64,8 @@ function mergeStringMap(
   if (!source || typeof source !== 'object' || Array.isArray(source)) return;
   for (const [key, value] of Object.entries(source as Record<string, unknown>)) {
     if (typeof value === 'string') {
-      dest[key] = rebaseRelativeMapping(projectRoot, baseDir, value);
+      const rebasedKey = rebaseRelativeMapping(projectRoot, baseDir, key);
+      dest[rebasedKey] = rebaseRelativeMapping(projectRoot, baseDir, value);
     }
   }
 }

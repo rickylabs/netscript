@@ -48,23 +48,42 @@ interface DenoInfoJson {
     readonly specifier?: string;
     readonly local?: string;
     readonly mediaType?: string;
+    readonly error?: string;
   }>;
 }
 
-async function discoverLocalModulesViaDenoInfo(
+interface DenoInfoScanResult {
+  readonly localPaths: string[];
+  readonly unresolvedRemoteHttpSpecs: string[];
+  readonly hasErrors: boolean;
+}
+
+async function runDenoInfoJson(
   resolvedRoot: string,
   entrypointAbs: string,
-  configPath?: string,
-): Promise<string[]> {
-  const args = [
-    'info',
-    '--json',
-    '--no-lock',
-    '--no-remote',
-    '--no-npm',
-    ...(configPath ? [`--config=${configPath}`] : []),
-    toFileUrl(entrypointAbs).href,
-  ];
+  configPath: string | undefined,
+  allowRemote: boolean,
+): Promise<DenoInfoScanResult | null> {
+  const args = allowRemote
+    ? [
+      'info',
+      '--json',
+      '--no-lock',
+      '--no-npm',
+      '--allow-import',
+      '--min-dep-age=0',
+      ...(configPath ? [`--config=${configPath}`] : []),
+      toFileUrl(entrypointAbs).href,
+    ]
+    : [
+      'info',
+      '--json',
+      '--no-lock',
+      '--no-remote',
+      '--no-npm',
+      ...(configPath ? [`--config=${configPath}`] : []),
+      toFileUrl(entrypointAbs).href,
+    ];
   try {
     const cmd = new Deno.Command('deno', {
       args,
@@ -74,24 +93,122 @@ async function discoverLocalModulesViaDenoInfo(
       stderr: 'null',
     });
     const output = await cmd.output();
-    if (!output.success) return [];
+    if (!output.success) return null;
     const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
-    if (!Array.isArray(parsed.modules)) return [];
-    const paths: string[] = [];
+    if (!Array.isArray(parsed.modules)) return null;
+    const localPaths: string[] = [];
+    const unresolvedRemoteHttpSpecs: string[] = [];
+    let hasErrors = false;
     for (const mod of parsed.modules) {
+      if (typeof mod.error === 'string') {
+        hasErrors = true;
+        if (typeof mod.specifier === 'string' && /^https?:\/\//i.test(mod.specifier)) {
+          unresolvedRemoteHttpSpecs.push(mod.specifier);
+        }
+      }
       if (
         typeof mod.local === 'string' &&
         typeof mod.specifier === 'string' &&
         mod.specifier.startsWith('file://') &&
         mod.mediaType !== 'Json'
       ) {
-        paths.push(resolve(mod.local));
+        localPaths.push(resolve(mod.local));
       }
     }
-    return paths;
+    return { localPaths, unresolvedRemoteHttpSpecs, hasErrors };
   } catch {
-    return [];
+    return null;
   }
+}
+
+async function runCachedOnlyDependencyProbe(
+  resolvedRoot: string,
+  targetSpec: string,
+  label: string,
+  configPath?: string,
+): Promise<void> {
+  const cmd = new Deno.Command('deno', {
+    args: [
+      'test',
+      '--no-lock',
+      '--cached-only',
+      '--no-run',
+      '--no-check',
+      '--allow-import',
+      '--unstable-raw-imports',
+      '--min-dep-age=0',
+      ...(configPath ? [`--config=${configPath}`] : []),
+      targetSpec,
+    ],
+    cwd: resolvedRoot,
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  });
+  const output = await cmd.output();
+  if (!output.success) {
+    const stderr = new TextDecoder().decode(output.stderr).trim();
+    throw new Error(
+      `Cached-only compilation failed for ${label}: ${stderr || 'uncached dependency'}`,
+    );
+  }
+}
+
+async function verifyCachedModuleDependencies(
+  resolvedRoot: string,
+  moduleAbs: string,
+  unresolvedRemoteHttpSpecs: readonly string[],
+  configPath?: string,
+): Promise<void> {
+  const label = toProjectRelativePosix(resolvedRoot, moduleAbs) ?? moduleAbs;
+  await runCachedOnlyDependencyProbe(resolvedRoot, toFileUrl(moduleAbs).href, label, configPath);
+
+  if (unresolvedRemoteHttpSpecs.length === 0) return;
+
+  const tempDir = await Deno.makeTempDir({ prefix: 'netscript-cached-check-' });
+  try {
+    const probePath = resolve(tempDir, 'probe.ts');
+    const importsSource = unresolvedRemoteHttpSpecs
+      .map((spec) => `import ${JSON.stringify(spec)};\n`)
+      .join('');
+    await Deno.writeTextFile(probePath, importsSource);
+    await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+  } finally {
+    await Deno.remove(tempDir, { recursive: true }).catch(() => {});
+  }
+}
+
+async function discoverLocalModulesViaDenoInfo(
+  resolvedRoot: string,
+  entrypointAbs: string,
+  configPath?: string,
+  cachedOnly = false,
+): Promise<string[]> {
+  const offline = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, false);
+  if (!offline) return [];
+
+  if (cachedOnly) {
+    if (offline.hasErrors) {
+      await verifyCachedModuleDependencies(
+        resolvedRoot,
+        entrypointAbs,
+        offline.unresolvedRemoteHttpSpecs,
+        configPath,
+      );
+    }
+    if (offline.unresolvedRemoteHttpSpecs.length > 0) {
+      const warm = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
+      return warm?.localPaths ?? offline.localPaths;
+    }
+    return offline.localPaths;
+  }
+
+  if (offline.unresolvedRemoteHttpSpecs.length > 0) {
+    const online = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
+    return online?.localPaths ?? offline.localPaths;
+  }
+
+  return offline.localPaths;
 }
 
 function matchNewUrlImportMetaUrl(tokens: readonly JsToken[], startIdx: number): string | null {
@@ -379,11 +496,12 @@ export async function resolveTargetWorkerIncludes(
   projectRoot: string,
   target: Pick<CompileTarget, 'entrypoint' | 'workdir' | 'include' | 'workerEntrypoints'>,
   configPath?: string,
-  options?: { readonly maxScannedModules?: number },
+  options?: { readonly maxScannedModules?: number; readonly cachedOnly?: boolean },
 ): Promise<string[]> {
   const resolvedRoot = resolve(projectRoot);
   const entrypointAbs = resolve(resolvedRoot, target.entrypoint);
   const maxScannedModules = options?.maxScannedModules ?? MAX_SCANNED_MODULES;
+  const cachedOnly = Boolean(options?.cachedOnly);
   const configHasRelativeImportMap = await hasRelativeImportMapRules(resolvedRoot, configPath);
   const discovered: string[] = [];
   const seen = new Set<string>();
@@ -568,6 +686,7 @@ export async function resolveTargetWorkerIncludes(
           resolvedRoot,
           file,
           configPath,
+          cachedOnly,
         );
         for (const modPath of denoInfoModules) {
           knownViaDenoInfo.add(modPath);

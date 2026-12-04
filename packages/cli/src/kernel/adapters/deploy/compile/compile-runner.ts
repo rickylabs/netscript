@@ -225,6 +225,7 @@ export async function compileTarget(
         options.projectRoot,
         target,
         configFlag,
+        { cachedOnly: options.cachedOnly },
       );
     } catch (error) {
       return {
