@@ -38,6 +38,7 @@ match at least one token in the eligible collections.
 
 Run commands from the repository root with Deno 2.9.8. Output directories must be new, with an
 existing parent. Existing destinations are refused even when their contents look generated.
+`generate` and `connect` also need `--allow-sys=uid` so publication can verify who owns the parent.
 
 ```sh
 deno run --frozen --allow-read tools/figma-component-library/cli.ts inventory
@@ -47,42 +48,58 @@ Generate and verify a small selection with existing contracts:
 
 ```sh
 mkdir -p .llm/tmp
-deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.ts generate --items button,input,message --output .llm/tmp/component-library-selection
+deno run --frozen --allow-read --allow-write --allow-sys=uid tools/figma-component-library/cli.ts generate --items button,input,message --output .llm/tmp/component-library-selection
 deno run --frozen --allow-read tools/figma-component-library/cli.ts verify --library .llm/tmp/component-library-selection/library.json
 ```
 
 `inventory` is read-only and exits nonzero for source binding gaps. `generate` validates all input
 contract structure, registry identities and the complete selected output before creating its output
 directory. Semantic regeneration rejects missing, duplicate, unknown or changed components,
-variants, references and bindings. Output IO errors remove only the newly created output directory.
-This is validation before effects and rollback, not a crash-safe filesystem transaction.
+variants, references and bindings. A failed publication never creates, removes or otherwise touches
+the target output path; only its private staging directory is cleaned up, as described below. This
+is validation before effects plus staging cleanup, not a crash-safe filesystem transaction.
 
 On the current registry, all 80 visual items have shipped contracts and complete token bindings
 (`7,530` total variants across the full inventory). Both `inventory` and un-scoped
 `generate --output ...` succeed cleanly into a new directory:
 
 ```sh
-deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.ts generate --output .llm/tmp/component-library-full
+deno run --frozen --allow-read --allow-write --allow-sys=uid tools/figma-component-library/cli.ts generate --output .llm/tmp/component-library-full
 deno run --frozen --allow-read tools/figma-component-library/cli.ts verify --library .llm/tmp/component-library-full/library.json
 ```
 
 `generate` and `connect` publish output atomically. The output's parent must already exist and must
-be a real directory, not a symlink. The parent is pinned by device/inode and real path, and an
-existing target of any kind is refused before anything is written. All files are written into a
-private `.figma-publish-*` staging directory inside that parent. They are verified there (the exact
-set of entries, sizes and inodes). The tool then re-checks the parent pin, confirms the target is
-still absent, and moves the staging directory onto the target with a single `rename`. If anything
-fails or is aborted before the `rename`, only the staging directory is removed, so a target
-directory never exists in a partial state and its path is never checked or removed during cleanup.
-If the parent pin no longer holds, cleanup is refused and the staging directory is left in place.
-Cleanup failures are reported together with the original error as an `AggregateError`. Deno has no
-no-replace rename, so a directory `rename` could still replace a target that is created as an
-_empty_ directory in the instant after the final check. It cannot replace a file, a symlink or a
-populated directory. The published directory keeps the staging directory's private mode (`0700` on
+be a real directory, not a symlink. On POSIX it must also be trusted: owned by the current user or
+root, and not group- or world-writable unless the sticky bit is set. An untrusted parent is refused,
+naming its path, before anything is created. The parent is pinned by device/inode and real path,
+and an existing target of any kind is refused before anything is written. All files are written into
+a private `.figma-publish-*` staging directory inside that parent. They are verified there (the
+exact set of entries, sizes and inodes). The tool then re-checks the parent pin, confirms the target
+is still absent, honors a last abort check, and moves the staging directory onto the target with a
+single `Deno.rename`.
+
+If anything fails or is aborted before the `rename`, cleanup touches only the staging directory,
+never the target output path. Cleanup re-verifies the parent and staging pins, removes each file
+this run created one at a time (only while it is still the same regular file, by device/inode), and
+then removes the emptied staging directory without `recursive`. If the parent or staging directory
+was swapped, a tracked file was replaced, or a foreign entry appeared, cleanup is refused and the
+staging directory is left in place. The error is a `PublicationCleanupError` (an `AggregateError`)
+whose message and `stagingDir` name that exact path, with the original failure first and the cleanup
+failure after it. The CLI prints the primary failure, every cleanup failure and the preserved
+staging path.
+
+POSIX caveat: a directory `rename(2)` refuses an existing file, symlink or non-empty directory, but
+it replaces an empty directory. Deno does not expose `renameat2(RENAME_NOREPLACE)`, so an empty
+directory created at the target by a concurrent process in the instant after the final check can
+still be replaced. The published directory keeps the staging directory's private mode (`0700` on
 POSIX).
 
 Use `--items` for fast partial iteration during editor development. The sample selection emits
-`complete: false` and enumerates its omissions. Source defaults lead the native variant order.
+`complete: false` and enumerates its omissions. Shipped defaults lead the native variant order: the
+contract's emitted default, else the matching prop's declared default, else a conventional shipped
+value (`default`, `md`, `rest`, `false`, `none`), else the first shipped value. A planned
+design-only value never leads while the axis has a shipped value, so Button defaults to `md`, not
+the planned `xs`.
 Expansion limits are 4,096 variants per component and 8,192 per library. The code-block contract
 alone has 4,032 combinations, so use a small selection for initial editor validation.
 [Figma guidance on large component sets](https://help.figma.com/hc/en-us/articles/360056440594-Create-and-use-variants)
@@ -98,7 +115,10 @@ In Figma Desktop, import `.llm/tmp/figma-component-library/manifest.json` as a d
 host-verified `figma.fileKey`; when a session withholds `figma.fileKey`, receipts are marked
 `fileKeyProvenance: 'operator-entered'` and limited to `--dry-run` preview output. Use a disposable
 design file with the existing local variables imported via the token/preset plugin. Run **NetScript
-component library** and load a generated `library.json` or choose explicit registry items.
+component library** and load a generated `library.json` or choose explicit registry items. While a
+chosen file is loading, or after it fails validation, import and inspect stay disabled and never
+fall back to the items field. Choose a valid file, clear the file input, or use **Clear file and use
+registry items** to return to item generation.
 
 **Import to editor** validates the whole bundle and all required local collection modes, variable
 types and WEB syntax before creating any page. It activates the owned staging page with
@@ -141,17 +161,22 @@ identity/hash/selection records are stored as plugin data, not a multi-megabyte 
 ## Generate and publish Code Connect
 
 ```sh
-deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.ts connect --library .llm/tmp/component-library-selection/library.json --receipt .llm/tmp/receipt.json --output .llm/tmp/code-connect
+deno run --frozen --allow-read --allow-write --allow-sys=uid tools/figma-component-library/cli.ts connect --library .llm/tmp/component-library-selection/library.json --receipt .llm/tmp/receipt.json --output .llm/tmp/code-connect
 ```
 
 The command checks receipt hash, provenance, `fileKeyProvenance`, unique native IDs and exact
 registry mapping coverage before output. It emits one `.figma.ts` file per generated component,
 `figma.config.json` with HTML/html, and `mappings.json` with source/registry/node coverage. Each
 template uses its actual receipt URL, a source header, `figma.selectedInstance.getEnum` and
-`figma.code`. Attributes are placed on their declared parts; non-DOM anatomy is represented as
-comments. These are HTML contract skeletons linked to the exact registry implementation, preserving
-freedom for styles to change tags and layout. They are not fictional custom elements or a second
-Preact implementation.
+`figma.code`. Every generated element carries the component's `data-scope` with its `data-part`,
+and axis attributes such as `data-variant`, `data-size` and `data-state` are placed on their
+declared parts, so the output passes Fresh UI's contract render check. Non-DOM anatomy is
+represented as comments. Each template header, its `metadata.props` and `mappings.json` record the
+shipped defaults and the planned design-only values per axis. Selecting a planned value in Figma
+renders it after a visible `planned design-only value ... is not shipped` comment, so it is never
+presented as shipped. These are HTML contract skeletons linked to the exact registry
+implementation, preserving freedom for styles to change tags and layout. They are not fictional
+custom elements or a second Preact implementation.
 
 This uses Figma's maintained
 [template-file format](https://developers.figma.com/docs/code-connect/template-files/) and
@@ -191,11 +216,14 @@ Root wrappers alone exclude tools. Required checks and the dedicated `figma-comp
 must pass before readiness is reported.
 
 Tests cover deterministic JSON/native round trips, all fixture variants, scoped template rendering,
+the Button template against Fresh UI's contract render check, shipped defaults over planned values,
 exact inventory partition, new registry entries, malformed/missing/unknown controls before writes,
 staging-directory publication, native rollback and repeated imports. Publication tests cover
-mid-write failure, abort, an existing or concurrently created target, and symlinked or swapped
-parents. The actual bundled native entry also runs in a VM without browser globals. This proves
-isolated compatibility, not live host execution.
+mid-write failure, abort (including at the final check before the rename), an existing or
+concurrently created target, untrusted parents, symlinked or swapped parents and staging
+directories, and file-by-file cleanup without recursion. UI tests prove that a loading or malformed
+library file disables import and sends no import message. The actual bundled native entry also runs
+in a VM without browser globals. This proves isolated compatibility, not live host execution.
 
 Live Figma editor/MCP execution, official CLI publication and editor round-trip acceptance remain
 **UNPROVEN** until real evidence exists. [#2418](https://github.com/rickylabs/netscript/issues/2418)

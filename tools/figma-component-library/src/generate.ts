@@ -10,11 +10,41 @@ import {
   type LibraryVariant,
   VARIANT_LIMITS,
 } from './contract.ts';
+import type { ComponentContract, ContractAttribute } from '../../../packages/fresh-ui/contracts.ts';
 import { resolveInventory } from './inventory.ts';
 import { resolveBindings } from './token-bindings.ts';
 
 function isDataAttribute(name: string): name is `data-${string}` {
   return /^data-[a-z][a-z0-9-]*$/.test(name);
+}
+
+/** Conventional omitted-prop values shipped by Utility, used when a contract states no default. */
+const CONVENTIONAL_DEFAULTS: readonly string[] = ['default', 'md', 'rest', 'false', 'none'];
+
+/** Values an axis declares as design-only (`plannedValues`), not yet implemented in code. */
+export function plannedValues(attribute: ContractAttribute | undefined): readonly string[] {
+  return attribute?.plannedValues ?? [];
+}
+
+/**
+ * Pick the default variant value for one axis, preferring shipped code over planned design.
+ *
+ * Order: the contract's emitted default, then the matching prop's declared default, then a
+ * conventional shipped value (`default`, `md`, `rest`, `false`, `none`), then the first shipped
+ * value. A planned design-only value is never chosen while the axis has any shipped value.
+ */
+export function shippedDefault(
+  property: `data-${string}`,
+  attribute: ContractAttribute,
+  props: ComponentContract['props'],
+): string | undefined {
+  if (attribute.default !== undefined) return attribute.default;
+  const planned = new Set(plannedValues(attribute));
+  const shipped = attribute.values.filter((value) => !planned.has(value));
+  const declared = props[property.slice('data-'.length)]?.default;
+  const prop = typeof declared === 'boolean' ? String(declared) : declared;
+  if (typeof prop === 'string' && shipped.includes(prop)) return prop;
+  return CONVENTIONAL_DEFAULTS.find((value) => shipped.includes(value)) ?? shipped[0];
 }
 
 /** Derive finite variant combinations without expanding planned/compatibility metadata. */
@@ -60,11 +90,12 @@ export function generateLibrary(input: LibraryInput, options: GenerateOptions = 
       a < b ? -1 : a > b ? 1 : 0
     ).map(([property, attribute]) => {
       if (!isDataAttribute(property)) throw new Error(`Invalid contract attribute: ${property}`);
+      const preferred = shippedDefault(property, attribute, contract.props);
       return {
         property,
         values: [...attribute.values],
         parts: attribute.parts?.length ? [...attribute.parts] : ['root'],
-        ...(attribute.default !== undefined ? { default: attribute.default } : {}),
+        ...(preferred !== undefined ? { default: preferred } : {}),
       };
     });
     const states = generateVariants(axes);

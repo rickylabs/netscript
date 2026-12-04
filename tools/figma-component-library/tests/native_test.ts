@@ -47,7 +47,7 @@ Deno.test('native round trip inspects variants/parts/bindings, preserves exact i
   assertEquals(Object.keys(set.componentPropertyDefinitions).sort(), ['data-size', 'data-state']);
   const variant = set.children[0];
   assert(variant.type === 'COMPONENT');
-  assertEquals(variant.variantProperties, { 'data-size': 'sm', 'data-state': 'rest' });
+  assertEquals(variant.variantProperties, { 'data-size': 'md', 'data-state': 'rest' });
   assertEquals(variant.children.map((n) => n.name), [
     'part:label',
     'token:Theme set/radius/control',

@@ -95,13 +95,44 @@ export async function runLibraryCommand(
   };
 }
 
+function describe(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const causes: string[] = [];
+  for (let cause = error.cause; cause !== undefined && causes.length < 8;) {
+    causes.push(cause instanceof Error ? cause.message : String(cause));
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  return [error.message, ...causes.map((message) => `caused by: ${message}`)].join('; ');
+}
+
+/**
+ * Render a command failure for operators.
+ *
+ * An `AggregateError` lists its primary failure (`errors[0]`) and every nested cleanup failure,
+ * and any `stagingDir` left behind by refused publication cleanup is named explicitly.
+ */
+export function formatCommandError(error: unknown): string {
+  if (!(error instanceof Error)) return 'Component-library command failed';
+  const lines = [error.message];
+  if (error instanceof AggregateError) {
+    error.errors.forEach((nested: unknown, index: number) => {
+      lines.push(`  ${index === 0 ? 'primary' : 'cleanup'}: ${describe(nested)}`);
+    });
+  }
+  const stagingDir: unknown = Reflect.get(error, 'stagingDir');
+  if (typeof stagingDir === 'string') {
+    lines.push(`  staging directory left in place for manual review: ${stagingDir}`);
+  }
+  return lines.join('\n');
+}
+
 if (import.meta.main) {
   try {
     const result = await runLibraryCommand(Deno.args);
     console.log(serializeLibrary(result));
     if (!result.ok) Deno.exitCode = 1;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : 'Component-library command failed');
+    console.error(formatCommandError(error));
     Deno.exitCode = 1;
   }
 }

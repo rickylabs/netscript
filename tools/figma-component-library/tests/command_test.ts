@@ -1,6 +1,10 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@^1';
-import { runLibraryCommand } from '../cli.ts';
-import { PUBLICATION_STAGING_PREFIX, writePublication } from '../src/publication.ts';
+import { formatCommandError, runLibraryCommand } from '../cli.ts';
+import {
+  PUBLICATION_STAGING_PREFIX,
+  PublicationCleanupError,
+  writePublication,
+} from '../src/publication.ts';
 import { fixtureCollections, fixtureInput } from './fixture.ts';
 import { generateLibrary } from '../src/generate.ts';
 import { importLibrary } from '../src/native/import-library.ts';
@@ -58,7 +62,15 @@ Deno.test('the executable generates and verifies both selected and full registry
     const cli = new URL('../cli.ts', import.meta.url);
     const run = (args: string[]): Promise<Deno.CommandOutput> =>
       new Deno.Command(Deno.execPath(), {
-        args: ['run', '--frozen', '--allow-read', '--allow-write', cli.href, ...args],
+        args: [
+          'run',
+          '--frozen',
+          '--allow-read',
+          '--allow-write',
+          '--allow-sys=uid',
+          cli.href,
+          ...args,
+        ],
         stdout: 'piped',
         stderr: 'piped',
       }).output();
@@ -293,18 +305,223 @@ Deno.test('publication refuses a target that appears or a parent that is swapped
       },
     };
     // A swapped parent makes staging cleanup unsafe, so nothing is removed through the new path.
-    await assertRejects(
+    const swapped = await assertRejects(
       () => writePublication(`${swappableParent}/child`, swapParent, signal),
       AggregateError,
       'staging cleanup aborted',
     );
+    assert(swapped instanceof PublicationCleanupError);
+    const [left] = stagingLeftovers(`${swappableParent}-moved`);
+    assertEquals(swapped.stagingDir, `${swappableParent}/${left}`);
+    assert(swapped.message.includes(swapped.stagingDir));
+    const cleanup = swapped.errors[1];
+    assert(cleanup instanceof Error && cleanup.message.includes(swapped.stagingDir));
+    assert(cleanup.message.includes('Refusing staging cleanup'));
     assertEquals(Array.from(Deno.readDirSync(victimParent), (entry) => entry.name), ['child']);
     assertEquals(Array.from(Deno.readDirSync(`${victimParent}/child`), (e) => e.name), ['a.json']);
     assertEquals(await Deno.readTextFile(`${victimParent}/child/a.json`), 'victim-parent-data');
     assertEquals(stagingLeftovers(`${swappableParent}-moved`).length, 1);
+    // The staging directory left behind still holds exactly the file written before the swap.
+    assertEquals(
+      Array.from(Deno.readDirSync(`${swappableParent}-moved/${left}`), (entry) => entry.name),
+      ['a.json'],
+    );
   } finally {
     await Deno.remove(root, { recursive: true });
   }
+});
+
+Deno.test({
+  name: 'publication refuses an untrusted parent before staging and names it',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    const root = await Deno.makeTempDir();
+    try {
+      const signal = new AbortController().signal;
+      const shared = `${root}/shared`;
+      await Deno.mkdir(shared);
+      for (const mode of [0o777, 0o770, 0o757]) {
+        await Deno.chmod(shared, mode);
+        const error = await assertRejects(
+          () => writePublication(`${shared}/out`, { 'a.json': '{}' }, signal),
+          Error,
+          'Refusing untrusted publication parent',
+        );
+        assert(error.message.includes(shared), error.message);
+        await assertRejects(() => Deno.lstat(`${shared}/out`), Deno.errors.NotFound);
+        assertEquals(stagingLeftovers(shared), []);
+      }
+      // The sticky bit stops other accounts renaming or deleting our staging entries.
+      await Deno.chmod(shared, 0o1777);
+      await writePublication(`${shared}/out`, { 'a.json': 'sticky' }, signal);
+      assertEquals(await Deno.readTextFile(`${shared}/out/a.json`), 'sticky');
+      assertEquals(stagingLeftovers(shared), []);
+    } finally {
+      await Deno.chmod(`${root}/shared`, 0o700).catch(() => {});
+      await Deno.remove(root, { recursive: true });
+    }
+  },
+});
+
+Deno.test('publication refuses cleanup when the staging directory itself is swapped and names the path', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const signal = new AbortController().signal;
+    let impostor = '';
+    const swapStaging = {
+      'a.json': 'ours',
+      get 'b.json'(): string {
+        const [staging] = stagingLeftovers(root);
+        impostor = `${root}/${staging}`;
+        Deno.renameSync(impostor, `${root}/moved-staging`);
+        Deno.mkdirSync(impostor);
+        Deno.writeTextFileSync(`${impostor}/victim.json`, 'victim-data');
+        return 'ours';
+      },
+    };
+    const error = await assertRejects(
+      () => writePublication(`${root}/output`, swapStaging, signal),
+      PublicationCleanupError,
+    );
+    assert(error instanceof PublicationCleanupError);
+    assertEquals(error.stagingDir, impostor);
+    assert(String(error.errors[1]).includes(impostor));
+    // Nothing inside the impostor directory or the moved original was removed.
+    assertEquals(await Deno.readTextFile(`${impostor}/victim.json`), 'victim-data');
+    assertEquals(Array.from(Deno.readDirSync(`${root}/moved-staging`), (e) => e.name), ['a.json']);
+    await assertRejects(() => Deno.lstat(`${root}/output`), Deno.errors.NotFound);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication cleanup removes tracked files one by one and the staging directory without recursion', async () => {
+  const root = await Deno.makeTempDir();
+  const remove = Deno.remove;
+  const calls: { path: string; recursive: boolean }[] = [];
+  Deno.remove = (path: string | URL, options?: Deno.RemoveOptions): Promise<void> => {
+    calls.push({ path: String(path), recursive: options?.recursive === true });
+    return remove(path, options);
+  };
+  try {
+    const signal = new AbortController().signal;
+    let staging = '';
+    const failure = {
+      'a.json': 'first',
+      'b.json': 'second',
+      get 'c.json'(): string {
+        staging = `${root}/${stagingLeftovers(root)[0]}`;
+        throw new Error('Injected output failure');
+      },
+    };
+    await assertRejects(
+      () => writePublication(`${root}/output`, failure, signal),
+      Error,
+      'Injected output failure',
+    );
+    assertEquals(calls, [
+      { path: `${staging}/a.json`, recursive: false },
+      { path: `${staging}/b.json`, recursive: false },
+      { path: staging, recursive: false },
+    ]);
+    assertEquals(Array.from(Deno.readDirSync(root)), []);
+    calls.length = 0;
+    // A foreign entry is never removed: the non-recursive final removal fails and names the path.
+    const foreign = {
+      'a.json': 'first',
+      get 'b.json'(): string {
+        staging = `${root}/${stagingLeftovers(root)[0]}`;
+        Deno.writeTextFileSync(`${staging}/foreign.json`, 'foreign');
+        throw new Error('Injected output failure');
+      },
+    };
+    const leftBehind = await assertRejects(
+      () => writePublication(`${root}/output`, foreign, signal),
+      PublicationCleanupError,
+    );
+    assert(leftBehind instanceof PublicationCleanupError);
+    assertEquals(leftBehind.stagingDir, staging);
+    assertEquals(calls, [
+      { path: `${staging}/a.json`, recursive: false },
+      { path: staging, recursive: false },
+    ]);
+    assertEquals(Array.from(Deno.readDirSync(staging), (e) => e.name), ['foreign.json']);
+    await Deno.remove(staging, { recursive: true });
+    calls.length = 0;
+    // A tracked name replaced by a different file is refused rather than removed.
+    const replaced = {
+      'a.json': 'first',
+      get 'b.json'(): string {
+        staging = `${root}/${stagingLeftovers(root)[0]}`;
+        Deno.removeSync(`${staging}/a.json`);
+        Deno.writeTextFileSync(`${staging}/a.json`, 'impostor');
+        throw new Error('Injected output failure');
+      },
+    };
+    const refused = await assertRejects(
+      () => writePublication(`${root}/output`, replaced, signal),
+      PublicationCleanupError,
+    );
+    assert(refused instanceof PublicationCleanupError);
+    assert(String(refused.errors[1]).includes('a.json is no longer the file this run created'));
+    assertEquals(calls, []);
+    assertEquals(await Deno.readTextFile(`${staging}/a.json`), 'impostor');
+    await assertRejects(() => Deno.lstat(`${root}/output`), Deno.errors.NotFound);
+  } finally {
+    Deno.remove = remove;
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication honors an abort delivered at the final checkpoint before the rename', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const output = `${root}/output`;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    const check = signal.throwIfAborted.bind(signal);
+    let completeCheckpoints = 0;
+    // Abort at the second checkpoint that sees a complete staging directory: after the post-write
+    // verification checkpoint passes, the only later one is immediately before the rename.
+    signal.throwIfAborted = () => {
+      const [staging] = stagingLeftovers(root);
+      if (staging && Array.from(Deno.readDirSync(`${root}/${staging}`)).length === 2) {
+        completeCheckpoints += 1;
+        if (completeCheckpoints === 2) controller.abort();
+      }
+      check();
+    };
+    const error = await assertRejects(() =>
+      writePublication(output, { 'a.json': '{}', 'b.json': '{}' }, signal)
+    );
+    assert(error instanceof DOMException && error.name === 'AbortError', String(error));
+    assertEquals(completeCheckpoints, 2);
+    await assertRejects(() => Deno.lstat(output), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('command errors list the primary failure, every cleanup failure and the preserved staging path', () => {
+  const primary = new Error('Injected output failure');
+  const cleanup = new Error('Refusing staging cleanup (parent changed); left in place: /p/.s', {
+    cause: new Error('Publication parent changed during publication'),
+  });
+  const formatted = formatCommandError(new PublicationCleanupError([primary, cleanup], '/p/.s'));
+  assertEquals(formatted.split('\n'), [
+    'Publication failed and staging cleanup aborted; staging directory left in place: /p/.s',
+    '  primary: Injected output failure',
+    '  cleanup: Refusing staging cleanup (parent changed); left in place: /p/.s; ' +
+    'caused by: Publication parent changed during publication',
+    '  staging directory left in place for manual review: /p/.s',
+  ]);
+  assertEquals(
+    formatCommandError(new AggregateError([new Error('one'), 'two'], 'Several failures')),
+    'Several failures\n  primary: one\n  cleanup: two',
+  );
+  assertEquals(formatCommandError(new Error('plain')), 'plain');
+  assertEquals(formatCommandError('not an error'), 'Component-library command failed');
 });
 
 Deno.test('connect command rejects fixture, unverified fileKey and mismatched receipts before output, and previews cannot be published by its discovery glob', async () => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ImportReceipt, LibraryBundle, LibraryComponent, LibraryInput } from './contract.ts';
+import { plannedValues } from './generate.ts';
 import { libraryHash, serializeLibrary, validateLibrary } from './validate-library.ts';
 
 const receiptSchema: z.ZodType<ImportReceipt> = z.object({
@@ -65,17 +66,47 @@ function html(value: string): string {
     .replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
+/** Shipped default per axis, matching the native default variant. */
+function axisDefaults(component: LibraryComponent): Readonly<Record<string, string>> {
+  return Object.fromEntries(
+    component.axes.map((axis) => [axis.property, axis.default ?? axis.values[0]]),
+  );
+}
+
+/** Design-only values per axis that the shipped implementation does not render yet. */
+function plannedDesignValues(
+  component: LibraryComponent,
+): Readonly<Record<string, readonly string[]>> {
+  return Object.fromEntries(component.axes.flatMap((axis) => {
+    const planned = plannedValues(component.contract.attributes[axis.property]);
+    return planned.length ? [[axis.property, [...planned]]] : [];
+  }));
+}
+
 function template(
   component: LibraryComponent,
   url: string,
   style: string,
   dryRun: boolean,
 ): string {
+  const defaults = axisDefaults(component);
+  const planned = plannedDesignValues(component);
+  const pairs = (entries: readonly (readonly [string, string])[]): string =>
+    entries.map(([name, value]) => `${name}=${value}`).join(', ');
   const lines = [
     `// url=${url}`,
     `// source=${component.source}`,
     `// component=${component.contract.name}`,
   ];
+  if (component.axes.length) {
+    lines.push(`// shipped defaults (native default variant): ${pairs(Object.entries(defaults))}`);
+  }
+  const plannedPairs = Object.entries(planned).flatMap(([name, values]) =>
+    values.map((value) => [name, value] as const)
+  );
+  if (plannedPairs.length) {
+    lines.push(`// planned design-only values (not shipped in code): ${pairs(plannedPairs)}`);
+  }
   if (dryRun) {
     lines.push(
       '// DRY RUN: fixture or unverified file-key provenance; not evidence of verified editor publication.',
@@ -83,6 +114,7 @@ function template(
   }
   lines.push("import figma from 'figma';");
   if (component.axes.length) lines.push('const instance = figma.selectedInstance;');
+  const notes: string[] = [];
   component.axes.forEach((axis, index) => {
     const mapping = Object.fromEntries(axis.values.map((value) => [value, html(value)]));
     lines.push(
@@ -90,7 +122,26 @@ function template(
         JSON.stringify(mapping)
       });`,
     );
+    const designOnly = planned[axis.property] ?? [];
+    if (designOnly.length) {
+      // Selecting a planned value renders it, preceded by a visible not-shipped handoff note.
+      const note = Object.fromEntries(axis.values.map((value) => [
+        value,
+        designOnly.includes(value)
+          ? `<!-- planned design-only value: ${axis.property}="${html(value)}" is not shipped; ` +
+            `shipped default is "${html(defaults[axis.property])}" -->\n`
+          : '',
+      ]));
+      lines.push(
+        `const n${index} = instance.getEnum(${JSON.stringify(axis.property)}, ${
+          JSON.stringify(note)
+        });`,
+      );
+      notes.push(`\${n${index}}`);
+    }
   });
+  // Scope, part and axis attributes together let Fresh UI's contract checker read each element.
+  const scope = ` data-scope="${html(component.contract.name)}"`;
   const attrs = (part: string): string =>
     component.axes.map((axis, index) =>
       axis.parts.includes(part) ? ` ${axis.property}="\${p${index}}"` : ''
@@ -98,13 +149,18 @@ function template(
   const root = component.contract.parts.find((part) => part.name === 'root');
   const children = component.contract.parts.filter((part) => part.name !== 'root').map((part) => {
     if (part.representation && part.representation !== 'element') {
-      return `  <!-- ${part.representation}: data-part="${part.name}"${attrs(part.name)} -->`;
+      return `  <!-- ${part.representation}:${scope} data-part="${part.name}"${
+        attrs(part.name)
+      } -->`;
     }
-    return `  <div data-part="${part.name}"${attrs(part.name)}></div>`;
+    return `  <div${scope} data-part="${part.name}"${attrs(part.name)}></div>`;
   });
-  const markup = root?.representation && root.representation !== 'element'
-    ? `<!-- ${root.representation}: data-part="root"${attrs('root')} -->\n${children.join('\n')}`
-    : `<div data-part="root"${attrs('root')}>\n${children.join('\n')}\n</div>`;
+  const body = root?.representation && root.representation !== 'element'
+    ? `<!-- ${root.representation}:${scope} data-part="root"${attrs('root')} -->\n${
+      children.join('\n')
+    }`
+    : `<div${scope} data-part="root"${attrs('root')}>\n${children.join('\n')}\n</div>`;
+  const markup = `${notes.join('')}${body}`;
   lines.push(
     'export default {',
     `  id: ${JSON.stringify(`netscript/${style}/${component.item}`)},`,
@@ -117,6 +173,8 @@ function template(
         registryItem: component.registryItem,
         contract: component.contract.name,
         specId: component.contract.specId,
+        defaults,
+        plannedDesignValues: planned,
       })
     } },`,
     '};',
@@ -152,6 +210,8 @@ export async function codeConnectFiles(
       nodeId: native.nodeId,
       url,
       template: path,
+      defaults: axisDefaults(component),
+      plannedDesignValues: plannedDesignValues(component),
     };
   });
   files['figma.config.json'] = serializeLibrary({

@@ -31,6 +31,10 @@ export interface LibraryAxis {
   readonly property: `data-${string}`;
   readonly values: readonly string[];
   readonly parts: readonly string[];
+  /**
+   * Native default variant value: the contract's emitted default, else the preferred shipped value.
+   * A planned design-only value is used only when the axis has no shipped value.
+   */
   readonly default?: string;
 }
 /** Complete Cartesian state, with a deterministic Figma-compatible variant name. */

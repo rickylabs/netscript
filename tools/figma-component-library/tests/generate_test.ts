@@ -21,11 +21,16 @@ Deno.test('generation preserves exact registry identity, scoped axes, metadata a
     ['data-size', ['label']],
     ['data-state', ['root']],
   ]);
+  // The planned design-only `sm` never leads; the shipped value is the native default variant.
+  assertEquals(component.axes.map((a) => [a.property, a.default]), [
+    ['data-size', 'md'],
+    ['data-state', 'rest'],
+  ]);
   assertEquals(component.variants.map((v) => v.name), [
-    'data-size=sm, data-state=rest',
-    'data-size=sm, data-state=disabled',
     'data-size=md, data-state=rest',
     'data-size=md, data-state=disabled',
+    'data-size=sm, data-state=rest',
+    'data-size=sm, data-state=disabled',
   ]);
   assertEquals(component.contract.attributes['data-size'].plannedValues, ['sm']);
   assertEquals(component.bindings.map((b) => [b.collection, b.variable, b.field]), [
