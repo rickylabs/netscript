@@ -66,6 +66,21 @@ deno run --frozen --allow-read --allow-write tools/figma-component-library/cli.t
 deno run --frozen --allow-read tools/figma-component-library/cli.ts verify --library .llm/tmp/component-library-full/library.json
 ```
 
+`generate` and `connect` publish output atomically. The output's parent must already exist and must
+be a real directory, not a symlink. The parent is pinned by device/inode and real path, and an
+existing target of any kind is refused before anything is written. All files are written into a
+private `.figma-publish-*` staging directory inside that parent. They are verified there (the exact
+set of entries, sizes and inodes). The tool then re-checks the parent pin, confirms the target is
+still absent, and moves the staging directory onto the target with a single `rename`. If anything
+fails or is aborted before the `rename`, only the staging directory is removed, so a target
+directory never exists in a partial state and its path is never checked or removed during cleanup.
+If the parent pin no longer holds, cleanup is refused and the staging directory is left in place.
+Cleanup failures are reported together with the original error as an `AggregateError`. Deno has no
+no-replace rename, so a directory `rename` could still replace a target that is created as an
+_empty_ directory in the instant after the final check. It cannot replace a file, a symlink or a
+populated directory. The published directory keeps the staging directory's private mode (`0700` on
+POSIX).
+
 Use `--items` for fast partial iteration during editor development. The sample selection emits
 `complete: false` and enumerates its omissions. Source defaults lead the native variant order.
 Expansion limits are 4,096 variants per component and 8,192 per library. The code-block contract
@@ -95,8 +110,13 @@ wrappers. Contracts without attribute axes produce a single component.
 Dedicated token inspection layers bind COLOR to a solid paint, FLOAT to frame spacing, STRING to
 text content and BOOLEAN to visibility. They demonstrate and audit exact variable identities; they
 do not infer a theme's component geometry or pretend to be its finished visual implementation. The
-existing designed library is preserved. Runtime errors isolate each handle removal, restore the
-previous active page, and remove the staging page without touching foreign pages.
+existing designed library is preserved. On a runtime error the plugin rolls back as best-effort
+cleanup and then rethrows the original error. It removes each created handle in its own `try`, then
+tries to restore the previous active page, then tries to remove the staging page. A failure in any
+of these steps is caught and ignored so the next step still runs and the original error is the one
+reported. Foreign pages are never touched. Because a failed restore or removal is not reported, a
+host error during rollback can leave the staging page or a different active page behind. Check the
+document after a failed import and remove any leftover tool-owned page by hand.
 
 **Inspect and export** reads native variant definitions, values/defaults, anatomy and actual
 variable aliases. Missing/changed bindings, extra or removed nodes and mismatched identities fail.
@@ -172,7 +192,9 @@ must pass before readiness is reported.
 
 Tests cover deterministic JSON/native round trips, all fixture variants, scoped template rendering,
 exact inventory partition, new registry entries, malformed/missing/unknown controls before writes,
-native rollback and repeated imports. The actual bundled native entry also runs in a VM without
+staging-directory publication, native rollback and repeated imports. Publication tests cover
+mid-write failure, abort, an existing or concurrently created target, and symlinked or swapped
+parents. The actual bundled native entry also runs in a VM without
 browser globals. This proves isolated compatibility, not live host execution.
 
 Live Figma editor/MCP execution, official CLI publication and editor round-trip acceptance remain

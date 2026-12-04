@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@^1';
 import { runLibraryCommand } from '../cli.ts';
-import { writePublication } from '../src/publication.ts';
+import { PUBLICATION_STAGING_PREFIX, writePublication } from '../src/publication.ts';
 import { fixtureCollections, fixtureInput } from './fixture.ts';
 import { generateLibrary } from '../src/generate.ts';
 import { importLibrary } from '../src/native/import-library.ts';
@@ -79,7 +79,12 @@ Deno.test('the executable generates and verifies both selected and full registry
   }
 });
 
-Deno.test('publication refuses unsafe files before mkdir and rolls back a later failure without overwrites', async () => {
+const stagingLeftovers = (dir: string): string[] =>
+  Array.from(Deno.readDirSync(dir), (entry) => entry.name).filter((name) =>
+    name.startsWith(PUBLICATION_STAGING_PREFIX)
+  );
+
+Deno.test('publication rejects unsafe names before any effect and publishes atomically from a staging directory', async () => {
   const root = await Deno.makeTempDir();
   try {
     const output = `${root}/output`;
@@ -89,89 +94,191 @@ Deno.test('publication refuses unsafe files before mkdir and rolls back a later 
       Error,
       'Invalid publication filenames',
     );
-    await assertRejects(() => Deno.stat(output), Deno.errors.NotFound);
+    await assertRejects(() => Deno.lstat(output), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
+    let observedStaging: string[] = [];
+    const observed = {
+      'a.json': 'first',
+      get 'b.json'(): string {
+        // While files are being written the live target must not exist yet.
+        observedStaging = stagingLeftovers(root);
+        try {
+          Deno.lstatSync(output);
+          throw new Error('live target existed before atomic publish');
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotFound)) throw error;
+        }
+        return 'second';
+      },
+    };
+    await writePublication(output, observed, signal);
+    assertEquals(observedStaging.length, 1);
+    assertEquals(await Deno.readTextFile(`${output}/a.json`), 'first');
+    assertEquals(await Deno.readTextFile(`${output}/b.json`), 'second');
+    assertEquals(stagingLeftovers(root), []);
+    assertEquals(Array.from(Deno.readDirSync(output), (entry) => entry.name).sort(), [
+      'a.json',
+      'b.json',
+    ]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication failure mid-write leaves no target directory and removes the staging directory', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const output = `${root}/output`;
+    const signal = new AbortController().signal;
     const failure = {
       'a.json': '{}',
       get 'b.json'(): string {
         throw new Error('Injected output failure');
       },
+      'c.json': '{}',
     };
     await assertRejects(
       () => writePublication(output, failure, signal),
       Error,
       'Injected output failure',
     );
-    await assertRejects(() => Deno.stat(output), Deno.errors.NotFound);
+    await assertRejects(() => Deno.lstat(output), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
+    assertEquals(Array.from(Deno.readDirSync(root)), []);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication rejects an existing target or symlinked ancestor without touching it or leaving staging', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const signal = new AbortController().signal;
+    const output = `${root}/output`;
     await writePublication(output, { 'a.json': 'original' }, signal);
     await assertRejects(
       () => writePublication(output, { 'a.json': 'replacement' }, signal),
       Deno.errors.AlreadyExists,
     );
     assertEquals(await Deno.readTextFile(`${output}/a.json`), 'original');
+    const emptyTarget = `${root}/empty-target`;
+    await Deno.mkdir(emptyTarget);
+    await assertRejects(
+      () => writePublication(emptyTarget, { 'a.json': '{}' }, signal),
+      Deno.errors.AlreadyExists,
+    );
+    assertEquals(Array.from(Deno.readDirSync(emptyTarget)), []);
+    const fileTarget = `${root}/file-target`;
+    await Deno.writeTextFile(fileTarget, 'keep');
+    await assertRejects(
+      () => writePublication(fileTarget, { 'a.json': '{}' }, signal),
+      Deno.errors.AlreadyExists,
+    );
+    assertEquals(await Deno.readTextFile(fileTarget), 'keep');
+    const danglingLink = `${root}/dangling-link`;
+    await Deno.symlink(`${root}/nowhere`, danglingLink);
+    await assertRejects(
+      () => writePublication(danglingLink, { 'a.json': '{}' }, signal),
+      Deno.errors.AlreadyExists,
+    );
+    await assertRejects(() => Deno.lstat(`${root}/nowhere`), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
     const symTarget = `${root}/sym-target`;
-    await Deno.mkdir(symTarget);
-    await Deno.mkdir(`${symTarget}/sub`);
+    await Deno.mkdir(`${symTarget}/sub`, { recursive: true });
     await Deno.symlink(symTarget, `${root}/sym-link`);
     await assertRejects(
       () => writePublication(`${root}/sym-link/out`, { 'a.json': '{}' }, signal),
       Error,
       'symlinked publication ancestor',
     );
-    await assertRejects(() => Deno.stat(`${symTarget}/out`), Deno.errors.NotFound);
     await assertRejects(
       () => writePublication(`${root}/sym-link/sub/out`, { 'a.json': '{}' }, signal),
       Error,
       'symlinked publication ancestor',
     );
-    await assertRejects(() => Deno.stat(`${symTarget}/sub/out`), Deno.errors.NotFound);
-    const guarded = `${root}/guarded`;
-    const foreignBlocked = {
+    await assertRejects(() => Deno.lstat(`${symTarget}/out`), Deno.errors.NotFound);
+    await assertRejects(() => Deno.lstat(`${symTarget}/sub/out`), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(symTarget), []);
+    assertEquals(stagingLeftovers(`${symTarget}/sub`), []);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication abort mid-write rolls back the staging directory without creating the target', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const output = `${root}/output`;
+    const controller = new AbortController();
+    const aborting = {
       'a.json': '{}',
       get 'b.json'(): string {
-        Deno.writeTextFileSync(`${guarded}/foreign.txt`, 'keep');
-        throw new Error('Injected rollback guard failure');
+        controller.abort();
+        return '{}';
+      },
+      'c.json': '{}',
+    };
+    const error = await assertRejects(() => writePublication(output, aborting, controller.signal));
+    assert(error instanceof DOMException && error.name === 'AbortError', String(error));
+    await assertRejects(() => Deno.lstat(output), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
+    const lastWrite = new AbortController();
+    const abortOnLast = {
+      'a.json': '{}',
+      get 'z.json'(): string {
+        lastWrite.abort();
+        return '{}';
       },
     };
-    await assertRejects(
-      () => writePublication(guarded, foreignBlocked, signal),
-      AggregateError,
-      'rollback aborted',
+    const lastError = await assertRejects(() =>
+      writePublication(output, abortOnLast, lastWrite.signal)
     );
-    assertEquals(await Deno.readTextFile(`${guarded}/foreign.txt`), 'keep');
-    await assertRejects(() => Deno.stat(`${guarded}/a.json`), Deno.errors.NotFound);
-    const sameNameDir = `${root}/same-name-collision`;
-    const sameNameCollision = {
+    assert(lastError instanceof DOMException && lastError.name === 'AbortError');
+    await assertRejects(() => Deno.lstat(output), Deno.errors.NotFound);
+    assertEquals(stagingLeftovers(root), []);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test('publication refuses a target that appears or a parent that is swapped during staging', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const signal = new AbortController().signal;
+    const raced = `${root}/raced`;
+    const appears = {
       'a.json': 'ours',
       get 'b.json'(): string {
-        Deno.writeTextFileSync(`${sameNameDir}/b.json`, 'foreign-content');
+        Deno.mkdirSync(raced);
+        Deno.writeTextFileSync(`${raced}/b.json`, 'foreign-content');
         return 'ours';
       },
     };
     await assertRejects(
-      () => writePublication(sameNameDir, sameNameCollision, signal),
-      AggregateError,
-      'rollback aborted',
+      () => writePublication(raced, appears, signal),
+      Deno.errors.AlreadyExists,
     );
-    assertEquals(await Deno.readTextFile(`${sameNameDir}/b.json`), 'foreign-content');
-    await assertRejects(() => Deno.stat(`${sameNameDir}/a.json`), Deno.errors.NotFound);
+    assertEquals(Array.from(Deno.readDirSync(raced), (entry) => entry.name), ['b.json']);
+    assertEquals(await Deno.readTextFile(`${raced}/b.json`), 'foreign-content');
+    assertEquals(stagingLeftovers(root), []);
     const victimDir = `${root}/victim-dir`;
     await Deno.mkdir(victimDir);
     await Deno.writeTextFile(`${victimDir}/a.json`, 'victim-data');
-    const swappedDest = `${root}/swapped-dest`;
-    const swapDest = {
+    const linked = `${root}/linked-dest`;
+    const linkAppears = {
       'a.json': 'ours',
       get 'b.json'(): string {
-        Deno.renameSync(swappedDest, `${swappedDest}-moved`);
-        Deno.symlinkSync(victimDir, swappedDest);
-        return 'should-not-write';
+        Deno.symlinkSync(victimDir, linked);
+        return 'ours';
       },
     };
     await assertRejects(
-      () => writePublication(swappedDest, swapDest, signal),
-      AggregateError,
-      'rollback aborted',
+      () => writePublication(linked, linkAppears, signal),
+      Deno.errors.AlreadyExists,
     );
+    assertEquals(Array.from(Deno.readDirSync(victimDir), (entry) => entry.name), ['a.json']);
     assertEquals(await Deno.readTextFile(`${victimDir}/a.json`), 'victim-data');
+    assertEquals(stagingLeftovers(root), []);
     const victimParent = `${root}/victim-parent`;
     await Deno.mkdir(`${victimParent}/child`, { recursive: true });
     await Deno.writeTextFile(`${victimParent}/child/a.json`, 'victim-parent-data');
@@ -185,12 +292,16 @@ Deno.test('publication refuses unsafe files before mkdir and rolls back a later 
         return 'should-not-write';
       },
     };
+    // A swapped parent makes staging cleanup unsafe, so nothing is removed through the new path.
     await assertRejects(
       () => writePublication(`${swappableParent}/child`, swapParent, signal),
       AggregateError,
-      'rollback aborted',
+      'staging cleanup aborted',
     );
+    assertEquals(Array.from(Deno.readDirSync(victimParent), (entry) => entry.name), ['child']);
+    assertEquals(Array.from(Deno.readDirSync(`${victimParent}/child`), (e) => e.name), ['a.json']);
     assertEquals(await Deno.readTextFile(`${victimParent}/child/a.json`), 'victim-parent-data');
+    assertEquals(stagingLeftovers(`${swappableParent}-moved`).length, 1);
   } finally {
     await Deno.remove(root, { recursive: true });
   }
