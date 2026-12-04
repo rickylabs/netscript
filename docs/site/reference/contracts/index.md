@@ -20,6 +20,7 @@ that doesn't match is rejected before your code runs, and the same contract type
 | `@netscript/contracts/query` | `./query.ts` | [Query, filter, and pagination helpers](#netscriptcontractsquery). |
 | `@netscript/contracts/streams` | `./streams.ts` | [Runtime-free stream endpoint contracts and canonical offset grammar](#netscriptcontractsstreams). |
 | `@netscript/contracts/transform` | `./transform.ts` | [Typed transformer factories](#netscriptcontractstransform). |
+| `@netscript/contracts/typebox` | `./typebox.ts` | [Opt-in JIT-compiled TypeBox contract schema and OpenAPI converter](#netscriptcontractstypebox). |
 
 ## Base contract
 
@@ -302,6 +303,24 @@ across servers, clients, and Fresh routes without importing oRPC or runtime adap
 | `StreamEndpointDefinition` | interface | `interface StreamEndpointDefinition<TParams, TQuery>` | Input definition accepted by `defineStreamEndpoint`. |
 | `StreamEndpointContract` | interface | `interface StreamEndpointContract<TParams, TQuery>` | Immutable validated stream endpoint contract returned by `defineStreamEndpoint`. |
 | `StreamEndpointUrlInput` | interface | `interface StreamEndpointUrlInput<TParams, TQuery>` | Input options accepted by `buildStreamEndpointUrl`. |
+
+## `@netscript/contracts/typebox`
+
+Opt-in TypeBox `Compile()` validator and Standard Schema v1 adapter for large (100 KB+) batch
+ingestion routes. Zod 4 (`@netscript/contracts`) remains NetScript's default validator across all
+routes and services. Re-exports `ContractParseResult` and `ContractSchema`.
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `typeboxSchema` | function | `function typeboxSchema<T extends TSchema>(schema: T): TypeBoxContractSchema<Static<T>>` | Compile a TypeBox schema once into a reusable `ContractSchema` and Standard Schema v1 adapter. |
+| `typeboxObjectSchema` | function | `function typeboxObjectSchema<T extends TObject<TProperties>>(schema: T): TypeBoxObjectContractSchema<Static<T>, T['properties']>` | Compile a TypeBox `Type.Object(...)` schema preserving `.shape` for object-shape builders. |
+| `createTypeBoxOpenApiConverter` | function | `function createTypeBoxOpenApiConverter(): TypeBoxOpenApiConverter` | Create a structural `@orpc/openapi` schema converter matching `'~standard'.vendor === 'typebox'`. |
+| `TypeBoxContractSchema` | interface | `interface TypeBoxContractSchema<TOutput = unknown>` | Compiled TypeBox contract schema implementing `ContractSchema` with `toJSONSchema()`. |
+| `TypeBoxObjectContractSchema` | interface | `interface TypeBoxObjectContractSchema<TOutput, TShape>` | Object-specialized `TypeBoxContractSchema` exposing `.shape`. |
+| `TypeBoxOpenApiConverter` | interface | `interface TypeBoxOpenApiConverter` | Structural `@orpc/openapi` `SchemaConverter` exposing `condition()` and `convert()`. |
+| `TypeBoxStandardJsonSchema` | interface | `interface TypeBoxStandardJsonSchema` | Standard Schema v1 `jsonSchema` hook exposing `input()` and `output()`. |
+| `TypeBoxValidationError` | class | `class TypeBoxValidationError extends Error` | Error thrown by `.parse()` carrying structured `issues`. |
+| `TypeBoxValidationIssue` | interface | `interface TypeBoxValidationIssue` | Validation diagnostic extracted from TypeBox `Compiled.Errors()`. |
 
 ## Examples
 

@@ -39,7 +39,10 @@ import type {
   ServiceRouter,
 } from '../types.ts';
 import { isOrpcRouter } from './orpc-router.ts';
+import { type RawRequestContext, readJsonFast } from './request-json.ts';
 import { ProtocolGuardPluginV1 } from './rpc-protocol-guard.ts';
+
+export { type RawRequestContext, readJsonFast };
 
 /**
  * Configuration options for RPC handlers.
@@ -73,6 +76,18 @@ export interface RPCHandlerConfig {
    * when procedure rate limits are configured).
    */
   responseHeaders?: boolean;
+  /**
+   * Enable oRPC `CORSPlugin` on RPC and OpenAPI handlers (default: `true`).
+   * Pass `false` to skip redundant oRPC CORS processing when disabled or already
+   * handled by Hono `withCors()`.
+   */
+  cors?: boolean;
+  /**
+   * Enable oRPC `ZodSmartCoercionPlugin` in `createOpenAPIHandler` (default: `true`).
+   * Pass `false` to bypass recursive smart coercion when request payloads already
+   * match schema types directly.
+   */
+  smartCoercion?: boolean;
 }
 
 /**
@@ -133,8 +148,10 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
     plugins.push(createSafeResponseHeadersPlugin());
   }
 
-  // CORS plugin
-  plugins.push(new CORSPlugin());
+  // CORS plugin (opt-out via cors: false)
+  if (config.cors !== false) {
+    plugins.push(new CORSPlugin());
+  }
 
   // Add any custom plugins
   if (config.plugins) {
@@ -211,7 +228,10 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
     throw new TypeError('Service router must be an object');
   }
 
-  const plugins = [...createRPCPlugins(config ?? {}), new ZodSmartCoercionPlugin()];
+  const plugins = [...createRPCPlugins(config ?? {})];
+  if (config?.smartCoercion !== false) {
+    plugins.push(new ZodSmartCoercionPlugin());
+  }
   return new OpenAPIHandler(router, { plugins });
 }
 

@@ -91,6 +91,15 @@ export {
   type ScopeAuthorizerOptions,
 } from './scope-authorizer.ts';
 export {
+  type AuthRevocationEvent,
+  type CachedAuthenticator,
+  type CachedAuthenticatorOptions,
+  createCachedAuthenticator,
+  DEFAULT_AUTH_CACHE_MAX_ENTRIES,
+  DEFAULT_AUTH_CACHE_TTL_MS,
+  type ExtractedAuthCredential,
+} from './cached-authenticator.ts';
+export {
   createStaticCredentialAuthenticator,
   type StaticCredentialAuthenticatorOptions,
   type StaticCredentialPrincipal,

@@ -1,5 +1,9 @@
 {
   "dependencies": {
     "@orpc/contract": "catalog:"
+  },
+  "devDependencies": {
+    "@orpc/openapi": "catalog:",
+    "@orpc/server": "catalog:"
   }
 }

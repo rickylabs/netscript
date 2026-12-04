@@ -12,6 +12,7 @@
 import type { Context } from 'hono';
 import { createLogger, type Logger } from '@netscript/logger';
 import type { Principal } from '../auth/types.ts';
+import { hashAuditSubject, isAuthAuditEnabled } from './subject-hash.ts';
 
 const AUTH_LOGGER = createLogger(['netscript', 'service', 'auth']);
 
@@ -73,7 +74,7 @@ async function runWithServiceMarker(
 }
 
 /** Emits structured HTTP edge authn/authz audit records with hashed subjects. */
-export async function logHttpAuthDecision(
+export function logHttpAuthDecision(
   c: Context,
   event: {
     readonly stage: 'authn' | 'authz';
@@ -81,9 +82,12 @@ export async function logHttpAuthDecision(
     readonly principal?: Principal;
     readonly reason?: string;
   },
-): Promise<void> {
+): void {
   const logger: Logger = c.get('logger') ?? AUTH_LOGGER;
-  const subjectHash = event.principal ? await hashSubject(event.principal.subject) : undefined;
+  if (!isAuthAuditEnabled(logger, event.decision)) {
+    return;
+  }
+  const subjectHash = event.principal ? hashAuditSubject(event.principal.subject) : undefined;
   const fields = {
     stage: event.stage,
     decision: event.decision,
@@ -99,12 +103,4 @@ export async function logHttpAuthDecision(
   } else {
     logger.warn(message, fields);
   }
-}
-
-async function hashSubject(subject: string): Promise<string> {
-  const bytes = new TextEncoder().encode(subject);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest).slice(0, 8))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
 }
