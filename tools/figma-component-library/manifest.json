@@ -6,5 +6,6 @@
   "ui": "ui.html",
   "editorType": ["figma"],
   "documentAccess": "dynamic-page",
+  "enablePrivatePluginApi": true,
   "networkAccess": { "allowedDomains": ["none"] }
 }

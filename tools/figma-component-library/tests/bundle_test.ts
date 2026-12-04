@@ -17,6 +17,7 @@ Deno.test('separate bundled sandbox runs without browser globals and validates n
     await buildComponentLibraryPlugin(output);
     const manifest = JSON.parse(await Deno.readTextFile(new URL('manifest.json', output)));
     assertEquals(manifest.main, 'main.js');
+    assertEquals(manifest.enablePrivatePluginApi, true);
     assertEquals(manifest.networkAccess.allowedDomains, ['none']);
     const html = await Deno.readTextFile(new URL('ui.html', output));
     assert(html.includes('<script type="module">'));

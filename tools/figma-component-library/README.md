@@ -79,21 +79,24 @@ deno run --frozen --allow-read --allow-write --allow-run tools/figma-component-l
 ```
 
 In Figma Desktop, import `.llm/tmp/figma-component-library/manifest.json` as a development plugin.
-Use a disposable design file with the existing local variables imported via the token/preset plugin.
-Run **NetScript component library**, enter that file's key when the host cannot supply it, and load
-a generated `library.json` or choose explicit registry items.
+`manifest.json` sets `enablePrivatePluginApi: true` so private/org/local development sessions supply
+host-verified `figma.fileKey`; when a session withholds `figma.fileKey`, receipts are marked
+`fileKeyProvenance: 'operator-entered'` and limited to `--dry-run` preview output. Use a disposable
+design file with the existing local variables imported via the token/preset plugin. Run **NetScript
+component library** and load a generated `library.json` or choose explicit registry items.
 
 **Import to editor** validates the whole bundle and all required local collection modes, variable
-types and WEB syntax before creating any page. It creates one owned page, real component sets with
-the exact data-attribute property names, full Cartesian variants and declared element anatomy.
-Native/pseudo/context anatomy remains contract metadata rather than extra layout wrappers. Contracts
-without attribute axes produce a single component.
+types and WEB syntax before creating any page. It activates the owned staging page with
+`setCurrentPageAsync` before creating nodes so foreign pages receive zero writes, creating real
+component sets with the exact data-attribute property names, full Cartesian variants and declared
+element anatomy. Native/pseudo/context anatomy remains contract metadata rather than extra layout
+wrappers. Contracts without attribute axes produce a single component.
 
 Dedicated token inspection layers bind COLOR to a solid paint, FLOAT to frame spacing, STRING to
 text content and BOOLEAN to visibility. They demonstrate and audit exact variable identities; they
 do not infer a theme's component geometry or pretend to be its finished visual implementation. The
-existing designed library is preserved. Runtime errors roll back the page and every new node,
-including handles initially attached to the previous current page.
+existing designed library is preserved. Runtime errors isolate each handle removal, restore the
+previous active page, and remove the staging page without touching foreign pages.
 
 **Inspect and export** reads native variant definitions, values/defaults, anatomy and actual
 variable aliases. Missing/changed bindings, extra or removed nodes and mismatched identities fail.

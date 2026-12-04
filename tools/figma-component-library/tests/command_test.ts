@@ -139,6 +139,58 @@ Deno.test('publication refuses unsafe files before mkdir and rolls back a later 
     );
     assertEquals(await Deno.readTextFile(`${guarded}/foreign.txt`), 'keep');
     await assertRejects(() => Deno.stat(`${guarded}/a.json`), Deno.errors.NotFound);
+    const sameNameDir = `${root}/same-name-collision`;
+    const sameNameCollision = {
+      'a.json': 'ours',
+      get 'b.json'(): string {
+        Deno.writeTextFileSync(`${sameNameDir}/b.json`, 'foreign-content');
+        return 'ours';
+      },
+    };
+    await assertRejects(
+      () => writePublication(sameNameDir, sameNameCollision, signal),
+      AggregateError,
+      'rollback aborted',
+    );
+    assertEquals(await Deno.readTextFile(`${sameNameDir}/b.json`), 'foreign-content');
+    await assertRejects(() => Deno.stat(`${sameNameDir}/a.json`), Deno.errors.NotFound);
+    const victimDir = `${root}/victim-dir`;
+    await Deno.mkdir(victimDir);
+    await Deno.writeTextFile(`${victimDir}/a.json`, 'victim-data');
+    const swappedDest = `${root}/swapped-dest`;
+    const swapDest = {
+      'a.json': 'ours',
+      get 'b.json'(): string {
+        Deno.renameSync(swappedDest, `${swappedDest}-moved`);
+        Deno.symlinkSync(victimDir, swappedDest);
+        return 'should-not-write';
+      },
+    };
+    await assertRejects(
+      () => writePublication(swappedDest, swapDest, signal),
+      AggregateError,
+      'rollback aborted',
+    );
+    assertEquals(await Deno.readTextFile(`${victimDir}/a.json`), 'victim-data');
+    const victimParent = `${root}/victim-parent`;
+    await Deno.mkdir(`${victimParent}/child`, { recursive: true });
+    await Deno.writeTextFile(`${victimParent}/child/a.json`, 'victim-parent-data');
+    const swappableParent = `${root}/swappable-parent`;
+    await Deno.mkdir(swappableParent);
+    const swapParent = {
+      'a.json': 'ours',
+      get 'b.json'(): string {
+        Deno.renameSync(swappableParent, `${swappableParent}-moved`);
+        Deno.symlinkSync(victimParent, swappableParent);
+        return 'should-not-write';
+      },
+    };
+    await assertRejects(
+      () => writePublication(`${swappableParent}/child`, swapParent, signal),
+      AggregateError,
+      'rollback aborted',
+    );
+    assertEquals(await Deno.readTextFile(`${victimParent}/child/a.json`), 'victim-parent-data');
   } finally {
     await Deno.remove(root, { recursive: true });
   }

@@ -3,6 +3,12 @@ import { dirname } from 'jsr:@std/path@1/dirname';
 import { join } from 'jsr:@std/path@1/join';
 import { resolve } from 'jsr:@std/path@1/resolve';
 
+interface PinnedFile {
+  readonly name: string;
+  readonly dev: number | null;
+  readonly ino: number | null;
+}
+
 async function assertPinnedDirectory(path: string, expected: Deno.FileInfo): Promise<void> {
   const current = await Deno.lstat(path);
   if (current.isSymlink || !current.isDirectory || await Deno.realPath(path) !== path) {
@@ -13,14 +19,27 @@ async function assertPinnedDirectory(path: string, expected: Deno.FileInfo): Pro
   }
 }
 
-async function rollbackPublication(
+async function assertPinnedPaths(
+  parent: string,
+  expectedParent: Deno.FileInfo,
   pinnedOutput: string,
-  expected: Deno.FileInfo,
-  createdFiles: readonly string[],
+  expectedOutput: Deno.FileInfo,
 ): Promise<void> {
-  await assertPinnedDirectory(pinnedOutput, expected);
-  for (const name of [...createdFiles].reverse()) {
-    const filePath = join(pinnedOutput, name);
+  await assertPinnedDirectory(parent, expectedParent);
+  await assertPinnedDirectory(pinnedOutput, expectedOutput);
+}
+
+async function rollbackPublication(
+  parent: string,
+  expectedParent: Deno.FileInfo,
+  pinnedOutput: string,
+  expectedOutput: Deno.FileInfo,
+  createdFiles: readonly PinnedFile[],
+): Promise<void> {
+  await assertPinnedPaths(parent, expectedParent, pinnedOutput, expectedOutput);
+  for (const entry of [...createdFiles].reverse()) {
+    await assertPinnedPaths(parent, expectedParent, pinnedOutput, expectedOutput);
+    const filePath = join(pinnedOutput, entry.name);
     let info: Deno.FileInfo;
     try {
       info = await Deno.lstat(filePath);
@@ -28,12 +47,15 @@ async function rollbackPublication(
       if (error instanceof Deno.errors.NotFound) continue;
       throw error;
     }
-    if (info.isSymlink || !info.isFile) {
-      throw new Error(`Refusing unsafe rollback target: ${name}`);
+    if (
+      info.isSymlink || !info.isFile ||
+      (entry.ino !== null && (info.dev !== entry.dev || info.ino !== entry.ino))
+    ) {
+      throw new Error(`Refusing unsafe rollback target: ${entry.name}`);
     }
     await Deno.remove(filePath);
   }
-  await assertPinnedDirectory(pinnedOutput, expected);
+  await assertPinnedPaths(parent, expectedParent, pinnedOutput, expectedOutput);
   // Non-recursive removal refuses to delete any unexpected foreign files.
   await Deno.remove(pinnedOutput);
 }
@@ -58,6 +80,7 @@ export async function writePublication(
   if (!leaf || leaf === '.' || leaf === '..' || parent === resolved) {
     throw new Error('Invalid publication directory');
   }
+  // Stable Deno lacks openat/unlinkat dirfds, so we pin parent+output (dev, ino), realPath, and created file inodes.
   const parentInfo = await Deno.lstat(parent);
   if (parentInfo.isSymlink || !parentInfo.isDirectory || await Deno.realPath(parent) !== parent) {
     throw new Error('Refusing symlinked publication ancestor');
@@ -72,19 +95,30 @@ export async function writePublication(
   ) {
     throw new Error('Publication destination escaped pinned directory');
   }
-  const createdFiles: string[] = [];
+  const encoder = new TextEncoder();
+  const createdFiles: PinnedFile[] = [];
   try {
     for (const name of [...names].sort()) {
       signal.throwIfAborted();
-      await assertPinnedDirectory(pinnedOutput, createdInfo);
-      const target = join(pinnedOutput, name);
       const content = files[name];
-      createdFiles.push(name);
-      await Deno.writeTextFile(target, content, { createNew: true });
+      await assertPinnedPaths(parent, parentInfo, pinnedOutput, createdInfo);
+      const target = join(pinnedOutput, name);
+      const handle = await Deno.open(target, { write: true, createNew: true });
+      try {
+        const stat = await handle.stat();
+        createdFiles.push({ name, dev: stat.dev, ino: stat.ino });
+        const bytes = encoder.encode(content);
+        let offset = 0;
+        while (offset < bytes.length) {
+          offset += await handle.write(bytes.subarray(offset));
+        }
+      } finally {
+        handle.close();
+      }
     }
   } catch (error) {
     try {
-      await rollbackPublication(pinnedOutput, createdInfo, createdFiles);
+      await rollbackPublication(parent, parentInfo, pinnedOutput, createdInfo, createdFiles);
     } catch (cleanupError) {
       throw new AggregateError([error, cleanupError], 'Publication failed and rollback aborted');
     }
