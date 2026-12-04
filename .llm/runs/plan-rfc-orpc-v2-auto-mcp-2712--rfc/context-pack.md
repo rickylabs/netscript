@@ -1,6 +1,6 @@
 # Context Pack — RFC: oRPC v2 Native MCP Tool Exposure (`#2712`)
 
-Focused packet for Fable 5.2 Round 1 remediation confirmation review (`antigravity` / `gemini-4-hydrogen` `xhigh`, Round 1 of max 3) and downstream slice implementers.
+Focused packet for Hydrogen R1 remediation confirmation review (`antigravity` / `gemini-4-hydrogen` `xhigh`, Round 2 of max 3 after R1 `FAIL_PLAN` at `8cab9fcb2`) and downstream slice implementers.
 
 ## Primary Artifacts
 - RFC draft: `rfcs/0016-orpc-v2-auto-mcp.md`
@@ -28,10 +28,14 @@ Focused packet for Fable 5.2 Round 1 remediation confirmation review (`antigravi
 - **`D1=A`**: Row 5 authn-only `authentication: 'none'` binds MCP-ALS-scoped `isMcpAnonymousPath` (`isMcpExchangeForService`) in `buildServiceProcedureAuthConfig` (`service-pipeline-wiring.ts`) and `enforceProcedureAuth` (`procedure-auth.ts`) with `0` authenticator calls over MCP while non-MCP RPC/in-process callers on the exact same procedure path continue running normal authn.
 - **`D2=A`**: Scoped MCP CORS preflight intersection in `service-cors.ts` (`isMcpPreflightTarget`) without affecting non-MCP routes.
 - **`D3=B`**: Single combined end-to-end exchange deadline (`timeoutMs` admission/unary, rescheduling same timer to `exchangeStartedAt + streamingTimeoutMs` for streaming tools, remaining budget fed into `teardownGraceMs` hard shutdown; `504` ratified noting `408` HTTP convention); single-pass `output-guard.ts` (zero double-encoding; `measureActualMcpRepresentation` in M2 is the `#2592` spec oracle); final post-`toCallToolResult` `B5` wire-size enforcement is a hard `0.1.0` `main` merge blocker on `https://github.com/middleapi/orpc/issues/2592` (companions: `https://github.com/modelcontextprotocol/typescript-sdk/issues/3276`, `https://github.com/middleapi/orpc/issues/2593`).
-- **`D4=A`**: `@opentelemetry/core@^2.12.1` on locked OTel 2.x (`0.223.2` + `1.9.1`), outer `routingInterceptors` async-iterator `onFinish` ending `SpanKind.SERVER` strictly post-drain, sync/async `ServiceMcpMount` (`validateSync` + `bindRuntime` + Hono-injected `handleHttp`, non-HTTP `db` + explicit `context` or fail-closed `MCP_NON_HTTP_CONTEXT_REQUIRED`, adapting `StreamProxyMount`), `S2` live catalog resolution strictly on `chore/orpc-v2-shadow`, zero F-16 folder growth, and `ordersContract: ContractPolicyContract` (`A1`).
-- **`D5=B`**: OAuth 2.1 RFC 9728 metadata + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`0` fallback authz calls) nested in `ServiceMcpOptions`; `@netscript/service/mcp` = `11 → 16 → 18 ≤ 20` (`7` runtime + `11` types, zero `private-type-ref` at S4b), `+0` on `service/mod.ts`.
+- **`D4=A`**: `@opentelemetry/core@^2.12.1` on locked OTel 2.x (`0.223.2` + `1.9.1`), outer `routingInterceptors` async-iterator `onFinish` ending `SpanKind.SERVER` strictly post-drain, sync/async `ServiceMcpMount` (`validateSync` + `bindRuntime` + Hono-injected `handleHttp`, non-HTTP `db` + explicit `context` or fail-closed `MCP_NON_HTTP_CONTEXT_REQUIRED`, adapting `StreamProxyMount`), `S2` live catalog resolution strictly on `chore/orpc-v2-shadow`, `packages/service/src/mcp/` capped at `11 ≤ 12` via `http/{handler,guards,exchange-auth}.ts`, S5 updates `docs/site/reference/telemetry/index.md` + `deno task docs:exports-drift` (`telemetry` `mode: 'complete'`), and `ordersContract: ContractPolicyContract` (`A1`).
+- **`D5=B`**: OAuth 2.1 RFC 9728 metadata + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`0` fallback authz calls) nested in `ServiceMcpOptions`; `@netscript/service/mcp` = `11 → 16 → 18 ≤ 20` (`7` runtime + `11` types, zero `private-type-ref` at S4b; structural `createServiceMcpStdioServer` keeps `./src/mcp/mod.ts` clean at S4c), `+0` on `service/mod.ts`, S1/S4b `arch-debt.md` single-EP `mod.ts` dispositions + `run-deno-doc-lint.ts` combined/standalone-`./src/mcp/mod.ts` gate.
 
-## Key Codebase Files Referenced (at `0b400469f`)
+## Key Codebase Files Referenced
+
+- `.llm/harness/debt/arch-debt.md`
+- `.llm/tools/run-deno-doc-lint.ts`
+- `.llm/tools/docs/check-exports-drift.ts` (repo baseline)
 - `packages/contracts/{deno.json,src/domain/procedure-meta.ts,tests/procedure-meta-independence_test.ts}`
 - `packages/service/{mod.ts,deno.json,package.json}`
 - `packages/service/src/types.ts` (`StartedService`, `RunningService`, `ContextFactory`, `DbContext`)
