@@ -2774,6 +2774,13 @@ self.onmessage = async () => {
     let dataFragMidHits = 0;
     let viewGenericTsxHits = 0;
     let viewGenericJsxHits = 0;
+    let autoJsxViewHits = 0;
+    let noextBadJsHits = 0;
+    let noextBadTsHits = 0;
+    let noextGoodJsxHits = 0;
+
+    const noextRawJsxBody =
+      `function h(...args){return args.length}\nexport const label=<span>ok</span>;\nimport {spawnChild as leaf} from "https://example.test/remote-spawn-leaf.ts";\nexport function spawnChild(){return label ? leaf() : Promise.resolve("");}\n`;
 
     const dataRemoteUrl = `data:text/javascript;base64,${
       btoa('export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n')
@@ -2968,6 +2975,30 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'text/javascript' } },
         );
       }
+      if (pathname === '/auto-jsx-view.tsx') {
+        autoJsxViewHits += 1;
+        return new Response(`export function spawnChild() {\n  return <span />;\n}\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/noext-bad-js') {
+        noextBadJsHits += 1;
+        return new Response(noextRawJsxBody, {
+          headers: { 'content-type': 'text/javascript' },
+        });
+      }
+      if (pathname === '/noext-bad-ts') {
+        noextBadTsHits += 1;
+        return new Response(noextRawJsxBody, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/noext-good-jsx') {
+        noextGoodJsxHits += 1;
+        return new Response(noextRawJsxBody, {
+          headers: { 'content-type': 'text/jsx' },
+        });
+      }
       serverHits += 1;
       return new Response('not found', { status: 404 });
     });
@@ -2990,6 +3021,9 @@ self.onmessage = async () => {
     let dataFragBinPath = '';
     let viewGenericTsxBinPath = '';
     let viewGenericJsxBinPath = '';
+    let autoJsxRemoteBinPath = '';
+    let autoJsxLocalBinPath = '';
+    let noextGoodJsxBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -4483,6 +4517,302 @@ console.log(JSON.stringify(result));
           viewGenericJsxBinPath = compiledGeneric.outputPath;
         }
       }
+
+      // 1m. Automatic JSX runtime (`jsxImportSource`) on cached remote `.tsx` and local `.tsx` worker.
+      await Deno.writeTextFile(
+        join(remoteSvc, 'lib', 'jsx-runtime.ts'),
+        `import { spawnChild as baseSpawn } from './spawn-leaf.ts';
+export function jsx(_type: unknown, _props: unknown): Promise<string> {
+  return baseSpawn();
+}
+export const jsxs = jsx;
+export const jsxDEV = jsx;
+export namespace JSX {
+  export type Element = Promise<string>;
+  export interface IntrinsicElements {
+    [elemName: string]: Record<string, unknown>;
+  }
+}
+`,
+      );
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            compilerOptions: {
+              jsx: 'react-jsx',
+              jsxImportSource: '@fixture/view',
+            },
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+              '@fixture/view/jsx-runtime': './services/remote-mid-worker/lib/jsx-runtime.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+
+      const autoJsxRemoteSvc = join(remoteProject, 'services', 'remote-auto-jsx');
+      await Deno.mkdir(join(autoJsxRemoteSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(autoJsxRemoteSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(autoJsxRemoteSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(
+          `import { spawnChild } from 'http://127.0.0.1:${port}/auto-jsx-view.tsx';`,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(autoJsxRemoteSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheAutoJsx = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/auto-jsx-view.tsx`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheAutoJsx.success, true, new TextDecoder().decode(cacheAutoJsx.stderr));
+      assertEquals(autoJsxViewHits, 1);
+
+      const autoJsxRemoteOk = await compileTarget(
+        {
+          name: 'remote-auto-jsx',
+          type: 'service',
+          entrypoint: 'services/remote-auto-jsx/src/main.ts',
+          workdir: 'services/remote-auto-jsx',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(autoJsxRemoteOk.success, true, autoJsxRemoteOk.error);
+      assertEquals(autoJsxRemoteOk.bundled, false);
+      assertEquals(autoJsxViewHits, 1);
+      assertEquals(
+        autoJsxRemoteOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      autoJsxRemoteBinPath = autoJsxRemoteOk.outputPath;
+
+      const autoJsxLocalSvc = join(remoteProject, 'services', 'local-auto-jsx');
+      await Deno.mkdir(join(autoJsxLocalSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(autoJsxLocalSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(autoJsxLocalSvc, 'lib', 'worker.tsx'),
+        `self.onmessage = async () => {\n  const val = await (<span />);\n  self.postMessage(val);\n};\n`,
+      );
+      await Deno.writeTextFile(
+        join(autoJsxLocalSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.tsx', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const autoJsxLocalOk = await compileTarget(
+        {
+          name: 'local-auto-jsx',
+          type: 'service',
+          entrypoint: 'services/local-auto-jsx/src/main.ts',
+          workdir: 'services/local-auto-jsx',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(autoJsxLocalOk.success, true, autoJsxLocalOk.error);
+      assertEquals(autoJsxLocalOk.bundled, false);
+      assertEquals(
+        autoJsxLocalOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      autoJsxLocalBinPath = autoJsxLocalOk.outputPath;
+
+      // 1n. Extensionless raw JSX under generic `text/javascript`/`application/typescript` headers fails closed, while `text/jsx` succeeds.
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            compilerOptions: {
+              jsx: 'react',
+              jsxFactory: 'h',
+            },
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+
+      for (
+        const [svcName, remotePath] of [
+          ['remote-noext-bad-js', 'noext-bad-js'],
+          ['remote-noext-bad-ts', 'noext-bad-ts'],
+        ] as const
+      ) {
+        const badSvc = join(remoteProject, 'services', svcName);
+        await Deno.mkdir(join(badSvc, 'src'), { recursive: true });
+        await Deno.mkdir(join(badSvc, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(badSvc, 'lib', 'worker.ts'),
+          relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/${remotePath}';`),
+        );
+        await Deno.writeTextFile(
+          join(badSvc, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+
+        const badTarget: CompileTarget = {
+          name: svcName,
+          type: 'service',
+          entrypoint: `services/${svcName}/src/main.ts`,
+          workdir: `services/${svcName}`,
+          permissions: ['--allow-all'],
+        };
+        const onlineFail = await compileTarget(badTarget, {
+          projectRoot: remoteProject,
+          binDir,
+          requireBundle: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        });
+        assertEquals(onlineFail.success, false);
+        assertEquals(onlineFail.bundled, false);
+        assertEquals(
+          await Deno.stat(onlineFail.outputPath).then(() => true, () => false),
+          false,
+        );
+        assertEquals(
+          await Deno.stat(join(remoteProject, `.compile-${svcName}.json`))
+            .then(() => true, () => false),
+          false,
+        );
+      }
+      assertEquals(noextBadJsHits, 1);
+      assertEquals(noextBadTsHits, 1);
+
+      // Re-run `remote-noext-bad-js` offline (now cached in DENO_DIR/remote) with zero extra HTTP hits -> must still reject cleanly!
+      const badJsCachedFail = await compileTarget(
+        {
+          name: 'remote-noext-bad-js',
+          type: 'service',
+          entrypoint: 'services/remote-noext-bad-js/src/main.ts',
+          workdir: 'services/remote-noext-bad-js',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(badJsCachedFail.success, false);
+      assertEquals(badJsCachedFail.bundled, false);
+      assertEquals(noextBadJsHits, 1);
+      assertEquals(
+        await Deno.stat(badJsCachedFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      const goodNoextSvc = join(remoteProject, 'services', 'remote-noext-good-jsx');
+      await Deno.mkdir(join(goodNoextSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(goodNoextSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(goodNoextSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/noext-good-jsx';`),
+      );
+      await Deno.writeTextFile(
+        join(goodNoextSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheNoextGood = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/noext-good-jsx`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheNoextGood.success, true, new TextDecoder().decode(cacheNoextGood.stderr));
+      assertEquals(noextGoodJsxHits, 1);
+
+      const noextGoodOk = await compileTarget(
+        {
+          name: 'remote-noext-good-jsx',
+          type: 'service',
+          entrypoint: 'services/remote-noext-good-jsx/src/main.ts',
+          workdir: 'services/remote-noext-good-jsx',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(noextGoodOk.success, true, noextGoodOk.error);
+      assertEquals(noextGoodOk.bundled, false);
+      assertEquals(noextGoodJsxHits, 1);
+      assertEquals(
+        noextGoodOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      noextGoodJsxBinPath = noextGoodOk.outputPath;
     } finally {
       await server.shutdown();
     }
@@ -4553,6 +4883,18 @@ console.log(JSON.stringify(result));
     );
     assertEquals(
       await runDetached(viewGenericJsxBinPath, remoteProject, 'remote-view-generic-jsx'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(autoJsxRemoteBinPath, remoteProject, 'remote-auto-jsx'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(autoJsxLocalBinPath, remoteProject, 'local-auto-jsx'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(noextGoodJsxBinPath, remoteProject, 'remote-noext-good-jsx'),
       '"mixed:leaf"',
     );
 
