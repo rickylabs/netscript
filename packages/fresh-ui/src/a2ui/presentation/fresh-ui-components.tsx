@@ -540,7 +540,7 @@ function buildFreshUiComponentEntries(): readonly A2uiComponentRegistryEntry[] {
   return Object.freeze(entries);
 }
 
-/** Pre-built registry entries covering all 87 shipped Fresh-UI Catalog components. */
+/** Pre-built registry entries for the Fresh-UI wire catalog. */
 export const FRESH_UI_CATALOG_COMPONENT_ENTRIES: readonly A2uiComponentRegistryEntry[] =
   buildFreshUiComponentEntries();
 
@@ -550,7 +550,16 @@ export interface CreateFreshUiA2uiRegistryOptions {
   readonly extraEntries?: readonly A2uiComponentRegistryEntry[];
 }
 
-/** Create the default multi-catalog {@link A2uiComponentRegistry} (Basic v1.0 + Fresh-UI). */
+/**
+ * Create the default multi-catalog {@link A2uiComponentRegistry} pre-populated with all 18
+ * **Basic Catalog v1.0** and **Fresh-UI Catalog** renderers.
+ *
+ * Pass `extraEntries` (for example from `createMcpAppComponent(...)` in `@netscript/fresh-ui/mcp-apps`)
+ * to register additional catalogs or app-owned domain components.
+ *
+ * @param options Optional extra component entries.
+ * @returns Immutable multi-catalog component registry.
+ */
 export function createFreshUiA2uiRegistry(
   options: CreateFreshUiA2uiRegistryOptions = {},
 ): A2uiComponentRegistry {

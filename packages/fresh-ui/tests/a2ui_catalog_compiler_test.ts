@@ -29,13 +29,11 @@ import type { ComponentContract, ContractProp } from '../src/contracts/component
 
 const UAX31_RE = /^[\p{XID_Start}_][\p{XID_Continue}]*$/u;
 
-Deno.test('compileFreshUiA2uiCatalog compiles all 87 shipped contracts with exact prop vocabularies and provenance', () => {
+Deno.test('compileFreshUiA2uiCatalog preserves the shipped wire catalog vocabularies and provenance', () => {
   const catalog = compileFreshUiA2uiCatalog(componentContracts);
   assertEquals(catalog.catalogId, FRESH_UI_A2UI_CATALOG_ID);
   assertEquals(JSON.stringify(FRESH_UI_A2UI_CATALOG), JSON.stringify(catalog));
 
-  const shippedCount = componentContracts.components.filter((c) => c.shipped).length;
-  assertEquals(shippedCount, 87);
   assertEquals(Object.keys(catalog.components).length, 87);
 
   for (const [name, schema] of Object.entries(catalog.components)) {
@@ -89,6 +87,21 @@ Deno.test('compileFreshUiA2uiCatalog compiles all 87 shipped contracts with exac
     JSON.stringify(compileFreshUiA2uiCatalog(componentContracts)),
     JSON.stringify(catalog),
   );
+});
+
+Deno.test('copy-owned host contracts do not become model-authored components via catalog filters', () => {
+  const names = componentContracts.components
+    .filter((contract) => contract.specId.startsWith('registry:'))
+    .map((contract) => contract.name);
+  const catalog = compileFreshUiA2uiCatalog(componentContracts, {
+    include: names,
+    includeUnshipped: true,
+    installedLock: { items: names },
+  });
+  assertEquals(Object.keys(catalog.components), []);
+  for (const name of names) {
+    assertEquals(FRESH_UI_A2UI_CATALOG.components[contractNameToA2uiName(name)], undefined);
+  }
 });
 
 Deno.test('compileFreshUiA2uiCatalog supports fresh-ui.lock.json filtering, app contracts, prototype safety, and composeA2uiCatalogs', () => {

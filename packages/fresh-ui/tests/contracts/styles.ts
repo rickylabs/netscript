@@ -14,6 +14,8 @@ import { componentContracts } from '../../contracts.ts';
 import { basicFixtures } from './utility-basic.tsx';
 import { compositeFixtures } from './utility-composites.tsx';
 import { proseFixture, proseKeyboard } from './utility-prose.ts';
+import { registryFormFixtures } from './utility-registry-forms.tsx';
+import { registryAgentUiFixtures } from './utility-registry-agent-ui.tsx';
 import type { ContractStyleProvider } from './style-provider.ts';
 
 /** Source-style IDs; CSS support items and token-only presets are separate axes. */
@@ -39,6 +41,8 @@ export const contractStyleProviders: readonly ContractStyleProvider[] = [{
     ...commandPaletteFixtures,
     ...pageHeaderFixtures,
     proseFixture,
+    ...registryFormFixtures,
+    ...registryAgentUiFixtures,
   ],
   keyboard: [
     ...actionKeyboard,
