@@ -65,9 +65,12 @@ datasource db {
 ${copiedModel}`,
         );
         // First deploy the pre-fix schema and only its original outbox sidecar.
-        // The upgrade below must add the column and backfill existing rows, not just fresh ones.
+        // The upgrade below must add the column/partial index and backfill existing rows without mutating recorded sidecars.
         for (const file of installed) {
-          if (file.name.endsWith('instance-status.migration.sql')) continue;
+          if (
+            file.name.endsWith('instance-status.migration.sql') ||
+            file.name.endsWith('command-outbox-partial-index.migration.sql')
+          ) continue;
           const legacy = file.content
             .replace(/^ {2}status\s+String[^\n]*\n/m, '')
             .replace(/^ {2}@@index\(\[sagaName, status\]\).*\n/m, '');

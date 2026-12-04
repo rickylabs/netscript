@@ -119,6 +119,8 @@ export interface ServiceBuilder<
         readonly replacementPrefix: string;
       }[];
       rpcRouter?: ServiceRouter;
+      cors?: boolean;
+      smartCoercion?: boolean;
     },
   ): ServiceBuilder<TRouter, TCustom>;
 

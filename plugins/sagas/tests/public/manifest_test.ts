@@ -64,3 +64,22 @@ Deno.test('sagas declares the canonical instance-status backfill migration', asy
   assert(sql.includes('UPDATE saga_instances'));
   assert(sql.includes('saga_instances_status_check'));
 });
+
+Deno.test('sagas declares the additive command-outbox-partial-index migration without mutating command-outbox', async () => {
+  const contribution = sagasPlugin.contributions.migrations?.find((entry) =>
+    entry.name === 'command-outbox-partial-index'
+  );
+  assertEquals(contribution?.path, './database/command-outbox-partial-index.migration.sql');
+  const outboxSql = await Deno.readTextFile(
+    new URL('../../database/command-outbox.migration.sql', import.meta.url),
+  );
+  assert(!outboxSql.includes('command_outbox_due'));
+  const partialIndexSql = await Deno.readTextFile(
+    new URL('../../database/command-outbox-partial-index.migration.sql', import.meta.url),
+  );
+  assert(
+    partialIndexSql.includes(
+      'CREATE INDEX command_outbox_due ON netscript_command_outbox (available_at, id) WHERE published_at IS NULL AND terminal_at IS NULL;',
+    ),
+  );
+});

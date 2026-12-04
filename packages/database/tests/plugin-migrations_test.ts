@@ -83,3 +83,71 @@ Deno.test('SQL contributions append to a new Prisma artifact and failed deploy i
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test('new additive SQL migration sidecar upgrades cleanly without changing recorded command-outbox hash', async () => {
+  const root = await Deno.makeTempDir();
+  const schemaPath = join(root, 'schema/plugins/sagas');
+  const migrationsPath = join(root, 'migrations');
+  await Deno.mkdir(schemaPath, { recursive: true });
+  const initialSql = await Deno.readTextFile(
+    new URL('../../../plugins/sagas/database/command-outbox.migration.sql', import.meta.url),
+  );
+  const partialIndexSql = await Deno.readTextFile(
+    new URL(
+      '../../../plugins/sagas/database/command-outbox-partial-index.migration.sql',
+      import.meta.url,
+    ),
+  );
+  await Deno.writeTextFile(join(schemaPath, 'command-outbox.migration.sql'), initialSql);
+  try {
+    const first = await runMigrationWithArtifacts({
+      provider: 'postgres',
+      schemaPath,
+      migrationsPath,
+      interactive: false,
+      verbose: false,
+      async spawn(args) {
+        if (args[1] === 'dev') {
+          const dir = join(migrationsPath, '20261031000000_initial');
+          await Deno.mkdir(dir, { recursive: true });
+          await Deno.writeTextFile(join(dir, 'migration.sql'), 'CREATE TABLE dummy (id text);');
+        }
+        return { code: 0, stderr: '' };
+      },
+    });
+    assertEquals(first.code, 0);
+    assertEquals(await pendingPluginMigrations(schemaPath, migrationsPath), []);
+
+    await Deno.writeTextFile(
+      join(schemaPath, 'command-outbox-partial-index.migration.sql'),
+      partialIndexSql,
+    );
+    const pending = await pendingPluginMigrations(schemaPath, migrationsPath);
+    assertEquals(pending.length, 1);
+    assertStringIncludes(pending[0].marker, 'command-outbox-partial-index.migration.sql');
+
+    const upgrade = await runMigrationWithArtifacts({
+      provider: 'postgres',
+      schemaPath,
+      migrationsPath,
+      interactive: false,
+      verbose: false,
+      async spawn(args) {
+        if (args[1] === 'dev') {
+          const dir = join(migrationsPath, '20261203000000_partial_index');
+          await Deno.mkdir(dir, { recursive: true });
+          await Deno.writeTextFile(join(dir, 'migration.sql'), '-- prisma diff\n');
+        }
+        return { code: 0, stderr: '' };
+      },
+    });
+    assertEquals(upgrade.code, 0);
+    assertEquals(await pendingPluginMigrations(schemaPath, migrationsPath), []);
+    const upgradeSql = await Deno.readTextFile(
+      join(migrationsPath, '20261203000000_partial_index', 'migration.sql'),
+    );
+    assertStringIncludes(upgradeSql, 'CREATE INDEX command_outbox_due');
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
