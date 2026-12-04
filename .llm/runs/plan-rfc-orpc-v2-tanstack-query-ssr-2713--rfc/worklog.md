@@ -39,10 +39,13 @@ Sent while Round 11 remediation was in progress:
 
 - Route: T3 `delegate_task` → OpenCode, `openrouter/google/gemini-4-hydrogen`, variant `xhigh` (separate session), keeping the OpenRouter route from the Round 11 override and changing only the model.
 
-## Owner Roadmap Constraint
+## Owner Roadmap Constraint & 2026-12-04 Ratified Decisions (Verbatim)
 
-- `0.1.0` does NOT land until **BOTH** oRPC v2 GA **AND** Prisma ORM 8 stable + DB overhaul (`#313`) land.
-- Phase A (`0.0.11`, S1–S2) ships on `@orpc/*@^1.16.6`; Phase B (S3–S5) prototypes on `chore/orpc-v2-shadow` once **S1 + S2** and the shadow branch exist, and merges to `main` for `0.1.0` only after both GA gates clear.
+- **Owner Decisions (`2026-12-04`):** `Q1 = Option A`, `Q2 = Option A`, `Q3 = Option A`:
+  - `Q1=A`: Collapse Phase A (`0.0.11`) / Phase B (`0.1.0`) into one single zero-compatibility **`0.1.0`** design built simultaneously on **oRPC v2 GA + Drizzle v1 (`RFC 0019`) + Fresh 3 (`RFC 0017`)** (replacing Prisma ORM 8 `#313`). Zero legacy `json-v1`/`'plain'` fallback, zero `path`/`queryPath`/`experimental_*` aliases, zero zero-arg `IslandQueryOptions.queryFn` compat shim; note `#1245` isolated SSR guard / `clientKey` fixes remain cleanly cherry-pickable if ever needed on `0.0.11`.
+  - `Q2=A`: Keep `withSsrQueryClient` composed explicitly inside `definePage().withResource(...)` with zero `.withSsrQueryClient()` builder sugar on `@netscript/fresh/builders`, keeping Fresh 3 (`@netscript/fresh-runtime`, Vite 8 + Nitro v3 + Preact 11 + vendored `devalue` + `AsyncLocalStorage<ServerRenderContext>`) cleanly separated.
+  - `Q3=A`: Keep `liveOptions` (awaits chunk #1 on SSR) for immediate HTML state and `streamedOptions` (top-level `settleOnFirstData: true` connect-only `[]`) for append logs, and fold Drizzle v1 (`RFC 0019` W4) Redis-generation + `singleflight.forget` + `pgView`/`pgMaterializedView` + `CacheQuery.invalidate` / `invalidateServerQueryCache` invalidation directly into RFC 0015.
+- All 4 implementation slices (**S1** SDK 19f, **S2** Fresh `/query/ssr` 16f, **S3** Fresh `/query` 19f, **S4** Integration 14f) target `0.1.0` cleanly on `chore/orpc-v2-shadow` / preview integration branches.
 
 ## Design
 
@@ -142,18 +145,18 @@ Sent while Round 11 remediation was in progress:
 | 2026-11-29 | Round 11 Remediation (3) | Fixed & mutation-tested (Claude Opus 5.5) | Fixture split into 3 modules ≤ 500 LOC (`check-doctrine.ts` 0 F-1, `quality:scan` 0); S2 → S2a (16 files) + S2b (20 files); frozen options (#53), guarded behavior `fetchFn` (#54), closure rejections (#56), polish (#57). P5c Controls 2d-iii(l)–(n); 14 single-fix mutation tests each fail P5c. 6-stage GA drift 17/17. |
 | 2026-11-29 | Eval Round 12 | Gemini 4 Hydrogen via OpenRouter (`xhigh`, owner instruction) on `790bf3ac0` | **`PASS` (`PASS_PLAN`)**, 0 blocking findings. Independently reproduced all 4 Round 11 fixes, re-ran 5 single-fix reversions (all fail P5c), verified F-1/F-16 and slice sizes (S1 9, S2a 16, S2b 20, S3 19, S4 11, S5 12). Recorded in `plan-eval.md` and posted on PR #2720. |
 | 2026-11-29 | Post-PASS polish | Text-only sync (Claude Opus 5.5) | Applied Round 12 polish item 1: stale `query-ssr/` child counts and the pre-split S2 file count in the RFC (§3 file list, S4 row) and run notes. No fixture, probe, or contract change. Polish item 2 (frozen options passed straight to `*InfiniteQuery` methods) matches TanStack's native behaviour and is left to S2a. |
+| 2026-12-04 | Single-phase `0.1.0` rewrite (`Q1=A`/`Q2=A`/`Q3=A`) | Rebased onto `origin/main` `0b400469f` & rewritten on Antigravity `gemini-pro-orchestrator-neon`; verified on `@orpc/*@2.0.0-beta.54` | Removed Phase A (`0.0.11`), Prisma 8 `#313`, legacy `'plain'`/`json-v1` fallback, v1 alias `P4c`, and zero-arg `PhaseAIslandQueryOptions` compat; integrated Fresh 3 (`RFC 0017`), Drizzle v1 W4 (`RFC 0019`) cache invalidation, and NO `.withSsrQueryClient()` sugar; updated probes (`16 passed | 0 failed`, zero warnings) via `run-ga-drift.ts --orpc-version 2.0.0-beta.54`; prepared opposite-family architectural review on Codex `gpt-6.2-astra` (`xhigh`). |
 
 ## Gate Results
 
 | Gate | Command | Result | Notes |
 | --- | --- | --- | --- |
-| Complete 6-stage GA drift runner | `deno run --allow-read --allow-write --allow-run .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` | **PASS** | `probes/publish-fixture/` (`doc --lint` 0, strict+isolatedDeclarations `check` 0, `publish --dry-run` 0 slow types) + `check-doc-lint-identities.ts --self-test` PASS (`A.dup -> B.dup`, `Équipe -> École`/`Café -> Thé`, `\uXXXX`/`\u{X}` CAUGHT) + `ssr-query-client-contract-check.ts` exit `0` + **17 passed, 0 failed** directly exercising `./publish-fixture/mod.ts`, zero leaks, zero leftover temp maps |
-| Signature-only literal RFC excerpts | Standalone `deno doc --lint` on literal §3.1, §4.1, §4.2 Phase A/B blocks | **PASS** | **0 diagnostics** each (distinct from complete checked-in `probes/publish-fixture/` used for `check`, `publish --dry-run`, & P5c runtime) |
-| Enclosing-declaration F-7 doc-lint identity checker | `probes/check-doc-lint-identities.ts --self-test` + real `packages/sdk` positive/negative controls | **PASS** | Same-file symbol swap, ASCII `A.dup -> B.dup`, literal Unicode `Équipe -> École`/`Café -> Thé`, Unicode escape `\u00c9quipe -> \u00c9cole`/`\u{c9}quipe -> \u{c9}cole`, & same-scope multiset duplicate exit `1`; line-shift exits `0`; `packages/sdk` self-diff & `--standalone-zero` exit `0` |
-| Workspace hygiene check | `git diff --exit-code origin/main...HEAD -- packages/ plugins/ deno.json deno.lock` | **PASS** | Exit 0 (zero workspace edits) |
+| Complete 6-stage GA drift runner (`beta.54`) | `deno run --allow-read --allow-write --allow-run .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.54` | **PASS** | `probes/publish-fixture/` (`doc --lint` 0, strict+isolatedDeclarations `check` 0, `publish --dry-run` 0 slow types) + `check-doc-lint-identities.ts --self-test` PASS + `ssr-query-client-contract-check.ts` exit `0` + **16 passed, 0 failed** (`292ms`), zero peer warnings, zero leaks, zero leftover temp maps |
+| Probe lint check | `deno lint --no-config .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts` | **Pending final run** | Verified cleanly alongside `docs:links` after RFC rewrite |
+| Internal doc link check | `deno task docs:links` | **Pending final run** | Re-run after `rfcs/0015-orpc-v2-tanstack-query-ssr.md` rewrite |
+| Workspace hygiene check | `git -c gc.auto=0 diff --exit-code origin/main...HEAD -- packages/ plugins/ deno.json deno.lock` | **PASS** | Exit 0 (zero workspace edits) |
 
 ## Handoff Notes
 
-- DESIGN-EVAL **PASS** in Round 12 (Gemini 4 Hydrogen over OpenRouter, `xhigh`) on `790bf3ac0`; post-PASS commit is text-only polish from the evaluator's own list.
-- Next (owner/maintainer decision per `rfcs/README.md`): Final Comment Period, then acceptance — assign the next free RFC number (0014 is next on `origin/main`), rename to `rfcs/NNNN-orpc-v2-tanstack-query-ssr.md` with metadata, merge.
-- After acceptance: file child issues S1, S2a, S2b, S3, S4, S5 (`Part of #2713`, blocking links in slice order) per RFC §9; Phase A (S1, S2a, S2b) targets `0.0.11` on `@orpc/*@^1.16.6`; Phase B (S3–S5) waits for oRPC v2 GA + Prisma 8 (`#313`). Implementation slices run on WSL Codex per `CLAUDE.md`.
+- Next: `deno lint --no-config`, `run-ga-drift.ts --orpc-version 2.0.0-beta.54`, `deno task docs:links`, commit + `--force-with-lease` push to PR `#2720`, and independent opposite-family architectural review on Codex **`gpt-6.2-astra`** (`xhigh`).
+- Upon acceptance: file 4 single-phase `0.1.0` child slices `S1`–`S4` (`Part of #2713`) gated on oRPC v2 GA + Drizzle v1 (`RFC 0019`) + Fresh 3 (`RFC 0017`).

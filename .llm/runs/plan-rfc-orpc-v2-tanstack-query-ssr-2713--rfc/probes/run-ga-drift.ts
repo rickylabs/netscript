@@ -2,17 +2,17 @@
  * Version-selectable GA drift runner for Issue #2713 oRPC v2 TanStack Query SSR probes.
  *
  * Generates a temporary import map targeting the requested `@orpc/*` version (default:
- * `2.0.0-beta.53`; pass `--orpc-version 2.0.0` once oRPC v2 GA releases) and executes:
+ * `2.0.0-beta.54`; pass `--orpc-version 2.0.0` once oRPC v2 GA releases) and executes:
  *   1. `probes/publish-fixture` standalone `deno doc --lint`, strict+isolatedDeclarations `deno check`,
  *      and `deno publish --dry-run --allow-dirty`;
  *   2. `probes/check-doc-lint-identities.ts --self-test` (same-file declaration swap & line-shift controls);
  *   3. `probes/ssr-query-client-contract-check.ts` (`deno check` against target `@orpc/*`);
- *   4. `probes/v2-tanstack-query-ssr-probes.ts` (17 tests under `--sanitize-ops --sanitize-resources`).
+ *   4. `probes/v2-tanstack-query-ssr-probes.ts` (16 tests under `--sanitize-ops --sanitize-resources`).
  *
  * Usage:
  *   deno run --allow-read --allow-write --allow-run \
  *     .llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts \
- *     [--orpc-version 2.0.0-beta.53]
+ *     [--orpc-version 2.0.0-beta.54]
  */
 
 function parseOrpcVersion(args: readonly string[]): string {
@@ -31,7 +31,7 @@ function parseOrpcVersion(args: readonly string[]): string {
       return value;
     }
   }
-  return '2.0.0-beta.53';
+  return '2.0.0-beta.54';
 }
 
 async function runStep(args: readonly string[], cwd?: string): Promise<number> {

@@ -75,17 +75,15 @@ const { parse: freshJsonifyParse } = (await import(
 // oRPC v2 — version-selectable via `probes/orpc-v2-import-map.json` or `probes/run-ga-drift.ts --orpc-version <semver>`
 import {
   createORPCClient,
-  ORPCError,
   type RPCJsonSerialization,
   RPCJsonSerializer,
   type RPCJsonSerializerHandler,
 } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
-import { createRouterClient, eventIterator, os } from '@orpc/server';
+import { createRouterClient, os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import {
   createHydrationOptions,
-  createStructuralSharing,
   createTanstackQueryUtils,
   type RouterUtilsPlugin,
   StreamQuerySSRUtilsPlugin,
@@ -356,15 +354,16 @@ function normalizeDehydratedState(
 
 // Versioned codec-tagged DehydratedState prototype (eliminating silent mismatch corruption
 // AND guaranteeing 100% atomic pre-flight validation + decoding before any cache mutation).
+// Zero legacy `json-v1` fallback: 0.1.0 enforces canonical `orpc-rpc-json-v2` end-to-end.
 const ORPC_DEHYDRATED_CODEC = 'orpc-rpc-json-v2' as const;
 interface NetScriptDehydratedState {
-  readonly codec?: typeof ORPC_DEHYDRATED_CODEC;
+  readonly codec: typeof ORPC_DEHYDRATED_CODEC;
   readonly mutations: readonly unknown[];
   readonly queries: readonly unknown[];
 }
 
 interface DehydrateWithCodecOptions {
-  readonly codec?: typeof ORPC_DEHYDRATED_CODEC | 'plain';
+  readonly codec?: typeof ORPC_DEHYDRATED_CODEC;
   readonly serializer?: RPCJsonSerializer;
   readonly isSsrClient?: boolean;
   readonly includeMeta?: boolean;
@@ -384,8 +383,8 @@ function dehydrateWithCodec(
     ? { serializer: optionsOrSerializer }
     : (optionsOrSerializer ?? {});
 
-  if (options.codec === 'plain' && options.serializer !== undefined) {
-    throw new TypeError("Cannot specify both codec: 'plain' and a custom serializer");
+  if (options.codec !== undefined && options.codec !== ORPC_DEHYDRATED_CODEC) {
+    throw new TypeError(`Unsupported dehydrated state codec: ${String(options.codec)}`);
   }
   if (options.isSsrClient && options.includeMutations === true) {
     throw new TypeError(
@@ -394,13 +393,8 @@ function dehydrateWithCodec(
   }
 
   const registered = clientSerializerRegistry.get(client);
-  const usePlain = options.codec === 'plain' ||
-    (options.codec === undefined && options.serializer === undefined &&
-      registered?.enabled === false);
-
-  const effectiveSerializer = usePlain
-    ? undefined
-    : (options.serializer ?? registered?.serializer ?? createRpcSerializerFromOptions());
+  const effectiveSerializer =
+    options.serializer ?? registered?.serializer ?? createRpcSerializerFromOptions();
 
   const includeMutations = options.isSsrClient ? false : (options.includeMutations ?? true);
   const includeMeta = options.includeMeta ?? false;
@@ -408,9 +402,8 @@ function dehydrateWithCodec(
   const raw = dehydrate(client, {
     shouldDehydrateQuery: (query) => query.state.status === 'success',
     shouldDehydrateMutation: includeMutations ? undefined : () => false,
-    serializeData: usePlain
-      ? (data: unknown) => data
-      : createHydrationOptions({ serializer: effectiveSerializer }).dehydrate.serializeData,
+    serializeData: createHydrationOptions({ serializer: effectiveSerializer }).dehydrate
+      .serializeData,
   });
 
   // Outbound SSR sanitization: scrub retained failure fields on `success` queries
@@ -431,9 +424,7 @@ function dehydrateWithCodec(
     return next;
   });
 
-  return usePlain
-    ? { mutations: raw.mutations, queries: sanitizedQueries }
-    : { codec: ORPC_DEHYDRATED_CODEC, mutations: raw.mutations, queries: sanitizedQueries };
+  return { codec: ORPC_DEHYDRATED_CODEC, mutations: raw.mutations, queries: sanitizedQueries };
 }
 
 function prepareDehydratedState(
@@ -444,17 +435,13 @@ function prepareDehydratedState(
   if (!isPlainRecord(state)) {
     throw new TypeError('Invalid dehydrated state: expected a non-null plain object');
   }
-  const typedState = state as unknown as NetScriptDehydratedState;
-  if (typedState.codec !== undefined && typedState.codec !== ORPC_DEHYDRATED_CODEC) {
+  const typedState = state as unknown as Partial<NetScriptDehydratedState>;
+  if (typedState.codec !== ORPC_DEHYDRATED_CODEC) {
     throw new TypeError(`Unsupported dehydrated state codec: ${String(typedState.codec)}`);
   }
 
   // Step 1: Validate full structure (mutations + queries) up front.
-  const normalized = normalizeDehydratedState(typedState);
-
-  if (typedState.codec !== ORPC_DEHYDRATED_CODEC) {
-    return normalized;
-  }
+  const normalized = normalizeDehydratedState(typedState as NetScriptDehydratedState);
 
   // Step 2: Validate envelope shape, verify ALL meta handler tags exist in active handlers
   // (preventing silent wire-string pass-through on missing/disabled handlers!), AND decode ALL queries
@@ -703,45 +690,49 @@ Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatc
   });
   orpcServer.setQueryData(['greeting'], 'hello');
   const orpcRaw = dehydrate(orpcServer);
-  assertStrictEquals((orpcRaw as NetScriptDehydratedState).codec, undefined);
+  assertStrictEquals((orpcRaw as Partial<NetScriptDehydratedState>).codec, undefined);
   const plainBrowser = new QueryClient();
   hydrate(plainBrowser, orpcRaw);
   assertEquals(plainBrowser.getQueryData(['greeting']), { json: 'hello', meta: undefined });
 
-  // --- PASSING FIX: Explicit codec-tagged DehydratedState ---
-  // 1. Legacy plain state (no `codec`) into oRPC-configured client preserves ALL values including `{ json: 123 }` and `null`!
+  // --- PASSING FIX: Strict canonical codec-tagged DehydratedState (0.1.0, zero legacy json-v1 fallback) ---
+  // 1. Untagged / raw TanStack output (codec: undefined or 'plain') fails closed atomically with 0 mutations!
+  const untaggedTarget = new QueryClient();
+  assertThrows(
+    () => hydrateWithCodec(untaggedTarget, plainDehydrated as unknown as NetScriptDehydratedState),
+    TypeError,
+    'Unsupported dehydrated state codec',
+  );
+  assertThrows(
+    () =>
+      dehydrateWithCodec(orpcServer, {
+        codec: 'plain' as typeof ORPC_DEHYDRATED_CODEC,
+      }),
+    TypeError,
+    'Unsupported dehydrated state codec',
+  );
+  assertEquals(untaggedTarget.getQueryCache().getAll().length, 0);
+
+  // 2. Canonical codec-tagged state preserves plain strings, `null`, AND user `{ json: 123 }` across oRPC & plain clients!
   const safeOrpcBrowser = new QueryClient({
     defaultOptions: { ...createHydrationOptions() },
   });
-  hydrateWithCodec(safeOrpcBrowser, plainDehydrated);
+  const taggedPlainUserData = dehydrateWithCodec(plainServer);
+  assertEquals(taggedPlainUserData.codec, ORPC_DEHYDRATED_CODEC);
+  hydrateWithCodec(safeOrpcBrowser, taggedPlainUserData);
   assertEquals(safeOrpcBrowser.getQueryData(['greeting']), 'hello');
   assertStrictEquals(safeOrpcBrowser.getQueryData(['nullable']), null);
-  assertEquals(safeOrpcBrowser.getQueryData(['tricky-user-object']), {
-    json: 123,
-    label: 'not-orpc',
-  });
+  assertEquals(
+    { ...(safeOrpcBrowser.getQueryData(['tricky-user-object']) as Record<string, unknown>) },
+    { json: 123, label: 'not-orpc' },
+  );
 
-  // 2. oRPC-tagged state into plain client STILL deserializes properly via hydrateWithCodec!
+  // 3. oRPC-tagged state into plain client STILL deserializes properly via hydrateWithCodec!
   const safePlainBrowser = new QueryClient();
   const taggedOrpc = dehydrateWithCodec(orpcServer);
   assertEquals(taggedOrpc.codec, ORPC_DEHYDRATED_CODEC);
   hydrateWithCodec(safePlainBrowser, taggedOrpc);
   assertEquals(safePlainBrowser.getQueryData(['greeting']), 'hello');
-
-  // 3. Explicit `{ codec: 'plain' }` on an oRPC-configured client forces identity serialization!
-  const forcedPlain = dehydrateWithCodec(orpcServer, { codec: 'plain' });
-  assertStrictEquals(forcedPlain.codec, undefined);
-  const forcedPlainTarget = new QueryClient({
-    defaultOptions: { ...createHydrationOptions() },
-  });
-  hydrateWithCodec(forcedPlainTarget, forcedPlain);
-  assertEquals(forcedPlainTarget.getQueryData(['greeting']), 'hello');
-
-  // Contradictory `{ codec: 'plain', serializer }` fails closed!
-  assertThrows(
-    () => dehydrateWithCodec(orpcServer, { codec: 'plain', serializer: createAcmeSerializer() }),
-    TypeError,
-  );
 
   // 4. Unknown codec fails closed with TypeError and 0 cache mutations!
   const unknownCodecTarget = new QueryClient();
@@ -822,7 +813,7 @@ Deno.test('P1c: Failing-then-passing proof of raw createHydrationOptions mismatc
   assertEquals(disabledDateBrowser.getQueryCache().getAll().length, 0);
 });
 
-Deno.test('P1f: Bounded RPCJsonSerializer beta.53 fidelity + outbound SSR sanitization & raw-input RFC 0010 redaction across all 3 channels', async () => {
+Deno.test('P1f: Bounded RPCJsonSerializer fidelity + outbound SSR sanitization & raw-input RFC 0010 redaction across all 3 channels', () => {
   // 1. Bounded built-in fidelity matrix through JSON.stringify/parse:
   const defaultSer = new RPCJsonSerializer();
   const builtInPayload = {
@@ -1638,149 +1629,8 @@ Deno.test('P4: Contribution partitioning composes cleanly with v2 streamed/live 
   qc.clear();
 });
 
-Deno.test('P4c: Real @orpc/tanstack-query@1.16.6 S1 v1 alias precedence (fnOptions -> queryFnOptions) and contribution partitioning', async () => {
-  const { createTanstackQueryUtils: createV1Utils } = await import(
-    'npm:@orpc/tanstack-query@1.16.6'
-  );
-  const { createRouterClient: createV1RouterClient, os: osV1 } = await import(
-    'npm:@orpc/server@1.16.6'
-  );
-
-  const v1Router = {
-    orders: {
-      watch: osV1.$context<{ tenant?: string }>().handler(async function* ({ context }) {
-        yield { tenant: context.tenant ?? 'public', seq: 1 };
-      }),
-    },
-  };
-  const v1Client = createV1RouterClient(v1Router, { context: () => ({ tenant: 'alpha' }) });
-  const rawV1 = createV1Utils(v1Client, { path: ['orders-svc'] });
-
-  const V1_ALIAS_MAP = new Map([
-    ['streamedKey', 'experimental_streamedKey'],
-    ['streamedOptions', 'experimental_streamedOptions'],
-    ['liveKey', 'experimental_liveKey'],
-    ['liveOptions', 'experimental_liveOptions'],
-  ]);
-  const PARTITION_KEYS = new Set([
-    'queryKey',
-    'experimental_streamedKey',
-    'experimental_liveKey',
-    'streamedKey',
-    'liveKey',
-    'infiniteKey',
-  ]);
-  const PARTITION_OPTIONS = new Map([
-    ['queryOptions', 'queryKey'],
-    ['experimental_streamedOptions', 'experimental_streamedKey'],
-    ['streamedOptions', 'experimental_streamedKey'],
-    ['experimental_liveOptions', 'experimental_liveKey'],
-    ['liveOptions', 'experimental_liveKey'],
-    ['infiniteOptions', 'infiniteKey'],
-  ]);
-
-  function normalizeV1StreamArgs(prop: string, args: readonly unknown[]): readonly unknown[] {
-    if (
-      (prop === 'streamedKey' || prop === 'streamedOptions' ||
-        prop === 'experimental_streamedKey' || prop === 'experimental_streamedOptions') &&
-      isRecord(args[0]) &&
-      'fnOptions' in args[0]
-    ) {
-      const { fnOptions, queryFnOptions, ...rest } = args[0];
-      // Explicit precedence: `fnOptions` wins over deprecated `queryFnOptions` when both are supplied
-      return [{ ...rest, queryFnOptions: fnOptions ?? queryFnOptions }];
-    }
-    return args;
-  }
-
-  function wrapS1(target: object, withPartition: boolean): object {
-    return new Proxy(target, {
-      get(current, prop, receiver) {
-        if (typeof prop !== 'string') return Reflect.get(current, prop, receiver);
-        const resolvedProp = V1_ALIAS_MAP.get(prop) ?? prop;
-        const value = Reflect.get(current, resolvedProp, receiver);
-
-        if (typeof value === 'function' && PARTITION_KEYS.has(prop)) {
-          return (...rawArgs: readonly unknown[]) => {
-            const args = normalizeV1StreamArgs(prop, rawArgs);
-            const key = Reflect.apply(value, current, args) as readonly unknown[];
-            if (!withPartition) return key;
-            const ctx = isRecord(args[0]) && isRecord(args[0].context) ? args[0].context : {};
-            const suffix = typeof ctx.tenant === 'string'
-              ? ['$netscript.sdk-context', ['tenant', ctx.tenant]]
-              : [];
-            return suffix.length === 0 ? key : [...key, ...suffix];
-          };
-        }
-        const keyName = PARTITION_OPTIONS.get(prop);
-        if (typeof value === 'function' && keyName !== undefined) {
-          return (...rawArgs: readonly unknown[]) => {
-            const args = normalizeV1StreamArgs(prop, rawArgs);
-            if (!withPartition) return Reflect.apply(value, current, args);
-            const keyMethod = Reflect.get(current, keyName) as (
-              ...a: readonly unknown[]
-            ) => unknown[];
-            const key = Reflect.apply(keyMethod, current, args);
-            const opts = isRecord(args[0]) ? args[0] : {};
-            const ctx = isRecord(opts.context) ? opts.context : {};
-            const suffix = typeof ctx.tenant === 'string'
-              ? ['$netscript.sdk-context', ['tenant', ctx.tenant]]
-              : [];
-            return Reflect.apply(value, current, [{
-              ...opts,
-              queryKey: suffix.length === 0 ? key : [...key, ...suffix],
-            }]);
-          };
-        }
-        if ((typeof value === 'object' && value !== null) || typeof value === 'function') {
-          return wrapS1(value, withPartition);
-        }
-        return value;
-      },
-    });
-  }
-
-  // Without contribution partitioning: v2 alias keys match v1 experimental keys identically!
-  const unpartitioned = wrapS1(rawV1, false) as Record<
-    string,
-    Record<string, Record<string, (...a: unknown[]) => unknown>>
-  >;
-  assertEquals(
-    unpartitioned.orders.watch.streamedKey({ fnOptions: { refetchMode: 'append', maxChunks: 50 } }),
-    unpartitioned.orders.watch.experimental_streamedKey({
-      queryFnOptions: { refetchMode: 'append', maxChunks: 50 },
-    }),
-  );
-  assertEquals(
-    unpartitioned.orders.watch.liveKey(),
-    unpartitioned.orders.watch.experimental_liveKey(),
-  );
-  // Precedence when both supplied: fnOptions wins over deprecated queryFnOptions
-  const precedenceKey = unpartitioned.orders.watch.streamedKey({
-    fnOptions: { refetchMode: 'append', maxChunks: 10 },
-    queryFnOptions: { refetchMode: 'reset', maxChunks: 999 },
-  }) as unknown[];
-  assertStringIncludes(JSON.stringify(precedenceKey), '"maxChunks":10');
-
-  // With contribution partitioning: v2 aliases produce exact same partitioned keys as experimental_*!
-  const partitioned = wrapS1(rawV1, true) as Record<
-    string,
-    Record<string, Record<string, (...a: unknown[]) => unknown>>
-  >;
-  const sOpts = partitioned.orders.watch.streamedOptions({
-    context: { tenant: 'alpha' },
-    fnOptions: { refetchMode: 'append' },
-  }) as { queryKey: unknown[] };
-  const expSOpts = partitioned.orders.watch.experimental_streamedOptions({
-    context: { tenant: 'alpha' },
-    queryFnOptions: { refetchMode: 'append' },
-  }) as { queryKey: unknown[] };
-  assertEquals(sOpts.queryKey, expSOpts.queryKey);
-  assertEquals(sOpts.queryKey.slice(-2), ['$netscript.sdk-context', ['tenant', 'alpha']]);
-});
-
 // ---------------------------------------------------------------------------
-// Probe P5: Fresh 2.3.3 SSR singleton leak proof vs Preact context + sync
+// Probe P5: Fresh SSR singleton leak proof vs Preact context + sync
 // HydrationBoundary + RFC 0011 Fetch RPCLink / RFC 0012 RouterClient SSR
 // ---------------------------------------------------------------------------
 
@@ -2627,12 +2477,12 @@ Deno.test('P5c: SsrQueryClient / withSsrQueryClient retains fast+slow Promise.al
   let failedInnerQc: QueryClient | undefined;
   await assertRejects(
     () =>
-      withSsrClientPrototype(async (qc) => {
+      withSsrClientPrototype((qc) => {
         failedHandle = qc;
         failedInnerQc = unwrapSsrClient(qc);
         qc.setQueryData(['before-throw'], 'populated');
         assertEquals(qc.getQueryData(['before-throw']), 'populated');
-        throw new Error('loader boom');
+        return Promise.reject(new Error('loader boom'));
       }),
     Error,
     'loader boom',
@@ -4437,7 +4287,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
         h(
           PrototypeBoundary,
           {
-            state: { mutations: [], queries: [{ state: '<unsafe>' }] },
+            state: { codec: ORPC_DEHYDRATED_CODEC, mutations: [], queries: [{ state: '<unsafe>' }] },
             children: h(Reader, { keyName: 'k' }),
           },
         ),
@@ -4728,6 +4578,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
       { label: 'empty-object', raw: '{}' },
       { label: 'queries-not-array', raw: '{"queries":"bad","mutations":[]}' },
       { label: 'mutations-not-array', raw: '{"queries":[],"mutations":"bad"}' },
+      { label: 'untagged-missing-codec', raw: '{"queries":[],"mutations":[]}' },
       { label: 'unknown-codec', raw: '{"codec":"unknown-v99","queries":[],"mutations":[]}' },
       { label: 'malformed-query-entry', raw: '{"mutations":[],"queries":[{"state":"<unsafe>"}]}' },
     ];
@@ -4965,7 +4816,7 @@ Deno.test('P5d: HydrationBoundary unconditional hooks, both nesting orders, expl
   }
 });
 
-Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery accepts plain, legacy zero-arg queryFn(), SDK, and DataTag v2 options with 0-3 explicit type args', () => {
+Deno.test('P6: Unified 0.1.0 IslandQueryOptions + overloaded useQuery accepts plain context, SDK, and DataTag v2 options with 0-3 explicit type args', async () => {
   type QueryKey = readonly unknown[];
   interface ProposedQueryFunctionContext<TQueryKey extends QueryKey = QueryKey> {
     readonly client: QueryClient;
@@ -4974,14 +4825,14 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
     readonly meta: Record<string, unknown> | undefined;
   }
 
-  // Phase A (0.0.11): IslandQueryOptions preserves zero-arg queryFn() so direct options.queryFn() calls NEVER break (zero TS2554)!
-  interface PhaseAIslandQueryOptions<
+  // Unified 0.1.0 IslandQueryOptions: zero legacy v1 zero-arg queryFn compat shim!
+  interface UnifiedIslandQueryOptions<
     TData = unknown,
     TError = unknown,
     TSelected = TData,
   > {
     readonly queryKey: QueryKey;
-    readonly queryFn: () => Promise<TData> | TData;
+    readonly queryFn: (context: ProposedQueryFunctionContext<never>) => Promise<TData> | TData;
     readonly initialData?: TData;
     readonly initialDataUpdatedAt?: number;
     readonly enabled?: boolean;
@@ -4997,33 +4848,20 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
       | ((oldData: unknown, newData: unknown) => unknown);
   }
 
-  // Hook input supertype accepting zero-arg, SDK ServiceProcedureQueryResult, ActionMethod, AND DataTag-branded v2 options!
-  type ProposedIslandQueryHookOptions<
-    TData = unknown,
-    TError = unknown,
-    TSelected = TData,
-    TQueryKey extends QueryKey = never,
-  > = Omit<PhaseAIslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
-    readonly queryKey: [TQueryKey] extends [never] ? QueryKey : TQueryKey;
-    readonly queryFn: (
-      context: ProposedQueryFunctionContext<[TQueryKey] extends [never] ? never : TQueryKey>,
-    ) => Promise<TData> | TData;
-  };
-
   interface HookResult<TData = unknown, TError = unknown> {
     readonly data: TData | undefined;
     readonly error: TError | null;
     readonly rawOptions: unknown;
   }
 
-  // Overloaded hook signature (Phase A S2):
+  // Dual overloads preserve inferred tuple queryKey callbacks AND 0-3 explicit type args on DataTag v2 options:
   function acceptIslandQuery<
     TData = unknown,
     TError = unknown,
     TSelected = TData,
     TQueryKey extends QueryKey = QueryKey,
   >(
-    options: Omit<PhaseAIslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
+    options: Omit<UnifiedIslandQueryOptions<TData, TError, TSelected>, 'queryKey' | 'queryFn'> & {
       readonly queryKey: TQueryKey;
       readonly queryFn: (
         context: ProposedQueryFunctionContext<TQueryKey>,
@@ -5035,7 +4873,7 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
     TError = unknown,
     TSelected = TData,
   >(
-    options: ProposedIslandQueryHookOptions<TData, TError, TSelected, never>,
+    options: UnifiedIslandQueryOptions<TData, TError, TSelected>,
   ): HookResult<TSelected, TError>;
   function acceptIslandQuery(options: unknown): HookResult<unknown, unknown> {
     return { data: undefined, error: null, rawOptions: options };
@@ -5061,13 +4899,22 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
     plugins: [new StreamQuerySSRUtilsPlugin({ isServer: false })],
   });
 
-  // 1. Existing IslandQueryOptions variable + direct zero-arg options.queryFn() STILL COMPILES!
-  const legacyOpts: PhaseAIslandQueryOptions<string> = {
-    queryKey: ['legacy'],
-    queryFn: () => 'ok',
+  // 1. Standard UnifiedIslandQueryOptions context-taking queryFn compiles cleanly
+  const qc = new QueryClient();
+  const unifiedOpts: UnifiedIslandQueryOptions<string> = {
+    queryKey: ['unified'],
+    queryFn: ({ signal }) => (signal.aborted ? 'aborted' : 'ok'),
   };
-  assertEquals(legacyOpts.queryFn(), 'ok');
-  const rLegacy: HookResult<string, unknown> = acceptIslandQuery(legacyOpts);
+  assertEquals(
+    await unifiedOpts.queryFn({
+      client: qc,
+      queryKey: unifiedOpts.queryKey as never,
+      signal: new AbortController().signal,
+      meta: undefined,
+    }),
+    'ok',
+  );
+  const rUnified: HookResult<string, unknown> = acceptIslandQuery(unifiedOpts);
 
   // 2. oRPC v2 DataTag-branded options with 0, 1, 2, AND 3 explicit type arguments!
   const v2List = utils.orders.list.queryOptions();
@@ -5096,7 +4943,7 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
     },
   });
 
-  assert(typeof (rLegacy.rawOptions as { queryFn: unknown }).queryFn === 'function');
+  assert(typeof (rUnified.rawOptions as { queryFn: unknown }).queryFn === 'function');
   assert(typeof (r0.rawOptions as { queryFn: unknown }).queryFn === 'function');
   assert(typeof (r1.rawOptions as { queryFn: unknown }).queryFn === 'function');
   assert(typeof (r2.rawOptions as { queryFn: unknown }).queryFn === 'function');
@@ -5104,4 +4951,5 @@ Deno.test('P6: Backward-compatible IslandQueryOptions + overloaded useQuery acce
   assert(typeof (rInline.rawOptions as { queryFn: unknown }).queryFn === 'function');
   assertEquals((rLive.rawOptions as { refetchOnMount?: unknown }).refetchOnMount, 'always');
   assertEquals((rStreamed.rawOptions as { refetchOnMount?: unknown }).refetchOnMount, 'always');
+  qc.clear();
 });
