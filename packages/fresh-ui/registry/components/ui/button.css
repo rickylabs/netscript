@@ -41,9 +41,16 @@
   opacity: 0.85;
 }
 
-/* Inside a button the spinner arc follows the label color. */
+/* Inside a button the spinner follows the label color and fills the icon box. */
 .ns-btn .ns-spinner {
   color: inherit;
+  width: var(--ns-size-icon-md, 16px);
+  height: var(--ns-size-icon-md, 16px);
+}
+
+.ns-btn[data-size='sm'] .ns-spinner {
+  width: var(--ns-size-icon-sm, 16px);
+  height: var(--ns-size-icon-sm, 16px);
 }
 
 /* Primary — copper action with 3D shadow depth */

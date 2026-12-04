@@ -1,3 +1,4 @@
+import { Foundations } from './gap-foundations-fixture.tsx';
 import { PageHeaders } from './gap-page-header-fixture.tsx';
 import { SecretKvChips } from './gap-secret-kv-chips-fixture.tsx';
 import { CommandPalettes } from './gap-command-palette-fixture.tsx';
@@ -76,4 +77,8 @@ function Actions() {
     </main>
   );
 }
-render(<Actions />, document.getElementById('app')!);
+// The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone.
+render(
+  parameters.get('fixture') === 'foundations' ? <Foundations /> : <Actions />,
+  document.getElementById('app')!,
+);

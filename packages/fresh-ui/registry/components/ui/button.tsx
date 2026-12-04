@@ -66,6 +66,11 @@ type ButtonAsLinkProps =
 
 type ButtonProps = ButtonAsButtonProps | ButtonAsLinkProps;
 
+/** Blocks activation of a busy or disabled control without stopping event propagation. */
+function preventActivation(event: Event): void {
+  event.preventDefault();
+}
+
 /**
  * Renders a semantic action control as either a button or a link.
  */
@@ -141,6 +146,7 @@ export function Button(props: ButtonProps): VNode {
       iconPosition: _iconPosition,
       clientNav = true,
       href,
+      onClick: onLinkClick,
       ...linkProps
     } = props;
     const freshLinkProps: FreshAnchorNavigationAttributes = {
@@ -158,8 +164,9 @@ export function Button(props: ButtonProps): VNode {
         data-state={loading ? 'loading' : disabled ? 'disabled' : 'rest'}
         data-part={props['data-part'] ?? 'root'}
         data-scope={props['data-scope'] ?? 'button'}
-        aria-disabled={disabled || loading ? 'true' : undefined}
+        aria-disabled={disabled || loading ? 'true' : linkProps['aria-disabled']}
         aria-busy={loading ? 'true' : undefined}
+        onClick={disabled || loading ? preventActivation : onLinkClick}
       >
         {content}
       </a>
@@ -178,15 +185,22 @@ export function Button(props: ButtonProps): VNode {
     icon: _icon,
     iconPosition: _iconPosition,
     clientNav: _clientNav,
+    onClick,
     ...buttonProps
   } = props;
+  // A busy button stays focusable: native `disabled` would drop focus to <body>. It announces
+  // itself as unavailable, cannot submit a form, and ignores activation until loading ends.
+  const busy = loading && !disabled;
+  const buttonType = busy ? 'button' : type;
 
   return (
     <button
       {...buttonProps}
-      type={type}
-      disabled={disabled || loading}
+      type={buttonType}
+      disabled={disabled}
+      aria-disabled={busy ? 'true' : buttonProps['aria-disabled']}
       aria-busy={loading ? 'true' : undefined}
+      onClick={busy ? preventActivation : onClick}
       class={classes}
       data-variant={variant}
       data-size={props['data-size'] ?? size}

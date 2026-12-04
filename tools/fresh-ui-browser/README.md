@@ -129,7 +129,14 @@ normal Playwright setup above. Minimal workers may reuse project-managed librari
 
 `gap-tests/actions.spec.ts` names the scenarios declared in
 `packages/fresh-ui/tests/contracts/utility-actions.tsx`. New categories add their own spec and real
-fixture cases. Screenshots under `test-results/gaps` are local review evidence. This is a separate
+fixture cases.
+
+`gap-tests/foundations.spec.ts` loads `/?fixture=foundations`, which renders only the real
+`SidebarShell` and `SidebarToggle` owners around Button, Spinner and Icon fixtures; the drawer's
+fixed layout and scroll lock would otherwise affect the shared fixture page. It checks the closed
+drawer is inert and skipped by Tab at 320 and 390 pixels, keyboard open, Escape and backdrop focus
+return, desktop resize, a busy Button keeping focus and width, forced-colors spinner contrast, and
+icon strokes rasterized at 14, 16, 20 and 24 pixels against a scaling-stroke control. Screenshots under `test-results/gaps` are local review evidence. This is a separate
 local gate; the default gallery CI config does not run it implicitly.
 
 To save a new, dated baseline after a successful run:
