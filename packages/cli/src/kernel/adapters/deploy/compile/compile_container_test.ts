@@ -2771,10 +2771,16 @@ self.onmessage = async () => {
     let dataMidHits = 0;
     let shapeHits = 0;
     let importTypeMidHits = 0;
+    let dataFragMidHits = 0;
+    let viewGenericTsxHits = 0;
+    let viewGenericJsxHits = 0;
 
     const dataRemoteUrl = `data:text/javascript;base64,${
       btoa('export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n')
     }`;
+    const dataFragRemoteUrl = `data:application/typescript;base64,${
+      btoa('export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n')
+    }#v1`;
 
     const jsrWarmModuleSource = `export const jsrTag = "warm-jsr";\n`;
     const jsrWarmModuleDigest = Array.from(
@@ -2941,6 +2947,27 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/data-frag-mid.ts') {
+        dataFragMidHits += 1;
+        return new Response(
+          `export { spawnChild } from ${JSON.stringify(dataFragRemoteUrl)};\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/view-generic.tsx') {
+        viewGenericTsxHits += 1;
+        return new Response(
+          `const h = (_tag: unknown, _props: Record<string, unknown> | null) => ({ tag: 'div' });\nconst node = <div />;\nimport { spawnChild as baseSpawn } from "https://example.test/remote-spawn-leaf.ts";\nexport function spawnChild() {\n  if (node.tag !== 'div') throw new Error('unexpected node');\n  return baseSpawn();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/view-generic.jsx') {
+        viewGenericJsxHits += 1;
+        return new Response(
+          `const h = (_tag, _props) => ({ tag: 'span' });\nconst node = <span />;\nimport { spawnChild as baseSpawn } from "https://example.test/remote-spawn-leaf.ts";\nexport function spawnChild() {\n  if (node.tag !== 'span') throw new Error('unexpected node');\n  return baseSpawn();\n}\n`,
+          { headers: { 'content-type': 'text/javascript' } },
+        );
+      }
       serverHits += 1;
       return new Response('not found', { status: 404 });
     });
@@ -2960,6 +2987,9 @@ self.onmessage = async () => {
     let dataLocalBinPath = '';
     let importTypeMidBinPath = '';
     let localImportTypeBinPath = '';
+    let dataFragBinPath = '';
+    let viewGenericTsxBinPath = '';
+    let viewGenericJsxBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -4299,6 +4329,160 @@ console.log(JSON.stringify(result));
         false,
       );
       localImportTypeBinPath = localImportTypeOk.outputPath;
+
+      // 1k. Base64 `data:` module with `#v1` fragment behind cached HTTP module finds leaf worker.
+      const dataFragSvc = join(remoteProject, 'services', 'remote-data-frag');
+      await Deno.mkdir(join(dataFragSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(dataFragSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(dataFragSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(
+          `import { spawnChild } from 'http://127.0.0.1:${port}/data-frag-mid.ts';`,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(dataFragSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheDataFrag = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/data-frag-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheDataFrag.success, true, new TextDecoder().decode(cacheDataFrag.stderr));
+      assertEquals(dataFragMidHits, 1);
+
+      const dataFragOk = await compileTarget(
+        {
+          name: 'remote-data-frag',
+          type: 'service',
+          entrypoint: 'services/remote-data-frag/src/main.ts',
+          workdir: 'services/remote-data-frag',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(dataFragOk.success, true, dataFragOk.error);
+      assertEquals(dataFragOk.bundled, false);
+      assertEquals(dataFragMidHits, 1);
+      assertEquals(
+        dataFragOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      dataFragBinPath = dataFragOk.outputPath;
+
+      // 1l. Cached `.tsx` served as `application/typescript` and `.jsx` served as `text/javascript`.
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            compilerOptions: {
+              jsx: 'react',
+              jsxFactory: 'h',
+            },
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+              'https://example.test/remote-bridge.ts': './services/remote-mid-worker/lib/bridge.ts',
+              '@bridge-alias/spawn-leaf.ts': './services/remote-mid-worker/lib/spawn-leaf.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+
+      for (
+        const [svcName, remoteFile, expectedHits] of [
+          ['remote-view-generic-tsx', 'view-generic.tsx', () => viewGenericTsxHits],
+          ['remote-view-generic-jsx', 'view-generic.jsx', () => viewGenericJsxHits],
+        ] as const
+      ) {
+        const genericSvc = join(remoteProject, 'services', svcName);
+        await Deno.mkdir(join(genericSvc, 'src'), { recursive: true });
+        await Deno.mkdir(join(genericSvc, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(genericSvc, 'lib', 'worker.ts'),
+          relayWorkerSource(
+            `import { spawnChild } from 'http://127.0.0.1:${port}/${remoteFile}';`,
+          ),
+        );
+        await Deno.writeTextFile(
+          join(genericSvc, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+        const cacheGeneric = await new Deno.Command('deno', {
+          args: [
+            'cache',
+            '--no-lock',
+            '--allow-import',
+            `--config=${join(remoteProject, 'deno.json')}`,
+            `http://127.0.0.1:${port}/${remoteFile}`,
+          ],
+          stdin: 'null',
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        assertEquals(cacheGeneric.success, true, new TextDecoder().decode(cacheGeneric.stderr));
+        assertEquals(expectedHits(), 1);
+
+        const compiledGeneric = await compileTarget(
+          {
+            name: svcName,
+            type: 'service',
+            entrypoint: `services/${svcName}/src/main.ts`,
+            workdir: `services/${svcName}`,
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: remoteProject,
+            binDir,
+            cachedOnly: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(compiledGeneric.success, true, compiledGeneric.error);
+        assertEquals(compiledGeneric.bundled, false);
+        assertEquals(expectedHits(), 1);
+        assertEquals(
+          compiledGeneric.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+          true,
+        );
+        if (svcName === 'remote-view-generic-tsx') {
+          viewGenericTsxBinPath = compiledGeneric.outputPath;
+        } else {
+          viewGenericJsxBinPath = compiledGeneric.outputPath;
+        }
+      }
     } finally {
       await server.shutdown();
     }
@@ -4358,6 +4542,18 @@ console.log(JSON.stringify(result));
     assertEquals(
       await runDetached(localImportTypeBinPath, remoteProject, 'local-import-type'),
       '"local-leaf"',
+    );
+    assertEquals(
+      await runDetached(dataFragBinPath, remoteProject, 'remote-data-frag'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(viewGenericTsxBinPath, remoteProject, 'remote-view-generic-tsx'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(viewGenericJsxBinPath, remoteProject, 'remote-view-generic-jsx'),
+      '"mixed:leaf"',
     );
 
     // 2. External import map with relative keys rebases both key and value cleanly.

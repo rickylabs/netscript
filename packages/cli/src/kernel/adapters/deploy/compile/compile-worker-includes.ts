@@ -413,9 +413,16 @@ async function readCachedRemoteModule(
   return null;
 }
 
-function extensionForMediaType(contentType?: string): string | null {
-  if (!contentType) return null;
-  const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+function extensionForRemoteModule(finalUrl: string, contentType?: string): string {
+  const mime = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  let urlExt: string | null = null;
+  try {
+    const extMatch = new URL(finalUrl).pathname.match(/\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/i);
+    if (extMatch) urlExt = extMatch[0].toLowerCase();
+  } catch {
+    urlExt = null;
+  }
+
   switch (mime) {
     case 'text/tsx':
       return '.tsx';
@@ -424,89 +431,48 @@ function extensionForMediaType(contentType?: string): string | null {
     case 'text/typescript':
     case 'application/typescript':
     case 'video/mp2t':
+    case 'application/x-typescript':
+      if (urlExt === '.tsx' || urlExt === '.jsx' || urlExt === '.mts' || urlExt === '.cts') {
+        return urlExt;
+      }
       return '.ts';
     case 'text/javascript':
     case 'application/javascript':
     case 'application/ecmascript':
     case 'text/ecmascript':
-      return '.mjs';
-    case 'application/json':
-    case 'text/json':
-      return '.json';
+    case 'application/x-javascript':
+      if (urlExt === '.tsx' || urlExt === '.jsx' || urlExt === '.mjs' || urlExt === '.cjs') {
+        return urlExt;
+      }
+      return '.js';
     default:
-      return null;
+      return urlExt ?? '.ts';
   }
 }
 
-function extensionForRemoteModule(finalUrl: string, contentType?: string): string {
-  const fromMime = extensionForMediaType(contentType);
-  if (fromMime && fromMime !== '.json') return fromMime;
-  try {
-    const extMatch = new URL(finalUrl).pathname.match(/\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/i);
-    if (extMatch) return extMatch[0].toLowerCase();
-  } catch {
-    // Fall back to TypeScript parser on opaque or unparseable remote URLs.
+function extractCodeDepsFromModule(mod: DenoInfoModuleJson): ImportReference[] {
+  const refs: ImportReference[] = [];
+  for (const dep of mod.dependencies ?? []) {
+    if (dep.code === undefined || typeof dep.specifier !== 'string') continue;
+    const importType = typeof dep.assertionType === 'string' && dep.assertionType.length > 0
+      ? dep.assertionType
+      : undefined;
+    refs.push(
+      importType ? { specifier: dep.specifier, importType } : { specifier: dep.specifier },
+    );
   }
-  return '.ts';
+  return refs;
 }
 
-function decodeDataModuleUrl(
-  rawUrl: string,
-): { readonly source: string; readonly extension: string } | null {
-  if (!/^data:/i.test(rawUrl)) return null;
-  const commaIdx = rawUrl.indexOf(',');
-  if (commaIdx < 0) return null;
-
-  const meta = rawUrl.slice(5, commaIdx);
-  const metaParts = meta.split(';');
-  const firstPart = metaParts[0]?.trim().toLowerCase() ?? '';
-  const mime = firstPart.includes('=') || firstPart === 'base64' ? '' : firstPart;
-  const isBase64 = metaParts.some((part) => part.trim().toLowerCase() === 'base64');
-
-  const mappedExt = extensionForMediaType(mime);
-  if (mappedExt === '.json') return null;
-  const extension = mappedExt ?? '.mjs';
-
-  const payload = rawUrl.slice(commaIdx + 1);
-  if (isBase64) {
-    let normalized = payload;
-    if (normalized.includes('%')) {
-      try {
-        normalized = decodeURIComponent(normalized);
-      } catch {
-        // Keep raw base64 payload when percent escapes are absent or malformed.
-      }
-    }
-    normalized = normalized.replace(/\s+/g, '');
-    try {
-      const binary = atob(normalized);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      return { source: new TextDecoder().decode(bytes), extension };
-    } catch {
-      return null;
-    }
-  }
-
-  try {
-    return { source: decodeURIComponent(payload), extension };
-  } catch {
-    return { source: payload, extension };
-  }
-}
-
-async function extractCodeImportsViaDenoInfo(
+async function inspectFileCodeImportsViaDenoInfo(
   resolvedRoot: string,
-  source: string,
-  extension: string,
-  tempDir: string,
-): Promise<ImportReference[]> {
-  const inspectPath = resolve(tempDir, `inspect-module${extension}`);
-  const inspectUrl = toFileUrl(inspectPath).href;
+  filePath: string,
+): Promise<
+  | { readonly ok: true; readonly refs: ImportReference[] }
+  | { readonly ok: false; readonly error: string }
+> {
+  const inspectUrl = toFileUrl(filePath).href;
   try {
-    await Deno.writeTextFile(inspectPath, source);
     const cmd = new Deno.Command('deno', {
       args: [
         'info',
@@ -521,36 +487,142 @@ async function extractCodeImportsViaDenoInfo(
       cwd: resolvedRoot,
       stdin: 'null',
       stdout: 'piped',
-      stderr: 'null',
+      stderr: 'piped',
     });
     const output = await cmd.output();
-    if (output.success) {
-      const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
-      if (Array.isArray(parsed.modules)) {
-        const targetSpec = parsed.roots?.[0] ?? inspectUrl;
-        const rootMod = parsed.modules.find((mod) => mod.specifier === targetSpec);
-        if (rootMod) {
-          const refs: ImportReference[] = [];
-          for (const dep of rootMod.dependencies ?? []) {
-            if (dep.code === undefined || typeof dep.specifier !== 'string') continue;
-            const importType = typeof dep.assertionType === 'string' &&
-                dep.assertionType.length > 0
-              ? dep.assertionType
-              : undefined;
-            refs.push(
-              importType ? { specifier: dep.specifier, importType } : { specifier: dep.specifier },
-            );
-          }
-          return refs;
-        }
-      }
+    if (!output.success) {
+      const stderr = new TextDecoder().decode(output.stderr).trim();
+      return { ok: false, error: stderr || `deno info exited with code ${output.code}` };
     }
-  } catch {
-    // Fall back to token extraction if deno info fails on an unexpected module syntax.
+    const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
+    if (!Array.isArray(parsed.modules)) {
+      return { ok: false, error: 'missing modules list in deno info output' };
+    }
+    const targetSpec = parsed.roots?.[0] ?? inspectUrl;
+    const rootMod = parsed.modules.find((mod) => mod.specifier === targetSpec);
+    if (!rootMod) {
+      return { ok: false, error: 'missing root module entry in deno info output' };
+    }
+    if (typeof rootMod.error === 'string') {
+      return { ok: false, error: rootMod.error };
+    }
+    return { ok: true, refs: extractCodeDepsFromModule(rootMod) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function jsxRetryExtensionFor(extension: string): string | null {
+  switch (extension) {
+    case '.ts':
+    case '.mts':
+    case '.cts':
+      return '.tsx';
+    case '.js':
+    case '.mjs':
+    case '.cjs':
+      return '.jsx';
+    default:
+      return null;
+  }
+}
+
+async function extractCodeImportsViaDenoInfo(
+  resolvedRoot: string,
+  label: string,
+  moduleUrl: string,
+  source: string,
+  extension: string,
+  tempDir: string,
+): Promise<ImportReference[]> {
+  const inspectPath = resolve(tempDir, `inspect-module${extension}`);
+  await Deno.writeTextFile(inspectPath, source);
+  const firstResult = await inspectFileCodeImportsViaDenoInfo(resolvedRoot, inspectPath);
+  if (firstResult.ok) {
+    return firstResult.refs;
   }
 
-  const fallback = extractModuleReferences(source, /\.[jt]sx$/i.test(extension));
-  return [...fallback.localImports, ...fallback.dynamicImports];
+  const jsxRetryExt = jsxRetryExtensionFor(extension);
+  if (jsxRetryExt) {
+    const jsxInspectPath = resolve(tempDir, `inspect-module${jsxRetryExt}`);
+    await Deno.writeTextFile(jsxInspectPath, source);
+    const retryResult = await inspectFileCodeImportsViaDenoInfo(resolvedRoot, jsxInspectPath);
+    if (retryResult.ok) {
+      return retryResult.refs;
+    }
+  }
+
+  throw new Error(
+    `Cached-only compilation failed for ${label}: failed to parse cached module ${moduleUrl}: ${firstResult.error}`,
+  );
+}
+
+async function extractDataModuleImportsViaDenoInfo(
+  resolvedRoot: string,
+  label: string,
+  dataUrl: string,
+  importType: string | undefined,
+  tempDir: string,
+): Promise<{ readonly finalUrl: string; readonly refs: ImportReference[] }> {
+  const inspectDataPath = resolve(tempDir, 'inspect-data.ts');
+  const inspectDataUrl = toFileUrl(inspectDataPath).href;
+  await Deno.writeTextFile(inspectDataPath, formatStaticImportProbe(dataUrl, importType));
+
+  const cmd = new Deno.Command('deno', {
+    args: [
+      'info',
+      '--json',
+      '--no-lock',
+      '--no-remote',
+      '--no-npm',
+      '--no-config',
+      '--unstable-raw-imports',
+      inspectDataUrl,
+    ],
+    cwd: resolvedRoot,
+    stdin: 'null',
+    stdout: 'piped',
+    stderr: 'piped',
+  });
+  const output = await cmd.output();
+  if (!output.success) {
+    const stderr = new TextDecoder().decode(output.stderr).trim();
+    throw new Error(
+      `Cached-only compilation failed for ${label}: failed to inspect data module ${dataUrl}: ${
+        stderr || `deno info exited with code ${output.code}`
+      }`,
+    );
+  }
+
+  const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
+  if (!Array.isArray(parsed.modules)) {
+    throw new Error(
+      `Cached-only compilation failed for ${label}: failed to inspect data module ${dataUrl}`,
+    );
+  }
+  const holderSpec = parsed.roots?.[0] ?? inspectDataUrl;
+  const holderMod = parsed.modules.find((mod) => mod.specifier === holderSpec);
+  const dataSpec = holderMod?.dependencies?.[0]?.code?.specifier;
+  const dataMod = typeof dataSpec === 'string'
+    ? parsed.modules.find((mod) => mod.specifier === dataSpec)
+    : undefined;
+  if (!dataSpec || !dataMod) {
+    throw new Error(
+      `Cached-only compilation failed for ${label}: failed to inspect data module ${dataUrl}`,
+    );
+  }
+  if (typeof dataMod.error === 'string') {
+    throw new Error(
+      `Cached-only compilation failed for ${label}: failed to parse data module ${dataUrl}: ${dataMod.error}`,
+    );
+  }
+  if (dataMod.mediaType === 'Json') {
+    return { finalUrl: dataSpec, refs: [] };
+  }
+  return { finalUrl: dataSpec, refs: extractCodeDepsFromModule(dataMod) };
 }
 
 async function runCachedOnlyDependencyProbe(
@@ -1128,14 +1200,17 @@ async function traverseCachedRemoteModules(
       if (isNonJsImportType(entry.importType)) continue;
 
       let finalUrl: string;
-      let source: string;
-      let extension: string;
+      let codeImports: ImportReference[];
       if (/^data:/i.test(entry.url)) {
-        const decoded = decodeDataModuleUrl(entry.url);
-        if (!decoded) continue;
-        finalUrl = entry.url;
-        source = decoded.source;
-        extension = decoded.extension;
+        const inspectedData = await extractDataModuleImportsViaDenoInfo(
+          resolvedRoot,
+          label,
+          entry.url,
+          entry.importType,
+          tempDir,
+        );
+        finalUrl = inspectedData.finalUrl;
+        codeImports = inspectedData.refs;
       } else {
         if (!modulesCacheDir) {
           throw new Error(
@@ -1149,16 +1224,16 @@ async function traverseCachedRemoteModules(
           );
         }
         finalUrl = cached.finalUrl;
-        source = cached.source;
-        extension = extensionForRemoteModule(cached.finalUrl, cached.contentType);
+        const extension = extensionForRemoteModule(cached.finalUrl, cached.contentType);
+        codeImports = await extractCodeImportsViaDenoInfo(
+          resolvedRoot,
+          label,
+          cached.finalUrl,
+          cached.source,
+          extension,
+          tempDir,
+        );
       }
-
-      const codeImports = await extractCodeImportsViaDenoInfo(
-        resolvedRoot,
-        source,
-        extension,
-        tempDir,
-      );
 
       const externalToVerify: ExternalDependencyEntry[] = [];
       const unmappedBareRefs: ImportReference[] = [];
