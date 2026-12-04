@@ -2785,6 +2785,8 @@ self.onmessage = async () => {
     let dualTextEsmHits = 0;
     let dataDualTextFirstHits = 0;
     let dataDualEsmFirstHits = 0;
+    let trailingSlashHits = 0;
+    let dualSharedHits = 0;
     let npmRegistryHits = 0;
 
     const noextRawJsxBody =
@@ -3050,6 +3052,20 @@ self.onmessage = async () => {
           headers: { 'content-type': 'application/typescript' },
         });
       }
+      if (pathname === '/dual-shared.ts') {
+        dualSharedHits += 1;
+        return new Response(
+          `export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/trailing-slash-helper/') {
+        trailingSlashHits += 1;
+        return new Response(
+          `export const slashTag = 'slash';\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
       if (pathname.startsWith('/npm-registry')) {
         npmRegistryHits += 1;
         return new Response('not found', { status: 404 });
@@ -3092,6 +3108,12 @@ self.onmessage = async () => {
     let wsTsxReqBundleBinPath = '';
     let wsJsxReqBundleBinPath = '';
     const wsTmpRoot = join(outer, 'ws-tmpdir-project');
+    const protoAliasRoot = join(outer, 'proto-alias-project');
+    let protoTsxCachedBinPath = '';
+    let protoJsxCachedBinPath = '';
+    let protoTsxReqBundleBinPath = '';
+    let protoJsxReqBundleBinPath = '';
+    let dataTsxDualOkBinPath = '';
     let semiJsxCachedBinPath = '';
     let semiAutoTsxBinPath = '';
     let semiAutoJsxBinPath = '';
@@ -6043,6 +6065,315 @@ console.log(String(Boolean(w)));
           Deno.env.set('TMPDIR', prevTmpDir);
         }
       }
+
+      // 1s. `Object.prototype` import-map aliases (`constructor`, `toString`, `__proto__`), trailing-slash/type refs,
+      // and offline `data:text/tsx` dual-import JSX emit failure propagation.
+      await Deno.mkdir(join(protoAliasRoot, 'lib'), { recursive: true });
+      const protoImports: Record<string, string> = Object.create(null);
+      protoImports['constructor'] = './lib/label.ts';
+      protoImports['toString'] = './lib/label.ts';
+      protoImports['__proto__'] = './lib/label.ts';
+      protoImports['https://example.test/remote-spawn-leaf.ts'] = './lib/spawn-leaf.ts';
+      await Deno.writeTextFile(
+        join(protoAliasRoot, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            compilerOptions: {
+              jsx: 'react',
+              jsxFactory: 'h',
+            },
+            imports: protoImports,
+          },
+          null,
+          2,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(protoAliasRoot, 'lib', 'label.ts'),
+        `export const label = 'ok';\n`,
+      );
+      await Deno.writeTextFile(join(protoAliasRoot, 'lib', 'leaf.ts'), leafWorkerSource('leaf'));
+      await Deno.writeTextFile(
+        join(protoAliasRoot, 'lib', 'spawn-leaf.ts'),
+        `export async function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  return \`mixed:\${leaf}\`;
+}
+`,
+      );
+
+      for (
+        const [svcName, workerExt, extraName, includeSlashAndTypeRef] of [
+          ['proto-tsx', 'tsx', 'extra.ts', true],
+          ['proto-jsx', 'jsx', 'extra.js', false],
+        ] as const
+      ) {
+        const svcDir = join(protoAliasRoot, 'services', svcName);
+        await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+        await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+        await Deno.writeTextFile(join(svcDir, 'lib', extraName), leafWorkerSource('extra'));
+        await Deno.writeTextFile(join(svcDir, 'lib', 'decoy.ts'), leafWorkerSource('decoy'));
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', `worker.${workerExt}`),
+          `${
+            includeSlashAndTypeRef ? '/// <reference types="npm:@types/node" />\n' : ''
+          }import { label as ctorLabel } from 'constructor';
+import { label as toStrLabel } from 'toString';
+import { label as protoLabel } from '__proto__';
+import { spawnChild } from 'https://example.test/remote-spawn-leaf.ts';
+${
+            includeSlashAndTypeRef
+              ? `import { slashTag } from 'http://127.0.0.1:${port}/trailing-slash-helper/';\n`
+              : ''
+          }const h = (_tag${workerExt === 'tsx' ? ': unknown' : ''}, _props${
+            workerExt === 'tsx' ? ': Record<string, unknown> | null' : ''
+          }) => spawnChild();
+self.onmessage = async () => {
+  let extraPromise;
+  const val = await (
+    <div>
+      It's ready {(extraPromise = new Promise((resolve, reject) => {
+        const w = new Worker(new URL('./${extraName}', import.meta.url).href, { type: 'module' });
+        w.onmessage = (e) => { w.terminate(); resolve(String(e.data)); };
+        w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+        w.postMessage('go');
+      }))}
+      <code>new Worker(new URL('./decoy.ts', import.meta.url))</code>
+    </div>
+  );
+  const extra = await extraPromise;
+  self.postMessage(\`\${val}:\${ctorLabel}:\${toStrLabel}:\${protoLabel}:${
+            includeSlashAndTypeRef ? '${slashTag}:' : ''
+          }\${extra}\`);
+};
+`,
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.${workerExt}', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+      }
+
+      const dataTsxValidUrl = `data:text/tsx;base64,${
+        btoa(
+          `/** @jsx h */\nimport { label as ctorLabel } from 'constructor';\nimport rawSrc from 'http://127.0.0.1:${port}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from 'http://127.0.0.1:${port}/dual-shared.ts';\nconst h = (_tag: unknown, _props: Record<string, unknown> | null) => ({ ok: true });\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node.ok || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  const base = await baseSpawn();\n  return \`\${base}:\${ctorLabel}\`;\n}\n`,
+        )
+      }#v1`;
+      const dataTsxFailUrl = `data:text/tsx;base64,${
+        btoa(
+          `/** @jsxRuntime precompile */\nimport rawSrc from 'http://127.0.0.1:${port}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from 'http://127.0.0.1:${port}/dual-shared.ts';\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  return baseSpawn();\n}\n`,
+        )
+      }#v1`;
+
+      for (
+        const [svcName, targetDataUrl] of [
+          ['data-tsx-dual-ok', dataTsxValidUrl],
+          ['data-tsx-dual-fail', dataTsxFailUrl],
+        ] as const
+      ) {
+        const svcDir = join(protoAliasRoot, 'services', svcName);
+        await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+        await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', 'worker.ts'),
+          relayWorkerSource(`import { spawnChild } from ${JSON.stringify(targetDataUrl)};`),
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+      }
+
+      Deno.env.set('DENO_DIR', noEsbuildCacheDir);
+      Deno.env.set('NPM_CONFIG_REGISTRY', `http://127.0.0.1:${port}/npm-registry`);
+      try {
+        for (
+          const cacheTarget of [
+            `http://127.0.0.1:${port}/trailing-slash-helper/`,
+            `http://127.0.0.1:${port}/dual-shared.ts`,
+          ]
+        ) {
+          const cacheOut = await new Deno.Command('deno', {
+            args: [
+              'cache',
+              '--no-lock',
+              '--allow-import',
+              `--config=${join(protoAliasRoot, 'deno.json')}`,
+              cacheTarget,
+            ],
+            stdin: 'null',
+            stdout: 'piped',
+            stderr: 'piped',
+          }).output();
+          assertEquals(cacheOut.success, true, new TextDecoder().decode(cacheOut.stderr));
+        }
+        assertEquals(trailingSlashHits, 1);
+        assertEquals(dualSharedHits, 1);
+
+        for (
+          const [svcName, extraName] of [
+            ['proto-tsx', 'extra.ts'],
+            ['proto-jsx', 'extra.js'],
+          ] as const
+        ) {
+          const compiled = await compileTarget(
+            {
+              name: `${svcName}-cached`,
+              type: 'service',
+              entrypoint: `services/${svcName}/src/main.ts`,
+              workdir: `services/${svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: protoAliasRoot,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(compiled.success, true, compiled.error);
+          assertEquals(compiled.bundled, false);
+          assertEquals(npmRegistryHits, 0);
+          assertEquals(trailingSlashHits, 1);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/${extraName}`),
+            true,
+          );
+          assertEquals(compiled.includedPaths?.includes('lib/leaf.ts'), true);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/decoy.ts`),
+            false,
+          );
+          if (svcName === 'proto-tsx') {
+            protoTsxCachedBinPath = compiled.outputPath;
+          } else {
+            protoJsxCachedBinPath = compiled.outputPath;
+          }
+        }
+
+        const dataTsxDualOk = await compileTarget(
+          {
+            name: 'data-tsx-dual-ok',
+            type: 'service',
+            entrypoint: 'services/data-tsx-dual-ok/src/main.ts',
+            workdir: 'services/data-tsx-dual-ok',
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: protoAliasRoot,
+            binDir,
+            cachedOnly: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(dataTsxDualOk.success, true, dataTsxDualOk.error);
+        assertEquals(dataTsxDualOk.bundled, false);
+        assertEquals(npmRegistryHits, 0);
+        assertEquals(dualSharedHits, 1);
+        assertEquals(dataTsxDualOk.includedPaths?.includes('lib/leaf.ts'), true);
+        dataTsxDualOkBinPath = dataTsxDualOk.outputPath;
+
+        const dataTsxDualFail = await compileTarget(
+          {
+            name: 'data-tsx-dual-fail',
+            type: 'service',
+            entrypoint: 'services/data-tsx-dual-fail/src/main.ts',
+            workdir: 'services/data-tsx-dual-fail',
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: protoAliasRoot,
+            binDir,
+            cachedOnly: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(dataTsxDualFail.success, false);
+        assertEquals(dataTsxDualFail.bundled, false);
+        assertStringIncludes(
+          dataTsxDualFail.error ?? '',
+          'Failed to transpile JSX module for dual-import discovery',
+        );
+        assertEquals(
+          await Deno.stat(dataTsxDualFail.outputPath).then(() => true, () => false),
+          false,
+        );
+        assertEquals(
+          await Deno.stat(join(protoAliasRoot, '.compile-data-tsx-dual-fail.json'))
+            .then(() => true, () => false),
+          false,
+        );
+      } finally {
+        Deno.env.set('DENO_DIR', cacheDir);
+        if (prevNpmRegistry === undefined) {
+          Deno.env.delete('NPM_CONFIG_REGISTRY');
+        } else {
+          Deno.env.set('NPM_CONFIG_REGISTRY', prevNpmRegistry);
+        }
+      }
+
+      for (
+        const [svcName, extraName] of [
+          ['proto-tsx', 'extra.ts'],
+          ['proto-jsx', 'extra.js'],
+        ] as const
+      ) {
+        const compiled = await compileTarget(
+          {
+            name: `${svcName}-reqbundle`,
+            type: 'service',
+            entrypoint: `services/${svcName}/src/main.ts`,
+            workdir: `services/${svcName}`,
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: protoAliasRoot,
+            binDir,
+            requireBundle: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(compiled.success, true, compiled.error);
+        assertEquals(compiled.bundled, true);
+        assertEquals(
+          compiled.includedPaths?.includes(`services/${svcName}/lib/${extraName}`),
+          true,
+        );
+        assertEquals(compiled.includedPaths?.includes('lib/leaf.ts'), true);
+        assertEquals(
+          compiled.includedPaths?.includes(`services/${svcName}/lib/decoy.ts`),
+          false,
+        );
+        if (svcName === 'proto-tsx') {
+          protoTsxReqBundleBinPath = compiled.outputPath;
+        } else {
+          protoJsxReqBundleBinPath = compiled.outputPath;
+        }
+      }
     } finally {
       await server.shutdown();
     }
@@ -6208,6 +6539,26 @@ console.log(String(Boolean(w)));
     assertEquals(
       await runDetached(wsJsxReqBundleBinPath, wsTmpRoot, 'ws-jsx-reqbundle'),
       '"mixed:leaf:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(protoTsxCachedBinPath, protoAliasRoot, 'proto-tsx-cached'),
+      '"mixed:leaf:ok:ok:ok:slash:extra"',
+    );
+    assertEquals(
+      await runDetached(protoJsxCachedBinPath, protoAliasRoot, 'proto-jsx-cached'),
+      '"mixed:leaf:ok:ok:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(protoTsxReqBundleBinPath, protoAliasRoot, 'proto-tsx-reqbundle'),
+      '"mixed:leaf:ok:ok:ok:slash:extra"',
+    );
+    assertEquals(
+      await runDetached(protoJsxReqBundleBinPath, protoAliasRoot, 'proto-jsx-reqbundle'),
+      '"mixed:leaf:ok:ok:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(dataTsxDualOkBinPath, protoAliasRoot, 'data-tsx-dual-ok'),
+      '"mixed:leaf:ok"',
     );
 
     // 2. External import map with relative keys rebases both key and value cleanly.

@@ -195,7 +195,7 @@ function followRedirectMap(
   for (let hop = 0; hop < 10; hop += 1) {
     if (seen.has(current)) break;
     seen.add(current);
-    const next = redirects[current];
+    const next = Object.hasOwn(redirects, current) ? redirects[current] : undefined;
     if (typeof next !== 'string' || next.length === 0 || next === current) break;
     current = next;
   }
@@ -207,7 +207,7 @@ async function runDenoInfoJson(
   entrypointAbs: string,
   configPath: string | undefined,
   allowRemote: boolean,
-  jsxTranspiler?: JsxSwcTranspiler,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<DenoInfoScanResult | null> {
   const args = allowRemote
     ? [
@@ -231,6 +231,7 @@ async function runDenoInfoJson(
       ...(configPath ? [`--config=${configPath}`] : []),
       toFileUrl(entrypointAbs).href,
     ];
+  let parsed: DenoInfoJson;
   try {
     const cmd = new Deno.Command('deno', {
       args,
@@ -241,218 +242,214 @@ async function runDenoInfoJson(
     });
     const output = await cmd.output();
     if (!output.success) return null;
-    const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
-    if (!Array.isArray(parsed.modules)) return null;
-    const moduleBySpec = new Map<string, DenoInfoModuleJson>();
-    for (const mod of parsed.modules) {
-      if (typeof mod.specifier === 'string') {
-        moduleBySpec.set(mod.specifier, mod);
-      }
-    }
-
-    const codeSpecifiers = new Set<string>();
-    const codeAssertionTypes = new Map<string, Set<string | undefined>>();
-    const codeQueue: string[] = [];
-
-    let hasCodeErrors = false;
-    let hasUncategorizedCodeError = false;
-    let hasErrors = false;
-
-    const recordAssertionType = (spec: string, assertionType: string | undefined) => {
-      let set = codeAssertionTypes.get(spec);
-      if (!set) {
-        set = new Set<string | undefined>();
-        codeAssertionTypes.set(spec, set);
-      }
-      set.add(assertionType);
-    };
-
-    const enqueueCodeSpec = (
-      spec: string,
-      recordType: boolean,
-      assertionType?: string,
-    ): void => {
-      const resolvedDep = followRedirectMap(spec, parsed.redirects);
-      for (const candidate of [spec, resolvedDep]) {
-        if (!codeSpecifiers.has(candidate)) {
-          codeSpecifiers.add(candidate);
-          codeQueue.push(candidate);
-        }
-        if (recordType) {
-          recordAssertionType(candidate, assertionType);
-        }
-      }
-    };
-
-    for (const root of parsed.roots ?? []) {
-      if (typeof root === 'string') {
-        enqueueCodeSpec(root, false);
-      }
-    }
-
-    while (codeQueue.length > 0) {
-      const currentSpec = codeQueue.shift()!;
-      const mod = moduleBySpec.get(currentSpec);
-      if (!mod) continue;
-      let hasAttributedUnresolvedDep = false;
-      for (const dep of mod.dependencies ?? []) {
-        if (typeof dep.code?.error === 'string') {
-          hasCodeErrors = true;
-          hasUncategorizedCodeError = true;
-          hasErrors = true;
-        }
-        if (typeof dep.code?.specifier === 'string') {
-          const assertionType = typeof dep.assertionType === 'string' &&
-              dep.assertionType.length > 0
-            ? dep.assertionType
-            : undefined;
-          enqueueCodeSpec(dep.code.specifier, true, assertionType);
-          if (
-            !allowRemote &&
-            isNonJsImportType(assertionType) &&
-            /^(?:https?:|npm:|jsr:)/i.test(dep.code.specifier)
-          ) {
-            hasAttributedUnresolvedDep = true;
-          }
-        }
-      }
-      if (
-        hasAttributedUnresolvedDep &&
-        isJsCodeModule(mod) &&
-        typeof mod.specifier === 'string'
-      ) {
-        try {
-          let sourceText: string | null = null;
-          if (mod.specifier.startsWith('file://') && typeof mod.local === 'string') {
-            sourceText = await Deno.readTextFile(mod.local);
-          } else if (mod.specifier.startsWith('data:')) {
-            sourceText = await (await fetch(mod.specifier)).text();
-          }
-          if (sourceText !== null) {
-            const ext = extensionForDenoMediaType(mod.mediaType) ?? '.ts';
-            const recoveredRefs = await recoverDualAttributedCodeImports(
-              resolvedRoot,
-              extractCodeDepsFromModule(mod),
-              sourceText,
-              ext,
-              jsxTranspiler,
-            );
-            const unattributedRawSpecs = new Set<string>();
-            for (const ref of recoveredRefs) {
-              if (!isNonJsImportType(ref.importType)) {
-                unattributedRawSpecs.add(ref.specifier.trim());
-              }
-            }
-            for (const dep of mod.dependencies ?? []) {
-              if (
-                typeof dep.specifier === 'string' &&
-                typeof dep.code?.specifier === 'string' &&
-                unattributedRawSpecs.has(dep.specifier.trim())
-              ) {
-                enqueueCodeSpec(dep.code.specifier, true, undefined);
-              }
-            }
-          }
-        } catch {
-          // Ignore unreadable source cleanly.
-        }
-      }
-    }
-
-    const localPaths: string[] = [];
-    const remoteCodeModules: Array<{
-      readonly specifier: string;
-      readonly local: string;
-      readonly mediaType?: string;
-    }> = [];
-    const dataCodeModules: Array<{
-      readonly specifier: string;
-      readonly mediaType?: string;
-    }> = [];
-    const unresolvedRemoteHttpEntries: RemoteModuleEntry[] = [];
-    const seenHttpEntries = new Set<string>();
-    const unresolvedRemoteHttpErrors: Array<
-      { readonly specifier: string; readonly error: string }
-    > = [];
-    const unresolvedNonHttpEntries: ExternalDependencyEntry[] = [];
-    const seenNonHttpEntries = new Set<string>();
-
-    for (const mod of parsed.modules) {
-      if (typeof mod.error === 'string') {
-        hasErrors = true;
-        if (typeof mod.specifier === 'string' && codeSpecifiers.has(mod.specifier)) {
-          hasCodeErrors = true;
-          const typesSet = codeAssertionTypes.get(mod.specifier);
-          const importTypes = typesSet && typesSet.size > 0 ? [...typesSet] : [undefined];
-          if (/^https?:\/\//i.test(mod.specifier)) {
-            unresolvedRemoteHttpErrors.push({ specifier: mod.specifier, error: mod.error });
-            for (const importType of importTypes) {
-              const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
-              if (!seenHttpEntries.has(dedupeKey)) {
-                seenHttpEntries.add(dedupeKey);
-                unresolvedRemoteHttpEntries.push(
-                  importType ? { url: mod.specifier, importType } : { url: mod.specifier },
-                );
-              }
-            }
-          } else if (/^(?:npm|jsr):/i.test(mod.specifier)) {
-            for (const importType of importTypes) {
-              const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
-              if (!seenNonHttpEntries.has(dedupeKey)) {
-                seenNonHttpEntries.add(dedupeKey);
-                unresolvedNonHttpEntries.push(
-                  importType
-                    ? { specifier: mod.specifier, importType }
-                    : { specifier: mod.specifier },
-                );
-              }
-            }
-          } else {
-            hasUncategorizedCodeError = true;
-          }
-        }
-      } else if (
-        typeof mod.specifier === 'string' &&
-        codeSpecifiers.has(mod.specifier) &&
-        isJsCodeModule(mod)
-      ) {
-        if (/^https?:\/\//i.test(mod.specifier) && typeof mod.local === 'string') {
-          remoteCodeModules.push({
-            specifier: mod.specifier,
-            local: resolve(mod.local),
-            ...(typeof mod.mediaType === 'string' ? { mediaType: mod.mediaType } : {}),
-          });
-        } else if (/^data:/i.test(mod.specifier)) {
-          dataCodeModules.push({
-            specifier: mod.specifier,
-            ...(typeof mod.mediaType === 'string' ? { mediaType: mod.mediaType } : {}),
-          });
-        }
-      }
-      if (
-        typeof mod.local === 'string' &&
-        typeof mod.specifier === 'string' &&
-        codeSpecifiers.has(mod.specifier) &&
-        mod.specifier.startsWith('file://') &&
-        isJsCodeModule(mod)
-      ) {
-        localPaths.push(resolve(mod.local));
-      }
-    }
-    return {
-      localPaths,
-      remoteCodeModules,
-      dataCodeModules,
-      unresolvedRemoteHttpEntries,
-      unresolvedRemoteHttpErrors,
-      unresolvedNonHttpEntries,
-      hasCodeErrors,
-      hasUncategorizedCodeError,
-      hasErrors,
-    };
+    parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
   } catch {
     return null;
   }
+  if (!Array.isArray(parsed.modules)) return null;
+  const moduleBySpec = new Map<string, DenoInfoModuleJson>();
+  for (const mod of parsed.modules) {
+    if (typeof mod.specifier === 'string') {
+      moduleBySpec.set(mod.specifier, mod);
+    }
+  }
+
+  const codeSpecifiers = new Set<string>();
+  const codeAssertionTypes = new Map<string, Set<string | undefined>>();
+  const codeQueue: string[] = [];
+
+  let hasCodeErrors = false;
+  let hasUncategorizedCodeError = false;
+  let hasErrors = false;
+
+  const recordAssertionType = (spec: string, assertionType: string | undefined) => {
+    let set = codeAssertionTypes.get(spec);
+    if (!set) {
+      set = new Set<string | undefined>();
+      codeAssertionTypes.set(spec, set);
+    }
+    set.add(assertionType);
+  };
+
+  const enqueueCodeSpec = (
+    spec: string,
+    recordType: boolean,
+    assertionType?: string,
+  ): void => {
+    const resolvedDep = followRedirectMap(spec, parsed.redirects);
+    for (const candidate of [spec, resolvedDep]) {
+      if (!codeSpecifiers.has(candidate)) {
+        codeSpecifiers.add(candidate);
+        codeQueue.push(candidate);
+      }
+      if (recordType) {
+        recordAssertionType(candidate, assertionType);
+      }
+    }
+  };
+
+  for (const root of parsed.roots ?? []) {
+    if (typeof root === 'string') {
+      enqueueCodeSpec(root, false);
+    }
+  }
+
+  while (codeQueue.length > 0) {
+    const currentSpec = codeQueue.shift()!;
+    const mod = moduleBySpec.get(currentSpec);
+    if (!mod) continue;
+    let hasAttributedUnresolvedDep = false;
+    for (const dep of mod.dependencies ?? []) {
+      if (typeof dep.code?.error === 'string') {
+        hasCodeErrors = true;
+        hasUncategorizedCodeError = true;
+        hasErrors = true;
+      }
+      if (typeof dep.code?.specifier === 'string') {
+        const assertionType = typeof dep.assertionType === 'string' &&
+            dep.assertionType.length > 0
+          ? dep.assertionType
+          : undefined;
+        enqueueCodeSpec(dep.code.specifier, true, assertionType);
+        if (
+          !allowRemote &&
+          isNonJsImportType(assertionType) &&
+          /^(?:https?:|npm:|jsr:)/i.test(dep.code.specifier)
+        ) {
+          hasAttributedUnresolvedDep = true;
+        }
+      }
+    }
+    if (
+      hasAttributedUnresolvedDep &&
+      isJsCodeModule(mod) &&
+      typeof mod.specifier === 'string'
+    ) {
+      let sourceText: string | null = null;
+      if (mod.specifier.startsWith('file://') && typeof mod.local === 'string') {
+        sourceText = await Deno.readTextFile(mod.local);
+      } else if (mod.specifier.startsWith('data:')) {
+        sourceText = await (await fetch(mod.specifier)).text();
+      }
+      if (sourceText !== null) {
+        const ext = extensionForDenoMediaType(mod.mediaType) ?? '.ts';
+        const recoveredRefs = await recoverDualAttributedCodeImports(
+          resolvedRoot,
+          extractCodeDepsFromModule(mod),
+          sourceText,
+          ext,
+          jsxTranspiler,
+        );
+        const unattributedRawSpecs = new Set<string>();
+        for (const ref of recoveredRefs) {
+          if (!isNonJsImportType(ref.importType)) {
+            unattributedRawSpecs.add(ref.specifier.trim());
+          }
+        }
+        for (const dep of mod.dependencies ?? []) {
+          if (
+            typeof dep.specifier === 'string' &&
+            typeof dep.code?.specifier === 'string' &&
+            unattributedRawSpecs.has(dep.specifier.trim())
+          ) {
+            enqueueCodeSpec(dep.code.specifier, true, undefined);
+          }
+        }
+      }
+    }
+  }
+
+  const localPaths: string[] = [];
+  const remoteCodeModules: Array<{
+    readonly specifier: string;
+    readonly local: string;
+    readonly mediaType?: string;
+  }> = [];
+  const dataCodeModules: Array<{
+    readonly specifier: string;
+    readonly mediaType?: string;
+  }> = [];
+  const unresolvedRemoteHttpEntries: RemoteModuleEntry[] = [];
+  const seenHttpEntries = new Set<string>();
+  const unresolvedRemoteHttpErrors: Array<
+    { readonly specifier: string; readonly error: string }
+  > = [];
+  const unresolvedNonHttpEntries: ExternalDependencyEntry[] = [];
+  const seenNonHttpEntries = new Set<string>();
+
+  for (const mod of parsed.modules) {
+    if (typeof mod.error === 'string') {
+      hasErrors = true;
+      if (typeof mod.specifier === 'string' && codeSpecifiers.has(mod.specifier)) {
+        hasCodeErrors = true;
+        const typesSet = codeAssertionTypes.get(mod.specifier);
+        const importTypes = typesSet && typesSet.size > 0 ? [...typesSet] : [undefined];
+        if (/^https?:\/\//i.test(mod.specifier)) {
+          unresolvedRemoteHttpErrors.push({ specifier: mod.specifier, error: mod.error });
+          for (const importType of importTypes) {
+            const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
+            if (!seenHttpEntries.has(dedupeKey)) {
+              seenHttpEntries.add(dedupeKey);
+              unresolvedRemoteHttpEntries.push(
+                importType ? { url: mod.specifier, importType } : { url: mod.specifier },
+              );
+            }
+          }
+        } else if (/^(?:npm|jsr):/i.test(mod.specifier)) {
+          for (const importType of importTypes) {
+            const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
+            if (!seenNonHttpEntries.has(dedupeKey)) {
+              seenNonHttpEntries.add(dedupeKey);
+              unresolvedNonHttpEntries.push(
+                importType
+                  ? { specifier: mod.specifier, importType }
+                  : { specifier: mod.specifier },
+              );
+            }
+          }
+        } else {
+          hasUncategorizedCodeError = true;
+        }
+      }
+    } else if (
+      typeof mod.specifier === 'string' &&
+      codeSpecifiers.has(mod.specifier) &&
+      isJsCodeModule(mod)
+    ) {
+      if (/^https?:\/\//i.test(mod.specifier) && typeof mod.local === 'string') {
+        remoteCodeModules.push({
+          specifier: mod.specifier,
+          local: resolve(mod.local),
+          ...(typeof mod.mediaType === 'string' ? { mediaType: mod.mediaType } : {}),
+        });
+      } else if (/^data:/i.test(mod.specifier)) {
+        dataCodeModules.push({
+          specifier: mod.specifier,
+          ...(typeof mod.mediaType === 'string' ? { mediaType: mod.mediaType } : {}),
+        });
+      }
+    }
+    if (
+      typeof mod.local === 'string' &&
+      typeof mod.specifier === 'string' &&
+      codeSpecifiers.has(mod.specifier) &&
+      mod.specifier.startsWith('file://') &&
+      isJsCodeModule(mod)
+    ) {
+      localPaths.push(resolve(mod.local));
+    }
+  }
+  return {
+    localPaths,
+    remoteCodeModules,
+    dataCodeModules,
+    unresolvedRemoteHttpEntries,
+    unresolvedRemoteHttpErrors,
+    unresolvedNonHttpEntries,
+    hasCodeErrors,
+    hasUncategorizedCodeError,
+    hasErrors,
+  };
 }
 
 async function getDenoModulesCacheDir(resolvedRoot: string): Promise<string | null> {
@@ -771,7 +768,7 @@ async function recoverDualAttributedCodeImports(
   refs: readonly ImportReference[],
   source: string,
   extension: string,
-  jsxTranspiler?: JsxSwcTranspiler,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<ImportReference[]> {
   if (!refs.some((ref) => isNonJsImportType(ref.importType))) {
     return [...refs];
@@ -788,8 +785,7 @@ async function recoverDualAttributedCodeImports(
   );
   const isJsx = extension === '.tsx' || extension === '.jsx';
   let tokenSource = source;
-  let useJsxFallback = isJsx;
-  if (isJsx && jsxTranspiler) {
+  if (isJsx) {
     const transpiled = await jsxTranspiler.transpile(
       resolvedRoot,
       source,
@@ -801,9 +797,8 @@ async function recoverDualAttributedCodeImports(
       );
     }
     tokenSource = transpiled.code;
-    useJsxFallback = false;
   }
-  const tokenRefs = extractModuleReferences(tokenSource, useJsxFallback);
+  const tokenRefs = extractModuleReferences(tokenSource, false);
   const augmented = [...refs];
   for (const tokenRef of [...tokenRefs.localImports, ...tokenRefs.dynamicImports]) {
     const trimmed = tokenRef.specifier.trim();
@@ -849,7 +844,7 @@ async function extractCodeImportsViaDenoInfo(
   extension: string,
   inspectConfigPath: string,
   inspectDir: string,
-  jsxTranspiler?: JsxSwcTranspiler,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<ImportReference[]> {
   const inspectPath = resolve(inspectDir, `inspect-module-${++tempInspectSeq}${extension}`);
   await Deno.writeTextFile(inspectPath, neutralizeLeadingDenoLintIgnore(source));
@@ -885,7 +880,7 @@ async function extractDataModuleImportsViaDenoInfo(
   importType: string | undefined,
   inspectConfigPath: string,
   inspectDir: string,
-  jsxTranspiler?: JsxSwcTranspiler,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<{ readonly finalUrl: string; readonly refs: ImportReference[] }> {
   const inspectDataPath = resolve(inspectDir, 'inspect-data.ts');
   const inspectDataUrl = toFileUrl(inspectDataPath).href;
@@ -1027,7 +1022,7 @@ function expandCatalogTarget(
   const namedKey = rawVal.slice('catalog:'.length).trim();
   const isPrefixKey = rawKey.endsWith('/');
   const lookupKey = namedKey || (isPrefixKey ? rawKey.slice(0, -1) : rawKey);
-  const resolvedCatalogVal = catalog[lookupKey];
+  const resolvedCatalogVal = Object.hasOwn(catalog, lookupKey) ? catalog[lookupKey] : undefined;
   if (typeof resolvedCatalogVal !== 'string' || resolvedCatalogVal.length === 0) {
     return null;
   }
@@ -1136,7 +1131,7 @@ async function loadProjectImportMap(
       return { imports: [], scopes: [] };
     }
 
-    const catalog: Record<string, string> = {};
+    const catalog: Record<string, string> = Object.create(null);
     if (isRecord(parsed.catalog)) {
       for (const [key, value] of Object.entries(parsed.catalog)) {
         if (typeof value === 'string') catalog[key] = value;
@@ -1290,13 +1285,13 @@ async function loadProbeConfigBase(
   configPath: string | undefined,
   importMap: NormalizedImportMap,
 ): Promise<ProbeConfigBase> {
-  const imports: Record<string, string> = {};
+  const imports: Record<string, string> = Object.create(null);
   for (const [key, value] of importMap.imports) {
     imports[key] = value;
   }
-  const scopes: Record<string, Record<string, string>> = {};
+  const scopes: Record<string, Record<string, string>> = Object.create(null);
   for (const [scopePrefix, entries] of importMap.scopes) {
-    const scopeObj: Record<string, string> = {};
+    const scopeObj: Record<string, string> = Object.create(null);
     for (const [key, value] of entries) {
       scopeObj[key] = value;
     }
@@ -1327,7 +1322,7 @@ async function loadProbeConfigBase(
     if (!isRecord(parsed)) break;
 
     if (isRecord(parsed.catalog)) {
-      const loadedCatalog: Record<string, string> = {};
+      const loadedCatalog: Record<string, string> = Object.create(null);
       for (const [key, value] of Object.entries(parsed.catalog)) {
         if (typeof value === 'string') loadedCatalog[key] = value;
       }
@@ -1349,7 +1344,7 @@ async function loadProbeConfigBase(
     }
 
     if (Array.isArray(parsed.workspace)) {
-      const catalogMap = catalog ?? {};
+      const catalogMap: Record<string, string> = catalog ?? Object.create(null);
       for (const entry of parsed.workspace) {
         if (typeof entry !== 'string' || entry.length === 0 || entry.includes('*')) continue;
         const memberAbs = isAbsolute(entry) ? normalize(entry) : resolve(dirname(candidate), entry);
@@ -1361,7 +1356,7 @@ async function loadProbeConfigBase(
         const memberExports = memberCfg.parsed.exports;
         if (typeof memberName === 'string' && memberName.length > 0) {
           if (typeof memberExports === 'string' && memberExports.length > 0) {
-            if (!(memberName in imports)) {
+            if (!Object.hasOwn(imports, memberName)) {
               try {
                 imports[memberName] = new URL(memberExports, memberBaseUrl).href;
               } catch {
@@ -1374,7 +1369,7 @@ async function loadProbeConfigBase(
               const exportSpec = subKey === '.'
                 ? memberName
                 : `${memberName}/${subKey.replace(/^\.\//, '')}`;
-              if (!(exportSpec in imports)) {
+              if (!Object.hasOwn(imports, exportSpec)) {
                 try {
                   imports[exportSpec] = new URL(subTarget, memberBaseUrl).href;
                 } catch {
@@ -1395,9 +1390,11 @@ async function loadProbeConfigBase(
           );
           if (memberImports.size > 0) {
             const memberScopeKey = `${toFileUrl(memberAbs).href}/`;
-            const scopeObj = scopes[memberScopeKey] ?? {};
+            const scopeObj: Record<string, string> = Object.hasOwn(scopes, memberScopeKey)
+              ? scopes[memberScopeKey]
+              : Object.create(null);
             for (const [key, value] of memberImports) {
-              if (!(key in scopeObj)) {
+              if (!Object.hasOwn(scopeObj, key)) {
                 scopeObj[key] = value;
               }
             }
@@ -1435,7 +1432,7 @@ async function runScopedCachedOnlyProbe(
   const probeConfigPath = resolve(probeDir, 'deno.json');
   const probeUrl = toFileUrl(probePath).href;
 
-  const probeScope: Record<string, string> = {};
+  const probeScope: Record<string, string> = Object.create(null);
   const probeLines: string[] = [];
   for (let idx = 0; idx < targets.length; idx += 1) {
     const alias = `__netscript_probe_${idx}__`;
@@ -1443,14 +1440,15 @@ async function runScopedCachedOnlyProbe(
     probeLines.push(formatStaticImportProbe(alias, targets[idx].importType));
   }
 
-  const scopes: Record<string, Record<string, string>> = {};
+  const scopes: Record<string, Record<string, string>> = Object.create(null);
   for (const [scopePrefix, scopeEntries] of Object.entries(probeBase.scopes)) {
-    scopes[scopePrefix] = { ...scopeEntries };
+    scopes[scopePrefix] = Object.assign(Object.create(null), scopeEntries);
   }
-  scopes[probeUrl] = {
-    ...(scopes[probeUrl] ?? {}),
-    ...probeScope,
-  };
+  scopes[probeUrl] = Object.assign(
+    Object.create(null),
+    Object.hasOwn(scopes, probeUrl) ? scopes[probeUrl] : null,
+    probeScope,
+  );
 
   try {
     await Deno.writeTextFile(
@@ -1518,7 +1516,7 @@ async function traverseCachedRemoteModules(
   importMap: NormalizedImportMap,
   probeBase: ProbeConfigBase,
   maxModules: number,
-  jsxTranspiler?: JsxSwcTranspiler,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<string[]> {
   if (initialRemoteEntries.length === 0) return [];
 
@@ -1660,6 +1658,7 @@ async function traverseCachedRemoteModules(
           workspaceProbePath,
           configPath,
           false,
+          jsxTranspiler,
         );
         if (offlineBare) {
           localPaths.push(...offlineBare.localPaths);
@@ -1814,7 +1813,13 @@ async function discoverLocalModulesViaDenoInfo(
   }
 
   if (offline.unresolvedRemoteHttpEntries.length > 0) {
-    const online = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
+    const online = await runDenoInfoJson(
+      resolvedRoot,
+      entrypointAbs,
+      configPath,
+      true,
+      jsxTranspiler,
+    );
     if (!online) {
       throw new Error(`Failed to inspect remote dependencies for ${label}`);
     }
@@ -2176,33 +2181,49 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
             return { ok: false, error: rootMod.error };
           }
 
-          const imports: Record<string, string> = {};
-          const setStub = (key: string, target: string) => {
+          const emptySlashJsUrl = 'data:application/javascript,export%20default%20{};#/';
+          const emptySlashJsonUrl = 'data:application/json,{}#/';
+          const imports: Record<string, string> = Object.create(null);
+          const setStub = (key: string, isJson: boolean) => {
             if (!key) return;
-            if (!(key in imports) || target === emptyJsonUrl) {
+            const target = key.endsWith('/')
+              ? (isJson ? emptySlashJsonUrl : emptySlashJsUrl)
+              : (isJson ? emptyJsonUrl : emptyJsUrl);
+            if (!Object.hasOwn(imports, key) || isJson) {
               imports[key] = target;
             }
           };
 
           for (const dep of rootMod.dependencies ?? []) {
-            if (dep.code === undefined || typeof dep.specifier !== 'string') continue;
+            if (
+              (dep.code === undefined && dep.type === undefined) ||
+              typeof dep.specifier !== 'string'
+            ) {
+              continue;
+            }
             const rawSpec = dep.specifier;
             if (rawSpec.length === 0 || rawSpec.startsWith('node:')) continue;
-            const target = dep.assertionType === 'json' ? emptyJsonUrl : emptyJsUrl;
+            const isJson = dep.assertionType === 'json';
             if (rawSpec.startsWith('./') || rawSpec.startsWith('../') || rawSpec.startsWith('/')) {
               try {
-                setStub(new URL(rawSpec, inputUrl).href, target);
+                setStub(new URL(rawSpec, inputUrl).href, isJson);
               } catch {
                 // Ignore invalid relative specifiers cleanly.
               }
             } else {
-              setStub(rawSpec, target);
+              setStub(rawSpec, isJson);
             }
             if (
               typeof dep.code?.specifier === 'string' &&
               !dep.code.specifier.startsWith('node:')
             ) {
-              setStub(dep.code.specifier, target);
+              setStub(dep.code.specifier, isJson);
+            }
+            if (
+              typeof dep.type?.specifier === 'string' &&
+              !dep.type.specifier.startsWith('node:')
+            ) {
+              setStub(dep.type.specifier, isJson);
             }
           }
 

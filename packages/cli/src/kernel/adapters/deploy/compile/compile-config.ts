@@ -79,7 +79,9 @@ function mergeScopes(
   if (!source || typeof source !== 'object' || Array.isArray(source)) return;
   for (const [rawScope, mapping] of Object.entries(source as Record<string, unknown>)) {
     const scopeKey = rebaseRelativeMapping(projectRoot, baseDir, rawScope);
-    const scopeDest = dest[scopeKey] ?? {};
+    const scopeDest: Record<string, string> = Object.hasOwn(dest, scopeKey)
+      ? dest[scopeKey]
+      : Object.create(null);
     mergeStringMap(scopeDest, mapping, projectRoot, baseDir);
     if (Object.keys(scopeDest).length > 0) {
       dest[scopeKey] = scopeDest;
@@ -154,8 +156,8 @@ export async function buildCompileConfig(
     rootDenoJson = undefined;
   }
 
-  const imports: Record<string, string> = {};
-  const scopes: Record<string, Record<string, string>> = {};
+  const imports: Record<string, string> = Object.create(null);
+  const scopes: Record<string, Record<string, string>> = Object.create(null);
   if (typeof rootDenoJson?.importMap === 'string' && rootDenoJson.importMap.length > 0) {
     const importMapAbs = resolve(projectRoot, rootDenoJson.importMap);
     const importMapDir = dirname(importMapAbs);
