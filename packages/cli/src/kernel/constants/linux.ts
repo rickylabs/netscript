@@ -49,3 +49,27 @@ export const DEFAULT_SYSTEMD_START_TIMEOUT_SEC = 30;
 
 /** Default `[Service] TimeoutStopSec=` seconds (parity with servy StopTimeout). */
 export const DEFAULT_SYSTEMD_STOP_TIMEOUT_SEC = 30;
+
+/** Default `[Service] LimitNOFILE=` for Linux systemd units (prevents 1024 FD cap). */
+export const DEFAULT_SYSTEMD_LIMIT_NOFILE = 65536;
+
+/**
+ * Default V8 old-space heap sizes (in MB) for Linux container compilation profiles
+ * when no bounded cgroup memory limit is detected at build time.
+ *
+ * Distinct from Windows service defaults (`DEFAULT_V8_HEAP_MB` in `constants/windows.ts`),
+ * container services run multi-threaded HTTP listeners with Sparkplug JIT enabled and
+ * require >=1024 MB heap headroom to survive concurrent workloads without V8 OOM exits.
+ */
+export const LINUX_CONTAINER_DEFAULT_V8_HEAP_MB = {
+  service: 1024,
+  plugin: 1024,
+  worker: 1024,
+  app: 512,
+} as const;
+
+/** Canonical cgroup v2 memory limit file inspected in Linux containers. */
+export const CGROUP_V2_MEMORY_MAX_PATH = '/sys/fs/cgroup/memory.max';
+
+/** Fallback cgroup v1 memory limit file inspected in Linux containers. */
+export const CGROUP_V1_MEMORY_LIMIT_PATH = '/sys/fs/cgroup/memory/memory.limit_in_bytes';

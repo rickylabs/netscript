@@ -1,11 +1,10 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { Command } from '@cliffy/command';
 import { DEFAULT_DEPLOY_OUTPUT_DIR } from '../../../../kernel/constants/runtime.ts';
 import { DeployStepCommand } from '../../../../kernel/presentation/abstracts/deploy-step-command.ts';
 import { buildDeploy, type BuildDeployDependencies } from './build-deploy.ts';
 import { parseList } from '../../../presentation/support.ts';
-
 
 /** Dependencies for the public `deploy build` command handler. */
 export interface DeployBuildCommandDependencies {
@@ -45,11 +44,31 @@ export class BuildDeployCommand extends DeployStepCommand<CliffyCommand> {
       .option('--ci', 'Non-interactive mode')
       .option('--fail-on-drift', 'Fail if remote runtime config is newer')
       .option('--keep-runtime <strategy:string>', 'Runtime conflict strategy: local or remote')
+      .option(
+        '--profile <profile:string>',
+        'Compilation profile: auto, windows-service, or linux-container',
+      )
+      .option(
+        '--container-memory-mb <mb:integer>',
+        'Target container memory ceiling (MiB) for V8 heap sizing',
+      )
+      .option('--cached-only', 'Compile with --cached-only (no network dependency fetches)')
       .option('-v, --verbose', 'Print detailed build progress')
       .action(async (options): Promise<void> => {
         const keepRuntime = options.keepRuntime;
         if (keepRuntime !== undefined && keepRuntime !== 'local' && keepRuntime !== 'remote') {
           throw new Error(`--keep-runtime must be "local" or "remote", got "${keepRuntime}"`);
+        }
+        const profile = options.profile;
+        if (
+          profile !== undefined &&
+          profile !== 'auto' &&
+          profile !== 'windows-service' &&
+          profile !== 'linux-container'
+        ) {
+          throw new Error(
+            `--profile must be "auto", "windows-service", or "linux-container", got "${profile}"`,
+          );
         }
         await buildDeploy({
           deployDir: options.outputDir,
@@ -67,6 +86,11 @@ export class BuildDeployCommand extends DeployStepCommand<CliffyCommand> {
             ci: options.ci ?? false,
             failOnDrift: options.failOnDrift ?? false,
             keepRuntime,
+            ...(profile !== undefined ? { profile } : {}),
+            ...(options.containerMemoryMb !== undefined
+              ? { containerMemoryMb: options.containerMemoryMb }
+              : {}),
+            ...(options.cachedOnly ? { cachedOnly: true } : {}),
             verbose: options.verbose ?? false,
           },
         }, this.dependencies.buildDeployDependencies);

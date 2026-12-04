@@ -7,6 +7,7 @@
  */
 
 import {
+  DEFAULT_SYSTEMD_LIMIT_NOFILE,
   DEFAULT_SYSTEMD_RESTART,
   DEFAULT_SYSTEMD_RESTART_SEC,
   DEFAULT_SYSTEMD_SERVICE_TYPE,
@@ -61,6 +62,9 @@ export interface SystemdUnitConfig {
 
   /** Relative `RuntimeDirectory=` name (systemd creates it under `/run`). */
   readonly runtimeDirectory?: string;
+
+  /** `[Service] LimitNOFILE=` file descriptor limit. Defaults to `65536`. */
+  readonly limitNofile?: number | 'infinity';
 
   /** Optional health-check URL, emitted as a comment for operator reference. */
   readonly healthCheckUrl?: string;
@@ -123,7 +127,10 @@ export function renderSystemdUnit(config: SystemdUnitConfig): string {
     lines.push(`RuntimeDirectory=${config.runtimeDirectory}`);
   }
 
+  const limitNofile = config.limitNofile ?? DEFAULT_SYSTEMD_LIMIT_NOFILE;
+
   lines.push(
+    `LimitNOFILE=${limitNofile}`,
     `Restart=${restart}`,
     `RestartSec=${restartSec}`,
     `TimeoutStartSec=${startTimeout}`,

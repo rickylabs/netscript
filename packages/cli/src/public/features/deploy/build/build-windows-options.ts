@@ -14,4 +14,7 @@ export interface WindowsBuildOptions {
   ci?: boolean;
   failOnDrift?: boolean;
   keepRuntime?: 'local' | 'remote';
+  profile?: 'auto' | 'windows-service' | 'linux-container';
+  containerMemoryMb?: number;
+  cachedOnly?: boolean;
 }
