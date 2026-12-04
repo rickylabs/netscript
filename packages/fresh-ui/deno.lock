@@ -158,6 +158,7 @@
     "npm:pg@^8.21.0": "8.23.1",
     "npm:pg@^8.23.1": "8.23.1",
     "npm:pkijs@^3.2.5": "3.4.0",
+    "npm:postgres@4.2.0": "4.2.0",
     "npm:preact-render-to-string@^6.7.0": "6.8.3_preact@10.29.8",
     "npm:preact-render-to-string@^6.8.3": "6.8.3_preact@10.29.8",
     "npm:preact@^10.29.8": "10.29.8_preact-render-to-string@6.8.3",
@@ -4024,6 +4025,9 @@
     "postgres@3.4.7": {
       "integrity": "sha512-Jtc2612XINuBjIl/QTWsV5UvE8UHuNblcO3vVADSrKsrc6RqGX6lOW1cEo3CM2v0XG4Nat8nI+YM7/f26VxXLw=="
     },
+    "postgres@4.2.0": {
+      "integrity": "sha512-9/HKJPaDuY7bhg97y8aYcTaF9hNAXGu85Fo/TNGnPkVoTGZWLsJNcLmhjv291K4mxC4glRdsfsbV42986JbntQ=="
+    },
     "powershell-utils@0.2.1": {
       "integrity": "sha512-C+y9x90UElAddDZmV4qOx9W53B61PO7cIqWz2dQsWlwswuq4mr8NEwytdGKboYbQlGZ3awrkTeNvcZiZNHnQ8A=="
     },
@@ -4054,7 +4058,7 @@
         "@prisma/engines",
         "@prisma/studio-core",
         "mysql2@3.24.4_@types+node@26.6.10",
-        "postgres",
+        "postgres@3.4.7",
         "typescript"
       ],
       "optionalPeers": [
@@ -4792,6 +4796,9 @@
         ]
       },
       "packages/database": {
+        "dependencies": [
+          "npm:postgres@4.2.0"
+        ],
         "packageJson": {
           "dependencies": [
             "npm:@opentelemetry/api@^1.9.1",
