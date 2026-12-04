@@ -69,6 +69,45 @@ export function resolveTlsConfig(options?: ServeOptions): ServiceTlsOptions | un
   return undefined;
 }
 
+/**
+ * Resolves and validates opt-in `ServeOptions.cluster` (`reusePort`) settings.
+ *
+ * @throws {RangeError} When `cluster.workers` is not a positive safe integer.
+ * @throws {Error} When `cluster.workers > 1` is requested on Windows.
+ */
+export function resolveClusterConfig(options?: ServeOptions): {
+  readonly workers: number;
+  readonly reusePort: boolean;
+  readonly workerUrl?: string | URL;
+} | undefined {
+  const cluster = options?.cluster;
+  if (!cluster) {
+    return undefined;
+  }
+  if (!Number.isSafeInteger(cluster.workers) || cluster.workers < 1) {
+    throw new RangeError(
+      `[netscript.service] ServeOptions.cluster.workers must be a positive integer, got ${cluster.workers}.`,
+    );
+  }
+  if (cluster.workers <= 1) {
+    return {
+      workers: 1,
+      reusePort: false,
+      ...(cluster.workerUrl !== undefined ? { workerUrl: cluster.workerUrl } : {}),
+    };
+  }
+  if (Deno.build.os === 'windows') {
+    throw new Error(
+      '[netscript.service] ServeOptions.cluster requires POSIX SO_REUSEPORT support and is not supported on Windows.',
+    );
+  }
+  return {
+    workers: cluster.workers,
+    reusePort: true,
+    ...(cluster.workerUrl !== undefined ? { workerUrl: cluster.workerUrl } : {}),
+  };
+}
+
 type RegisteredSignal =
   | (typeof POSIX_SHUTDOWN_SIGNALS)[number]
   | (typeof WINDOWS_SHUTDOWN_SIGNALS)[number];
@@ -94,12 +133,14 @@ export function startServiceListener(
   const port = options?.port ?? defaultPort;
   const hostname = options?.hostname;
   const tls = resolveTlsConfig(options);
+  const cluster = resolveClusterConfig(options);
   const scheme = tls ? 'https' : 'http';
   const controller = new AbortController();
   const registeredSignals: Array<{
     readonly signal: RegisteredSignal;
     readonly handler: () => void;
   }> = [];
+  const clusterWorkers: Worker[] = [];
   let removeExternalAbortListener: (() => void) | undefined;
   let listenersRemoved = false;
   let shutdownLogged = false;
@@ -107,18 +148,123 @@ export function startServiceListener(
   const onListen = ({ hostname, port }: Deno.NetAddr): void => {
     serviceLogger.info('Service listening', {
       service: serviceName,
+      ...(cluster ? { clusterWorkers: cluster.workers, reusePort: cluster.reusePort } : {}),
       ...buildListenerBanner(scheme, { hostname, port }),
     });
   };
   const handler = (request: Request, info: Deno.ServeHandlerInfo): Response | Promise<Response> =>
     app.fetch(request, { remoteAddr: info.remoteAddr, shutdownSignal: controller.signal });
 
-  // Passing `cert`/`key` makes Deno serve HTTPS and auto-negotiate HTTP/2 via
-  // ALPN; the plain-TCP branch keeps the unchanged HTTP/1.1 default. Both
-  // branches bind the same `hostname`; `undefined` keeps Deno's `0.0.0.0`.
-  const server = tls
-    ? Deno.serve({ hostname, port, onListen, cert: tls.cert, key: tls.key }, handler)
-    : Deno.serve({ hostname, port, onListen }, handler);
+  const serveOptions: Deno.ServeTcpOptions & { reusePort?: boolean } = {
+    hostname,
+    port,
+    onListen,
+    ...(tls ? { cert: tls.cert, key: tls.key } : {}),
+    ...(cluster?.reusePort ? { reusePort: true } : {}),
+  };
+
+  let server: ReturnType<typeof Deno.serve> | undefined;
+  try {
+    // Passing `cert`/`key` makes Deno serve HTTPS and auto-negotiate HTTP/2 via
+    // ALPN; the plain-TCP branch keeps the unchanged HTTP/1.1 default.
+    server = Deno.serve(serveOptions, handler);
+    if (cluster?.workerUrl !== undefined && cluster.workers > 1) {
+      for (let workerIndex = 1; workerIndex < cluster.workers; workerIndex += 1) {
+        const sibling = new Worker(cluster.workerUrl, { type: 'module' });
+        clusterWorkers.push(sibling);
+        sibling.postMessage({
+          type: 'netscript:cluster:listen',
+          workerIndex,
+          workers: cluster.workers,
+          hostname: server.addr.hostname,
+          port: server.addr.port,
+          reusePort: true,
+        });
+      }
+    }
+  } catch (error) {
+    for (const sibling of clusterWorkers) {
+      sibling.terminate();
+    }
+    void server?.shutdown().catch(() => {});
+    const message = error instanceof Error ? error.message : String(error);
+    if (
+      cluster?.reusePort && (message.includes('--unstable-net') || message.includes('reusePort'))
+    ) {
+      throw new Error(
+        `[netscript.service] ServeOptions.cluster ({ workers: ${cluster.workers} }) uses Deno.serve({ reusePort: true }), which requires running with --unstable-net (and deno compile --include <worker> when cluster.workerUrl is set). Underlying error: ${message}`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+
+  const terminateClusterWorkers = (): void => {
+    while (clusterWorkers.length > 0) {
+      clusterWorkers.pop()?.terminate();
+    }
+  };
+
+  const clusterDrainTimeoutMs = Math.max(0, options?.drainTimeoutMs ?? 5_000);
+  const drainClusterWorkers = async (): Promise<void> => {
+    const workersToDrain = clusterWorkers.splice(0, clusterWorkers.length);
+    if (workersToDrain.length === 0) return;
+    await Promise.all(
+      workersToDrain.map((worker) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const finish = (): void => {
+            if (settled) return;
+            settled = true;
+            worker.removeEventListener('message', onMessage);
+            worker.removeEventListener('error', onError);
+            if (timer !== undefined) {
+              clearTimeout(timer);
+              timer = undefined;
+            }
+            try {
+              worker.terminate();
+            } catch {
+              // Ignore already-closed worker.
+            }
+            resolve();
+          };
+          const onMessage = (event: MessageEvent<unknown>): void => {
+            const data = event.data;
+            if (
+              typeof data === 'object' &&
+              data !== null &&
+              'type' in data &&
+              (data as { type?: unknown }).type === 'netscript:cluster:shutdown-complete'
+            ) {
+              finish();
+            }
+          };
+          const onError = (event: ErrorEvent): void => {
+            event.preventDefault?.();
+            finish();
+          };
+          if (clusterDrainTimeoutMs > 0) {
+            timer = setTimeout(finish, clusterDrainTimeoutMs);
+          }
+          worker.addEventListener('message', onMessage);
+          worker.addEventListener('error', onError);
+          try {
+            worker.postMessage({
+              type: 'netscript:cluster:shutdown',
+              drainTimeoutMs: clusterDrainTimeoutMs,
+            });
+            if (clusterDrainTimeoutMs === 0) {
+              finish();
+            }
+          } catch {
+            finish();
+          }
+        })
+      ),
+    );
+  };
 
   const removeListeners = (): void => {
     if (listenersRemoved) return;
@@ -132,7 +278,7 @@ export function startServiceListener(
   const coordinator = new ServiceShutdownCoordinator({
     controller,
     shutdownServer: async () => {
-      await server.shutdown();
+      await Promise.all([drainClusterWorkers(), server.shutdown()]);
     },
     awaitServerFinished: async () => {
       await server.finished;
@@ -140,7 +286,8 @@ export function startServiceListener(
     hooks: shutdownHooks,
     drainTimeoutMs: options?.drainTimeoutMs,
     cleanupTimeoutMs: options?.cleanupTimeoutMs,
-    cleanups: options?.exitOnSignal === false ? [] : [
+    cleanups: options?.exitOnSignal === false ? [terminateClusterWorkers] : [
+      terminateClusterWorkers,
       ...processCleanupHooks,
       ...(options?.onCleanup ?? []),
       () => closeKv(),

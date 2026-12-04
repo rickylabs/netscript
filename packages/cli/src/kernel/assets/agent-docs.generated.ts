@@ -35,7 +35,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/fresh-ui": [".","./a2ui","./ai/render-ui","./contracts","./contracts.json","./desktop","./interactive","./mcp-apps","./primitives","./registry","./registry-v2","./token-config","./tokens"],
 
-  "@netscript/kv": [".","./kvdex","./redis","./testing"],
+  "@netscript/kv": [".","./kvdex","./redis","./singleflight","./testing"],
 
   "@netscript/logger": [".","./middleware","./orpc"],
 
