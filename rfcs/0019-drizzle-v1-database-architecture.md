@@ -9,13 +9,13 @@ target-milestone: 0.1.0
 supersedes: "RFC 0006 (supersedes Prisma 8 adapter & control-plane bet; amends specific non-goals explicitly below)"
 ---
 
-# NetScript-Native Database Architecture on Drizzle ORM v1 & Drizzle Kit v1
+# NetScript-Native Database Architecture on Drizzle ORM v1 & Drizzle Kit v1 (Draft v4)
 
 ## Summary
 
-This RFC replaces NetScript's inherited Prisma database stack — and supersedes RFC 0006's Prisma 8 adapter bet — with a first-principles, **NetScript-native data platform built on Drizzle ORM v1 (`1.0.0-rc.6` → `1.0.0` GA) and Drizzle Kit v1**. Rather than bolting Drizzle into Prisma's old seams, this RFC redesigns how schemas, browser-safe DTO contracts, plan-bound migrations, plugin spaces, Aspire 17.0.0 infrastructure, sanitized wire OpenTelemetry, transactional PostgreSQL CDC / Durable Streams, Sagas, Workers, Triggers, Better Auth, CLI commands, scaffolding, docs, and single-policy governed MCP tooling interlock across NetScript.
+This RFC replaces NetScript's inherited Prisma database stack — and supersedes RFC 0006's Prisma 8 adapter bet — with a first-principles, **NetScript-native data platform built on Drizzle ORM v1 (`1.0.0-rc.6` → `1.0.0` GA) and Drizzle Kit v1**. Rather than bolting Drizzle into Prisma's old seams, this RFC redesigns how schemas, browser-safe DTO contracts, plan-bound migrations, extensions, views, first-party Drizzle Realtime + SDK server caching, plugin spaces, Aspire 17.0.0 infrastructure, sanitized wire OpenTelemetry, transactional PostgreSQL CDC / Durable Streams, Sagas, Workers, Triggers, Better Auth, CLI commands, scaffolding, docs, and single-policy governed MCP tooling interlock across NetScript.
 
-It **preserves RFC 0006's No-Compatibility Law** (no dual Prisma runtime survives into `0.1.0`; existing workspaces migrate via a one-shot `netscript db adopt` workflow), decommissions NetScript's hand-rolled Prisma patches, shims, and legacy consumers, brings **zero client codegen for application workspaces**, and unlocks explicit multi-engine support across **PostgreSQL** (primary), **MySQL**, **Turso** (native, serverless, embedded-replica sync), and **SQLite** (with **PGlite** gated behind upstream stream readiness). On bare-driver Spike Lane 8 benchmarks against PostgreSQL 18 on 1 vCPU, Drizzle v1 Native QB delivers **+40.0% higher ceiling throughput than Prisma 7 Compiled** (`1,459.7` vs `1,042.4` RPS), **+58.7% higher ceiling throughput than `node-pg`** (`919.8` RPS) and Prisma 7 Source (`919.9` RPS), **8.78× faster bulk writes** (`855.21` vs `97.35` tx/s), and **2.5×–2.9× lower peak RAM** than Prisma 7 Source (`645–656 MiB`) and Prisma 8 RC (`765.2 MiB`).
+Per maintainer ratification, it **preserves RFC 0006's No-Compatibility Law** (no dual Prisma runtime or backward-compatibility layer survives into `0.1.0`; implementation lands prior to `0.1.0` via a dedicated preview branch and/or pre-release JSR channel, while existing workspaces migrate via one-shot `netscript db adopt`), decommissions NetScript's hand-rolled Prisma patches and shims, brings **zero client codegen for application workspaces**, keeps **all four core SQL dialects first-class across `0.1.0` — PostgreSQL (primary), MySQL, MSSQL (`drizzle-orm/node-mssql`), and Turso/SQLite** (with **PGlite** gated behind upstream stream readiness), elevates **first-party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL `DbCdcPort`)** and **dialect views (`pgView`, `pgMaterializedView`, `mysqlView`, `sqliteView`, `mssqlView`)** as priority layers completing `@netscript/sdk` server caching, and supports built-in plus custom-authored **Drizzle extensions** (`pgvector`, `PostGIS`, typed SQL operator helpers). On bare-driver Spike Lane 8 benchmarks against PostgreSQL 18 on 1 vCPU, Drizzle v1 Native QB delivers **+40.0% higher ceiling throughput than Prisma 7 Compiled** (`1,459.7` vs `1,042.4` RPS), **+58.7% higher ceiling throughput than `node-pg`** (`919.8` RPS) and Prisma 7 Source (`919.9` RPS), **8.78× faster bulk writes** (`855.21` vs `97.35` tx/s), and **2.5×–2.9× lower peak RAM** than Prisma 7 Source (`645–656 MiB`) and Prisma 8 RC (`765.2 MiB`).
 
 ---
 
@@ -27,7 +27,7 @@ RFC 0006 established core architectural invariants using its own vocabulary (`de
 
 | RFC 0006 Invariant / Decision | Disposition | Concrete Details in This RFC |
 | --- | --- | --- |
-| **No-Compatibility Law** (no simultaneous Prisma 7 runtime/shims) | **RETAINED** | Zero dual Prisma runtime in `0.1.0`; one-shot `netscript db adopt` replaces any compat bridge. MSSQL is explicitly unsupported in `0.1.0`. |
+| **No-Compatibility Law** (no simultaneous Prisma 7 runtime/shims) | **RETAINED (RATIFIED)** | Zero dual Prisma runtime or backward-compatibility layer in `0.1.0`; pre-`0.1.0` work lands via dedicated preview branch / pre-release JSR channel, and existing apps migrate via one-shot `netscript db adopt`. **MSSQL (`@netscript/database-drizzle-mssql`) is RETAINED as first-class in `0.1.0`.** |
 | **Composition-root-only binding & explicit target selection** | **RETAINED** | `database/registry.ts` binds every space explicitly to a named target (`spaces: { main: [...] }`). Zero silent `primary` fallback. |
 | **Process vs request sessions & ambient tx discipline** | **RETAINED** | `DbConnectionPort` (process) vs scoped `DbTransactionHandle` (request/callback lifetime); `unwrapDrizzle` confined to adapter/repository layers. |
 | **Plan-bound migrations, physical lock, stale-plan refusal, inspect-before-resume** | **RETAINED** | `MigrationPort.plan()` returns a target- and baseline-bound `ExecutableMigrationPlan`; `apply(plan)` revalidates under advisory lock and handles `unknown_commit_outcome`. |
@@ -35,22 +35,22 @@ RFC 0006 established core architectural invariants using its own vocabulary (`de
 | **Bounded external validation & storage-vs-DTO separation** | **RETAINED** | Explicit `@database/dto` contracts with validated JSONB shapes and server-derived `tenantId`; table rows containing secrets (e.g., auth hashes) are never directly exposed. |
 | **Dotted diagnostic codes + `nextAction`** | **RETAINED** | `DbError` carries dotted codes (`db.constraint.unique`, `db.tx.unknown_commit_outcome`, `db.capability.unsupported`, `db.policy.denied`, `db.rls.denied`) + `nextAction`. |
 | **L1 / L2 / L3 adoption ladder** | **RETAINED** | L1 `defineAppDatabase`, L2 `defineDatabase` + `defineDbSpace`, L3 `unwrapDrizzle` + derived `drizzle.config.ts`. |
-| **Prisma 8 adapter + `.prisma` DSL + fragment stitching** | **SUPERSEDED** | Replaced by Drizzle ORM v1 (`drizzle-orm/postgres` pure-TS wire, `mysql2`, `tursodatabase*`, `node-sqlite`) + TypeScript `defineDbSpace`. |
+| **Prisma 8 adapter + `.prisma` DSL + fragment stitching** | **SUPERSEDED (RATIFIED)** | Replaced by Drizzle ORM v1 (`drizzle-orm/postgres` pure-TS wire, `mysql2`, `node-mssql`, `tursodatabase*`, `node-sqlite`) + TypeScript `defineDbSpace`. |
 | **Non-goal: "no runtime capability negotiation"** | **AMENDED** | Replaced by static + startup **fail-closed `DbCapabilities` verification** (never silent degradation; spaces declare `requires` and fail fast on mismatched targets). |
-| **Deferred / Follow-up:** MSSQL driver, PGlite driver, `drizzle-pulse` | **DEFERRED** | Tracked under Future Possibilities with explicit upstream exit gates. |
+| **Deferred / Follow-up:** PGlite driver, standalone `drizzle-pulse` polling server | **DEFERRED** | **PGlite** gated on upstream stream readiness; **MSSQL (`drizzle-orm/node-mssql`)** and **first-party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL)** promoted into `0.1.0` scope per maintainer directive. |
 | **CLI exit-code & `--json` receipt contract** | **RETAINED** | `0` = clean/applied, `1` = unexpected internal bug, `2` = typed `DbError` operational/policy refusal, `3` = interactive confirmation abort, `4` = completed inspection with findings; `--json` receipts on all commands. |
 
 ### Required Architecture Doctrine Amendments (Wave W0)
 
 Before Wave W1 begins, Wave W0 formally amends `docs/architecture/doctrine/` and `.llm/harness/debt/arch-debt.md`:
 1. **`docs/architecture/doctrine/06-archetypes.md`:** Assign canonical **Archetype 2 (Integration)** across `@netscript/database` (port/contract package, matching `@netscript/plugin-auth-core`) and `@netscript/database-drizzle*` (technology/engine adapters, matching `@netscript/auth-*`), and update Archetype 5 (`plugins/`, lines 188 & 209–210) so plugins contribute compiled `database/` Drizzle space subpaths + plain-data `DatabaseSpaceContribution` module references instead of `.prisma` fragment files.
-2. **`docs/architecture/doctrine/10-codebase-verdict-and-handoff.md`:** Preserve `discoverDoctrineRoots()` 1:1 disk-to-table parity and the closed verdict enum (`Keep | Refactor | Restructure | Rewrite (small) | Defer`): in W0 set `packages/prisma-adapter-mysql` to **`Defer`** (*"Scheduled for W8 removal; superseded by `@netscript/database-drizzle-mysql`"*); register each `packages/database-drizzle*` row in the exact wave (`W2`/`W3`/`W6`) that creates its `deno.json`; and move `packages/prisma-adapter-mysql` to `## Provenance for removed rows` in W8 upon deletion.
+2. **`docs/architecture/doctrine/10-codebase-verdict-and-handoff.md`:** Preserve `discoverDoctrineRoots()` 1:1 disk-to-table parity and the closed verdict enum (`Keep | Refactor | Restructure | Rewrite (small) | Defer`): in W0 set `packages/prisma-adapter-mysql` to **`Defer`** (*"Scheduled for W9 removal; superseded by `@netscript/database-drizzle-mysql`"*); register each `packages/database-drizzle*` row in the exact wave (`W2`/`W3`/`W7`) that creates its `deno.json`; and move `packages/prisma-adapter-mysql` to `## Provenance for removed rows` in W9 upon deletion.
 3. **`.llm/harness/debt/arch-debt.md`:** Close open database **AP-3** (`DatabaseAdapter<TClient>`) and **AP-17** debt entries via narrow Doctrine ports and browser/server contract separation.
 
 ### Sibling RFC Alignment
 
 - **Accepted RFCs in `rfcs/`:** Aligns directly with **RFC 0007** (GPUIX desktop local-first Turso data paths), **RFC 0009** (`rfcs/0009-authorizing-stream-proxy.md` — read-side revocable SSE subscriber proxy over shared-secret Durable Streams), **RFC 0011** (in-process service link & `ACTIVE_ASYNC_STORE_PROBES_SYMBOL` AsyncContext detachment), **RFC 0012** (oRPC procedure-pipeline authn/authz & `StartedService.stop()`), and **RFC 0013** (oRPC v2 `0.1.0` transport-neutral error mapping).
-- **Companion Draft Branches:** Coordinates with companion draft RFC branches `docs/rfc-fresh3-web-runtime` (`rfcs/0017-fresh3-unified-web-runtime.md` — Fresh 3 SSE islands & browser-safe `@database/dto` Standard Schema forms, verified zero policy SQL in W0) and `docs/rfc-multi-runtime-architecture` (`rfcs/0018-multi-runtime-architecture.md` — Tier-1 Deno 2.9+ and Node.js 22/24+ ESM portability with `isolatedDeclarations: true`; Bun parity verified in W6 before claiming Tier-1).
+- **Companion Draft Branches:** Coordinates with companion draft RFC branches `docs/rfc-fresh3-web-runtime` (`rfcs/0017-fresh3-unified-web-runtime.md` — Fresh 3 SSE islands & browser-safe `@database/dto` Standard Schema forms, verified zero policy SQL in W0) and `docs/rfc-multi-runtime-architecture` (`rfcs/0018-multi-runtime-architecture.md` — Tier-1 Deno 2.9+ and Node.js 22/24+ ESM portability with `isolatedDeclarations: true`; Bun parity verified in W7 before claiming Tier-1).
 
 ---
 
@@ -94,24 +94,24 @@ The figures below come from bare-driver Spike Lane 8 runs against PostgreSQL 18 
 
 ## Decommissioning Ledger: Prisma Patches, Shims & Shipped Consumers
 
-Because this RFC upholds RFC 0006's No-Compatibility Law, every Prisma patch, shim, and shipped consumer on `origin/main` has an explicit replacement and deletion owner by Wave W8:
+Because this RFC upholds RFC 0006's No-Compatibility Law, every Prisma patch, shim, and shipped consumer on `origin/main` has an explicit replacement and deletion owner by Wave W9:
 
 | # | Verified Path on `origin/main` | Current Role / Hack | Replacement | Wave / Action |
 | --- | --- | --- | --- | --- |
-| 1 | `packages/database/scripts/patch-prisma-client.ts` | Generates `client.server.ts`, browser facade, and `Decimal` type patch | TypeScript spaces + browser-safe `@database/dto` | **W8 DELETE** |
-| 2 | `packages/database/scripts/{fix-zod-imports,generate-zod}.ts` | Regex-patches `prisma-zod-generator` (`#377`, `#367`) & `isDecimalLike` | `drizzle-orm/zod` + explicit `@database/dto` validators | **W8 DELETE** |
-| 3 | `packages/database/scripts/plugin-migrations.ts` | Appends `*.migration.sql` sidecars with SHA-256 tamper markers | Per-space Drizzle migrations preserving SHA-256 tamper digest check | **W8 DELETE** |
-| 4 | `packages/database/prisma-tracing.ts` (364 LOC) & `packages/database/mod.ts` | Forked `@prisma/instrumentation@7.3.0` `ActiveTracingHelper` avoiding CJS `require-in-the-middle` | Sanitized `drizzle-orm/postgres/client/telemetry` + injected OTel tracer | **W8 DELETE / REPLACE** |
-| 5 | `packages/database/extensions/sql-json.extension.ts` | Runtime JSON parse/serialize workaround (`jsonUtils`, `registerJsonFields`) | Native Drizzle `jsonb`/`json`/`text({ mode: 'json' })` + Zod DTO validation | **W8 DELETE** |
-| 6 | `packages/prisma-adapter-mysql/` (entire package), `packages/database/adapters/{postgres,mssql,mysql}.adapter.ts`, `packages/cli/src/kernel/adapters/database/providers/mssql.provider.ts` | Bespoke MySQL/Postgres/MSSQL Prisma adapter glue (note: **retain** dependency-free ADO.NET normalizers at `@netscript/database/connection-strings/{postgres,mysql}`) | `@netscript/database-drizzle-{postgres,mysql}` + retained ADO.NET connection-string parsers | **W8 DELETE** |
-| 7 | `packages/cli/src/kernel/adapters/plugin/{prisma-declaration-scanner,prisma-schema-writer,db-integration}.ts` | `.prisma` fragment scanning, stitching, copy-sync (preserve generic provisioning) | Declarative `DatabaseSpaceContribution` discovery + generic provisioning | **W5/W8 REPLACE** |
-| 8 | `packages/cli/src/kernel/adapters/database/operations/{refresh-generated-client-consumers,apphost-lifecycle-lock,aspire-command-executor,workspace-task-runner}.ts` | Lock/bounce orchestration for `db:generate` against live Aspire (preserve standalone CI runner) | Zero app codegen + Aspire `waitForCompletion(dbMigrate)` + explicit `--mode aspire\|direct` | **W5/W8 SIMPLIFY** |
-| 9 | `packages/cli/src/kernel/adapters/deploy/compile/compile-bundler.ts` | General tree-shaking & CJS repair (line 29 comment references 74 MB `@prisma/client` WASM) | **KEEP `bundleTarget`**, update comment, measure Drizzle binary size in W3 | **W3/W8 KEEP & VERIFY** |
-| 10 | `packages/auth-better-auth/src/better-auth.ts` & `packages/auth-better-auth/mod.ts` | Hardcoded `prismaAdapter`, `AUTH_PRISMA_MODEL_NAMES`, public Prisma type re-exports | `createNetscriptBetterAuth` using `drizzleAdapter` + `betterAuthProvider(dialect)` | **W4 REPLACE** |
-| 11 | `packages/database/src/commands/ports/postgres-command-client.ts`, `packages/database/scripts/migrate.ts`, `@netscript/plugin-sagas-core/stores` (`PrismaSagaStore`, `DurableSagaStoreBackend = 'kv' \| 'prisma'`) | Fixed-SQL command seam, Prisma CLI migrate wrapper, & `'prisma'` saga store backend (preserve `@netscript/database/commands` ports re-exported by `@netscript/service/commands{,-relay}`) | Typed `ns_sagas` Drizzle space (`NETSCRIPT_SAGA_STORE=database`, failing closed on `'prisma'` w/ `nextAction`) + `MigrationPort` | **W4/W8 REPLACE** |
-| 12 | `packages/database/ports/database-client.ts` (`DatabaseAdapter<TClient>`) & `transaction-client.ts` | RFC 0006 AP-3 kitchen-sink port (lifecycle/health/raw/`getClient`) + separate tx callback port | Seven narrow Doctrine ports + opaque `DbTransactionHandle` | **W1/W8 REPLACE** |
-| 13 | `packages/cli/.../register/generate-register-tools.ts` (`prisma-studio`) & `generate-apphost-{deno,package}-json.ts` (`npm:pg`) | Hardcoded `resolvePrismaStudioWorkdir` + extra `npm:pg` in both AppHost manifests | Generic opt-in `drizzle-studio` + pure-TS Drizzle credential probe | **W5 REPLACE** |
-| 14 | **Additional Shipped Consumers:** `generate-engine-mod.ts`, `generate-db-deno-json.ts` (~50 `db:*` tasks), `prisma-entity-repository.ts.template`, showcase `{commerce.prisma,seed-commerce.ts}.template`, `scaffold-records.database.ts.template`, `packages/plugin/src/adapter/contract.ts` (`prismaContract`), `packages/plugin/src/config/domain/plugin-contributions.ts` (`DbSchemaContribution`/`MigrationContribution`), `plugins/sagas/services/src/main.ts` (`loadPrisma`), `plugins/triggers/database/triggers.prisma`, `packages/service/src/builder/service-resources.ts` (`$disconnect`), `packages/service/{src/primitives/health,src/presets/define-service,src/diagnostics/database-connectivity}.ts` (`$queryRaw` / `MSSQLDB_URI`), `packages/plugin/src/service/presentation/create-plugin-service.ts` (`healthClient`), `packages/telemetry/src/orpc/error-plugin.ts`, `packages/config/src/domain/schemas/{database-schema,netscript-config-schema}.ts` (`zodGenerator`, `'mssql'`), `packages/mcp/src/domain/docs/guidance-concepts.ts` | Deep Prisma assumptions across scaffold, plugins, service `/health` & teardown, config schemas, MCP docs retrieval, and HTTP error mapping | Drizzle templates, `DatabaseSpaceContribution`, `ns_triggers`, `DbHealthPort.checkHealth()`, `close()`/`Symbol.asyncDispose`, `DbError` HTTP mapper, Drizzle MCP guidance concepts | **W4/W5/W7/W8 REPLACE** |
+| 1 | `packages/database/scripts/patch-prisma-client.ts` | Generates `client.server.ts`, browser facade, and `Decimal` type patch | TypeScript spaces + browser-safe `@database/dto` | **W9 DELETE** |
+| 2 | `packages/database/scripts/{fix-zod-imports,generate-zod}.ts` | Regex-patches `prisma-zod-generator` (`#377`, `#367`) & `isDecimalLike` | `drizzle-orm/zod` + explicit `@database/dto` validators | **W9 DELETE** |
+| 3 | `packages/database/scripts/plugin-migrations.ts` | Appends `*.migration.sql` sidecars with SHA-256 tamper markers | Per-space Drizzle migrations preserving SHA-256 tamper digest check | **W9 DELETE** |
+| 4 | `packages/database/prisma-tracing.ts` (364 LOC) & `packages/database/mod.ts` | Forked `@prisma/instrumentation@7.3.0` `ActiveTracingHelper` avoiding CJS `require-in-the-middle` | Sanitized `drizzle-orm/postgres/client/telemetry` + injected OTel tracer | **W9 DELETE / REPLACE** |
+| 5 | `packages/database/extensions/sql-json.extension.ts` | Runtime JSON parse/serialize workaround (`jsonUtils`, `registerJsonFields`) | Native Drizzle `jsonb`/`json`/`text({ mode: 'json' })` + Zod DTO validation | **W9 DELETE** |
+| 6 | `packages/prisma-adapter-mysql/` (entire package), `packages/database/adapters/{postgres,mssql,mysql}.adapter.ts` | Bespoke Prisma MySQL/Postgres/MSSQL adapter glue (**retain** dependency-free ADO.NET normalizers at `@netscript/database/connection-strings/{postgres,mysql,mssql}` and adapt `mssql.provider.ts` for Drizzle MSSQL) | `@netscript/database-drizzle-{postgres,mysql,mssql}` + retained ADO.NET connection-string parsers | **W9 DELETE PRISMA SHIMS / KEEP ADO.NET & MSSQL PROVIDER** |
+| 7 | `packages/cli/src/kernel/adapters/plugin/{prisma-declaration-scanner,prisma-schema-writer,db-integration}.ts` | `.prisma` fragment scanning, stitching, copy-sync (preserve generic provisioning) | Declarative `DatabaseSpaceContribution` discovery + generic provisioning | **W6/W9 REPLACE** |
+| 8 | `packages/cli/src/kernel/adapters/database/operations/{refresh-generated-client-consumers,apphost-lifecycle-lock,aspire-command-executor,workspace-task-runner}.ts` | Lock/bounce orchestration for `db:generate` against live Aspire (preserve standalone CI runner) | Zero app codegen + Aspire `waitForCompletion(dbMigrate)` + explicit `--mode aspire\|direct` | **W6/W9 SIMPLIFY** |
+| 9 | `packages/cli/src/kernel/adapters/deploy/compile/compile-bundler.ts` | General tree-shaking & CJS repair (line 29 comment references 74 MB `@prisma/client` WASM) | **KEEP `bundleTarget`**, update comment, measure Drizzle binary size in W3 | **W3/W9 KEEP & VERIFY** |
+| 10 | `packages/auth-better-auth/src/better-auth.ts` & `packages/auth-better-auth/mod.ts` | Hardcoded `prismaAdapter`, `AUTH_PRISMA_MODEL_NAMES`, public Prisma type re-exports | `createNetscriptBetterAuth` using `drizzleAdapter` + `betterAuthProvider(dialect)` | **W5 REPLACE** |
+| 11 | `packages/database/src/commands/ports/postgres-command-client.ts`, `packages/database/scripts/migrate.ts`, `@netscript/plugin-sagas-core/stores` (`PrismaSagaStore`, `DurableSagaStoreBackend = 'kv' \| 'prisma'`) | Fixed-SQL command seam, Prisma CLI migrate wrapper, & `'prisma'` saga store backend (preserve `@netscript/database/commands` ports re-exported by `@netscript/service/commands{,-relay}`) | Typed `ns_sagas` Drizzle space (`NETSCRIPT_SAGA_STORE=database`, failing closed on `'prisma'` w/ `nextAction`) + `MigrationPort` | **W5/W9 REPLACE** |
+| 12 | `packages/database/ports/database-client.ts` (`DatabaseAdapter<TClient>`) & `transaction-client.ts` | RFC 0006 AP-3 kitchen-sink port (lifecycle/health/raw/`getClient`) + separate tx callback port | Seven narrow Doctrine ports + opaque `DbTransactionHandle` | **W1/W9 REPLACE** |
+| 13 | `packages/cli/.../register/generate-register-tools.ts` (`prisma-studio`) & `generate-apphost-{deno,package}-json.ts` (`npm:pg`) | Hardcoded `resolvePrismaStudioWorkdir` + extra `npm:pg` in both AppHost manifests | Generic opt-in `drizzle-studio` + pure-TS Drizzle credential probe | **W6 REPLACE** |
+| 14 | **Additional Shipped Consumers:** `generate-engine-mod.ts`, `generate-db-deno-json.ts` (~50 `db:*` tasks), `prisma-entity-repository.ts.template`, showcase `{commerce.prisma,seed-commerce.ts}.template`, `scaffold-records.database.ts.template`, `packages/plugin/src/adapter/contract.ts` (`prismaContract`), `packages/plugin/src/config/domain/plugin-contributions.ts` (`DbSchemaContribution`/`MigrationContribution`), `plugins/sagas/services/src/main.ts` (`loadPrisma`), `plugins/triggers/database/triggers.prisma`, `packages/service/src/builder/service-resources.ts` (`$disconnect`), `packages/service/{src/primitives/health,src/presets/define-service,src/diagnostics/database-connectivity}.ts` (`$queryRaw` / `MSSQLDB_URI` Prisma shim), `packages/plugin/src/service/presentation/create-plugin-service.ts` (`healthClient`), `packages/telemetry/src/orpc/error-plugin.ts`, `packages/config/src/domain/schemas/{database-schema,netscript-config-schema}.ts` (`zodGenerator` removed; retain `'mssql'` dialect), `packages/mcp/src/domain/docs/guidance-concepts.ts` | Deep Prisma assumptions across scaffold, plugins, service `/health` & teardown, config schemas, MCP docs retrieval, and HTTP error mapping | Drizzle templates, `DatabaseSpaceContribution`, `ns_triggers`, `DbHealthPort.checkHealth()`, `close()`/`Symbol.asyncDispose`, `DbError` HTTP mapper, Drizzle MCP guidance concepts (**keep MSSQL config support**) | **W5/W6/W8/W9 REPLACE** |
 
 ---
 
@@ -155,8 +155,8 @@ flowchart LR
 
 ### Six Verified Aspire 17 Primitives & Exact Generated Topologies
 
-1. **Container Lifecycle, Native REPL & Logical Replication Args (`addPostgres` / `addMySql`):**
-   - Continue generating `builder.addPostgres(name, { port, password })` with `.withLifetime(isolatedStart ? ContainerLifetime.Session : ContainerLifetime.Persistent)`, `.withRepl()`, and `.addDatabase(dbName)`.
+1. **Container Lifecycle, Native REPL & Logical Replication Args (`addPostgres` / `addMySql` / `addSqlServer`):**
+   - Continue generating `builder.addPostgres(name, { port, password })`, `builder.addMySql(...)`, and `builder.addSqlServer(...)` (`Aspire.Hosting.SqlServer@17.0.0`, first-class in `0.1.0`) with `.withLifetime(isolatedStart ? ContainerLifetime.Session : ContainerLifetime.Persistent)`, `.withRepl()`, and `.addDatabase(dbName)`.
    - **Isolated-Start Data Isolation:** When `isolatedStart` is true, **omit** the workspace-relative `.withDataBindMount(...)` (or mount a unique session-scoped scratch path) so parallel isolated runs never fight over one bind-mounted data directory.
    - **Verified `.withArgs(string[])` Signature:** In Aspire 17's recorded TS SDK (`aspire.mts:82177`), `PostgresServerResource.withArgs` takes **one `string[]`** (never variadic arguments). When any CDC projection targets a managed PostgreSQL container, `generate-register-infrastructure.ts` emits:
      ```ts
@@ -384,12 +384,24 @@ export const OrdersEffectLive = Layer.effect(
 );
 ```
 
-### 4. Single-Declaration Live CDC (Paired with RFC 0009 Revocable Proxy) & Typed Plugins
+### 4. First-Party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL `DbCdcPort` + RFC 0009 Proxy)
 
-A CDC stream projection is the **single declaration** of replication — no duplicate flags on `defineDbSpace` or plugin manifests — while read-side subscriber admission and mid-stream revocation follow Accepted **RFC 0009** (`bindStreamProxy` over shared-secret Durable Streams):
+Drizzle Realtime (`drizzle-pulse/embedded` over PostgreSQL `wal_level = logical` plus transactional `DbCdcPort`) is a **first-class priority layer** in NetScript — spanning `@netscript/database-drizzle-postgres`, `@netscript/sdk` server caching, `@netscript/plugin-streams`, `@netscript/plugin-triggers`, and `@netscript/plugin-workers`:
 
 ```ts
-// 1. Write-side WAL -> Durable Streams projection (single source of Aspire WAL + slot config)
+// 1. Embedded Drizzle Realtime runtime (in-process PG WAL logical replication -> live collections & server events)
+//    Query-scoped events expose ONLY selected columns ({ op, row, oldRow, pk }) and share commit LSN ordering;
+//    side effects MUST key idempotency on `${event.pk}:${lsn}` to handle reconnect replay cleanly.
+export const ordersRealtime = defineRealtimeQueries(ordersSpace, {
+  acceptedOrders: (db) => db.select({ id: orders.id, tenantId: orders.tenantId, status: orders.status }).from(orders),
+});
+
+ordersRealtime.events.acceptedOrders(async (event, lsn) => {
+  const idempotencyKey = `${event.pk}:${lsn}`;
+  await enqueueNotification(idempotencyKey, event); // safe on reconnect replay sharing commit LSN
+});
+
+// 2. Distributed write-side WAL -> Durable Streams projection (single source of Aspire WAL + slot config)
 export const ordersLiveProjection = defineCdcStreamProjection({
   space: ordersSpace,
   name: 'live',          // deterministic slot name: ns_orders_live; Aspire auto-enables logical WAL
@@ -399,7 +411,7 @@ export const ordersLiveProjection = defineCdcStreamProjection({
   initialSnapshot: true, // REPEATABLE READ exported-snapshot backfill bound to start LSN
 });
 
-// 2. Read-side subscriber admission & mid-stream revocation via Accepted RFC 0009
+// 3. Read-side subscriber admission & mid-stream revocation via Accepted RFC 0009
 export const ordersLiveStream = defineStreamEndpoint({
   name: 'orders.live',
   path: '/api/streams/orders/live',
@@ -416,7 +428,25 @@ export const ordersLiveProxy = bindCdcStreamProxy(ordersLiveStream, ordersLivePr
 });
 ```
 
-First-party plugins (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`, and `streams`) ship typed Drizzle spaces with zero `$queryRawUnsafe` hacks and zero `.prisma` / `*.migration.sql` sidecar stitching.
+### 4b. Extensions (Built-in + Custom SQL Helpers) & Views Completing `@netscript/sdk` Server Caching
+
+1. **First-Class Extensions & Custom Typed Operator Helpers (`drizzle-orm` Extensions):**
+   - `pgExtension('vector', ...)` exposes Drizzle's built-in `pgvector` types (`vector`, `halfvec`, `sparsevec`, `bit`) + operator classes (`op('vector_cosine_ops')`) + distance helpers (`l2Distance`, `l1Distance`, `innerProduct`, `cosineDistance`, `hammingDistance`, `jaccardDistance`) and `PostGIS` spatial types (`geometry`, GIST indexing).
+   - Beyond built-ins, space authors can export **custom typed extension helpers** over Drizzle's `SQLWrapper | AnyColumn` + `sql` template tag (accepting arrays, strings, or `TypedQueryBuilder<any>` subqueries) cleanly typed without bypassing parameter binding:
+     ```ts
+     export function cosineSimilarity(
+       column: SQLWrapper | AnyColumn,
+       value: number[] | string[] | TypedQueryBuilder<any> | string,
+     ): SQL {
+       if (is(value, TypedQueryBuilder<any>) || typeof value === 'string') return sql`1 - (${column} <=> ${value})`;
+       return sql`1 - (${column} <=> ${JSON.stringify(value)})`;
+     }
+     ```
+2. **Typed Views Across All 4 Dialects (`pgView`, `pgMaterializedView`, `mysqlView`, `sqliteView`, `mssqlView`):**
+   - Regular views (`pgView` with PG 15+ `security_invoker = true` so 3-principal RLS still applies) and materialized views (`pgMaterializedView` with unique index + `REFRESH MATERIALIZED VIEW CONCURRENTLY`) declare via inline query builder (inferred DTOs via `createSelectSchema`), standalone `QueryBuilder`, raw `sql`, or `.existing()`.
+   - **Completing `@netscript/sdk` Server Caching:** Materialized views serve heavy read projections while Drizzle Realtime `(event.pk, lsn)` / CDC events trigger targeted `@netscript/kv/singleflight` & Redis generation invalidation (and debounced concurrent view refreshes), turning coarse TTL caching into commit-driven consistency across `@netscript/sdk`, `@orpc/tanstack-query` (RFC 0015), and Fresh 3 (RFC 0017).
+
+First-party plugins (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`, and `streams`) ship typed Drizzle spaces with zero `$queryRawUnsafe` hacks and zero `.prisma` / `*.migration.sql` sidecar stitching across **PostgreSQL, MySQL, MSSQL, Turso, and SQLite**.
 
 ### 5. First-Party Auth (`createNetscriptBetterAuth({ space })`)
 
@@ -433,11 +463,11 @@ export const auth = createNetscriptBetterAuth({
 });
 ```
 
-`betterAuthProvider(dialect)` and `toBetterAuthDrizzleConfig(space)` remain exported for L3 callers invoking raw `betterAuth(...)` directly. Table-backed Better Auth plugins (`organization`, `twoFactor`, `admin`, `apiKey`) declare an app-owned extension space with `dependsOn: ['ns_auth']`, which explicitly permits foreign keys targeting `ns_auth.auth_users(id)`.
+`betterAuthProvider(dialect)` (`'postgres' → 'pg'`, `'mysql' → 'mysql'`, `'sqlite' | 'turso' → 'sqlite'`, `'mssql' → 'mssql'`) and `toBetterAuthDrizzleConfig(space)` remain exported for L3 callers invoking raw `betterAuth(...)` directly. Table-backed Better Auth plugins (`organization`, `twoFactor`, `admin`, `apiKey`) declare an app-owned extension space with `dependsOn: ['ns_auth']`, which explicitly permits foreign keys targeting `ns_auth.auth_users(id)`.
 
-### 6. Multi-Engine Config & Local-First Turso Sync
+### 6. Multi-Engine Config, First-Start Seeding Convention & Local-First Turso Sync
 
-Schemas are **per-dialect** (switching engines means targeting that engine's Drizzle core, not flipping a flag). `dotnet/AppHost/appsettings.json` (`@netscript/aspire/config`) models Turso as its own discriminated variant alongside PostgreSQL, MySQL, and SQLite, while camelCase `netscript.config.ts` (`@netscript/config`) is updated in W5 to remove Prisma-era `zodGenerator` and `'mssql'`/`'sqlserver'` enums:
+Schemas are **per-dialect** (switching engines means targeting that engine's Drizzle core, not flipping a flag). `dotnet/AppHost/appsettings.json` (`@netscript/aspire/config`) models PostgreSQL, MySQL, MSSQL (`Engine: 'SqlServer'`), Turso, and SQLite as discriminated variants, while camelCase `netscript.config.ts` (`@netscript/config`) removes Prisma-era `zodGenerator` while retaining `'mssql'` alongside `'postgres' | 'mysql' | 'turso' | 'sqlite'`. Per maintainer ratification, **`netscript db seed` runs explicitly in production and CI**, while dev workloads support optional `AutoSeed: 'on-empty' | 'manual'` (default `'on-empty'` for newly initialized Aspire dev databases, guarded by an idempotent seed ledger):
 
 ```jsonc
 // dotnet/AppHost/appsettings.json (validated by @netscript/aspire/config DatabaseEntry)
@@ -450,6 +480,7 @@ Schemas are **per-dialect** (switching engines means targeting that engine's Dri
         "Mode": "Container",
         "Persistent": true,
         "AutoMigrate": "on-start",
+        "AutoSeed": "on-empty",
         "ApprovedExtensions": [{ "Name": "citext", "Schema": "extensions" }]
       },
       "localNotes": {
@@ -498,21 +529,24 @@ flowchart TD
   APP["User App / oRPC / Fresh 3 / Plugins (auth, sagas, workers, triggers, streams)"]
   DTO["@database/dto & @netscript/database/contracts — Browser-safe Standard Schema v1 & DbError (zero Node/ORM deps)"]
   DB["@netscript/database — Archetype 2 Integration: Narrow Server Ports, /commands, /connection-strings, DbExecutionContext, DbCapabilities"]
-  CORE["@netscript/database-drizzle — Archetype 2 Integration: Adapter Core, /dto, observers, sanitized OTel, error map, RLS, /control-plane"]
-  PG["@netscript/database-drizzle-postgres — Archetype 2 Integration: pure-TS PG wire, CDC, /effect, /testing"]
-  MY["@netscript/database-drizzle-mysql — Archetype 2 Integration: mysql2"]
+  CORE["@netscript/database-drizzle — Archetype 2 Integration: Adapter Core, /dto, views, extensions/helpers, observers, sanitized OTel, error map, RLS, /control-plane"]
+  PG["@netscript/database-drizzle-postgres — Archetype 2 Integration: pure-TS PG wire, Realtime/CDC, views, /effect, /testing"]
+  MY["@netscript/database-drizzle-mysql — Archetype 2 Integration: mysql2 + mysqlView"]
+  MS["@netscript/database-drizzle-mssql — Archetype 2 Integration: node-mssql + mssqlView"]
   TU["@netscript/database-drizzle-turso — Archetype 2 Integration: tursodatabase / -sync / -serverless"]
-  SQ["@netscript/database-drizzle-sqlite — Archetype 2 Integration: node-sqlite"]
+  SQ["@netscript/database-drizzle-sqlite — Archetype 2 Integration: node-sqlite + sqliteView"]
   PGL["@netscript/database-drizzle-pglite — Experimental (gated on upstream stream fix)"]
   CLI["@netscript/cli + @netscript/mcp + @netscript/aspire"]
 
   APP --> DTO
   APP --> DB
   APP --> PG
+  APP --> MS
   APP --> TU
   DB --> DTO
   PG --> CORE
   MY --> CORE
+  MS --> CORE
   TU --> CORE
   SQ --> CORE
   PGL --> CORE
@@ -523,14 +557,15 @@ flowchart TD
 
 | Package | Canonical Doctrine Archetype | Verified Runtime Targets | Pinned Upstream Entrypoints | `isolatedDeclarations` |
 | --- | --- | --- | --- | --- |
-| `@netscript/database` (`/contracts` browser subpath, `/commands`, `/connection-strings/{postgres,mysql}`) | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+, Browser (`/contracts`) | Zero ORM/driver deps; Web APIs / Standard Schema v1 only | Strict `true` |
+| `@netscript/database` (`/contracts` browser subpath, `/commands`, `/connection-strings/{postgres,mysql,mssql}`) | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+, Browser (`/contracts`) | Zero ORM/driver deps; Web APIs / Standard Schema v1 only | Strict `true` |
 | `@netscript/database-drizzle` (`/dto` for `crudSchemas`/`cursorPage`, `/control-plane` subpath) | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `npm:drizzle-orm@^1.0.0`; `npm:drizzle-kit@^1.0.0` (`/control-plane` ONLY) | Strict `true` |
-| `@netscript/database-drizzle-postgres` (`/rls`, `/effect`, `/testing`) | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/postgres`, `.../postgres/cdc`, `.../postgres/migrator`, `.../effect-postgres` (`/effect` ONLY) | Strict `true` |
-| `@netscript/database-drizzle-mysql` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/mysql2`, `npm:mysql2` | Strict `true` |
+| `@netscript/database-drizzle-postgres` (`/rls`, `/realtime`, `/effect`, `/testing`) | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/postgres`, `.../postgres/cdc`, `drizzle-pulse/embedded`, `.../postgres/migrator`, `.../effect-postgres` (`/effect` ONLY) | Strict `true` |
+| `@netscript/database-drizzle-mysql` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/mysql2`, `npm:mysql2`, `drizzle-seed` | Strict `true` |
+| `@netscript/database-drizzle-mssql` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/node-mssql`, `npm:mssql`, `drizzle-kit`, `drizzle-seed` | Strict `true` |
 | `@netscript/database-drizzle-turso` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/tursodatabase`, `.../tursodatabase-sync`, `.../tursodatabase-serverless` | Strict `true` |
-| `@netscript/database-drizzle-sqlite` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/node-sqlite` | Strict `true` |
+| `@netscript/database-drizzle-sqlite` | **Archetype 2 (Integration)** | Deno 2.9+, Node 22/24+ | `drizzle-orm/node-sqlite`, `drizzle-seed` | Strict `true` |
 | `@netscript/database-drizzle-pglite` | **Experimental (Gated)** | Deno 2.9+, Node 22/24+ | Gated until upstream fixes `execProtocolRawStream` | Strict `true` |
-| `@netscript/prisma-adapter-mysql` | **Defer → Removed (W8)** | — | Marked `Defer` in W0; moved to removed-rows provenance in W8 | — |
+| `@netscript/prisma-adapter-mysql` | **Defer → Removed (W9)** | — | Marked `Defer` in W0; moved to removed-rows provenance in W9 | — |
 
 **Transitive Graph Laws (enforced by `deno task arch:check`):**
 1. **Zero `drizzle-kit` in runtime graphs:** `drizzle-kit` may only appear under `@netscript/database-drizzle/control-plane` (transitive closure checked against every service/worker/app entrypoint).
@@ -580,7 +615,7 @@ export interface DbErrorDetails {
 
 ```ts
 // packages/database/src/ports/mod.ts (server kernel, strict isolatedDeclarations)
-export type DbDialect = 'postgres' | 'mysql' | 'turso' | 'sqlite' | 'pglite';
+export type DbDialect = 'postgres' | 'mysql' | 'mssql' | 'turso' | 'sqlite' | 'pglite';
 
 export interface DbCapabilities {
   readonly dialect: DbDialect;
@@ -667,8 +702,9 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
    - **Authoritative Migration Journal (Resolved):** Each space owns its own journal table inside its own schema (`<space>.__ns_migrations` on PostgreSQL; `${space}__ns_migrations` on MySQL/Turso/SQLite), storing migration ID, applied timestamp, and **SHA-256 SQL digest** (preserving `pendingPluginMigrations`'s tamper-detection invariant from `packages/database/scripts/plugin-migrations.ts:23`). Per-space journals allow independent drop, move, retain-on-detach, and adoption semantics.
    - **Cross-Space Foreign Keys (Resolved):** Allowed **strictly** toward spaces explicitly declared in `dependsOn` (required for Better Auth extension plugins referencing `ns_auth.auth_users(id)`), validated against the topological DAG; cross-space FKs outside `dependsOn` fail `netscript db check`.
    - On MySQL / Turso / SQLite (where `pgSchema` does not exist), spaces enforce deterministic `${space}__` table, index, view, and trigger prefixing, verified statically and at plan time (noting prefixes provide naming isolation only — never security isolation).
-2. **Single-Object Extensions & Operator Approval (`generatesCreateExtension: false`):**
-   - Replace split extension declarations and global registries with a single composable value built on Drizzle's `customType`: `extensions: [pgExtension('citext', { version?, schema?, columns, dto, kitFilter })]`.
+2. **Single-Object Extensions, Custom Helpers & Operator Approval (`generatesCreateExtension: false`):**
+   - Replace split extension declarations and global registries with a single composable value built on Drizzle's `customType`: `extensions: [pgExtension('citext' | 'vector' | 'postgis', { version?, schema?, columns, helpers, dto, kitFilter })]`.
+   - Expose Drizzle's native extension primitives (`pgvector`: `vector`/`halfvec`/`sparsevec`/`bit`, HNSW/IVFFlat `op('vector_cosine_ops')`, distance helpers `l2Distance`, `l1Distance`, `innerProduct`, `cosineDistance`, `hammingDistance`, `jaccardDistance`; `PostGIS`: `geometry` SRID 4326 + GIST index) alongside **first-class user-defined typed helper functions** (`SQLWrapper | AnyColumn` + `TypedQueryBuilder<any>` + `sql\`...\``) so AI retrieval (`@netscript/plugin-ai`) and application queries can compose custom Postgres extension operators cleanly without falling back to untyped strings.
    - Targets declare `ApprovedExtensions` (`name`, optional `version`, `schema`, and `preProvisioned?: boolean`). Before applying space migrations, `MigrationPort.apply()` verifies installed extensions/versions/privileges under a trusted `search_path` and quoted identifiers (creating approved extensions only under `migration_owner` when not externally pre-provisioned) and fails closed on any unapproved or unavailable extension before dependent DDL runs.
    - **PostgreSQL-Aware Statement Splitter:** Extended-protocol execution splits migration SQL using Drizzle's `--> statement-breakpoint` markers and a PostgreSQL lexer aware of `$$` / `$tag$` dollar-quoted blocks, strings, and comments (never naive `;` splitting). The shipped `plugins/sagas/database/command-outbox.migration.sql` dollar-quoted `DO` block is a mandatory regression fixture in W2.
 3. **Three-Principal Fail-Closed RLS Protocol & AsyncContext Registration:**
@@ -693,7 +729,7 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
      export interface DatabaseSpaceContribution {
        readonly id: string; // e.g. 'ns_auth', 'ns_sagas', 'ns_workers', 'ns_triggers'
        readonly when?: { readonly configKey: string; readonly equals: string }; // e.g. NETSCRIPT_AUTH_BACKEND === 'better-auth'
-       readonly engines: readonly ('postgres' | 'mysql' | 'turso' | 'sqlite')[];
+       readonly engines: readonly ('postgres' | 'mysql' | 'mssql' | 'turso' | 'sqlite')[];
        readonly dialectModules: Partial<Record<DbDialect, { readonly module: string; readonly export: string }>>;
        readonly dependsOn?: readonly string[];
        readonly requires?: readonly ('rls' | 'cdc' | 'skipLocked')[];
@@ -723,22 +759,22 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
    - The existing flow at `packages/mcp/src/application/flows/analyze-db-bottlenecks-flow.ts` and `packages/mcp/src/application/telemetry-aggregation.ts` already aggregates generic OTel `db.*` and KV spans via `db.operation.name` and `db.statement`.
    - NetScript updates `dbLabel` (`telemetry-aggregation.ts:372`) with exact precedence — **`netscript.kv.operation` → `${space ? `[${space}] ` : ''}${db.query.summary}` → `${db.operation.name} ${db.collection.name}` → sanitized legacy `db.statement` → `span.name`** — ensuring Drizzle `SELECT` spans do not collapse into one generic `'SELECT'` bucket, adds a metrics ingestion path for connection-pool wait & CDC WAL lag, emits Drizzle-native remediation advice (N+1 burst → `db.batch()` / RQB v2 `with:`; slow RQB v2 fan-out → QB with explicit columns; lock wait / pool exhaustion), and replaces hardcoded Prisma/Turso doc-retrieval rules in `packages/mcp/src/domain/docs/guidance-concepts.ts`.
 
-### 7. Delivery-Safe Transactional PG CDC → Durable Streams, Replica Identity & `drizzle-pulse` Disposition
+### 7. First-Party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL), Dialect Views & `@netscript/sdk` Server Caching
 
-1. **Transactional Delivery Contract (`DbCdcPort`):**
-   - Pass 1B proved an `AsyncIterable` CDC port cannot safely acknowledge WAL offsets because Drizzle RC.6 `replicate()` advances PostgreSQL WAL confirmation when its `onTransaction` callback resolves (and shuts down via `stop()`).
-   - `DbCdcPort.start(spec, handlers)` therefore exposes a committed-transaction callback matching RC.6's wire contract:
-     - `onTransaction(txBatch)` handles chunked oversized transactions (including an empty final completion chunk) and resolves **only after** every target `@netscript/plugin-streams` producer returns a durable `delivered` receipt (`producer-contract-v1.ts:91`) — explicitly handling `rejected`, `cancelled`, and `delivery-unknown` without advancing WAL on uncertain writes.
-     - Stable event identity is `(sourceGenerationId, commitLsn, changeOrdinal)` — avoiding PK collision when one transaction mutates the same row twice — mapped deterministically to Durable Streams' `(producerId, epoch, sequence)` deduplication key (`stream-producer-transport-port.ts:28`).
-     - Initial `REPEATABLE READ` exported-snapshot backfill is bound to `(sourceGenerationId, snapshotId, startLsn)` with staged completion markers persisted before switching to live WAL resume.
-2. **Tenant-Safe Replica Identity & Stream Authorization:**
-   - Every tenant-scoped CDC table MUST include the immutable `tenant_id` in its PostgreSQL `REPLICA IDENTITY` (via composite PK `(tenant_id, id)` as shown in Guide §2, `REPLICA IDENTITY USING INDEX`, or `REPLICA IDENTITY FULL`). Mutations missing a routing key are **rejected fail-closed** (never emitting `tenant:undefined:...`).
-   - Tenant-changing updates (if allowed) emit paired retract (old tenant) + upsert (new tenant) events; `TRUNCATE` emits an explicit reset/resnapshot barrier; projections declare an explicit `fields` allowlist so sensitive columns cannot leak; and read-side subscriber authorization, mid-stream `recheck`, and instant revocation are handled strictly by Accepted **RFC 0009** (`defineStreamEndpoint` + `bindCdcStreamProxy` over shared-secret Durable Streams — never inside the background WAL producer).
-3. **Target-Level CDC Preflight & WAL Safety:**
-   - `DbCdcPort` preflights the actual physical endpoint (both Aspire containers and External RDS/Neon/Cloud SQL) using `replication_reader` credentials to verify `wal_level = logical`, publication ownership, snapshot `SELECT` grants, and spare replication slots/senders before claiming readiness.
-   - Runtime health monitors `pg_replication_slots` (`restart_lsn`, `pg_wal_lsn_diff`, slot invalidation) against operator-owned WAL retention caps; recreating an ephemeral dev container triggers automatic sink rebuild via `sourceGenerationId` mismatch. Slots are **never** blindly auto-dropped without verified ownership and recoverable snapshot policy.
-4. **Explicit Disposition of `drizzle-pulse@0.5.0`:**
-   - Verified in Spike Lane 8 (`0.70 ms` p50 embedded WAL in Deno), but disqualified as NetScript's primary reactive layer because its HTTP transport is polling-only (`/subscribe`, `/pull`, `/loadMore`) and `PulseRegistry` calls `.parse()` (breaking pure Standard Schema v1). Deferred to Future Possibilities pending upstream push-stream and Standard Schema v1 support.
+1. **Unified Query-Reactive Realtime Model (`@netscript/database-drizzle-postgres/realtime` & `DbCdcPort`):**
+   - Drizzle Realtime (`drizzle-pulse/embedded` over PostgreSQL `wal_level = logical` combined with transactional `DbCdcPort`) is promoted to a **first-class priority layer** across database, caching, streams, triggers, workers, and frontend SSR/UI hydration:
+     - **Embedded Live Collections & Server Event Streams (`drizzle-pulse/embedded`):** Executes directly inside the service process via PG logical WAL (`0.70 ms` p50 verified in Spike Lane 8) without external Kafka/Debezium infrastructure. Registered Drizzle queries yield strictly column-pruned row events (`insert` `{ op, row, pk }`, `update` `{ op, row, oldRow, pk }`, `delete` `{ op, oldRow, pk }` — columns omitted from the query never leave the WAL interpreter), delivered in commit order with shared transaction `lsn`. Side-effect handlers use **`(event.pk, lsn)`** as their deterministic idempotency key across reconnect redeliveries.
+     - **Distributed Push Fan-Out (`DbCdcPort` → `@netscript/plugin-streams` + RFC 0009 Proxy):** Advances PostgreSQL WAL acknowledgement strictly **after** every target `@netscript/plugin-streams` producer returns a durable `delivered` receipt (`producer-contract-v1.ts:91`) — explicitly handling `rejected`, `cancelled`, and `delivery-unknown`, mapping `(sourceGenerationId, commitLsn, changeOrdinal)` to Durable Streams deduplication, and enforcing `REPEATABLE READ` snapshot backfill before switching to live WAL resume.
+     - **Verified Caveats Encapsulated at the Adapter Boundary:** At `drizzle-pulse@0.5.0`, upstream's built-in HTTP server is polling-only (`/subscribe`, `/pull`, `/loadMore`) and `PulseRegistry` calls `.parse()`. NetScript resolves both cleanly inside the adapter: push browser/mobile delivery routes exclusively over `@netscript/plugin-streams` (`ReadableStream` + opt-in HTTP/1.1 `tcpConnSse` + RFC 0009 proxy — never exposing upstream HTTP polling), and `PulseRegistry` schemas wrap `StandardSchemaV1` validation cleanly.
+   - **Cross-Layer Consumer Integration:**
+     - `@netscript/plugin-triggers` & `@netscript/plugin-workers`: first-class reactive DB triggers & job dispatch keyed idempotently on `(event.pk, lsn)`.
+     - RFC 0015 (`@orpc/tanstack-query`) & RFC 0017 (Fresh 3): push query-invalidation tokens and live stream deltas over RFC 0009 channels.
+2. **Typed Views (`pgView`, `pgMaterializedView`, `mysqlView`, `sqliteView`, `mssqlView`) Completing `@netscript/sdk` Server Caching:**
+   - Spaces register first-class Drizzle views via inline query builders, standalone `QueryBuilder`, raw `sql` expressions with explicit column schemas, or `.existing()` for externally managed views; `@database/dto` can derive Standard Schema DTOs directly from views.
+   - Regular PostgreSQL views set `security_invoker = true` (PG 15+) so 3-principal RLS enforces caller tenant isolation even through views.
+   - Materialized views (`pgMaterializedView` with unique index enabling `REFRESH MATERIALIZED VIEW CONCURRENTLY`) interlock with **`@netscript/sdk` server caching** and **`@netscript/kv/singleflight`**: query-reactive Realtime / WAL events trigger targeted cache-key eviction (`singleflight.forget` / Redis generation bump) and coalesced debounced concurrent view refreshes rather than stale fixed-window TTLs.
+3. **Tenant-Safe Replica Identity & Target Preflight:**
+   - Every tenant-scoped Realtime/CDC table MUST include immutable `tenant_id` in PostgreSQL `REPLICA IDENTITY` (composite PK `(tenant_id, id)`, `USING INDEX`, or `FULL`); unroutable mutations fail closed, tenant moves emit paired retract+upsert, and `DbCdcPort` preflights `wal_level = logical`, publication ownership, slots, and senders under `replication_reader` credentials before readiness.
 
 ### 8. Control Plane: Verified SDK Mapping, Unified Verb Catalog & Single-Policy MCP
 
@@ -779,30 +815,32 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
 
 #### Engine Capability Matrix
 
-| Capability | PostgreSQL 16–18 (Primary) | MySQL 8.0 / 8.4 (InnoDB) | Turso (`Local` / `Sync` / `External`) | SQLite (`node:sqlite`) | PGlite (Experimental) |
-| --- | :---: | :---: | :---: | :---: | :---: |
-| Drizzle v1 Driver | `drizzle-orm/postgres` (pure TS) | `drizzle-orm/mysql2` | `drizzle-orm/tursodatabase`, `-sync`, `-serverless` | `drizzle-orm/node-sqlite` | **Gated** (`execProtocolRawStream` bug) |
-| Aspire 17 Hosting | `addPostgres` + `.withRepl()` + optional `.withPgWeb()` | `addMySql` + `.withRepl()` | Zero-Docker (`addParameter` / `addConnectionString`) | Zero-Docker (`addParameter`) | In-process |
-| Space Isolation | Exclusive `pgSchema('<space>')` + `schemaFilter` | `${space}__` prefix / separate DB | `${space}__` prefix (naming only) | `${space}__` prefix (naming only) | Exclusive `pgSchema` (future) |
-| Migration Journal | `<space>.__ns_migrations` | `${space}__ns_migrations` | `${space}__ns_migrations` | `${space}__ns_migrations` | `<space>.__ns_migrations` |
-| Native RLS (`pgPolicy` + ALS) | **Yes (3-Principal Fail-Closed)** | Refused (`db.capability.unsupported`) | Refused (`db.capability.unsupported`) | Refused (`db.capability.unsupported`) | Future |
-| Logical WAL CDC → Streams | **Yes (Transactional Callback)** | Refused (use Outbox) | Refused (use Outbox) | Refused (use Outbox) | Refused |
-| 1-RTT `batch` / `pipeline` / `parallel` | **Root Native** (tx sequential at RC.6) | `batch` emulated | `batch` native (serverless/sync) | Local sync | — |
-| `FOR UPDATE SKIP LOCKED` | **Yes** | **Yes** (verified InnoDB contention) | Refused (use atomic lease column) | Refused (use atomic lease column) | Future |
-| First-Class Effect 4 Driver | Optional `/effect` (`@effect/sql-pg`) | Optional `/effect` | Optional `/effect` (verify in W6) | Optional `/effect` | Future |
-| `deno compile` Single Binary | **Yes (Zero WASM/CJS)** | **Yes** | Native addon (`Local`/`Sync`) / Pure TS (`External`) | **Yes** | Gated |
+| Capability | PostgreSQL 16–18 (Primary) | MySQL 8.0 / 8.4 (InnoDB) | MSSQL (SQL Server 2022+) | Turso (`Local` / `Sync` / `External`) | SQLite (`node:sqlite`) | PGlite (Experimental) |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Drizzle v1 Driver | `drizzle-orm/postgres` (pure TS) | `drizzle-orm/mysql2` | `drizzle-orm/node-mssql` | `drizzle-orm/tursodatabase`, `-sync`, `-serverless` | `drizzle-orm/node-sqlite` | **Gated** (`execProtocolRawStream` bug) |
+| Kit & Seed Support | `drizzle-kit`, `drizzle-seed` | `drizzle-kit`, `drizzle-seed` | `drizzle-kit`, `drizzle-seed` | `drizzle-kit`, `drizzle-seed` | `drizzle-kit`, `drizzle-seed` | Future |
+| RQB v2 Status | Full GA target | Full GA target | Gated on Drizzle 1.0 GA (`QB` + joins full) | Full GA target | Full GA target | — |
+| Aspire 17 Hosting | `addPostgres` + `.withRepl()` + optional `.withPgWeb()` | `addMySql` + `.withRepl()` | `addSqlServer` + `.withRepl()` | Zero-Docker (`addParameter` / `addConnectionString`) | Zero-Docker (`addParameter`) | In-process |
+| Space Isolation | Exclusive `pgSchema('<space>')` + `schemaFilter` | `${space}__` prefix / separate DB | Schema `<space>` or `${space}__` prefix | `${space}__` prefix (naming only) | `${space}__` prefix (naming only) | Exclusive `pgSchema` (future) |
+| Views Support | `pgView`, `pgMaterializedView` | `mysqlView` | `mssqlView` | `sqliteView` | `sqliteView` | Future |
+| Migration Journal | `<space>.__ns_migrations` | `${space}__ns_migrations` | `<space>.__ns_migrations` | `${space}__ns_migrations` | `${space}__ns_migrations` | `<space>.__ns_migrations` |
+| Native RLS (`pgPolicy` + ALS) | **Yes (3-Principal Fail-Closed)** | Refused (`db.capability.unsupported`) | Refused (`db.capability.unsupported`) | Refused (`db.capability.unsupported`) | Refused (`db.capability.unsupported`) | Future |
+| Realtime (`drizzle-pulse` + WAL CDC) | **Yes (`embedded` + `DbCdcPort`)** | Refused (use Outbox) | Refused (use Outbox) | Refused (use Outbox) | Refused (use Outbox) | Refused |
+| `FOR UPDATE SKIP LOCKED` / Lock Skip | **Yes** | **Yes** (verified InnoDB contention) | **Yes** (`WITH (UPDLOCK, READPAST)` / Lease) | Refused (use atomic lease column) | Refused (use atomic lease column) | Future |
+| First-Class Effect 4 Driver | Optional `/effect` (`@effect/sql-pg`) | Optional `/effect` | Optional `/effect` (QB wrapper) | Optional `/effect` (verify in W7) | Optional `/effect` | Future |
+| `deno compile` Single Binary | **Yes (Zero WASM/CJS)** | **Yes** | **Yes** (verify `mssql` TCP/TLS in W7) | Native addon (`Local`/`Sync`) / Pure TS (`External`) | **Yes** | Gated |
 
 #### First-Party Plugin × Engine Matrix
 
-| First-Party Plugin Space | PostgreSQL | MySQL 8.x | Turso (`Local`/`Sync`/`External`) | SQLite (`node:sqlite`) | Notes |
-| --- | :---: | :---: | :---: | :---: | --- |
-| `ns_auth` (`@netscript/plugin-auth`) | **Supported** | **Supported** | **Supported** | **Supported** | Per-dialect subpaths `/database/{postgres,mysql,sqlite}` (`turso` uses `/database/sqlite` `sqlite-core`) |
-| `ns_sagas` (`@netscript/plugin-sagas`) | **Supported** | **Supported** | **Supported (Lease Mode)** | **Supported (Lease Mode)** | PG/MySQL use `SKIP LOCKED`; Turso/SQLite use atomic lease token + expiry + fenced settlement |
-| `ns_workers` (`@netscript/plugin-workers`) | **Supported** | **Supported** | **Supported (Lease Mode)** | **Supported (Lease Mode)** | Single-writer coordination on local files; `tags` column uses PG `text[].array()` + `GIN` vs validated JSON on MySQL/Turso/SQLite (see below) |
-| `ns_triggers` (`@netscript/plugin-triggers`) | **Supported** | **Supported** | **Supported** | **Supported** | Replaces `plugins/triggers/database/triggers.prisma`; `tags` uses PG `GIN` vs JSON portability |
-| `@netscript/plugin-streams` (CDC) | **Supported** | **Refused** (use Outbox) | **Refused** (use Outbox) | **Refused** (use Outbox) | Requires PG logical WAL preflight |
+| First-Party Plugin Space | PostgreSQL | MySQL 8.x | MSSQL | Turso (`Local`/`Sync`/`External`) | SQLite (`node:sqlite`) | Notes |
+| --- | :---: | :---: | :---: | :---: | :---: | --- |
+| `ns_auth` (`@netscript/plugin-auth`) | **Supported** | **Supported** | **Supported** | **Supported** | **Supported** | Per-dialect subpaths `/database/{postgres,mysql,mssql,sqlite}` |
+| `ns_sagas` (`@netscript/plugin-sagas`) | **Supported** | **Supported** | **Supported** | **Supported (Lease Mode)** | **Supported (Lease Mode)** | PG/MySQL `SKIP LOCKED`; MSSQL `UPDLOCK/READPAST` or Lease; Turso/SQLite Lease |
+| `ns_workers` (`@netscript/plugin-workers`) | **Supported** | **Supported** | **Supported** | **Supported (Lease Mode)** | **Supported (Lease Mode)** | `tags`: PG `text[].array()` + `GIN` vs JSON / normalized child index across dialects |
+| `ns_triggers` (`@netscript/plugin-triggers`) | **Supported** | **Supported** | **Supported** | **Supported** | **Supported** | Replaces `plugins/triggers/database/triggers.prisma`; adds idempotent `(event.pk, lsn)` DB-change handlers |
+| `@netscript/plugin-streams` (Realtime/CDC) | **Supported** | **Refused** (use Outbox) | **Refused** (use Outbox) | **Refused** (use Outbox) | **Refused** (use Outbox) | Requires PG logical WAL preflight |
 
-- **`tags` Array & Index Portability (`ns_workers`, `ns_triggers`):** Existing schemas define `tags String[] @default([])` with `@@index([tags])`. PostgreSQL dialect spaces map `tags` to `text('tags').array()` with a `GIN` index; MySQL/Turso/SQLite map `tags` to validated JSON (`json` / `text({ mode: 'json' })`) without an invalid B-tree index on JSON (using MySQL 8 multi-valued index `CAST(tags AS CHAR(64) ARRAY)` and JSON-each/application filtering on Turso/SQLite).
+- **`tags` Array & Index Portability (`ns_workers`, `ns_triggers`):** Existing schemas define `tags String[] @default([])` with `@@index([tags])`. PostgreSQL dialect spaces map `tags` to `text('tags').array()` with a `GIN` index; MySQL uses validated JSON + MySQL 8 multi-valued index `CAST(tags AS CHAR(64) ARRAY)`; MSSQL uses `nvarchar(max)` CHECK `ISJSON` + OpenJSON/JSON index; Turso/SQLite use validated JSON with `json_each` filtering.
 
 #### Turso Multi-Process & Sync Semantics
 - **Single-Writer Local Files:** Multiple local Aspire processes (`api`, `workers`, `sagas`, `triggers`) MUST NOT contend on an uncoordinated local SQLite/Turso file for heavy concurrent writes; `netscript db doctor` warns when >1 writer service binds a `Mode: 'Local'` file target and recommends either a single writer service, `Mode: 'External'` (remote Turso/libSQL server), or PostgreSQL.
@@ -811,8 +849,8 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
 #### Fail-Closed Refusal Boundaries (Verified in Spike Lane 8)
 1. **`@tursodatabase/database-wasm@0.8.4`:** Refused at adapter init on Deno/Node due to verified `@emnapi/wasi-threads` (`worker.on is not a function`) and Node `schemeFetch` crashes. NetScript uses `@tursodatabase/{database,sync,serverless}` exclusively.
 2. **`drizzle-orm/postgres/pglite` on `@electric-sql/pglite@0.3.16`:** Refused until upstream resolves `execProtocolRawStream is not a function`.
-3. **Unsupported Engine Capabilities:** Declaring `rls: { enabled: true }` on MySQL/Turso/SQLite or registering a PG CDC projection on a non-PG target fails closed at validation/startup with `DbError('db.capability.unsupported')` and an actionable `nextAction` (e.g., `next: move space "orders" to a postgres target, or remove tenantIsolation()`).
-4. **MSSQL (`Aspire.Hosting.SqlServer`):** Explicitly unsupported in NetScript `0.1.0` under RFC 0006's No-Compatibility Law (tracked under Future Possibilities).
+3. **Unsupported Engine Capabilities:** Declaring `rls: { enabled: true }` on MySQL/MSSQL/Turso/SQLite or registering a PG Realtime/CDC projection on a non-PG target fails closed at validation/startup with `DbError('db.capability.unsupported')` and an actionable `nextAction` (e.g., `next: move space "orders" to a postgres target, or remove tenantIsolation()`).
+4. **MSSQL `RQBv2` Before Upstream GA:** Calling `RQBv2` (`db.query.*`) against MSSQL fails closed if Drizzle `1.0.0` GA has not yet enabled `RQBv2` on `node-mssql`; Query Builder (`db.select()`/`join`), migrations, seeding, `mssqlView`, and all first-party plugins (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`) remain fully supported from day 1.
 
 ### 10. Docs Corpus, Consumer Skills & `arch:check` Fitness Gates
 
@@ -821,7 +859,7 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
    - Transitive closure ban: `drizzle-kit` prohibited outside `@netscript/database-drizzle/control-plane`; `effect` prohibited outside `*/effect`.
    - Domain/contract boundary: `**/domain/**` cannot import `drizzle-orm` **or** `unwrapDrizzle`; `**/contracts/**` may import `@database/dto` and `@netscript/database/contracts` only.
    - Plugin packaging: every JSR-published plugin passes `isolatedDeclarations: true`, `netscript plugin db emit --verify`, `deno publish --dry-run`, and a cold external consumer typecheck.
-   - Space hygiene: unique `pgSchema` per space (except at most one adopted `public` space), FKs restricted to `dependsOn`, and zero dead Prisma shims after W8.
+   - Space hygiene: unique `pgSchema` per space (except at most one adopted `public` space), FKs restricted to `dependsOn`, and zero dead Prisma shims after W9.
 
 ---
 
@@ -832,7 +870,7 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
 3. **Standalone RLS Auto-Transaction & Hook Overhead:** Wrapping standalone queries on RLS-enabled spaces in `BEGIN` + `SET LOCAL` + `COMMIT` adds wire statements compared to bare Spike Lane 8 queries. **Mitigation:** Encourage explicit `db.transaction(...)` for multi-query flows and benchmark the full guarded RLS + observer + sanitized OTel path explicitly in W3/W9.
 4. **Effect 4 Separate Physical Pool (`@effect/sql-pg`):** Until unified with Drizzle's pure-TS PG pool, mixed Promise/Effect ambient transactions are disallowed fail-closed.
 5. **Plugin Author `emit` Step:** While application workspaces enjoy zero codegen, JSR-published plugin authors must run `netscript plugin db emit` to produce `isolatedDeclarations`-clean `space.generated.ts` and importable `migrations.generated.ts`.
-6. **Hard Breaking Cutover (`0.1.0`):** Preserving RFC 0006's No-Compatibility Law means existing `0.0.x` workspaces must run `netscript db adopt` rather than running Prisma and Drizzle side-by-side in one `0.1.0` process, and MSSQL drops out of `0.1.0`.
+6. **Hard Breaking Cutover (`0.1.0`):** Preserving RFC 0006's No-Compatibility Law means existing `0.0.x` workspaces must run `netscript db adopt` rather than running Prisma and Drizzle side-by-side in one `0.1.0` process, while pre-`0.1.0` development ships on an isolated preview branch / pre-release JSR channel.
 
 ---
 
@@ -847,7 +885,13 @@ Pass 1B proved via TypeScript 6.0.3 declaration emission that simply omitting `s
 
 ## Breaking changes and migration
 
-This RFC is a **major breaking change** (label tracking issue and PRs `breaking`; target milestone `0.1.0`).
+This RFC is a **major breaking change** (label tracking issue and PRs `breaking`; target milestone `0.1.0`). Zero backward-compatibility layer is maintained in `0.1.0`.
+
+### Pre-`0.1.0` Preview-Branch, Feature-Flag & JSR Versioning Strategy
+
+Because this architecture replaces NetScript's ORM, plugin space bindings, CLI `db` commands, and Aspire wiring with zero backward-compatibility bridge, waves **W1–W9** must land **prior to `0.1.0` GA** without destabilizing `0.0.x` patch releases (`main` continues accepting urgent Prisma 7 fixes such as `#2736` until cutover):
+1. **Dedicated Integration / Preview Branch (`next/drizzle-v1`) & Pre-Release JSR Channel (`0.1.0-alpha.N` / `0.1.0-rc.N`):** Additive foundation packages (`@netscript/database`, `@netscript/database-drizzle`, `@netscript/database-drizzle-*`) and opt-in scaffolding may be prepared cleanly behind feature flags or on `next/drizzle-v1`, publishing coordinated pre-release versions (`0.1.0-alpha.N`, later `0.1.0-rc.N`) over OIDC in topological DAG order (`@netscript/database` → `@netscript/database-drizzle` → dialect packages → first-party plugins → `@netscript/sdk` → `@netscript/cli` → `@netscript/mcp`).
+2. **`0.1.0` Cutover Gate:** `main` promotes `next/drizzle-v1` (removing the transitional Prisma 7 surface in W9) only after Drizzle `1.0.0` GA lands, all W0–W10 gates pass end-to-end across all four core engines (`postgres`, `mysql`, `mssql`, `turso`/`sqlite`), and canary-pair E2E passes from a clean `0.1.0` JSR CLI install. Exact preview-branch cadence and pre-release JSR version mechanics are finalized in **W0**.
 
 ### One-Shot Adoption Path (`netscript db adopt`, Reusing RFC 0006's Verb)
 
@@ -855,24 +899,25 @@ This RFC is a **major breaking change** (label tracking issue and PRs `breaking`
    - Maps `@default(cuid())` → `$defaultFn(() => createId())` and `@updatedAt` → `$onUpdate(() => new Date())`.
    - Preserves exact `@map(...)` column names and `@@map(...)` table names (including existing `auth_users` / `auth_sessions` mappings).
    - Flags `Decimal` columns explicitly as PostgreSQL `numeric` (`string` in TypeScript, replacing `Prisma.Decimal`) with a migration checklist.
-   - Audits legacy MySQL stringified JSON columns against Drizzle `json` column behavior.
+   - Audits legacy MySQL stringified JSON columns against Drizzle `json` column behavior and SQL Server `nvarchar(max)` ISJSON checks.
 2. **App Metadata-Only Baseline vs Required Plugin Catalog Cutover:** Adoption writes TypeScript spaces, `@database/dto` scaffolds, `migrations.generated.ts`, and per-space `<space>.__ns_migrations` baseline digests. **App-owned** legacy tables may remain in one explicitly adopted `public` space with zero DDL. However, **plugin-owned** PostgreSQL tables (`auth_*`, `saga_*`, `command_*`, `job_*`, `task_*`, `trigger_*` residing in `public` in `0.0.x`) MUST move into their published plugin schemas (`ns_auth`, `ns_sagas`, `ns_workers`, `ns_triggers`) because published JSR plugin packages bind fixed `pgSchema('ns_<plugin>')` definitions; `netscript db adopt` therefore generates an operator-confirmed atomic catalog move (`BEGIN; CREATE SCHEMA IF NOT EXISTS ns_<plugin>; ALTER TABLE public.<tbl> SET SCHEMA ns_<plugin>; ... COMMIT;` — instant metadata-only catalog pointer move with zero table rewrite, plus `<space>.__ns_migrations` seeding) executed in lockstep with updating `database/registry.ts` and rewriting `NETSCRIPT_SAGA_STORE=prisma` → `database`.
 3. **Workspace Cutover:** Updates `database/registry.ts`, `createNetscriptBetterAuth({ space })`, Aspire 17 `apphost.mts`, and removes `.prisma` files, `prisma-studio`, and legacy `db:generate` tasks.
 
-### Phased Implementation Roadmap (Waves W0–W9)
+### Phased Implementation Roadmap (Waves W0–W10)
 
 | Wave | Scope | Objective Exit Gate |
 | --- | --- | --- |
-| **W0** | Upstream verification & Doctrine amendments: pin Drizzle `1.0.0` (tracking GA), confirm Effect 4 GA status, run `@database/dto` browser-bundle size & zero-policy-SQL probe, verify `drizzle-studio` offline/multi-space matrix, archive immutable Spike Lane 8 receipts, amend `06-archetypes.md` (Archetype 2 + Archetype 5 `DatabaseSpaceContribution`), set `packages/prisma-adapter-mysql` to `Defer` in `10-codebase-verdict-and-handoff.md` (preserving closed enum & `discoverDoctrineRoots()` parity), and record AP-3 & AP-17 debt cleanup | Doctrine PR merged + frozen catalog + W0 browser/studio/SDK receipts |
-| **W1** | `@netscript/database` (`/contracts` browser subpath, retained `/commands` & `/connection-strings/{postgres,mysql}` ADO.NET normalizers, 7 narrow server ports, valid `TX_BRAND` on `DbTransactionHandle`, `'db.query.not_found'` + `requireRow`, `DbError` w/ `nextAction`/`policy.denied`/`unknown_commit_outcome`, `DbExecutionContext` w/ `ACTIVE_ASYNC_STORE_PROBES_SYMBOL`) | `isolatedDeclarations: true` (0 errors), 0 ORM deps, browser-import test & `arch:check` green |
-| **W2** | `@netscript/database-drizzle` core (register `packages/database-drizzle` in `10-codebase-verdict-and-handoff.md`, `/dto` w/ `crudSchemas` & `cursorPage`, 4 split interceptors/observers, sanitized OTel w/ injected tracer + `captureText: false` + `MeterPort.forceFlush()`, PG dollar-quote DDL splitter tested on `command-outbox.migration.sql`, plan-bound `MigrationPort` + SHA-256 tamper digests, `/control-plane` SDK wrapper + Post-Pull Normalizer + `plugin db emit`) | Unit + contract tests green on Deno 2.9+ & Node 22/24+; negative leak tests for SQL/PII/URIs & `isolatedDeclarations` |
-| **W3** | `@netscript/database-drizzle-postgres` (register in `10-codebase-verdict-and-handoff.md`, pure-TS wire, 3-principal RLS w/ `FORCE ROW LEVEL SECURITY` + `SystemDbCapability` + pool-of-1 alternating-tenant/cancellation tests, transactional `DbCdcPort` w/ replica-identity delete & crash-between-append-and-ack tests, `/effect` subpath w/ fiber-interruption tests, `/testing` kit, `deno compile` binary size check) | Live PG 18 integration suite green + compiled binary smoke green |
-| **W4** | First-party plugins & consumers: `auth-better-auth` (`createNetscriptBetterAuth({ space })` w/ `drizzleAdapter`), conditional `ns_auth` (`when`), `ns_sagas` (`@netscript/plugin-sagas-core/stores` `'database'` replacing `'prisma'`), `ns_workers`, `ns_triggers`, RFC 0009 `bindCdcStreamProxy` + PG CDC projections, `healthChecks.database` / `findDatabaseHealthCandidates` / `PluginDatabaseConfig.healthClient` / `database-connectivity.ts` (`DbHealthPort.checkHealth()`), `RunningService.stop()` & `StartedService.stop()`, RFC 0012 oRPC procedure-pipeline `dbExecutionContext`, `telemetry/orpc/error-plugin.ts` (sanitized `DbError` HTTP map), `plugin/src/adapter/contract.ts` (`DatabaseSpaceContribution`) | Full plugin & cold external JSR-consumer suites green; zero `$queryRawUnsafe` in sagas |
-| **W5** | `@netscript/cli` & Aspire 17 AppHost: unified `netscript db *` catalog (exit codes `0–4`, `--json` receipts, offline `db check` + `--live`), `netscript db adopt` (atomic plugin `ALTER TABLE ... SET SCHEMA`), Drizzle scaffold + L3 `drizzle.config.ts`, `packages/aspire/config.ts` & camelCase `packages/config/src/domain/schemas/*`, role-scoped `withEnvironment('ConnectionStrings__<target>', ...)` (never `.withReference(db)` superuser creds on `API`/`BG`), `database-permissions.ts` Turso `--allow-ffi` vs `node:sqlite`, `db-migrate-<target>` for all 4 `AutoMigrate` policies, `.withArgs([...])`, `<target>-cli`, `drizzle-studio` / `.withPgWeb()`, drop `npm:pg`, explicit `--mode auto\|aspire\|direct`, isolated-start data isolation | Fixture-AppHost tests + full `deno task e2e:cli run scaffold.runtime --cleanup` + updated `assertConsumerConnectionStringsRedacted` & `verify-credential-rejection` green |
-| **W6** | Multi-engine adapters (register `packages/database-drizzle-{mysql,turso,sqlite}` in `10-codebase-verdict-and-handoff.md`): `@netscript/database-drizzle-mysql` (InnoDB contention + `tags` multi-valued JSON proof), `@netscript/database-drizzle-turso` (`tursodatabase`/`-sync`/`-serverless` + `db sync` + leased workers/sagas + offline refusal), `@netscript/database-drizzle-sqlite`, gated `-pglite`, plus Bun runtime parity check | Cross-engine conformance matrix green + Turso sync/offline tests green |
-| **W7** | Single-policy governed `@netscript/mcp`: extend `CommandPolicy` (`allow`/`confirm`/`deny` incl. `studio`=`deny` & `plugin db emit`), close `execute_command` bypass, planHash/diffHash approval binding, staged `db_pull` confinement, prompt-injection & error sanitization, `analyze_db_bottlenecks` exact `dbLabel` precedence + pool/WAL metrics, update `guidance-concepts.ts` | Dual-entrypoint MCP policy, traversal, prompt-injection, and redaction test suite green |
-| **W8** | **Complete Decommissioning Wave:** Move `packages/prisma-adapter-mysql` to `## Provenance for removed rows`; delete all Prisma shims, adapters (`{postgres,mssql,mysql}.adapter.ts`, `mssql.provider.ts`), legacy `db:*` tasks, `.prisma` scanners, `prismaContract`, `loadPrisma`, legacy `DbSchemaContribution`/`MigrationContribution`, and showcase/scaffold Prisma templates (keeping general `compile-bundler.ts`) | Distributed CLI E2E + repo grep confirms 0 Prisma runtime refs/shims; `deno task check/lint/test/arch:check/e2e:cli` green |
-| **W9** | **Full Docs & Benchmark Gate:** Rewrite all 67 Prisma-referencing / 29 `db:generate`-referencing files under `docs/site/`, add `0.0.x → 0.1.0` upgrade guide, regenerate MCP `publish-assets.generated.ts` & `export-surface-corpus.generated.ts`, refresh `.agents/skills/` + `maint:dogfood-skills`, and run full guarded-runtime (3-principal RLS + hooks + sanitized OTel + durable CDC) Phase C & tail-latency benchmark gate | `docs:lint` green + guarded-runtime throughput, p99 latency, RAM, and CDC durability receipts archived |
+| **W0** | Upstream verification, Doctrine amendments & versioning design: verify Drizzle `1.0.0` GA & MSSQL `RQBv2` readiness, confirm Effect `4.x` GA status, run empirical `@database/dto` browser-bundle size & `drizzle-studio` offline/multi-space matrix checks, verify `drizzle-pulse` embedded WAL caveats, archive immutable Spike Lane 8 receipts, finalize pre-`0.1.0` preview-branch & `0.1.0-alpha.N` JSR publishing design, amend `06-archetypes.md` (Archetype 2 + Archetype 5 `DatabaseSpaceContribution`) & `10-codebase-verdict-and-handoff.md` (`packages/prisma-adapter-mysql` = `Defer`), and record AP-3 & AP-17 debt cleanup | Doctrine PR merged + frozen catalog + W0 browser/studio/SDK/versioning receipts |
+| **W1** | `@netscript/database` kernel (`/contracts` browser subpath, retained `/commands` & `/connection-strings/{postgres,mysql,mssql}` ADO.NET normalizers, 7 narrow server ports, valid `TX_BRAND` on `DbTransactionHandle`, `'db.query.not_found'` + `requireRow`, `DbError` w/ `nextAction`/`policy.denied`/`unknown_commit_outcome`, `DbExecutionContext` w/ `ACTIVE_ASYNC_STORE_PROBES_SYMBOL`) | `isolatedDeclarations: true` (0 errors), 0 ORM deps, browser-import test & `arch:check` green |
+| **W2** | `@netscript/database-drizzle` core (register `packages/database-drizzle` in `10-codebase-verdict-and-handoff.md`, `/dto` w/ `crudSchemas` & `cursorPage`, `defineDbSpace({ views, extensions })`, typed custom SQL helpers, 4 split interceptors/observers, sanitized OTel w/ injected tracer + `captureText: false` + `MeterPort.forceFlush()`, PG dollar-quote DDL splitter tested on `command-outbox.migration.sql`, plan-bound `MigrationPort` + SHA-256 tamper digests, `/control-plane` SDK wrapper + Post-Pull Normalizer + `plugin db emit`) | Unit + contract tests green on Deno 2.9+ & Node 22/24+; negative leak tests for SQL/PII/URIs & `isolatedDeclarations` |
+| **W3** | `@netscript/database-drizzle-postgres` (register in `10-codebase-verdict-and-handoff.md`, pure-TS wire, 3-principal RLS w/ `FORCE ROW LEVEL SECURITY` & `security_invoker` `pgView`s, `pgvector` / `PostGIS` built-ins & custom helpers, `SystemDbCapability` + pool-of-1 alternating-tenant/cancellation tests, `/effect` subpath w/ fiber-interruption tests, `/testing` kit, `deno compile` binary size check) | Live PG 18 integration suite green + compiled binary smoke green |
+| **W4** | **First-Party Drizzle Realtime & Server Caching Integration:** `@netscript/database-drizzle-postgres/realtime` (`drizzle-pulse/embedded` live collections & commit-ordered `lsn` events w/ column pruning) + transactional `DbCdcPort` (`REPEATABLE READ` backfill + composite replica identity + crash-between-append-and-ack tests), RFC 0009 `bindCdcStreamProxy` → `@netscript/plugin-streams` (`ReadableStream` + `tcpConnSse`, zero polling HTTP leaked), **`@netscript/sdk` server caching + `pgMaterializedView` (`CONCURRENTLY`) targeted invalidation** (`@netscript/kv/singleflight` + Redis generation bump), and `@netscript/plugin-triggers` / `@netscript/plugin-workers` idempotent `(event.pk, lsn)` DB-change handlers | Live WAL Realtime / CDC durability tests, view refresh + SDK cache invalidation tests, and RFC 0009 revocation tests green |
+| **W5** | First-party plugin spaces & service/oRPC bindings across **PG / MySQL / MSSQL / SQLite**: `auth-better-auth` (`createNetscriptBetterAuth({ space })` w/ `drizzleAdapter`), conditional `ns_auth` (`when`), `ns_sagas` (`@netscript/plugin-sagas-core/stores` `'database'` replacing `'prisma'`), `ns_workers`, `ns_triggers`, `healthChecks.database` / `findDatabaseHealthCandidates` / `PluginDatabaseConfig.healthClient` / `database-connectivity.ts` (`DbHealthPort.checkHealth()`), `RunningService.stop()` & `StartedService.stop()`, RFC 0012 oRPC procedure-pipeline `dbExecutionContext`, `telemetry/orpc/error-plugin.ts` (sanitized `DbError` HTTP map), `plugin/src/adapter/contract.ts` (`DatabaseSpaceContribution`) | Full plugin & cold external JSR-consumer suites green across dialects; zero `$queryRawUnsafe` in sagas |
+| **W6** | `@netscript/cli` & Aspire 17 AppHost: unified `netscript db *` catalog (exit codes `0–4`, `--json` receipts, offline `db check` + `--live`), `netscript db adopt` (atomic plugin `ALTER TABLE ... SET SCHEMA`), Drizzle scaffold + L3 `drizzle.config.ts`, `AutoSeed: 'on-empty' \| 'manual'` dev convention (`netscript db seed` explicit in prod/CI), `packages/aspire/config.ts` & camelCase `packages/config/src/domain/schemas/*`, role-scoped `withEnvironment('ConnectionStrings__<target>', ...)` (`PG`, `MySQL`, `SqlServer`, never `.withReference(db)` superuser creds on `API`/`BG`), `database-permissions.ts` Turso `--allow-ffi` vs `node:sqlite`, `db-migrate-<target>` for all 4 `AutoMigrate` policies, `.withArgs([...])`, `<target>-cli`, `drizzle-studio` / `.withPgWeb()`, drop `npm:pg`, explicit `--mode auto\|aspire\|direct`, isolated-start data isolation | Fixture-AppHost tests + full `deno task e2e:cli run scaffold.runtime --cleanup` + updated `assertConsumerConnectionStringsRedacted` & `verify-credential-rejection` green |
+| **W7** | Multi-engine adapters (register `packages/database-drizzle-{mysql,mssql,turso,sqlite}` in `10-codebase-verdict-and-handoff.md`): `@netscript/database-drizzle-mysql` (`mysqlView`, InnoDB contention, `tags` multi-valued JSON proof), **`@netscript/database-drizzle-mssql`** (`drizzle-orm/node-mssql`, `mssqlView`, `drizzle-kit`/`drizzle-seed`, Aspire `addSqlServer`, RQBv2 gate verification vs Drizzle 1.0 GA), `@netscript/database-drizzle-turso` (`tursodatabase`/`-sync`/`-serverless` + `sqliteView` + `db sync` + leased workers/sagas + offline refusal), `@netscript/database-drizzle-sqlite`, gated `-pglite`, plus Bun runtime parity check | Cross-engine 4-dialect conformance matrix green + MSSQL/Turso sync tests green |
+| **W8** | Single-policy governed `@netscript/mcp`: extend `CommandPolicy` (`allow`/`confirm`/`deny` incl. `studio`=`deny` & `plugin db emit`), close `execute_command` bypass, planHash/diffHash approval binding, staged `db_pull` confinement, prompt-injection & error sanitization, `analyze_db_bottlenecks` exact `dbLabel` precedence + pool/WAL metrics, update `guidance-concepts.ts` | Dual-entrypoint MCP policy, traversal, prompt-injection, and redaction test suite green |
+| **W9** | **Complete Prisma Decommissioning Wave:** Move `packages/prisma-adapter-mysql` to `## Provenance for removed rows`; delete all Prisma shims, adapters (`{postgres,mssql,mysql}.adapter.ts`), legacy `db:*` tasks, `.prisma` scanners, `prismaContract`, `loadPrisma`, legacy `DbSchemaContribution`/`MigrationContribution`, and showcase/scaffold Prisma templates (retaining `compile-bundler.ts`, `@netscript/database/connection-strings/{postgres,mysql,mssql}`, and adapted `mssql.provider.ts`) | Distributed CLI E2E + repo grep confirms 0 Prisma runtime refs/shims; `deno task check/lint/test/arch:check/e2e:cli` green |
+| **W10** | **Full Docs, Consumer Skills & Benchmark Gate:** Rewrite all 67 Prisma-referencing / 29 `db:generate`-referencing files under `docs/site/`, add `0.0.x → 0.1.0` upgrade guide (including MSSQL & Realtime/Views guides), regenerate MCP `publish-assets.generated.ts` & `export-surface-corpus.generated.ts`, refresh `.agents/skills/` + `maint:dogfood-skills`, and run full guarded-runtime (3-principal RLS + hooks + sanitized OTel + Realtime/Views/SDK server caching + durable CDC) Phase C & tail-latency benchmark gate | `docs:lint` green + guarded-runtime throughput, p99 latency, RAM, and CDC durability receipts archived |
 
 ---
 
@@ -890,31 +935,37 @@ This RFC is a **major breaking change** (label tracking issue and PRs `breaking`
 
 ---
 
-## Unresolved questions
+## Ratified Decisions & W0 Verification Gate
 
-1. **Drizzle `1.0.0` GA & Effect `4.x` GA Timing:** Confirm in W0 whether NetScript `0.1.0` stable cut waits for Drizzle `1.0.0` GA (recommended) and whether `/effect` ships as GA or preview depending on Effect `4.x` stability and unified physical-connection bridging.
-2. **Drizzle Studio Offline & Multi-Engine Verification:** Verify during W0 whether `drizzle-studio` runs fully offline (zero external telemetry/CDN requirements) across PostgreSQL, MySQL, Turso, and SQLite with multi-schema `pgSchema` spaces, or whether `.withPgWeb()` should be the default local PostgreSQL UI alongside `drizzle-studio`.
-3. **First-Start App Seeding Convention:** Decide whether `netscript init` workspaces run app seeders automatically on first empty `aspire start` (guarded by an idempotency marker) or exclusively via explicit `netscript db seed` / `<target>-cli` Dashboard command (recommended: explicit in prod/CI, optional `AutoSeed: 'on-empty' | 'manual'` in dev).
-4. **Browser `@database/dto` Bundle Overhead:** Confirm in W0 whether importing `createSelectSchema(orders)` from `drizzle-orm/zod` + `drizzle-orm/pg-core` keeps Fresh 3 island bundles lean and free of policy SQL, or whether `netscript db dto-emit` should emit pure-Zod DTO modules automatically for browser consumers.
-5. **Post-`0.1.0` MSSQL Strategy:** Decide post-`0.1.0` whether MSSQL graduates to `@netscript/database-drizzle-mssql` once Drizzle v1 MSSQL driver matures on Deno 2.9+.
+All policy and architectural directions previously open in Draft v3 have been **ratified by the maintainer**:
+1. **Formal Adoption & RFC 0006 Supersession (RATIFIED):** Authorize independent `PLAN-EVAL`, merge RFC 0019, supersede RFC 0006 / `#313`, and establish Drizzle ORM v1 as NetScript's official next ORM layer with zero backward-compatibility layer (`No-Compatibility Law`).
+2. **`0.1.0` GA & `/effect` Stability Gate (RATIFIED):** NetScript `0.1.0` stable cut waits for Drizzle `1.0.0` GA, and `/effect` ships GA or preview based on Effect `4.x` GA stability and unified physical-connection bridging. Pre-`0.1.0` implementation lands behind a preview branch and/or `0.1.0-alpha.N`/`-rc.N` pre-release JSR publish channel.
+3. **First-Start App Seeding Convention (RATIFIED):** `netscript db seed` runs explicitly in production and CI; local dev supports optional `AutoSeed: 'on-empty' | 'manual'` guarded by an idempotent seed ledger.
+4. **First-Class MSSQL in `0.1.0` (RATIFIED):** MSSQL is **retained** as a first-class dialect (`@netscript/database-drizzle-mssql`, `drizzle-orm/node-mssql`, `drizzle-kit`, `drizzle-seed`, `mssqlView`). Remaining upstream status check (`mssql` `RQBv2` in Drizzle `1.0.0` GA) is safe to verify before W7 without reworking W1–W6 contracts.
+5. **Extensions, Custom Helpers, Views & First-Party Realtime Priority (RATIFIED):** Built-in extension helpers (`pgvector`, `PostGIS`) + typed custom `SQLWrapper`/`sql` helpers, cross-dialect views (`pgView`, `pgMaterializedView`, `mysqlView`, `sqliteView`, `mssqlView`) paired with `@netscript/sdk` server caching, and first-party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL `DbCdcPort`, `(event.pk, lsn)` idempotency) are priority `0.1.0` layers.
+
+**Remaining W0 Empirical Verification Items (Safe Defaults Locked — Zero Rework Risk):**
+- **`drizzle-studio` Offline & Multi-Engine Check (`W0`):** Verify `drizzle-studio` offline zero-telemetry behavior across all four dialects; if external assets are required offline, `.withPgWeb()` remains the zero-network local Postgres default.
+- **`@database/dto` Browser Bundle Check (`W0`):** Measure Fresh 3 island bundle size importing `drizzle-orm/zod`; if larger than pure-Zod budget, `netscript db dto-emit` emits zero-ORM Zod modules automatically (same `@database/dto` import contract).
+- **`0.1.0` Preview Versioning Design (`W0`):** Finalize exact `0.1.0-alpha.N` / preview branch workflow for W1–W9 integration prior to `main` cutover.
 
 ---
 
 ## Future possibilities
 
 - **`@netscript/database-drizzle-pglite` GA:** Zero-Docker embedded PostgreSQL for instant unit tests and browser/desktop sandboxes once upstream resolves `execProtocolRawStream`.
-- **Re-evaluating `drizzle-pulse`:** Optional reactive query client once upstream adds native push streaming transport and pure Standard Schema v1 support.
 - **GPUIX / Desktop Local-First Sync:** Combining `@netscript/database-drizzle-turso` (`Mode: 'Sync'`) with per-user OS data directory resolution and `@netscript/plugin-streams` for offline-first desktop/mobile NetScript apps.
-- **Transaction-Bound Batching & Read-Replica Routing:** Adopting transaction-scoped pipelining if Drizzle `1.0.0` GA adds it to `PostgresTransaction`, plus primary/replica routing hints and CDC-driven Garnet/Redis cache invalidation.
+- **Transaction-Bound Batching & Read-Replica Routing:** Adopting transaction-scoped pipelining if Drizzle `1.0.0` GA adds it to `PostgresTransaction`, plus primary/replica routing hints.
 - **AI-Assisted Zero-Downtime Evolution:** Pairing `db_plan`'s `missing_hints` with expand-and-contract migration templates inside `@netscript/mcp`.
 
 ---
 
 ## Review Provenance
 
-| Pass | Reviewer / Model | Focus | Disposition in Draft v3 |
+| Pass | Reviewer / Model | Focus | Disposition |
 | --- | --- | --- | --- |
 | **Initial Draft v1** | Neon (`gemini-pro-orchestrator-neon` @ `xhigh`) | First-principles Drizzle v1 architecture, Spike Lane 8 empirical proof, Prisma decommissioning ledger, Aspire 17 primitives | Baseline draft (`678` lines) |
 | **Pass 1A (Complementary)** | Fable 5.2 (`claude-fable-5-2` @ `xhigh`) | DX, ergonomics, E2E seams, contribution layers, CLI/MCP/docs cohesion (`12` `[MUST-FIX]`, `10` `[DX-OPPORTUNITY]`, `12` `[QUESTION]`) | **All resolved:** concrete `database/registry.ts` + L1/L2/L3 ladder, `@database/dto` + `crudSchemas`, unified CLI/Aspire/MCP verb catalog + `CommandPolicy.confirm`, `netscript plugin db emit` + importable `migrations.generated.ts`, dialect subpaths + Plugin×Engine matrix, `ns_triggers`, `netscript db adopt` + No-Compatibility Law, single CDC declaration, split hooks, single-object `pgExtension`, Turso config variant + `db sync`, testing kit, honest 67-file docs sizing |
 | **Pass 1B (Complementary)** | Astra 6.2 (`gpt-6.2-astra` @ `xhigh`) | Architectural rigor, Doctrine/RFC 0006 soundness, `isolatedDeclarations`, RLS/CDC/OTel/Aspire/MCP security & failure modes (`8` `[BLOCKER]`, `8` `[HIGH]`, decommissioning audit, `2` `[MEDIUM]`) | **All resolved:** sound `isolatedDeclarations` boundary, fixed RC.6 `PostgresTransaction` (no `tx.batch()`) + opaque `DbTransactionHandle`, 3-principal RLS + `FORCE ROW LEVEL SECURITY` + `SystemDbCapability`, plan-bound `MigrationPort` + per-space journal, transactional `DbCdcPort` + composite replica identity + endpoint preflight, sanitized `otel({ tracer, captureText: false })` + `MeterPort.forceFlush()`, single-policy MCP closing `execute_command` bypass, Aspire `.withArgs([...])` + all 4 `AutoMigrate` policies + credential gate, Effect 4 physical tx contract, exact `tursodatabase*` & Kit SDK exports, full shipped-consumer ledger, re-sequenced W0–W9 |
 | **Pass 2 (Final Holistic)** | Carbon (`gemini-4-carbon` @ `high`) | Holistic E2E completeness, cross-RFC/Doctrine consistency, exact compiler/runtime/SDK seam audit (`10` `[FINAL-FIX]`, `5` `[POLISH]`) | **All 10 `[FINAL-FIX]` & 5 `[POLISH]` resolved in Draft v3:** fixed `TX_BRAND` `unique symbol` syntax, corrected canonical Doctrine Archetype 2 + `discoverDoctrineRoots()` `Defer`/provenance lifecycle, moved `crudSchemas`/`cursorPage` to `@netscript/database-drizzle/dto`, aligned `@netscript/service` (`defineService`/`StartedService.stop()`/`DbExecutionContext`/RFC 0012 pipeline/`healthChecks.database`), aligned PG CDC w/ RFC 0009 `bindCdcStreamProxy` & fixed companion branch citations, eliminated Aspire `.withReference(db)` superuser leak + retained ADO.NET normalizers + Turso `--allow-ffi`, fixed `appsettings.json` vs `netscript.config.ts`, specified atomic plugin schema cutover in `db adopt`, added `sagas-core`/conditional `ns_auth`/`tags` JSON portability/missing templates, specified `dbLabel` precedence + `studio`/`plugin db emit` MCP tiers, one-line `createNetscriptBetterAuth({ space })`, `db.query.not_found` + `requireRow` HTTP map, offline `db check` default, & exit codes `0–4` |
+| **Draft v4 (Owner Ratification)** | Maintainer (`@rickylabs`) + Neon | Ratified owner decisions on RFC 0019 draft | **All 6 directives incorporated in Draft v4:** retained MSSQL first-class (`@netscript/database-drizzle-mssql`, `drizzle-orm/node-mssql`), expanded Extensions (`pgvector`/`PostGIS` + custom `SQLWrapper` helpers), elevated first-party Drizzle Realtime (`drizzle-pulse/embedded` + PG WAL `DbCdcPort` + `(event.pk, lsn)`) & dialect Views (`pgView`/`pgMaterializedView`/`mysqlView`/`sqliteView`/`mssqlView`) completing `@netscript/sdk` server caching, added pre-`0.1.0` preview-branch / `0.1.0-alpha.N` JSR versioning strategy (re-sequenced W0–W10), ratified Drizzle 1.0 GA + `AutoSeed` + W0 empirical checks |
