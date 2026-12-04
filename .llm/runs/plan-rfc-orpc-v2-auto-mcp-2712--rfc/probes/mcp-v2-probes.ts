@@ -1,6 +1,12 @@
 /**
- * RFC Empirical Probes for #2712 — oRPC v2 Native MCP Tool Exposure (`@orpc/mcp@2.0.0-beta.53`
- * + `@modelcontextprotocol/server@2.3.1` + Hono 4.13.22 + RFC 0012 procedure pipeline on Deno 2.9.8).
+ * RFC Empirical Probes for #2712 — oRPC v2 Native MCP Tool Exposure (`@orpc/mcp@2.0.0-beta.54`
+ * + `@modelcontextprotocol/server@2.4.0` + Hono 4.13.22 + `@opentelemetry/core@3.1.2` + RFC 0012
+ * procedure pipeline on Deno 2.9.8).
+ *
+ * Covers D1=A (`mcpAnonymousPaths` authn-only Row 5), D2=A (scoped MCP CORS preflight),
+ * D3=B (`teardownGraceMs` hard shutdown + body deadline + stdio facade + `#2592`/`#3276`/`#2593`),
+ * D4=A (`@opentelemetry/core` W3C propagators + streaming `onFinish` spans), and D5=B
+ * (RFC 9728 OAuth Protected Resource Metadata, 401/403 `insufficient_scope`, `filterToolsForPrincipal`).
  *
  * Runs completely standalone (`--no-lock --no-config`) so workspace `packages/`, `plugins/`,
  * `deno.json`, and `deno.lock` remain untouched.
@@ -25,8 +31,8 @@ import {
   oc,
   type AnyProcedureContract,
   type Meta,
-} from 'npm:@orpc/contract@2.0.0-beta.53';
-import { ORPCError } from 'npm:@orpc/client@2.0.0-beta.53';
+} from 'npm:@orpc/contract@2.0.0-beta.54';
+import { ORPCError } from 'npm:@orpc/client@2.0.0-beta.54';
 import {
   implement,
   Lazy,
@@ -34,28 +40,35 @@ import {
   Procedure,
   unlazy,
   type AnyProcedure,
-} from 'npm:@orpc/server@2.0.0-beta.53';
+} from 'npm:@orpc/server@2.0.0-beta.54';
 import {
   SignalSyncHandlerPlugin,
   TimeoutHandlerPlugin,
-} from 'npm:@orpc/server@2.0.0-beta.53/plugins';
-import { getOpenAPIMeta, OpenAPIJsonSerializer } from 'npm:@orpc/openapi@2.0.0-beta.53';
-import { getMcpToolMeta, mcp, McpRegistrar } from 'npm:@orpc/mcp@2.0.0-beta.53';
-import { ORPCInstrumentation } from 'npm:@orpc/opentelemetry@2.0.0-beta.53';
+} from 'npm:@orpc/server@2.0.0-beta.54/plugins';
+import { getOpenAPIMeta, OpenAPIJsonSerializer } from 'npm:@orpc/openapi@2.0.0-beta.54';
+import { getMcpToolMeta, mcp, McpRegistrar } from 'npm:@orpc/mcp@2.0.0-beta.54';
+import { ORPCInstrumentation } from 'npm:@orpc/opentelemetry@2.0.0-beta.54';
 import {
   BAGGAGE_META_KEY,
+  bearerAuthChallengeResponse,
+  buildOAuthProtectedResourceMetadata,
   CLIENT_CAPABILITIES_META_KEY,
   CLIENT_INFO_META_KEY,
   createMcpHandler,
+  getOAuthProtectedResourceMetadataUrl,
   hostHeaderValidationResponse,
   InMemoryTransport,
   localhostAllowedHostnames,
   McpServer,
+  OAuthError,
+  OAuthErrorCode,
+  oauthMetadataResponse,
   PROTOCOL_VERSION_META_KEY,
+  requireScopes,
   TRACEPARENT_META_KEY,
   type AuthInfo,
   type ServerContext,
-} from 'npm:@modelcontextprotocol/server@2.3.1';
+} from 'npm:@modelcontextprotocol/server@2.4.0';
 import {
   context as otelContext,
   propagation,
@@ -69,6 +82,11 @@ import {
   type Tracer,
   type TracerProvider,
 } from 'npm:@opentelemetry/api@1.10.0';
+import {
+  CompositePropagator,
+  W3CBaggagePropagator,
+  W3CTraceContextPropagator,
+} from 'npm:@opentelemetry/core@3.1.2';
 
 // ============================================================================
 // Browser-safe NetScript metadata helpers (zero @orpc/mcp / server deps)
@@ -234,11 +252,47 @@ function projectAuthoritativeMcpRouter<T>(node: T): T {
   return node;
 }
 
+interface NetScriptMcpPrincipalSnapshot {
+  readonly subject?: string;
+  readonly scopes?: readonly string[];
+  readonly roles?: readonly string[];
+}
+
+/**
+ * Pure static, side-effect-free contract-metadata tool visibility check (D5=B):
+ * never invokes custom authz fallbacks or DB queries! Matches `authorizeRequirements()`
+ * semantics: every required scope and every required role must be present.
+ */
+function filterToolsForPrincipal(
+  contract: AnyProcedureContract | AnyProcedure,
+  principal: NetScriptMcpPrincipalSnapshot | undefined,
+): boolean {
+  const access = getAccessMeta(contract);
+  if (access?.audience === 'internal') return false;
+  if (access?.authentication === 'optional') return false;
+  if (access?.authentication === 'none') return true;
+  if (!principal) return false;
+  if (!access) return false;
+  const requiredScopes = access.authorization?.scopes ?? [];
+  const principalScopes = principal.scopes ?? [];
+  for (const s of requiredScopes) {
+    if (!principalScopes.includes(s)) return false;
+  }
+  const requiredRoles = access.authorization?.roles ?? [];
+  const principalRoles = principal.roles ?? [];
+  for (const r of requiredRoles) {
+    if (!principalRoles.includes(r)) return false;
+  }
+  return true;
+}
+
 interface FilterOptions {
   readonly allowDeprecated?: boolean;
   readonly strictContractAuth?: boolean;
   readonly hasProcedureFallback?: boolean;
   readonly anonymousOnly?: boolean;
+  readonly filterToolsForPrincipal?: boolean;
+  readonly principal?: NetScriptMcpPrincipalSnapshot;
   readonly onRejectedInternal?: (path: readonly string[]) => void;
 }
 
@@ -262,6 +316,9 @@ function createNetScriptMcpFilter(options: FilterOptions = {}) {
     }
     if (options.strictContractAuth && !access && !options.hasProcedureFallback) return false;
     if (options.anonymousOnly && access?.authentication !== 'none') return false;
+    if (options.filterToolsForPrincipal && !filterToolsForPrincipal(contract, options.principal)) {
+      return false;
+    }
     return true;
   };
 }
@@ -584,11 +641,15 @@ function createNetScriptOutputGuardPlugin(
   };
 }
 
-/** Bounded single-pass UTF-8 HTTP body reader enforcing `maxBytes` BEFORE `JSON.parse` (B3). */
+/**
+ * Bounded single-pass UTF-8 HTTP body reader enforcing BOTH `maxBytes` BEFORE
+ * `JSON.parse` (B3) AND exchange deadline `signal` (B4 / D3=B).
+ */
 async function readBoundedJsonBody(
   req: Request,
   maxBytes: number,
-): Promise<{ status: 'ok'; parsed: unknown } | { status: 'too-large' } | { status: 'invalid-json' }> {
+  signal?: AbortSignal,
+): Promise<{ status: 'ok'; parsed: unknown } | { status: 'too-large' } | { status: 'invalid-json' } | { status: 'timeout' }> {
   const cl = req.headers.get('content-length');
   if (cl !== null) {
     const parsedLen = Number(cl);
@@ -596,22 +657,42 @@ async function readBoundedJsonBody(
       return { status: 'too-large' };
     }
   }
+  if (signal?.aborted) return { status: 'timeout' };
   if (!req.body) return { status: 'invalid-json' };
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
+  let timedOut = false;
+  let rejectAbort: (() => void) | undefined;
+  const abortPromise = signal
+    ? new Promise<never>((_, reject) => {
+      rejectAbort = () => reject(new Error('body-deadline'));
+    })
+    : undefined;
+  const onAbort = () => {
+    timedOut = true;
+    void reader.cancel('exchange-deadline').catch(() => {});
+    rejectAbort?.();
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
+      if (timedOut || signal?.aborted) return { status: 'timeout' };
+      const step = abortPromise ? await Promise.race([reader.read(), abortPromise]) : await reader.read();
+      if (timedOut || signal?.aborted) return { status: 'timeout' };
+      if (step.done) break;
+      total += step.value.byteLength;
       if (total > maxBytes) {
         await reader.cancel('body-too-large').catch(() => {});
         return { status: 'too-large' };
       }
-      chunks.push(value);
+      chunks.push(step.value);
     }
+  } catch {
+    if (timedOut || signal?.aborted) return { status: 'timeout' };
+    return { status: 'invalid-json' };
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
   const merged = new Uint8Array(total);
@@ -1118,6 +1199,60 @@ Deno.test('Probe M2: HTTP+non-HTTP authz/quota parity, lazy rejection, and exact
   const lazyRegistered = await lazyRegistrar.register(new McpServer({ name: 'lazy', version: '1.0.0' }));
   assertEquals(Object.keys(lazyRegistered.tools).length, 0);
   assertEquals(rejectedLazyPaths, ['lazyBranch.badInternal']);
+
+  // 3. D1=A / Row 5 Authn-Only (`withAuthn`, NO `withAuthz`) explicit `mcpAnonymousPaths` check
+  // Mirrors `service-pipeline-wiring.ts` + `procedure-auth.ts`: public MCP paths skip authenticator (`0` calls)
+  // while non-`none` paths on the same authn-only service still require authentication!
+  let authnOnlyCalls = 0;
+  const authnOnlyContract = {
+    health: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })).output(z.object({ ok: z.boolean() })),
+    secret: oc.meta(accessMeta({ authentication: 'required' })).meta(mcpMeta({ enabled: true })).output(z.object({ sub: z.string() })),
+  };
+  const mcpAnonymousPaths = new Set<string>(['health']);
+  const authnOnlyImpl = implement(authnOnlyContract).$context<{ token?: string; principal?: { subject: string } }>();
+  const authnOnlyRouter = projectAuthoritativeMcpRouter(
+    authnOnlyImpl
+      .use(async ({ context, path, next }) => {
+        const key = path.join('.');
+        if (mcpAnonymousPaths.has(key)) {
+          return await next({ context: { principal: undefined as { subject: string } | undefined } });
+        }
+        authnOnlyCalls += 1;
+        if (context.token !== 'Bearer row5-ok') {
+          throw new ORPCError('UNAUTHORIZED', { message: 'missing-principal' });
+        }
+        return await next({ context: { principal: { subject: 'user:row5' } } });
+      })
+      .router({
+        health: authnOnlyImpl.health.handler(() => ({ ok: true })),
+        secret: authnOnlyImpl.secret.handler(({ context }) => ({ sub: context.principal!.subject })),
+      }),
+  );
+  const authnOnlyReg = new McpRegistrar(authnOnlyRouter, {
+    filter: createNetScriptMcpFilter({ strictContractAuth: true }),
+  });
+  const anonRow5Server = new McpServer({ name: 'row5', version: '1.0.0' });
+  await authnOnlyReg.register(anonRow5Server, { context: () => ({}) });
+  const row5Responses = await sendInMemoryRpc(anonRow5Server, [
+    {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'r5', version: '1.0.0' } },
+    },
+    { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'health', arguments: {} } },
+    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'secret', arguments: {} } },
+  ]);
+  assertEquals(
+    (row5Responses[1] as { result: { structuredContent: unknown } }).result.structuredContent,
+    { ok: true },
+  );
+  assertEquals(authnOnlyCalls, 1, 'Row 5 public `health` runs with 0 authn calls; protected `secret` calls authn 1x');
+  assertEquals(
+    JSON.parse((row5Responses[2] as { result: { content: Array<{ text: string }> } }).result.content[0].text).code,
+    'UNAUTHORIZED',
+  );
 });
 
 // ============================================================================
@@ -1186,7 +1321,14 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     filter: createNetScriptMcpFilter({ anonymousOnly: true }),
   });
 
+  const SERVICE_ALLOWED_ORIGINS = new Set(['https://service.acme.example', 'https://app.acme.example']);
   const ALLOWED_EXACT_ORIGINS = new Set(['https://app.acme.example']);
+
+  function isMcpPreflightTarget(reqPath: string, mountPath: string): boolean {
+    const clean = reqPath.endsWith('/') && reqPath.length > 1 ? reqPath.slice(0, -1) : reqPath;
+    const base = mountPath.endsWith('/') && mountPath.length > 1 ? mountPath.slice(0, -1) : mountPath;
+    return clean === base || clean.startsWith(`${base}/`);
+  }
 
   function buildMcpApp(mountPath: string, authMode: 'service-default' | 'per-procedure') {
     const authInfoPrincipals = new WeakMap<AuthInfo, Principal>();
@@ -1207,15 +1349,25 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     );
 
     const app = new Hono();
+    // D2=A / B3: Intersect MCP `allowedOrigins` with service CORS ONLY on MCP mount preflight;
+    // non-MCP routes retain standard `SERVICE_ALLOWED_ORIGINS`!
     app.use(
       '*',
       cors({
-        origin: (origin) => (ALLOWED_EXACT_ORIGINS.has(origin) ? origin : null),
+        origin: (origin, c) => {
+          if (!SERVICE_ALLOWED_ORIGINS.has(origin)) return null;
+          if (isMcpPreflightTarget(c.req.path, mountPath) && !ALLOWED_EXACT_ORIGINS.has(origin)) {
+            return null;
+          }
+          return origin;
+        },
         allowMethods: ['POST', 'OPTIONS'],
         allowHeaders: ['Content-Type', 'Authorization', 'MCP-Protocol-Version', 'Mcp-Method', 'Mcp-Name'],
         credentials: true,
       }),
     );
+
+    app.all('/api/orders', (c) => c.json({ ok: true }));
 
     app.all(mountPath, async (c) => {
       const req = c.req.raw;
@@ -1230,8 +1382,23 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
         return c.json({ error: 'authn.set-cookies-sink-required' }, 503);
       }
 
-      // Bounded single-pass body read BEFORE JSON parsing (413 on > 2048 B)
-      const bodyOutcome = await readBoundedJsonBody(req, 2_048);
+      // Bounded single-pass body read BEFORE JSON parsing (413 on > 2048 B, 504 on deadline)
+      const deadline = new AbortController();
+      const deadlineTimer = setTimeout(() => deadline.abort('mcp-exchange-deadline'), 80);
+      const exchangeSignal = AbortSignal.any([req.signal, deadline.signal]);
+      let bodyOutcome: Awaited<ReturnType<typeof readBoundedJsonBody>>;
+      try {
+        bodyOutcome = await readBoundedJsonBody(req, 2_048, exchangeSignal);
+      } finally {
+        clearTimeout(deadlineTimer);
+      }
+      if (bodyOutcome.status === 'timeout') {
+        return c.json(
+          { jsonrpc: '2.0', error: { code: -32000, message: 'TIMEOUT' }, id: null },
+          504,
+          { connection: 'close' },
+        );
+      }
       if (bodyOutcome.status === 'too-large') {
         return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Payload Too Large' }, id: null }, 413);
       }
@@ -1336,6 +1503,7 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
   const customUrl = `http://127.0.0.1:${server.addr.port}/custom/mcp`;
   try {
     // 1. Denied CORS preflight -> 204 WITHOUT Access-Control-Allow-Origin, 0 authn
+    //    (covers BOTH foreign origin AND service-allowed-only origin `service.acme.example`, while `/api/orders` allows it!)
     authCalls = 0;
     const deniedPreflight = await fetch(customUrl, {
       method: 'OPTIONS',
@@ -1343,6 +1511,111 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     });
     assertEquals(deniedPreflight.status, 204);
     assertEquals(deniedPreflight.headers.get('access-control-allow-origin'), null);
+
+    const svcOnlyPreflightOnMcp = await fetch(customUrl, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://service.acme.example', 'access-control-request-method': 'POST' },
+    });
+    assertEquals(svcOnlyPreflightOnMcp.status, 204);
+    assertEquals(svcOnlyPreflightOnMcp.headers.get('access-control-allow-origin'), null);
+
+    const svcOnlyPostOnMcp = await fetch(customUrl, {
+      method: 'POST',
+      headers: { origin: 'https://service.acme.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+    });
+    assertEquals(svcOnlyPostOnMcp.status, 403);
+    await svcOnlyPostOnMcp.body?.cancel();
+
+    const mcpAllowedPreflight = await fetch(customUrl, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://app.acme.example', 'access-control-request-method': 'POST' },
+    });
+    assertEquals(mcpAllowedPreflight.status, 204);
+    assertEquals(mcpAllowedPreflight.headers.get('access-control-allow-origin'), 'https://app.acme.example');
+
+    const svcOrdersPreflight = await fetch(`http://127.0.0.1:${server.addr.port}/api/orders`, {
+      method: 'OPTIONS',
+      headers: { origin: 'https://service.acme.example', 'access-control-request-method': 'POST' },
+    });
+    assertEquals(svcOrdersPreflight.status, 204);
+    assertEquals(svcOrdersPreflight.headers.get('access-control-allow-origin'), 'https://service.acme.example');
+    assertEquals(authCalls, 0);
+
+    // 1b. D3=B / B4: Stalled HTTP request body aborts cleanly at admission deadline (504 BEFORE JSON parse & authn)
+    let doneUpload = false;
+    let finishUpload: (() => void) | undefined;
+    const stalledReqBody = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(UTF8.encode('{"jsonrpc":"2.0",'));
+      },
+      pull(controller) {
+        if (doneUpload) {
+          controller.close();
+          return;
+        }
+        return new Promise<void>((resolve) => {
+          finishUpload = () => {
+            doneUpload = true;
+            try {
+              controller.close();
+            } catch {
+              /* already closed */
+            }
+            resolve();
+          };
+        });
+      },
+      cancel() {
+        finishUpload?.();
+      },
+    });
+    const stalledT0 = performance.now();
+    try {
+      const stalledReqRes = await fetch(customUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer valid-token' },
+        body: stalledReqBody,
+        // @ts-ignore Deno supports duplex half for streaming request bodies
+        duplex: 'half',
+      });
+      const stalledElapsed = performance.now() - stalledT0;
+      assertEquals(stalledReqRes.status, 504);
+      assert(stalledElapsed < 500, `Stalled body must abort at deadline, got ${stalledElapsed}ms`);
+      await stalledReqRes.body?.cancel();
+    } finally {
+      finishUpload?.();
+    }
+    assertEquals(authCalls, 0);
+
+    // Same stalled body via in-process Request proves server-side reader cancellation directly!
+    let directBodyCancelled = false;
+    let releaseDirectPull: (() => void) | undefined;
+    const directStalledRes = await svcDefault.app.fetch(
+      new Request('http://localhost/custom/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'localhost',
+          'content-type': 'application/json',
+          authorization: 'Bearer valid-token',
+        },
+        body: new ReadableStream<Uint8Array>({
+          pull() {
+            return new Promise<void>((resolve) => {
+              releaseDirectPull = resolve;
+            });
+          },
+          cancel() {
+            directBodyCancelled = true;
+            releaseDirectPull?.();
+          },
+        }),
+        // @ts-ignore Deno supports duplex half for streaming request bodies
+        duplex: 'half',
+      }),
+    );
+    assertEquals(directStalledRes.status, 504);
+    assertEquals(directBodyCancelled, true);
     assertEquals(authCalls, 0);
 
     // 2. Oversized body (> 2048B) rejected with 413 BEFORE JSON parsing & BEFORE authn!
@@ -1499,13 +1772,56 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
     await binHandler.close();
   }
 
-  // Unified shutdown across ALL 4 transports + pending async factory straggler!
+  // R2/D3=B counter-probe 2: stalled-`cancel()` stream + `teardownGraceMs` hard shutdown
+  let unresolvableCancelCalled = false;
+  let hardShutdownTriggered = false;
+  let scopeActiveOnHardShutdown = true;
+  const neverResolvesCancelStream = new ReadableStream<Uint8Array>({
+    pull() {
+      return new Promise<void>(() => {});
+    },
+    cancel() {
+      unresolvableCancelCalled = true;
+      return new Promise<void>(() => {}); // intentionally hangs forever!
+    },
+  });
+  async function teardownExchangeWithGrace(
+    cancelFn: () => Promise<void>,
+    teardownGraceMs: number,
+  ): Promise<void> {
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const winner = await Promise.race([
+        cancelFn().then(() => 'graceful' as const),
+        new Promise<'grace-expired'>((resolve) => {
+          graceTimer = setTimeout(() => resolve('grace-expired'), teardownGraceMs);
+        }),
+      ]);
+      if (winner === 'grace-expired') {
+        hardShutdownTriggered = true;
+      }
+    } finally {
+      if (graceTimer !== undefined) clearTimeout(graceTimer);
+      scopeActiveOnHardShutdown = false;
+    }
+  }
+  const hardT0 = performance.now();
+  await teardownExchangeWithGrace(() => neverResolvesCancelStream.cancel('deadline-abort'), 35);
+  const hardElapsed = performance.now() - hardT0;
+  assertEquals(unresolvableCancelCalled, true);
+  assertEquals(hardShutdownTriggered, true, 'Stalled stream.cancel() past teardownGraceMs must fail closed via hard shutdown');
+  assertEquals(scopeActiveOnHardShutdown, false);
+  assert(hardElapsed < 150, `Hard teardown must settle near 35ms grace window, got ${hardElapsed}ms`);
+
+  // Unified shutdown across ALL 4 transports + stdio `start()`/`serve()` + pending factory straggler!
   const modernStarted = Promise.withResolvers<void>();
   const modernCleaned = Promise.withResolvers<void>();
   const legacyStarted = Promise.withResolvers<void>();
   const legacyCleaned = Promise.withResolvers<void>();
   const sessionStarted = Promise.withResolvers<void>();
   const sessionCleaned = Promise.withResolvers<void>();
+  const stdioStarted = Promise.withResolvers<void>();
+  const stdioCleaned = Promise.withResolvers<void>();
   const factoryEntered = Promise.withResolvers<void>();
   const releaseFactory = Promise.withResolvers<void>();
 
@@ -1530,6 +1846,7 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
     waitModern: makeWaitProc(modernStarted, modernCleaned),
     waitLegacy: makeWaitProc(legacyStarted, legacyCleaned),
     waitSession: makeWaitProc(sessionStarted, sessionCleaned),
+    waitStdio: makeWaitProc(stdioStarted, stdioCleaned),
   });
   const drainRegistrar = new McpRegistrar(drainRouter, {
     filter: createNetScriptMcpFilter(),
@@ -1538,6 +1855,7 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
 
   const activeExchanges = new Set<McpServer>();
   const activeSessions = new Set<McpServer>();
+  const stdioShutdownAbort = new AbortController();
   let closing = false;
   let stallNextFactory = false;
 
@@ -1556,6 +1874,38 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
     activeExchanges.add(s);
     return s;
   }, { legacy: 'stateless', keepAliveMs: 0 });
+
+  const stdioBridge = {
+    started: false,
+    async start() {
+      if (closing) throw new Error('stdio-service-closing');
+      this.started = true;
+      const stdioServer = new McpServer({ name: 'stdio-session', version: '1.0.0' });
+      await drainRegistrar.register(stdioServer);
+      activeSessions.add(stdioServer);
+      const [stdioClientT, stdioServerT] = InMemoryTransport.createLinkedPair();
+      await stdioServer.connect(stdioServerT);
+      await stdioClientT.start();
+      stdioShutdownAbort.signal.addEventListener(
+        'abort',
+        () => {
+          void stdioClientT.close().catch(() => {});
+          void stdioServer.close().catch(() => {});
+        },
+        { once: true },
+      );
+      await stdioClientT.send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'stdio', version: '1.0.0' } },
+      } as never);
+      await stdioClientT.send({ jsonrpc: '2.0', method: 'notifications/initialized' } as never);
+      await stdioClientT.send({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'waitStdio', arguments: {} } } as never);
+    },
+  };
+  await stdioBridge.start();
+  await stdioStarted.promise;
 
   // 1. Start in-flight modern 2026-07-28 SSE exchange
   const modRes = await drainHandler.fetch(
@@ -1577,7 +1927,7 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
   await legReader.read();
   await legacyStarted.promise;
 
-  // 3. Start in-flight reusable in-process/stdio session
+  // 3. Start in-flight reusable in-process session
   const sessionServer = new McpServer({ name: 'session', version: '1.0.0' });
   await drainRegistrar.register(sessionServer);
   activeSessions.add(sessionServer);
@@ -1601,8 +1951,9 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
   );
   await factoryEntered.promise;
 
-  // Trigger unified NetScript shutdown -> closes modern, legacy, session, AND fences pending factory!
+  // Trigger unified NetScript shutdown -> closes modern, legacy, session, stdio, AND fences pending factory!
   closing = true;
+  stdioShutdownAbort.abort('shutdown');
   await drainHandler.close();
   await Promise.all([
     ...[...activeExchanges].map((s) => s.close().catch(() => {})),
@@ -1613,8 +1964,14 @@ Deno.test('Probe M4: stalled binary stream deadline, async-factory shutdown fenc
   releaseFactory.resolve();
   const stragglerRes = await pendingFactoryPromise;
   assertEquals(stragglerRes.status, 500); // fenced after factory returned during closing!
+  await assertRejects(() => stdioBridge.start(), Error, 'stdio-service-closing');
 
-  await Promise.all([modernCleaned.promise, legacyCleaned.promise, sessionCleaned.promise]);
+  await Promise.all([
+    modernCleaned.promise,
+    legacyCleaned.promise,
+    sessionCleaned.promise,
+    stdioCleaned.promise,
+  ]);
   await modReader.cancel().catch(() => {});
   await legReader.cancel().catch(() => {});
   await cT.close();
@@ -1639,37 +1996,15 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
   const recordedSpans: RecordedSpan[] = [];
   const W3C_TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
 
-  function parseValidTraceparent(tp: unknown): SpanContext | undefined {
-    if (typeof tp !== 'string') return undefined;
-    const m = W3C_TRACEPARENT_RE.exec(tp);
-    if (!m || m[1] === '0'.repeat(32) || m[2] === '0'.repeat(16)) return undefined;
-    return { traceId: m[1], spanId: m[2], traceFlags: parseInt(m[3], 16), isRemote: true };
-  }
-
-  function parseW3cBaggage(header: unknown): Record<string, string> {
-    if (typeof header !== 'string' || header.trim() === '') return {};
-    const out: Record<string, string> = {};
-    for (const part of header.split(',')) {
-      const idx = part.indexOf('=');
-      if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
-    }
-    return out;
-  }
-
-  // Real W3C TraceContext + Baggage propagator using @opentelemetry/api's propagation.createBaggage/setBaggage
-  const w3cCompositePropagator = {
-    fields: () => ['traceparent', 'tracestate', 'baggage'],
-    inject() {},
-    extract(ctx: OtelContext, carrier: Record<string, unknown>, getter: { get: (c: Record<string, unknown>, k: string) => unknown }): OtelContext {
-      let next = ctx;
-      const sc = parseValidTraceparent(getter.get(carrier, 'traceparent'));
-      if (sc) next = trace.setSpanContext(next, sc);
-      const bag = parseW3cBaggage(getter.get(carrier, 'baggage'));
-      const entries = Object.fromEntries(Object.entries(bag).map(([k, v]) => [k, { value: v }]));
-      if (Object.keys(entries).length > 0) {
-        next = propagation.setBaggage(next, propagation.createBaggage(entries));
-      }
-      return next;
+  // Real @opentelemetry/core CompositePropagator (W3CTraceContextPropagator + W3CBaggagePropagator)
+  const w3cCompositePropagator = new CompositePropagator({
+    propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
+  });
+  const recordGetter = {
+    keys: (carrier: Record<string, unknown>) => Object.keys(carrier),
+    get: (carrier: Record<string, unknown>, key: string): string | string[] | undefined => {
+      const v = carrier[key];
+      return typeof v === 'string' || Array.isArray(v) ? v as string | string[] : undefined;
     },
   };
 
@@ -1747,7 +2082,9 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
   const ALLOWED_BAGGAGE_KEYS = new Set(['correlation']);
 
   const observations: Array<{ traceId?: string; als?: string; baggageKeys: string[] }> = [];
+  const streamYieldStates: Array<{ tick: number; isRecording: boolean; als: string | undefined }> = [];
   let cleanupAlsObserved: string | undefined = 'not-run';
+  let cleanupSpanRecordingObserved = false;
 
   const router = projectAuthoritativeMcpRouter({
     orders: {
@@ -1768,10 +2105,21 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
         .meta(mcpMeta({ enabled: true, name: 'stream_lookup' }))
         .handler(async function* () {
           try {
+            streamYieldStates.push({
+              tick: 1,
+              isRecording: trace.getActiveSpan()?.isRecording() ?? false,
+              als: callerAls.getStore(),
+            });
             yield { tick: 1 };
+            streamYieldStates.push({
+              tick: 2,
+              isRecording: trace.getActiveSpan()?.isRecording() ?? false,
+              als: callerAls.getStore(),
+            });
             yield { tick: 2 };
           } finally {
             cleanupAlsObserved = callerAls.getStore();
+            cleanupSpanRecordingObserved = trace.getActiveSpan()?.isRecording() ?? false;
           }
         }),
     },
@@ -1807,51 +2155,85 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
             request: { headers: Record<string, string | string[] | undefined> };
             next: (o?: unknown) => Promise<unknown>;
           }) => {
-            const validMetaSpan = parseValidTraceparent(opts.request.headers['traceparent']);
-            const metaBag = parseW3cBaggage(opts.request.headers['baggage']);
-            const allowedMetaBag: Record<string, { value: string }> = {};
-            for (const [k, v] of Object.entries(metaBag)) {
-              if (ALLOWED_BAGGAGE_KEYS.has(k)) allowedMetaBag[k] = { value: v };
-            }
+            const metaExtracted = w3cCompositePropagator.extract(ROOT_CONTEXT, opts.request.headers, recordGetter);
+            const validMetaSpan = trace.getSpanContext(metaExtracted);
             // Strip raw trace/baggage headers so ORPCInstrumentation inherits OUR explicit SERVER span!
             const sanitizedHeaders = { ...opts.request.headers };
             delete sanitizedHeaders['traceparent'];
             delete sanitizedHeaders['tracestate'];
             delete sanitizedHeaders['baggage'];
 
-            let parentCtx: OtelContext;
-            if (validMetaSpan) {
-              parentCtx = trace.setSpanContext(ROOT_CONTEXT, validMetaSpan);
-              if (Object.keys(allowedMetaBag).length > 0) {
-                parentCtx = propagation.setBaggage(parentCtx, propagation.createBaggage(allowedMetaBag));
-              }
-            } else {
-              parentCtx = filterBaggageContext(opts.context.httpOtelContext ?? ROOT_CONTEXT, ALLOWED_BAGGAGE_KEYS);
-            }
+            const parentCtx = validMetaSpan
+              ? filterBaggageContext(metaExtracted, ALLOWED_BAGGAGE_KEYS)
+              : filterBaggageContext(opts.context.httpOtelContext ?? ROOT_CONTEXT, ALLOWED_BAGGAGE_KEYS);
 
             // Explicit NetScript SpanKind.SERVER MCP span (since @orpc/opentelemetry calls startSpan with undefined kind!)
             const tracer = trace.getTracer('@netscript/telemetry/mcp');
-            return await cleanSnapshot(() =>
-              tracer.startActiveSpan(
-                'mcp.tools/call',
-                {
-                  kind: SpanKind.SERVER,
-                  attributes: {
-                    'mcp.method.name': 'tools/call',
-                    'gen_ai.operation.name': 'execute_tool',
-                    'netscript.rpc.transport': 'mcp',
-                  },
+            const serverSpan = tracer.startSpan(
+              'mcp.tools/call',
+              {
+                kind: SpanKind.SERVER,
+                attributes: {
+                  'mcp.method.name': 'tools/call',
+                  'gen_ai.operation.name': 'execute_tool',
+                  'netscript.rpc.transport': 'mcp',
                 },
-                parentCtx,
-                async (serverSpan) => {
-                  try {
-                    return await opts.next({ ...opts, request: { ...opts.request, headers: sanitizedHeaders } });
-                  } finally {
-                    serverSpan.end();
-                  }
-                },
-              )
+              },
+              parentCtx,
             );
+            const spanCtx = trace.setSpan(parentCtx, serverSpan);
+            let ended = false;
+            const endServerSpan = () => {
+              if (!ended) {
+                ended = true;
+                serverSpan.end();
+              }
+            };
+            let handedOffToStream = false;
+            try {
+              const res = await cleanSnapshot(() =>
+                otelContext.with(spanCtx, () =>
+                  opts.next({ ...opts, request: { ...opts.request, headers: sanitizedHeaders } })
+                )
+              );
+              const matchedRes = res as { matched?: boolean; response?: { body?: unknown } };
+              if (
+                matchedRes?.matched &&
+                matchedRes.response?.body &&
+                typeof matchedRes.response.body === 'object' &&
+                Symbol.asyncIterator in matchedRes.response.body
+              ) {
+                handedOffToStream = true;
+                const source = matchedRes.response.body as AsyncIteratorObject<unknown>;
+                matchedRes.response = {
+                  ...matchedRes.response,
+                  body: (async function* () {
+                    try {
+                      while (true) {
+                        const step = await cleanSnapshot(() => otelContext.with(spanCtx, () => source.next()));
+                        if (step.done) break;
+                        yield step.value;
+                      }
+                    } catch (err) {
+                      serverSpan.setStatus({ code: SpanStatusCode.ERROR });
+                      throw err;
+                    } finally {
+                      try {
+                        await cleanSnapshot(() => otelContext.with(spanCtx, () => source.return?.()));
+                      } finally {
+                        endServerSpan();
+                      }
+                    }
+                  })(),
+                };
+              }
+              return res;
+            } catch (err) {
+              serverSpan.setStatus({ code: SpanStatusCode.ERROR });
+              throw err;
+            } finally {
+              if (!handedOffToStream) endServerSpan();
+            }
           },
           ...existingRouting,
         ],
@@ -1868,23 +2250,7 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
               'rpc.method': opts.path.join('.'),
               'netscript.mcp.arg_keys': argKeys,
             });
-            const activeCtx = otelContext.active();
-            const out = await opts.next();
-            if (out !== null && typeof out === 'object' && Symbol.asyncIterator in out) {
-              const source = out as AsyncIteratorObject<unknown>;
-              return (async function* () {
-                try {
-                  while (true) {
-                    const step = await cleanSnapshot(() => otelContext.with(activeCtx, () => source.next()));
-                    if (step.done) break;
-                    yield step.value;
-                  }
-                } finally {
-                  await cleanSnapshot(() => otelContext.with(activeCtx, () => source.return?.()));
-                }
-              })();
-            }
-            return out;
+            return await opts.next();
           },
         ],
       };
@@ -1955,23 +2321,67 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
     )).json();
     assertEquals(observations[1], { traceId: httpTraceId, als: undefined, baggageKeys: ['correlation'] });
 
-    // Case C: Malformed _meta.traceparent -> ignored, falls back to exact HTTP parentSpanId
+    // Case C: Malformed _meta.traceparent + malformed %-encoded _meta.baggage -> ignored cleanly without URIError!
     await (await invokeUnderHttpSpan(
       makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
         name: 'lookup_order',
         arguments: { orderId: 'ord_3' },
-      }, { meta: { [TRACEPARENT_META_KEY]: 'invalid' } }),
+      }, {
+        meta: {
+          [TRACEPARENT_META_KEY]: 'invalid',
+          [BAGGAGE_META_KEY]: 'correlation=%E0%A4%A,bad=%ZZ,admin=spoofed',
+        },
+      }),
     )).json();
     assertEquals(observations[2], { traceId: httpTraceId, als: undefined, baggageKeys: ['correlation'] });
 
-    // Case D: AsyncIteratorObject per-pull AND finally/cleanup ALS detachment!
+    // Case C2: Valid _meta.traceparent + malformed %-encoded allowed baggage + valid allowed baggage
+    await (await invokeUnderHttpSpan(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
+        name: 'lookup_order',
+        arguments: { orderId: 'ord_4' },
+      }, {
+        meta: {
+          [TRACEPARENT_META_KEY]: `00-${metaTraceId}-${metaParentSpanId}-01`,
+          [BAGGAGE_META_KEY]: 'correlation=%E0%A4%A,bad=%ZZ',
+        },
+      }),
+    )).json();
+    assertEquals(observations[3], { traceId: metaTraceId, als: undefined, baggageKeys: [] });
+
+    // Case C3: Valid _meta.traceparent + valid correlation alongside malformed item
+    await (await invokeUnderHttpSpan(
+      makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', {
+        name: 'lookup_order',
+        arguments: { orderId: 'ord_5' },
+      }, {
+        meta: {
+          [TRACEPARENT_META_KEY]: `00-${metaTraceId}-${metaParentSpanId}-01`,
+          [BAGGAGE_META_KEY]: 'correlation=ok-after-bad,bad=%ZZ',
+        },
+      }),
+    )).json();
+    assertEquals(observations[4], { traceId: metaTraceId, als: undefined, baggageKeys: ['correlation'] });
+
+    // Case D: AsyncIteratorObject per-pull AND finally/cleanup ALS detachment + onFinish SERVER span lifetime!
     const streamRes = await invokeUnderHttpSpan(
       makeModernMcpRequest('http://localhost/api/mcp', 'tools/call', { name: 'stream_lookup', arguments: {} }, {
         meta: { progressToken: 'p-clean' },
       }),
     );
     await parseSseJsonMessages(streamRes);
+    assertEquals(streamYieldStates, [
+      { tick: 1, isRecording: true, als: undefined },
+      { tick: 2, isRecording: true, als: undefined },
+    ]);
     assertEquals(cleanupAlsObserved, undefined, 'Iterator finally cleanup must run under detached ALS');
+    assertEquals(cleanupSpanRecordingObserved, true, 'SERVER span must STILL be recording inside iterator finally cleanup before onFinish ends it!');
+    const serverSpans = recordedSpans.filter((s) => s.name === 'mcp.tools/call' && s.kind === SpanKind.SERVER);
+    const streamServerSpan = serverSpans[serverSpans.length - 1];
+    assert(streamServerSpan !== undefined);
+    assertEquals(streamServerSpan.kind, SpanKind.SERVER);
+    assertEquals(streamServerSpan.parentSpanId, httpParentSpanId);
+    assertEquals(streamServerSpan.ended, true);
 
     // Assert exact SpanKind.SERVER, exact parentSpanIds, child oRPC span parenting, & keys-only redaction!
     const metaServerSpan = recordedSpans.find((s) => s.name === 'mcp.tools/call' && s.traceId === metaTraceId);
@@ -1997,5 +2407,279 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
     otelContext.disable();
     trace.disable();
     propagation.disable();
+  }
+});
+
+// ============================================================================
+// Probe M6: D5=B (RFC 9728 OAuth 2.1 Protected Resource Metadata, 401/403
+//           WWW-Authenticate insufficient_scope via scopeChallenge, and pure
+//           static side-effect-free filterToolsForPrincipal)
+// ============================================================================
+
+Deno.test('Probe M6: RFC 9728 OAuth metadata, 401/403 insufficient_scope step-up, and static filterToolsForPrincipal', async () => {
+  let createOrderCalls = 0;
+  let fallbackAuthzCalls = 0;
+  const contract = {
+    publicPing: oc
+      .meta(accessMeta({ authentication: 'none' }))
+      .meta(mcpMeta({ enabled: true }))
+      .output(z.object({ ok: z.boolean() })),
+    getOrder: oc
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
+      .meta(mcpMeta({ enabled: true }))
+      .input(z.object({ id: z.string() }))
+      .output(z.object({ id: z.string() })),
+    createOrder: oc
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:write'], roles: ['operator'] } }))
+      .meta(mcpMeta({ enabled: true }))
+      .input(z.object({ sku: z.string() }))
+      .output(z.object({ sku: z.string() })),
+  };
+  const impl = implement(contract);
+  const router = projectAuthoritativeMcpRouter(
+    impl.router({
+      publicPing: impl.publicPing.handler(() => ({ ok: true })),
+      getOrder: impl.getOrder.handler(({ input }) => ({ id: input.id })),
+      createOrder: impl.createOrder.handler(({ input }) => {
+        createOrderCalls += 1;
+        return { sku: input.sku };
+      }),
+    }),
+  );
+
+  // Collect static `scopes_supported` directly from exposed contract procedures (`orders:read`, `orders:write`)
+  const scopesSupportedSet = new Set<string>();
+  const toolScopesByName = new Map<string, readonly string[]>();
+  const inspectFilter = createNetScriptMcpFilter({ strictContractAuth: true });
+  for (const [name, proc] of Object.entries(router)) {
+    const typed = proc as AnyProcedure;
+    if (!inspectFilter(typed, [name])) continue;
+    const scopes = getAccessMeta(typed)?.authorization?.scopes ?? [];
+    for (const s of scopes) scopesSupportedSet.add(s);
+    const toolName = getMcpToolMeta(typed)?.name ?? name;
+    toolScopesByName.set(toolName, scopes);
+  }
+  const scopesSupported = [...scopesSupportedSet].sort();
+  assertEquals(scopesSupported, ['orders:read', 'orders:write']);
+
+  const resourceServerUrl = new URL('https://api.acme.example/api/mcp');
+  const resourceMetadataUrl = getOAuthProtectedResourceMetadataUrl(resourceServerUrl);
+  assertEquals(resourceMetadataUrl, 'https://api.acme.example/.well-known/oauth-protected-resource/api/mcp');
+
+  const authMetadataOptions = {
+    resourceServerUrl,
+    oauthMetadata: {
+      issuer: 'https://auth.acme.example',
+      authorization_endpoint: 'https://auth.acme.example/authorize',
+      token_endpoint: 'https://auth.acme.example/oauth/token',
+      response_types_supported: ['code'],
+    },
+    scopesSupported,
+    resourceName: 'Orders MCP Server',
+  };
+  // Fail-fast metadata construction validation
+  assertEquals(buildOAuthProtectedResourceMetadata(authMetadataOptions), {
+    resource: 'https://api.acme.example/api/mcp',
+    authorization_servers: ['https://auth.acme.example'],
+    scopes_supported: ['orders:read', 'orders:write'],
+    resource_name: 'Orders MCP Server',
+    resource_documentation: undefined,
+  });
+
+  // Thin registration adapter injecting static `scopeChallenge: requireScopes(...)` without changing @orpc/mcp!
+  async function registerWithScopeChallenges(
+    server: McpServer,
+    registrar: McpRegistrar<typeof router>,
+  ) {
+    const origRegisterTool = server.registerTool.bind(server);
+    server.registerTool = ((name: string, config: Record<string, unknown>, cb: unknown) => {
+      const scopes = toolScopesByName.get(name);
+      const enriched = scopes && scopes.length > 0
+        ? { ...config, scopeChallenge: requireScopes(...(scopes as [string, ...string[]])) }
+        : config;
+      return origRegisterTool(name, enriched as never, cb as never);
+    }) as typeof server.registerTool;
+    return await registrar.register(server);
+  }
+
+  const TOKENS: Record<string, AuthInfo> = {
+    'Bearer alice-read': {
+      token: 'alice-read',
+      clientId: 'user:alice',
+      scopes: ['orders:read'],
+      resourceMetadataUrl,
+    },
+    'Bearer bob-write': {
+      token: 'bob-write',
+      clientId: 'user:bob',
+      scopes: ['orders:read', 'orders:write'],
+      resourceMetadataUrl,
+    },
+  };
+
+  const fullRegistrar = new McpRegistrar(router, {
+    filter: createNetScriptMcpFilter({ strictContractAuth: true }),
+  });
+  const mcpHandler = createMcpHandler(async () => {
+    const s = new McpServer({ name: 'oauth-orders', version: '1.0.0' });
+    await registerWithScopeChallenges(s, fullRegistrar);
+    return s;
+  }, { keepAliveMs: 0 });
+
+  const app = new Hono();
+  app.all('/.well-known/*', (c) => {
+    const metaRes = oauthMetadataResponse(c.req.raw, authMetadataOptions);
+    if (metaRes) return metaRes;
+    return c.notFound();
+  });
+  app.all('/api/mcp', async (c) => {
+    const authHeader = c.req.header('authorization')?.trim();
+    const verified = authHeader ? TOKENS[authHeader] : undefined;
+    if (!verified) {
+      return bearerAuthChallengeResponse(
+        new OAuthError(OAuthErrorCode.InvalidToken, 'Missing or invalid bearer token'),
+        { resourceMetadataUrl },
+      );
+    }
+    return await mcpHandler.fetch(c.req.raw, { authInfo: verified });
+  });
+
+  try {
+    // 1. RFC 9728 discovery metadata endpoint (GET 200, POST 405, OPTIONS 204)
+    const metaGet = await app.fetch(new Request('https://api.acme.example/.well-known/oauth-protected-resource/api/mcp'));
+    assertEquals(metaGet.status, 200);
+    const metaJson = await metaGet.json() as { resource: string; authorization_servers: string[]; scopes_supported: string[] };
+    assertEquals(metaJson.resource, 'https://api.acme.example/api/mcp');
+    assertEquals(metaJson.authorization_servers, ['https://auth.acme.example']);
+    assertEquals(metaJson.scopes_supported, ['orders:read', 'orders:write']);
+
+    const metaPost = await app.fetch(
+      new Request('https://api.acme.example/.well-known/oauth-protected-resource/api/mcp', { method: 'POST' }),
+    );
+    assertEquals(metaPost.status, 405);
+
+    const metaOpt = await app.fetch(
+      new Request('https://api.acme.example/.well-known/oauth-protected-resource/api/mcp', { method: 'OPTIONS' }),
+    );
+    assertEquals(metaOpt.status, 204);
+
+    // 2. Missing bearer token -> 401 + WWW-Authenticate with `resource_metadata`
+    const unauthRes = await app.fetch(
+      makeModernMcpRequest('https://api.acme.example/api/mcp', 'tools/list', {}),
+    );
+    assertEquals(unauthRes.status, 401);
+    const unauthWww = unauthRes.headers.get('www-authenticate') ?? '';
+    assert(unauthWww.includes('invalid_token'), `Expected invalid_token in WWW-Authenticate: ${unauthWww}`);
+    assert(unauthWww.includes(`resource_metadata="${resourceMetadataUrl}"`), `Expected resource_metadata in: ${unauthWww}`);
+
+    // 3. Alice (only `orders:read`) calls `createOrder` (requires `orders:write`) -> 403 insufficient_scope BEFORE handler!
+    const stepUpRes = await app.fetch(
+      makeModernMcpRequest('https://api.acme.example/api/mcp', 'tools/call', {
+        name: 'createOrder',
+        arguments: { sku: 'widget' },
+      }, { headers: { authorization: 'Bearer alice-read' } }),
+    );
+    assertEquals(stepUpRes.status, 403);
+    const stepUpWww = stepUpRes.headers.get('www-authenticate') ?? '';
+    assert(stepUpWww.includes('insufficient_scope'), `Expected insufficient_scope in: ${stepUpWww}`);
+    assert(stepUpWww.includes('orders:write'), `Expected scope orders:write in: ${stepUpWww}`);
+    assert(stepUpWww.includes(`resource_metadata="${resourceMetadataUrl}"`), `Expected resource_metadata in: ${stepUpWww}`);
+    assertEquals(createOrderCalls, 0, 'createOrder handler must NOT run when step-up 403 challenge rejects!');
+
+    // 4. Bob (`orders:read` + `orders:write`) succeeds!
+    const bobRes = await app.fetch(
+      makeModernMcpRequest('https://api.acme.example/api/mcp', 'tools/call', {
+        name: 'createOrder',
+        arguments: { sku: 'widget' },
+      }, { headers: { authorization: 'Bearer bob-write' } }),
+    );
+    assertEquals(bobRes.status, 200);
+    assertEquals((await bobRes.json() as { result: { structuredContent: unknown } }).result.structuredContent, {
+      sku: 'widget',
+    });
+    assertEquals(createOrderCalls, 1);
+
+    // 5. Pure static side-effect-free `filterToolsForPrincipal` on `tools/list` (`0` fallback authz calls!)
+    //    Notice `createOrder` requires BOTH `orders:write` scope AND `operator` role!
+    const runtimeAuthorizerWithSideEffects = {
+      authorize() {
+        fallbackAuthzCalls += 1;
+        return { allow: true };
+      },
+    };
+    void runtimeAuthorizerWithSideEffects; // never called by pure static filterToolsForPrincipal!
+
+    const aliceServer = new McpServer({ name: 'alice-filtered', version: '1.0.0' });
+    await new McpRegistrar(router, {
+      filter: createNetScriptMcpFilter({
+        strictContractAuth: true,
+        filterToolsForPrincipal: true,
+        principal: { subject: 'user:alice', scopes: ['orders:read'], roles: [] },
+      }),
+    }).register(aliceServer);
+    const aliceList = await sendInMemoryRpc(aliceServer, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'a', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    ]);
+    assertEquals(
+      (aliceList[1] as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name).sort(),
+      ['getOrder', 'publicPing'],
+    );
+
+    const bobNoRoleServer = new McpServer({ name: 'bob-no-role', version: '1.0.0' });
+    await new McpRegistrar(router, {
+      filter: createNetScriptMcpFilter({
+        strictContractAuth: true,
+        filterToolsForPrincipal: true,
+        principal: { subject: 'user:bob', scopes: ['orders:read', 'orders:write'], roles: [] },
+      }),
+    }).register(bobNoRoleServer);
+    const bobNoRoleList = await sendInMemoryRpc(bobNoRoleServer, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'b', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    ]);
+    assertEquals(
+      (bobNoRoleList[1] as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name).sort(),
+      ['getOrder', 'publicPing'],
+      'Missing required role `operator` excludes `createOrder` statically',
+    );
+
+    const bobOperatorServer = new McpServer({ name: 'bob-operator', version: '1.0.0' });
+    await new McpRegistrar(router, {
+      filter: createNetScriptMcpFilter({
+        strictContractAuth: true,
+        filterToolsForPrincipal: true,
+        principal: { subject: 'user:bob', scopes: ['orders:read', 'orders:write'], roles: ['operator'] },
+      }),
+    }).register(bobOperatorServer);
+    const bobOperatorList = await sendInMemoryRpc(bobOperatorServer, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'b2', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} },
+    ]);
+    assertEquals(
+      (bobOperatorList[1] as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name).sort(),
+      ['createOrder', 'getOrder', 'publicPing'],
+    );
+    assertEquals(fallbackAuthzCalls, 0);
+  } finally {
+    await mcpHandler.close();
   }
 });

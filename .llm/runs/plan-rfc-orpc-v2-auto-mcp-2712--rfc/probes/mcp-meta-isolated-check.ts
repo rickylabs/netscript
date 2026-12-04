@@ -1,11 +1,11 @@
 /**
  * Standalone browser-lib (`esnext` + `dom`, zero `deno.ns` / `node:*`) and
  * `isolatedDeclarations: true` probe for `@netscript/contracts/mcp` public exports
- * across BOTH oRPC v1 (`@orpc/contract@1.16.6`) and oRPC v2 (`@orpc/contract@2.0.0-beta.53`).
+ * across BOTH oRPC v1 (`@orpc/contract@1.16.6`) and oRPC v2 (`@orpc/contract@2.0.0-beta.54`).
  */
 
 import { oc as ocV1 } from 'npm:@orpc/contract@1.16.6';
-import { oc as ocV2 } from 'npm:@orpc/contract@2.0.0-beta.53';
+import { oc as ocV2 } from 'npm:@orpc/contract@2.0.0-beta.54';
 
 /** MCP tool behavior annotations mirrored structurally (zero vendor types). */
 export interface NetScriptMcpToolAnnotations {
@@ -83,7 +83,7 @@ export function getMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScriptMc
   return procedure['~orpc'].meta?.['mcp'] as NetScriptMcpMeta | undefined;
 }
 
-// Consumer composition check on v1 (`1.16.6`) and v2 (`2.0.0-beta.53`) under browser lib + isolatedDeclarations
+// Consumer composition check on v1 (`1.16.6`) and v2 (`2.0.0-beta.54`) under browser lib + isolatedDeclarations
 const _v1Consumer = ocV1
   .route({ method: 'GET', path: '/orders/{id}' })
   .meta({ access: { authentication: 'required' } })
