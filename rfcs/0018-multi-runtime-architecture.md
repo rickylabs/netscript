@@ -1,11 +1,11 @@
 ---
 rfc: 0018
 title: Multi-Runtime Architecture (@netscript/runtime, Portability, Multi-Runtime CI & Docs Matrix)
-status: Draft
+status: Accepted
 authors: ['NetScript Architecture Maintainers']
 created: 2026-12-03
-tracking-issue: Pending milestone/epic creation upon Round-9 Hydrogen verification PASS
-target-milestone: Multi-Runtime Architecture
+tracking-issue: https://github.com/rickylabs/netscript/issues/2816
+target-milestone: Multi-Runtime Architecture (0.2.0)
 ---
 
 # Multi-Runtime Architecture (`@netscript/runtime`, Portability & Multi-Runtime CI/Docs)
@@ -984,7 +984,11 @@ markers; portable callers adopt explicit `./portable` entrypoints and durable ba
 
 ## Locked Owner Decisions (`LD-1`–`LD-4`)
 
-All owner design forks from pre-evaluation are **locked** — zero unresolved owner forks remain:
+All owner design forks from pre-evaluation are **locked** — zero unresolved owner forks remain.
+Accepted on `2026-12-04` as the **NetScript `0.2.0` release gate** (tracked via
+[Epic `#2816`](https://github.com/rickylabs/netscript/issues/2816), Milestone `#39`), scheduled to
+begin once all foundational `0.1.0` RFCs (Drizzle ORM v1 `#2789`, Fresh 3 Web Runtime `#2803`, oRPC
+v2 / Query / MCP) have merged:
 
 1. **`LD-1` — Distribution (`@jsr` Compat + `deno pack` CI Gate):** Rely solely on JSR and `@jsr/*`
    npm compatibility; do **not** add an npmjs publish pipeline in this epic; gate every `supported`
