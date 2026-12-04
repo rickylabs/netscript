@@ -2752,20 +2752,39 @@ self.onmessage = async () => {
 
     // 1. Remote HTTP intermediary importing an HTTPS-mapped local helper that spawns a leaf worker.
     let serverHits = 0;
+    let dynMidHits = 0;
+    let dynNextHits = 0;
     const server = Deno.serve({ port: 0, onListen: () => {} }, (req) => {
-      serverHits += 1;
-      if (new URL(req.url).pathname === '/mid.ts') {
+      const pathname = new URL(req.url).pathname;
+      if (pathname === '/mid.ts') {
+        serverHits += 1;
         return new Response(
           `export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n`,
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/dyn-mid.ts') {
+        dynMidHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const m = await import("./dyn-next.ts");\n  return m.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/dyn-next.ts') {
+        dynNextHits += 1;
+        return new Response(
+          `export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      serverHits += 1;
       return new Response('not found', { status: 404 });
     });
 
     const remoteProject = join(outer, 'remote-project');
     let bundledBinPath = '';
     let cachedBinPath = '';
+    let dynCachedBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -2880,6 +2899,165 @@ console.log(JSON.stringify(result));
         true,
       );
       cachedBinPath = warmCachedOk.outputPath;
+
+      // 1b. Partially warmed HTTP intermediary with cold dynamic child must fail cachedOnly offline.
+      const dynSvc = join(remoteProject, 'services', 'remote-dyn-mid');
+      await Deno.mkdir(join(dynSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(dynSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(dynSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(dynSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheDynMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/dyn-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheDynMid.success, true, new TextDecoder().decode(cacheDynMid.stderr));
+      assertEquals(dynMidHits, 1);
+      // Evict only the transitive dynamic child from DENO_DIR to match a partially warmed cache.
+      const dynNextDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode('/dyn-next.ts')),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, dynNextDigest),
+      );
+      dynNextHits = 0;
+
+      const dynTarget: CompileTarget = {
+        name: 'remote-dyn-mid',
+        type: 'service',
+        entrypoint: 'services/remote-dyn-mid/src/main.ts',
+        workdir: 'services/remote-dyn-mid',
+        permissions: ['--allow-all'],
+      };
+      const partialCachedFail = await compileTarget(dynTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(partialCachedFail.success, false);
+      assertEquals(partialCachedFail.bundled, false);
+      assertStringIncludes(partialCachedFail.error ?? '', 'Cached-only');
+      assertEquals(dynNextHits, 0);
+      assertEquals(
+        await Deno.stat(partialCachedFail.outputPath).then(() => true, () => false),
+        false,
+      );
+      assertEquals(
+        await Deno.stat(join(remoteProject, '.compile-remote-dyn-mid.json'))
+          .then(() => true, () => false),
+        false,
+      );
+
+      const cacheDynNext = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/dyn-next.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheDynNext.success, true, new TextDecoder().decode(cacheDynNext.stderr));
+      assertEquals(dynNextHits, 1);
+
+      const dynCachedOk = await compileTarget(dynTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(dynCachedOk.success, true, dynCachedOk.error);
+      assertEquals(dynCachedOk.bundled, false);
+      assertEquals(dynNextHits, 1);
+      assertEquals(
+        dynCachedOk.includedPaths?.includes('services/remote-dyn-mid/lib/worker.ts'),
+        true,
+      );
+      assertEquals(
+        dynCachedOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      dynCachedBinPath = dynCachedOk.outputPath;
+
+      // 1c. Static 404 worker dependency fails closed even when bundling is enabled.
+      const errSvc = join(remoteProject, 'services', 'remote-404-worker');
+      await Deno.mkdir(join(errSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(errSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(errSvc, 'lib', 'worker.ts'),
+        `import { missing } from 'http://127.0.0.1:${port}/missing-404.ts';
+self.onmessage = () => { self.postMessage(missing); };
+`,
+      );
+      await Deno.writeTextFile(
+        join(errSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const err404Fail = await compileTarget(
+        {
+          name: 'remote-404-worker',
+          type: 'service',
+          entrypoint: 'services/remote-404-worker/src/main.ts',
+          workdir: 'services/remote-404-worker',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          requireBundle: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(err404Fail.success, false);
+      assertEquals(err404Fail.bundled, false);
+      assertStringIncludes(err404Fail.error ?? '', 'missing-404.ts');
+      for (
+        const leftover of [
+          err404Fail.outputPath,
+          join(remoteProject, '.compile-remote-404-worker.json'),
+          join(errSvc, 'src', '.bundle-remote-404-worker.js'),
+          join(errSvc, 'src', '.bundle-remote-404-worker.js.map'),
+        ]
+      ) {
+        assertEquals(await Deno.stat(leftover).then(() => true, () => false), false);
+      }
     } finally {
       await server.shutdown();
     }
@@ -2890,6 +3068,10 @@ console.log(JSON.stringify(result));
     );
     assertEquals(
       await runDetached(cachedBinPath, remoteProject, 'remote-mid-worker-cached'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(dynCachedBinPath, remoteProject, 'remote-dyn-mid-cached'),
       '"mixed:leaf"',
     );
 

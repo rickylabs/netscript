@@ -237,7 +237,7 @@ export async function compileTarget(
         error: error instanceof Error ? error.message : String(error),
         profile: v8Profile.profile,
         v8Flags: v8Profile.flagsArray,
-        bundled: Boolean(bundlePath),
+        bundled: false,
       };
     }
     const includeFlags = resolvedIncludes.flatMap((p) => [

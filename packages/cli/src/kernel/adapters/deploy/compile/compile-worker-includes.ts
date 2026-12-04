@@ -55,6 +55,10 @@ interface DenoInfoJson {
 interface DenoInfoScanResult {
   readonly localPaths: string[];
   readonly unresolvedRemoteHttpSpecs: string[];
+  readonly unresolvedRemoteHttpErrors: ReadonlyArray<{
+    readonly specifier: string;
+    readonly error: string;
+  }>;
   readonly hasErrors: boolean;
 }
 
@@ -98,12 +102,16 @@ async function runDenoInfoJson(
     if (!Array.isArray(parsed.modules)) return null;
     const localPaths: string[] = [];
     const unresolvedRemoteHttpSpecs: string[] = [];
+    const unresolvedRemoteHttpErrors: Array<
+      { readonly specifier: string; readonly error: string }
+    > = [];
     let hasErrors = false;
     for (const mod of parsed.modules) {
       if (typeof mod.error === 'string') {
         hasErrors = true;
         if (typeof mod.specifier === 'string' && /^https?:\/\//i.test(mod.specifier)) {
           unresolvedRemoteHttpSpecs.push(mod.specifier);
+          unresolvedRemoteHttpErrors.push({ specifier: mod.specifier, error: mod.error });
         }
       }
       if (
@@ -115,10 +123,91 @@ async function runDenoInfoJson(
         localPaths.push(resolve(mod.local));
       }
     }
-    return { localPaths, unresolvedRemoteHttpSpecs, hasErrors };
+    return { localPaths, unresolvedRemoteHttpSpecs, unresolvedRemoteHttpErrors, hasErrors };
   } catch {
     return null;
   }
+}
+
+async function getDenoModulesCacheDir(resolvedRoot: string): Promise<string | null> {
+  try {
+    const cmd = new Deno.Command('deno', {
+      args: ['info', '--json'],
+      cwd: resolvedRoot,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'null',
+    });
+    const output = await cmd.output();
+    if (!output.success) return null;
+    const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as {
+      readonly modulesCache?: unknown;
+    };
+    return typeof parsed.modulesCache === 'string' ? parsed.modulesCache : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function readCachedRemoteModule(
+  modulesCacheDir: string,
+  rawUrl: string,
+): Promise<{ readonly finalUrl: string; readonly source: string } | null> {
+  let currentUrl = rawUrl;
+  for (let hop = 0; hop < 10; hop += 1) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(currentUrl);
+    } catch {
+      return null;
+    }
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      return null;
+    }
+    const scheme = parsedUrl.protocol.slice(0, -1);
+    const hostDir = parsedUrl.port
+      ? `${parsedUrl.hostname}_port_${parsedUrl.port}`
+      : parsedUrl.hostname;
+    const key = await sha256Hex(`${parsedUrl.pathname}${parsedUrl.search}`);
+    const cacheFile = resolve(modulesCacheDir, scheme, hostDir, key);
+
+    let raw: string;
+    try {
+      raw = await Deno.readTextFile(cacheFile);
+    } catch {
+      return null;
+    }
+
+    const lastNewline = raw.lastIndexOf('\n');
+    const tail = (lastNewline >= 0 ? raw.slice(lastNewline + 1) : raw).trim();
+    if (tail.startsWith('// denoCacheMetadata=')) {
+      const metaRaw = tail.slice('// denoCacheMetadata='.length);
+      try {
+        const meta = JSON.parse(metaRaw) as {
+          readonly headers?: { readonly location?: unknown };
+        };
+        const location = meta.headers?.location;
+        if (typeof location === 'string' && location.length > 0) {
+          currentUrl = new URL(location, parsedUrl).href;
+          continue;
+        }
+      } catch {
+        // Ignore malformed metadata footer and return source body as-is.
+      }
+      return {
+        finalUrl: parsedUrl.href,
+        source: lastNewline >= 0 ? raw.slice(0, lastNewline) : '',
+      };
+    }
+
+    return { finalUrl: parsedUrl.href, source: raw };
+  }
+  return null;
 }
 
 async function runCachedOnlyDependencyProbe(
@@ -154,58 +243,143 @@ async function runCachedOnlyDependencyProbe(
   }
 }
 
-async function verifyCachedModuleDependencies(
+async function traverseCachedRemoteModules(
   resolvedRoot: string,
-  moduleAbs: string,
-  unresolvedRemoteHttpSpecs: readonly string[],
-  configPath?: string,
-): Promise<void> {
-  const label = toProjectRelativePosix(resolvedRoot, moduleAbs) ?? moduleAbs;
-  await runCachedOnlyDependencyProbe(resolvedRoot, toFileUrl(moduleAbs).href, label, configPath);
-
-  if (unresolvedRemoteHttpSpecs.length === 0) return;
+  label: string,
+  initialRemoteUrls: readonly string[],
+  configPath: string | undefined,
+  modulesCacheDir: string | null,
+  maxModules: number,
+): Promise<string[]> {
+  if (initialRemoteUrls.length === 0) return [];
 
   const tempDir = await Deno.makeTempDir({ prefix: 'netscript-cached-check-' });
+  const probePath = resolve(tempDir, 'probe.ts');
+  const resolveImportsPath = resolve(tempDir, 'resolve-imports.ts');
+  const visitedRemoteUrls = new Set<string>();
+  const remoteQueue: string[] = [...initialRemoteUrls];
+  const localPaths: string[] = [];
+
   try {
-    const probePath = resolve(tempDir, 'probe.ts');
-    const importsSource = unresolvedRemoteHttpSpecs
-      .map((spec) => `import ${JSON.stringify(spec)};\n`)
-      .join('');
-    await Deno.writeTextFile(probePath, importsSource);
-    await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+    while (remoteQueue.length > 0 && visitedRemoteUrls.size < maxModules) {
+      const remoteUrl = remoteQueue.shift()!;
+      if (visitedRemoteUrls.has(remoteUrl)) continue;
+      visitedRemoteUrls.add(remoteUrl);
+
+      await Deno.writeTextFile(probePath, `import ${JSON.stringify(remoteUrl)};\n`);
+      await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+
+      if (!modulesCacheDir) continue;
+      const cached = await readCachedRemoteModule(modulesCacheDir, remoteUrl);
+      if (!cached) continue;
+
+      const refs = extractModuleReferences(
+        cached.source,
+        /\.[jt]sx(?:$|\?)/i.test(cached.finalUrl),
+      );
+      const nextSpecs: string[] = [];
+      for (const rawSpec of refs.localImports) {
+        const trimmed = rawSpec.trim();
+        if (!trimmed || /^(?:data:|blob:)/i.test(trimmed)) continue;
+        if (trimmed.startsWith('./') || trimmed.startsWith('../') || trimmed.startsWith('/')) {
+          try {
+            nextSpecs.push(new URL(trimmed, cached.finalUrl).href);
+          } catch {
+            // Skip malformed relative specifiers in remote source cleanly.
+          }
+        } else {
+          nextSpecs.push(trimmed);
+        }
+      }
+      if (nextSpecs.length === 0) continue;
+
+      const resolveSource = nextSpecs.map((spec) => `import ${JSON.stringify(spec)};\n`).join('');
+      await Deno.writeTextFile(resolveImportsPath, resolveSource);
+      const offlineNext = await runDenoInfoJson(
+        resolvedRoot,
+        resolveImportsPath,
+        configPath,
+        false,
+      );
+      if (!offlineNext) continue;
+
+      localPaths.push(...offlineNext.localPaths);
+
+      let hasNonHttpError = false;
+      for (const spec of offlineNext.unresolvedRemoteHttpSpecs) {
+        if (!visitedRemoteUrls.has(spec)) {
+          remoteQueue.push(spec);
+        }
+      }
+      if (offlineNext.hasErrors) {
+        const httpErrCount = offlineNext.unresolvedRemoteHttpErrors.length;
+        if (httpErrCount === 0 || offlineNext.unresolvedRemoteHttpSpecs.length < httpErrCount) {
+          hasNonHttpError = true;
+        } else {
+          // Verify any non-HTTP error (e.g. dynamic jsr:/npm:) is also checked offline.
+          hasNonHttpError = offlineNext.unresolvedRemoteHttpErrors.some((entry) =>
+            !/^https?:\/\//i.test(entry.specifier)
+          );
+        }
+        if (hasNonHttpError) {
+          await runCachedOnlyDependencyProbe(resolvedRoot, resolveImportsPath, label, configPath);
+        }
+      }
+    }
   } finally {
     await Deno.remove(tempDir, { recursive: true }).catch(() => {});
   }
+
+  return localPaths;
 }
 
 async function discoverLocalModulesViaDenoInfo(
   resolvedRoot: string,
   entrypointAbs: string,
-  configPath?: string,
-  cachedOnly = false,
+  configPath: string | undefined,
+  cachedOnly: boolean,
+  getModulesCacheDir: () => Promise<string | null>,
+  maxModules: number,
 ): Promise<string[]> {
+  const label = toProjectRelativePosix(resolvedRoot, entrypointAbs) ?? entrypointAbs;
   const offline = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, false);
   if (!offline) return [];
 
   if (cachedOnly) {
     if (offline.hasErrors) {
-      await verifyCachedModuleDependencies(
+      await runCachedOnlyDependencyProbe(
         resolvedRoot,
-        entrypointAbs,
-        offline.unresolvedRemoteHttpSpecs,
+        toFileUrl(entrypointAbs).href,
+        label,
         configPath,
       );
     }
     if (offline.unresolvedRemoteHttpSpecs.length > 0) {
-      const warm = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
-      return warm?.localPaths ?? offline.localPaths;
+      const remoteLocalPaths = await traverseCachedRemoteModules(
+        resolvedRoot,
+        label,
+        offline.unresolvedRemoteHttpSpecs,
+        configPath,
+        await getModulesCacheDir(),
+        maxModules,
+      );
+      return [...offline.localPaths, ...remoteLocalPaths];
     }
     return offline.localPaths;
   }
 
   if (offline.unresolvedRemoteHttpSpecs.length > 0) {
     const online = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
-    return online?.localPaths ?? offline.localPaths;
+    if (!online) {
+      throw new Error(`Failed to inspect remote dependencies for ${label}`);
+    }
+    if (online.unresolvedRemoteHttpErrors.length > 0) {
+      const first = online.unresolvedRemoteHttpErrors[0];
+      throw new Error(
+        `Failed to resolve remote dependency for ${label}: ${first.specifier} (${first.error})`,
+      );
+    }
+    return online.localPaths;
   }
 
   return offline.localPaths;
@@ -503,6 +677,13 @@ export async function resolveTargetWorkerIncludes(
   const maxScannedModules = options?.maxScannedModules ?? MAX_SCANNED_MODULES;
   const cachedOnly = Boolean(options?.cachedOnly);
   const configHasRelativeImportMap = await hasRelativeImportMapRules(resolvedRoot, configPath);
+  let cachedModulesCacheDir: string | null | undefined;
+  const getModulesCacheDir = async (): Promise<string | null> => {
+    if (cachedModulesCacheDir === undefined) {
+      cachedModulesCacheDir = await getDenoModulesCacheDir(resolvedRoot);
+    }
+    return cachedModulesCacheDir;
+  };
   const discovered: string[] = [];
   const seen = new Set<string>();
   const visitedModules = new Set<string>();
@@ -687,6 +868,8 @@ export async function resolveTargetWorkerIncludes(
           file,
           configPath,
           cachedOnly,
+          getModulesCacheDir,
+          maxScannedModules,
         );
         for (const modPath of denoInfoModules) {
           knownViaDenoInfo.add(modPath);
