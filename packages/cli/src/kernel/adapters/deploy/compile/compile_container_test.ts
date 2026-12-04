@@ -2705,6 +2705,7 @@ Deno.test('deployment compiler resolves remote intermediaries, enforces cachedOn
   const cacheDir = join(outer, 'deno-dir');
   const binDir = join(outer, 'bin');
   const prevDenoDir = Deno.env.get('DENO_DIR');
+  const prevJsrUrl = Deno.env.get('JSR_URL');
 
   const leafWorkerSource = (label: string) =>
     `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
@@ -2754,6 +2755,25 @@ self.onmessage = async () => {
     let serverHits = 0;
     let dynMidHits = 0;
     let dynNextHits = 0;
+    let scopedMidHits = 0;
+    let dynMixNpmHits = 0;
+    let dynMixJsrHits = 0;
+    let jsrHits = 0;
+    let settingsJsonHits = 0;
+    let jsonMidHits = 0;
+    let dynSettingsJsonHits = 0;
+    let jsonDynMidHits = 0;
+    let bridgeMidHits = 0;
+    let neverFetchedTypeHits = 0;
+
+    const jsrWarmModuleSource = `export const jsrTag = "warm-jsr";\n`;
+    const jsrWarmModuleDigest = Array.from(
+      new Uint8Array(
+        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(jsrWarmModuleSource)),
+      ),
+      (b) => b.toString(16).padStart(2, '0'),
+    ).join('');
+
     const server = Deno.serve({ port: 0, onListen: () => {} }, (req) => {
       const pathname = new URL(req.url).pathname;
       if (pathname === '/mid.ts') {
@@ -2777,6 +2797,99 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/scoped-mid.ts') {
+        scopedMidHits += 1;
+        return new Response(
+          `export { spawnChild } from "scoped-helper";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/dyn-mix-npm.ts') {
+        dynMixNpmHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const m = await import("./dyn-next.ts");\n  if (Deno.args.includes("__never__")) {\n    await import("npm:netscript-cold-sibling-r17@1.0.0");\n  }\n  return m.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/dyn-mix-jsr.ts') {
+        dynMixJsrHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const m = await import("./dyn-next.ts");\n  const pkg = await import("jsr:@netscript-r17/warm@1.0.0");\n  if (pkg.jsrTag !== "warm-jsr") throw new Error("bad jsr tag");\n  return m.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/jsr/@netscript-r17/warm/meta.json') {
+        jsrHits += 1;
+        return new Response(
+          JSON.stringify({
+            scope: 'netscript-r17',
+            name: 'warm',
+            latest: '1.0.0',
+            versions: { '1.0.0': {} },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (pathname === '/jsr/@netscript-r17/warm/1.0.0_meta.json') {
+        jsrHits += 1;
+        return new Response(
+          JSON.stringify({
+            exports: { '.': './mod.ts' },
+            manifest: {
+              '/mod.ts': {
+                size: jsrWarmModuleSource.length,
+                checksum: `sha256-${jsrWarmModuleDigest}`,
+              },
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (pathname === '/jsr/@netscript-r17/warm/1.0.0/mod.ts') {
+        jsrHits += 1;
+        return new Response(jsrWarmModuleSource, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/settings.json') {
+        settingsJsonHits += 1;
+        return new Response(JSON.stringify({ tag: 'ok' }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (pathname === '/json-mid.ts') {
+        jsonMidHits += 1;
+        return new Response(
+          `import settings from "./settings.json" with { type: "json" };\nimport { spawnChild as baseSpawn } from "./dyn-next.ts";\nexport function spawnChild() {\n  if (settings.tag !== "ok") throw new Error("bad settings");\n  return baseSpawn();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/dyn-settings.json') {
+        dynSettingsJsonHits += 1;
+        return new Response(JSON.stringify({ tag: 'dyn' }), {
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (pathname === '/json-dyn-mid.ts') {
+        jsonDynMidHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const settings = await import("./dyn-settings.json", { with: { type: "json" } });\n  if (settings.default.tag !== "dyn") throw new Error("bad dyn settings");\n  const next = await import("./dyn-next.ts");\n  return next.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/never-fetched-type.ts') {
+        neverFetchedTypeHits += 1;
+        return new Response(`export interface NeverFetched { readonly ok: boolean }\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/bridge-mid.ts') {
+        bridgeMidHits += 1;
+        return new Response(
+          `import type { NeverFetched } from "./never-fetched-type.ts";\nexport type { NeverFetched };\nexport { spawnChild } from "https://example.test/remote-bridge.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
       serverHits += 1;
       return new Response('not found', { status: 404 });
     });
@@ -2785,6 +2898,12 @@ self.onmessage = async () => {
     let bundledBinPath = '';
     let cachedBinPath = '';
     let dynCachedBinPath = '';
+    let scopedDecoyBinPath = '';
+    let scopedOnlyBinPath = '';
+    let dynMixJsrWarmBinPath = '';
+    let jsonStaticBinPath = '';
+    let jsonDynWarmBinPath = '';
+    let bridgeBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -3058,6 +3177,620 @@ console.log(JSON.stringify(result));
       ) {
         assertEquals(await Deno.stat(leftover).then(() => true, () => false), false);
       }
+
+      // 1d. Scoped import map in cached remote module (both with global decoy and scope-only).
+      await Deno.writeTextFile(join(remoteSvc, 'lib', 'decoy.ts'), leafWorkerSource('decoy'));
+      await Deno.writeTextFile(
+        join(remoteSvc, 'lib', 'spawn-decoy.ts'),
+        `export async function spawnChild() {
+  const w = new Worker(new URL('./decoy.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  return \`mixed:\${leaf}\`;
+}
+`,
+      );
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+              'https://example.test/remote-bridge.ts': './services/remote-mid-worker/lib/bridge.ts',
+              '@bridge-alias/spawn-leaf.ts': './services/remote-mid-worker/lib/spawn-leaf.ts',
+              'scoped-helper': './services/remote-mid-worker/lib/spawn-decoy.ts',
+            },
+            scopes: {
+              [`http://127.0.0.1:${port}/`]: {
+                'scoped-helper': './services/remote-mid-worker/lib/spawn-leaf.ts',
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const scopedSvc = join(remoteProject, 'services', 'remote-scoped-worker');
+      await Deno.mkdir(join(scopedSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(scopedSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(scopedSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/scoped-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(scopedSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheScoped = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/scoped-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheScoped.success, true, new TextDecoder().decode(cacheScoped.stderr));
+      assertEquals(scopedMidHits, 1);
+
+      const scopedDecoyTarget: CompileTarget = {
+        name: 'remote-scoped-worker-decoy',
+        type: 'service',
+        entrypoint: 'services/remote-scoped-worker/src/main.ts',
+        workdir: 'services/remote-scoped-worker',
+        permissions: ['--allow-all'],
+      };
+      const scopedDecoyOk = await compileTarget(scopedDecoyTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(scopedDecoyOk.success, true, scopedDecoyOk.error);
+      assertEquals(scopedDecoyOk.bundled, false);
+      assertEquals(scopedMidHits, 1);
+      assertEquals(
+        scopedDecoyOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      assertEquals(
+        scopedDecoyOk.includedPaths?.includes('services/remote-mid-worker/lib/decoy.ts'),
+        false,
+      );
+      scopedDecoyBinPath = scopedDecoyOk.outputPath;
+
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+              'https://example.test/remote-bridge.ts': './services/remote-mid-worker/lib/bridge.ts',
+              '@bridge-alias/spawn-leaf.ts': './services/remote-mid-worker/lib/spawn-leaf.ts',
+            },
+            scopes: {
+              [`http://127.0.0.1:${port}/`]: {
+                'scoped-helper': './services/remote-mid-worker/lib/spawn-leaf.ts',
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      const scopedOnlyOk = await compileTarget(
+        { ...scopedDecoyTarget, name: 'remote-scoped-worker-only' },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(scopedOnlyOk.success, true, scopedOnlyOk.error);
+      assertEquals(scopedOnlyOk.bundled, false);
+      assertEquals(scopedMidHits, 1);
+      assertEquals(
+        scopedOnlyOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      scopedOnlyBinPath = scopedOnlyOk.outputPath;
+
+      // 1e. Warm HTTP sibling must not mask uncached dynamic npm:/jsr: dependencies in cachedOnly.
+      const mixNpmSvc = join(remoteProject, 'services', 'remote-mix-npm');
+      await Deno.mkdir(join(mixNpmSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(mixNpmSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(mixNpmSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mix-npm.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(mixNpmSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheMixNpm = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--no-npm',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/dyn-mix-npm.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheMixNpm.success, true, new TextDecoder().decode(cacheMixNpm.stderr));
+      assertEquals(dynMixNpmHits, 1);
+      const dynNextHitsBeforeMix = dynNextHits;
+
+      const mixNpmFail = await compileTarget(
+        {
+          name: 'remote-mix-npm',
+          type: 'service',
+          entrypoint: 'services/remote-mix-npm/src/main.ts',
+          workdir: 'services/remote-mix-npm',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(mixNpmFail.success, false);
+      assertEquals(mixNpmFail.bundled, false);
+      assertStringIncludes(mixNpmFail.error ?? '', 'Cached-only');
+      assertEquals(dynMixNpmHits, 1);
+      assertEquals(dynNextHits, dynNextHitsBeforeMix);
+      assertEquals(await Deno.stat(mixNpmFail.outputPath).then(() => true, () => false), false);
+      assertEquals(
+        await Deno.stat(join(remoteProject, '.compile-remote-mix-npm.json'))
+          .then(() => true, () => false),
+        false,
+      );
+
+      Deno.env.set('JSR_URL', `http://127.0.0.1:${port}/jsr`);
+      const mixJsrSvc = join(remoteProject, 'services', 'remote-mix-jsr');
+      await Deno.mkdir(join(mixJsrSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(mixJsrSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(mixJsrSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mix-jsr.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(mixJsrSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheMixJsr = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/dyn-mix-jsr.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheMixJsr.success, true, new TextDecoder().decode(cacheMixJsr.stderr));
+      assertEquals(dynMixJsrHits, 1);
+      // Evict only the JSR package manifest cache entries so the HTTP graph stays warm while JSR is cold.
+      const jsrMetaDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('/jsr/@netscript-r17/warm/meta.json'),
+          ),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      const jsrVerMetaDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('/jsr/@netscript-r17/warm/1.0.0_meta.json'),
+          ),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, jsrMetaDigest),
+      );
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, jsrVerMetaDigest),
+      );
+      const jsrHitsBeforeCold = jsrHits;
+
+      const mixJsrColdFail = await compileTarget(
+        {
+          name: 'remote-mix-jsr',
+          type: 'service',
+          entrypoint: 'services/remote-mix-jsr/src/main.ts',
+          workdir: 'services/remote-mix-jsr',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(mixJsrColdFail.success, false);
+      assertEquals(mixJsrColdFail.bundled, false);
+      assertStringIncludes(mixJsrColdFail.error ?? '', 'Cached-only');
+      assertEquals(jsrHits, jsrHitsBeforeCold);
+      assertEquals(
+        await Deno.stat(mixJsrColdFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      const warmMixJsr = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          'jsr:@netscript-r17/warm@1.0.0',
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(warmMixJsr.success, true, new TextDecoder().decode(warmMixJsr.stderr));
+      const jsrHitsAfterWarm = jsrHits;
+
+      const mixJsrWarmOk = await compileTarget(
+        {
+          name: 'remote-mix-jsr',
+          type: 'service',
+          entrypoint: 'services/remote-mix-jsr/src/main.ts',
+          workdir: 'services/remote-mix-jsr',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(mixJsrWarmOk.success, true, mixJsrWarmOk.error);
+      assertEquals(mixJsrWarmOk.bundled, false);
+      assertEquals(jsrHits, jsrHitsAfterWarm);
+      assertEquals(
+        mixJsrWarmOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      dynMixJsrWarmBinPath = mixJsrWarmOk.outputPath;
+
+      const localDynNpmSvc = join(remoteProject, 'services', 'local-dyn-npm');
+      await Deno.mkdir(join(localDynNpmSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(localDynNpmSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(localDynNpmSvc, 'lib', 'worker.ts'),
+        `self.onmessage = async () => {
+  if (Deno.args.includes("__never__")) {
+    await import("npm:netscript-cold-local-r17@1.0.0");
+  }
+  self.postMessage("ok");
+};
+`,
+      );
+      await Deno.writeTextFile(
+        join(localDynNpmSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+w.postMessage('go');
+`,
+      );
+      const localDynNpmFail = await compileTarget(
+        {
+          name: 'local-dyn-npm',
+          type: 'service',
+          entrypoint: 'services/local-dyn-npm/src/main.ts',
+          workdir: 'services/local-dyn-npm',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(localDynNpmFail.success, false);
+      assertEquals(localDynNpmFail.bundled, false);
+      assertStringIncludes(localDynNpmFail.error ?? '', 'Cached-only');
+      assertEquals(
+        await Deno.stat(localDynNpmFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      // 1f. Cached-only verification preserves JSON import attributes (static warm & dynamic cold/warm).
+      const jsonStaticSvc = join(remoteProject, 'services', 'remote-json-static');
+      await Deno.mkdir(join(jsonStaticSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(jsonStaticSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(jsonStaticSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/json-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(jsonStaticSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheJsonMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/json-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheJsonMid.success, true, new TextDecoder().decode(cacheJsonMid.stderr));
+      assertEquals(jsonMidHits, 1);
+      assertEquals(settingsJsonHits, 1);
+
+      const jsonStaticOk = await compileTarget(
+        {
+          name: 'remote-json-static',
+          type: 'service',
+          entrypoint: 'services/remote-json-static/src/main.ts',
+          workdir: 'services/remote-json-static',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(jsonStaticOk.success, true, jsonStaticOk.error);
+      assertEquals(jsonStaticOk.bundled, false);
+      assertEquals(jsonMidHits, 1);
+      assertEquals(settingsJsonHits, 1);
+      assertEquals(
+        jsonStaticOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      jsonStaticBinPath = jsonStaticOk.outputPath;
+
+      const jsonDynSvc = join(remoteProject, 'services', 'remote-json-dyn');
+      await Deno.mkdir(join(jsonDynSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(jsonDynSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(jsonDynSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/json-dyn-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(jsonDynSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheJsonDynMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/json-dyn-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        cacheJsonDynMid.success,
+        true,
+        new TextDecoder().decode(cacheJsonDynMid.stderr),
+      );
+      assertEquals(jsonDynMidHits, 1);
+      assertEquals(dynSettingsJsonHits, 1);
+
+      // Evict dyn-settings.json so only the attributed dynamic JSON asset is cold.
+      const dynSettingsDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('/dyn-settings.json'),
+          ),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, dynSettingsDigest),
+      );
+
+      const jsonDynTarget: CompileTarget = {
+        name: 'remote-json-dyn',
+        type: 'service',
+        entrypoint: 'services/remote-json-dyn/src/main.ts',
+        workdir: 'services/remote-json-dyn',
+        permissions: ['--allow-all'],
+      };
+      const jsonDynColdFail = await compileTarget(jsonDynTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(jsonDynColdFail.success, false);
+      assertEquals(jsonDynColdFail.bundled, false);
+      assertStringIncludes(jsonDynColdFail.error ?? '', 'Cached-only');
+      assertEquals(dynSettingsJsonHits, 1);
+      assertEquals(
+        await Deno.stat(jsonDynColdFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      const rewarmJsonDyn = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/json-dyn-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(rewarmJsonDyn.success, true, new TextDecoder().decode(rewarmJsonDyn.stderr));
+      assertEquals(dynSettingsJsonHits, 2);
+
+      const jsonDynWarmOk = await compileTarget(jsonDynTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(jsonDynWarmOk.success, true, jsonDynWarmOk.error);
+      assertEquals(jsonDynWarmOk.bundled, false);
+      assertEquals(dynSettingsJsonHits, 2);
+      assertEquals(
+        jsonDynWarmOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      jsonDynWarmBinPath = jsonDynWarmOk.outputPath;
+
+      // 1g. Multi-hop remote -> local bridge -> bare alias -> leaf worker, plus type-only remote import.
+      await Deno.writeTextFile(
+        join(remoteSvc, 'lib', 'bridge.ts'),
+        `export { spawnChild } from '@bridge-alias/spawn-leaf.ts';\n`,
+      );
+      const bridgeSvc = join(remoteProject, 'services', 'remote-bridge-worker');
+      await Deno.mkdir(join(bridgeSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(bridgeSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(bridgeSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/bridge-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(bridgeSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheBridge = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/bridge-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheBridge.success, true, new TextDecoder().decode(cacheBridge.stderr));
+      assertEquals(bridgeMidHits, 1);
+      // Evict any type-only remote dependency cached by `deno cache` to ensure `cachedOnly` skips type-only edges.
+      const neverFetchedDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('/never-fetched-type.ts'),
+          ),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, neverFetchedDigest),
+      ).catch(() => {});
+      neverFetchedTypeHits = 0;
+
+      const bridgeCachedOk = await compileTarget(
+        {
+          name: 'remote-bridge-worker',
+          type: 'service',
+          entrypoint: 'services/remote-bridge-worker/src/main.ts',
+          workdir: 'services/remote-bridge-worker',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(bridgeCachedOk.success, true, bridgeCachedOk.error);
+      assertEquals(bridgeCachedOk.bundled, false);
+      assertEquals(bridgeMidHits, 1);
+      assertEquals(neverFetchedTypeHits, 0);
+      assertEquals(
+        bridgeCachedOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      bridgeBinPath = bridgeCachedOk.outputPath;
     } finally {
       await server.shutdown();
     }
@@ -3072,6 +3805,30 @@ console.log(JSON.stringify(result));
     );
     assertEquals(
       await runDetached(dynCachedBinPath, remoteProject, 'remote-dyn-mid-cached'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(scopedDecoyBinPath, remoteProject, 'remote-scoped-worker-decoy'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(scopedOnlyBinPath, remoteProject, 'remote-scoped-worker-only'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(dynMixJsrWarmBinPath, remoteProject, 'remote-mix-jsr-warm'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(jsonStaticBinPath, remoteProject, 'remote-json-static'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(jsonDynWarmBinPath, remoteProject, 'remote-json-dyn'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(bridgeBinPath, remoteProject, 'remote-bridge-worker'),
       '"mixed:leaf"',
     );
 
@@ -3160,6 +3917,11 @@ console.log(JSON.stringify(result));
       Deno.env.delete('DENO_DIR');
     } else {
       Deno.env.set('DENO_DIR', prevDenoDir);
+    }
+    if (prevJsrUrl === undefined) {
+      Deno.env.delete('JSR_URL');
+    } else {
+      Deno.env.set('JSR_URL', prevJsrUrl);
     }
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }

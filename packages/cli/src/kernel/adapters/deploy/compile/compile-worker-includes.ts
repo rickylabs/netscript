@@ -9,6 +9,7 @@
  * WASM tree-shaking (`@prisma/client` query compiler engines).
  */
 
+import { parse as parseJsonc } from '@std/jsonc';
 import {
   dirname,
   fromFileUrl,
@@ -43,23 +44,93 @@ const IMPORT_STATEMENT_STOP_KEYWORDS = new Set([
 const PRISMA_WASM_ENGINE_PATTERN =
   /query_compiler_(?:bg|fast_build)_?(postgresql|mysql|sqlite|sqlserver|cockroachdb)\b/gi;
 
+interface ImportReference {
+  readonly specifier: string;
+  readonly importType?: string;
+}
+
+interface RemoteModuleEntry {
+  readonly url: string;
+  readonly importType?: string;
+}
+
+interface ExternalDependencyEntry {
+  readonly specifier: string;
+  readonly importType?: string;
+}
+
+interface NormalizedImportMap {
+  readonly imports: ReadonlyArray<readonly [string, string]>;
+  readonly scopes: ReadonlyArray<readonly [string, ReadonlyArray<readonly [string, string]>]>;
+}
+
+interface DenoInfoDependencyJson {
+  readonly specifier?: string;
+  readonly code?: {
+    readonly specifier?: string;
+    readonly error?: string;
+  };
+  readonly type?: {
+    readonly specifier?: string;
+    readonly error?: string;
+  };
+  readonly assertionType?: string;
+}
+
 interface DenoInfoJson {
+  readonly roots?: readonly string[];
+  readonly redirects?: Record<string, string>;
   readonly modules?: ReadonlyArray<{
     readonly specifier?: string;
     readonly local?: string;
     readonly mediaType?: string;
     readonly error?: string;
+    readonly dependencies?: readonly DenoInfoDependencyJson[];
   }>;
 }
 
 interface DenoInfoScanResult {
   readonly localPaths: string[];
-  readonly unresolvedRemoteHttpSpecs: string[];
+  readonly unresolvedRemoteHttpEntries: RemoteModuleEntry[];
   readonly unresolvedRemoteHttpErrors: ReadonlyArray<{
     readonly specifier: string;
     readonly error: string;
   }>;
+  readonly unresolvedNonHttpEntries: ExternalDependencyEntry[];
+  readonly hasCodeErrors: boolean;
+  readonly hasUncategorizedCodeError: boolean;
   readonly hasErrors: boolean;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function formatStaticImportProbe(specifier: string, importType?: string): string {
+  return importType
+    ? `import ${JSON.stringify(specifier)} with { type: ${JSON.stringify(importType)} };\n`
+    : `import ${JSON.stringify(specifier)};\n`;
+}
+
+function isNonJsImportType(importType?: string): boolean {
+  return typeof importType === 'string' && importType.length > 0 && importType !== 'javascript';
+}
+
+function followRedirectMap(
+  specifier: string,
+  redirects?: Record<string, string>,
+): string {
+  let current = specifier;
+  if (!redirects) return current;
+  const seen = new Set<string>();
+  for (let hop = 0; hop < 10; hop += 1) {
+    if (seen.has(current)) break;
+    seen.add(current);
+    const next = redirects[current];
+    if (typeof next !== 'string' || next.length === 0 || next === current) break;
+    current = next;
+  }
+  return current;
 }
 
 async function runDenoInfoJson(
@@ -75,6 +146,7 @@ async function runDenoInfoJson(
       '--no-lock',
       '--no-npm',
       '--allow-import',
+      '--unstable-raw-imports',
       '--min-dep-age=0',
       ...(configPath ? [`--config=${configPath}`] : []),
       toFileUrl(entrypointAbs).href,
@@ -85,6 +157,7 @@ async function runDenoInfoJson(
       '--no-lock',
       '--no-remote',
       '--no-npm',
+      '--unstable-raw-imports',
       ...(configPath ? [`--config=${configPath}`] : []),
       toFileUrl(entrypointAbs).href,
     ];
@@ -100,18 +173,91 @@ async function runDenoInfoJson(
     if (!output.success) return null;
     const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
     if (!Array.isArray(parsed.modules)) return null;
+    const codeSpecifiers = new Set<string>();
+    const codeAssertionTypes = new Map<string, Set<string | undefined>>();
+    for (const root of parsed.roots ?? []) {
+      if (typeof root === 'string') {
+        codeSpecifiers.add(root);
+        codeSpecifiers.add(followRedirectMap(root, parsed.redirects));
+      }
+    }
+
+    let hasCodeErrors = false;
+    let hasUncategorizedCodeError = false;
+    let hasErrors = false;
+
+    const recordAssertionType = (spec: string, assertionType: string | undefined) => {
+      let set = codeAssertionTypes.get(spec);
+      if (!set) {
+        set = new Set<string | undefined>();
+        codeAssertionTypes.set(spec, set);
+      }
+      set.add(assertionType);
+    };
+
+    for (const mod of parsed.modules) {
+      for (const dep of mod.dependencies ?? []) {
+        if (typeof dep.code?.error === 'string') {
+          hasCodeErrors = true;
+          hasUncategorizedCodeError = true;
+          hasErrors = true;
+        }
+        if (typeof dep.code?.specifier === 'string') {
+          const resolvedDep = followRedirectMap(dep.code.specifier, parsed.redirects);
+          codeSpecifiers.add(dep.code.specifier);
+          codeSpecifiers.add(resolvedDep);
+          const assertionType = typeof dep.assertionType === 'string' &&
+              dep.assertionType.length > 0
+            ? dep.assertionType
+            : undefined;
+          recordAssertionType(dep.code.specifier, assertionType);
+          recordAssertionType(resolvedDep, assertionType);
+        }
+      }
+    }
+
     const localPaths: string[] = [];
-    const unresolvedRemoteHttpSpecs: string[] = [];
+    const unresolvedRemoteHttpEntries: RemoteModuleEntry[] = [];
+    const seenHttpEntries = new Set<string>();
     const unresolvedRemoteHttpErrors: Array<
       { readonly specifier: string; readonly error: string }
     > = [];
-    let hasErrors = false;
+    const unresolvedNonHttpEntries: ExternalDependencyEntry[] = [];
+    const seenNonHttpEntries = new Set<string>();
+
     for (const mod of parsed.modules) {
       if (typeof mod.error === 'string') {
         hasErrors = true;
-        if (typeof mod.specifier === 'string' && /^https?:\/\//i.test(mod.specifier)) {
-          unresolvedRemoteHttpSpecs.push(mod.specifier);
-          unresolvedRemoteHttpErrors.push({ specifier: mod.specifier, error: mod.error });
+        if (typeof mod.specifier === 'string' && codeSpecifiers.has(mod.specifier)) {
+          hasCodeErrors = true;
+          const typesSet = codeAssertionTypes.get(mod.specifier);
+          const importTypes = typesSet && typesSet.size > 0 ? [...typesSet] : [undefined];
+          if (/^https?:\/\//i.test(mod.specifier)) {
+            unresolvedRemoteHttpErrors.push({ specifier: mod.specifier, error: mod.error });
+            for (const importType of importTypes) {
+              const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
+              if (!seenHttpEntries.has(dedupeKey)) {
+                seenHttpEntries.add(dedupeKey);
+                unresolvedRemoteHttpEntries.push(
+                  importType ? { url: mod.specifier, importType } : { url: mod.specifier },
+                );
+              }
+            }
+          } else if (/^(?:npm|jsr):/i.test(mod.specifier)) {
+            for (const importType of importTypes) {
+              const dedupeKey = `${mod.specifier}\0${importType ?? ''}`;
+              if (!seenNonHttpEntries.has(dedupeKey)) {
+                seenNonHttpEntries.add(dedupeKey);
+                unresolvedNonHttpEntries.push(
+                  importType
+                    ? { specifier: mod.specifier, importType }
+                    : { specifier: mod.specifier },
+                );
+              }
+            }
+          } else {
+            hasUncategorizedCodeError = true;
+          }
         }
       }
       if (
@@ -123,7 +269,15 @@ async function runDenoInfoJson(
         localPaths.push(resolve(mod.local));
       }
     }
-    return { localPaths, unresolvedRemoteHttpSpecs, unresolvedRemoteHttpErrors, hasErrors };
+    return {
+      localPaths,
+      unresolvedRemoteHttpEntries,
+      unresolvedRemoteHttpErrors,
+      unresolvedNonHttpEntries,
+      hasCodeErrors,
+      hasUncategorizedCodeError,
+      hasErrors,
+    };
   } catch {
     return null;
   }
@@ -243,91 +397,464 @@ async function runCachedOnlyDependencyProbe(
   }
 }
 
+const URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
+
+function normalizeImportMapKey(rawKey: string, mapBaseUrl: URL): string {
+  if (rawKey.startsWith('./') || rawKey.startsWith('../') || rawKey.startsWith('/')) {
+    try {
+      return new URL(rawKey, mapBaseUrl).href;
+    } catch {
+      return rawKey;
+    }
+  }
+  if (URL_SCHEME_PATTERN.test(rawKey)) {
+    try {
+      return new URL(rawKey).href;
+    } catch {
+      return rawKey;
+    }
+  }
+  return rawKey;
+}
+
+function expandCatalogTarget(
+  rawKey: string,
+  rawVal: string,
+  catalog: Readonly<Record<string, string>>,
+): string | null {
+  if (!rawVal.startsWith('catalog:')) return rawVal;
+  const namedKey = rawVal.slice('catalog:'.length).trim();
+  const isPrefixKey = rawKey.endsWith('/');
+  const lookupKey = namedKey || (isPrefixKey ? rawKey.slice(0, -1) : rawKey);
+  const resolvedCatalogVal = catalog[lookupKey];
+  if (typeof resolvedCatalogVal !== 'string' || resolvedCatalogVal.length === 0) {
+    return null;
+  }
+  if (rawKey.endsWith('/') && !resolvedCatalogVal.endsWith('/')) {
+    return `${resolvedCatalogVal}/`;
+  }
+  return resolvedCatalogVal;
+}
+
+function normalizeImportMapAddress(
+  rawKey: string,
+  rawVal: string,
+  mapBaseUrl: URL,
+  catalog: Readonly<Record<string, string>>,
+): string | null {
+  const expanded = expandCatalogTarget(rawKey, rawVal, catalog);
+  if (expanded === null) return null;
+  if (expanded.startsWith('./') || expanded.startsWith('../') || expanded.startsWith('/')) {
+    try {
+      return new URL(expanded, mapBaseUrl).href;
+    } catch {
+      return null;
+    }
+  }
+  if (URL_SCHEME_PATTERN.test(expanded)) {
+    try {
+      return new URL(expanded).href;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function mergeNormalizedMapEntries(
+  dest: Map<string, string>,
+  rawMapping: unknown,
+  mapBaseUrl: URL,
+  catalog: Readonly<Record<string, string>>,
+): void {
+  if (!isRecord(rawMapping)) return;
+  for (const [rawKey, rawVal] of Object.entries(rawMapping)) {
+    if (rawKey.length === 0 || typeof rawVal !== 'string') continue;
+    const normalizedKey = normalizeImportMapKey(rawKey, mapBaseUrl);
+    const normalizedVal = normalizeImportMapAddress(rawKey, rawVal, mapBaseUrl, catalog);
+    if (normalizedVal !== null) {
+      dest.set(normalizedKey, normalizedVal);
+    }
+  }
+}
+
+function mergeNormalizedScopes(
+  dest: Map<string, Map<string, string>>,
+  rawScopes: unknown,
+  mapBaseUrl: URL,
+  catalog: Readonly<Record<string, string>>,
+): void {
+  if (!isRecord(rawScopes)) return;
+  for (const [rawScope, mapping] of Object.entries(rawScopes)) {
+    if (!isRecord(mapping)) continue;
+    let normalizedScope: string;
+    try {
+      normalizedScope = new URL(rawScope, mapBaseUrl).href;
+    } catch {
+      continue;
+    }
+    let scopeDest = dest.get(normalizedScope);
+    if (!scopeDest) {
+      scopeDest = new Map<string, string>();
+      dest.set(normalizedScope, scopeDest);
+    }
+    mergeNormalizedMapEntries(scopeDest, mapping, mapBaseUrl, catalog);
+  }
+}
+
+function sortImportMapEntries(
+  entries: ReadonlyMap<string, string>,
+): ReadonlyArray<readonly [string, string]> {
+  return [...entries.entries()].sort((a, b) =>
+    b[0].length - a[0].length || (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0)
+  );
+}
+
+async function loadProjectImportMap(
+  resolvedRoot: string,
+  configPath?: string,
+): Promise<NormalizedImportMap> {
+  const candidates = configPath
+    ? [isAbsolute(configPath) ? normalize(configPath) : resolve(resolvedRoot, configPath)]
+    : [resolve(resolvedRoot, 'deno.json'), resolve(resolvedRoot, 'deno.jsonc')];
+
+  for (const candidate of candidates) {
+    let raw: string;
+    try {
+      raw = await Deno.readTextFile(candidate);
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = parseJsonc(raw);
+    } catch {
+      return { imports: [], scopes: [] };
+    }
+    if (!isRecord(parsed)) {
+      return { imports: [], scopes: [] };
+    }
+
+    const catalog: Record<string, string> = {};
+    if (isRecord(parsed.catalog)) {
+      for (const [key, value] of Object.entries(parsed.catalog)) {
+        if (typeof value === 'string') catalog[key] = value;
+      }
+    }
+
+    const importsMap = new Map<string, string>();
+    const scopesMap = new Map<string, Map<string, string>>();
+    const configUrl = toFileUrl(candidate);
+
+    if (typeof parsed.importMap === 'string' && parsed.importMap.trim().length > 0) {
+      const extMapAbs = isAbsolute(parsed.importMap.trim())
+        ? normalize(parsed.importMap.trim())
+        : resolve(dirname(candidate), parsed.importMap.trim());
+      try {
+        const extRaw = await Deno.readTextFile(extMapAbs);
+        const extParsed = parseJsonc(extRaw);
+        if (isRecord(extParsed)) {
+          const extBaseUrl = toFileUrl(extMapAbs);
+          mergeNormalizedMapEntries(importsMap, extParsed.imports, extBaseUrl, catalog);
+          mergeNormalizedScopes(scopesMap, extParsed.scopes, extBaseUrl, catalog);
+        }
+      } catch {
+        // Ignore unreadable external importMap and fall back to inline entries.
+      }
+    }
+
+    mergeNormalizedMapEntries(importsMap, parsed.imports, configUrl, catalog);
+    mergeNormalizedScopes(scopesMap, parsed.scopes, configUrl, catalog);
+
+    const sortedScopes = [...scopesMap.entries()]
+      .sort((a, b) => b[0].length - a[0].length || (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0))
+      .map(([scopePrefix, entries]) => [scopePrefix, sortImportMapEntries(entries)] as const);
+
+    return {
+      imports: sortImportMapEntries(importsMap),
+      scopes: sortedScopes,
+    };
+  }
+
+  return { imports: [], scopes: [] };
+}
+
+function resolveInSpecifierMap(
+  normalizedSpecifier: string,
+  asUrl: URL | null,
+  entries: ReadonlyArray<readonly [string, string]>,
+): string | null {
+  for (const [key, address] of entries) {
+    if (key === normalizedSpecifier) {
+      return address;
+    }
+    if (key.endsWith('/') && normalizedSpecifier.startsWith(key)) {
+      if (!address.endsWith('/')) {
+        return null;
+      }
+      const afterPrefix = normalizedSpecifier.slice(key.length);
+      if (/^(?:https?|file):\/\//i.test(address)) {
+        try {
+          const resolved = new URL(afterPrefix, address).href;
+          if (!resolved.startsWith(address)) {
+            return null;
+          }
+          return resolved;
+        } catch {
+          return null;
+        }
+      }
+      return `${address}${afterPrefix}`;
+    }
+  }
+
+  if (!asUrl) {
+    // Deno supports mapping bare package keys without a trailing slash to `npm:`/`jsr:` subpaths.
+    for (const [key, address] of entries) {
+      if (
+        !key.endsWith('/') &&
+        normalizedSpecifier.startsWith(`${key}/`) &&
+        /^(?:npm|jsr):/i.test(address) &&
+        !address.endsWith('/')
+      ) {
+        return `${address}/${normalizedSpecifier.slice(key.length + 1)}`;
+      }
+    }
+  }
+
+  return null;
+}
+
+function resolveImportMapSpecifier(
+  rawSpec: string,
+  referrerUrl: string,
+  importMap: NormalizedImportMap,
+): string | null {
+  const trimmed = rawSpec.trim();
+  if (!trimmed) return null;
+
+  let asUrl: URL | null = null;
+  if (trimmed.startsWith('./') || trimmed.startsWith('../') || trimmed.startsWith('/')) {
+    try {
+      asUrl = new URL(trimmed, referrerUrl);
+    } catch {
+      return null;
+    }
+  } else if (URL_SCHEME_PATTERN.test(trimmed)) {
+    try {
+      asUrl = new URL(trimmed);
+    } catch {
+      asUrl = null;
+    }
+  }
+
+  const normalizedSpecifier = asUrl ? asUrl.href : trimmed;
+
+  for (const [scopePrefix, scopeEntries] of importMap.scopes) {
+    if (
+      scopePrefix === referrerUrl ||
+      (scopePrefix.endsWith('/') && referrerUrl.startsWith(scopePrefix))
+    ) {
+      const matched = resolveInSpecifierMap(normalizedSpecifier, asUrl, scopeEntries);
+      if (matched !== null) return matched;
+    }
+  }
+
+  const topMatched = resolveInSpecifierMap(normalizedSpecifier, asUrl, importMap.imports);
+  if (topMatched !== null) return topMatched;
+
+  return asUrl ? asUrl.href : null;
+}
+
+async function verifyCachedExternalDependencies(
+  resolvedRoot: string,
+  label: string,
+  entries: readonly ExternalDependencyEntry[],
+  configPath: string | undefined,
+  tempDir?: string,
+  verifiedKeys?: Set<string>,
+): Promise<void> {
+  const pending: ExternalDependencyEntry[] = [];
+  const seen = verifiedKeys ?? new Set<string>();
+  for (const entry of entries) {
+    const key = `${entry.specifier}\0${entry.importType ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    pending.push(entry);
+  }
+  if (pending.length === 0) return;
+
+  const ownedTempDir = tempDir ? null : await Deno.makeTempDir({ prefix: 'netscript-ext-check-' });
+  const targetTempDir = tempDir ?? ownedTempDir!;
+  const probePath = resolve(targetTempDir, 'probe-external.ts');
+  try {
+    const probeSource = pending
+      .map((entry) => formatStaticImportProbe(entry.specifier, entry.importType))
+      .join('');
+    await Deno.writeTextFile(probePath, probeSource);
+    await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+  } finally {
+    if (ownedTempDir) {
+      await Deno.remove(ownedTempDir, { recursive: true }).catch(() => {});
+    }
+  }
+}
+
 async function traverseCachedRemoteModules(
   resolvedRoot: string,
   label: string,
-  initialRemoteUrls: readonly string[],
+  initialRemoteEntries: readonly RemoteModuleEntry[],
   configPath: string | undefined,
   modulesCacheDir: string | null,
+  importMap: NormalizedImportMap,
   maxModules: number,
 ): Promise<string[]> {
-  if (initialRemoteUrls.length === 0) return [];
+  if (initialRemoteEntries.length === 0) return [];
 
   const tempDir = await Deno.makeTempDir({ prefix: 'netscript-cached-check-' });
   const probePath = resolve(tempDir, 'probe.ts');
-  const resolveImportsPath = resolve(tempDir, 'resolve-imports.ts');
-  const visitedRemoteUrls = new Set<string>();
-  const remoteQueue: string[] = [...initialRemoteUrls];
+  const workspaceProbePath = resolve(tempDir, 'resolve-workspace.ts');
+  const remoteTsxPath = resolve(tempDir, 'remote-module.tsx');
+  const visitedRemoteKeys = new Set<string>();
+  const verifiedExternalKeys = new Set<string>();
+  const remoteQueue: RemoteModuleEntry[] = [...initialRemoteEntries];
   const localPaths: string[] = [];
 
   try {
-    while (remoteQueue.length > 0 && visitedRemoteUrls.size < maxModules) {
-      const remoteUrl = remoteQueue.shift()!;
-      if (visitedRemoteUrls.has(remoteUrl)) continue;
-      visitedRemoteUrls.add(remoteUrl);
+    while (remoteQueue.length > 0 && visitedRemoteKeys.size < maxModules) {
+      const entry = remoteQueue.shift()!;
+      const entryKey = `${entry.url}\0${entry.importType ?? ''}`;
+      if (visitedRemoteKeys.has(entryKey)) continue;
+      visitedRemoteKeys.add(entryKey);
 
-      await Deno.writeTextFile(probePath, `import ${JSON.stringify(remoteUrl)};\n`);
+      await Deno.writeTextFile(probePath, formatStaticImportProbe(entry.url, entry.importType));
       await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
 
-      if (!modulesCacheDir) continue;
-      const cached = await readCachedRemoteModule(modulesCacheDir, remoteUrl);
+      if (isNonJsImportType(entry.importType) || !modulesCacheDir) continue;
+      const cached = await readCachedRemoteModule(modulesCacheDir, entry.url);
       if (!cached) continue;
 
-      const refs = extractModuleReferences(
-        cached.source,
-        /\.[jt]sx(?:$|\?)/i.test(cached.finalUrl),
-      );
-      const nextSpecs: string[] = [];
-      for (const rawSpec of refs.localImports) {
-        const trimmed = rawSpec.trim();
-        if (!trimmed || /^(?:data:|blob:)/i.test(trimmed)) continue;
-        if (trimmed.startsWith('./') || trimmed.startsWith('../') || trimmed.startsWith('/')) {
-          try {
-            nextSpecs.push(new URL(trimmed, cached.finalUrl).href);
-          } catch {
-            // Skip malformed relative specifiers in remote source cleanly.
+      let refs: ReturnType<typeof extractModuleReferences>;
+      if (/\.[jt]sx(?:$|\?)/i.test(cached.finalUrl)) {
+        await Deno.writeTextFile(remoteTsxPath, cached.source);
+        const transpiled = await transpileJsxModuleToJs(resolvedRoot, remoteTsxPath);
+        refs = transpiled !== null
+          ? extractModuleReferences(transpiled, false)
+          : extractModuleReferences(cached.source, true);
+      } else {
+        refs = extractModuleReferences(cached.source, false);
+      }
+
+      const externalToVerify: ExternalDependencyEntry[] = [];
+      const unmappedBareRefs: ImportReference[] = [];
+
+      for (const ref of refs.localImports) {
+        const trimmed = ref.specifier.trim();
+        if (!trimmed || /^(?:data:|blob:|node:)/i.test(trimmed)) continue;
+
+        const resolvedSpec = resolveImportMapSpecifier(trimmed, cached.finalUrl, importMap);
+        if (resolvedSpec === null) {
+          unmappedBareRefs.push({
+            specifier: trimmed,
+            ...(ref.importType ? { importType: ref.importType } : {}),
+          });
+          continue;
+        }
+
+        if (resolvedSpec.startsWith('file://')) {
+          if (!isNonJsImportType(ref.importType)) {
+            try {
+              const localPath = resolve(fromFileUrl(resolvedSpec));
+              if (LOCAL_MODULE_EXTENSIONS.test(localPath)) {
+                localPaths.push(localPath);
+              }
+            } catch {
+              // Ignore malformed file URLs cleanly.
+            }
           }
-        } else {
-          nextSpecs.push(trimmed);
+          continue;
         }
-      }
-      if (nextSpecs.length === 0) continue;
 
-      const resolveSource = nextSpecs.map((spec) => `import ${JSON.stringify(spec)};\n`).join('');
-      await Deno.writeTextFile(resolveImportsPath, resolveSource);
-      const offlineNext = await runDenoInfoJson(
-        resolvedRoot,
-        resolveImportsPath,
-        configPath,
-        false,
-      );
-      if (!offlineNext) continue;
-
-      localPaths.push(...offlineNext.localPaths);
-
-      let hasNonHttpError = false;
-      for (const spec of offlineNext.unresolvedRemoteHttpSpecs) {
-        if (!visitedRemoteUrls.has(spec)) {
-          remoteQueue.push(spec);
+        if (/^https?:\/\//i.test(resolvedSpec)) {
+          const nextKey = `${resolvedSpec}\0${ref.importType ?? ''}`;
+          if (!visitedRemoteKeys.has(nextKey)) {
+            remoteQueue.push(
+              ref.importType
+                ? { url: resolvedSpec, importType: ref.importType }
+                : { url: resolvedSpec },
+            );
+          }
+          continue;
         }
-      }
-      if (offlineNext.hasErrors) {
-        const httpErrCount = offlineNext.unresolvedRemoteHttpErrors.length;
-        if (httpErrCount === 0 || offlineNext.unresolvedRemoteHttpSpecs.length < httpErrCount) {
-          hasNonHttpError = true;
-        } else {
-          // Verify any non-HTTP error (e.g. dynamic jsr:/npm:) is also checked offline.
-          hasNonHttpError = offlineNext.unresolvedRemoteHttpErrors.some((entry) =>
-            !/^https?:\/\//i.test(entry.specifier)
+
+        if (/^(?:npm|jsr):/i.test(resolvedSpec)) {
+          externalToVerify.push(
+            ref.importType
+              ? { specifier: resolvedSpec, importType: ref.importType }
+              : { specifier: resolvedSpec },
           );
         }
-        if (hasNonHttpError) {
-          await runCachedOnlyDependencyProbe(resolvedRoot, resolveImportsPath, label, configPath);
+      }
+
+      if (externalToVerify.length > 0) {
+        await verifyCachedExternalDependencies(
+          resolvedRoot,
+          label,
+          externalToVerify,
+          configPath,
+          tempDir,
+          verifiedExternalKeys,
+        );
+      }
+
+      if (unmappedBareRefs.length > 0) {
+        const workspaceProbeSource = unmappedBareRefs
+          .map((ref) => formatStaticImportProbe(ref.specifier, ref.importType))
+          .join('');
+        await Deno.writeTextFile(workspaceProbePath, workspaceProbeSource);
+        const offlineBare = await runDenoInfoJson(
+          resolvedRoot,
+          workspaceProbePath,
+          configPath,
+          false,
+        );
+        if (offlineBare) {
+          localPaths.push(...offlineBare.localPaths);
+          for (const nextEntry of offlineBare.unresolvedRemoteHttpEntries) {
+            const nextKey = `${nextEntry.url}\0${nextEntry.importType ?? ''}`;
+            if (!visitedRemoteKeys.has(nextKey)) {
+              remoteQueue.push(nextEntry);
+            }
+          }
+          if (offlineBare.unresolvedNonHttpEntries.length > 0) {
+            await verifyCachedExternalDependencies(
+              resolvedRoot,
+              label,
+              offlineBare.unresolvedNonHttpEntries,
+              configPath,
+              tempDir,
+              verifiedExternalKeys,
+            );
+          }
+          if (offlineBare.hasUncategorizedCodeError) {
+            await runCachedOnlyDependencyProbe(
+              resolvedRoot,
+              workspaceProbePath,
+              label,
+              configPath,
+            );
+          }
         }
       }
     }
   } finally {
     await Deno.remove(tempDir, { recursive: true }).catch(() => {});
+  }
+
+  if (remoteQueue.length > 0) {
+    throw new Error(
+      `Worker include discovery exceeded scan limit of ${maxModules} modules; narrow target.include or list workerEntrypoints explicitly`,
+    );
   }
 
   return localPaths;
@@ -339,14 +866,18 @@ async function discoverLocalModulesViaDenoInfo(
   configPath: string | undefined,
   cachedOnly: boolean,
   getModulesCacheDir: () => Promise<string | null>,
+  getImportMap: () => Promise<NormalizedImportMap>,
   maxModules: number,
-): Promise<string[]> {
+): Promise<{
+  readonly inspectedLocalPaths: string[];
+  readonly discoveredLocalPaths: string[];
+}> {
   const label = toProjectRelativePosix(resolvedRoot, entrypointAbs) ?? entrypointAbs;
   const offline = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, false);
-  if (!offline) return [];
+  if (!offline) return { inspectedLocalPaths: [], discoveredLocalPaths: [] };
 
   if (cachedOnly) {
-    if (offline.hasErrors) {
+    if (offline.hasCodeErrors) {
       await runCachedOnlyDependencyProbe(
         resolvedRoot,
         toFileUrl(entrypointAbs).href,
@@ -354,21 +885,33 @@ async function discoverLocalModulesViaDenoInfo(
         configPath,
       );
     }
-    if (offline.unresolvedRemoteHttpSpecs.length > 0) {
+    if (offline.unresolvedNonHttpEntries.length > 0) {
+      await verifyCachedExternalDependencies(
+        resolvedRoot,
+        label,
+        offline.unresolvedNonHttpEntries,
+        configPath,
+      );
+    }
+    if (offline.unresolvedRemoteHttpEntries.length > 0) {
       const remoteLocalPaths = await traverseCachedRemoteModules(
         resolvedRoot,
         label,
-        offline.unresolvedRemoteHttpSpecs,
+        offline.unresolvedRemoteHttpEntries,
         configPath,
         await getModulesCacheDir(),
+        await getImportMap(),
         maxModules,
       );
-      return [...offline.localPaths, ...remoteLocalPaths];
+      return {
+        inspectedLocalPaths: offline.localPaths,
+        discoveredLocalPaths: remoteLocalPaths,
+      };
     }
-    return offline.localPaths;
+    return { inspectedLocalPaths: offline.localPaths, discoveredLocalPaths: [] };
   }
 
-  if (offline.unresolvedRemoteHttpSpecs.length > 0) {
+  if (offline.unresolvedRemoteHttpEntries.length > 0) {
     const online = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, true);
     if (!online) {
       throw new Error(`Failed to inspect remote dependencies for ${label}`);
@@ -379,10 +922,10 @@ async function discoverLocalModulesViaDenoInfo(
         `Failed to resolve remote dependency for ${label}: ${first.specifier} (${first.error})`,
       );
     }
-    return online.localPaths;
+    return { inspectedLocalPaths: online.localPaths, discoveredLocalPaths: [] };
   }
 
-  return offline.localPaths;
+  return { inspectedLocalPaths: offline.localPaths, discoveredLocalPaths: [] };
 }
 
 function matchNewUrlImportMetaUrl(tokens: readonly JsToken[], startIdx: number): string | null {
@@ -416,7 +959,102 @@ function matchNewUrlImportMetaUrl(tokens: readonly JsToken[], startIdx: number):
   return hasValidClose ? specTok.value : null;
 }
 
-function extractStaticImportSpec(tokens: readonly JsToken[], startIdx: number): string | null {
+function extractTypeFromObjectLiteral(
+  tokens: readonly JsToken[],
+  openBraceIdx: number,
+): string | undefined {
+  if (tokens[openBraceIdx]?.kind !== 'punct' || tokens[openBraceIdx].text !== '{') {
+    return undefined;
+  }
+  let depth = 1;
+  for (let m = openBraceIdx + 1; m < tokens.length; m += 1) {
+    const tok = tokens[m];
+    if (tok.kind === 'punct') {
+      if (tok.text === '{') {
+        depth += 1;
+        continue;
+      }
+      if (tok.text === '}') {
+        depth -= 1;
+        if (depth === 0) return undefined;
+        continue;
+      }
+      if (tok.text === ';') return undefined;
+      continue;
+    }
+    if (depth !== 1) continue;
+    const prev = tokens[m - 1];
+    const isPropKeyStart = prev?.kind === 'punct' && (prev.text === '{' || prev.text === ',');
+    const isTypeKey = (tok.kind === 'ident' && tok.text === 'type') ||
+      (tok.kind === 'string' && tok.value === 'type');
+    if (
+      isPropKeyStart &&
+      isTypeKey &&
+      tokens[m + 1]?.kind === 'punct' &&
+      tokens[m + 1].text === ':' &&
+      (tokens[m + 2]?.kind === 'string' || tokens[m + 2]?.kind === 'template-plain')
+    ) {
+      return tokens[m + 2].value;
+    }
+  }
+  return undefined;
+}
+
+function extractImportTypeAfterStaticSpec(
+  tokens: readonly JsToken[],
+  specIdx: number,
+): string | undefined {
+  const kwTok = tokens[specIdx + 1];
+  if (kwTok?.kind !== 'ident' || (kwTok.text !== 'with' && kwTok.text !== 'assert')) {
+    return undefined;
+  }
+  return extractTypeFromObjectLiteral(tokens, specIdx + 2);
+}
+
+function extractDynamicImportType(
+  tokens: readonly JsToken[],
+  commaIdx: number,
+): string | undefined {
+  if (tokens[commaIdx + 1]?.kind !== 'punct' || tokens[commaIdx + 1].text !== '{') {
+    return undefined;
+  }
+  let depth = 1;
+  for (let m = commaIdx + 2; m < tokens.length; m += 1) {
+    const tok = tokens[m];
+    if (tok.kind === 'punct') {
+      if (tok.text === '{') {
+        depth += 1;
+        continue;
+      }
+      if (tok.text === '}') {
+        depth -= 1;
+        if (depth === 0) return undefined;
+        continue;
+      }
+      continue;
+    }
+    if (depth !== 1) continue;
+    const prev = tokens[m - 1];
+    const isPropKeyStart = prev?.kind === 'punct' && (prev.text === '{' || prev.text === ',');
+    const isWithOrAssert =
+      (tok.kind === 'ident' && (tok.text === 'with' || tok.text === 'assert')) ||
+      (tok.kind === 'string' && (tok.value === 'with' || tok.value === 'assert'));
+    if (
+      isPropKeyStart &&
+      isWithOrAssert &&
+      tokens[m + 1]?.kind === 'punct' &&
+      tokens[m + 1].text === ':'
+    ) {
+      return extractTypeFromObjectLiteral(tokens, m + 2);
+    }
+  }
+  return undefined;
+}
+
+function extractStaticImportSpec(
+  tokens: readonly JsToken[],
+  startIdx: number,
+): ImportReference | null {
   const kw = tokens[startIdx];
   if (kw.kind !== 'ident' || (kw.text !== 'import' && kw.text !== 'export')) {
     return null;
@@ -425,12 +1063,33 @@ function extractStaticImportSpec(tokens: readonly JsToken[], startIdx: number): 
 
   const next = tokens[startIdx + 1];
   if (!next) return null;
+  if (next.kind === 'ident' && next.text === 'type') {
+    const afterNext = tokens[startIdx + 2];
+    if (
+      kw.text === 'import' &&
+      afterNext &&
+      (
+        (afterNext.kind === 'punct' && (afterNext.text === '{' || afterNext.text === '*')) ||
+        (afterNext.kind === 'ident' && afterNext.text !== 'from' && afterNext.text !== 'as')
+      )
+    ) {
+      return null;
+    }
+    if (
+      kw.text === 'export' &&
+      afterNext?.kind === 'punct' &&
+      (afterNext.text === '{' || afterNext.text === '*')
+    ) {
+      return null;
+    }
+  }
   if (kw.text === 'import') {
     if (next.kind === 'punct' && (next.text === '(' || next.text === '.')) {
       return null;
     }
     if (next.kind === 'string') {
-      return next.value;
+      const importType = extractImportTypeAfterStaticSpec(tokens, startIdx + 1);
+      return importType ? { specifier: next.value, importType } : { specifier: next.value };
     }
   }
 
@@ -456,7 +1115,10 @@ function extractStaticImportSpec(tokens: readonly JsToken[], startIdx: number): 
     if (braceDepth !== 0 || tok.kind !== 'ident') continue;
     if (IMPORT_STATEMENT_STOP_KEYWORDS.has(tok.text)) return null;
     if (tok.text === 'from' && tokens[m + 1]?.kind === 'string') {
-      return tokens[m + 1].value;
+      const importType = extractImportTypeAfterStaticSpec(tokens, m + 1);
+      return importType
+        ? { specifier: tokens[m + 1].value, importType }
+        : { specifier: tokens[m + 1].value };
     }
   }
   return null;
@@ -497,12 +1159,12 @@ function extractModuleReferences(
   source: string,
   isJsxFallback: boolean,
 ): {
-  readonly localImports: readonly string[];
+  readonly localImports: readonly ImportReference[];
   readonly urlWorkerSpecs: readonly string[];
   readonly stringWorkerSpecs: readonly string[];
 } {
   const tokens = tokenizeJs(source, isJsxFallback ? { jsx: true } : undefined);
-  const localImports: string[] = [];
+  const localImports: ImportReference[] = [];
   const urlWorkerSpecs: string[] = [];
   const stringWorkerSpecs: string[] = [];
 
@@ -524,7 +1186,14 @@ function extractModuleReferences(
         tokens[k + 3]?.kind === 'punct' &&
         (tokens[k + 3].text === ')' || tokens[k + 3].text === ',')
       ) {
-        localImports.push(tokens[k + 2].value);
+        const importType = tokens[k + 3].text === ','
+          ? extractDynamicImportType(tokens, k + 3)
+          : undefined;
+        localImports.push(
+          importType
+            ? { specifier: tokens[k + 2].value, importType }
+            : { specifier: tokens[k + 2].value },
+        );
         continue;
       }
     }
@@ -684,6 +1353,13 @@ export async function resolveTargetWorkerIncludes(
     }
     return cachedModulesCacheDir;
   };
+  let cachedImportMap: NormalizedImportMap | undefined;
+  const getImportMap = async (): Promise<NormalizedImportMap> => {
+    if (cachedImportMap === undefined) {
+      cachedImportMap = await loadProjectImportMap(resolvedRoot, configPath);
+    }
+    return cachedImportMap;
+  };
   const discovered: string[] = [];
   const seen = new Set<string>();
   const visitedModules = new Set<string>();
@@ -842,8 +1518,8 @@ export async function resolveTargetWorkerIncludes(
       if (!refs) continue;
 
       let needsDenoInfo = file === entrypointAbs;
-      for (const spec of refs.localImports) {
-        const trimmed = spec.trim();
+      for (const ref of refs.localImports) {
+        const trimmed = ref.specifier.trim();
         if (/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) {
           const nextAbs = resolveFileUrlSpec(trimmed, file);
           if (
@@ -869,10 +1545,14 @@ export async function resolveTargetWorkerIncludes(
           configPath,
           cachedOnly,
           getModulesCacheDir,
+          getImportMap,
           maxScannedModules,
         );
-        for (const modPath of denoInfoModules) {
+        for (const modPath of denoInfoModules.inspectedLocalPaths) {
           knownViaDenoInfo.add(modPath);
+          enqueueModule(modPath, activeQueue);
+        }
+        for (const modPath of denoInfoModules.discoveredLocalPaths) {
           enqueueModule(modPath, activeQueue);
         }
       }
