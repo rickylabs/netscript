@@ -219,11 +219,26 @@ export async function compileTarget(
     );
     const configFlag = compileConfigExists ? compileConfigFilename : 'deno.json';
 
-    const resolvedIncludes = await resolveTargetWorkerIncludes(
-      options.projectRoot,
-      target,
-      configFlag,
-    );
+    let resolvedIncludes: string[];
+    try {
+      resolvedIncludes = await resolveTargetWorkerIncludes(
+        options.projectRoot,
+        target,
+        configFlag,
+      );
+    } catch (error) {
+      return {
+        name: target.name,
+        success: false,
+        outputPath,
+        sizeBytes: 0,
+        durationMs: performance.now() - startTime,
+        error: error instanceof Error ? error.message : String(error),
+        profile: v8Profile.profile,
+        v8Flags: v8Profile.flagsArray,
+        bundled: Boolean(bundlePath),
+      };
+    }
     const includeFlags = resolvedIncludes.flatMap((p) => [
       '--include',
       join(options.projectRoot, p),

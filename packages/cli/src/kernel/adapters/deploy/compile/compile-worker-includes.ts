@@ -21,7 +21,7 @@ import {
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { type JsToken, tokenizeJs } from './compile-bundle-sourcemap.ts';
 
-const MAX_SCANNED_MODULES = 2_000;
+const MAX_SCANNED_MODULES = 20_000;
 
 const LOCAL_MODULE_EXTENSIONS = /\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/i;
 const PLAIN_WORKER_EXTENSIONS = /\.(?:[cm]?ts|[cm]?js)$/i;
@@ -332,17 +332,21 @@ export async function resolveTargetWorkerIncludes(
   projectRoot: string,
   target: Pick<CompileTarget, 'entrypoint' | 'workdir' | 'include' | 'workerEntrypoints'>,
   configPath?: string,
+  options?: { readonly maxScannedModules?: number },
 ): Promise<string[]> {
   const resolvedRoot = resolve(projectRoot);
   const entrypointAbs = resolve(resolvedRoot, target.entrypoint);
+  const maxScannedModules = options?.maxScannedModules ?? MAX_SCANNED_MODULES;
   const discovered: string[] = [];
   const seen = new Set<string>();
   const visitedModules = new Set<string>();
   const queuedModules = new Set<string>();
   const knownViaDenoInfo = new Set<string>();
-  const queue: string[] = [];
+  const primaryQueue: string[] = [];
+  const includeDirQueue: string[] = [];
+  let scanLimitExceeded = false;
 
-  const enqueueModule = (abs: string): void => {
+  const enqueueModule = (abs: string, targetQueue: string[] = primaryQueue): void => {
     const resolved = resolve(abs);
     if (
       !LOCAL_MODULE_EXTENSIONS.test(resolved) ||
@@ -354,57 +358,56 @@ export async function resolveTargetWorkerIncludes(
     if (resolved !== entrypointAbs && !toProjectRelativePosix(resolvedRoot, resolved)) {
       return;
     }
+    if (queuedModules.size + visitedModules.size >= maxScannedModules) {
+      scanLimitExceeded = true;
+      return;
+    }
     queuedModules.add(resolved);
-    queue.push(resolved);
+    targetQueue.push(resolved);
   };
 
-  const addExistingWorkerFile = async (abs: string): Promise<boolean> => {
+  const addExistingWorkerFile = async (
+    abs: string,
+    targetQueue: string[] = primaryQueue,
+  ): Promise<boolean> => {
     if (!(await fileExists(abs))) return false;
     const rel = toProjectRelativePosix(resolvedRoot, abs);
     if (rel && !seen.has(rel)) {
       seen.add(rel);
       discovered.push(rel);
     }
-    enqueueModule(abs);
+    enqueueModule(abs, targetQueue);
     return true;
   };
 
-  const addExistingPathSpec = async (rawPath: string, baseDir: string): Promise<boolean> => {
+  const tryExactPathSpec = async (rawPath: string, baseDir: string): Promise<boolean> => {
     const trimmed = rawPath.trim();
     if (!trimmed) return false;
     const hasScheme = !isAbsolute(trimmed) && /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
-    if (!hasScheme) {
-      const exactAbs = isAbsolute(trimmed) ? normalize(trimmed) : resolve(baseDir, trimmed);
-      if (await addExistingWorkerFile(exactAbs)) return true;
-    }
+    if (hasScheme) return false;
+    const exactAbs = isAbsolute(trimmed) ? normalize(trimmed) : resolve(baseDir, trimmed);
+    return await addExistingWorkerFile(exactAbs, primaryQueue);
+  };
+
+  const tryStrippedPathSpec = async (rawPath: string, baseDir: string): Promise<boolean> => {
+    const trimmed = rawPath.trim();
     const cleanRaw = trimmed.split('?')[0].split('#')[0];
     if (
       !cleanRaw ||
       cleanRaw === trimmed ||
+      !LOCAL_MODULE_EXTENSIONS.test(cleanRaw) ||
       (!isAbsolute(cleanRaw) && /^[a-z][a-z0-9+.-]*:/i.test(cleanRaw))
     ) {
       return false;
     }
     const abs = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(baseDir, cleanRaw);
-    return await addExistingWorkerFile(abs);
+    return await addExistingWorkerFile(abs, primaryQueue);
   };
 
   const visitedDirs = new Set<string>();
-  const enqueueIncludePath = async (explicitAbs: string): Promise<void> => {
-    let stat: Deno.FileInfo;
-    try {
-      stat = await Deno.stat(explicitAbs);
-    } catch {
-      return;
-    }
-    if (stat.isFile) {
-      enqueueModule(explicitAbs);
-      return;
-    }
-    if (!stat.isDirectory) return;
-
-    const dirStack: string[] = [resolve(explicitAbs)];
-    while (dirStack.length > 0 && queuedModules.size + visitedModules.size < MAX_SCANNED_MODULES) {
+  const walkIncludeDirectory = async (dirAbs: string): Promise<void> => {
+    const dirStack: string[] = [dirAbs];
+    while (dirStack.length > 0 && !scanLimitExceeded) {
       const currentDir = dirStack.pop()!;
       const realDir = await Deno.realPath(currentDir).catch(() => currentDir);
       if (visitedDirs.has(realDir)) continue;
@@ -412,6 +415,7 @@ export async function resolveTargetWorkerIncludes(
 
       try {
         for await (const entry of Deno.readDir(currentDir)) {
+          if (scanLimitExceeded) break;
           if (
             entry.name === '.git' ||
             entry.name === 'node_modules' ||
@@ -421,13 +425,13 @@ export async function resolveTargetWorkerIncludes(
           }
           const entryAbs = resolve(currentDir, entry.name);
           if (entry.isFile) {
-            enqueueModule(entryAbs);
+            enqueueModule(entryAbs, includeDirQueue);
           } else if (entry.isDirectory) {
             dirStack.push(entryAbs);
           } else if (entry.isSymlink) {
             const targetStat = await Deno.stat(entryAbs).catch(() => null);
             if (targetStat?.isFile) {
-              enqueueModule(entryAbs);
+              enqueueModule(entryAbs, includeDirQueue);
             } else if (targetStat?.isDirectory) {
               dirStack.push(entryAbs);
             }
@@ -439,87 +443,134 @@ export async function resolveTargetWorkerIncludes(
     }
   };
 
+  const includeDirRoots: string[] = [];
   for (const explicit of target.include ?? []) {
     const normalized = explicit.replaceAll('\\', '/').replace(/^\.\//, '');
     if (normalized && !seen.has(normalized)) {
       seen.add(normalized);
       discovered.push(normalized);
     }
-    if (normalized) {
-      await enqueueIncludePath(resolve(resolvedRoot, normalized));
+    if (!normalized) continue;
+    const explicitAbs = resolve(resolvedRoot, normalized);
+    const stat = await Deno.stat(explicitAbs).catch(() => null);
+    if (stat?.isFile) {
+      enqueueModule(explicitAbs, primaryQueue);
+    } else if (stat?.isDirectory) {
+      includeDirRoots.push(resolve(explicitAbs));
     }
   }
 
   const workdirAbs = resolve(resolvedRoot, target.workdir);
   for (const declared of target.workerEntrypoints ?? []) {
     const preferWorkdir = declared.startsWith('./') || declared.startsWith('../');
-    const primaryBase = preferWorkdir ? workdirAbs : resolvedRoot;
-    const fallbackBase = preferWorkdir ? resolvedRoot : workdirAbs;
-    const added = await addExistingPathSpec(declared, primaryBase);
-    if (!added && fallbackBase !== primaryBase) {
-      await addExistingPathSpec(declared, fallbackBase);
+    const bases = workdirAbs !== resolvedRoot
+      ? (preferWorkdir ? [workdirAbs, resolvedRoot] : [resolvedRoot, workdirAbs])
+      : [resolvedRoot];
+
+    let resolvedExact = false;
+    for (const base of bases) {
+      if (await tryExactPathSpec(declared, base)) {
+        resolvedExact = true;
+        break;
+      }
+    }
+    if (resolvedExact) continue;
+
+    for (const base of bases) {
+      if (await tryStrippedPathSpec(declared, base)) {
+        break;
+      }
     }
   }
 
-  enqueueModule(entrypointAbs);
+  enqueueModule(entrypointAbs, primaryQueue);
 
-  while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
-    const file = queue.shift()!;
-    if (visitedModules.has(file)) continue;
-    visitedModules.add(file);
-
-    if (!knownViaDenoInfo.has(file)) {
-      knownViaDenoInfo.add(file);
-      const denoInfoModules = await discoverLocalModulesViaDenoInfo(
-        resolvedRoot,
-        file,
-        configPath,
-      );
-      for (const modPath of denoInfoModules) {
-        knownViaDenoInfo.add(modPath);
-        enqueueModule(modPath);
+  const drainQueue = async (activeQueue: string[]): Promise<void> => {
+    while (activeQueue.length > 0) {
+      if (visitedModules.size >= maxScannedModules) {
+        scanLimitExceeded = true;
+        break;
       }
-    }
+      const file = activeQueue.shift()!;
+      if (visitedModules.has(file)) continue;
+      visitedModules.add(file);
 
-    const refs = await readAndExtractModuleReferences(resolvedRoot, file);
-    if (!refs) continue;
+      const refs = await readAndExtractModuleReferences(resolvedRoot, file);
+      if (!refs) continue;
 
-    for (const spec of refs.localImports) {
-      const trimmed = spec.trim();
-      if (!/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) continue;
-      const nextAbs = resolveFileUrlSpec(trimmed, file);
-      if (nextAbs) enqueueModule(nextAbs);
-    }
-
-    for (const urlSpec of refs.urlWorkerSpecs) {
-      const abs = resolveFileUrlSpec(urlSpec, file);
-      if (abs) await addExistingWorkerFile(abs);
-    }
-
-    for (const strSpec of refs.stringWorkerSpecs) {
-      const trimmed = strSpec.trim();
-      if (!(trimmed.startsWith('./') || trimmed.startsWith('../'))) continue;
-      if (
-        PLAIN_WORKER_EXTENSIONS.test(trimmed) &&
-        await addExistingWorkerFile(resolve(dirname(file), trimmed))
-      ) {
-        continue;
+      let needsDenoInfo = file === entrypointAbs;
+      for (const spec of refs.localImports) {
+        const trimmed = spec.trim();
+        if (/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) {
+          const nextAbs = resolveFileUrlSpec(trimmed, file);
+          if (nextAbs && LOCAL_MODULE_EXTENSIONS.test(nextAbs) && await fileExists(nextAbs)) {
+            enqueueModule(nextAbs, activeQueue);
+          } else {
+            needsDenoInfo = true;
+          }
+        } else if (!/^(?:jsr:|npm:|node:|https?:|data:|blob:)/i.test(trimmed)) {
+          needsDenoInfo = true;
+        }
       }
-      const cleanRaw = trimmed.split('?')[0].split('#')[0];
-      if (
-        cleanRaw !== trimmed &&
-        PLAIN_WORKER_EXTENSIONS.test(cleanRaw) &&
-        await addExistingWorkerFile(resolve(dirname(file), cleanRaw))
-      ) {
-        continue;
+
+      if (needsDenoInfo && !knownViaDenoInfo.has(file)) {
+        knownViaDenoInfo.add(file);
+        const denoInfoModules = await discoverLocalModulesViaDenoInfo(
+          resolvedRoot,
+          file,
+          configPath,
+        );
+        for (const modPath of denoInfoModules) {
+          knownViaDenoInfo.add(modPath);
+          enqueueModule(modPath, activeQueue);
+        }
       }
-      if (trimmed.includes('%')) {
-        const urlAbs = resolveFileUrlSpec(trimmed, file);
-        if (urlAbs && PLAIN_WORKER_EXTENSIONS.test(urlAbs)) {
-          await addExistingWorkerFile(urlAbs);
+
+      for (const urlSpec of refs.urlWorkerSpecs) {
+        const abs = resolveFileUrlSpec(urlSpec, file);
+        if (abs) await addExistingWorkerFile(abs, activeQueue);
+      }
+
+      for (const strSpec of refs.stringWorkerSpecs) {
+        const trimmed = strSpec.trim();
+        if (!(trimmed.startsWith('./') || trimmed.startsWith('../'))) continue;
+        if (
+          PLAIN_WORKER_EXTENSIONS.test(trimmed) &&
+          await addExistingWorkerFile(resolve(dirname(file), trimmed), activeQueue)
+        ) {
+          continue;
+        }
+        const cleanRaw = trimmed.split('?')[0].split('#')[0];
+        if (
+          cleanRaw !== trimmed &&
+          PLAIN_WORKER_EXTENSIONS.test(cleanRaw) &&
+          await addExistingWorkerFile(resolve(dirname(file), cleanRaw), activeQueue)
+        ) {
+          continue;
+        }
+        if (trimmed.includes('%')) {
+          const urlAbs = resolveFileUrlSpec(trimmed, file);
+          if (urlAbs && PLAIN_WORKER_EXTENSIONS.test(urlAbs)) {
+            await addExistingWorkerFile(urlAbs, activeQueue);
+          }
         }
       }
     }
+  };
+
+  await drainQueue(primaryQueue);
+  for (const dirAbs of includeDirRoots) {
+    if (scanLimitExceeded) break;
+    await walkIncludeDirectory(dirAbs);
+  }
+  if (!scanLimitExceeded) {
+    await drainQueue(includeDirQueue);
+  }
+
+  if (scanLimitExceeded || primaryQueue.length > 0 || includeDirQueue.length > 0) {
+    throw new Error(
+      `Worker include discovery exceeded scan limit of ${maxScannedModules} modules; narrow target.include or list workerEntrypoints explicitly`,
+    );
   }
 
   return discovered;

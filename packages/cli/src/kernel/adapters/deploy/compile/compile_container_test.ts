@@ -12,7 +12,7 @@
  */
 
 import { dirname, fromFileUrl, join, resolve } from '@std/path';
-import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { writeLinuxContainerDeploymentArtifacts } from '../../../../public/features/deploy/build/build-windows-strategy.ts';
 import { buildCompileConfig } from './compile-config.ts';
@@ -2415,6 +2415,140 @@ console.log(JSON.stringify(await startDeclaredWorker(parentUrl)));
     assertEquals(
       await runDetachedFromMovedProject(dirIncludeCompiled.outputPath, 'dir-include-worker'),
       '"directory-leaf"',
+    );
+
+    // 6. Include directory with >=2,000 modules never starves entrypoint workers, and scan limit fails closed.
+    const largeDirRoot = join(projectRoot, 'services', 'large-include-dir');
+    const largeAssetsDir = join(largeDirRoot, 'assets');
+    await Deno.mkdir(join(largeDirRoot, 'src'), { recursive: true });
+    await Deno.mkdir(largeAssetsDir, { recursive: true });
+    for (let batchStart = 0; batchStart < 2_005; batchStart += 100) {
+      const batchEnd = Math.min(batchStart + 100, 2_005);
+      await Promise.all(
+        Array.from(
+          { length: batchEnd - batchStart },
+          (_, offset) =>
+            Deno.writeTextFile(
+              join(largeAssetsDir, `f${batchStart + offset}.ts`),
+              `export const v = ${batchStart + offset};\n`,
+            ),
+        ),
+      );
+    }
+    await Deno.writeTextFile(join(largeDirRoot, 'src', 'worker.ts'), leafWorkerSource('src'));
+    await Deno.writeTextFile(
+      join(largeDirRoot, 'src', 'main.ts'),
+      `const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const largeDirTarget: CompileTarget = {
+      name: 'large-include-dir',
+      type: 'service',
+      entrypoint: 'services/large-include-dir/src/main.ts',
+      workdir: 'services/large-include-dir',
+      include: ['services/large-include-dir/assets'],
+      permissions: ['--allow-all'],
+    };
+    const largeDirCompiled = await compileTarget(largeDirTarget, {
+      projectRoot,
+      binDir,
+      bundleExternal: [],
+      bundleExternalImports: {},
+      requireBundle: true,
+    });
+    assertEquals(largeDirCompiled.success, true, largeDirCompiled.error);
+    assertEquals(largeDirCompiled.bundled, true);
+    assertEquals(
+      largeDirCompiled.includedPaths?.includes('services/large-include-dir/assets'),
+      true,
+    );
+    assertEquals(
+      largeDirCompiled.includedPaths?.includes('services/large-include-dir/src/worker.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(largeDirCompiled.outputPath, 'large-include-dir'),
+      '"src"',
+    );
+    await assertRejects(
+      () =>
+        resolveTargetWorkerIncludes(projectRoot, largeDirTarget, undefined, {
+          maxScannedModules: 5,
+        }),
+      Error,
+      'scan limit',
+    );
+
+    // 7. Unrelated project-root `lib/worker` does not shadow exact service-relative `lib/worker#1.ts`.
+    await Deno.mkdir(join(projectRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(join(projectRoot, 'lib', 'worker'), 'unrelated asset\n');
+    const shadowedRoot = join(projectRoot, 'services', 'shadowed-hash-worker');
+    await Deno.mkdir(join(shadowedRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(shadowedRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(shadowedRoot, 'lib', 'leaf#2.ts'),
+      leafWorkerSource('shadow-hash-leaf'),
+    );
+    await Deno.writeTextFile(
+      join(shadowedRoot, 'lib', 'worker#1.ts'),
+      relayWorkerSource(`function spawnChild() {
+  const w = new Worker(new URL('./leaf%232.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}`),
+    );
+    await Deno.writeTextFile(
+      join(shadowedRoot, 'src', 'main.ts'),
+      `const relWorker = '../lib/worker%231.ts';
+const w = new Worker(new URL(relWorker, import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const shadowedCompiled = await compileTarget(
+      {
+        name: 'shadowed-hash-worker',
+        type: 'service',
+        entrypoint: 'services/shadowed-hash-worker/src/main.ts',
+        workdir: 'services/shadowed-hash-worker',
+        workerEntrypoints: ['lib/worker#1.ts'],
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      },
+    );
+    assertEquals(shadowedCompiled.success, true, shadowedCompiled.error);
+    assertEquals(
+      shadowedCompiled.includedPaths?.includes('services/shadowed-hash-worker/lib/worker#1.ts'),
+      true,
+    );
+    assertEquals(
+      shadowedCompiled.includedPaths?.includes('services/shadowed-hash-worker/lib/leaf#2.ts'),
+      true,
+    );
+    assertEquals(shadowedCompiled.includedPaths?.includes('lib/worker'), false);
+    assertEquals(
+      await runDetachedFromMovedProject(shadowedCompiled.outputPath, 'shadowed-hash-worker'),
+      '"shadow-hash-leaf"',
     );
   } finally {
     await Deno.remove(outer, { recursive: true }).catch(() => {});
