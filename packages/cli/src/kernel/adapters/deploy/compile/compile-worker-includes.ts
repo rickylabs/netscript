@@ -369,11 +369,74 @@ export async function resolveTargetWorkerIncludes(
     return true;
   };
 
-  const addExistingPathSpec = async (rawPath: string, baseDir: string): Promise<void> => {
-    const cleanRaw = rawPath.split('?')[0].split('#')[0];
-    if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) return;
+  const addExistingPathSpec = async (rawPath: string, baseDir: string): Promise<boolean> => {
+    const trimmed = rawPath.trim();
+    if (!trimmed) return false;
+    const hasScheme = !isAbsolute(trimmed) && /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+    if (!hasScheme) {
+      const exactAbs = isAbsolute(trimmed) ? normalize(trimmed) : resolve(baseDir, trimmed);
+      if (await addExistingWorkerFile(exactAbs)) return true;
+    }
+    const cleanRaw = trimmed.split('?')[0].split('#')[0];
+    if (
+      !cleanRaw ||
+      cleanRaw === trimmed ||
+      (!isAbsolute(cleanRaw) && /^[a-z][a-z0-9+.-]*:/i.test(cleanRaw))
+    ) {
+      return false;
+    }
     const abs = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(baseDir, cleanRaw);
-    await addExistingWorkerFile(abs);
+    return await addExistingWorkerFile(abs);
+  };
+
+  const visitedDirs = new Set<string>();
+  const enqueueIncludePath = async (explicitAbs: string): Promise<void> => {
+    let stat: Deno.FileInfo;
+    try {
+      stat = await Deno.stat(explicitAbs);
+    } catch {
+      return;
+    }
+    if (stat.isFile) {
+      enqueueModule(explicitAbs);
+      return;
+    }
+    if (!stat.isDirectory) return;
+
+    const dirStack: string[] = [resolve(explicitAbs)];
+    while (dirStack.length > 0 && queuedModules.size + visitedModules.size < MAX_SCANNED_MODULES) {
+      const currentDir = dirStack.pop()!;
+      const realDir = await Deno.realPath(currentDir).catch(() => currentDir);
+      if (visitedDirs.has(realDir)) continue;
+      visitedDirs.add(realDir);
+
+      try {
+        for await (const entry of Deno.readDir(currentDir)) {
+          if (
+            entry.name === '.git' ||
+            entry.name === 'node_modules' ||
+            /^\.bundle-.*\.js$/.test(entry.name)
+          ) {
+            continue;
+          }
+          const entryAbs = resolve(currentDir, entry.name);
+          if (entry.isFile) {
+            enqueueModule(entryAbs);
+          } else if (entry.isDirectory) {
+            dirStack.push(entryAbs);
+          } else if (entry.isSymlink) {
+            const targetStat = await Deno.stat(entryAbs).catch(() => null);
+            if (targetStat?.isFile) {
+              enqueueModule(entryAbs);
+            } else if (targetStat?.isDirectory) {
+              dirStack.push(entryAbs);
+            }
+          }
+        }
+      } catch {
+        // Ignore unreadable include subdirectories cleanly.
+      }
+    }
   };
 
   for (const explicit of target.include ?? []) {
@@ -383,18 +446,19 @@ export async function resolveTargetWorkerIncludes(
       discovered.push(normalized);
     }
     if (normalized) {
-      const explicitAbs = resolve(resolvedRoot, normalized);
-      if (await fileExists(explicitAbs)) {
-        enqueueModule(explicitAbs);
-      }
+      await enqueueIncludePath(resolve(resolvedRoot, normalized));
     }
   }
 
+  const workdirAbs = resolve(resolvedRoot, target.workdir);
   for (const declared of target.workerEntrypoints ?? []) {
-    const baseDir = declared.startsWith('./') || declared.startsWith('../')
-      ? resolve(resolvedRoot, target.workdir)
-      : resolvedRoot;
-    await addExistingPathSpec(declared, baseDir);
+    const preferWorkdir = declared.startsWith('./') || declared.startsWith('../');
+    const primaryBase = preferWorkdir ? workdirAbs : resolvedRoot;
+    const fallbackBase = preferWorkdir ? resolvedRoot : workdirAbs;
+    const added = await addExistingPathSpec(declared, primaryBase);
+    if (!added && fallbackBase !== primaryBase) {
+      await addExistingPathSpec(declared, fallbackBase);
+    }
   }
 
   enqueueModule(entrypointAbs);
@@ -435,10 +499,19 @@ export async function resolveTargetWorkerIncludes(
     for (const strSpec of refs.stringWorkerSpecs) {
       const trimmed = strSpec.trim();
       if (!(trimmed.startsWith('./') || trimmed.startsWith('../'))) continue;
+      if (
+        PLAIN_WORKER_EXTENSIONS.test(trimmed) &&
+        await addExistingWorkerFile(resolve(dirname(file), trimmed))
+      ) {
+        continue;
+      }
       const cleanRaw = trimmed.split('?')[0].split('#')[0];
-      if (PLAIN_WORKER_EXTENSIONS.test(cleanRaw)) {
-        const added = await addExistingWorkerFile(resolve(dirname(file), cleanRaw));
-        if (added) continue;
+      if (
+        cleanRaw !== trimmed &&
+        PLAIN_WORKER_EXTENSIONS.test(cleanRaw) &&
+        await addExistingWorkerFile(resolve(dirname(file), cleanRaw))
+      ) {
+        continue;
       }
       if (trimmed.includes('%')) {
         const urlAbs = resolveFileUrlSpec(trimmed, file);

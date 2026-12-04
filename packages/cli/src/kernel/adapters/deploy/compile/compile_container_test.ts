@@ -2274,6 +2274,148 @@ console.log(JSON.stringify(result));
       await runDetachedFromMovedProject(hashCompiled.outputPath, 'hash-nested-worker'),
       '"hash-leaf"',
     );
+
+    // 4. Declared `workerEntrypoints` preserves literal `#` filenames across workdir & projectRoot paths.
+    const declaredHashRoot = join(projectRoot, 'services', 'declared-hash-worker');
+    await Deno.mkdir(join(declaredHashRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(declaredHashRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(declaredHashRoot, 'lib', 'leaf#2.ts'),
+      leafWorkerSource('declared-hash-leaf'),
+    );
+    await Deno.writeTextFile(
+      join(declaredHashRoot, 'lib', 'worker#1.ts'),
+      relayWorkerSource(`function spawnChild() {
+  const w = new Worker(new URL('./leaf%232.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}`),
+    );
+    await Deno.writeTextFile(
+      join(declaredHashRoot, 'src', 'main.ts'),
+      `const relWorker = '../lib/worker%231.ts';
+const w = new Worker(new URL(relWorker, import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const declaredHashTarget: CompileTarget = {
+      name: 'declared-hash-worker',
+      type: 'service',
+      entrypoint: 'services/declared-hash-worker/src/main.ts',
+      workdir: 'services/declared-hash-worker',
+      workerEntrypoints: ['lib/worker#1.ts'],
+      permissions: ['--allow-all'],
+    };
+    assertEquals(
+      await resolveTargetWorkerIncludes(projectRoot, {
+        ...declaredHashTarget,
+        workerEntrypoints: ['services/declared-hash-worker/lib/worker#1.ts'],
+      }),
+      [
+        'services/declared-hash-worker/lib/worker#1.ts',
+        'services/declared-hash-worker/lib/leaf#2.ts',
+      ],
+    );
+
+    const declaredHashCompiled = await compileTarget(declaredHashTarget, {
+      projectRoot,
+      binDir,
+      bundleExternal: [],
+      bundleExternalImports: {},
+    });
+    assertEquals(declaredHashCompiled.success, true, declaredHashCompiled.error);
+    assertEquals(
+      declaredHashCompiled.includedPaths?.includes('services/declared-hash-worker/lib/worker#1.ts'),
+      true,
+    );
+    assertEquals(
+      declaredHashCompiled.includedPaths?.includes('services/declared-hash-worker/lib/leaf#2.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(declaredHashCompiled.outputPath, 'declared-hash-worker'),
+      '"declared-hash-leaf"',
+    );
+
+    // 5. Directory `include` scans files inside included folders for nested child workers outside them.
+    const dirIncludeRoot = join(projectRoot, 'services', 'dir-include-worker');
+    await Deno.mkdir(join(dirIncludeRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(dirIncludeRoot, 'jobs', 'sub'), { recursive: true });
+    await Deno.mkdir(join(dirIncludeRoot, 'outside'), { recursive: true });
+    await Deno.writeTextFile(
+      join(dirIncludeRoot, 'outside', 'leaf.ts'),
+      leafWorkerSource('directory-leaf'),
+    );
+    await Deno.writeTextFile(
+      join(dirIncludeRoot, 'jobs', 'sub', 'parent.ts'),
+      relayWorkerSource(`function spawnChild() {
+  const w = new Worker(new URL('../../outside/leaf.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}`),
+    );
+    await Deno.writeTextFile(
+      join(dirIncludeRoot, 'src', 'main.ts'),
+      `function startDeclaredWorker(url: URL) {
+  const w = new Worker(url.href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+const parentUrl = new URL('../jobs/sub/parent.ts', import.meta.url);
+console.log(JSON.stringify(await startDeclaredWorker(parentUrl)));
+`,
+    );
+
+    const dirIncludeCompiled = await compileTarget(
+      {
+        name: 'dir-include-worker',
+        type: 'service',
+        entrypoint: 'services/dir-include-worker/src/main.ts',
+        workdir: 'services/dir-include-worker',
+        include: ['services/dir-include-worker/jobs'],
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(dirIncludeCompiled.success, true, dirIncludeCompiled.error);
+    assertEquals(dirIncludeCompiled.bundled, true);
+    assertEquals(
+      dirIncludeCompiled.includedPaths?.includes('services/dir-include-worker/jobs'),
+      true,
+    );
+    assertEquals(
+      dirIncludeCompiled.includedPaths?.includes('services/dir-include-worker/outside/leaf.ts'),
+      true,
+    );
+    assertEquals(
+      dirIncludeCompiled.includedPaths?.includes('services/dir-include-worker/jobs/sub/parent.ts'),
+      false,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(dirIncludeCompiled.outputPath, 'dir-include-worker'),
+      '"directory-leaf"',
+    );
   } finally {
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }
