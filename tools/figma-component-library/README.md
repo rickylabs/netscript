@@ -194,8 +194,8 @@ Tests cover deterministic JSON/native round trips, all fixture variants, scoped 
 exact inventory partition, new registry entries, malformed/missing/unknown controls before writes,
 staging-directory publication, native rollback and repeated imports. Publication tests cover
 mid-write failure, abort, an existing or concurrently created target, and symlinked or swapped
-parents. The actual bundled native entry also runs in a VM without
-browser globals. This proves isolated compatibility, not live host execution.
+parents. The actual bundled native entry also runs in a VM without browser globals. This proves
+isolated compatibility, not live host execution.
 
 Live Figma editor/MCP execution, official CLI publication and editor round-trip acceptance remain
 **UNPROVEN** until real evidence exists. [#2418](https://github.com/rickylabs/netscript/issues/2418)
