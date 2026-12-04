@@ -64,7 +64,9 @@ export const forms_8: readonly ComponentContract[] = [{
   ],
   attributes: {
     'data-state': { values: ['rest', 'invalid', 'readonly', 'disabled'], default: 'rest' },
+    'data-invalid': { values: ['true'], parts: ['row'] },
     'data-secret': { values: ['false', 'true'], default: 'false', parts: ['row'] },
+    'data-pressed': { values: ['false', 'true'], default: 'false', parts: ['secret-toggle'] },
     'data-secret-state': {
       values: SECRET_FIELD_STATES,
       parts: ['secret-value', 'secret-status'],

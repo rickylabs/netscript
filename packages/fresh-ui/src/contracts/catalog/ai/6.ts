@@ -209,7 +209,7 @@ export const ai_6: readonly ComponentContract[] = [
       'destructive/border',
       'destructive/subtle',
       'destructive/text',
-      'effect/shadow-overlay',
+      'effect/shadow',
       'font/label',
       'font/mono',
       'font/sans',
@@ -229,7 +229,7 @@ export const ai_6: readonly ComponentContract[] = [
     notes: [
       'This is McpAppFrameIsland, the copy-owned host. Its island wrapper renders the package dialog root, iframe, chrome, fallback, and open-ended data-mcp-app-theme, data-mcp-app-error, and data-mcp-app-origin metadata. The guest owns its internal anatomy.',
       'The island also forwards typed csp, permissions, customStylesBundle, hostInfo, toolInput, toolInputPartial, toolResult, toolCancelled and linkPolicy inputs.',
-      'Studio Utility routes the shell’s legacy --ns-radius-lg to --ns-radius-card and the fullscreen shell’s legacy --ns-shadow-xl to the overlay shadow role effect/shadow-overlay.',
+      'Studio Utility routes the shell’s legacy --ns-radius-lg to --ns-radius-card and builds fullscreen --ns-shadow-xl from the generic shadow variables including --ns-shadow-color (Scheme role effect/shadow).',
     ],
   },
   {

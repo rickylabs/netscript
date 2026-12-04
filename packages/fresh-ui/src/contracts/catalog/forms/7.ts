@@ -53,7 +53,10 @@ export const forms_7: readonly ComponentContract[] = [
       { name: 'description', when: 'help text is supplied with no active error' },
       { name: 'live' },
     ],
-    attributes: { 'data-state': { values: chipStates, default: 'rest' } },
+    attributes: {
+      'data-state': { values: chipStates, default: 'rest' },
+      'data-invalid': { values: ['true'], parts: ['chip'] },
+    },
     booleans: ['readOnly', 'disabled'],
     slots: [],
     apg: 'native text input and remove buttons, with optional combobox suggestions',
@@ -149,6 +152,11 @@ export const forms_7: readonly ComponentContract[] = [
         values: SECRET_FIELD_STATES,
         default: 'unset',
         parts: ['root', 'status'],
+      },
+      'data-disabled': { values: ['true'] },
+      'data-action': {
+        values: ['replace', 'cancel', 'keep', 'clear'],
+        parts: ['action'],
       },
     },
     booleans: ['allowReplace', 'clearable', 'hasValue', 'readOnly', 'required'],
