@@ -29,6 +29,13 @@ import type {
   ShutdownHook,
   ShutdownReport,
 } from '../types.ts';
+import {
+  computeSafeConcurrencyLimit,
+  createOverloadResponse,
+  isEmfileError,
+  raiseNofileLimit,
+  readNofileLimits,
+} from './runtime-limits.ts';
 import { ServiceShutdownCoordinator } from './service-shutdown.ts';
 
 const POSIX_SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
@@ -136,6 +143,34 @@ export function startServiceListener(
   const cluster = resolveClusterConfig(options);
   const scheme = tls ? 'https' : 'http';
   const controller = new AbortController();
+  const nofileStatus = options?.raiseNofileLimit === false
+    ? {
+      platform: Deno.build.os,
+      ...readNofileLimits(),
+      raised: false,
+    }
+    : raiseNofileLimit();
+  if (nofileStatus.raised) {
+    serviceLogger.info('Raised RLIMIT_NOFILE soft limit', {
+      service: serviceName,
+      previousSoftLimit: nofileStatus.previousSoftLimit,
+      softLimit: nofileStatus.softLimit,
+      hardLimit: nofileStatus.hardLimit,
+    });
+  } else if (Number.isFinite(nofileStatus.softLimit) && nofileStatus.softLimit < 4096) {
+    serviceLogger.warn('Low RLIMIT_NOFILE detected; defensive 503 load-shedding active', {
+      service: serviceName,
+      softLimit: nofileStatus.softLimit,
+      hardLimit: nofileStatus.hardLimit,
+      reason: nofileStatus.reason,
+    });
+  }
+  const maxConcurrentRequests = computeSafeConcurrencyLimit(
+    nofileStatus,
+    options?.maxConcurrentRequests,
+  );
+  let activeRequests = 0;
+
   const registeredSignals: Array<{
     readonly signal: RegisteredSignal;
     readonly handler: () => void;
@@ -152,8 +187,86 @@ export function startServiceListener(
       ...buildListenerBanner(scheme, { hostname, port }),
     });
   };
-  const handler = (request: Request, info: Deno.ServeHandlerInfo): Response | Promise<Response> =>
-    app.fetch(request, { remoteAddr: info.remoteAddr, shutdownSignal: controller.signal });
+  const isHealthProbePath = (url: string): boolean => {
+    const schemeIdx = url.indexOf('://');
+    const pathStart = schemeIdx >= 0 ? url.indexOf('/', schemeIdx + 3) : url.indexOf('/');
+    if (pathStart < 0) return false;
+    const queryIdx = url.indexOf('?', pathStart);
+    const pathname = queryIdx >= 0 ? url.slice(pathStart, queryIdx) : url.slice(pathStart);
+    return pathname === '/health' || pathname === '/health/live';
+  };
+  const handler = (request: Request, info: Deno.ServeHandlerInfo): Response | Promise<Response> => {
+    if (activeRequests >= maxConcurrentRequests && !isHealthProbePath(request.url)) {
+      return createOverloadResponse(
+        'OVERLOAD_SHEDDING',
+        `Active request limit (${maxConcurrentRequests}) reached; retry shortly`,
+      );
+    }
+    activeRequests++;
+    let activeSlotHeld = true;
+    const releaseSlot = (): void => {
+      if (!activeSlotHeld) return;
+      activeSlotHeld = false;
+      activeRequests--;
+    };
+    const hasCompletedHook = typeof info?.completed?.then === 'function';
+    if (hasCompletedHook) {
+      void info.completed.then(releaseSlot, releaseSlot);
+    }
+
+    let transferredOwnership = false;
+    try {
+      const response = app.fetch(request, {
+        remoteAddr: info.remoteAddr,
+        shutdownSignal: controller.signal,
+      });
+      if (response instanceof Promise) {
+        transferredOwnership = true;
+        return response.then(
+          (resolved) => {
+            if (!hasCompletedHook) releaseSlot();
+            return resolved;
+          },
+          (error: unknown) => {
+            releaseSlot();
+            if (isEmfileError(error)) {
+              serviceLogger.warn('Shedding request after EMFILE error', {
+                service: serviceName,
+              });
+              return createOverloadResponse(
+                'FD_EXHAUSTION',
+                'Service temporarily unavailable due to file descriptor exhaustion; retry shortly',
+              );
+            }
+            throw error;
+          },
+        );
+      }
+      if (hasCompletedHook) {
+        transferredOwnership = true;
+      }
+      return response;
+    } catch (error: unknown) {
+      if (isEmfileError(error)) {
+        serviceLogger.warn('Shedding request after EMFILE error', {
+          service: serviceName,
+        });
+        if (hasCompletedHook) {
+          transferredOwnership = true;
+        }
+        return createOverloadResponse(
+          'FD_EXHAUSTION',
+          'Service temporarily unavailable due to file descriptor exhaustion; retry shortly',
+        );
+      }
+      releaseSlot();
+      throw error;
+    } finally {
+      if (!transferredOwnership) {
+        releaseSlot();
+      }
+    }
+  };
 
   const serveOptions: Deno.ServeTcpOptions & { reusePort?: boolean } = {
     hostname,

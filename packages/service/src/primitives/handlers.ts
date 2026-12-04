@@ -29,6 +29,7 @@ import { experimental_ZodSmartCoercionPlugin as ZodSmartCoercionPlugin } from '@
 import { createServiceLogger } from '@netscript/logger';
 import { LoggingPlugin } from '@netscript/logger/orpc';
 import { ErrorHandlingPlugin, TracingPlugin } from '@netscript/telemetry/orpc';
+import { createOverloadResponse, isEmfileError } from '../builder/runtime-limits.ts';
 import { PROCEDURE_RESPONSE_HEADERS_SYMBOL } from '../middleware/procedure-pipeline.ts';
 import type {
   FetchHandler,
@@ -275,6 +276,16 @@ export function createErrorHandler(serviceName: string): ServiceErrorHandler {
   const logger = createServiceLogger(serviceName);
 
   return (err, c): Response => {
+    if (isEmfileError(err)) {
+      logger.warn('Shedding load due to file descriptor exhaustion (EMFILE)', {
+        error: err.message,
+      });
+      return createOverloadResponse(
+        'FD_EXHAUSTION',
+        'Service temporarily unavailable due to file descriptor exhaustion; retry shortly',
+      );
+    }
+
     logger.error('Unhandled service error', {
       error: err.message,
       stack: err.stack,
