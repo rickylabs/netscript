@@ -193,9 +193,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * other workflow -> Markdown -> code prefixes -> docs prefixes ->
  * unrecognised (which forces EVERYTHING).
  */
-/** Paths whose behaviour the `packages/fresh` Playwright lane exercises in a real browser. */
+/**
+ * Paths whose behaviour the `packages/fresh` Playwright lane exercises in a real browser.
+ * `packages/fresh-ui-themes` ships the theme bytes that fresh-ui's registry merges.
+ */
 function isFreshBrowserSurface(path: string): boolean {
-  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-ui/');
+  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-ui/') ||
+    path.startsWith('packages/fresh-ui-themes/');
 }
 
 /** Inputs that can change the scaffold design gallery or its browser evidence. */

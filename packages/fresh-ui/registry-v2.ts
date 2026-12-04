@@ -8,7 +8,11 @@
  * ```
  * @module
  */
-export { REGISTRY_ITEM_TYPES } from './src/registry/registry-contract.ts';
+export {
+  FRESH_UI_CORE_REGISTRY_NAMESPACE,
+  isRegistryPackNamespace,
+  REGISTRY_ITEM_TYPES,
+} from './src/registry/registry-contract.ts';
 export type {
   Registry,
   RegistryCss,
@@ -16,6 +20,9 @@ export type {
   RegistryFont,
   RegistryItem,
   RegistryItemType,
+  RegistryPack,
+  RegistryPackNamespace,
+  RegistryPackSource,
 } from './src/registry/registry-contract.ts';
 export {
   REGISTRY_ITEM_SCHEMA_URL,

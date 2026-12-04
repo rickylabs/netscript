@@ -55,8 +55,11 @@ export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig)
 
 /** Isolate source-relative imports from other registries with coincidentally identical paths. */
 function sourceScope(entry: UiResolvedItem): string {
-  if (entry.source.startsWith('builtin:')) return 'builtin';
   const ref = entry.sourceRef ?? entry.ref;
+  if (entry.source.startsWith('builtin:')) {
+    // Modular packs are embedded too, but their relative paths belong to the pack.
+    return ref.startsWith('@') ? `builtin:${ref.slice(0, ref.lastIndexOf('/'))}` : 'builtin';
+  }
   if (ref.startsWith('@')) return ref.slice(0, ref.indexOf('/'));
   return new URL('.', entry.source).href;
 }

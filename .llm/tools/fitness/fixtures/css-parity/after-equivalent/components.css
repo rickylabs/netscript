@@ -1,0 +1,43 @@
+/* One consolidated sheet with native nesting: the same rules, rewritten. */
+.ns-btn {
+  display:inline-flex;
+  align-items:center;
+  gap:var(--ns-space-2);
+  border-radius:var(--ns-component-button-radius);
+  padding:var(--ns-space-2) var(--ns-space-4);
+  transition: background var(--ns-motion-duration-normal) var(--ns-motion-easing-normal), color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+
+  &:focus-visible { outline: 2px solid var(--ns-ring); outline-offset: 2px; }
+
+  &:disabled, &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &[data-size='sm'] { padding: var(--ns-space-1) var(--ns-space-3); }
+
+  @media (prefers-reduced-motion:reduce) {
+    transition: none;
+  }
+}
+
+.ns-toolbar>.ns-btn+.ns-btn { margin-inline-start: var(--ns-space-1); }
+
+@layer components {
+  .ns-card {
+    display: grid;
+    gap: var(--ns-space-3);
+    background: var(--ns-color-surface);
+
+    [data-part='title'] { font-weight: var(--ns-weight-heading); }
+  }
+}
+
+@supports (container-type: inline-size) {
+  .ns-card { container-type: inline-size; }
+}
+
+@keyframes ns-card-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

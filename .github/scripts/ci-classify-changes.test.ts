@@ -627,7 +627,7 @@ Deno.test('Pages browser consumes classification and reproduces every output byt
   assertEquals(deploy.includes("needs.classify.outputs.needs_pages != 'false'"), true);
 });
 
-Deno.test('Fresh browser selector is limited to Fresh, fresh-ui and their owners', () => {
+Deno.test('Fresh browser selector is limited to Fresh, fresh-ui, its themes and their owners', () => {
   for (
     const path of [
       'packages/fresh/src/application/form/form.ts',
@@ -635,11 +635,21 @@ Deno.test('Fresh browser selector is limited to Fresh, fresh-ui and their owners
       'packages/fresh/deno.json',
       'packages/fresh-ui/src/runtime/dialog/use-dialog.ts',
       'packages/fresh-ui/deno.json',
+      'packages/fresh-ui-themes/themes.generated.ts',
+      'packages/fresh-ui-themes/deno.json',
       '.github/workflows/ci.yml',
       '.llm/tools/gates/catalog.ts',
     ]
   ) {
     assertEquals(classifyPath(path).freshBrowser, true, path);
+  }
+  for (
+    const path of [
+      'packages/fresh-ui-themes/themes.generated.ts',
+      'packages/fresh-ui-themes/deno.json',
+    ]
+  ) {
+    assertEquals(classifyPath(path).freshUi, true, path);
   }
   for (
     const path of [

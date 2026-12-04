@@ -520,6 +520,12 @@ Exported from `@netscript/fresh-ui/registry`. It embeds the copy-source manifest
 used by the Fresh UI installer, so consumers can inspect the manifest without reading package files
 at runtime.
 
+`FRESH_UI_REGISTRY_CONTENT` merges two generated carriers: components, islands, styles, libs and the
+core theme files from this package, and theme presets, the DTCG token source and theme
+documentation from [`@netscript/fresh-ui-themes`](/reference/fresh-ui-themes/). Keys are source
+paths relative to this package root either way. The split keeps both JSR tarballs under the 5 MB
+publish limit.
+
 | Symbol                                                                                                         | Kind              | Description                                                                              |
 | -------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
 | `freshUiRegistryManifest` / `FreshUiRegistryManifest`                                                          | value / interface | Embedded registry manifest and its public contract.                                      |
@@ -543,6 +549,10 @@ manifest on `@netscript/fresh-ui/registry`.
 | `validateRegistry` | function | Validates a catalog and rejects duplicate or unsafe item names. |
 | `validateRegistryItem` | function | Validates one untrusted item before installation or publication. |
 | `buildRegistry` / `RegistryBuildInput` | function / interface | Reads contained source files and returns deterministic static catalog and item JSON bytes. |
+| `RegistryPack` / `RegistryPackSource` | interfaces | A first-party modular pack (such as `@netscript/charts`) and the catalog plus copy bytes its `load()` returns. The CLI resolves pack items as `<namespace>/<item>` beside the core registry and loads each pack once, on first use. |
+| `RegistryPackNamespace` | type | Scoped package name that prefixes a pack's item references. |
+| `isRegistryPackNamespace` | function | Whether a string is a lowercase scoped package name other than the core namespace. |
+| `FRESH_UI_CORE_REGISTRY_NAMESPACE` | const | `@netscript/fresh-ui`: lets a pack depend on a core item as `@netscript/fresh-ui/<item>`; bare pack dependencies resolve inside the pack. |
 
 ## Token build tooling
 

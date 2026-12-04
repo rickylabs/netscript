@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import type { Registry, RegistryFile, RegistryItem } from '@netscript/fresh-ui/registry-v2';
+import type {
+  FRESH_UI_CORE_REGISTRY_NAMESPACE,
+  Registry,
+  RegistryFile,
+  RegistryItem,
+  RegistryPack,
+  RegistryPackSource,
+} from '@netscript/fresh-ui/registry-v2';
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
 import {
   isUiRelativePath,
@@ -29,6 +36,8 @@ export interface UiRegistryClientDependencies {
   readonly builtin?: () => Promise<
     { readonly registry: Registry; readonly content: Readonly<Record<string, string>> }
   >;
+  /** First-party modular packs, resolved as `<namespace>/<item>` alongside the core builtin. */
+  readonly packs?: readonly RegistryPack[];
 }
 
 /** Shared injected edges for app registry operations and token preset compilation. */
@@ -49,8 +58,11 @@ export interface UiRegistryClient {
 
 /** Resolve a bare dependency in the registry that declared it, without forwarding cross-origin auth. */
 export function uiDependencyReference(owner: UiResolvedItem, dependency: string): string {
-  if (/^(https?:|github:|@)/.test(dependency)) return dependency;
-  const namespace = (owner.sourceRef ?? owner.ref).match(namespaceRef)?.[1];
+  if (/^(https?:|github:|@)/.test(dependency)) return canonicalUiRef(dependency);
+  const ownerRef = owner.sourceRef ?? owner.ref;
+  const pack = ownerRef.match(packRef)?.[1];
+  if (pack) return `${pack}/${dependency}`;
+  const namespace = ownerRef.match(namespaceRef)?.[1];
   return namespace
     ? `${namespace}/${dependency}`
     : owner.source.startsWith('builtin:')
@@ -62,15 +74,49 @@ const collectionsSchema = z.array(
   z.object({ name: z.string(), items: z.array(z.string()) }).passthrough(),
 );
 const namespaceRef = /^(@[A-Za-z0-9][A-Za-z0-9_.-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+/** Pack items use a scoped package namespace, so they never collide with `@name/item` registries. */
+const packRef = /^(@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const coreNamespace: typeof FRESH_UI_CORE_REGISTRY_NAMESPACE = '@netscript/fresh-ui';
+
+/** Core builtin items keep their bare name, however a pack or remote registry spells them. */
+function canonicalUiRef(ref: string): string {
+  const pack = ref.match(packRef);
+  return pack?.[1] === coreNamespace ? pack[2] : ref;
+}
 
 /** Resolve source catalogs and static item URLs without importing or executing remote modules. */
 export async function createUiRegistryClient(
   config: UiConfig,
   deps: UiRegistryClientDependencies,
 ): Promise<UiRegistryClient> {
-  const { validateRegistry, validateRegistryItem } = await import(
+  const { isRegistryPackNamespace, validateRegistry, validateRegistryItem } = await import(
     '@netscript/fresh-ui/registry-v2'
   );
+  const packs = new Map<string, RegistryPack>();
+  for (const pack of deps.packs ?? []) {
+    if (!isRegistryPackNamespace(pack.namespace)) {
+      throw new Error(`Invalid registry pack namespace: ${pack.namespace}`);
+    }
+    if (packs.has(pack.namespace)) {
+      throw new Error(`Duplicate registry pack namespace: ${pack.namespace}`);
+    }
+    packs.set(pack.namespace, pack);
+  }
+  const packSources = new Map<string, Promise<RegistryPackSource>>();
+  const packSource = (name: string): Promise<RegistryPackSource> => {
+    const pack = packs.get(name);
+    if (!pack) return Promise.reject(new Error(`Unknown registry pack: ${name}`));
+    if (!packSources.has(name)) {
+      packSources.set(
+        name,
+        pack.load().then((source) => ({
+          registry: validateRegistry(source.registry),
+          content: source.content,
+        })),
+      );
+    }
+    return packSources.get(name)!;
+  };
   const responses = new Map<string, Promise<string>>();
   let embedded: ReturnType<NonNullable<UiRegistryClientDependencies['builtin']>> | undefined;
   const builtin = () =>
@@ -128,17 +174,21 @@ export async function createUiRegistryClient(
   };
   const catalog = async (name?: string): Promise<Registry> => {
     if (!name) return (await builtin()).registry;
+    if (packs.has(name)) return (await packSource(name)).registry;
     const entry = namespace(name);
     return await catalogAt(
       entry.index ?? entry.url.replaceAll('{name}', 'registry'),
       entry.headers,
     );
   };
-  const item = async (ref: string): Promise<UiResolvedItem> => {
+  const item = async (requested: string): Promise<UiResolvedItem> => {
+    const ref = canonicalUiRef(requested);
     const named = ref.match(namespaceRef);
+    const packed = named ? null : ref.match(packRef);
     let payload: RegistryItem;
     let source: string;
     let base: string | undefined;
+    let packContent: Readonly<Record<string, string>> | undefined;
     let headers: Readonly<Record<string, string>> = {};
     if (named) {
       const entry = namespace(named[1]);
@@ -160,6 +210,13 @@ export async function createUiRegistryClient(
       source = uiRegistryUrl(ref);
       base = source;
       payload = validateRegistryItem(parseUiRegistryJson(await read(source, headers)));
+    } else if (packed) {
+      const pack = await packSource(packed[1]);
+      const found = pack.registry.items.find((candidate) => candidate.name === packed[2]);
+      if (!found) throw new Error(`Unknown registry item: ${ref}`);
+      payload = found;
+      packContent = pack.content;
+      source = `builtin:${ref}`;
     } else {
       if (ref.startsWith('@')) throw new Error('Invalid namespaced registry item reference');
       const built = await builtin();
@@ -176,7 +233,10 @@ export async function createUiRegistryClient(
       if (content === undefined && base) {
         content = await read(new URL(file.path, base).href, headers);
       }
-      if (content === undefined) {
+      if (content === undefined && packContent) {
+        // Pack bytes never fall back to the core carrier, even when a path coincides.
+        content = packContent[file.path];
+      } else if (content === undefined) {
         const key = file.path.startsWith('packages/fresh-ui/')
           ? file.path.slice('packages/fresh-ui/'.length)
           : `../../${file.path}`;
@@ -194,7 +254,8 @@ export async function createUiRegistryClient(
     catalog,
     collections,
     item,
-    resolve: async (refs, theme) => {
+    resolve: async (requested, requestedTheme) => {
+      const theme = requestedTheme === undefined ? undefined : canonicalUiRef(requestedTheme);
       const result: UiResolvedItem[] = [];
       const replacements = new Map<string, string>();
       if (theme && (await item(theme)).item.type !== 'registry:theme') {
@@ -202,7 +263,8 @@ export async function createUiRegistryClient(
       }
       const visiting = new Set<string>();
       const visited = new Set<string>();
-      const visit = async (ref: string): Promise<void> => {
+      const visit = async (dependency: string): Promise<void> => {
+        const ref = canonicalUiRef(dependency);
         if (visited.has(ref)) return;
         if (visiting.has(ref)) throw new Error(`Registry dependency cycle: ${ref}`);
         if (visited.size + visiting.size >= 256) {
@@ -224,7 +286,7 @@ export async function createUiRegistryClient(
         visited.add(ref);
         result.push(resolved);
       };
-      for (const ref of refs) {
+      for (const ref of requested.map(canonicalUiRef)) {
         if (/^(https?:|github:|@)/.test(ref)) {
           await visit(ref);
           continue;

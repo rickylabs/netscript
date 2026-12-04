@@ -367,6 +367,17 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'fresh-ui-themes',
+    packagePath: 'packages/fresh-ui-themes',
+    docPath: 'docs/site/reference/fresh-ui-themes/index.md',
+    packageName: '@netscript/fresh-ui-themes',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'The single-entrypoint reference inventories its one exported theme content map.',
+    },
+  },
+  {
     name: 'kv',
     packagePath: 'packages/kv',
     docPath: 'docs/site/reference/kv/index.md',

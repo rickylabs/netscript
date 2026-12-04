@@ -4874,6 +4874,7 @@
       "packages/fresh-ui": {
         "dependencies": [
           "jsr:@netscript/ai@0.0.10",
+          "jsr:@netscript/fresh-ui-themes@0.0.10",
           "jsr:@netscript/sdk@0.0.10",
           "jsr:@std/assert@1",
           "npm:@modelcontextprotocol/ext-apps@2.0.4",
