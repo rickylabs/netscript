@@ -1,5 +1,6 @@
 import { QueryClient } from '@tanstack/query-core';
 import { type SsrLifecycle, ssrClientRegistry } from './_internal.ts';
+import type { HydrateFromDehydratedOptions } from './hydration-codec.ts';
 import { installMutationGuards } from './mutation-guards.ts';
 import { installQueryGuards } from './query-guards.ts';
 
@@ -9,8 +10,10 @@ import { installQueryGuards } from './query-guards.ts';
  */
 export type SsrQueryFnClient = QueryClient;
 
-/** Options accepted by `dehydrateQueryClient` (Phase A S2). */
+/** Options accepted by `dehydrateQueryClient` (`@netscript/fresh/query/ssr`). */
 export interface DehydrateQueryClientOptions {
+  /** Custom JSON serializer handlers matching browser hydration configuration. */
+  readonly serializer?: HydrateFromDehydratedOptions['serializer'];
   /** Include `query.meta` entries in dehydrated output. Default: `false` (SSR-safe). */
   readonly includeMeta?: boolean;
   /**
@@ -38,6 +41,8 @@ export interface SsrQueryClientOptions {
    * are still running in `Promise.all`; `dispose()` releases all entries via `clear()`.
    */
   readonly gcTime?: number;
+  /** Optional default serializer applied cleanly by `dehydrateQueryClient` / helpers. */
+  readonly serializer?: HydrateFromDehydratedOptions['serializer'];
 }
 
 /**

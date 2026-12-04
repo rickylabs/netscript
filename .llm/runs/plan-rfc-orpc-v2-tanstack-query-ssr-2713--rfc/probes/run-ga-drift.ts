@@ -21,7 +21,7 @@ function parseOrpcVersion(args: readonly string[]): string {
     if (arg === '--orpc-version') {
       const next = args[i + 1];
       if (!next || next.startsWith('-')) {
-        throw new Error('--orpc-version requires a version string (e.g. 2.0.0-beta.53 or 2.0.0)');
+        throw new Error('--orpc-version requires a version string (e.g. 2.0.0-beta.54 or 2.0.0)');
       }
       return next;
     }

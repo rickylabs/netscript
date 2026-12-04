@@ -6,6 +6,10 @@
  * @module
  */
 
+export type {
+  DehydratedStateCodec,
+  HydrateFromDehydratedOptions,
+} from './hydration-codec.ts';
 export {
   createSsrQueryClient,
   type DehydrateQueryClientOptions,

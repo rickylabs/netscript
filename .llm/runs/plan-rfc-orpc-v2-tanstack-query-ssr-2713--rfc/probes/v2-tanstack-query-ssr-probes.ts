@@ -1,6 +1,6 @@
 /**
  * Empirical Behavior Probes for Issue #2713 — TanStack Query v2 SSR Hydration & Streamed Queries
- * (`@orpc/tanstack-query@2.0.0-beta.53` + `@orpc/client@2.0.0-beta.53` + `@orpc/server@2.0.0-beta.53`
+ * (`@orpc/tanstack-query@2.0.0-beta.54` + `@orpc/client@2.0.0-beta.54` + `@orpc/server@2.0.0-beta.54`
  * + `@fresh/core@2.3.3` + `@tanstack/query-core@5.108.4` + `@tanstack/preact-query@5.108.4`).
  *
  * Runs completely standalone (`--no-lock --no-config`) so workspace `packages/`, `plugins/`,
