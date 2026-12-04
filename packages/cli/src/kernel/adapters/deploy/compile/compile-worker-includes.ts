@@ -320,6 +320,53 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
+async function hasRelativeImportMapRules(
+  resolvedRoot: string,
+  configPath?: string,
+): Promise<boolean> {
+  const candidates = configPath
+    ? [isAbsolute(configPath) ? normalize(configPath) : resolve(resolvedRoot, configPath)]
+    : [resolve(resolvedRoot, 'deno.json'), resolve(resolvedRoot, 'deno.jsonc')];
+
+  for (const candidate of candidates) {
+    let raw: string;
+    try {
+      raw = await Deno.readTextFile(candidate);
+    } catch {
+      continue;
+    }
+    if (candidate.endsWith('.jsonc')) return true;
+    try {
+      const parsed = JSON.parse(raw) as {
+        readonly importMap?: unknown;
+        readonly scopes?: unknown;
+        readonly imports?: Record<string, unknown>;
+      };
+      if (typeof parsed.importMap === 'string' && parsed.importMap.trim().length > 0) {
+        return true;
+      }
+      if (
+        parsed.scopes &&
+        typeof parsed.scopes === 'object' &&
+        !Array.isArray(parsed.scopes) &&
+        Object.keys(parsed.scopes).length > 0
+      ) {
+        return true;
+      }
+      if (parsed.imports && typeof parsed.imports === 'object' && !Array.isArray(parsed.imports)) {
+        for (const key of Object.keys(parsed.imports)) {
+          if (key.startsWith('./') || key.startsWith('../') || key.startsWith('/')) {
+            return true;
+          }
+        }
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Resolve explicit `workerEntrypoints` and static `new Worker(new URL(...))` /
  * `workerUrl` references reachable across local imports and transitive workers
@@ -337,10 +384,11 @@ export async function resolveTargetWorkerIncludes(
   const resolvedRoot = resolve(projectRoot);
   const entrypointAbs = resolve(resolvedRoot, target.entrypoint);
   const maxScannedModules = options?.maxScannedModules ?? MAX_SCANNED_MODULES;
+  const configHasRelativeImportMap = await hasRelativeImportMapRules(resolvedRoot, configPath);
   const discovered: string[] = [];
   const seen = new Set<string>();
   const visitedModules = new Set<string>();
-  const queuedModules = new Set<string>();
+  const seenModules = new Set<string>();
   const knownViaDenoInfo = new Set<string>();
   const primaryQueue: string[] = [];
   const includeDirQueue: string[] = [];
@@ -348,21 +396,17 @@ export async function resolveTargetWorkerIncludes(
 
   const enqueueModule = (abs: string, targetQueue: string[] = primaryQueue): void => {
     const resolved = resolve(abs);
-    if (
-      !LOCAL_MODULE_EXTENSIONS.test(resolved) ||
-      visitedModules.has(resolved) ||
-      queuedModules.has(resolved)
-    ) {
+    if (!LOCAL_MODULE_EXTENSIONS.test(resolved) || seenModules.has(resolved)) {
       return;
     }
     if (resolved !== entrypointAbs && !toProjectRelativePosix(resolvedRoot, resolved)) {
       return;
     }
-    if (queuedModules.size + visitedModules.size >= maxScannedModules) {
+    if (seenModules.size >= maxScannedModules) {
       scanLimitExceeded = true;
       return;
     }
-    queuedModules.add(resolved);
+    seenModules.add(resolved);
     targetQueue.push(resolved);
   };
 
@@ -503,12 +547,17 @@ export async function resolveTargetWorkerIncludes(
         const trimmed = spec.trim();
         if (/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) {
           const nextAbs = resolveFileUrlSpec(trimmed, file);
-          if (nextAbs && LOCAL_MODULE_EXTENSIONS.test(nextAbs) && await fileExists(nextAbs)) {
+          if (
+            !configHasRelativeImportMap &&
+            nextAbs &&
+            LOCAL_MODULE_EXTENSIONS.test(nextAbs) &&
+            await fileExists(nextAbs)
+          ) {
             enqueueModule(nextAbs, activeQueue);
           } else {
             needsDenoInfo = true;
           }
-        } else if (!/^(?:jsr:|npm:|node:|https?:|data:|blob:)/i.test(trimmed)) {
+        } else if (!/^(?:data:|blob:)/i.test(trimmed)) {
           needsDenoInfo = true;
         }
       }

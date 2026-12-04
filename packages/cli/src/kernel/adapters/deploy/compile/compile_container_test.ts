@@ -2550,6 +2550,151 @@ console.log(JSON.stringify(result));
       await runDetachedFromMovedProject(shadowedCompiled.outputPath, 'shadowed-hash-worker'),
       '"shadow-hash-leaf"',
     );
+
+    // 8. Scan limit counts each distinct module exactly once across queues.
+    const exactLimitRoot = join(projectRoot, 'services', 'exact-limit');
+    await Deno.mkdir(join(exactLimitRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(exactLimitRoot, 'assets'), { recursive: true });
+    await Deno.writeTextFile(join(exactLimitRoot, 'src', 'worker.ts'), leafWorkerSource('exact'));
+    await Deno.writeTextFile(
+      join(exactLimitRoot, 'src', 'main.ts'),
+      `const w = new Worker(new URL('./worker.ts', import.meta.url).href, { type: 'module' });
+w.onmessage = () => w.terminate();
+`,
+    );
+    await Promise.all(
+      ['a.ts', 'b.ts', 'c.ts'].map((name) =>
+        Deno.writeTextFile(join(exactLimitRoot, 'assets', name), 'export const ok = true;\n')
+      ),
+    );
+    const twoModuleTarget: CompileTarget = {
+      name: 'exact-limit-two',
+      type: 'service',
+      entrypoint: 'services/exact-limit/src/main.ts',
+      workdir: 'services/exact-limit',
+      permissions: ['--allow-all'],
+    };
+    assertEquals(
+      await resolveTargetWorkerIncludes(projectRoot, twoModuleTarget, undefined, {
+        maxScannedModules: 2,
+      }),
+      ['services/exact-limit/src/worker.ts'],
+    );
+    await assertRejects(
+      () =>
+        resolveTargetWorkerIncludes(projectRoot, twoModuleTarget, undefined, {
+          maxScannedModules: 1,
+        }),
+      Error,
+      'scan limit',
+    );
+    const fiveModuleTarget: CompileTarget = {
+      ...twoModuleTarget,
+      name: 'exact-limit-five',
+      include: ['services/exact-limit/assets'],
+    };
+    assertEquals(
+      await resolveTargetWorkerIncludes(projectRoot, fiveModuleTarget, undefined, {
+        maxScannedModules: 5,
+      }),
+      ['services/exact-limit/assets', 'services/exact-limit/src/worker.ts'],
+    );
+    await assertRejects(
+      () =>
+        resolveTargetWorkerIncludes(projectRoot, fiveModuleTarget, undefined, {
+          maxScannedModules: 4,
+        }),
+      Error,
+      'scan limit',
+    );
+
+    // 9. Nested worker importing an HTTPS specifier redirected to a local module via import map discovers its leaf.
+    await Deno.writeTextFile(
+      join(projectRoot, 'deno.json'),
+      JSON.stringify(
+        {
+          nodeModulesDir: 'none',
+          imports: {
+            'https://example.test/spawn-leaf.ts':
+              './services/https-mapped-nested-worker/lib/spawn-leaf.ts',
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const httpsMapRoot = join(projectRoot, 'services', 'https-mapped-nested-worker');
+    await Deno.mkdir(join(httpsMapRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(httpsMapRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(
+      join(httpsMapRoot, 'lib', 'leaf.ts'),
+      leafWorkerSource('https-mapped-leaf'),
+    );
+    await Deno.writeTextFile(
+      join(httpsMapRoot, 'lib', 'spawn-leaf.ts'),
+      `export function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(httpsMapRoot, 'lib', 'worker.ts'),
+      relayWorkerSource(`import { spawnChild } from 'https://example.test/spawn-leaf.ts';`),
+    );
+    await Deno.writeTextFile(
+      join(httpsMapRoot, 'src', 'main.ts'),
+      `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const httpsMappedCompiled = await compileTarget(
+      {
+        name: 'https-mapped-nested-worker',
+        type: 'service',
+        entrypoint: 'services/https-mapped-nested-worker/src/main.ts',
+        workdir: 'services/https-mapped-nested-worker',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(httpsMappedCompiled.success, true, httpsMappedCompiled.error);
+    assertEquals(httpsMappedCompiled.bundled, true);
+    assertEquals(
+      httpsMappedCompiled.includedPaths?.includes(
+        'services/https-mapped-nested-worker/lib/worker.ts',
+      ),
+      true,
+    );
+    assertEquals(
+      httpsMappedCompiled.includedPaths?.includes(
+        'services/https-mapped-nested-worker/lib/leaf.ts',
+      ),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(
+        httpsMappedCompiled.outputPath,
+        'https-mapped-nested-worker',
+      ),
+      '"https-mapped-leaf"',
+    );
   } finally {
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }
