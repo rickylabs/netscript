@@ -1,14 +1,22 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertExists } from '@std/assert';
 import { ORPCError } from '@orpc/client';
 import { os } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
+import { ORPCInstrumentation } from '@orpc/otel';
+import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
+import { clearProviderRegistration, isTelemetryEnabled } from '../../config.ts';
 import {
   type ErrorContext,
   ErrorHandlingPlugin,
   type GenericHandlerOptions,
   TracingPlugin,
 } from '../../orpc.ts';
-import { SpanStatusCode } from '@opentelemetry/api';
+import { context, SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from 'npm:@opentelemetry/sdk-trace-base@^2.5.0';
 import type {
   Attributes,
   Exception,
@@ -390,4 +398,126 @@ Deno.test('TracingPlugin and ErrorHandlingPlugin resolve HTTP status via errorSt
   assertEquals(v1NotFound.status, 404);
   assertEquals(v1NotFound.span.attributes['rpc.error.status'], 404);
   assertEquals(v1NotFound.warnings.length, 1);
+});
+
+Deno.test('TracingPlugin stays dormant at init when telemetry is disabled and activates dynamically on late global TracerProvider', async () => {
+  clearProviderRegistration();
+  trace.disable();
+  const prevOtelDeno = Deno.env.get('OTEL_DENO');
+  const prevTelemetry = Deno.env.get('NETSCRIPT_TELEMETRY_ENABLED');
+  Deno.env.delete('OTEL_DENO');
+  Deno.env.delete('NETSCRIPT_TELEMETRY_ENABLED');
+
+  context.disable();
+  const contextManager = new AsyncLocalStorageContextManager().enable();
+  context.setGlobalContextManager(contextManager);
+  new ORPCInstrumentation().disable();
+  const instrumentation = new FakeInstrumentation();
+  const exporter = new InMemorySpanExporter();
+  const provider = new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  });
+
+  try {
+    assertEquals(isTelemetryEnabled(), false);
+
+    // 1. Without explicit instrumentation/activeSpanProvider, init() leaves upstream dormant
+    //    until a global TracerProvider or telemetry flag activates later.
+    const handlerOptions: GenericHandlerOptions = {};
+    const dormantPlugin = new TracingPlugin({ serviceName: 'users' });
+    dormantPlugin.init(handlerOptions);
+    assertEquals(handlerOptions.rootInterceptors?.length, 1);
+    assertEquals(handlerOptions.clientInterceptors?.length, 1);
+
+    const rootInterceptor = handlerOptions.rootInterceptors?.[0];
+    assertExists(rootInterceptor);
+    const nextSentinel = Promise.resolve('fast-ok');
+    const rootFastReturn = rootInterceptor({ next: () => nextSentinel });
+    assertEquals(rootFastReturn === nextSentinel, true);
+
+    // 2. Wire a real RPCHandler while dormant, then register global TracerProvider *after* wireRpc().
+    const router = {
+      v1: {
+        users: {
+          late: os.handler(({ input }) => ({ echo: input })),
+        },
+      },
+    };
+    const latePlugin: HandlerPlugin = new TracingPlugin({ serviceName: 'users' });
+    const handler = new RPCHandler(router, { plugins: [latePlugin] });
+
+    // Invoke before registering global provider -> zero spans recorded
+    const earlyRes = await handler.handle(
+      new Request('http://localhost/rpc/v1/users/late', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ json: { id: 'pre' } }),
+      }),
+      { prefix: '/rpc', context: {} },
+    );
+    assertEquals(earlyRes.response?.status, 200);
+    assertEquals(exporter.getFinishedSpans().length, 0);
+
+    // Register global TracerProvider *after* RPCHandler construction
+    trace.setGlobalTracerProvider(provider);
+
+    await provider.getTracer('late-test').startActiveSpan('op', async (opSpan) => {
+      try {
+        await invokeInterceptor(rootInterceptor, {
+          next: () => Promise.resolve({ ok: true }),
+        });
+        await invokeInterceptor(handlerOptions.clientInterceptors?.[0], {
+          path: ['v1', 'users', 'late'],
+          input: { id: 'u1' },
+          next: () => Promise.resolve({ id: 'u1' }),
+        });
+      } finally {
+        opSpan.end();
+      }
+    });
+
+    const lateRpcRes = await handler.handle(
+      new Request('http://localhost/rpc/v1/users/late', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ json: { id: 'post' } }),
+      }),
+      { prefix: '/rpc', context: {} },
+    );
+    assertEquals(lateRpcRes.response?.status, 200);
+
+    await provider.forceFlush();
+    const recorded = exporter.getFinishedSpans();
+    assertEquals(
+      recorded.some((s) =>
+        s.name === 'op' &&
+        s.attributes['rpc.system'] === 'orpc' &&
+        s.attributes['rpc.service'] === 'users' &&
+        s.attributes['rpc.method'] === 'v1.users.late'
+      ),
+      true,
+    );
+    assertEquals(
+      recorded.some((s) =>
+        s.name === 'call_procedure' &&
+        s.attributes['rpc.method'] === 'v1.users.late' &&
+        s.attributes['netscript.rpc.procedure'] === 'v1.users.late'
+      ),
+      true,
+    );
+
+    // Explicit mock instrumentation still enables immediately for test harnesses.
+    const explicitOpts: GenericHandlerOptions = {};
+    new TracingPlugin({ serviceName: 'users', instrumentation }).init(explicitOpts);
+    assertEquals(instrumentation.enabled, 1);
+  } finally {
+    new ORPCInstrumentation().disable();
+    await provider.shutdown();
+    clearProviderRegistration();
+    trace.disable();
+    context.disable();
+    contextManager.disable();
+    if (prevOtelDeno !== undefined) Deno.env.set('OTEL_DENO', prevOtelDeno);
+    if (prevTelemetry !== undefined) Deno.env.set('NETSCRIPT_TELEMETRY_ENABLED', prevTelemetry);
+  }
 });

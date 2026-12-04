@@ -232,6 +232,9 @@
 - name: "epic:cli-contrib"
   color: "5319e7"
   description: "Plugin CLI command contribution architecture"
+- name: "epic:perf-pure-ts"
+  color: "5319e7"
+  description: "Pure-TypeScript performance & runtime optimization epic"
 
 # ── wave: scheduling band (does not determine the milestone) ─────────────────
 - name: "wave:v1"
