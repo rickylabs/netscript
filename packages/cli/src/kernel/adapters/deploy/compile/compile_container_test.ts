@@ -2765,6 +2765,16 @@ self.onmessage = async () => {
     let jsonDynMidHits = 0;
     let bridgeMidHits = 0;
     let neverFetchedTypeHits = 0;
+    let doubleMapMidHits = 0;
+    let doubleMapNextHits = 0;
+    let doubleMapNpmMidHits = 0;
+    let dataMidHits = 0;
+    let shapeHits = 0;
+    let importTypeMidHits = 0;
+
+    const dataRemoteUrl = `data:text/javascript;base64,${
+      btoa('export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n')
+    }`;
 
     const jsrWarmModuleSource = `export const jsrTag = "warm-jsr";\n`;
     const jsrWarmModuleDigest = Array.from(
@@ -2890,6 +2900,47 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/double-map-mid.ts') {
+        doubleMapMidHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const m = await import("nested-alias");\n  return m.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/double-map-next.ts') {
+        doubleMapNextHits += 1;
+        return new Response(
+          `export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/double-map-npm-mid.ts') {
+        doubleMapNpmMidHits += 1;
+        return new Response(
+          `export async function spawnChild() {\n  const next = await import("./dyn-next.ts");\n  if (Deno.args.includes("__never__")) {\n    await import("nested-npm");\n  }\n  return next.spawnChild();\n}\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/data-mid.ts') {
+        dataMidHits += 1;
+        return new Response(
+          `export { spawnChild } from ${JSON.stringify(dataRemoteUrl)};\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
+      if (pathname === '/shape.ts') {
+        shapeHits += 1;
+        return new Response(`export interface Schema { readonly ok: boolean }\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/import-type-mid.ts') {
+        importTypeMidHits += 1;
+        return new Response(
+          `type Schema = import("./shape.ts").Schema;\ninterface Holder { readonly s: import("./shape.ts").Schema }\nexport type Exposed = Schema | Holder;\nexport { spawnChild } from "./dyn-next.ts";\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
       serverHits += 1;
       return new Response('not found', { status: 404 });
     });
@@ -2904,6 +2955,11 @@ self.onmessage = async () => {
     let jsonStaticBinPath = '';
     let jsonDynWarmBinPath = '';
     let bridgeBinPath = '';
+    let doubleMapWarmBinPath = '';
+    let dataMidBinPath = '';
+    let dataLocalBinPath = '';
+    let importTypeMidBinPath = '';
+    let localImportTypeBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -3791,6 +3847,458 @@ console.log(JSON.stringify(result));
         true,
       );
       bridgeBinPath = bridgeCachedOk.outputPath;
+
+      // 1h. Single-lookup scoped probe defeats top-level decoy mappings for HTTP and npm: specs.
+      await Deno.writeTextFile(
+        join(remoteProject, 'deno.json'),
+        JSON.stringify(
+          {
+            nodeModulesDir: 'none',
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts':
+                './services/remote-mid-worker/lib/spawn-leaf.ts',
+              'https://example.test/remote-bridge.ts': './services/remote-mid-worker/lib/bridge.ts',
+              '@bridge-alias/spawn-leaf.ts': './services/remote-mid-worker/lib/spawn-leaf.ts',
+              [`http://127.0.0.1:${port}/double-map-next.ts`]:
+                './services/remote-mid-worker/lib/spawn-decoy.ts',
+              'npm:netscript-cold-double-r18@1.0.0':
+                './services/remote-mid-worker/lib/spawn-decoy.ts',
+            },
+            scopes: {
+              [`http://127.0.0.1:${port}/`]: {
+                'nested-alias': `http://127.0.0.1:${port}/double-map-next.ts`,
+                'nested-npm': 'npm:netscript-cold-double-r18@1.0.0',
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+
+      const doubleMapSvc = join(remoteProject, 'services', 'remote-double-map');
+      await Deno.mkdir(join(doubleMapSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(doubleMapSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(doubleMapSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(
+          `import { spawnChild } from 'http://127.0.0.1:${port}/double-map-mid.ts';`,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(doubleMapSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheDoubleMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/double-map-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheDoubleMid.success, true, new TextDecoder().decode(cacheDoubleMid.stderr));
+      assertEquals(doubleMapMidHits, 1);
+      assertEquals(doubleMapNextHits, 1);
+
+      const doubleNextDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode('/double-map-next.ts'),
+          ),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, doubleNextDigest),
+      );
+      doubleMapNextHits = 0;
+
+      const doubleMapTarget: CompileTarget = {
+        name: 'remote-double-map',
+        type: 'service',
+        entrypoint: 'services/remote-double-map/src/main.ts',
+        workdir: 'services/remote-double-map',
+        permissions: ['--allow-all'],
+      };
+      const doubleMapColdFail = await compileTarget(doubleMapTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(doubleMapColdFail.success, false);
+      assertEquals(doubleMapColdFail.bundled, false);
+      assertStringIncludes(doubleMapColdFail.error ?? '', 'Cached-only');
+      assertEquals(doubleMapNextHits, 0);
+      assertEquals(
+        await Deno.stat(doubleMapColdFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      const rewarmDoubleNext = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/double-map-next.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        rewarmDoubleNext.success,
+        true,
+        new TextDecoder().decode(rewarmDoubleNext.stderr),
+      );
+      assertEquals(doubleMapNextHits, 1);
+
+      const doubleMapWarmOk = await compileTarget(doubleMapTarget, {
+        projectRoot: remoteProject,
+        binDir,
+        cachedOnly: true,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      });
+      assertEquals(doubleMapWarmOk.success, true, doubleMapWarmOk.error);
+      assertEquals(doubleMapWarmOk.bundled, false);
+      assertEquals(doubleMapNextHits, 1);
+      assertEquals(
+        doubleMapWarmOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      assertEquals(
+        doubleMapWarmOk.includedPaths?.includes('services/remote-mid-worker/lib/decoy.ts'),
+        false,
+      );
+      doubleMapWarmBinPath = doubleMapWarmOk.outputPath;
+
+      const doubleMapNpmSvc = join(remoteProject, 'services', 'remote-double-map-npm');
+      await Deno.mkdir(join(doubleMapNpmSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(doubleMapNpmSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(doubleMapNpmSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(
+          `import { spawnChild } from 'http://127.0.0.1:${port}/double-map-npm-mid.ts';`,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(doubleMapNpmSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+w.postMessage('go');
+`,
+      );
+      const cacheDoubleNpmMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--no-npm',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/double-map-npm-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        cacheDoubleNpmMid.success,
+        true,
+        new TextDecoder().decode(cacheDoubleNpmMid.stderr),
+      );
+      assertEquals(doubleMapNpmMidHits, 1);
+
+      const doubleMapNpmFail = await compileTarget(
+        {
+          name: 'remote-double-map-npm',
+          type: 'service',
+          entrypoint: 'services/remote-double-map-npm/src/main.ts',
+          workdir: 'services/remote-double-map-npm',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(doubleMapNpmFail.success, false);
+      assertEquals(doubleMapNpmFail.bundled, false);
+      assertStringIncludes(doubleMapNpmFail.error ?? '', 'Cached-only');
+      assertEquals(doubleMapNpmMidHits, 1);
+      assertEquals(
+        await Deno.stat(doubleMapNpmFail.outputPath).then(() => true, () => false),
+        false,
+      );
+
+      // 1i. `data:` intermediary inside cached remote HTTP graph and local worker discovers leaf worker.
+      const dataMidSvc = join(remoteProject, 'services', 'remote-data-mid');
+      await Deno.mkdir(join(dataMidSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(dataMidSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(dataMidSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/data-mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(dataMidSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheDataMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/data-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(cacheDataMid.success, true, new TextDecoder().decode(cacheDataMid.stderr));
+      assertEquals(dataMidHits, 1);
+
+      const dataMidOk = await compileTarget(
+        {
+          name: 'remote-data-mid',
+          type: 'service',
+          entrypoint: 'services/remote-data-mid/src/main.ts',
+          workdir: 'services/remote-data-mid',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(dataMidOk.success, true, dataMidOk.error);
+      assertEquals(dataMidOk.bundled, false);
+      assertEquals(dataMidHits, 1);
+      assertEquals(
+        dataMidOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      dataMidBinPath = dataMidOk.outputPath;
+
+      const localDataUrl = `data:text/typescript,${
+        encodeURIComponent(
+          'export { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\n',
+        )
+      }`;
+      const localDataSvc = join(remoteProject, 'services', 'local-data-mid');
+      await Deno.mkdir(join(localDataSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(localDataSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(localDataSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from ${JSON.stringify(localDataUrl)};`),
+      );
+      await Deno.writeTextFile(
+        join(localDataSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const localDataOk = await compileTarget(
+        {
+          name: 'local-data-mid',
+          type: 'service',
+          entrypoint: 'services/local-data-mid/src/main.ts',
+          workdir: 'services/local-data-mid',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(localDataOk.success, true, localDataOk.error);
+      assertEquals(localDataOk.bundled, false);
+      assertEquals(
+        localDataOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      dataLocalBinPath = localDataOk.outputPath;
+
+      // 1j. TypeScript `type X = import('./shape.ts').Schema` in remote and local workers is ignored as type-only.
+      const importTypeSvc = join(remoteProject, 'services', 'remote-import-type');
+      await Deno.mkdir(join(importTypeSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(importTypeSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(importTypeSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(
+          `import { spawnChild } from 'http://127.0.0.1:${port}/import-type-mid.ts';`,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(importTypeSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const cacheImportTypeMid = await new Deno.Command('deno', {
+        args: [
+          'cache',
+          '--no-lock',
+          '--allow-import',
+          `--config=${join(remoteProject, 'deno.json')}`,
+          `http://127.0.0.1:${port}/import-type-mid.ts`,
+        ],
+        stdin: 'null',
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        cacheImportTypeMid.success,
+        true,
+        new TextDecoder().decode(cacheImportTypeMid.stderr),
+      );
+      assertEquals(importTypeMidHits, 1);
+
+      const shapeDigest = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest('SHA-256', new TextEncoder().encode('/shape.ts')),
+        ),
+        (b) => b.toString(16).padStart(2, '0'),
+      ).join('');
+      await Deno.remove(
+        join(cacheDir, 'remote', 'http', `127.0.0.1_port_${port}`, shapeDigest),
+      ).catch(() => {});
+      shapeHits = 0;
+
+      const importTypeOk = await compileTarget(
+        {
+          name: 'remote-import-type',
+          type: 'service',
+          entrypoint: 'services/remote-import-type/src/main.ts',
+          workdir: 'services/remote-import-type',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(importTypeOk.success, true, importTypeOk.error);
+      assertEquals(importTypeOk.bundled, false);
+      assertEquals(importTypeMidHits, 1);
+      assertEquals(shapeHits, 0);
+      assertEquals(
+        importTypeOk.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      importTypeMidBinPath = importTypeOk.outputPath;
+
+      const localImportTypeSvc = join(remoteProject, 'services', 'local-import-type');
+      await Deno.mkdir(join(localImportTypeSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(localImportTypeSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(localImportTypeSvc, 'lib', 'leaf.ts'),
+        leafWorkerSource('local-leaf'),
+      );
+      await Deno.writeTextFile(
+        join(localImportTypeSvc, 'lib', 'decoy.ts'),
+        leafWorkerSource('local-decoy'),
+      );
+      await Deno.writeTextFile(
+        join(localImportTypeSvc, 'lib', 'decoy-shape.ts'),
+        `export interface Schema { readonly ok: boolean }\nexport function unusedDecoy() {\n  return new Worker(new URL('./decoy.ts', import.meta.url).href, { type: 'module' });\n}\n`,
+      );
+      await Deno.writeTextFile(
+        join(localImportTypeSvc, 'lib', 'worker.ts'),
+        `type Schema = import('./decoy-shape.ts').Schema;
+export type { Schema };
+self.onmessage = async () => {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  self.postMessage(leaf);
+};
+`,
+      );
+      await Deno.writeTextFile(
+        join(localImportTypeSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+      const localImportTypeOk = await compileTarget(
+        {
+          name: 'local-import-type',
+          type: 'service',
+          entrypoint: 'services/local-import-type/src/main.ts',
+          workdir: 'services/local-import-type',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          cachedOnly: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(localImportTypeOk.success, true, localImportTypeOk.error);
+      assertEquals(localImportTypeOk.bundled, false);
+      assertEquals(
+        localImportTypeOk.includedPaths?.includes('services/local-import-type/lib/leaf.ts'),
+        true,
+      );
+      assertEquals(
+        localImportTypeOk.includedPaths?.includes('services/local-import-type/lib/decoy.ts'),
+        false,
+      );
+      localImportTypeBinPath = localImportTypeOk.outputPath;
     } finally {
       await server.shutdown();
     }
@@ -3830,6 +4338,26 @@ console.log(JSON.stringify(result));
     assertEquals(
       await runDetached(bridgeBinPath, remoteProject, 'remote-bridge-worker'),
       '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(doubleMapWarmBinPath, remoteProject, 'remote-double-map'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(dataMidBinPath, remoteProject, 'remote-data-mid'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(dataLocalBinPath, remoteProject, 'local-data-mid'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(importTypeMidBinPath, remoteProject, 'remote-import-type'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(localImportTypeBinPath, remoteProject, 'local-import-type'),
+      '"local-leaf"',
     );
 
     // 2. External import map with relative keys rebases both key and value cleanly.

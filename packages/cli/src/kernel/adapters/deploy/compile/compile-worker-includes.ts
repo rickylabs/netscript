@@ -77,16 +77,26 @@ interface DenoInfoDependencyJson {
   readonly assertionType?: string;
 }
 
+interface DenoInfoModuleJson {
+  readonly specifier?: string;
+  readonly local?: string;
+  readonly mediaType?: string;
+  readonly error?: string;
+  readonly dependencies?: readonly DenoInfoDependencyJson[];
+}
+
 interface DenoInfoJson {
   readonly roots?: readonly string[];
   readonly redirects?: Record<string, string>;
-  readonly modules?: ReadonlyArray<{
-    readonly specifier?: string;
-    readonly local?: string;
-    readonly mediaType?: string;
-    readonly error?: string;
-    readonly dependencies?: readonly DenoInfoDependencyJson[];
-  }>;
+  readonly modules?: readonly DenoInfoModuleJson[];
+}
+
+interface ProbeConfigBase {
+  readonly imports: Readonly<Record<string, string>>;
+  readonly scopes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly catalog?: Readonly<Record<string, string>>;
+  readonly unstable: readonly string[];
+  readonly compilerOptions?: Readonly<Record<string, unknown>>;
 }
 
 interface DenoInfoScanResult {
@@ -173,14 +183,16 @@ async function runDenoInfoJson(
     if (!output.success) return null;
     const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
     if (!Array.isArray(parsed.modules)) return null;
-    const codeSpecifiers = new Set<string>();
-    const codeAssertionTypes = new Map<string, Set<string | undefined>>();
-    for (const root of parsed.roots ?? []) {
-      if (typeof root === 'string') {
-        codeSpecifiers.add(root);
-        codeSpecifiers.add(followRedirectMap(root, parsed.redirects));
+    const moduleBySpec = new Map<string, DenoInfoModuleJson>();
+    for (const mod of parsed.modules) {
+      if (typeof mod.specifier === 'string') {
+        moduleBySpec.set(mod.specifier, mod);
       }
     }
+
+    const codeSpecifiers = new Set<string>();
+    const codeAssertionTypes = new Map<string, Set<string | undefined>>();
+    const codeQueue: string[] = [];
 
     let hasCodeErrors = false;
     let hasUncategorizedCodeError = false;
@@ -195,7 +207,33 @@ async function runDenoInfoJson(
       set.add(assertionType);
     };
 
-    for (const mod of parsed.modules) {
+    const enqueueCodeSpec = (
+      spec: string,
+      recordType: boolean,
+      assertionType?: string,
+    ): void => {
+      const resolvedDep = followRedirectMap(spec, parsed.redirects);
+      for (const candidate of [spec, resolvedDep]) {
+        if (!codeSpecifiers.has(candidate)) {
+          codeSpecifiers.add(candidate);
+          codeQueue.push(candidate);
+        }
+        if (recordType) {
+          recordAssertionType(candidate, assertionType);
+        }
+      }
+    };
+
+    for (const root of parsed.roots ?? []) {
+      if (typeof root === 'string') {
+        enqueueCodeSpec(root, false);
+      }
+    }
+
+    while (codeQueue.length > 0) {
+      const currentSpec = codeQueue.shift()!;
+      const mod = moduleBySpec.get(currentSpec);
+      if (!mod) continue;
       for (const dep of mod.dependencies ?? []) {
         if (typeof dep.code?.error === 'string') {
           hasCodeErrors = true;
@@ -203,15 +241,11 @@ async function runDenoInfoJson(
           hasErrors = true;
         }
         if (typeof dep.code?.specifier === 'string') {
-          const resolvedDep = followRedirectMap(dep.code.specifier, parsed.redirects);
-          codeSpecifiers.add(dep.code.specifier);
-          codeSpecifiers.add(resolvedDep);
           const assertionType = typeof dep.assertionType === 'string' &&
               dep.assertionType.length > 0
             ? dep.assertionType
             : undefined;
-          recordAssertionType(dep.code.specifier, assertionType);
-          recordAssertionType(resolvedDep, assertionType);
+          enqueueCodeSpec(dep.code.specifier, true, assertionType);
         }
       }
     }
@@ -263,6 +297,7 @@ async function runDenoInfoJson(
       if (
         typeof mod.local === 'string' &&
         typeof mod.specifier === 'string' &&
+        codeSpecifiers.has(mod.specifier) &&
         mod.specifier.startsWith('file://') &&
         mod.mediaType !== 'Json'
       ) {
@@ -311,7 +346,13 @@ async function sha256Hex(value: string): Promise<string> {
 async function readCachedRemoteModule(
   modulesCacheDir: string,
   rawUrl: string,
-): Promise<{ readonly finalUrl: string; readonly source: string } | null> {
+): Promise<
+  {
+    readonly finalUrl: string;
+    readonly source: string;
+    readonly contentType?: string;
+  } | null
+> {
   let currentUrl = rawUrl;
   for (let hop = 0; hop < 10; hop += 1) {
     let parsedUrl: URL;
@@ -341,14 +382,21 @@ async function readCachedRemoteModule(
     const tail = (lastNewline >= 0 ? raw.slice(lastNewline + 1) : raw).trim();
     if (tail.startsWith('// denoCacheMetadata=')) {
       const metaRaw = tail.slice('// denoCacheMetadata='.length);
+      let contentType: string | undefined;
       try {
-        const meta = JSON.parse(metaRaw) as {
-          readonly headers?: { readonly location?: unknown };
-        };
-        const location = meta.headers?.location;
-        if (typeof location === 'string' && location.length > 0) {
-          currentUrl = new URL(location, parsedUrl).href;
-          continue;
+        const meta: unknown = JSON.parse(metaRaw);
+        if (isRecord(meta) && isRecord(meta.headers)) {
+          const location = meta.headers.location;
+          if (typeof location === 'string' && location.length > 0) {
+            currentUrl = new URL(location, parsedUrl).href;
+            continue;
+          }
+          for (const [headerName, headerVal] of Object.entries(meta.headers)) {
+            if (headerName.toLowerCase() === 'content-type' && typeof headerVal === 'string') {
+              contentType = headerVal;
+              break;
+            }
+          }
         }
       } catch {
         // Ignore malformed metadata footer and return source body as-is.
@@ -356,12 +404,153 @@ async function readCachedRemoteModule(
       return {
         finalUrl: parsedUrl.href,
         source: lastNewline >= 0 ? raw.slice(0, lastNewline) : '',
+        ...(contentType ? { contentType } : {}),
       };
     }
 
     return { finalUrl: parsedUrl.href, source: raw };
   }
   return null;
+}
+
+function extensionForMediaType(contentType?: string): string | null {
+  if (!contentType) return null;
+  const mime = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  switch (mime) {
+    case 'text/tsx':
+      return '.tsx';
+    case 'text/jsx':
+      return '.jsx';
+    case 'text/typescript':
+    case 'application/typescript':
+    case 'video/mp2t':
+      return '.ts';
+    case 'text/javascript':
+    case 'application/javascript':
+    case 'application/ecmascript':
+    case 'text/ecmascript':
+      return '.mjs';
+    case 'application/json':
+    case 'text/json':
+      return '.json';
+    default:
+      return null;
+  }
+}
+
+function extensionForRemoteModule(finalUrl: string, contentType?: string): string {
+  const fromMime = extensionForMediaType(contentType);
+  if (fromMime && fromMime !== '.json') return fromMime;
+  try {
+    const extMatch = new URL(finalUrl).pathname.match(/\.(?:[cm]?ts|[cm]?js|tsx|jsx)$/i);
+    if (extMatch) return extMatch[0].toLowerCase();
+  } catch {
+    // Fall back to TypeScript parser on opaque or unparseable remote URLs.
+  }
+  return '.ts';
+}
+
+function decodeDataModuleUrl(
+  rawUrl: string,
+): { readonly source: string; readonly extension: string } | null {
+  if (!/^data:/i.test(rawUrl)) return null;
+  const commaIdx = rawUrl.indexOf(',');
+  if (commaIdx < 0) return null;
+
+  const meta = rawUrl.slice(5, commaIdx);
+  const metaParts = meta.split(';');
+  const firstPart = metaParts[0]?.trim().toLowerCase() ?? '';
+  const mime = firstPart.includes('=') || firstPart === 'base64' ? '' : firstPart;
+  const isBase64 = metaParts.some((part) => part.trim().toLowerCase() === 'base64');
+
+  const mappedExt = extensionForMediaType(mime);
+  if (mappedExt === '.json') return null;
+  const extension = mappedExt ?? '.mjs';
+
+  const payload = rawUrl.slice(commaIdx + 1);
+  if (isBase64) {
+    let normalized = payload;
+    if (normalized.includes('%')) {
+      try {
+        normalized = decodeURIComponent(normalized);
+      } catch {
+        // Keep raw base64 payload when percent escapes are absent or malformed.
+      }
+    }
+    normalized = normalized.replace(/\s+/g, '');
+    try {
+      const binary = atob(normalized);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i += 1) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return { source: new TextDecoder().decode(bytes), extension };
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    return { source: decodeURIComponent(payload), extension };
+  } catch {
+    return { source: payload, extension };
+  }
+}
+
+async function extractCodeImportsViaDenoInfo(
+  resolvedRoot: string,
+  source: string,
+  extension: string,
+  tempDir: string,
+): Promise<ImportReference[]> {
+  const inspectPath = resolve(tempDir, `inspect-module${extension}`);
+  const inspectUrl = toFileUrl(inspectPath).href;
+  try {
+    await Deno.writeTextFile(inspectPath, source);
+    const cmd = new Deno.Command('deno', {
+      args: [
+        'info',
+        '--json',
+        '--no-lock',
+        '--no-remote',
+        '--no-npm',
+        '--no-config',
+        '--unstable-raw-imports',
+        inspectUrl,
+      ],
+      cwd: resolvedRoot,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'null',
+    });
+    const output = await cmd.output();
+    if (output.success) {
+      const parsed = JSON.parse(new TextDecoder().decode(output.stdout)) as DenoInfoJson;
+      if (Array.isArray(parsed.modules)) {
+        const targetSpec = parsed.roots?.[0] ?? inspectUrl;
+        const rootMod = parsed.modules.find((mod) => mod.specifier === targetSpec);
+        if (rootMod) {
+          const refs: ImportReference[] = [];
+          for (const dep of rootMod.dependencies ?? []) {
+            if (dep.code === undefined || typeof dep.specifier !== 'string') continue;
+            const importType = typeof dep.assertionType === 'string' &&
+                dep.assertionType.length > 0
+              ? dep.assertionType
+              : undefined;
+            refs.push(
+              importType ? { specifier: dep.specifier, importType } : { specifier: dep.specifier },
+            );
+          }
+          return refs;
+        }
+      }
+    }
+  } catch {
+    // Fall back to token extraction if deno info fails on an unexpected module syntax.
+  }
+
+  const fallback = extractModuleReferences(source, /\.[jt]sx$/i.test(extension));
+  return [...fallback.localImports, ...fallback.dynamicImports];
 }
 
 async function runCachedOnlyDependencyProbe(
@@ -666,11 +855,210 @@ function resolveImportMapSpecifier(
   return asUrl ? asUrl.href : null;
 }
 
+async function readWorkspaceMemberConfig(
+  memberAbs: string,
+): Promise<{ readonly path: string; readonly parsed: Record<string, unknown> } | null> {
+  for (const filename of ['deno.json', 'deno.jsonc']) {
+    const candidate = resolve(memberAbs, filename);
+    try {
+      const raw = await Deno.readTextFile(candidate);
+      const parsed = parseJsonc(raw);
+      if (isRecord(parsed)) {
+        return { path: candidate, parsed };
+      }
+    } catch {
+      // Try the next candidate manifest extension.
+    }
+  }
+  return null;
+}
+
+async function loadProbeConfigBase(
+  resolvedRoot: string,
+  configPath: string | undefined,
+  importMap: NormalizedImportMap,
+): Promise<ProbeConfigBase> {
+  const imports: Record<string, string> = {};
+  for (const [key, value] of importMap.imports) {
+    imports[key] = value;
+  }
+  const scopes: Record<string, Record<string, string>> = {};
+  for (const [scopePrefix, entries] of importMap.scopes) {
+    const scopeObj: Record<string, string> = {};
+    for (const [key, value] of entries) {
+      scopeObj[key] = value;
+    }
+    scopes[scopePrefix] = scopeObj;
+  }
+
+  let catalog: Record<string, string> | undefined;
+  const unstableSet = new Set<string>(['raw-imports']);
+  let compilerOptions: Record<string, unknown> | undefined;
+
+  const candidates = configPath
+    ? [isAbsolute(configPath) ? normalize(configPath) : resolve(resolvedRoot, configPath)]
+    : [resolve(resolvedRoot, 'deno.json'), resolve(resolvedRoot, 'deno.jsonc')];
+
+  for (const candidate of candidates) {
+    let raw: string;
+    try {
+      raw = await Deno.readTextFile(candidate);
+    } catch {
+      continue;
+    }
+    let parsed: unknown;
+    try {
+      parsed = parseJsonc(raw);
+    } catch {
+      break;
+    }
+    if (!isRecord(parsed)) break;
+
+    if (isRecord(parsed.catalog)) {
+      const loadedCatalog: Record<string, string> = {};
+      for (const [key, value] of Object.entries(parsed.catalog)) {
+        if (typeof value === 'string') loadedCatalog[key] = value;
+      }
+      if (Object.keys(loadedCatalog).length > 0) {
+        catalog = loadedCatalog;
+      }
+    }
+
+    if (Array.isArray(parsed.unstable)) {
+      for (const item of parsed.unstable) {
+        if (typeof item === 'string' && item.length > 0) {
+          unstableSet.add(item);
+        }
+      }
+    }
+
+    if (isRecord(parsed.compilerOptions)) {
+      compilerOptions = parsed.compilerOptions;
+    }
+
+    if (Array.isArray(parsed.workspace)) {
+      const catalogMap = catalog ?? {};
+      for (const entry of parsed.workspace) {
+        if (typeof entry !== 'string' || entry.length === 0 || entry.includes('*')) continue;
+        const memberAbs = isAbsolute(entry) ? normalize(entry) : resolve(dirname(candidate), entry);
+        const memberCfg = await readWorkspaceMemberConfig(memberAbs);
+        if (!memberCfg) continue;
+
+        const memberBaseUrl = toFileUrl(memberCfg.path);
+        const memberName = memberCfg.parsed.name;
+        const memberExports = memberCfg.parsed.exports;
+        if (typeof memberName === 'string' && memberName.length > 0) {
+          if (typeof memberExports === 'string' && memberExports.length > 0) {
+            if (!(memberName in imports)) {
+              try {
+                imports[memberName] = new URL(memberExports, memberBaseUrl).href;
+              } catch {
+                // Ignore invalid relative export path cleanly.
+              }
+            }
+          } else if (isRecord(memberExports)) {
+            for (const [subKey, subTarget] of Object.entries(memberExports)) {
+              if (typeof subTarget !== 'string' || subTarget.length === 0) continue;
+              const exportSpec = subKey === '.'
+                ? memberName
+                : `${memberName}/${subKey.replace(/^\.\//, '')}`;
+              if (!(exportSpec in imports)) {
+                try {
+                  imports[exportSpec] = new URL(subTarget, memberBaseUrl).href;
+                } catch {
+                  // Ignore invalid relative export path cleanly.
+                }
+              }
+            }
+          }
+        }
+
+        if (isRecord(memberCfg.parsed.imports)) {
+          const memberImports = new Map<string, string>();
+          mergeNormalizedMapEntries(
+            memberImports,
+            memberCfg.parsed.imports,
+            memberBaseUrl,
+            catalogMap,
+          );
+          if (memberImports.size > 0) {
+            const memberScopeKey = `${toFileUrl(memberAbs).href}/`;
+            const scopeObj = scopes[memberScopeKey] ?? {};
+            for (const [key, value] of memberImports) {
+              if (!(key in scopeObj)) {
+                scopeObj[key] = value;
+              }
+            }
+            scopes[memberScopeKey] = scopeObj;
+          }
+        }
+      }
+    }
+
+    break;
+  }
+
+  return {
+    imports,
+    scopes,
+    ...(catalog ? { catalog } : {}),
+    unstable: [...unstableSet],
+    ...(compilerOptions ? { compilerOptions } : {}),
+  };
+}
+
+async function runScopedCachedOnlyProbe(
+  resolvedRoot: string,
+  label: string,
+  targets: ReadonlyArray<{ readonly specifier: string; readonly importType?: string }>,
+  probeBase: ProbeConfigBase,
+  tempDir: string,
+  probeName: string,
+): Promise<void> {
+  if (targets.length === 0) return;
+
+  const probePath = resolve(tempDir, `${probeName}.ts`);
+  const probeConfigPath = resolve(tempDir, `${probeName}-config.json`);
+  const probeUrl = toFileUrl(probePath).href;
+
+  const probeScope: Record<string, string> = {};
+  const probeLines: string[] = [];
+  for (let idx = 0; idx < targets.length; idx += 1) {
+    const alias = `__netscript_probe_${idx}__`;
+    probeScope[alias] = targets[idx].specifier;
+    probeLines.push(formatStaticImportProbe(alias, targets[idx].importType));
+  }
+
+  const scopes: Record<string, Record<string, string>> = {};
+  for (const [scopePrefix, scopeEntries] of Object.entries(probeBase.scopes)) {
+    scopes[scopePrefix] = { ...scopeEntries };
+  }
+  scopes[probeUrl] = {
+    ...(scopes[probeUrl] ?? {}),
+    ...probeScope,
+  };
+
+  await Deno.writeTextFile(
+    probeConfigPath,
+    JSON.stringify({
+      nodeModulesDir: 'none',
+      minimumDependencyAge: 0,
+      ...(probeBase.catalog ? { catalog: probeBase.catalog } : {}),
+      imports: probeBase.imports,
+      scopes,
+      unstable: probeBase.unstable,
+      ...(probeBase.compilerOptions ? { compilerOptions: probeBase.compilerOptions } : {}),
+    }),
+  );
+  await Deno.writeTextFile(probePath, probeLines.join(''));
+  await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, probeConfigPath);
+}
+
 async function verifyCachedExternalDependencies(
   resolvedRoot: string,
   label: string,
   entries: readonly ExternalDependencyEntry[],
-  configPath: string | undefined,
+  probeBase: ProbeConfigBase,
   tempDir?: string,
   verifiedKeys?: Set<string>,
 ): Promise<void> {
@@ -686,13 +1074,15 @@ async function verifyCachedExternalDependencies(
 
   const ownedTempDir = tempDir ? null : await Deno.makeTempDir({ prefix: 'netscript-ext-check-' });
   const targetTempDir = tempDir ?? ownedTempDir!;
-  const probePath = resolve(targetTempDir, 'probe-external.ts');
   try {
-    const probeSource = pending
-      .map((entry) => formatStaticImportProbe(entry.specifier, entry.importType))
-      .join('');
-    await Deno.writeTextFile(probePath, probeSource);
-    await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+    await runScopedCachedOnlyProbe(
+      resolvedRoot,
+      label,
+      pending,
+      probeBase,
+      targetTempDir,
+      'probe-external',
+    );
   } finally {
     if (ownedTempDir) {
       await Deno.remove(ownedTempDir, { recursive: true }).catch(() => {});
@@ -707,14 +1097,13 @@ async function traverseCachedRemoteModules(
   configPath: string | undefined,
   modulesCacheDir: string | null,
   importMap: NormalizedImportMap,
+  probeBase: ProbeConfigBase,
   maxModules: number,
 ): Promise<string[]> {
   if (initialRemoteEntries.length === 0) return [];
 
   const tempDir = await Deno.makeTempDir({ prefix: 'netscript-cached-check-' });
-  const probePath = resolve(tempDir, 'probe.ts');
   const workspaceProbePath = resolve(tempDir, 'resolve-workspace.ts');
-  const remoteTsxPath = resolve(tempDir, 'remote-module.tsx');
   const visitedRemoteKeys = new Set<string>();
   const verifiedExternalKeys = new Set<string>();
   const remoteQueue: RemoteModuleEntry[] = [...initialRemoteEntries];
@@ -727,32 +1116,58 @@ async function traverseCachedRemoteModules(
       if (visitedRemoteKeys.has(entryKey)) continue;
       visitedRemoteKeys.add(entryKey);
 
-      await Deno.writeTextFile(probePath, formatStaticImportProbe(entry.url, entry.importType));
-      await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, configPath);
+      await runScopedCachedOnlyProbe(
+        resolvedRoot,
+        label,
+        [{ specifier: entry.url, importType: entry.importType }],
+        probeBase,
+        tempDir,
+        'probe',
+      );
 
-      if (isNonJsImportType(entry.importType) || !modulesCacheDir) continue;
-      const cached = await readCachedRemoteModule(modulesCacheDir, entry.url);
-      if (!cached) continue;
+      if (isNonJsImportType(entry.importType)) continue;
 
-      let refs: ReturnType<typeof extractModuleReferences>;
-      if (/\.[jt]sx(?:$|\?)/i.test(cached.finalUrl)) {
-        await Deno.writeTextFile(remoteTsxPath, cached.source);
-        const transpiled = await transpileJsxModuleToJs(resolvedRoot, remoteTsxPath);
-        refs = transpiled !== null
-          ? extractModuleReferences(transpiled, false)
-          : extractModuleReferences(cached.source, true);
+      let finalUrl: string;
+      let source: string;
+      let extension: string;
+      if (/^data:/i.test(entry.url)) {
+        const decoded = decodeDataModuleUrl(entry.url);
+        if (!decoded) continue;
+        finalUrl = entry.url;
+        source = decoded.source;
+        extension = decoded.extension;
       } else {
-        refs = extractModuleReferences(cached.source, false);
+        if (!modulesCacheDir) {
+          throw new Error(
+            `Cached-only compilation failed for ${label}: unable to locate Deno module cache for ${entry.url}`,
+          );
+        }
+        const cached = await readCachedRemoteModule(modulesCacheDir, entry.url);
+        if (!cached) {
+          throw new Error(
+            `Cached-only compilation failed for ${label}: cached module not found for ${entry.url}`,
+          );
+        }
+        finalUrl = cached.finalUrl;
+        source = cached.source;
+        extension = extensionForRemoteModule(cached.finalUrl, cached.contentType);
       }
+
+      const codeImports = await extractCodeImportsViaDenoInfo(
+        resolvedRoot,
+        source,
+        extension,
+        tempDir,
+      );
 
       const externalToVerify: ExternalDependencyEntry[] = [];
       const unmappedBareRefs: ImportReference[] = [];
 
-      for (const ref of refs.localImports) {
+      for (const ref of codeImports) {
         const trimmed = ref.specifier.trim();
-        if (!trimmed || /^(?:data:|blob:|node:)/i.test(trimmed)) continue;
+        if (!trimmed || /^(?:blob:|node:)/i.test(trimmed)) continue;
 
-        const resolvedSpec = resolveImportMapSpecifier(trimmed, cached.finalUrl, importMap);
+        const resolvedSpec = resolveImportMapSpecifier(trimmed, finalUrl, importMap);
         if (resolvedSpec === null) {
           unmappedBareRefs.push({
             specifier: trimmed,
@@ -775,7 +1190,7 @@ async function traverseCachedRemoteModules(
           continue;
         }
 
-        if (/^https?:\/\//i.test(resolvedSpec)) {
+        if (/^(?:https?:|data:)/i.test(resolvedSpec)) {
           const nextKey = `${resolvedSpec}\0${ref.importType ?? ''}`;
           if (!visitedRemoteKeys.has(nextKey)) {
             remoteQueue.push(
@@ -801,7 +1216,7 @@ async function traverseCachedRemoteModules(
           resolvedRoot,
           label,
           externalToVerify,
-          configPath,
+          probeBase,
           tempDir,
           verifiedExternalKeys,
         );
@@ -831,7 +1246,7 @@ async function traverseCachedRemoteModules(
               resolvedRoot,
               label,
               offlineBare.unresolvedNonHttpEntries,
-              configPath,
+              probeBase,
               tempDir,
               verifiedExternalKeys,
             );
@@ -867,6 +1282,7 @@ async function discoverLocalModulesViaDenoInfo(
   cachedOnly: boolean,
   getModulesCacheDir: () => Promise<string | null>,
   getImportMap: () => Promise<NormalizedImportMap>,
+  getProbeBase: () => Promise<ProbeConfigBase>,
   maxModules: number,
 ): Promise<{
   readonly inspectedLocalPaths: string[];
@@ -890,17 +1306,20 @@ async function discoverLocalModulesViaDenoInfo(
         resolvedRoot,
         label,
         offline.unresolvedNonHttpEntries,
-        configPath,
+        await getProbeBase(),
       );
     }
     if (offline.unresolvedRemoteHttpEntries.length > 0) {
+      const importMap = await getImportMap();
+      const probeBase = await getProbeBase();
       const remoteLocalPaths = await traverseCachedRemoteModules(
         resolvedRoot,
         label,
         offline.unresolvedRemoteHttpEntries,
         configPath,
         await getModulesCacheDir(),
-        await getImportMap(),
+        importMap,
+        probeBase,
         maxModules,
       );
       return {
@@ -1160,11 +1579,13 @@ function extractModuleReferences(
   isJsxFallback: boolean,
 ): {
   readonly localImports: readonly ImportReference[];
+  readonly dynamicImports: readonly ImportReference[];
   readonly urlWorkerSpecs: readonly string[];
   readonly stringWorkerSpecs: readonly string[];
 } {
   const tokens = tokenizeJs(source, isJsxFallback ? { jsx: true } : undefined);
   const localImports: ImportReference[] = [];
+  const dynamicImports: ImportReference[] = [];
   const urlWorkerSpecs: string[] = [];
   const stringWorkerSpecs: string[] = [];
 
@@ -1189,7 +1610,7 @@ function extractModuleReferences(
         const importType = tokens[k + 3].text === ','
           ? extractDynamicImportType(tokens, k + 3)
           : undefined;
-        localImports.push(
+        dynamicImports.push(
           importType
             ? { specifier: tokens[k + 2].value, importType }
             : { specifier: tokens[k + 2].value },
@@ -1229,7 +1650,7 @@ function extractModuleReferences(
     }
   }
 
-  return { localImports, urlWorkerSpecs, stringWorkerSpecs };
+  return { localImports, dynamicImports, urlWorkerSpecs, stringWorkerSpecs };
 }
 
 function resolveFileUrlSpec(rawSpec: string, baseFilePath: string): string | null {
@@ -1359,6 +1780,13 @@ export async function resolveTargetWorkerIncludes(
       cachedImportMap = await loadProjectImportMap(resolvedRoot, configPath);
     }
     return cachedImportMap;
+  };
+  let cachedProbeBase: ProbeConfigBase | undefined;
+  const getProbeBase = async (): Promise<ProbeConfigBase> => {
+    if (cachedProbeBase === undefined) {
+      cachedProbeBase = await loadProbeConfigBase(resolvedRoot, configPath, await getImportMap());
+    }
+    return cachedProbeBase;
   };
   const discovered: string[] = [];
   const seen = new Set<string>();
@@ -1517,7 +1945,7 @@ export async function resolveTargetWorkerIncludes(
       const refs = await readAndExtractModuleReferences(resolvedRoot, file);
       if (!refs) continue;
 
-      let needsDenoInfo = file === entrypointAbs;
+      let needsDenoInfo = file === entrypointAbs || refs.dynamicImports.length > 0;
       for (const ref of refs.localImports) {
         const trimmed = ref.specifier.trim();
         if (/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) {
@@ -1532,7 +1960,7 @@ export async function resolveTargetWorkerIncludes(
           } else {
             needsDenoInfo = true;
           }
-        } else if (!/^(?:data:|blob:)/i.test(trimmed)) {
+        } else if (!/^blob:/i.test(trimmed)) {
           needsDenoInfo = true;
         }
       }
@@ -1546,6 +1974,7 @@ export async function resolveTargetWorkerIncludes(
           cachedOnly,
           getModulesCacheDir,
           getImportMap,
+          getProbeBase,
           maxScannedModules,
         );
         for (const modPath of denoInfoModules.inspectedLocalPaths) {
