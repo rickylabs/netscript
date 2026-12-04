@@ -150,21 +150,27 @@ let tempInspectSeq = 0;
 
 function neutralizeLeadingDenoLintIgnore(source: string): string {
   if (!source.includes('deno-lint-ignore')) return source;
+  const findLineEnd = (fromIdx: number): number => {
+    for (let i = fromIdx; i < source.length; i += 1) {
+      const code = source.charCodeAt(i);
+      if (code === 10 || code === 0x2028 || code === 0x2029) return i + 1;
+      if (code === 13) return source.charCodeAt(i + 1) === 10 ? i + 2 : i + 1;
+    }
+    return source.length;
+  };
   let idx = 0;
   if (source.charCodeAt(0) === 0xfeff) idx = 1;
   if (source.startsWith('#!', idx)) {
-    const nl = source.indexOf('\n', idx);
-    idx = nl === -1 ? source.length : nl + 1;
+    idx = findLineEnd(idx);
   }
   while (idx < source.length) {
     const ch = source.charCodeAt(idx);
-    if (ch === 32 || ch === 9 || ch === 10 || ch === 13) {
+    if (ch === 0xfeff || /\s/.test(source[idx])) {
       idx += 1;
       continue;
     }
     if (ch === 47 && source.charCodeAt(idx + 1) === 47) {
-      const nl = source.indexOf('\n', idx + 2);
-      idx = nl === -1 ? source.length : nl + 1;
+      idx = findLineEnd(idx + 2);
       continue;
     }
     if (ch === 47 && source.charCodeAt(idx + 1) === 42) {
@@ -201,6 +207,7 @@ async function runDenoInfoJson(
   entrypointAbs: string,
   configPath: string | undefined,
   allowRemote: boolean,
+  jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<DenoInfoScanResult | null> {
   const args = allowRemote
     ? [
@@ -311,30 +318,43 @@ async function runDenoInfoJson(
       }
       if (
         hasAttributedUnresolvedDep &&
-        typeof mod.local === 'string' &&
-        mod.specifier?.startsWith('file://') &&
-        isJsCodeModule(mod)
+        isJsCodeModule(mod) &&
+        typeof mod.specifier === 'string'
       ) {
         try {
-          const localSrc = await Deno.readTextFile(mod.local);
-          const refs = extractModuleReferences(localSrc, /\.[jt]sx$/i.test(mod.local));
-          const unattributedRawSpecs = new Set<string>();
-          for (const ref of [...refs.localImports, ...refs.dynamicImports]) {
-            if (!isNonJsImportType(ref.importType)) {
-              unattributedRawSpecs.add(ref.specifier.trim());
-            }
+          let sourceText: string | null = null;
+          if (mod.specifier.startsWith('file://') && typeof mod.local === 'string') {
+            sourceText = await Deno.readTextFile(mod.local);
+          } else if (mod.specifier.startsWith('data:')) {
+            sourceText = await (await fetch(mod.specifier)).text();
           }
-          for (const dep of mod.dependencies ?? []) {
-            if (
-              typeof dep.specifier === 'string' &&
-              typeof dep.code?.specifier === 'string' &&
-              unattributedRawSpecs.has(dep.specifier.trim())
-            ) {
-              enqueueCodeSpec(dep.code.specifier, true, undefined);
+          if (sourceText !== null) {
+            const ext = extensionForDenoMediaType(mod.mediaType) ?? '.ts';
+            const recoveredRefs = await recoverDualAttributedCodeImports(
+              resolvedRoot,
+              extractCodeDepsFromModule(mod),
+              sourceText,
+              ext,
+              jsxTranspiler,
+            );
+            const unattributedRawSpecs = new Set<string>();
+            for (const ref of recoveredRefs) {
+              if (!isNonJsImportType(ref.importType)) {
+                unattributedRawSpecs.add(ref.specifier.trim());
+              }
+            }
+            for (const dep of mod.dependencies ?? []) {
+              if (
+                typeof dep.specifier === 'string' &&
+                typeof dep.code?.specifier === 'string' &&
+                unattributedRawSpecs.has(dep.specifier.trim())
+              ) {
+                enqueueCodeSpec(dep.code.specifier, true, undefined);
+              }
             }
           }
         } catch {
-          // Ignore unreadable local source cleanly.
+          // Ignore unreadable source cleanly.
         }
       }
     }
@@ -743,15 +763,65 @@ async function verifyModuleSyntaxViaDenoLint(
   }
 }
 
+async function recoverDualAttributedCodeImports(
+  resolvedRoot: string,
+  refs: readonly ImportReference[],
+  source: string,
+  extension: string,
+  jsxTranspiler?: JsxSwcTranspiler,
+): Promise<ImportReference[]> {
+  if (!refs.some((ref) => isNonJsImportType(ref.importType))) {
+    return [...refs];
+  }
+  const nonJsRawSpecs = new Set<string>(
+    refs
+      .filter((ref) => isNonJsImportType(ref.importType))
+      .map((ref) => ref.specifier.trim()),
+  );
+  const seenUnattributed = new Set<string>(
+    refs
+      .filter((ref) => !isNonJsImportType(ref.importType))
+      .map((ref) => ref.specifier.trim()),
+  );
+  const isJsx = extension === '.tsx' || extension === '.jsx';
+  let tokenSource = source;
+  let useJsxFallback = isJsx;
+  if (isJsx && jsxTranspiler) {
+    const transpiled = await jsxTranspiler.transpile(
+      resolvedRoot,
+      source,
+      extension as '.tsx' | '.jsx',
+    );
+    if (transpiled !== null) {
+      tokenSource = transpiled;
+      useJsxFallback = false;
+    }
+  }
+  const tokenRefs = extractModuleReferences(tokenSource, useJsxFallback);
+  const augmented = [...refs];
+  for (const tokenRef of [...tokenRefs.localImports, ...tokenRefs.dynamicImports]) {
+    const trimmed = tokenRef.specifier.trim();
+    if (
+      !isNonJsImportType(tokenRef.importType) &&
+      nonJsRawSpecs.has(trimmed) &&
+      !seenUnattributed.has(trimmed)
+    ) {
+      seenUnattributed.add(trimmed);
+      augmented.push({ specifier: trimmed });
+    }
+  }
+  return augmented;
+}
+
 async function verifyDataModuleSyntax(
   resolvedRoot: string,
   label: string,
   dataSpec: string,
   mediaType: string | undefined,
   tempDir: string,
-): Promise<void> {
+): Promise<string | null> {
   const ext = extensionForDenoMediaType(mediaType);
-  if (!ext) return;
+  if (!ext) return null;
   const response = await fetch(dataSpec);
   const body = await response.text();
   const inspectBodyPath = resolve(tempDir, `inspect-data-body-${++tempInspectSeq}${ext}`);
@@ -762,6 +832,7 @@ async function verifyDataModuleSyntax(
       `Failed to parse data module for ${label}: ${dataSpec} (${syntax.error})`,
     );
   }
+  return body;
 }
 
 async function extractCodeImportsViaDenoInfo(
@@ -772,6 +843,7 @@ async function extractCodeImportsViaDenoInfo(
   extension: string,
   inspectConfigPath: string,
   tempDir: string,
+  jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<ImportReference[]> {
   const inspectPath = resolve(tempDir, `inspect-module-${++tempInspectSeq}${extension}`);
   await Deno.writeTextFile(inspectPath, neutralizeLeadingDenoLintIgnore(source));
@@ -791,34 +863,13 @@ async function extractCodeImportsViaDenoInfo(
       `Cached-only compilation failed for ${label}: syntax error in cached module ${moduleUrl}: ${syntaxResult.error}`,
     );
   }
-  if (firstResult.refs.some((ref) => isNonJsImportType(ref.importType))) {
-    const nonJsRawSpecs = new Set<string>(
-      firstResult.refs
-        .filter((ref) => isNonJsImportType(ref.importType))
-        .map((ref) => ref.specifier.trim()),
-    );
-    const seenUnattributed = new Set<string>(
-      firstResult.refs
-        .filter((ref) => !isNonJsImportType(ref.importType))
-        .map((ref) => ref.specifier.trim()),
-    );
-    const tokenRefs = extractModuleReferences(
-      source,
-      extension === '.tsx' || extension === '.jsx',
-    );
-    for (const ref of [...tokenRefs.localImports, ...tokenRefs.dynamicImports]) {
-      const trimmed = ref.specifier.trim();
-      if (
-        !isNonJsImportType(ref.importType) &&
-        nonJsRawSpecs.has(trimmed) &&
-        !seenUnattributed.has(trimmed)
-      ) {
-        seenUnattributed.add(trimmed);
-        firstResult.refs.push({ specifier: trimmed });
-      }
-    }
-  }
-  return firstResult.refs;
+  return await recoverDualAttributedCodeImports(
+    resolvedRoot,
+    firstResult.refs,
+    source,
+    extension,
+    jsxTranspiler,
+  );
 }
 
 async function extractDataModuleImportsViaDenoInfo(
@@ -828,6 +879,7 @@ async function extractDataModuleImportsViaDenoInfo(
   importType: string | undefined,
   inspectConfigPath: string,
   tempDir: string,
+  jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<{ readonly finalUrl: string; readonly refs: ImportReference[] }> {
   const inspectDataPath = resolve(tempDir, 'inspect-data.ts');
   const inspectDataUrl = toFileUrl(inspectDataPath).href;
@@ -884,14 +936,27 @@ async function extractDataModuleImportsViaDenoInfo(
   if (!isJsCodeModule(dataMod)) {
     return { finalUrl: dataSpec, refs: [] };
   }
-  await verifyDataModuleSyntax(
+  const dataBody = await verifyDataModuleSyntax(
     resolvedRoot,
     label,
     dataSpec,
     dataMod.mediaType,
     tempDir,
   );
-  return { finalUrl: dataSpec, refs: extractCodeDepsFromModule(dataMod) };
+  const refs = extractCodeDepsFromModule(dataMod);
+  if (dataBody !== null) {
+    return {
+      finalUrl: dataSpec,
+      refs: await recoverDualAttributedCodeImports(
+        resolvedRoot,
+        refs,
+        dataBody,
+        extensionForDenoMediaType(dataMod.mediaType) ?? '.ts',
+        jsxTranspiler,
+      ),
+    };
+  }
+  return { finalUrl: dataSpec, refs };
 }
 
 async function runCachedOnlyDependencyProbe(
@@ -1440,6 +1505,7 @@ async function traverseCachedRemoteModules(
   importMap: NormalizedImportMap,
   probeBase: ProbeConfigBase,
   maxModules: number,
+  jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<string[]> {
   if (initialRemoteEntries.length === 0) return [];
 
@@ -1479,6 +1545,7 @@ async function traverseCachedRemoteModules(
           entry.importType,
           inspectConfigPath,
           tempDir,
+          jsxTranspiler,
         );
         finalUrl = inspectedData.finalUrl;
         codeImports = inspectedData.refs;
@@ -1504,6 +1571,7 @@ async function traverseCachedRemoteModules(
           extension,
           inspectConfigPath,
           tempDir,
+          jsxTranspiler,
         );
       }
 
@@ -1670,12 +1738,19 @@ async function discoverLocalModulesViaDenoInfo(
   getImportMap: () => Promise<NormalizedImportMap>,
   getProbeBase: () => Promise<ProbeConfigBase>,
   maxModules: number,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<{
   readonly inspectedLocalPaths: string[];
   readonly discoveredLocalPaths: string[];
 }> {
   const label = toProjectRelativePosix(resolvedRoot, entrypointAbs) ?? entrypointAbs;
-  const offline = await runDenoInfoJson(resolvedRoot, entrypointAbs, configPath, false);
+  const offline = await runDenoInfoJson(
+    resolvedRoot,
+    entrypointAbs,
+    configPath,
+    false,
+    jsxTranspiler,
+  );
   if (!offline) return { inspectedLocalPaths: [], discoveredLocalPaths: [] };
 
   if (cachedOnly) {
@@ -1715,6 +1790,7 @@ async function discoverLocalModulesViaDenoInfo(
         importMap,
         probeBase,
         maxModules,
+        jsxTranspiler,
       );
       return {
         inspectedLocalPaths: offline.localPaths,
@@ -1954,315 +2030,200 @@ function extractStaticImportSpec(
   return null;
 }
 
-const JSX_AST_LINT_PLUGIN_SOURCE = `
-function unwrapExpr(node) {
-  let cur = node;
-  while (cur) {
-    if (
-      cur.type === "ParenthesizedExpression" ||
-      cur.type === "TSAsExpression" ||
-      cur.type === "TSSatisfiesExpression" ||
-      cur.type === "TSNonNullExpression" ||
-      cur.type === "TSTypeAssertion"
-    ) {
-      cur = cur.expression;
-      continue;
-    }
-    break;
-  }
-  return cur;
-}
-
-function stringLiteralValue(rawNode) {
-  const node = unwrapExpr(rawNode);
-  if (!node) return null;
-  if (node.type === "Literal" && typeof node.value === "string") return node.value;
-  if (
-    node.type === "TemplateLiteral" &&
-    Array.isArray(node.expressions) &&
-    node.expressions.length === 0 &&
-    Array.isArray(node.quasis) &&
-    node.quasis.length === 1 &&
-    typeof node.quasis[0]?.value?.cooked === "string"
-  ) {
-    return node.quasis[0].value.cooked;
-  }
-  return null;
-}
-
-function isImportMetaUrl(rawNode) {
-  const node = unwrapExpr(rawNode);
-  return (
-    node?.type === "MemberExpression" &&
-    !node.computed &&
-    node.property?.type === "Identifier" &&
-    node.property.name === "url" &&
-    node.object?.type === "MetaProperty" &&
-    node.object.meta?.name === "import" &&
-    node.object.property?.name === "meta"
-  );
-}
-
-function matchNewUrlImportMetaUrl(rawNode) {
-  let node = unwrapExpr(rawNode);
-  if (
-    node?.type === "CallExpression" &&
-    Array.isArray(node.arguments) &&
-    node.arguments.length === 0 &&
-    node.callee?.type === "MemberExpression" &&
-    !node.callee.computed &&
-    node.callee.property?.type === "Identifier" &&
-    node.callee.property.name === "toString"
-  ) {
-    node = unwrapExpr(node.callee.object);
-  }
-  if (
-    node?.type === "MemberExpression" &&
-    !node.computed &&
-    node.property?.type === "Identifier" &&
-    node.property.name === "href"
-  ) {
-    node = unwrapExpr(node.object);
-  }
-  if (
-    node?.type === "NewExpression" &&
-    node.callee?.type === "Identifier" &&
-    node.callee.name === "URL" &&
-    Array.isArray(node.arguments) &&
-    node.arguments.length === 2 &&
-    isImportMetaUrl(node.arguments[1])
-  ) {
-    return stringLiteralValue(node.arguments[0]);
-  }
-  return null;
-}
-
-function propKeyName(prop) {
-  if (!prop || prop.type !== "Property") return null;
-  if (!prop.computed && prop.key?.type === "Identifier") return prop.key.name;
-  if (prop.key?.type === "Literal" && typeof prop.key.value === "string") return prop.key.value;
-  return null;
-}
-
-function extractImportAttributeType(attrs) {
-  if (!Array.isArray(attrs)) return undefined;
-  for (const attr of attrs) {
-    const key = attr?.key?.type === "Identifier"
-      ? attr.key.name
-      : (attr?.key?.type === "Literal" ? attr.key.value : null);
-    if (key === "type") {
-      const val = stringLiteralValue(attr.value);
-      if (val !== null) return val;
-    }
-  }
-  return undefined;
-}
-
-function extractDynamicImportOptionsType(rawOptions) {
-  const options = unwrapExpr(rawOptions);
-  if (options?.type !== "ObjectExpression" || !Array.isArray(options.properties)) return undefined;
-  for (const prop of options.properties) {
-    const key = propKeyName(prop);
-    if (key !== "with" && key !== "assert") continue;
-    const inner = unwrapExpr(prop.value);
-    if (inner?.type !== "ObjectExpression" || !Array.isArray(inner.properties)) continue;
-    for (const innerProp of inner.properties) {
-      if (propKeyName(innerProp) === "type") {
-        const val = stringLiteralValue(innerProp.value);
-        if (val !== null) return val;
-      }
-    }
-  }
-  return undefined;
-}
-
-export default {
-  name: "netscript-extract",
-  rules: {
-    "refs": {
-      create(context) {
-        const localImports = [];
-        const dynamicImports = [];
-        const urlWorkerSpecs = [];
-        const stringWorkerSpecs = [];
-        const pushRef = (list, specifier, importType) => {
-          list.push(importType ? { specifier, importType } : { specifier });
-        };
-        return {
-          ImportDeclaration(node) {
-            if (node.importKind === "type") return;
-            const specs = Array.isArray(node.specifiers) ? node.specifiers : [];
-            if (specs.length > 0 && specs.every((s) => s.importKind === "type")) {
-              return;
-            }
-            const spec = stringLiteralValue(node.source);
-            if (spec !== null) {
-              pushRef(localImports, spec, extractImportAttributeType(node.attributes));
-            }
-          },
-          ExportNamedDeclaration(node) {
-            if (!node.source || node.exportKind === "type") return;
-            const specs = Array.isArray(node.specifiers) ? node.specifiers : [];
-            if (specs.length > 0 && specs.every((s) => s.exportKind === "type")) {
-              return;
-            }
-            const spec = stringLiteralValue(node.source);
-            if (spec !== null) {
-              pushRef(localImports, spec, extractImportAttributeType(node.attributes));
-            }
-          },
-          ExportAllDeclaration(node) {
-            if (!node.source || node.exportKind === "type") return;
-            const spec = stringLiteralValue(node.source);
-            if (spec !== null) {
-              pushRef(localImports, spec, extractImportAttributeType(node.attributes));
-            }
-          },
-          ImportExpression(node) {
-            const spec = stringLiteralValue(node.source);
-            if (spec !== null) {
-              pushRef(dynamicImports, spec, extractDynamicImportOptionsType(node.options));
-            }
-          },
-          NewExpression(node) {
-            if (
-              node.callee?.type === "Identifier" &&
-              node.callee.name === "Worker" &&
-              Array.isArray(node.arguments) &&
-              node.arguments.length >= 1
-            ) {
-              const spec = matchNewUrlImportMetaUrl(node.arguments[0]);
-              if (spec !== null) urlWorkerSpecs.push(spec);
-            }
-          },
-          ObjectExpression(node) {
-            if (!Array.isArray(node.properties)) return;
-            for (const prop of node.properties) {
-              if (propKeyName(prop) !== "workerUrl") continue;
-              const urlSpec = matchNewUrlImportMetaUrl(prop.value);
-              if (urlSpec !== null) {
-                urlWorkerSpecs.push(urlSpec);
-                continue;
-              }
-              const strSpec = stringLiteralValue(prop.value);
-              if (strSpec !== null) stringWorkerSpecs.push(strSpec);
-            }
-          },
-          "Program:exit"(node) {
-            context.report({
-              node,
-              message: JSON.stringify({
-                localImports,
-                dynamicImports,
-                urlWorkerSpecs,
-                stringWorkerSpecs,
-              }),
-            });
-          },
-        };
-      },
-    },
-  },
-};
-`;
-
-interface JsxLintExtractor {
-  readonly extract: (
+interface JsxSwcTranspiler {
+  readonly transpile: (
     resolvedRoot: string,
-    filePath: string,
     rawSource: string,
-  ) => Promise<ReturnType<typeof extractModuleReferences> | null>;
+    extension: '.tsx' | '.jsx',
+  ) => Promise<string | null>;
   readonly dispose: () => Promise<void>;
 }
 
-function createJsxLintExtractor(): JsxLintExtractor {
-  let setupPromise: Promise<{ readonly dir: string; readonly configPath: string }> | null = null;
+async function findFileByName(dirAbs: string, targetName: string): Promise<string | null> {
+  const stack: string[] = [dirAbs];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    try {
+      for await (const entry of Deno.readDir(current)) {
+        const entryAbs = resolve(current, entry.name);
+        if (entry.isFile && entry.name === targetName) {
+          return entryAbs;
+        }
+        if (entry.isDirectory) {
+          stack.push(entryAbs);
+        }
+      }
+    } catch {
+      // Ignore missing or unreadable cache directories.
+    }
+  }
+  return null;
+}
+
+function createJsxSwcTranspiler(): JsxSwcTranspiler {
+  let setupPromise:
+    | Promise<{
+      readonly dir: string;
+      readonly emitDenoDir: string;
+      readonly emptyJsUrl: string;
+      readonly emptyJsonUrl: string;
+      readonly baseConfigPath: string;
+    }>
+    | null = null;
 
   const ensureSetup = () => {
     if (!setupPromise) {
       setupPromise = (async () => {
-        const dir = await Deno.makeTempDir({ prefix: 'netscript-jsx-ast-' });
-        const pluginPath = resolve(dir, 'extract-plugin.js');
-        const configPath = resolve(dir, 'lint-extract.json');
-        await Deno.writeTextFile(pluginPath, JSX_AST_LINT_PLUGIN_SOURCE);
-        await Deno.writeTextFile(
-          configPath,
-          JSON.stringify({
-            lint: {
-              plugins: [pluginPath],
-              rules: {
-                tags: [],
-                include: ['netscript-extract/refs'],
-              },
-            },
-          }),
-        );
-        return { dir, configPath };
+        const dir = await Deno.makeTempDir({ prefix: 'netscript-jsx-emit-' });
+        const emitDenoDir = resolve(dir, 'deno-dir');
+        await Deno.mkdir(emitDenoDir, { recursive: true });
+        const emptyJsPath = resolve(dir, 'empty.js');
+        const emptyJsonPath = resolve(dir, 'empty.json');
+        const baseConfigPath = resolve(dir, 'base-config.json');
+        await Deno.writeTextFile(emptyJsPath, 'export default {};\n');
+        await Deno.writeTextFile(emptyJsonPath, '{}\n');
+        const baseCompilerConfig = {
+          nodeModulesDir: 'none',
+          unstable: ['raw-imports'],
+          compilerOptions: {
+            jsx: 'react',
+            jsxFactory: 'h',
+            jsxFragmentFactory: 'Fragment',
+          },
+        };
+        await Deno.writeTextFile(baseConfigPath, JSON.stringify(baseCompilerConfig));
+        return {
+          dir,
+          emitDenoDir,
+          emptyJsUrl: toFileUrl(emptyJsPath).href,
+          emptyJsonUrl: toFileUrl(emptyJsonPath).href,
+          baseConfigPath,
+        };
       })();
     }
     return setupPromise;
   };
 
   return {
-    async extract(
+    async transpile(
       resolvedRoot: string,
-      filePath: string,
       rawSource: string,
-    ): Promise<ReturnType<typeof extractModuleReferences> | null> {
+      extension: '.tsx' | '.jsx',
+    ): Promise<string | null> {
       try {
-        const extMatch = filePath.match(/\.[jt]sx$/i);
-        if (!extMatch) return null;
-        const { dir, configPath } = await ensureSetup();
-        const inspectPath = resolve(
+        const {
           dir,
-          `inspect-jsx-${++tempInspectSeq}${extMatch[0].toLowerCase()}`,
-        );
-        await Deno.writeTextFile(inspectPath, neutralizeLeadingDenoLintIgnore(rawSource));
+          emitDenoDir,
+          emptyJsUrl,
+          emptyJsonUrl,
+          baseConfigPath,
+        } = await ensureSetup();
+        const seq = ++tempInspectSeq;
+        const inputFilename = `input-${seq}${extension}`;
+        const inputPath = resolve(dir, inputFilename);
+        const inputUrl = toFileUrl(inputPath).href;
+        const stubConfigPath = resolve(dir, `stub-${seq}.json`);
+        let emittedPath: string | null = null;
+        await Deno.writeTextFile(inputPath, rawSource);
         try {
-          const cmd = new Deno.Command('deno', {
-            args: ['lint', '--json', `--config=${configPath}`, inspectPath],
+          const infoCmd = new Deno.Command('deno', {
+            args: [
+              'info',
+              '--json',
+              '--no-lock',
+              '--no-remote',
+              '--no-npm',
+              '--unstable-raw-imports',
+              `--config=${baseConfigPath}`,
+              inputUrl,
+            ],
             cwd: resolvedRoot,
-            env: { NO_COLOR: '1' },
+            env: { DENO_DIR: emitDenoDir, NO_COLOR: '1' },
             stdin: 'null',
             stdout: 'piped',
-            stderr: 'piped',
+            stderr: 'null',
           });
-          const output = await cmd.output();
-          const stdoutText = new TextDecoder().decode(output.stdout).trim();
-          const stderrText = stripAnsiEscapes(new TextDecoder().decode(output.stderr)).trim();
-          if (!stdoutText || /\bSyntaxError:/i.test(stderrText)) {
-            return null;
-          }
-          const parsed = JSON.parse(stdoutText) as {
-            readonly errors?: readonly unknown[];
-            readonly diagnostics?: ReadonlyArray<{
-              readonly code?: unknown;
-              readonly message?: unknown;
-            }>;
+          const infoOutput = await infoCmd.output();
+          if (!infoOutput.success) return null;
+          const parsed = JSON.parse(new TextDecoder().decode(infoOutput.stdout)) as DenoInfoJson;
+          if (!Array.isArray(parsed.modules)) return null;
+          const targetSpec = parsed.roots?.[0] ?? inputUrl;
+          const rootMod = parsed.modules.find((mod) => mod.specifier === targetSpec);
+          if (!rootMod || typeof rootMod.error === 'string') return null;
+
+          const imports: Record<string, string> = {};
+          const setStub = (key: string, target: string) => {
+            if (!key) return;
+            if (!(key in imports) || target === emptyJsonUrl) {
+              imports[key] = target;
+            }
           };
-          if (Array.isArray(parsed.errors) && parsed.errors.length > 0) {
-            return null;
+
+          for (const dep of rootMod.dependencies ?? []) {
+            if (dep.code === undefined || typeof dep.specifier !== 'string') continue;
+            const rawSpec = dep.specifier;
+            if (rawSpec.length === 0 || rawSpec.startsWith('node:')) continue;
+            const target = dep.assertionType === 'json' ? emptyJsonUrl : emptyJsUrl;
+            if (rawSpec.startsWith('./') || rawSpec.startsWith('../') || rawSpec.startsWith('/')) {
+              try {
+                setStub(new URL(rawSpec, inputUrl).href, target);
+              } catch {
+                // Ignore invalid relative specifiers cleanly.
+              }
+            } else {
+              setStub(rawSpec, target);
+            }
+            if (
+              typeof dep.code?.specifier === 'string' &&
+              !dep.code.specifier.startsWith('node:')
+            ) {
+              setStub(dep.code.specifier, target);
+            }
           }
-          const diag = parsed.diagnostics?.find((entry) =>
-            entry?.code === 'netscript-extract/refs'
+
+          await Deno.writeTextFile(
+            stubConfigPath,
+            JSON.stringify({
+              nodeModulesDir: 'none',
+              unstable: ['raw-imports'],
+              compilerOptions: {
+                jsx: 'react',
+                jsxFactory: 'h',
+                jsxFragmentFactory: 'Fragment',
+              },
+              imports,
+            }),
           );
-          if (!diag || typeof diag.message !== 'string') {
-            return null;
-          }
-          const extracted = JSON.parse(diag.message) as ReturnType<
-            typeof extractModuleReferences
-          >;
-          if (
-            !Array.isArray(extracted.localImports) ||
-            !Array.isArray(extracted.dynamicImports) ||
-            !Array.isArray(extracted.urlWorkerSpecs) ||
-            !Array.isArray(extracted.stringWorkerSpecs)
-          ) {
-            return null;
-          }
-          return extracted;
+
+          const cacheCmd = new Deno.Command('deno', {
+            args: [
+              'cache',
+              '--no-lock',
+              '--no-remote',
+              '--no-npm',
+              '--unstable-raw-imports',
+              `--config=${stubConfigPath}`,
+              inputUrl,
+            ],
+            cwd: resolvedRoot,
+            env: { DENO_DIR: emitDenoDir, NO_COLOR: '1' },
+            stdin: 'null',
+            stdout: 'null',
+            stderr: 'null',
+          });
+          const cacheOutput = await cacheCmd.output();
+          if (!cacheOutput.success) return null;
+
+          emittedPath = await findFileByName(resolve(emitDenoDir, 'gen'), `${inputFilename}.js`);
+          if (!emittedPath) return null;
+          const emittedRaw = await Deno.readTextFile(emittedPath);
+          return stripDenoCacheMetadata(emittedRaw);
         } finally {
-          await Deno.remove(inspectPath).catch(() => {});
+          await Deno.remove(inputPath).catch(() => {});
+          await Deno.remove(stubConfigPath).catch(() => {});
+          if (emittedPath) {
+            await Deno.remove(emittedPath).catch(() => {});
+          }
         }
       } catch {
         return null;
@@ -2372,7 +2333,7 @@ function resolveFileUrlSpec(rawSpec: string, baseFilePath: string): string | nul
 async function readAndExtractModuleReferences(
   resolvedRoot: string,
   filePath: string,
-  jsxExtractor: JsxLintExtractor,
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<ReturnType<typeof extractModuleReferences> | null> {
   let rawSource: string;
   try {
@@ -2380,14 +2341,15 @@ async function readAndExtractModuleReferences(
   } catch {
     return null;
   }
-  const isJsx = /\.[jt]sx$/i.test(filePath);
-  if (isJsx) {
-    const extracted = await jsxExtractor.extract(resolvedRoot, filePath, rawSource);
-    if (extracted !== null) {
-      return extracted;
+  const extMatch = filePath.match(/\.[jt]sx$/i);
+  if (extMatch) {
+    const ext = extMatch[0].toLowerCase() as '.tsx' | '.jsx';
+    const transpiled = await jsxTranspiler.transpile(resolvedRoot, rawSource, ext);
+    if (transpiled !== null) {
+      return extractModuleReferences(transpiled, false);
     }
   }
-  return extractModuleReferences(rawSource, isJsx);
+  return extractModuleReferences(rawSource, Boolean(extMatch));
 }
 
 function toProjectRelativePosix(projectRoot: string, absolutePath: string): string | null {
@@ -2505,7 +2467,7 @@ export async function resolveTargetWorkerIncludes(
   const primaryQueue: string[] = [];
   const includeDirQueue: string[] = [];
   let scanLimitExceeded = false;
-  const jsxExtractor = createJsxLintExtractor();
+  const jsxTranspiler = createJsxSwcTranspiler();
 
   const enqueueModule = (abs: string, targetQueue: string[] = primaryQueue): void => {
     const resolved = resolve(abs);
@@ -2652,7 +2614,7 @@ export async function resolveTargetWorkerIncludes(
       if (visitedModules.has(file)) continue;
       visitedModules.add(file);
 
-      const refs = await readAndExtractModuleReferences(resolvedRoot, file, jsxExtractor);
+      const refs = await readAndExtractModuleReferences(resolvedRoot, file, jsxTranspiler);
       if (!refs) continue;
 
       let needsDenoInfo = file === entrypointAbs ||
@@ -2688,6 +2650,7 @@ export async function resolveTargetWorkerIncludes(
           getImportMap,
           getProbeBase,
           maxScannedModules,
+          jsxTranspiler,
         );
         for (const modPath of denoInfoModules.inspectedLocalPaths) {
           knownViaDenoInfo.add(modPath);
@@ -2740,7 +2703,7 @@ export async function resolveTargetWorkerIncludes(
       await drainQueue(includeDirQueue);
     }
   } finally {
-    await jsxExtractor.dispose();
+    await jsxTranspiler.dispose();
   }
 
   if (scanLimitExceeded || primaryQueue.length > 0 || includeDirQueue.length > 0) {

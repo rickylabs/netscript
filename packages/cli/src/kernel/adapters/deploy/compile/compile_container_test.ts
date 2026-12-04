@@ -2782,6 +2782,8 @@ self.onmessage = async () => {
     let prefixTxtHits = 0;
     let prefixBinHits = 0;
     let dualTextEsmHits = 0;
+    let dataDualTextFirstHits = 0;
+    let dataDualEsmFirstHits = 0;
     let npmRegistryHits = 0;
 
     const noextRawJsxBody =
@@ -3023,6 +3025,30 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/data-dual-text-first-mid.ts') {
+        dataDualTextFirstHits += 1;
+        const origin = new URL(req.url).origin;
+        const dataUrl = `data:application/typescript;base64,${
+          btoa(
+            `import rawSrc from "${origin}/dual-text-esm.ts" with { type: "text" };\nimport { spawnChild as baseSpawn } from "${origin}/dual-text-esm.ts";\nexport function spawnChild() {\n  if (!rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
+          )
+        }#v1`;
+        return new Response(`export { spawnChild } from ${JSON.stringify(dataUrl)};\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/data-dual-esm-first-mid.ts') {
+        dataDualEsmFirstHits += 1;
+        const origin = new URL(req.url).origin;
+        const dataUrl = `data:application/typescript;base64,${
+          btoa(
+            `import { spawnChild as baseSpawn } from "${origin}/dual-text-esm.ts";\nimport rawSrc from "${origin}/dual-text-esm.ts" with { type: "text" };\nexport function spawnChild() {\n  if (!rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
+          )
+        }#v1`;
+        return new Response(`export { spawnChild } from ${JSON.stringify(dataUrl)};\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
       if (pathname.startsWith('/npm-registry')) {
         npmRegistryHits += 1;
         return new Response('not found', { status: 404 });
@@ -3058,6 +3084,15 @@ self.onmessage = async () => {
     let noEsbuildAutoRemoteBinPath = '';
     let noEsbuildAutoLocalBinPath = '';
     let noEsbuildIgnoreLocalBinPath = '';
+    let semiJsxReqBundleBinPath = '';
+    let semiJsxCachedBinPath = '';
+    let semiAutoTsxBinPath = '';
+    let semiAutoJsxBinPath = '';
+    let dataDualTextFirstBinPath = '';
+    let dataDualEsmFirstBinPath = '';
+    let localDataDualBinPath = '';
+    let nbspIgnoreTsxBinPath = '';
+    let ffIgnoreJsxBinPath = '';
     try {
       const port = server.addr.port;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
@@ -5241,6 +5276,372 @@ console.log(JSON.stringify(result));
           false,
         );
         noEsbuildIgnoreLocalBinPath = ignoreJsxNoEsbuild.outputPath;
+
+        // 1q. Empty statements (`;`) in JSX, unicode leading whitespace before lint-ignore, and dual `text`+ESM in `data:` URLs.
+        const semiJsxSvc = join(remoteProject, 'services', 'r21-semi-jsx');
+        await Deno.mkdir(join(semiJsxSvc, 'src'), { recursive: true });
+        await Deno.mkdir(join(semiJsxSvc, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(semiJsxSvc, 'lib', 'real-leaf.ts'),
+          leafWorkerSource('real-leaf'),
+        );
+        await Deno.writeTextFile(
+          join(semiJsxSvc, 'lib', 'decoy-leaf.ts'),
+          leafWorkerSource('decoy-leaf'),
+        );
+        await Deno.writeTextFile(
+          join(semiJsxSvc, 'lib', 'worker.tsx'),
+          `;
+self.onmessage = async () => {
+  ;
+  const w = new Worker(new URL('./real-leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise<string>((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(String(e.data)); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  const val = await (
+    <span>
+      It's https://example.org/ new Worker(new URL('./decoy-leaf.ts', import.meta.url))
+    </span>
+  );
+  self.postMessage(\`\${val}:\${leaf}\`);
+};
+`,
+        );
+        await Deno.writeTextFile(
+          join(semiJsxSvc, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.tsx', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+        const semiCached = await compileTarget(
+          {
+            name: 'r21-semi-jsx-cached',
+            type: 'service',
+            entrypoint: 'services/r21-semi-jsx/src/main.ts',
+            workdir: 'services/r21-semi-jsx',
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: remoteProject,
+            binDir,
+            cachedOnly: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(semiCached.success, true, semiCached.error);
+        assertEquals(semiCached.bundled, false);
+        assertEquals(npmRegistryHits, 0);
+        assertEquals(
+          semiCached.includedPaths?.includes('services/r21-semi-jsx/lib/real-leaf.ts'),
+          true,
+        );
+        assertEquals(
+          semiCached.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+          true,
+        );
+        assertEquals(
+          semiCached.includedPaths?.includes('services/r21-semi-jsx/lib/decoy-leaf.ts'),
+          false,
+        );
+        semiJsxCachedBinPath = semiCached.outputPath;
+
+        for (
+          const [svcName, workerExt, extraName] of [
+            ['r21-semi-auto-tsx', 'tsx', 'extra.ts'],
+            ['r21-semi-auto-jsx', 'jsx', 'extra.js'],
+          ] as const
+        ) {
+          const autoSvc = join(remoteProject, 'services', svcName);
+          await Deno.mkdir(join(autoSvc, 'src'), { recursive: true });
+          await Deno.mkdir(join(autoSvc, 'lib'), { recursive: true });
+          await Deno.writeTextFile(join(autoSvc, 'lib', extraName), leafWorkerSource('extra'));
+          await Deno.writeTextFile(
+            join(autoSvc, 'lib', `worker.${workerExt}`),
+            `;
+self.onmessage = async () => {
+  ;
+  const w = new Worker(new URL('./${extraName}', import.meta.url).href, { type: 'module' });
+  const extra = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(String(e.data)); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  const val = await (<span />);
+  self.postMessage(\`\${val}:\${extra}\`);
+};
+`,
+          );
+          await Deno.writeTextFile(
+            join(autoSvc, 'src', 'main.ts'),
+            `const w = new Worker(new URL('../lib/worker.${workerExt}', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+          );
+          const compiled = await compileTarget(
+            {
+              name: svcName,
+              type: 'service',
+              entrypoint: `services/${svcName}/src/main.ts`,
+              workdir: `services/${svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: remoteProject,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(compiled.success, true, compiled.error);
+          assertEquals(compiled.bundled, false);
+          assertEquals(npmRegistryHits, 0);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/${extraName}`),
+            true,
+          );
+          assertEquals(
+            compiled.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+            true,
+          );
+          if (svcName === 'r21-semi-auto-tsx') {
+            semiAutoTsxBinPath = compiled.outputPath;
+          } else {
+            semiAutoJsxBinPath = compiled.outputPath;
+          }
+        }
+
+        // Dual `text` + ESM of same URL inside fragmented `data:` module (both orders) + local->data.
+        const dualDataCases = [
+          {
+            svcName: 'r21-data-dual-text-first',
+            remotePath: 'data-dual-text-first-mid.ts',
+            hitsBefore: dataDualTextFirstHits,
+            hitsAfterFn: () => dataDualTextFirstHits,
+          },
+          {
+            svcName: 'r21-data-dual-esm-first',
+            remotePath: 'data-dual-esm-first-mid.ts',
+            hitsBefore: dataDualEsmFirstHits,
+            hitsAfterFn: () => dataDualEsmFirstHits,
+          },
+        ] as const;
+        for (const dualCase of dualDataCases) {
+          const svcDir = join(remoteProject, 'services', dualCase.svcName);
+          await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+          await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+          await Deno.writeTextFile(
+            join(svcDir, 'lib', 'worker.ts'),
+            relayWorkerSource(
+              `import { spawnChild } from 'http://127.0.0.1:${port}/${dualCase.remotePath}';`,
+            ),
+          );
+          await Deno.writeTextFile(
+            join(svcDir, 'src', 'main.ts'),
+            `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+          );
+          const warmDual = await new Deno.Command('deno', {
+            args: [
+              'cache',
+              '--no-lock',
+              '--allow-import',
+              '--unstable-raw-imports',
+              `--config=${join(remoteProject, 'deno.json')}`,
+              `http://127.0.0.1:${port}/${dualCase.remotePath}`,
+            ],
+            stdin: 'null',
+            stdout: 'piped',
+            stderr: 'piped',
+          }).output();
+          assertEquals(warmDual.success, true, new TextDecoder().decode(warmDual.stderr));
+          assertEquals(dualCase.hitsAfterFn(), dualCase.hitsBefore + 1);
+          const dualSharedHitsBefore = dualTextEsmHits;
+
+          const compiled = await compileTarget(
+            {
+              name: dualCase.svcName,
+              type: 'service',
+              entrypoint: `services/${dualCase.svcName}/src/main.ts`,
+              workdir: `services/${dualCase.svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: remoteProject,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(compiled.success, true, compiled.error);
+          assertEquals(compiled.bundled, false);
+          assertEquals(dualCase.hitsAfterFn(), dualCase.hitsBefore + 1);
+          assertEquals(dualTextEsmHits, dualSharedHitsBefore);
+          assertEquals(npmRegistryHits, 0);
+          assertEquals(
+            compiled.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+            true,
+          );
+          if (dualCase.svcName === 'r21-data-dual-text-first') {
+            dataDualTextFirstBinPath = compiled.outputPath;
+          } else {
+            dataDualEsmFirstBinPath = compiled.outputPath;
+          }
+        }
+
+        const localDataDualSvc = join(remoteProject, 'services', 'r21-local-data-dual');
+        await Deno.mkdir(join(localDataDualSvc, 'src'), { recursive: true });
+        await Deno.mkdir(join(localDataDualSvc, 'lib'), { recursive: true });
+        const localDataDualUrl = `data:application/typescript;base64,${
+          btoa(
+            `import rawSrc from "http://127.0.0.1:${port}/dual-text-esm.ts" with { type: "text" };\nimport { spawnChild as baseSpawn } from "http://127.0.0.1:${port}/dual-text-esm.ts";\nexport function spawnChild() {\n  if (!rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
+          )
+        }#v1`;
+        await Deno.writeTextFile(
+          join(localDataDualSvc, 'lib', 'worker.ts'),
+          relayWorkerSource(`import { spawnChild } from ${JSON.stringify(localDataDualUrl)};`),
+        );
+        await Deno.writeTextFile(
+          join(localDataDualSvc, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+        const dualSharedHitsBeforeLocal = dualTextEsmHits;
+        const localDataDualCompiled = await compileTarget(
+          {
+            name: 'r21-local-data-dual',
+            type: 'service',
+            entrypoint: 'services/r21-local-data-dual/src/main.ts',
+            workdir: 'services/r21-local-data-dual',
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: remoteProject,
+            binDir,
+            cachedOnly: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(localDataDualCompiled.success, true, localDataDualCompiled.error);
+        assertEquals(localDataDualCompiled.bundled, false);
+        assertEquals(dualTextEsmHits, dualSharedHitsBeforeLocal);
+        assertEquals(npmRegistryHits, 0);
+        assertEquals(
+          localDataDualCompiled.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+          true,
+        );
+        localDataDualBinPath = localDataDualCompiled.outputPath;
+
+        // Unicode leading whitespace (`U+00A0` NBSP / `U+000C` FF) before `// deno-lint-ignore-file`.
+        for (
+          const [svcName, workerExt, leadingWs] of [
+            ['r21-nbsp-ignore-tsx', 'tsx', '\u00a0'],
+            ['r21-ff-ignore-jsx', 'jsx', '\u000c'],
+          ] as const
+        ) {
+          const svcDir = join(remoteProject, 'services', svcName);
+          await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+          await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+          await Deno.writeTextFile(join(svcDir, 'lib', 'real-leaf.ts'), leafWorkerSource('real'));
+          await Deno.writeTextFile(
+            join(svcDir, 'lib', 'decoy-leaf.ts'),
+            leafWorkerSource('decoy'),
+          );
+          await Deno.writeTextFile(
+            join(svcDir, 'lib', `worker.${workerExt}`),
+            `${leadingWs}// deno-lint-ignore-file
+;
+self.onmessage = async () => {
+  const w = new Worker(new URL('./real-leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(String(e.data)); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  const val = await (
+    <div>
+      <code>new Worker(new URL('./decoy-leaf.ts', import.meta.url))</code>
+    </div>
+  );
+  self.postMessage(\`\${val}:\${leaf}\`);
+};
+`,
+          );
+          await Deno.writeTextFile(
+            join(svcDir, 'src', 'main.ts'),
+            `const w = new Worker(new URL('../lib/worker.${workerExt}', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+          );
+          const compiled = await compileTarget(
+            {
+              name: svcName,
+              type: 'service',
+              entrypoint: `services/${svcName}/src/main.ts`,
+              workdir: `services/${svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: remoteProject,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(compiled.success, true, compiled.error);
+          assertEquals(compiled.bundled, false);
+          assertEquals(npmRegistryHits, 0);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/real-leaf.ts`),
+            true,
+          );
+          assertEquals(
+            compiled.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+            true,
+          );
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/decoy-leaf.ts`),
+            false,
+          );
+          if (svcName === 'r21-nbsp-ignore-tsx') {
+            nbspIgnoreTsxBinPath = compiled.outputPath;
+          } else {
+            ffIgnoreJsxBinPath = compiled.outputPath;
+          }
+        }
       } finally {
         Deno.env.set('DENO_DIR', cacheDir);
         if (prevNpmRegistry === undefined) {
@@ -5249,6 +5650,38 @@ console.log(JSON.stringify(result));
           Deno.env.set('NPM_CONFIG_REGISTRY', prevNpmRegistry);
         }
       }
+
+      const semiReqBundle = await compileTarget(
+        {
+          name: 'r21-semi-jsx-reqbundle',
+          type: 'service',
+          entrypoint: 'services/r21-semi-jsx/src/main.ts',
+          workdir: 'services/r21-semi-jsx',
+          permissions: ['--allow-all'],
+        },
+        {
+          projectRoot: remoteProject,
+          binDir,
+          requireBundle: true,
+          bundleExternal: [],
+          bundleExternalImports: {},
+        },
+      );
+      assertEquals(semiReqBundle.success, true, semiReqBundle.error);
+      assertEquals(semiReqBundle.bundled, true);
+      assertEquals(
+        semiReqBundle.includedPaths?.includes('services/r21-semi-jsx/lib/real-leaf.ts'),
+        true,
+      );
+      assertEquals(
+        semiReqBundle.includedPaths?.includes('services/remote-mid-worker/lib/leaf.ts'),
+        true,
+      );
+      assertEquals(
+        semiReqBundle.includedPaths?.includes('services/r21-semi-jsx/lib/decoy-leaf.ts'),
+        false,
+      );
+      semiJsxReqBundleBinPath = semiReqBundle.outputPath;
     } finally {
       await server.shutdown();
     }
@@ -5358,6 +5791,42 @@ console.log(JSON.stringify(result));
     assertEquals(
       await runDetached(noEsbuildIgnoreLocalBinPath, remoteProject, 'local-jsx-ignore-no-esbuild'),
       '"mixed:leaf:real-leaf"',
+    );
+    assertEquals(
+      await runDetached(semiJsxReqBundleBinPath, remoteProject, 'r21-semi-jsx-reqbundle'),
+      '"mixed:leaf:real-leaf"',
+    );
+    assertEquals(
+      await runDetached(semiJsxCachedBinPath, remoteProject, 'r21-semi-jsx-cached'),
+      '"mixed:leaf:real-leaf"',
+    );
+    assertEquals(
+      await runDetached(semiAutoTsxBinPath, remoteProject, 'r21-semi-auto-tsx'),
+      '"mixed:leaf:extra"',
+    );
+    assertEquals(
+      await runDetached(semiAutoJsxBinPath, remoteProject, 'r21-semi-auto-jsx'),
+      '"mixed:leaf:extra"',
+    );
+    assertEquals(
+      await runDetached(dataDualTextFirstBinPath, remoteProject, 'r21-data-dual-text-first'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(dataDualEsmFirstBinPath, remoteProject, 'r21-data-dual-esm-first'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(localDataDualBinPath, remoteProject, 'r21-local-data-dual'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(nbspIgnoreTsxBinPath, remoteProject, 'r21-nbsp-ignore-tsx'),
+      '"mixed:leaf:real"',
+    );
+    assertEquals(
+      await runDetached(ffIgnoreJsxBinPath, remoteProject, 'r21-ff-ignore-jsx'),
+      '"mixed:leaf:real"',
     );
 
     // 2. External import map with relative keys rebases both key and value cleanly.
