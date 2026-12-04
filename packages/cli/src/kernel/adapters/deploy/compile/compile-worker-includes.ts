@@ -634,7 +634,7 @@ function extensionForDenoMediaType(mediaType?: string): string | null {
 }
 
 async function inspectFileCodeImportsViaDenoInfo(
-  resolvedRoot: string,
+  inspectDir: string,
   filePath: string,
   inspectConfigPath: string,
 ): Promise<
@@ -654,7 +654,7 @@ async function inspectFileCodeImportsViaDenoInfo(
         '--unstable-raw-imports',
         inspectUrl,
       ],
-      cwd: resolvedRoot,
+      cwd: inspectDir,
       stdin: 'null',
       stdout: 'piped',
       stderr: 'piped',
@@ -688,17 +688,20 @@ async function inspectFileCodeImportsViaDenoInfo(
 async function writeInspectConfig(
   tempDir: string,
   probeBase: ProbeConfigBase,
-): Promise<string> {
-  const inspectConfigPath = resolve(tempDir, 'inspect-config.json');
+): Promise<{ readonly inspectDir: string; readonly inspectConfigPath: string }> {
+  const inspectDir = resolve(tempDir, 'inspect');
+  await Deno.mkdir(inspectDir, { recursive: true });
+  const inspectConfigPath = resolve(inspectDir, 'deno.json');
   await Deno.writeTextFile(
     inspectConfigPath,
     JSON.stringify({
+      workspace: [],
       nodeModulesDir: 'none',
       unstable: probeBase.unstable,
       ...(probeBase.compilerOptions ? { compilerOptions: probeBase.compilerOptions } : {}),
     }),
   );
-  return inspectConfigPath;
+  return { inspectDir, inspectConfigPath };
 }
 
 async function verifyModuleSyntaxViaDenoLint(
@@ -792,10 +795,13 @@ async function recoverDualAttributedCodeImports(
       source,
       extension as '.tsx' | '.jsx',
     );
-    if (transpiled !== null) {
-      tokenSource = transpiled;
-      useJsxFallback = false;
+    if (!transpiled.ok) {
+      throw new Error(
+        `Failed to transpile JSX module for dual-import discovery: ${transpiled.error}`,
+      );
     }
+    tokenSource = transpiled.code;
+    useJsxFallback = false;
   }
   const tokenRefs = extractModuleReferences(tokenSource, useJsxFallback);
   const augmented = [...refs];
@@ -842,13 +848,13 @@ async function extractCodeImportsViaDenoInfo(
   source: string,
   extension: string,
   inspectConfigPath: string,
-  tempDir: string,
+  inspectDir: string,
   jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<ImportReference[]> {
-  const inspectPath = resolve(tempDir, `inspect-module-${++tempInspectSeq}${extension}`);
+  const inspectPath = resolve(inspectDir, `inspect-module-${++tempInspectSeq}${extension}`);
   await Deno.writeTextFile(inspectPath, neutralizeLeadingDenoLintIgnore(source));
   const firstResult = await inspectFileCodeImportsViaDenoInfo(
-    resolvedRoot,
+    inspectDir,
     inspectPath,
     inspectConfigPath,
   );
@@ -878,10 +884,10 @@ async function extractDataModuleImportsViaDenoInfo(
   dataUrl: string,
   importType: string | undefined,
   inspectConfigPath: string,
-  tempDir: string,
+  inspectDir: string,
   jsxTranspiler?: JsxSwcTranspiler,
 ): Promise<{ readonly finalUrl: string; readonly refs: ImportReference[] }> {
-  const inspectDataPath = resolve(tempDir, 'inspect-data.ts');
+  const inspectDataPath = resolve(inspectDir, 'inspect-data.ts');
   const inspectDataUrl = toFileUrl(inspectDataPath).href;
   await Deno.writeTextFile(inspectDataPath, formatStaticImportProbe(dataUrl, importType));
 
@@ -896,7 +902,7 @@ async function extractDataModuleImportsViaDenoInfo(
       '--unstable-raw-imports',
       inspectDataUrl,
     ],
-    cwd: resolvedRoot,
+    cwd: inspectDir,
     stdin: 'null',
     stdout: 'piped',
     stderr: 'piped',
@@ -941,7 +947,7 @@ async function extractDataModuleImportsViaDenoInfo(
     label,
     dataSpec,
     dataMod.mediaType,
-    tempDir,
+    inspectDir,
   );
   const refs = extractCodeDepsFromModule(dataMod);
   if (dataBody !== null) {
@@ -1414,7 +1420,7 @@ async function loadProbeConfigBase(
 }
 
 async function runScopedCachedOnlyProbe(
-  resolvedRoot: string,
+  _resolvedRoot: string,
   label: string,
   targets: ReadonlyArray<{ readonly specifier: string; readonly importType?: string }>,
   probeBase: ProbeConfigBase,
@@ -1423,8 +1429,10 @@ async function runScopedCachedOnlyProbe(
 ): Promise<void> {
   if (targets.length === 0) return;
 
-  const probePath = resolve(tempDir, `${probeName}.ts`);
-  const probeConfigPath = resolve(tempDir, `${probeName}-config.json`);
+  const probeDir = resolve(tempDir, `${probeName}-${++tempInspectSeq}`);
+  await Deno.mkdir(probeDir, { recursive: true });
+  const probePath = resolve(probeDir, `${probeName}.ts`);
+  const probeConfigPath = resolve(probeDir, 'deno.json');
   const probeUrl = toFileUrl(probePath).href;
 
   const probeScope: Record<string, string> = {};
@@ -1444,20 +1452,25 @@ async function runScopedCachedOnlyProbe(
     ...probeScope,
   };
 
-  await Deno.writeTextFile(
-    probeConfigPath,
-    JSON.stringify({
-      nodeModulesDir: 'none',
-      minimumDependencyAge: 0,
-      ...(probeBase.catalog ? { catalog: probeBase.catalog } : {}),
-      imports: probeBase.imports,
-      scopes,
-      unstable: probeBase.unstable,
-      ...(probeBase.compilerOptions ? { compilerOptions: probeBase.compilerOptions } : {}),
-    }),
-  );
-  await Deno.writeTextFile(probePath, probeLines.join(''));
-  await runCachedOnlyDependencyProbe(resolvedRoot, probePath, label, probeConfigPath);
+  try {
+    await Deno.writeTextFile(
+      probeConfigPath,
+      JSON.stringify({
+        workspace: [],
+        nodeModulesDir: 'none',
+        minimumDependencyAge: 0,
+        ...(probeBase.catalog ? { catalog: probeBase.catalog } : {}),
+        imports: probeBase.imports,
+        scopes,
+        unstable: probeBase.unstable,
+        ...(probeBase.compilerOptions ? { compilerOptions: probeBase.compilerOptions } : {}),
+      }),
+    );
+    await Deno.writeTextFile(probePath, probeLines.join(''));
+    await runCachedOnlyDependencyProbe(probeDir, probePath, label, probeConfigPath);
+  } finally {
+    await Deno.remove(probeDir, { recursive: true }).catch(() => {});
+  }
 }
 
 async function verifyCachedExternalDependencies(
@@ -1517,7 +1530,7 @@ async function traverseCachedRemoteModules(
   const localPaths: string[] = [];
 
   try {
-    const inspectConfigPath = await writeInspectConfig(tempDir, probeBase);
+    const { inspectDir, inspectConfigPath } = await writeInspectConfig(tempDir, probeBase);
     while (remoteQueue.length > 0 && visitedRemoteKeys.size < maxModules) {
       const entry = remoteQueue.shift()!;
       const entryKey = `${entry.url}\0${entry.importType ?? ''}`;
@@ -1544,7 +1557,7 @@ async function traverseCachedRemoteModules(
           entry.url,
           entry.importType,
           inspectConfigPath,
-          tempDir,
+          inspectDir,
           jsxTranspiler,
         );
         finalUrl = inspectedData.finalUrl;
@@ -1570,7 +1583,7 @@ async function traverseCachedRemoteModules(
           cached.source,
           extension,
           inspectConfigPath,
-          tempDir,
+          inspectDir,
           jsxTranspiler,
         );
       }
@@ -2035,7 +2048,9 @@ interface JsxSwcTranspiler {
     resolvedRoot: string,
     rawSource: string,
     extension: '.tsx' | '.jsx',
-  ) => Promise<string | null>;
+  ) => Promise<
+    { readonly ok: true; readonly code: string } | { readonly ok: false; readonly error: string }
+  >;
   readonly dispose: () => Promise<void>;
 }
 
@@ -2065,9 +2080,6 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
     | Promise<{
       readonly dir: string;
       readonly emitDenoDir: string;
-      readonly emptyJsUrl: string;
-      readonly emptyJsonUrl: string;
-      readonly baseConfigPath: string;
     }>
     | null = null;
 
@@ -2077,27 +2089,9 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
         const dir = await Deno.makeTempDir({ prefix: 'netscript-jsx-emit-' });
         const emitDenoDir = resolve(dir, 'deno-dir');
         await Deno.mkdir(emitDenoDir, { recursive: true });
-        const emptyJsPath = resolve(dir, 'empty.js');
-        const emptyJsonPath = resolve(dir, 'empty.json');
-        const baseConfigPath = resolve(dir, 'base-config.json');
-        await Deno.writeTextFile(emptyJsPath, 'export default {};\n');
-        await Deno.writeTextFile(emptyJsonPath, '{}\n');
-        const baseCompilerConfig = {
-          nodeModulesDir: 'none',
-          unstable: ['raw-imports'],
-          compilerOptions: {
-            jsx: 'react',
-            jsxFactory: 'h',
-            jsxFragmentFactory: 'Fragment',
-          },
-        };
-        await Deno.writeTextFile(baseConfigPath, JSON.stringify(baseCompilerConfig));
         return {
           dir,
           emitDenoDir,
-          emptyJsUrl: toFileUrl(emptyJsPath).href,
-          emptyJsonUrl: toFileUrl(emptyJsonPath).href,
-          baseConfigPath,
         };
       })();
     }
@@ -2106,25 +2100,43 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
 
   return {
     async transpile(
-      resolvedRoot: string,
+      _resolvedRoot: string,
       rawSource: string,
       extension: '.tsx' | '.jsx',
-    ): Promise<string | null> {
+    ): Promise<
+      { readonly ok: true; readonly code: string } | { readonly ok: false; readonly error: string }
+    > {
       try {
         const {
           dir,
           emitDenoDir,
-          emptyJsUrl,
-          emptyJsonUrl,
-          baseConfigPath,
         } = await ensureSetup();
         const seq = ++tempInspectSeq;
+        const runDir = resolve(dir, `run-${seq}`);
+        await Deno.mkdir(runDir, { recursive: true });
+        const emptyJsPath = resolve(runDir, 'empty.js');
+        const emptyJsonPath = resolve(runDir, 'empty.json');
+        const emptyJsUrl = toFileUrl(emptyJsPath).href;
+        const emptyJsonUrl = toFileUrl(emptyJsonPath).href;
         const inputFilename = `input-${seq}${extension}`;
-        const inputPath = resolve(dir, inputFilename);
+        const inputPath = resolve(runDir, inputFilename);
         const inputUrl = toFileUrl(inputPath).href;
-        const stubConfigPath = resolve(dir, `stub-${seq}.json`);
+        const configPath = resolve(runDir, 'deno.json');
+        const baseCompilerConfig = {
+          workspace: [],
+          nodeModulesDir: 'none',
+          unstable: ['raw-imports'],
+          compilerOptions: {
+            jsx: 'react',
+            jsxFactory: 'h',
+            jsxFragmentFactory: 'Fragment',
+          },
+        };
         let emittedPath: string | null = null;
+        await Deno.writeTextFile(emptyJsPath, 'export default {};\n');
+        await Deno.writeTextFile(emptyJsonPath, '{}\n');
         await Deno.writeTextFile(inputPath, rawSource);
+        await Deno.writeTextFile(configPath, JSON.stringify(baseCompilerConfig));
         try {
           const infoCmd = new Deno.Command('deno', {
             args: [
@@ -2134,22 +2146,35 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
               '--no-remote',
               '--no-npm',
               '--unstable-raw-imports',
-              `--config=${baseConfigPath}`,
+              `--config=${configPath}`,
               inputUrl,
             ],
-            cwd: resolvedRoot,
+            cwd: runDir,
             env: { DENO_DIR: emitDenoDir, NO_COLOR: '1' },
             stdin: 'null',
             stdout: 'piped',
-            stderr: 'null',
+            stderr: 'piped',
           });
           const infoOutput = await infoCmd.output();
-          if (!infoOutput.success) return null;
+          if (!infoOutput.success) {
+            const stderr = stripAnsiEscapes(new TextDecoder().decode(infoOutput.stderr)).trim();
+            return {
+              ok: false,
+              error: stderr || `deno info exited with code ${infoOutput.code}`,
+            };
+          }
           const parsed = JSON.parse(new TextDecoder().decode(infoOutput.stdout)) as DenoInfoJson;
-          if (!Array.isArray(parsed.modules)) return null;
+          if (!Array.isArray(parsed.modules)) {
+            return { ok: false, error: 'missing modules list in deno info output' };
+          }
           const targetSpec = parsed.roots?.[0] ?? inputUrl;
           const rootMod = parsed.modules.find((mod) => mod.specifier === targetSpec);
-          if (!rootMod || typeof rootMod.error === 'string') return null;
+          if (!rootMod) {
+            return { ok: false, error: 'missing root module entry in deno info output' };
+          }
+          if (typeof rootMod.error === 'string') {
+            return { ok: false, error: rootMod.error };
+          }
 
           const imports: Record<string, string> = {};
           const setStub = (key: string, target: string) => {
@@ -2182,15 +2207,9 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
           }
 
           await Deno.writeTextFile(
-            stubConfigPath,
+            configPath,
             JSON.stringify({
-              nodeModulesDir: 'none',
-              unstable: ['raw-imports'],
-              compilerOptions: {
-                jsx: 'react',
-                jsxFactory: 'h',
-                jsxFragmentFactory: 'Fragment',
-              },
+              ...baseCompilerConfig,
               imports,
             }),
           );
@@ -2202,31 +2221,41 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
               '--no-remote',
               '--no-npm',
               '--unstable-raw-imports',
-              `--config=${stubConfigPath}`,
+              `--config=${configPath}`,
               inputUrl,
             ],
-            cwd: resolvedRoot,
+            cwd: runDir,
             env: { DENO_DIR: emitDenoDir, NO_COLOR: '1' },
             stdin: 'null',
             stdout: 'null',
-            stderr: 'null',
+            stderr: 'piped',
           });
           const cacheOutput = await cacheCmd.output();
-          if (!cacheOutput.success) return null;
+          if (!cacheOutput.success) {
+            const stderr = stripAnsiEscapes(new TextDecoder().decode(cacheOutput.stderr)).trim();
+            return {
+              ok: false,
+              error: stderr || `deno cache exited with code ${cacheOutput.code}`,
+            };
+          }
 
           emittedPath = await findFileByName(resolve(emitDenoDir, 'gen'), `${inputFilename}.js`);
-          if (!emittedPath) return null;
+          if (!emittedPath) {
+            return { ok: false, error: `missing emitted JavaScript for ${inputFilename}` };
+          }
           const emittedRaw = await Deno.readTextFile(emittedPath);
-          return stripDenoCacheMetadata(emittedRaw);
+          return { ok: true, code: stripDenoCacheMetadata(emittedRaw) };
         } finally {
-          await Deno.remove(inputPath).catch(() => {});
-          await Deno.remove(stubConfigPath).catch(() => {});
+          await Deno.remove(runDir, { recursive: true }).catch(() => {});
           if (emittedPath) {
             await Deno.remove(emittedPath).catch(() => {});
           }
         }
-      } catch {
-        return null;
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error),
+        };
       }
     },
     async dispose(): Promise<void> {
@@ -2345,11 +2374,15 @@ async function readAndExtractModuleReferences(
   if (extMatch) {
     const ext = extMatch[0].toLowerCase() as '.tsx' | '.jsx';
     const transpiled = await jsxTranspiler.transpile(resolvedRoot, rawSource, ext);
-    if (transpiled !== null) {
-      return extractModuleReferences(transpiled, false);
+    if (!transpiled.ok) {
+      const label = toProjectRelativePosix(resolvedRoot, filePath) ?? filePath;
+      throw new Error(
+        `Failed to transpile JSX module ${label} for worker discovery: ${transpiled.error}`,
+      );
     }
+    return extractModuleReferences(transpiled.code, false);
   }
-  return extractModuleReferences(rawSource, Boolean(extMatch));
+  return extractModuleReferences(rawSource, false);
 }
 
 function toProjectRelativePosix(projectRoot: string, absolutePath: string): string | null {

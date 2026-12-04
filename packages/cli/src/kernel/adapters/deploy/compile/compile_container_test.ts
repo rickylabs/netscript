@@ -2707,6 +2707,7 @@ Deno.test('deployment compiler resolves remote intermediaries, enforces cachedOn
   const prevDenoDir = Deno.env.get('DENO_DIR');
   const prevJsrUrl = Deno.env.get('JSR_URL');
   const prevNpmRegistry = Deno.env.get('NPM_CONFIG_REGISTRY');
+  const prevTmpDir = Deno.env.get('TMPDIR');
 
   const leafWorkerSource = (label: string) =>
     `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
@@ -3085,6 +3086,12 @@ self.onmessage = async () => {
     let noEsbuildAutoLocalBinPath = '';
     let noEsbuildIgnoreLocalBinPath = '';
     let semiJsxReqBundleBinPath = '';
+    let wsTsxCachedBinPath = '';
+    let wsJsxCachedBinPath = '';
+    let wsRemoteCachedBinPath = '';
+    let wsTsxReqBundleBinPath = '';
+    let wsJsxReqBundleBinPath = '';
+    const wsTmpRoot = join(outer, 'ws-tmpdir-project');
     let semiJsxCachedBinPath = '';
     let semiAutoTsxBinPath = '';
     let semiAutoJsxBinPath = '';
@@ -5682,6 +5689,360 @@ console.log(JSON.stringify(result));
         false,
       );
       semiJsxReqBundleBinPath = semiReqBundle.outputPath;
+
+      // 1r. Workspace-local TMPDIR with `catalog:` members must not break JSX SWC emission, and JSX emit failures must fail closed.
+      await Deno.mkdir(join(wsTmpRoot, 'tmp'), { recursive: true });
+      await Deno.mkdir(join(wsTmpRoot, 'lib'), { recursive: true });
+      await Deno.mkdir(join(wsTmpRoot, 'packages', 'member'), { recursive: true });
+      await Deno.writeTextFile(
+        join(wsTmpRoot, 'deno.json'),
+        JSON.stringify(
+          {
+            workspace: ['./packages/member'],
+            catalog: { demo: 'npm:chalk@^5.4.1' },
+            nodeModulesDir: 'none',
+            compilerOptions: {
+              jsx: 'react-jsx',
+              jsxImportSource: '@fixture/view',
+            },
+            imports: {
+              'https://example.test/remote-spawn-leaf.ts': './lib/spawn-leaf.ts',
+              '@fixture/view/jsx-runtime': './lib/jsx-runtime.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(wsTmpRoot, 'packages', 'member', 'deno.json'),
+        JSON.stringify(
+          {
+            name: '@ws/member',
+            exports: './mod.ts',
+            imports: { demo: 'catalog:' },
+          },
+          null,
+          2,
+        ),
+      );
+      await Deno.writeTextFile(
+        join(wsTmpRoot, 'packages', 'member', 'mod.ts'),
+        `export const member = 'ok';\n`,
+      );
+      await Deno.writeTextFile(join(wsTmpRoot, 'lib', 'leaf.ts'), leafWorkerSource('leaf'));
+      await Deno.writeTextFile(
+        join(wsTmpRoot, 'lib', 'spawn-leaf.ts'),
+        `export async function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  const leaf = await new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  return \`mixed:\${leaf}\`;
+}
+`,
+      );
+      await Deno.writeTextFile(
+        join(wsTmpRoot, 'lib', 'jsx-runtime.ts'),
+        `import { spawnChild as baseSpawn } from './spawn-leaf.ts';
+export function jsx(_type: unknown, _props: unknown): Promise<string> {
+  return baseSpawn();
+}
+export const jsxs = jsx;
+export const jsxDEV = jsx;
+export namespace JSX {
+  export type Element = Promise<string>;
+  export interface IntrinsicElements {
+    [elemName: string]: Record<string, unknown>;
+  }
+}
+`,
+      );
+
+      for (
+        const [svcName, workerExt, helperName, extraName] of [
+          ['ws-tsx', 'tsx', 'helper.ts', 'extra.ts'],
+          ['ws-jsx', 'jsx', 'helper.js', 'extra.js'],
+        ] as const
+      ) {
+        const svcDir = join(wsTmpRoot, 'services', svcName);
+        await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+        await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', helperName),
+          `export const tag = 'ok';\n`,
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', extraName),
+          leafWorkerSource('extra'),
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', 'decoy.ts'),
+          leafWorkerSource('decoy'),
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', `worker.${workerExt}`),
+          `import { tag } from './${helperName}';
+self.onmessage = async () => {
+  let extraPromise;
+  const val = await (
+    <div>
+      <span>It's ready {(extraPromise = new Promise((resolve, reject) => {
+        const w = new Worker(new URL('./${extraName}', import.meta.url).href, { type: 'module' });
+        w.onmessage = (e) => { w.terminate(); resolve(String(e.data)); };
+        w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+        w.postMessage('go');
+      }))}</span>
+      <code>new Worker(new URL('./decoy.ts', import.meta.url))</code>
+    </div>
+  );
+  const extra = await extraPromise;
+  self.postMessage(\`\${val}:\${tag}:\${extra}\`);
+};
+`,
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.${workerExt}', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+      }
+
+      const wsRemoteSvc = join(wsTmpRoot, 'services', 'ws-remote');
+      await Deno.mkdir(join(wsRemoteSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(wsRemoteSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(wsRemoteSvc, 'lib', 'worker.ts'),
+        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/mid.ts';`),
+      );
+      await Deno.writeTextFile(
+        join(wsRemoteSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+      );
+
+      const wsBrokenSvc = join(wsTmpRoot, 'services', 'ws-broken-jsx');
+      await Deno.mkdir(join(wsBrokenSvc, 'src'), { recursive: true });
+      await Deno.mkdir(join(wsBrokenSvc, 'lib'), { recursive: true });
+      await Deno.writeTextFile(
+        join(wsBrokenSvc, 'lib', 'worker.tsx'),
+        `export const broken = <div>;\n`,
+      );
+      await Deno.writeTextFile(
+        join(wsBrokenSvc, 'src', 'main.ts'),
+        `const w = new Worker(new URL('../lib/worker.tsx', import.meta.url).href, { type: 'module' });
+console.log(String(Boolean(w)));
+`,
+      );
+
+      Deno.env.set('TMPDIR', join(wsTmpRoot, 'tmp'));
+      try {
+        Deno.env.set('DENO_DIR', noEsbuildCacheDir);
+        Deno.env.set('NPM_CONFIG_REGISTRY', `http://127.0.0.1:${port}/npm-registry`);
+        try {
+          const cacheWsMid = await new Deno.Command('deno', {
+            args: [
+              'cache',
+              '--no-lock',
+              '--allow-import',
+              `--config=${join(wsTmpRoot, 'deno.json')}`,
+              `http://127.0.0.1:${port}/mid.ts`,
+            ],
+            stdin: 'null',
+            stdout: 'piped',
+            stderr: 'piped',
+          }).output();
+          assertEquals(cacheWsMid.success, true, new TextDecoder().decode(cacheWsMid.stderr));
+
+          for (
+            const [svcName, extraName] of [
+              ['ws-tsx', 'extra.ts'],
+              ['ws-jsx', 'extra.js'],
+            ] as const
+          ) {
+            const compiled = await compileTarget(
+              {
+                name: `${svcName}-cached`,
+                type: 'service',
+                entrypoint: `services/${svcName}/src/main.ts`,
+                workdir: `services/${svcName}`,
+                permissions: ['--allow-all'],
+              },
+              {
+                projectRoot: wsTmpRoot,
+                binDir,
+                cachedOnly: true,
+                bundleExternal: [],
+                bundleExternalImports: {},
+              },
+            );
+            assertEquals(compiled.success, true, compiled.error);
+            assertEquals(compiled.bundled, false);
+            assertEquals(npmRegistryHits, 0);
+            assertEquals(
+              compiled.includedPaths?.includes(`services/${svcName}/lib/${extraName}`),
+              true,
+            );
+            assertEquals(compiled.includedPaths?.includes('lib/leaf.ts'), true);
+            assertEquals(
+              compiled.includedPaths?.includes(`services/${svcName}/lib/decoy.ts`),
+              false,
+            );
+            if (svcName === 'ws-tsx') {
+              wsTsxCachedBinPath = compiled.outputPath;
+            } else {
+              wsJsxCachedBinPath = compiled.outputPath;
+            }
+          }
+
+          const wsRemoteCompiled = await compileTarget(
+            {
+              name: 'ws-remote-cached',
+              type: 'service',
+              entrypoint: 'services/ws-remote/src/main.ts',
+              workdir: 'services/ws-remote',
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: wsTmpRoot,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(wsRemoteCompiled.success, true, wsRemoteCompiled.error);
+          assertEquals(wsRemoteCompiled.bundled, false);
+          assertEquals(npmRegistryHits, 0);
+          assertEquals(wsRemoteCompiled.includedPaths?.includes('lib/leaf.ts'), true);
+          wsRemoteCachedBinPath = wsRemoteCompiled.outputPath;
+
+          const brokenCachedFail = await compileTarget(
+            {
+              name: 'ws-broken-jsx-cached',
+              type: 'service',
+              entrypoint: 'services/ws-broken-jsx/src/main.ts',
+              workdir: 'services/ws-broken-jsx',
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: wsTmpRoot,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(brokenCachedFail.success, false);
+          assertEquals(brokenCachedFail.bundled, false);
+          assertStringIncludes(brokenCachedFail.error ?? '', 'Failed to transpile JSX module');
+          assertEquals(
+            await Deno.stat(brokenCachedFail.outputPath).then(() => true, () => false),
+            false,
+          );
+          assertEquals(
+            await Deno.stat(join(wsTmpRoot, '.compile-ws-broken-jsx-cached.json'))
+              .then(() => true, () => false),
+            false,
+          );
+        } finally {
+          Deno.env.set('DENO_DIR', cacheDir);
+          if (prevNpmRegistry === undefined) {
+            Deno.env.delete('NPM_CONFIG_REGISTRY');
+          } else {
+            Deno.env.set('NPM_CONFIG_REGISTRY', prevNpmRegistry);
+          }
+        }
+
+        for (
+          const [svcName, extraName] of [
+            ['ws-tsx', 'extra.ts'],
+            ['ws-jsx', 'extra.js'],
+          ] as const
+        ) {
+          const compiled = await compileTarget(
+            {
+              name: `${svcName}-reqbundle`,
+              type: 'service',
+              entrypoint: `services/${svcName}/src/main.ts`,
+              workdir: `services/${svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: wsTmpRoot,
+              binDir,
+              requireBundle: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(compiled.success, true, compiled.error);
+          assertEquals(compiled.bundled, true);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/${extraName}`),
+            true,
+          );
+          assertEquals(compiled.includedPaths?.includes('lib/leaf.ts'), true);
+          assertEquals(
+            compiled.includedPaths?.includes(`services/${svcName}/lib/decoy.ts`),
+            false,
+          );
+          if (svcName === 'ws-tsx') {
+            wsTsxReqBundleBinPath = compiled.outputPath;
+          } else {
+            wsJsxReqBundleBinPath = compiled.outputPath;
+          }
+        }
+
+        const brokenReqBundleFail = await compileTarget(
+          {
+            name: 'ws-broken-jsx-reqbundle',
+            type: 'service',
+            entrypoint: 'services/ws-broken-jsx/src/main.ts',
+            workdir: 'services/ws-broken-jsx',
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: wsTmpRoot,
+            binDir,
+            requireBundle: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(brokenReqBundleFail.success, false);
+        assertEquals(brokenReqBundleFail.bundled, false);
+        assertStringIncludes(brokenReqBundleFail.error ?? '', 'Failed to transpile JSX module');
+        assertEquals(
+          await Deno.stat(brokenReqBundleFail.outputPath).then(() => true, () => false),
+          false,
+        );
+        assertEquals(
+          await Deno.stat(join(wsTmpRoot, '.compile-ws-broken-jsx-reqbundle.json'))
+            .then(() => true, () => false),
+          false,
+        );
+      } finally {
+        if (prevTmpDir === undefined) {
+          Deno.env.delete('TMPDIR');
+        } else {
+          Deno.env.set('TMPDIR', prevTmpDir);
+        }
+      }
     } finally {
       await server.shutdown();
     }
@@ -5828,6 +6189,26 @@ console.log(JSON.stringify(result));
       await runDetached(ffIgnoreJsxBinPath, remoteProject, 'r21-ff-ignore-jsx'),
       '"mixed:leaf:real"',
     );
+    assertEquals(
+      await runDetached(wsTsxCachedBinPath, wsTmpRoot, 'ws-tsx-cached'),
+      '"mixed:leaf:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(wsJsxCachedBinPath, wsTmpRoot, 'ws-jsx-cached'),
+      '"mixed:leaf:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(wsRemoteCachedBinPath, wsTmpRoot, 'ws-remote-cached'),
+      '"mixed:leaf"',
+    );
+    assertEquals(
+      await runDetached(wsTsxReqBundleBinPath, wsTmpRoot, 'ws-tsx-reqbundle'),
+      '"mixed:leaf:ok:extra"',
+    );
+    assertEquals(
+      await runDetached(wsJsxReqBundleBinPath, wsTmpRoot, 'ws-jsx-reqbundle'),
+      '"mixed:leaf:ok:extra"',
+    );
 
     // 2. External import map with relative keys rebases both key and value cleanly.
     const extMapProject = join(outer, 'ext-map-project');
@@ -5924,6 +6305,11 @@ console.log(JSON.stringify(result));
       Deno.env.delete('NPM_CONFIG_REGISTRY');
     } else {
       Deno.env.set('NPM_CONFIG_REGISTRY', prevNpmRegistry);
+    }
+    if (prevTmpDir === undefined) {
+      Deno.env.delete('TMPDIR');
+    } else {
+      Deno.env.set('TMPDIR', prevTmpDir);
     }
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }
