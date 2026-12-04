@@ -1,5 +1,5 @@
 ---
-rfc: 0000
+rfc: 0015
 title: TanStack Query v2 SSR hydration and streamed queries for @netscript/sdk and @netscript/fresh
 status: Draft
 authors: ["@rickylabs"]
@@ -10,7 +10,7 @@ target-milestone: 0.0.11
 
 # TanStack Query v2 SSR hydration and streamed queries for @netscript/sdk and @netscript/fresh
 
-> **Status: Draft (`rfc: 0000`).** Tracking issue: [#2713](https://github.com/rickylabs/netscript/issues/2713). Every statement about current NetScript, Fresh, TanStack Query, or oRPC behavior below is tagged as **source-inspected** (baseline `origin/main` `a5eb5e661373af2d78d26b7458dd9981f6575aff`, Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`) or **measured** (verified against real `@orpc/tanstack-query@2.0.0-beta.53`, `@orpc/client@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@tanstack/query-core@5.108.4`, `@tanstack/preact-query@5.108.4`, and `@fresh/core@2.3.3` via version-selectable drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` executing `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources`: `17 passed | 0 failed`, zero leaks, zero leftover temp maps, zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`); target APIs, contracts, and phased slices are tagged as **derived**.
+> **Status: Draft (`rfc: 0015`).** Tracking issue: [#2713](https://github.com/rickylabs/netscript/issues/2713). Every statement about current NetScript, Fresh, TanStack Query, or oRPC behavior below is tagged as **source-inspected** (baseline `origin/main` `a5eb5e661373af2d78d26b7458dd9981f6575aff`, Deno `2.9.8`, `@orpc/*@^1.16.6`, `@tanstack/query-core@^5.108.4`, `@tanstack/preact-query@^5.108.4`, `@fresh/core@^2.3.3`) or **measured** (verified against real `@orpc/tanstack-query@2.0.0-beta.53`, `@orpc/client@2.0.0-beta.53`, `@orpc/server@2.0.0-beta.53`, `@tanstack/query-core@5.108.4`, `@tanstack/preact-query@5.108.4`, and `@fresh/core@2.3.3` via version-selectable drift runner `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/run-ga-drift.ts --orpc-version 2.0.0-beta.53` executing `.llm/runs/plan-rfc-orpc-v2-tanstack-query-ssr-2713--rfc/probes/v2-tanstack-query-ssr-probes.ts` with `--sanitize-ops --sanitize-resources`: `17 passed | 0 failed`, zero leaks, zero leftover temp maps, zero edits to `packages/`, `plugins/`, `deno.json`, or `deno.lock`); target APIs, contracts, and phased slices are tagged as **derived**.
 >
 > **Roadmap & release gate:** Phase A (`0.0.11`, slices S1–S2) ships on current `@orpc/*@^1.16.6`. Phase B (slices S3–S5) prototypes on `chore/orpc-v2-shadow` once S1–S2 and the shadow branch are ready, and merges into `main` for `0.1.0` **only after BOTH oRPC v2 GA AND Prisma ORM 8 stable + DB overhaul ([#313](https://github.com/rickylabs/netscript/issues/313)) land**.
 >
