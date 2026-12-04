@@ -306,6 +306,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/generated-surface/index.md',
       'pages/web-layer/how-to/build-a-desktop-frontend/index.md',
       'pages/web-layer/how-to/build-a-server-validated-form/index.md',
+      'pages/web-layer/how-to/customize-a2ui-and-mcp-apps/index.md',
       'pages/web-layer/how-to/customize-fresh-ui/index.md',
       'pages/web-layer/how-to/index.md',
       'pages/web-layer/how-to/theme-your-app/index.md',
@@ -324,7 +325,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3554713,
-    documentCount: 303,
-    sha256: '6c039921b0584a4d7f01c41f2d790fafbe522272f4edf75ebc171515f636999d',
+    sourceBytes: 3569776,
+    documentCount: 304,
+    sha256: '4a17cda9d2a82e0641dbfa587d68c2166dc7c25e6962034c63d1e5d26b956531',
   };

@@ -240,6 +240,18 @@ component spec first, so every style can render it.
    - reduced-motion and RTL mirroring;
    - hit targets of at least 24px (44px recommended for touch).
 
+### Agent surfaces and embedded MCP Apps
+
+Give each A2UI surface and MCP App host a Light and Dark specimen. Bind host colors to Scheme,
+typography and shape to Theme set, and spacing to Density. Preserve state, risk and part names when
+making a style-specific component. Give touch actions at least 44 × 44 px. Keep the resource URI,
+trust state and display control in the host chrome.
+
+Check the running guest after switching the host scheme. A customized host supplies its generated
+bundle of 76 guest CSS variables. Verify status ink against its actual fill in both documents.
+The consumer walkthrough covers instance swaps, variable bindings, portable theme export and the
+complete guest key map. [Customize A2UI and MCP Apps in Figma](../site/web-layer/how-to/customize-a2ui-and-mcp-apps.md)
+
 ## 4. The quality method
 
 Follow these steps for every language, from first draft to design sign-off.
