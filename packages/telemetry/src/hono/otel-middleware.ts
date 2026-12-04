@@ -10,6 +10,11 @@
 
 import { httpInstrumentationMiddleware } from '@hono/otel';
 import { type AttributeValue, trace } from '@opentelemetry/api';
+import {
+  hasActiveGlobalMeterProvider,
+  hasActiveGlobalTracerProvider,
+} from '../application/tracer-state.ts';
+import { isTelemetryEnabled } from '../config/mod.ts';
 
 type UpstreamHonoOtelConfig = NonNullable<Parameters<typeof httpInstrumentationMiddleware>[0]>;
 
@@ -51,29 +56,49 @@ export function createHonoTracingMiddleware(
   options: HonoTracingMiddlewareOptions,
 ): HonoTracingMiddleware {
   const { attributePrefix = '', serviceName, ...upstreamConfig } = options;
-  const middleware = httpInstrumentationMiddleware({
-    ...upstreamConfig,
-    serviceName,
-  });
+  const hasExplicitTracer = upstreamConfig.tracerProvider !== undefined ||
+    upstreamConfig.tracer !== undefined;
+  const hasExplicitMeter = upstreamConfig.meterProvider !== undefined;
+  let middleware: HonoTracingMiddleware | undefined;
+  const ensureMiddleware = (): HonoTracingMiddleware => {
+    middleware ??= httpInstrumentationMiddleware({
+      ...upstreamConfig,
+      serviceName,
+    });
+    return middleware;
+  };
 
-  return async (context, next) => {
-    return await middleware(context, async () => {
-      setActiveHonoAttributes({
-        attributes: {
-          [`${attributePrefix}netscript.http.service`]: serviceName,
-          [`${attributePrefix}netscript.http.method`]: context.req.method,
-          [`${attributePrefix}rpc.service`]: serviceName,
-        },
-      });
+  return (context, next) => {
+    const telemetryEnabled = isTelemetryEnabled();
+    const tracingActive = upstreamConfig.disableTracing !== true &&
+      (hasExplicitTracer || telemetryEnabled || hasActiveGlobalTracerProvider());
+    const metricsActive = hasExplicitMeter || telemetryEnabled || hasActiveGlobalMeterProvider();
+    if (!tracingActive && !metricsActive) {
+      return next();
+    }
+
+    const activeMiddleware = ensureMiddleware();
+    return activeMiddleware(context, async () => {
+      if (tracingActive) {
+        setActiveHonoAttributes({
+          attributes: {
+            [`${attributePrefix}netscript.http.service`]: serviceName,
+            [`${attributePrefix}netscript.http.method`]: context.req.method,
+            [`${attributePrefix}rpc.service`]: serviceName,
+          },
+        });
+      }
 
       try {
         await next();
       } finally {
-        setActiveHonoAttributes({
-          attributes: {
-            [`${attributePrefix}netscript.http.status_code`]: context.res.status,
-          },
-        });
+        if (tracingActive) {
+          setActiveHonoAttributes({
+            attributes: {
+              [`${attributePrefix}netscript.http.status_code`]: context.res.status,
+            },
+          });
+        }
       }
     });
   };

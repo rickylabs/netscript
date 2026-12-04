@@ -320,6 +320,8 @@ export class ServiceBuilderImpl<
         readonly replacementPrefix: string;
       }[];
       rpcRouter?: ServiceRouter;
+      cors?: boolean;
+      smartCoercion?: boolean;
     },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
