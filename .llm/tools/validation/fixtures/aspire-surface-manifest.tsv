@@ -1056,6 +1056,7 @@ rfcs/0005-devtools-contribution.md	archival:rfc	archival	exempt — RFC body; da
 rfcs/0006-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0007-gpuix-native-desktop-renderer.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0013-orpc-v2-readiness.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 skills/aspire/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/help.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
