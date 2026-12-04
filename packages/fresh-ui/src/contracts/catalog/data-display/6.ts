@@ -65,7 +65,7 @@ export const data_display_6: readonly ComponentContract[] = [{
     },
     'data-tone': {
       values: ['info', 'success', 'destructive', 'muted'],
-      parts: ['status-badge', 'legend-item'],
+      parts: ['status-badge', 'node-status', 'legend-item'],
     },
     'data-interactive': {
       values: ['true'],
