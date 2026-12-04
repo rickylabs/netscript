@@ -63,7 +63,7 @@ export interface ContractKey {
 export interface ComponentContract {
   /** Stable kebab-case component identifier. */
   readonly name: string;
-  /** Identity in the owner-approved Figma component spec. */
+  /** Figma inventory identity or `registry:<item>` for a source-owned addition. */
   readonly specId: string;
   /** Inventory category. */
   readonly category: string;

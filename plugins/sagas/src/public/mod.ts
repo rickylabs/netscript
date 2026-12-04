@@ -48,6 +48,10 @@ const sagasManifest: PluginManifest = definePlugin(
   .withMigrations([
     { name: 'command-outbox', path: './database/command-outbox.migration.sql' },
     { name: 'instance-status', path: './database/instance-status.migration.sql' },
+    {
+      name: 'command-outbox-partial-index',
+      path: './database/command-outbox-partial-index.migration.sql',
+    },
   ])
   .withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])
   .withRuntimeConfigTopics([{ name: SAGAS_PLUGIN_ID, schemaPath: './runtime/sagas.schema.json' }])

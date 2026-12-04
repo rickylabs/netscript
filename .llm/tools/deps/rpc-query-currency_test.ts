@@ -13,7 +13,7 @@ Deno.test('RPC and query dependency floors qualify the canary.5 family together'
   assertEquals(config.catalog.zod, '^4.6.7');
   for (const path of ['packages/service/deno.json', 'packages/logger/deno.json']) {
     const member = JSON.parse(await Deno.readTextFile(new URL(path, root)));
-    assertEquals(member.imports.hono, 'jsr:@hono/hono@4.13.22', path);
+    assertEquals(member.imports.hono, 'jsr:@hono/hono@4.13.23', path);
   }
   const telemetry = JSON.parse(
     await Deno.readTextFile(new URL('packages/telemetry/deno.json', root)),

@@ -49,6 +49,15 @@ export interface BuildDeployOptions {
 
   /** Resolution for same-version runtime config conflicts. */
   readonly keepRuntime?: 'local' | 'remote';
+
+  /** Compilation runtime profile (`auto`, `windows-service`, or `linux-container`). */
+  readonly profile?: 'auto' | 'windows-service' | 'linux-container';
+
+  /** Target container memory ceiling in MiB for cgroup V8 heap sizing. */
+  readonly containerMemoryMb?: number;
+
+  /** Compile with `--cached-only` so builds do not poll remote registries. */
+  readonly cachedOnly?: boolean;
 }
 
 /** Request for building deployment artifacts. */

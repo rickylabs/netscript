@@ -6,6 +6,7 @@
  */
 
 import type { JSX, VNode } from 'preact';
+import { Icon, resolveRiskTone, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Lifecycle state of an approval confirmation card. */
@@ -13,6 +14,9 @@ export type ToolApprovalState = 'pending' | 'submitting' | 'approved' | 'rejecte
 
 /** Risk level styling hint for a pending approval operation. */
 export type ToolApprovalRisk = 'low' | 'medium' | 'high';
+
+/** Inline summary segment allowing technical identifiers to stay unbroken across line wraps. */
+export type ToolApprovalSummarySegment = string | { readonly code: string };
 
 /** Props for {@link ToolApprovalCard}. */
 export interface ToolApprovalCardProps
@@ -22,11 +26,21 @@ export interface ToolApprovalCardProps
   /** Human-readable operation identifier (e.g. `deployments.rollback`). */
   readonly operation: string;
   /** Concise summary of the side effect awaiting user approval. */
-  readonly summary: string;
+  readonly summary: string | readonly ToolApprovalSummarySegment[];
   /** Optional target resource label shown alongside the operation. */
   readonly resourceLabel?: string;
+  /** Optional term label for the target row (defaults to `'Target'`). */
+  readonly resourceTerm?: string;
   /** Optional ISO-8601 expiry timestamp displayed for operator visibility. */
   readonly expiresAt?: string;
+  /** Optional in-card consequence footnote rendered below actions. */
+  readonly footnote?: string;
+  /** Optional server-verified operator or principal who resolved the intent. */
+  readonly resolvedBy?: string;
+  /** Optional server-verified ISO-8601 resolution timestamp. */
+  readonly resolvedAt?: string;
+  /** Optional server-minted audit log identifier for terminal states. */
+  readonly auditId?: string;
   /** Current lifecycle state (defaults to `'pending'`). */
   readonly state?: ToolApprovalState;
   /** Risk level indicator (defaults to `'medium'`). */
@@ -43,29 +57,83 @@ export interface ToolApprovalCardProps
   readonly class?: string;
 }
 
-const STATE_BADGE_LABELS: Readonly<Record<ToolApprovalState, string>> = {
-  pending: 'Approval required',
+const STATE_LABELS: Readonly<Record<ToolApprovalState, string>> = {
+  pending: 'Awaiting approval',
   submitting: 'Submitting…',
   approved: 'Approved',
   rejected: 'Rejected',
   expired: 'Expired',
 };
 
-const RISK_ACCENTS: Readonly<Record<ToolApprovalRisk, string>> = {
-  low: 'var(--ns-border)',
-  medium: 'var(--ns-warning, var(--ns-accent))',
-  high: 'var(--ns-destructive, var(--ns-accent))',
+const RISK_LABELS: Readonly<Record<ToolApprovalRisk, string>> = {
+  low: 'Low risk',
+  medium: 'Medium risk',
+  high: 'High risk',
 };
 
-/**
- * Renders a self-contained approval card for atomic server-minted Approval Intents.
- */
+const S = 'tool-approval-card';
+const IDENT_SPLIT_RE = /(\b[a-z0-9]+(?:[._-][a-z0-9]+)+\b)/g;
+const IDENT_TEST_RE = /^[a-z0-9]+(?:[._-][a-z0-9]+)+$/;
+const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
+
+function formatTimestamp(value: string): string {
+  const m = ISO_UTC_RE.exec(value.trim());
+  return m ? `${m[1]} UTC` : value;
+}
+
+function renderSummaryText(text: string, prefix: string): (string | VNode)[] {
+  return text.split(IDENT_SPLIT_RE).filter((part) => part.length > 0).map((part, idx) =>
+    IDENT_TEST_RE.test(part) && !/^\d+\.\d+$/.test(part)
+      ? (
+        <code
+          key={`${prefix}-${idx}`}
+          class='ns-tool-approval-card__code'
+          data-scope={S}
+          data-part='code'
+        >
+          {part}
+        </code>
+      )
+      : part
+  );
+}
+
+function renderSummary(
+  summary: string | readonly ToolApprovalSummarySegment[],
+): (string | VNode)[] {
+  if (typeof summary === 'string') return renderSummaryText(summary, 's');
+  const out: (string | VNode)[] = [];
+  summary.forEach((seg, idx) => {
+    if (typeof seg === 'string') {
+      out.push(...renderSummaryText(seg, `t${idx}`));
+    } else {
+      out.push(
+        <code
+          key={`c-${idx}`}
+          class='ns-tool-approval-card__code'
+          data-scope={S}
+          data-part='code'
+        >
+          {seg.code}
+        </code>,
+      );
+    }
+  });
+  return out;
+}
+
+/** Renders a self-contained approval card for atomic server-minted Approval Intents. */
 export function ToolApprovalCard({
   intentId,
   operation,
   summary,
   resourceLabel,
+  resourceTerm = 'Target',
   expiresAt,
+  footnote,
+  resolvedBy,
+  resolvedAt,
+  auditId,
   state = 'pending',
   risk = 'medium',
   approveLabel = 'Approve',
@@ -76,124 +144,201 @@ export function ToolApprovalCard({
   ...props
 }: ToolApprovalCardProps): VNode {
   const actionable = state === 'pending';
+  const showActions = state === 'pending' || state === 'submitting';
+  const hasResolution = !showActions && Boolean(resolvedBy || resolvedAt || auditId);
 
   return (
     <section
       {...props}
       class={cn('ns-tool-approval-card', className)}
-      data-scope='tool-approval-card'
+      data-scope={S}
       data-part='root'
       data-state={state}
       data-risk={risk}
       aria-label={`Approval request for ${operation}`}
-      style={{
-        display: 'grid',
-        gap: '0.75rem',
-        padding: '1rem',
-        borderRadius: 'var(--ns-radius-lg)',
-        border: '1px solid var(--ns-border)',
-        borderInlineStart: `3px solid ${RISK_ACCENTS[risk]}`,
-        background: 'var(--ns-surface-raised)',
-        color: 'var(--ns-fg)',
-        fontFamily: 'var(--ns-font-sans)',
-      }}
     >
-      <header
-        data-scope='tool-approval-card'
-        data-part='header'
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        <strong
-          data-scope='tool-approval-card'
-          data-part='operation'
-          style={{ fontFamily: 'var(--ns-font-mono)', fontSize: '0.875rem' }}
-        >
-          {operation}
-        </strong>
-        <span
-          data-scope='tool-approval-card'
-          data-part='status'
-          style={{
-            fontSize: '0.75rem',
-            padding: '0.125rem 0.5rem',
-            borderRadius: 'var(--ns-radius-sm)',
-            border: '1px solid var(--ns-border)',
-            color: 'var(--ns-muted-fg)',
-          }}
-        >
-          {STATE_BADGE_LABELS[state]}
-        </span>
+      <header class='ns-tool-approval-card__header' data-scope={S} data-part='header'>
+        <div class='ns-tool-approval-card__identity' data-scope={S} data-part='identity'>
+          <span
+            class='ns-tool-approval-card__icon'
+            data-scope={S}
+            data-part='icon'
+            data-risk={risk}
+            aria-hidden='true'
+          >
+            <Icon name={risk === 'high' ? 'shield-alert' : 'wrench'} size={16} />
+          </span>
+          <strong class='ns-tool-approval-card__operation' data-scope={S} data-part='operation'>
+            {operation}
+          </strong>
+        </div>
+
+        <div class='ns-tool-approval-card__badges' data-scope={S} data-part='badges'>
+          <span
+            class='ns-tool-approval-card__badge'
+            data-scope={S}
+            data-part='risk-badge'
+            data-risk={risk}
+            data-tone={resolveRiskTone(risk)}
+          >
+            <span
+              class='ns-tool-approval-card__badge-dot'
+              data-scope={S}
+              data-part='badge-dot'
+              aria-hidden='true'
+            />
+            {RISK_LABELS[risk]}
+          </span>
+          <span
+            class='ns-tool-approval-card__badge'
+            data-scope={S}
+            data-part='status-badge'
+            data-status={state}
+            data-tone={resolveStatusTone(state)}
+          >
+            <span
+              class='ns-tool-approval-card__badge-dot'
+              data-scope={S}
+              data-part='badge-dot'
+              aria-hidden='true'
+            />
+            {STATE_LABELS[state]}
+          </span>
+        </div>
       </header>
-      <p
-        data-scope='tool-approval-card'
-        data-part='summary'
-        style={{ margin: 0, fontSize: '0.875rem', lineHeight: 1.5 }}
-      >
-        {summary}
+
+      <p class='ns-tool-approval-card__summary' data-scope={S} data-part='summary'>
+        {renderSummary(summary)}
       </p>
-      <div
-        data-scope='tool-approval-card'
-        data-part='meta'
-        style={{
-          display: 'flex',
-          gap: '0.75rem',
-          flexWrap: 'wrap',
-          fontSize: '0.75rem',
-          color: 'var(--ns-fg-muted)',
-        }}
-      >
-        <span>Intent: {intentId}</span>
-        {resourceLabel ? <span>Target: {resourceLabel}</span> : null}
-        {expiresAt ? <span>Expires: {expiresAt}</span> : null}
-      </div>
-      <div
-        data-scope='tool-approval-card'
-        data-part='actions'
-        style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}
-      >
-        <button
-          type='button'
-          data-scope='tool-approval-card'
-          data-part='reject'
-          disabled={!actionable}
-          onClick={() => onReject?.(intentId)}
-          style={{
-            padding: '0.375rem 0.75rem',
-            borderRadius: 'var(--ns-radius-md)',
-            border: '1px solid var(--ns-border)',
-            background: 'var(--ns-surface)',
-            color: 'var(--ns-fg)',
-            cursor: actionable ? 'pointer' : 'not-allowed',
-            opacity: actionable ? 1 : 0.6,
-          }}
-        >
-          {rejectLabel}
-        </button>
-        <button
-          type='button'
-          data-scope='tool-approval-card'
-          data-part='approve'
-          disabled={!actionable}
-          onClick={() => onApprove?.(intentId)}
-          style={{
-            padding: '0.375rem 0.75rem',
-            borderRadius: 'var(--ns-radius-md)',
-            border: '1px solid var(--ns-accent)',
-            background: 'var(--ns-accent)',
-            color: 'var(--ns-accent-fg)',
-            cursor: actionable ? 'pointer' : 'not-allowed',
-            opacity: actionable ? 1 : 0.6,
-          }}
-        >
-          {approveLabel}
-        </button>
-      </div>
+
+      <dl class='ns-tool-approval-card__meta' data-scope={S} data-part='meta'>
+        {resourceLabel
+          ? (
+            <div class='ns-tool-approval-card__meta-item'>
+              <dt class='ns-tool-approval-card__meta-term'>{resourceTerm}</dt>
+              <dd class='ns-tool-approval-card__meta-value'>
+                <code class='ns-tool-approval-card__code' data-scope={S} data-part='resource'>
+                  {resourceLabel}
+                </code>
+              </dd>
+            </div>
+          )
+          : null}
+        <div class='ns-tool-approval-card__meta-item'>
+          <dt class='ns-tool-approval-card__meta-term'>Intent</dt>
+          <dd class='ns-tool-approval-card__meta-value'>
+            <code class='ns-tool-approval-card__code' data-scope={S} data-part='intent-id'>
+              {intentId}
+            </code>
+          </dd>
+        </div>
+        {expiresAt
+          ? (
+            <div class='ns-tool-approval-card__meta-item'>
+              <dt class='ns-tool-approval-card__meta-term'>Expires</dt>
+              <dd class='ns-tool-approval-card__meta-value'>
+                <time
+                  class='ns-tool-approval-card__code'
+                  data-scope={S}
+                  data-part='expires'
+                  dateTime={expiresAt}
+                >
+                  {formatTimestamp(expiresAt)}
+                </time>
+              </dd>
+            </div>
+          )
+          : null}
+      </dl>
+
+      {hasResolution
+        ? (
+          <div
+            class='ns-tool-approval-card__resolution'
+            data-scope={S}
+            data-part='resolution'
+            data-state={state}
+          >
+            {resolvedBy
+              ? <span data-scope={S} data-part='resolution-actor'>{resolvedBy}</span>
+              : null}
+            {resolvedBy && (resolvedAt || auditId) ? <span aria-hidden='true'>·</span> : null}
+            {resolvedAt
+              ? (
+                <time
+                  class='ns-tool-approval-card__code'
+                  data-scope={S}
+                  data-part='resolution-time'
+                  dateTime={resolvedAt}
+                >
+                  {formatTimestamp(resolvedAt)}
+                </time>
+              )
+              : null}
+            {resolvedAt && auditId ? <span aria-hidden='true'>·</span> : null}
+            {auditId
+              ? (
+                <code
+                  class='ns-tool-approval-card__code'
+                  data-scope={S}
+                  data-part='resolution-audit'
+                >
+                  {auditId}
+                </code>
+              )
+              : null}
+          </div>
+        )
+        : null}
+
+      {showActions
+        ? (
+          <div class='ns-tool-approval-card__actions' data-scope={S} data-part='actions'>
+            <button
+              type='button'
+              class='ns-tool-approval-card__btn'
+              data-scope={S}
+              data-part='reject'
+              disabled={!actionable}
+              onClick={() => onReject?.(intentId)}
+            >
+              {rejectLabel}
+            </button>
+            <button
+              type='button'
+              class='ns-tool-approval-card__btn'
+              data-scope={S}
+              data-part='approve'
+              data-risk={risk}
+              data-state={state}
+              disabled={!actionable}
+              aria-busy={state === 'submitting' ? 'true' : undefined}
+              onClick={() => onApprove?.(intentId)}
+            >
+              {state === 'submitting'
+                ? (
+                  <span
+                    class='ns-tool-approval-card__spinner'
+                    data-scope={S}
+                    data-part='spinner'
+                    aria-hidden='true'
+                  >
+                    <Icon name='loader-circle' size={14} />
+                  </span>
+                )
+                : null}
+              <span>{approveLabel}</span>
+            </button>
+          </div>
+        )
+        : null}
+      {footnote
+        ? (
+          <p class='ns-tool-approval-card__footnote' data-scope={S} data-part='footnote'>
+            {footnote}
+          </p>
+        )
+        : null}
     </section>
   );
 }

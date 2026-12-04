@@ -30,3 +30,12 @@ export type {
   PrimitiveChildren,
   PrimitiveNode,
 } from './src/presentation/primitives.tsx';
+export {
+  resolveRiskTone,
+  resolveStatusTone,
+  RISK_TONE_BY_LEVEL,
+  type SharedRiskKey,
+  type SharedStatusKey,
+  STATUS_TONE_BY_KEY,
+  type StatusTone,
+} from './src/presentation/status-tones.ts';

@@ -57,6 +57,7 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
     name: `@${options.projectName}/${options.serviceName}`,
     version: '0.0.0',
     exports: './src/main.ts',
+    minimumDependencyAge: 0,
     tasks: {
       check: 'deno check src/**/*.ts',
       // `--unstable-no-legacy-abort` opts into the non-legacy Deno.serve behavior
@@ -65,7 +66,9 @@ export function generateServiceDenoJson(options: ServiceDenoJsonOptions): string
       // `request.signal` for request cancellation; without this flag Deno 2.9 logs
       // a deprecation warning on every successful request (denoland/deno#29111).
       dev: 'deno run -A --unstable-no-legacy-abort --watch src/main.ts',
-      start: 'deno run -A --unstable-no-legacy-abort src/main.ts',
+      start: 'deno run -A --minimum-dependency-age=0 --unstable-no-legacy-abort src/main.ts',
+      'start:container':
+        'deno run -A --cached-only --minimum-dependency-age=0 --unstable-no-legacy-abort src/main.ts',
       test: 'deno test -A src/',
     },
     imports: {

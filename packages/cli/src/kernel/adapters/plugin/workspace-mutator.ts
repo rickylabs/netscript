@@ -303,8 +303,8 @@ const PLUGIN_SERVICE_SOURCE_IMPORTS: Readonly<Record<string, string>> = {
   '@std/net': 'jsr:@std/net@^1',
   '@std/path': 'jsr:@std/path@^1',
   '@workos-inc/node': 'npm:@workos-inc/node@^10.4.0',
-  'hono': 'jsr:@hono/hono@4.13.22',
-  'hono/cors': 'jsr:@hono/hono@4.13.22/cors',
+  'hono': 'jsr:@hono/hono@4.13.23',
+  'hono/cors': 'jsr:@hono/hono@4.13.23/cors',
   'zod': 'npm:zod@^4.6.7',
 };
 

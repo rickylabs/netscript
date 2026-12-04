@@ -137,6 +137,10 @@ export interface McpAppFrameProps {
   readonly title?: string;
   /** Initial CSS height in pixels before `ui/notifications/size-changed` (defaults to `320`). */
   readonly initialHeight?: number;
+  /** Controlled or initial display mode (`'inline' | 'fullscreen'`, defaults to `'inline'`). */
+  readonly displayMode?: 'inline' | 'fullscreen';
+  /** Optional callback fired when the user toggles between inline and fullscreen display modes. */
+  readonly onDisplayModeChange?: (mode: 'inline' | 'fullscreen') => void;
   /** Optional CSS class appended to the root container. */
   readonly class?: string;
   /** Custom fallback rendered while waiting for `resourceHtml` or during SSR. */

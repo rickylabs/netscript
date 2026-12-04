@@ -10,6 +10,7 @@ import McpAppFrameIsland, {
 import McpUiWidget, { resolveMcpAppThemeProps } from '../../registry/islands/McpUiWidget.tsx';
 import { ToolApprovalCard } from '../../registry/components/ui/tool-approval-card.tsx';
 import { FlowDiagram } from '../../registry/components/ui/flow-diagram.tsx';
+import { ToolCallCard } from '../../registry/components/ui/tool-call-card.tsx';
 
 const AGENT_UI_REGISTRY_FILES = [
   'registry/islands/A2uiSurfaceIsland.tsx',
@@ -222,4 +223,136 @@ Deno.test('McpUiWidget forwards named preset themes to McpAppFrame while keeping
     theme: 'studio-utility',
     colorScheme: 'light',
   });
+});
+
+Deno.test('ToolApprovalCard uses external CSS, distinct risk/status tones, hides terminal actions, and renders server resolution only when supplied', () => {
+  const pendingHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_94f2a',
+    operation: 'deployments.promote_canary',
+    summary: 'Promote release v0.0.11-canary.1 in eu-west.',
+    resourceLabel: 'eu-west',
+    expiresAt: '2026-12-03T14:30:00Z',
+    risk: 'medium',
+    state: 'pending',
+  }));
+  assert(!pendingHtml.includes('style='), 'ToolApprovalCard must not emit inline style attributes');
+  assert(!pendingHtml.includes('--ns-fg-muted'), 'Must never reference broken --ns-fg-muted token');
+  assertStringIncludes(pendingHtml, 'data-part="icon"');
+  assertStringIncludes(pendingHtml, 'data-part="risk-badge"');
+  assertStringIncludes(pendingHtml, 'data-tone="warning"');
+  assertStringIncludes(pendingHtml, 'data-part="status-badge"');
+  assertStringIncludes(pendingHtml, 'data-tone="neutral"');
+  assertStringIncludes(pendingHtml, 'Awaiting approval');
+  assertStringIncludes(pendingHtml, '<dl class="ns-tool-approval-card__meta"');
+  assertStringIncludes(pendingHtml, 'data-part="resource">eu-west</code>');
+  assertStringIncludes(pendingHtml, 'datetime="2026-12-03T14:30:00Z">14:30 UTC</time>');
+
+  const submittingHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_sub',
+    operation: 'deployments.rollback',
+    summary: 'Rolling back canary.',
+    risk: 'high',
+    state: 'submitting',
+  }));
+  assertStringIncludes(submittingHtml, 'aria-busy="true"');
+  assertStringIncludes(submittingHtml, 'data-part="spinner"');
+  assertStringIncludes(submittingHtml, 'data-tone="info"');
+
+  const approvedNoResolution = render(h(ToolApprovalCard, {
+    intentId: 'int_done_1',
+    operation: 'deployments.promote_canary',
+    summary: 'Promoted.',
+    state: 'approved',
+  }));
+  assert(!approvedNoResolution.includes('data-part="actions"'), 'Terminal state must hide actions');
+  assert(
+    !approvedNoResolution.includes('data-part="resolution"'),
+    'Omit resolution when server omits fields',
+  );
+
+  const approvedWithResolution = render(h(ToolApprovalCard, {
+    intentId: 'int_done_2',
+    operation: 'deployments.promote_canary',
+    summary: 'Promoted.',
+    state: 'approved',
+    resolvedBy: 'ops@netscript.dev',
+    resolvedAt: '2026-12-03T12:18:04Z',
+    auditId: 'aud_8812c',
+    footnote: 'Traffic after approval · 100% canary',
+  }));
+  assertStringIncludes(approvedWithResolution, 'data-part="resolution"');
+  assertStringIncludes(approvedWithResolution, 'ops@netscript.dev');
+  assertStringIncludes(approvedWithResolution, 'datetime="2026-12-03T12:18:04Z">12:18 UTC</time>');
+  assertStringIncludes(approvedWithResolution, 'aud_8812c');
+  assertStringIncludes(
+    approvedWithResolution,
+    'data-part="footnote">Traffic after approval · 100% canary</p>',
+  );
+});
+
+Deno.test('FlowDiagram derives root state, shows visible node status words, and builds dynamic legend from present statuses only', () => {
+  const runningHtml = render(h(FlowDiagram, {
+    title: 'Canary pipeline',
+    nodes: [
+      { id: 'a', label: 'Build', status: 'done', duration: '4.2 s' },
+      { id: 'b', label: 'SLO Gate', status: 'active', duration: '1.8 s' },
+      { id: 'c', label: 'Promote', status: 'idle' },
+    ],
+  }));
+  assert(!runningHtml.includes('style='), 'FlowDiagram must not emit inline style attributes');
+  assertStringIncludes(runningHtml, 'data-state="running"');
+  assertStringIncludes(runningHtml, 'data-part="header"');
+  assertStringIncludes(runningHtml, 'data-part="status-badge"');
+  assertStringIncludes(runningHtml, 'data-part="node-status"');
+  assertStringIncludes(runningHtml, '4.2 s');
+  assertStringIncludes(runningHtml, 'data-part="legend"');
+  assertStringIncludes(runningHtml, 'data-part="legend-item" data-status="active"');
+  assert(!runningHtml.includes('data-part="legend-item" data-status="error"'));
+
+  const errorHtml = render(h(FlowDiagram, {
+    title: 'Canary pipeline',
+    direction: 'vertical',
+    nodes: [
+      { id: 'a', label: 'Build', status: 'done' },
+      { id: 'b', label: 'SLO Gate', status: 'error' },
+    ],
+  }));
+  assertStringIncludes(errorHtml, 'data-state="error"');
+  assertStringIncludes(errorHtml, 'data-direction="vertical"');
+  assertStringIncludes(errorHtml, 'data-part="legend-item" data-status="error"');
+  assert(!errorHtml.includes('data-part="legend-item" data-status="idle"'));
+  assert(
+    errorHtml.includes('<figure') &&
+      errorHtml.includes('><figcaption class="ns-flow-diagram__header"'),
+    'Expected <figcaption> as direct child of <figure> for accessible figure name',
+  );
+});
+
+Deno.test('ToolApprovalCard wraps inline resource/version identifiers in nowrap code part and ToolCallCard aligns Running to info tone', () => {
+  const stringSummaryHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_94f2a',
+    operation: 'deployments.promote_canary',
+    summary:
+      'Promote the current release 0.0.11-canary.1 and v0.0.11-canary.1 to 12.5% traffic in eu-west-1.example via deployments.promote_canary.',
+  }));
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">0.0.11-canary.1</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">v0.0.11-canary.1</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">eu-west-1.example</code>');
+  assertStringIncludes(stringSummaryHtml, 'data-part="code">deployments.promote_canary</code>');
+  assert(!stringSummaryHtml.includes('data-part="code">12.5</code>'));
+
+  const segmentSummaryHtml = render(h(ToolApprovalCard, {
+    intentId: 'int_94f2b',
+    operation: 'deployments.promote_canary',
+    summary: ['Promote ', { code: 'v0.0.11-canary.1' }, ' in ', { code: 'eu-west' }, '.'],
+  }));
+  assertStringIncludes(segmentSummaryHtml, 'data-part="code">v0.0.11-canary.1</code>');
+  assertStringIncludes(segmentSummaryHtml, 'data-part="code">eu-west</code>');
+
+  const runningToolCallHtml = render(h(ToolCallCard, {
+    name: 'telemetry.verify_canary_slo',
+    status: 'running',
+  }));
+  assertStringIncludes(runningToolCallHtml, 'data-variant="info"');
+  assert(!runningToolCallHtml.includes('data-variant="warning"'));
 });

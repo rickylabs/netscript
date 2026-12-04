@@ -185,6 +185,7 @@ export const COMPILE_CONFIG: { readonly content: string } = {
     {
       version: '1.0.0',
       nodeModulesDir: 'none',
+      minimumDependencyAge: 0,
       imports: {
         tslib: 'npm:tslib@^2.8.1',
         'web-streams-polyfill': 'npm:web-streams-polyfill@^4.0.0',

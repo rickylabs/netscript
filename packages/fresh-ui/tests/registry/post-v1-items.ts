@@ -45,11 +45,13 @@ export const LEGACY_RUNTIME_DEPENDENCY_REPAIRS = [
   'code-block',
   'pagination',
   'mcp-ui-widget',
+  'tool-call-card',
 ] as const;
 
 /** Explicit new copied dependencies for audited existing components. */
 export const LEGACY_REGISTRY_DEPENDENCY_REPAIRS: Readonly<Record<string, readonly string[]>> = {
   'command-palette': ['kbd', 'spinner'],
+  'mcp-ui-widget': ['mcp-app-frame'],
 };
 
 /** The registry and its package-owned runtime must install at the same release. */

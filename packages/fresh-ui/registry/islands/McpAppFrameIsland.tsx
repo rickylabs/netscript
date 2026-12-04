@@ -134,15 +134,7 @@ export default function McpAppFrameIsland(props: McpAppFrameIslandProps): VNode 
     <div
       class={className ? `ns-mcp-app-frame-island ${className}` : 'ns-mcp-app-frame-island'}
       data-scope='mcp-app-frame'
-      data-part='root'
-      style={{
-        display: 'block',
-        width: '100%',
-        border: '1px solid var(--ns-border)',
-        borderRadius: 'var(--ns-radius-lg)',
-        background: 'var(--ns-surface-raised)',
-        overflow: 'hidden',
-      }}
+      data-part='island'
     >
       <McpAppFrame {...frameProps} onCallTool={resolvedCallTool} />
     </div>

@@ -12,6 +12,7 @@ import type {
   A2uiComponentNode,
   OriginCheckedLinkPolicy,
 } from '@netscript/ai/a2ui';
+import { resolveStatusTone } from '../../presentation/status-tones.ts';
 import type { A2uiRenderContext } from '../domain/registry-types.ts';
 
 /** ARIA attribute bag derived from an A2UI node's `@accessibility` mixin. */
@@ -138,4 +139,35 @@ export function isEventUserActivated(event?: Event): boolean {
     ? (navigator as { readonly userActivation?: { readonly isActive?: boolean } })
     : undefined;
   return nav?.userActivation?.isActive === true;
+}
+
+/** Build canonical Fresh-UI `data-scope` + `data-part` attribute bags. */
+export function dp(
+  scope: string,
+  part: string,
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  return { 'data-scope': scope, 'data-part': part, ...extra };
+}
+
+/** Render a canonical Fresh-UI status badge using shared L1 {@link resolveStatusTone}. */
+export function renderStatusBadge(
+  label: string,
+  statusOrVariant: string,
+  extra?: Record<string, unknown>,
+): JSX.Element {
+  const tone = resolveStatusTone(statusOrVariant);
+  return h(
+    'span',
+    {
+      class: 'ns-badge',
+      ...dp('badge', 'root', {
+        'data-variant': tone === 'neutral' ? 'muted' : tone,
+        'data-emphasis': 'subtle',
+        ...extra,
+      }),
+    },
+    h('span', { class: 'ns-badge__dot', ...dp('badge', 'dot', { 'aria-hidden': 'true' }) }),
+    h('span', dp('badge', 'label'), label),
+  );
 }

@@ -5,6 +5,7 @@ import { render as renderToString } from 'npm:preact-render-to-string@^6.8.3';
 import {
   A2UI_BASIC_CATALOG_ID,
   type A2uiCatalogDefinition,
+  type A2uiComponentNode,
   type A2uiSurfaceStore,
   type ActionMessage,
   BASIC_CATALOG_DEFINITION,
@@ -751,6 +752,291 @@ Deno.test('A2uiSurface blocks agentOnly functions, runs rendererOnly MCP updateD
     buttons[2]!.click({ isTrusted: true });
     await flushPreactTicks();
     assert(errors.some((e) => e.error.code === 'ACTION_CONTEXT_INVALID'));
+
+    renderDom(null, dom.container);
+  } finally {
+    dom.restore();
+  }
+});
+
+Deno.test('A2uiSurface chrome preserves original-case surface ID once, streaming skeleton uses role=status, error state uses role=alert, and renderers emit canonical Fresh-UI anatomy', () => {
+  const store = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  store.processMessage({
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'ops-canary',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [{ id: 'pending', component: 'Text', text: 'Pending' }],
+    },
+  });
+
+  const streamingHtml = renderToString(
+    h(A2uiSurface, { store, surfaceId: 'ops-canary', showChrome: true, presentation: 'express' }),
+  );
+  assertStringIncludes(streamingHtml, 'data-a2ui-state="waiting-root"');
+  assertStringIncludes(streamingHtml, 'data-a2ui-presentation="express"');
+  assertStringIncludes(streamingHtml, 'data-part="surface-id">ops-canary</code>');
+  assertEquals(streamingHtml.split('>ops-canary<').length - 1, 1);
+  assertStringIncludes(streamingHtml, 'role="status"');
+  assertStringIncludes(streamingHtml, 'aria-live="polite"');
+
+  const errorHtml = renderToString(
+    h(A2uiSurface, {
+      store,
+      surfaceId: 'ops-canary',
+      showChrome: true,
+      surfaceError: { code: 'STREAM_INTERRUPTED', message: 'Stream lost.' },
+      onRetry: () => {},
+    }),
+  );
+  assertStringIncludes(errorHtml, 'data-a2ui-state="error"');
+  assertStringIncludes(errorHtml, 'role="alert"');
+  assertStringIncludes(errorHtml, 'STREAM_INTERRUPTED');
+  assertStringIncludes(errorHtml, 'Retry');
+
+  // Verify canonical Fresh-UI classes on Button, Progress, Alert (danger->destructive), Badge dot
+  const readyStore = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  const ok = readyStore.processMessage({
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'ui-canon',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [
+        { id: 'root', component: 'Column', children: ['b', 'p', 'a', 'bg'] },
+        { id: 'b', '@catalogId': FRESH_UI_A2UI_CATALOG_ID, component: 'Button', label: 'Run' },
+        {
+          id: 'p',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Progress',
+          value: 40,
+          max: 100,
+        },
+        {
+          id: 'a',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Alert',
+          variant: 'destructive',
+          title: 'Fault',
+        },
+        {
+          id: 'bg',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Badge',
+          variant: 'info',
+          label: 'Running',
+        },
+      ],
+    },
+  });
+  assert(ok.ok, JSON.stringify(ok.errors));
+  const canonHtml = renderToString(
+    h(A2uiSurface, { store: readyStore, surfaceId: 'ui-canon', catalogs: [FRESH_UI_A2UI_CATALOG] }),
+  );
+  assertStringIncludes(canonHtml, 'class="ns-btn"');
+  assertStringIncludes(canonHtml, 'role="progressbar"');
+  assertStringIncludes(canonHtml, 'class="ns-progress__track"');
+  assertStringIncludes(
+    canonHtml,
+    'data-scope="alert" data-part="root" data-a2ui-component="Alert" data-variant="destructive"',
+  );
+  assertStringIncludes(canonHtml, 'class="ns-badge__dot"');
+
+  // Wire-format catalog inputs: PageHeader child title + actions slot, indeterminate Progress,
+  // ToolCallCard open: "true", unchecked CheckBox, and DataTable status column vs ordinary text column.
+  const wireStore = createA2uiSurfaceStore({ catalogs: [FRESH_UI_A2UI_CATALOG] });
+  const wireOk = wireStore.processMessage({
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'wire-1',
+      catalogId: A2UI_BASIC_CATALOG_ID,
+      components: [
+        { id: 'root', component: 'Column', children: ['hdr', 'al', 'prog', 'tc', 'cb', 'tbl'] },
+        { id: 'hdrEye', component: 'Text', text: 'Release Ops' },
+        { id: 'hdrTitle', component: 'Text', text: 'Resolved Header Title' },
+        { id: 'hdrDesc', component: 'Text', text: 'Canary rollout controls' },
+        { id: 'hdrAct', '@catalogId': FRESH_UI_A2UI_CATALOG_ID, component: 'Button', label: 'Go' },
+        { id: 'alIcon', component: 'Icon', name: 'wrench' },
+        { id: 'alTitle', component: 'Text', text: 'Rollout Alert' },
+        {
+          id: 'hdr',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'PageHeader',
+          eyebrow: 'hdrEye',
+          title: 'hdrTitle',
+          description: 'hdrDesc',
+          actions: ['hdrAct'],
+        },
+        {
+          id: 'al',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Alert',
+          variant: 'warning',
+          icon: 'alIcon',
+          title: 'alTitle',
+        },
+        {
+          id: 'prog',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'Progress',
+          label: 'Syncing',
+        },
+        {
+          id: 'tc',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'ToolCallCard',
+          name: 'ops.check',
+          status: 'running',
+          open: 'true',
+          summary: 'Inspecting pods',
+        },
+        {
+          id: 'cb',
+          component: 'CheckBox',
+          label: 'Auto rollback',
+          value: false,
+        },
+        {
+          id: 'tbl',
+          '@catalogId': FRESH_UI_A2UI_CATALOG_ID,
+          component: 'DataTable',
+          columns: [
+            { key: 'note', header: 'Note' },
+            { key: 'status', header: 'Status', cell: 'status' },
+          ],
+          rows: [{ note: 'Running', status: 'Running' }],
+        },
+      ],
+    },
+  });
+  assert(wireOk.ok, JSON.stringify(wireOk.errors));
+  const wireHtml = renderToString(
+    h(A2uiSurface, { store: wireStore, surfaceId: 'wire-1', catalogs: [FRESH_UI_A2UI_CATALOG] }),
+  );
+  assertStringIncludes(
+    wireHtml,
+    '<div class="ns-page-header__eyebrow" data-part="eyebrow"><p class="ns-a2ui-text"',
+  );
+  assertStringIncludes(wireHtml, 'Release Ops');
+  assertStringIncludes(wireHtml, 'Resolved Header Title');
+  assertStringIncludes(
+    wireHtml,
+    '<div class="ns-page-header__description" data-part="description"><p class="ns-a2ui-text"',
+  );
+  assertStringIncludes(wireHtml, 'Canary rollout controls');
+  assert(!wireHtml.includes('<p class="ns-page-header__eyebrow"'));
+  assert(!wireHtml.includes('<p class="ns-page-header__description"'));
+  assert(!wireHtml.includes('>hdrTitle<'));
+  assertStringIncludes(wireHtml, 'data-part="icon" aria-hidden="true"><span class="ns-a2ui-icon"');
+  assertStringIncludes(wireHtml, 'ns-page-header__actions');
+  assertStringIncludes(wireHtml, '>Go<');
+  assertStringIncludes(wireHtml, 'data-state="loading"');
+  assert(!wireHtml.includes('aria-valuenow='));
+  assert(!wireHtml.includes('width:0%'));
+  assertStringIncludes(wireHtml, '<details class="ns-tool-call"');
+  assertStringIncludes(wireHtml, ' open>');
+  assert(!wireHtml.includes('data-part="indicator" aria-hidden="true">✓<'));
+  assertStringIncludes(wireHtml, 'data-variant="info" data-emphasis="subtle"');
+  assertEquals(wireHtml.split('class="ns-badge"').length - 1, 2); // ToolCallCard + status cell only
+});
+
+Deno.test('A2uiSurface transitions chrome to error state with role=alert on fatal root render failure while preserving child fallbacks and retry recovery', async () => {
+  const dom = installMinimalDom();
+  try {
+    let shouldThrow = true;
+    const customRegistry = createFreshUiA2uiRegistry({
+      extraEntries: [
+        {
+          catalogId: A2UI_BASIC_CATALOG_ID,
+          componentName: 'FlakyRoot',
+          renderer: () => {
+            if (shouldThrow) throw new Error('boom-root');
+            return h('div', { class: 'recovered-root' }, 'Recovered Root');
+          },
+        },
+        {
+          catalogId: A2UI_BASIC_CATALOG_ID,
+          componentName: 'BrokenChild',
+          renderer: () => {
+            throw new Error('boom-child');
+          },
+        },
+      ],
+    });
+    const fakeStore = (rootComp: string, childComp?: string): A2uiSurfaceStore => {
+      const comps = new Map<string, A2uiComponentNode>();
+      comps.set(
+        'root',
+        childComp
+          ? { id: 'root', component: rootComp, children: ['c1'] }
+          : { id: 'root', component: rootComp },
+      );
+      if (childComp) comps.set('c1', { id: 'c1', component: childComp });
+      return {
+        processMessage: () => ({ ok: true, errors: [] }),
+        processMessages: () => ({ ok: true, errors: [] }),
+        getSurface: () => ({
+          surfaceId: 'err-1',
+          catalogId: A2UI_BASIC_CATALOG_ID,
+          sendDataModel: false,
+          isRootReady: true,
+          components: comps,
+          dataModel: {},
+        }),
+        listSurfaces: () => ['err-1'],
+        evaluateDynamicValue: (_s, v) => v,
+        executeRendererFunctionCall: (call) => ({
+          version: '1.0',
+          rendererFunctionResponse: { functionCallId: call.functionCallId, value: null },
+        }),
+        subscribe: () => () => {},
+      };
+    };
+
+    const errors: ErrorMessage[] = [];
+    let retries = 0;
+    const store = fakeStore('FlakyRoot');
+    renderDom(
+      h(A2uiSurface, {
+        store,
+        surfaceId: 'err-1',
+        showChrome: true,
+        registry: customRegistry,
+        onError: (e) => errors.push(e),
+        onRetry: () => {
+          retries += 1;
+          shouldThrow = false;
+        },
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+
+    const surfaceEl = dom.container.querySelector((el) =>
+      el.getAttribute('data-part') === 'surface'
+    );
+    assertEquals(surfaceEl?.getAttribute('data-a2ui-state'), 'error');
+    assert(errors.some((e) => e.error.code === 'RENDER_ERROR'));
+    assertStringIncludes(dom.container.textContent, 'Error');
+    assertStringIncludes(dom.container.textContent, 'boom-root');
+    const retryBtn = dom.container.querySelector((el) => el.localName === 'button');
+    assert(retryBtn, 'Expected Retry button on fatal root render error');
+    retryBtn.click();
+    await flushPreactTicks();
+    assertEquals(retries, 1);
+    assertEquals(surfaceEl?.getAttribute('data-a2ui-state'), 'ready');
+    assertStringIncludes(dom.container.textContent, 'Recovered Root');
+
+    // Recoverable child throw must keep surface ready and render child fallback
+    const childHtml = renderToString(
+      h(A2uiSurface, {
+        store: fakeStore('Column', 'BrokenChild'),
+        surfaceId: 'err-1',
+        showChrome: true,
+        registry: customRegistry,
+      }),
+    );
+    assertStringIncludes(childHtml, 'data-a2ui-state="ready"');
+    assertStringIncludes(childHtml, 'data-a2ui-fallback="render-error"');
 
     renderDom(null, dom.container);
   } finally {

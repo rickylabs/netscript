@@ -16,10 +16,14 @@
     "./tracing": "./prisma-tracing.ts",
     "./testing": "./testing/mod.ts",
     "./commands": "./commands.ts",
-    "./commands/postgres": "./commands-postgres.ts"
+    "./commands/postgres": "./commands-postgres.ts",
+    "./pg-fast": "./pg-fast.ts"
+  },
+  "imports": {
+    "postgres": "npm:postgres@4.2.0"
   },
   "tasks": {
-    "check": "deno check --unstable-kv ./mod.ts ./ports/mod.ts ./adapters/mod.ts ./adapters/postgres.adapter.ts ./adapters/mssql.adapter.ts ./adapters/mysql.adapter.ts ./connection-strings/postgres.ts ./extensions/mod.ts ./scripts/mod.ts ./prisma-tracing.ts ./testing/mod.ts commands.ts ./commands-postgres.ts",
+    "check": "deno check --unstable-kv ./mod.ts ./ports/mod.ts ./adapters/mod.ts ./adapters/postgres.adapter.ts ./adapters/mssql.adapter.ts ./adapters/mysql.adapter.ts ./connection-strings/postgres.ts ./extensions/mod.ts ./scripts/mod.ts ./prisma-tracing.ts ./testing/mod.ts commands.ts ./commands-postgres.ts ./pg-fast.ts",
     "test": "deno test --allow-all ./tests/",
     "lint": "deno lint",
     "fmt": "deno fmt --check",
@@ -39,6 +43,7 @@
       "testing/**/*.ts",
       "commands.ts",
       "commands-postgres.ts",
+      "pg-fast.ts",
       "src/**/*.ts"
     ],
     "exclude": [

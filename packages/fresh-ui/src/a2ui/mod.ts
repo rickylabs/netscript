@@ -21,7 +21,7 @@ import {
   type FreshUiLockFilterInput,
 } from './domain/types.ts';
 
-/** Precompiled default A2UI v1.0 catalog covering all 87 shipped Fresh-UI contracts. */
+/** Precompiled default A2UI v1.0 wire catalog for Fresh UI. */
 export const FRESH_UI_A2UI_CATALOG: FreshUiA2uiCatalog = compileFreshUiA2uiCatalog(
   componentContracts,
 );

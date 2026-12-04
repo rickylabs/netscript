@@ -1,6 +1,6 @@
 import { outputText } from '../../../presentation/output/default-output.ts';
 /** Bundle a TypeScript compile target before deno compile. */
-import { join } from '@std/path';
+import { dirname, join } from '@std/path';
 import {
   DEFAULT_BUNDLE_EXTERNAL,
   DEFAULT_BUNDLE_EXTERNAL_IMPORTS,
@@ -8,6 +8,8 @@ import {
 } from '../../../constants/windows.ts';
 import type { CompileTarget } from '../../../domain/deploy/compile-target.ts';
 import { buildCompileConfig } from './compile-config.ts';
+import { scanPrismaWasmEngines } from './compile-worker-includes.ts';
+import { verifyAndRewriteBundleMetaUrls } from './compile-bundle-sourcemap.ts';
 import type { CompileOptions } from './compile-runner.ts';
 
 // ============================================================================
@@ -18,8 +20,8 @@ import type { CompileOptions } from './compile-runner.ts';
  * Result of bundling a single target.
  */
 type BundleResult =
-  | { bundlePath: string; bundleSizeBytes: number }
-  | { skip: string }
+  | { bundlePath: string; bundleSizeBytes: number; wasmEngines: string[] }
+  | { skip: string; prebuilt?: boolean }
   | { error: string };
 
 /**
@@ -52,11 +54,17 @@ export async function bundleTarget(
 
   // Skip pre-built JS entrypoints (e.g. Fresh 2 compiled-entry.js)
   if (target.entrypoint.endsWith('.js')) {
-    return { skip: 'pre-built JS entrypoint (already tree-shaken)' };
+    return { skip: 'pre-built JS entrypoint (already tree-shaken)', prebuilt: true };
+  }
+
+  if (options.cachedOnly) {
+    return { skip: 'cached-only offline mode (deno bundle does not support --cached-only)' };
   }
 
   const entrypointPath = join(projectRoot, target.entrypoint);
-  const bundlePath = join(projectRoot, `.bundle-${target.name}.js`);
+  // Keep bundle sibling to the entrypoint so relative `new URL('./worker.ts', import.meta.url)`
+  // expressions inside subdirectories resolve against the same base directory in binaries.
+  const bundlePath = join(dirname(entrypointPath), `.bundle-${target.name}.js`);
   // Use a per-target config filename so parallel compilations don't conflict.
   const compileConfigFilename = `.compile-${target.name}.json`;
   const compileConfigPath = join(projectRoot, compileConfigFilename);
@@ -67,8 +75,10 @@ export async function bundleTarget(
   // back to the compiled-in COMPILE_CONFIG constant.
   const configContent = options.compileConfigContent ??
     await buildCompileConfig(projectRoot, undefined, bundleExternalImports);
+  let wroteTempConfig = false;
   try {
     await Deno.writeTextFile(compileConfigPath, configContent);
+    wroteTempConfig = true;
   } catch {
     // If we can't write the config, fall back to root deno.json (larger binary)
     if (verbose) {
@@ -80,14 +90,17 @@ export async function bundleTarget(
     'bundle',
     `--config=${compileConfigFilename}`,
     '--no-lock',
+    '--minimum-dependency-age=0',
     '--platform=deno',
     '--quiet',
     '--unstable-raw-imports',
     '--minify',
+    '--sourcemap=external',
     ...externalFlags,
     `--output=${bundlePath}`,
     entrypointPath,
   ];
+  const bundleMapPath = `${bundlePath}.map`;
 
   if (verbose) {
     outputText(`  [bundle] deno ${args.join(' ')}`);
@@ -110,16 +123,43 @@ export async function bundleTarget(
     clearTimeout(handle);
 
     if (!output.success) {
+      await Deno.remove(bundleMapPath).catch(() => {});
       const stderr = new TextDecoder().decode(output.stderr).trim();
       return { error: `Bundle failed: ${stderr || 'non-zero exit'}` };
     }
 
+    let rawContent = '';
+    let sourceMapJson: string | null = null;
+    try {
+      rawContent = await Deno.readTextFile(bundlePath);
+      sourceMapJson = await Deno.readTextFile(bundleMapPath).catch(() => null);
+    } catch {
+      return { error: `Bundle output missing at ${bundlePath}` };
+    } finally {
+      await Deno.remove(bundleMapPath).catch(() => {});
+    }
+
+    const verified = await verifyAndRewriteBundleMetaUrls(
+      rawContent,
+      sourceMapJson,
+      dirname(bundlePath),
+    );
+    if (!verified.ok) {
+      await Deno.remove(bundlePath).catch(() => {});
+      if (wroteTempConfig) {
+        await Deno.remove(compileConfigPath).catch(() => {});
+      }
+      return { skip: verified.skipReason };
+    }
+
+    let wasmEngines: string[] = [];
     // Post-bundle fixes: patch the bundle JS so deno compile can resolve it
     // using only --config=deno.json (no --import-map, which would displace
     // workspace member import maps and break subpath exports).
     try {
-      let content = await Deno.readTextFile(bundlePath);
-      let modified = false;
+      let content = verified.content;
+      let modified = verified.modified;
+      wasmEngines = scanPrismaWasmEngines(content);
 
       // Fix 1: patch esbuild's broken minified CJS shim.
       // esbuild's minifier replaces the working `createRequire`-based CJS shim
@@ -171,9 +211,10 @@ export async function bundleTarget(
       bundleSizeBytes = (await Deno.stat(bundlePath)).size;
     } catch { /* ignore */ }
 
-    return { bundlePath, bundleSizeBytes };
+    return { bundlePath, bundleSizeBytes, wasmEngines };
   } catch (error) {
     clearTimeout(handle);
+    await Deno.remove(bundleMapPath).catch(() => {});
     const isTimeout = error instanceof DOMException && error.name === 'AbortError';
     return {
       error: isTimeout
