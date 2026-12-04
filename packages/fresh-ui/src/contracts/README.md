@@ -20,12 +20,20 @@ removing a required part or attribute fails the same checker.
 
 The owner-approved source is `design/component-contract-spec`,
 `.llm/runs/docs-fresh-ui-design-system--design-handoff/components/component-spec.md` (§0, §2,
-§4.5–4.6). Contracts cover all 104 identities across the completed Figma categories. Unimplemented
-gaps remain explicitly `shipped: false`; their render/keyboard coverage is required when they ship. Compatibility decisions are recorded in the S3 run's
+§4.5–4.6). Contracts retain all 104 identities across the completed Figma categories. Shipped registry
+additions outside that handoff use `specId: registry:<item>` for source provenance. The A2UI and MCP
+Apps island entries describe their copy-owned host shells. The mounted catalog tree and iframe
+content have their own contracts. Host components require an explicit adapter to join the
+model-authored A2UI wire catalog. Unimplemented gaps remain explicitly `shipped: false` and gain
+render and keyboard coverage when they ship. Compatibility decisions are recorded in the S3 run's
 `naming-decisions.md`. Token/focus/shadow redesign is deferred to S6.
 
 Omit optional metadata fields rather than assigning `undefined`; catalog tests require a lossless
 JSON round-trip.
+
+Regenerate the published JSON snapshot from the repository root with
+`deno run --frozen --allow-write=packages/fresh-ui/contracts.json packages/fresh-ui/scripts/export-contracts.ts`.
+The snapshot uses one line per component to stay within the package's uncompressed size budget.
 
 `compatibilityValues` records existing headless/Utility hooks separately from the settled Figma
 vocabulary. Its `parts` identify their scope. A missing `parts` list means the root. Native inputs

@@ -966,3 +966,329 @@ Deno.test('McpApp guest write suppresses echo on active bridge and delivers fres
     dom.restore();
   }
 });
+
+Deno.test('McpAppFrame wraps all states in shared host chrome, never asserts Sandboxed before initialized, surfaces blocked error code visibly, and sizes iframe via CSS custom property', () => {
+  const blocked = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://console.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+      resourceHtml: '<div>blocked</div>',
+    }),
+  );
+  assertStringIncludes(blocked, 'data-part="chrome"');
+  assertStringIncludes(blocked, 'data-part="source-row"');
+  assertStringIncludes(blocked, 'ui://netscript/traffic-split');
+  assertStringIncludes(blocked, 'INVALID_SANDBOX_PROXY_URL');
+  assertStringIncludes(blocked, 'data-part="error-notice"');
+  assertFalse(blocked.includes('data-part="trust"'));
+  assertFalse(blocked.includes('Sandboxed'));
+  assertFalse(blocked.includes('data-part="display-toggle"'));
+  assertFalse(blocked.includes('data-part="token-sync"'));
+  assertEquals(blocked.split('M20 13c0 5-3.5 7.5-7.66 8.95').length - 1, 1);
+
+  const waiting = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://sandbox.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+    }),
+  );
+  assertStringIncludes(waiting, 'data-part="chrome"');
+  assertStringIncludes(waiting, 'data-part="loading-skeleton"');
+  assertStringIncludes(waiting, 'Verifying origin…');
+  assertFalse(waiting.includes('data-part="trust"'));
+  assertFalse(waiting.includes('Sandboxed'));
+  assertFalse(waiting.includes('data-part="display-toggle"'));
+
+  const mounting = renderToString(
+    h(McpAppFrame, {
+      sandboxProxyUrl: 'https://sandbox.netscript.app/mcp-sandbox',
+      hostOrigin: 'https://console.netscript.app',
+      resourceUri: 'ui://netscript/traffic-split',
+      resourceHtml: '<div>guest</div>',
+      initialHeight: 360,
+    }),
+  );
+  assertStringIncludes(mounting, '<dialog open');
+  assertStringIncludes(mounting, 'data-display-mode="inline"');
+  assertStringIncludes(mounting, '--ns-mcp-app-height: 360px');
+  assertStringIncludes(mounting, 'Connecting…');
+  assertFalse(mounting.includes('data-part="trust"'));
+  assertFalse(mounting.includes('Sandboxed'));
+});
+
+Deno.test('McpAppFrame binds verification to guest identity, recovers from INVALID_HOST_STYLES, and defaults guest display-mode requests to inline', async () => {
+  const dom = installMinimalDom();
+  const bus = createMockHostEventBus();
+  const origAdd = globalThis.addEventListener;
+  const origRemove = globalThis.removeEventListener;
+  const origCreateElement = dom.document.createElement;
+  const origCreateElementNS = dom.document.createElementNS;
+  let activeSent: Array<{ data: Record<string, unknown>; targetOrigin: string }> = [];
+  let activeWin: { postMessage(data: unknown, targetOrigin: string): void } | undefined;
+
+  const attachIframe = (
+    tag: string,
+    el: ReturnType<typeof origCreateElement>,
+  ): ReturnType<typeof origCreateElement> => {
+    if (tag.toLowerCase() === 'iframe') {
+      activeSent = [];
+      activeWin = {
+        postMessage(data: unknown, targetOrigin: string) {
+          activeSent.push({ data: data as Record<string, unknown>, targetOrigin });
+        },
+      };
+      el.contentWindow = activeWin;
+    }
+    return el;
+  };
+
+  Object.defineProperty(globalThis, 'addEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        bus.hostWindow.addEventListener('message', listener as (event: MessageEvent) => void);
+        return;
+      }
+      origAdd.call(globalThis, type, listener);
+    },
+  });
+  Object.defineProperty(globalThis, 'removeEventListener', {
+    configurable: true,
+    writable: true,
+    value: (type: string, listener: EventListenerOrEventListenerObject) => {
+      if (type === 'message' && typeof listener === 'function') {
+        bus.hostWindow.removeEventListener('message', listener as (event: MessageEvent) => void);
+        return;
+      }
+      origRemove.call(globalThis, type, listener);
+    },
+  });
+  (dom.document as { createElement: typeof origCreateElement }).createElement = (tag: string) =>
+    attachIframe(tag, origCreateElement(tag));
+  (dom.document as { createElementNS: typeof origCreateElementNS }).createElementNS = (
+    ns: string,
+    tag: string,
+  ) => attachIframe(tag, origCreateElementNS(ns, tag));
+
+  try {
+    // 1. Mount + initialize guest A
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-a.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/a',
+        resourceHtml: '<div>A</div>',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assert(activeWin, 'Expected guest A iframe');
+    const winA = activeWin;
+    const sendA = (data: unknown) =>
+      bus.dispatch(makeMessageEvent(data, 'https://sandbox-a.example', winA));
+    sendA({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
+    await flushPreactTicks();
+    sendA({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'a', version: '1.0.0' },
+        appCapabilities: {},
+      },
+    });
+    await flushPreactTicks();
+    sendA({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+    await flushPreactTicks();
+
+    const dialogEl = () => dom.container.querySelector((el) => el.localName === 'dialog');
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'initialized');
+    assertStringIncludes(dom.container.textContent, 'Sandboxed · sandbox-a.example');
+
+    // 2. Guest fullscreen request WITHOUT onRequestDisplayMode MUST stay inline and return inline
+    sendA({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'ui/request-display-mode',
+      params: { mode: 'fullscreen' },
+    });
+    await flushPreactTicks();
+    const dmResp = activeSent.find((m) => m.data.id === 2);
+    assertEquals((dmResp?.data.result as { mode?: string } | undefined)?.mode, 'inline');
+    assertEquals(dialogEl()?.getAttribute('data-display-mode'), 'inline');
+
+    // 3. Replace guest A -> guest B on same instance: MUST synchronously reset to mounting (never flash Sandboxed)
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/b',
+        resourceHtml: '<div>B</div>',
+      }),
+      dom.container,
+    );
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assertFalse(dom.container.textContent.includes('Sandboxed'));
+    assertEquals(
+      dom.container.querySelector((el) => el.getAttribute('data-part') === 'display-toggle'),
+      null,
+    );
+    await flushPreactTicks();
+
+    // 4. Transition to INVALID_HOST_STYLES, then recover on same instance with valid theme + resource
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/b',
+        resourceHtml: '<div>B</div>',
+        theme: 'nonexistent-theme-preset',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'error');
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-error'), 'INVALID_HOST_STYLES');
+    assertEquals(dom.container.querySelector((el) => el.localName === 'iframe'), null);
+
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'studio-utility',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assert(
+      dom.container.querySelector((el) => el.localName === 'iframe'),
+      'Expected iframe after recovery',
+    );
+    assert(activeWin, 'Expected contentWindow on recovered iframe');
+    const winC = activeWin;
+    const sendC = (data: unknown) =>
+      bus.dispatch(makeMessageEvent(data, 'https://sandbox-b.example', winC));
+    sendC({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
+    await flushPreactTicks();
+    sendC({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'c', version: '1.0.0' },
+        appCapabilities: {},
+      },
+    });
+    await flushPreactTicks();
+    sendC({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'initialized');
+
+    // 5. Initialized -> INVALID_HOST_STYLES -> restore valid theme on SAME resource:
+    //    new iframe MUST synchronously start in mounting (no Sandboxed/toggle flash).
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'nonexistent-theme-preset',
+      }),
+      dom.container,
+    );
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'error');
+    assertEquals(dom.container.querySelector((el) => el.localName === 'iframe'), null);
+
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'studio-utility',
+      }),
+      dom.container,
+    );
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assertFalse(dom.container.textContent.includes('Sandboxed'));
+    assertEquals(
+      dom.container.querySelector((el) => el.getAttribute('data-part') === 'display-toggle'),
+      null,
+    );
+    await flushPreactTicks();
+    assert(activeWin, 'Expected fresh contentWindow on restored same-resource iframe');
+    const winC2 = activeWin;
+    const sendC2 = (data: unknown) =>
+      bus.dispatch(makeMessageEvent(data, 'https://sandbox-b.example', winC2));
+    sendC2({ jsonrpc: '2.0', method: 'ui/notifications/sandbox-proxy-ready', params: {} });
+    await flushPreactTicks();
+    sendC2({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        protocolVersion: '2026-01-26',
+        appInfo: { name: 'c', version: '1.0.0' },
+        appCapabilities: {},
+      },
+    });
+    await flushPreactTicks();
+    sendC2({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+    await flushPreactTicks();
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'initialized');
+
+    // 6. Same-origin proxy pathname change MUST invalidate readiness and key synchronously.
+    const kPathA = computeMcpAppFrameAttributes({
+      sandboxProxyUrl: 'https://sandbox-b.example/proxy',
+      hostOrigin: 'https://app.example',
+      resourceUri: 'ui://acme/c',
+      resourceHtml: '<div>C</div>',
+    });
+    const kPathB = computeMcpAppFrameAttributes({
+      sandboxProxyUrl: 'https://sandbox-b.example/proxy-v2',
+      hostOrigin: 'https://app.example',
+      resourceUri: 'ui://acme/c',
+      resourceHtml: '<div>C</div>',
+    });
+    assert(kPathA.ok && kPathB.ok && kPathA.attributes.key !== kPathB.attributes.key);
+    renderDom(
+      h(McpAppFrame, {
+        sandboxProxyUrl: 'https://sandbox-b.example/proxy-v2',
+        hostOrigin: 'https://app.example',
+        resourceUri: 'ui://acme/c',
+        resourceHtml: '<div>C</div>',
+        theme: 'studio-utility',
+      }),
+      dom.container,
+    );
+    assertEquals(dialogEl()?.getAttribute('data-mcp-app-state'), 'mounting');
+    assertFalse(dom.container.textContent.includes('Sandboxed'));
+    assertEquals(
+      dom.container.querySelector((el) => el.getAttribute('data-part') === 'display-toggle'),
+      null,
+    );
+
+    renderDom(null, dom.container);
+  } finally {
+    Object.defineProperty(globalThis, 'addEventListener', {
+      configurable: true,
+      writable: true,
+      value: origAdd,
+    });
+    Object.defineProperty(globalThis, 'removeEventListener', {
+      configurable: true,
+      writable: true,
+      value: origRemove,
+    });
+    dom.restore();
+  }
+});

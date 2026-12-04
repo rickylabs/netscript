@@ -180,6 +180,11 @@
   height: var(--ns-control-height-sm);
 }
 
+:where(:root[data-theme='terminal']) :is(.ns-btn, .ns-btn:hover, .ns-btn:active) {
+  box-shadow: none;
+  transform: none;
+}
+
 :root:is([data-theme='studio-utility'], [data-theme='studio'][data-flavor='utility'], [data-theme='studio']:not([data-flavor])) {
   /* Studio Utility: Figma roles over the shipped contract; legacy presets retain their rules. */
   & :is([data-scope='button'], [data-scope='icon-button'])[data-part='root'] {

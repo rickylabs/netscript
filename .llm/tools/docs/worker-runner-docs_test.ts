@@ -31,10 +31,9 @@ Deno.test('worker pages and diagrams describe implemented jobs and reserved mode
     await read('packages/plugin-workers-core/src/domain/constants.ts'),
     /Only `in-process` is implemented/,
   );
-  assertMatch(
-    await read('plugins/workers/worker/job-runner-pool.ts'),
-    /Reserved for a future isolate pool/,
-  );
+  const poolSource = await read('plugins/workers/worker/job-runner-pool.ts');
+  assertMatch(poolSource, /default: `1` \/ in-process/);
+  assertMatch(poolSource, /workerUrl\?: string \| URL/);
 });
 Deno.test('startup log accurately names in-process runner', async () => {
   const text = await read('plugins/workers/worker/worker.ts');

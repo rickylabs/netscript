@@ -14,13 +14,13 @@ helpers that are safe as runtime dependencies, plus build tooling.
 
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
-| `@netscript/fresh-ui` | `./mod.ts` | Stable runtime helpers: [`cn`](#class-name-helper), [redirect-flash toast helpers](#redirect-flash-toast-helpers), the [`Icon` primitive](#icon-primitive) and [`DataGrid`](#datagrid). |
+| `@netscript/fresh-ui` | `./mod.ts` | Stable runtime helpers: [`cn`](#class-name-helper), [redirect-flash toast helpers](#redirect-flash-toast-helpers), the [`Icon` primitive](#icon-primitive), [status/risk tone helpers](#status-and-risk-tone-helpers) and [`DataGrid`](#datagrid). |
 | `@netscript/fresh-ui/a2ui` | `./src/a2ui/mod.ts` | [Fresh-UI A2UI v1.0 catalog compiler, macro builders, and Preact + `@preact/signals` renderer](#fresh-ui-a2ui-catalog-and-builders-netscriptfresh-uia2ui) (`FRESH_UI_A2UI_CATALOG`, `compileFreshUiA2uiCatalog`, `composeA2uiCatalogs`, `freshUiComponents`, `A2uiSurface`, `createFreshUiA2uiRegistry`, `mountA2uiInMcpApp`). |
 | `@netscript/fresh-ui/ai/render-ui` | `./src/ai/render-ui.tsx` | `@deprecated` [Safe, bounded legacy generative-UI renderer and A2UI adapter](#generative-ui-renderer-netscriptfresh-uiairender-ui) (`renderUiPayload`, `RenderUiSurface`, `adaptRenderUiPayloadToA2ui`). |
 | `@netscript/fresh-ui/desktop` | `./desktop.ts` | [Browser-safe native desktop chrome helpers](#desktop-chrome) and IPC bridge definitions (`createDesktopChrome`). |
 | `@netscript/fresh-ui/interactive` | `./interactive.ts` | [Package-owned interactive compound namespaces](#interactive-namespaces-and-contracts) (`Accordion`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip`). |
 | `@netscript/fresh-ui/mcp-apps` | `./src/mcp-apps/mod.ts` | [Two-origin MCP Apps Preact host, declarative `McpApp` host-policy binding, and Tier 3 opt-in HTML widget](#mcp-apps-preact-host-and-tier-3-widgets-netscriptfresh-uimcp-apps) (`McpAppFrame`, `createMcpAppComponent`, `HtmlWidgetFrame`, `OriginCheckedPostMessageTransport`). |
-| `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`). |
+| `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`) and shared [status/risk tone contracts](#status-and-risk-tone-helpers). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
 | `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
@@ -83,6 +83,20 @@ from `@netscript/fresh-ui/primitives`.
 | `Icon`                                                                                | component                | Renders a named stroke-SVG icon (`IconName`) at a given `IconSize`, forwarding standard SVG attributes. |
 | `ICON_PATHS`                                                                          | const                    | The stroke-path lookup table backing every `IconName`.                                                  |
 | `IconName` / `IconSize` / `IconProps` / `IconSvgAttributes` / `IconSvgAttributeValue` | type aliases / interface | Supporting types for the `Icon` primitive.                                                              |
+
+## Status and risk tone helpers
+
+Shared L1 status-to-tone and risk-to-tone contracts keep status chips, pipeline stages, approval
+cards, and agent surfaces semantically consistent across every theme and color scheme. Exported
+from both `@netscript/fresh-ui` and `@netscript/fresh-ui/primitives`.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `STATUS_TONE_BY_KEY` | const | Authoritative map from normalized `SharedStatusKey` values (`running`, `done`, `error`, `pending`, `awaiting-approval`, `queued`, etc.) to canonical `StatusTone` tokens. |
+| `RISK_TONE_BY_LEVEL` | const | Authoritative risk-to-tone map (`low` -> `neutral`, `medium` -> `warning`, `high` -> `destructive`). |
+| `resolveStatusTone` | function | Resolves a status string to its canonical `StatusTone` (defaults to `'muted'`). |
+| `resolveRiskTone` | function | Resolves a risk level string to its canonical `StatusTone` (defaults to `'warning'`). |
+| `StatusTone` / `SharedStatusKey` / `SharedRiskKey` | type aliases | Canonical union types for status tones, normalized status keys, and approval risk keys. |
 
 ## DataGrid
 

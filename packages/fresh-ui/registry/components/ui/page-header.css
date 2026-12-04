@@ -114,6 +114,11 @@
 .ns-page-header__tabs {
   min-inline-size: 0;
 }
+:root[data-theme='terminal'] .ns-page-header .ns-page-header__title {
+  font-size: 1.25rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
 @media (min-width: 40rem) {
   .ns-page-header__heading {
     flex-direction: row;

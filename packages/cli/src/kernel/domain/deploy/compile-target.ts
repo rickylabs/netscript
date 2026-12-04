@@ -25,6 +25,11 @@ export interface CompileTarget {
   description?: string;
   /** Extra files/directories to embed via --include (relative to projectRoot) */
   include?: string[];
+  /**
+   * Declared Web Worker / cluster worker entrypoints (relative to `workdir` or
+   * `projectRoot`) automatically merged into {@link include} during `compileTarget()`.
+   */
+  workerEntrypoints?: string[];
   /** Source plugin name when the target originates from the plugin registry */
   pluginName?: string;
   /** Named entrypoint key from plugin metadata (combined, worker, scheduler, …) */
@@ -57,6 +62,16 @@ export interface CompileResult {
   durationMs: number;
   /** Error message if compilation failed */
   error?: string;
+  /** Resolved V8 compilation profile applied (`windows-service` or `linux-container`) */
+  profile?: 'windows-service' | 'linux-container';
+  /** V8 flags embedded via `--v8-flags` during compilation */
+  v8Flags?: string[];
+  /** Whether `deno bundle --platform=deno` succeeded prior to `deno compile` */
+  bundled?: boolean;
+  /** Prisma WASM engine identifiers retained after bundle tree-shaking */
+  wasmEngines?: string[];
+  /** Effective deduplicated `--include` paths embedded into the binary */
+  includedPaths?: string[];
 }
 
 /**

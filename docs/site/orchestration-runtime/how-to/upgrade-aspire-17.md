@@ -22,7 +22,7 @@ dotnet tool update -g Aspire.Cli --version 17.0.0
 # or, for a fresh install:
 dotnet tool install -g Aspire.Cli --version 17.0.0
 
-deno install --global --allow-all --force --name netscript jsr:@netscript/cli@^0.0.10
+deno install --global --allow-all --force --name netscript jsr:@netscript/cli{{ releaseSpecifier }}
 
 aspire --version
 aspire doctor --non-interactive --nologo
@@ -60,7 +60,7 @@ Create `aspire/deno.json` (include `"pg"` when using a container PostgreSQL data
     "vscode-jsonrpc/node.js": "npm:vscode-jsonrpc@8.2.0/node.js",
     "zod": "catalog:",
     "pg": "npm:pg@^8.16.0",
-    "@netscript/aspire": "jsr:@netscript/aspire@^0.0.10"
+    "@netscript/aspire": "jsr:@netscript/aspire{{ releaseSpecifier }}"
   }
 }
 ```

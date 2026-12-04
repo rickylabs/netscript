@@ -5,27 +5,28 @@ title: '@netscript/plugin-streams-core'
 
 # `@netscript/plugin-streams-core`
 
-Schema, producer, config, telemetry, testing and diagnostics primitives for NetScript streams. Use it
-to publish typed change events safely: `defineStreamSchema` declares the collections a stream
-carries, with standard-schema validation and a configured primary key; `createDurableStream`
-returns a path-singleton producer whose `upsert`/`delete` appends are idempotent and auto-claimed;
-and the diagnostics helpers inspect a schema or resolve the stream endpoint without opening a
-socket. The deployable [`@netscript/plugin-streams`](/reference/streams/) service builds on this
-layer, and the other NetScript plugins use it to project entities such as executions, saga instances
-and sessions into durable topics.
+Schema, producer, config, telemetry, testing and diagnostics primitives for NetScript streams. Use
+it to publish typed change events safely: `defineStreamSchema` declares the collections a stream
+carries, with standard-schema validation and a configured primary key; `createDurableStream` returns
+a path-singleton producer whose `upsert`/`delete` appends are idempotent and auto-claimed; and the
+diagnostics helpers inspect a schema or resolve the stream endpoint without opening a socket. The
+deployable [`@netscript/plugin-streams`](/reference/streams/) service builds on this layer, and the
+other NetScript plugins use it to project entities such as executions, saga instances and sessions
+into durable topics.
 
 ## Sub-path exports
 
-| Export | Entrypoint | Purpose |
-| --- | --- | --- |
-| `@netscript/plugin-streams-core` | `./mod.ts` | Schema definition, the durable producer, endpoint resolution, diagnostics, and the v1 producer port vocabulary. See [details](#root-surface-netscriptplugin-streams-core). |
-| `@netscript/plugin-streams-core/admin` | `./admin.ts` | Upstream whole-stream administrative adapter and signature types; helpers live in the root. See [details](#bounded-streams-retention-and-trim). |
-| `@netscript/plugin-streams-core/proxy` | `./proxy.ts` | Revocable authorizing SSE stream proxy runtime with fail-closed admission, credential/CSRF guards, bounded SSE framing, monotonic invalidation fencing, and reader caps. See [details](#revocable-stream-proxy-netscriptplugin-streams-coreproxy). |
-| `@netscript/plugin-streams-core/sse` | `./src/sse/mod.ts` | The single versioned authority for the stream SSE wire contract: named-frame parsing, validated consumer outcomes, and replay state. See [details](#the-sse-contract-netscriptplugin-streams-coresse). |
-| `@netscript/plugin-streams-core/telemetry` | `./src/telemetry/mod.ts` | Telemetry registration, span names, attribute keys, and the meter/counter/gauge ports used by reconnect metrics. See [details](#telemetry-and-testing). |
-| `@netscript/plugin-streams-core/testing` | `./src/testing/mod.ts` | An in-memory producer and a small schema fixture for tests that must not open network sockets. See [details](#telemetry-and-testing). |
-| `@netscript/plugin-streams-core/integration/commands` | `./commands.ts` | Checked producer-delivery sink for the service command relay. See [details](#checked-command-sink). |
-| `@netscript/plugin-streams-core/discovery` | `./src/builders/discovery.ts` | [Contribution-builder discovery metadata](#discovery-metadata). |
+| Export                                                | Entrypoint                    | Purpose                                                                                                                                                                                                                                            |
+| ----------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@netscript/plugin-streams-core`                      | `./mod.ts`                    | Schema definition, the durable producer, endpoint resolution, diagnostics, and the v1 producer port vocabulary. See [details](#root-surface-netscriptplugin-streams-core).                                                                         |
+| `@netscript/plugin-streams-core/admin`                | `./admin.ts`                  | Upstream whole-stream administrative adapter and signature types; helpers live in the root. See [details](#bounded-streams-retention-and-trim).                                                                                                    |
+| `@netscript/plugin-streams-core/proxy`                | `./proxy.ts`                  | Revocable authorizing SSE stream proxy runtime with fail-closed admission, credential/CSRF guards, bounded SSE framing, monotonic invalidation fencing, and reader caps. See [details](#revocable-stream-proxy-netscriptplugin-streams-coreproxy). |
+| `@netscript/plugin-streams-core/sse`                  | `./src/sse/mod.ts`            | The single versioned authority for the stream SSE wire contract: named-frame parsing, validated consumer outcomes, and replay state. See [details](#the-sse-contract-netscriptplugin-streams-coresse).                                             |
+| `@netscript/plugin-streams-core/tcp-sse`              | `./src/sse/tcp-sse.ts`        | Opt-in plain HTTP/1.1 `Deno.TcpConn` chunked SSE fan-out hub and TLS/HTTP/2/runtime fallback guards for Deno listeners. See [details](#opt-in-tcp-sse-hub-netscriptplugin-streams-coretcp-sse).                                                    |
+| `@netscript/plugin-streams-core/telemetry`            | `./src/telemetry/mod.ts`      | Telemetry registration, span names, attribute keys, and the meter/counter/gauge ports used by reconnect metrics. See [details](#telemetry-and-testing).                                                                                            |
+| `@netscript/plugin-streams-core/testing`              | `./src/testing/mod.ts`        | An in-memory producer and a small schema fixture for tests that must not open network sockets. See [details](#telemetry-and-testing).                                                                                                              |
+| `@netscript/plugin-streams-core/integration/commands` | `./commands.ts`               | Checked producer-delivery sink for the service command relay. See [details](#checked-command-sink).                                                                                                                                                |
+| `@netscript/plugin-streams-core/discovery`            | `./src/builders/discovery.ts` | [Contribution-builder discovery metadata](#discovery-metadata).                                                                                                                                                                                    |
 
 ## Root surface (`@netscript/plugin-streams-core`)
 
@@ -54,8 +55,8 @@ and sessions into durable topics.
 | `DurableStreamProducerOptions` | interface  | Options accepted by `DurableStreamProducer`.                              |
 | `ServiceStreamProducerOptions` | type alias | Options accepted by `createServiceStreamProducer`.                        |
 
-`createDurableStream` is a path singleton: two calls for the same stream path with compatible options
-return the same producer rather than opening a second writer.
+`createDurableStream` is a path singleton: two calls for the same stream path with compatible
+options return the same producer rather than opening a second writer.
 
 ### Events
 
@@ -86,28 +87,28 @@ The `*V1` names are the versioned port contract a producer implementation satisf
 consumes. They describe write acceptance, delivery outcome, reconnection, and buffering as data, so
 the retry policy can live outside the transport.
 
-| Symbol | Kind | Description |
-| --- | --- | --- |
-| `StreamProducerPort` | interface | Port implemented by stream producers that publish State Protocol changes. |
-| `StreamProducerTransportPort` | interface | Durable-stream protocol edge consumed by the producer supervisor. |
-| `StreamProducerClockPort` | interface | Clock edge used by reconnect backoff. |
-| `StreamProducerRandomPort` | interface | Randomness edge used only to jitter reconnect delays. |
-| `StreamProducerIdentityV1` | interface | Exact producer identity retained across an append retry. |
-| `StreamProducerConnectInputV1` | interface | Connection input for the durable stream transport edge. |
-| `StreamProducerAppendInputV1` | interface | Append input retained byte-for-byte until acknowledgement. |
-| `StreamProducerCloseInputV1` | interface | Terminal close input using the next sequence in the same producer epoch. |
-| `StreamProducerAcknowledgementV1` | interface | Acknowledgement returned by an append or terminal close. |
-| `StreamProducerStateSnapshotV1` | interface | Snapshot of producer readiness and buffered work. |
-| `StreamProducerReadinessOptionsV1` | interface | Options for waiting on the next ready transition. |
-| `StreamProducerBufferPolicyV1` | interface | Dual queue bounds for accepted durable stream writes. |
-| `StreamProducerReconnectPolicyV1` | interface | Finite retry policy used for connection and delivery attempts. |
-| `StreamProducerTransportFailureV1` | interface | Transport failure understood by the application supervisor. |
-| `StreamProducerTransportFailureKindV1` | type alias | Stable failure categories translated by the durable-stream transport adapter. |
-| `StreamProducerTransportResultV1` | type alias | Result of one transport operation without policy or retry decisions. |
-| `StreamProducerLifecycleStateV1` | type alias | One legal lifecycle state for a reconnecting durable stream producer. |
-| `STREAM_PRODUCER_LIFECYCLE_STATES_V1` | const | Legal lifecycle states for a reconnecting durable stream producer. |
-| `DEFAULT_STREAM_PRODUCER_BUFFER_POLICY_V1` | const | Default bounded producer buffer policy. |
-| `DEFAULT_STREAM_PRODUCER_RECONNECT_POLICY_V1` | const | Default bounded reconnect policy. |
+| Symbol                                        | Kind       | Description                                                                   |
+| --------------------------------------------- | ---------- | ----------------------------------------------------------------------------- |
+| `StreamProducerPort`                          | interface  | Port implemented by stream producers that publish State Protocol changes.     |
+| `StreamProducerTransportPort`                 | interface  | Durable-stream protocol edge consumed by the producer supervisor.             |
+| `StreamProducerClockPort`                     | interface  | Clock edge used by reconnect backoff.                                         |
+| `StreamProducerRandomPort`                    | interface  | Randomness edge used only to jitter reconnect delays.                         |
+| `StreamProducerIdentityV1`                    | interface  | Exact producer identity retained across an append retry.                      |
+| `StreamProducerConnectInputV1`                | interface  | Connection input for the durable stream transport edge.                       |
+| `StreamProducerAppendInputV1`                 | interface  | Append input retained byte-for-byte until acknowledgement.                    |
+| `StreamProducerCloseInputV1`                  | interface  | Terminal close input using the next sequence in the same producer epoch.      |
+| `StreamProducerAcknowledgementV1`             | interface  | Acknowledgement returned by an append or terminal close.                      |
+| `StreamProducerStateSnapshotV1`               | interface  | Snapshot of producer readiness and buffered work.                             |
+| `StreamProducerReadinessOptionsV1`            | interface  | Options for waiting on the next ready transition.                             |
+| `StreamProducerBufferPolicyV1`                | interface  | Dual queue bounds for accepted durable stream writes.                         |
+| `StreamProducerReconnectPolicyV1`             | interface  | Finite retry policy used for connection and delivery attempts.                |
+| `StreamProducerTransportFailureV1`            | interface  | Transport failure understood by the application supervisor.                   |
+| `StreamProducerTransportFailureKindV1`        | type alias | Stable failure categories translated by the durable-stream transport adapter. |
+| `StreamProducerTransportResultV1`             | type alias | Result of one transport operation without policy or retry decisions.          |
+| `StreamProducerLifecycleStateV1`              | type alias | One legal lifecycle state for a reconnecting durable stream producer.         |
+| `STREAM_PRODUCER_LIFECYCLE_STATES_V1`         | const      | Legal lifecycle states for a reconnecting durable stream producer.            |
+| `DEFAULT_STREAM_PRODUCER_BUFFER_POLICY_V1`    | const      | Default bounded producer buffer policy.                                       |
+| `DEFAULT_STREAM_PRODUCER_RECONNECT_POLICY_V1` | const      | Default bounded reconnect policy.                                             |
 
 ### Write outcomes
 
@@ -169,9 +170,9 @@ The port returns the existing `StreamProducerTransportResultV1<T>`. Authorizatio
 transport/server failures are `retryable`, and other client failures are `non-retryable`. Helpers
 throw `StreamAdminError` retaining that failure; absence is a successful `null`/`false` result.
 Requests default to 5,000 ms and perform one attempt, leaving retry policy to background workers.
-Producer adapters still report retryable request failures as `retryable`;
-`timeout` alone does not opt a custom producer transport into retries. Both helpers emit client
-spans through `StreamsInstrumentation` (`stream.head`, `stream.delete`).
+Producer adapters still report retryable request failures as `retryable`; `timeout` alone does not
+opt a custom producer transport into retries. Both helpers emit client spans through
+`StreamsInstrumentation` (`stream.head`, `stream.delete`).
 
 > [!IMPORTANT]
 > The shared failure union includes `unauthorized` and `timeout`; exhaustive consumers must handle
@@ -191,22 +192,22 @@ The `./sse` subpath is the single runtime authority for NetScript's versioned st
 It distinguishes the **wire** event names the durable-stream server emits from the **consumer**
 event names a validated binding delivers, so a consumer never branches on an unvalidated frame.
 
-| Symbol | Kind | Description |
-| --- | --- | --- |
-| `STREAM_SSE_CONTRACT_V1` | const | Single runtime authority for NetScript's versioned stream SSE envelope. |
-| `STREAM_SSE_PROTOCOL_VERSION_V1` | const | Version identifier for the first NetScript stream SSE consumer contract. |
-| `STREAM_SSE_WIRE_EVENT_NAMES_V1` | const | Actual event names emitted by the durable-stream SSE wire protocol. |
-| `STREAM_SSE_CONSUMER_EVENT_NAMES_V1` | const | Validated outcomes delivered by the NetScript SSE consumer binding. |
-| `parseStreamSseEventV1` | function | Parse a named SSE frame through the single v1 contract authority. |
-| `bindStreamEventSourceV1` | function | Bind named `data` and `control` listeners using schema-validated v1 outcomes. |
-| `createStreamSseReplayStateV1` | function | Create an empty or caller-seeded v1 replay snapshot. |
-| `reduceStreamSseReplayStateV1` | function | Apply one valid frame while committing replay progress only on a control frame. |
-| `StreamEventSourceV1` | interface | Minimal native or DOM-independent EventSource-compatible surface (with optional `readyState`). |
-| `StreamSourceEventV1` | interface | Structural event with a type, optional data, and optional last event ID. |
-| `StreamSourceListenerV1` | type alias | Listener accepting structural stream events. |
-| `StreamEventSourceBindingV1` | interface | Disposable browser binding and immutable replay snapshot accessor. |
-| `StreamSseReplayStateV1` | interface | Replay snapshot consumed by reconnect policy without owning that policy. |
-| `StreamSseOffsetV1` | type alias | A server-owned replay token — opaque, never parsed or incremented by a consumer. |
+| Symbol                               | Kind       | Description                                                                                    |
+| ------------------------------------ | ---------- | ---------------------------------------------------------------------------------------------- |
+| `STREAM_SSE_CONTRACT_V1`             | const      | Single runtime authority for NetScript's versioned stream SSE envelope.                        |
+| `STREAM_SSE_PROTOCOL_VERSION_V1`     | const      | Version identifier for the first NetScript stream SSE consumer contract.                       |
+| `STREAM_SSE_WIRE_EVENT_NAMES_V1`     | const      | Actual event names emitted by the durable-stream SSE wire protocol.                            |
+| `STREAM_SSE_CONSUMER_EVENT_NAMES_V1` | const      | Validated outcomes delivered by the NetScript SSE consumer binding.                            |
+| `parseStreamSseEventV1`              | function   | Parse a named SSE frame through the single v1 contract authority.                              |
+| `bindStreamEventSourceV1`            | function   | Bind named `data` and `control` listeners using schema-validated v1 outcomes.                  |
+| `createStreamSseReplayStateV1`       | function   | Create an empty or caller-seeded v1 replay snapshot.                                           |
+| `reduceStreamSseReplayStateV1`       | function   | Apply one valid frame while committing replay progress only on a control frame.                |
+| `StreamEventSourceV1`                | interface  | Minimal native or DOM-independent EventSource-compatible surface (with optional `readyState`). |
+| `StreamSourceEventV1`                | interface  | Structural event with a type, optional data, and optional last event ID.                       |
+| `StreamSourceListenerV1`             | type alias | Listener accepting structural stream events.                                                   |
+| `StreamEventSourceBindingV1`         | interface  | Disposable browser binding and immutable replay snapshot accessor.                             |
+| `StreamSseReplayStateV1`             | interface  | Replay snapshot consumed by reconnect policy without owning that policy.                       |
+| `StreamSseOffsetV1`                  | type alias | A server-owned replay token — opaque, never parsed or incremented by a consumer.               |
 
 Replay progress commits **only on a control frame**: `reduceStreamSseReplayStateV1` applies a valid
 data frame without advancing the committed offset, so a consumer that reconnects mid-batch replays
@@ -216,29 +217,53 @@ Errors are normalized into `StreamSseErrorPayloadV1` and never advance replay st
 native `EventSource` and `FetchStreamEventSourceV1` terminal closures (`readyState === 2`) stop
 consumers cleanly without spinning while omitted `readyState` mocks stay retryable.
 
+## Opt-in TCP SSE hub (`@netscript/plugin-streams-core/tcp-sse`)
+
+The `./tcp-sse` subpath hosts the Deno-only opt-in HTTP/1.1 `Deno.TcpConn` chunked SSE fan-out hub
+and capability guards, keeping `./sse` strictly browser-safe (`0` `Deno.*` imports).
+
+| Symbol                         | Kind       | Description                                                                                                                  |
+| ------------------------------ | ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `canUseTcpConnSseTransport`    | function   | Evaluate opt-in, TLS, HTTP/2 ALPN, and `Deno.listen` availability before activating the TCP SSE hub.                         |
+| `startTcpSseHubOrFallback`     | function   | Start the opt-in TCP SSE fan-out hub or fall back cleanly to `ReadableStream` SSE with structured diagnostics.               |
+| `createTcpSseFanoutHub`        | function   | Create a bounded HTTP/1.1 `Deno.TcpConn` SSE loopback fan-out hub with frame-aligned replay and cleanup.                     |
+| `encodeHttp1SseChunk`          | function   | Frame pre-encoded SSE bytes into a single HTTP/1.1 chunked-transfer slice.                                                   |
+| `formatSseEventFrame`          | function   | Format a `TcpSseBroadcastEvent` (`event`, `id`, `retry`, multi-line LF/CR/CRLF `data`) into UTF-8 SSE bytes.                 |
+| `TcpConnSseCapabilityInput`    | interface  | Inputs evaluated by `canUseTcpConnSseTransport`.                                                                             |
+| `TcpConnSseCapabilityDecision` | type alias | Allowed/rejected capability result with `TcpConnSseFallbackReason`.                                                          |
+| `TcpConnSseFallbackReason`     | type alias | Machine-readable fallback codes (`opt_in_disabled`, `tls_active`, `http2_active`, `deno_listen_unavailable`, `bind_failed`). |
+| `TcpConnSseFallbackWarning`    | interface  | Structured warning payload emitted when falling back to `ReadableStream` SSE.                                                |
+| `TcpSseFanoutHubOptions`       | interface  | Configuration for listener binding, upstream relay, auth, CORS headers, and delivery barriers.                               |
+| `TcpSseFanoutHub`              | interface  | Active TCP SSE fan-out hub handle exposing `addr`, `url`, `publishRaw`, `broadcastEvent`, `subscriberCount`, and `close()`.  |
+| `StartTcpSseHubOptions`        | interface  | Combined capability check, warning sink, and fan-out hub options.                                                            |
+| `TcpSseHubStartResult`         | type alias | Active `tcpconn-http1` hub result or `readable-stream` fallback outcome.                                                     |
+| `TcpSseAuthDecision`           | type alias | Authorization result returned by `authorize`, optionally propagating `responseHeaders` and `setCookies`.                     |
+| `TcpSseBroadcastEvent`         | interface  | Structured SSE event fields (`event`, `id`, `retry`, `data`).                                                                |
+| `TcpSseRequestInfo`            | interface  | Canonicalized HTTP/1.1 request metadata (`method`, `path`, `rawPath`, `target`, headers, cookies).                           |
+
 ## Revocable stream proxy (`@netscript/plugin-streams-core/proxy`)
 
-The `./proxy` subpath provides a revocable authorizing Server-Sent Events (SSE) stream proxy
-runtime for bearer and cookie clients (`createNetScriptStreamProxy`). Application policy owns
-admission, periodic/pre-delivery re-checks, and cross-gateway revocation signals while the proxy
-enforces RFC 6750 credential selection, Cookie Origin/Fetch-Metadata/`trustProxy` guards,
-3-tier response header ownership, bounded incremental SSE delivery-unit framing, monotonic
-`invalidationEpoch` fencing, finite single-budget expiry contention, reader concurrency caps
-(`503`/`429` with `Retry-After`), and decoupled synchronous teardown.
+The `./proxy` subpath provides a revocable authorizing Server-Sent Events (SSE) stream proxy runtime
+for bearer and cookie clients (`createNetScriptStreamProxy`). Application policy owns admission,
+periodic/pre-delivery re-checks, and cross-gateway revocation signals while the proxy enforces RFC
+6750 credential selection, Cookie Origin/Fetch-Metadata/`trustProxy` guards, 3-tier response header
+ownership, bounded incremental SSE delivery-unit framing, monotonic `invalidationEpoch` fencing,
+finite single-budget expiry contention, reader concurrency caps (`503`/`429` with `Retry-After`),
+and decoupled synchronous teardown.
 
-| Symbol | Kind | Description |
-| --- | --- | --- |
-| `createNetScriptStreamProxy` | function | Create a revocable authorizing SSE stream proxy handler for Fresh routes and HTTP services. |
-| `bindStreamProxy` | function | Bind a `StreamEndpointContract` to a frozen `StreamProxyMount` validating `params`/`query` schemas and enforcing `endpoint.clientAuth`. |
-| `StreamProxyMount` | interface | Structural service mount returned by `bindStreamProxy` (re-exported from `@netscript/service`). |
-| `StreamProxyMountContext` | interface | Per-request context forwarded by `@netscript/service` into `StreamProxyMount.handle` (re-exported from `@netscript/service`). |
-| `StreamProxyOptions` | interface | Configuration for admission, re-check, path resolution, credential/origin guards, limits, and teardown. |
-| `StreamProxyHandler` | type alias | Request handler accepting `Request` or Fresh `{ req: Request }` plus optional request context. |
-| `StreamProxyAuthDecision` | type alias | Fail-closed admission decision granting access with an opaque grant or denying with `401`/`403`. |
-| `StreamProxyRecheckDecision` | type alias | Re-check decision allowing continued delivery (with optional `expiresAtMs`) or revoking the reader. |
-| `StreamProxyRevocationSource` | interface | Application-supplied push revocation subscription port for cross-gateway teardown. |
-| `StreamProxyClockPort` | interface | Deterministic epoch clock and cancelable timer port used by expiry, idle, and timeout guards. |
-| `StreamProxyCloseEvent` | interface | Structured reader-close telemetry event with `streamPath`, `reason`, and `deliveredUnits`. |
+| Symbol                        | Kind       | Description                                                                                                                             |
+| ----------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `createNetScriptStreamProxy`  | function   | Create a revocable authorizing SSE stream proxy handler for Fresh routes and HTTP services.                                             |
+| `bindStreamProxy`             | function   | Bind a `StreamEndpointContract` to a frozen `StreamProxyMount` validating `params`/`query` schemas and enforcing `endpoint.clientAuth`. |
+| `StreamProxyMount`            | interface  | Structural service mount returned by `bindStreamProxy` (re-exported from `@netscript/service`).                                         |
+| `StreamProxyMountContext`     | interface  | Per-request context forwarded by `@netscript/service` into `StreamProxyMount.handle` (re-exported from `@netscript/service`).           |
+| `StreamProxyOptions`          | interface  | Configuration for admission, re-check, path resolution, credential/origin guards, limits, and teardown.                                 |
+| `StreamProxyHandler`          | type alias | Request handler accepting `Request` or Fresh `{ req: Request }` plus optional request context.                                          |
+| `StreamProxyAuthDecision`     | type alias | Fail-closed admission decision granting access with an opaque grant or denying with `401`/`403`.                                        |
+| `StreamProxyRecheckDecision`  | type alias | Re-check decision allowing continued delivery (with optional `expiresAtMs`) or revoking the reader.                                     |
+| `StreamProxyRevocationSource` | interface  | Application-supplied push revocation subscription port for cross-gateway teardown.                                                      |
+| `StreamProxyClockPort`        | interface  | Deterministic epoch clock and cancelable timer port used by expiry, idle, and timeout guards.                                           |
+| `StreamProxyCloseEvent`       | interface  | Structured reader-close telemetry event with `streamPath`, `reason`, and `deliveredUnits`.                                              |
 
 To keep public JSR documentation self-contained, `./proxy` also re-exports the sibling
 `@netscript/contracts/streams` types referenced by `bindStreamProxy`: `StreamEndpointContract`,

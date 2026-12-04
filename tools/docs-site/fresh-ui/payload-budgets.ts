@@ -1,7 +1,8 @@
 /** Published component CSS and initial builder assets have independent byte ceilings. */
 export const PAYLOAD_BUDGETS = {
-  // Gap components from #2488 (owner decision 2026-11-01) + #2669 (secret-field, key-value-editor, chips-input).
-  componentCss: { raw: 294_500, gzip: 38_300 },
+  // Gap components from #2488 (owner decision 2026-11-01) + #2669 (secret-field, key-value-editor, chips-input)
+  // + externalized A2UI/MCP Apps sheets (tool-approval-card, flow-diagram, a2ui-surface, mcp-app-frame).
+  componentCss: { raw: 325_000, gzip: 42_100 },
   builderJavaScript: { raw: 120_000, gzip: 38_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;

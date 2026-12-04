@@ -66,7 +66,7 @@ export interface CompileFreshUiA2uiCatalogOptions {
   readonly title?: string;
   /** Override prompt-generation usage instructions. */
   readonly instructions?: string;
-  /** Include unshipped contracts (`shipped: false`); defaults to `false` (all 87 shipped only). */
+  /** Include unshipped contracts eligible for the A2UI wire catalog. Defaults to `false`. */
   readonly includeUnshipped?: boolean;
   /** Filter components to those installed in an application's `fresh-ui.lock.json`. */
   readonly installedLock?: FreshUiLockFilterInput;

@@ -7,6 +7,7 @@
 
 import { createLogger, type Logger } from '@netscript/logger';
 import type { AuthnRequest, Principal } from '../auth/types.ts';
+import { hashAuditSubject, isAuthAuditEnabled } from '../runtime/subject-hash.ts';
 
 const PROCEDURE_AUTH_LOGGER = createLogger(['netscript', 'service', 'auth']);
 
@@ -49,7 +50,7 @@ export function mapUnauthorizedReason(
 }
 
 /** Emits structured in-process authn/authz audit log records with hashed subjects. */
-export async function logInProcessAuthDecision(
+export function logInProcessAuthDecision(
   params: {
     readonly logger?: Logger;
     readonly requestId: string;
@@ -62,9 +63,12 @@ export async function logInProcessAuthDecision(
     readonly principal?: Principal;
     readonly reason?: string;
   },
-): Promise<void> {
+): void {
   const logger = params.logger ?? PROCEDURE_AUTH_LOGGER;
-  const subjectHash = event.principal ? await hashSubject(event.principal.subject) : undefined;
+  if (!isAuthAuditEnabled(logger, event.decision)) {
+    return;
+  }
+  const subjectHash = event.principal ? hashAuditSubject(event.principal.subject) : undefined;
   const fields = {
     stage: event.stage,
     decision: event.decision,
@@ -94,12 +98,4 @@ function readCookie(cookieHeader: string | undefined, name: string): string | un
     }
   }
   return undefined;
-}
-
-async function hashSubject(subject: string): Promise<string> {
-  const bytes = new TextEncoder().encode(subject);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(digest).slice(0, 8))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
 }

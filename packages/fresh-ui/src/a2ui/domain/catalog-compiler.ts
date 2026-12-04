@@ -61,6 +61,18 @@ const RESERVED_A2UI_WIRE_PROPS = new Set([
   'prototype',
 ]);
 
+// These copy-owned UI contracts describe host components. The generic model-authored
+// renderer cannot implement their behavior or safely stand in for a host adapter.
+const HOST_COMPONENTS = new Set([
+  'a2ui-surface',
+  'chips-input',
+  'flow-diagram',
+  'key-value-editor',
+  'mcp-app-frame',
+  'secret-field',
+  'tool-approval-card',
+]);
+
 const INTERACTIVE_APG_RE =
   /\/patterns\/(?:button|toolbar|checkbox|radio|switch|slider|combobox|grid|dialog-modal|alertdialog|breadcrumb|tabs|disclosure|menubar|menu-button|menu|accordion|carousel)\/|^native (?:input|textarea|select|checkbox|file input|buttons|navigation links|link|form|nonmodal popover|disclosure)/;
 
@@ -211,7 +223,8 @@ function extractInstalledSet(lock: FreshUiLockFilterInput | undefined): Readonly
 
 /**
  * Compile `packages/fresh-ui/contracts.json` (plus optional `fresh-ui.lock.json` filtering and
- * app-owned contracts) into a deterministic A2UI v1.0 catalog definition.
+ * app-owned contracts) into a deterministic A2UI v1.0 catalog definition. Host registry
+ * components require an explicit app-owned adapter and contract.
  */
 export function compileFreshUiA2uiCatalog(
   contracts: ComponentContractCatalog | readonly ComponentContract[],
@@ -227,6 +240,7 @@ export function compileFreshUiA2uiCatalog(
 
   const selected: ComponentContract[] = [];
   for (const contract of baseList) {
+    if (HOST_COMPONENTS.has(contract.name)) continue;
     if (!includeUnshipped && !contract.shipped) continue;
     const pascal = contractNameToA2uiName(contract.name);
     if (installedSet && !installedSet.has(contract.name) && !installedSet.has(pascal)) continue;

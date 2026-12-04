@@ -286,6 +286,37 @@ export interface ServeOptions {
    * set) before defaulting to plain HTTP/1.1.
    */
   tls?: ServiceTlsOptions;
+
+  /**
+   * Automatically raise Linux soft `RLIMIT_NOFILE` up to `ulimit -Hn` on listener
+   * startup when FFI access is permitted. Defaults to `true`.
+   */
+  raiseNofileLimit?: boolean;
+
+  /**
+   * Maximum concurrent in-flight non-liveness requests before returning HTTP
+   * `503 Service Unavailable` (`Retry-After: 1`, `Connection: close`) to prevent
+   * `EMFILE` (`os error 24`) exhaustion. Defaults to an auto-sized watermark
+   * derived from active `RLIMIT_NOFILE`.
+   */
+  maxConcurrentRequests?: number;
+
+  /**
+   * Opt-in multi-worker `SO_REUSEPORT` listener clustering configuration.
+   * Passing `workers > 1` enables `Deno.serve({ reusePort: true })` (requires
+   * `--unstable-net` on POSIX; unsupported on Windows). When `workerUrl` is
+   * set, `workers - 1` sibling Web Worker isolates are spawned and standalone
+   * binaries must include that entrypoint via `deno compile --include`.
+   * During shutdown, the primary posts `{ type: 'netscript:cluster:shutdown', drainTimeoutMs }`
+   * to each sibling and waits up to `drainTimeoutMs` (default: `5_000`) for
+   * `{ type: 'netscript:cluster:shutdown-complete' }` before terminating it.
+   */
+  cluster?: {
+    /** Total worker listeners sharing `(hostname, port)` via `reusePort: true` (`>= 1`). */
+    readonly workers: number;
+    /** Optional sibling Web Worker module URL spawned for clustered listeners. */
+    readonly workerUrl?: string | URL;
+  };
 }
 
 /** Result returned by oRPC-compatible fetch handlers. */

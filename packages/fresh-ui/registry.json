@@ -2421,6 +2421,9 @@
       "name": "tool-call-card",
       "description": "Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.",
       "author": "NetScript",
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.10"
+      ],
       "registryDependencies": [
         "theme-seed",
         "badge",
@@ -3875,7 +3878,8 @@
         "jsr:@netscript/fresh-ui@0.0.10"
       ],
       "registryDependencies": [
-        "theme-seed"
+        "theme-seed",
+        "mcp-app-frame"
       ],
       "type": "registry:component",
       "files": [
@@ -5554,13 +5558,42 @@
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
-        "theme-seed"
+        "theme-seed",
+        "layout-objects",
+        "alert",
+        "avatar",
+        "badge",
+        "button",
+        "card",
+        "chart-block",
+        "checkbox",
+        "citation-chip",
+        "code-block",
+        "data-table",
+        "empty-state",
+        "form-field",
+        "input",
+        "page-header",
+        "progress",
+        "radio-group",
+        "responsive-table",
+        "section-divider",
+        "separator",
+        "slider",
+        "stats-grid",
+        "textarea",
+        "tool-call-card"
       ],
       "files": [
         {
           "path": "packages/fresh-ui/registry/islands/A2uiSurfaceIsland.tsx",
           "type": "registry:component",
           "target": "@islands/A2uiSurfaceIsland.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/islands/a2ui-surface.css",
+          "type": "registry:file",
+          "target": "@assets/ui/a2ui-surface.css"
         }
       ],
       "meta": {
@@ -5572,6 +5605,12 @@
             "ai",
             "a2ui",
             "surface"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/a2ui-surface.css';"
+            }
           ]
         }
       }
@@ -5593,6 +5632,11 @@
           "path": "packages/fresh-ui/registry/islands/McpAppFrameIsland.tsx",
           "type": "registry:component",
           "target": "@islands/McpAppFrameIsland.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/islands/mcp-app-frame.css",
+          "type": "registry:file",
+          "target": "@assets/ui/mcp-app-frame.css"
         }
       ],
       "meta": {
@@ -5604,6 +5648,12 @@
             "ai",
             "mcp-apps",
             "iframe"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/mcp-app-frame.css';"
+            }
           ]
         }
       }
@@ -5614,6 +5664,7 @@
       "description": "Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.",
       "author": "NetScript",
       "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.10",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
@@ -5625,6 +5676,11 @@
           "path": "packages/fresh-ui/registry/components/ui/tool-approval-card.tsx",
           "type": "registry:component",
           "target": "@ui/tool-approval-card.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/tool-approval-card.css",
+          "type": "registry:file",
+          "target": "@assets/ui/tool-approval-card.css"
         }
       ],
       "meta": {
@@ -5636,6 +5692,12 @@
             "ai",
             "a2ui",
             "approval"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/tool-approval-card.css';"
+            }
           ]
         }
       }
@@ -5646,6 +5708,7 @@
       "description": "Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.",
       "author": "NetScript",
       "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.10",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
@@ -5657,6 +5720,11 @@
           "path": "packages/fresh-ui/registry/components/ui/flow-diagram.tsx",
           "type": "registry:component",
           "target": "@ui/flow-diagram.tsx"
+        },
+        {
+          "path": "packages/fresh-ui/registry/components/ui/flow-diagram.css",
+          "type": "registry:file",
+          "target": "@assets/ui/flow-diagram.css"
         }
       ],
       "meta": {
@@ -5668,6 +5736,12 @@
             "ai",
             "a2ui",
             "diagram"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/flow-diagram.css';"
+            }
           ]
         }
       }

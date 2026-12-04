@@ -1,4 +1,5 @@
-import { assertEquals, assertMatch, assertThrows } from '@std/assert';
+import { assert, assertEquals, assertMatch, assertThrows } from '@std/assert';
+import Color from 'npm:colorjs.io@0.5.2';
 import {
   APP_TOKEN_FILES,
   buildTokens,
@@ -131,4 +132,150 @@ Deno.test('resolveMcpUiHostStyles returns all 76 variables from bundled or custo
   );
   // Lightweight browser-safe token-config entrypoint resolves the exact same 76 variables
   assertEquals(resolveFromTokenConfig('ns-one', 'dark').variables, dark.variables);
+});
+
+function toPx(raw: string): number {
+  const m = /^(-?\d+(?:\.\d+)?)(px|rem)$/i.exec(raw.trim());
+  assert(m !== null, `Expected px or rem length, got "${raw}"`);
+  const val = Number(m[1]);
+  return m[2]!.toLowerCase() === 'rem' ? val * 16 : val;
+}
+
+function compositeOver(fg: Color, bg: Color): Color {
+  const alpha = Number(fg.alpha);
+  if (!Number.isFinite(alpha) || alpha >= 1) return fg.to('srgb');
+  const solid = fg.clone();
+  solid.alpha = 1;
+  return bg.range(solid, { space: 'srgb', premultiplied: true })(Math.max(0, alpha)).to('srgb');
+}
+
+Deno.test('76-key MCP UI styles enforce monotonic heading/weight/radius ramps, non-flat hairlines, and >= 3:1 focus ring contrast across all 24 presets x 2 schemes', () => {
+  const headingKeys = [
+    '--font-heading-xs-size',
+    '--font-heading-sm-size',
+    '--font-heading-md-size',
+    '--font-heading-lg-size',
+    '--font-heading-xl-size',
+    '--font-heading-2xl-size',
+    '--font-heading-3xl-size',
+  ] as const;
+  const weightKeys = [
+    '--font-weight-normal',
+    '--font-weight-medium',
+    '--font-weight-semibold',
+    '--font-weight-bold',
+  ] as const;
+  const radiusKeys = [
+    '--border-radius-xs',
+    '--border-radius-sm',
+    '--border-radius-md',
+    '--border-radius-lg',
+    '--border-radius-xl',
+  ] as const;
+  const ringKeys = [
+    '--color-ring-primary',
+    '--color-ring-secondary',
+    '--color-ring-inverse',
+    '--color-ring-info',
+    '--color-ring-danger',
+    '--color-ring-success',
+    '--color-ring-warning',
+  ] as const;
+
+  for (const preset of TOKEN_PRESETS) {
+    for (const scheme of ['light', 'dark'] as const) {
+      const { variables: v } = resolveMcpUiHostStyles(preset.id, scheme);
+      const label = `${preset.id}/${scheme}`;
+
+      // 1. Monotonic heading ramp (no cliffs, no regressions; non-flat presets strictly ascend at 2xl -> 3xl)
+      const headings = headingKeys.map((k) => toPx(v[k]));
+      for (let i = 1; i < headings.length; i += 1) {
+        assert(
+          headings[i]! >= headings[i - 1]!,
+          `${label}: heading ramp regressed at ${headingKeys[i]} (${headings.join(' -> ')})`,
+        );
+      }
+      if (preset.id !== 'terminal') {
+        assert(
+          headings[6]! > headings[5]!,
+          `${label}: non-flat preset 3xl (${headings[6]}px) must exceed 2xl (${headings[5]}px)`,
+        );
+      }
+
+      // 1b. Descending border emphasis against primary background (primary >= secondary >= tertiary > 1.0)
+      const bgBorder = new Color(v['--color-background-primary']).to('srgb');
+      bgBorder.alpha = 1;
+      const bRatio = (val: string) =>
+        Color.contrast(bgBorder, compositeOver(new Color(val).to('srgb'), bgBorder), 'WCAG21');
+      const bp = bRatio(v['--color-border-primary']);
+      const bs = bRatio(v['--color-border-secondary']);
+      const bt = bRatio(v['--color-border-tertiary']);
+      assert(
+        bp >= bs - 0.001 && bs >= bt - 0.001 && bt > 1.0,
+        `${label}: border contrast must descend primary >= secondary >= tertiary > 1.0 (got ${
+          bp.toFixed(3)
+        } / ${bs.toFixed(3)} / ${bt.toFixed(3)})`,
+      );
+
+      // 2. Monotonic font weights
+      const weights = weightKeys.map((k) => Number(v[k]));
+      for (let i = 1; i < weights.length; i += 1) {
+        assert(
+          weights[i]! >= weights[i - 1]!,
+          `${label}: font weight regressed at ${weightKeys[i]} (${weights.join(' -> ')})`,
+        );
+      }
+
+      // 3. Monotonic non-pill radii (pill lives strictly on --border-radius-full)
+      const radii = radiusKeys.map((k) => toPx(v[k]));
+      for (let i = 0; i < radii.length; i += 1) {
+        assert(
+          radii[i]! < 999,
+          `${label}: non-full radius ${radiusKeys[i]} leaked pill value (${v[radiusKeys[i]!]})`,
+        );
+        if (i > 0) {
+          assert(
+            radii[i]! >= radii[i - 1]!,
+            `${label}: radius regressed at ${radiusKeys[i]} (${radii.join(' -> ')})`,
+          );
+        }
+      }
+
+      // 4. Hairline shadow never collapses to transparent zero
+      assert(
+        !/^0(?:px)?\s+0(?:px)?\s+0(?:px)?(?:\s+0(?:px)?)?\s+#00000000$/i.test(
+          v['--shadow-hairline'].trim(),
+        ),
+        `${label}: --shadow-hairline must emit a hairline rule instead of invisible zero (${
+          v['--shadow-hairline']
+        })`,
+      );
+
+      // 5. Every --color-ring-* passes >= 3.0:1 WCAG 2.1 contrast on both primary and secondary backgrounds
+      const bg1 = new Color(v['--color-background-primary']).to('srgb');
+      bg1.alpha = 1;
+      const bg2 = compositeOver(new Color(v['--color-background-secondary']).to('srgb'), bg1);
+      for (const rk of ringKeys) {
+        const fg = new Color(v[rk]).to('srgb');
+        const c1 = Color.contrast(bg1, compositeOver(fg, bg1), 'WCAG21');
+        const c2 = Color.contrast(bg2, compositeOver(fg, bg2), 'WCAG21');
+        assert(
+          c1 >= 3.0 && c2 >= 3.0,
+          `${label}: ${rk} (${v[rk]}) contrast failed (< 3.0): primary=${
+            c1.toFixed(2)
+          }, secondary=${c2.toFixed(2)}`,
+        );
+      }
+    }
+  }
+
+  // Spot-check Studio Utility light heading ramp (no 15->48px cliff!) & hairline rule
+  const utilityLight = resolveMcpUiHostStyles('studio-utility', 'light').variables;
+  assertEquals(utilityLight['--font-heading-md-size'], '15px');
+  assertEquals(utilityLight['--font-heading-lg-size'], '20px');
+  assertEquals(utilityLight['--font-heading-xl-size'], '27px');
+  assertEquals(utilityLight['--font-heading-2xl-size'], '40px');
+  assertEquals(utilityLight['--font-heading-3xl-size'], '48px');
+  assertEquals(utilityLight['--font-weight-semibold'], '600');
+  assertMatch(utilityLight['--shadow-hairline'], /^0 0 0 1px #/);
 });

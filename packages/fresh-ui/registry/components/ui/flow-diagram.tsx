@@ -7,10 +7,14 @@
  */
 
 import type { JSX, VNode } from 'preact';
+import { Icon, type IconName, resolveStatusTone } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
 
 /** Visual status hint for a flow diagram node. */
 export type FlowDiagramNodeStatus = 'idle' | 'active' | 'done' | 'error';
+
+/** Aggregate lifecycle state of a {@link FlowDiagram}. */
+export type FlowDiagramState = 'running' | 'done' | 'error';
 
 /** Single declarative node rendered by {@link FlowDiagram}. */
 export interface FlowDiagramNode {
@@ -22,6 +26,8 @@ export interface FlowDiagramNode {
   readonly subtitle?: string;
   /** Optional lifecycle status (defaults to `'idle'`). */
   readonly status?: FlowDiagramNodeStatus;
+  /** Optional formatted stage duration (e.g. `'1.4 s'`). */
+  readonly duration?: string;
 }
 
 /** Directed connection between two {@link FlowDiagramNode} entries. */
@@ -46,111 +52,170 @@ export interface FlowDiagramProps extends Omit<JSX.HTMLAttributes<HTMLElement>, 
   readonly direction?: 'horizontal' | 'vertical';
   /** Optional accessible caption/title rendered above the diagram. */
   readonly title?: string;
+  /** Optional summary text overriding the derived progress summary (e.g. `'4 of 4 passed · 19.4 s'`). */
+  readonly summary?: string;
+  /** Optional explicit aggregate state overriding status derivation from `nodes`. */
+  readonly state?: FlowDiagramState;
   /** Optional selection callback invoked when an operator activates a node. */
   readonly onSelectNode?: (nodeId: string) => void;
   /** Optional additional class name. */
   readonly class?: string;
 }
 
-const NODE_BORDER_BY_STATUS: Readonly<Record<FlowDiagramNodeStatus, string>> = {
-  idle: 'var(--ns-border)',
-  active: 'var(--ns-accent)',
-  done: 'var(--ns-success, var(--ns-accent))',
-  error: 'var(--ns-destructive, var(--ns-accent))',
+const NODE_LABELS: Readonly<Record<FlowDiagramNodeStatus, string>> = {
+  done: 'Passed',
+  active: 'Running',
+  error: 'Failed',
+  idle: 'Queued',
 };
 
-/**
- * Renders a deterministic, keyboard-accessible flow diagram from typed node and edge lists.
- */
+const NODE_ICONS: Readonly<Record<FlowDiagramNodeStatus, IconName>> = {
+  done: 'circle-check',
+  active: 'loader-circle',
+  error: 'circle-alert',
+  idle: 'circle',
+};
+
+const DIAGRAM_LABELS: Readonly<Record<FlowDiagramState, string>> = {
+  running: 'Running',
+  done: 'Passed',
+  error: 'Failed',
+};
+
+const DIAGRAM_ICONS: Readonly<Record<FlowDiagramState, IconName>> = {
+  running: 'loader-circle',
+  done: 'circle-check',
+  error: 'circle-alert',
+};
+
+const LEGEND_ORDER: readonly FlowDiagramNodeStatus[] = ['done', 'active', 'error', 'idle'];
+const S = 'flow-diagram';
+
+function deriveState(nodes: readonly FlowDiagramNode[]): FlowDiagramState {
+  if (nodes.some((n) => (n.status ?? 'idle') === 'error')) return 'error';
+  if (nodes.length > 0 && nodes.every((n) => (n.status ?? 'idle') === 'done')) return 'done';
+  return 'running';
+}
+
+/** Renders a deterministic, keyboard-accessible flow diagram from typed node and edge lists. */
 export function FlowDiagram({
   nodes,
   edges = [],
   direction = 'horizontal',
   title,
+  summary,
+  state: explicitState,
   onSelectNode,
   class: className,
   ...props
 }: FlowDiagramProps): VNode {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const horizontal = direction === 'horizontal';
+  const diagramState = explicitState ?? deriveState(nodes);
+  const doneCount = nodes.filter((n) => (n.status ?? 'idle') === 'done').length;
+  const resolvedSummary = summary ??
+    (nodes.length > 0 ? `${doneCount} of ${nodes.length} passed` : '');
+  const present = new Set<FlowDiagramNodeStatus>(nodes.map((n) => n.status ?? 'idle'));
+  const legendStatuses = LEGEND_ORDER.filter((s) => present.has(s));
 
   return (
     <figure
       {...props}
       class={cn('ns-flow-diagram', className)}
-      data-scope='flow-diagram'
+      data-scope={S}
       data-part='root'
       data-direction={direction}
-      style={{
-        margin: 0,
-        padding: '1rem',
-        borderRadius: 'var(--ns-radius-lg)',
-        border: '1px solid var(--ns-border)',
-        background: 'var(--ns-surface)',
-        color: 'var(--ns-fg)',
-        fontFamily: 'var(--ns-font-sans)',
-      }}
+      data-state={diagramState}
     >
-      {title
-        ? (
-          <figcaption
-            data-scope='flow-diagram'
-            data-part='title'
-            style={{
-              marginBottom: '0.75rem',
-              fontSize: '0.875rem',
-              fontWeight: 600,
-              color: 'var(--ns-fg)',
-            }}
+      <figcaption class='ns-flow-diagram__header' data-scope={S} data-part='header'>
+        <div class='ns-flow-diagram__heading'>
+          {title
+            ? (
+              <span class='ns-flow-diagram__title' data-scope={S} data-part='title'>
+                {title}
+              </span>
+            )
+            : null}
+          {resolvedSummary
+            ? (
+              <span class='ns-flow-diagram__summary' data-scope={S} data-part='summary'>
+                {resolvedSummary}
+              </span>
+            )
+            : null}
+        </div>
+        <span
+          class='ns-flow-diagram__status-badge'
+          data-scope={S}
+          data-part='status-badge'
+          data-state={diagramState}
+          data-tone={resolveStatusTone(diagramState)}
+        >
+          <span
+            class='ns-flow-diagram__node-icon'
+            data-scope={S}
+            data-part='badge-icon'
+            data-status={diagramState === 'running' ? 'active' : diagramState}
+            aria-hidden='true'
           >
-            {title}
-          </figcaption>
-        )
-        : null}
+            <Icon name={DIAGRAM_ICONS[diagramState]} size={13} />
+          </span>
+          {DIAGRAM_LABELS[diagramState]}
+        </span>
+      </figcaption>
+
       <ol
-        data-scope='flow-diagram'
+        class='ns-flow-diagram__nodes'
+        data-scope={S}
         data-part='nodes'
-        style={{
-          display: 'flex',
-          flexDirection: horizontal ? 'row' : 'column',
-          flexWrap: horizontal ? 'wrap' : 'nowrap',
-          alignItems: horizontal ? 'center' : 'stretch',
-          gap: '0.75rem',
-          listStyle: 'none',
-          margin: 0,
-          padding: 0,
-        }}
+        data-direction={direction}
       >
         {nodes.map((node, index) => {
           const status = node.status ?? 'idle';
-          const outgoing = edges.filter((edge) => edge.from === node.id && byId.has(edge.to));
-          const cardStyle = {
-            display: 'grid',
-            gap: '0.25rem',
-            padding: '0.625rem 0.875rem',
-            minWidth: '8rem',
-            borderRadius: 'var(--ns-radius-md)',
-            border: `1px solid ${NODE_BORDER_BY_STATUS[status]}`,
-            background: 'var(--ns-surface-raised)',
-            color: 'var(--ns-fg)',
-            textAlign: 'left' as const,
-            cursor: onSelectNode ? 'pointer' : 'default',
-          };
+          const outgoing = edges.filter((e) => e.from === node.id && byId.has(e.to));
+          const hasConnector = outgoing.length > 0 || index < nodes.length - 1;
           const inner = (
             <>
+              <div class='ns-flow-diagram__node-head' data-scope={S} data-part='node-head'>
+                <span
+                  class='ns-flow-diagram__node-icon'
+                  data-scope={S}
+                  data-part='node-icon'
+                  data-status={status}
+                  aria-hidden='true'
+                >
+                  <Icon name={NODE_ICONS[status]} size={15} />
+                </span>
+                {node.duration
+                  ? (
+                    <span
+                      class='ns-flow-diagram__node-duration'
+                      data-scope={S}
+                      data-part='node-duration'
+                    >
+                      {node.duration}
+                    </span>
+                  )
+                  : null}
+              </div>
               <span
-                data-scope='flow-diagram'
-                data-part='node-label'
-                style={{ fontSize: '0.875rem', fontWeight: 600 }}
+                class='ns-flow-diagram__node-status'
+                data-scope={S}
+                data-part='node-status'
+                data-status={status}
+                data-tone={resolveStatusTone(status)}
               >
+                {NODE_LABELS[status]}
+              </span>
+              <span class='ns-flow-diagram__node-label' data-scope={S} data-part='node-label'>
                 {node.label}
               </span>
               {node.subtitle
                 ? (
                   <span
-                    data-scope='flow-diagram'
+                    class='ns-flow-diagram__node-subtitle'
+                    data-scope={S}
                     data-part='node-subtitle'
-                    style={{ fontSize: '0.75rem', color: 'var(--ns-muted-fg)' }}
                   >
                     {node.subtitle}
                   </span>
@@ -158,50 +223,59 @@ export function FlowDiagram({
                 : null}
             </>
           );
+
           return (
             <li
               key={node.id}
-              data-scope='flow-diagram'
+              class='ns-flow-diagram__node-item'
+              data-scope={S}
               data-part='node-item'
               data-node-id={node.id}
               data-status={status}
-              style={{
-                display: 'flex',
-                flexDirection: horizontal ? 'row' : 'column',
-                alignItems: 'center',
-                gap: '0.5rem',
-              }}
+              data-direction={direction}
             >
               {onSelectNode
                 ? (
                   <button
                     type='button'
-                    data-scope='flow-diagram'
+                    class='ns-flow-diagram__node'
+                    data-scope={S}
                     data-part='node'
+                    data-status={status}
+                    data-interactive='true'
                     onClick={() => onSelectNode(node.id)}
-                    style={cardStyle}
                   >
                     {inner}
                   </button>
                 )
                 : (
-                  <div data-scope='flow-diagram' data-part='node' style={cardStyle}>
+                  <div
+                    class='ns-flow-diagram__node'
+                    data-scope={S}
+                    data-part='node'
+                    data-status={status}
+                  >
                     {inner}
                   </div>
                 )}
-              {outgoing.length > 0 || index < nodes.length - 1
+              {hasConnector
                 ? (
                   <span
                     aria-hidden='true'
-                    data-scope='flow-diagram'
+                    class='ns-flow-diagram__connector'
+                    data-scope={S}
                     data-part='connector'
-                    style={{ fontSize: '0.75rem', color: 'var(--ns-muted-fg)' }}
+                    data-direction={direction}
                   >
+                    {horizontal ? <Icon name='arrow-right' size={14} /> : (
+                      <>
+                        <span class='ns-flow-diagram__rail-stem' />
+                        <Icon name='chevron-down' size={13} />
+                      </>
+                    )}
                     {outgoing[0]?.label
-                      ? `${horizontal ? '→' : '↓'} ${outgoing[0].label}`
-                      : horizontal
-                      ? '→'
-                      : '↓'}
+                      ? <span class='ns-flow-diagram__connector-label'>{outgoing[0].label}</span>
+                      : null}
                   </span>
                 )
                 : null}
@@ -209,26 +283,46 @@ export function FlowDiagram({
           );
         })}
       </ol>
-      {edges.length > 0
+
+      {legendStatuses.length > 0
         ? (
           <ul
-            data-scope='flow-diagram'
-            data-part='edges'
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '0.5rem',
-              listStyle: 'none',
-              margin: '0.75rem 0 0',
-              padding: 0,
-              fontSize: '0.75rem',
-              color: 'var(--ns-muted-fg)',
-            }}
+            class='ns-flow-diagram__legend'
+            data-scope={S}
+            data-part='legend'
+            aria-label='Stage status legend'
           >
-            {edges.map((edge, index) => (
+            {legendStatuses.map((status) => (
               <li
-                key={edge.id ?? `${edge.from}-${edge.to}-${index}`}
-                data-scope='flow-diagram'
+                key={status}
+                class='ns-flow-diagram__legend-item'
+                data-scope={S}
+                data-part='legend-item'
+                data-status={status}
+                data-tone={resolveStatusTone(status)}
+              >
+                <span
+                  class='ns-flow-diagram__legend-icon'
+                  data-status={status}
+                  aria-hidden='true'
+                >
+                  <Icon name={NODE_ICONS[status]} size={13} />
+                </span>
+                <span>{NODE_LABELS[status]}</span>
+              </li>
+            ))}
+          </ul>
+        )
+        : null}
+
+      {edges.length > 0
+        ? (
+          <ul class='ns-flow-diagram__edges' data-scope={S} data-part='edges'>
+            {edges.map((edge, idx) => (
+              <li
+                key={edge.id ?? `${edge.from}-${edge.to}-${idx}`}
+                class='ns-flow-diagram__edge'
+                data-scope={S}
                 data-part='edge'
               >
                 {byId.get(edge.from)?.label ?? edge.from} → {byId.get(edge.to)?.label ?? edge.to}
