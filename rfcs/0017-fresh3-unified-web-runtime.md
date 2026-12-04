@@ -1,11 +1,11 @@
 ---
 rfc: 0017
 title: NetScript-Owned Fresh 3 Web Runtime (Vite 8 + Nitro v3 + Preact 11) and Unified Single-Runtime Deployment
-status: Draft
+status: Accepted
 authors: ['@rickylabs']
 created: 2026-12-03
-tracking-issue: Pending milestone/epic creation upon Round-9 Hydrogen verification PASS
-target-milestone: Fresh 3 & Unified Web Runtime
+tracking-issue: https://github.com/rickylabs/netscript/issues/2803
+target-milestone: Fresh 3 Web Runtime
 ---
 
 # NetScript-Owned Fresh 3 Web Runtime (Vite 8 + Nitro v3 + Preact 11) and Unified Single-Runtime Deployment
@@ -1589,8 +1589,10 @@ This proposal upgrades the runtime baseline (`Fresh 2` + `Vite 7` + `Preact 10` 
 
 Non-blocking details resolved within their assigned slices:
 
-1. **RFC number & acceptance:** Assigned `RFC 0017` (`rfcs/0017-fresh3-unified-web-runtime.md`) in
-   Draft; acceptance and epic filing remain pending owner confirmation.
+1. **RFC number & acceptance:** Assigned `RFC 0017` (`rfcs/0017-fresh3-unified-web-runtime.md`);
+   **Accepted** on `2026-12-04` and tracked via
+   [Epic `#2803`](https://github.com/rickylabs/netscript/issues/2803) (`Fresh 3 Web Runtime`
+   milestone `#38`), with slice execution scheduled to start Wednesday, `2026-12-09`.
 2. **Nitro preset selection override (`netscript.config.ts` vs `--target` flag):** Finalize CLI
    override ergonomics (`NITRO_PRESET=deno-server | node-server`) inside `[web-runtime S6a]`.
 
