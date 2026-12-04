@@ -84,6 +84,13 @@ interface DenoInfoModuleJson {
   readonly mediaType?: string;
   readonly error?: string;
   readonly dependencies?: readonly DenoInfoDependencyJson[];
+  readonly typesDependency?: {
+    readonly specifier?: string;
+    readonly dependency?: {
+      readonly specifier?: string;
+      readonly error?: string;
+    };
+  };
 }
 
 interface DenoInfoJson {
@@ -769,6 +776,7 @@ async function recoverDualAttributedCodeImports(
   source: string,
   extension: string,
   jsxTranspiler: JsxSwcTranspiler,
+  preTranspiledCode?: string,
 ): Promise<ImportReference[]> {
   if (!refs.some((ref) => isNonJsImportType(ref.importType))) {
     return [...refs];
@@ -786,17 +794,21 @@ async function recoverDualAttributedCodeImports(
   const isJsx = extension === '.tsx' || extension === '.jsx';
   let tokenSource = source;
   if (isJsx) {
-    const transpiled = await jsxTranspiler.transpile(
-      resolvedRoot,
-      source,
-      extension as '.tsx' | '.jsx',
-    );
-    if (!transpiled.ok) {
-      throw new Error(
-        `Failed to transpile JSX module for dual-import discovery: ${transpiled.error}`,
+    if (preTranspiledCode !== undefined) {
+      tokenSource = preTranspiledCode;
+    } else {
+      const transpiled = await jsxTranspiler.transpile(
+        resolvedRoot,
+        source,
+        extension as '.tsx' | '.jsx',
       );
+      if (!transpiled.ok) {
+        throw new Error(
+          `Failed to transpile JSX module for dual-import discovery: ${transpiled.error}`,
+        );
+      }
+      tokenSource = transpiled.code;
     }
-    tokenSource = transpiled.code;
   }
   const tokenRefs = extractModuleReferences(tokenSource, false);
   const augmented = [...refs];
@@ -820,7 +832,8 @@ async function verifyDataModuleSyntax(
   dataSpec: string,
   mediaType: string | undefined,
   tempDir: string,
-): Promise<string | null> {
+  jsxTranspiler: JsxSwcTranspiler,
+): Promise<{ readonly body: string; readonly transpiledCode?: string } | null> {
   const ext = extensionForDenoMediaType(mediaType);
   if (!ext) return null;
   const response = await fetch(dataSpec);
@@ -833,7 +846,16 @@ async function verifyDataModuleSyntax(
       `Failed to parse data module for ${label}: ${dataSpec} (${syntax.error})`,
     );
   }
-  return body;
+  if (ext === '.tsx' || ext === '.jsx') {
+    const transpiled = await jsxTranspiler.transpile(resolvedRoot, body, ext);
+    if (!transpiled.ok) {
+      throw new Error(
+        `Failed to transpile JSX data module for ${label}: ${dataSpec} (${transpiled.error})`,
+      );
+    }
+    return { body, transpiledCode: transpiled.code };
+  }
+  return { body };
 }
 
 async function extractCodeImportsViaDenoInfo(
@@ -864,12 +886,23 @@ async function extractCodeImportsViaDenoInfo(
       `Cached-only compilation failed for ${label}: syntax error in cached module ${moduleUrl}: ${syntaxResult.error}`,
     );
   }
+  let preTranspiledCode: string | undefined;
+  if (extension === '.tsx' || extension === '.jsx') {
+    const transpiled = await jsxTranspiler.transpile(resolvedRoot, source, extension);
+    if (!transpiled.ok) {
+      throw new Error(
+        `Cached-only compilation failed for ${label}: failed to transpile JSX module ${moduleUrl}: ${transpiled.error}`,
+      );
+    }
+    preTranspiledCode = transpiled.code;
+  }
   return await recoverDualAttributedCodeImports(
     resolvedRoot,
     firstResult.refs,
     source,
     extension,
     jsxTranspiler,
+    preTranspiledCode,
   );
 }
 
@@ -937,23 +970,25 @@ async function extractDataModuleImportsViaDenoInfo(
   if (!isJsCodeModule(dataMod)) {
     return { finalUrl: dataSpec, refs: [] };
   }
-  const dataBody = await verifyDataModuleSyntax(
+  const dataVerified = await verifyDataModuleSyntax(
     resolvedRoot,
     label,
     dataSpec,
     dataMod.mediaType,
     inspectDir,
+    jsxTranspiler,
   );
   const refs = extractCodeDepsFromModule(dataMod);
-  if (dataBody !== null) {
+  if (dataVerified !== null) {
     return {
       finalUrl: dataSpec,
       refs: await recoverDualAttributedCodeImports(
         resolvedRoot,
         refs,
-        dataBody,
+        dataVerified.body,
         extensionForDenoMediaType(dataMod.mediaType) ?? '.ts',
         jsxTranspiler,
+        dataVerified.transpiledCode,
       ),
     };
   }
@@ -1662,6 +1697,15 @@ async function traverseCachedRemoteModules(
         );
         if (offlineBare) {
           localPaths.push(...offlineBare.localPaths);
+          if (offlineBare.dataCodeModules.length > 0) {
+            await verifyDiscoveredCodeModulesSyntax(
+              resolvedRoot,
+              label,
+              [],
+              offlineBare.dataCodeModules,
+              jsxTranspiler,
+            );
+          }
           for (const nextEntry of offlineBare.unresolvedRemoteHttpEntries) {
             const nextKey = `${nextEntry.url}\0${nextEntry.importType ?? ''}`;
             if (!visitedRemoteKeys.has(nextKey)) {
@@ -1707,6 +1751,7 @@ async function verifyDiscoveredCodeModulesSyntax(
   label: string,
   remoteModules: DenoInfoScanResult['remoteCodeModules'],
   dataModules: DenoInfoScanResult['dataCodeModules'],
+  jsxTranspiler: JsxSwcTranspiler,
 ): Promise<void> {
   if (remoteModules.length === 0 && dataModules.length === 0) return;
 
@@ -1726,6 +1771,14 @@ async function verifyDiscoveredCodeModulesSyntax(
           `Failed to parse remote dependency for ${label}: ${mod.specifier} (${syntax.error})`,
         );
       }
+      if (ext === '.tsx' || ext === '.jsx') {
+        const transpiled = await jsxTranspiler.transpile(resolvedRoot, source, ext);
+        if (!transpiled.ok) {
+          throw new Error(
+            `Failed to transpile remote JSX dependency for ${label}: ${mod.specifier} (${transpiled.error})`,
+          );
+        }
+      }
     }
     for (const dataMod of dataModules) {
       await verifyDataModuleSyntax(
@@ -1734,6 +1787,7 @@ async function verifyDiscoveredCodeModulesSyntax(
         dataMod.specifier,
         dataMod.mediaType,
         tempDir,
+        jsxTranspiler,
       );
     }
   } finally {
@@ -1788,6 +1842,7 @@ async function discoverLocalModulesViaDenoInfo(
         label,
         [],
         offline.dataCodeModules,
+        jsxTranspiler,
       );
     }
     if (offline.unresolvedRemoteHttpEntries.length > 0) {
@@ -1835,6 +1890,7 @@ async function discoverLocalModulesViaDenoInfo(
         label,
         online.remoteCodeModules,
         online.dataCodeModules,
+        jsxTranspiler,
       );
     }
     return { inspectedLocalPaths: online.localPaths, discoveredLocalPaths: [] };
@@ -1846,6 +1902,7 @@ async function discoverLocalModulesViaDenoInfo(
       label,
       [],
       offline.dataCodeModules,
+      jsxTranspiler,
     );
   }
 
@@ -2193,6 +2250,18 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
               imports[key] = target;
             }
           };
+          const stubSpec = (spec: unknown, isJson: boolean) => {
+            if (typeof spec !== 'string' || spec.length === 0 || spec.startsWith('node:')) return;
+            if (spec.startsWith('./') || spec.startsWith('../') || spec.startsWith('/')) {
+              try {
+                setStub(new URL(spec, inputUrl).href, isJson);
+              } catch {
+                // Ignore invalid relative specifiers cleanly.
+              }
+            } else {
+              setStub(spec, isJson);
+            }
+          };
 
           for (const dep of rootMod.dependencies ?? []) {
             if (
@@ -2201,30 +2270,14 @@ function createJsxSwcTranspiler(): JsxSwcTranspiler {
             ) {
               continue;
             }
-            const rawSpec = dep.specifier;
-            if (rawSpec.length === 0 || rawSpec.startsWith('node:')) continue;
             const isJson = dep.assertionType === 'json';
-            if (rawSpec.startsWith('./') || rawSpec.startsWith('../') || rawSpec.startsWith('/')) {
-              try {
-                setStub(new URL(rawSpec, inputUrl).href, isJson);
-              } catch {
-                // Ignore invalid relative specifiers cleanly.
-              }
-            } else {
-              setStub(rawSpec, isJson);
-            }
-            if (
-              typeof dep.code?.specifier === 'string' &&
-              !dep.code.specifier.startsWith('node:')
-            ) {
-              setStub(dep.code.specifier, isJson);
-            }
-            if (
-              typeof dep.type?.specifier === 'string' &&
-              !dep.type.specifier.startsWith('node:')
-            ) {
-              setStub(dep.type.specifier, isJson);
-            }
+            stubSpec(dep.specifier, isJson);
+            stubSpec(dep.code?.specifier, isJson);
+            stubSpec(dep.type?.specifier, isJson);
+          }
+          if (rootMod.typesDependency) {
+            stubSpec(rootMod.typesDependency.specifier, false);
+            stubSpec(rootMod.typesDependency.dependency?.specifier, false);
           }
 
           await Deno.writeTextFile(

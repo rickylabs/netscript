@@ -3059,6 +3059,34 @@ self.onmessage = async () => {
           { headers: { 'content-type': 'application/typescript' } },
         );
       }
+      if (pathname === '/bad-data-tsx-dual-mid.ts') {
+        const origin = new URL(req.url).origin;
+        const dataUrl = `data:text/tsx;base64,${
+          btoa(
+            `/** @jsxRuntime precompile */\nimport rawSrc from "${origin}/dual-shared.ts" with { type: "text" };\nimport { spawnChild as baseSpawn } from "${origin}/dual-shared.ts";\nexport function spawnChild() {\n  const node = <span />;\n  if (!node || !rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
+          )
+        }#v1`;
+        return new Response(`export { spawnChild } from ${JSON.stringify(dataUrl)};\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/bad-data-jsx-esm-mid.ts') {
+        const origin = new URL(req.url).origin;
+        const dataUrl = `data:text/jsx;base64,${
+          btoa(
+            `/** @jsxRuntime precompile */\nimport { spawnChild as baseSpawn } from "${origin}/dual-shared.ts";\nexport function spawnChild() {\n  const node = <span />;\n  return node ? baseSpawn() : "";\n}\n`,
+          )
+        }#v1`;
+        return new Response(`export { spawnChild } from ${JSON.stringify(dataUrl)};\n`, {
+          headers: { 'content-type': 'application/typescript' },
+        });
+      }
+      if (pathname === '/bad-remote-jsx-mid.tsx') {
+        return new Response(
+          `/** @jsxRuntime precompile */\nexport { spawnChild } from "https://example.test/remote-spawn-leaf.ts";\nexport const node = <span />;\n`,
+          { headers: { 'content-type': 'application/typescript' } },
+        );
+      }
       if (pathname === '/trailing-slash-helper/') {
         trailingSlashHits += 1;
         return new Response(
@@ -3124,6 +3152,7 @@ self.onmessage = async () => {
     let ffIgnoreJsxBinPath = '';
     try {
       const port = server.addr.port;
+      const remoteOrigin = `http://127.0.0.1:${port}`;
       const remoteSvc = join(remoteProject, 'services', 'remote-mid-worker');
       await Deno.mkdir(join(remoteSvc, 'src'), { recursive: true });
       await Deno.mkdir(join(remoteSvc, 'lib'), { recursive: true });
@@ -3157,7 +3186,7 @@ self.onmessage = async () => {
       );
       await Deno.writeTextFile(
         join(remoteSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/mid.ts';`),
       );
       await Deno.writeTextFile(
         join(remoteSvc, 'src', 'main.ts'),
@@ -3243,7 +3272,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(dynSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(dynSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/dyn-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(dynSvc, 'src', 'main.ts'),
@@ -3351,7 +3380,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(errSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(errSvc, 'lib', 'worker.ts'),
-        `import { missing } from 'http://127.0.0.1:${port}/missing-404.ts';
+        `import { missing } from '${remoteOrigin}/missing-404.ts';
 self.onmessage = () => { self.postMessage(missing); };
 `,
       );
@@ -3438,7 +3467,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(scopedSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(scopedSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/scoped-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/scoped-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(scopedSvc, 'src', 'main.ts'),
@@ -3539,7 +3568,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(mixNpmSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(mixNpmSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mix-npm.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/dyn-mix-npm.ts';`),
       );
       await Deno.writeTextFile(
         join(mixNpmSvc, 'src', 'main.ts'),
@@ -3603,7 +3632,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(mixJsrSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(mixJsrSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/dyn-mix-jsr.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/dyn-mix-jsr.ts';`),
       );
       await Deno.writeTextFile(
         join(mixJsrSvc, 'src', 'main.ts'),
@@ -3771,7 +3800,7 @@ w.postMessage('go');
       await Deno.mkdir(join(jsonStaticSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(jsonStaticSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/json-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/json-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(jsonStaticSvc, 'src', 'main.ts'),
@@ -3831,7 +3860,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(jsonDynSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(jsonDynSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/json-dyn-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/json-dyn-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(jsonDynSvc, 'src', 'main.ts'),
@@ -3942,7 +3971,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(bridgeSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(bridgeSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/bridge-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/bridge-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(bridgeSvc, 'src', 'main.ts'),
@@ -4044,7 +4073,7 @@ console.log(JSON.stringify(result));
       await Deno.writeTextFile(
         join(doubleMapSvc, 'lib', 'worker.ts'),
         relayWorkerSource(
-          `import { spawnChild } from 'http://127.0.0.1:${port}/double-map-mid.ts';`,
+          `import { spawnChild } from '${remoteOrigin}/double-map-mid.ts';`,
         ),
       );
       await Deno.writeTextFile(
@@ -4156,7 +4185,7 @@ console.log(JSON.stringify(result));
       await Deno.writeTextFile(
         join(doubleMapNpmSvc, 'lib', 'worker.ts'),
         relayWorkerSource(
-          `import { spawnChild } from 'http://127.0.0.1:${port}/double-map-npm-mid.ts';`,
+          `import { spawnChild } from '${remoteOrigin}/double-map-npm-mid.ts';`,
         ),
       );
       await Deno.writeTextFile(
@@ -4216,7 +4245,7 @@ w.postMessage('go');
       await Deno.mkdir(join(dataMidSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(dataMidSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/data-mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/data-mid.ts';`),
       );
       await Deno.writeTextFile(
         join(dataMidSvc, 'src', 'main.ts'),
@@ -4323,7 +4352,7 @@ console.log(JSON.stringify(result));
       await Deno.writeTextFile(
         join(importTypeSvc, 'lib', 'worker.ts'),
         relayWorkerSource(
-          `import { spawnChild } from 'http://127.0.0.1:${port}/import-type-mid.ts';`,
+          `import { spawnChild } from '${remoteOrigin}/import-type-mid.ts';`,
         ),
       );
       await Deno.writeTextFile(
@@ -4469,7 +4498,7 @@ console.log(JSON.stringify(result));
       await Deno.writeTextFile(
         join(dataFragSvc, 'lib', 'worker.ts'),
         relayWorkerSource(
-          `import { spawnChild } from 'http://127.0.0.1:${port}/data-frag-mid.ts';`,
+          `import { spawnChild } from '${remoteOrigin}/data-frag-mid.ts';`,
         ),
       );
       await Deno.writeTextFile(
@@ -4557,7 +4586,7 @@ console.log(JSON.stringify(result));
         await Deno.writeTextFile(
           join(genericSvc, 'lib', 'worker.ts'),
           relayWorkerSource(
-            `import { spawnChild } from 'http://127.0.0.1:${port}/${remoteFile}';`,
+            `import { spawnChild } from '${remoteOrigin}/${remoteFile}';`,
           ),
         );
         await Deno.writeTextFile(
@@ -4659,7 +4688,7 @@ export namespace JSX {
       await Deno.writeTextFile(
         join(autoJsxRemoteSvc, 'lib', 'worker.ts'),
         relayWorkerSource(
-          `import { spawnChild } from 'http://127.0.0.1:${port}/auto-jsx-view.tsx';`,
+          `import { spawnChild } from '${remoteOrigin}/auto-jsx-view.tsx';`,
         ),
       );
       await Deno.writeTextFile(
@@ -4786,7 +4815,7 @@ console.log(JSON.stringify(result));
         await Deno.mkdir(join(badSvc, 'lib'), { recursive: true });
         await Deno.writeTextFile(
           join(badSvc, 'lib', 'worker.ts'),
-          relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/${remotePath}';`),
+          relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/${remotePath}';`),
         );
         await Deno.writeTextFile(
           join(badSvc, 'src', 'main.ts'),
@@ -4859,7 +4888,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(goodNoextSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(goodNoextSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/noext-good-jsx';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/noext-good-jsx';`),
       );
       await Deno.writeTextFile(
         join(goodNoextSvc, 'src', 'main.ts'),
@@ -4944,8 +4973,7 @@ console.log(JSON.stringify(result));
       const rawAssetCases = [
         {
           name: 'reqbundle-static-text',
-          workerBody:
-            `import prefix from 'http://127.0.0.1:${port}/prefix.txt' with { type: 'text' };
+          workerBody: `import prefix from '${remoteOrigin}/prefix.txt' with { type: 'text' };
 import { spawnLeafOnly } from '../../remote-mid-worker/lib/leaf-only.ts';
 self.onmessage = async () => {
   try {
@@ -4962,7 +4990,7 @@ self.onmessage = async () => {
           workerBody: `import { spawnLeafOnly } from '../../remote-mid-worker/lib/leaf-only.ts';
 self.onmessage = async () => {
   try {
-    const mod = await import('http://127.0.0.1:${port}/prefix.txt', { with: { type: 'text' } });
+    const mod = await import('${remoteOrigin}/prefix.txt', { with: { type: 'text' } });
     const leaf = await spawnLeafOnly();
     self.postMessage(\`\${mod.default}\${leaf}\`);
   } catch (err) {
@@ -4973,8 +5001,7 @@ self.onmessage = async () => {
         },
         {
           name: 'reqbundle-static-bytes',
-          workerBody:
-            `import prefixBytes from 'http://127.0.0.1:${port}/prefix.bin' with { type: 'bytes' };
+          workerBody: `import prefixBytes from '${remoteOrigin}/prefix.bin' with { type: 'bytes' };
 import { spawnLeafOnly } from '../../remote-mid-worker/lib/leaf-only.ts';
 self.onmessage = async () => {
   try {
@@ -4991,7 +5018,7 @@ self.onmessage = async () => {
           workerBody: `import { spawnLeafOnly } from '../../remote-mid-worker/lib/leaf-only.ts';
 self.onmessage = async () => {
   try {
-    const mod = await import('http://127.0.0.1:${port}/prefix.bin', { with: { type: 'bytes' } });
+    const mod = await import('${remoteOrigin}/prefix.bin', { with: { type: 'bytes' } });
     const leaf = await spawnLeafOnly();
     self.postMessage(\`\${new TextDecoder().decode(mod.default)}\${leaf}\`);
   } catch (err) {
@@ -5050,8 +5077,8 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(dualSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(dualSvc, 'lib', 'worker.ts'),
-        `import rawSource from 'http://127.0.0.1:${port}/dual-text-esm.ts' with { type: 'text' };
-import { spawnChild } from 'http://127.0.0.1:${port}/dual-text-esm.ts';
+        `import rawSource from '${remoteOrigin}/dual-text-esm.ts' with { type: 'text' };
+import { spawnChild } from '${remoteOrigin}/dual-text-esm.ts';
 self.onmessage = async () => {
   try {
     if (!rawSource.includes('spawnChild')) {
@@ -5475,7 +5502,7 @@ console.log(JSON.stringify(result));
           await Deno.writeTextFile(
             join(svcDir, 'lib', 'worker.ts'),
             relayWorkerSource(
-              `import { spawnChild } from 'http://127.0.0.1:${port}/${dualCase.remotePath}';`,
+              `import { spawnChild } from '${remoteOrigin}/${dualCase.remotePath}';`,
             ),
           );
           await Deno.writeTextFile(
@@ -5543,7 +5570,7 @@ console.log(JSON.stringify(result));
         await Deno.mkdir(join(localDataDualSvc, 'lib'), { recursive: true });
         const localDataDualUrl = `data:application/typescript;base64,${
           btoa(
-            `import rawSrc from "http://127.0.0.1:${port}/dual-text-esm.ts" with { type: "text" };\nimport { spawnChild as baseSpawn } from "http://127.0.0.1:${port}/dual-text-esm.ts";\nexport function spawnChild() {\n  if (!rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
+            `import rawSrc from "${remoteOrigin}/dual-text-esm.ts" with { type: "text" };\nimport { spawnChild as baseSpawn } from "${remoteOrigin}/dual-text-esm.ts";\nexport function spawnChild() {\n  if (!rawSrc.includes("spawnChild")) throw new Error("missing text");\n  return baseSpawn();\n}\n`,
           )
         }#v1`;
         await Deno.writeTextFile(
@@ -5843,7 +5870,7 @@ console.log(JSON.stringify(result));
       await Deno.mkdir(join(wsRemoteSvc, 'lib'), { recursive: true });
       await Deno.writeTextFile(
         join(wsRemoteSvc, 'lib', 'worker.ts'),
-        relayWorkerSource(`import { spawnChild } from 'http://127.0.0.1:${port}/mid.ts';`),
+        relayWorkerSource(`import { spawnChild } from '${remoteOrigin}/mid.ts';`),
       );
       await Deno.writeTextFile(
         join(wsRemoteSvc, 'src', 'main.ts'),
@@ -6121,15 +6148,13 @@ console.log(String(Boolean(w)));
         await Deno.writeTextFile(join(svcDir, 'lib', 'decoy.ts'), leafWorkerSource('decoy'));
         await Deno.writeTextFile(
           join(svcDir, 'lib', `worker.${workerExt}`),
-          `${
-            includeSlashAndTypeRef ? '/// <reference types="npm:@types/node" />\n' : ''
-          }import { label as ctorLabel } from 'constructor';
+          `/// <reference types="npm:@types/node" />\nimport { label as ctorLabel } from 'constructor';
 import { label as toStrLabel } from 'toString';
 import { label as protoLabel } from '__proto__';
 import { spawnChild } from 'https://example.test/remote-spawn-leaf.ts';
 ${
             includeSlashAndTypeRef
-              ? `import { slashTag } from 'http://127.0.0.1:${port}/trailing-slash-helper/';\n`
+              ? `import { slashTag } from '${remoteOrigin}/trailing-slash-helper/';\n`
               : ''
           }const h = (_tag${workerExt === 'tsx' ? ': unknown' : ''}, _props${
             workerExt === 'tsx' ? ': Record<string, unknown> | null' : ''
@@ -6169,12 +6194,12 @@ console.log(JSON.stringify(result));
 
       const dataTsxValidUrl = `data:text/tsx;base64,${
         btoa(
-          `/** @jsx h */\nimport { label as ctorLabel } from 'constructor';\nimport rawSrc from 'http://127.0.0.1:${port}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from 'http://127.0.0.1:${port}/dual-shared.ts';\nconst h = (_tag: unknown, _props: Record<string, unknown> | null) => ({ ok: true });\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node.ok || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  const base = await baseSpawn();\n  return \`\${base}:\${ctorLabel}\`;\n}\n`,
+          `/** @jsx h */\nimport { label as ctorLabel } from 'constructor';\nimport rawSrc from '${remoteOrigin}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from '${remoteOrigin}/dual-shared.ts';\nconst h = (_tag: unknown, _props: Record<string, unknown> | null) => ({ ok: true });\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node.ok || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  const base = await baseSpawn();\n  return \`\${base}:\${ctorLabel}\`;\n}\n`,
         )
       }#v1`;
       const dataTsxFailUrl = `data:text/tsx;base64,${
         btoa(
-          `/** @jsxRuntime precompile */\nimport rawSrc from 'http://127.0.0.1:${port}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from 'http://127.0.0.1:${port}/dual-shared.ts';\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  return baseSpawn();\n}\n`,
+          `/** @jsxRuntime precompile */\nimport rawSrc from '${remoteOrigin}/dual-shared.ts' with { type: 'text' };\nimport { spawnChild as baseSpawn } from '${remoteOrigin}/dual-shared.ts';\nexport async function spawnChild() {\n  const node = <span />;\n  if (!node || !rawSrc.includes('spawnChild')) throw new Error('missing text');\n  return baseSpawn();\n}\n`,
         )
       }#v1`;
 
@@ -6190,6 +6215,32 @@ console.log(JSON.stringify(result));
         await Deno.writeTextFile(
           join(svcDir, 'lib', 'worker.ts'),
           relayWorkerSource(`import { spawnChild } from ${JSON.stringify(targetDataUrl)};`),
+        );
+        await Deno.writeTextFile(
+          join(svcDir, 'src', 'main.ts'),
+          `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+        );
+      }
+
+      const badRemoteFailSpecs = [
+        ['bad-data-tsx-dual', `http://127.0.0.1:${port}/bad-data-tsx-dual-mid.ts`],
+        ['bad-data-jsx-esm', `http://127.0.0.1:${port}/bad-data-jsx-esm-mid.ts`],
+        ['bad-remote-jsx', `http://127.0.0.1:${port}/bad-remote-jsx-mid.tsx`],
+      ] as const;
+      for (const [svcName, midUrl] of badRemoteFailSpecs) {
+        const svcDir = join(protoAliasRoot, 'services', svcName);
+        await Deno.mkdir(join(svcDir, 'src'), { recursive: true });
+        await Deno.mkdir(join(svcDir, 'lib'), { recursive: true });
+        await Deno.writeTextFile(
+          join(svcDir, 'lib', 'worker.ts'),
+          relayWorkerSource(`import { spawnChild } from ${JSON.stringify(midUrl)};`),
         );
         await Deno.writeTextFile(
           join(svcDir, 'src', 'main.ts'),
@@ -6229,6 +6280,26 @@ console.log(JSON.stringify(result));
         }
         assertEquals(trailingSlashHits, 1);
         assertEquals(dualSharedHits, 1);
+
+        // Pre-populate DENO_DIR/remote for the broken JSX HTTP intermediaries via `deno test --no-run`
+        // (which caches the remote files without invoking JSX SWC emit).
+        for (const [svcName] of badRemoteFailSpecs) {
+          const primeOut = await new Deno.Command('deno', {
+            args: [
+              'test',
+              '--no-run',
+              '--no-check',
+              '--no-lock',
+              '--allow-import',
+              `--config=${join(protoAliasRoot, 'deno.json')}`,
+              join(protoAliasRoot, 'services', svcName, 'lib', 'worker.ts'),
+            ],
+            stdin: 'null',
+            stdout: 'piped',
+            stderr: 'piped',
+          }).output();
+          assertEquals(primeOut.success, true, new TextDecoder().decode(primeOut.stderr));
+        }
 
         for (
           const [svcName, extraName] of [
@@ -6326,6 +6397,38 @@ console.log(JSON.stringify(result));
             .then(() => true, () => false),
           false,
         );
+
+        for (const [svcName] of badRemoteFailSpecs) {
+          const failCached = await compileTarget(
+            {
+              name: `${svcName}-cached`,
+              type: 'service',
+              entrypoint: `services/${svcName}/src/main.ts`,
+              workdir: `services/${svcName}`,
+              permissions: ['--allow-all'],
+            },
+            {
+              projectRoot: protoAliasRoot,
+              binDir,
+              cachedOnly: true,
+              bundleExternal: [],
+              bundleExternalImports: {},
+            },
+          );
+          assertEquals(failCached.success, false, `${svcName}-cached unexpectedly succeeded`);
+          assertEquals(failCached.bundled, false);
+          assertEquals(npmRegistryHits, 0);
+          assertStringIncludes((failCached.error ?? '').toLowerCase(), 'transpile');
+          assertEquals(
+            await Deno.stat(failCached.outputPath).then(() => true, () => false),
+            false,
+          );
+          assertEquals(
+            await Deno.stat(join(protoAliasRoot, `.compile-${svcName}-cached.json`))
+              .then(() => true, () => false),
+            false,
+          );
+        }
       } finally {
         Deno.env.set('DENO_DIR', cacheDir);
         if (prevNpmRegistry === undefined) {
@@ -6333,6 +6436,37 @@ console.log(JSON.stringify(result));
         } else {
           Deno.env.set('NPM_CONFIG_REGISTRY', prevNpmRegistry);
         }
+      }
+
+      for (const [svcName] of badRemoteFailSpecs) {
+        const failReqBundle = await compileTarget(
+          {
+            name: `${svcName}-reqbundle`,
+            type: 'service',
+            entrypoint: `services/${svcName}/src/main.ts`,
+            workdir: `services/${svcName}`,
+            permissions: ['--allow-all'],
+          },
+          {
+            projectRoot: protoAliasRoot,
+            binDir,
+            requireBundle: true,
+            bundleExternal: [],
+            bundleExternalImports: {},
+          },
+        );
+        assertEquals(failReqBundle.success, false, `${svcName}-reqbundle unexpectedly succeeded`);
+        assertEquals(failReqBundle.bundled, false);
+        assertStringIncludes((failReqBundle.error ?? '').toLowerCase(), 'transpile');
+        assertEquals(
+          await Deno.stat(failReqBundle.outputPath).then(() => true, () => false),
+          false,
+        );
+        assertEquals(
+          await Deno.stat(join(protoAliasRoot, `.compile-${svcName}-reqbundle.json`))
+            .then(() => true, () => false),
+          false,
+        );
       }
 
       for (
