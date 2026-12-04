@@ -10,7 +10,11 @@
 
 import type { Context, Hono } from 'hono';
 import { createServiceLogger } from '@netscript/logger';
-import { createOpenAPIHandler, createRPCHandler } from '../primitives/handlers.ts';
+import {
+  createOpenAPIHandler,
+  createRPCHandler,
+  type RPCHandlerConfig,
+} from '../primitives/handlers.ts';
 import type { ServiceRouter } from '../types.ts';
 
 /** Options that shape oRPC endpoint registration. */
@@ -34,6 +38,10 @@ export interface RpcWiringOptions {
   rpcRouter?: ServiceRouter;
   /** Enable oRPC response-header emission for procedure middleware (for example `Retry-After`). */
   responseHeaders?: boolean;
+  /** Enable oRPC `CORSPlugin` (default: `true`). Pass `false` to opt out. */
+  cors?: boolean;
+  /** Enable oRPC `ZodSmartCoercionPlugin` on the OpenAPI handler (default: `true`). Pass `false` to opt out. */
+  smartCoercion?: boolean;
 }
 
 const warnedLegacyRpcPaths = new Set<string>();
@@ -65,11 +73,13 @@ export function wireRpc(
   options?: RpcWiringOptions,
 ): void {
   const { rpcPath, apiPath } = resolveRpcWiringPaths(options);
-  const handlerConfig = {
+  const handlerConfig: RPCHandlerConfig = {
     serviceName,
     debug: options?.debug,
     redactFields: options?.redactFields,
     ...(options?.responseHeaders ? { responseHeaders: true } : {}),
+    ...(options?.cors !== undefined ? { cors: options.cors } : {}),
+    ...(options?.smartCoercion !== undefined ? { smartCoercion: options.smartCoercion } : {}),
   };
 
   const rpcHandler = createRPCHandler(options?.rpcRouter ?? router, handlerConfig);
