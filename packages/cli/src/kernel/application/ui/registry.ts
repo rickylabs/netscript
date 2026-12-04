@@ -202,6 +202,16 @@ export async function removeUiRegistryItem(
   const projectRoot = resolve(projectRootInput);
   const item = freshUiRegistryManifest.items.find((candidate) => candidate.name === name);
   if (!item) throw new Error(`Unknown Fresh UI registry item: ${name}`);
+  // Without a lock, installed copies are the only record of declared composition seams: refuse to
+  // delete a dependency that another installed item still imports, matching the locked path.
+  const installedBefore = (await listUiRegistryItems(projectRoot, fs)).items;
+  const dependents = installedBefore.filter((candidate) =>
+    candidate.name !== name && candidate.installed &&
+    candidate.registryDependencies?.includes(name)
+  ).map((candidate) => candidate.name);
+  if (dependents.length) {
+    throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
+  }
   const removed: string[] = [];
   for (const file of item.files) {
     const target = resolveTarget(projectRoot, file.target);

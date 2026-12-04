@@ -4,7 +4,7 @@ import { dirname, posix, resolve } from 'node:path';
 import process from 'node:process';
 import { Buffer } from 'node:buffer';
 import type { AxeResults } from 'axe-core';
-import { fingerprints } from './accessibility.ts';
+import { assertStableBaseline, fingerprints } from './accessibility.ts';
 import { ROUTES, THEMES, WIDTHS } from './settings.ts';
 
 interface Suite {
@@ -73,6 +73,7 @@ function collect(suite: Suite): void {
       browser = scan.testEnvironment.userAgent;
       const key = `${route}|${test.projectName}`;
       if (key in cases) throw new Error(`Duplicate matrix case ${key}`);
+      // Reports attach stable part/slot targets; a positional or colliding key fails here.
       cases[key] = fingerprints(scan.violations);
     }
   }
@@ -96,24 +97,20 @@ const previous = JSON.parse(
 ) as {
   debt: Record<string, string>;
 };
-writeFileSync(
-  output,
-  JSON.stringify(
-    {
-      schemaVersion: 1,
-      capturedAt: new Date().toISOString(),
-      sourceHead: revision.stdout.trim(),
-      engine,
-      browser,
-      review:
-        'Pending review. Compare every changed rule, target and count before replacing the approved baseline.',
-      debt: previous.debt,
-      cases: Object.fromEntries(
-        Object.entries(cases).sort(([left], [right]) => left.localeCompare(right)),
-      ),
-    },
-    null,
-    2,
-  ) + '\n',
-);
+const candidate = {
+  schemaVersion: 2,
+  capturedAt: new Date().toISOString(),
+  sourceHead: revision.stdout.trim(),
+  engine: engine!,
+  browser,
+  review:
+    'Pending review. Compare every changed rule, target and count before replacing the approved baseline.',
+  debt: previous.debt,
+  cases: Object.fromEntries(
+    Object.entries(cases).sort(([left], [right]) => left.localeCompare(right)),
+  ),
+};
+// A finding without a debt owner, or any positional key, cannot become a reviewed allowance.
+assertStableBaseline(candidate);
+writeFileSync(output, JSON.stringify(candidate, null, 2) + '\n');
 console.log('Wrote a candidate axe baseline. Review required before replacing axe-baseline.json.');

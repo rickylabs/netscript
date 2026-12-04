@@ -27,12 +27,15 @@ skipped:
 
 1. **Registry source** (framework worktree, `packages/fresh-ui/registry/`)
    - L2 component: `components/ui/<name>.tsx` + `<name>.css`. May import
-     L0/L1 and `lib/` — NEVER another L2 file.
+     L0/L1 and `lib/`; another L2 file only as a declared composition seam
+     (listed directly in `registryDependencies`, never a higher layer) — see
+     `l0-conventions.md` § Composition seams.
    - CSS uses only `--ns-*` variables and `color-mix()` over them; class
      vocabulary `ns-<block>`, `ns-<block>__<part>`, `ns-<block>--<mod>`.
    - Every animation declares reduced-motion behavior (motion rule).
-   - Register the item in `registry/manifest.ts` (kind, layer, files,
-     dependencies, collections).
+   - Register the item in `packages/fresh-ui/registry.json` (kind, layer,
+     files, `registryDependencies` for every cross-item import, collections);
+     `tests/registry/l2-composition-seams.test.ts` rejects undeclared seams.
 2. **Package gates** (from `packages/fresh-ui/`):
    `deno task check` · `deno task test` · and from the workspace root
    `deno run --allow-read .llm/tools/fitness/check-ds-no-raw-hex.ts` and
@@ -125,7 +128,7 @@ Figma or ships a multi-theme design-system upgrade, pair the browser gate above 
 | **3. Hierarchy & breathing room** | Clean visual grouping, consistent spacing tokens, no double borders/insets, zero dead space or duplicated status copy. |
 | **4. Dark-mode craft & contrast** | Active states outrank passive ones; dark skeletons legible (`>= 1.3:1`); clear primary vs secondary action separation without washed-out fills. |
 | **5. Mobile (`390×844`) & touch ergonomics** | `scrollWidth <= innerWidth`, `>= 44px` (`48px` primary) stacked touch actions with commit last, `white-space: nowrap` on code/identifiers so short slugs never split mid-token. |
-| **6. Semantic & protocol completeness** | Canonical `data-scope`/`data-part`/`data-state` anatomy, accurate ARIA roles (`alert`, `status`, `<dl>`, `<time>`, native `<dialog>`), zero L2→L2 imports, honest security/trust chrome. |
+| **6. Semantic & protocol completeness** | Canonical `data-scope`/`data-part`/`data-state` anatomy, accurate ARIA roles (`alert`, `status`, `<dl>`, `<time>`, native `<dialog>`), zero undeclared or upward L2→L2 imports, honest security/trust chrome. |
 | **7. Figma Parity Score** | Side-by-side comparison of real-Fresh-UI-CSS renders against post-fix Figma exports: `<= 1px` geometry tolerance on close-ups, matching copy/parts/states, and synchronized status→tone tokens. |
 
 Every review outputs four structured sections: **Verdict** (`APPROVE` or `CHANGES_REQUESTED`),
@@ -140,5 +143,7 @@ Nothing ships with an open `B-*` finding or any axis `< 8.0`.
 - No raw colors / stock Tailwind palette utilities in components (gates
   enforce; allow markers `ds-allow-raw-color` / `ds-allow-color-utility`
   only with a documented platform reason).
-- No L2→L2 imports; shared behavior goes down (L0/L1), composition up (L3).
+- No undeclared or upward L2→L2 imports: a sideways import is a declared
+  seam in `registryDependencies`; shared behavior goes down (L0/L1),
+  larger composition up (L3).
 - No new dependencies without checking Web Platform / `@std/*` first.

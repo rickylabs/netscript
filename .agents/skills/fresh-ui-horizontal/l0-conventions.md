@@ -17,16 +17,34 @@ elements; a wrapper is added only when it encodes behavior or enforces an access
 
 ## Layer rules
 
-| Layer                    | Ownership         | Import rule                                      |
-| ------------------------ | ----------------- | ------------------------------------------------ |
-| L0                       | package           | platform elements and Preact types only          |
-| L1 (runtime)             | package           | may import L0                                    |
-| L2 (registry components) | consumer (copied) | may import L0/L1; **must not import another L2** |
-| L3 (registry blocks)     | consumer (copied) | may import L0–L2                                 |
-| L4 (application)         | consumer          | anything                                         |
+| Layer                    | Ownership         | Import rule                                                      |
+| ------------------------ | ----------------- | ---------------------------------------------------------------- |
+| L0                       | package           | platform elements and Preact types only                          |
+| L1 (runtime)             | package           | may import L0                                                    |
+| L2 (registry components) | consumer (copied) | may import L0/L1; another L2 only as a **declared seam**         |
+| L3 (registry blocks)     | consumer (copied) | may import L0/L1; L2/L3 items only as **declared seams**         |
+| L4 (application)         | consumer          | anything                                                         |
 
 When two L2 items need the same thing: shared **behavior** moves down to L0/L1; shared
-**composition** moves up to L3. This keeps every copied file independently deletable.
+**composition** moves up to L3. A deliberate composition of one registry item on another (for
+example `icon-button` on `button`) is a declared composition seam.
+
+## Composition seams
+
+A registry item may import another L2/L3 registry item only through a declared seam:
+
+- list the imported item **directly** in the importing item's `registryDependencies` in
+  `packages/fresh-ui/registry.json`; reaching it through another dependency is not enough;
+- never import a higher layer: an L2 item that composes an L3 block is itself L3;
+- foundation helpers without a layer (`cn`, `public-types`, `toast-support`) may arrive through any
+  declared path, normally `theme-seed`.
+
+`ui:add` installs declared seams transitively, and `fresh-ui.lock.json` records each installed
+dependency with `requested: false` alongside the requesting item's `registryDependencies`. Removing
+an item that another installed item still requires is refused, with or without a lock. The registry
+check `packages/fresh-ui/tests/registry/l2-composition-seams.test.ts` runs with the package tests
+and fails on any undeclared, upward or unresolved relative import. `netscript ui:view <item>` shows
+an item's declared dependencies.
 
 ## Attribute contract
 

@@ -5362,7 +5362,7 @@
       "meta": {
         "netscript": {
           "kind": "component",
-          "layer": 2,
+          "layer": 3,
           "copyOwnership": "app-owned-after-copy",
           "tags": [
             "data-display",

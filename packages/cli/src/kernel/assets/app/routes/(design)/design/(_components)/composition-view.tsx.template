@@ -32,7 +32,7 @@ const LAYERS = [
     name: 'Registry components',
     ownership: 'copied · app-owned',
     rule:
-      'May import L0 or L1, and may emit ns-* classes where the class is the styling contract. An L2 item must not import another L2 item: shared behavior moves down to L0/L1, shared composition moves up to L3.',
+      'May import L0 or L1, and may emit ns-* classes where the class is the styling contract. Another L2 item is imported only through a declared seam: listed in registryDependencies, installed by ui:add and recorded in fresh-ui.lock.json. Shared behavior moves down to L0/L1, larger composition moves up to L3.',
   },
   {
     id: 'L3',
@@ -52,8 +52,8 @@ const LAYERS = [
 
 const DOS_AND_DONTS = [
   {
-    doText: 'Compose new surfaces from Card, Panel, and the layout objects.',
-    dontText: 'Import one L2 component from another (button.tsx inside select.tsx).',
+    doText: 'Compose new surfaces from Card, Panel, and the layout objects; declare each one in registryDependencies.',
+    dontText: 'Import another L2 component without declaring it, or import a block from a component.',
   },
   {
     doText: 'Push behavior two components share down into L0/L1.',
@@ -136,7 +136,7 @@ export default function DesignCompositionView({ themeLabel }: { themeLabel: stri
             <SectionHeading
               id='layers'
               title='The layer ladder'
-              lede='Five layers, one direction of dependency. Anything may import a layer below it; nothing imports sideways or up.'
+              lede='Five layers, one direction of dependency. Anything may import a layer below it; a sideways import is a declared seam; nothing imports up.'
             />
             <ol class='ns-rules-ladder'>
               {LAYERS.map((layer) => (

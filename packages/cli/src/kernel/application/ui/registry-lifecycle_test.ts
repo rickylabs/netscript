@@ -75,3 +75,35 @@ Deno.test('removing one desktop item keeps the SDK import the other still needs'
   const imports = await readImports(fs);
   assertEquals(imports['@netscript/sdk'], `jsr:@netscript/sdk@${await sdkWorkspaceVersion()}`);
 });
+
+Deno.test('legacy install resolves the declared button seam before alert-dialog', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const result = await installUiRegistryItems(
+    { projectRoot: '/app', names: ['alert-dialog'], overwrite: false },
+    { fs },
+  );
+  const order = result.installedItems;
+  if (!order.includes('button') || order.indexOf('button') > order.indexOf('alert-dialog')) {
+    throw new Error(`Expected button before alert-dialog: ${order.join(', ')}`);
+  }
+  if (!await fs.exists('/app/components/ui/button.tsx')) throw new Error('Seam copy missing');
+});
+
+Deno.test('lockless removal refuses a declared seam another installed item imports', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await installUiRegistryItems(
+    { projectRoot: '/app', names: ['alert-dialog'], overwrite: false },
+    { fs },
+  );
+  let refused = '';
+  try {
+    await removeUiRegistryItem('/app', 'button', fs);
+  } catch (error) {
+    refused = (error as Error).message;
+  }
+  assertEquals(refused, 'Registry item is still required by: alert-dialog');
+  if (!await fs.exists('/app/components/ui/button.tsx')) throw new Error('Refusal deleted files');
+  await removeUiRegistryItem('/app', 'alert-dialog', fs);
+  await removeUiRegistryItem('/app', 'button', fs);
+  if (await fs.exists('/app/components/ui/button.tsx')) throw new Error('Seam copy remains');
+});
