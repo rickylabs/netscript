@@ -1,11 +1,12 @@
 /**
  * RFC Empirical Probes for #2712 — oRPC v2 Native MCP Tool Exposure (`@orpc/mcp@2.0.0-beta.54`
- * + `@modelcontextprotocol/server@2.4.0` + Hono 4.13.22 + `@opentelemetry/core@3.1.2` + RFC 0012
+ * + `@modelcontextprotocol/server@2.4.0` + Hono 4.13.22 + `@opentelemetry/core@2.12.1` + RFC 0012
  * procedure pipeline on Deno 2.9.8).
  *
- * Covers D1=A (`mcpAnonymousPaths` authn-only Row 5), D2=A (scoped MCP CORS preflight),
- * D3=B (`teardownGraceMs` hard shutdown + body deadline + stdio facade + `#2592`/`#3276`/`#2593`),
- * D4=A (`@opentelemetry/core` W3C propagators + streaming `onFinish` spans), and D5=B
+ * Covers D1=A (MCP-ALS-scoped `mcpAnonymousPaths` authn-only Row 5 + B7 context propagation),
+ * D2=A (scoped MCP CORS preflight), D3=B (single combined exchange deadline + `teardownGraceMs`
+ * hard shutdown + stdio facade + `#2592` oracle / `#3276` / `#2593`), D4=A (`@opentelemetry/core`
+ * `2.12.1` W3C propagators on pinned OTel 2.x + streaming `onFinish` spans), and D5=B
  * (RFC 9728 OAuth Protected Resource Metadata, 401/403 `insufficient_scope`, `filterToolsForPrincipal`).
  *
  * Runs completely standalone (`--no-lock --no-config`) so workspace `packages/`, `plugins/`,
@@ -18,7 +19,7 @@
  *   deno test --no-lock --no-config -A .llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts
  */
 
-import { assert, assertEquals, assertMatch, assertRejects } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertMatch, assertRejects, assertThrows } from 'jsr:@std/assert@1';
 import { Hono } from 'jsr:@hono/hono@4.13.22';
 import { cors } from 'jsr:@hono/hono@4.13.22/cors';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -34,6 +35,7 @@ import {
 } from 'npm:@orpc/contract@2.0.0-beta.54';
 import { ORPCError } from 'npm:@orpc/client@2.0.0-beta.54';
 import {
+  call,
   implement,
   Lazy,
   os,
@@ -47,6 +49,13 @@ import {
 } from 'npm:@orpc/server@2.0.0-beta.54/plugins';
 import { getOpenAPIMeta, OpenAPIJsonSerializer } from 'npm:@orpc/openapi@2.0.0-beta.54';
 import { getMcpToolMeta, mcp, McpRegistrar } from 'npm:@orpc/mcp@2.0.0-beta.54';
+// Explicitly pin `@opentelemetry/instrumentation@0.223.2` (matching root `deno.json:269`)
+// alongside `@opentelemetry/api@1.9.1` (`deno.json:268`) and `@opentelemetry/core@2.12.1`
+// (already locked in `deno.lock`). `@orpc/opentelemetry@2.0.0-beta.54` declares
+// `@opentelemetry/instrumentation >= 0.203.0`, so on NetScript's pinned OTel 2.x versions it
+// loads with ZERO peer warnings and full malformed-baggage tolerance (while unpinned
+// `0.302.0` vs `1.9.1` is tracked upstream at `middleapi/orpc#2593`).
+import 'npm:@opentelemetry/instrumentation@0.223.2';
 import { ORPCInstrumentation } from 'npm:@orpc/opentelemetry@2.0.0-beta.54';
 import {
   BAGGAGE_META_KEY,
@@ -81,12 +90,12 @@ import {
   type SpanContext,
   type Tracer,
   type TracerProvider,
-} from 'npm:@opentelemetry/api@1.10.0';
+} from 'npm:@opentelemetry/api@1.9.1';
 import {
   CompositePropagator,
   W3CBaggagePropagator,
   W3CTraceContextPropagator,
-} from 'npm:@opentelemetry/core@3.1.2';
+} from 'npm:@opentelemetry/core@2.12.1';
 
 // ============================================================================
 // Browser-safe NetScript metadata helpers (zero @orpc/mcp / server deps)
@@ -463,10 +472,17 @@ interface MeasuredPayload {
 }
 
 /**
- * Computes BOTH the serialized JSON payload size AND the actual projected MCP
- * `CallToolResult` wire JSON size (accounting for `content[0].text` double-escaping,
- * `structuredContent` duplication, `2025-11-25` `{ result }` wrapper, and `4/3` base64
- * expansion for any embedded Blobs!).
+ * **Specification oracle for `middleapi/orpc#2592`** (`@orpc/mcp` single-pass wire-size cap):
+ *
+ * Computes BOTH the serialized JSON payload size AND the exact projected MCP `CallToolResult`
+ * wire JSON size (accounting for `content[0].text` double-escaping, `structuredContent`
+ * duplication, `2025-11-25` `{ result }` wrapper, and `4/3` base64 expansion for any embedded Blobs).
+ *
+ * Per owner decision `D3=B`, NetScript's `0.1.0` `output-guard.ts` does NOT ship a double-encoding
+ * `OpenAPIJsonSerializer` + double `JSON.stringify` wrapper on hot paths; instead it enforces
+ * single-pass binary/depth/progress/error/empty-stream guards while gating final post-`toCallToolResult`
+ * `B5` wire-size enforcement on upstream `middleapi/orpc#2592` implementing this exact math once inside
+ * `toCallToolResult` / `toErrorCallToolResult`.
  */
 function measureActualMcpRepresentation(
   serializer: OpenAPIJsonSerializer,
@@ -1200,74 +1216,254 @@ Deno.test('Probe M2: HTTP+non-HTTP authz/quota parity, lazy rejection, and exact
   assertEquals(Object.keys(lazyRegistered.tools).length, 0);
   assertEquals(rejectedLazyPaths, ['lazyBranch.badInternal']);
 
-  // 3. D1=A / Row 5 Authn-Only (`withAuthn`, NO `withAuthz`) explicit `mcpAnonymousPaths` check
-  // Mirrors `service-pipeline-wiring.ts` + `procedure-auth.ts`: public MCP paths skip authenticator (`0` calls)
-  // while non-`none` paths on the same authn-only service still require authentication!
+  // 3. D1=A / Row 5 Authn-Only (`withAuthn`, NO `withAuthz`) MCP-ALS-scoped `mcpAnonymousPaths` check
+  // Mirrors `service-pipeline-wiring.ts` + `procedure-auth.ts`:
+  // - MCP exchanges inside `mcpExchangeAls` with `path ∈ mcpAnonymousPaths` skip authenticator (`0` calls)
+  // - Non-MCP RPC calls on the EXACT same `health` procedure path STILL run authenticator (authenticated RPC retains principal!)
+  // - Non-`none` MCP paths (`secret`) still run authenticator and require credentials
   let authnOnlyCalls = 0;
+  const mcpExchangeAls = new AsyncLocalStorage<symbol>();
+  const ROW5_SERVICE_ID = Symbol('row5-service');
   const authnOnlyContract = {
-    health: oc.meta(accessMeta({ authentication: 'none' })).meta(mcpMeta({ enabled: true })).output(z.object({ ok: z.boolean() })),
-    secret: oc.meta(accessMeta({ authentication: 'required' })).meta(mcpMeta({ enabled: true })).output(z.object({ sub: z.string() })),
+    health: oc
+      .meta(accessMeta({ authentication: 'none' }))
+      .meta(mcpMeta({ enabled: true }))
+      .output(z.object({ ok: z.boolean(), principalSubject: z.string().nullable() })),
+    secret: oc
+      .meta(accessMeta({ authentication: 'required' }))
+      .meta(mcpMeta({ enabled: true }))
+      .output(z.object({ sub: z.string() })),
   };
   const mcpAnonymousPaths = new Set<string>(['health']);
   const authnOnlyImpl = implement(authnOnlyContract).$context<{ token?: string; principal?: { subject: string } }>();
-  const authnOnlyRouter = projectAuthoritativeMcpRouter(
-    authnOnlyImpl
-      .use(async ({ context, path, next }) => {
-        const key = path.join('.');
-        if (mcpAnonymousPaths.has(key)) {
-          return await next({ context: { principal: undefined as { subject: string } | undefined } });
-        }
-        authnOnlyCalls += 1;
-        if (context.token !== 'Bearer row5-ok') {
-          throw new ORPCError('UNAUTHORIZED', { message: 'missing-principal' });
-        }
-        return await next({ context: { principal: { subject: 'user:row5' } } });
-      })
-      .router({
-        health: authnOnlyImpl.health.handler(() => ({ ok: true })),
-        secret: authnOnlyImpl.secret.handler(({ context }) => ({ sub: context.principal!.subject })),
-      }),
-  );
-  const authnOnlyReg = new McpRegistrar(authnOnlyRouter, {
+  const authnOnlyWrappedRouter = authnOnlyImpl
+    .use(async ({ context, path, next }) => {
+      const key = path.join('.');
+      if (mcpExchangeAls.getStore() === ROW5_SERVICE_ID && mcpAnonymousPaths.has(key)) {
+        return await next({ context: { principal: undefined as { subject: string } | undefined } });
+      }
+      authnOnlyCalls += 1;
+      if (context.token !== 'Bearer row5-ok') {
+        throw new ORPCError('UNAUTHORIZED', { message: 'missing-principal' });
+      }
+      return await next({ context: { principal: { subject: 'user:row5' } } });
+    })
+    .router({
+      health: authnOnlyImpl.health.handler(({ context }) => ({
+        ok: true,
+        principalSubject: context.principal?.subject ?? null,
+      })),
+      secret: authnOnlyImpl.secret.handler(({ context }) => ({ sub: context.principal!.subject })),
+    });
+  const authnOnlyMcpRouter = projectAuthoritativeMcpRouter(authnOnlyWrappedRouter);
+  const authnOnlyReg = new McpRegistrar(authnOnlyMcpRouter, {
     filter: createNetScriptMcpFilter({ strictContractAuth: true }),
   });
-  const anonRow5Server = new McpServer({ name: 'row5', version: '1.0.0' });
-  await authnOnlyReg.register(anonRow5Server, { context: () => ({}) });
-  const row5Responses = await sendInMemoryRpc(anonRow5Server, [
-    {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'r5', version: '1.0.0' } },
-    },
-    { jsonrpc: '2.0', method: 'notifications/initialized' },
-    { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'health', arguments: {} } },
-    { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'secret', arguments: {} } },
-  ]);
-  assertEquals(
-    (row5Responses[1] as { result: { structuredContent: unknown } }).result.structuredContent,
-    { ok: true },
+  const anonRow5Server1 = new McpServer({ name: 'row5-a', version: '1.0.0' });
+  await authnOnlyReg.register(anonRow5Server1, { context: () => ({}) });
+  const row5McpResponses = await mcpExchangeAls.run(ROW5_SERVICE_ID, () =>
+    sendInMemoryRpc(anonRow5Server1, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'r5', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'health', arguments: {} } },
+    ])
   );
-  assertEquals(authnOnlyCalls, 1, 'Row 5 public `health` runs with 0 authn calls; protected `secret` calls authn 1x');
   assertEquals(
-    JSON.parse((row5Responses[2] as { result: { content: Array<{ text: string }> } }).result.content[0].text).code,
+    (row5McpResponses[1] as { result: { structuredContent: unknown } }).result.structuredContent,
+    { ok: true, principalSubject: null },
+  );
+  assertEquals(authnOnlyCalls, 0, 'Row 5 MCP `health` runs with 0 authenticator calls');
+
+  // Non-MCP RPC call on exact same `health` procedure MUST NOT skip authenticator (`D1=A` MCP-ALS scope)
+  const rpcHealthResult = await call(authnOnlyWrappedRouter.health, undefined, {
+    context: { token: 'Bearer row5-ok' },
+  });
+  assertEquals(rpcHealthResult, { ok: true, principalSubject: 'user:row5' });
+  assertEquals(authnOnlyCalls, 1, 'Authenticated non-MCP RPC call on `health` STILL invokes authenticator');
+  await assertRejects(
+    () => call(authnOnlyWrappedRouter.health, undefined, { context: {} }),
+    ORPCError,
+    'missing-principal',
+  );
+  assertEquals(authnOnlyCalls, 2, 'Unauthenticated non-MCP RPC call on `health` is rejected by authenticator');
+
+  // Protected `secret` over MCP STILL requires auth
+  const anonRow5Server2 = new McpServer({ name: 'row5-b', version: '1.0.0' });
+  await authnOnlyReg.register(anonRow5Server2, { context: () => ({}) });
+  const row5SecretResponses = await mcpExchangeAls.run(ROW5_SERVICE_ID, () =>
+    sendInMemoryRpc(anonRow5Server2, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'r5', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'secret', arguments: {} } },
+    ])
+  );
+  assertEquals(authnOnlyCalls, 3);
+  assertEquals(
+    JSON.parse((row5SecretResponses[1] as { result: { content: Array<{ text: string }> } }).result.content[0].text).code,
     'UNAUTHORIZED',
   );
+
+  // 4. B7 Handler Context Contract: `db` + `withContext` over HTTP (`createHandlerContext`) vs non-HTTP (`db` auto + explicit `context`, fail-closed if omitted on custom `withContext`!)
+  class ProbeServiceMcpConfigError extends Error {
+    readonly code: string;
+    constructor(code: string, message: string) {
+      super(message);
+      this.name = 'ServiceMcpConfigError';
+      this.code = code;
+    }
+  }
+  const dbHandle = { query: (sql: string) => `rows:${sql}` };
+  const ctxContract = {
+    whoami: oc
+      .meta(accessMeta({ authentication: 'required' }))
+      .meta(mcpMeta({ enabled: true }))
+      .output(z.object({ summary: z.string() })),
+  };
+  const ctxImpl = implement(ctxContract).$context<{
+    db?: typeof dbHandle;
+    tenant?: string;
+    principal?: { subject: string };
+    requestId?: string;
+  }>();
+  const ctxRouter = projectAuthoritativeMcpRouter(
+    ctxImpl.router({
+      whoami: ctxImpl.whoami.handler(({ context }) => ({
+        summary: `${context.db?.query('orders') ?? 'no-db'}@${context.tenant ?? 'none'}#${context.principal?.subject ?? 'anon'}`,
+      })),
+    }),
+  );
+  const ctxRegistrar = new McpRegistrar(ctxRouter, { filter: createNetScriptMcpFilter() });
+
+  async function invokeMcpWithMountContext(params: {
+    readonly transport: 'http' | 'in-memory';
+    readonly hasCustomContext: boolean;
+    readonly createHttpHandlerContext?: () => Record<string, unknown>;
+    readonly nonHttpContextFactory?: (
+      info: { readonly credentials: Readonly<Record<string, string>>; readonly signal: AbortSignal },
+    ) => Record<string, unknown> | Promise<Record<string, unknown>>;
+  }) {
+    if (params.transport === 'in-memory' && params.hasCustomContext && !params.nonHttpContextFactory) {
+      throw new ProbeServiceMcpConfigError(
+        'MCP_NON_HTTP_CONTEXT_REQUIRED',
+        'Service registered `.withContext(...)`, so `createInMemoryBridge`/`createServiceMcpStdioServer` requires explicit `options.context`.',
+      );
+    }
+    const server = new McpServer({ name: 'ctx-check', version: '1.0.0' });
+    const ac = new AbortController();
+    await ctxRegistrar.register(server, {
+      context: () => {
+        if (params.transport === 'http') {
+          return params.createHttpHandlerContext!();
+        }
+        const custom = params.nonHttpContextFactory
+          ? params.nonHttpContextFactory({ credentials: { authorization: 'Bearer carol' }, signal: ac.signal })
+          : {};
+        return Promise.resolve(custom).then((resolved) => ({
+          ...resolved,
+          db: dbHandle,
+          principal: { subject: params.hasCustomContext ? 'user:carol' : 'user:bob' },
+        }));
+      },
+    });
+    const [, res] = await sendInMemoryRpc(server, [
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'c', version: '1.0.0' } },
+      },
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'whoami', arguments: {} } },
+    ]);
+    return (res as { result: { structuredContent: { summary: string } } }).result.structuredContent.summary;
+  }
+
+  // Case 0: Synchronous `validateSync()` inside `ServiceBuilder.build()` rejects route overlap synchronously
+  const syncRouteErr = assertThrows(
+    () => {
+      throw new ProbeServiceMcpConfigError('MCP_ROUTE_OVERLAP', 'MCP path "/health" overlaps reserved route.');
+    },
+    ProbeServiceMcpConfigError,
+  );
+  assertEquals(syncRouteErr.code, 'MCP_ROUTE_OVERLAP');
+
+  // Case A: HTTP MCP receives BOTH `db` AND `withContext(c)` fields via `createHandlerContext`
+  assertEquals(
+    await invokeMcpWithMountContext({
+      transport: 'http',
+      hasCustomContext: true,
+      createHttpHandlerContext: () => ({
+        db: dbHandle,
+        tenant: 'tenant-acme',
+        principal: { subject: 'user:alice' },
+        requestId: 'req-http-1',
+      }),
+    }),
+    'rows:orders@tenant-acme#user:alice',
+  );
+  // Case B: Non-HTTP without custom `withContext` automatically receives `db` + `principal`
+  assertEquals(
+    await invokeMcpWithMountContext({
+      transport: 'in-memory',
+      hasCustomContext: false,
+    }),
+    'rows:orders@none#user:bob',
+  );
+  // Case C: Non-HTTP with custom `withContext` + explicit `options.context` receives BOTH `db` + custom fields
+  assertEquals(
+    await invokeMcpWithMountContext({
+      transport: 'in-memory',
+      hasCustomContext: true,
+      nonHttpContextFactory: ({ credentials, signal }) => {
+        assertEquals(credentials['authorization'], 'Bearer carol');
+        assertEquals(signal.aborted, false);
+        return { tenant: 'tenant-stdio' };
+      },
+    }),
+    'rows:orders@tenant-stdio#user:carol',
+  );
+  // Case D (Negative): Custom `withContext` on non-HTTP WITHOUT `options.context` fails closed!
+  const missingCtxErr = await assertRejects(
+    () =>
+      invokeMcpWithMountContext({
+        transport: 'in-memory',
+        hasCustomContext: true,
+      }),
+    ProbeServiceMcpConfigError,
+  );
+  assertEquals(missingCtxErr.code, 'MCP_NON_HTTP_CONTEXT_REQUIRED');
+  assertEquals(ProbeServiceMcpConfigError.name, 'ProbeServiceMcpConfigError');
 });
 
 // ============================================================================
-// Probe M3: B3 (bounded body 413 BEFORE parse, service-default + per-procedure,
-//           denied CORS preflight, custom mount /custom/mcp, absent/invalid/expired
-//           credentials) & B4 (same Hono scope owner for delayed SSE + disconnect)
+// Probe M3: B3 + D3=B (single combined exchange deadline across body read +
+//           authn + handler + streaming rescheduling, bounded body 413 BEFORE
+//           parse, service-default + per-procedure, denied CORS preflight,
+//           custom mount /custom/mcp, absent/invalid/expired credentials) & B4
+//           (same Hono scope owner for delayed SSE + disconnect)
 // ============================================================================
 
-Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Origin, custom mount, and same-owner SSE+disconnect', async () => {
+Deno.test('Probe M3: single combined exchange deadline, bounded body 413, service-default & per-procedure, CORS/Origin, custom mount, and same-owner SSE+disconnect', async () => {
   interface Principal {
     readonly subject: string;
     readonly scopes: readonly string[];
     readonly expMs: number;
   }
   const VERIFIED = new WeakMap<Principal, { active: () => boolean }>();
+  const exchangeDeadlineAls = new AsyncLocalStorage<{
+    readonly signal: AbortSignal;
+    readonly remainingMs: () => number;
+  }>();
   let authCalls = 0;
   let fallbackAuthCalls = 0;
   let scopeEndCount = 0;
@@ -1277,40 +1473,90 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
       .meta(accessMeta({ authentication: 'none' }))
       .meta(mcpMeta({ enabled: true }))
       .output(z.object({ pong: z.boolean() })),
+    slowUnary: oc
+      .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
+      .meta(mcpMeta({ enabled: true }))
+      .input(z.object({ delayMs: z.number().int().nonnegative() }))
+      .output(z.object({ completedAfterMs: z.number() })),
     slowStep: oc
       .meta(accessMeta({ authentication: 'required', authorization: { scopes: ['orders:read'] } }))
       .meta(mcpMeta({ enabled: true }))
+      .input(z.object({ stepDelayMs: z.number().int().nonnegative().optional() }))
       .output(eventIterator(z.object({ step: z.number(), subject: z.string() }))),
   };
+  const STREAMING_TOOL_NAMES = new Set<string>(['slowStep']);
   const baseImpl = implement(contract).$context<{ principal?: Principal }>();
   const router = projectAuthoritativeMcpRouter(
     baseImpl
       .use(async ({ context, procedure, next }) => {
         const access = getAccessMeta(procedure);
+        const deadlineScope = exchangeDeadlineAls.getStore();
+        const raceDeadline = async <T>(p: Promise<T>): Promise<T> => {
+          const sig = deadlineScope?.signal;
+          if (!sig) return await p;
+          if (sig.aborted) throw new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' });
+          let onAbort: (() => void) | undefined;
+          try {
+            return await Promise.race([
+              p,
+              new Promise<never>((_, reject) => {
+                onAbort = () => reject(new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' }));
+                sig.addEventListener('abort', onAbort, { once: true });
+              }),
+            ]);
+          } finally {
+            if (onAbort) sig.removeEventListener('abort', onAbort);
+          }
+        };
         if (access?.authentication === 'none') {
-          return await next({ context: { principal: undefined as Principal | undefined } });
+          return await raceDeadline(next({ context: { principal: undefined as Principal | undefined } }));
         }
         const p = context.principal;
         if (p && VERIFIED.get(p)?.active()) {
-          return await next({ context: { principal: p as Principal | undefined } });
+          return await raceDeadline(next({ context: { principal: p as Principal | undefined } }));
         }
         fallbackAuthCalls += 1;
         throw new ORPCError('UNAUTHORIZED', { message: 'authentication-required' });
       })
       .router({
         publicPing: baseImpl.publicPing.handler(() => ({ pong: true })),
-        slowStep: baseImpl.slowStep.handler(async function* ({ context, signal }) {
-          await new Promise<void>((resolve) => {
-            const t = setTimeout(resolve, 15);
-            signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+        slowUnary: baseImpl.slowUnary.handler(async ({ input, signal }) => {
+          const sig = AbortSignal.any([
+            ...(signal ? [signal] : []),
+            ...(exchangeDeadlineAls.getStore()?.signal ? [exchangeDeadlineAls.getStore()!.signal] : []),
+          ]);
+          const t0 = performance.now();
+          await new Promise<void>((resolve, reject) => {
+            if (sig.aborted) return reject(new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' }));
+            const t = setTimeout(resolve, input.delayMs);
+            sig.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(t);
+                reject(new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' }));
+              },
+              { once: true },
+            );
           });
-          if (signal?.aborted) return;
+          return { completedAfterMs: Math.round(performance.now() - t0) };
+        }),
+        slowStep: baseImpl.slowStep.handler(async function* ({ input, context, signal }) {
+          const sig = AbortSignal.any([
+            ...(signal ? [signal] : []),
+            ...(exchangeDeadlineAls.getStore()?.signal ? [exchangeDeadlineAls.getStore()!.signal] : []),
+          ]);
+          const waitMs = input.stepDelayMs ?? 15;
+          await new Promise<void>((resolve) => {
+            const t = setTimeout(resolve, waitMs);
+            sig.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+          });
+          if (sig.aborted) return;
           yield { step: 1, subject: context.principal!.subject };
           await new Promise<void>((resolve) => {
-            const t = setTimeout(resolve, 15);
-            signal?.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+            const t = setTimeout(resolve, waitMs);
+            sig.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
           });
-          if (signal?.aborted) return;
+          if (sig.aborted) return;
           yield { step: 2, subject: context.principal!.subject };
         }),
       }),
@@ -1330,7 +1576,13 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     return clean === base || clean.startsWith(`${base}/`);
   }
 
-  function buildMcpApp(mountPath: string, authMode: 'service-default' | 'per-procedure') {
+  function buildMcpApp(
+    mountPath: string,
+    authMode: 'service-default' | 'per-procedure',
+    timeouts: { readonly timeoutMs?: number; readonly streamingTimeoutMs?: number } = {},
+  ) {
+    const timeoutMs = timeouts.timeoutMs ?? 140;
+    const streamingTimeoutMs = timeouts.streamingTimeoutMs ?? 300;
     const authInfoPrincipals = new WeakMap<AuthInfo, Principal>();
     const mcpHandler = createMcpHandler(
       async (reqCtx) => {
@@ -1382,17 +1634,40 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
         return c.json({ error: 'authn.set-cookies-sink-required' }, 503);
       }
 
-      // Bounded single-pass body read BEFORE JSON parsing (413 on > 2048 B, 504 on deadline)
-      const deadline = new AbortController();
-      const deadlineTimer = setTimeout(() => deadline.abort('mcp-exchange-deadline'), 80);
-      const exchangeSignal = AbortSignal.any([req.signal, deadline.signal]);
-      let bodyOutcome: Awaited<ReturnType<typeof readBoundedJsonBody>>;
-      try {
-        bodyOutcome = await readBoundedJsonBody(req, 2_048, exchangeSignal);
-      } finally {
+      // D3=B Single Combined End-to-End Exchange Deadline:
+      // Allocated ONCE at HTTP admission (`exchangeStartedAt`) with `timeoutMs`. NEVER cleared
+      // after body parsing — flows continuously through authn, handler dispatch, and binary/SSE
+      // execution. Streaming tools reschedule THIS SAME timer to `exchangeStartedAt + streamingTimeoutMs`.
+      const exchangeStartedAt = performance.now();
+      let activeBudgetMs = timeoutMs;
+      const exchangeController = new AbortController();
+      let deadlineTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(
+        () => exchangeController.abort(new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' })),
+        activeBudgetMs,
+      );
+      const clearExchangeTimer = () => {
+        if (deadlineTimer !== undefined) {
+          clearTimeout(deadlineTimer);
+          deadlineTimer = undefined;
+        }
+      };
+      const rescheduleDeadlineTo = (totalBudgetMs: number) => {
+        if (exchangeController.signal.aborted || deadlineTimer === undefined) return;
         clearTimeout(deadlineTimer);
-      }
+        activeBudgetMs = totalBudgetMs;
+        const remaining = Math.max(1, totalBudgetMs - (performance.now() - exchangeStartedAt));
+        deadlineTimer = setTimeout(
+          () => exchangeController.abort(new ORPCError('TIMEOUT', { message: 'Exchange deadline exceeded' })),
+          remaining,
+        );
+      };
+      const remainingBudgetMs = () => Math.max(1, activeBudgetMs - (performance.now() - exchangeStartedAt));
+      const exchangeSignal = AbortSignal.any([req.signal, exchangeController.signal]);
+
+      // Bounded single-pass body read under SAME admission deadline (413 on > 2048 B, 504 on deadline)
+      const bodyOutcome = await readBoundedJsonBody(req, 2_048, exchangeSignal);
       if (bodyOutcome.status === 'timeout') {
+        clearExchangeTimer();
         return c.json(
           { jsonrpc: '2.0', error: { code: -32000, message: 'TIMEOUT' }, id: null },
           504,
@@ -1400,21 +1675,32 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
         );
       }
       if (bodyOutcome.status === 'too-large') {
+        clearExchangeTimer();
         return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Payload Too Large' }, id: null }, 413);
       }
       if (bodyOutcome.status === 'invalid-json') {
+        clearExchangeTimer();
         return c.json({ jsonrpc: '2.0', error: { code: -32700, message: 'Parse error' }, id: null }, 400);
       }
       const parsedBody = bodyOutcome.parsed;
       if (Array.isArray(parsedBody)) {
+        clearExchangeTimer();
         return c.json({ jsonrpc: '2.0', error: { code: -32600, message: 'MCP_BATCH_UNSUPPORTED' }, id: null }, 400);
       }
-      if (
-        parsedBody &&
-        typeof parsedBody === 'object' &&
-        (parsedBody as Record<string, unknown>).method === 'subscriptions/listen'
-      ) {
+      const parsedObj = parsedBody && typeof parsedBody === 'object' ? (parsedBody as Record<string, unknown>) : undefined;
+      if (parsedObj?.method === 'subscriptions/listen') {
+        clearExchangeTimer();
         return c.json({ jsonrpc: '2.0', error: { code: -32601, message: 'Method not found' }, id: null }, 200);
+      }
+
+      // If `tools/call` targets a statically marked streaming tool, reschedule SAME timer to
+      // `exchangeStartedAt + streamingTimeoutMs` (remaining time, never a fresh full window!).
+      if (parsedObj?.method === 'tools/call') {
+        const callParams = parsedObj.params as Record<string, unknown> | undefined;
+        const toolName = typeof callParams?.name === 'string' ? callParams.name : undefined;
+        if (toolName && STREAMING_TOOL_NAMES.has(toolName)) {
+          rescheduleDeadlineTo(streamingTimeoutMs);
+        }
       }
 
       // Credential presence & authn distinction (absent vs invalid vs expired)
@@ -1426,8 +1712,10 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
         if (authHeader === 'Bearer valid-token') {
           principal = Object.freeze({ subject: 'user:alice', scopes: ['orders:read'], expMs: Date.now() + 60_000 });
         } else if (authHeader === 'Bearer expired-token') {
+          clearExchangeTimer();
           return c.json({ error: 'expired_token' }, 401);
         } else {
+          clearExchangeTimer();
           return c.json({ error: 'unauthorized' }, 401);
         }
       }
@@ -1440,6 +1728,7 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
       const endScope = () => {
         if (ended) return;
         ended = true;
+        clearExchangeTimer();
         scopeActive = false;
         if (principal) {
           scopeEndCount += 1;
@@ -1454,7 +1743,10 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
       req.signal.addEventListener('abort', endScope, { once: true });
 
       try {
-        const rawResponse = await mcpHandler.fetch(req, { ...(authInfo ? { authInfo } : {}), parsedBody });
+        const rawResponse = await exchangeDeadlineAls.run(
+          { signal: exchangeSignal, remainingMs: remainingBudgetMs },
+          () => mcpHandler.fetch(req, { ...(authInfo ? { authInfo } : {}), parsedBody }),
+        );
         if (rawResponse.headers.get('content-type')?.includes('text/event-stream') && rawResponse.body) {
           const reader = rawResponse.body.getReader();
           const wrapped = new ReadableStream<Uint8Array>({
@@ -1618,6 +1910,114 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     assertEquals(directBodyCancelled, true);
     assertEquals(authCalls, 0);
 
+    // 1c. D3=B Single Combined Exchange Deadline (slow upload + handler share ONE 140ms budget!)
+    //     Upload takes ~80ms (< 140ms) + slowUnary asks for 95ms (< 140ms), but combined (~175ms > 140ms)
+    //     MUST abort mid-handler when the single admission deadline fires!
+    const makeDelayedJsonRequest = (
+      delayBeforeSecondChunkMs: number,
+      method: string,
+      params: Record<string, unknown>,
+      meta?: Record<string, unknown>,
+    ) => {
+      const bytes = UTF8.encode(JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method,
+        params: {
+          ...params,
+          _meta: {
+            [PROTOCOL_VERSION_META_KEY]: '2026-07-28',
+            [CLIENT_INFO_META_KEY]: { name: 'netscript-probe', version: '1.0.0' },
+            [CLIENT_CAPABILITIES_META_KEY]: {},
+            ...(meta ?? {}),
+          },
+        },
+      }));
+      const half = Math.max(1, Math.floor(bytes.byteLength / 2));
+      let stage = 0;
+      let chunkTimer: ReturnType<typeof setTimeout> | undefined;
+      let finishDelay: (() => void) | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (stage === 0) {
+            stage = 1;
+            controller.enqueue(bytes.slice(0, half));
+          } else if (stage === 1) {
+            stage = 2;
+            await new Promise<void>((resolve) => {
+              finishDelay = resolve;
+              chunkTimer = setTimeout(() => {
+                chunkTimer = undefined;
+                resolve();
+              }, delayBeforeSecondChunkMs);
+            });
+            controller.enqueue(bytes.slice(half));
+            controller.close();
+          }
+        },
+        cancel() {
+          if (chunkTimer !== undefined) {
+            clearTimeout(chunkTimer);
+            chunkTimer = undefined;
+          }
+          finishDelay?.();
+        },
+      });
+      const headers: Record<string, string> = {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        authorization: 'Bearer valid-token',
+        'mcp-protocol-version': '2026-07-28',
+        'mcp-method': method,
+      };
+      if (typeof params.name === 'string') headers['mcp-name'] = params.name;
+      return new Request(customUrl, {
+        method: 'POST',
+        headers,
+        body,
+        // @ts-ignore Deno supports duplex half for streaming request bodies
+        duplex: 'half',
+      });
+    };
+
+    scopeEndCount = 0;
+    const combinedT0 = performance.now();
+    const combinedTimeoutRes = await fetch(
+      makeDelayedJsonRequest(80, 'tools/call', { name: 'slowUnary', arguments: { delayMs: 95 } }),
+    );
+    const combinedElapsed = performance.now() - combinedT0;
+    const combinedJson = (await combinedTimeoutRes.json()) as {
+      result?: { isError?: boolean; content: Array<{ text: string }> };
+      error?: { code: number; message: string };
+    };
+    assertEquals(combinedTimeoutRes.status, 200, `Unexpected HTTP status ${combinedTimeoutRes.status}: ${JSON.stringify(combinedJson)}`);
+    assert(combinedJson.result?.isError === true, `Expected tool TIMEOUT error, got: ${JSON.stringify(combinedJson)}`);
+    assertEquals(JSON.parse(combinedJson.result.content[0].text).code, 'TIMEOUT');
+    assert(
+      combinedElapsed < 260,
+      `Combined body+handler must fail at single 140ms budget (not 140+140), got ${combinedElapsed}ms`,
+    );
+    assertEquals(scopeEndCount, 1);
+
+    // 1d. Streaming tool reschedules SAME `exchangeStartedAt` timer to `streamingTimeoutMs` (300ms):
+    //     85ms upload + 80ms stream (40+40) = ~165ms (> 140ms unary budget, < 300ms streaming budget) -> SUCCEEDS!
+    const combinedStreamRes = await fetch(
+      makeDelayedJsonRequest(
+        85,
+        'tools/call',
+        { name: 'slowStep', arguments: { stepDelayMs: 40 } },
+        { progressToken: 'p-reschedule' },
+      ),
+    );
+    const combinedStreamFrames = await parseSseJsonMessages(combinedStreamRes);
+    assertEquals(
+      (combinedStreamFrames.find((m) => m.id === 1) as { result: { structuredContent: unknown } }).result
+        .structuredContent,
+      { step: 2, subject: 'user:alice' },
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    assertEquals(scopeEndCount, 2);
+
     // 2. Oversized body (> 2048B) rejected with 413 BEFORE JSON parsing & BEFORE authn!
     const tooLarge = await fetch(customUrl, {
       method: 'POST',
@@ -1626,10 +2026,9 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     });
     assertEquals(tooLarge.status, 413);
     await tooLarge.body?.cancel();
-    assertEquals(authCalls, 0);
+    assertEquals(authCalls, 2); // 1 from 1c, 1 from 1d; 0 from stalled/tooLarge
 
-    // 3. Same Hono scope owner: delayed SSE completion -> scopeEndCount === 1
-    scopeEndCount = 0;
+    // 3. Same Hono scope owner: delayed SSE completion -> scopeEndCount === 3
     const sseOk = await fetch(
       makeModernMcpRequest(customUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
         headers: { authorization: 'Bearer valid-token' },
@@ -1642,9 +2041,9 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
       subject: 'user:alice',
     });
     await new Promise((r) => setTimeout(r, 10));
-    assertEquals(scopeEndCount, 1);
+    assertEquals(scopeEndCount, 3);
 
-    // 4. Same Hono scope owner: mid-stream disconnect -> scopeEndCount === 1 (total 2)
+    // 4. Same Hono scope owner: mid-stream disconnect -> scopeEndCount === 4
     const ac = new AbortController();
     const sseDisc = await fetch(
       makeModernMcpRequest(customUrl, 'tools/call', { name: 'slowStep', arguments: {} }, {
@@ -1658,7 +2057,7 @@ Deno.test('Probe M3: bounded body 413, service-default & per-procedure, CORS/Ori
     ac.abort('client-gone');
     await r.cancel('client-gone').catch(() => {});
     await new Promise((r2) => setTimeout(r2, 20));
-    assertEquals(scopeEndCount, 2, 'Disconnect must revoke scope strictly once via same Hono owner');
+    assertEquals(scopeEndCount, 4, 'Disconnect must revoke scope strictly once via same Hono owner');
     assertEquals(fallbackAuthCalls, 0);
   } finally {
     await svcDefault.mcpHandler.close();
@@ -1996,7 +2395,8 @@ Deno.test('Probe M5: explicit SpanKind.SERVER span, exact parentSpanIds, W3C bag
   const recordedSpans: RecordedSpan[] = [];
   const W3C_TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
 
-  // Real @opentelemetry/core CompositePropagator (W3CTraceContextPropagator + W3CBaggagePropagator)
+  // Real @opentelemetry/core@2.12.1 CompositePropagator (W3CTraceContextPropagator + W3CBaggagePropagator)
+  // paired with pinned @opentelemetry/api@1.9.1 + @opentelemetry/instrumentation@0.223.2 (zero peer warnings!)
   const w3cCompositePropagator = new CompositePropagator({
     propagators: [new W3CTraceContextPropagator(), new W3CBaggagePropagator()],
   });

@@ -1,11 +1,11 @@
 # Context Pack — RFC: oRPC v2 Native MCP Tool Exposure (`#2712`)
 
-Focused packet for independent opposite-family architectural review (`claudeAgent` / `claude-fable-5-2` `xhigh`) and downstream slice implementers.
+Focused packet for Fable 5.2 Round 1 remediation confirmation review (`antigravity` / `gemini-4-hydrogen` `xhigh`, Round 1 of max 3) and downstream slice implementers.
 
 ## Primary Artifacts
 - RFC draft: `rfcs/0016-orpc-v2-auto-mcp.md`
 - Empirical probes (standalone, zero lock/workspace edits):
-  - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts` (`M1`–`M6`, `6 passed | 0 failed`)
+  - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-v2-probes.ts` (`M1`–`M6`, `6 passed | 0 failed` in both Deno abort modes, zero peer warnings)
   - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/mcp-meta-isolated-check.ts`
   - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/probes/isolated-declarations.deno.json`
 - Run provenance:
@@ -16,34 +16,35 @@ Focused packet for independent opposite-family architectural review (`claudeAgen
   - `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/drift.md`
 
 ## Baseline & Probed Package Versions
-- Repo HEAD base: `origin/main` `0b400469f` (Deno `2.9.8`, `@orpc/*@^1.17.3`, `@opentelemetry/api@^1.9.1`, `zod@^4.6.7`, Accepted `RFC 0017` Fresh 3, Accepted `RFC 0019` Drizzle v1)
+- Repo HEAD base: `origin/main` `0b400469f` (Deno `2.9.8`, `@orpc/*@^1.17.3`, `@opentelemetry/api@^1.9.1`, `@opentelemetry/instrumentation@0.223.2`, `@opentelemetry/core@^2.12.1` locked in `deno.lock`, `zod@^4.6.7`, Accepted `RFC 0017` Fresh 3, Accepted `RFC 0019` Drizzle v1)
 - Probed upstream versions (isolated via `--no-lock --no-config`, zero peer warnings):
   - `@orpc/contract@1.17.3` (v1 parity check)
   - `@orpc/mcp@2.0.0-beta.54`, `@orpc/server@2.0.0-beta.54`, `@orpc/contract@2.0.0-beta.54`, `@orpc/openapi@2.0.0-beta.54`, `@orpc/client@2.0.0-beta.54`, `@orpc/shared@2.0.0-beta.54`, `@orpc/opentelemetry@2.0.0-beta.54`
   - `@modelcontextprotocol/server@2.4.0` (`io.modelcontextprotocol/*` meta keys, `buildOAuthProtectedResourceMetadata`, `getOAuthProtectedResourceMetadataUrl`, `oauthMetadataResponse`, `bearerAuthChallengeResponse`, `requireScopes`, `McpServer.registerTool({ ..., scopeChallenge })`)
   - `jsr:@hono/hono@4.13.22` (real Hono CORS + middleware ordering)
-  - `@opentelemetry/api@1.10.0` + `@opentelemetry/core@3.1.2` (`W3CTraceContextPropagator`, `W3CBaggagePropagator`, `CompositePropagator`) vs `@opentelemetry/api@1.9.1` (negative ESM load control)
+  - `@opentelemetry/instrumentation@0.223.2` + `@opentelemetry/api@1.9.1` + `@opentelemetry/core@2.12.1` (`W3CTraceContextPropagator`, `W3CBaggagePropagator`, `CompositePropagator`) — loads with zero peer warnings and handles malformed `%` baggage without `URIError`
 
-## Ratified Decisions & Filed Upstream Issues
-- **`D1=A`**: Row 5 authn-only `authentication: 'none'` binds `mcpAnonymousPaths` in `buildServiceProcedureAuthConfig` (`service-pipeline-wiring.ts`) and `enforceProcedureAuth` (`procedure-auth.ts`) with `0` authenticator calls.
+## Ratified Decisions, Fable 5.2 Closures, & Upstream Issues
+- **`D1=A`**: Row 5 authn-only `authentication: 'none'` binds MCP-ALS-scoped `isMcpAnonymousPath` (`isMcpExchangeForService`) in `buildServiceProcedureAuthConfig` (`service-pipeline-wiring.ts`) and `enforceProcedureAuth` (`procedure-auth.ts`) with `0` authenticator calls over MCP while non-MCP RPC/in-process callers on the exact same procedure path continue running normal authn.
 - **`D2=A`**: Scoped MCP CORS preflight intersection in `service-cors.ts` (`isMcpPreflightTarget`) without affecting non-MCP routes.
-- **`D3=B`**: Single end-to-end exchange deadline from HTTP body read (`504`) into `teardownGraceMs` hard shutdown; final `0.1.0` `B5` wire-cap enforcement gated on `https://github.com/middleapi/orpc/issues/2592` (companions: `https://github.com/modelcontextprotocol/typescript-sdk/issues/3276`, `https://github.com/middleapi/orpc/issues/2593`).
-- **`D4=A`**: `@opentelemetry/core` `W3CTraceContextPropagator` + `W3CBaggagePropagator`, outer `routingInterceptors` async-iterator `onFinish` ending `SpanKind.SERVER` strictly post-drain, structural `ServiceMcpMount` (`prepareAndBind`), `S2` live catalog resolution strictly on `chore/orpc-v2-shadow`, and `ordersContract: ContractPolicyContract`.
-- **`D5=B`**: OAuth 2.1 RFC 9728 metadata + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`0` fallback authz calls) nested in `ServiceMcpOptions`; `@netscript/service/mcp` = `18 ≤ 20` (`7` runtime + `11` types), `+0` on `service/mod.ts`.
+- **`D3=B`**: Single combined end-to-end exchange deadline (`timeoutMs` admission/unary, rescheduling same timer to `exchangeStartedAt + streamingTimeoutMs` for streaming tools, remaining budget fed into `teardownGraceMs` hard shutdown; `504` ratified noting `408` HTTP convention); single-pass `output-guard.ts` (zero double-encoding; `measureActualMcpRepresentation` in M2 is the `#2592` spec oracle); final post-`toCallToolResult` `B5` wire-size enforcement is a hard `0.1.0` `main` merge blocker on `https://github.com/middleapi/orpc/issues/2592` (companions: `https://github.com/modelcontextprotocol/typescript-sdk/issues/3276`, `https://github.com/middleapi/orpc/issues/2593`).
+- **`D4=A`**: `@opentelemetry/core@^2.12.1` on locked OTel 2.x (`0.223.2` + `1.9.1`), outer `routingInterceptors` async-iterator `onFinish` ending `SpanKind.SERVER` strictly post-drain, sync/async `ServiceMcpMount` (`validateSync` + `bindRuntime` + Hono-injected `handleHttp`, non-HTTP `db` + explicit `context` or fail-closed `MCP_NON_HTTP_CONTEXT_REQUIRED`, adapting `StreamProxyMount`), `S2` live catalog resolution strictly on `chore/orpc-v2-shadow`, zero F-16 folder growth, and `ordersContract: ContractPolicyContract` (`A1`).
+- **`D5=B`**: OAuth 2.1 RFC 9728 metadata + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`0` fallback authz calls) nested in `ServiceMcpOptions`; `@netscript/service/mcp` = `11 → 16 → 18 ≤ 20` (`7` runtime + `11` types, zero `private-type-ref` at S4b), `+0` on `service/mod.ts`.
 
 ## Key Codebase Files Referenced (at `0b400469f`)
-- `packages/contracts/src/domain/procedure-meta.ts`
-- `packages/contracts/tests/procedure-meta-independence_test.ts`
-- `packages/service/mod.ts`, `packages/service/deno.json`
-- `packages/service/src/builder/{service-builder,service-builder-impl,service-pipeline-wiring,service-rpc,service-stream-proxy,stream-proxy-mount,service-listener}.ts`
+- `packages/contracts/{deno.json,src/domain/procedure-meta.ts,tests/procedure-meta-independence_test.ts}`
+- `packages/service/{mod.ts,deno.json,package.json}`
+- `packages/service/src/types.ts` (`StartedService`, `RunningService`, `ContextFactory`, `DbContext`)
+- `packages/service/src/builder/{service-builder,service-builder-impl,service-pipeline-wiring,service-rpc,service-stream-proxy,stream-proxy-mount,service-listener,service-shutdown}.ts`
 - `packages/service/src/presets/define-service.ts`
 - `packages/service/src/auth/{options,auth-middleware,scope-authorizer,contract/contract-policy,contract/contract-authorizer,contract/contract-procedure-index}.ts`
 - `packages/service/src/middleware/{procedure-pipeline,procedure-auth,service-cors}.ts`
 - `packages/service/src/runtime/{verified-principal,started-service,http-auth-edge-state,async-context-isolation}.ts`
 - `packages/plugin/src/service/presentation/create-plugin-service.ts`
-- `packages/telemetry/src/{attributes/genai,orpc/tracing-plugin}.ts`
+- `packages/telemetry/{deno.json,package.json,src/attributes/genai.ts,src/orpc/tracing-plugin.ts}`
 - `packages/ai/src/mcp/{application/register-tools,adapters/streamable-http-transport}.ts`
 - `plugins/ai/src/cli/mcp-discovery-runtime.test.ts`
+- `docs/site/{ai/mcp.md,services-sdk/services.md,reference/contracts/index.md,reference/telemetry/index.md,reference/service/index.md}`
 
 ## Reproducible Verification Commands
 ```bash

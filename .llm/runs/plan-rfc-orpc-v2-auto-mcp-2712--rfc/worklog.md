@@ -6,28 +6,30 @@
 
 ---
 
-## Design (Post-R3 Owner-Ratified `D1=A, D2=A, D3=B, D4=A, D5=B`, Baseline `0b400469f`)
+## Design (Post-R3 Owner-Ratified `D1=A, D2=A, D3=B, D4=A, D5=B` + Fable 5.2 R1 Remediations, Baseline `0b400469f`)
 
-### Public Surface (Zero F-5 Debt Growth Across All Existing Entrypoints)
-1. **`@netscript/contracts/mcp` (Arch 1, new subpath, 7 symbols ≤ 20; `+0` on `contracts/mod.ts`)**:
+### Public Surface (Zero F-5 Symbol & F-16 Folder Growth Across Existing Entrypoints/Directories)
+1. **`@netscript/contracts/mcp` (Arch 1, new subpath `./src/mcp/mod.ts`, 7 symbols ≤ 20; `+0` on `contracts/mod.ts`, `contracts/` stays `14/14`)**:
    - Runtime (2): `mcpMeta`, `getMcpMeta`
    - Types (5): `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, `NetScriptMcpIcon`, `NetScriptMcpProcedureCarrier`, `NetScriptMcpMetaPlugin`
    - Identical replace semantics across `0.0.11` and `0.1.0`; authoritative `projectAuthoritativeMcpRouter` seam guarantees `meta.mcp` wins over `mcp.tool(...)` in BOTH orders. Browser-safe (`isolatedDeclarations: true` + `deno info` `BROWSER_GRAPH_CLEAN_OK`).
-2. **`@netscript/service` (`mod.ts`: `+0` exports — stays at 134!)**:
-   - `ServiceBuilder.withMcp(mount: ServiceMcpMount)`, `DefineServiceOptions.mcp?: ServiceMcpMount`, `StartedService.mcp?: StartedMcpSurface` import pure types from `packages/service/src/mcp/types.ts` (exported publicly on `@netscript/service/mcp`), with `B7` structural validation/binding methods (`prepareAndBind`) mirroring `StreamProxyMount`. Disabled MCP loads `0` `@orpc/mcp` / `@modelcontextprotocol/server` modules.
-3. **`@netscript/service/mcp` (Arch 4, new subpath, progressive `S3`: 11 → `S4b`: 13 → `S4c`: 18 ≤ 20)**:
-   - Final Runtime (7): `createServiceMcpRegistrar`, `createNetScriptMcpFilter`, `ServiceMcpConfigError`, `MCP_DEFAULTS`, `MCP_ERROR_CODES`, `createMcpMount`, `createServiceMcpStdioServer(service: StartedService, options?)`.
-   - Final Types (11): `ServiceMcpRegistrar`, `ServiceMcpAuthMode`, `ServiceMcpOptions` (nests `teardownGraceMs`, `filterToolsForPrincipal`, and `oauth` with `+0` extra exports), `ServiceMcpToolInfo`, `ServiceMcpFilterOptions`, `ServiceMcpErrorCode`, `ServiceMcpMount`, `StartedMcpSurface` (with `createInMemoryBridge(...)`), `ServiceMcpStdioOptions`, `ServiceMcpStdioHandle`, `ServiceMcpCredentialsFactory`.
+2. **`@netscript/service` (`mod.ts`: `+0` exports — stays at 134; `src/builder/` stays `12/12`)**:
+   - `ServiceBuilder.withMcp(mount: ServiceMcpMount)`, `DefineServiceOptions.mcp?: ServiceMcpMount`, `StartedService.mcp?: StartedMcpSurface`, `RunningService.mcp?: StartedMcpSurface` import pure types from `packages/service/src/mcp/types.ts` (exported publicly on `@netscript/service/mcp`), with `B7` sync `validateSync` + async `bindRuntime` + Hono-injected `handleHttp({ request, createHandlerContext })` + non-HTTP `db`/`context`/`MCP_NON_HTTP_CONTEXT_REQUIRED` (adapting `StreamProxyMount`'s port-isolation pattern at `packages/service/src/mcp/mount.ts`). Disabled MCP loads `0` `@orpc/mcp` / `@modelcontextprotocol/server` modules.
+3. **`@netscript/service/mcp` (Arch 4, new subpath `./src/mcp/mod.ts`, progressive `S3`: 11 → `S4b`: 16 → `S4c`: 18 ≤ 20)**:
+   - S3 Runtime (5): `createServiceMcpRegistrar`, `createNetScriptMcpFilter`, `ServiceMcpConfigError`, `MCP_DEFAULTS`, `MCP_ERROR_CODES`.
+   - S3 Types (6): `ServiceMcpRegistrar`, `ServiceMcpAuthMode`, `ServiceMcpOptions` (nests `teardownGraceMs`, `filterToolsForPrincipal`, and `oauth` with `+0` extra exports), `ServiceMcpToolInfo`, `ServiceMcpFilterOptions`, `ServiceMcpErrorCode`.
+   - S4b (+5 → 16): `createMcpMount` (runtime) + `ServiceMcpMount`, `StartedMcpSurface` (with `createInMemoryBridge(...)`), `ServiceMcpStdioOptions`, `ServiceMcpCredentialsFactory` (types, zero `private-type-ref`).
+   - S4c (+2 → 18): `createServiceMcpStdioServer(service: StartedService, options?)` (runtime) + `ServiceMcpStdioHandle` (type).
 4. **`@netscript/plugin` (`createPluginService`)**: optional `mcp?: ServiceMcpMount` binding canonical nested `router` only (`+0` exports).
-5. **`@netscript/telemetry/mcp` (Arch 2, new subpath, 6 symbols ≤ 20; `+0` on `attributes.ts` & `orpc.ts`)**:
-   - Runtime (2): `MCP_ATTRS` (S1), `createMcpTelemetryPlugin` (S5) using oRPC v2 `after: ['~tracing']` with outer `routingInterceptors` async-iterator `onFinish` ending explicit `SpanKind.SERVER` `mcp.tools/call` strictly post-drain, `@opentelemetry/core` `W3CTraceContextPropagator` + `W3CBaggagePropagator` (malformed `%` safe), and pull + cleanup ALS detachment.
+5. **`@netscript/telemetry/mcp` (Arch 2, new subpath `./src/orpc/mcp-mod.ts`, 6 symbols ≤ 20; `+0` on `attributes.ts` & `orpc.ts`, `telemetry/src/` stays `12/12`)**:
+   - Runtime (2): `MCP_ATTRS` (S1), `createMcpTelemetryPlugin` (S5) using oRPC v2 `after: ['~tracing']` with outer `routingInterceptors` async-iterator `onFinish` ending explicit `SpanKind.SERVER` `mcp.tools/call` strictly post-drain, `@opentelemetry/core@^2.12.1` `W3CTraceContextPropagator` + `W3CBaggagePropagator` (malformed `%` safe, zero OTel 3.x migration), and pull + cleanup ALS detachment.
    - Types (4): `McpAttrKey` (S1), `McpTelemetryPluginOptions`, `McpTraceParentResolution`, `McpTelemetrySpanContext` (S5).
 
 ### Commit Slices, Ratified Scope & Release Gate
-- **Slices S0–S6**: all `≤ 11` files, concrete file lists, archetype gate commands (see `plan.md` §3 & RFC §10; `S4a` = 9 files with `service-pipeline-wiring.ts` + `procedure-auth.ts` `mcpAnonymousPaths`).
-- **Ratified in `0.1.0` (`D1`–`D5`)**: Row 5 `mcpAnonymousPaths` (`D1=A`), MCP CORS preflight intersection (`D2=A`), single exchange deadline + `teardownGraceMs` + `middleapi/orpc#2592` close gate (`D3=B`), `@opentelemetry/core` propagators + streaming `onFinish` + `B7` `ServiceMcpMount` + `B8` `S2` shadow catalog check + `A1` `ContractPolicyContract` (`D4=A`), OAuth 2.1 RFC 9728 + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`D5=B`).
+- **Slices S0–S6**: all `≤ 15` files (`10 / 12 / 2 / 15 / 9 / 10 / 12 / 8 / 5`), concrete file lists, archetype gate commands (see `plan.md` §3 & RFC §10).
+- **Ratified in `0.1.0` (`D1`–`D5`)**: Row 5 MCP-ALS-scoped `isMcpAnonymousPath` (`D1=A`), MCP CORS preflight intersection (`D2=A`), single combined exchange deadline (`timeoutMs` / rescheduled `streamingTimeoutMs`) + `teardownGraceMs` + single-pass `output-guard.ts` + `middleapi/orpc#2592` hard `0.1.0` `main` merge blocker (`D3=B`), `@opentelemetry/core@^2.12.1` on locked OTel 2.x + streaming `onFinish` + `B7` sync/async `ServiceMcpMount` + `B8` `S2` shadow catalog check + `A1` `ContractPolicyContract` (`D4=A`), OAuth 2.1 RFC 9728 + `401`/`403` `insufficient_scope` + pure static `filterToolsForPrincipal` (`D5=B`).
 - **Remaining deferrals**: `prompts`/`resources`, dynamic `tools/list_changed` & `subscriptions/listen` (`-32601`), replacing dev-time `@netscript/mcp`.
-- **Release gate**: `0.1.0` does **NOT** land on `main` until **oRPC v2 GA + Drizzle v1 (`RFC 0019`) + Fresh 3 (`RFC 0017`)** land (and `B5` wire-cap enforcement closes on [middleapi/orpc#2592](https://github.com/middleapi/orpc/issues/2592)).
+- **Release gate**: `0.1.0` does **NOT** land on `main` until **oRPC v2 GA + Drizzle v1 (`RFC 0019`) + Fresh 3 (`RFC 0017`)** land, AND Slice S3 remains on `chore/orpc-v2-shadow` until [middleapi/orpc#2592](https://github.com/middleapi/orpc/issues/2592) resolves final post-`toCallToolResult` `B5` wire-size enforcement.
 
 ---
 
@@ -45,18 +47,16 @@
 - Merged `05c97a7ae` (`84652a507`), fixed `B1`, `+0` on `service/mod.ts`, and `M1`–`M5`; pushed `7243f3510`.
 - Round 3 evaluator returned `FAIL_PLAN` (`#issuecomment-7251667623`), surfacing follow-up gaps `B2` (Row 5 authn-only `authentication: 'none'`), `B3` (MCP CORS preflight intersection + body deadline), `B4` (`cancel()`/`teardownGraceMs` hard teardown + async factory shutdown window), `B5` (final wire cap post-`toCallToolResult`), `B6` (`@opentelemetry/core` real W3C propagators + outer async-iterator `onFinish`), `B7` (structural `ServiceMcpMount` seam), `B8` (`S2` live catalog resolution on `chore/orpc-v2-shadow`), `A1` (`ContractPolicyContract`), plus OAuth/companion-RFC alignment.
 
-### 2026-12-04 — Post-R3 Rebase (`0b400469f`), Owner Ratification (`D1=A, D2=A, D3=B, D4=A, D5=B`), Upstream Issues, & `beta.54`/`2.4.0` Verification
-- **Rebased cleanly** onto `origin/main` `0b400469f` (with Accepted `RFC 0017` Fresh 3 & `RFC 0019` Drizzle v1 replacing prior DB/web roadmap references).
-- **Filed 3 non-duplicate upstream issues (`D3=B` / `D4=A`)**:
-  - `https://github.com/middleapi/orpc/issues/2592` (`@orpc/mcp`: bounded result encoding & final post-`toCallToolResult` wire cap)
-  - `https://github.com/modelcontextprotocol/typescript-sdk/issues/3276` (`@modelcontextprotocol/server`: `createMcpHandler.close()` vs in-flight `factory()`/`extensionsSettled()`)
-  - `https://github.com/middleapi/orpc/issues/2593` (`@orpc/opentelemetry`: `@opentelemetry/api >=1.9.0` peer floor vs `@opentelemetry/instrumentation >=0.300.0`)
-- **Applied all ratified decisions (`D1`–`D5`) across probes, `rfcs/0016-orpc-v2-auto-mcp.md`, and run artifacts (`@netscript/service/mcp`: `18 ≤ 20`, `7` runtime + `11` types; `+0` on all existing entrypoints)**:
-  - Upgraded standalone probes to `@orpc/*@2.0.0-beta.54`, `@modelcontextprotocol/server@2.4.0`, `@opentelemetry/api@1.10.0`, `@opentelemetry/core@3.1.2` (zero peer warnings).
-  - Verified empirical probes & browser isolation:
-    - `deno lint --no-config` (`mcp-v2-probes.ts`, `mcp-meta-isolated-check.ts`): exit `0` (`Checked 2 files`).
-    - `deno check --no-lock --config .../isolated-declarations.deno.json .../mcp-meta-isolated-check.ts` + `deno info`: PASS (`BROWSER_GRAPH_CLEAN_OK`).
-    - `deno check --no-lock --no-config .../mcp-v2-probes.ts`: exit `0`.
-    - `timeout 30 deno test --no-lock --no-config --unstable-no-legacy-abort -A .../mcp-v2-probes.ts`: exit `0` (`ok | 6 passed | 0 failed (411ms)`).
-    - `timeout 30 deno test --no-lock --no-config -A .../mcp-v2-probes.ts`: exit `0` (`ok | 6 passed | 0 failed (415ms)`).
-- Next: verify `docs:links` & clean workspace diff, commit & push (`--force-with-lease`), post `[PHASE: PLAN]` summary on `#2719`, and run independent opposite-family architectural review on `claudeAgent` / `claude-fable-5-2` (`xhigh`).
+### 2026-12-04 — Post-R3 Rebase (`0b400469f`), Owner Ratification (`D1=A, D2=A, D3=B, D4=A, D5=B`), Upstream Issues, & Fable 5.2 R1 (`ff51b1b39` → `FAIL_PLAN`)
+- Rebased cleanly onto `origin/main` `0b400469f`, filed 3 non-duplicate upstream issues (`middleapi/orpc#2592`, `modelcontextprotocol/typescript-sdk#3276`, `middleapi/orpc#2593`), pushed `ff51b1b39042502584aeaf6edee22e0f1017b24f` to PR `#2719`.
+- Opposite-family architectural first-pass review on `claudeAgent` / `claude-fable-5-2` (`effort: xhigh`, because Codex `gpt-6.2-astra` hit usage quota until Dec 10): confirmed all 8 commands pass, baseline symbol counts, final F-5 math, guide imports, upstream issues, and seam citations, and returned **`FAIL_PLAN`** with 6 blocking findings + 6 advisories.
+
+### 2026-12-04 — Fable 5.2 R1 Remediation & Confirmation Route (`antigravity` / `gemini-4-hydrogen`, `xhigh`)
+- **Closed all 6 blocking findings + 6 advisories** across `rfcs/0016-orpc-v2-auto-mcp.md`, `probes/mcp-v2-probes.ts`, and all 6 run artifacts:
+  1. **Blocking 1 + Adv 4**: Updated export progression `11 → 16 → 18 ≤ 20` (moving `StartedMcpSurface`, `ServiceMcpStdioOptions`, `ServiceMcpCredentialsFactory` into S4b for zero `private-type-ref`) and locked all 18 vendor-free TypeScript signatures in §3.1.
+  2. **Blocking 2**: Fixed OTel premise (`@orpc/opentelemetry@2.0.0-beta.54` declares `instrumentation >= 0.203.0`; NetScript already pins `0.223.2` + `api@^1.9.1` + locked `core@^2.12.1`; `RFC 0013` `#2672` already swaps `@orpc/otel` → `@orpc/opentelemetry` in `tracing-plugin.ts` prior to S3; kept S5 on locked OTel 2.x with `"@opentelemetry/core": "^2.12.1"` in root `deno.json` `catalog` + `packages/telemetry/package.json` + `deno.lock`, verified zero peer warnings in Probe M5).
+  3. **Blocking 3 + Adv 6**: Specified single combined exchange deadline (`timeoutMs` admission/unary, rescheduling same timer to `exchangeStartedAt + streamingTimeoutMs` for streaming tools, remaining budget propagation, `504` ratified noting `408` HTTP convention) and added combined-budget unary abort + streaming reschedule tests in Probe M3 (`ok | 6 passed | 0 failed`).
+  4. **Blocking 4**: Clarified `output-guard.ts` executes strictly single-pass structural/binary/progress-count/error sanitization (zero double-encoding), labeled `measureActualMcpRepresentation` in Probe M2 as the `#2592` specification oracle, and made `middleapi/orpc#2592` a hard `0.1.0` `main` merge blocker for S3.
+  5. **Blocking 5 + Adv 1**: Split `ServiceMcpMount` into sync `validateSync` (in `build()` before `installAuth()`/`pipelineConfig()`, returning live `isMcpAnonymousPath`) + async `bindRuntime` + Hono-injected `handleHttp({ request, createHandlerContext })` + non-HTTP `db` auto-injection / explicit `options.context` / fail-closed `MCP_NON_HTTP_CONTEXT_REQUIRED`, adapted from `StreamProxyMount`'s port-isolation pattern; gated Row 5 `mcpAnonymousPaths` strictly by `isMcpExchangeForService(serviceId)` ALS scope and verified all cases in Probe M2.
+  6. **Blocking 6 + Adv 2, 3, 5**: Applied zero-F-16-growth paths (`contracts/src/mcp/mod.ts`, `telemetry/src/orpc/{mcp-mod,mcp-attributes,mcp-telemetry-plugin}.ts`, `service/src/mcp/mount.ts`), completed S0–S6 inventories (`10 / 12 / 2 / 15 / 9 / 10 / 12 / 8 / 5`), replaced `docs/site/content/guides/` with real `docs/site/services-sdk/mcp.md` + `docs/site/ai/mcp.md`, added `docs/site/reference/{contracts,telemetry,service}/index.md` + `docs:exports-drift` + `deps:check` + root `deno.json`/`deno.lock`/`package.json` files, fixed stale `service-listener.ts:131` & `service-builder-impl.ts:744-801` citations, and explained `#2714`.
+- Verified probes after remediation: `deno lint --no-config` (`Checked 2 files`), `deno check` on both probes, `deno test --unstable-no-legacy-abort` (`ok | 6 passed | 0 failed`), and default-abort `deno test` (`ok | 6 passed | 0 failed`) with zero OTel peer warnings; next: run remaining doc/F-5 checks, commit & push, post PR `#2719` update, and launch `antigravity` / `gemini-4-hydrogen` (`xhigh`) confirmation R1/3.
