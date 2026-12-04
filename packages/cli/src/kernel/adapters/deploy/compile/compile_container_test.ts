@@ -2025,3 +2025,256 @@ console.log(JSON.stringify(await runSpaceWorker()));
     await Deno.remove(outer, { recursive: true }).catch(() => {});
   }
 });
+
+Deno.test('deployment compiler handles JSX text apostrophes/URLs/code blocks and transitive nested workers', async () => {
+  const outer = await Deno.makeTempDir({ prefix: 'netscript-compile-r11-' });
+  const projectRoot = join(outer, 'project');
+  const movedProjectRoot = join(outer, 'project-moved-aside');
+  const binDir = join(outer, 'bin');
+
+  const leafWorkerSource = (label: string) =>
+    `self.onmessage = () => { self.postMessage(${JSON.stringify(label)}); };\n`;
+
+  const relayWorkerSource = (importOrDirectCode: string) =>
+    `${importOrDirectCode}
+self.onmessage = async () => {
+  try {
+    const val = await spawnChild();
+    self.postMessage(val);
+  } catch (err) {
+    self.postMessage({ error: String(err) });
+  }
+};
+`;
+
+  const runDetachedFromMovedProject = async (binPath: string, label: string): Promise<string> => {
+    await Deno.rename(projectRoot, movedProjectRoot);
+    try {
+      const out = await new Deno.Command(binPath, {
+        cwd: binDir,
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(
+        out.success,
+        true,
+        `${label} detached binary failed: ${new TextDecoder().decode(out.stderr)}`,
+      );
+      return new TextDecoder().decode(out.stdout).trim();
+    } finally {
+      await Deno.rename(movedProjectRoot, projectRoot).catch(() => {});
+    }
+  };
+
+  try {
+    await Deno.mkdir(projectRoot, { recursive: true });
+    await Deno.mkdir(binDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(projectRoot, 'deno.json'),
+      JSON.stringify({ nodeModulesDir: 'none' }, null, 2),
+    );
+
+    // 1. JSX child text with apostrophe + URL slash + plain <code> worker example.
+    const jsxRoot = join(projectRoot, 'services', 'jsx-text-workers');
+    await Deno.mkdir(join(jsxRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(jsxRoot, 'lib'), { recursive: true });
+    await Deno.mkdir(join(jsxRoot, 'display'), { recursive: true });
+    await Deno.writeTextFile(join(jsxRoot, 'lib', 'worker-a.ts'), leafWorkerSource('worker-a'));
+    await Deno.writeTextFile(join(jsxRoot, 'lib', 'worker-b.ts'), leafWorkerSource('worker-b'));
+    await Deno.writeTextFile(
+      join(jsxRoot, 'display', 'worker.ts'),
+      leafWorkerSource('wrong-display'),
+    );
+    await Deno.writeTextFile(
+      join(jsxRoot, 'display', 'view.tsx'),
+      `/** @jsx h */
+const pending: Promise<unknown>[] = [];
+const h = (tag: string, _props: Record<string, unknown> | null, ...children: unknown[]): string =>
+  \`<\${tag}>\${children.join('')}</\${tag}>\`;
+function trackWorker(w: Worker): string {
+  const p = new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+  pending.push(p);
+  return String(pending.length);
+}
+export async function renderView() {
+  const markup = <div><span>It's ready {trackWorker(new Worker(new URL('../lib/worker-a.ts', import.meta.url).href, { type: 'module' }))}</span><span>https://example.org/ {trackWorker(new Worker(new URL('../lib/worker-b.ts', import.meta.url).href, { type: 'module' }))}</span><code>new Worker(new URL('./worker.ts', import.meta.url))</code></div>;
+  const replies = await Promise.all(pending);
+  return { markup, replies };
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(jsxRoot, 'src', 'main.ts'),
+      `import { renderView } from '../display/view.tsx';
+console.log(JSON.stringify(await renderView()));
+`,
+    );
+
+    const jsxCompiled = await compileTarget(
+      {
+        name: 'jsx-text-workers',
+        type: 'service',
+        entrypoint: 'services/jsx-text-workers/src/main.ts',
+        workdir: 'services/jsx-text-workers',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(jsxCompiled.success, true, jsxCompiled.error);
+    assertEquals(jsxCompiled.bundled, true);
+    assertEquals(
+      jsxCompiled.includedPaths?.includes('services/jsx-text-workers/lib/worker-a.ts'),
+      true,
+    );
+    assertEquals(
+      jsxCompiled.includedPaths?.includes('services/jsx-text-workers/lib/worker-b.ts'),
+      true,
+    );
+    assertEquals(
+      jsxCompiled.includedPaths?.includes('services/jsx-text-workers/display/worker.ts'),
+      false,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(jsxCompiled.outputPath, 'jsx-text-workers'),
+      JSON.stringify({
+        markup:
+          "<div><span>It's ready 1</span><span>https://example.org/ 2</span><code>new Worker(new URL('./worker.ts', import.meta.url))</code></div>",
+        replies: ['worker-a', 'worker-b'],
+      }),
+    );
+
+    // 2. Transitive nested worker discovery through worker -> helper -> leaf worker.
+    const nestedRoot = join(projectRoot, 'services', 'nested-workers');
+    await Deno.mkdir(join(nestedRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(nestedRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(join(nestedRoot, 'lib', 'leaf.ts'), leafWorkerSource('leaf'));
+    await Deno.writeTextFile(
+      join(nestedRoot, 'lib', 'spawn-leaf.ts'),
+      `export function spawnChild() {
+  const w = new Worker(new URL('./leaf.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}
+`,
+    );
+    await Deno.writeTextFile(
+      join(nestedRoot, 'lib', 'worker.ts'),
+      relayWorkerSource(`import { spawnChild } from './spawn-leaf.ts';`),
+    );
+    await Deno.writeTextFile(
+      join(nestedRoot, 'src', 'main.ts'),
+      `const w = new Worker(new URL('../lib/worker.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const nestedCompiled = await compileTarget(
+      {
+        name: 'nested-workers',
+        type: 'service',
+        entrypoint: 'services/nested-workers/src/main.ts',
+        workdir: 'services/nested-workers',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+        requireBundle: true,
+      },
+    );
+    assertEquals(nestedCompiled.success, true, nestedCompiled.error);
+    assertEquals(nestedCompiled.bundled, true);
+    assertEquals(
+      nestedCompiled.includedPaths?.includes('services/nested-workers/lib/worker.ts'),
+      true,
+    );
+    assertEquals(
+      nestedCompiled.includedPaths?.includes('services/nested-workers/lib/leaf.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(nestedCompiled.outputPath, 'nested-workers'),
+      '"leaf"',
+    );
+
+    // 3. Nested `#` filenames handled cleanly by `deno info` (file:// URL) + transitive BFS.
+    const hashRoot = join(projectRoot, 'services', 'hash-nested-worker');
+    await Deno.mkdir(join(hashRoot, 'src'), { recursive: true });
+    await Deno.mkdir(join(hashRoot, 'lib'), { recursive: true });
+    await Deno.writeTextFile(join(hashRoot, 'lib', 'leaf#2.ts'), leafWorkerSource('hash-leaf'));
+    await Deno.writeTextFile(
+      join(hashRoot, 'lib', 'worker#1.ts'),
+      relayWorkerSource(`function spawnChild() {
+  const w = new Worker(new URL('./leaf%232.ts', import.meta.url).href, { type: 'module' });
+  return new Promise((resolve, reject) => {
+    w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+    w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+    w.postMessage('go');
+  });
+}`),
+    );
+    await Deno.writeTextFile(
+      join(hashRoot, 'src', 'main.ts'),
+      `const w = new Worker(new URL('../lib/worker%231.ts', import.meta.url).href, { type: 'module' });
+const result = await new Promise((resolve, reject) => {
+  w.onmessage = (e) => { w.terminate(); resolve(e.data); };
+  w.onerror = (e) => { w.terminate(); reject(new Error(e.message)); };
+  w.postMessage('go');
+});
+console.log(JSON.stringify(result));
+`,
+    );
+
+    const hashCompiled = await compileTarget(
+      {
+        name: 'hash-nested-worker',
+        type: 'service',
+        entrypoint: 'services/hash-nested-worker/src/main.ts',
+        workdir: 'services/hash-nested-worker',
+        permissions: ['--allow-all'],
+      },
+      {
+        projectRoot,
+        binDir,
+        bundleExternal: [],
+        bundleExternalImports: {},
+      },
+    );
+    assertEquals(hashCompiled.success, true, hashCompiled.error);
+    assertEquals(hashCompiled.bundled, false);
+    assertEquals(
+      hashCompiled.includedPaths?.includes('services/hash-nested-worker/lib/worker#1.ts'),
+      true,
+    );
+    assertEquals(
+      hashCompiled.includedPaths?.includes('services/hash-nested-worker/lib/leaf#2.ts'),
+      true,
+    );
+    assertEquals(
+      await runDetachedFromMovedProject(hashCompiled.outputPath, 'hash-nested-worker'),
+      '"hash-leaf"',
+    );
+  } finally {
+    await Deno.remove(outer, { recursive: true }).catch(() => {});
+  }
+});

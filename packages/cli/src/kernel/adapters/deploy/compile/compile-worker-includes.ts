@@ -51,12 +51,6 @@ interface DenoInfoJson {
   }>;
 }
 
-interface ScannedModuleReferences {
-  readonly filePath: string;
-  readonly urlWorkerSpecs: readonly string[];
-  readonly stringWorkerSpecs: readonly string[];
-}
-
 async function discoverLocalModulesViaDenoInfo(
   resolvedRoot: string,
   entrypointAbs: string,
@@ -69,7 +63,7 @@ async function discoverLocalModulesViaDenoInfo(
     '--no-remote',
     '--no-npm',
     ...(configPath ? [`--config=${configPath}`] : []),
-    entrypointAbs,
+    toFileUrl(entrypointAbs).href,
   ];
   try {
     const cmd = new Deno.Command('deno', {
@@ -177,15 +171,46 @@ function extractStaticImportSpec(tokens: readonly JsToken[], startIdx: number): 
   return null;
 }
 
-function extractModuleReferences(
-  rawSource: string,
+async function transpileJsxModuleToJs(
+  resolvedRoot: string,
   filePath: string,
+): Promise<string | null> {
+  try {
+    const cmd = new Deno.Command('deno', {
+      args: [
+        'bundle',
+        '--platform=deno',
+        '--packages=external',
+        '--inline-imports=false',
+        '--no-lock',
+        '--no-remote',
+        '--no-npm',
+        '--no-check',
+        '--no-config',
+        toFileUrl(filePath).href,
+      ],
+      cwd: resolvedRoot,
+      stdin: 'null',
+      stdout: 'piped',
+      stderr: 'null',
+    });
+    const output = await cmd.output();
+    if (!output.success) return null;
+    return new TextDecoder().decode(output.stdout);
+  } catch {
+    return null;
+  }
+}
+
+function extractModuleReferences(
+  source: string,
+  isJsxFallback: boolean,
 ): {
   readonly localImports: readonly string[];
   readonly urlWorkerSpecs: readonly string[];
   readonly stringWorkerSpecs: readonly string[];
 } {
-  const tokens = tokenizeJs(rawSource, { jsx: /\.[jt]sx$/i.test(filePath) });
+  const tokens = tokenizeJs(source, isJsxFallback ? { jsx: true } : undefined);
   const localImports: string[] = [];
   const urlWorkerSpecs: string[] = [];
   const stringWorkerSpecs: string[] = [];
@@ -257,56 +282,22 @@ function resolveFileUrlSpec(rawSpec: string, baseFilePath: string): string | nul
   }
 }
 
-async function scanTargetModuleGraph(
+async function readAndExtractModuleReferences(
   resolvedRoot: string,
-  entrypoint: string,
-  configPath?: string,
-): Promise<ScannedModuleReferences[]> {
-  const entrypointAbs = resolve(resolvedRoot, entrypoint);
-  const denoInfoModules = await discoverLocalModulesViaDenoInfo(
-    resolvedRoot,
-    entrypointAbs,
-    configPath,
-  );
-  const visitedModules = new Set<string>();
-  const queue: string[] = [entrypointAbs, ...denoInfoModules];
-  const modules: ScannedModuleReferences[] = [];
-
-  while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
-    const file = queue.shift()!;
-    if (visitedModules.has(file)) continue;
-    visitedModules.add(file);
-
-    let rawSource: string;
-    try {
-      rawSource = await Deno.readTextFile(file);
-    } catch {
-      continue;
-    }
-
-    const refs = extractModuleReferences(rawSource, file);
-    modules.push({
-      filePath: file,
-      urlWorkerSpecs: refs.urlWorkerSpecs,
-      stringWorkerSpecs: refs.stringWorkerSpecs,
-    });
-
-    for (const spec of refs.localImports) {
-      const trimmed = spec.trim();
-      if (!/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) continue;
-      const nextAbs = resolveFileUrlSpec(trimmed, file);
-      if (
-        nextAbs &&
-        LOCAL_MODULE_EXTENSIONS.test(nextAbs) &&
-        !visitedModules.has(nextAbs) &&
-        toProjectRelativePosix(resolvedRoot, nextAbs)
-      ) {
-        queue.push(nextAbs);
-      }
+  filePath: string,
+): Promise<ReturnType<typeof extractModuleReferences> | null> {
+  if (/\.[jt]sx$/i.test(filePath)) {
+    const transpiled = await transpileJsxModuleToJs(resolvedRoot, filePath);
+    if (transpiled !== null) {
+      return extractModuleReferences(transpiled, false);
     }
   }
-
-  return modules;
+  try {
+    const rawSource = await Deno.readTextFile(filePath);
+    return extractModuleReferences(rawSource, /\.[jt]sx$/i.test(filePath));
+  } catch {
+    return null;
+  }
 }
 
 function toProjectRelativePosix(projectRoot: string, absolutePath: string): string | null {
@@ -331,7 +322,8 @@ async function fileExists(path: string): Promise<boolean> {
 
 /**
  * Resolve explicit `workerEntrypoints` and static `new Worker(new URL(...))` /
- * `workerUrl` references reachable across local imports from `target.entrypoint`.
+ * `workerUrl` references reachable across local imports and transitive workers
+ * from `target.entrypoint`.
  *
  * Returns projectRoot-relative POSIX paths for existing files, merged cleanly
  * with `target.include` without duplicates.
@@ -342,16 +334,38 @@ export async function resolveTargetWorkerIncludes(
   configPath?: string,
 ): Promise<string[]> {
   const resolvedRoot = resolve(projectRoot);
+  const entrypointAbs = resolve(resolvedRoot, target.entrypoint);
   const discovered: string[] = [];
   const seen = new Set<string>();
+  const visitedModules = new Set<string>();
+  const queuedModules = new Set<string>();
+  const knownViaDenoInfo = new Set<string>();
+  const queue: string[] = [];
 
-  const addExistingFile = async (abs: string): Promise<boolean> => {
+  const enqueueModule = (abs: string): void => {
+    const resolved = resolve(abs);
+    if (
+      !LOCAL_MODULE_EXTENSIONS.test(resolved) ||
+      visitedModules.has(resolved) ||
+      queuedModules.has(resolved)
+    ) {
+      return;
+    }
+    if (resolved !== entrypointAbs && !toProjectRelativePosix(resolvedRoot, resolved)) {
+      return;
+    }
+    queuedModules.add(resolved);
+    queue.push(resolved);
+  };
+
+  const addExistingWorkerFile = async (abs: string): Promise<boolean> => {
     if (!(await fileExists(abs))) return false;
     const rel = toProjectRelativePosix(resolvedRoot, abs);
     if (rel && !seen.has(rel)) {
       seen.add(rel);
       discovered.push(rel);
     }
+    enqueueModule(abs);
     return true;
   };
 
@@ -359,7 +373,7 @@ export async function resolveTargetWorkerIncludes(
     const cleanRaw = rawPath.split('?')[0].split('#')[0];
     if (!cleanRaw || /^[a-z]+:/i.test(cleanRaw)) return;
     const abs = isAbsolute(cleanRaw) ? normalize(cleanRaw) : resolve(baseDir, cleanRaw);
-    await addExistingFile(abs);
+    await addExistingWorkerFile(abs);
   };
 
   for (const explicit of target.include ?? []) {
@@ -367,6 +381,12 @@ export async function resolveTargetWorkerIncludes(
     if (normalized && !seen.has(normalized)) {
       seen.add(normalized);
       discovered.push(normalized);
+    }
+    if (normalized) {
+      const explicitAbs = resolve(resolvedRoot, normalized);
+      if (await fileExists(explicitAbs)) {
+        enqueueModule(explicitAbs);
+      }
     }
   }
 
@@ -377,24 +397,53 @@ export async function resolveTargetWorkerIncludes(
     await addExistingPathSpec(declared, baseDir);
   }
 
-  const modules = await scanTargetModuleGraph(resolvedRoot, target.entrypoint, configPath);
-  for (const mod of modules) {
-    for (const urlSpec of mod.urlWorkerSpecs) {
-      const abs = resolveFileUrlSpec(urlSpec, mod.filePath);
-      if (abs) await addExistingFile(abs);
+  enqueueModule(entrypointAbs);
+
+  while (queue.length > 0 && visitedModules.size < MAX_SCANNED_MODULES) {
+    const file = queue.shift()!;
+    if (visitedModules.has(file)) continue;
+    visitedModules.add(file);
+
+    if (!knownViaDenoInfo.has(file)) {
+      knownViaDenoInfo.add(file);
+      const denoInfoModules = await discoverLocalModulesViaDenoInfo(
+        resolvedRoot,
+        file,
+        configPath,
+      );
+      for (const modPath of denoInfoModules) {
+        knownViaDenoInfo.add(modPath);
+        enqueueModule(modPath);
+      }
     }
-    for (const strSpec of mod.stringWorkerSpecs) {
+
+    const refs = await readAndExtractModuleReferences(resolvedRoot, file);
+    if (!refs) continue;
+
+    for (const spec of refs.localImports) {
+      const trimmed = spec.trim();
+      if (!/^(?:\.{1,2}\/|file:(?!\/\/)\.{1,2}\/)/i.test(trimmed)) continue;
+      const nextAbs = resolveFileUrlSpec(trimmed, file);
+      if (nextAbs) enqueueModule(nextAbs);
+    }
+
+    for (const urlSpec of refs.urlWorkerSpecs) {
+      const abs = resolveFileUrlSpec(urlSpec, file);
+      if (abs) await addExistingWorkerFile(abs);
+    }
+
+    for (const strSpec of refs.stringWorkerSpecs) {
       const trimmed = strSpec.trim();
       if (!(trimmed.startsWith('./') || trimmed.startsWith('../'))) continue;
       const cleanRaw = trimmed.split('?')[0].split('#')[0];
       if (PLAIN_WORKER_EXTENSIONS.test(cleanRaw)) {
-        const added = await addExistingFile(resolve(dirname(mod.filePath), cleanRaw));
+        const added = await addExistingWorkerFile(resolve(dirname(file), cleanRaw));
         if (added) continue;
       }
       if (trimmed.includes('%')) {
-        const urlAbs = resolveFileUrlSpec(trimmed, mod.filePath);
+        const urlAbs = resolveFileUrlSpec(trimmed, file);
         if (urlAbs && PLAIN_WORKER_EXTENSIONS.test(urlAbs)) {
-          await addExistingFile(urlAbs);
+          await addExistingWorkerFile(urlAbs);
         }
       }
     }
