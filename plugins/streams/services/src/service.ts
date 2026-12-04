@@ -19,6 +19,24 @@ export interface StreamsServiceOptions {
   readonly cors?: CorsOptions;
   /** Passed unchanged to the native listener; explicit port, including 0, wins over host env. */
   readonly serve?: ServeOptions;
+  /**
+   * Opt-in SSE wire transport selector. `'readable-stream'` (HTTP/2-safe Web
+   * `ReadableStream` SSE) remains the permanent default whenever omitted.
+   */
+  readonly sseTransport?: 'readable-stream' | 'tcpconn-http1';
+  /**
+   * Opt-in plain HTTP/1.1 `Deno.TcpConn` chunked SSE loopback fan-out hub config.
+   * Disabled (`false`) by default; fails closed back to `ReadableStream` with a
+   * diagnostic warning when TLS, HTTP/2 ALPN, or missing `Deno.listen` is active.
+   */
+  readonly tcpConnSse?: boolean | {
+    readonly enabled?: boolean;
+    readonly hostname?: string;
+    readonly port?: number;
+    readonly protocol?: string;
+    readonly keepaliveIntervalMs?: number;
+    readonly onFallbackWarning?: (warning: string, reason: string) => void;
+  };
 }
 
 const DEFAULT_ALLOW_METHODS: readonly string[] = Object.freeze([
@@ -53,7 +71,63 @@ const DEFAULT_EXPOSE_HEADERS: readonly string[] = Object.freeze([
   'content-type',
   'content-encoding',
   'vary',
+  'x-netscript-sse-transport',
+  'x-netscript-tcpsse-url',
 ]);
+
+function readEnvCorsOrigins(): string[] {
+  const configured = Deno.env.get('NETSCRIPT_CORS_ORIGINS');
+  if (!configured?.trim()) return [];
+  return configured.split(',').map((entry) => entry.trim()).filter(Boolean);
+}
+
+async function resolveHubCorsHeaders(
+  cors: CorsOptions | undefined,
+  req: {
+    readonly method: string;
+    readonly path: string;
+    readonly target: string;
+    header(name: string): string | undefined;
+    headers(): Headers;
+  },
+  fallbackOrigins: readonly string[],
+  defaultExposeHeaders: readonly string[],
+  resolveDynamicOrigin?: (req: {
+    readonly method: string;
+    readonly path: string;
+    readonly target: string;
+    header(name: string): string | undefined;
+    headers(): Headers;
+  }) => Promise<string | undefined>,
+): Promise<Readonly<Record<string, string>> | undefined> {
+  const effectiveOrigin = cors?.origin ?? fallbackOrigins;
+  const requestOrigin = req.header('origin');
+  let allowOrigin: string | undefined;
+
+  if (typeof effectiveOrigin === 'string') {
+    if (effectiveOrigin === '*' && cors?.credentials) return undefined;
+    allowOrigin = effectiveOrigin;
+  } else if (Array.isArray(effectiveOrigin)) {
+    if (!requestOrigin || !effectiveOrigin.includes(requestOrigin)) return undefined;
+    if (requestOrigin === '*' && cors?.credentials) return undefined;
+    allowOrigin = requestOrigin;
+  } else if (typeof effectiveOrigin === 'function' && resolveDynamicOrigin) {
+    const resolved = await resolveDynamicOrigin(req);
+    if (!resolved || (resolved === '*' && cors?.credentials)) return undefined;
+    allowOrigin = resolved;
+  }
+
+  if (!allowOrigin) return undefined;
+  const exposeHeaders = cors?.exposeHeaders ?? defaultExposeHeaders;
+  return {
+    'access-control-allow-origin': allowOrigin,
+    ...(allowOrigin !== '*' ? { 'vary': 'Origin' } : {}),
+    ...(cors?.credentials ? { 'access-control-allow-credentials': 'true' } : {}),
+    ...(exposeHeaders.length > 0
+      ? { 'access-control-expose-headers': exposeHeaders.join(', ') }
+      : {}),
+  };
+}
 
 /**
  * Starts the native streams proxy and its factory-owned upstream server.
@@ -113,8 +187,113 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
     preferredPort: internalPortOverride ? parseInt(internalPortOverride, 10) : undefined,
   });
   const server = createStreamsServer({ port: internalPort, host: '127.0.0.1', dataDir });
+  let tcpSseHub: { readonly url: string; close(): Promise<void> } | undefined;
+  let activeSseTransport: 'readable-stream' | 'tcpconn-http1' | undefined;
   try {
     await server.start();
+    const tcpConfig = typeof options.tcpConnSse === 'object' ? options.tcpConnSse : undefined;
+    const tcpOptIn = options.sseTransport === 'tcpconn-http1' ||
+      options.tcpConnSse === true ||
+      tcpConfig?.enabled === true;
+    if (tcpOptIn) {
+      const { startTcpSseHubOrFallback } = await import('@netscript/plugin-streams-core/tcp-sse');
+      const hasTls = Boolean(options.serve?.tls) ||
+        Boolean(Deno.env.get('NETSCRIPT_TLS_CERT_FILE') && Deno.env.get('NETSCRIPT_TLS_KEY_FILE'));
+      const isPublicAuth = 'public' in options.auth && options.auth.public === true;
+      const fallbackOrigins = options.cors?.origin === undefined ? readEnvCorsOrigins() : [];
+      const originFn = typeof options.cors?.origin === 'function' ? options.cors.origin : undefined;
+      let resolveDynamicOrigin:
+        | ((req: {
+          readonly method: string;
+          readonly target: string;
+          headers(): Headers;
+        }) => Promise<string | undefined>)
+        | undefined;
+      if (originFn) {
+        const { Hono } = await import('hono');
+        const originApp = new Hono();
+        originApp.all('*', async (c) => {
+          const resolved = await originFn(c.req.header('origin') ?? '', c);
+          return new Response(null, {
+            status: 204,
+            headers: resolved ? { 'x-resolved-origin': resolved } : undefined,
+          });
+        });
+        resolveDynamicOrigin = async (req) => {
+          const res = await originApp.fetch(
+            new Request(`http://127.0.0.1${req.target}`, {
+              method: req.method,
+              headers: req.headers(),
+            }),
+          );
+          return res.headers.get('x-resolved-origin') ?? undefined;
+        };
+      }
+      const hubResult = startTcpSseHubOrFallback({
+        enabled: true,
+        hasTls,
+        protocol: tcpConfig?.protocol,
+        hostname: tcpConfig?.hostname ?? '127.0.0.1',
+        port: tcpConfig?.port ?? 0,
+        keepaliveIntervalMs: tcpConfig?.keepaliveIntervalMs,
+        upstreamBaseUrl: `http://127.0.0.1:${internalPort}`,
+        onBeforeDeliver: dataDir ? (req) => waitForFileStreamRead(server, req.path) : undefined,
+        resolveHeaders: (req) =>
+          resolveHubCorsHeaders(
+            options.cors,
+            req,
+            fallbackOrigins,
+            DEFAULT_EXPOSE_HEADERS,
+            resolveDynamicOrigin,
+          ),
+        authorize: isPublicAuth ? undefined : async (req) => {
+          if (!('authn' in options.auth) || !options.auth.authn) {
+            return { ok: false, status: 401, message: 'Unauthorized' };
+          }
+          const authResult = await options.auth.authn.authenticator.authenticate(req);
+          if (!authResult.ok) {
+            return { ok: false, status: 401, message: authResult.reason };
+          }
+          if (options.auth.authz) {
+            try {
+              const decision = await options.auth.authz.authorizer.authorize({
+                principal: authResult.principal,
+                method: req.method,
+                path: req.path,
+                rawPath: req.rawPath ?? req.path,
+              });
+              if (!decision.allow) {
+                const status = decision.code === 'procedure_not_found'
+                  ? 404
+                  : decision.code === 'procedure_retired'
+                  ? 410
+                  : 403;
+                return { ok: false, status, message: decision.reason || 'Forbidden' };
+              }
+            } catch {
+              return { ok: false, status: 403, message: 'Forbidden' };
+            }
+          }
+          return {
+            ok: true,
+            ...(authResult.responseHeaders ? { responseHeaders: authResult.responseHeaders } : {}),
+            ...(authResult.setCookies && authResult.setCookies.length > 0
+              ? { setCookies: authResult.setCookies }
+              : {}),
+          };
+        },
+        onWarning: (diagnostic) => {
+          console.warn(JSON.stringify(diagnostic));
+        },
+        onFallbackWarning: (warning, reason) => {
+          tcpConfig?.onFallbackWarning?.(warning, reason);
+        },
+      });
+      activeSseTransport = hubResult.transport;
+      if (hubResult.active) {
+        tcpSseHub = hubResult.hub;
+      }
+    }
     const upstreamCheck = healthChecks.custom('durable-streams-server', async () => {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3000);
@@ -131,6 +310,8 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
     const proxyHandler = createStreamsProxyHandler({
       internalPort,
       waitForRead: dataDir ? (path) => waitForFileStreamRead(server, path) : undefined,
+      sseTransport: activeSseTransport,
+      tcpSseUrl: tcpSseHub?.url,
     });
     return await createPluginService({}, {
       auth: options.auth,
@@ -151,10 +332,20 @@ export async function startStreamsService(options: StreamsServiceOptions): Promi
       healthChecks: [upstreamCheck, createStorageHealthCheck(durability)],
       rawRoutes: [{ method: 'all', path: '/*', handler: proxyHandler }],
       onShutdown: [async () => {
+        if (tcpSseHub) {
+          await tcpSseHub.close();
+        }
         await server.stop();
       }],
     }).serve(options.serve);
   } catch (error) {
+    try {
+      if (tcpSseHub) {
+        await tcpSseHub.close();
+      }
+    } catch {
+      // Preserve primary startup error.
+    }
     try {
       await server.stop();
     } catch {

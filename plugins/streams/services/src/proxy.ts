@@ -159,6 +159,10 @@ export interface StreamsProxyOptions {
   readonly liveCreateWait?: LiveCreateWaitConfig;
   /** Outstanding file-backed access commits, consulted only while delivering reads. */
   readonly waitForRead?: (path: string) => Promise<void> | undefined;
+  /** Active opt-in SSE transport advertised when enabled (`tcpconn-http1` vs `readable-stream`). */
+  readonly sseTransport?: 'readable-stream' | 'tcpconn-http1';
+  /** Internal plain HTTP/1.1 `Deno.TcpConn` fan-out loopback URL, when active. */
+  readonly tcpSseUrl?: string;
 }
 
 /**
@@ -170,8 +174,23 @@ export interface StreamsProxyOptions {
 export function createStreamsProxyHandler(
   options: StreamsProxyOptions,
 ): (c: Context) => Promise<Response> {
-  const { internalPort, waitForRead } = options;
+  const { internalPort, waitForRead, sseTransport, tcpSseUrl } = options;
   const liveCreateWait = options.liveCreateWait ?? resolveLiveCreateWaitConfig();
+
+  const attachTransportHeaders = (response: Response): Response => {
+    if (!sseTransport && !tcpSseUrl) return response;
+    if (!response.headers.get('content-type')?.startsWith('text/event-stream')) {
+      return response;
+    }
+    const headers = new Headers(response.headers);
+    if (sseTransport) headers.set('x-netscript-sse-transport', sseTransport);
+    if (tcpSseUrl) headers.set('x-netscript-tcpsse-url', tcpSseUrl);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  };
 
   const forward = (c: Context, target: string): Promise<Response> => {
     const requestInit: RequestInit & { duplex?: 'half' } = {
@@ -185,11 +204,11 @@ export function createStreamsProxyHandler(
 
   const deliver = async (method: string, path: string, response: Response): Promise<Response> => {
     if (!waitForRead || method !== 'GET' || (!response.ok && response.status !== 304)) {
-      return sanitizeProxyResponse(response);
+      return attachTransportHeaders(sanitizeProxyResponse(response));
     }
     if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
       // The native server touches access before emitting a read's data and control frames.
-      return sanitizeProxyResponse(response, () => waitForRead(path));
+      return attachTransportHeaders(sanitizeProxyResponse(response, () => waitForRead(path)));
     }
     try {
       await waitForRead(path);
