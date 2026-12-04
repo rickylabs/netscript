@@ -1,15 +1,15 @@
 ---
 rfc: 0019
 title: NetScript-Native Database Architecture on Drizzle ORM v1 & Drizzle Kit v1
-status: Draft
+status: Accepted
 authors: ["@rickylabs", "Neon (Author & Synthesis)", "Fable 5.2 (Pass 1A Review)", "Astra 6.2 (Pass 1B Review)", "Carbon (Pass 2 Review)"]
 created: 2026-12-04
-tracking-issue: "TBD (proposed tracking: supersedes #313 upon acceptance)"
+tracking-issue: https://github.com/rickylabs/netscript/issues/2789
 target-milestone: 0.1.0
 supersedes: "RFC 0006 (supersedes Prisma 8 adapter & control-plane bet; amends specific non-goals explicitly below)"
 ---
 
-# NetScript-Native Database Architecture on Drizzle ORM v1 & Drizzle Kit v1 (Draft v5)
+# NetScript-Native Database Architecture on Drizzle ORM v1 & Drizzle Kit v1
 
 ## Summary
 
