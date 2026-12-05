@@ -25,13 +25,12 @@ dialog[data-part='content'][data-side]::backdrop {
   -webkit-backdrop-filter: blur(4px);
 }
 
-/* Open state: animate in */
+/* Open state: animate in. No fill: at rest, no transform contains fixed children. */
 dialog[data-part='content'][data-side][open] {
-  animation: ns-sheet-enter var(--ns-motion-duration-enter) var(--ns-motion-easing-enter) forwards;
+  animation: ns-sheet-enter var(--ns-motion-duration-enter) var(--ns-motion-easing-enter);
 }
 
 dialog[data-part='content'][data-side][open]::backdrop {
-  /* The scrim fades on the shorter exit duration so it lands before the panel settles. */
   animation: ns-sheet-backdrop-in var(--ns-motion-duration-exit) var(--ns-motion-easing-normal)
     forwards;
 }
@@ -60,10 +59,9 @@ dialog[data-part='content'][data-side='right'] {
     opacity: 0;
     transform: translateX(100%);
   }
-  /* End on no transform, so the open sheet is not the containing block of fixed children. */
   to {
     opacity: 1;
-    transform: none;
+    transform: translateX(0);
   }
 }
 
@@ -78,8 +76,7 @@ dialog[data-part='content'][data-side='bottom'] {
 }
 
 dialog[data-part='content'][data-side='bottom'][open] {
-  animation: ns-sheet-enter-bottom var(--ns-motion-duration-enter) var(--ns-motion-easing-enter)
-    forwards;
+  animation: ns-sheet-enter-bottom var(--ns-motion-duration-enter) var(--ns-motion-easing-enter);
 }
 
 @keyframes ns-sheet-enter-bottom {
@@ -89,7 +86,7 @@ dialog[data-part='content'][data-side='bottom'][open] {
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translateY(0);
   }
 }
 
@@ -134,8 +131,8 @@ dialog[data-part='content'][data-side='bottom']::before {
   margin: var(--ns-space-2) auto var(--ns-space-1);
 }
 
-/* Reduced motion: enter animations are one-shot with fill-mode forwards, so
-   they jump to their end state instead of being removed. */
+/* Reduced motion: the one-shot enters collapse to 0.01ms, so the sheet and its
+   scrim appear at their resting state at once. */
 @media (prefers-reduced-motion: reduce) {
   dialog[data-part='content'][data-side][open],
   dialog[data-part='content'][data-side][open]::backdrop,
