@@ -44,6 +44,10 @@ export async function updateUiRegistry(
         name.startsWith(`${entry.namespace}/`) &&
         !name.slice(entry.namespace.length + 1).includes('/')
       );
+      // A three-segment ref is pack-shaped; an unregistered pack never falls through to `@name`.
+      if (!pack && name.split('/').length > 2) {
+        throw new Error(`Unknown registry pack: ${name.slice(0, name.lastIndexOf('/'))}`);
+      }
       const namespace = pack?.namespace ?? name.split('/')[0];
       if (!pack && !Object.hasOwn(config.registries, namespace)) continue;
       const collection = (await client.collections(namespace)).find((entry) => entry.name === name);

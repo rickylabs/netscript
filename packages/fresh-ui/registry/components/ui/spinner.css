@@ -2,6 +2,7 @@
    Standalone default is the primary accent. */
 .ns-spinner {
   display: inline-block;
+  box-sizing: border-box;
   color: var(--ns-primary);
   border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: currentColor;
@@ -29,6 +30,16 @@
 @keyframes ns-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* Forced colors: keep track and arc distinct so the turn stays visible. */
+@media (forced-colors: active) {
+  .ns-spinner {
+    forced-color-adjust: none;
+    border-color: Canvas;
+    border-top-color: ButtonText;
+    border-right-color: ButtonText;
   }
 }
 

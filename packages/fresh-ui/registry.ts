@@ -23,8 +23,9 @@ export type {
  * Exact registry copy bytes, keyed by source path relative to this package root.
  *
  * Components, islands, styles, libs and the core theme files ship in this package. Theme presets,
- * the DTCG token source and theme documentation ship in `@netscript/fresh-ui-themes`, which keeps
- * each JSR tarball under the publish size limit. Both carriers merge here into one lookup.
+ * the generated `registry/theme/tokens.json` catalog and theme documentation ship in
+ * `@netscript/fresh-ui-themes`, which keeps each JSR tarball under the publish size limit; the
+ * authored DTCG source in `tokens/v2/` stays here. Both carriers merge here into one lookup.
  */
 export const FRESH_UI_REGISTRY_CONTENT: Record<string, string> = {
   ...FRESH_UI_CORE_REGISTRY_CONTENT,

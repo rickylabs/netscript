@@ -146,12 +146,15 @@ export async function createUiRegistryClient(
       }));
   const collections = async (name?: string): Promise<readonly UiRegistryCollection[]> => {
     const entries = collectionsSchema.parse((await catalog(name)).meta?.collections ?? []);
+    // Members use lock names, so a core member spelled `@netscript/fresh-ui/card` matches `card`.
     return name
       ? entries.map((entry) => ({
         name: `${name}/${entry.name}`,
-        items: entry.items.map((ref) => /^(https?:|github:|@)/.test(ref) ? ref : `${name}/${ref}`),
+        items: entry.items.map((ref) =>
+          canonicalUiRef(/^(https?:|github:|@)/.test(ref) ? ref : `${name}/${ref}`)
+        ),
       }))
-      : entries;
+      : entries.map((entry) => ({ ...entry, items: entry.items.map(canonicalUiRef) }));
   };
   /** Qualified members of `<pack>/<collection>`, mirroring core precedence of collections over items. */
   const packCollection = async (ref: string): Promise<readonly string[] | undefined> => {
@@ -197,7 +200,7 @@ export async function createUiRegistryClient(
     return validateRegistry({ ...registry, include: undefined, items });
   };
   const catalog = async (name?: string): Promise<Registry> => {
-    if (!name) return (await builtin()).registry;
+    if (!name || name === coreNamespace) return (await builtin()).registry;
     if (packs.has(name)) return (await packSource(name)).registry;
     const entry = namespace(name);
     return await catalogAt(

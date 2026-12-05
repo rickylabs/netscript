@@ -30,9 +30,14 @@
 .ns-btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
-  pointer-events: none;
   box-shadow: none;
   transform: none;
+}
+
+/* Busy buttons keep pointer input, so a repeat click keeps focus. */
+.ns-btn:disabled,
+.ns-btn[aria-disabled='true']:not([data-state='loading']) {
+  pointer-events: none;
 }
 
 /* Loading: the button is inert but visibly working, not half-dead. */
@@ -41,8 +46,29 @@
   opacity: 0.85;
 }
 
-/* Inside a button the spinner arc follows the label color. */
-.ns-btn .ns-spinner {
+.ns-btn[data-state='loading']:is(:hover, :active) {
+  box-shadow: none;
+  transform: none;
+}
+
+/* A default-size Icon and the spinner share one icon slot per size. */
+.ns-btn {
+  --ns-btn-icon: var(--ns-size-icon-md, 16px);
+}
+
+.ns-btn[data-size='sm'] {
+  --ns-btn-icon: var(--ns-size-icon-sm, 14px);
+}
+
+.ns-btn[data-size='lg'] {
+  --ns-btn-icon: var(--ns-size-icon-lg, 20px);
+}
+
+.ns-btn :is([data-part='icon-start'], [data-part='icon-end']) > svg[data-scope='icon'][width='1em'],
+.ns-btn .ns-btn__spinner {
+  flex-shrink: 0;
+  width: var(--ns-btn-icon);
+  height: var(--ns-btn-icon);
   color: inherit;
 }
 

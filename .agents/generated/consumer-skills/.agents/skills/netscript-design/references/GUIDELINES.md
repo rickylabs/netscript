@@ -12,6 +12,11 @@ The guidelines define the token contract every theme follows (§1 to §3), the m
 and checking a theme (§4 and §5), the existing themes (§6), and the steps for adding and shipping a
 new one (§7 and §8).
 
+Themes and tokens are layer L2 of the five-layer Fresh UI stack. The
+[architecture spec](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
+defines every layer, the packages that ship them, and how the earlier layer numbers used below (L2
+for registry components) map to it.
+
 > **Status: token names are provisional.** The role names below are the current Figma contract. The
 > tokens build (#2414) turns them into DTCG 2025.10 tokens with resolver modes. The component
 > anatomy spec (#2416) freezes anatomy and data-attribute variants. Until both land, treat names as
@@ -239,6 +244,18 @@ component spec first, so every style can render it.
    - states that never rely on shadow or colour alone;
    - reduced-motion and RTL mirroring;
    - hit targets of at least 24px (44px recommended for touch).
+
+### Agent surfaces and embedded MCP Apps
+
+Give each A2UI surface and MCP App host a Light and Dark specimen. Bind host colors to Scheme,
+typography and shape to Theme set, and spacing to Density. Preserve state, risk and part names when
+making a style-specific component. Give touch actions at least 44 × 44 px. Keep the resource URI,
+trust state and display control in the host chrome.
+
+Check the running guest after switching the host scheme. A customized host supplies its generated
+bundle of 76 guest CSS variables. Verify status ink against its actual fill in both documents.
+The consumer walkthrough covers instance swaps, variable bindings, portable theme export and the
+complete guest key map. [Customize A2UI and MCP Apps in Figma](../site/web-layer/how-to/customize-a2ui-and-mcp-apps.md)
 
 ## 4. The quality method
 
