@@ -4,7 +4,16 @@
  * @module
  */
 
-/** Machine-readable codes carried by {@linkcode ContributionContractError}. */
+/**
+ * Machine-readable codes carried by {@linkcode ContributionContractError}.
+ *
+ * @example Check a code
+ * ```ts
+ * import { CONTRIBUTION_CONTRACT_ERROR_CODES } from '@netscript/devtools-core';
+ *
+ * console.log(CONTRIBUTION_CONTRACT_ERROR_CODES.includes('order-out-of-range')); // true
+ * ```
+ */
 export const CONTRIBUTION_CONTRACT_ERROR_CODES = [
   'order-out-of-range',
   'invalid-contribution-id',
@@ -17,7 +26,22 @@ export const CONTRIBUTION_CONTRACT_ERROR_CODES = [
   'invalid-contribution',
 ] as const;
 
-/** One of {@linkcode CONTRIBUTION_CONTRACT_ERROR_CODES}. */
+/**
+ * One of {@linkcode CONTRIBUTION_CONTRACT_ERROR_CODES}.
+ *
+ * @example Branch on the code of a caught error
+ * ```ts
+ * import { assertContributionOrder, ContributionContractError, type ContributionContractErrorCode } from '@netscript/devtools-core';
+ *
+ * let code: ContributionContractErrorCode | undefined;
+ * try {
+ *   assertContributionOrder(500, 'workers/jobs/v1');
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) code = error.code;
+ * }
+ * console.log(code); // order-out-of-range
+ * ```
+ */
 export type ContributionContractErrorCode = (typeof CONTRIBUTION_CONTRACT_ERROR_CODES)[number];
 
 /**

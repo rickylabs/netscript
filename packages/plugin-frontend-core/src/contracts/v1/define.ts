@@ -37,6 +37,25 @@ import type { ZoneContribution } from './zones.ts';
 /**
  * The keyed authoring form of one plugin's `app` contributions. Each list holds one kind; there
  * is no catch-all contribution list.
+ *
+ * @example A keyed definition
+ * ```ts
+ * import { defineFrontend, type FrontendDefinition } from '@netscript/plugin-frontend-core';
+ *
+ * const definition: FrontendDefinition = {
+ *   pluginKind: 'webhooks',
+ *   base: '/webhooks',
+ *   procedures: [{
+ *     kind: 'procedure',
+ *     id: 'list-endpoints',
+ *     apiMajor: 1,
+ *     title: 'List endpoints',
+ *     procedureId: 'listEndpoints',
+ *     owningService: 'webhooks',
+ *   }],
+ * };
+ * console.log(defineFrontend(definition).contributions.length); // 1
+ * ```
  */
 export interface FrontendDefinition {
   /** Canonical plugin kind: `'workers'`. */
@@ -88,7 +107,7 @@ const GROUP_KINDS = [
  * ```ts
  * import { defineFrontend } from '@netscript/plugin-frontend-core';
  *
- * export const workersFrontend = defineFrontend({
+ * const workersFrontend = defineFrontend({
  *   pluginKind: 'workers',
  *   base: '/workers',
  *   routes: [{
@@ -174,7 +193,23 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
   });
 }
 
-/** Input to {@linkcode defineAppDescriptor}: a descriptor without its `kind`. */
+/**
+ * Input to {@linkcode defineAppDescriptor}: a descriptor without its `kind`.
+ *
+ * @example Build descriptor input separately
+ * ```ts
+ * import { type AppDescriptorInput, defineAppDescriptor, type DescriptorJsonSchema } from '@netscript/plugin-frontend-core';
+ *
+ * const input: AppDescriptorInput<'dataset.detail.panels/v1', DescriptorJsonSchema> = {
+ *   id: 'retention',
+ *   apiMajor: 1,
+ *   title: 'Retention',
+ *   zone: 'dataset.detail.panels/v1',
+ *   schema: { type: 'object', properties: { days: { type: 'integer', minimum: 1 } } },
+ * };
+ * console.log(defineAppDescriptor(input).kind); // descriptor
+ * ```
+ */
 export type AppDescriptorInput<Z extends DescriptorTarget, S extends DescriptorSchema> = Omit<
   AppDescriptorContribution<Z, S>,
   'kind'
@@ -196,7 +231,7 @@ export type AppDescriptorInput<Z extends DescriptorTarget, S extends DescriptorS
  * import { defineAppDescriptor } from '@netscript/plugin-frontend-core';
  * import { z } from 'zod';
  *
- * export const webhookEndpoint = defineAppDescriptor({
+ * const webhookEndpoint = defineAppDescriptor({
  *   id: 'webhook-endpoint',
  *   apiMajor: 1,
  *   title: 'Webhook Endpoint',

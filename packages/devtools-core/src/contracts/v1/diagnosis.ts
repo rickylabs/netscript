@@ -7,6 +7,13 @@
 /**
  * The six diagnosis states, in precedence order. Generated `*.diagnosis.json` files and
  * `plugin doctor` rows use exactly these names.
+ *
+ * @example List every state
+ * ```ts
+ * import { CONTRIBUTION_DIAGNOSIS_STATES } from '@netscript/devtools-core';
+ *
+ * console.log(CONTRIBUTION_DIAGNOSIS_STATES.length); // 6
+ * ```
  */
 export const CONTRIBUTION_DIAGNOSIS_STATES = [
   'unknown-zone',
@@ -17,10 +24,30 @@ export const CONTRIBUTION_DIAGNOSIS_STATES = [
   'zone-contract-mismatch',
 ] as const;
 
-/** One of the six {@linkcode CONTRIBUTION_DIAGNOSIS_STATES}. */
+/**
+ * One of the six {@linkcode CONTRIBUTION_DIAGNOSIS_STATES}.
+ *
+ * @example One diagnosis state
+ * ```ts
+ * import type { ContributionDiagnosisState } from '@netscript/devtools-core';
+ *
+ * const state: ContributionDiagnosisState = 'load-failure';
+ * console.log(state);
+ * ```
+ */
 export type ContributionDiagnosisState = (typeof CONTRIBUTION_DIAGNOSIS_STATES)[number];
 
-/** How a host treats a diagnosed contribution. */
+/**
+ * How a host treats a diagnosed contribution.
+ *
+ * @example The class of a state
+ * ```ts
+ * import { CONTRIBUTION_DIAGNOSIS_CLASS, type ContributionDiagnosisClass } from '@netscript/devtools-core';
+ *
+ * const diagnosisClass: ContributionDiagnosisClass = CONTRIBUTION_DIAGNOSIS_CLASS['capacity-rejected'];
+ * console.log(diagnosisClass); // excluded-overflow
+ * ```
+ */
 export type ContributionDiagnosisClass =
   | 'excluded-error'
   | 'info'
@@ -30,6 +57,13 @@ export type ContributionDiagnosisClass =
 /**
  * The class of every diagnosis state. `known-but-unmounted` is informational and never
  * quarantine; `capacity-rejected` is a deterministic overflow, not a failure.
+ *
+ * @example Group diagnoses by class
+ * ```ts
+ * import { CONTRIBUTION_DIAGNOSIS_CLASS } from '@netscript/devtools-core';
+ *
+ * console.log(CONTRIBUTION_DIAGNOSIS_CLASS['window-mismatch']); // quarantine
+ * ```
  */
 export const CONTRIBUTION_DIAGNOSIS_CLASS: {
   readonly [S in ContributionDiagnosisState]: ContributionDiagnosisClass;
@@ -42,7 +76,17 @@ export const CONTRIBUTION_DIAGNOSIS_CLASS: {
   'zone-contract-mismatch': 'quarantine',
 };
 
-/** The target zone's name matches neither the family vocabulary nor any host zone (a typo). */
+/**
+ * The target zone's name matches neither the family vocabulary nor any host zone (a typo).
+ *
+ * @example A misspelled zone
+ * ```ts
+ * import type { UnknownZoneDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: UnknownZoneDiagnosis = { state: 'unknown-zone', zone: 'workers.consle/v1' };
+ * console.log(diagnosis.zone);
+ * ```
+ */
 export interface UnknownZoneDiagnosis {
   /** Diagnosis state. */
   readonly state: 'unknown-zone';
@@ -50,7 +94,20 @@ export interface UnknownZoneDiagnosis {
   readonly zone: string;
 }
 
-/** The zone is valid for the family but this host does not mount it; the contribution is skipped. */
+/**
+ * The zone is valid for the family but this host does not mount it; the contribution is skipped.
+ *
+ * @example A valid zone this host does not mount
+ * ```ts
+ * import type { KnownButUnmountedDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: KnownButUnmountedDiagnosis = {
+ *   state: 'known-but-unmounted',
+ *   zone: 'sagas.console/v1',
+ * };
+ * console.log(diagnosis.state);
+ * ```
+ */
 export interface KnownButUnmountedDiagnosis {
   /** Diagnosis state. */
   readonly state: 'known-but-unmounted';
@@ -58,7 +115,24 @@ export interface KnownButUnmountedDiagnosis {
   readonly zone: string;
 }
 
-/** The contribution lost a deterministic capacity cut; the winners are named. */
+/**
+ * The contribution lost a deterministic capacity cut; the winners are named.
+ *
+ * @example A contribution cut by the zone capacity
+ * ```ts
+ * import type { CapacityRejectedDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: CapacityRejectedDiagnosis = {
+ *   state: 'capacity-rejected',
+ *   zone: 'workers.console/v1',
+ *   fullyQualifiedId: 'sagas/timeline/v1',
+ *   limit: 'zone-capacity',
+ *   capacity: 1,
+ *   winners: ['workers/queue/v1'],
+ * };
+ * console.log(diagnosis.winners); // ['workers/queue/v1']
+ * ```
+ */
 export interface CapacityRejectedDiagnosis {
   /** Diagnosis state. */
   readonly state: 'capacity-rejected';
@@ -74,7 +148,22 @@ export interface CapacityRejectedDiagnosis {
   readonly winners: readonly string[];
 }
 
-/** The envelope's `(family, major)` lies outside the host's supported window. */
+/**
+ * The envelope's `(family, major)` lies outside the host's supported window.
+ *
+ * @example A newer plugin on an older host
+ * ```ts
+ * import type { WindowMismatchDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: WindowMismatchDiagnosis = {
+ *   state: 'window-mismatch',
+ *   family: 'devtools',
+ *   declaredMajor: 2,
+ *   hostMajors: [1],
+ * };
+ * console.log(diagnosis.hostMajors); // [1]
+ * ```
+ */
 export interface WindowMismatchDiagnosis {
   /** Diagnosis state. */
   readonly state: 'window-mismatch';
@@ -86,7 +175,22 @@ export interface WindowMismatchDiagnosis {
   readonly hostMajors: readonly number[];
 }
 
-/** A staged check or import failed for the contribution's modules. */
+/**
+ * A staged check or import failed for the contribution's modules.
+ *
+ * @example A module that failed its staged check
+ * ```ts
+ * import type { LoadFailureDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: LoadFailureDiagnosis = {
+ *   state: 'load-failure',
+ *   fullyQualifiedId: 'workers/queue/v1',
+ *   module: '@netscript/plugin-workers/devtools/queue',
+ *   message: 'module not found',
+ * };
+ * console.log(diagnosis.message);
+ * ```
+ */
 export interface LoadFailureDiagnosis {
   /** Diagnosis state. */
   readonly state: 'load-failure';
@@ -98,7 +202,23 @@ export interface LoadFailureDiagnosis {
   readonly message: string;
 }
 
-/** The zone name is known, but the contribution targets a zone-contract version the host does not serve. */
+/**
+ * The zone name is known, but the contribution targets a zone-contract version the host does not serve.
+ *
+ * @example A zone version the host does not serve
+ * ```ts
+ * import type { ZoneContractMismatchDiagnosis } from '@netscript/devtools-core';
+ *
+ * const diagnosis: ZoneContractMismatchDiagnosis = {
+ *   state: 'zone-contract-mismatch',
+ *   zone: 'workers.console/v2',
+ *   zoneName: 'workers.console',
+ *   declaredVersion: 2,
+ *   servedVersions: [1],
+ * };
+ * console.log(diagnosis.servedVersions); // [1]
+ * ```
+ */
 export interface ZoneContractMismatchDiagnosis {
   /** Diagnosis state. */
   readonly state: 'zone-contract-mismatch';
@@ -112,7 +232,21 @@ export interface ZoneContractMismatchDiagnosis {
   readonly servedVersions: readonly number[];
 }
 
-/** One diagnosis record; exactly one arm per {@linkcode ContributionDiagnosisState}. */
+/**
+ * One diagnosis record; exactly one arm per {@linkcode ContributionDiagnosisState}.
+ *
+ * @example Describe any diagnosis
+ * ```ts
+ * import type { ContributionDiagnosis } from '@netscript/devtools-core';
+ *
+ * function describe(diagnosis: ContributionDiagnosis): string {
+ *   return diagnosis.state === 'window-mismatch'
+ *     ? `${diagnosis.family} v${diagnosis.declaredMajor} is outside the host window`
+ *     : diagnosis.state;
+ * }
+ * console.log(describe({ state: 'unknown-zone', zone: 'workers.consle/v1' })); // unknown-zone
+ * ```
+ */
 export type ContributionDiagnosis =
   | UnknownZoneDiagnosis
   | KnownButUnmountedDiagnosis
@@ -128,6 +262,14 @@ export type ContributionDiagnosis =
  *   replace-set rolls back.
  * - `exclude-and-diagnose`: the broken contribution is excluded and recorded, and the install
  *   proceeds with the valid remainder.
+ *
+ * @example The same diagnosis under each policy
+ * ```ts
+ * import { failsInstall, type FamilyFailurePolicy } from '@netscript/devtools-core';
+ *
+ * const policies: readonly FamilyFailurePolicy[] = ['fail-install', 'exclude-and-diagnose'];
+ * console.log(policies.map((policy) => failsInstall(policy, 'unknown-zone'))); // [true, false]
+ * ```
  */
 export type FamilyFailurePolicy = 'fail-install' | 'exclude-and-diagnose';
 

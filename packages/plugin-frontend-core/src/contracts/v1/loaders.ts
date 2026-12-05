@@ -5,7 +5,21 @@
  * @module
  */
 
-/** What a portable route loader receives. Framework-free and serializable apart from `url`. */
+/**
+ * What a portable route loader receives. Framework-free and serializable apart from `url`.
+ *
+ * @example Read the request in a loader
+ * ```ts
+ * import type { PortableRouteDataContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: PortableRouteDataContext = {
+ *   url: new URL('https://app.example/jobs?status=failed'),
+ *   params: {},
+ *   state: { correlationId: 'corr-1' },
+ * };
+ * console.log(context.url.searchParams.get('status')); // failed
+ * ```
+ */
 export interface PortableRouteDataContext {
   /** The request URL. */
   readonly url: URL;
@@ -15,7 +29,20 @@ export interface PortableRouteDataContext {
   readonly state: Readonly<Record<string, unknown>>;
 }
 
-/** What a portable route loader returns: data to render, or a redirect. */
+/**
+ * What a portable route loader returns: data to render, or a redirect.
+ *
+ * @example Data or a redirect
+ * ```ts
+ * import type { PortableHandlerResult } from '@netscript/plugin-frontend-core';
+ *
+ * const results: readonly PortableHandlerResult<{ readonly count: number }>[] = [
+ *   { data: { count: 3 } },
+ *   { redirect: '/login' },
+ * ];
+ * for (const result of results) console.log('redirect' in result ? result.redirect : result.data.count);
+ * ```
+ */
 export type PortableHandlerResult<TData> =
   | {
     /** Data passed to the view. */

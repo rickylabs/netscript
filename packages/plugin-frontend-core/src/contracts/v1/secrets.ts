@@ -7,12 +7,30 @@
  * @module
  */
 
-/** The sentinel every redacted secret handle carries. */
+/**
+ * The sentinel every redacted secret handle carries.
+ *
+ * @example Reject a submission that echoes the sentinel
+ * ```ts
+ * import { REDACTED_SECRET_SENTINEL } from '@netscript/plugin-frontend-core';
+ *
+ * const submitted: string = '__NS_REDACTED_SECRET__';
+ * console.log(submitted === REDACTED_SECRET_SENTINEL ? 'keep' : 'replace'); // keep
+ * ```
+ */
 export const REDACTED_SECRET_SENTINEL = '__NS_REDACTED_SECRET__' as const;
 
 /**
  * The browser-visible stand-in for a secret: exactly three fields, none derived from the secret's
  * value.
+ *
+ * @example A presence-only handle
+ * ```ts
+ * import { createRedactedSecretHandle, type RedactedSecretHandle } from '@netscript/plugin-frontend-core';
+ *
+ * const handle: RedactedSecretHandle = createRedactedSecretHandle(false);
+ * console.log(handle.isSet); // false
+ * ```
  */
 export interface RedactedSecretHandle {
   /** Brand marking the object as a secret handle. */
@@ -120,7 +138,16 @@ function readHandlePresence(value: unknown): boolean | undefined {
   return typeof isSet === 'boolean' ? isSet : undefined;
 }
 
-/** Every {@linkcode SecretFieldSubmission} mode. */
+/**
+ * Every {@linkcode SecretFieldSubmission} mode.
+ *
+ * @example List the submission modes
+ * ```ts
+ * import { SECRET_FIELD_SUBMISSION_MODES } from '@netscript/plugin-frontend-core';
+ *
+ * console.log(SECRET_FIELD_SUBMISSION_MODES.join(', ')); // keep, replace, clear, unset, invalid
+ * ```
+ */
 export const SECRET_FIELD_SUBMISSION_MODES = [
   'keep',
   'replace',
@@ -138,6 +165,19 @@ export const SECRET_FIELD_SUBMISSION_MODES = [
  * - `clear`: delete the stored secret; only an explicit clear produces it.
  * - `unset`: no secret was stored and none is submitted.
  * - `invalid`: the submission conflicts with itself; fail closed.
+ *
+ * @example Apply a submission to a stored secret
+ * ```ts
+ * import type { SecretFieldSubmission } from '@netscript/plugin-frontend-core';
+ *
+ * function apply(stored: string | undefined, submission: SecretFieldSubmission): string | undefined {
+ *   if (submission.mode === 'replace') return submission.value;
+ *   if (submission.mode === 'clear' || submission.mode === 'unset') return undefined;
+ *   if (submission.mode === 'invalid') throw new Error(submission.reason);
+ *   return stored;
+ * }
+ * console.log(apply('old', { mode: 'keep' })); // old
+ * ```
  */
 export type SecretFieldSubmission =
   | {

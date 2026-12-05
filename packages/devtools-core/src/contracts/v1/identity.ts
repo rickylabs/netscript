@@ -10,6 +10,19 @@ import { ContributionContractError } from './errors.ts';
  * Identity quartet for one plugin installation. One string cannot serve provenance, URLs, CSS
  * scoping, and authorization, so each job gets its own field. The host assigns `installationId`
  * and `mountId`; every generated key derives from `mountId`, never from `packageName`.
+ *
+ * @example Two installations of one package
+ * ```ts
+ * import type { ContributionIdentity } from '@netscript/devtools-core';
+ *
+ * const east: ContributionIdentity = {
+ *   packageName: '@netscript/plugin-workers',
+ *   pluginKind: 'workers',
+ *   installationId: 'workers-east',
+ *   mountId: 'workers-east',
+ * };
+ * console.log(east.mountId);
+ * ```
  */
 export interface ContributionIdentity {
   /** Immutable package identity, for provenance and version drift: `'@netscript/plugin-workers'`. */
@@ -25,10 +38,33 @@ export interface ContributionIdentity {
 /** Pattern every contribution `id` matches: a lowercase letter, then lowercase letters, digits, or `-`. */
 const CONTRIBUTION_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
-/** Fully-qualified contribution id: `<mountId>/<id>/v<apiMajor>`. */
+/**
+ * Fully-qualified contribution id: `<mountId>/<id>/v<apiMajor>`.
+ *
+ * @example A fully-qualified id
+ * ```ts
+ * import { type FullyQualifiedContributionId, fullyQualifiedContributionId } from '@netscript/devtools-core';
+ *
+ * const id: FullyQualifiedContributionId = fullyQualifiedContributionId(
+ *   { mountId: 'workers' },
+ *   { id: 'queue', apiMajor: 2 },
+ * );
+ * console.log(id); // workers/queue/v2
+ * ```
+ */
 export type FullyQualifiedContributionId = `${string}/${string}/v${number}`;
 
-/** The two fields of a contribution that, with a `mountId`, make its fully-qualified id. */
+/**
+ * The two fields of a contribution that, with a `mountId`, make its fully-qualified id.
+ *
+ * @example Derive a fully-qualified id from a key
+ * ```ts
+ * import { type ContributionKey, fullyQualifiedContributionId } from '@netscript/devtools-core';
+ *
+ * const key: ContributionKey = { id: 'jobs', apiMajor: 1 };
+ * console.log(fullyQualifiedContributionId({ mountId: 'workers' }, key)); // workers/jobs/v1
+ * ```
+ */
 export interface ContributionKey {
   /** Contribution slug, unique within `(installation, family)`. */
   readonly id: string;
@@ -121,7 +157,26 @@ export function assertContributionKey(contribution: ContributionKey): void {
   }
 }
 
-/** One contribution as seen by {@linkcode findIdentityCollisions}. */
+/**
+ * One contribution as seen by {@linkcode findIdentityCollisions}.
+ *
+ * @example Claims about to be registered
+ * ```ts
+ * import { findIdentityCollisions, type IdentityClaim } from '@netscript/devtools-core';
+ *
+ * const identity = {
+ *   packageName: '@netscript/plugin-workers',
+ *   pluginKind: 'workers',
+ *   installationId: 'workers',
+ *   mountId: 'workers',
+ * };
+ * const claims: readonly IdentityClaim[] = [
+ *   { identity, family: 'app', id: 'jobs' },
+ *   { identity, family: 'app', id: 'jobs' },
+ * ];
+ * console.log(findIdentityCollisions(claims)[0]?.kind); // duplicate-contribution-id
+ * ```
+ */
 export interface IdentityClaim {
   /** The host-assigned identity of the installation that contributes it. */
   readonly identity: ContributionIdentity;
@@ -131,47 +186,49 @@ export interface IdentityClaim {
   readonly id: string;
 }
 
-/** Two installations were assigned the same `mountId`. */
-export interface DuplicateMountIdCollision {
-  /** Collision discriminator. */
-  readonly kind: 'duplicate-mount-id';
-  /** The shared mount id. */
-  readonly mountId: string;
-  /** Every installation that claims it, sorted. */
-  readonly installationIds: readonly string[];
-}
-
-/** One installation declares the same contribution `id` twice within one family. */
-export interface DuplicateContributionIdCollision {
-  /** Collision discriminator. */
-  readonly kind: 'duplicate-contribution-id';
-  /** The installation that declares the duplicate. */
-  readonly installationId: string;
-  /** The family the duplicate lives in. */
-  readonly family: string;
-  /** The duplicated contribution slug. */
-  readonly id: string;
-}
-
 /**
- * One `installationId` was claimed with different identities: another package, plugin kind, or
- * mount. An installation has exactly one identity, so its contribution ids are not comparable
- * until this is resolved.
+ * A generate-time identity collision; every collision is an error.
+ *
+ * @example Report collisions by kind
+ * ```ts
+ * import { findIdentityCollisions, type IdentityCollision } from '@netscript/devtools-core';
+ *
+ * const collisions: readonly IdentityCollision[] = findIdentityCollisions([]);
+ * for (const collision of collisions) console.log(collision.kind);
+ * ```
  */
-export interface ConflictingInstallationCollision {
-  /** Collision discriminator. */
-  readonly kind: 'conflicting-installation';
-  /** The reused installation id. */
-  readonly installationId: string;
-  /** Every distinct identity claimed for it, sorted by package, kind, then mount. */
-  readonly identities: readonly ContributionIdentity[];
-}
-
-/** A generate-time identity collision; every collision is an error. */
 export type IdentityCollision =
-  | ConflictingInstallationCollision
-  | DuplicateMountIdCollision
-  | DuplicateContributionIdCollision;
+  | {
+    /**
+     * One `installationId` was claimed with different identities: another package, plugin kind,
+     * or mount. Its contribution ids are not comparable until this is resolved.
+     */
+    readonly kind: 'conflicting-installation';
+    /** The reused installation id. */
+    readonly installationId: string;
+    /** Every distinct identity claimed for it, sorted by package, kind, then mount. */
+    readonly identities: readonly ContributionIdentity[];
+  }
+  | {
+    /** Two installations were assigned the same `mountId`. */
+    readonly kind: 'duplicate-mount-id';
+    /** The shared mount id. */
+    readonly mountId: string;
+    /** Every installation that claims it, sorted. */
+    readonly installationIds: readonly string[];
+  }
+  | {
+    /** One installation declares the same contribution `id` twice within one family. */
+    readonly kind: 'duplicate-contribution-id';
+    /** The installation that declares the duplicate. */
+    readonly installationId: string;
+    /** The family the duplicate lives in. */
+    readonly family: string;
+    /** The duplicated contribution slug. */
+    readonly id: string;
+  };
+
+type CollisionOf<K extends IdentityCollision['kind']> = Extract<IdentityCollision, { kind: K }>;
 
 /**
  * Find identity collisions across every installation's contributions, in this order:
@@ -219,7 +276,7 @@ export function findIdentityCollisions(
     identitiesByInstallation.set(identity.installationId, identities);
   }
   const conflicting = new Set<string>();
-  const installationCollisions: ConflictingInstallationCollision[] = [];
+  const installationCollisions: CollisionOf<'conflicting-installation'>[] = [];
   for (const [installationId, identities] of identitiesByInstallation) {
     if (identities.size < 2) continue;
     conflicting.add(installationId);
@@ -235,7 +292,7 @@ export function findIdentityCollisions(
 
   const installationsByMount = new Map<string, Set<string>>();
   const seenIds = new Set<string>();
-  const duplicateIds = new Map<string, DuplicateContributionIdCollision>();
+  const duplicateIds = new Map<string, CollisionOf<'duplicate-contribution-id'>>();
 
   for (const claim of claims) {
     const { mountId, installationId } = claim.identity;
@@ -256,7 +313,7 @@ export function findIdentityCollisions(
     seenIds.add(key);
   }
 
-  const mountCollisions: DuplicateMountIdCollision[] = [...installationsByMount]
+  const mountCollisions: CollisionOf<'duplicate-mount-id'>[] = [...installationsByMount]
     .filter(([, installations]) => installations.size > 1)
     .map(([mountId, installations]) => ({
       kind: 'duplicate-mount-id' as const,

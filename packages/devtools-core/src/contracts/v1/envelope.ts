@@ -5,11 +5,20 @@
  */
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
-import type { DevToolsProcedureReference } from './data.ts';
 import type { WindowMismatchDiagnosis } from './diagnosis.ts';
 import { ContributionContractError } from './errors.ts';
 
-/** The handshake key: a payload family and its major version. */
+/**
+ * The handshake key: a payload family and its major version.
+ *
+ * @example The `app` handshake
+ * ```ts
+ * import type { FamilyRef } from '@netscript/devtools-core';
+ *
+ * const ref: FamilyRef = { family: 'app', major: 1 };
+ * console.log(`${ref.family}/v${ref.major}`); // app/v1
+ * ```
+ */
 export interface FamilyRef {
   /** Payload family name: `'app'`, `'devtools'`, or a future sibling. */
   readonly family: string;
@@ -18,24 +27,71 @@ export interface FamilyRef {
 }
 
 /**
- * One procedure a contribution requests. A string names a procedure of the plugin's own contract,
- * the `app` family's form. A {@linkcode DevToolsProcedureReference} references a DevTools read
- * procedure by module and export. Each family envelope narrows the list to its own form.
+ * A static reference to one procedure a contribution requests: a module and a named export, never
+ * a serialized function. Each family narrows the protocol, id, and kind it accepts.
+ *
+ * @example Reference a read procedure
+ * ```ts
+ * import type { ContributionProcedureReference } from '@netscript/devtools-core';
+ *
+ * const reference: ContributionProcedureReference = {
+ *   protocol: { family: 'netscript.devtools-data', major: 1 },
+ *   id: 'crons:queue-snapshot',
+ *   module: '@acme/plugin-crons/devtools/procedures',
+ *   export: 'queueSnapshotProcedure',
+ *   kind: 'read',
+ * };
+ * console.log(reference.export); // queueSnapshotProcedure
+ * ```
  */
-export type ContributionProcedureRequest = string | DevToolsProcedureReference;
+export interface ContributionProcedureReference {
+  /** The data protocol the procedure speaks. */
+  readonly protocol: FamilyRef;
+  /** Procedure id. */
+  readonly id: string;
+  /** Plugin-package module specifier that exports the procedure. */
+  readonly module: string;
+  /** Named export of the procedure binding in `module`. */
+  readonly export: string;
+  /** Procedure kind. */
+  readonly kind: string;
+}
 
-/** Host capabilities a contribution needs before it can work. */
+/**
+ * Host capabilities a contribution needs before it can work.
+ *
+ * @example Request a port and a procedure
+ * ```ts
+ * import type { ContributionRequires } from '@netscript/devtools-core';
+ *
+ * const requires: ContributionRequires = { ports: ['principal'], procedures: ['getJob'] };
+ * console.log(requires.procedures); // ['getJob']
+ * ```
+ */
 export interface ContributionRequires {
   /** Ports the host must provide. */
   readonly ports?: readonly string[];
   /**
-   * Procedures the contributions request. A request is not a grant: the host approves each one at
-   * generation, and an unapproved request exposes nothing.
+   * Procedures the contributions request. A string names a procedure of the plugin's own
+   * contract, the `app` family's form; a {@linkcode ContributionProcedureReference} names a
+   * procedure by module and export, the DevTools family's form. Each family envelope narrows the
+   * list to its own form. A request is not a grant: the host approves each one at generation, and
+   * an unapproved request exposes nothing.
    */
-  readonly procedures?: readonly ContributionProcedureRequest[];
+  readonly procedures?: readonly (string | ContributionProcedureReference)[];
 }
 
-/** Envelope-level budgets. Each family interprets them; the family test kit asserts them. */
+/**
+ * Envelope-level budgets. Each family interprets them; the family test kit asserts them.
+ *
+ * @example Envelope budgets
+ * ```ts
+ * import type { ContributionBudgets } from '@netscript/devtools-core';
+ *
+ * const budgets: ContributionBudgets = { initialJsKb: 12, islands: 1, panelRenderMs: 50 };
+ * console.log(budgets.initialJsKb); // 12
+ * ```
+ */
 export interface ContributionBudgets {
   /** Initial JavaScript the contributions add, in KiB. */
   readonly initialJsKb?: number;
@@ -78,37 +134,72 @@ export interface ContributionEnvelope {
   readonly budgets?: ContributionBudgets;
 }
 
-/** The envelope's family and major are inside the host's window. */
-export interface EnvelopeAccepted {
-  /** Negotiation outcome. */
-  readonly outcome: 'accepted';
-  /** A fresh copy of the accepted handshake. */
-  readonly contract: FamilyRef;
-}
+/**
+ * Result of {@linkcode negotiateEnvelope}: host-wide acceptance, or a quarantine.
+ *
+ * @example Narrow on the outcome
+ * ```ts
+ * import { type EnvelopeNegotiation, negotiateEnvelope } from '@netscript/devtools-core';
+ *
+ * const result: EnvelopeNegotiation = negotiateEnvelope([{ family: 'app', major: 1 }], {
+ *   family: 'app',
+ *   major: 2,
+ * });
+ * if (result.outcome === 'window-mismatch') console.log(result.diagnosis.hostMajors); // [1]
+ * ```
+ */
+export type EnvelopeNegotiation =
+  | {
+    /** The envelope's `(family, major)` is served by the host. */
+    readonly outcome: 'accepted';
+    /** A fresh copy of the accepted handshake. */
+    readonly contract: FamilyRef;
+  }
+  | {
+    /** No projection of the host serves the envelope's `(family, major)`. */
+    readonly outcome: 'window-mismatch';
+    /** The quarantine diagnosis to record. */
+    readonly diagnosis: WindowMismatchDiagnosis;
+  };
 
-/** A sibling projection of this host serves the envelope; this projection skips it. */
-export interface EnvelopeForeignFamily {
-  /** Routing outcome. */
-  readonly outcome: 'foreign-family';
-  /** A fresh copy of the envelope's handshake. */
-  readonly contract: FamilyRef;
-}
+/**
+ * Result of {@linkcode routeEnvelope}: a host-wide negotiation, or `foreign-family` when a sibling
+ * projection of the host serves the envelope.
+ *
+ * @example Skip an envelope a sibling projection owns
+ * ```ts
+ * import { DEVTOOLS_FAMILY, type EnvelopeRoute, routeEnvelope } from '@netscript/devtools-core';
+ *
+ * const route: EnvelopeRoute = routeEnvelope(
+ *   { served: [DEVTOOLS_FAMILY], siblings: [{ family: 'app', major: 1 }] },
+ *   { family: 'app', major: 1 },
+ * );
+ * console.log(route.outcome); // foreign-family
+ * ```
+ */
+export type EnvelopeRoute =
+  | EnvelopeNegotiation
+  | {
+    /** A sibling projection of this host serves the envelope; this projection skips it. */
+    readonly outcome: 'foreign-family';
+    /** A fresh copy of the envelope's handshake. */
+    readonly contract: FamilyRef;
+  };
 
-/** No projection of this host serves the envelope's `(family, major)`; it is quarantined. */
-export interface EnvelopeWindowMismatch {
-  /** Negotiation outcome. */
-  readonly outcome: 'window-mismatch';
-  /** The quarantine diagnosis to record. */
-  readonly diagnosis: WindowMismatchDiagnosis;
-}
-
-/** Result of {@linkcode negotiateEnvelope}: host-wide acceptance or quarantine. */
-export type EnvelopeNegotiation = EnvelopeAccepted | EnvelopeWindowMismatch;
-
-/** Result of {@linkcode routeEnvelope}: a host-wide negotiation, or a sibling projection's envelope. */
-export type EnvelopeRoute = EnvelopeNegotiation | EnvelopeForeignFamily;
-
-/** The windows one host projection renders, and the windows its sibling projections render. */
+/**
+ * The windows one host projection renders, and the windows its sibling projections render.
+ *
+ * @example The DevTools projection beside an `app` projection
+ * ```ts
+ * import { DEVTOOLS_FAMILY, type EnvelopeProjection, routeEnvelope } from '@netscript/devtools-core';
+ *
+ * const projection: EnvelopeProjection = {
+ *   served: [DEVTOOLS_FAMILY],
+ *   siblings: [{ family: 'app', major: 1 }],
+ * };
+ * console.log(routeEnvelope(projection, DEVTOOLS_FAMILY).outcome); // accepted
+ * ```
+ */
 export interface EnvelopeProjection {
   /** The `(family, major)` windows this projection renders. */
   readonly served: readonly FamilyRef[];
@@ -321,6 +412,20 @@ function windowKey(ref: FamilyRef): string {
  * Registry of the payload schemas a host supports, keyed by `(family, major)`. Hosts populate it
  * at composition; the generator validates each accepted envelope's `contributions` with the
  * resolved schema. Implementations live with the host, not in this package.
+ *
+ * @example A map-backed schema registry
+ * ```ts
+ * import type { FamilyRef, FamilySchemaRegistry } from '@netscript/devtools-core';
+ *
+ * type Schema = Parameters<FamilySchemaRegistry['register']>[1];
+ * const schemas = new Map<string, Schema>();
+ * const key = (family: FamilyRef): string => `${family.family}@${family.major}`;
+ * const registry: FamilySchemaRegistry = {
+ *   register: (family, schema) => void schemas.set(key(family), schema),
+ *   resolve: (family) => schemas.get(key(family)),
+ * };
+ * console.log(registry.resolve({ family: 'devtools', major: 1 })); // undefined
+ * ```
  */
 export interface FamilySchemaRegistry {
   /**

@@ -18,7 +18,17 @@ import type { FamilyFailurePolicy } from './diagnosis.ts';
 import type { ContributionEnvelope, ContributionRequires, FamilyRef } from './envelope.ts';
 import type { ZoneDescriptor } from './zones.ts';
 
-/** Handshake of the DevTools family. */
+/**
+ * Handshake of the DevTools family.
+ *
+ * @example The DevTools handshake type
+ * ```ts
+ * import { DEVTOOLS_FAMILY, type DevToolsFamilyRef } from '@netscript/devtools-core';
+ *
+ * const ref: DevToolsFamilyRef = DEVTOOLS_FAMILY;
+ * console.log(ref.family, ref.major); // devtools 1
+ * ```
+ */
 export interface DevToolsFamilyRef extends FamilyRef {
   /** Always `'devtools'`. */
   readonly family: 'devtools';
@@ -26,16 +36,47 @@ export interface DevToolsFamilyRef extends FamilyRef {
   readonly major: 1;
 }
 
-/** The DevTools family handshake, `{ family: 'devtools', major: 1 }`. */
+/**
+ * The DevTools family handshake, `{ family: 'devtools', major: 1 }`.
+ *
+ * @example A DevTools host accepts its own family
+ * ```ts
+ * import { DEVTOOLS_FAMILY, negotiateEnvelope } from '@netscript/devtools-core';
+ *
+ * console.log(negotiateEnvelope([DEVTOOLS_FAMILY], DEVTOOLS_FAMILY).outcome); // accepted
+ * ```
+ */
 export const DEVTOOLS_FAMILY: DevToolsFamilyRef = Object.freeze({ family: 'devtools', major: 1 });
 
 /**
  * DevTools failure policy: a broken DevTools contribution never fails `plugin install` and never
  * takes down a valid sibling envelope. It is excluded and diagnosed.
+ *
+ * @example A broken DevTools contribution never fails the install
+ * ```ts
+ * import { DEVTOOLS_FAILURE_POLICY, failsInstall } from '@netscript/devtools-core';
+ *
+ * console.log(failsInstall(DEVTOOLS_FAILURE_POLICY, 'load-failure')); // false
+ * ```
  */
 export const DEVTOOLS_FAILURE_POLICY: FamilyFailurePolicy = 'exclude-and-diagnose';
 
-/** Fields every DevTools contribution kind extends. Kinds extend this type; they do not restate it. */
+/**
+ * Fields every DevTools contribution kind extends. Kinds extend this type; they do not restate it.
+ *
+ * @example Fields a DevTools contribution carries
+ * ```ts
+ * import type { DevToolsContributionBase } from '@netscript/devtools-core';
+ *
+ * const panel: DevToolsContributionBase = {
+ *   id: 'queue',
+ *   apiMajor: 1,
+ *   title: 'Queue',
+ *   order: 10,
+ * };
+ * console.log(panel.title);
+ * ```
+ */
 export interface DevToolsContributionBase {
   /** Unique within `(installation, family)`; matches `^[a-z][a-z0-9-]*$`. */
   readonly id: string;
@@ -54,6 +95,22 @@ export interface DevToolsContributionBase {
 /**
  * Host capabilities DevTools contributions request. Each procedure is a static
  * {@linkcode DevToolsProcedureReference}; the host approves it at generation.
+ *
+ * @example Request one DevTools read procedure
+ * ```ts
+ * import type { DevToolsContributionRequires } from '@netscript/devtools-core';
+ *
+ * const requires: DevToolsContributionRequires = {
+ *   procedures: [{
+ *     protocol: { family: 'netscript.devtools-data', major: 1 },
+ *     id: 'workers:queue-depth',
+ *     module: '@netscript/plugin-workers/devtools/procedures',
+ *     export: 'queueDepth',
+ *     kind: 'read',
+ *   }],
+ * };
+ * console.log(requires.procedures?.length); // 1
+ * ```
  */
 export interface DevToolsContributionRequires extends ContributionRequires {
   /** DevTools read procedures the contributions request. */
@@ -94,6 +151,14 @@ export interface DevToolsContributionEnvelope extends ContributionEnvelope {
 /**
  * The closed, host-owned DevTools zone vocabulary. Plugins cannot mint zones; a new zone is a host
  * release that adds an id here and in {@linkcode DevToolsZoneContextMap}.
+ *
+ * @example Check a zone against the closed vocabulary
+ * ```ts
+ * import { DEVTOOLS_ZONE_IDS } from '@netscript/devtools-core';
+ *
+ * const candidate: string = 'run.detail/v1';
+ * console.log((DEVTOOLS_ZONE_IDS as readonly string[]).includes(candidate)); // true
+ * ```
  */
 export const DEVTOOLS_ZONE_IDS = [
   'workers.console/v1',
@@ -107,6 +172,15 @@ export const DEVTOOLS_ZONE_IDS = [
 /**
  * Binds each DevTools zone id to the typed data its panels receive. `plugin.detail/v1` is the
  * universal mount: every installed plugin may contribute there.
+ *
+ * @example The data a zone receives
+ * ```ts
+ * import type { DevToolsZoneContextMap } from '@netscript/devtools-core';
+ *
+ * type RunData = DevToolsZoneContextMap['run.detail/v1'];
+ * const status: RunData['status'] = 'running';
+ * console.log(status);
+ * ```
  */
 export interface DevToolsZoneContextMap {
   /** Workers job and execution console. */
@@ -123,19 +197,52 @@ export interface DevToolsZoneContextMap {
   readonly 'run.detail/v1': RunDetailData;
 }
 
-/** One version-suffixed DevTools zone id. */
+/**
+ * One version-suffixed DevTools zone id.
+ *
+ * @example A zone id from the closed vocabulary
+ * ```ts
+ * import type { DevToolsZoneId } from '@netscript/devtools-core';
+ *
+ * const zone: DevToolsZoneId = 'workers.console/v1';
+ * console.log(zone);
+ * ```
+ */
 export type DevToolsZoneId = keyof DevToolsZoneContextMap;
 
-/** Alias of {@linkcode DevToolsZoneId}: the closed DevTools zone vocabulary. */
-export type DevToolsZone = DevToolsZoneId;
-
-/** A zone mounted by the DevTools host. */
+/**
+ * A zone mounted by the DevTools host.
+ *
+ * @example A capped DevTools zone
+ * ```ts
+ * import type { DevToolsZoneDescriptor } from '@netscript/devtools-core';
+ *
+ * const zone: DevToolsZoneDescriptor = { id: 'plugin.detail/v1', capacity: 8 };
+ * console.log(zone.capacity); // 8
+ * ```
+ */
 export interface DevToolsZoneDescriptor extends ZoneDescriptor {
   /** A DevTools zone id from the closed vocabulary. */
   readonly id: DevToolsZoneId;
 }
 
-/** What the DevTools host serves, as generate-time data. */
+/**
+ * What the DevTools host serves, as generate-time data.
+ *
+ * @example A DevTools host as generate-time data
+ * ```ts
+ * import { DEVTOOLS_FAMILY, DEVTOOLS_ZONE_IDS, type DevToolsHostDescriptor } from '@netscript/devtools-core';
+ *
+ * const host: DevToolsHostDescriptor = {
+ *   host: 'devtools',
+ *   families: [DEVTOOLS_FAMILY],
+ *   zones: DEVTOOLS_ZONE_IDS.map((id) => ({ id })),
+ *   navGroups: ['primitives', 'plugins'],
+ *   reservedPaths: ['/_devtools/api'],
+ * };
+ * console.log(host.zones.length); // 6
+ * ```
+ */
 export interface DevToolsHostDescriptor {
   /** Host discriminator. */
   readonly host: 'devtools';
@@ -151,15 +258,47 @@ export interface DevToolsHostDescriptor {
   readonly limitPerPlugin?: number;
 }
 
-/** The DevTools contribution kinds. `diagnostic` reuses `plugin doctor` checks and mints no kind. */
+/**
+ * The DevTools contribution kinds. `diagnostic` reuses `plugin doctor` checks and mints no kind.
+ *
+ * @example Register a renderer for every kind
+ * ```ts
+ * import { DEVTOOLS_KINDS } from '@netscript/devtools-core';
+ *
+ * for (const kind of DEVTOOLS_KINDS) console.log(kind); // panel, link
+ * ```
+ */
 export const DEVTOOLS_KINDS = ['panel', 'link'] as const;
 
-/** One DevTools contribution kind. */
+/**
+ * One DevTools contribution kind.
+ *
+ * @example One DevTools kind
+ * ```ts
+ * import type { DevToolsKind } from '@netscript/devtools-core';
+ *
+ * const kind: DevToolsKind = 'panel';
+ * console.log(kind);
+ * ```
+ */
 export type DevToolsKind = (typeof DEVTOOLS_KINDS)[number];
 
 /**
  * Typed renderer registry the DevTools host populates at composition. Hosts resolve a renderer per
  * kind instead of switching over the kind union.
+ *
+ * @example A map-backed renderer registry
+ * ```ts
+ * import { DEVTOOLS_KINDS, type DevToolsKind, type DevToolsKindRegistry } from '@netscript/devtools-core';
+ *
+ * const renderers = new Map<string, string>();
+ * const registry: DevToolsKindRegistry<string> = {
+ *   register: (kind: DevToolsKind, renderer: string) => void renderers.set(kind, renderer),
+ *   resolve: (kind: string) => renderers.get(kind),
+ * };
+ * for (const kind of DEVTOOLS_KINDS) registry.register(kind, `${kind}-renderer`);
+ * console.log(registry.resolve('panel')); // panel-renderer
+ * ```
  */
 export interface DevToolsKindRegistry<TRenderer> {
   /**

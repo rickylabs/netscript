@@ -8,7 +8,6 @@ import {
   type DevToolsKind,
   type DevToolsLink,
   type DevToolsUiNode,
-  type DevToolsZone,
   type DevToolsZoneContextMap,
   type DevToolsZoneId,
 } from '../mod.ts';
@@ -17,7 +16,6 @@ import type { Equals } from './fixtures.ts';
 // Closed unions are const-derived and exactly equal to the types consumers program against.
 const zoneIdsAreClosed: Equals<(typeof DEVTOOLS_ZONE_IDS)[number], keyof DevToolsZoneContextMap> =
   true;
-const zoneAliasMatches: Equals<DevToolsZone, DevToolsZoneId> = true;
 const uiNodeKindsAreClosed: Equals<
   (typeof DEVTOOLS_UI_NODE_KINDS)[number],
   DevToolsUiNode['kind']
@@ -33,13 +31,12 @@ Deno.test('surface: closed vocabularies are const-derived and never widened to s
   assertEquals(
     [
       zoneIdsAreClosed,
-      zoneAliasMatches,
       uiNodeKindsAreClosed,
       linkTargetsAreClosed,
       kindsAreClosed,
       payloadIsUnknown,
     ],
-    [true, true, true, true, true, true],
+    [true, true, true, true, true],
   );
   assertEquals(zoneIdIsNotWidened, false);
   for (const id of DEVTOOLS_ZONE_IDS) assertEquals(/\/v[1-9][0-9]*$/.test(id), true, id);

@@ -6,9 +6,25 @@
  * @module
  */
 
+import type { ContributionProcedureReference } from './envelope.ts';
 import type { ContributionIdentity } from './identity.ts';
 
-/** A bounded window of history rows. A truncated window must be disclosed in the UI. */
+/**
+ * A bounded window of history rows. A truncated window must be disclosed in the UI.
+ *
+ * @example A truncated window discloses that more rows exist
+ * ```ts
+ * import type { DevToolsWindow } from '@netscript/devtools-core';
+ *
+ * const page: DevToolsWindow<{ readonly id: string }> = {
+ *   rows: [{ id: 'a' }, { id: 'b' }],
+ *   limit: 2,
+ *   truncated: true,
+ *   cursor: 'b',
+ * };
+ * console.log(page.truncated ? `first ${page.limit} rows` : 'all rows');
+ * ```
+ */
 export interface DevToolsWindow<TRow> {
   /** The rows in this window. */
   readonly rows: readonly TRow[];
@@ -20,10 +36,30 @@ export interface DevToolsWindow<TRow> {
   readonly cursor?: string;
 }
 
-/** `<namespace>:<kebab-name>` procedure id from a closed, generated vocabulary. Never a URL. */
+/**
+ * `<namespace>:<kebab-name>` procedure id from a closed, generated vocabulary. Never a URL.
+ *
+ * @example A namespaced procedure id
+ * ```ts
+ * import type { DevToolsProcedureId } from '@netscript/devtools-core';
+ *
+ * const id: DevToolsProcedureId = 'workers:queue-depth';
+ * console.log(id.split(':')[0]); // workers
+ * ```
+ */
 export type DevToolsProcedureId = `${string}:${string}`;
 
-/** Handshake of the DevTools data protocol a contributed procedure speaks. */
+/**
+ * Handshake of the DevTools data protocol a contributed procedure speaks.
+ *
+ * @example The protocol handshake
+ * ```ts
+ * import type { DevToolsDataProtocol } from '@netscript/devtools-core';
+ *
+ * const protocol: DevToolsDataProtocol = { family: 'netscript.devtools-data', major: 1 };
+ * console.log(protocol.family);
+ * ```
+ */
 export interface DevToolsDataProtocol {
   /** Always `'netscript.devtools-data'`. */
   readonly family: 'netscript.devtools-data';
@@ -50,7 +86,7 @@ export interface DevToolsDataProtocol {
  * console.log(queueSnapshot.id);
  * ```
  */
-export interface DevToolsProcedureReference {
+export interface DevToolsProcedureReference extends ContributionProcedureReference {
   /** The data protocol the procedure speaks. */
   readonly protocol: DevToolsDataProtocol;
   /** Procedure id, prefixed `<pluginId>:`; the generator rejects any other prefix. */
@@ -63,7 +99,17 @@ export interface DevToolsProcedureReference {
   readonly kind: 'read';
 }
 
-/** Result of one host-invoked contributed read procedure. */
+/**
+ * Result of one host-invoked contributed read procedure.
+ *
+ * @example Read a procedure result
+ * ```ts
+ * import type { DevToolsProcedureResult } from '@netscript/devtools-core';
+ *
+ * const result: DevToolsProcedureResult<number> = { ok: true, value: 3 };
+ * console.log(result.ok ? result.value : result.error.code); // 3
+ * ```
+ */
 export type DevToolsProcedureResult<TOut> =
   | {
     /** Success discriminator. */
@@ -78,7 +124,30 @@ export type DevToolsProcedureResult<TOut> =
     readonly error: { readonly code: string; readonly message: string };
   };
 
-/** Data for `'workers.console/v1'`: declared jobs and the execution feed. */
+/**
+ * Data for `'workers.console/v1'`: declared jobs and the execution feed.
+ *
+ * @example Workers console data
+ * ```ts
+ * import type { WorkersConsoleData } from '@netscript/devtools-core';
+ *
+ * const data: WorkersConsoleData = {
+ *   jobs: [{ jobId: 'send-email', schedule: '@hourly' }],
+ *   executions: {
+ *     rows: [{
+ *       executionId: 'exec-1',
+ *       jobId: 'send-email',
+ *       status: 'succeeded',
+ *       attempt: 1,
+ *       startedAt: '2026-01-01T00:00:00Z',
+ *     }],
+ *     limit: 50,
+ *     truncated: false,
+ *   },
+ * };
+ * console.log(data.executions.rows[0].status); // succeeded
+ * ```
+ */
 export interface WorkersConsoleData {
   /** Declared jobs, from the plugin's runtime registries. */
   readonly jobs: readonly {
@@ -108,7 +177,30 @@ export interface WorkersConsoleData {
   }>;
 }
 
-/** Data for `'sagas.console/v1'`: saga instances, with `compensating` first-class. */
+/**
+ * Data for `'sagas.console/v1'`: saga instances, with `compensating` first-class.
+ *
+ * @example Sagas console data
+ * ```ts
+ * import type { SagasConsoleData } from '@netscript/devtools-core';
+ *
+ * const data: SagasConsoleData = {
+ *   instances: {
+ *     rows: [{
+ *       instanceId: 'order-42',
+ *       sagaId: 'checkout',
+ *       state: 'awaiting-payment',
+ *       status: 'active',
+ *       startedAt: '2026-01-01T00:00:00Z',
+ *       updatedAt: '2026-01-01T00:01:00Z',
+ *     }],
+ *     limit: 50,
+ *     truncated: false,
+ *   },
+ * };
+ * console.log(data.instances.rows[0].state); // awaiting-payment
+ * ```
+ */
 export interface SagasConsoleData {
   /** Recent saga instances. */
   readonly instances: DevToolsWindow<{
@@ -131,7 +223,24 @@ export interface SagasConsoleData {
   }>;
 }
 
-/** Data for `'triggers.console/v1'`: declared triggers and their firing history. */
+/**
+ * Data for `'triggers.console/v1'`: declared triggers and their firing history.
+ *
+ * @example Triggers console data
+ * ```ts
+ * import type { TriggersConsoleData } from '@netscript/devtools-core';
+ *
+ * const data: TriggersConsoleData = {
+ *   triggers: [{ triggerId: 'nightly', kind: 'scheduled', enabled: true }],
+ *   firings: {
+ *     rows: [{ triggerId: 'nightly', firedAt: '2026-01-01T02:00:00Z', outcome: 'delivered' }],
+ *     limit: 50,
+ *     truncated: false,
+ *   },
+ * };
+ * console.log(data.firings.rows.length); // 1
+ * ```
+ */
 export interface TriggersConsoleData {
   /** Declared triggers. */
   readonly triggers: readonly {
@@ -159,7 +268,29 @@ export interface TriggersConsoleData {
   }>;
 }
 
-/** Data for `'streams.console/v1'`: streams and per-subscriber deliveries. */
+/**
+ * Data for `'streams.console/v1'`: streams and per-subscriber deliveries.
+ *
+ * @example Streams console data
+ * ```ts
+ * import type { StreamsConsoleData } from '@netscript/devtools-core';
+ *
+ * const data: StreamsConsoleData = {
+ *   streams: [{ streamId: 'orders', subscriberCount: 2 }],
+ *   deliveries: {
+ *     rows: [{
+ *       streamId: 'orders',
+ *       subscriber: 'billing',
+ *       status: 'pending',
+ *       at: '2026-01-01T00:00:00Z',
+ *     }],
+ *     limit: 50,
+ *     truncated: false,
+ *   },
+ * };
+ * console.log(data.streams[0].subscriberCount); // 2
+ * ```
+ */
 export interface StreamsConsoleData {
   /** Declared streams. */
   readonly streams: readonly {
@@ -188,6 +319,26 @@ export interface StreamsConsoleData {
 /**
  * Data for `'plugin.detail/v1'`, scoped to the contributing plugin's `mountId`. A third-party
  * panel reads its own slice, never another plugin's.
+ *
+ * @example Plugin detail data
+ * ```ts
+ * import type { PluginDetailData } from '@netscript/devtools-core';
+ *
+ * const data: PluginDetailData = {
+ *   identity: {
+ *     packageName: '@netscript/plugin-workers',
+ *     pluginKind: 'workers',
+ *     installationId: 'workers',
+ *     mountId: 'workers',
+ *   },
+ *   version: { installed: '0.0.10' },
+ *   axes: [{ axis: 'jobs', consumed: true }],
+ *   doctor: [{ name: 'registry', ok: true }],
+ *   contributions: [{ fullyQualifiedId: 'workers/queue/v1', kind: 'panel', state: 'active' }],
+ *   procedures: { 'workers:queue-depth': { ok: true, value: 3 } },
+ * };
+ * console.log(data.contributions[0].state); // active
+ * ```
  */
 export interface PluginDetailData {
   /** The plugin's identity quartet. */
@@ -232,7 +383,24 @@ export interface PluginDetailData {
   readonly serviceResource?: string;
 }
 
-/** Data for `'run.detail/v1'`, scoped to one run record. */
+/**
+ * Data for `'run.detail/v1'`, scoped to one run record.
+ *
+ * @example Run detail data
+ * ```ts
+ * import type { RunDetailData } from '@netscript/devtools-core';
+ *
+ * const data: RunDetailData = {
+ *   runId: 'run-1',
+ *   primitive: 'worker',
+ *   entityId: 'send-email',
+ *   status: 'failed',
+ *   startedAt: '2026-01-01T00:00:00Z',
+ *   attempts: [{ attempt: 1, startedAt: '2026-01-01T00:00:00Z', outcome: 'failed' }],
+ * };
+ * console.log(data.attempts.length); // 1
+ * ```
+ */
 export interface RunDetailData {
   /** Run id. */
   readonly runId: string;

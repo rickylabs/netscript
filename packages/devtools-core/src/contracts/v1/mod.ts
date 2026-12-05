@@ -17,11 +17,8 @@ export {
 } from './errors.ts';
 export {
   assertContributionKey,
-  type ConflictingInstallationCollision,
   type ContributionIdentity,
   type ContributionKey,
-  type DuplicateContributionIdCollision,
-  type DuplicateMountIdCollision,
   findIdentityCollisions,
   type FullyQualifiedContributionId,
   fullyQualifiedContributionId,
@@ -34,14 +31,11 @@ export {
   assertHostFamilyWindows,
   type ContributionBudgets,
   type ContributionEnvelope,
-  type ContributionProcedureRequest,
+  type ContributionProcedureReference,
   type ContributionRequires,
-  type EnvelopeAccepted,
-  type EnvelopeForeignFamily,
   type EnvelopeNegotiation,
   type EnvelopeProjection,
   type EnvelopeRoute,
-  type EnvelopeWindowMismatch,
   type FamilyRef,
   type FamilySchemaRegistry,
   negotiateEnvelope,
@@ -49,13 +43,10 @@ export {
 } from './envelope.ts';
 export {
   assertHostZoneWindows,
-  type ParsedZoneId,
   parseZoneId,
   resolveZoneTarget,
   type ZoneDescriptor,
   type ZoneTargetContext,
-  type ZoneTargetDiagnosed,
-  type ZoneTargetMatched,
   type ZoneTargetResolution,
 } from './zones.ts';
 export {
@@ -67,7 +58,6 @@ export {
   planZoneContributions,
   type ResolvedContribution,
   type ZonePlan,
-  type ZonePlanOptions,
 } from './ordering.ts';
 export {
   type CapacityRejectedDiagnosis,
@@ -96,7 +86,6 @@ export {
   type DevToolsHostDescriptor,
   type DevToolsKind,
   type DevToolsKindRegistry,
-  type DevToolsZone,
   type DevToolsZoneContextMap,
   type DevToolsZoneDescriptor,
   type DevToolsZoneId,

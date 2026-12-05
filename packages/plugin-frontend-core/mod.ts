@@ -3,7 +3,7 @@
  * family on the shared contribution spine.
  *
  * A plugin describes its UI as data. {@linkcode defineFrontend} compiles routes, typed zone views,
- * schema descriptors, islands, nav entries, and procedure grants into one validated `app`
+ * schema descriptors, islands, nav entries, and procedure requests into one validated `app`
  * envelope; {@linkcode defineAppDescriptor} builds a descriptor whose schema carries canonical
  * `x-ns-ui` hints for the host to render. Data loaders are framework-free
  * ({@linkcode PortableRouteLoader}), secrets cross to the browser only as presence-only
@@ -25,7 +25,7 @@
  *   zone: 'pipeline.inspector.sections/v1',
  *   schema: { type: 'object', properties: { url: { type: 'string', 'x-ns-ui': { editable: true } } } },
  * });
- * export const frontend = defineFrontend({ pluginKind: 'webhooks', descriptors: [settings] });
+ * const frontend = defineFrontend({ pluginKind: 'webhooks', descriptors: [settings] });
  * console.log(frontend.contract); // { family: 'app', major: 1 }
  * ```
  *

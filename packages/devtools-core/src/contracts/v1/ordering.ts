@@ -13,14 +13,58 @@ import {
 } from './identity.ts';
 import type { ZoneDescriptor } from './zones.ts';
 
-/** Lowest allowed `order` hint. */
+/**
+ * Lowest allowed `order` hint.
+ *
+ * @example The order hint range
+ * ```ts
+ * import { CONTRIBUTION_ORDER_MAX, CONTRIBUTION_ORDER_MIN } from '@netscript/devtools-core';
+ *
+ * console.log(CONTRIBUTION_ORDER_MIN, CONTRIBUTION_ORDER_MAX); // -100 100
+ * ```
+ */
 export const CONTRIBUTION_ORDER_MIN: -100 = -100;
-/** Highest allowed `order` hint. */
+/**
+ * Highest allowed `order` hint.
+ *
+ * @example Validate a hint against the range
+ * ```ts
+ * import { CONTRIBUTION_ORDER_MAX, CONTRIBUTION_ORDER_MIN } from '@netscript/devtools-core';
+ *
+ * const order = 40;
+ * console.log(order >= CONTRIBUTION_ORDER_MIN && order <= CONTRIBUTION_ORDER_MAX); // true
+ * ```
+ */
 export const CONTRIBUTION_ORDER_MAX = 100 as const;
-/** Default per-zone, per-plugin volume cap when the host sets no `limitPerPlugin`. */
+/**
+ * Default per-zone, per-plugin volume cap when the host sets no `limitPerPlugin`.
+ *
+ * @example The default per-plugin cap
+ * ```ts
+ * import { DEFAULT_LIMIT_PER_PLUGIN } from '@netscript/devtools-core';
+ *
+ * console.log(DEFAULT_LIMIT_PER_PLUGIN); // 16
+ * ```
+ */
 export const DEFAULT_LIMIT_PER_PLUGIN = 16 as const;
 
-/** A contribution after the host has assigned its identity, as ordering consumes it. */
+/**
+ * A contribution after the host has assigned its identity, as ordering consumes it.
+ *
+ * @example A contribution ready for ordering
+ * ```ts
+ * import type { ResolvedContribution } from '@netscript/devtools-core';
+ *
+ * const item: ResolvedContribution = {
+ *   identity: { mountId: 'workers' },
+ *   id: 'queue',
+ *   apiMajor: 1,
+ *   fullyQualifiedId: 'workers/queue/v1',
+ *   order: -10,
+ * };
+ * console.log(item.fullyQualifiedId);
+ * ```
+ */
 export interface ResolvedContribution {
   /** The host-assigned identity of the contributing installation. */
   readonly identity: Pick<ContributionIdentity, 'mountId'>;
@@ -41,6 +85,18 @@ export interface ResolvedContribution {
  * @param order The order hint; `undefined` is allowed and means `0`.
  * @param subject The contribution the hint belongs to, named in the error.
  * @throws {ContributionContractError} With code `order-out-of-range`.
+ *
+ * @example Reject an out-of-range hint
+ * ```ts
+ * import { assertContributionOrder, ContributionContractError } from '@netscript/devtools-core';
+ *
+ * assertContributionOrder(25, 'workers/jobs/v1');
+ * try {
+ *   assertContributionOrder(101, 'workers/jobs/v1');
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) console.log(error.code); // order-out-of-range
+ * }
+ * ```
  */
 export function assertContributionOrder(order: number | undefined, subject: string): void {
   if (order === undefined) return;
@@ -143,13 +199,17 @@ export function orderContributions<T extends ResolvedContribution>(
   return [...anchored, ...rest];
 }
 
-/** Options for {@linkcode planZoneContributions}. */
-export interface ZonePlanOptions {
-  /** Per-zone, per-plugin volume cap. Defaults to {@linkcode DEFAULT_LIMIT_PER_PLUGIN}. */
-  readonly limitPerPlugin?: number;
-}
-
-/** The deterministic outcome of ordering and capping one zone. */
+/**
+ * The deterministic outcome of ordering and capping one zone.
+ *
+ * @example Read a zone plan
+ * ```ts
+ * import { planZoneContributions, type ResolvedContribution, type ZonePlan } from '@netscript/devtools-core';
+ *
+ * const plan: ZonePlan<ResolvedContribution> = planZoneContributions({ id: 'workers.console/v1' }, []);
+ * console.log(plan.winners.length, plan.rejected.length); // 0 0
+ * ```
+ */
 export interface ZonePlan<T extends ResolvedContribution> {
   /** Every contribution, in final order, before any cap. */
   readonly ordered: readonly T[];
@@ -168,7 +228,8 @@ export interface ZonePlan<T extends ResolvedContribution> {
  *
  * @param zone The zone descriptor.
  * @param items The contributions targeting the zone.
- * @param options The per-plugin limit.
+ * @param options `limitPerPlugin`, the per-zone, per-plugin volume cap; defaults to
+ *   {@linkcode DEFAULT_LIMIT_PER_PLUGIN}.
  * @returns The ordered contributions, the winners, the rejections, and unmatched anchors.
  * @throws {ContributionContractError} With code `invalid-capacity` when a cap is not a
  *   non-negative integer, or any error {@linkcode orderContributions} raises.
@@ -196,7 +257,7 @@ export interface ZonePlan<T extends ResolvedContribution> {
 export function planZoneContributions<T extends ResolvedContribution>(
   zone: ZoneDescriptor,
   items: readonly T[],
-  options: ZonePlanOptions = {},
+  options: { readonly limitPerPlugin?: number } = {},
 ): ZonePlan<T> {
   const limitPerPlugin = options.limitPerPlugin ?? DEFAULT_LIMIT_PER_PLUGIN;
   assertCap(limitPerPlugin, 'limitPerPlugin', zone.id);

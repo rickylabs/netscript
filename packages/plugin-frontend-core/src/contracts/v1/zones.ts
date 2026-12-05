@@ -7,19 +7,53 @@
 
 import type { AppContributionBase, ModuleRef } from './app-family.ts';
 
-/** Context for `'app.dashboard.panels/v1'`: the app's dashboard. */
+/**
+ * Context for `'app.dashboard.panels/v1'`: the app's dashboard.
+ *
+ * @example Dashboard context
+ * ```ts
+ * import type { DashboardZoneWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: DashboardZoneWireContext = { appName: 'web' };
+ * console.log(context.appName);
+ * ```
+ */
 export interface DashboardZoneWireContext {
   /** Name of the app rendering the dashboard. */
   readonly appName: string;
 }
 
-/** Context for `'nav.spaces/v1'`: the workspace switcher. */
+/**
+ * Context for `'nav.spaces/v1'`: the workspace switcher.
+ *
+ * @example Spaces context
+ * ```ts
+ * import type { NavSpacesWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: NavSpacesWireContext = { activeSpaceId: 'ops' };
+ * console.log(context.activeSpaceId);
+ * ```
+ */
 export interface NavSpacesWireContext {
   /** The active space, when one is selected. */
   readonly activeSpaceId?: string;
 }
 
-/** Context for `'pipeline.inspector.sections/v1'`: the inspector of one pipeline node. */
+/**
+ * Context for `'pipeline.inspector.sections/v1'`: the inspector of one pipeline node.
+ *
+ * @example Inspector context for one pipeline node
+ * ```ts
+ * import type { PipelineInspectorWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: PipelineInspectorWireContext = {
+ *   pipelineId: 'ingest',
+ *   nodeId: 'webhook-1',
+ *   activityType: 'webhook',
+ * };
+ * console.log(context.nodeId);
+ * ```
+ */
 export interface PipelineInspectorWireContext {
   /** The pipeline being edited. */
   readonly pipelineId: string;
@@ -29,7 +63,17 @@ export interface PipelineInspectorWireContext {
   readonly activityType?: string;
 }
 
-/** Context for `'run.detail.panels/v1'`: the detail page of one run. */
+/**
+ * Context for `'run.detail.panels/v1'`: the detail page of one run.
+ *
+ * @example Run detail context
+ * ```ts
+ * import type { RunDetailWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: RunDetailWireContext = { runId: 'run-1', pipelineId: 'ingest' };
+ * console.log(context.runId);
+ * ```
+ */
 export interface RunDetailWireContext {
   /** The run being shown. */
   readonly runId: string;
@@ -37,13 +81,33 @@ export interface RunDetailWireContext {
   readonly pipelineId?: string;
 }
 
-/** Context for `'review.detail.body/v1'`: the body of one review. */
+/**
+ * Context for `'review.detail.body/v1'`: the body of one review.
+ *
+ * @example Review detail context
+ * ```ts
+ * import type { ReviewDetailWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: ReviewDetailWireContext = { reviewId: 'review-7' };
+ * console.log(context.reviewId);
+ * ```
+ */
 export interface ReviewDetailWireContext {
   /** The review being shown. */
   readonly reviewId: string;
 }
 
-/** Context for `'dataset.detail.panels/v1'`: the detail page of one dataset. */
+/**
+ * Context for `'dataset.detail.panels/v1'`: the detail page of one dataset.
+ *
+ * @example Dataset detail context
+ * ```ts
+ * import type { DatasetDetailWireContext } from '@netscript/plugin-frontend-core';
+ *
+ * const context: DatasetDetailWireContext = { datasetId: 'orders' };
+ * console.log(context.datasetId);
+ * ```
+ */
 export interface DatasetDetailWireContext {
   /** The dataset being shown. */
   readonly datasetId: string;
@@ -53,6 +117,15 @@ export interface DatasetDetailWireContext {
  * Binds each `app` zone id to the JSON-serializable context its contributions receive. Contexts
  * never carry functions, ports, or secrets. Adding an optional field is a minor change; adding a
  * zone is a host release.
+ *
+ * @example The context one zone receives
+ * ```ts
+ * import type { AppZoneContextMap } from '@netscript/plugin-frontend-core';
+ *
+ * type InspectorContext = AppZoneContextMap['pipeline.inspector.sections/v1'];
+ * const context: InspectorContext = { pipelineId: 'ingest', nodeId: 'webhook-1' };
+ * console.log(context.pipelineId);
+ * ```
  */
 export interface AppZoneContextMap {
   /** App dashboard panels. */
@@ -69,7 +142,17 @@ export interface AppZoneContextMap {
   readonly 'dataset.detail.panels/v1': DatasetDetailWireContext;
 }
 
-/** Every context-bearing `app` zone id. */
+/**
+ * Every context-bearing `app` zone id.
+ *
+ * @example Check a zone id
+ * ```ts
+ * import { APP_ZONE_IDS } from '@netscript/plugin-frontend-core';
+ *
+ * const candidate: string = 'run.detail.panels/v1';
+ * console.log((APP_ZONE_IDS as readonly string[]).includes(candidate)); // true
+ * ```
+ */
 export const APP_ZONE_IDS = [
   'app.dashboard.panels/v1',
   'nav.spaces/v1',
@@ -79,22 +162,68 @@ export const APP_ZONE_IDS = [
   'dataset.detail.panels/v1',
 ] as const;
 
-/** One context-bearing `app` zone id. */
+/**
+ * One context-bearing `app` zone id.
+ *
+ * @example One typed zone id
+ * ```ts
+ * import type { AppZoneId } from '@netscript/plugin-frontend-core';
+ *
+ * const zone: AppZoneId = 'review.detail.body/v1';
+ * console.log(zone);
+ * ```
+ */
 export type AppZoneId = keyof AppZoneContextMap;
 
-/** Every navigation zone a `nav` contribution may target. */
+/**
+ * Every navigation zone a `nav` contribution may target.
+ *
+ * @example The navigation zones
+ * ```ts
+ * import { APP_NAV_ZONE_IDS } from '@netscript/plugin-frontend-core';
+ *
+ * console.log(APP_NAV_ZONE_IDS.length); // 3
+ * ```
+ */
 export const APP_NAV_ZONE_IDS = [
   'app.nav.sidebar/v1',
   'app.nav.topbar/v1',
   'app.nav.spaces/v1',
 ] as const;
 
-/** One navigation zone id. */
+/**
+ * One navigation zone id.
+ *
+ * @example One navigation zone
+ * ```ts
+ * import type { AppNavZoneId } from '@netscript/plugin-frontend-core';
+ *
+ * const zone: AppNavZoneId = 'app.nav.topbar/v1';
+ * console.log(zone);
+ * ```
+ */
 export type AppNavZoneId = (typeof APP_NAV_ZONE_IDS)[number];
 
 /**
  * A `zone` contribution: a view rendered into one typed host zone. Contributions are serializable
  * data, so code is referenced by package-relative export, never inlined.
+ *
+ * @example A view in the run detail zone
+ * ```ts
+ * import type { ZoneContribution } from '@netscript/plugin-frontend-core';
+ *
+ * const panel: ZoneContribution<'run.detail.panels/v1'> = {
+ *   kind: 'zone',
+ *   id: 'run-jobs',
+ *   apiMajor: 1,
+ *   title: 'Jobs for this run',
+ *   zone: 'run.detail.panels/v1',
+ *   loaderExport: './frontend/zones/run-jobs.loader',
+ *   viewExport: './frontend/zones/run-jobs',
+ *   match: { capability: 'jobs' },
+ * };
+ * console.log(panel.zone); // run.detail.panels/v1
+ * ```
  */
 export interface ZoneContribution<Z extends AppZoneId = AppZoneId> extends AppContributionBase {
   /** Kind discriminator. */

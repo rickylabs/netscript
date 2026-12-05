@@ -6,7 +6,16 @@
  * @module
  */
 
-/** Every {@linkcode DevToolsUiNode} discriminant. */
+/**
+ * Every {@linkcode DevToolsUiNode} discriminant.
+ *
+ * @example Check a node kind
+ * ```ts
+ * import { DEVTOOLS_UI_NODE_KINDS } from '@netscript/devtools-core';
+ *
+ * console.log(DEVTOOLS_UI_NODE_KINDS.includes('table')); // true
+ * ```
+ */
 export const DEVTOOLS_UI_NODE_KINDS = [
   'stack',
   'text',
@@ -17,7 +26,16 @@ export const DEVTOOLS_UI_NODE_KINDS = [
   'code',
 ] as const;
 
-/** Every {@linkcode DevToolsLink} target. */
+/**
+ * Every {@linkcode DevToolsLink} target.
+ *
+ * @example Check a link target
+ * ```ts
+ * import { DEVTOOLS_LINK_TARGETS } from '@netscript/devtools-core';
+ *
+ * console.log(DEVTOOLS_LINK_TARGETS.includes('aspire.trace')); // true
+ * ```
+ */
 export const DEVTOOLS_LINK_TARGETS = [
   'aspire.resource',
   'aspire.consoleLogs',
@@ -33,6 +51,14 @@ export const DEVTOOLS_LINK_TARGETS = [
  * A typed deep-link target. Filtered Aspire views (`?filters=`) are deliberately not
  * representable. URL construction is not part of this type; the host resolves links against the
  * discovered dashboard and API-docs base URLs.
+ *
+ * @example A deep link to one trace
+ * ```ts
+ * import type { DevToolsLink } from '@netscript/devtools-core';
+ *
+ * const link: DevToolsLink = { target: 'aspire.trace', traceId: '4bf92f3577b34da6' };
+ * console.log(link.target);
+ * ```
  */
 export type DevToolsLink =
   | {
@@ -100,7 +126,17 @@ export type DevToolsLink =
     readonly href: string;
   };
 
-/** The narrow subset of nodes allowed inside a table cell. */
+/**
+ * The narrow subset of nodes allowed inside a table cell.
+ *
+ * @example A status badge cell
+ * ```ts
+ * import type { DevToolsCell } from '@netscript/devtools-core';
+ *
+ * const cell: DevToolsCell = { kind: 'badge', text: 'failed', tone: 'error' };
+ * console.log(cell.kind);
+ * ```
+ */
 export type DevToolsCell =
   | {
     /** Plain text cell. */

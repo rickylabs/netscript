@@ -15,6 +15,18 @@ import { ContributionContractError } from './errors.ts';
 /**
  * One zone a host mounts. Zones are host data: adding a zone is a data change, not a contract
  * change.
+ *
+ * @example A capped zone with one host anchor
+ * ```ts
+ * import type { ZoneDescriptor } from '@netscript/devtools-core';
+ *
+ * const zone: ZoneDescriptor = {
+ *   id: 'workers.console/v1',
+ *   capacity: 4,
+ *   anchors: ['workers/queue/v1'],
+ * };
+ * console.log(zone.anchors); // ['workers/queue/v1']
+ * ```
  */
 export interface ZoneDescriptor {
   /** Version-suffixed, host-owned id: `<zoneName>/v<major>`, for example `'workers.console/v1'`. */
@@ -31,14 +43,6 @@ export interface ZoneDescriptor {
 /** Pattern of a version-suffixed zone id: a name, then `/v` and a positive major. */
 const ZONE_ID_PATTERN = /^(.+)\/v([1-9][0-9]*)$/;
 
-/** A zone id split into its name and zone-contract version. */
-export interface ParsedZoneId {
-  /** The zone name without the version suffix: `'workers.console'`. */
-  readonly name: string;
-  /** The zone-contract version: `1` for `'workers.console/v1'`. */
-  readonly version: number;
-}
-
 /**
  * Split a zone id into its name and version.
  *
@@ -54,7 +58,9 @@ export interface ParsedZoneId {
  * console.log(parseZoneId('workers.console')); // undefined
  * ```
  */
-export function parseZoneId(id: string): ParsedZoneId | undefined {
+export function parseZoneId(
+  id: string,
+): { readonly name: string; readonly version: number } | undefined {
   if (typeof id !== 'string') return undefined;
   const match = ZONE_ID_PATTERN.exec(id);
   if (!match) return undefined;
@@ -110,7 +116,20 @@ export function assertHostZoneWindows(zones: readonly ZoneDescriptor[]): void {
   }
 }
 
-/** The zone a contribution targets, and the vocabulary to diagnose it against. */
+/**
+ * The zone a contribution targets, and the vocabulary to diagnose it against.
+ *
+ * @example Resolve a target against one host
+ * ```ts
+ * import { resolveZoneTarget, type ZoneTargetContext } from '@netscript/devtools-core';
+ *
+ * const context: ZoneTargetContext = {
+ *   vocabulary: ['workers.console/v1', 'sagas.console/v1'],
+ *   zones: [{ id: 'workers.console/v1' }],
+ * };
+ * console.log(resolveZoneTarget('workers.console/v1', context).outcome); // matched
+ * ```
+ */
 export interface ZoneTargetContext {
   /** The family's full closed zone vocabulary (every version-suffixed id the family defines). */
   readonly vocabulary: readonly string[];
@@ -118,27 +137,37 @@ export interface ZoneTargetContext {
   readonly zones: readonly ZoneDescriptor[];
 }
 
-/** The target exactly matches a mounted zone. */
-export interface ZoneTargetMatched {
-  /** Resolution outcome. */
-  readonly outcome: 'matched';
-  /** The matched zone. */
-  readonly zone: ZoneDescriptor;
-}
-
-/** The target matches no mounted zone; the diagnosis says why. */
-export interface ZoneTargetDiagnosed {
-  /** Resolution outcome. */
-  readonly outcome: 'diagnosed';
-  /** The diagnosis to record. */
-  readonly diagnosis:
-    | UnknownZoneDiagnosis
-    | KnownButUnmountedDiagnosis
-    | ZoneContractMismatchDiagnosis;
-}
-
-/** Result of {@linkcode resolveZoneTarget}. */
-export type ZoneTargetResolution = ZoneTargetMatched | ZoneTargetDiagnosed;
+/**
+ * Result of {@linkcode resolveZoneTarget}: the matched zone, or the diagnosis to record.
+ *
+ * @example Record a diagnosis for an unmatched target
+ * ```ts
+ * import { resolveZoneTarget, type ZoneTargetResolution } from '@netscript/devtools-core';
+ *
+ * const resolution: ZoneTargetResolution = resolveZoneTarget('workers.console/v2', {
+ *   vocabulary: ['workers.console/v1'],
+ *   zones: [{ id: 'workers.console/v1' }],
+ * });
+ * if (resolution.outcome === 'diagnosed') console.log(resolution.diagnosis.state);
+ * // zone-contract-mismatch
+ * ```
+ */
+export type ZoneTargetResolution =
+  | {
+    /** The target exactly matches a mounted zone. */
+    readonly outcome: 'matched';
+    /** The matched zone. */
+    readonly zone: ZoneDescriptor;
+  }
+  | {
+    /** The target matches no mounted zone. */
+    readonly outcome: 'diagnosed';
+    /** The diagnosis to record. */
+    readonly diagnosis:
+      | UnknownZoneDiagnosis
+      | KnownButUnmountedDiagnosis
+      | ZoneContractMismatchDiagnosis;
+  };
 
 /**
  * Resolve a contribution's target zone by exact, case-sensitive equality on the full
@@ -196,7 +225,9 @@ export function resolveZoneTarget(
     ...new Set(
       context.zones
         .map((candidate) => parseZoneId(candidate.id))
-        .filter((candidate): candidate is ParsedZoneId => candidate?.name === parsed.name)
+        .filter((candidate): candidate is { readonly name: string; readonly version: number } =>
+          candidate?.name === parsed.name
+        )
         .map((candidate) => candidate.version),
     ),
   ].sort((a, b) => a - b);

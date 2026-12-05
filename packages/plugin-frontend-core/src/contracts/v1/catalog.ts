@@ -9,16 +9,59 @@
 
 import type { ContributionDiagnosisState, ContributionIdentity } from '@netscript/devtools-core';
 
-/** Every {@linkcode PluginHealthStatus}. */
+/**
+ * Every {@linkcode PluginHealthStatus}.
+ *
+ * @example List the health statuses
+ * ```ts
+ * import { PLUGIN_HEALTH_STATUSES } from '@netscript/plugin-frontend-core';
+ *
+ * console.log(PLUGIN_HEALTH_STATUSES.join(', ')); // Healthy, Degraded, Unhealthy, Unverified
+ * ```
+ */
 export const PLUGIN_HEALTH_STATUSES = ['Healthy', 'Degraded', 'Unhealthy', 'Unverified'] as const;
 
 /**
  * A plugin's observed health. `'Unverified'` means no live observation exists; it is never
  * reported as `'Healthy'`.
+ *
+ * @example One health status
+ * ```ts
+ * import type { PluginHealthStatus } from '@netscript/plugin-frontend-core';
+ *
+ * const status: PluginHealthStatus = 'Degraded';
+ * console.log(status);
+ * ```
  */
 export type PluginHealthStatus = (typeof PLUGIN_HEALTH_STATUSES)[number];
 
-/** One installation in the catalog. */
+/**
+ * One installation in the catalog.
+ *
+ * @example One healthy installation
+ * ```ts
+ * import type { FrontendPluginCatalogEntry } from '@netscript/plugin-frontend-core';
+ *
+ * const entry: FrontendPluginCatalogEntry = {
+ *   identity: {
+ *     packageName: '@netscript/plugin-workers',
+ *     pluginKind: 'workers',
+ *     installationId: 'workers',
+ *     mountId: 'workers',
+ *   },
+ *   displayName: 'Workers',
+ *   linkedVersion: '0.0.10',
+ *   observedVersion: '0.0.10',
+ *   health: { status: 'Healthy', observedAt: '2026-01-01T00:00:00Z' },
+ *   quarantine: { quarantined: false, diagnosisStates: [], quarantinedContributionIds: [] },
+ *   updateAvailable: { available: false },
+ *   freshness: { doctorCheckedAt: null, stale: false, source: 'runtime' },
+ *   contributions: ['workers/jobs/v1'],
+ *   zones: ['app.dashboard.panels/v1'],
+ * };
+ * console.log(entry.health.status); // Healthy
+ * ```
+ */
 export interface FrontendPluginCatalogEntry {
   /** The installation's identity quartet. */
   readonly identity: ContributionIdentity;
@@ -75,7 +118,39 @@ export interface FrontendPluginCatalogEntry {
   readonly zones: readonly string[];
 }
 
-/** Read access to the catalog. */
+/**
+ * Read access to the catalog.
+ *
+ * @example An in-memory catalog
+ * ```ts
+ * import type { FrontendPluginCatalog, FrontendPluginCatalogEntry } from '@netscript/plugin-frontend-core';
+ *
+ * const entry: FrontendPluginCatalogEntry = {
+ *   identity: {
+ *     packageName: '@netscript/plugin-workers',
+ *     pluginKind: 'workers',
+ *     installationId: 'workers',
+ *     mountId: 'workers',
+ *   },
+ *   displayName: 'Workers',
+ *   linkedVersion: '0.0.10',
+ *   observedVersion: '0.0.10',
+ *   health: { status: 'Healthy', observedAt: '2026-01-01T00:00:00Z' },
+ *   quarantine: { quarantined: false, diagnosisStates: [], quarantinedContributionIds: [] },
+ *   updateAvailable: { available: false },
+ *   freshness: { doctorCheckedAt: null, stale: false, source: 'runtime' },
+ *   contributions: ['workers/jobs/v1'],
+ *   zones: ['app.dashboard.panels/v1'],
+ * };
+ * const entries: readonly FrontendPluginCatalogEntry[] = [entry];
+ * const catalog: FrontendPluginCatalog = {
+ *   list: () => entries,
+ *   getByInstallation: (id) => entries.find((item) => item.identity.installationId === id),
+ *   forZone: (zoneId) => entries.filter((item) => item.zones.includes(zoneId)),
+ * };
+ * console.log(catalog.forZone('app.dashboard.panels/v1').length); // 1
+ * ```
+ */
 export interface FrontendPluginCatalog {
   /**
    * List every installation.
