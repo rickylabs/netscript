@@ -8,7 +8,7 @@ import {
   type UiConfig,
 } from '../../../domain/ui/ui-config.ts';
 import { rewriteRegistryImports } from '../registry.ts';
-import type { UiResolvedItem } from './registry-client.ts';
+import { isUiPackItem, UI_PACK_SOURCE_PREFIX, type UiResolvedItem } from './registry-client.ts';
 
 /** Planned app-owned file with provenance kept separate from its rewritten bytes. */
 export interface UiCopyFile {
@@ -55,8 +55,10 @@ export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig)
 
 /** Isolate source-relative imports from other registries with coincidentally identical paths. */
 function sourceScope(entry: UiResolvedItem): string {
-  if (entry.source.startsWith('builtin:')) return 'builtin';
   const ref = entry.sourceRef ?? entry.ref;
+  if (entry.source.startsWith('builtin:')) return 'builtin';
+  // Modular packs are embedded too, but their relative paths belong to the pack.
+  if (isUiPackItem(entry)) return `${UI_PACK_SOURCE_PREFIX}${ref.slice(0, ref.lastIndexOf('/'))}`;
   if (ref.startsWith('@')) return ref.slice(0, ref.indexOf('/'));
   return new URL('.', entry.source).href;
 }

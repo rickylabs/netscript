@@ -25,6 +25,7 @@
     "@netscript/ai/a2ui/macros": "jsr:@netscript/ai@0.0.10/a2ui/macros",
     "@netscript/ai/a2ui/mcp": "jsr:@netscript/ai@0.0.10/a2ui/mcp",
     "@netscript/ai/mcp-apps": "jsr:@netscript/ai@0.0.10/mcp-apps",
+    "@netscript/fresh-ui-themes": "jsr:@netscript/fresh-ui-themes@0.0.10",
     "@netscript/sdk/auto-update": "jsr:@netscript/sdk@0.0.10/auto-update",
     "@netscript/sdk/desktop": "jsr:@netscript/sdk@0.0.10/desktop",
     "@preact/signals": "npm:@preact/signals@2.11.4",
