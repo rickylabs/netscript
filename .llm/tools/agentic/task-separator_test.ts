@@ -11,6 +11,7 @@ const STRICT_AGENTIC_TASKS = {
   'agentic:wsl-foundation': 'wsl/wsl-foundation.ts',
   'agentic:runtime': 'runtime/cli/agentic-runtime.ts',
   'agentic:routing-state': 'runtime/cli/routing-state.ts',
+  'agentic:matrix': 'runtime/cli/routing-matrix.ts',
   'agentic:expense-watch': 'runtime/cli/expense-watch.ts',
   'agentic:antigravity-evidence': 'runtime/cli/antigravity-evidence-cli.ts',
   'agentic:provider-canary': 'runtime/cli/provider-canary.ts',
@@ -38,7 +39,7 @@ const PERMISSIVE_AGENTIC_TASKS = [
 
 // Tasks whose entry point is Harness code at the pinned commit. Their argv rules, including the
 // single leading task separator, are tested in Harness. Each runs one file from a full-SHA commit URL.
-const HARNESS_AGENTIC_TASKS = ['agentic:matrix', 'agentic:pr-checks'] as const;
+const HARNESS_AGENTIC_TASKS = ['agentic:pr-checks'] as const;
 
 interface CommandResult {
   readonly code: number;
@@ -73,7 +74,7 @@ Deno.test('survey accounts for every agentic task and every strict entry normali
     ...HARNESS_AGENTIC_TASKS,
   ].sort();
   assertEquals(surveyedTasks, actualTasks);
-  assertEquals(Object.keys(STRICT_AGENTIC_TASKS).length, 24);
+  assertEquals(Object.keys(STRICT_AGENTIC_TASKS).length, 25);
   for (const [task, entry] of Object.entries(STRICT_AGENTIC_TASKS)) {
     assert(
       denoConfig.tasks[task]?.includes(`.llm/tools/agentic/${entry}`),
@@ -93,7 +94,6 @@ Deno.test('Harness-owned tasks run one pinned Harness file with exactly their re
     (typeof HARNESS_AGENTIC_TASKS)[number],
     Readonly<{ flags: string; file: string }>
   > = {
-    'agentic:matrix': { flags: '', file: 'packages/routing/matrix/cli/matrix-view.ts' },
     'agentic:pr-checks': {
       flags: '--allow-read --allow-run --allow-env --allow-net=api.github.com ',
       file: 'packages/board/src/pr-checks.ts',

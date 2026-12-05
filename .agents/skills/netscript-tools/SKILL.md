@@ -191,18 +191,20 @@ The desired-state runtime controller is the default health/repair entry point:
 session-safe Codex daemon repair. `deno task agentic:routing-state` reads the persisted
 quota-fallback routing state.
 
-Read the pinned Harness fleet routing through `deno task agentic:matrix`, never by shell-scraping
-TypeScript. NetScript's internal launch resolver and paid OpenCode guard read the same pinned
-Harness matrix. Use `--tier <tier>` for one row, `--plan-evaluator` or `--impl-evaluator` for a
-direct evaluator lookup, `--role deep-research` for the dedicated research role,
-`--fallback-of
-<logical-model>` to list every context-sensitive fallback, and `--json` for
-structured consumption. The full table includes separate Deep Research default and fallback columns.
+Read the routing through `deno task agentic:matrix`, never by shell-scraping TypeScript or JSON. The
+viewer reads only the `routing` section of the root `harness.config.json`, after validating the
+whole file. With no flags it prints the roles, tasks, review rules, subscription order and override
+rules as Markdown, the same text as the summary in `.llm/harness/workflow/lane-policy.md`. Use
+`--role <role>` for one role's ordered model chain, `--task <task>` for the roles one task uses, and
+`--json`, alone or with either flag, for structured output. An unknown role or task exits 3; an
+invalid `harness.config.json` exits 5. The fallback launch resolver (`runtime/routing-policy.ts`)
+re-exports the same loader and resolver; its pinned Harness tables are interim launcher mechanics
+until #2801 section 2, not routing authority.
 
-Pure UI/UX specialist routing is an explicit `ui_ux` role; incidental UI changes stay on the normal
-implementation role. Owner overrides require the typed override record and the exact grant in a
-repo-relative `.llm/runs/**/worklog.md`. Never bypass the launcher directly: the override does not
-waive separate-session or different-family evaluation.
+Overrides follow `routing.override`: a project or run scope, owner approval for each one, never
+`review.firstReview`, and the exact grant recorded in a repo-relative `.llm/runs/**/worklog.md`
+before a paid launch. Never bypass the launcher directly: an override never waives separate-session
+or different-family evaluation.
 
 The rest of the family (`launch-codex-slice`, `codex-resume`, `codex-status`, `codex-watch`,
 `dispatch-openhands`, `openhands-status`, `gh-pr`) is indexed in `.llm/harness/workflow/tooling.md`.
@@ -210,13 +212,14 @@ The rest of the family (`launch-codex-slice`, `codex-resume`, `codex-status`, `c
 suite is concern-grouped (`codex/`, `openhands/`, `github/`, `wsl/`, `claude/`, `runtime/` +
 `runtime/cli/`, `lib/`); its `README.md` is the canonical map.
 
-**Monthly maintenance:** fleet route model IDs live in pinned Harness; transitional local provider
-presets live in `.llm/tools/agentic/config/models.ts`, tool versions in `config/versions.ts`,
-endpoints in `config/endpoints.ts`; workload and coordinator bindings live in pinned Harness, while
-`runtime/routing-policy.ts` resolves local provider availability. The "Maintenance map" table in the
-suite README says exactly where to change a model, version, policy, agent, or dep. A guard test
-(`config/no-hardcoded-volatile_test.ts`) fails the suite if any of these values is hardcoded outside
-`config/`.
+**Monthly maintenance:** routing model names and `latest` globs live in `harness.config.json`
+(`routing.models`), so a new model version needs no edit. The interim launcher's launch ids and its
+workload and coordinator bindings live in pinned Harness; transitional local provider presets live
+in `.llm/tools/agentic/config/models.ts`, tool versions in `config/versions.ts`, endpoints in
+`config/endpoints.ts`, while `runtime/routing-policy.ts` resolves local provider availability. The
+"Maintenance map" table in the suite README says exactly where to change a model, version, policy,
+agent, or dep. A guard test (`config/no-hardcoded-volatile_test.ts`) fails the suite if any of these
+values is hardcoded outside `config/`.
 
 ## Lock Hygiene
 

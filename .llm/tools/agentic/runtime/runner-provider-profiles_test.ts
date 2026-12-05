@@ -138,7 +138,7 @@ Deno.test('Claude native and OpenRouter routes use model plus isolated child env
     agent: 'claude',
     provider: 'anthropic',
     profileId: 'claude-anthropic-native',
-    model: 'claude-opus-4-6',
+    model: 'claude-native-model-fixture',
     effort: 'high',
   });
   const command: Extract<RuntimeCommand, { kind: 'smoke' }> = {
@@ -150,7 +150,7 @@ Deno.test('Claude native and OpenRouter routes use model plus isolated child env
     content,
   };
   const native = planClaudeCommand({ command, nativeExt4: true });
-  assertEquals(native.request?.arguments.slice(5, 7), ['--model', 'claude-opus-4-6']);
+  assertEquals(native.request?.arguments.slice(5, 7), ['--model', 'claude-native-model-fixture']);
   assertEquals(native.providerCompatibility, {
     remoteControl: 'available',
     experimentalNonAnthropicModel: false,

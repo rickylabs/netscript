@@ -97,7 +97,7 @@
         "summary": "Live provider statuses: blocked, blocked, blocked, blocked; exits 4/4/4/4.",
         "exitCodes": [4, 4, 4, 4],
         "references": [
-          "claude-anthropic-native:claude-opus-4-8:high",
+          "claude-anthropic-native:claude-native-model-fixture:high",
           "codex-openai-native:gpt-5.6:medium",
           "claude-openrouter:minimax/minimax-m3:high",
           "codex-openrouter:z-ai/glm-5.2:xhigh"
