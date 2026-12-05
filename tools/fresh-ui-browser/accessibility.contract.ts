@@ -124,10 +124,11 @@ Deno.test('(a) the reviewed baseline has no positional fingerprint and passes it
       assert.ok(!key.includes(':ns-item('), `${name}: ${key}`);
     }
   }
-  // Data-table rows and sidebar sections ship their identity, and axe keys on it directly.
+  // Data-table rows ship their identity and axe keys on it directly; sidebar nav-group labels key
+  // on their own ids.
   const keys = Object.keys(committed.cases['/design/components?preset=ns-one|light-1280']);
   assert.ok(keys.some((key) => key.includes('["div[data-value=\\"web-frontend\\"] > .ns-badge')));
-  assert.ok(keys.some((key) => key.includes('["div[data-value=\\"App\\"] > .ns-dashboard__nav-')));
+  assert.ok(keys.includes('["color-contrast","serious",["#main-content-nav-group-0"]]'));
 });
 
 Deno.test('(a) the baseline contract rejects positional, malformed, unowned and zero allowances', () => {
