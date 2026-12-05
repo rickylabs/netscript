@@ -156,6 +156,7 @@ docs/site/_plan/worklog/index.md	archival:docs-plan	archival	exempt — document
 docs/site/_plan/worklog/quickstart.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plan/worklog/why.md	archival:docs-plan	archival	exempt — documentation planning corpus
 docs/site/_plugins/ai-tooling.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
+docs/site/_plugins/markdown-render-fixture.ts	doc:site-infra	S11	xref/plugin wiring; wording check only
 docs/site/ai/agent-tooling.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/ai/how-to/build-a-durable-chat.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/ai/mcp.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
