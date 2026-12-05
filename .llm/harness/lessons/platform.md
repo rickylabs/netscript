@@ -40,21 +40,19 @@ exploratory reads; it is **not** a verdict source for gates. When a consumer che
 
 ## The OpenHands eval automation can commit `deno.lock` churn (silent drift)
 
-Wave 4 4b: an OpenHands **PLAN-EVAL** run's `deno check` / `deno publish --dry-run`
-re-resolved the workspace and committed `deno.lock` churn (a
-`@opentelemetry/semantic-conventions` downgrade) that rode unreviewed into the merged
-umbrella. Rule (now canonical in the `openhands-handoff` SKILL): an evaluator must never
-mutate the lock (`git checkout -- deno.lock` before commit), diff the lock against the
-TRUE base not the working baseline, and reconcile-don't-revert mid-wave. See
-`.agents/skills/openhands-handoff/SKILL.md` → Common Pitfalls.
+Wave 4 4b (historical — OpenHands is now retired): an OpenHands **PLAN-EVAL** run's `deno check` /
+`deno publish --dry-run` re-resolved the workspace and committed `deno.lock` churn (a
+`@opentelemetry/semantic-conventions` downgrade) that rode unreviewed into the merged umbrella.
+Rule: an evaluator must never mutate the lock (`git checkout -- deno.lock` before commit), diff the
+lock against the TRUE base not the working baseline, and reconcile-don't-revert mid-wave.
 
 ## The OpenHands `<!-- openhands-agent-summary -->` PR comment can be stale
 
-Wave 4 4d: the persistent per-PR summary comment (`<!-- openhands-agent-summary -->`) bumped
-its `updated_at` but kept a **prior run's** package/phase/verdict body, showing a stale
-`FAIL_FIX` on a different PR. Rule (now canonical in the `openhands-handoff` SKILL): the
-verdict source is the committed run artifact (`plan-eval.md`/`evaluate.md`), never the PR
-comment. See `.agents/skills/openhands-handoff/SKILL.md` → Common Pitfalls.
+Wave 4 4d (historical — OpenHands is now retired): the persistent per-PR summary comment
+(`<!-- openhands-agent-summary -->`) bumped its `updated_at` but kept a **prior run's**
+package/phase/verdict body, showing a stale `FAIL_FIX` on a different PR. Rule: the verdict source
+is the committed run artifact (`plan-eval.md`/`evaluate.md`), never a persistent PR summary
+comment.
 
 ## MSYS mangles `ref:path` colons
 

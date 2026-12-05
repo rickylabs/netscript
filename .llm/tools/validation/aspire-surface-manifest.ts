@@ -371,13 +371,7 @@ const RULES: readonly Rule[] = [
     test: re(/^\.(agents|claude)\/skills\/aspire\//),
     cls: 'skill:internal-aspire',
     owner: 'S9',
-    disposition: 'derived from skills/aspire (OF-1a) + agentic:sync-claude',
-  },
-  {
-    test: re(/^\.(agents|claude)\/skills\/codex-wsl-remote\//),
-    cls: 'skill:internal',
-    owner: 'S13',
-    disposition: 'toolchain.env reference for Aspire CLI pin',
+    disposition: 'derived from skills/aspire (OF-1a)',
   },
   {
     test: re(/^\.(agents|claude)\/skills\/netscript-pr\//),
@@ -392,12 +386,6 @@ const RULES: readonly Rule[] = [
     disposition: 'wording check; no version literal expected',
   },
   // ---- CI ----
-  {
-    test: starts('.openhands/'),
-    cls: 'ci:openhands',
-    owner: 'S1',
-    disposition: 'OpenHands runner hydrates Aspire CLI from toolchain.env; parity phase 1 enforce',
-  },
   {
     test: starts('.github/workflows/'),
     cls: 'ci:workflow',
@@ -423,7 +411,7 @@ const RULES: readonly Rule[] = [
     owner: 'S1',
     disposition: 'toolchain.env pins / templates mention; parity phase 1 enforce for toolchain.env',
   },
-  // ---- maintainer and agentic tooling ----
+  // ---- maintainer tooling ----
   {
     test: starts('tools/fresh-ui-browser/'),
     cls: 'tooling-doc',

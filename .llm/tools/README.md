@@ -27,7 +27,8 @@ that govern _when_ to reach for these tools. For those, see:
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `.llm/tools/` (root)     | Stable-path structured check/test/lint/fmt/doc-lint wrappers and the generated-assets barrel maintainer.                                                                                                                                                            | This README + [`entry.md`](./entry.md).                                                                  |
 | `.llm/tools/deps/`       | Structured wrappers over the Deno 2.9 dependency commands (`latest`/`outdated`/`why`/`audit`/`prod-install`) plus the centralization/catalog/file-link scan gates.                                                                                                  | [Dependency toolbelt](#dependency-toolbelt-llmtoolsdeps) below and the `netscript-deno-toolchain` skill. |
-| `.llm/tools/agentic/`    | The agent-orchestration suite: a desired-state runtime controller plus concern-grouped lanes (`codex/`, `openhands/`, `github/`, `wsl/`, `claude/`, `runtime/` + `runtime/cli/`, `lib/`). Everything volatile (models, versions, endpoints) lives in its `config/`. | [Agentic tooling](#agentic-tooling-llmtoolsagentic) below + the suite [`README`](./agentic/README.md).   |
+| `.llm/tools/harness-config/` | Temporary bridge (`#2801` §1): strict loader, pure model-routing resolver, viewer CLI (`deno task harness:config`), doc-parity test, and whole-repo rule 7 guard for root `harness.config.json`. | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below + [`README`](./harness-config/README.md). |
+| `.llm/tools/maint/`          | NetScript maintainer utilities: run-owned teardown, `gh-token`, dogfood-skills, Claude surface validation and hook logging.                                                                       | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below.                                            |
 | `.llm/tools/docs/`       | Docs-site source checks for internal links and caveat ownership.                                                                                                                                                                                                    | Invoked from `docs/site/deno.json`.                                                                      |
 | `.llm/tools/e2e/`        | Retained independent behavioral scaffold diagnostic; not the merge-readiness gate.                                                                                                                                                                                  | Prefer `deno task e2e:cli` for merge readiness.                                                          |
 | `.llm/tools/fitness/`    | Doctrine and package-readiness gates. Do not duplicate these under the `.llm/tools/` root.                                                                                                                                                                          | The `netscript-doctrine` skill + `docs/architecture/doctrine/`.                                          |
@@ -67,11 +68,9 @@ for replicating the `agentic/` cleanup standard on other folders.
   separately. Declared-head overrides are recorded as diagnostic and cannot satisfy an evidence set.
   Declared child reports must be fresh JSON; missing, malformed, or stale reports fail closed. Do
   not wrap E2E domain reports a second time.
-- Use the `.llm/tools/agentic/` suite for agent orchestration (Codex/OpenHands/GitHub lanes, the WSL
-  foundation, and the Claude surface). Start from its [`README`](./agentic/README.md); change a
-  model/version/endpoint only in `.llm/tools/agentic/config/`.
-- Use [`CLEANUP-PLAYBOOK.md`](./CLEANUP-PLAYBOOK.md) when cleaning up any `.llm/tools/` folder to
-  the agentic suite's standard.
+- Use `deno task harness:config` (backed by `.llm/tools/harness-config/`) to inspect the routing
+  policy in root `harness.config.json`; see its [`README`](./harness-config/README.md).
+- Use [`CLEANUP-PLAYBOOK.md`](./CLEANUP-PLAYBOOK.md) when cleaning up any `.llm/tools/` folder.
 
 ## Runtime tier timeout calibration
 
@@ -168,7 +167,7 @@ of `deps:*` tasks lives in `deno.json`.
 | `deps:census`       | `deps/census.ts`                                                                                    | Workspace dependency census.                                                                                                                                                                                                                                  |
 | `deps:check`        | `deps/scan-jsr-centralization.ts`, `deps/audit-file-link.ts`, `deps/scan-npm-catalog-compliance.ts` | Centralization, file-link, and npm-catalog-compliance scan gates (run together by the task).                                                                                                                                                                  |
 
-## Agentic tooling (`.llm/tools/agentic/`)
+## Maintainer and routing-config tooling
 
 ### Run-owned teardown
 
@@ -189,32 +188,25 @@ foreign and unknown-owner resources are reported and left alone.
 `.agents/generated/consumer-skills/`. This generated consumer view follows the CLI bundle as it
 changes; do not copy or edit its skill content by hand.
 
-The agent-orchestration suite the supervisor uses to drive other agents. It is concern-grouped, not
-a flat folder: `runtime/` is the desired-state controller ("brain"); `runtime/cli/` are its entry
-points; `codex/`, `openhands/`, `github/`, `wsl/`, `claude/` are the execution lanes; `lib/` holds
-shared primitives; and **`config/` holds transitional local volatile values** (provider presets in
-`config/models.ts`, tool versions in `config/versions.ts`, and endpoints in `config/endpoints.ts`).
-Route IDs and workload/coordinator bindings live in pinned Harness; `runtime/routing-policy.ts`
-resolves local provider availability against that pin. A guard test
-(`config/no-hardcoded-volatile_test.ts`) fails the suite if any of those values is hardcoded outside
-`config/`. The suite follows the `@std`-first rule (AGENTS.md rule 3): tests use `@std/assert`, path
-work uses `@std/path`. Read the suite [`README`](./agentic/README.md) for the full map and the
-"Maintenance map" that says exactly where to change a model, version, policy, or dep.
+### Routing-config bridge (`.llm/tools/harness-config/`)
+
+Temporary bridge for `#2801` §1 until `rickylabs/harness#846` ships the JSON Schema and validator
+for root `harness.config.json`. Provides the strict loader (`harness-config.ts`), pure routing
+resolver (`model-routing.ts`), read-only viewer (`routing-matrix.ts`, exposed as
+`deno task harness:config`), doc-parity test, and whole-repo rule 7 guard
+(`no-hardcoded-volatile_test.ts`). See [`harness-config/README.md`](./harness-config/README.md).
 
 The Claude-surface subset keeps the Claude Code project honest. Repository skills live only in
 `.agents/skills/`; `.claude/skills/` contains one discovery bridge. The operating rule lives in
 [`CLAUDE.md`](../../CLAUDE.md) (Claude Supervisor Rules), and the surface check enforces that small
 contract without copying or comparing skill trees.
 
-| Task                          | Script                                    | Purpose                                                                                                                                                                                          | Flags                                                               |
-| ----------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `maint:check-claude`          | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, settings, gitignore, the single `.claude/skills/repo-skills` bridge, and hook lock hygiene. It does not copy or compare repository skills. Exits non-zero on any failure.  | `--pretty`                                                          |
-| `agentic:smoke-claude-remote` | `agentic/claude/claude-remote-smoke.ts`   | Fast Claude CLI / remote-control smoke (`--version`, `--help`, `remote-control --help`, `agents --help`); env-aware skip when `claude` is absent from PATH, with an optional live `--bg` launch. | `--env-aware`, `--live`, `--prompt <path>`, `--timeout`, `--pretty` |
-| (hook target)                 | `maint/claude/claude-hook-log.ts`         | Reads a hook event from stdin and appends it as JSONL to `.llm/tmp/claude/hooks/$NETSCRIPT_RUN_ID/events.jsonl` (run/session scoped). Invoked by a Claude Code hook, not run by hand.            | (stdin; `NETSCRIPT_RUN_ID`, `CLAUDE_SESSION_ID` env)                |
+| Task                 | Script                                    | Purpose                                                                                                                                                                                         | Flags                                               |
+| -------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `harness:config`     | `harness-config/routing-matrix.ts`        | Render `harness.config.json` → `routing` as Markdown or JSON; temporary bridge until `rickylabs/harness#846`.                                                                                   | `--role <role>`, `--task <task>`, `--json`          |
+| `maint:check-claude` | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, settings, gitignore, the single `.claude/skills/repo-skills` bridge, and hook lock hygiene. It does not copy or compare repository skills. Exits non-zero on any failure. | `--pretty`                                          |
+| (hook target)        | `maint/claude/claude-hook-log.ts`         | Reads a hook event from stdin and appends it as JSONL to `.llm/tmp/claude/hooks/$NETSCRIPT_RUN_ID/events.jsonl` (run/session scoped). Invoked by a Claude Code hook, not run by hand.           | (stdin; `NETSCRIPT_RUN_ID`, `CLAUDE_SESSION_ID` env) |
 
-The rest of the suite (Codex launch/watch/resume, OpenHands dispatch/status/verdict, GitHub
-PR/watch/ token, the WSL foundation, and the runtime doctor/repair/canaries) is documented per-tool
-in the suite [`README`](./agentic/README.md) and indexed in `.llm/harness/workflow/tooling.md`.
 `maint/claude/validate-claude-surface.ts` is the F1 fitness gate for any change to Claude
 configuration, skills, hooks, or agent-orchestration docs (see `CLAUDE.md`).
 
@@ -243,7 +235,7 @@ Defaults: `--files worklog.md`, `--timeout-seconds 1800`. See
 | Package/doctrine gates                         | `fitness/` plus the Architecture Doctrine                                            |
 | Repository validation policy                   | `validation/` and the root `deno.json` task bindings                                 |
 | Scoped Deno gate behavior                      | Stable root `run-deno-*.ts` entry points                                             |
-| Agent models, versions, endpoints, and routing | `agentic/config/` and `agentic/runtime/routing-policy.ts` (excluded from this sweep) |
+| Routing policy and validation bridge           | `harness.config.json` and `harness-config/`                                          |
 | Repository skills                              | Edit the single authoritative `.agents/skills/` tree                                 |
 
 ## Tool index
@@ -255,15 +247,13 @@ Defaults: `--files worklog.md`, `--timeout-seconds 1800`. See
 | `run-deno-lint.ts`                        | Scoped lint runner with grouped JSON findings.                                                           |
 | `run-deno-fmt.ts`                         | Scoped fmt runner with non-mutating `--check` default.                                                   |
 | `harness/watch-run.ts`                    | Background supervisor wake: exit on run-dir change, heartbeat on timeout.                                |
+| `harness-config/*.ts`                     | Temporary `harness.config.json` loader, pure routing resolver, and `harness:config` viewer bridge.       |
 | `git/git-commit-paths.ts`                 | Commit/push selected paths without Windows shell quoting issues.                                         |
 | `e2e/scaffold-e2e-test.ts`                | Retained independent behavioral scaffold diagnostic; not a merge gate.                                   |
 | `deps/*.ts`                               | Dependency-version, dead-import, audit, and prod-install decisions (see above).                          |
 | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, Claude settings, gitignore, the repo-skill bridge, and hook lock hygiene.          |
 | `maint/claude/claude-hook-log.ts`         | Append Claude hook events as run-scoped JSONL (hook target).                                             |
-| `agentic/claude/claude-remote-smoke.ts`   | Fast Claude CLI/remote-control smoke, with env-aware skip and optional live `--bg` launch.               |
-| `agentic/config/*.ts`                     | Single source for volatile values (models, versions, endpoints); see the suite README's Maintenance map. |
-| `agentic/**` (rest)                       | Codex/OpenHands/GitHub lanes, WSL foundation, runtime controller — see `agentic/README.md`.              |
-| `CLEANUP-PLAYBOOK.md`                     | Operational spec to clean up any `.llm/tools/` folder to the agentic standard.                           |
+| `CLEANUP-PLAYBOOK.md`                     | Operational spec to clean up any `.llm/tools/` folder.                                                   |
 
 See `.llm/tools/entry.md` for examples and selection notes.
 

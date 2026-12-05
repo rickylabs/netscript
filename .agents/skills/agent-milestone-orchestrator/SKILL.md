@@ -148,22 +148,10 @@ skill holds no routing. The orchestrator's delegation judgement, beyond routing:
   four occurrences in 0.0.4, plus three slices hard-stopped on an environmental block the brief
   could have pre-empted **[observed — design record; cut-trace failure table]**. The brief names the
   gates the supervisor must turn green and the known environmental hazards, up front.
-- **Launch attached, never one-shot — and through the agentic suite.** An app-server-attached thread
-  takes further turns via its `threadId`; an ad-hoc `codex exec` is one-shot and unreachable — an
-  hour was lost to this **[observed — #1120 learnings]**. The launcher, watcher, and steering
-  surfaces are mapped in `.llm/harness/workflow/tooling.md`, and the handoff protocol in
-  `workflow/agent-handoff.md` — never ad-hoc shell.
-- **Intercept between turns, not on git activity.** `codex-watch --mode turn` fires on
-  `task_complete`, when the agent is idle between turns — that is the clean point to read, steer, or
-  stop; git activity is not that signal **[observed — #1120 learnings]**.
-- **Let phase automation own OpenHands [observed — #1120 learnings].** For PLAN-EVAL, add
-  `openhands` and transition the draft PR to `status:plan-eval`. For IMPL-EVAL, choose at most one
-  `eval:model:*` override while draft, add `openhands`, then make the PR ready once; automation
-  enters `status:impl-eval` and dispatches exactly once. Never also post `@openhands-agent` manually
-  for that head. Readiness without `openhands` never spends. A deliberate rerun moves away from and
-  back to the relevant eval status while `openhands` remains present. OpenHands is an explicit
-  fallback for cloud lanes or machines without the full local CLI swarm; native evaluator sessions
-  remain the default when the local matrix can run them.
+- **Run implementation and evaluation in separate sessions per `harness.config.json`.** Record the
+  session/thread id, worktree, branch, and exact head SHA for every leaf so follow-up turns steer
+  the same session rather than spawning duplicate runs. The handoff protocol lives in
+  `workflow/agent-handoff.md` and routing lives in `harness.config.json` / `workflow/lane-policy.md`.
 
 ## Merge authority
 
@@ -221,8 +209,8 @@ raise them, or follow the run's recorded decision.
 | `.llm/harness/workflow/canary-cadence.md`                                                                                                                            | declaring canary points; label/note/drift contract      |
 | `.llm/harness/workflow/milestone-reporting.md`                                                                                                                       | hourly/event-driven owner report and pace gate          |
 | `.llm/harness/workflow/lane-policy.md`                                                                                                                               | lane and evaluator routing                              |
-| `.llm/harness/workflow/tooling.md`                                                                                                                                   | the agentic launch/watch/steer tool surface for stage C |
-| `.llm/harness/workflow/agent-handoff.md`                                                                                                                             | handing work to OpenHands or local agents mid-run       |
+| `.llm/harness/workflow/tooling.md`                                                                                                                                   | mandatory validation, dependency, and maintainer tools  |
+| `.llm/harness/workflow/agent-handoff.md`                                                                                                                             | handing work across separate sessions mid-run           |
 | `.agents/skills/netscript-release`                                                                                                                                   | any publish, verification, or rollback step             |
 | `.agents/skills/netscript-pr`                                                                                                                                        | branch/PR/label/milestone mechanics, close-gate         |
 | `.agents/skills/netscript-harness`                                                                                                                                   | general harness operating model                         |

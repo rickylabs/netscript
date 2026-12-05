@@ -19,10 +19,7 @@ What this document does **not** own:
   tool enforces; it does not restate the implementation.
 
 **Disambiguation (#1119):** in this document "canary" always means a **release canary** — a JSR
-prerelease of the workspace. The `agentic:provider-canary` / `agentic:rollout-canary` tasks are AI
-provider/model rollout canaries and are unrelated; do not route release-cadence work through them,
-and do not cite this document for them. The rename that resolves the collision is tracked as #1119
-and is not attempted here.
+prerelease of the workspace, unrelated to AI provider/model rollout canaries.
 
 ## Evidence base
 
