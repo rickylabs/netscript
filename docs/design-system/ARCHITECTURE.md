@@ -8,8 +8,10 @@ token contract and theme quality in depth; this file places them in the stack.
 Two rules hold at every layer:
 
 1. **Dependencies point down.** A layer imports from the layers below it, never from a layer above.
-   Within L3, a component never imports another component's source; it declares it in
-   `registryDependencies`.
+   The target contract within L3 is stricter: a component never imports another component's source;
+   it declares it in `registryDependencies`. Current components do not all meet it yet. Some import
+   a sibling component directly, for example `icon-button.tsx` imports `./button.tsx`. Those imports
+   are tracked debt in #2668 until they are removed, and no gate enforces the L3 rule yet.
 2. **Ownership changes at the copy boundary.** L0 to L2 are package-owned: apps import them and they
    update with the package. Copy-source items in L3 and L4 belong to the app once `netscript ui:add`
    copies them. Package-owned L4 surfaces (the generative catalog and the MCP Apps host) stay
@@ -17,13 +19,13 @@ Two rules hold at every layer:
 
 ## The five layers
 
-| Layer | Role                                                      | Where it lives                                                                                                         | Owned by                                                 |
-| ----- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| L0    | State machines                                            | `src/runtime/<name>/use-<name>.ts` and `src/runtime/_internal/`, published by `@netscript/fresh-ui/interactive`        | Package                                                  |
-| L1    | Headless primitives and contracts                         | `src/runtime/<name>/<Name>.tsx` (`./interactive`), `primitives.tsx` (`./primitives`), `contracts.json` (`./contracts`) | Package                                                  |
-| L2    | Semantic, chart and motion tokens                         | `tokens/` and the core `registry/theme/` files; theme presets and the DTCG source in `@netscript/fresh-ui-themes`      | Package; copied theme CSS is app-owned                   |
-| L3    | Open-code components                                      | Registry v2 items in `registry/components/`, `registry/islands/`, `registry/styles/`, `registry/lib/`                  | App, after `ui:add`                                      |
-| L4    | Crafted widgets, modular packs and the generative catalog | `registry:block` items, first-party packs, `./a2ui`, `./mcp-apps`                                                      | App for copied widgets; package for the catalog and host |
+| Layer | Role                                                      | Where it lives                                                                                                                      | Owned by                                                 |
+| ----- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| L0    | State machines                                            | `src/runtime/<name>/use-<name>.ts` and `src/runtime/_internal/`, published by `@netscript/fresh-ui/interactive`                     | Package                                                  |
+| L1    | Headless primitives and contracts                         | `src/runtime/<name>/<Name>.tsx` (`./interactive`), `primitives.tsx` (`./primitives`), `contracts.json` (`./contracts`)              | Package                                                  |
+| L2    | Semantic, chart and motion tokens                         | Authored source in `tokens/v2/` and the core `registry/theme/` files; generated presets and catalog in `@netscript/fresh-ui-themes` | Package; copied theme CSS is app-owned                   |
+| L3    | Open-code components                                      | Registry v2 items in `registry/components/`, `registry/islands/`, `registry/styles/`, `registry/lib/`                               | App, after `ui:add`                                      |
+| L4    | Crafted widgets, modular packs and the generative catalog | `registry:block` items, first-party packs, `./a2ui`, `./mcp-apps`                                                                   | App for copied widgets; package for the catalog and host |
 
 ### L0 · State machines
 
@@ -56,9 +58,15 @@ theme × density) select the semantic aliases, and theme presets compile to the 
 
 - Components read tokens only through `--ns-*` custom properties. Raw color literals fail the
   design-system fitness gates.
-- Theme preset stylesheets, the DTCG token source and each theme's `DESIGN.md` and `SKILL.md` ship
-  in `@netscript/fresh-ui-themes`. The core theme files (`styles.css`, `theme-bridge.css`,
-  `tokens.css`, `fonts.json`, `theme-preset.json`) ship in `@netscript/fresh-ui`.
+- **Authored source and generated catalog.** The canonical token source is the set of DTCG 2025.10
+  documents and the resolver (`tokens.resolver.json`) in `packages/fresh-ui/tokens/v2/`.
+  `@netscript/fresh-ui/tokens` embeds them for the builder. `deno task tokens:build` compiles them
+  through Style Dictionary into the preset stylesheets and the `registry/theme/tokens.json` catalog.
+  To change a token, edit `tokens/v2/` and rebuild; the catalog and presets are build output.
+- The generated preset stylesheets and metadata, the `tokens.json` catalog, and each theme's
+  `DESIGN.md` and `SKILL.md` ship in `@netscript/fresh-ui-themes`. The core theme files
+  (`styles.css`, `theme-bridge.css`, `tokens.css`, `fonts.json`, `theme-preset.json`) ship in
+  `@netscript/fresh-ui`.
 - Data-visualization ramps (`--ns-chart-*`: categorical, sequential, diverging) and enter and exit
   motion tokens extend this layer (#2784).
 
@@ -91,11 +99,11 @@ and domain packs, plus the surfaces that let agents generate UI.
 
 ## Packages and carriers
 
-| Package                                  | Ships                                                                                                        | Layers |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------ |
-| `@netscript/fresh-ui`                    | L0 and L1 runtime, token builder, core theme files, component registry, registry protocol, A2UI and MCP Apps | L0–L4  |
-| `@netscript/fresh-ui-themes`             | Theme preset stylesheets and metadata, the DTCG token source, theme documentation                            | L2     |
-| `@netscript/charts`, `@netscript/blocks` | Modular registry packs (planned)                                                                             | L4     |
+| Package                                  | Ships                                                                                                                                 | Layers |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `@netscript/fresh-ui`                    | L0 and L1 runtime, authored DTCG token source and builder, core theme files, component registry, registry protocol, A2UI and MCP Apps | L0–L4  |
+| `@netscript/fresh-ui-themes`             | Generated theme preset stylesheets and metadata, the generated token catalog, theme documentation                                     | L2     |
+| `@netscript/charts`, `@netscript/blocks` | Modular registry packs (planned)                                                                                                      | L4     |
 
 Registry copy bytes ship in generated, gzip-compressed carriers: one in `@netscript/fresh-ui` and
 one in `@netscript/fresh-ui-themes`. `FRESH_UI_REGISTRY_CONTENT` on `@netscript/fresh-ui/registry`
@@ -105,22 +113,28 @@ both packages. Regenerate both carriers with `deno task gen:assets-barrel`.
 
 ## Layer numbers in existing metadata
 
-Registry items still record `meta.netscript.layer` with an earlier numbering, and `GUIDELINES.md`
-uses it too: L0/L1 for platform behavior, L2 for registry components, and L3 for composed items.
-Read them as:
+Registry items still record `meta.netscript.layer` with an earlier numbering. `GUIDELINES.md` and
+the platform contract in `.agents/skills/fresh-ui-horizontal/l0-conventions.md` use it too. Read
+them as:
 
-| Earlier number            | Layer in this document |
-| ------------------------- | ---------------------- |
-| L0 / L1 platform behavior | L0 and L1              |
-| `layer: 2` registry item  | L3                     |
-| `layer: 3` composed item  | L4                     |
+| Earlier number               | Meaning in the earlier numbering                                                                                                     | Layer in this document                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| L0 platform contract         | Token, attribute and motion conventions, plus the rendering primitives in `./primitives`: `Icon`, `Show`, `SrOnly`, `VisuallyHidden` | L0 conventions; the primitives are L1 |
+| L1 runtime                   | Package runtime machines and parts                                                                                                   | L0 and L1                             |
+| L2, `layer: 2` registry item | Copied registry components                                                                                                           | L3                                    |
+| L3, `layer: 3` composed item | Copied registry blocks and composed items                                                                                            | L4                                    |
+| L4 application               | Consumer application code, including copies edited past reconciliation                                                               | None: app code, not a vNext layer     |
+
+The earlier rule "an L2 component never imports another L2 component" is the L3 target contract
+above, with the same #2668 debt.
 
 ## Checking the layers
 
 | Rule                                                   | Gate                                                                                          |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | No raw color literals in component CSS                 | `.llm/tools/fitness/check-ds-no-raw-hex.ts`, `.llm/tools/fitness/check-ds-color-utilities.ts` |
+| L3 components never import sibling components          | Not gated yet; existing sibling imports are tracked in #2668                                  |
 | CSS budgets (`componentCss`, `chartsCss`, `blocksCss`) | `packages/fresh-ui/tests/publish-size.test.ts`                                                |
 | Every package under the JSR publish limit              | `packages/fresh-ui/tests/publish-size.test.ts`, `packages/fresh-ui-themes/tests/`             |
-| CSS refactors keep every rule                          | `.llm/tools/fitness/compare-css-parity.ts`                                                    |
+| CSS refactors keep every rule and its cascade order    | `.llm/tools/fitness/compare-css-parity.ts`, `deno task css:parity`                            |
 | Carriers match their sources                           | `deno task check:assets-barrel`                                                               |

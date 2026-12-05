@@ -184,8 +184,9 @@ ${map.join('\n')}
 /**
  * Registry source paths shipped by `@netscript/fresh-ui-themes` instead of `@netscript/fresh-ui`.
  *
- * Theme presets, the DTCG token source and the theme documentation are most of the registry's
- * bytes. Carrying them in their own package keeps each JSR tarball under the 5 MB publish limit.
+ * Theme presets, the generated token catalog and the theme documentation are most of the
+ * registry's bytes. Carrying them in their own package keeps each JSR tarball under the 5 MB
+ * publish limit.
  * Keys stay relative to the fresh-ui package root, so the merged lookup in
  * `packages/fresh-ui/registry.ts` is the same map either way.
  */
@@ -273,7 +274,7 @@ async function renderFreshUiThemeRegistryContent(
   return renderRegistryCarrier(
     await encodeRegistryCarrier(carriers.themes),
     `/**
- * Exact copy bytes for theme presets, the DTCG token source and theme documentation.
+ * Exact copy bytes for theme presets, the generated token catalog and theme documentation.
  *
  * Keys are source paths relative to the \`@netscript/fresh-ui\` package root, the same keys its
  * \`FRESH_UI_REGISTRY_CONTENT\` lookup uses.

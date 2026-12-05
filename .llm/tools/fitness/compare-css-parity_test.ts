@@ -128,3 +128,104 @@ Deno.test('every shipped registry stylesheet parses, and a one-value edit is cau
   assertEquals(report.regressions, 1);
   assertEquals(report.differences[0].property, 'outline-offset');
 });
+
+/** Compare two inline sheets; the shorthand keeps the regression tests readable. */
+function compareInline(before: string, after: string) {
+  return compareCssRules(parseCssRules(before), parseCssRules(after));
+}
+
+Deno.test('equal-specificity conflicting rules that swap order are not equivalent', () => {
+  const report = compareInline(
+    '.a { color: red } .b { color: blue }',
+    '.b { color: blue } .a { color: red }',
+  );
+  assertEquals(report.equivalent, false);
+  assertEquals(report.regressions, 1);
+  assertEquals(report.differences, [{
+    kind: 'reordered-declaration',
+    rule: '.a',
+    property: 'color',
+    before: 'precedes .b',
+    after: 'follows .b',
+  }]);
+});
+
+Deno.test('a base rule and its media override that swap order are not equivalent', () => {
+  const report = compareInline(
+    '.a { color: red } @media (width >= 40rem) { .a { color: blue } }',
+    '@media (width >= 40rem) { .a { color: blue } } .a { color: red }',
+  );
+  assertEquals(report.equivalent, false);
+  assertEquals(report.differences.map((entry) => entry.kind), ['reordered-declaration']);
+});
+
+Deno.test('cascade layers that swap order are not equivalent, even without shared properties', () => {
+  const report = compareInline(
+    '@layer base { .x { gap: 1px } } @layer components { .y { margin: 0 } }',
+    '@layer components { .y { margin: 0 } } @layer base { .x { gap: 1px } }',
+  );
+  assertEquals(report.equivalent, false);
+  assertEquals(report.differences, [{
+    kind: 'reordered-layer',
+    rule: '@layer base',
+    before: 'precedes components',
+    after: 'follows components',
+  }]);
+  // A layer statement fixes the order before any block appears.
+  const statement = compareInline(
+    '@layer base, components; @layer components { .y { margin: 0 } } @layer base { .x { gap: 1px } }',
+    '@layer components, base; @layer components { .y { margin: 0 } } @layer base { .x { gap: 1px } }',
+  );
+  assertEquals(statement.equivalent, false);
+  assert(statement.differences.some((entry) => entry.kind === 'reordered-layer'));
+  assertEquals(parseCssRules('@layer a, b; @layer b { @layer c { .x { gap: 0 } } }').layers, [
+    'a',
+    'b',
+    'b.c',
+  ]);
+});
+
+Deno.test('reordering rules without a shared property, or across importance, stays equivalent', () => {
+  assert(
+    compareInline('.a { color: red } .b { gap: 1px }', '.b { gap: 1px } .a { color: red }')
+      .equivalent,
+  );
+  // An important declaration wins over a normal one wherever it sits.
+  assert(
+    compareInline(
+      '.a { color: red !important } .b { color: blue }',
+      '.b { color: blue } .a { color: red !important }',
+    ).equivalent,
+  );
+  // Keyframe steps are not ordered by the cascade.
+  assert(
+    compareInline(
+      '@keyframes k { from { opacity: 0 } to { opacity: 1 } }',
+      '@keyframes k { to { opacity: 1 } from { opacity: 0 } }',
+    ).equivalent,
+  );
+});
+
+Deno.test('whitespace and commas inside quoted strings are content, not formatting', () => {
+  for (
+    const [before, after] of [
+      ['.a::before { content: "a  b" }', '.a::before { content: "a b" }'],
+      ['.a::before { content: "a,b" }', '.a::before { content: "a, b" }'],
+      [".a::before { content: 'a ( b' }", ".a::before { content: 'a (b' }"],
+      ['.a { font-family: "Open  Sans" }', '.a { font-family: "Open Sans" }'],
+      ['[title="a  b"] { color: red }', '[title="a b"] { color: red }'],
+      ['@import url("a  b.css");', '@import url("a b.css");'],
+    ]
+  ) {
+    const report = compareInline(before, after);
+    assertEquals(report.equivalent, false, `${before} must differ from ${after}`);
+    assert(report.regressions > 0, `${before} → ${after} must be a regression`);
+  }
+  // Formatting outside the quotes still normalizes.
+  assert(
+    compareInline(
+      '.a::before { content: "x  y"   attr(data-n) , "z" }',
+      '.a::before{content:"x  y" attr(data-n),"z"}',
+    ).equivalent,
+  );
+});

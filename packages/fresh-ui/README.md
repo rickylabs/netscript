@@ -64,10 +64,12 @@ flowchart LR
 The package follows a five-layer contract: L0 state machines, L1 headless primitives and contracts,
 L2 tokens, L3 copy-owned components, and L4 crafted widgets, modular packs and the generative
 catalog. [ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
-defines each layer and its rules. Theme presets, the DTCG token source and theme documentation ship
-in [`@netscript/fresh-ui-themes`](https://jsr.io/@netscript/fresh-ui-themes), which
+defines each layer and its rules. Theme presets, the generated token catalog
+(`registry/theme/tokens.json`) and theme documentation ship in
+[`@netscript/fresh-ui-themes`](https://jsr.io/@netscript/fresh-ui-themes), which
 `FRESH_UI_REGISTRY_CONTENT` merges with this package's registry bytes, so each package stays under
-the JSR publish size limit.
+the JSR publish size limit. The authored token source stays here: the DTCG 2025.10 documents and
+resolver in `tokens/v2/`, embedded by `./tokens` and compiled by `deno task tokens:build`.
 
 ## Install
 

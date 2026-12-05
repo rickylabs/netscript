@@ -31,7 +31,7 @@ Deno.test('theme carrier holds non-empty content for theme-owned paths only', ()
   }
 });
 
-Deno.test('theme carrier matches the DTCG token source byte for byte', async () => {
+Deno.test('theme carrier matches the generated token catalog byte for byte', async () => {
   assertEquals(
     FRESH_UI_THEME_REGISTRY_CONTENT['registry/theme/tokens.json'],
     await source('registry/theme/tokens.json'),

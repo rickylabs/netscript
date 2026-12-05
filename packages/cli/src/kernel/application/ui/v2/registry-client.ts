@@ -56,6 +56,20 @@ export interface UiRegistryClient {
   resolve(refs: readonly string[], theme?: string): Promise<readonly UiResolvedItem[]>;
 }
 
+/**
+ * Source prefix of an item embedded by a first-party modular pack.
+ *
+ * `builtin:` names only core builtin items. Style source maps and copy scopes treat the two
+ * differently: a pack item keeps its own bytes and relative paths unless a style names its
+ * qualified ref.
+ */
+export const UI_PACK_SOURCE_PREFIX = 'builtin-pack:';
+
+/** Whether a resolved item came from a first-party modular pack rather than the core builtin. */
+export function isUiPackItem(entry: Pick<UiResolvedItem, 'source'>): boolean {
+  return entry.source.startsWith(UI_PACK_SOURCE_PREFIX);
+}
+
 /** Resolve a bare dependency in the registry that declared it, without forwarding cross-origin auth. */
 export function uiDependencyReference(owner: UiResolvedItem, dependency: string): string {
   if (/^(https?:|github:|@)/.test(dependency)) return canonicalUiRef(dependency);
@@ -78,8 +92,12 @@ const namespaceRef = /^(@[A-Za-z0-9][A-Za-z0-9_.-]*)\/([A-Za-z0-9][A-Za-z0-9._-]
 const packRef = /^(@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 const coreNamespace: typeof FRESH_UI_CORE_REGISTRY_NAMESPACE = '@netscript/fresh-ui';
 
-/** Core builtin items keep their bare name, however a pack or remote registry spells them. */
-function canonicalUiRef(ref: string): string {
+/**
+ * Core builtin items keep their bare name, however a pack, remote registry or command spells them.
+ *
+ * `@netscript/fresh-ui/card` and `card` name the same installed item in every lifecycle command.
+ */
+export function canonicalUiRef(ref: string): string {
   const pack = ref.match(packRef);
   return pack?.[1] === coreNamespace ? pack[2] : ref;
 }
@@ -134,6 +152,12 @@ export async function createUiRegistryClient(
         items: entry.items.map((ref) => /^(https?:|github:|@)/.test(ref) ? ref : `${name}/${ref}`),
       }))
       : entries;
+  };
+  /** Qualified members of `<pack>/<collection>`, mirroring core precedence of collections over items. */
+  const packCollection = async (ref: string): Promise<readonly string[] | undefined> => {
+    const packed = ref.match(packRef);
+    if (!packed || !packs.has(packed[1])) return undefined;
+    return (await collections(packed[1])).find((entry) => entry.name === ref)?.items;
   };
   const read = (url: string, headers: Readonly<Record<string, string>>): Promise<string> => {
     if (!deps.transport) throw new Error('Remote registry transport is not configured');
@@ -216,7 +240,7 @@ export async function createUiRegistryClient(
       if (!found) throw new Error(`Unknown registry item: ${ref}`);
       payload = found;
       packContent = pack.content;
-      source = `builtin:${ref}`;
+      source = `${UI_PACK_SOURCE_PREFIX}${ref}`;
     } else {
       if (ref.startsWith('@')) throw new Error('Invalid namespaced registry item reference');
       const built = await builtin();
@@ -288,7 +312,9 @@ export async function createUiRegistryClient(
       };
       for (const ref of requested.map(canonicalUiRef)) {
         if (/^(https?:|github:|@)/.test(ref)) {
-          await visit(ref);
+          const members = await packCollection(ref);
+          if (members) { for (const name of members) await visit(name); }
+          else await visit(ref);
           continue;
         }
         const collection = (await collections()).find((entry) => entry.name === ref);

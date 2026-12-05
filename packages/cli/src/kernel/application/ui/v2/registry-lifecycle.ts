@@ -7,16 +7,22 @@ import { listUiRegistryItems, removeUiRegistryItem, updateUiRegistryItems } from
 import { readUiConfig, readUiLock, writeUiMetadata } from './config-lock.ts';
 import { installUiRegistry } from './install-registry.ts';
 import { reconcileUiStyles } from './registry-effects.ts';
-import { createUiRegistryClient, type UiRegistryDependencies } from './registry-client.ts';
+import {
+  canonicalUiRef,
+  createUiRegistryClient,
+  type UiRegistryDependencies,
+} from './registry-client.ts';
 import { isUiManagedCoreFile } from './style-history.ts';
 import { planUiWrites } from './ui-write-plan.ts';
 
 /** Update only baseline-matching copies; an existing empty lock never falls back to file discovery. */
 export async function updateUiRegistry(
   root: string,
-  names: readonly string[],
+  requested: readonly string[],
   deps: UiRegistryDependencies,
 ): Promise<{ readonly updated: readonly string[]; readonly drifted: readonly string[] }> {
+  // `@netscript/fresh-ui/card` updates the item `ui:add` locked as `card`, and vice versa.
+  const names = [...new Set(requested.map(canonicalUiRef))];
   const lock = await readUiLock(root, deps.fs);
   const installed = new Set(Object.keys(lock?.items ?? {}));
   const remoteMembers = new Map<string, readonly string[]>();
@@ -33,8 +39,13 @@ export async function updateUiRegistry(
     }
     for (const name of names) {
       if (installed.has(name) || !name.startsWith('@')) continue;
-      const namespace = name.split('/')[0];
-      if (!Object.hasOwn(config.registries, namespace)) continue;
+      // A first-party pack collection is `<pack>/<collection>`; a remote one is `@name/<collection>`.
+      const pack = deps.packs?.find((entry) =>
+        name.startsWith(`${entry.namespace}/`) &&
+        !name.slice(entry.namespace.length + 1).includes('/')
+      );
+      const namespace = pack?.namespace ?? name.split('/')[0];
+      if (!pack && !Object.hasOwn(config.registries, namespace)) continue;
       const collection = (await client.collections(namespace)).find((entry) => entry.name === name);
       if (!collection) {
         throw new Error(
@@ -78,9 +89,10 @@ export async function updateUiRegistry(
 /** Remove owned copies and lock entries, preserving shared files and app-modified dependencies. */
 export async function removeUiRegistry(
   root: string,
-  ref: string,
+  requested: string,
   deps: UiRegistryDependencies,
 ): Promise<readonly string[]> {
+  const ref = canonicalUiRef(requested);
   const previous = await readUiLock(root, deps.fs);
   if (!previous) return await removeUiRegistryItem(root, ref, deps.fs);
   const entry = previous.items[ref];

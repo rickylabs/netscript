@@ -295,6 +295,9 @@ export function classifyPath(
         /\/package(?:-lock)?\.json$/.test(path),
     };
   }
+  if (path.startsWith('.llm/tools/css/')) {
+    return { ...NONE, freshUi: true, deno: hasExtension(path, CODE_EXTENSIONS) };
+  }
   if (path.startsWith('tools/design-sync/')) {
     return { ...NONE, deno: hasExtension(path, CODE_EXTENSIONS) };
   }
@@ -343,6 +346,9 @@ export function classifyPath(
         '.llm/tools/run-deno-test.ts',
         '.llm/tools/gates/catalog.ts',
         '.llm/tools/validation/fresh-ui-quality_test.ts',
+        // `css:test` runs the static comparator suite in the Fresh UI browser lane.
+        '.llm/tools/fitness/compare-css-parity.ts',
+        '.llm/tools/fitness/compare-css-parity_test.ts',
       ].includes(path),
       freshBrowser: path === '.llm/tools/gates/catalog.ts',
     };

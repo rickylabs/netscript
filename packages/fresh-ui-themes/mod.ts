@@ -1,5 +1,8 @@
 /**
- * Theme presets, the DTCG token source and theme documentation for the Fresh UI copy registry.
+ * Theme presets, the generated token catalog and theme documentation for the Fresh UI copy registry.
+ *
+ * The token catalog `registry/theme/tokens.json` is build output. Its authored DTCG source and
+ * resolver live in `@netscript/fresh-ui` (`tokens/v2/`), which `deno task tokens:build` compiles.
  *
  * `@netscript/fresh-ui` merges this content into its `FRESH_UI_REGISTRY_CONTENT` lookup, so CLI
  * and MCP registry commands read one map. Import this package directly only to read theme bytes

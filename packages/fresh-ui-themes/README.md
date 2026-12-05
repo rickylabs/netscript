@@ -4,13 +4,13 @@
 [![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
 [![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-**Theme presets, the DTCG token source and theme documentation for the NetScript Fresh UI copy
-registry, shipped as exact file bytes the CLI copies into your app.**
+**Theme presets, the generated token catalog and theme documentation for the NetScript Fresh UI
+copy registry, shipped as exact file bytes the CLI copies into your app.**
 
 Theme data is most of the Fresh UI registry's weight: 24 preset stylesheets with their metadata,
-the three-tier DTCG token source, and a `DESIGN.md` and `SKILL.md` for every theme. Shipping it as
-its own package keeps both `@netscript/fresh-ui` and this package under the JSR publish size limit.
-`@netscript/fresh-ui` depends on this package and merges its content into the
+the generated three-tier token catalog, and a `DESIGN.md` and `SKILL.md` for every theme. Shipping
+it as its own package keeps both `@netscript/fresh-ui` and this package under the JSR publish size
+limit. `@netscript/fresh-ui` depends on this package and merges its content into the
 `FRESH_UI_REGISTRY_CONTENT` lookup, so `netscript ui:*` commands and the MCP registry tools read one
 map and need no changes.
 
@@ -28,14 +28,21 @@ map and need no changes.
 
 ```mermaid
 flowchart LR
-    S["packages/fresh-ui/registry/theme/presets · tokens.json<br/>docs/design-system/themes · token-presets"] -- "deno task gen:assets-barrel" --> C["themes.generated.ts<br/>(gzip carrier)"]
+    A["packages/fresh-ui/tokens/v2<br/>authored DTCG documents · resolver"] -- "deno task tokens:build<br/>(Style Dictionary)" --> S["packages/fresh-ui/registry/theme<br/>presets · tokens.json"]
+    D["docs/design-system/themes · token-presets"] --> C
+    S -- "deno task gen:assets-barrel" --> C["themes.generated.ts<br/>(gzip carrier)"]
     C --> T["@netscript/fresh-ui-themes<br/>FRESH_UI_THEME_REGISTRY_CONTENT"]
     T --> R["@netscript/fresh-ui/registry<br/>FRESH_UI_REGISTRY_CONTENT"]
     R --> CLI["netscript ui:add theme-*"]
 ```
 
-The carrier is generated; never edit it by hand. Change the theme sources, then run
-`deno task gen:assets-barrel` from the repository root.
+Nothing in this package is authored by hand. The canonical token source is the set of DTCG 2025.10
+documents and the resolver in `packages/fresh-ui/tokens/v2/`, which `@netscript/fresh-ui/tokens`
+also embeds. `deno task tokens:build` (run in `packages/fresh-ui`) compiles them through Style
+Dictionary into the preset stylesheets and the `registry/theme/tokens.json` catalog. Then
+`deno task gen:assets-barrel` (run from the repository root) packs those outputs and the theme
+documentation into the carrier. To change a token, edit `tokens/v2/` and rebuild; never edit
+`tokens.json` or the carrier.
 
 ## Install
 
@@ -95,7 +102,7 @@ fresh-ui-relative source path to exact file content. It holds:
 | Keys                                         | Content                                         |
 | -------------------------------------------- | ----------------------------------------------- |
 | `registry/theme/presets/*.css` / `*.json`    | Preset stylesheets and their resolved metadata  |
-| `registry/theme/tokens.json`                 | The three-tier DTCG token source                |
+| `registry/theme/tokens.json`                 | The generated token catalog (build output)      |
 | `../../docs/design-system/themes/**`         | Each theme's `DESIGN.md` and `SKILL.md`         |
 | `../../docs/design-system/token-presets/**`  | Token-only preset specifications                |
 

@@ -521,7 +521,7 @@ used by the Fresh UI installer, so consumers can inspect the manifest without re
 at runtime.
 
 `FRESH_UI_REGISTRY_CONTENT` merges two generated carriers: components, islands, styles, libs and the
-core theme files from this package, and theme presets, the DTCG token source and theme
+core theme files from this package, and theme presets, the generated token catalog and theme
 documentation from [`@netscript/fresh-ui-themes`](/reference/fresh-ui-themes/). Keys are source
 paths relative to this package root either way. The split keeps both JSR tarballs under the 5 MB
 publish limit.

@@ -6,7 +6,7 @@ const encoded =
 const compressed = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
 
 /**
- * Exact copy bytes for theme presets, the DTCG token source and theme documentation.
+ * Exact copy bytes for theme presets, the generated token catalog and theme documentation.
  *
  * Keys are source paths relative to the `@netscript/fresh-ui` package root, the same keys its
  * `FRESH_UI_REGISTRY_CONTENT` lookup uses.

@@ -80,11 +80,12 @@ Deno.test('pack items resolve beside core items, with pack-local and core depend
     'card',
     '@netscript/charts/line-chart',
   ]);
+  // `builtin:` names only core items; a pack item keeps its pack identity for style resolution.
   assertEquals(graph.map((entry) => entry.source), [
-    'builtin:@netscript/charts/series',
+    'builtin-pack:@netscript/charts/series',
     'builtin:theme-seed',
     'builtin:card',
-    'builtin:@netscript/charts/line-chart',
+    'builtin-pack:@netscript/charts/line-chart',
   ]);
   assertEquals(graph[3].resolvedDependencies, ['@netscript/charts/series', 'card']);
   assertEquals(loads.count, 1, 'A pack loads once per client, on first reference');
@@ -118,6 +119,11 @@ Deno.test('pack catalogs and collections are addressed by the pack namespace', a
     },
   ]);
   assertEquals((await client.collections()).map((entry) => entry.name), ['foundation']);
+  // The qualified collection name `collections()` returns resolves back to its members.
+  assertEquals(
+    (await client.resolve(['@netscript/charts/charts'])).map((entry) => entry.ref),
+    ['@netscript/charts/series', 'theme-seed', 'card', '@netscript/charts/line-chart'],
+  );
 });
 
 Deno.test('pack references fail closed for unknown packs and items', async () => {

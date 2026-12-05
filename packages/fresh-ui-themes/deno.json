@@ -1,7 +1,7 @@
 {
   "name": "@netscript/fresh-ui-themes",
   "version": "0.0.10",
-  "description": "Theme presets, DTCG token source and theme documentation for the NetScript Fresh UI copy registry.",
+  "description": "Theme presets, generated token catalog and theme documentation for the NetScript Fresh UI copy registry.",
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts"
