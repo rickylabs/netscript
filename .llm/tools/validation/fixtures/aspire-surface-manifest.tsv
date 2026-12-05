@@ -719,7 +719,6 @@ packages/cli/src/local/features/plugins/install/install-local-plugin-command.ts	
 packages/cli/src/local/features/plugins/install/install-local-plugin.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/local/features/plugins/plugins-group.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/maintainer/adapters/local-import-resolver.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
-packages/cli/src/maintainer/adapters/packages-copier_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/maintainer/domain/local-packages.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/maintainer/features/init/init-command.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/maintainer/features/init/orchestrate-maintainer-init.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
