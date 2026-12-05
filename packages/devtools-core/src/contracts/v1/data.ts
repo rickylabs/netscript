@@ -106,8 +106,11 @@ export interface DevToolsProcedureReference extends ContributionProcedureReferen
  * ```ts
  * import type { DevToolsProcedureResult } from '@netscript/devtools-core';
  *
- * const result: DevToolsProcedureResult<number> = { ok: true, value: 3 };
- * console.log(result.ok ? result.value : result.error.code); // 3
+ * function describe(result: DevToolsProcedureResult<number>): string {
+ *   return result.ok ? `${result.value} items` : result.error.code;
+ * }
+ * console.log(describe({ ok: true, value: 3 })); // 3 items
+ * console.log(describe({ ok: false, error: { code: 'unavailable', message: 'Queue offline' } }));
  * ```
  */
 export type DevToolsProcedureResult<TOut> =
