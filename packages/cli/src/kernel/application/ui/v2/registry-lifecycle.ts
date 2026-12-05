@@ -3,7 +3,13 @@ import { resolve } from '@std/path';
 import { parseUiRegistryJson } from '../../../domain/ui/ui-config.ts';
 import { uiContentHash, uiFileDiff } from '../../../domain/ui/ui-lock.ts';
 import { importEntryForDependency } from '../registry-deno-json.ts';
-import { listUiRegistryItems, removeUiRegistryItem, updateUiRegistryItems } from '../registry.ts';
+import {
+  listUiRegistryItems,
+  removeUiRegistryItem,
+  survivingRegistryDependents,
+  updateUiRegistryItems,
+} from '../registry.ts';
+import { uiTargetPath } from './copy-files.ts';
 import { readUiConfig, readUiLock, writeUiMetadata } from './config-lock.ts';
 import { installUiRegistry } from './install-registry.ts';
 import { reconcileUiStyles } from './registry-effects.ts';
@@ -108,6 +114,22 @@ export async function removeUiRegistry(
     throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
   }
   const config = await readUiConfig(root, deps.fs);
+  // The lock records only what this installer wrote. A built-in dependent copied outside it (by
+  // the legacy installer or by hand) still imports the seam, so its surviving copies block too.
+  // Namespaced items keep the lock check alone, so removal never needs a remote registry.
+  if (!ref.startsWith('@')) {
+    const client = await createUiRegistryClient(config, deps);
+    const untracked = await survivingRegistryDependents(
+      (await client.catalog()).items,
+      ref,
+      (file) => resolve(root, uiTargetPath(root, file, config)),
+      (path) => deps.fs.exists(path),
+      (name) => !Object.hasOwn(previous.items, name),
+    );
+    if (untracked.length) {
+      throw new Error(`Registry item is still required by: ${untracked.join(', ')}`);
+    }
+  }
   const lock = structuredClone(previous);
   delete lock.items[ref];
   const plan = planUiWrites(root, deps.fs);

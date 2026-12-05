@@ -1,17 +1,48 @@
 /// <reference lib="dom" />
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+import type { AxeResults } from 'axe-core';
 import process from 'node:process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { verifyAccessibility } from '../accessibility.ts';
+import {
+  assertStableBaseline,
+  type AxeBaseline,
+  collectTargetDescriptors,
+  confirmStableTarget,
+  fingerprints,
+  stabilizationPlan,
+  stableTarget,
+  verifyAccessibility,
+} from '../accessibility.ts';
 
 const baseline = JSON.parse(
   readFileSync(new URL('../axe-baseline.json', import.meta.url), 'utf8'),
-) as {
-  engine: { name: string; version: string };
-  cases: Record<string, Record<string, number>>;
-};
+) as AxeBaseline;
+
+/**
+ * Replace positional axe targets with stable S3 part/slot identities read from the live DOM, and
+ * prove in the page that each stable target selects the scanned node and no other.
+ */
+async function attachStableTargets(
+  page: Page,
+  violations: AxeResults['violations'],
+): Promise<void> {
+  for (const violation of violations) {
+    if (violation.impact !== 'serious' && violation.impact !== 'critical') continue;
+    for (const node of violation.nodes) {
+      const plan = stabilizationPlan(node.target);
+      if (!plan) continue;
+      const descriptors = await page.evaluate(collectTargetDescriptors, plan);
+      const stable = stableTarget(node.target, descriptors);
+      await page.evaluate(confirmStableTarget, {
+        selector: plan.selector,
+        stable: stable[0] as string,
+      });
+      Object.assign(node, { stableTarget: stable });
+    }
+  }
+}
 const controls = (process.env.FRESH_UI_AXE_NEGATIVE_CONTROL ?? '').split(',');
 if (
   controls.some((control) =>
@@ -106,6 +137,86 @@ test('/design/components hydrates SecretField, KeyValueEditor, and ChipsInput is
   await expect(chipsRoot.locator('[data-part="chip"]').nth(2)).toContainText('team@example.com');
 
   expect(errors).toEqual([]);
+});
+
+interface FixtureRow {
+  readonly name: string;
+  readonly value?: string;
+  readonly when?: string;
+  readonly failing?: boolean;
+}
+
+// Database-style row keys. Axe ignores attribute values over 31 characters when it builds a
+// selector, so it tells these rows apart only by sibling position; the harness must stabilize.
+const ROW_IDS: Readonly<Record<string, string>> = {
+  'web-frontend': '6f1d2c3a-8b9e-4f10-a2b3-c4d5e6f70801',
+  'billing-worker': '6f1d2c3a-8b9e-4f10-a2b3-c4d5e6f70802',
+  'api-gateway': '6f1d2c3a-8b9e-4f10-a2b3-c4d5e6f70803',
+};
+
+// Rows that axe can only tell apart by sibling position; failing rows have low-contrast pills.
+function reorderFixture(rows: readonly (string | FixtureRow)[]): string {
+  const low = 'color:#aaa;background:#fff;font:14px sans-serif';
+  const high = 'color:#000;background:#fff;font:14px sans-serif';
+  return `<!doctype html><html lang="en"><head><title>Stable axe fingerprints</title></head><body>
+<main><h1>Stable axe fingerprints</h1>
+<section class="ns-gallery-items">${
+    rows.map((input) => {
+      const row = typeof input === 'string' ? { name: input, value: ROW_IDS[input] } : input;
+      const value = row.value === undefined ? '' : ` data-value="${row.value}"`;
+      return `<div class="ns-data-table__row" data-scope="data-table" data-part="row"${value}>` +
+        `<span class="name">${row.name}</span>` +
+        `<span class="pill" style="${row.failing === false ? high : low}">live</span>` +
+        `<span class="when">${row.when ?? '2m ago'}</span></div>`;
+    }).join('')
+  }</section></main></body></html>`;
+}
+
+async function stableScan(
+  page: Page,
+  rows: readonly (string | FixtureRow)[],
+): Promise<AxeResults> {
+  await page.setContent(reorderFixture(rows));
+  const scan = await new AxeBuilder({ page }).withRules(['color-contrast']).analyze();
+  await attachStableTargets(page, scan.violations);
+  return scan;
+}
+
+test('axe fingerprints survive reordering and content edits, and reject shared identities', async ({ page }) => {
+  const before = await stableScan(page, ['web-frontend', 'billing-worker']);
+  const after = await stableScan(page, ['billing-worker', 'web-frontend']);
+  const rawTarget = (scan: AxeResults, name: string) =>
+    JSON.stringify(
+      scan.violations.flatMap((violation) => violation.nodes).find((node) =>
+        JSON.stringify((node as { stableTarget?: unknown }).stableTarget ?? null)
+          .includes(ROW_IDS[name])
+      )?.target,
+    );
+  // Real axe output is positional and follows the order; the stable keys must not.
+  expect(rawTarget(before, 'web-frontend')).toContain(':nth-child(');
+  expect(rawTarget(after, 'web-frontend')).toContain(':nth-child(');
+  expect(rawTarget(after, 'web-frontend')).not.toBe(rawTarget(before, 'web-frontend'));
+  expect(Object.keys(fingerprints(before.violations))).toHaveLength(2);
+  expect(fingerprints(after.violations)).toEqual(fingerprints(before.violations));
+  verifyAccessibility(after.violations, fingerprints(before.violations));
+  // A real new finding of the same rule still fails against the reordered baseline.
+  const grown = await stableScan(page, ['billing-worker', 'web-frontend', 'api-gateway']);
+  expect(() => verifyAccessibility(grown.violations, fingerprints(before.violations)))
+    .toThrow(ROW_IDS['api-gateway']);
+  // Copy and timestamps inside an unchanged row never rename its finding.
+  const edited = await stableScan(page, [
+    { name: 'Billing worker (renamed)', value: ROW_IDS['billing-worker'], when: '3h ago' },
+    { name: 'web-frontend', value: ROW_IDS['web-frontend'], when: '5d ago' },
+  ]);
+  expect(fingerprints(edited.violations)).toEqual(fingerprints(before.violations));
+  // Identically labelled rows: the failing row is indistinguishable from a passing sibling, so
+  // its allowance could move between them. The stable target must fail in the page instead.
+  for (const value of [ROW_IDS['web-frontend'], undefined]) {
+    await expect(stableScan(page, [
+      { name: 'web-frontend', value, failing: false },
+      { name: 'web-frontend', value },
+    ])).rejects.toThrow(/select only the scanned node \(2 matches\)/);
+  }
 });
 
 for (const route of ROUTES) {
@@ -292,6 +403,7 @@ for (const route of ROUTES) {
           }, control);
         }
         const scan = await new AxeBuilder({ page }).analyze();
+        await attachStableTargets(page, scan.violations);
         if (control === 'duplicate' || control === 'stale') {
           const known = scan.violations.find((violation) =>
             (violation.impact === 'serious' || violation.impact === 'critical') &&
@@ -305,6 +417,7 @@ for (const route of ROUTES) {
         writeFileSync(report, JSON.stringify(scan, null, 2) + '\n');
         await testInfo.attach('axe', { path: report, contentType: 'application/json' });
         expect(scan.testEngine).toEqual(baseline.engine);
+        assertStableBaseline(baseline);
         const expected = process.env.FRESH_UI_AXE_STRICT === '1'
           ? {}
           : baseline.cases[`${route}|${testInfo.project.name}`] ?? {};

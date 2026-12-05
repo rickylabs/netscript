@@ -8,10 +8,11 @@ token contract and theme quality in depth; this file places them in the stack.
 Two rules hold at every layer:
 
 1. **Dependencies point down.** A layer imports from the layers below it, never from a layer above.
-   The target contract within L3 is stricter: a component never imports another component's source;
-   it declares it in `registryDependencies`. Current components do not all meet it yet. Some import
-   a sibling component directly, for example `icon-button.tsx` imports `./button.tsx`. Those imports
-   are tracked debt in #2668 until they are removed, and no gate enforces the L3 rule yet.
+   Within L3, a component imports another component only through a declared composition seam: the
+   importing item lists it directly in `registryDependencies`, `netscript ui:add` installs it, and
+   the app's registry lock records it. For example, `icon-button.tsx` imports `./button.tsx` and
+   declares `button`. `packages/fresh-ui/tests/registry/l2-composition-seams.test.ts` fails on any
+   undeclared, upward or unresolved import between registry items.
 2. **Ownership changes at the copy boundary.** L0 to L2 are package-owned: apps import them and they
    update with the package. Copy-source items in L3 and L4 belong to the app once `netscript ui:add`
    copies them. Package-owned L4 surfaces (the generative catalog and the MCP Apps host) stay
@@ -80,7 +81,13 @@ Styled components that the CLI copies into the app. From then on the code is the
 
 - Composition is declared, not duplicated. `registryDependencies` lists every registry item a
   component builds on; the CLI resolves the graph, installs dependencies first and records each item
-  in the app's registry lock.
+  in the app's registry lock. A seam is declared directly on the importing item; a path through
+  another dependency does not count. A component never imports a block.
+- Accessibility allowances are pinned to stable parts. `tools/fresh-ui-browser/axe-baseline.json`
+  keys each allowed axe finding by rule, impact and a target built from the element's part
+  attributes (`data-scope`, `data-part`, `data-slot`) and an item attribute such as `data-value`,
+  never by position. Reordering a page cannot move an allowance to another node, and a key that is
+  still positional or that two nodes share fails.
 - Component CSS has one global byte budget, `componentCss`, measured raw and gzipped over the joined
   stylesheet. Budgets rise only with the components that need them.
 
@@ -129,16 +136,18 @@ them as:
 | L3, `layer: 3` composed item | Copied registry blocks and composed items                                                                                            | L4                                    |
 | L4 application               | Consumer application code, including copies edited past reconciliation                                                               | None: app code, not a vNext layer     |
 
-The earlier rule "an L2 component never imports another L2 component" is the L3 target contract
-above, with the same #2668 debt.
+In the earlier numbering, the composition-seam rule above reads: a `layer: 2` item imports another
+layered item only when it declares it directly in `registryDependencies`, and never imports a
+`layer: 3` item. An item that composes a `layer: 3` block is itself `layer: 3`.
 
 ## Checking the layers
 
-| Rule                                                   | Gate                                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| No raw color literals in component CSS                 | `.llm/tools/fitness/check-ds-no-raw-hex.ts`, `.llm/tools/fitness/check-ds-color-utilities.ts` |
-| L3 components never import sibling components          | Not gated yet; existing sibling imports are tracked in #2668                                  |
-| CSS budgets (`componentCss`, `chartsCss`, `blocksCss`) | `packages/fresh-ui/tests/publish-size.test.ts`                                                |
-| Every package under the JSR publish limit              | `packages/fresh-ui/tests/publish-size.test.ts`, `packages/fresh-ui-themes/tests/`             |
-| CSS refactors keep every rule and its cascade order    | `.llm/tools/fitness/compare-css-parity.ts`, `deno task css:parity`                            |
-| Carriers match their sources                           | `deno task check:assets-barrel`                                                               |
+| Rule                                                              | Gate                                                                                                                                                                       |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No raw color literals in component CSS                            | `.llm/tools/fitness/check-ds-no-raw-hex.ts`, `.llm/tools/fitness/check-ds-color-utilities.ts`                                                                              |
+| L3 components import other components only through declared seams | `packages/fresh-ui/tests/registry/l2-composition-seams.test.ts`, run by `deno task --cwd packages/fresh-ui test`                                                           |
+| Axe allowances are keyed by stable part and item fingerprints     | `tools/fresh-ui-browser/accessibility.contract.ts` and the axe matrix in `tools/fresh-ui-browser/tests/design.spec.ts`, against `tools/fresh-ui-browser/axe-baseline.json` |
+| CSS budgets (`componentCss`, `chartsCss`, `blocksCss`)            | `packages/fresh-ui/tests/publish-size.test.ts`                                                                                                                             |
+| Every package under the JSR publish limit                         | `packages/fresh-ui/tests/publish-size.test.ts`, `packages/fresh-ui-themes/tests/`                                                                                          |
+| CSS refactors keep every rule and its cascade order               | `.llm/tools/fitness/compare-css-parity.ts`, `deno task css:parity`                                                                                                         |
+| Carriers match their sources                                      | `deno task check:assets-barrel`                                                                                                                                            |

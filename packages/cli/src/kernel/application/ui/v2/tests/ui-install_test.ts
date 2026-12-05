@@ -1,6 +1,8 @@
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { dirname, resolve } from '@std/path';
+import { dirname as posixDirname, join as posixJoin } from '@std/path/posix';
 import type { Registry } from '@netscript/fresh-ui/registry-v2';
+import { freshUiRegistryJson } from '@netscript/fresh-ui/registry';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { UiConfigSchema } from '../../../../domain/ui/ui-config.ts';
 import { installUiRegistry } from '../install-registry.ts';
@@ -164,3 +166,89 @@ for (const ui of ['client/widgets', 'components/ui']) {
     for (const path of specifiers.slice(0, 5)) assertEquals(await fs.exists(path), true, path);
   });
 }
+
+Deno.test('ui:add alert-dialog installs its declared button seam and records it in the lock', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await installUiRegistry({ root: '/app', names: ['alert-dialog'] }, { fs });
+  const lock = JSON.parse(await fs.readFile('/app/fresh-ui.lock.json')) as {
+    items: Record<
+      string,
+      { requested: boolean; registryDependencies: string[]; files: { target: string }[] }
+    >;
+  };
+  // The requested item records its seam; the seam is installed and locked as a dependency.
+  assertEquals(lock.items['alert-dialog'].requested, true);
+  assert(lock.items['alert-dialog'].registryDependencies.includes('button'));
+  assertEquals(lock.items.button.requested, false);
+  assertEquals(lock.items.button.files.map((file) => file.target), [
+    'components/ui/button.tsx',
+    'assets/ui/button.css',
+  ]);
+  assertStringIncludes(
+    await fs.readFile('/app/components/ui/alert-dialog.tsx'),
+    "import { Button } from './button.tsx';",
+  );
+  assert(await fs.exists('/app/components/ui/button.tsx'));
+  // A declared seam cannot be removed out from under the item that composes it.
+  await assertRejects(
+    () => removeUiRegistry('/app', 'button', { fs }),
+    Error,
+    'still required by: alert-dialog',
+  );
+  await removeUiRegistry('/app', 'alert-dialog', { fs });
+  await removeUiRegistry('/app', 'button', { fs });
+  assertEquals(await fs.exists('/app/components/ui/button.tsx'), false);
+});
+
+Deno.test('every registry item installs alone with every relative import of its copies resolved', async () => {
+  const copyTypes = ['registry:component', 'registry:block', 'registry:ui', 'registry:lib'];
+  const broken: string[] = [];
+  let installed = 0;
+  for (const item of freshUiRegistryJson.items) {
+    if (!copyTypes.includes(item.type)) continue;
+    const fs = new MemoryFileSystemAdapter();
+    await fs.writeFile('/app/deno.json', '{}');
+    await installUiRegistry({ root: '/app', names: [item.name] }, { fs });
+    installed++;
+    const lock = JSON.parse(await fs.readFile('/app/fresh-ui.lock.json')) as {
+      items: Record<string, unknown>;
+    };
+    for (const dependency of item.registryDependencies ?? []) {
+      if (!(dependency in lock.items)) broken.push(`${item.name}: ${dependency} not locked`);
+    }
+    for (const [path, content] of fs.getFiles()) {
+      if (!/\.(?:tsx?|mts)$/.test(path)) continue;
+      const imports = String(content).matchAll(
+        /^\s*(?:import|export)\b[^;]*?\bfrom\s*['"](\.\.?\/[^'"]+)['"]/gm,
+      );
+      for (const [, specifier] of imports) {
+        const target = posixJoin(posixDirname(path), specifier);
+        if (!await fs.exists(target)) broken.push(`${item.name}: ${path} imports ${specifier}`);
+      }
+    }
+  }
+  assert(installed > 60, `expected the full component catalog, installed ${installed}`);
+  assertEquals(broken, []);
+});
+
+Deno.test('lock-tracked removal refuses a seam an untracked copy on disk still imports', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await installUiRegistry({ root: '/app', names: ['button'] }, { fs });
+  // alert-dialog was copied outside the lock (for example by the legacy installer).
+  await fs.writeFile(
+    '/app/components/ui/alert-dialog.tsx',
+    "import { Button } from './button.tsx';\nexport const AlertDialog = Button;\n",
+  );
+  const lock = JSON.parse(await fs.readFile('/app/fresh-ui.lock.json')) as {
+    items: Record<string, unknown>;
+  };
+  assertEquals('alert-dialog' in lock.items, false);
+  await assertRejects(
+    () => removeUiRegistry('/app', 'button', { fs }),
+    Error,
+    'Registry item is still required by: alert-dialog',
+  );
+  assert(await fs.exists('/app/components/ui/button.tsx'));
+});
