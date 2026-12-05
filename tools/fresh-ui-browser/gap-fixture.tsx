@@ -12,6 +12,7 @@ import { Overlays } from './gap-overlays-fixture.tsx';
 import { Navigation } from './gap-navigation-fixture.tsx';
 import { Calendars } from './gap-calendar-fixture.tsx';
 import { Forms } from './gap-forms-fixture.tsx';
+import { Toasts } from './gap-toast-fixture.tsx';
 import { h, hydrate, render, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
@@ -88,6 +89,11 @@ if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1'
     hydrate(h(island, JSON.parse(root.dataset.props ?? '{}')), root);
   }
 } else {
-  // The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone.
-  render(parameters.get('fixture') === 'foundations' ? <Foundations /> : <Actions />, app);
+  // The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone;
+  // so does the fixed-position toast, whose lifecycle tests patch timers and listeners.
+  const fixture = parameters.get('fixture');
+  render(
+    fixture === 'foundations' ? <Foundations /> : fixture === 'toast' ? <Toasts /> : <Actions />,
+    app,
+  );
 }

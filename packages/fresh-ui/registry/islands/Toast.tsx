@@ -28,6 +28,24 @@ const TOAST_LABELS: Record<RegistryToastType, string> = {
   info: 'Notice',
 };
 
+/** The keyframes that end a toast; other animations on the wrapper, its pseudo-elements or its
+ * children never hide it. */
+const TOAST_EXIT_ANIMATION = 'ns-toast-exit';
+
+/** Longest computed animation duration plus delay of an element, in milliseconds. */
+function animationMilliseconds(element: Element): number {
+  const style = globalThis.getComputedStyle(element);
+  const times = (value: string): number[] =>
+    value.split(',').map((entry) => {
+      const time = Number.parseFloat(entry);
+      if (!Number.isFinite(time)) return 0;
+      return entry.trim().endsWith('ms') ? time : time * 1000;
+    });
+  const durations = times(style.animationDuration);
+  const delays = times(style.animationDelay);
+  return Math.max(0, ...durations.map((duration, index) => duration + (delays[index] ?? 0)));
+}
+
 /**
  * Renders a redirect-flash toast and cleans toast query params from the URL.
  * @param props Toast payload and timing overrides.
@@ -36,8 +54,9 @@ const TOAST_LABELS: Record<RegistryToastType, string> = {
 export default function Toast(
   { message, title, type = 'info', duration = 4200, cleanUrl }: ToastIslandProps,
 ): VNode | null {
+  const wrapperRef = useRef<HTMLDivElement>(null);
   const exitTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const exitingRef = useRef(false);
   const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const countdownStartedAtRef = useRef<number>(0);
   const remainingTimeRef = useRef<number>(duration);
@@ -46,13 +65,10 @@ export default function Toast(
   const [instanceKey, setInstanceKey] = useState('');
   const [paused, setPaused] = useState(false);
 
+  // Countdown and URL timers only: the exit effect owns its own timer and listener.
   const cleanup = () => {
     if (exitTimeoutRef.current) {
       globalThis.clearTimeout(exitTimeoutRef.current);
-    }
-
-    if (hideTimeoutRef.current) {
-      globalThis.clearTimeout(hideTimeoutRef.current);
     }
 
     if (urlCleanupTimeoutRef.current) {
@@ -82,11 +98,34 @@ export default function Toast(
     applyCleanUrl();
   };
 
+  // Idempotent: once the toast is exiting, further dismissals are no-ops.
   const dismiss = () => {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
     cleanup();
     setExiting(true);
-    hideTimeoutRef.current = globalThis.setTimeout(() => setVisible(false), 220);
   };
+
+  // The exit animation owns the timing (`--ns-motion-duration-exit`); hide when the wrapper's own
+  // exit keyframes end. The fallback timer reads the computed duration for environments where
+  // animations never run. This effect alone owns both and releases them on unmount.
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    if (!exiting || !wrapper) return;
+    const hide = () => setVisible(false);
+    const onAnimationEnd = (event: AnimationEvent) => {
+      if (
+        event.target === wrapper && event.animationName === TOAST_EXIT_ANIMATION &&
+        !event.pseudoElement
+      ) hide();
+    };
+    wrapper.addEventListener('animationend', onAnimationEnd);
+    const fallback = globalThis.setTimeout(hide, animationMilliseconds(wrapper) + 50);
+    return () => {
+      wrapper.removeEventListener('animationend', onAnimationEnd);
+      globalThis.clearTimeout(fallback);
+    };
+  }, [exiting]);
 
   const scheduleDismiss = (delay: number) => {
     if (delay <= 0) {
@@ -130,6 +169,7 @@ export default function Toast(
     }
 
     cleanup();
+    exitingRef.current = false;
     setVisible(true);
     setExiting(false);
     setPaused(false);
@@ -148,6 +188,7 @@ export default function Toast(
   return (
     <div
       key={instanceKey}
+      ref={wrapperRef}
       class={`ns-toast-wrapper ${exiting ? 'ns-toast-exit' : 'ns-toast-enter'}`}
     >
       <div
