@@ -1,26 +1,25 @@
 # Lane Policy — Model Routing
 
 The owner-ratified routing matrix of #2801 applies to every builder and reviewer in this repository.
-Its data lives in two files:
+Its data lives in one file at the repository root,
+[`harness.config.json`](../../../harness.config.json), under the `routing` key: models, roles,
+tasks, review rules, subscription order, and override rules. The same file names the repository's
+verification `commands` and the `gates` that run them.
 
-- [`.harness/harness.toml`](../../../.harness/harness.toml), the Harness manifest. Its
-  `[extensions.model-routing]` table enables model routing and names the policy file.
-- [`.harness/routing.json`](../../../.harness/routing.json), the policy: models, roles, tasks,
-  review rules, subscription order, and override rules.
+This page summarizes the routing section and adds the process rules around it; it is not a second
+routing table. rickylabs/harness#846 will ship the file's JSON Schema and validator, and NetScript
+is the reference instance: Harness uses this repository's `harness.config.json` as its validator's
+test fixture.
 
-This page summarizes the policy and adds the process rules around it; it is not a second routing
-table. Harness E11 (rickylabs/harness#270) will own the policy schema and its validator, and
-NetScript is the reference instance: Harness uses this policy as its validator's test fixture.
-
-Inspect the policy with `deno task agentic:matrix`. Use `--role <role>` or `--task <task>` for one
-entry and `--json` for automation. The viewer and the resolver read the policy path from the
-manifest, never from a hardcoded path. Do not reconstruct routes with `sed`, `grep` or `awk`.
+Inspect the routing with `deno task agentic:matrix`. Use `--role <role>` or `--task <task>` for one
+entry and `--json` for automation. The viewer, the resolver and the fallback launcher read only the
+root `harness.config.json`. Do not reconstruct routes with `sed`, `grep` or `awk`.
 
 ## Summary
 
-The block below is the viewer's output. Change `.harness/routing.json` first, then paste the new
-`deno task agentic:matrix` output here; `routing-policy-doc-parity_test.ts` fails when the two
-disagree.
+The block below is the viewer's output. Change `routing` in `harness.config.json` first, then paste
+the new `deno task agentic:matrix` output here; `routing-policy-doc-parity_test.ts` fails when the
+two disagree.
 
 <!-- generated-routing-summary:start -->
 
@@ -38,11 +37,11 @@ disagree.
 - `architecture_reviewer`: Carbon (`gemini-4-carbon`), then Fable (latest `claude-fable-*`), then
   Astra (`gpt-6.2-astra`).
 
-**Tasks** (`default` applies unless a task is named)
+**Tasks** (chosen explicitly, else the first task whose labels match the issue, else `default`)
 
 - `default`: build `builder`; first review `complex_reviewer`; iterate `iterative_reviewer`.
 - `standard`: build `standard_builder`; first review `complex_reviewer`; iterate
-  `iterative_reviewer`.
+  `iterative_reviewer`; selected by labels `type:chore`, `type:docs`.
 - `complex`: build `complex_builder`; first review `complex_reviewer`; iterate `iterative_reviewer`;
   final review `architecture_reviewer`.
 - `design`: build `design`; first review `complex_reviewer`; iterate `iterative_reviewer`.
@@ -89,26 +88,35 @@ OpenRouter is the last resort and never serves heavy-priced models.
 
 ## Resolution rules
 
-1. A `latest` glob resolves at dispatch time to the newest matching id in the live catalogue. Opus,
-   Sol, Sonnet and Fable are never pinned. Edit `.harness/routing.json` only when a model name
-   changes, not when a new version ships.
+1. A `latest` glob resolves at dispatch time to the newest matching id in the live catalogue.
+   Version segments decide first; a trailing `YYYYMMDD` snapshot date never counts as a newer
+   version, and an undated alias beats a dated snapshot of the same version. Opus, Sol, Sonnet and
+   Fable are never pinned. Edit `harness.config.json` only when a model name changes, not when a new
+   version ships.
 2. Which subscription or provider serves a model, and its quota and availability, are discovered
    live. Only the subscription order lives in the policy.
-3. Walk a role's chain in order and skip unavailable models. A step marked `when: "on-pace"` is also
+3. The task type is chosen, never guessed: an explicit choice (Cockpit or the run), else the first
+   task whose `labels` include one of the issue's labels, else `default`. Titles are never
+   keyword-matched, and a label may select only one task.
+4. Walk a role's chain in order and skip unavailable models. A step marked `when: "on-pace"` is also
    skipped while its subscription is ahead of pace.
-4. The first review always comes from a different family than the builder that actually ran. If the
+5. The first review always comes from a different family than the builder that actually ran. If the
    review role has no such model, the dispatch is refused, never downgraded.
-5. An iterative round always follows a non-iterative review. Iterative rounds stop at
+6. An iterative round always follows a non-iterative review. Iterative rounds stop at
    `maxIterativeRounds`. At `escalateAtRounds` total rounds, notify the owner with a wrap-up
    proposal, such as a follow-up issue or a different reviewer model. Where possible, never block a
    PR only to keep iterating.
-6. No model literals in compiled TypeScript: models live only in the policy and in live discovery.
+7. No model literals in compiled TypeScript: models live only in the policy and in live discovery.
 
-The loader (`../../tools/agentic/config/routing-document.ts`) refuses unknown top-level keys,
-unknown role or model references, a model with both or neither of `id` and `latest`, a policy
-`version` that differs from the manifest's `[extensions.model-routing].version`, a missing
-`tasks.default`, an `iterate` role other than `review.iterativeRole`, and an unknown override scope.
-The resolver is `../../tools/agentic/runtime/model-routing.ts`.
+The loader (`../../tools/agentic/config/harness-config.ts`) validates the whole file. It reads only
+the root `harness.config.json` and requires `version: 1`. It refuses unknown keys at every level,
+reserved names, unknown role or model references, a model with both or neither of `id` and
+`latest`, a missing `routing` or `routing.tasks.default`, an `iterate` role other than
+`review.iterativeRole`, an unknown override scope, an `override.locked` path that names no key under
+`routing`, a label that selects more than one task, a gate that names an unknown command, an
+extension without its own `version`, and any string value other than `$schema` that starts with `/`,
+`~` or a drive letter or contains `://`. The resolver is
+`../../tools/agentic/runtime/model-routing.ts`.
 
 ## Evaluation
 

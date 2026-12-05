@@ -76,8 +76,8 @@ launcher never merely refreshes stale timestamps. Valid prior-month state resets
 malformed, stale, future, over-budget, or concurrently locked state blocks. Full caps are reserved
 without refund; no overage or authoritative live-balance claim. Unknown locks require owner review.
 
-Model routing is the policy `.harness/harness.toml` names (`.harness/routing.json`), loaded by
-`config/routing-document.ts` and resolved by `runtime/model-routing.ts`. The pinned Harness catalog
+Model routing is the `routing` section of the root `harness.config.json`, loaded by
+`config/harness-config.ts` and resolved by `runtime/model-routing.ts`. The pinned Harness catalog
 supplies only this launcher's provider-specific launch ids and transport mechanics. NetScript's
 remaining local provider presets live in `config/models.ts`; included credit envelope and tier caps
 in `config/subscriptions.ts`; Agent Tasks path in `config/endpoints.ts`; local provider availability
@@ -120,7 +120,7 @@ deno run --allow-read --allow-run .llm/tools/agentic/codex/launch-codex-slice.ts
   --slice-dir <win-path> --provider openai --model <model-id> --effort <effort> --dry-run
 ```
 
-Pick the task, role, and model from `.harness/routing.json` (summarized in
+Pick the task, role, and model from `harness.config.json` → `routing` (summarized in
 `.llm/harness/workflow/lane-policy.md`). Until #2801 section 2, this launcher still resolves a
 workload tier and role through the pinned Harness tables in `runtime/routing-policy.ts`, and local
 provider ids used by transition tools live in `config/models.ts`. Prose in the brief is not launch
@@ -394,12 +394,12 @@ command is strictly read-only.
 ### `agentic:matrix` — the routing policy, readable
 
 Render the repository's model-routing policy without reading the JSON by hand. The task runs the
-local viewer `runtime/cli/routing-matrix.ts` with read access only. It reads
-`.harness/harness.toml`, follows `[extensions.model-routing].policy` (default
-`.harness/routing.json`), and validates the policy with `config/routing-document.ts`. The default
-view prints the roles, tasks, review rules, subscription order, and override rules as Markdown. That
-output is also the generated summary in `.llm/harness/workflow/lane-policy.md`, and
-`runtime/routing-policy-doc-parity_test.ts` fails when the two disagree.
+local viewer `runtime/cli/routing-matrix.ts` with read access only. It reads only the root
+`harness.config.json` and validates the whole file with `config/harness-config.ts` before printing
+its `routing` section. The default view prints the roles, tasks, review rules, subscription order,
+and override rules as Markdown. That output is also the generated summary in
+`.llm/harness/workflow/lane-policy.md`, and `runtime/routing-policy-doc-parity_test.ts` fails when
+the two disagree.
 
 ```console
 $ deno task agentic:matrix
@@ -748,15 +748,15 @@ The invariants worth internalizing:
 
 ## Maintenance map: change one thing in one place
 
-Model routing lives in `.harness/routing.json`. Launch ids and the interim launcher's typed bindings
-live in pinned Harness. Transitional local provider settings live in `config/`. Edit the documented authority for each value. A guard test
-(`config/no-hardcoded-volatile_test.ts`) fails the suite if any of these values is ever hardcoded
-again outside `config/`.
+Model routing lives in `harness.config.json` (`routing`). Launch ids and the interim launcher's
+typed bindings live in pinned Harness. Transitional local provider settings live in `config/`. Edit
+the documented authority for each value. A guard test (`config/no-hardcoded-volatile_test.ts`) fails
+the suite if any of these values is ever hardcoded again outside `config/`.
 
 | To change a…                                               | Edit                                                                                            | Notes                                                                                                                                                                                                           |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Model id**                                               | `.harness/routing.json` for routing; Harness `packages/routing/matrix/models.ts` for launch IDs | `ROUTING_MODEL_IDS` is re-exported from the Harness pin. Opus, Sol and Fable launch IDs resolve through the policy's `latest` globs; local OpenRouter and OpenCode presets remain transitional.                 |
-| **Routing binding** (task → roles → models)                | `.harness/routing.json`, named by `.harness/harness.toml`                                       | `deno task agentic:matrix` renders it. The interim launcher's tier + role resolution still reads the Harness pin through `runtime/routing-policy.ts` until #2801 section 2.                                     |
+| **Model id**                                               | `harness.config.json` for routing; Harness `packages/routing/matrix/models.ts` for launch IDs   | `ROUTING_MODEL_IDS` is re-exported from the Harness pin. Opus, Sol and Fable launch IDs resolve through the policy's `latest` globs; local OpenRouter and OpenCode presets remain transitional.                 |
+| **Routing binding** (task → roles → models)                | `harness.config.json` → `routing`                                                               | `deno task agentic:matrix` renders it. The interim launcher's tier + role resolution still reads the Harness pin through `runtime/routing-policy.ts` until #2801 section 2.                                     |
 | **Tool version**                                           | `config/versions.ts`                                                                            | Runtime version sets plus `OPENCODE_TOOL` for the pinned OpenCode version, binary name, auth-file location, variant, and web defaults.                                                                          |
 | **Endpoint / host / installer URL**                        | `config/endpoints.ts`                                                                           | Node dist host, npm registry, Antigravity host + installer, OpenRouter base URLs, GitHub REST + GraphQL APIs. Keep the `agentic:wsl-foundation` `--allow-net=` allowlist in `deno.json` in sync.                |
 | **Provider profile / paid OpenCode preset**                | `runtime/provider-profiles.ts`                                                                  | Credential-key wiring and preset effort/purpose; model ids come from `config/models.ts`.                                                                                                                        |

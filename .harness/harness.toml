@@ -1,6 +1,0 @@
-version = 1
-
-[extensions.model-routing]
-version = 1
-activation = "explicit"
-policy = ".harness/routing.json"

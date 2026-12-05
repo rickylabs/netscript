@@ -1,15 +1,14 @@
 /**
- * Read-only viewer for the repository's model-routing policy. It reads `.harness/harness.toml`,
- * follows `[extensions.model-routing].policy`, and prints the roles, tasks and review rules. The
- * same Markdown is the generated summary in `.llm/harness/workflow/lane-policy.md`, which a parity
- * test checks.
+ * Read-only viewer for the repository's model-routing policy. It reads the `routing` section of
+ * the root `harness.config.json` and prints the roles, tasks and review rules. The same Markdown is
+ * the generated summary in `.llm/harness/workflow/lane-policy.md`, which a parity test checks.
  */
 
 import {
-  loadRoutingPolicy,
+  loadHarnessConfig,
   type RoleStep,
   type RoutingPolicy,
-} from '../../config/routing-document.ts';
+} from '../../config/harness-config.ts';
 import { normalizeTaskArguments } from '../../lib/task-arguments.ts';
 
 const USAGE = 'Usage: deno task agentic:matrix [--role <role> | --task <task>] [--json]';
@@ -35,17 +34,22 @@ function roleLine(policy: RoutingPolicy, role: string): string {
   return `- \`${role}\`: ${chain}.`;
 }
 
-const TASK_LABELS: Readonly<Record<string, string>> = {
-  build: 'build',
-  review: 'first review',
-  iterate: 'iterate',
-  finalReview: 'final review',
-};
+const STEP_NAMES = [
+  ['build', 'build'],
+  ['review', 'first review'],
+  ['iterate', 'iterate'],
+  ['finalReview', 'final review'],
+] as const;
 
 function taskLine(policy: RoutingPolicy, name: string): string {
-  const task = policy.tasks[name] as Readonly<Record<string, string | undefined>>;
-  const parts = Object.entries(TASK_LABELS).filter(([key]) => task[key] !== undefined)
-    .map(([key, label]) => `${label} \`${task[key]}\``);
+  const task = policy.tasks[name];
+  const parts = STEP_NAMES.flatMap(([key, label]) => {
+    const role = task[key];
+    return role === undefined ? [] : [`${label} \`${role}\``];
+  });
+  if (task.labels !== undefined) {
+    parts.push(`selected by labels ${task.labels.map((label) => `\`${label}\``).join(', ')}`);
+  }
   return `- \`${name}\`: ${parts.join('; ')}.`;
 }
 
@@ -58,7 +62,8 @@ export function renderRoutingSummary(policy: RoutingPolicy): string {
     '',
     ...Object.keys(policy.roles).map((role) => roleLine(policy, role)),
     '',
-    '**Tasks** (`default` applies unless a task is named)',
+    '**Tasks** (chosen explicitly, else the first task whose labels match the issue, else ' +
+    '`default`)',
     '',
     ...Object.keys(policy.tasks).map((name) => taskLine(policy, name)),
     '',
@@ -114,7 +119,7 @@ function main(): number {
   }
   let policy: RoutingPolicy;
   try {
-    policy = loadRoutingPolicy().policy;
+    policy = loadHarnessConfig().routing;
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     return 5;

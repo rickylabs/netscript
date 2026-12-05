@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { loadRoutingPolicy } from './routing-policy.ts';
+import { HARNESS_CONFIG_PATH, loadHarnessConfig } from './routing-policy.ts';
 import { renderRoutingSummary } from './cli/routing-matrix.ts';
 
 const LANE_POLICY = '.llm/harness/workflow/lane-policy.md';
@@ -22,14 +22,14 @@ Deno.test('lane-policy summary block matches the routing policy', async () => {
   const source = await Deno.readTextFile(LANE_POLICY);
   assertEquals(
     collapse(generatedBlock(source, 'routing-summary')),
-    collapse(renderRoutingSummary(loadRoutingPolicy().policy)),
+    collapse(renderRoutingSummary(loadHarnessConfig().routing)),
   );
 });
 
-Deno.test('lane-policy links the manifest and policy and keeps no second routing table', async () => {
+Deno.test('lane-policy links harness.config.json and keeps no second routing table', async () => {
   const source = await Deno.readTextFile(LANE_POLICY);
-  assert(source.includes('](../../../.harness/harness.toml)'));
-  assert(source.includes(`](../../../${loadRoutingPolicy().policyPath})`));
+  assert(source.includes(`](../../../${HARNESS_CONFIG_PATH})`));
+  assertEquals(/\.harness\/|harness\.toml|routing\.json/.test(source), false);
   for (const retired of ['generated-workload-matrix', 'generated-coordinator-matrix']) {
     assertEquals(source.includes(retired), false, retired);
   }
@@ -37,9 +37,9 @@ Deno.test('lane-policy links the manifest and policy and keeps no second routing
   assertEquals(/claude-opus-\d|gpt-\d+(?:\.\d+)?-sol/.test(source), false);
 });
 
-Deno.test('AGENTS.md names the routing policy as the routing authority', async () => {
+Deno.test('AGENTS.md names harness.config.json as the routing authority', async () => {
   const agents = await Deno.readTextFile('AGENTS.md');
   const bullet = agents.slice(agents.indexOf('**Routing is data, not prose.**')).slice(0, 600);
-  assert(bullet.includes('`.harness/routing.json`'));
-  assert(bullet.includes('`.harness/harness.toml`'));
+  assert(bullet.includes('`harness.config.json`'));
+  assertEquals(/\.harness\/|harness\.toml|routing\.json/.test(bullet), false);
 });

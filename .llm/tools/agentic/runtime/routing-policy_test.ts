@@ -5,7 +5,7 @@ import {
   assertEvaluatorIndependence,
   CANONICAL_COORDINATOR_POLICY,
   CANONICAL_ROUTE_POLICY,
-  loadRoutingPolicy,
+  loadHarnessConfig,
   resolveCoordinatorRoute,
   resolveLegacyRouteForNewSelection,
   resolveModelId,
@@ -33,7 +33,7 @@ Deno.test('active route and paid-launch policy read the pinned Harness matrix', 
 });
 
 Deno.test('native routes and rollout canaries resolve latest launch ids from the routing policy', () => {
-  const { policy } = loadRoutingPolicy();
+  const policy = loadHarnessConfig().routing;
   const catalog = Object.values(ROUTING_MODEL_IDS);
   assertEquals(MODEL_IDS.codexSol, resolveModelId(policy, 'sol', catalog));
   assertEquals(MODEL_IDS.fable, resolveModelId(policy, 'fable', catalog));

@@ -1,29 +1,28 @@
 /**
  * Routing policy for the agentic suite.
  *
- * Model routing authority is the policy that `.harness/harness.toml` names under
- * `[extensions.model-routing].policy` (`.harness/routing.json`, #2801 section 1). The strict
- * loader and the resolver over it are re-exported first.
+ * Model routing authority is the `routing` section of the root `harness.config.json` (#2801
+ * section 1, rickylabs/harness#846 Amendment 2). The strict loader and the resolver over it are
+ * re-exported first.
  *
  * The pinned Harness resolver that follows is kept only as the interim fallback launcher's
  * transport, allowance and evaluator-independence mechanism. Its workload and coordinator tables
  * are not routing authority and must not be cited as a route; #2801 section 2 retires them.
- * INTERIM #270: Harness E11 owns the schema and the validator for the routing policy.
+ * INTERIM: rickylabs/harness#846 owns the JSON Schema and the validator for `harness.config.json`.
  */
 export {
-  DEFAULT_ROUTING_POLICY_PATH,
-  HARNESS_MANIFEST_PATH,
-  type LoadedRoutingPolicy,
-  loadRoutingPolicy,
-  modelRoutingExtension,
-  parseManifestToml,
-  parseRoutingPolicy,
+  HARNESS_CONFIG_PATH,
+  HARNESS_CONFIG_VERSION,
+  type HarnessConfig,
+  HarnessConfigError,
+  type HarnessExtension,
+  loadHarnessConfig,
+  parseHarnessConfig,
   type RoleStep,
   type RoutingModel,
   type RoutingPolicy,
-  RoutingPolicyError,
   type RoutingTask,
-} from '../config/routing-document.ts';
+} from '../config/harness-config.ts';
 export {
   eligibleModels,
   mayBlockSolelyOn,
@@ -36,6 +35,8 @@ export {
   selectBuilder,
   selectFinalReviewer,
   selectFirstReviewer,
+  selectTask,
+  type TaskRequest,
 } from './model-routing.ts';
 export {
   assertEvaluatorIndependence,

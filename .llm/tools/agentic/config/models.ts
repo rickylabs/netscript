@@ -1,9 +1,9 @@
 /**
  * Transitional local model identifiers for the agentic suite.
  *
- * Model routing — which model builds and which reviews — is the policy that
- * `.harness/harness.toml` names (`.harness/routing.json`), loaded by
- * `config/routing-document.ts` (#2801). The pinned Harness catalog re-exported
+ * Model routing — which model builds and which reviews — is the `routing`
+ * section of the root `harness.config.json`, loaded by
+ * `config/harness-config.ts` (#2801). The pinned Harness catalog re-exported
  * here only names the launch ids the interim fallback launcher can dispatch.
  * Opus, Sol and Fable launch ids resolve from that catalog through the
  * policy's `latest` globs when first read, so no version of them is pinned in
@@ -28,10 +28,12 @@ export const COPILOT_AGENT_TASK_MODEL_IDS = [
  * with a `latest` glob. Fails loudly rather than falling back to a pinned id.
  */
 function latestLaunchId(model: 'opus' | 'sol' | 'fable'): string {
-  const { policy, policyPath } = loadRoutingPolicy();
-  const id = resolveModelId(policy, model, Object.values(ROUTING_MODEL_IDS));
+  const { routing } = loadHarnessConfig();
+  const id = resolveModelId(routing, model, Object.values(ROUTING_MODEL_IDS));
   if (id === undefined) {
-    throw new RangeError(`no pinned launch id matches ${policyPath} model "${model}"`);
+    throw new RangeError(
+      `no pinned launch id matches ${HARNESS_CONFIG_PATH} routing model "${model}"`,
+    );
   }
   return id;
 }
@@ -69,7 +71,7 @@ export const MODEL_IDS: Readonly<{
 
 /** The pinned Harness catalog names the launch ids the interim fallback launcher can dispatch. */
 import { ROUTING_MODEL_IDS } from '@harness/models';
-import { loadRoutingPolicy, resolveModelId } from './routing-document.ts';
+import { HARNESS_CONFIG_PATH, loadHarnessConfig, resolveModelId } from './harness-config.ts';
 import { OPENROUTER_LAUNCHER_MODEL_IDS } from '@harness/openrouter-launcher-policy';
 export { ROUTING_MODEL_IDS };
 

@@ -13,10 +13,9 @@ This skill coordinates harness-mode runs. The authoritative harness docs live un
 this skill tells you what to load and in what order.
 
 Agent lanes and their model bindings are configuration, not dogma — the routing data lives in
-the policy [`.harness/routing.json`](../../../.harness/routing.json), named by
-[`.harness/harness.toml`](../../../.harness/harness.toml) and summarized in
-[`workflow/lane-policy.md`](../../../.llm/harness/workflow/lane-policy.md). Four rules are hard:
-**generator-session ≠ evaluator-session**, **generator vendor family ≠ evaluator vendor family**,
+the `routing` section of the root [`harness.config.json`](../../../harness.config.json),
+summarized in [`workflow/lane-policy.md`](../../../.llm/harness/workflow/lane-policy.md). Four
+rules are hard: **generator-session ≠ evaluator-session**, **generator vendor family ≠ evaluator vendor family**,
 the **slice review gate** (no implementation lane self-certifies), and, in the interim agentic
 fallback launcher, **complex/architecture tier selection requires explicit owner or
 milestone-coordinator authority with a recorded rationale**. Task, role, model, resolved id, and
@@ -43,7 +42,7 @@ fallbacks are recorded in the run dir's `supervisor.md`/`drift.md`.
 | **9-phase model**       | Bootstrap → Research → Plan & Design → Plan-Gate → Implement → Gate → Evaluate → Release → Close.                                                                              |
 | **PLAN-EVAL**           | Conditional pre-implementation pass for complex/decision-heavy work; hard stop when selected.                                                                                  |
 | **IMPL-EVAL**           | Mandatory final pass after implementation unless the owner explicitly waives it.                                                                                               |
-| **Routing matrix**      | Models, builder and reviewer roles, tasks, review rules, and subscription order; single source `.harness/routing.json`, summarized in `workflow/lane-policy.md`.               |
+| **Routing matrix**      | Models, builder and reviewer roles, tasks, review rules, and subscription order; single source `harness.config.json` (`routing`), summarized in `workflow/lane-policy.md`.     |
 | **Privileged tiers**    | Interim agentic fallback launcher only: `complex` and `architecture` fail closed unless the owner or milestone coordinator explicitly authorizes the row and records why.      |
 | **Slice review gate**   | Tier-A supervisor substantively reviews each landed slice before the sign-off commit; no lane self-certifies (A1).                                                             |
 | **Supervisor identity** | Every run dir carries `supervisor.md` (model, session, host, paths, branch, baseline, lanes).                                                                                  |
@@ -110,8 +109,8 @@ on one screen, consolidate and simplify before asking for coordination or review
 ## Agent Delegation Contract
 
 Lane assignments and model bindings are configuration. Operational execution tiers still describe
-how work is launched, while builder and reviewer roles are defined once in
-[`.harness/routing.json`](../../../.harness/routing.json) and summarized in
+how work is launched, while builder and reviewer roles are defined once in the `routing` section of
+[`harness.config.json`](../../../harness.config.json) and summarized in
 [`workflow/lane-policy.md`](../../../.llm/harness/workflow/lane-policy.md). Do not restate lane
 routing here — defer to those files. The items below are the parts of the contract that hold as
 **invariants** regardless of which lane implements:
@@ -126,7 +125,7 @@ routing here — defer to those files. The items below are the parts of the cont
   lane self-certifies. See `workflow/lane-policy.md` for the rule and `workflow/run-loop.md` for the
   step placement.
 - **Evaluator route binding.** Select the evaluator from the task's reviewer role in
-  `.harness/routing.json` (see `workflow/lane-policy.md`), skip candidates from the family of the
+  `harness.config.json` (see `workflow/lane-policy.md`), skip candidates from the family of the
   generator that actually ran, and refuse the dispatch when none remains; record the complete route
   in the run. PLAN-EVAL is risk-selected.
   Re-steer the same evaluator. Only Hydrogen and Sonnet iterate on a review, for at most three
@@ -250,7 +249,7 @@ When external docs or examples matter:
 ## Evaluator Separation
 
 There are **two** separate-session evaluator phases. Both pick their reviewer from the roles in
-`.harness/routing.json` (see `workflow/lane-policy.md`), and both must differ from the generator by
+`harness.config.json` (see `workflow/lane-policy.md`), and both must differ from the generator by
 session and vendor family.
 Provider fallback is capability- and allowance-aware; no lane may self-certify.
 
@@ -341,7 +340,7 @@ User says "use harness"
 | ----------------------------------------------- | ------------------------------------------------------------------------------- |
 | `.llm/harness/workflow/activation.md`           | Every harness run                                                               |
 | `.llm/harness/workflow/run-loop.md`             | Every harness run                                                               |
-| `.harness/routing.json`                         | Routing policy: models, roles, tasks, review rules, subscription order          |
+| `harness.config.json`                           | `routing`: models, roles, tasks, review rules, subscription order               |
 | `.llm/harness/workflow/lane-policy.md`          | Lane assignment + model bindings                                                |
 | `.llm/harness/workflow/doc-audit.md`            | Matrix-routed whole-changeset documentation audit and polish                    |
 | `.llm/harness/workflow/supervisor.md`           | Multi-group supervisor runs                                                     |
@@ -367,12 +366,12 @@ User says "use harness"
 - [ ] Plan-Gate checklist (`gates/plan-gate.md`) was reviewed.
 - [ ] PLAN-EVAL returned `PASS` before implementation when selected, or a justified `PLAN-EVAL: N/A`
       was recorded first.
-- [ ] Any PLAN-EVAL used a reviewer role from `.harness/routing.json` and recorded any fallback.
+- [ ] Any PLAN-EVAL used a reviewer role from `harness.config.json` and recorded any fallback.
 - [ ] Tier-D (WSL Codex) slices recorded daemon-managed proof, thread id, worktree, and steering
       command.
 - [ ] The slice review gate was performed (Tier-A substantive review) before each sign-off commit;
       no lane self-certified.
 - [ ] Each implementation slice was committed, pushed, and commented on the draft PR.
 - [ ] IMPL-EVAL is a separate session from the generator.
-- [ ] IMPL-EVAL used a reviewer role from `.harness/routing.json` and recorded any blocked or
+- [ ] IMPL-EVAL used a reviewer role from `harness.config.json` and recorded any blocked or
       fallback launch.

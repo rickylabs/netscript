@@ -21,9 +21,9 @@
 
 ## Reasoning Policy
 
-- Select the model from the routing policy `.harness/routing.json` (named by
-  `.harness/harness.toml`, summarized in `.llm/harness/workflow/lane-policy.md`) and pass the
-  resulting identity explicitly to the launcher. Do not maintain a second routing table here.
+- Select the model from the `routing` section of the root `harness.config.json` (summarized in
+  `.llm/harness/workflow/lane-policy.md`) and pass the resulting identity explicitly to the
+  launcher. Do not maintain a second routing table here.
 
 ## Claude Workflow Policy
 

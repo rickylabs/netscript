@@ -1,16 +1,18 @@
 /**
- * Model-routing resolution over a validated policy from `config/routing-document.ts`.
+ * Model-routing resolution over the validated `routing` section of `harness.config.json`, loaded by
+ * `config/harness-config.ts`.
  *
  * Pure functions: the caller supplies live discovery (the catalogue of wire ids, availability and
  * subscription pace). Which subscription serves a model is discovered live; only the subscription
- * order lives in the policy. There are no model literals here.
+ * order lives in the policy. There are no model literals here. Every name lookup checks own keys,
+ * so a name such as `toString` is unknown, never an inherited property.
  */
 import {
   resolveModelId,
   type RoleStep,
   type RoutingPolicy,
   type RoutingTask,
-} from '../config/routing-document.ts';
+} from '../config/harness-config.ts';
 
 export { resolveModelId };
 
@@ -40,8 +42,8 @@ export function eligibleModels(
   role: string,
   availability: RoutingAvailability = {},
 ): readonly string[] {
+  if (!Object.hasOwn(policy.roles, role)) throw new RangeError(`unknown routing role "${role}"`);
   const chain = policy.roles[role];
-  if (!chain) throw new RangeError(`unknown routing role "${role}"`);
   const available = availability.isAvailable ?? (() => true);
   const aheadOfPace = availability.isAheadOfPace ?? (() => false);
   return chain.filter((step) => {
@@ -52,9 +54,32 @@ export function eligibleModels(
 }
 
 function task(policy: RoutingPolicy, name: string): RoutingTask {
-  const selected = policy.tasks[name];
-  if (!selected) throw new RangeError(`unknown routing task "${name}"`);
-  return selected;
+  if (!Object.hasOwn(policy.tasks, name)) throw new RangeError(`unknown routing task "${name}"`);
+  return policy.tasks[name];
+}
+
+/** How a dispatch names its task type. */
+export interface TaskRequest {
+  /** A task chosen by Cockpit or the run. It wins over labels. */
+  readonly explicit?: string;
+  /** The issue's labels. */
+  readonly labels?: readonly string[];
+}
+
+/**
+ * Chooses the task type: the explicit choice, else the first task (in file order) whose `labels`
+ * include one of the issue's labels, else `default`. Titles are never keyword-matched.
+ */
+export function selectTask(policy: RoutingPolicy, request: TaskRequest = {}): string {
+  if (request.explicit !== undefined) {
+    task(policy, request.explicit);
+    return request.explicit;
+  }
+  const labels = request.labels ?? [];
+  for (const [name, entry] of Object.entries(policy.tasks)) {
+    if (entry.labels?.some((label) => labels.includes(label))) return name;
+  }
+  return 'default';
 }
 
 function first(
@@ -97,8 +122,10 @@ export function selectFirstReviewer(
   if (role === undefined) {
     return { ok: false, role: '', reason: `task "${taskName}" has no review` };
   }
+  if (!Object.hasOwn(policy.models, builderModel)) {
+    throw new RangeError(`unknown routing model "${builderModel}"`);
+  }
   const builder = policy.models[builderModel];
-  if (!builder) throw new RangeError(`unknown routing model "${builderModel}"`);
   const candidates = eligibleModels(policy, role, availability).filter((model) =>
     policy.models[model].family !== builder.family
   );

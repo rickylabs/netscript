@@ -1,5 +1,5 @@
-import { assert, assertEquals } from '@std/assert';
-import { loadRoutingPolicy, parseRoutingPolicy } from '../config/routing-document.ts';
+import { assert, assertEquals, assertThrows } from '@std/assert';
+import { loadHarnessConfig, parseHarnessConfig } from '../config/harness-config.ts';
 import {
   eligibleModels,
   mayBlockSolelyOn,
@@ -8,15 +8,16 @@ import {
   selectBuilder,
   selectFinalReviewer,
   selectFirstReviewer,
+  selectTask,
 } from './model-routing.ts';
 
-const { policy } = loadRoutingPolicy();
+const policy = loadHarnessConfig().routing;
 
 Deno.test('a latest glob resolves to the newest matching unprefixed catalogue id', () => {
   // A synthetic policy, so the fixture names no real model.
-  const synthetic = structuredClone(policy) as unknown as Record<string, Record<string, unknown>>;
-  synthetic.models.opus = { family: 'anthropic', latest: 'vendor-model-*' };
-  const parsed = parseRoutingPolicy(synthetic, 1);
+  const synthetic = JSON.parse(JSON.stringify(loadHarnessConfig()));
+  synthetic.routing.models.opus = { family: 'anthropic', latest: 'vendor-model-*' };
+  const parsed = parseHarnessConfig(synthetic).routing;
   const catalogue = [
     'vendor-model-3',
     'vendor-model-3-1',
@@ -105,4 +106,37 @@ Deno.test('iteration follows a review, stops at the cap, and escalates at the ro
   );
   assertEquals(mayBlockSolelyOn(policy, 'hydrogen'), false);
   assertEquals(mayBlockSolelyOn(policy, 'sonnet'), true);
+});
+
+Deno.test('the task is chosen explicitly, else by the first matching label, else default', () => {
+  assertEquals(selectTask(policy), 'default');
+  assertEquals(selectTask(policy, { labels: ['area:tooling'] }), 'default');
+  assertEquals(selectTask(policy, { labels: ['area:tooling', 'type:docs'] }), 'standard');
+  assertEquals(selectTask(policy, { explicit: 'complex', labels: ['type:docs'] }), 'complex');
+  // Labels select only through the task's own labels; titles are never consulted.
+  const firstMatch = JSON.parse(JSON.stringify(loadHarnessConfig()));
+  firstMatch.routing.tasks.design.labels = ['area:fresh-ui'];
+  const parsed = parseHarnessConfig(firstMatch).routing;
+  assertEquals(selectTask(parsed, { labels: ['area:fresh-ui', 'type:chore'] }), 'standard');
+  assertEquals(selectTask(parsed, { labels: ['area:fresh-ui'] }), 'design');
+});
+
+Deno.test('role, task and model lookups use own keys, so inherited names are unknown', () => {
+  assertThrows(() => eligibleModels(policy, 'toString'), RangeError, 'unknown routing role');
+  assertThrows(() => selectBuilder(policy, 'toString'), RangeError, 'unknown routing task');
+  assertThrows(
+    () => selectTask(policy, { explicit: 'toString' }),
+    RangeError,
+    'unknown routing task',
+  );
+  assertThrows(
+    () => selectFirstReviewer(policy, 'default', 'toString'),
+    RangeError,
+    'unknown routing model',
+  );
+  assertThrows(
+    () => resolveModelId(policy, 'constructor', []),
+    RangeError,
+    'unknown routing model',
+  );
 });

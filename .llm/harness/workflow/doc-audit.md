@@ -1,7 +1,7 @@
 # Documentation Audit Profile
 
-This profile governs documentation changesets under the routing policy in
-[`.harness/routing.json`](../../../.harness/routing.json). Pick the writer from the task's build
+This profile governs documentation changesets under the routing policy in the `routing` section of
+[`harness.config.json`](../../../harness.config.json). Pick the writer from the task's build
 role and the accuracy reviewer from its review role. The policy and different-vendor-family rule
 summarized in [`lane-policy.md`](./lane-policy.md) are authoritative; historical `docs_audit` and
 `docs_polish` lane names are deserialize-only.

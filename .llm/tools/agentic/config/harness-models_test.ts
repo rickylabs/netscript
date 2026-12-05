@@ -9,7 +9,7 @@ import {
   OPENROUTER_MODEL_IDS,
   ROUTING_MODEL_IDS,
 } from './models.ts';
-import { loadRoutingPolicy, resolveModelId } from './routing-document.ts';
+import { loadHarnessConfig, resolveModelId } from './harness-config.ts';
 import { OPENCODE_GO_MODEL_MONTHLY_INCLUDED_USD } from './subscriptions.ts';
 
 Deno.test('the local launch catalog is the same pinned Harness module', async () => {
@@ -27,7 +27,7 @@ Deno.test('the local launch catalog is the same pinned Harness module', async ()
 });
 
 Deno.test('Opus, Sol and Fable launch ids follow the routing policy latest globs', () => {
-  const { policy } = loadRoutingPolicy();
+  const policy = loadHarnessConfig().routing;
   const catalog = Object.values(HARNESS_MODEL_IDS);
   assertEquals(MODEL_IDS.opus, resolveModelId(policy, 'opus', catalog));
   assertEquals(MODEL_IDS.codexSol, resolveModelId(policy, 'sol', catalog));

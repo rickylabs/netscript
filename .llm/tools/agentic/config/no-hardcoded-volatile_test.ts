@@ -6,7 +6,7 @@
  *  - LAYER A (exact, authoritative): the forbidden set is DERIVED from ALL
  *    exported string values of `config/models.ts` + `config/versions.ts` +
  *    `config/endpoints.ts` (via `mod.ts`), plus every model id and `latest`
- *    glob in the routing policy (`.harness/routing.json`) — not a
+ *    glob in the routing policy (`harness.config.json` → `routing`) — not a
  *    hand-maintained subset. Any such value appearing in a production source
  *    is a violation. The one
  *    documented exclusion is `agy` (also the legitimate Antigravity CLI
@@ -28,7 +28,7 @@
 
 import { assert } from '@std/assert';
 import * as config from './mod.ts';
-import { loadRoutingPolicy } from './routing-document.ts';
+import { loadHarnessConfig } from './harness-config.ts';
 import { MODEL_IDS } from './models.ts';
 import { OPENCODE_TOOL } from './versions.ts';
 
@@ -45,7 +45,7 @@ const configValues = new Set<string>();
 collectStrings(config, configValues);
 // The routing policy is the other home of model ids: its concrete ids and `latest` globs are
 // forbidden in suite sources too.
-for (const model of Object.values(loadRoutingPolicy().policy.models)) {
+for (const model of Object.values(loadHarnessConfig().routing.models)) {
   collectStrings(model.id ?? model.latest, configValues);
 }
 
