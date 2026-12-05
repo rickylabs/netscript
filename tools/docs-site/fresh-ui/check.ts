@@ -1,4 +1,9 @@
-import { COMPONENT_ROOT, type ComponentCatalog } from './catalog.ts';
+import {
+  COMPONENT_ROOT,
+  type ComponentCatalog,
+  DEFAULT_SCREEN,
+  ICON_LIBRARIES,
+} from './catalog.ts';
 import { DOC_CONTENT_BUDGET } from '../../../packages/mcp/src/domain/docs/doc-retrieval-contract.ts';
 import { documentedItems, inputHash, OUTPUT, registryItems, ROOT } from './generate.ts';
 import { assertPayloadBudget, PAYLOAD_BUDGETS, payloadBytes } from './payload-budgets.ts';
@@ -72,7 +77,10 @@ export async function checkGeneratedSite(): Promise<
       throw new Error(`${name}: install command missing`);
     }
   }
-  await Deno.stat(join(ROOT, 'docs/site/_site/create/index.html'));
+  assertBuilderCoverage(
+    catalog,
+    await Deno.readTextFile(join(ROOT, 'docs/site/_site/create/index.html')),
+  );
   return {
     components: expected.length,
     presets: catalog.presets.length,
@@ -81,15 +89,33 @@ export async function checkGeneratedSite(): Promise<
   };
 }
 
-/** Follow static imports from the builder, preview bootstrap and default workspace chunk. */
+/** Every shipped preset and icon set must be a selectable builder choice in the built page. */
+export function assertBuilderCoverage(catalog: ComponentCatalog, html: string): void {
+  const choices = (name: string) =>
+    new Set(
+      [...html.matchAll(new RegExp(`<input type="radio" name="${name}" value="([^"]+)"`, 'g'))]
+        .map((match) => match[1]),
+    );
+  const themes = choices('theme');
+  const missing = catalog.presets.map((preset) => preset.id).filter((id) => !themes.has(id));
+  if (missing.length) throw new Error(`Theme builder is missing presets: ${missing.join(', ')}`);
+  if (themes.size !== catalog.presets.length) {
+    throw new Error('Theme builder offers presets that are not in the catalog.');
+  }
+  const icons = choices('icons');
+  const absent = ICON_LIBRARIES.map((set) => set.id).filter((id) => !icons.has(id));
+  if (absent.length) throw new Error(`Theme builder is missing icon sets: ${absent.join(', ')}`);
+}
+
+/** Follow static imports from the builder, preview bootstrap and default screen chunk. */
 export async function checkBuilderPayload(): Promise<{
   javascript: { raw: number; gzip: number };
   presets: { raw: number; gzip: number };
 }> {
   const root = join(ROOT, 'docs/site/_site/assets/fresh-ui');
   const files: string[] = JSON.parse(await Deno.readTextFile(join(OUTPUT, 'bundle-files.json')));
-  const workspace = files.find((name) => /^workspace-[^/]+\.js$/.test(name));
-  if (!workspace) throw new Error('Missing split workspace preview');
+  const screen = files.find((name) => new RegExp(`^${DEFAULT_SCREEN}-[^/]+\\.js$`).test(name));
+  if (!screen) throw new Error('Missing split default preview screen');
   const seen = new Set<string>();
   const assets: Uint8Array<ArrayBuffer>[] = [];
   const visit = async (name: string): Promise<void> => {
@@ -98,7 +124,7 @@ export async function checkBuilderPayload(): Promise<{
     const bytes = await Deno.readFile(join(root, 'js', name));
     assets.push(bytes);
     // Bundle output uses relative ESM imports. Dynamic imports are measured when activated,
-    // except the workspace entry explicitly included above for the default preview.
+    // except the default screen explicitly included above for the first preview.
     for (
       const match of new TextDecoder().decode(bytes).matchAll(
         /(?:from\s*|import\s*)["'](\.[^"']+)["']/g,
@@ -107,7 +133,7 @@ export async function checkBuilderPayload(): Promise<{
       await visit(join(dirname(name), match[1]));
     }
   };
-  for (const entry of ['builder.js', 'preview.js', workspace]) await visit(entry);
+  for (const entry of ['builder.js', 'preview.js', screen]) await visit(entry);
   const javascript = await payloadBytes(assets);
   const presets = await payloadBytes([await Deno.readFile(join(root, 'presets.json'))]);
   assertPayloadBudget('Builder JavaScript', javascript, PAYLOAD_BUDGETS.builderJavaScript);

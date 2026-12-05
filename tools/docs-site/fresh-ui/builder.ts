@@ -1,127 +1,236 @@
-import { DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
+import { DEFAULT_ICON_LIBRARY, DEFAULT_PRESET, DEFAULT_SCREEN } from './catalog.ts';
 
-async function enhance(): Promise<void> {
-  const catalog: PresetCatalog = await (await fetch(new URL('../presets.json', import.meta.url)))
-    .json();
-  const frame = document.querySelector<HTMLIFrameElement>('[data-component-preview]');
-  if (!frame) return;
-  // The built src already carries the deployment base path; data attributes do not.
-  const previewUrl = new URL(frame.src, location.href);
-  const theme = document.querySelector<HTMLSelectElement>('[data-preset-choice]');
-  const flavor = document.querySelector<HTMLSelectElement>('[data-flavor-choice]');
-  const scheme = document.querySelector<HTMLSelectElement>('[data-preview-scheme]');
-  const code = document.querySelector<HTMLTextAreaElement>('[data-preset-code]');
-  const status = document.querySelector<HTMLElement>('[data-builder-status]');
-  const form = document.querySelector<HTMLFormElement>('[data-preset-import]');
-  let selected = DEFAULT_PRESET;
-  const setStatus = (message: string): void => {
-    if (status) status.textContent = message;
-  };
-  const refresh = (): void => {
-    const preset = catalog.presets.find((entry) => entry.id === selected)!;
-    const currentScheme = scheme?.value === 'light' || scheme?.value === 'dark'
-      ? scheme.value
-      : document.documentElement.dataset.scheme ?? 'light';
-    const url = new URL(previewUrl);
-    url.searchParams.set('theme', selected);
-    url.searchParams.set('scheme', currentScheme);
-    url.searchParams.set('component', frame.dataset.component ?? 'workspace');
-    frame.src = url.href;
-    if (theme) theme.value = selected;
-    if (flavor) flavor.value = preset.flavor ?? '';
-    const encoded = preset.code;
-    if (code) code.value = encoded;
-    const values: Record<string, string> = {
-      accent: preset.accent,
-      radius: preset.values['radius-control'] ?? preset.values['radius-md'],
-      fonts: `${preset.values['font-sans']} / ${preset.values['font-mono']}`,
-      density: preset.sourceDensity ?? preset.density,
-      icons: 'Component glyphs',
-      menu: preset.values['menu-style'] ?? 'Component default',
-    };
-    for (const node of document.querySelectorAll<HTMLElement>('[data-effective]')) {
-      node.textContent = values[node.dataset.effective!] ?? '';
-    }
-    for (const node of document.querySelectorAll<HTMLElement>('[data-preset-command]')) {
-      const command = node.dataset.presetCommand === 'init'
-        ? 'init my-app'
-        : node.dataset.presetCommand;
-      node.textContent = `netscript ${command} --preset ${encoded}`;
-    }
-    if (theme) {
-      const share = new URL(location.href);
-      share.searchParams.set('preset', encoded);
-      history.replaceState(null, '', share);
-    }
-  };
-  const query = new URL(location.href).searchParams.get('preset');
-  if (query && theme) {
-    try {
-      // Share links produced by this builder already have a validated build-time code.
-      selected = catalog.presets.find((preset) => preset.code === query)?.id ??
-        (await import('./preset.ts')).supportedPreset(query, catalog);
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Invalid preset code.');
-    }
-  }
-  theme?.addEventListener('change', () => {
-    selected = theme.value;
-    setStatus('');
-    refresh();
-  });
-  flavor?.addEventListener('change', () => {
-    const next = catalog.presets.find((p) => p.flavor === flavor.value);
-    if (next) {
-      selected = next.id;
-      setStatus('');
-      refresh();
-    }
-  });
-  scheme?.addEventListener('change', refresh);
-  form?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const input = new FormData(form).get('preset');
-    try {
-      selected = (await import('./preset.ts')).supportedPreset(String(input ?? ''), catalog);
-      refresh();
-      setStatus('Preset applied.');
-    } catch (error) {
-      setStatus(error instanceof Error ? error.message : 'Invalid preset code.');
-    }
-  });
-  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-preset]')) {
-    button.addEventListener('click', async () => {
-      const value = button.dataset.copyPreset === 'link' ? location.href : code?.value ?? '';
-      try {
-        await navigator.clipboard.writeText(value);
-        setStatus('Copied.');
-      } catch {
-        code?.focus();
-        code?.select();
-        setStatus('Select and copy the preset code above.');
-      }
-    });
-  }
-  new MutationObserver(refresh).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['data-scheme'],
-  });
+const FACETS = ['accent', 'gray', 'radius', 'density', 'type'] as const;
+const docsScheme = (): string =>
+  document.documentElement.dataset.scheme === 'dark' ? 'dark' : 'light';
+const fromPreview = (event: MessageEvent, frame: HTMLIFrameElement, type: string): boolean =>
+  event.origin === location.origin && event.source === frame.contentWindow &&
+  event.data?.type === type;
+
+/** Component reference previews follow the docs scheme and grow to their content. */
+function reference(frame: HTMLIFrameElement): void {
+  const post = (): void =>
+    frame.contentWindow?.postMessage(
+      { type: 'ns-builder-state', state: { scheme: docsScheme() } },
+      location.origin,
+    );
   addEventListener('message', (event) => {
-    if (
-      event.origin !== location.origin || event.source !== frame.contentWindow ||
-      event.data?.type !== 'ns-doc-preview-size'
-    ) return;
+    if (fromPreview(event, frame, 'ns-preview-ready')) post();
+    if (!fromPreview(event, frame, 'ns-doc-preview-size')) return;
     const height = Number(event.data.height);
     if (Number.isFinite(height)) frame.style.height = `${Math.max(240, Math.min(2000, height))}px`;
   });
-  refresh();
-  for (const select of [theme, flavor, scheme]) if (select) select.disabled = false;
+  new MutationObserver(post).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-scheme'],
+  });
+}
+
+/**
+ * The theme builder. Every choice, preset code and facet lives in the static page, so the
+ * default and shared-link paths need no catalog request; only non-default icon codes load the
+ * CLI codec on demand.
+ */
+async function builder(root: HTMLElement, frame: HTMLIFrameElement): Promise<void> {
+  const q = <T extends Element>(selector: string): T => root.querySelector<T>(selector)!;
+  const radio = (name: string, value: string): HTMLInputElement | null =>
+    root.querySelector(`input[name="${name}"][value="${CSS.escape(value)}"]`);
+  const text = (selector: string, value: string): void => {
+    for (const node of root.querySelectorAll<HTMLElement>(selector)) node.textContent = value;
+  };
+  const themes = [...root.querySelectorAll<HTMLInputElement>('input[name="theme"]')];
+  const card = (id: string): HTMLInputElement => themes.find((input) => input.value === id)!;
+  const code = q<HTMLTextAreaElement>('[data-preset-code]');
+  const status = q<HTMLElement>('[data-builder-status]');
+  const full = q<HTMLAnchorElement>('[data-full-page]');
+  const previewUrl = new URL(frame.src, location.href);
+  const defaults = card(DEFAULT_PRESET).dataset;
+  let theme = DEFAULT_PRESET;
+  let icons = DEFAULT_ICON_LIBRARY;
+  let screen = DEFAULT_SCREEN;
+  let explicitScheme: string | undefined;
+  let renders = 0;
+  const scheme = (): string => explicitScheme ?? docsScheme();
+  const say = (message: string): void => {
+    status.textContent = message;
+  };
+  const fail = (error: unknown): void =>
+    say(error instanceof Error ? error.message : String(error));
+  const iconLabel = (id: string): string => radio('icons', id)?.dataset.label ?? id;
+  const state = () => ({ theme, scheme: scheme(), icons, component: screen });
+  const post = (): void =>
+    frame.contentWindow?.postMessage({ type: 'ns-builder-state', state: state() }, location.origin);
+  const choose = async (input: string): Promise<void> => {
+    const known = themes.find((entry) => entry.dataset.code === input);
+    const choice = known
+      ? { theme: known.value, iconLibrary: DEFAULT_ICON_LIBRARY }
+      : (await import(
+        './preset.ts'
+      )).supportedPreset(input, themes.map((entry) => entry.value));
+    theme = choice.theme;
+    icons = choice.iconLibrary;
+  };
+
+  const sync = async (): Promise<void> => {
+    const id = ++renders;
+    const selected = card(theme);
+    const data = selected.dataset;
+    selected.checked = true;
+    for (const facet of FACETS) {
+      const value = data[facet] ?? '';
+      const input = radio(facet, value);
+      if (input) input.checked = true;
+      text(`[data-current="${facet}"]`, input?.dataset.label ?? value);
+    }
+    radio('icons', icons)!.checked = true;
+    radio('screen', screen)!.checked = true;
+    radio('scheme', scheme())!.checked = true;
+    text('[data-current="theme"]', data.label!);
+    text('[data-current="icons"]', iconLabel(icons));
+    q('[data-current-thumb]').setAttribute(
+      'style',
+      selected.parentElement!.querySelector('.ns-thumb')!.getAttribute('style') ?? '',
+    );
+    root.dataset.scheme = scheme();
+    post();
+    const url = new URL(previewUrl);
+    for (const [key, value] of Object.entries(state())) url.searchParams.set(key, value);
+    full.href = url.href;
+    // Diff against the default preset.
+    let changed = 0;
+    for (const row of root.querySelectorAll<HTMLElement>('[data-diff-row]')) {
+      const key = row.dataset.diffRow!;
+      const from = row.querySelector<HTMLElement>('[data-diff-from]')!.textContent;
+      const to = key === 'theme'
+        ? data.label!
+        : key === 'icons'
+        ? iconLabel(icons)
+        : root.querySelector(`[data-current="${key}"]`)!.textContent;
+      row.querySelector<HTMLElement>('[data-diff-to]')!.textContent = to;
+      row.toggleAttribute('data-changed', from !== to);
+      if (from !== to) changed++;
+    }
+    text(
+      '[data-diff-summary]',
+      changed
+        ? `${changed} of 7 settings differ from the default, ${defaults.label}.`
+        : `Same values as the default, ${defaults.label}.`,
+    );
+    text('[data-diff-preset]', `"preset": "${theme}"`);
+    text('[data-diff-skill]', `.agents/skills/fresh-ui-theme-${theme}/`);
+    text('[data-icon-provider]', `<IconProvider iconSet={ICON_SETS.${icons}}>`);
+    const custom = icons !== DEFAULT_ICON_LIBRARY;
+    q<HTMLElement>('[data-icon-note]').hidden = !custom;
+    q('[data-diff-config]').innerHTML = `<code>"style": "style-utility"${
+      custom ? `, "iconLibrary": "${icons}"` : ''
+    }</code>`;
+    const value = custom
+      ? (await import('./preset.ts')).builderCode({ theme, iconLibrary: icons })
+      : data.code!;
+    if (id !== renders) return;
+    code.value = value;
+    for (const node of root.querySelectorAll<HTMLElement>('[data-preset-command]')) {
+      node.textContent = node.textContent!.replace(/ns1_[\w-]+/, value);
+    }
+    const share = new URL(location.href);
+    share.searchParams.set('preset', value);
+    history.replaceState(null, '', share);
+  };
+  const update = (): void => {
+    sync().catch(fail);
+  };
+
+  const query = new URL(location.href).searchParams.get('preset');
+  if (query) {
+    await choose(query).catch(fail);
+  }
+
+  root.addEventListener('change', (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input.type !== 'radio') return;
+    say('');
+    if (input.name === 'theme') theme = input.value;
+    else if (input.name === 'icons') icons = input.value;
+    else if (input.name === 'screen') screen = input.value;
+    else if (input.name === 'scheme') explicitScheme = input.value;
+    else if ((FACETS as readonly string[]).includes(input.name)) {
+      // A facet picks the closest shipped preset with that value: same design language first,
+      // then the most matching facets, then catalog order.
+      const current = card(theme).dataset;
+      let best = theme;
+      let score = -1;
+      for (const candidate of themes) {
+        const data = candidate.dataset;
+        if (data[input.name] !== input.value) continue;
+        const points = (data.language === current.language ? 8 : 0) +
+          FACETS.filter((facet) => facet !== input.name && data[facet] === current[facet]).length;
+        if (points > score) [best, score] = [candidate.value, points];
+      }
+      theme = best;
+      say(`${card(best).dataset.label} is the closest shipped preset.`);
+    } else return;
+    update();
+  });
+  addEventListener('message', (event) => {
+    if (fromPreview(event, frame, 'ns-preview-ready')) post();
+    if (fromPreview(event, frame, 'ns-preview-screen') && radio('screen', event.data.screen)) {
+      screen = event.data.screen;
+      update();
+    }
+  });
+  new MutationObserver(() => {
+    if (!explicitScheme) update();
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-scheme'] });
+
+  const form = q<HTMLFormElement>('[data-preset-import]');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      await choose(String(new FormData(form).get('preset') ?? '').trim());
+      await sync();
+      say('Preset applied.');
+    } catch (error) {
+      fail(error);
+    }
+  });
+  for (const button of root.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    button.addEventListener('click', async () => {
+      const kind = button.dataset.copy!;
+      const value = kind === 'link'
+        ? location.href
+        : kind === 'code'
+        ? code.value
+        : q(`[data-preset-command="${kind}"]`).textContent!;
+      try {
+        await navigator.clipboard.writeText(value);
+        say('Copied.');
+      } catch {
+        code.focus();
+        code.select();
+        say('Copy is unavailable here. Select the text and copy it.');
+      }
+    });
+  }
+  // Stacked layouts start with the theme cards folded so the preview stays close to the top.
+  if (matchMedia('(max-width: 960px)').matches) {
+    q<HTMLDetailsElement>('[data-pick="theme"]').open = false;
+  }
+  await sync();
+  for (const fieldset of root.querySelectorAll<HTMLFieldSetElement>('[data-builder-lock]')) {
+    fieldset.disabled = false;
+  }
   document.documentElement.dataset.builderReady = 'true';
 }
 
 if (typeof document !== 'undefined') {
-  enhance().catch(() => {
-    const status = document.querySelector('[data-builder-status]');
-    if (status) status.textContent = 'Preview could not load. Reload this page to try again.';
-  });
+  const root = document.querySelector<HTMLElement>('[data-builder]');
+  const frame = document.querySelector<HTMLIFrameElement>('[data-component-preview]');
+  if (root && frame) {
+    builder(root, frame).catch(() => {
+      const status = document.querySelector('[data-builder-status]');
+      if (status) {
+        status.textContent = 'The builder could not start. Reload this page to try again.';
+      }
+    });
+  } else if (frame) reference(frame);
 }
