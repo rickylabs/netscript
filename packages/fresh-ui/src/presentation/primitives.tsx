@@ -6,8 +6,9 @@
  * attributes, and use these helpers only where they encapsulate real behavior.
  */
 
-import { h } from 'preact';
+import { createContext, h } from 'preact';
 import type { ComponentChildren, JSX } from 'preact';
+import { useContext } from 'preact/hooks';
 
 /*!
  * arrow-left, arrow-right, bell, circle, circle-check, circle-alert, corner-down-left, file-text, globe, key-round, loader-circle, lock, lock-open, maximize-2, minimize-2, shield-alert, shield-x and wrench paths: Lucide / Feather.
@@ -130,9 +131,260 @@ export const ICON_PATHS = {
 } as const;
 
 /**
- * Icon names supported by the package-owned stroke SVG primitive.
+ * Icon names shipped by every built-in icon set.
  */
-export type IconName = keyof typeof ICON_PATHS;
+export type BuiltInIconName = keyof typeof ICON_PATHS;
+
+/**
+ * Registry of icon names accepted by {@link Icon}.
+ *
+ * Applications that ship their own glyphs widen {@link IconName} through
+ * declaration merging, then provide the glyphs with {@link defineIconSet}:
+ *
+ * ```ts
+ * declare module '@netscript/fresh-ui/primitives' {
+ *   interface IconNameRegistry {
+ *     'brand-mark': true;
+ *   }
+ * }
+ * ```
+ */
+export interface IconNameRegistry extends Record<BuiltInIconName, true> {}
+
+/**
+ * Icon names supported by the package-owned stroke SVG primitive.
+ *
+ * Built-in names come from {@link ICON_PATHS}; applications add names by
+ * augmenting {@link IconNameRegistry}.
+ */
+export type IconName = Extract<keyof IconNameRegistry, string>;
+
+/**
+ * SVG `stroke-linecap` values accepted by icon sets and glyph definitions.
+ */
+export type IconStrokeLinecap = 'butt' | 'round' | 'square';
+
+/**
+ * SVG `stroke-linejoin` values accepted by icon sets and glyph definitions.
+ */
+export type IconStrokeLinejoin = 'arcs' | 'bevel' | 'miter' | 'miter-clip' | 'round';
+
+/**
+ * SVG `fill-rule` values accepted by glyph definitions.
+ */
+export type IconFillRule = 'nonzero' | 'evenodd';
+
+/**
+ * One glyph with optional per-glyph geometry and paint overrides.
+ */
+export interface IconGlyphDefinition {
+  /** SVG path data rendered as `glyph` parts, in paint order. */
+  readonly paths: readonly string[];
+  /** Glyph grid overriding the icon set's `viewBox`, for example `0 0 16 16`. */
+  readonly viewBox?: string;
+  /** Stroke cap overriding the icon set's cap. */
+  readonly strokeLinecap?: IconStrokeLinecap;
+  /** Stroke join overriding the icon set's join. */
+  readonly strokeLinejoin?: IconStrokeLinejoin;
+  /** Fill rule applied to the glyph paths. */
+  readonly fillRule?: IconFillRule;
+  /** Paints the paths with `currentColor` fill and no stroke, for solid glyphs. */
+  readonly filled?: boolean;
+}
+
+/**
+ * A glyph as plain stroke path data or as a full {@link IconGlyphDefinition}.
+ */
+export type IconGlyph = readonly string[] | IconGlyphDefinition;
+
+/**
+ * A named glyph table on one grid, rendered through {@link Icon}.
+ *
+ * Names a set does not define fall back to the default Lucide set, so a set
+ * can carry only application glyphs or replace every built-in glyph.
+ */
+export interface IconSet<TName extends string = string> {
+  /** Stable identifier, for example `lucide` or an application name. */
+  readonly id: string;
+  /** Default glyph grid as an SVG `viewBox`, for example `0 0 24 24`. */
+  readonly viewBox: string;
+  /** Glyphs keyed by icon name. */
+  readonly glyphs: Readonly<Partial<Record<TName, IconGlyph>>>;
+  /** Default stroke cap. Defaults to `round`. */
+  readonly strokeLinecap?: IconStrokeLinecap;
+  /** Default stroke join. Defaults to `round`. */
+  readonly strokeLinejoin?: IconStrokeLinejoin;
+}
+
+/** SVG `<number>`: optional sign, digits with an optional fraction, optional exponent. */
+const SVG_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/**
+ * Validates an icon set definition and returns a frozen deep copy of it.
+ *
+ * Glyph tables and path lists are copied before they are frozen, so changing
+ * the caller's arrays or objects after registration never alters the set.
+ *
+ * @param iconSet Icon set identifier, grid, glyph table and stroke defaults.
+ * @returns A frozen deep copy of the definition.
+ * @throws {TypeError} When the identifier is empty, a `viewBox` is not four
+ * SVG numbers with a positive width and height, or a glyph has no path data.
+ */
+export function defineIconSet<const TName extends string>(
+  iconSet: IconSet<TName>,
+): IconSet<TName> {
+  if (typeof iconSet.id !== 'string' || iconSet.id.trim() === '') {
+    throw new TypeError('Icon set id must be a non-empty string.');
+  }
+  assertViewBox(iconSet.viewBox, `Icon set "${iconSet.id}"`);
+  // Validate the copy, never the caller's object, so later mutation cannot bypass the checks.
+  const set = freezeIconSet(iconSet);
+  for (const [name, glyph] of Object.entries<IconGlyph | undefined>(set.glyphs)) {
+    if (glyph === undefined) continue;
+    const label = `Icon "${name}" in set "${iconSet.id}"`;
+    const { paths, viewBox } = toGlyphDefinition(glyph);
+    if (
+      paths.length === 0 || paths.some((path) => typeof path !== 'string' || path.trim() === '')
+    ) {
+      throw new TypeError(`${label} must define at least one non-empty path.`);
+    }
+    if (viewBox !== undefined) assertViewBox(viewBox, label);
+  }
+  return set;
+}
+
+/**
+ * Frozen deep copy of an icon set, without validation. The static built-in sets use it directly
+ * (the test suite runs them through {@link defineIconSet}), so bundles that only render icons do
+ * not ship the validator.
+ */
+function freezeIconSet<TName extends string>(iconSet: IconSet<TName>): IconSet<TName> {
+  const glyphs: Record<string, IconGlyph> = {};
+  for (const [name, glyph] of Object.entries<IconGlyph | undefined>(iconSet.glyphs)) {
+    if (glyph !== undefined) glyphs[name] = copyGlyph(glyph);
+  }
+  return Object.freeze({ ...iconSet, glyphs: Object.freeze(glyphs) as IconSet<TName>['glyphs'] });
+}
+
+function copyGlyph(glyph: IconGlyph): IconGlyph {
+  if (isGlyphPathList(glyph)) return Object.freeze([...glyph]);
+  if (typeof glyph !== 'object' || glyph === null || !Array.isArray(glyph.paths)) {
+    return Object.freeze({ paths: Object.freeze([]) });
+  }
+  return Object.freeze({ ...glyph, paths: Object.freeze([...glyph.paths]) });
+}
+
+/**
+ * Closed square dot centred on `x`, `y` for butt-capped sets: a zero-length
+ * `h.01` dot paints nothing without a round or square cap.
+ */
+function squareDot(x: number, y: number): string {
+  return `M${x - 0.25} ${y - 0.25}h.5v.5h-.5Z`;
+}
+
+const LUCIDE_ICON_SET = freezeIconSet<BuiltInIconName>({
+  id: 'lucide',
+  viewBox: '0 0 24 24',
+  glyphs: ICON_PATHS,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+});
+
+/**
+ * Curated built-in icon sets, keyed by identifier.
+ *
+ * Every set defines every {@link BuiltInIconName} on a 24-unit grid. `lucide`
+ * is the default; `sharp` keeps Lucide geometry with square caps and mitred
+ * joins; `geometric` rebuilds organic glyphs from straight segments and arcs;
+ * `minimal` drops containers and secondary strokes.
+ */
+export const ICON_SETS: {
+  /** Lucide stroke glyphs with round caps and joins (default). */
+  readonly lucide: IconSet<BuiltInIconName>;
+  /** Containerless glyphs with fewer strokes and round caps. */
+  readonly minimal: IconSet<BuiltInIconName>;
+  /** Straight-segment glyphs with butt caps and mitred joins. */
+  readonly geometric: IconSet<BuiltInIconName>;
+  /** Lucide geometry with square caps and mitred joins. */
+  readonly sharp: IconSet<BuiltInIconName>;
+} = Object.freeze({
+  lucide: LUCIDE_ICON_SET,
+  minimal: freezeIconSet<BuiltInIconName>({
+    id: 'minimal',
+    viewBox: '0 0 24 24',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    glyphs: {
+      ...ICON_PATHS,
+      bell: ['M5 17h14', 'M7 17v-7a5 5 0 0 1 10 0v7'],
+      'circle-alert': ['M12 7v6', 'M12 17h.01'],
+      'circle-check': ['m19 7-9.5 9.5L5 12'],
+      copy: ['M9 9h11v11H9Z', 'M5 15V4h11'],
+      download: ['M12 3v12', 'm7 10 5 5 5-5', 'M5 21h14'],
+      'file-text': ['M14 2H6v20h12V6Z', 'M9 12h6', 'M9 16h4'],
+      globe: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M2 12h20'],
+      info: ['M12 11v6', 'M12 7h.01'],
+      'key-round': ['M8.5 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M11.5 13.5 20 5', 'm17 8 2 2'],
+      lock: ['M6 11h12v10H6Z', 'M8.5 11V7.5a3.5 3.5 0 0 1 7 0V11'],
+      'lock-open': ['M6 11h12v10H6Z', 'M8.5 11V7.5a3.5 3.5 0 0 1 6.8-1.2'],
+      menu: ['M4 8h16', 'M4 16h16'],
+      settings: ['M4 8h16', 'M4 16h16', 'M9 6v4', 'M15 14v4'],
+      trash: ['M4 6h16', 'm7 6 1 14h8l1-14', 'M10 6V4h4v2'],
+    },
+  }),
+  geometric: freezeIconSet<BuiltInIconName>({
+    id: 'geometric',
+    viewBox: '0 0 24 24',
+    strokeLinecap: 'butt',
+    strokeLinejoin: 'miter',
+    glyphs: {
+      ...ICON_PATHS,
+      'alert-triangle': ['M12 3 22 21H2Z', 'M12 9v4', squareDot(12, 17)],
+      bell: ['M6 17v-7a6 6 0 0 1 12 0v7', 'M4 17h16', 'M10 21h4'],
+      'circle-alert': ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 8v4', squareDot(12, 16)],
+      copy: ['M8 8h12v12H8Z', 'M16 8V4H4v12h4'],
+      'corner-down-left': ['M20 4v11H4', 'm9 10-5 5 5 5'],
+      download: ['M3 15v6h18v-6', 'm7 10 5 5 5-5', 'M12 15V3'],
+      'external-link': ['M18 13v8H3V6h8', 'M15 3h6v6', 'M10 14 21 3'],
+      'file-text': ['M4 2h10l6 6v14H4Z', 'M14 2v6h6', 'M8 9h2', 'M8 13h8', 'M8 17h8'],
+      info: ['M12 16v-4', squareDot(12, 8), 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z'],
+      'key-round': [
+        'M7.5 21a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z',
+        'M10.7 13.3 21 3',
+        'm18 6 2.5 2.5',
+        'm15 9 2 2',
+      ],
+      lock: ['M4 11h16v11H4Z', 'M8 11V7a4 4 0 0 1 8 0v4'],
+      'lock-open': ['M4 11h16v11H4Z', 'M8 11V7a4 4 0 0 1 7.75-1.4'],
+      settings: [
+        'M12 2.5 20.2 7.25v9.5L12 21.5l-8.2-4.75v-9.5Z',
+        'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+      ],
+      'shield-alert': [
+        'M12 2 20 5v6.5c0 4.8-3.3 8.4-8 10.5-4.7-2.1-8-5.7-8-10.5V5Z',
+        'M12 8v4',
+        squareDot(12, 16),
+      ],
+      'shield-x': [
+        'M12 2 20 5v6.5c0 4.8-3.3 8.4-8 10.5-4.7-2.1-8-5.7-8-10.5V5Z',
+        'm14.5 9.5-5 5',
+        'm9.5 9.5 5 5',
+      ],
+    },
+  }),
+  sharp: freezeIconSet<BuiltInIconName>({
+    id: 'sharp',
+    viewBox: '0 0 24 24',
+    glyphs: ICON_PATHS,
+    strokeLinecap: 'square',
+    strokeLinejoin: 'miter',
+  }),
+});
+
+/**
+ * Identifiers of the curated built-in icon sets in {@link ICON_SETS}.
+ */
+export type BuiltInIconSetId = keyof typeof ICON_SETS;
 
 /**
  * CSS-compatible icon width and height value.
@@ -216,6 +468,10 @@ export type IconProps =
      */
     fill?: never;
     /**
+     * Icon set for this icon, overriding the nearest {@link IconProvider}.
+     */
+    iconSet?: IconSet;
+    /**
      * Name of the icon path set to render.
      */
     name: IconName;
@@ -287,15 +543,63 @@ const visuallyHiddenStyle: JSX.CSSProperties = {
 const visuallyHiddenCssText =
   'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0, 0, 0, 0);white-space:nowrap;border:0';
 
+const IconSetContext = createContext<IconSet>(LUCIDE_ICON_SET);
+
+/**
+ * Props accepted by {@link IconProvider}.
+ */
+export interface IconProviderProps {
+  /**
+   * Icon set used by every descendant {@link Icon} without its own `iconSet`.
+   */
+  iconSet: IconSet;
+  /**
+   * Subtree that renders icons from the provided set.
+   */
+  children?: PrimitiveChildren;
+}
+
+/**
+ * Provides an icon set to every descendant {@link Icon}.
+ *
+ * Nested providers override outer ones; an `iconSet` prop on an icon overrides
+ * both. Without a provider, icons render the default Lucide set.
+ */
+export function IconProvider({ iconSet, children }: IconProviderProps): PrimitiveNode {
+  return h(IconSetContext.Provider, { value: iconSet }, children as ComponentChildren);
+}
+
+/**
+ * Returns the icon set provided by the nearest {@link IconProvider}.
+ *
+ * Call it during a component render, like any Preact hook.
+ *
+ * @returns The provided icon set, or the default Lucide set without a provider.
+ */
+export function useIconSet(): IconSet {
+  return useContext(IconSetContext);
+}
+
 /**
  * Renders a token-driven stroke SVG icon.
+ *
+ * Glyphs come from the `iconSet` prop, else the nearest {@link IconProvider},
+ * else the default Lucide set; a name missing from a custom set falls back to
+ * Lucide. Glyph paths use `vector-effect="non-scaling-stroke"`, so
+ * `--ns-icon-stroke-width` is drawn in CSS pixels at every rendered size.
+ *
+ * @param props Icon name, size, optional title and icon set, and SVG attributes.
+ * @param context Provided icon set. Preact passes it while rendering; direct
+ * calls may omit it.
+ * @returns The rendered SVG node.
  */
-export function Icon(props: IconProps): PrimitiveNode {
+export function Icon(props: IconProps, context?: unknown): PrimitiveNode {
   const rawProps = props as IconProps & { fill?: unknown; stroke?: unknown };
   const {
     name,
     size = '1em',
     title,
+    iconSet,
     fill: _fill,
     stroke: _stroke,
     role,
@@ -304,6 +608,12 @@ export function Icon(props: IconProps): PrimitiveNode {
   } = rawProps;
   const hasAccessibleName = title !== undefined || svgProps['aria-label'] !== undefined ||
     svgProps['aria-labelledby'] !== undefined;
+  const resolved = resolveIconGlyph(
+    name,
+    iconSet ?? (isIconSet(context) ? context : LUCIDE_ICON_SET),
+  );
+  const glyph = resolved?.glyph;
+  const glyphPaint = glyph?.filled ? { fill: 'currentColor', stroke: 'none' } : undefined;
 
   return h(
     'svg',
@@ -316,18 +626,76 @@ export function Icon(props: IconProps): PrimitiveNode {
       height: size,
       role: role ?? (hasAccessibleName ? 'img' : undefined),
       stroke: 'currentColor',
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round',
+      'stroke-linecap': glyph?.strokeLinecap ?? resolved?.set.strokeLinecap ?? 'round',
+      'stroke-linejoin': glyph?.strokeLinejoin ?? resolved?.set.strokeLinejoin ?? 'round',
       'stroke-width': 'var(--ns-icon-stroke-width, 2)',
-      viewBox: '0 0 24 24',
+      viewBox: glyph?.viewBox ?? resolved?.set.viewBox ?? LUCIDE_ICON_SET.viewBox,
       width: size,
       xmlns: 'http://www.w3.org/2000/svg',
     },
     title === undefined ? null : h('title', null, title),
-    ...ICON_PATHS[name].map((d) =>
-      h('path', { d, key: d, 'data-part': 'glyph', 'data-scope': 'icon' })
+    ...(glyph?.paths ?? []).map((d) =>
+      h('path', {
+        d,
+        key: d,
+        'data-part': 'glyph',
+        'data-scope': 'icon',
+        'vector-effect': 'non-scaling-stroke',
+        ...(glyph?.fillRule === undefined ? undefined : { 'fill-rule': glyph.fillRule }),
+        ...glyphPaint,
+      })
     ),
   );
+}
+
+// Preact passes a function component's `contextType` value as its second render argument, which
+// keeps `Icon` hook-free so direct `Icon(props)` calls outside a render keep working.
+Object.defineProperty(Icon, 'contextType', { value: IconSetContext });
+
+interface ResolvedIconGlyph {
+  readonly set: IconSet;
+  readonly glyph: IconGlyphDefinition;
+}
+
+function resolveIconGlyph(name: string, iconSet: IconSet): ResolvedIconGlyph | undefined {
+  for (const set of iconSet === LUCIDE_ICON_SET ? [iconSet] : [iconSet, LUCIDE_ICON_SET]) {
+    const glyph = Object.hasOwn(set.glyphs, name)
+      ? (set.glyphs as Readonly<Record<string, IconGlyph | undefined>>)[name]
+      : undefined;
+    if (glyph !== undefined) return { set, glyph: toGlyphDefinition(glyph) };
+  }
+  return undefined;
+}
+
+function toGlyphDefinition(glyph: IconGlyph): IconGlyphDefinition {
+  return isGlyphPathList(glyph) ? { paths: glyph } : glyph;
+}
+
+function isGlyphPathList(glyph: IconGlyph): glyph is readonly string[] {
+  return Array.isArray(glyph);
+}
+
+function isIconSet(value: unknown): value is IconSet {
+  if (typeof value !== 'object' || value === null) return false;
+  const candidate = value as Partial<IconSet>;
+  return typeof candidate.id === 'string' && typeof candidate.viewBox === 'string' &&
+    typeof candidate.glyphs === 'object' && candidate.glyphs !== null;
+}
+
+function assertViewBox(viewBox: unknown, label: string): void {
+  // `Number()` alone accepts `0x10`, `0b1`, `Infinity` and empty strings; only the SVG number
+  // grammar, separated by whitespace and/or one comma, is a valid viewBox. `1e999` still fails
+  // the finiteness check below.
+  const tokens = typeof viewBox === 'string' ? viewBox.trim().split(/\s*,\s*|\s+/) : [];
+  const parts = tokens.every((token) => SVG_NUMBER.test(token)) ? tokens.map(Number) : [];
+  if (
+    parts.length !== 4 || parts.some((part) => !Number.isFinite(part)) || parts[2] <= 0 ||
+    parts[3] <= 0
+  ) {
+    throw new TypeError(
+      `${label} viewBox must be four numbers with a positive width and height.`,
+    );
+  }
 }
 
 /**

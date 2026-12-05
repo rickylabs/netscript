@@ -34,6 +34,22 @@ if (!prose.success) {
   await Deno.stderr.write(prose.stderr);
   Deno.exit(prose.code);
 }
+// Server-render the foundations page once so tests can observe it before islands hydrate.
+const ssr = await new Deno.Command(Deno.execPath(), {
+  args: [
+    'run',
+    '--no-lock',
+    '--config',
+    generatedConfig,
+    '--allow-read',
+    '--allow-write=test-results',
+    'gap-ssr.tsx',
+  ],
+}).output();
+if (!ssr.success) {
+  await Deno.stderr.write(ssr.stderr);
+  Deno.exit(ssr.code);
+}
 const result = await new Deno.Command(Deno.execPath(), {
   args: [
     'bundle',

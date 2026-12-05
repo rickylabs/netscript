@@ -10,11 +10,24 @@
  */
 
 export {
+  type BuiltInIconName,
+  type BuiltInIconSetId,
+  defineIconSet,
   Icon,
   ICON_PATHS,
+  ICON_SETS,
+  type IconFillRule,
+  type IconGlyph,
+  type IconGlyphDefinition,
   type IconName,
+  type IconNameRegistry,
   type IconProps,
+  IconProvider,
+  type IconProviderProps,
+  type IconSet,
   type IconSize,
+  type IconStrokeLinecap,
+  type IconStrokeLinejoin,
   type IconSvgAttributes,
   type IconSvgAttributeValue,
   type PrimitiveChild,
@@ -27,6 +40,7 @@ export {
   type SharedStatusKey,
   STATUS_TONE_BY_KEY,
   type StatusTone,
+  useIconSet,
   type VisuallyHiddenStyle,
 } from './primitives.tsx';
 export {
