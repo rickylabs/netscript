@@ -1,0 +1,149 @@
+/**
+ * Host zone descriptors and exact zone-target matching.
+ *
+ * @module
+ */
+
+import type {
+  KnownButUnmountedDiagnosis,
+  UnknownZoneDiagnosis,
+  ZoneContractMismatchDiagnosis,
+} from './diagnosis.ts';
+
+/**
+ * One zone a host mounts. Zones are host data: adding a zone is a data change, not a contract
+ * change.
+ */
+export interface ZoneDescriptor {
+  /** Version-suffixed, host-owned id: `<zoneName>/v<major>`, for example `'workers.console/v1'`. */
+  readonly id: string;
+  /** Maximum contributions the zone renders; the deterministic overflow is `capacity-rejected`. */
+  readonly capacity?: number;
+  /**
+   * Host-curated order pins as fully-qualified ids (`<mountId>/<id>/v<apiMajor>`). Anchored
+   * contributions render first, in this sequence.
+   */
+  readonly anchors?: readonly string[];
+}
+
+/** Pattern of a version-suffixed zone id: a name, then `/v` and a positive major. */
+export const ZONE_ID_PATTERN: RegExp = /^(.+)\/v([1-9][0-9]*)$/;
+
+/** A zone id split into its name and zone-contract version. */
+export interface ParsedZoneId {
+  /** The zone name without the version suffix: `'workers.console'`. */
+  readonly name: string;
+  /** The zone-contract version: `1` for `'workers.console/v1'`. */
+  readonly version: number;
+}
+
+/**
+ * Split a zone id into its name and version.
+ *
+ * @param id Candidate zone id.
+ * @returns The parsed id, or `undefined` when `id` carries no `/v<major>` suffix.
+ */
+export function parseZoneId(id: string): ParsedZoneId | undefined {
+  const match = ZONE_ID_PATTERN.exec(id);
+  if (!match) return undefined;
+  return { name: match[1], version: Number(match[2]) };
+}
+
+/** The zone a contribution targets, and the vocabulary to diagnose it against. */
+export interface ZoneTargetContext {
+  /** The family's full closed zone vocabulary (every version-suffixed id the family defines). */
+  readonly vocabulary: readonly string[];
+  /** The zones this host mounts. */
+  readonly zones: readonly ZoneDescriptor[];
+}
+
+/** The target exactly matches a mounted zone. */
+export interface ZoneTargetMatched {
+  /** Resolution outcome. */
+  readonly outcome: 'matched';
+  /** The matched zone. */
+  readonly zone: ZoneDescriptor;
+}
+
+/** The target matches no mounted zone; the diagnosis says why. */
+export interface ZoneTargetDiagnosed {
+  /** Resolution outcome. */
+  readonly outcome: 'diagnosed';
+  /** The diagnosis to record. */
+  readonly diagnosis:
+    | UnknownZoneDiagnosis
+    | KnownButUnmountedDiagnosis
+    | ZoneContractMismatchDiagnosis;
+}
+
+/** Result of {@linkcode resolveZoneTarget}. */
+export type ZoneTargetResolution = ZoneTargetMatched | ZoneTargetDiagnosed;
+
+/**
+ * Resolve a contribution's target zone by exact, case-sensitive equality on the full
+ * version-suffixed id. There is no prefix match and no highest-version fallback. Without an exact
+ * match, the diagnosis is chosen in order:
+ *
+ * 1. the full id is in the family vocabulary but not mounted: `known-but-unmounted`;
+ * 2. the name matches neither the vocabulary nor a mounted zone: `unknown-zone`;
+ * 3. the name is known but the version is not served: `zone-contract-mismatch`.
+ *
+ * @param target The zone id the contribution targets.
+ * @param context The family vocabulary and the host's mounted zones.
+ * @returns The match, or the diagnosis to record.
+ *
+ * @example Four distinct outcomes
+ * ```ts
+ * import { resolveZoneTarget } from '@netscript/devtools-core';
+ *
+ * const context = {
+ *   vocabulary: ['workers.console/v1', 'sagas.console/v1'],
+ *   zones: [{ id: 'workers.console/v1' }],
+ * };
+ * console.log(resolveZoneTarget('workers.console/v1', context).outcome); // matched
+ * for (const target of ['sagas.console/v1', 'workers.consle/v1', 'workers.console/v2']) {
+ *   const resolution = resolveZoneTarget(target, context);
+ *   if (resolution.outcome === 'diagnosed') console.log(resolution.diagnosis.state);
+ * }
+ * // known-but-unmounted, unknown-zone, zone-contract-mismatch
+ * ```
+ */
+export function resolveZoneTarget(
+  target: string,
+  context: ZoneTargetContext,
+): ZoneTargetResolution {
+  const zone = context.zones.find((candidate) => candidate.id === target);
+  if (zone) return { outcome: 'matched', zone };
+  if (context.vocabulary.includes(target)) {
+    return { outcome: 'diagnosed', diagnosis: { state: 'known-but-unmounted', zone: target } };
+  }
+
+  const parsed = parseZoneId(target);
+  const knownNames = new Set(
+    [...context.vocabulary, ...context.zones.map((candidate) => candidate.id)]
+      .map((id) => parseZoneId(id)?.name)
+      .filter((name): name is string => name !== undefined),
+  );
+  if (!parsed || !knownNames.has(parsed.name)) {
+    return { outcome: 'diagnosed', diagnosis: { state: 'unknown-zone', zone: target } };
+  }
+
+  const servedVersions = [
+    ...new Set(
+      context.zones
+        .map((candidate) => parseZoneId(candidate.id))
+        .filter((candidate): candidate is ParsedZoneId => candidate?.name === parsed.name)
+        .map((candidate) => candidate.version),
+    ),
+  ].sort((a, b) => a - b);
+  return {
+    outcome: 'diagnosed',
+    diagnosis: {
+      state: 'zone-contract-mismatch',
+      zone: target,
+      zoneName: parsed.name,
+      declaredVersion: parsed.version,
+      servedVersions,
+    },
+  };
+}

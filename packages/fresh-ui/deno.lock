@@ -4818,6 +4818,12 @@
           ]
         }
       },
+      "packages/devtools-core": {
+        "dependencies": [
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
       "packages/directory-ldap": {
         "dependencies": [
           "jsr:@netscript/plugin-directory-core@0.0.10",
@@ -4976,6 +4982,14 @@
       "packages/plugin-directory-core": {
         "dependencies": [
           "jsr:@std/assert@1"
+        ]
+      },
+      "packages/plugin-frontend-core": {
+        "dependencies": [
+          "jsr:@netscript/devtools-core@0.0.10",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1",
+          "npm:zod@^4.6.7"
         ]
       },
       "packages/plugin-sagas-core": {

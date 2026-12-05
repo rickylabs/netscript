@@ -427,6 +427,29 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'devtools-core',
+    packagePath: 'packages/devtools-core',
+    docPath: 'docs/site/reference/devtools-core/index.md',
+    packageName: '@netscript/devtools-core',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason: 'The devtools-core reference is maintained as a complete published-symbol inventory.',
+    },
+  },
+  {
+    name: 'plugin-frontend-core',
+    packagePath: 'packages/plugin-frontend-core',
+    docPath: 'docs/site/reference/plugin-frontend-core/index.md',
+    packageName: '@netscript/plugin-frontend-core',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'complete',
+      reason:
+        'The plugin-frontend-core reference is maintained as a complete published-symbol inventory, including the re-exported spine.',
+    },
+  },
+  {
     name: 'config',
     packagePath: 'packages/config',
     docPath: 'docs/site/reference/config/index.md',

@@ -1,0 +1,136 @@
+/**
+ * The `route`, `island`, `nav`, and `procedure` contribution kinds, the closed kind list, and the
+ * typed renderer registry. Each kind is its own interface; there is no catch-all contribution type.
+ *
+ * @module
+ */
+
+import type { AppContributionBase, ModuleRef } from './app-family.ts';
+import type { AppDescriptorContribution } from './descriptor.ts';
+import type { AppNavZoneId, ZoneContribution } from './zones.ts';
+
+/** A `route` contribution: a page under the plugin's host-assigned mount. */
+export interface RouteContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'route';
+  /** Route pattern relative to the plugin mount: `'/jobs'`, `'/jobs/:id'`. */
+  readonly routePattern: string;
+  /** Framework-free data loader module exporting a `PortableRouteLoader`. */
+  readonly loaderExport: ModuleRef;
+  /** View module the host's renderer adapter loads. */
+  readonly viewExport?: ModuleRef;
+  /** Package-owned stylesheets for the route. */
+  readonly cssExports?: readonly ModuleRef[];
+}
+
+/** An `island` contribution: a client component the host's build includes. */
+export interface IslandContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'island';
+  /** The island module. */
+  readonly moduleExport: ModuleRef;
+  /** Package-owned stylesheets for the island. */
+  readonly cssExports?: readonly ModuleRef[];
+  /** JavaScript ceiling for the island, in KiB. */
+  readonly maxJsKb?: number;
+}
+
+/** Where a `nav` entry points. Each target kind is explicit; there are no ambiguous strings. */
+export type NavTarget =
+  | {
+    /** A route of the same plugin; the host composes the mount base. */
+    readonly kind: 'route';
+    /** The `id` of the plugin's route contribution. */
+    readonly routeId: string;
+  }
+  | {
+    /** A host-internal absolute path. */
+    readonly kind: 'href';
+    /** Absolute path starting with `/`. */
+    readonly href: string;
+  }
+  | {
+    /** An external URL; the host enforces `rel="noopener"`. */
+    readonly kind: 'external';
+    /** Absolute URL. */
+    readonly href: string;
+  };
+
+/** A `nav` contribution: one navigation entry. */
+export interface NavContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'nav';
+  /** The navigation zone. */
+  readonly zone: AppNavZoneId;
+  /** Entry label. */
+  readonly label: string;
+  /** Where the entry points. */
+  readonly target: NavTarget;
+  /** Active-state matching; defaults to `'prefix'`. */
+  readonly match?: 'exact' | 'prefix';
+  /** Procedure id of a non-blocking count badge query. */
+  readonly countQuery?: string;
+}
+
+/**
+ * A `procedure` contribution: one procedure of the plugin's own contract that the host gateway
+ * may expose to the browser. The host still approves the grant and enforces authorization.
+ */
+export interface ProcedureContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'procedure';
+  /** Procedure name in the plugin's contract: `'getJob'`. */
+  readonly procedureId: string;
+  /** Service that owns the procedure: `'workers'`. */
+  readonly owningService: string;
+}
+
+/** Maps each `app` kind to its contribution interface. */
+export interface AppContributionKindMap {
+  /** Pages. */
+  readonly route: RouteContribution;
+  /** Typed zone views. */
+  readonly zone: ZoneContribution;
+  /** Schema-driven descriptors. */
+  readonly descriptor: AppDescriptorContribution;
+  /** Client islands. */
+  readonly island: IslandContribution;
+  /** Navigation entries. */
+  readonly nav: NavContribution;
+  /** Gateway procedure grants. */
+  readonly procedure: ProcedureContribution;
+}
+
+/** The closed list of `app` contribution kinds. A new kind is a new family major. */
+export const APP_CONTRIBUTION_KINDS = [
+  'route',
+  'zone',
+  'descriptor',
+  'island',
+  'nav',
+  'procedure',
+] as const;
+
+/** One `app` contribution kind. */
+export type AppContributionKind = keyof AppContributionKindMap;
+
+/**
+ * Typed renderer registry a host populates at composition. Hosts resolve a renderer per kind
+ * instead of switching over kinds. This package holds no renderers.
+ */
+export interface FrontendKindRegistry<TRenderer> {
+  /**
+   * Register the renderer for one kind.
+   *
+   * @param kind The `app` kind.
+   * @param renderer The host's renderer for that kind.
+   */
+  register<K extends AppContributionKind>(kind: K, renderer: TRenderer): void;
+  /**
+   * Resolve the renderer for a kind.
+   *
+   * @param kind The kind read from a contribution.
+   * @returns The registered renderer, or `undefined` for an unknown kind.
+   */
+  resolve(kind: string): TRenderer | undefined;
+}

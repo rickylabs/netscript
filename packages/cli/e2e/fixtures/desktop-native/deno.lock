@@ -270,6 +270,12 @@
           "npm:postgres@4.2.0"
         ]
       },
+      "jsr:@netscript/devtools-core@0.0.10": {
+        "dependencies": [
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
       "jsr:@netscript/directory-ldap@0.0.10": {
         "dependencies": [
           "jsr:@netscript/plugin-directory-core@0.0.10",
@@ -380,6 +386,13 @@
       },
       "jsr:@netscript/plugin-directory-core@0.0.10": {
         "dependencies": [
+          "jsr:@std/assert@1"
+        ]
+      },
+      "jsr:@netscript/plugin-frontend-core@0.0.10": {
+        "dependencies": [
+          "jsr:@netscript/devtools-core@0.0.10",
+          "jsr:@standard-schema/spec@1.1.0",
           "jsr:@std/assert@1"
         ]
       },

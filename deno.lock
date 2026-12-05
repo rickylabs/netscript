@@ -219,6 +219,7 @@
     "npm:vite@7.3.8": "7.3.8_@types+node@26.6.10",
     "npm:vite@^7.1.4": "7.3.8_@types+node@26.6.10",
     "npm:zod@^3.24.0": "3.25.76",
+    "npm:zod@^4.6.5": "4.6.7",
     "npm:zod@^4.6.7": "4.6.7"
   },
   "jsr": {
@@ -5360,6 +5361,12 @@
           ]
         }
       },
+      "packages/devtools-core": {
+        "dependencies": [
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
       "packages/directory-ldap": {
         "dependencies": [
           "jsr:@netscript/plugin-directory-core@0.0.10",
@@ -5518,6 +5525,14 @@
       "packages/plugin-directory-core": {
         "dependencies": [
           "jsr:@std/assert@1"
+        ]
+      },
+      "packages/plugin-frontend-core": {
+        "dependencies": [
+          "jsr:@netscript/devtools-core@0.0.10",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1",
+          "npm:zod@^4.6.7"
         ]
       },
       "packages/plugin-sagas-core": {
