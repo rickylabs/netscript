@@ -202,12 +202,6 @@
       "shard": 4
     },
     {
-      "path": ".llm/tools/fitness/check-ds-gates_test.ts",
-      "durationMs": 313,
-      "tests": 2,
-      "shard": 2
-    },
-    {
       "path": ".llm/tools/fitness/check-public-jsdoc-codenames_test.ts",
       "durationMs": 2182,
       "tests": 4,
