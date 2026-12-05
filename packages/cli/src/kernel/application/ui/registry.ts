@@ -3,7 +3,7 @@ import { normalize as posixNormalize } from '@std/path/posix';
 
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import { importEntryForDependency, mergeDenoJsonImports } from './registry-deno-json.ts';
-import { writeStylesAggregator } from './registry-styles.ts';
+import { renderUiRegistryStyles, writeStylesAggregator } from './registry-styles.ts';
 
 export type UiRegistryFile = {
   readonly source: string;
@@ -202,13 +202,14 @@ export async function removeUiRegistryItem(
   const projectRoot = resolve(projectRootInput);
   const item = freshUiRegistryManifest.items.find((candidate) => candidate.name === name);
   if (!item) throw new Error(`Unknown Fresh UI registry item: ${name}`);
-  // Without a lock, installed copies are the only record of declared composition seams: refuse to
-  // delete a dependency that another installed item still imports, matching the locked path.
-  const installedBefore = (await listUiRegistryItems(projectRoot, fs)).items;
-  const dependents = installedBefore.filter((candidate) =>
-    candidate.name !== name && candidate.installed &&
-    candidate.registryDependencies?.includes(name)
-  ).map((candidate) => candidate.name);
+  // Without a lock, the copies on disk are the only record of declared composition seams. A
+  // partially copied dependent still imports this item, so any surviving file it owns blocks.
+  const dependents = await survivingRegistryDependents(
+    freshUiRegistryManifest.items,
+    name,
+    (file) => resolveTarget(projectRoot, file.target),
+    (path) => fs.exists(path),
+  );
   if (dependents.length) {
     throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
   }
@@ -218,6 +219,22 @@ export async function removeUiRegistryItem(
     if (await fs.exists(target)) {
       await fs.remove(target);
       removed.push(target);
+    }
+  }
+  // Drop the stylesheet imports this item registered, unless a surviving item still uses them.
+  const stylesPath = resolve(projectRoot, 'assets', 'styles.css');
+  const imports = (entry: UiRegistryItem) =>
+    entry.css?.map((css) => css.content.trim()).filter((css) => css.startsWith('@import ')) ?? [];
+  if (imports(item).length && await fs.exists(stylesPath)) {
+    const surviving = (await listUiRegistryItems(projectRoot, fs, { includePartial: true })).items
+      .filter((candidate) => candidate.name !== name && candidate.installed);
+    const kept = new Set(surviving.flatMap(imports));
+    const dropped = imports(item).filter((line) => !kept.has(line));
+    if (dropped.length) {
+      await fs.writeFile(
+        stylesPath,
+        renderUiRegistryStyles(await fs.readFile(stylesPath), [], dropped),
+      );
     }
   }
   const denoJsonPath = resolve(projectRoot, 'deno.json');
@@ -241,6 +258,43 @@ export async function removeUiRegistryItem(
     await fs.writeFile(denoJsonPath, `${JSON.stringify(config, null, 2)}\n`);
   }
   return removed;
+}
+
+/**
+ * Registry items that declare `name` as a dependency and still have a copy on disk of a file they
+ * alone own. A partial copy counts, because its surviving files may import `name`; a file shared
+ * with another item cannot attribute the import, so it never counts.
+ */
+export async function survivingRegistryDependents<File>(
+  items: readonly {
+    readonly name: string;
+    readonly registryDependencies?: readonly string[];
+    readonly files?: readonly File[];
+  }[],
+  name: string,
+  locate: (file: File) => string,
+  exists: (path: string) => Promise<boolean>,
+  include: (dependent: string) => boolean = () => true,
+): Promise<string[]> {
+  const owners = new Map<string, number>();
+  for (const item of items) {
+    for (const path of new Set((item.files ?? []).map(locate))) {
+      owners.set(path, (owners.get(path) ?? 0) + 1);
+    }
+  }
+  const dependents: string[] = [];
+  for (const item of items) {
+    if (item.name === name || !include(item.name)) continue;
+    if (!item.registryDependencies?.includes(name)) continue;
+    for (const file of item.files ?? []) {
+      const path = locate(file);
+      if (owners.get(path) === 1 && await exists(path)) {
+        dependents.push(item.name);
+        break;
+      }
+    }
+  }
+  return dependents;
 }
 
 export async function loadRegistryManifest(registryRoot: string): Promise<UiRegistryManifest> {

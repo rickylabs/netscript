@@ -231,3 +231,24 @@ Deno.test('every registry item installs alone with every relative import of its 
   assert(installed > 60, `expected the full component catalog, installed ${installed}`);
   assertEquals(broken, []);
 });
+
+Deno.test('lock-tracked removal refuses a seam an untracked copy on disk still imports', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/app/deno.json', '{}');
+  await installUiRegistry({ root: '/app', names: ['button'] }, { fs });
+  // alert-dialog was copied outside the lock (for example by the legacy installer).
+  await fs.writeFile(
+    '/app/components/ui/alert-dialog.tsx',
+    "import { Button } from './button.tsx';\nexport const AlertDialog = Button;\n",
+  );
+  const lock = JSON.parse(await fs.readFile('/app/fresh-ui.lock.json')) as {
+    items: Record<string, unknown>;
+  };
+  assertEquals('alert-dialog' in lock.items, false);
+  await assertRejects(
+    () => removeUiRegistry('/app', 'button', { fs }),
+    Error,
+    'Registry item is still required by: alert-dialog',
+  );
+  assert(await fs.exists('/app/components/ui/button.tsx'));
+});

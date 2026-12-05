@@ -17,25 +17,32 @@ elements; a wrapper is added only when it encodes behavior or enforces an access
 
 ## Layer rules
 
-| Layer                    | Ownership         | Import rule                                                      |
-| ------------------------ | ----------------- | ---------------------------------------------------------------- |
-| L0                       | package           | platform elements and Preact types only                          |
-| L1 (runtime)             | package           | may import L0                                                    |
-| L2 (registry components) | consumer (copied) | may import L0/L1; another L2 only as a **declared seam**         |
-| L3 (registry blocks)     | consumer (copied) | may import L0/L1; L2/L3 items only as **declared seams**         |
-| L4 (application)         | consumer          | anything                                                         |
+This contract uses the earlier layer numbers, which registry items still record as
+`meta.netscript.layer`. The vNext five-layer model (#2784, specified in
+`docs/design-system/ARCHITECTURE.md`) numbers the same code differently. These are two numberings of
+one stack, not two stacks; the last column maps each earlier layer:
 
-When two L2 items need the same thing: shared **behavior** moves down to L0/L1; shared
-**composition** moves up to L3. A deliberate composition of one registry item on another (for
-example `icon-button` on `button`) is a declared composition seam.
+| Earlier layer (registry metadata)  | Ownership         | Import rule                                                           | vNext layer (#2784)                                         |
+| ---------------------------------- | ----------------- | --------------------------------------------------------------------- | ----------------------------------------------------------- |
+| L0 platform contract               | package           | platform elements and Preact types only                               | L0 conventions; the `./primitives` components are L1        |
+| L1 runtime                         | package           | may import L0                                                         | L0 state machines and L1 headless parts                     |
+| L2 registry components, `layer: 2` | consumer (copied) | may import L0/L1; another `layer: 2` item only as a **declared seam** | L3 open-code components                                     |
+| L3 registry blocks, `layer: 3`     | consumer (copied) | may import L0/L1; `layer: 2`/`3` items only as **declared seams**     | L4 crafted widgets and blocks                               |
+| L4 application                     | consumer          | anything                                                              | none: app code, including copies edited past reconciliation |
+
+When two `layer: 2` items need the same thing: shared **behavior** moves down to L0/L1; shared
+**composition** moves up to a `layer: 3` block. A deliberate composition of one registry item on
+another (for example `icon-button` on `button`) is a declared composition seam.
 
 ## Composition seams
 
-A registry item may import another L2/L3 registry item only through a declared seam:
+A registry item may import another layered registry item (`layer: 2` or `3`, the vNext L3 and L4)
+only through a declared seam:
 
 - list the imported item **directly** in the importing item's `registryDependencies` in
   `packages/fresh-ui/registry.json`; reaching it through another dependency is not enough;
-- never import a higher layer: an L2 item that composes an L3 block is itself L3;
+- never import a higher layer: a `layer: 2` item that composes a `layer: 3` block is itself
+  `layer: 3`;
 - foundation helpers without a layer (`cn`, `public-types`, `toast-support`) may arrive through any
   declared path, normally `theme-seed`.
 

@@ -5,9 +5,11 @@ import {
   assertStableBaseline,
   type AxeBaseline,
   collectTargetDescriptors,
+  confirmStableTarget,
   type FingerprintNode,
   fingerprints,
   isPositionalSelector,
+  isPositionalTarget,
   splitChildSelectors,
   stabilizationPlan,
   stableCompound,
@@ -118,12 +120,14 @@ Deno.test('(a) the reviewed baseline has no positional fingerprint and passes it
   for (const [name, allowances] of Object.entries(committed.cases)) {
     for (const key of Object.keys(allowances)) {
       assert.ok(!/:nth-|:(first|last|only)-(child|of-type)/.test(key), `${name}: ${key}`);
+      // Identity comes from shipped attributes, never from descendant copy.
+      assert.ok(!key.includes(':ns-item('), `${name}: ${key}`);
     }
   }
-  // The migrated row and nav-group findings key on shipped S3 attributes plus item identity.
+  // Data-table rows and sidebar sections ship their identity, and axe keys on it directly.
   const keys = Object.keys(committed.cases['/design/components?preset=ns-one|light-1280']);
-  assert.ok(keys.some((key) => key.includes('[data-scope=\\"data-table\\"][data-part=\\"row\\"]')));
-  assert.ok(keys.some((key) => key.includes(':ns-item(\\"App Home\\")')));
+  assert.ok(keys.some((key) => key.includes('["div[data-value=\\"web-frontend\\"] > .ns-badge')));
+  assert.ok(keys.some((key) => key.includes('["div[data-value=\\"App\\"] > .ns-dashboard__nav-')));
 });
 
 Deno.test('(a) the baseline contract rejects positional, malformed, unowned and zero allowances', () => {
@@ -134,30 +138,62 @@ Deno.test('(a) the baseline contract rejects positional, malformed, unowned and 
   const known = ['color-contrast', 'serious', ['.known']];
   assertStableBaseline(allowance(known));
   assert.throws(() => assertStableBaseline({ ...committed, schemaVersion: 1 }), /schemaVersion/);
+  for (const positional of ['li:nth-child(2) > a', 'li:first-child']) {
+    assert.throws(
+      () => assertStableBaseline(allowance(['color-contrast', 'serious', [positional]])),
+      /Positional axe fingerprint/,
+    );
+  }
   assert.throws(
-    () => assertStableBaseline(allowance(['color-contrast', 'serious', ['li:nth-child(2) > a']])),
-    /Positional axe fingerprint/,
-  );
-  assert.throws(
-    () => assertStableBaseline(allowance(['color-contrast', 'serious', ['li:first-child']])),
+    () => assertStableBaseline(allowance(['color-contrast', 'serious', ['#f', ['li:last-child']]])),
     /Positional axe fingerprint/,
   );
   assert.throws(
     () => assertStableBaseline(allowance(['color-contrast', 'minor', ['.x']])),
     /Malformed/,
   );
+  for (const target of [[], [''], ['#frame', []], [['#host', 3]]]) {
+    assert.throws(
+      () => assertStableBaseline(allowance(['color-contrast', 'serious', target])),
+      /Malformed/,
+      JSON.stringify(target),
+    );
+  }
   assert.throws(() => assertStableBaseline(allowance(['button-name', 'critical', ['.x']])), /debt/);
   assert.throws(() => assertStableBaseline(allowance(known, 0)), /positive integer/);
 });
 
-Deno.test('fingerprints refuse a positional target that was never stabilized', () => {
+Deno.test('frame and shadow-root targets are valid stable fingerprints', () => {
+  // Real axe output for a low-contrast node inside a shadow root inside a frame.
+  const target = ['#frame', ['#host', '#bad']];
+  assertStableBaseline({
+    ...committed,
+    cases: { '/x|light-390': { [JSON.stringify(['color-contrast', 'serious', target])]: 1 } },
+  });
+  assert.deepEqual(fingerprints([{ ...original, nodes: [{ target: target as never }] }]), {
+    '["color-contrast","serious",["#frame",["#host","#bad"]]]': 1,
+  });
+  assert.throws(
+    () => stabilizationPlan(['#frame', 'li:nth-child(2)'] as never),
+    /frame or shadow/,
+  );
+});
+
+Deno.test('positional detection ignores quoted values and escaped characters', () => {
+  assert.ok(isPositionalSelector('.a:nth-last-of-type(2)'));
+  assert.ok(isPositionalSelector('li:first-child > a'));
+  assert.ok(isPositionalSelector('.a:only-child'));
+  assert.ok(isPositionalTarget(['#frame', ['#host', 'li:nth-child(3)']] as never));
+  assert.ok(!isPositionalSelector('.ns-first-child-like[data-part="first-childish"]'));
+  assert.ok(!isPositionalSelector('div[data-value="a:first-child"]'));
+  assert.ok(!isPositionalSelector("a[title='step:nth-child(2)'] > span"));
+  assert.ok(!isPositionalSelector('.sm\\:first-child'));
+  assert.ok(!isPositionalTarget(['#frame', ['#host', '[data-value="x:last-child"]']] as never));
   assert.throws(
     () => fingerprints([{ ...original, nodes: [{ target: ['div:nth-child(3) > .x'] }] }]),
     /Positional axe fingerprint/,
   );
-  assert.ok(isPositionalSelector('.a:nth-last-of-type(2)'));
-  assert.ok(isPositionalSelector('.a:only-child'));
-  assert.ok(!isPositionalSelector('.ns-first-child-like[data-part="first-childish"]'));
+  fingerprints([{ ...original, nodes: [{ target: ['div[data-value="a:first-child"]'] }] }]);
 });
 
 Deno.test('axe target segments split on child combinators only, honoring escapes', () => {
@@ -173,96 +209,140 @@ Deno.test('axe target segments split on child combinators only, honoring escapes
   // A descendant or sibling combinator cannot be mapped to one ancestor, so it fails closed.
   assert.throws(() => splitChildSelectors('main div:nth-child(2) > .x'), /Unsupported/);
   assert.throws(() => splitChildSelectors('li:nth-child(2) + li > a'), /Unsupported/);
-  assert.throws(
-    () => stabilizationPlan([['iframe', 'li:nth-child(2)']] as never),
-    /frame or shadow/,
-  );
 });
 
-Deno.test('stable compounds use S3 part attributes and item identity, never position', () => {
-  const row = { depth: 2, tag: 'div', text: 'web-frontend live 2m ago' };
+Deno.test('stable compounds use S3 part attributes and item identity only, never text', () => {
+  const row = { depth: 2, tag: 'div' };
   assert.equal(
-    stableCompound({ ...row, attributes: { 'data-scope': 'data-table', 'data-part': 'row' } }),
-    'div[data-scope="data-table"][data-part="row"]:ns-item("web-frontend live 2m ago")',
+    stableCompound({
+      ...row,
+      attributes: { 'data-scope': 'data-table', 'data-part': 'row', 'data-value': 'web' },
+    }),
+    'div[data-scope="data-table"][data-part="row"][data-value="web"]',
   );
   assert.equal(
     stableCompound({
       ...row,
-      attributes: {
-        'data-scope': 'menu',
-        'data-part': 'item',
-        'data-slot': 'end',
-        'data-value': 'a',
-      },
+      attributes: { 'data-scope': 'menu', 'data-part': 'item', 'data-slot': 'end', id: 'm-1' },
     }),
-    'div[data-scope="menu"][data-part="item"][data-slot="end"][data-value="a"]',
+    'div[data-scope="menu"][data-part="item"][data-slot="end"][id="m-1"]',
+  );
+  // A part alone is a valid compound; the page must still prove it selects one node.
+  assert.equal(
+    stableCompound({ ...row, attributes: { 'data-scope': 'card', 'data-part': 'root' } }),
+    'div[data-scope="card"][data-part="root"]',
   );
   assert.equal(
-    stableCompound({ ...row, tag: 'article', attributes: { id: 'item-data-table' } }),
-    'article#item-data-table',
+    stableCompound({ ...row, tag: 'a', attributes: { href: '/a"b\\c' } }),
+    'a[href="/a\\"b\\\\c"]',
   );
-  const long = stableCompound({ ...row, attributes: {}, text: 'x'.repeat(120) });
-  assert.match(long, /^div:ns-item\("x{80}…#[0-9a-f]{8}"\)$/);
-  assert.notEqual(long, stableCompound({ ...row, attributes: {}, text: `${'x'.repeat(119)}y` }));
-  assert.throws(() => stableCompound({ ...row, attributes: {}, text: '' }), /no stable identity/);
+  assert.throws(() => stableCompound({ ...row, attributes: {} }), /no stable identity/);
+  assert.throws(
+    () => stableCompound({ ...row, attributes: { class: 'row' } }),
+    /no stable identity/,
+  );
 });
 
-/** Minimal DOM double: real `matches` and text walking are exercised by the browser spec. */
-class FakeText {
-  readonly nodeType = 3;
-  readonly childNodes: readonly never[] = [];
-  constructor(readonly nodeValue: string) {}
-}
+/** A DOM double with a small CSS engine: tags, classes, quoted attributes, `>` and nth-child. */
 class FakeElement {
   readonly nodeType = 1;
   parentElement: FakeElement | null = null;
-  readonly matching = new Set<string>();
   constructor(
     readonly tagName: string,
     readonly attributes: Record<string, string>,
-    readonly childNodes: Array<FakeElement | FakeText>,
+    readonly children: FakeElement[] = [],
   ) {
-    for (const child of childNodes) if (child instanceof FakeElement) child.parentElement = this;
+    for (const child of children) child.parentElement = this;
   }
   getAttribute(name: string): string | null {
     return this.attributes[name] ?? null;
   }
   matches(selector: string): boolean {
-    return this.matching.has(selector);
+    return matchesCompound(this, selector);
   }
 }
 
-/** Render rows in order and return the scanned violation, with real-shaped positional targets. */
-function scanRows(rows: readonly string[]) {
-  const selectors = new Map<string, FakeElement[]>();
-  const nodes: FingerprintNode[] = [];
-  const rowElements = rows.map((name, index) => {
-    const pill = new FakeElement('SPAN', { class: 'pill' }, [new FakeText('live')]);
-    const icon = new FakeElement('SPAN', { 'aria-hidden': 'true' }, [new FakeText('◫')]);
-    const row = new FakeElement(
-      'DIV',
-      { 'data-scope': 'data-table', 'data-part': 'row' },
-      [icon, new FakeElement('SPAN', {}, [new FakeText(name)]), pill],
-    );
-    // What axe emits: identical siblings are told apart only by sibling position.
-    const target = `div:nth-child(${index + 1}) > .pill`;
-    row.matching.add(`div:nth-child(${index + 1})`);
-    selectors.set(target, [pill]);
-    nodes.push({ target: [target] });
-    return row;
-  });
-  new FakeElement('SECTION', { class: 'ns-gallery-items' }, rowElements);
+function unescapeCss(value: string): string {
+  return value.replace(/\\([0-9a-f]{1,6}) ?/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/\\([\s\S])/g, '$1');
+}
+
+function matchesCompound(element: FakeElement, compound: string): boolean {
+  const attributes = [...compound.matchAll(/\[([\w-]+)="((?:\\[\s\S]|[^"\\])*)"\]/g)];
+  const bare = compound.replace(/\[[\w-]+="(?:\\[\s\S]|[^"\\])*"\]/g, '');
+  const tag = /^[a-z][\w-]*/i.exec(bare)?.[0];
+  if (tag && tag.toLowerCase() !== element.tagName.toLowerCase()) return false;
+  const classes = (element.attributes.class ?? '').split(/\s+/);
+  for (const [, name] of bare.matchAll(/\.([\w-]+)/g)) if (!classes.includes(name)) return false;
+  for (const [, name, value] of attributes) {
+    if (element.attributes[name] !== unescapeCss(value)) return false;
+  }
+  const nth = /:nth-child\((\d+)\)/.exec(bare)?.[1];
+  const siblings = element.parentElement?.children ?? [element];
+  return !nth || siblings.indexOf(element) + 1 === Number(nth);
+}
+
+function withDocument<T>(root: FakeElement, run: () => T): T {
+  const all: FakeElement[] = [];
+  const walk = (element: FakeElement) => {
+    all.push(element);
+    element.children.forEach(walk);
+  };
+  walk(root);
+  const matchesChain = (element: FakeElement | null, segments: readonly string[]): boolean => {
+    if (!segments.length) return true;
+    if (!element || !matchesCompound(element, segments.at(-1)!)) return false;
+    return matchesChain(element.parentElement, segments.slice(0, -1));
+  };
   const scope = globalThis as unknown as { document?: unknown };
   const previous = scope.document;
-  scope.document = { querySelectorAll: (selector: string) => selectors.get(selector) ?? [] };
+  scope.document = {
+    querySelectorAll: (selector: string) => {
+      const segments = splitChildSelectors(selector);
+      return all.filter((element) => matchesChain(element, segments));
+    },
+  };
   try {
-    for (const node of nodes) {
-      const plan = stabilizationPlan(node.target)!;
-      node.stableTarget = stableTarget(node.target, collectTargetDescriptors(plan));
-    }
+    return run();
   } finally {
     scope.document = previous;
   }
+}
+
+interface Row {
+  readonly name: string;
+  readonly value?: string;
+  readonly when?: string;
+  readonly failing?: boolean;
+}
+
+/**
+ * Render data-table rows in order, scan the failing ones the way axe reports them (identical
+ * siblings told apart only by `:nth-child`), then stabilize and confirm each target in the page.
+ */
+function scanRows(rows: readonly (string | Row)[]) {
+  const nodes: FingerprintNode[] = [];
+  const elements = rows.map((input) => {
+    const row = typeof input === 'string' ? { name: input, value: input } : input;
+    const attributes: Record<string, string> = { 'data-scope': 'data-table', 'data-part': 'row' };
+    if (row.value) attributes['data-value'] = row.value;
+    return new FakeElement('DIV', attributes, [
+      new FakeElement('SPAN', { class: 'name', title: row.name }),
+      new FakeElement('SPAN', { class: 'pill' }),
+      new FakeElement('SPAN', { class: 'when', title: row.when ?? '2m ago' }),
+    ]);
+  });
+  const root = new FakeElement('SECTION', { class: 'ns-gallery-items' }, elements);
+  withDocument(root, () => {
+    rows.forEach((input, index) => {
+      if (typeof input !== 'string' && input.failing === false) return;
+      const node: FingerprintNode = { target: [`div:nth-child(${index + 1}) > .pill`] };
+      const plan = stabilizationPlan(node.target)!;
+      node.stableTarget = stableTarget(node.target, collectTargetDescriptors(plan));
+      confirmStableTarget({ selector: plan.selector, stable: node.stableTarget[0] as string });
+      nodes.push(node);
+    });
+  });
   return { id: 'color-contrast', impact: 'serious' as const, nodes };
 }
 
@@ -276,8 +356,44 @@ Deno.test('(b) reordering identical gallery items preserves exact fingerprint id
   assert.deepEqual(fingerprints([after]), fingerprints([before]));
   verifyAccessibility([after], fingerprints([before]));
   assert.deepEqual(Object.keys(fingerprints([before])), [
-    '["color-contrast","serious",["div[data-scope=\\"data-table\\"][data-part=\\"row\\"]:ns-item(\\"billing-worker live\\") > .pill"]]',
-    '["color-contrast","serious",["div[data-scope=\\"data-table\\"][data-part=\\"row\\"]:ns-item(\\"web-frontend live\\") > .pill"]]',
+    '["color-contrast","serious",["div[data-scope=\\"data-table\\"][data-part=\\"row\\"][data-value=\\"billing-worker\\"] > .pill"]]',
+    '["color-contrast","serious",["div[data-scope=\\"data-table\\"][data-part=\\"row\\"][data-value=\\"web-frontend\\"] > .pill"]]',
+  ]);
+});
+
+Deno.test('(b) unrelated content inside a part never renames its finding', () => {
+  // Timestamps, labels and sibling order inside the row change; the row identity does not.
+  const before = scanRows([{ name: 'web-frontend', value: 'web', when: '2m ago' }]);
+  const after = scanRows([{ name: 'Web frontend (renamed)', value: 'web', when: '3h ago' }]);
+  assert.deepEqual(fingerprints([after]), fingerprints([before]));
+});
+
+Deno.test('(e) a stable target shared with a passing sibling fails before it can move', () => {
+  // Two identically labelled rows: the failing one cannot be told apart from the passing one.
+  for (const value of ['web', undefined]) {
+    assert.throws(
+      () =>
+        scanRows([
+          { name: 'web', value, failing: true },
+          { name: 'web', value, failing: false },
+        ]),
+      /select only the scanned node \(2 matches\)/,
+      String(value),
+    );
+    assert.throws(
+      () =>
+        scanRows([
+          { name: 'web', value, failing: false },
+          { name: 'web', value, failing: true },
+        ]),
+      /select only the scanned node \(2 matches\)/,
+      String(value),
+    );
+  }
+  // A single part without an item identity is unique, so its part alone identifies it.
+  const single = scanRows([{ name: 'web' }]);
+  assert.deepEqual(single.nodes[0].stableTarget, [
+    'div[data-scope="data-table"][data-part="row"] > .pill',
   ]);
 });
 
@@ -305,8 +421,16 @@ Deno.test('(d) stale and decreased stable allowances still fail', () => {
 });
 
 Deno.test('(e) distinct nodes that resolve to one stable selector collide instead of merging', () => {
+  const one = scanRows(['web-frontend']);
   assert.throws(
-    () => fingerprints([scanRows(['web-frontend', 'web-frontend'])]),
+    () =>
+      fingerprints([{
+        ...one,
+        nodes: [...one.nodes, {
+          target: ['div:nth-child(9) > .pill'],
+          stableTarget: one.nodes[0].stableTarget,
+        }],
+      }]),
     /Axe fingerprint collision/,
   );
   // An unchanged target that equals another node's stable target is a collision too.
@@ -324,27 +448,35 @@ Deno.test('(e) distinct nodes that resolve to one stable selector collide instea
   });
 });
 
-Deno.test('descriptor reads fail closed on ambiguous targets and wrong ancestors', () => {
-  const scope = globalThis as unknown as { document?: unknown };
-  const previous = scope.document;
-  const pill = new FakeElement('SPAN', {}, [new FakeText('live')]);
-  new FakeElement('DIV', { 'data-part': 'row' }, [pill]);
-  try {
-    scope.document = { querySelectorAll: () => [pill, pill] };
+Deno.test('identity reads fail closed on ambiguous targets, wrong ancestors and lost nodes', () => {
+  const pill = new FakeElement('SPAN', { class: 'pill' });
+  const twin = new FakeElement('SPAN', { class: 'pill' });
+  const root = new FakeElement('DIV', { 'data-part': 'row' }, [pill, twin]);
+  withDocument(root, () => {
     assert.throws(
-      () => collectTargetDescriptors({ selector: 'x', requests: [{ depth: 1, segment: 'div' }] }),
+      () =>
+        collectTargetDescriptors({ selector: '.pill', requests: [{ depth: 1, segment: 'div' }] }),
       /exactly one element \(2\)/,
     );
-    scope.document = { querySelectorAll: () => [pill] };
     assert.throws(
       () =>
         collectTargetDescriptors({
-          selector: 'div:nth-child(1) > span',
-          requests: [{ depth: 1, segment: 'div:nth-child(1)' }],
+          selector: 'span:nth-child(1)',
+          requests: [{ depth: 1, segment: 'section:nth-child(1)' }],
         }),
       /is not ancestor 1/,
     );
-  } finally {
-    scope.document = previous;
-  }
+    assert.throws(
+      () => confirmStableTarget({ selector: '.pill', stable: '.pill' }),
+      /exactly one element \(2\)/,
+    );
+    assert.throws(
+      () => confirmStableTarget({ selector: 'span:nth-child(1)', stable: '.missing' }),
+      /\(0 matches\)/,
+    );
+    assert.equal(
+      confirmStableTarget({ selector: 'span:nth-child(2)', stable: 'div > span:nth-child(2)' }),
+      1,
+    );
+  });
 });

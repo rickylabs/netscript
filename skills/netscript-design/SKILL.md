@@ -3,7 +3,7 @@ name: netscript-design
 description: 'Choose a Fresh UI theme and build or customize NetScript UI with its design language, token compatibility contract, quality method and self-audit. Use for visual design, theme selection and on-theme components; not backend architecture or generic Deno tooling.'
 ---
 
-<!-- Generated from canonical GUIDELINES.md; source SHA-256: 4c967452c8a86dc1f0dcc400d9e8d6c8ce377a9a080fcde96006339b0921e10f.
+<!-- Generated from canonical GUIDELINES.md; source SHA-256: b3e3f936ae15aa01ae1bc578aa5e74b33c64c04a0c6ae5a251b0f59b731e5497.
 Release links are filled in from the invoking CLI version during agent init. -->
 
 # NetScript design

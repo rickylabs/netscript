@@ -26,11 +26,28 @@ export const ITEM_ATTRIBUTES = [
 
 const POSITIONAL =
   /:(?:nth-child|nth-last-child|nth-of-type|nth-last-of-type)\(|:(?:first|last|only)-(?:child|of-type)(?![\w-])/;
-const MAX_ITEM_TEXT = 80;
 
-/** True when a selector identifies an element by sibling position rather than identity. */
+/** Selector text with quoted strings and escaped characters blanked, so values never match. */
+function selectorSyntax(selector: string): string {
+  return selector.replace(/\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/g, '_');
+}
+
+/**
+ * True when a selector identifies an element by sibling position rather than identity. Attribute
+ * values and escaped characters are ignored: `[data-value="a:first-child"]` is not positional.
+ */
 export function isPositionalSelector(selector: string): boolean {
-  return POSITIONAL.test(selector);
+  return POSITIONAL.test(selectorSyntax(selector));
+}
+
+/** Every selector string of an axe target, including frame and shadow-root parts. */
+function targetSelectors(target: unknown): string[] {
+  return Array.isArray(target) ? target.flatMap(targetSelectors) : [String(target)];
+}
+
+/** True when any selector of an axe target, frame and shadow parts included, is positional. */
+export function isPositionalTarget(target: AxeTarget): boolean {
+  return targetSelectors(target).some(isPositionalSelector);
 }
 
 /** Split a selector on top-level child combinators, honoring escapes, quotes and brackets. */
@@ -84,19 +101,18 @@ export interface StabilizationRequest {
   readonly segment: string;
 }
 
-/** DOM facts read from the ancestor at `depth` (0 is the scanned node itself). */
+/** Identity attributes read from the ancestor at `depth` (0 is the scanned node itself). */
 export interface TargetDescriptor {
   readonly depth: number;
   readonly tag: string;
   readonly attributes: Readonly<Record<string, string>>;
-  readonly text: string;
 }
 
 /** Plan the ancestor reads for a positional axe target, or `undefined` when none is needed. */
 export function stabilizationPlan(
   target: AxeTarget,
 ): { readonly selector: string; readonly requests: readonly StabilizationRequest[] } | undefined {
-  if (!isPositionalSelector(JSON.stringify(target))) return undefined;
+  if (!isPositionalTarget(target)) return undefined;
   if (target.length !== 1 || typeof target[0] !== 'string') {
     throw new Error(
       `Positional axe target crosses a frame or shadow root: ${JSON.stringify(target)}`,
@@ -111,10 +127,11 @@ export function stabilizationPlan(
 }
 
 /**
- * Read stable identity facts for positional ancestors of one axe target.
+ * Read identity attributes for the positional ancestors of one axe target.
  *
  * Runs inside the page through `page.evaluate`, so it must stay self-contained: no imports and no
- * references to module scope. Every attribute list is repeated here for that reason.
+ * references to module scope. The attribute list is repeated here for that reason. Descendant
+ * text is never read: copy, link order and timestamps inside a part are not its identity.
  */
 export function collectTargetDescriptors(
   input: { readonly selector: string; readonly requests: readonly StabilizationRequest[] },
@@ -127,24 +144,6 @@ export function collectTargetDescriptors(
       `Axe target must match exactly one element (${found.length}): ${input.selector}`,
     );
   }
-  const textOf = (root: Node): string => {
-    const parts: string[] = [];
-    const visit = (node: Node): void => {
-      if (node.nodeType === 3) {
-        const value = (node.nodeValue ?? '').trim();
-        if (value) parts.push(value);
-        return;
-      }
-      const element = node as Element;
-      const tag = element.tagName?.toLowerCase();
-      if (tag === 'script' || tag === 'style' || tag === 'template') return;
-      // Decorative glyphs are not item identity; an icon swap must not rename a finding.
-      if (node !== root && element.getAttribute?.('aria-hidden') === 'true') return;
-      for (const child of Array.from(node.childNodes)) visit(child);
-    };
-    visit(root);
-    return parts.join(' ').replace(/\s+/g, ' ');
-  };
   return input.requests.map(({ depth, segment }) => {
     let element: Element | null = found[0];
     for (let step = 0; step < depth && element; step++) element = element.parentElement;
@@ -158,51 +157,61 @@ export function collectTargetDescriptors(
       const value = element.getAttribute(name);
       if (value !== null) attributes[name] = value;
     }
-    return { depth, tag: element.tagName.toLowerCase(), attributes, text: textOf(element) };
+    return { depth, tag: element.tagName.toLowerCase(), attributes };
   });
 }
 
-function cssString(value: string): string {
-  return JSON.stringify(value);
-}
-
-function cssIdentifier(value: string): string {
-  return value.replace(/^-?\d|[^\w-]/g, (match) => `\\${match}`);
-}
-
-/** Deterministic 32-bit FNV-1a, used only to shorten long item text without losing identity. */
-function fnv1a(value: string): string {
-  let hash = 0x811c9dc5;
-  for (const byte of new TextEncoder().encode(value)) {
-    hash ^= byte;
-    hash = Math.imul(hash, 0x01000193);
+/**
+ * Confirm in the page that a stable target selects the scanned node and nothing else.
+ *
+ * Runs inside the page through `page.evaluate` and must stay self-contained. A stable target that
+ * also selects a passing sibling (two rows with the same identity) would let an allowance move to
+ * a different node unnoticed, so it fails instead.
+ */
+export function confirmStableTarget(
+  input: { readonly selector: string; readonly stable: string },
+): number {
+  const scanned = globalThis.document.querySelectorAll(input.selector);
+  if (scanned.length !== 1) {
+    throw new Error(
+      `Axe target must match exactly one element (${scanned.length}): ${input.selector}`,
+    );
   }
-  return (hash >>> 0).toString(16).padStart(8, '0');
+  const matches = globalThis.document.querySelectorAll(input.stable);
+  if (matches.length !== 1 || matches[0] !== scanned[0]) {
+    throw new Error(
+      `Stable axe target must select only the scanned node (${matches.length} matches); give ` +
+        `the repeated part a unique id or data-value: ${input.stable}`,
+    );
+  }
+  return matches.length;
+}
+
+/** A CSS string literal; quotes, backslashes and control characters use CSS escapes. */
+function cssString(value: string): string {
+  const escaped = value.replace(/["\\]/g, '\\$&')
+    .replace(/[\n\r\t\f\v]/g, (char) => `\\${char.charCodeAt(0).toString(16)} `);
+  return `"${escaped}"`;
 }
 
 /**
- * Stable compound for one ancestor: tag, S3 part attributes, then the first item identity
- * (an identifying attribute, else the item's normalized text). Never uses sibling position.
+ * Stable compound for one ancestor: its tag, its S3 part attributes, then its first item identity
+ * attribute. The result is plain CSS, so the page can prove it selects one node. It never uses
+ * sibling position or descendant text; an ancestor with neither part nor item identity fails.
  */
 export function stableCompound(descriptor: TargetDescriptor): string {
   const { attributes } = descriptor;
   const part = PART_ATTRIBUTES.filter((name) => name in attributes)
     .map((name) => `[${name}=${cssString(attributes[name])}]`).join('');
   const itemName = ITEM_ATTRIBUTES.find((name) => attributes[name]);
-  const text = descriptor.text.length > MAX_ITEM_TEXT
-    ? `${descriptor.text.slice(0, MAX_ITEM_TEXT)}…#${fnv1a(descriptor.text)}`
-    : descriptor.text;
-  const item = itemName === 'id'
-    ? `#${cssIdentifier(attributes.id)}`
-    : itemName
-    ? `[${itemName}=${cssString(attributes[itemName])}]`
-    : text
-    ? `:ns-item(${cssString(text)})`
-    : '';
+  const item = itemName ? `[${itemName}=${cssString(attributes[itemName])}]` : '';
   if (!part && !item) {
-    throw new Error(`Positional axe target ancestor ${descriptor.tag} has no stable identity`);
+    throw new Error(
+      `Positional axe target ancestor ${descriptor.tag} has no stable identity; give it an S3 ` +
+        `data-part/data-slot or an item attribute (${ITEM_ATTRIBUTES.join(', ')})`,
+    );
   }
-  return itemName === 'id' ? `${descriptor.tag}${item}${part}` : `${descriptor.tag}${part}${item}`;
+  return `${descriptor.tag}${part}${item}`;
 }
 
 /** Replace each positional segment of an axe target with its stable compound. */
@@ -231,6 +240,7 @@ export function stableTarget(
  *
  * Keys use the stable target when one was attached. A positional key, or two distinct scanned
  * nodes that resolve to one key (a selector collision), fails instead of merging their counts.
+ * `confirmStableTarget` additionally proves in the page that a stable key excludes passing nodes.
  */
 export function fingerprints(violations: readonly Violation[]): Record<string, number> {
   const counts: Record<string, number> = {};
@@ -240,7 +250,7 @@ export function fingerprints(violations: readonly Violation[]): Record<string, n
     for (const node of violation.nodes) {
       const target = node.stableTarget ?? node.target;
       const key = JSON.stringify([violation.id, violation.impact, target]);
-      if (isPositionalSelector(JSON.stringify(target))) {
+      if (isPositionalTarget(target)) {
         throw new Error(`Positional axe fingerprint; attach a stable part/slot target: ${key}`);
       }
       const raw = JSON.stringify(node.target);
@@ -287,6 +297,15 @@ export interface AxeBaseline {
   readonly cases: Readonly<Record<string, Readonly<Record<string, number>>>>;
 }
 
+/** An axe target: selectors per frame, where a shadow-root path is a nested selector list. */
+function isAxeTarget(value: unknown): boolean {
+  const selector = (part: unknown) => typeof part === 'string' && part.length > 0;
+  return Array.isArray(value) && value.length > 0 &&
+    value.every((part) =>
+      selector(part) || (Array.isArray(part) && part.length > 0 && part.every(selector))
+    );
+}
+
 /** Fail closed on a baseline that could hide a finding: positional keys, bad counts or no debt. */
 export function assertStableBaseline(baseline: AxeBaseline): void {
   if (baseline.schemaVersion !== 2) {
@@ -297,10 +316,9 @@ export function assertStableBaseline(baseline: AxeBaseline): void {
       const parsed = JSON.parse(key) as unknown;
       if (
         !Array.isArray(parsed) || parsed.length !== 3 || typeof parsed[0] !== 'string' ||
-        (parsed[1] !== 'serious' && parsed[1] !== 'critical') || !Array.isArray(parsed[2]) ||
-        !parsed[2].length || parsed[2].some((part) => typeof part !== 'string')
+        (parsed[1] !== 'serious' && parsed[1] !== 'critical') || !isAxeTarget(parsed[2])
       ) throw new Error(`Malformed axe fingerprint in ${name}: ${key}`);
-      if (isPositionalSelector(key)) {
+      if (isPositionalTarget(parsed[2] as AxeTarget)) {
         throw new Error(`Positional axe fingerprint in ${name}: ${key}`);
       }
       if (!Number.isInteger(count) || count < 1) {
