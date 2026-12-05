@@ -12,6 +12,11 @@ The guidelines define the token contract every theme follows (§1 to §3), the m
 and checking a theme (§4 and §5), the existing themes (§6), and the steps for adding and shipping a
 new one (§7 and §8).
 
+Themes and tokens are layer L2 of the five-layer Fresh UI stack. The
+[architecture spec](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
+defines every layer, the packages that ship them, and how the earlier layer numbers used below (L2
+for registry components) map to it.
+
 > **Status: token names are provisional.** The role names below are the current Figma contract. The
 > tokens build (#2414) turns them into DTCG 2025.10 tokens with resolver modes. The component
 > anatomy spec (#2416) freezes anatomy and data-attribute variants. Until both land, treat names as

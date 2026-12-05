@@ -1,0 +1,26 @@
+@layer components {
+  .ns-card {
+    display: grid;
+    gap: var(--ns-space-3);
+    background: var(--ns-color-surface);
+  }
+
+  .ns-card [data-part='title'] {
+    font-weight: var(--ns-weight-heading);
+  }
+}
+
+@supports (container-type: inline-size) {
+  .ns-card {
+    container-type: inline-size;
+  }
+}
+
+@keyframes ns-card-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

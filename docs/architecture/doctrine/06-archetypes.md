@@ -368,7 +368,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-08-12. This table uses the same 38 top-level paths as the verdict table in
+Measured 2026-08-12. This table uses the same 39 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |
@@ -387,6 +387,7 @@ Measured 2026-08-12. This table uses the same 38 top-level paths as the verdict 
 | `packages/directory-ldap` | 2 — Integration |
 | `packages/fresh` | 4 — DSL/Builder |
 | `packages/fresh-ui` | 4 — DSL/Builder |
+| `packages/fresh-ui-themes` | 1 — Small Contract |
 | `packages/kv` | 2 — Integration |
 | `packages/logger` | 2 — Integration |
 | `packages/mcp` | 2 — Integration |

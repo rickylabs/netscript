@@ -1,5 +1,5 @@
 import { registryJson } from '../../../packages/fresh-ui/src/registry/assets/registry.generated.ts';
-import { FRESH_UI_REGISTRY_CONTENT } from '../../../packages/fresh-ui/registry.generated.ts';
+import { FRESH_UI_REGISTRY_CONTENT } from '../../../packages/fresh-ui/registry.ts';
 import type { RegistryItem } from '../../../packages/fresh-ui/src/registry/registry-contract.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import { exportFigmaTokenBundle } from '../../../packages/fresh-ui/src/tokens/adapters/figma/figma-round-trip.ts';
