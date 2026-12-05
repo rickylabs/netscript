@@ -140,6 +140,13 @@ desktop resize, a busy Button keeping focus, width and label position under real
 blocking implicit form submission, forced-colors spinner contrast, a visible geometric `info` dot,
 and icon strokes rasterized at 14, 16, 20 and 24 pixels against a scaling-stroke control.
 
+`gap-tests/toast.spec.ts` loads `/?fixture=toast`, which mounts the real Toast island alone; its
+fixed position and patched timers would otherwise affect the shared page. With animations disabled
+and Playwright's clock paused, a second dismissal after the exit fallback is armed must not cancel
+it. Unmounting mid-exit must release the exit timer and the `animationend` listener. A 30 ms app
+animation on the wrapper, a same-named animation on a pseudo-element and a bubbling child
+animation must not end the toast before its own exit animation does.
+
 `gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
 the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
 does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to

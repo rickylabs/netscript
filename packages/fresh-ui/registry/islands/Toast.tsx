@@ -28,6 +28,10 @@ const TOAST_LABELS: Record<RegistryToastType, string> = {
   info: 'Notice',
 };
 
+/** The keyframes that end a toast; other animations on the wrapper, its pseudo-elements or its
+ * children never hide it. */
+const TOAST_EXIT_ANIMATION = 'ns-toast-exit';
+
 /** Longest computed animation duration plus delay of an element, in milliseconds. */
 function animationMilliseconds(element: Element): number {
   const style = globalThis.getComputedStyle(element);
@@ -52,7 +56,7 @@ export default function Toast(
 ): VNode | null {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const exitTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const exitingRef = useRef(false);
   const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const countdownStartedAtRef = useRef<number>(0);
   const remainingTimeRef = useRef<number>(duration);
@@ -61,13 +65,10 @@ export default function Toast(
   const [instanceKey, setInstanceKey] = useState('');
   const [paused, setPaused] = useState(false);
 
+  // Countdown and URL timers only: the exit effect owns its own timer and listener.
   const cleanup = () => {
     if (exitTimeoutRef.current) {
       globalThis.clearTimeout(exitTimeoutRef.current);
-    }
-
-    if (hideTimeoutRef.current) {
-      globalThis.clearTimeout(hideTimeoutRef.current);
     }
 
     if (urlCleanupTimeoutRef.current) {
@@ -97,25 +98,32 @@ export default function Toast(
     applyCleanUrl();
   };
 
+  // Idempotent: once the toast is exiting, further dismissals are no-ops.
   const dismiss = () => {
+    if (exitingRef.current) return;
+    exitingRef.current = true;
     cleanup();
     setExiting(true);
   };
 
-  // The exit animation owns the timing (`--ns-motion-duration-exit`); hide when it ends. The
-  // fallback timer reads the computed duration for environments where animations never run.
+  // The exit animation owns the timing (`--ns-motion-duration-exit`); hide when the wrapper's own
+  // exit keyframes end. The fallback timer reads the computed duration for environments where
+  // animations never run. This effect alone owns both and releases them on unmount.
   useEffect(() => {
     const wrapper = wrapperRef.current;
     if (!exiting || !wrapper) return;
     const hide = () => setVisible(false);
     const onAnimationEnd = (event: AnimationEvent) => {
-      if (event.target === wrapper) hide();
+      if (
+        event.target === wrapper && event.animationName === TOAST_EXIT_ANIMATION &&
+        !event.pseudoElement
+      ) hide();
     };
     wrapper.addEventListener('animationend', onAnimationEnd);
-    hideTimeoutRef.current = globalThis.setTimeout(hide, animationMilliseconds(wrapper) + 50);
+    const fallback = globalThis.setTimeout(hide, animationMilliseconds(wrapper) + 50);
     return () => {
       wrapper.removeEventListener('animationend', onAnimationEnd);
-      if (hideTimeoutRef.current) globalThis.clearTimeout(hideTimeoutRef.current);
+      globalThis.clearTimeout(fallback);
     };
   }, [exiting]);
 
@@ -161,6 +169,7 @@ export default function Toast(
     }
 
     cleanup();
+    exitingRef.current = false;
     setVisible(true);
     setExiting(false);
     setPaused(false);
