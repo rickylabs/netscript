@@ -5,9 +5,10 @@ Builder slice for #2584 (follow-up of #2416, Wave 0 of epic #2784). Branch
 
 ## Checkpoint audit (`3249723` -> current main)
 
-- **Ported:** 16 new Layout/AI/Docs identities (scroll-area, aspect-ratio, resizable, marker,
+- **Ported:** 17 new Layout/AI/Docs identities (scroll-area, aspect-ratio, resizable, marker,
   trace, attachment, message-scroller, questionnaire, file-path-chip, attribute-chip, file-tree,
-  figure, toc, anchor-nav, ruled-grid, hero) with contracts, fixtures and gap specs; StatsGrid,
+  figure, toc, anchor-nav, ruled-grid, hero, direction; all but direction own a stylesheet) with
+  contracts, fixtures and gap specs, plus the `section-navigation` support item; StatsGrid,
   DataTable and DataGrid audits; WindowChrome and TrayMenu audits; section navigation; the
   `sidebar-support` navigation model (nested groups, level, count, marker, chevron); docs/chat
   layouts, rail and floating/inset shell variants; native modal close ownership for Dialog/Sheet;
@@ -73,6 +74,17 @@ restore byte-identical and pass.
 - `deno task gen:agent-docs-prose` 0 (after the docs previews); `gen:publish-assets` 0
 - `npx playwright test -c gap.playwright.config.ts` 0 (891: 867 pass, 24 skipped)
 - `css-budget-rejection-proof.sh` 0
+
+After merging current `main` (#2838) and regenerating the MCP carriers:
+
+- `deno task --cwd packages/fresh-ui test` 0 (1,020 passed, 0 failed)
+- `check:design-skill`, `check:assets-barrel`, `check:agent-docs-prose`,
+  `check:mcp-export-corpus`, `check:publish-assets` all 0; `registry:embed:check` 0;
+  `tokens:check` 0
+- `deno task arch:check` 0; `deno task quality:scan` 0
+- CI gallery replay: `fresh-ui-css-tests` 0, `fresh-ui-css-parity` 0, local-source `init` 0,
+  `ui:add theme-previews` 0, `fresh-ui-browser-contract` 0 (18 passed; run with the host's
+  Chromium library shim unset, which otherwise blocks its `--allow-run=node` subprocess)
 
 Screenshots (Light and Dark, 390 and 1280; dialog requests, dialog surfaces, notifications,
 updates): `.llm/tmp/2584/shots/` (16 PNG, not committed).
