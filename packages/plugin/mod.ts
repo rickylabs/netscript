@@ -96,11 +96,21 @@ export type {
   VerifiableRuntimeConfigContribution,
 } from './src/diagnostics/mod.ts';
 export {
+  FRONTEND_FRAMEWORKS,
+  FRONTEND_POINTER_INVALID,
+  parseFrontendContributionPointer,
   parsePluginManifest,
   PLUGIN_MANIFEST_SCHEMA_VERSION,
   PluginInstallerManifestSchema,
+  validateFrontendPointerAtGenerateTime,
 } from './src/protocol/mod.ts';
 export type {
+  FrontendContributionPointer,
+  FrontendFramework,
+  FrontendPointerIssue,
+  FrontendPointerParseResult,
+  FrontendPointerValidationError,
+  FrontendPointerValidationResult,
   PluginInstallerManifest,
   PluginInstallerManifestSchemaIssue,
   PluginInstallerManifestValidator,

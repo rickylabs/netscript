@@ -1,5 +1,43 @@
 # Architecture Debt Registry
 
+## packages/cli — frontend handshake probe and doctor drift check (`cli-frontend-handshake-929`)
+
+- **ID:** `cli-frontend-handshake-929`.
+- **Reason:** The frontend-contribution W1 pointer slice (issues #929 and #1474, epic #922) adds a
+  generate-time handshake derivation and a doctor drift check. Measured with
+  `check-doctrine` through `deno task arch:check` against `origin/main` `76ff2ba25`, `packages/cli`
+  goes from `FAIL=0 WARN=73` to `FAIL=0 WARN=74` with these deltas:
+  - **A13 (new):** `src/kernel/adapters/config/plugin-manifest/frontend-handshake-probe-child.ts`
+    calls `Deno.exit`. It is a bounded child-process entrypoint, like the existing
+    `configured-plugin-manifest-probe-child.ts` (same WARN on `main`). It must end the process
+    even when imported plugin code leaves timers or sockets open; the parent reads the exit code
+    and the single result line.
+  - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
+    goes from **998 to 1028** lines (dependency field, report wiring, and a 17-line
+    `diagnoseFrontendHandshakes`). `src/public/features/root/public-command-dependencies.ts` goes
+    from **575 to 592** lines (composition-root wiring).
+  - **F-16 (deepened):** `src/public/features/plugins/doctor/` goes from **14 to 15** immediate
+    children for `frontend-handshake-drift.ts`. That file keeps the finding-to-check mapping out of
+    the 1000-line use case, matching the sibling `runtime-registry-drift.ts`.
+  New kernel files sit in directories under the cap: `src/kernel/application/plugin/` (5 to 10) and
+  `src/kernel/adapters/config/plugin-manifest/` (6 to 9).
+- **Why deferred / cost:** Splitting the doctor use case and the composition root is a separate CLI
+  restructuring. This slice adds no new responsibility to either file beyond wiring, and keeps the
+  new logic in focused kernel modules. The accepted cost is +30 and +17 lines in two over-cap
+  files, one sibling file in an over-cap directory, and one A13 site with the same rationale as an
+  existing one.
+- **Owner:** CLI maintainers.
+- **Target:** When the frontend registry emitters and the doctor contribution-state checks land in
+  the W2 wave, fold the handshake cache into the generated frontend registry, then split
+  `doctor-plugin-use-case.ts` by report family so the doctor directory and use case return under
+  their caps.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Created:** 2026-12-05.
+- **Status:** open, DEBT_ACCEPTED.
+- **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
+  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, no F-16 warning for
+  `src/public/features/plugins/doctor/`, and A13 only for documented probe-child entrypoints.
+
 ## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
 
 - **ID:** `sdk-in-process-transport-type-closure-451`.

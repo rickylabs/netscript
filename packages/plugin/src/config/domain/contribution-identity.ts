@@ -1,3 +1,4 @@
+import { parseFrontendContributionPointer } from '../../protocol/frontend-pointer.ts';
 import type { PluginContributions } from './plugin-contributions.ts';
 
 /**
@@ -5,7 +6,8 @@ import type { PluginContributions } from './plugin-contributions.ts';
  *
  * - `root`: one namespace shared by every plugin the root host composes (service names, topics).
  * - `plugin`: unique within the declaring plugin only (plugin-relative paths, contract versions).
- * - `singleton`: a single value per plugin (`aspire`, `doctor`); it never merges into a shared slot.
+ * - `singleton`: a single value per plugin (`aspire`, `doctor`, `frontend`); it never merges into a
+ *   shared slot.
  */
 export type ContributionIdentityScope = 'root' | 'plugin' | 'singleton';
 
@@ -37,6 +39,11 @@ function keyedEntries(key: string): ContributionIdentityRule['identities'] {
 
 function singletonModule(value: unknown): readonly string[] | undefined {
   return typeof value === 'string' && value.length > 0 ? [value] : undefined;
+}
+
+function frontendPointer(value: unknown): readonly string[] | undefined {
+  const parsed = parseFrontendContributionPointer(value, 'contribution');
+  return parsed.ok ? [parsed.pointer.export] : undefined;
 }
 
 function cliDoctorChecks(value: unknown): readonly string[] | undefined {
@@ -80,6 +87,7 @@ export const CONTRIBUTION_IDENTITY_RULES: Readonly<
     migrations: rule('plugin', keyedEntries('name')),
     aspire: rule('singleton', singletonModule),
     doctor: rule('singleton', singletonModule),
+    frontend: rule('singleton', frontendPointer),
   } satisfies { readonly [Key in ContributionKey]-?: ContributionIdentityRule },
 );
 

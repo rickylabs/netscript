@@ -7,6 +7,7 @@ import {
 import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../constants/scaffold/scaffold-files.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
+import type { InstalledInstallerManifest } from '../../application/plugin/frontend-handshake.ts';
 import { extractPluginSpecifiers } from './netscript-config-plugin.ts';
 
 const SCAFFOLD_PLUGIN_MANIFEST = 'scaffold.plugin.json';
@@ -65,6 +66,42 @@ export async function readInstalledDeclarations(
   return [...declarations.values()].sort((left, right) =>
     left.canonicalName.localeCompare(right.canonicalName)
   );
+}
+
+/**
+ * Read every installed `scaffold.plugin.json` copy from configured and conventional directories.
+ *
+ * The host-owned `netscriptInstall` metadata block is removed; every other key is kept as written.
+ */
+export async function readInstalledInstallerManifests(
+  projectRoot: string,
+  fs: FileSystemPort,
+): Promise<InstalledInstallerManifest[]> {
+  const directories = [...await readConfiguredPluginDirectories(projectRoot, fs)];
+  for (const root of [projectRoot, join(projectRoot, SCAFFOLD_DIRS.PLUGINS)]) {
+    if (!await fs.exists(root)) continue;
+    for (const entry of await fs.readDir(root)) {
+      if (entry.isDirectory) directories.push(join(root, entry.name));
+    }
+  }
+  const seen = new Set<string>();
+  const manifests: InstalledInstallerManifest[] = [];
+  for (const directory of directories) {
+    const path = join(directory, SCAFFOLD_PLUGIN_MANIFEST);
+    if (seen.has(path) || !await fs.exists(path)) continue;
+    seen.add(path);
+    const value: unknown = JSON.parse(await fs.readFile(path));
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const { netscriptInstall: _installMetadata, ...installerManifest } = value as Record<
+        string,
+        unknown
+      >;
+      manifests.push({ path, value: installerManifest });
+    } else {
+      manifests.push({ path, value });
+    }
+  }
+  return manifests;
 }
 
 /** Resolve local plugin specifiers declared by netscript.config.ts. */

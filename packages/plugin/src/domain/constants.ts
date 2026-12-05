@@ -24,7 +24,8 @@ export type ContributionAxis =
   | 'e2e'
   | 'telemetry'
   | 'migration'
-  | 'aspire';
+  | 'aspire'
+  | 'frontend';
 
 /** Supported plugin contribution axes. */
 export const CONTRIBUTION_AXES: readonly ContributionAxis[] = [
@@ -39,6 +40,7 @@ export const CONTRIBUTION_AXES: readonly ContributionAxis[] = [
   'telemetry',
   'migration',
   'aspire',
+  'frontend',
 ] as const;
 
 /** Supported plugin lifecycle hook name value. */

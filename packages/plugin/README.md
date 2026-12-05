@@ -211,6 +211,7 @@ process-owned disposal to the embedding host.
 | `./health`        | Background child state, bounded restart policy, and the child HTTP health transport                                                                      |
 | `./adapter`       | The adapter seam deployable plugins expose and hosts drive                                                                                               |
 | `./config`        | Configuration surfaces for host tooling                                                                                                                  |
+| `./protocol`      | The `scaffold.plugin.json` installer manifest schema, the frontend pointer type, and its generate-time validator                                        |
 | `./cli`           | Plugin CLI command-group plumbing and argument parsing                                                                                                   |
 | `./sdk`           | Plugin discovery for external tooling                                                                                                                    |
 | `./contract-base` | The base oRPC contract every plugin API contract extends                                                                                                 |
@@ -247,6 +248,47 @@ if (!result.ok) {
 **Breaking:** unknown contribution keys now fail validation; they are no longer ignored. Rename a
 misspelled key to the documented one. The per-key identity and scope rules are listed in the
 [plugin reference](https://rickylabs.github.io/netscript/reference/plugin/#root-composition-validation).
+
+## Point to frontend contributions
+
+A plugin that ships UI points at one package export with `.withFrontend()`. The pointer is exactly
+`{ export, framework: 'fresh' }`; the pointed-to module default-exports its contribution envelopes,
+and the host reads each envelope's contract family and major from that module when it generates
+plugin output. The pointer never repeats them, so there is one place to change a contract major.
+
+```ts
+import { definePlugin } from '@netscript/plugin';
+
+const plugin = definePlugin('@acme/plugin-crons', '1.0.0')
+  .withFrontend({ export: './frontend', framework: 'fresh' })
+  .build();
+```
+
+Declare the same pointer in `scaffold.plugin.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "@acme/plugin-crons",
+  "frontend": { "export": "./frontend", "framework": "fresh" }
+}
+```
+
+`.withFrontend()` throws `PluginValidationError` for an unknown key, a framework other than
+`fresh`, or an export that is absolute, escapes the package with `..`, or contains a backslash, NUL
+byte, or percent-encoded delimiter. `netscript generate plugins` applies the same rules to the
+manifest block through `validateFrontendPointerAtGenerateTime` and fails with the plugin's name when
+the block is malformed. `netscript plugin doctor` reports when a frontend module's contract family
+or major no longer matches what `generate plugins` recorded.
+
+## Installer manifest compatibility
+
+`parsePluginManifest` keeps top-level keys it does not know. A manifest written for a newer host,
+with an extra block such as `frontend`, still parses on an older host, which ignores the block.
+`schemaVersion` stays `1` for these additive blocks and changes only for a change an older host
+cannot safely ignore. Every known block stays strict: an unknown key inside `capabilities`,
+`scaffolder`, `provider`, `officialSource`, `linking`, `postScripts`, or `databaseRequirement` is
+still a parse error.
 
 ## Extend SDK discovery
 
