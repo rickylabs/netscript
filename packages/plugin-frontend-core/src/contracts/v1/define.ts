@@ -12,6 +12,14 @@ import {
   isContributionId,
 } from '@netscript/devtools-core';
 import {
+  assertBudgets,
+  assertKindFields,
+  assertRequires,
+  invalid,
+  isPlainRecord,
+  ownField,
+} from './authoring-checks.ts';
+import {
   APP_FAMILY,
   type AppContributionBase,
   type AppContributionEnvelope,
@@ -30,7 +38,7 @@ import type {
   ProcedureContribution,
   RouteContribution,
 } from './kinds.ts';
-import { isPortableJson, isStandardSchema, snapshotAuthoring } from './snapshot.ts';
+import { snapshotAuthoring } from './snapshot.ts';
 import type { ZoneContribution } from './zones.ts';
 
 /**
@@ -135,13 +143,18 @@ const GROUP_KINDS = [
  * ```
  */
 export function defineFrontend(definition: FrontendDefinition): AppContributionEnvelope {
-  const { pluginKind, base } = definition;
+  if (!isPlainRecord(definition)) {
+    throw invalid('a frontend definition must be a plain object', 'definition');
+  }
+  const pluginKind = ownField(definition, 'pluginKind');
   if (!isContributionId(pluginKind)) {
     throw invalid(
       `pluginKind "${String(pluginKind)}" must be a lowercase slug`,
       String(pluginKind),
     );
   }
+  const authored: object = snapshotAuthoring(definition, pluginKind);
+  const base = ownField(authored, 'base');
   if (base !== undefined && (typeof base !== 'string' || !base.startsWith('/'))) {
     throw invalid(`base "${String(base)}" must start with "/"`, pluginKind);
   }
@@ -149,17 +162,7 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
   const contributions: AppContributionBase[] = [];
   const ids = new Set<string>();
   for (const [group, kind] of GROUP_KINDS) {
-    for (const authored of definition[group] ?? []) {
-      const contribution = snapshotAuthoring(
-        authored as AppContributionBase & { readonly kind: string },
-        pluginKind,
-      );
-      if (contribution.kind !== kind) {
-        throw invalid(
-          `"${contribution.id}" is listed under ${group} but declares kind "${contribution.kind}"`,
-          contribution.id,
-        );
-      }
+    for (const contribution of readGroup(authored, group, kind, pluginKind)) {
       assertBase(contribution);
       assertKindFields(contribution);
       if (ids.has(contribution.id)) {
@@ -173,13 +176,9 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
       contributions.push(contribution);
     }
   }
-  const requires = definition.requires === undefined
-    ? undefined
-    : snapshotAuthoring(definition.requires, pluginKind);
+  const requires = ownField(authored, 'requires');
   assertRequires(requires, pluginKind);
-  const budgets = definition.budgets === undefined
-    ? undefined
-    : snapshotAuthoring(definition.budgets, pluginKind);
+  const budgets = ownField(authored, 'budgets');
   assertBudgets(budgets, pluginKind);
 
   return Object.freeze({
@@ -189,6 +188,34 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
     contributions: Object.freeze(contributions),
     ...(requires === undefined ? {} : { requires }),
     ...(budgets === undefined ? {} : { budgets }),
+  });
+}
+
+/**
+ * Read one snapshotted contribution group: absent, or a list of objects that each declare the
+ * group's kind.
+ */
+function readGroup(
+  authored: object,
+  group: string,
+  kind: AppContributionKind,
+  pluginKind: string,
+): readonly (AppContributionBase & { readonly kind: string })[] {
+  const list = ownField(authored, group);
+  if (list === undefined) return [];
+  if (!Array.isArray(list)) {
+    throw invalid(`plugin "${pluginKind}" ${group} must be a list`, pluginKind);
+  }
+  return list.map((item: unknown) => {
+    if (!isPlainRecord(item)) {
+      throw invalid(`plugin "${pluginKind}" ${group} must hold contribution objects`, pluginKind);
+    }
+    const declared = ownField(item, 'kind');
+    if (declared !== kind) {
+      const id = String(ownField(item, 'id'));
+      throw invalid(`"${id}" is listed under ${group} but declares kind "${String(declared)}"`, id);
+    }
+    return item as AppContributionBase & { readonly kind: string };
   });
 }
 
@@ -271,142 +298,4 @@ function assertBase(contribution: AppContributionBase): void {
   if (typeof contribution.title !== 'string' || contribution.title.length === 0) {
     throw invalid(`contribution "${contribution.id}" needs a non-empty title`, contribution.id);
   }
-}
-
-/** One kind's extra field check; it reads the snapshotted contribution's own fields. */
-type KindFieldCheck = (contribution: AppContributionBase) => void;
-
-/** Kind-specific field checks, keyed by kind; kinds without extra fields have no entry. */
-const KIND_FIELD_CHECKS: ReadonlyMap<string, KindFieldCheck> = new Map<string, KindFieldCheck>([
-  ['route', (route) => assertBudgets(ownField(route, 'budgets'), route.id)],
-  ['island', (island) => assertModuleSpec(ownField(island, 'moduleSpec'), island.id)],
-  [
-    'descriptor',
-    (descriptor) =>
-      assertDescriptorFields(
-        descriptor.id,
-        ownField(descriptor, 'schema'),
-        ownField(descriptor, 'tabs'),
-      ),
-  ],
-]);
-
-function assertKindFields(contribution: AppContributionBase & { readonly kind: string }): void {
-  KIND_FIELD_CHECKS.get(contribution.kind)?.(contribution);
-}
-
-/** Read an own data field. Snapshots hold data properties only, so no getter can run. */
-function ownField(value: object, name: string): unknown {
-  return Object.getOwnPropertyDescriptor(value, name)?.value;
-}
-
-function assertModuleSpec(moduleSpec: unknown, islandId: string): void {
-  if (typeof moduleSpec !== 'string' || !moduleSpec.startsWith('./')) {
-    throw invalid(
-      `island "${islandId}" needs a package-relative moduleSpec starting with "./"`,
-      islandId,
-    );
-  }
-}
-
-function assertDescriptorFields(descriptorId: string, schema: unknown, tabs: unknown): void {
-  if (!isDescriptorSchema(schema, true)) {
-    throw invalid(
-      `descriptor "${descriptorId}" schema must be a Standard Schema or a portable JSON Schema object`,
-      descriptorId,
-    );
-  }
-  if (tabs === undefined) return;
-  if (!Array.isArray(tabs)) {
-    throw invalid(`descriptor "${descriptorId}" tabs must be an array`, descriptorId);
-  }
-  const tabIds = new Set<string>();
-  for (const tab of tabs) {
-    const tabId = assertTab(descriptorId, tab);
-    if (tabIds.has(tabId)) {
-      throw invalid(`descriptor "${descriptorId}" repeats tab id "${tabId}"`, descriptorId);
-    }
-    tabIds.add(tabId);
-  }
-}
-
-/** Check one tab and return its id. */
-function assertTab(descriptorId: string, tab: unknown): string {
-  if (typeof tab !== 'object' || tab === null) {
-    throw invalid(`descriptor "${descriptorId}" tabs must be objects`, descriptorId);
-  }
-  const tabId = ownField(tab, 'id');
-  if (!isContributionId(tabId)) {
-    throw invalid(
-      `descriptor "${descriptorId}" tab id "${String(tabId)}" must be a lowercase slug`,
-      descriptorId,
-    );
-  }
-  if (ownField(tab, 'anchor') !== 'inspector/dock/v1') {
-    throw invalid(
-      `descriptor "${descriptorId}" tab "${tabId}" must anchor to "inspector/dock/v1"`,
-      descriptorId,
-    );
-  }
-  const procedureId = ownField(tab, 'procedureId');
-  if (typeof procedureId !== 'string' || procedureId.length === 0) {
-    throw invalid(
-      `descriptor "${descriptorId}" tab "${tabId}" needs a procedureId`,
-      descriptorId,
-    );
-  }
-  for (const schema of [ownField(tab, 'inputSchema'), ownField(tab, 'outputSchema')]) {
-    if (schema !== undefined && !isDescriptorSchema(schema, false)) {
-      throw invalid(
-        `descriptor "${descriptorId}" tab "${tabId}" schemas must be Standard Schemas or portable JSON Schema objects`,
-        descriptorId,
-      );
-    }
-  }
-  return tabId;
-}
-
-function assertRequires(requires: FrontendRequires | undefined, pluginKind: string): void {
-  for (const procedure of requires?.procedures ?? []) {
-    if (typeof procedure !== 'string' || procedure.length === 0) {
-      throw invalid(
-        `plugin "${pluginKind}" requests procedures by their non-empty contract name`,
-        pluginKind,
-      );
-    }
-  }
-}
-
-function assertBudgets(budgets: unknown, subject: string): void {
-  if (budgets === undefined) return;
-  if (typeof budgets !== 'object' || budgets === null || Array.isArray(budgets)) {
-    throw invalid('budgets must be an object of named numbers', subject);
-  }
-  for (const [name, value] of Object.entries(budgets)) {
-    if (
-      value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-    ) {
-      throw invalid(
-        `budget "${name}" is ${value}; budgets are finite non-negative numbers`,
-        subject,
-      );
-    }
-  }
-}
-
-/**
- * A snapshotted schema is a well-formed Standard Schema, or a portable JSON Schema object. The
- * Standard Schema discriminator is validated on its own terms; the JSON branch never sees one.
- */
-function isDescriptorSchema(value: unknown, required: boolean): value is DescriptorSchema {
-  if (value === undefined) return !required;
-  if ((typeof value === 'object' || typeof value === 'function') && value !== null) {
-    if ('~standard' in value) return isStandardSchema(value);
-  }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  return isPortableJson(value);
-}
-
-function invalid(message: string, subject: string): ContributionContractError {
-  return new ContributionContractError('invalid-contribution', message, subject);
 }

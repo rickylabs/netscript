@@ -7,6 +7,7 @@
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AppContributionBase } from './app-family.ts';
+import { isPlainRecord, ownField } from './authoring-checks.ts';
 import type { AppZoneId } from './zones.ts';
 
 /**
@@ -103,7 +104,8 @@ const STRING_HINTS = ['title', 'description', 'group'] as const;
 /**
  * Read the canonical field hints from one JSON Schema node. Only {@linkcode NS_UI_KEY} is read;
  * any other vendor key is ignored. Unknown hint keys, wrongly typed values, and unknown widgets
- * are dropped.
+ * are dropped. The node and its hint record must be plain objects, and only their own data
+ * properties are read: getters never run and inherited keys are ignored.
  *
  * @param node A JSON Schema node, such as one property of `z.toJSONSchema(schema)`.
  * @returns A frozen copy of the recognized hints, or `undefined` when the node has no
@@ -122,28 +124,28 @@ const STRING_HINTS = ['title', 'description', 'group'] as const;
  */
 export function readNsUiFieldHints(node: unknown): NsUiFieldHints | undefined {
   if (!isPlainRecord(node)) return undefined;
-  const raw = node[NS_UI_KEY];
+  const raw = ownField(node, NS_UI_KEY);
   if (!isPlainRecord(raw)) return undefined;
 
   const hints: Record<string, string | number | boolean> = {};
   for (const key of STRING_HINTS) {
-    if (typeof raw[key] === 'string') hints[key] = raw[key];
+    const value = ownField(raw, key);
+    if (typeof value === 'string') hints[key] = value;
   }
   for (const key of BOOLEAN_HINTS) {
-    if (typeof raw[key] === 'boolean') hints[key] = raw[key];
+    const value = ownField(raw, key);
+    if (typeof value === 'boolean') hints[key] = value;
   }
-  if (typeof raw.order === 'number' && Number.isFinite(raw.order)) hints.order = raw.order;
-  if (typeof raw.widget === 'string' && isWidgetHint(raw.widget)) hints.widget = raw.widget;
+  const order = ownField(raw, 'order');
+  if (typeof order === 'number' && Number.isFinite(order)) hints.order = order;
+  const widget = ownField(raw, 'widget');
+  if (typeof widget === 'string' && isWidgetHint(widget)) hints.widget = widget;
   if (Object.keys(hints).length === 0) return undefined;
   return Object.freeze(hints) as NsUiFieldHints;
 }
 
 function isWidgetHint(value: string): value is NsUiWidgetHint {
   return (NS_UI_WIDGET_HINTS as readonly string[]).includes(value);
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

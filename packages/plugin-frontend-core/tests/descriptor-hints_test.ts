@@ -90,3 +90,40 @@ Deno.test('readNsUiFieldHints: a node whose x-ns-ui holds only unknown hints has
     secret: true,
   });
 });
+
+Deno.test('hints: getters are never invoked and inherited or non-plain records are not read', () => {
+  let reads = 0;
+  const accessorNode = {
+    get [NS_UI_KEY]() {
+      reads++;
+      return { title: 'Token' };
+    },
+  };
+  const accessorHint = {
+    [NS_UI_KEY]: {
+      get title() {
+        reads++;
+        return 'Token';
+      },
+      secret: true,
+    },
+  };
+  assertEquals(readNsUiFieldHints(accessorNode), undefined);
+  assertEquals(readNsUiFieldHints(accessorHint), { secret: true });
+  assertEquals(reads, 0);
+
+  const inheritedNode = Object.create({ [NS_UI_KEY]: { title: 'Inherited' } });
+  const inheritedHint = { [NS_UI_KEY]: Object.assign(Object.create({ title: 'Inherited' }), {}) };
+  assertEquals(readNsUiFieldHints(inheritedNode), undefined);
+  assertEquals(readNsUiFieldHints(inheritedHint), undefined);
+
+  class Hints {
+    readonly title = 'Class';
+  }
+  assertEquals(readNsUiFieldHints({ [NS_UI_KEY]: new Hints() }), undefined);
+  assertEquals(readNsUiFieldHints(new Map([[NS_UI_KEY, { title: 'Map' }]])), undefined);
+  assertEquals(
+    readNsUiFieldHints(Object.assign(Object.create(null), { [NS_UI_KEY]: { title: 'Bare' } })),
+    { title: 'Bare' },
+  );
+});
