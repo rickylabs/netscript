@@ -145,8 +145,7 @@ run:
 1. **Sweep related issues** — check their state, any needed `status:`/`area:`/milestone moves, and
    that the resolving PR carries the right closing keyword (`Closes #N` for full resolution, a bare
    reference for partial work — see `netscript-pr`).
-2. **Read new issue/PR comments** since the last sweep (evaluator verdicts, reviewer notes,
-   OpenHands output).
+2. **Read new issue/PR comments** since the last sweep (evaluator verdicts, reviewer notes).
 3. **Record readjustments** — fold plan changes into `plan.md`; append `drift.md` when reality
    diverged from the plan or doctrine.
 

@@ -4,11 +4,7 @@
  * the generated summary in `.llm/harness/workflow/lane-policy.md`, which a parity test checks.
  */
 
-import {
-  loadHarnessConfig,
-  type RoleStep,
-  type RoutingPolicy,
-} from './harness-config.ts';
+import { loadHarnessConfig, type RoleStep, type RoutingPolicy } from './harness-config.ts';
 import { normalizeTaskArguments } from '../maint/task-arguments.ts';
 
 const USAGE = 'Usage: deno task harness:config [--role <role> | --task <task>] [--json]';

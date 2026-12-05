@@ -50,23 +50,12 @@ never a registry curl, never `deno outdated --latest` for "latest".
 
 See **netscript-deno-toolchain** (canonical: command map + gotchas).
 
-## Supervisor automation — `agentic:*` task family
+## Maintainer and routing-config tools
 
-Copilot entry points: `agentic:copilot-preflight` attests an exact OpenCode connector model without
-inference; `agentic:copilot-task dispatch|preflight|status|watch` provides pure dry-run creation and
-read-only cloud inspection. Live creation is disabled. See the suite README's Copilot section for
-permissions, ledger reconciliation, and the separate cloud entitlement boundary.
-
-`.llm/tools/agentic/` is the **only** interface for driving Tier-D Codex and Tier-E OpenHands (never
-ad-hoc `wsl.exe`). Each tool is exposed as a `deno task`; run with `--help` for usage. Most take
-`--dry-run`.
-
-The suite is concern-grouped — `codex/`, `opencode/`, `openhands/`, `github/`, `wsl/`, `claude/`,
-the runtime controller `runtime/` + its `runtime/cli/` entry points, and `lib/`; its `README.md` is
-the map. Everything volatile is centralized in `.llm/tools/agentic/config/` (model ids, tool
-versions, endpoints, subscription limits), with the workload/coordinator matrix pinned from Harness
-and the NetScript resolver in `runtime/routing-policy.ts`; change a model/version/endpoint only at
-its documented authority. See the suite README's "Maintenance map".
+NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Routing data
+lives in the root `harness.config.json`, inspected through the temporary `.llm/tools/harness-config/`
+bridge (`deno task harness:config`) until `rickylabs/harness#846` ships the JSON Schema and
+validator.
 
 **Symptom: “my PR is green but should not merge yet.”** Run
 `deno task check:review-threads -- --repo rickylabs/netscript --pr <number> --pretty`. The read-only
@@ -74,40 +63,16 @@ gate exposes silent review findings before merge: a reply or reasoned decline co
 resolution is irrelevant, and outdated threads are listed but do not block.
 
 `maint:` rows are NetScript maintainer tools under `.llm/tools/maint/` (Decision M keeps them in
-NetScript); their Tool column gives the path from `.llm/tools/`. The other rows are the agentic
-suite.
+NetScript); their Tool column gives the path from `.llm/tools/`.
 
-| Task                                | Tool                                      | Use                                                                                                |
-| ----------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `agentic:launch-codex-slice`        | `launch-codex-slice.ts`                   | stage + safety-check + launch a WSL Codex slice; records the thread id                             |
-| `agentic:codex-resume`              | `codex-resume.ts`                         | steer an existing Codex thread (never a rival second send)                                         |
-| `agentic:codex-follow`              | `codex-follow.ts`                         | readable live rollout stream by thread id; exits on completion/failure                             |
-| `agentic:codex-status`              | `codex-status.ts`                         | per-session working/idle/stalled/dead/refused state plus activity and artifact evidence            |
-| `agentic:codex-watch`               | `codex-watch.ts`                          | event-driven wake on a slice's git progress or turn completion (run inside WSL)                    |
-| `agentic:dispatch-openhands`        | `dispatch-openhands.ts`                   | validate + post an `@openhands-agent` trigger (enforces the handoff contract)                      |
-| `agentic:openhands-status`          | `openhands-status.ts`                     | read an OpenHands run's verdict (local trace or remote comment)                                    |
-| `agentic:gh-pr`                     | `gh-pr.ts`                                | leaf-PR lifecycle: create · verdict · merge (eval-gated by default)                                |
-| `agentic:gh-watch`                  | `gh-watch.ts`                             | **token-free CI/verdict watch** — background, exits terminal to re-wake the supervisor             |
-| `maint:gh-token`                    | `maint/gh-token.ts`                       | **durable GitHub-token resolver/store** — `check` at session start, `store` once on rotation       |
-| `maint:claude-hook-log`             | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                               |
-| `maint:check-claude`                | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                                    |
-| `agentic:smoke-claude-remote`       | `claude-remote-smoke.ts`                  | smoke the Claude remote launch path                                                                |
-| `agentic:opencode`                  | `opencode-run.ts`                         | run a general OpenCode turn; paid routes require fresh usage proof before spawn                    |
-| `agentic:expense-watch`             | `runtime/cli/expense-watch.ts`            | emit a structured, fail-closed Go/Ollama/OpenRouter allowance decision                             |
-| `agentic:opencode-eval`             | `opencode-eval.ts`                        | capture canonical Kimi vision evidence from one or more native WSL image paths                     |
-| `agentic:opencode-web`              | `opencode-web.ts`                         | host OpenCode's browser UI; loopback default, password required for LAN/mDNS exposure              |
-| `agentic:runtime`                   | `runtime/cli/agentic-runtime.ts`          | desired-state controller: `doctor` / `status` / `repair codex-remote` (inspect-first; `--dry-run`) |
-| `agentic:routing-state`             | `runtime/cli/routing-state.ts`            | read-only view of persisted quota-fallback routing state                                           |
-| `agentic:matrix`                    | `runtime/cli/routing-matrix.ts`           | render `harness.config.json` → `routing`; `--role`, `--task`, `--json`                             |
-| `agentic:antigravity-evidence`      | `runtime/cli/antigravity-evidence-cli.ts` | run/aggregate bounded Antigravity evidence-lane probes                                             |
-| `agentic:provider-canary`           | `runtime/cli/provider-canary.ts`          | statically validate every OpenRouter preset; `--live` opts into one bounded provider turn          |
-| `agentic:claude-openrouter`         | `claude/openrouter-run.ts`                | run the formal bounded Claude/OpenRouter print-turn transport                                      |
-| `agentic:claude-openrouter-gateway` | `claude/remote-model-launcher.ts`         | launch an interactive loopback-gateway Claude OpenRouter session/fork; not Remote Control          |
-| `agentic:rollout-canary`            | `runtime/cli/rollout-canary-cli.ts`       | rollout canary + report for route promotion (#582)                                                 |
-| `agentic:wsl-foundation`            | `wsl/wsl-foundation.ts`                   | WSL foundation doctor + reversible bootstrap/rollback planner                                      |
+| Task                    | Tool                                      | Use                                                                                          |
+| ----------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `harness:config`        | `harness-config/routing-matrix.ts`        | render `harness.config.json` → `routing`; `--role`, `--task`, `--json`                       |
+| `maint:gh-token`        | `maint/gh-token.ts`                       | **durable GitHub-token resolver/store** — `check` at session start, `store` once on rotation |
+| `maint:claude-hook-log` | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                         |
+| `maint:check-claude`    | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                              |
 
-`gh-watch.ts` and `gh-token.ts` are the two durable GitHub infra utilities — see **netscript-tools**
-§ Supervisor Automation for their exit codes and token-handling rules.
+`maint/gh-token.ts` is documented in **netscript-tools** § Maintainer Utilities And Routing Viewer.
 
 ## Supervisor wake — no polling
 
@@ -116,14 +81,13 @@ Wake is event-driven, never a polling loop kept in agent context:
 | Tool                                        | Wakes on                                                                                         |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `.llm/tools/harness/watch-run.ts <run-dir>` | next change to the run dir's `worklog.md` (background; exit 0 on change, 2 on heartbeat timeout) |
-| `agentic:codex-watch`                       | a Codex slice's next git event or turn completion                                                |
-| `agentic:gh-watch`                          | a PR's OpenHands verdict becoming terminal                                                       |
 
 ## Tool layout
 
-`.llm/tools/` is organized into topic subfolders: `agentic/` (Claude/Codex/OpenCode/OpenHands
-orchestration), `deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/`
-(doctrine + design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
+`.llm/tools/` is organized into topic subfolders: `harness-config/` (temporary `harness.config.json`
+loader/viewer bridge), `maint/` (maintainer utilities: teardown, `gh-token`, Claude surface checks),
+`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine +
+design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
 (find/list/compare code surfaces), `git/` (ground-truth git helpers), `reporting/` (coverage-report
 generation), `e2e/`, `harness/` (supervisor wake), and `validation/` (readme/scaffold/internal-doc
 checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because

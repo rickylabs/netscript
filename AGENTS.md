@@ -6,8 +6,8 @@ architecture decisions, gates, and debt entries. Use `.agents/skills/netscript-h
 `.llm/harness/` for harnessed work. Follow `.agents/rules/*.mdc` where present.
 
 Use `.agents/skills/netscript-cli` for CLI/scaffold/plugin/maintainer command work and
-`.agents/skills/netscript-tools` for repo tooling, validation evidence, OpenHands triggers, raw git
-verification, and lock-hygiene decisions.
+`.agents/skills/netscript-tools` for repo tooling, validation evidence, raw git verification, and
+lock-hygiene decisions.
 
 Use `.agents/skills/netscript-deno-toolchain` for any dependency, version, release, or
 API-inspection work — it maps the native Deno 2.9 toolchain (`outdated`, `why`, `audit`,
@@ -37,33 +37,19 @@ When the user says `use harness`, activate the harness workflow. The evaluator m
 session from the implementation session — the full evaluator protocol (PLAN-EVAL / IMPL-EVAL,
 required sessions and models) lives in `.agents/skills/netscript-harness` and `.llm/harness/`.
 
-## Default Operating Workflow (agentic runtime)
-
-Multi-agent work in this repo runs on the epic #574 agentic runtime system by default — not on
-ad-hoc shell orchestration:
+## Routing and Configuration
 
 - **Routing is data, not prose.** The routing authority is the `routing` section of the root
   `harness.config.json`: the owner-ratified models, roles, tasks, review rules, and subscription
   order of #2801. The same file names the repository's verification `commands` and `gates`. Inspect
-  the routing through `deno task agentic:matrix` (`--role <role>`, `--task <task>`, `--json`);
+  the routing through `deno task harness:config` (`--role <role>`, `--task <task>`, `--json`);
   `.llm/harness/workflow/lane-policy.md` summarizes it. Opus, Sol, Sonnet, and Fable are `latest`
-  globs, never pinned versions. NetScript's fallback launch resolver,
-  `.llm/tools/agentic/runtime/routing-policy.ts`, re-exports the policy loader and resolver; its
-  pinned Harness tables are interim launcher mechanics, not routing authority. Do not shell-scrape
-  TypeScript, restate routes, or invent model fallbacks. Any owner matrix override must be recorded
-  verbatim in a harness `.llm/runs/**/worklog.md`; it never bypasses evaluator session/family
-  independence.
-- **Volatile values have one home per runtime.** Routing model ids live in `harness.config.json`.
-  The NetScript internal runtime keeps its launch ids, tool versions, and endpoints in
-  `.llm/tools/agentic/config/` (`models.ts`, `versions.ts`, `endpoints.ts`). A guard test fails if
-  NetScript's internal values are hardcoded elsewhere.
-- **Drive lanes through the agentic suite.** `.llm/tools/agentic/` (exposed as
-  `deno task
-  agentic:*`) is the only interface for launching/watching/steering Codex, dispatching
-  OpenHands, and PR lifecycle — never ad-hoc `wsl.exe`/PowerShell. The desired-state runtime
-  controller (`deno task agentic:runtime doctor|status|repair codex-remote`) is the health/repair
-  entry point. The suite map is `.llm/tools/agentic/README.md`; the harness-facing index is
-  `.llm/harness/workflow/tooling.md`.
+  globs, never pinned versions. Do not shell-scrape TypeScript, restate routes, or invent model
+  fallbacks. Any owner override must be recorded verbatim in a harness `.llm/runs/**/worklog.md`;
+  it never bypasses evaluator session/family independence.
+- **No model literals in code (rule 7).** Routing model ids live only in `harness.config.json` and
+  live discovery; `.llm/tools/harness-config/no-hardcoded-volatile_test.ts` enforces this across
+  the repository. The harness-facing tooling index is `.llm/harness/workflow/tooling.md`.
 
 ## Operating Rules
 
@@ -255,22 +241,6 @@ false readiness payloads, prefix sibling resources, and removal of the streams p
 These readiness checks complement the durable-work behavior gates; local focused tests alone do not
 prove a clean scaffold's full runtime or cleanup. `scaffold.plugins` is narrower: it stops after
 plugin scaffold, registry generation, and plugin doctor.
-
-OpenHands PR trigger template for this gate:
-
-```text
-@openhands-agent model=openrouter/qwen/qwen3.8-flash output=pr-comment
-run the full scaffold runtime E2E smoke for this PR.
-
-Use this single one-pass command from the repository root:
-
-deno task e2e:cli run scaffold.runtime --cleanup --format pretty
-
-Do not split this into individual gate commands. Report the raw exit code and summarize failing suite/test names if any. Preserve lock hygiene: do not commit deno.lock or source churn unless the run explicitly requires a reviewed fix.
-```
-
-OpenHands does not currently expose reasoning-effort attestation. Its workflow comments and
-summaries must state that limitation; do not claim `max` effort for an OpenHands run.
 
 This gate is expensive. Do not run it for every intermediate implementation loop; run it during the
 evaluator/merge-readiness pass or when explicitly requested.

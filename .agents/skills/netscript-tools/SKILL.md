@@ -1,6 +1,6 @@
 ---
 name: netscript-tools
-description: NetScript repository tooling and validation guide. Use whenever a task involves repo-native Deno wrappers, rtk, raw git verification, gate evidence, PR comments, OpenHands automation, lock hygiene, root check/lint/fmt wrappers, doc-lint, publish dry-run, JSR audits, worktree synchronization, or deciding which command is a trustworthy verdict source.
+description: NetScript repository tooling and validation guide. Use whenever a task involves repo-native Deno wrappers, rtk, raw git verification, gate evidence, PR comments, lock hygiene, root check/lint/fmt wrappers, doc-lint, publish dry-run, JSR audits, worktree synchronization, or deciding which command is a trustworthy verdict source.
 ---
 
 # NetScript Tools
@@ -119,7 +119,7 @@ changes. Use scoped formatting for owned files only.
 ## Publish And Docs
 
 Release automation keeps volatile JSR management endpoints in
-`.llm/tools/release/config/endpoints.ts`; the non-agentic suite maintenance map is in
+`.llm/tools/release/config/endpoints.ts`; the repository tooling maintenance map is in
 `.llm/tools/README.md`. Change the config value, not individual release feature modules.
 
 Package publishability gates commonly use:
@@ -141,21 +141,19 @@ Run `deno publish --dry-run --allow-dirty` from the package directory unless the
 plan says otherwise. Treat raw dry-run output as authoritative for slow types; helper scripts may
 overcount banner text.
 
-## OpenHands And PR Comments
+## PR Comments And Automation Evidence
 
-The `gh` CLI is not reliably available. Use GitHub MCP tools for PR comments. For OpenHands, comment
-on the PR with the exact trigger text needed for the run. The persistent
-`<!-- openhands-agent-summary -->` comment can be stale; trust committed artifacts like
-`plan-eval.md`, `evaluate.md`, and run logs over the summary comment.
+Use GitHub MCP or T3 PR tools when `gh` is unavailable. Trust committed run artifacts (`plan-eval.md`,
+`evaluate.md`, gate receipts, and run logs) over stale summary comments.
 
-When posting automation requests, specify:
+When recording or requesting automation runs, specify:
 
 - exact one-pass command
 - repository root as working directory
 - raw exit code requirement
 - lock hygiene: do not commit `deno.lock` or source churn unless a reviewed fix requires it
 
-## Supervisor Automation (agentic tools)
+## Maintainer Utilities And Routing Viewer
 
 ### Resource-hygiene symptoms
 
@@ -168,58 +166,30 @@ default; `--apply` is explicit and can act only on positively proven run-owned r
 Use `deno task maint:dogfood-skills` to install the local CLI's current consumer bundle into
 `.agents/generated/consumer-skills/`; never fork that bundle by hand.
 
-The supervisor drives Tier-D Codex and Tier-E OpenHands through `.llm/tools/agentic/*`, each exposed
-as an `agentic:*` `deno task` (see `deno.json` and the index in `.llm/harness/workflow/tooling.md`).
-Two are durable GitHub infra utilities worth calling out:
-
-- **`gh-watch.ts`** (`deno task agentic:gh-watch --pr <n>`) — token-free CI/verdict watch. Run it as
-  a **background** process: it polls a PR's OpenHands IMPL/PLAN-EVAL summary comment (and, with
-  `--run-id`, the triggered Actions run) until the state is terminal, then exits — re-waking the
-  supervisor turn without a polling loop kept in context. Exit codes: `0` PASS · `10` FAIL · `12`
-  final-no-verdict · `13` action-run-failed · `2` timeout · `4` no-token. Use it whenever you have
-  dispatched an evaluator and must wait for the verdict.
 - **`maint/gh-token.ts`** (`deno task maint:gh-token check|store`) — durable GitHub-token
   resolver/store. `check` resolves a token from any healthy source (env candidates → `gh auth token`
-  Windows/WSL → bounded GCM `git credential fill`), validates it against `GET /user`, and reports
-  only the source + login (never the token). `store` reads ONE PAT from stdin and persists it to
-  every durable place (Windows GCM + WSL `gh`) so later sessions auto-resolve. Use `check` at the
-  start of any GitHub session; use `store` once when the supervisor's token is missing/rotated.
+  → credential store), validates it against `GET /user`, and reports only the source + login (never
+  the token). `store` reads ONE PAT from stdin and persists it to durable stores so later sessions
+  auto-resolve. Use `check` at the start of any GitHub session; use `store` once when a token is
+  missing or rotated.
 
-The desired-state runtime controller is the default health/repair entry point:
-`deno task agentic:runtime doctor|status` for inspect-only environment/session snapshots, and
-`deno task agentic:runtime repair codex-remote --worktree <path> [--dry-run]` for planned,
-session-safe Codex daemon repair. `deno task agentic:routing-state` reads the persisted
-quota-fallback routing state.
-
-Read the routing through `deno task agentic:matrix`, never by shell-scraping TypeScript or JSON. The
-viewer reads only the `routing` section of the root `harness.config.json`, after validating the
-whole file. With no flags it prints the roles, tasks, review rules, subscription order and override
-rules as Markdown, the same text as the summary in `.llm/harness/workflow/lane-policy.md`. Use
-`--role <role>` for one role's ordered model chain, `--task <task>` for the roles one task uses, and
-`--json`, alone or with either flag, for structured output. An unknown role or task exits 3; an
-invalid `harness.config.json` exits 5. The fallback launch resolver (`runtime/routing-policy.ts`)
-re-exports the same loader and resolver; its pinned Harness tables are interim launcher mechanics
-until #2801 section 2, not routing authority.
+Read the routing through `deno task harness:config`, never by shell-scraping TypeScript or JSON. The
+viewer (`.llm/tools/harness-config/routing-matrix.ts`, a temporary bridge until
+`rickylabs/harness#846` ships) reads only the `routing` section of the root `harness.config.json`,
+after validating the whole file. With no flags it prints the roles, tasks, review rules,
+subscription order and override rules as Markdown, the same text as the summary in
+`.llm/harness/workflow/lane-policy.md`. Use `--role <role>` for one role's ordered model chain,
+`--task <task>` for the roles one task uses, and `--json`, alone or with either flag, for
+structured output. An unknown role or task exits 3; an invalid `harness.config.json` exits 5.
 
 Overrides follow `routing.override`: a project or run scope, owner approval for each one, never
-`review.firstReview`, and the exact grant recorded in a repo-relative `.llm/runs/**/worklog.md`
-before a paid launch. Never bypass the launcher directly: an override never waives separate-session
-or different-family evaluation.
-
-The rest of the family (`launch-codex-slice`, `codex-resume`, `codex-status`, `codex-watch`,
-`dispatch-openhands`, `openhands-status`, `gh-pr`) is indexed in `.llm/harness/workflow/tooling.md`.
-`.llm/tools/agentic/` is the **only** interface for driving Codex — never ad-hoc `wsl.exe`. The
-suite is concern-grouped (`codex/`, `openhands/`, `github/`, `wsl/`, `claude/`, `runtime/` +
-`runtime/cli/`, `lib/`); its `README.md` is the canonical map.
+`review.firstReview`, and the exact grant recorded in a repo-relative `.llm/runs/**/worklog.md`. An
+override never waives separate-session or different-family evaluation.
 
 **Monthly maintenance:** routing model names and `latest` globs live in `harness.config.json`
-(`routing.models`), so a new model version needs no edit. The interim launcher's launch ids and its
-workload and coordinator bindings live in pinned Harness; transitional local provider presets live
-in `.llm/tools/agentic/config/models.ts`, tool versions in `config/versions.ts`, endpoints in
-`config/endpoints.ts`, while `runtime/routing-policy.ts` resolves local provider availability. The
-"Maintenance map" table in the suite README says exactly where to change a model, version, policy,
-agent, or dep. A guard test (`config/no-hardcoded-volatile_test.ts`) fails the suite if any of these
-values is hardcoded outside `config/`.
+(`routing.models`), so a new model version needs no code edit. The whole-repo rule 7 guard
+(`.llm/tools/harness-config/no-hardcoded-volatile_test.ts`) fails if routing model literals appear
+in production code outside `harness.config.json`.
 
 ## Lock Hygiene
 
@@ -247,5 +217,4 @@ If the remote commit is unrelated and the local commit should sit on top, use a 
   verdicts.
 - `deno check .` can walk generated caches and deferred package surfaces. Prefer explicit roots and
   entrypoints.
-- OpenHands may commit `deno.lock` churn; inspect before merging.
 - The final full scaffold/plugins E2E command lives in the `netscript-cli` skill.

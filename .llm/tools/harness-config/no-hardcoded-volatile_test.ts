@@ -74,7 +74,8 @@ const SKIP_REL_PREFIXES: readonly string[] = [
 ];
 
 const CODE_EXTENSION = /\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/;
-const TEST_OR_GENERATED_FILE = /(?:_test|\.test|_native|_browser|\.spec|\.generated)\.[cm]?[jt]sx?$/;
+const TEST_OR_GENERATED_FILE =
+  /(?:_test|\.test|_native|_browser|\.spec|\.generated)\.[cm]?[jt]sx?$/;
 
 interface SourceFile {
   readonly rel: string;
