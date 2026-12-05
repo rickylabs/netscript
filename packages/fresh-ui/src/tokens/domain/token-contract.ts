@@ -56,6 +56,12 @@ export interface TokenMetadata {
   readonly derive?: TokenDerivation;
   /** Exact font style when DTCG has no corresponding fontStyle primitive. */
   readonly figmaStyle?: string;
+  /**
+   * CSS `linear()` easing stops carried by a `cubicBezier` token, whose `$value` remains the
+   * nearest cubic Bézier for readers without this extension. A number is an output progress
+   * spaced evenly; a pair is `[output, input]` with input progress from 0 to 1.
+   */
+  readonly linear?: readonly (number | readonly [number, number])[];
   /** Original value provenance in the approved Figma export. */
   readonly figma?: {
     /** Owning Figma collection. */

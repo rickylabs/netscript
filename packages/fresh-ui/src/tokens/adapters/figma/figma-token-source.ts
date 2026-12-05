@@ -14,6 +14,17 @@ import {
 } from '../../domain/token-presets.ts';
 import { figmaPrimitive, legacyPrimitive } from '../token-values.ts';
 import { applyLegacyGaps } from '../../domain/legacy-role-aliases.ts';
+import {
+  CHART_CATEGORICAL_EXTENSION,
+  CHART_DIVERGING_POLES,
+  CHART_DIVERGING_WEIGHTS,
+  CHART_HEATMAP_WEIGHTS,
+  CHART_NEUTRAL_WEIGHTS,
+  CHART_SEQUENTIAL_INK_WEIGHT,
+  CHART_SEQUENTIAL_WEIGHTS,
+  chartSequentialAnchor,
+  CODE_OWNED_MOTION_ROLES,
+} from '../../domain/code-owned-roles.ts';
 import { nameMigrations } from '../../assets/metadata.generated.ts';
 
 /** The pre-S1 manifest is evidence and the value source for NS One. */
@@ -290,6 +301,16 @@ export function importFigmaTokens(
     }
     presets[preset.id] = { context: contexts };
   }
+  // Code-owned motion and dataviz roles run after every Figma value, so their few new
+  // primitives append after Figma's and never renumber them.
+  for (const preset of TOKEN_PRESETS) {
+    const contexts = (presets[preset.id] as TokenDocument).context as TokenDocument;
+    for (const scheme of ['light', 'dark'] as const) {
+      const values = contexts[scheme] as TokenDocument;
+      addMotionRoles(values);
+      addChartRoles(values, scheme, preset);
+    }
+  }
   const schemes = { light: {}, dark: {} } as Record<'light' | 'dark', TokenDocument>;
   for (const scheme of ['light', 'dark'] as const) {
     schemes[scheme] = {
@@ -341,6 +362,94 @@ export function importFigmaTokens(
       }/DESIGN.md and the matching Figma node map.`,
     };
     role(name, literal, category(name));
+  }
+
+  function addMotionRoles(values: TokenDocument): void {
+    for (const motion of CODE_OWNED_MOTION_ROLES) {
+      const literal: DesignToken = {
+        $type: motion.type,
+        $value: typeof motion.value === 'number'
+          ? { value: motion.value, unit: 'ms' }
+          : [...motion.value],
+        $description: motion.description,
+        ...(motion.linear ? { $extensions: { netscript: { linear: [...motion.linear] } } } : {}),
+      };
+      values[motion.name] = tokenAlias(lift(literal), literal.$type);
+      role(motion.name, literal, ['motion', motion.name]);
+    }
+  }
+
+  function addChartRoles(
+    values: TokenDocument,
+    scheme: 'light' | 'dark',
+    preset: TokenPreset,
+  ): void {
+    const path = (name: string): string => {
+      if (!values[name]) throw new Error(`Missing chart role source: ${preset.id}/${name}`);
+      return `context.${scheme}.${name}`;
+    };
+    const set = (name: string, token: DesignToken): void => {
+      values[name] = token;
+      role(name, token, ['semantic', name]);
+    };
+    const mix = (
+      name: string,
+      color: string,
+      other: string,
+      weight: number,
+      space: 'srgb' | 'oklab',
+    ) =>
+      set(
+        name,
+        tokenAlias(path(color), 'color', {
+          derive: { kind: 'mix', color: path(color), with: path(other), weight, space },
+        }),
+      );
+    const slots = CHART_CATEGORICAL_EXTENSION[preset.id];
+    if (!slots || slots.length !== 3) throw new Error(`Missing chart slots 6-8: ${preset.id}`);
+    slots.forEach(([hue, light, dark], index) => {
+      set(
+        `chart-${index + 6}`,
+        tokenAlias(path(`${hue}-${scheme === 'light' ? light : dark}`), 'color'),
+      );
+    });
+    for (const [name, weight] of Object.entries(CHART_NEUTRAL_WEIGHTS)) {
+      mix(name, 'fg', 'bg', weight, 'srgb');
+    }
+    set('chart-threshold', tokenAlias(path('muted-fg'), 'color'));
+    set('chart-tooltip-bg', tokenAlias(path('tooltip-bg'), 'color'));
+    set('chart-tooltip-fg', tokenAlias(path('tooltip-fg'), 'color'));
+    const anchor = chartSequentialAnchor(preset);
+    CHART_SEQUENTIAL_WEIGHTS.forEach((weight, index) => {
+      mix(`chart-sequential-${index + 1}`, anchor, 'bg', weight, 'oklab');
+    });
+    set('chart-sequential-6', tokenAlias(path(anchor), 'color'));
+    mix('chart-sequential-7', anchor, 'fg', CHART_SEQUENTIAL_INK_WEIGHT, 'oklab');
+    set('chart-heatmap-0', tokenAlias(path('chart-track'), 'color'));
+    CHART_HEATMAP_WEIGHTS.forEach((weight, index) => {
+      mix(`chart-heatmap-${index + 1}`, anchor, 'bg', weight, 'oklab');
+    });
+    set('chart-heatmap-4', tokenAlias(path('chart-sequential-6'), 'color'));
+    set('chart-heatmap-5', tokenAlias(path('chart-sequential-7'), 'color'));
+    const [low, high] = CHART_DIVERGING_POLES[scheme];
+    set('chart-diverging-1', tokenAlias(path(low), 'color'));
+    set('chart-diverging-7', tokenAlias(path(high), 'color'));
+    CHART_DIVERGING_WEIGHTS.forEach((weight, index) => {
+      mix(
+        `chart-diverging-${index + 2}`,
+        'chart-diverging-1',
+        'chart-diverging-4',
+        weight,
+        'oklab',
+      );
+      mix(
+        `chart-diverging-${6 - index}`,
+        'chart-diverging-7',
+        'chart-diverging-4',
+        weight,
+        'oklab',
+      );
+    });
   }
 
   function alias(values: TokenDocument, scheme: string, name: string, target: string): void {

@@ -117,7 +117,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-utility",
@@ -126,7 +126,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-cloud",
@@ -135,7 +135,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-workshop",
@@ -144,7 +144,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-playful",
@@ -153,7 +153,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-ledger",
@@ -162,7 +162,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-atelier",
@@ -171,7 +171,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript studio-signal",
@@ -180,7 +180,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript ledger",
@@ -189,7 +189,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript signal",
@@ -198,7 +198,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript glass",
@@ -207,7 +207,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript macos-27",
@@ -216,7 +216,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript apple-classic",
@@ -225,7 +225,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript fluent-2-web",
@@ -234,7 +234,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript tonal",
@@ -243,7 +243,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript bloom",
@@ -252,7 +252,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript cupertino",
@@ -261,7 +261,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript liquid",
@@ -270,7 +270,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript fluent",
@@ -279,7 +279,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript brutal",
@@ -288,7 +288,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript filigrane",
@@ -297,7 +297,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript terminal",
@@ -306,7 +306,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript pixel",
@@ -315,7 +315,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     },
     {
       "collection": "NetScript tactile",
@@ -324,7 +324,7 @@
         "Light",
         "Dark"
       ],
-      "variableCount": 1180
+      "variableCount": 1215
     }
   ]
 }

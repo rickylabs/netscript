@@ -1966,6 +1966,46 @@
       }
     },
     {
+      "name": "chart-6",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-6)",
+      "values": {
+        "Light": "#3e9b4f",
+        "Dark": "#46a758"
+      }
+    },
+    {
+      "name": "chart-7",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-7)",
+      "values": {
+        "Light": "#3e63dd",
+        "Dark": "#5472e4"
+      }
+    },
+    {
+      "name": "chart-8",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-8)",
+      "values": {
+        "Light": "#cc4e00",
+        "Dark": "#a35829"
+      }
+    },
+    {
+      "name": "chart-axis",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-axis)",
+      "values": {
+        "Light": "#b7b5b8",
+        "Dark": "#58585a"
+      }
+    },
+    {
       "name": "chart-d-1",
       "type": "COLOR",
       "scopes": [],
@@ -2016,6 +2056,146 @@
       }
     },
     {
+      "name": "chart-diverging-1",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-1)",
+      "values": {
+        "Light": "#cc4e00",
+        "Dark": "#f76b15"
+      }
+    },
+    {
+      "name": "chart-diverging-2",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-2)",
+      "values": {
+        "Light": "#d4805e",
+        "Dark": "#b45d34"
+      }
+    },
+    {
+      "name": "chart-diverging-3",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-3)",
+      "values": {
+        "Light": "#d8ab9b",
+        "Dark": "#764c3b"
+      }
+    },
+    {
+      "name": "chart-diverging-4",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-4)",
+      "values": {
+        "Light": "#d5d4d6",
+        "Dark": "#3a393b"
+      }
+    },
+    {
+      "name": "chart-diverging-5",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-5)",
+      "values": {
+        "Light": "#9cb6d6",
+        "Dark": "#415a77"
+      }
+    },
+    {
+      "name": "chart-diverging-6",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-6)",
+      "values": {
+        "Light": "#6197d3",
+        "Dark": "#427bb8"
+      }
+    },
+    {
+      "name": "chart-diverging-7",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-diverging-7)",
+      "values": {
+        "Light": "#0d74ce",
+        "Dark": "#3b9eff"
+      }
+    },
+    {
+      "name": "chart-grid",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-grid)",
+      "values": {
+        "Light": "#e3e1e3",
+        "Dark": "#2c2c2e"
+      }
+    },
+    {
+      "name": "chart-heatmap-0",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-0)",
+      "values": {
+        "Light": "#ebeaec",
+        "Dark": "#242325"
+      }
+    },
+    {
+      "name": "chart-heatmap-1",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-1)",
+      "values": {
+        "Light": "#cbc8eb",
+        "Dark": "#342e45"
+      }
+    },
+    {
+      "name": "chart-heatmap-2",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-2)",
+      "values": {
+        "Light": "#a9a3dd",
+        "Dark": "#50446f"
+      }
+    },
+    {
+      "name": "chart-heatmap-3",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-3)",
+      "values": {
+        "Light": "#857acc",
+        "Dark": "#705f9f"
+      }
+    },
+    {
+      "name": "chart-heatmap-4",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-4)",
+      "values": {
+        "Light": "#6550b9",
+        "Dark": "#927ad2"
+      }
+    },
+    {
+      "name": "chart-heatmap-5",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-heatmap-5)",
+      "values": {
+        "Light": "#4f428a",
+        "Dark": "#ac9ddd"
+      }
+    },
+    {
       "name": "chart-l-1",
       "type": "COLOR",
       "scopes": [],
@@ -2063,6 +2243,116 @@
       "values": {
         "Light": "#2d70b0",
         "Dark": "#2d70b0"
+      }
+    },
+    {
+      "name": "chart-sequential-1",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-1)",
+      "values": {
+        "Light": "#e2e0f4",
+        "Dark": "#23202d"
+      }
+    },
+    {
+      "name": "chart-sequential-2",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-2)",
+      "values": {
+        "Light": "#c8c5ea",
+        "Dark": "#363049"
+      }
+    },
+    {
+      "name": "chart-sequential-3",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-3)",
+      "values": {
+        "Light": "#afa9df",
+        "Dark": "#4a4067"
+      }
+    },
+    {
+      "name": "chart-sequential-4",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-4)",
+      "values": {
+        "Light": "#978ed4",
+        "Dark": "#605186"
+      }
+    },
+    {
+      "name": "chart-sequential-5",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-5)",
+      "values": {
+        "Light": "#7d70c7",
+        "Dark": "#7865ab"
+      }
+    },
+    {
+      "name": "chart-sequential-6",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-6)",
+      "values": {
+        "Light": "#6550b9",
+        "Dark": "#927ad2"
+      }
+    },
+    {
+      "name": "chart-sequential-7",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-sequential-7)",
+      "values": {
+        "Light": "#4f428a",
+        "Dark": "#ac9ddd"
+      }
+    },
+    {
+      "name": "chart-threshold",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-threshold)",
+      "values": {
+        "Light": "#605e67",
+        "Dark": "#bab7c0"
+      }
+    },
+    {
+      "name": "chart-tooltip-bg",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-tooltip-bg)",
+      "values": {
+        "Light": "#211f26",
+        "Dark": "#eeeef0"
+      }
+    },
+    {
+      "name": "chart-tooltip-fg",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-tooltip-fg)",
+      "values": {
+        "Light": "#fdfcfd",
+        "Dark": "#121113"
+      }
+    },
+    {
+      "name": "chart-track",
+      "type": "COLOR",
+      "scopes": [],
+      "codeSyntax": "var(--ns-chart-track)",
+      "values": {
+        "Light": "#ebeaec",
+        "Dark": "#242325"
       }
     },
     {
@@ -6276,6 +6566,26 @@
       }
     },
     {
+      "name": "motion-duration-enter",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-duration-enter)",
+      "values": {
+        "Light": 220,
+        "Dark": 220
+      }
+    },
+    {
+      "name": "motion-duration-exit",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-duration-exit)",
+      "values": {
+        "Light": 200,
+        "Dark": 200
+      }
+    },
+    {
       "name": "motion-duration-fast",
       "type": "FLOAT",
       "scopes": [],
@@ -6293,6 +6603,16 @@
       "values": {
         "Light": 150,
         "Dark": 150
+      }
+    },
+    {
+      "name": "motion-duration-settle",
+      "type": "FLOAT",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-duration-settle)",
+      "values": {
+        "Light": 400,
+        "Dark": 400
       }
     },
     {
@@ -6316,6 +6636,26 @@
       }
     },
     {
+      "name": "motion-easing-enter",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-easing-enter)",
+      "values": {
+        "Light": "[0.16,1,0.3,1]",
+        "Dark": "[0.16,1,0.3,1]"
+      }
+    },
+    {
+      "name": "motion-easing-exit",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-easing-exit)",
+      "values": {
+        "Light": "[0.4,0,1,1]",
+        "Dark": "[0.4,0,1,1]"
+      }
+    },
+    {
       "name": "motion-easing-fast",
       "type": "STRING",
       "scopes": [],
@@ -6333,6 +6673,16 @@
       "values": {
         "Light": "[0.25,0.1,0.25,1]",
         "Dark": "[0.25,0.1,0.25,1]"
+      }
+    },
+    {
+      "name": "motion-easing-settle",
+      "type": "STRING",
+      "scopes": [],
+      "codeSyntax": "var(--ns-motion-easing-settle)",
+      "values": {
+        "Light": "[0.25,0.3,0.1,1]",
+        "Dark": "[0.25,0.3,0.1,1]"
       }
     },
     {

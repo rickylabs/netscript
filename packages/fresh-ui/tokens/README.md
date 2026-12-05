@@ -78,6 +78,95 @@ dark, `data-density` for the preset density, and Studio `data-flavor`.
 `data-density` reports the preset's effective geometry; it is not a separate
 density toggle that overrides that preset.
 
+## Motion roles
+
+Motion is code-owned: Figma has no motion collection. The four speed pairs
+`motion-duration-{fast,normal,slow,spring}` and `motion-easing-*` come from the
+NS One motion source. Three more pairs carry enter, exit and settle motion:
+
+| Role | Value | Use |
+| --- | --- | --- |
+| `motion-duration-enter` | 220ms | Elements entering the view |
+| `motion-easing-enter` | `cubic-bezier(0.16, 1, 0.3, 1)` | Decelerating enter curve |
+| `motion-duration-exit` | 200ms | Elements leaving; exits finish before enters |
+| `motion-easing-exit` | `cubic-bezier(0.4, 0, 1, 1)` | Accelerating exit curve |
+| `motion-duration-settle` | 400ms | Re-flowing stacks and sliding indicators |
+| `motion-easing-settle` | `linear(0, 0.062, 0.192, …, 1)` | Critically damped spring, no overshoot |
+
+The registry `toast` and `sheet-styles` items read these roles and contain no
+literal durations or curves. The toast island hides a toast when its exit
+animation ends, so its timing lives only in CSS.
+
+DTCG 2025.10 has no type for a CSS `linear()` easing. `motion-easing-settle`
+keeps the `cubicBezier` type: `$value` is the nearest cubic Bézier,
+`[0.25, 0.3, 0.1, 1]`, and `$extensions.netscript.linear` lists the exact stops.
+A number is an output progress spaced evenly; a `[output, input]` pair places a
+stop at an input progress from 0 to 1. The stops sample
+`1 - (1 + ωt)e^(-ωt)` with `ωT = 8`, normalized to end at 1. Style Dictionary v5
+resolves the alias chain to the primitive's Bézier array; the NetScript context
+format then reads the primitive's extension and emits `linear(…)` in CSS and in
+`tokens.json`. Readers without the extension, including Style Dictionary's
+built-in `cubicBezier/css` transform, get the Bézier fallback. Figma receives
+the CSS string as a STRING variable, like the other composite values.
+
+Because every easing role shares the `cubicBezier` type, an app override can
+point any easing role at any other, including the `linear()` carrier:
+
+```json
+{
+  "semantic": {
+    "motion-duration-enter": { "$type": "duration", "$value": "{semantic.motion-duration-slow}" },
+    "motion-easing-settle": { "$type": "cubicBezier", "$value": "{semantic.motion-easing-enter}" }
+  }
+}
+```
+
+Tokens do not change under `prefers-reduced-motion`. Every consumer declares its
+own reduced-motion behavior: one-shot enter and exit animations collapse to
+`animation-duration: 0.01ms`, so their end states still apply.
+
+## Chart roles
+
+Charts read only `--ns-chart-*` roles. Every preset resolves all of them in
+Light and Dark. Color values stay Figma primitives: the roles below are aliases
+or `color-mix()` derivations, never new literals.
+
+| Roles | Use | Construction |
+| --- | --- | --- |
+| `chart-1` … `chart-5` | Categorical series | The preset's Figma chart palette |
+| `chart-6` … `chart-8` | Categorical series | Aliases of the shared ramp steps, chosen per preset and scheme |
+| `chart-sequential-1` … `7` | Magnitude, low to high | Sequential hue over `bg` at 16, 32, 48, 64 and 82% (OKLab); the hue; 70% hue over `fg` |
+| `chart-heatmap-0` … `5` | Matrix cells | `chart-track` for empty cells; hue over `bg` at 30, 52 and 76%; the hue; `chart-sequential-7` |
+| `chart-diverging-1` … `7` | Polarity around a midpoint | Warm pole, two OKLab steps toward the neutral midpoint (66, 33%), the midpoint, two steps, cool pole |
+| `chart-track`, `chart-grid`, `chart-axis` | Bar tracks, gridlines, baseline | `fg` over `bg` at 8, 12 and 32% (sRGB) |
+| `chart-threshold` | Dashed target line | `muted-fg` |
+| `chart-tooltip-bg`, `chart-tooltip-fg` | Chart tooltip | `tooltip-bg`, `tooltip-fg` |
+
+The categorical set has eight slots. Assign them in fixed order and never cycle
+them: a ninth series folds into "Other" or small multiples. Slots 6–8 keep one
+hue family in both schemes. They were chosen from the shared ramps (amber, blue,
+ember, grass, indigo, lime, orange, teal, tomato, violet; red stays reserved for
+destructive) by maximizing the hue gap to the preset's own slots, under these
+gates in both schemes:
+
+- 3:1 against every chart surface;
+- OKLCH lightness 0.43–0.78 in Light and 0.48–0.70 in Dark, chroma at least 0.10;
+- adjacent pairs 5–6, 6–7 and 7–8 at least ΔE 15 (OKLab × 100) under normal
+  vision, and at least ΔE 8 under simulated protanopia and deuteranopia
+  (Machado 2009). Liquid's 6–7 pair is the one exception: ΔE 8.0 in Light and
+  7.0 in Dark under simulated deficiency (28 and 29 under normal vision), above
+  the floor of 6. Charts that use it keep the 2px surface gap and a legend;
+- no slot closer than ΔE 6 to any other slot.
+
+The sequential hue is the preset's first chromatic slot: `chart-2` in NS One and
+the Studio flavors, whose `chart-1` is ink, and `chart-1` elsewhere. Low steps
+recede toward the surface in both schemes. In Dark the ramp rises toward the
+light ink and the diverging poles use the Dark ramp steps (orange 9, blue 10
+instead of 11 and 11), so each scheme has its own selected values rather than an
+inversion. Neutrals mix in sRGB so gridlines stay visible on a pure black ground.
+
+Text in a chart wears text roles (`fg`, `muted-fg`), never a series color.
+
 ## Theme set and language presets
 
 Scheme aliases Theme set, whose A mode selects Theme and B mode selects Theme B.
@@ -124,7 +213,7 @@ values that a later modifier would otherwise overwrite.
 `contrast-pairs.json` declares intentional foreground/background uses and paint
 stacks. Every foreground and named background must be covered in its owning
 language; shared roles apply to all presets. Core input/control boundaries and
-focus require 3:1, and text requires 4.5:1. Chart series require 3:1 against bg,
+focus require 3:1, and text requires 4.5:1. Chart series 1–8 require 3:1 against bg,
 card-bg and card, plus the owning Cupertino/Liquid/Fluent chart surfaces. Explicit
 l/d chart and surface intermediates are checked only in their matching scheme.
 Every code/syntax role requires 4.5:1 on code-bg; removing a required chart surface
@@ -259,7 +348,7 @@ The CLI writes five core files by default and 29 with `--previews`. Clean remove
 bytes so unrelated preset CSS cannot return to the default stylesheet.
 
 The native publish-file-set test enforces a 5,000,000-byte total budget for the
-uncompressed package sources. Default NS One token CSS has a 6,000-byte gzip
+uncompressed package sources. Default NS One token CSS has a 6,700-byte gzip
 budget: legacy CSS is an exact byte prefix, core/component aliases retain their
 transitive dependencies, and unused language packs/ramps stay in design data.
 Production routes import only preset/font metadata; the full manifest and preview

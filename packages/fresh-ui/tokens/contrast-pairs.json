@@ -7865,6 +7865,536 @@
       ]
     },
     {
+      "id": "chart-6/bg",
+      "foreground": "chart-6",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-6/card-bg",
+      "foreground": "chart-6",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-6/card",
+      "foreground": "chart-6",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-6/cupertino-surface-bg",
+      "foreground": "chart-6",
+      "background": [
+        "cupertino-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-6/cupertino-surface-card",
+      "foreground": "chart-6",
+      "background": [
+        "cupertino-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-6/cupertino-surface-raised",
+      "foreground": "chart-6",
+      "background": [
+        "cupertino-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-6/cupertino-surface-well",
+      "foreground": "chart-6",
+      "background": [
+        "cupertino-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-6/liquid-surface-bg",
+      "foreground": "chart-6",
+      "background": [
+        "liquid-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-6/liquid-surface-card",
+      "foreground": "chart-6",
+      "background": [
+        "liquid-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-6/liquid-surface-raised",
+      "foreground": "chart-6",
+      "background": [
+        "liquid-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-6/liquid-surface-well",
+      "foreground": "chart-6",
+      "background": [
+        "liquid-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-6/liquid-surface-zebra",
+      "foreground": "chart-6",
+      "background": [
+        "liquid-surface-zebra"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-6/fluent-solid-base",
+      "foreground": "chart-6",
+      "background": [
+        "fluent-solid-base"
+      ],
+      "minimum": 3,
+      "presets": [
+        "fluent"
+      ]
+    },
+    {
+      "id": "chart-7/bg",
+      "foreground": "chart-7",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-7/card-bg",
+      "foreground": "chart-7",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-7/card",
+      "foreground": "chart-7",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-7/cupertino-surface-bg",
+      "foreground": "chart-7",
+      "background": [
+        "cupertino-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-7/cupertino-surface-card",
+      "foreground": "chart-7",
+      "background": [
+        "cupertino-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-7/cupertino-surface-raised",
+      "foreground": "chart-7",
+      "background": [
+        "cupertino-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-7/cupertino-surface-well",
+      "foreground": "chart-7",
+      "background": [
+        "cupertino-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-7/liquid-surface-bg",
+      "foreground": "chart-7",
+      "background": [
+        "liquid-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-7/liquid-surface-card",
+      "foreground": "chart-7",
+      "background": [
+        "liquid-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-7/liquid-surface-raised",
+      "foreground": "chart-7",
+      "background": [
+        "liquid-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-7/liquid-surface-well",
+      "foreground": "chart-7",
+      "background": [
+        "liquid-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-7/liquid-surface-zebra",
+      "foreground": "chart-7",
+      "background": [
+        "liquid-surface-zebra"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-7/fluent-solid-base",
+      "foreground": "chart-7",
+      "background": [
+        "fluent-solid-base"
+      ],
+      "minimum": 3,
+      "presets": [
+        "fluent"
+      ]
+    },
+    {
+      "id": "chart-8/bg",
+      "foreground": "chart-8",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-8/card-bg",
+      "foreground": "chart-8",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-8/card",
+      "foreground": "chart-8",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-8/cupertino-surface-bg",
+      "foreground": "chart-8",
+      "background": [
+        "cupertino-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-8/cupertino-surface-card",
+      "foreground": "chart-8",
+      "background": [
+        "cupertino-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-8/cupertino-surface-raised",
+      "foreground": "chart-8",
+      "background": [
+        "cupertino-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-8/cupertino-surface-well",
+      "foreground": "chart-8",
+      "background": [
+        "cupertino-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "cupertino"
+      ]
+    },
+    {
+      "id": "chart-8/liquid-surface-bg",
+      "foreground": "chart-8",
+      "background": [
+        "liquid-surface-bg"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-8/liquid-surface-card",
+      "foreground": "chart-8",
+      "background": [
+        "liquid-surface-card"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-8/liquid-surface-raised",
+      "foreground": "chart-8",
+      "background": [
+        "liquid-surface-raised"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-8/liquid-surface-well",
+      "foreground": "chart-8",
+      "background": [
+        "liquid-surface-well"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-8/liquid-surface-zebra",
+      "foreground": "chart-8",
+      "background": [
+        "liquid-surface-zebra"
+      ],
+      "minimum": 3,
+      "presets": [
+        "liquid"
+      ]
+    },
+    {
+      "id": "chart-8/fluent-solid-base",
+      "foreground": "chart-8",
+      "background": [
+        "fluent-solid-base"
+      ],
+      "minimum": 3,
+      "presets": [
+        "fluent"
+      ]
+    },
+    {
+      "id": "chart-sequential-6/bg",
+      "foreground": "chart-sequential-6",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-sequential-6/card-bg",
+      "foreground": "chart-sequential-6",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-sequential-6/card",
+      "foreground": "chart-sequential-6",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-sequential-7/bg",
+      "foreground": "chart-sequential-7",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-sequential-7/card-bg",
+      "foreground": "chart-sequential-7",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-sequential-7/card",
+      "foreground": "chart-sequential-7",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-1/bg",
+      "foreground": "chart-diverging-1",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-1/card-bg",
+      "foreground": "chart-diverging-1",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-1/card",
+      "foreground": "chart-diverging-1",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-7/bg",
+      "foreground": "chart-diverging-7",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-7/card-bg",
+      "foreground": "chart-diverging-7",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-diverging-7/card",
+      "foreground": "chart-diverging-7",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-threshold/bg",
+      "foreground": "chart-threshold",
+      "background": [
+        "bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-threshold/card-bg",
+      "foreground": "chart-threshold",
+      "background": [
+        "card-bg"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-threshold/card",
+      "foreground": "chart-threshold",
+      "background": [
+        "card"
+      ],
+      "minimum": 3
+    },
+    {
+      "id": "chart-tooltip-fg/chart-tooltip-bg",
+      "foreground": "chart-tooltip-fg",
+      "background": [
+        "chart-tooltip-bg"
+      ],
+      "minimum": 4.5
+    },
+    {
       "id": "tooltip-fg/tooltip-kbd",
       "foreground": "tooltip-fg",
       "background": [
