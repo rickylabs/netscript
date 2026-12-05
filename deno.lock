@@ -5276,6 +5276,7 @@
           "jsr:@netscript/fresh-ui@0.0.10",
           "jsr:@netscript/fresh@0.0.10",
           "jsr:@netscript/mcp@0.0.10",
+          "jsr:@netscript/plugin-frontend-core@0.0.10",
           "jsr:@netscript/plugin-sagas-core@0.0.10",
           "jsr:@netscript/plugin-streams-core@0.0.10",
           "jsr:@netscript/plugin-triggers-core@0.0.10",
@@ -5359,6 +5360,12 @@
             "npm:prisma@7.10.1"
           ]
         }
+      },
+      "packages/devtools-core": {
+        "dependencies": [
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
       },
       "packages/directory-ldap": {
         "dependencies": [
@@ -5519,6 +5526,14 @@
       "packages/plugin-directory-core": {
         "dependencies": [
           "jsr:@std/assert@1"
+        ]
+      },
+      "packages/plugin-frontend-core": {
+        "dependencies": [
+          "jsr:@netscript/devtools-core@0.0.10",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1",
+          "npm:zod@^4.6.7"
         ]
       },
       "packages/plugin-sagas-core": {

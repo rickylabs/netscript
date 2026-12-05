@@ -1,0 +1,35 @@
+{
+  "name": "@netscript/plugin-frontend-core",
+  "version": "0.0.10",
+  "description": "App-family frontend contracts for NetScript plugins: typed zones, schema descriptors with x-ns-ui hints, presence-only secret handles, portable loaders, and the plugin catalog, on the devtools-core spine.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./contracts/v1": "./src/contracts/v1/mod.ts",
+    "./discovery": "./src/discovery.ts"
+  },
+  "imports": {
+    "@netscript/devtools-core": "jsr:@netscript/devtools-core@0.0.10",
+    "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
+    "@std/assert": "jsr:@std/assert@^1",
+    "zod": "catalog:"
+  },
+  "tasks": {
+    "check": "deno check mod.ts src/contracts/v1/mod.ts src/discovery.ts",
+    "test": "deno test --allow-read tests/",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}
