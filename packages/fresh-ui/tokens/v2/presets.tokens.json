@@ -10325,15 +10325,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -20806,15 +20806,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -33995,15 +33995,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-9}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.violet-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.grass-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -47188,15 +47188,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.violet-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.grass-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -60377,15 +60377,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.grass-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -73570,15 +73570,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.grass-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-9}"
+          "$value": "{context.dark.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -86759,15 +86759,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.grass-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -99952,15 +99952,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.grass-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -113141,15 +113141,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -126334,15 +126334,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -139523,15 +139523,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -152716,15 +152716,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -165905,15 +165905,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -179098,15 +179098,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -192287,15 +192287,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -205480,15 +205480,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -218669,11 +218669,11 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.blue-10}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
@@ -231866,7 +231866,7 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
@@ -245051,15 +245051,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.orange-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.violet-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -258244,15 +258244,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-10}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.violet-8}"
+          "$value": "{context.dark.orange-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.violet-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -271433,15 +271433,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.tomato-11}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.teal-11}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-10}"
+          "$value": "{context.light.violet-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -284630,11 +284630,11 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.teal-10}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.violet-9}"
+          "$value": "{context.dark.violet-8}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -297815,7 +297815,7 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.ember-11}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-7": {
           "$type": "color",
@@ -297823,7 +297823,7 @@
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.violet-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -311008,7 +311008,7 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.ember-8}"
+          "$value": "{context.dark.tomato-9}"
         },
         "chart-7": {
           "$type": "color",
@@ -324205,7 +324205,7 @@
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -337394,11 +337394,11 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.teal-9}"
+          "$value": "{context.dark.teal-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.violet-9}"
+          "$value": "{context.dark.violet-8}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -350579,15 +350579,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.ember-11}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.blue-11}"
+          "$value": "{context.light.ember-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.indigo-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -363772,15 +363772,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.ember-8}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.blue-10}"
+          "$value": "{context.dark.ember-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-9}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -376961,15 +376961,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.tomato-11}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.grass-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -390154,15 +390154,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-9}"
+          "$value": "{context.dark.tomato-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.blue-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.grass-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -403347,11 +403347,11 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.ember-11}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.teal-10}"
+          "$value": "{context.light.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -416540,11 +416540,11 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.ember-8}"
+          "$value": "{context.dark.tomato-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.teal-10}"
+          "$value": "{context.dark.violet-8}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -429725,15 +429725,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.tomato-11}"
+          "$value": "{context.light.violet-11}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.teal-11}"
+          "$value": "{context.light.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-10}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -442918,15 +442918,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.tomato-9}"
+          "$value": "{context.dark.violet-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.teal-10}"
+          "$value": "{context.dark.tomato-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.violet-10}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -456107,7 +456107,7 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-11}"
+          "$value": "{context.light.teal-11}"
         },
         "chart-7": {
           "$type": "color",
@@ -456115,7 +456115,7 @@
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.teal-11}"
+          "$value": "{context.light.grass-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -469300,7 +469300,7 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-10}"
+          "$value": "{context.dark.teal-10}"
         },
         "chart-7": {
           "$type": "color",
@@ -469308,7 +469308,7 @@
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.teal-9}"
+          "$value": "{context.dark.grass-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -482489,15 +482489,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.indigo-9}"
+          "$value": "{context.light.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.ember-11}"
+          "$value": "{context.light.orange-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -495682,15 +495682,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.indigo-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.ember-8}"
+          "$value": "{context.dark.orange-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.violet-9}"
+          "$value": "{context.dark.indigo-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -508871,15 +508871,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.teal-11}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.teal-10}"
+          "$value": "{context.light.tomato-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.tomato-11}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -522064,15 +522064,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.orange-9}"
+          "$value": "{context.dark.teal-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.teal-9}"
+          "$value": "{context.dark.tomato-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.tomato-9}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -535253,15 +535253,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.teal-10}"
+          "$value": "{context.light.violet-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.tomato-9}"
+          "$value": "{context.light.teal-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -548446,15 +548446,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.violet-8}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.teal-10}"
+          "$value": "{context.dark.violet-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.tomato-8}"
+          "$value": "{context.dark.teal-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -561635,15 +561635,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.grass-10}"
+          "$value": "{context.light.blue-9}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.orange-11}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.orange-10}"
+          "$value": "{context.light.violet-11}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -574828,15 +574828,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.grass-10}"
+          "$value": "{context.dark.blue-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.violet-8}"
+          "$value": "{context.dark.orange-8}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.orange-8}"
+          "$value": "{context.dark.violet-9}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -588025,7 +588025,7 @@
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.indigo-10}"
+          "$value": "{context.light.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -601214,11 +601214,11 @@
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.tomato-9}"
+          "$value": "{context.dark.tomato-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.violet-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -614399,15 +614399,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.light.indigo-10}"
+          "$value": "{context.light.violet-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.light.orange-11}"
+          "$value": "{context.light.tomato-10}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.light.violet-9}"
+          "$value": "{context.light.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",
@@ -627592,15 +627592,15 @@
         },
         "chart-6": {
           "$type": "color",
-          "$value": "{context.dark.indigo-10}"
+          "$value": "{context.dark.violet-10}"
         },
         "chart-7": {
           "$type": "color",
-          "$value": "{context.dark.orange-9}"
+          "$value": "{context.dark.tomato-9}"
         },
         "chart-8": {
           "$type": "color",
-          "$value": "{context.dark.violet-10}"
+          "$value": "{context.dark.indigo-10}"
         },
         "chart-sequential-1": {
           "$type": "color",

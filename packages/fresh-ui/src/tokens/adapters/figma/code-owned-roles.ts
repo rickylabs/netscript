@@ -89,34 +89,39 @@ export type ChartRampSlot = readonly [hue: string, light: number, dark: number];
 
 /**
  * Categorical slots 6–8 per preset, as aliases of the shared Radix ramps. Each preset keeps its
- * Figma slots 1–5; slots 6–8 keep one hue family in both schemes and were selected for 3:1 marks
- * on every chart surface, adjacent-pair separation and the widest hue gap to the existing slots.
+ * Figma slots 1–5; slots 6–8 keep one hue family in both schemes. Hard gates: 3:1 marks on every
+ * chart surface, the lightness band and chroma floor, adjacent pairs at ΔE 15 under normal vision
+ * and ΔE 6 under simulated protanopia, deuteranopia and tritanopia, and every pair at ΔE 6 under
+ * normal vision. Among those, the selection lifts the weakest simulated pair to ΔE 2, then has the
+ * fewest pairs under ΔE 6, the fewest normal-vision pairs under ΔE 10 and the fewest under ΔE 8.
+ * Studio Utility draws only from blue, grass, indigo, lime, teal and violet: no copper, orange or
+ * red family. The pairs that stay under ΔE 8 are listed in `tokens/chart-cvd-exceptions.json`.
  */
 export const CHART_CATEGORICAL_EXTENSION: Readonly<Record<string, readonly ChartRampSlot[]>> = {
-  'ns-one': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 10, 8]],
-  'studio-utility': [['grass', 9, 9], ['indigo', 9, 10], ['orange', 10, 8]],
-  'studio-cloud': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 11, 9]],
-  'studio-workshop': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 11, 8]],
-  'studio-playful': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 11, 8]],
-  'studio-ledger': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 10, 8]],
-  'studio-atelier': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 10, 8]],
-  'studio-signal': [['grass', 10, 9], ['indigo', 9, 10], ['orange', 11, 8]],
-  ledger: [['blue', 10, 10], ['orange', 10, 8], ['violet', 11, 8]],
-  signal: [['grass', 10, 10], ['violet', 9, 8], ['orange', 10, 8]],
-  glass: [['tomato', 11, 8], ['teal', 11, 10], ['violet', 10, 9]],
-  'macos-27': [['ember', 11, 8], ['teal', 10, 9], ['violet', 9, 10]],
-  'apple-classic': [['tomato', 9, 8], ['teal', 10, 9], ['violet', 9, 9]],
-  'fluent-2-web': [['ember', 11, 8], ['blue', 11, 10], ['orange', 10, 9]],
-  tonal: [['grass', 10, 9], ['indigo', 9, 10], ['orange', 11, 8]],
-  bloom: [['blue', 9, 9], ['ember', 11, 8], ['teal', 10, 10]],
-  cupertino: [['tomato', 11, 9], ['teal', 11, 10], ['violet', 10, 10]],
-  liquid: [['grass', 11, 10], ['tomato', 11, 9], ['teal', 11, 9]],
-  fluent: [['indigo', 9, 9], ['ember', 11, 8], ['violet', 9, 9]],
-  brutal: [['orange', 10, 9], ['teal', 10, 9], ['tomato', 11, 9]],
-  filigrane: [['violet', 9, 8], ['teal', 10, 10], ['tomato', 9, 8]],
-  terminal: [['grass', 10, 10], ['violet', 9, 8], ['orange', 10, 8]],
-  pixel: [['blue', 10, 10], ['tomato', 9, 9], ['indigo', 10, 10]],
-  tactile: [['indigo', 10, 10], ['orange', 11, 9], ['violet', 9, 10]],
+  'ns-one': [['blue', 9, 10], ['tomato', 9, 8], ['indigo', 10, 9]],
+  'studio-utility': [['blue', 9, 10], ['violet', 9, 9], ['grass', 9, 10]],
+  'studio-cloud': [['blue', 10, 10], ['grass', 11, 9], ['violet', 10, 10]],
+  'studio-workshop': [['blue', 10, 10], ['grass', 11, 9], ['indigo', 9, 9]],
+  'studio-playful': [['blue', 10, 10], ['tomato', 9, 8], ['indigo', 10, 9]],
+  'studio-ledger': [['blue', 9, 10], ['tomato', 9, 8], ['indigo', 10, 9]],
+  'studio-atelier': [['blue', 10, 10], ['tomato', 9, 8], ['indigo', 10, 9]],
+  'studio-signal': [['blue', 10, 10], ['tomato', 9, 8], ['indigo', 10, 9]],
+  ledger: [['blue', 9, 10], ['tomato', 9, 8], ['violet', 11, 8]],
+  signal: [['blue', 9, 10], ['orange', 11, 8], ['violet', 11, 9]],
+  glass: [['tomato', 9, 8], ['blue', 10, 10], ['violet', 11, 8]],
+  'macos-27': [['tomato', 9, 9], ['teal', 10, 9], ['violet', 11, 10]],
+  'apple-classic': [['tomato', 9, 8], ['teal', 10, 10], ['violet', 10, 8]],
+  'fluent-2-web': [['blue', 9, 10], ['ember', 11, 8], ['indigo', 11, 9]],
+  tonal: [['tomato', 11, 9], ['blue', 10, 8], ['grass', 11, 10]],
+  bloom: [['blue', 9, 9], ['tomato', 9, 8], ['violet', 10, 8]],
+  cupertino: [['violet', 11, 10], ['tomato', 9, 10], ['blue', 10, 10]],
+  liquid: [['teal', 11, 10], ['tomato', 11, 9], ['grass', 11, 10]],
+  fluent: [['blue', 10, 10], ['orange', 10, 8], ['indigo', 9, 9]],
+  brutal: [['teal', 11, 10], ['tomato', 11, 10], ['blue', 9, 10]],
+  filigrane: [['blue', 9, 10], ['violet', 9, 8], ['teal', 10, 10]],
+  terminal: [['blue', 9, 10], ['orange', 11, 8], ['violet', 11, 9]],
+  pixel: [['blue', 10, 10], ['tomato', 9, 10], ['violet', 10, 10]],
+  tactile: [['violet', 10, 10], ['tomato', 10, 9], ['indigo', 10, 10]],
 };
 
 /** OKLab weights of the sequential hue over `bg` for steps 1–5; step 6 is the hue itself. */

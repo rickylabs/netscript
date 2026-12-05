@@ -15252,6 +15252,19 @@
         }
       }
     },
+    "chart-threshold-halo": {
+      "$type": "color",
+      "$value": "{context.dark.chart-threshold-halo}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-threshold-halo",
+          "category": [
+            "semantic",
+            "chart-threshold-halo"
+          ]
+        }
+      }
+    },
     "chart-tooltip-bg": {
       "$type": "color",
       "$value": "{context.dark.chart-tooltip-bg}",

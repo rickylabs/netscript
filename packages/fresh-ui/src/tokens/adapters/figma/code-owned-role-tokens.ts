@@ -79,6 +79,8 @@ export function addChartRoles(
     mix(name, 'fg', 'bg', weight, 'srgb');
   }
   alias('chart-threshold', 'muted-fg');
+  // Backing stroke under the threshold line, so it separates from every mark it crosses.
+  alias('chart-threshold-halo', 'card');
   alias('chart-tooltip-bg', 'tooltip-bg');
   alias('chart-tooltip-fg', 'tooltip-fg');
   const anchor = chartSequentialAnchor(preset);

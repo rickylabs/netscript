@@ -244,6 +244,7 @@
   --color-ns-chart-axis: var(--ns-chart-axis);
   --color-ns-chart-diverging-4: var(--ns-chart-diverging-4);
   --color-ns-chart-threshold: var(--ns-chart-threshold);
+  --color-ns-chart-threshold-halo: var(--ns-chart-threshold-halo);
   --color-ns-chart-tooltip-bg: var(--ns-chart-tooltip-bg);
   --color-ns-chart-tooltip-fg: var(--ns-chart-tooltip-fg);
   --color-ns-chart-sequential-1: var(--ns-chart-sequential-1);

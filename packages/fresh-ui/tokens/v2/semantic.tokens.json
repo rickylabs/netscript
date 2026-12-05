@@ -1339,6 +1339,10 @@
         "$type": "color",
         "$value": "{context.light.muted-fg}"
       },
+      "chart-threshold-halo": {
+        "$type": "color",
+        "$value": "{context.light.card}"
+      },
       "chart-tooltip-bg": {
         "$type": "color",
         "$value": "{context.light.tooltip-bg}"
@@ -2757,6 +2761,10 @@
       "chart-threshold": {
         "$type": "color",
         "$value": "{context.dark.muted-fg}"
+      },
+      "chart-threshold-halo": {
+        "$type": "color",
+        "$value": "{context.dark.card}"
       },
       "chart-tooltip-bg": {
         "$type": "color",
@@ -18096,6 +18104,19 @@
           "category": [
             "semantic",
             "chart-threshold"
+          ]
+        }
+      }
+    },
+    "chart-threshold-halo": {
+      "$type": "color",
+      "$value": "{context.light.chart-threshold-halo}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-threshold-halo",
+          "category": [
+            "semantic",
+            "chart-threshold-halo"
           ]
         }
       }

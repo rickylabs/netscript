@@ -68,7 +68,7 @@ theme × density) select the semantic aliases, and theme presets compile to the 
   (`styles.css`, `theme-bridge.css`, `tokens.css`, `fonts.json`, `theme-preset.json`) ship in
   `@netscript/fresh-ui`.
 - **Chart roles.** Eight categorical slots (`--ns-chart-1..8`), sequential, heatmap and diverging
-  ramps, and chart neutrals (track, grid, axis, threshold, tooltip). Every theme resolves them in
+  ramps, and chart neutrals (track, grid, axis, threshold and its halo, tooltip). Every theme resolves them in
   Light and Dark from its own palette and surfaces, so charts carry no color literals.
 - **Motion roles.** Enter, exit and settle durations and curves extend the speed scale.
   `--ns-motion-easing-settle` is a `linear()` spring carried by a DTCG `cubicBezier` token with a

@@ -1432,15 +1432,16 @@
   --ns-motion-duration-settle: 400ms;
   --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
-  --ns-chart-6: var(--ns-grass-10);
-  --ns-chart-7: var(--ns-indigo-9);
-  --ns-chart-8: var(--ns-orange-11);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-10);
+  --ns-chart-7: var(--ns-grass-11);
+  --ns-chart-8: var(--ns-indigo-9);
   --ns-chart-track: #e3ddd1;
   --ns-chart-grid: #dbd4c9;
   --ns-chart-axis: #b0aba2;
   --ns-chart-diverging-4: #cec8be;
   --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
   --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
   --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
   --ns-chart-sequential-1: #d5d9da;
@@ -2652,15 +2653,16 @@
   --ns-motion-duration-settle: 400ms;
   --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
-  --ns-chart-6: var(--ns-grass-9);
-  --ns-chart-7: var(--ns-indigo-10);
-  --ns-chart-8: var(--ns-orange-8);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-10);
+  --ns-chart-7: var(--ns-grass-9);
+  --ns-chart-8: var(--ns-indigo-9);
   --ns-chart-track: #302720;
   --ns-chart-grid: #383029;
   --ns-chart-axis: #615b55;
   --ns-chart-diverging-4: #443d36;
   --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
   --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
   --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
   --ns-chart-sequential-1: #292829;
@@ -2966,7 +2968,7 @@
   --ns-amber-5: #d69e3c;
   --ns-amber-6: #bc8519;
   --ns-blue-11: #0d74ce;
-  --ns-grass-10: #3e9b4f;
+  --ns-blue-9: #0090ff;
   --ns-gray-1: #fcfaf6;
   --ns-gray-10: #1b1916;
   --ns-gray-11: #12100e;
@@ -2979,8 +2981,7 @@
   --ns-gray-7: #5c5b57;
   --ns-gray-8: #413f3c;
   --ns-gray-9: #282623;
-  --ns-indigo-9: #3e63dd;
-  --ns-orange-10: #ef5f00;
+  --ns-indigo-10: #3358d4;
   --ns-orange-11: #cc4e00;
   --ns-red-4: #f57164;
   --ns-red-5: #d9584c;
@@ -3000,6 +3001,7 @@
   --ns-teal-5: #3e938e;
   --ns-teal-6: #227c78;
   --ns-teal-7: #026460;
+  --ns-tomato-9: #e54d2e;
   --ns-copper-1: #ffece1;
   --ns-copper-2: #fecdb0;
   --ns-copper-3: #f9af82;
@@ -3097,15 +3099,16 @@
   --ns-motion-duration-settle: 400ms;
   --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
-  --ns-chart-6: var(--ns-grass-10);
-  --ns-chart-7: var(--ns-indigo-9);
-  --ns-chart-8: var(--ns-orange-10);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-9);
+  --ns-chart-7: var(--ns-tomato-9);
+  --ns-chart-8: var(--ns-indigo-10);
   --ns-chart-track: #e9e7e3;
   --ns-chart-grid: #dfddd9;
   --ns-chart-axis: #aeada9;
   --ns-chart-diverging-4: #d0cecb;
   --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
   --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
   --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
   --ns-chart-sequential-1: #dbe4ec;
@@ -3412,7 +3415,6 @@
   --ns-amber-5: #d69e3c;
   --ns-amber-6: #bc8519;
   --ns-blue-10: #3b9eff;
-  --ns-grass-9: #46a758;
   --ns-gray-1: #fcfaf6;
   --ns-gray-10: #1b1916;
   --ns-gray-11: #12100e;
@@ -3425,8 +3427,7 @@
   --ns-gray-7: #5c5b57;
   --ns-gray-8: #413f3c;
   --ns-gray-9: #282623;
-  --ns-indigo-10: #5472e4;
-  --ns-orange-8: #a35829;
+  --ns-indigo-9: #3e63dd;
   --ns-orange-9: #f76b15;
   --ns-red-4: #f57164;
   --ns-red-5: #d9584c;
@@ -3446,6 +3447,7 @@
   --ns-teal-5: #3e938e;
   --ns-teal-6: #227c78;
   --ns-teal-7: #026460;
+  --ns-tomato-8: #ac4d39;
   --ns-copper-1: #ffece1;
   --ns-copper-2: #fecdb0;
   --ns-copper-3: #f9af82;
@@ -3543,15 +3545,16 @@
   --ns-motion-duration-settle: 400ms;
   --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
   --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
-  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
-  --ns-chart-6: var(--ns-grass-9);
-  --ns-chart-7: var(--ns-indigo-10);
-  --ns-chart-8: var(--ns-orange-8);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-10);
+  --ns-chart-7: var(--ns-tomato-8);
+  --ns-chart-8: var(--ns-indigo-9);
   --ns-chart-track: #1c1b19;
   --ns-chart-grid: #262523;
   --ns-chart-axis: #575553;
   --ns-chart-diverging-4: #353431;
   --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
   --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
   --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
   --ns-chart-sequential-1: #141a20;
@@ -5203,7 +5206,7 @@
   --ns-amber-5: oklch(73.5% 0.13 78);
   --ns-amber-6: oklch(65.5% 0.13 78);
   --ns-blue-11: oklch(55.575% 0.16222 252.194706);
-  --ns-grass-10: oklch(61.5233% 0.142234 147.186226);
+  --ns-blue-9: oklch(64.9294% 0.19304 251.779887);
   --ns-gray-1: oklch(98.5% 0.006 85);
   --ns-gray-10: oklch(21.5% 0.006 85);
   --ns-gray-11: oklch(17.5% 0.006 85);
@@ -5216,8 +5219,7 @@
   --ns-gray-7: oklch(47% 0.006 85);
   --ns-gray-8: oklch(37% 0.006 85);
   --ns-gray-9: oklch(27% 0.006 85);
-  --ns-indigo-9: oklch(54.375% 0.191015 267.005386);
-  --ns-orange-10: oklch(66.2359% 0.194559 43.458197);
+  --ns-indigo-10: oklch(51.0646% 0.195374 266.577914);
   --ns-orange-11: oklch(58.5488% 0.174261 42.735686);
   --ns-red-4: oklch(70.5% 0.165 28);
   --ns-red-5: oklch(62.5% 0.165 28);
@@ -5237,6 +5239,7 @@
   --ns-teal-5: oklch(61% 0.082 190);
   --ns-teal-6: oklch(53.5% 0.082 190);
   --ns-teal-7: oklch(45.5% 0.078 190);
+  --ns-tomato-9: oklch(62.7076% 0.193584 33.338987);
   --ns-copper-1: oklch(95.5% 0.025 52);
   --ns-copper-2: oklch(88.5% 0.068 52);
   --ns-copper-3: oklch(81.5% 0.105 52);
@@ -5270,7 +5273,6 @@
   --ns-amber-5: oklch(73.5% 0.13 78);
   --ns-amber-6: oklch(65.5% 0.13 78);
   --ns-blue-10: oklch(68.8383% 0.169325 251.404033);
-  --ns-grass-9: oklch(65.1236% 0.146785 147.391783);
   --ns-gray-1: oklch(98.5% 0.006 85);
   --ns-gray-10: oklch(21.5% 0.006 85);
   --ns-gray-11: oklch(17.5% 0.006 85);
@@ -5283,8 +5285,7 @@
   --ns-gray-7: oklch(47% 0.006 85);
   --ns-gray-8: oklch(37% 0.006 85);
   --ns-gray-9: oklch(27% 0.006 85);
-  --ns-indigo-10: oklch(58.9149% 0.175765 269.296165);
-  --ns-orange-8: oklch(54.0564% 0.115616 50.046448);
+  --ns-indigo-9: oklch(54.375% 0.191015 267.005386);
   --ns-orange-9: oklch(69.0796% 0.190911 45.015128);
   --ns-red-4: oklch(70.5% 0.165 28);
   --ns-red-5: oklch(62.5% 0.165 28);
@@ -5304,6 +5305,7 @@
   --ns-teal-5: oklch(61% 0.082 190);
   --ns-teal-6: oklch(53.5% 0.082 190);
   --ns-teal-7: oklch(45.5% 0.078 190);
+  --ns-tomato-8: oklch(53.8064% 0.129378 33.407092);
   --ns-copper-1: oklch(95.5% 0.025 52);
   --ns-copper-2: oklch(88.5% 0.068 52);
   --ns-copper-3: oklch(81.5% 0.105 52);
@@ -5400,5 +5402,27 @@
   --ns-chart-diverging-6: color-mix(in oklab, var(--ns-chart-diverging-7) 66%, var(--ns-chart-diverging-4));
   --ns-chart-diverging-3: color-mix(in oklab, var(--ns-chart-diverging-1) 33%, var(--ns-chart-diverging-4));
   --ns-chart-diverging-5: color-mix(in oklab, var(--ns-chart-diverging-7) 33%, var(--ns-chart-diverging-4));
+}
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+:root,
+[data-theme='studio'][data-flavor='workshop']:not([data-scheme='dark']) {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='studio'][data-flavor='workshop'][data-scheme='dark'] {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='ns-one']:not([data-scheme='dark']),
+[data-theme='light'] {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='ns-one'][data-scheme='dark'],
+[data-theme='dark'],
+[data-scheme='dark']:not([data-theme]) {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
 }
 }

@@ -198,7 +198,12 @@ The CSS custom property comes from each variable's code syntax. For example, `su
     shared ramps per theme and scheme;
   - `--ns-chart-sequential-1..7`, `--ns-chart-heatmap-0..5` and `--ns-chart-diverging-1..7`;
   - neutrals `--ns-chart-track`, `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-threshold`,
-    `--ns-chart-tooltip-bg` and `--ns-chart-tooltip-fg`.
+    `--ns-chart-threshold-halo` (a solid backing stroke drawn under the dashed threshold line),
+    `--ns-chart-tooltip-bg` and `--ns-chart-tooltip-fg`;
+  - a chart that can show both slots of a listed exception pair
+    (`packages/fresh-ui/tokens/chart-cvd-exceptions.json`) identifies series by direct labels,
+    keyed patterns or marker shapes, or a labelled data table. A color-only legend is not enough;
+    in practice this applies to every chart that uses slot 6 or later.
 - **Motion** (code-owned): `--ns-motion-duration-{fast,normal,slow,spring,enter,exit,settle}` and
   `--ns-motion-easing-*` with the same suffixes. `--ns-motion-easing-settle` is a critically
   damped spring expressed as CSS `linear()`.

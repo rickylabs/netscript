@@ -1208,6 +1208,7 @@
     "--ns-chart-sequential-6": "color",
     "--ns-chart-sequential-7": "color",
     "--ns-chart-threshold": "color",
+    "--ns-chart-threshold-halo": "color",
     "--ns-chart-tooltip-bg": "color",
     "--ns-chart-tooltip-fg": "color",
     "--ns-chart-track": "color",

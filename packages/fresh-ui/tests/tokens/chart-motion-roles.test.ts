@@ -3,6 +3,8 @@ import Color from 'npm:colorjs.io@0.5.2';
 import { buildTokens, TOKEN_PRESETS } from '../../tokens.ts';
 import type { TokenBuildResult, TokenContextOutput } from '../../tokens.ts';
 import { linearEasing } from '../../src/tokens/adapters/format-context.ts';
+import { formatFigmaPreset } from '../../src/tokens/adapters/format-figma.ts';
+import cvdExceptions from '../../tokens/chart-cvd-exceptions.json' with { type: 'json' };
 
 let cached: Promise<TokenBuildResult> | undefined;
 const built = () => cached ??= buildTokens({ target: 'app' });
@@ -16,12 +18,15 @@ const CHART_ROLES = [
   'chart-grid',
   'chart-axis',
   'chart-threshold',
+  'chart-threshold-halo',
   'chart-tooltip-bg',
   'chart-tooltip-fg',
 ];
 
+type Simulation = 'protan' | 'deutan' | 'tritan';
+
 // Machado, Oliveira & Fernandes (2009) dichromacy at severity 1.0, applied in linear sRGB.
-const MACHADO: Readonly<Record<'protan' | 'deutan', readonly (readonly number[])[]>> = {
+const MACHADO: Readonly<Record<Simulation, readonly (readonly number[])[]>> = {
   protan: [
     [0.152286, 1.052583, -0.204868],
     [0.114503, 0.786281, 0.099216],
@@ -32,17 +37,19 @@ const MACHADO: Readonly<Record<'protan' | 'deutan', readonly (readonly number[])
     [0.280085, 0.672501, 0.047413],
     [-0.01182, 0.04294, 0.968881],
   ],
+  tritan: [
+    [1.255528, -0.076749, -0.178779],
+    [-0.078411, 0.930809, 0.147602],
+    [0.004733, 0.691367, 0.3039],
+  ],
 };
-
-// Adjacent CVD separation below the 8 target, at or above the 6 floor that requires secondary
-// encoding. Each entry is a measured, documented exception; an unused entry fails.
-const CVD_FLOOR_EXCEPTIONS = new Set(['liquid/light/6-7', 'liquid/dark/6-7']);
+const SIMULATIONS = Object.keys(MACHADO) as Simulation[];
 
 function effective(build: TokenBuildResult): TokenContextOutput[] {
   return build.contexts.filter((context) => context.requestedDensity === 'comfortable');
 }
 
-function oklab(hex: string, kind?: 'protan' | 'deutan'): number[] {
+function oklab(hex: string, kind?: Simulation): number[] {
   const linear = new Color(hex).to('srgb-linear').coords.map(Number);
   const rgb = kind
     ? MACHADO[kind].map((row) =>
@@ -53,9 +60,31 @@ function oklab(hex: string, kind?: 'protan' | 'deutan'): number[] {
 }
 
 /** Euclidean OKLab distance × 100, optionally under simulated dichromacy. */
-function deltaE(a: string, b: string, kind?: 'protan' | 'deutan'): number {
+function deltaE(a: string, b: string, kind?: Simulation): number {
   const [x, y] = [oklab(a, kind), oklab(b, kind)];
   return 100 * Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+/** The weakest of the three simulated dichromacies for one pair. */
+function weakest(a: string, b: string): { simulation: Simulation; deltaE: number } {
+  return SIMULATIONS.map((simulation) => ({ simulation, deltaE: deltaE(a, b, simulation) }))
+    .reduce((low, entry) => entry.deltaE < low.deltaE ? entry : low);
+}
+
+/** Composite a possibly translucent color over an opaque ground, in sRGB. */
+function over(foreground: string, ground: string): string {
+  const top = new Color(foreground), base = new Color(ground).to('srgb');
+  const alpha = top.alpha ?? 1;
+  const mixed = top.to('srgb').coords.map((value, index) =>
+    Number(value) * alpha + Number(base.coords[index]) * (1 - alpha)
+  );
+  return new Color('srgb', mixed as [number, number, number]).toString({ format: 'hex' });
+}
+
+/** WCAG 2 contrast ratio between two opaque colors. */
+function contrast(a: string, b: string): number {
+  const [x, y] = [a, b].map((value) => new Color(value).luminance).sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
 }
 
 function lch(hex: string): { l: number; c: number } {
@@ -80,7 +109,6 @@ Deno.test('every preset resolves every chart role in Light and Dark', async () =
 });
 
 Deno.test('categorical slots 6-8 pass the band, chroma and separation gates', async () => {
-  const used = new Set<string>();
   for (const context of effective(await built())) {
     const id = `${context.preset.id}/${context.scheme}`;
     const palette = CHART_ROLES.slice(0, 8).map((name) => hex(context, name));
@@ -99,18 +127,65 @@ Deno.test('categorical slots 6-8 pass the band, chroma and separation gates', as
       const pair = `${index + 1}-${index + 2}`;
       const normal = deltaE(palette[index], palette[index + 1]);
       assert(normal >= 15, `${id} adjacent ${pair} ΔE ${normal}`);
-      const cvd = Math.min(
-        deltaE(palette[index], palette[index + 1], 'protan'),
-        deltaE(palette[index], palette[index + 1], 'deutan'),
-      );
-      if (cvd < 8) {
-        assert(CVD_FLOOR_EXCEPTIONS.has(`${id}/${pair}`), `${id} adjacent ${pair} CVD ΔE ${cvd}`);
-        assert(cvd >= 6, `${id} adjacent ${pair} CVD ΔE ${cvd} is below the floor`);
-        used.add(`${id}/${pair}`);
+      // Adjacent pairs never fall under the floor of 6, under any simulation.
+      const cvd = weakest(palette[index], palette[index + 1]);
+      assert(cvd.deltaE >= 6, `${id} adjacent ${pair} ${cvd.simulation} ΔE ${cvd.deltaE}`);
+    }
+  }
+});
+
+Deno.test('every pair with slots 6-8 under ΔE 8 in any simulation is a listed exception', async () => {
+  const measured: typeof cvdExceptions.exceptions = [];
+  for (const context of effective(await built())) {
+    const palette = CHART_ROLES.slice(0, 8).map((name) => hex(context, name));
+    for (const index of [5, 6, 7]) {
+      for (let other = 0; other < index; other++) {
+        const cvd = weakest(palette[index], palette[other]);
+        if (cvd.deltaE >= cvdExceptions.target) continue;
+        measured.push({
+          preset: context.preset.id,
+          scheme: context.scheme,
+          pair: [other + 1, index + 1],
+          simulation: cvd.simulation,
+          deltaE: Math.round(cvd.deltaE * 100) / 100,
+        });
       }
     }
   }
-  assertEquals([...used].sort(), [...CVD_FLOOR_EXCEPTIONS].sort());
+  // Unused, fixed, changed and duplicate entries all fail: the list is exactly what the build has.
+  assertEquals(cvdExceptions.exceptions, measured);
+});
+
+Deno.test('the README binds secondary encoding to the first series count with an exception', async () => {
+  const readme = await Deno.readTextFile(new URL('../../tokens/README.md', import.meta.url));
+  assertStringIncludes(readme, 'A color-only legend is not enough.');
+  for (const preset of TOKEN_PRESETS) {
+    const entries = cvdExceptions.exceptions.filter((entry) => entry.preset === preset.id);
+    const first = Math.min(...entries.map((entry) => Math.max(...entry.pair)));
+    assertStringIncludes(readme, `| \`${preset.id}\` | ${first} | ${entries.length} |`);
+  }
+});
+
+Deno.test('the threshold line separates from the plot ground and every mark through its halo', async () => {
+  let rawMinimum = Infinity;
+  for (const context of effective(await built())) {
+    const id = `${context.preset.id}/${context.scheme}`;
+    const ground = hex(context, 'bg');
+    const flat = (name: string) => over(hex(context, name), ground);
+    const line = flat('chart-threshold'), halo = flat('chart-threshold-halo');
+    for (const surface of ['bg', 'card', 'card-bg']) {
+      const ratio = contrast(line, flat(surface));
+      assert(ratio >= 3, `${id} threshold on ${surface} ${ratio}`);
+    }
+    assert(contrast(line, halo) >= 3, `${id} threshold on its halo ${contrast(line, halo)}`);
+    for (const name of CHART_ROLES.slice(0, 8)) {
+      const mark = flat(name);
+      assert(contrast(halo, mark) >= 3, `${id} halo against ${name} ${contrast(halo, mark)}`);
+      rawMinimum = Math.min(rawMinimum, contrast(line, mark));
+    }
+  }
+  // Without the halo the dashed line can vanish on a mark of equal luminance.
+  assert(rawMinimum < 1.1, `raw threshold-to-mark minimum ${rawMinimum}`);
 });
 
 Deno.test('categorical slots 6-8 keep one ramp hue in both schemes', async () => {
@@ -193,6 +268,61 @@ Deno.test('enter, exit and settle motion roles emit CSS and a linear() spring', 
   assertStringIncludes(css, `--ns-motion-easing-settle: ${settle.value};`);
 });
 
+const LINEAR_SUPPORTS = '@supports (animation-timing-function: linear(0, 1)) {';
+const SETTLE_BEZIER = 'cubic-bezier(0.25, 0.3, 0.1, 1)';
+
+/** Split token CSS into its unconditional rules and the `linear()` @supports block. */
+function linearBlocks(css: string): { base: string; supported: string } {
+  const start = css.indexOf(LINEAR_SUPPORTS);
+  assert(start > 0, 'token CSS carries a linear() @supports block');
+  const end = css.indexOf('\n@supports', start + 1);
+  const supported = css.slice(start, end === -1 ? undefined : end);
+  return { base: css.slice(0, start) + (end === -1 ? '' : css.slice(end)), supported };
+}
+
+Deno.test('the settle spring ships a Bézier base and a linear() override behind @supports', async () => {
+  for (const preset of ['studio-utility', 'liquid']) {
+    const build = await buildTokens({ target: 'app', preset });
+    const css = build.files['tokens.css'];
+    const { base, supported } = linearBlocks(css);
+    const contexts = (base.match(/^\/\* Preset /gm) ?? []).length;
+    assert(contexts >= 2, `${preset}: preset blocks`);
+    // Browsers without linear() keep the nearest DTCG Bézier instead of the initial `ease`.
+    assertEquals(
+      base.split(`--ns-motion-easing-settle: ${SETTLE_BEZIER};`).length - 1,
+      contexts,
+      `${preset}: one Bézier base per context`,
+    );
+    assertEquals(base.includes('linear('), false, `${preset}: no unguarded linear()`);
+    const settle = build.contexts.find((entry) => entry.preset.id === preset)!
+      .tokens['motion-easing-settle'].value;
+    assertEquals(
+      supported.split(`--ns-motion-easing-settle: ${settle};`).length - 1,
+      contexts,
+      `${preset}: one linear() override per context`,
+    );
+    assert(css.indexOf(LINEAR_SUPPORTS) > css.lastIndexOf(`: ${SETTLE_BEZIER};`), 'override follows');
+  }
+});
+
+Deno.test('Figma exports the exact linear() spring with its Bézier fallback in both modes', async () => {
+  const build = await built();
+  for (const preset of TOKEN_PRESETS) {
+    const variable = formatFigmaPreset(build.contexts, preset.id).variables.find((entry) =>
+      entry.name === 'motion-easing-settle'
+    )!;
+    for (const scheme of ['light', 'dark'] as const) {
+      const token = build.contexts.find((entry) =>
+        entry.preset.id === preset.id && entry.scheme === scheme
+      )!.tokens['motion-easing-settle'];
+      assert(token.value.startsWith('linear('), `${preset.id}/${scheme}`);
+      assertEquals(variable.values[scheme === 'light' ? 'Light' : 'Dark'], token.value);
+    }
+    assertEquals(variable.type, 'STRING');
+    assertStringIncludes(variable.description ?? '', SETTLE_BEZIER);
+  }
+});
+
 Deno.test('linear() serialization accepts placed stops and rejects malformed progress', () => {
   assertEquals(linearEasing([0, [0.5, 0.25], 1]), 'linear(0, 0.5 25%, 1)');
   for (const stops of [[0], [0, [0.5, 1.5], 1], [0, [0.5, 0.6], [0.7, 0.4], 1], [0, NaN]]) {
@@ -222,4 +352,7 @@ Deno.test('apps override the new motion roles through the semantic alias path', 
   assertEquals(context.tokens['motion-duration-enter'].value, 'var(--ns-motion-duration-slow)');
   assertEquals(context.tokens['motion-easing-settle'].value, 'var(--ns-motion-easing-enter)');
   assertEquals(context.tokens['motion-easing-normal'].value, 'var(--ns-motion-easing-settle)');
+  const css = build.files['tokens.css'];
+  assertStringIncludes(css, '--ns-motion-easing-settle: var(--ns-motion-easing-enter);');
+  assertEquals(css.includes('linear('), false, 'an overridden spring needs no linear() guard');
 });
