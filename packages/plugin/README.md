@@ -278,8 +278,18 @@ Declare the same pointer in `scaffold.plugin.json`:
 `fresh`, or an export that is absolute, escapes the package with `..`, or contains a backslash, NUL
 byte, or percent-encoded delimiter. `netscript generate plugins` applies the same rules to the
 manifest block through `validateFrontendPointerAtGenerateTime` (exported from
-`@netscript/plugin/protocol`) and fails with the plugin's name when the block is malformed. `netscript plugin doctor` reports when a frontend module's contract family
-or major no longer matches what `generate plugins` recorded.
+`@netscript/plugin/protocol`) and fails with the installation's name when the block is malformed.
+`netscript plugin doctor` reports when a frontend module's contract family or major no longer
+matches what `generate plugins` recorded.
+
+The host loads the export through the installation that `netscript plugin install` records in the
+installed `scaffold.plugin.json`, never through the project import map. A JSR installation loads
+`jsr:<package>@<exact version>/<export>`, so the package's own export map applies. A local
+installation loads the export declared in the package's `deno.json`, which must resolve inside the
+package directory. A plugin installed before the host recorded installations fails generation with
+a request to reinstall it (`netscript plugin install --name <name> …`). The generated cache and the
+doctor checks are keyed by installation name, so one package installed under two names gets an
+entry and a check for each.
 
 ## Installer manifest compatibility
 

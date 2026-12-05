@@ -15,29 +15,37 @@
   - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
     goes from **998 to 1029** lines as counted by `check-doctrine` (dependency field, report
     wiring, and a 17-line `diagnoseFrontendHandshakes`).
-    `src/public/features/root/public-command-dependencies.ts` goes from **575 to 597** lines
+    `src/public/features/root/public-command-dependencies.ts` goes from **575 to 595** lines
     (composition-root wiring for the cache store, resolver, and probe).
+    `src/public/features/plugins/install/install-plugin.ts` goes from **827 to 853** lines: the
+    installer now writes `netscriptInstall.installation` (`installationId` and `mountId` from
+    `--name`, `packageName`, `version`, and the exact JSR specifier or real local package root),
+    which the frontend resolver reads instead of the project import map. The record shape and its
+    parser live in `src/kernel/application/plugin/plugin-installation-record.ts`; the installer
+    gains only the writer (21 lines with its doc comment), its import (4), and the call (1).
   - **F-16 (deepened):** `src/public/features/plugins/doctor/` goes from **14 to 15** immediate
     children for the `frontend-handshake/` subfolder. The subfolder holds the finding-to-check
     mapping and its doctor tests, so `doctor-plugin-command_test.ts` stays at its `main` size.
-  New kernel files sit in directories under the cap: `src/kernel/application/plugin/` (5 to 11)
-  and `src/kernel/adapters/config/plugin-manifest/` (6 to 11). `src/kernel/adapters/plugin/` is
+  New kernel files sit in directories at the cap: `src/kernel/application/plugin/` (5 to 12) and
+  `src/kernel/adapters/config/plugin-manifest/` (6 to 12). `src/kernel/adapters/plugin/` is
   unchanged at 19.
 - **Why deferred / cost:** Splitting the doctor use case and the composition root is a separate CLI
   restructuring. This slice adds no new responsibility to either file beyond wiring, and keeps the
-  new logic in focused kernel modules. The accepted cost is +31 and +22 lines in two over-cap
-  files, one subfolder in an over-cap directory, and one A13 site with the same rationale as an
-  existing one.
+  new logic in focused kernel modules. The accepted cost is +31, +20, and +26 lines in three
+  over-cap files, one subfolder in an over-cap directory, and one A13 site with the same rationale
+  as an existing one.
 - **Owner:** CLI maintainers.
 - **Target:** When the frontend registry emitters and the doctor contribution-state checks land in
   the W2 wave, fold the handshake cache into the generated frontend registry, then split
   `doctor-plugin-use-case.ts` by report family so the doctor directory and use case return under
-  their caps.
+  their caps. Move the installation-record writer out of `install-plugin.ts` when the installer
+  is split.
 - **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
 - **Created:** 2026-12-05.
 - **Status:** open, DEBT_ACCEPTED.
 - **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
-  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, no F-16 warning for
+  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, `install-plugin.ts` at or below
+  its `main` size of 827 lines, no F-16 warning for
   `src/public/features/plugins/doctor/`, and A13 only for documented probe-child entrypoints
   (`configured-plugin-manifest-probe-child.ts`, `frontend-handshake-probe-runner.ts`).
 
