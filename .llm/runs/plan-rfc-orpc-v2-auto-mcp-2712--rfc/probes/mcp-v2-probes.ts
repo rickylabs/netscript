@@ -5,7 +5,7 @@
  *
  * Covers D1=A (MCP-ALS-scoped `mcpAnonymousPaths` authn-only Row 5 + B7 context propagation),
  * D2=A (scoped MCP CORS preflight), D3=B (single combined exchange deadline + `teardownGraceMs`
- * hard shutdown + stdio facade + `#2592` oracle / `#3276` / `#2593`), D4=A (`@opentelemetry/core`
+ * hard shutdown + stdio facade + final-size formula / `#3276`), D4=A (`@opentelemetry/core`
  * `2.12.1` W3C propagators on pinned OTel 2.x + streaming `onFinish` spans), and D5=B
  * (RFC 9728 OAuth Protected Resource Metadata, 401/403 `insufficient_scope`, `filterToolsForPrincipal`).
  *
@@ -53,8 +53,9 @@ import { getMcpToolMeta, mcp, McpRegistrar } from 'npm:@orpc/mcp@2.0.0-beta.54';
 // alongside `@opentelemetry/api@1.9.1` (`deno.json:268`) and `@opentelemetry/core@2.12.1`
 // (already locked in `deno.lock`). `@orpc/opentelemetry@2.0.0-beta.54` declares
 // `@opentelemetry/instrumentation >= 0.203.0`, so on NetScript's pinned OTel 2.x versions it
-// loads with ZERO peer warnings and full malformed-baggage tolerance (while unpinned
-// `0.302.0` vs `1.9.1` is tracked upstream at `middleapi/orpc#2593`).
+// loads with ZERO peer warnings and full malformed-baggage tolerance. Upstream fixed the
+// unpinned `0.302.0` vs `1.9.1` mismatch in middleapi/orpc#2594 by raising the peers to
+// `api >=1.10.0` / `instrumentation >=0.302.0`; NetScript moves its OTel pins first (#2832).
 import 'npm:@opentelemetry/instrumentation@0.223.2';
 import { ORPCInstrumentation } from 'npm:@orpc/opentelemetry@2.0.0-beta.54';
 import {
@@ -472,17 +473,18 @@ interface MeasuredPayload {
 }
 
 /**
- * **Specification oracle for `middleapi/orpc#2592`** (`@orpc/mcp` single-pass wire-size cap):
+ * **Reference formula for the final `CallToolResult` size** (cross-check for Probe M7):
  *
- * Computes BOTH the serialized JSON payload size AND the exact projected MCP `CallToolResult`
- * wire JSON size (accounting for `content[0].text` double-escaping, `structuredContent`
- * duplication, `2025-11-25` `{ result }` wrapper, and `4/3` base64 expansion for any embedded Blobs).
+ * Computes BOTH the serialized JSON payload size AND the projected MCP `CallToolResult`
+ * wire JSON size (accounting for the `content[0].text` JSON mirror that the MCP spec asks servers
+ * to send next to `structuredContent`, the `2025-11-25` `{ result }` wrapper, and `4/3` base64
+ * expansion for any embedded Blobs).
  *
- * Per owner decision `D3=B`, NetScript's `0.1.0` `output-guard.ts` does NOT ship a double-encoding
- * `OpenAPIJsonSerializer` + double `JSON.stringify` wrapper on hot paths; instead it enforces
- * single-pass binary/depth/progress/error/empty-stream guards while gating final post-`toCallToolResult`
- * `B5` wire-size enforcement on upstream `middleapi/orpc#2592` implementing this exact math once inside
- * `toCallToolResult` / `toErrorCallToolResult`.
+ * Upstream declined a wire-size seam in `@orpc/mcp` (middleapi/orpc#2592, closed not planned).
+ * Per the 2026-12-05 owner re-ratification of `D3`, NetScript enforces the final caps itself by
+ * wrapping `server.registerTool` before `registrar.register(server)`: one `JSON.stringify` of the
+ * final result per call (see `mcp-register-tool-cap-probe.ts`). This function is NOT production
+ * code; it documents the byte formula the wrapper's single measurement must agree with.
  */
 function measureActualMcpRepresentation(
   serializer: OpenAPIJsonSerializer,
