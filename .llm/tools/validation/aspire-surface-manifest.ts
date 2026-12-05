@@ -428,7 +428,7 @@ const RULES: readonly Rule[] = [
     test: starts('.llm/tools/'),
     cls: 'tooling-doc',
     owner: 'S7/S13',
-    disposition: 'CLEANUP-PLAYBOOK + gate docs regenerated into agent-tools corpus',
+    disposition: 'tooling and gate docs regenerated into agent-tools corpus',
   },
   // ---- docs ----
   {
