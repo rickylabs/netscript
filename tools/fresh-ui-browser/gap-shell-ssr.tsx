@@ -1,4 +1,5 @@
 import { DesktopControlsExamples } from './gap-desktop-controls-fixture.tsx';
+import { DesktopLifecycleExamples } from './gap-desktop-lifecycle-fixture.tsx';
 import {
   DocsCompositionExamples,
   StaticDocsCompositionShell,
@@ -36,4 +37,9 @@ await Deno.writeTextFile(
 await Deno.writeTextFile(
   'test-results/gap-desktop-controls.html',
   render(<DesktopControlsExamples />),
+);
+
+await Deno.writeTextFile(
+  'test-results/gap-desktop-lifecycle.html',
+  render(<DesktopLifecycleExamples />),
 );

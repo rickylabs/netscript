@@ -2,6 +2,7 @@ import { Foundations, ISLANDS } from './gap-foundations-fixture.tsx';
 import { PageHeaders } from './gap-page-header-fixture.tsx';
 import { SecretKvChips } from './gap-secret-kv-chips-fixture.tsx';
 import { DesktopControlsExamples } from './gap-desktop-controls-fixture.tsx';
+import { DesktopLifecycleExamples } from './gap-desktop-lifecycle-fixture.tsx';
 import { DocsCompositionExamples } from './gap-docs-composition-fixture.tsx';
 import {
   ClippedDocsComposition,
@@ -116,6 +117,8 @@ if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1'
   hydrate(<DocsCompositionExamples embedded />, document.getElementById('composition-island')!);
 } else if (location.pathname === '/desktop-controls') {
   hydrate(<DesktopControlsExamples />, app);
+} else if (location.pathname === '/desktop-lifecycle') {
+  hydrate(<DesktopLifecycleExamples />, app);
 } else if (location.pathname === '/desktop-controls-static') {
   // Preserve native SSR disclosure and every enabled action Tab stop.
 } else if (location.pathname === '/docs-composition-static') {

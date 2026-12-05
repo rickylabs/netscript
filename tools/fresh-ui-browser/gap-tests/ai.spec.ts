@@ -260,6 +260,7 @@ test('ai/utility-geometry-reduced-motion-and-rtl', async ({ page }, info) => {
 
 test('trace/native-disclosure-before-hydration', async ({ browser }, info) => {
   const context = await browser.newContext({
+    extraHTTPHeaders: info.project.use.extraHTTPHeaders,
     javaScriptEnabled: false,
     viewport: info.project.use.viewport,
     colorScheme: info.project.use.colorScheme,

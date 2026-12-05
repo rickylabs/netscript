@@ -388,6 +388,8 @@ export const desktop_1: readonly ComponentContract[] = [
           'confirm',
           'prompt',
         ],
+        'description':
+          'Selects the browser dialog surface. Omitted, the shipped request controls render one native intent per kind.',
       },
       'state': {
         'kind': 'enum',
@@ -395,6 +397,43 @@ export const desktop_1: readonly ComponentContract[] = [
           'rest',
           'disabled',
         ],
+        'description':
+          'Derived from disabled; request controls keep the ready compatibility value.',
+      },
+      'message': {
+        'kind': 'text',
+        'description': 'Dialog message passed to the native request and shown by the surface.',
+        'required': true,
+      },
+      'defaultValue': {
+        'kind': 'text',
+        'description': 'Initial prompt value for the native request and the prompt surface.',
+      },
+      'title': {
+        'kind': 'text',
+        'description': 'Surface heading; defaults to a generic title for the kind.',
+      },
+      'confirmLabel': {
+        'kind': 'text',
+        'description': 'Surface primary action label; defaults to OK, Confirm or Submit.',
+      },
+      'cancelLabel': {
+        'kind': 'text',
+        'description': 'Surface cancel label for confirm and prompt; defaults to Cancel.',
+      },
+      'disabled': {
+        'kind': 'boolean',
+        'description': 'Disables request controls and surface actions.',
+      },
+      'onRequest': {
+        'kind': 'callback',
+        'description':
+          'Legacy native intent port for the request controls; rendering never opens a native dialog.',
+      },
+      'onResult': {
+        'kind': 'callback',
+        'description':
+          'Separate browser surface outcome port: alert, confirm with confirmed, prompt with value or null.',
       },
     },
     'parts': [
@@ -455,15 +494,19 @@ export const desktop_1: readonly ComponentContract[] = [
     },
     'booleans': [],
     'slots': [],
-    'apg': 'https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/',
+    'apg': 'native dialog element rendered open in flow; the host owns modality and removal',
     'keyboard': [
       {
         'key': 'Tab/Shift+Tab',
-        'action': 'Cycle focus within modal',
+        'action': 'Move through the prompt input and native actions in DOM order',
+      },
+      {
+        'key': 'Enter',
+        'action': 'Submit the primary action from the prompt input or activate the focused action',
       },
       {
         'key': 'Escape',
-        'action': 'Dismiss and restore trigger focus',
+        'action': 'Report the cancel result; the host removes the surface and restores focus',
       },
     ],
     'tokenRoles': [
@@ -473,6 +516,8 @@ export const desktop_1: readonly ComponentContract[] = [
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
       'Compatibility values describe already-shipped headless or Utility state hooks. They are separate from the settled canonical design vocabulary and must be retained by styles serving these public APIs.',
+      'onRequest and onResult never share a payload: request controls only emit native intents, and the surface only reports browser outcomes.',
+      'No native dialog, bridge call or focus move happens on render.',
     ],
   },
 ];

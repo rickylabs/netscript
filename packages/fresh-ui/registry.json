@@ -4075,7 +4075,8 @@
           "anchor-nav": "anchor-nav",
           "ruled-grid": "ruled-grid",
           "hero": "hero"
-        }
+        },
+        "netscriptStyleExtensions": []
       }
     },
     {

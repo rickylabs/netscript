@@ -2,10 +2,11 @@
  * @component DesktopDialog
  * @layer 2
  * @depends theme-seed
- * @description Native-dialog request controls that keep browser rendering side-effect free.
+ * @description Native-dialog request controls and a browser dialog surface with a separate result port.
  */
 
-import type { VNode } from 'preact';
+import type { JSX, VNode } from 'preact';
+import { useId, useState } from 'preact/hooks';
 
 /** Native dialog operations exposed by `createDesktopChrome`. */
 export type DesktopDialogKind = 'alert' | 'confirm' | 'prompt';
@@ -17,21 +18,55 @@ export interface DesktopDialogRequest {
   readonly defaultValue?: string;
 }
 
-/** Props for desktop dialog request controls. */
+/**
+ * Outcome of the browser dialog surface, shaped like the native return values: an alert is
+ * acknowledged, a confirmation is accepted or declined, and a prompt yields text or `null`.
+ */
+export type DesktopDialogResult =
+  | { readonly kind: 'alert' }
+  | { readonly kind: 'confirm'; readonly confirmed: boolean }
+  | { readonly kind: 'prompt'; readonly value: string | null };
+
+/** Props for desktop dialog request controls and the browser dialog surface. */
 export interface DesktopDialogProps {
-  /** Dialog message passed to the native controller. */
+  /** Dialog message passed to the native controller and shown by the browser surface. */
   readonly message: string;
-  /** Initial prompt value when the prompt action is chosen. */
+  /** Initial prompt value for a native prompt request and the browser prompt surface. */
   readonly defaultValue?: string;
-  /** Receives a request; rendering never invokes a native dialog itself. */
+  /** Receives a native request; rendering never invokes a native dialog itself. */
   readonly onRequest?: (request: DesktopDialogRequest) => void;
-  /** Disable requests when no desktop controller is active. */
+  /** Disable requests and surface actions when no controller is active. */
   readonly disabled?: boolean;
   /** Additional root class name. */
   readonly class?: string;
+  /**
+   * Render the browser dialog surface for one kind instead of the three native request controls.
+   * Surface actions report through `onResult` and never call `onRequest`.
+   */
+  readonly kind?: DesktopDialogKind;
+  /** Surface heading; defaults to a generic title for the kind. */
+  readonly title?: string;
+  /** Surface primary action label; defaults to OK, Confirm or Submit. */
+  readonly confirmLabel?: string;
+  /** Surface cancel label for confirm and prompt; defaults to Cancel. */
+  readonly cancelLabel?: string;
+  /** Receives the browser surface outcome, including Escape as a cancel. */
+  readonly onResult?: (result: DesktopDialogResult) => void;
 }
 
 const DIALOG_KINDS: readonly DesktopDialogKind[] = ['alert', 'confirm', 'prompt'];
+
+const DEFAULT_TITLES: Readonly<Record<DesktopDialogKind, string>> = {
+  alert: 'Alert',
+  confirm: 'Confirm',
+  prompt: 'Enter a value',
+};
+
+const DEFAULT_CONFIRM_LABELS: Readonly<Record<DesktopDialogKind, string>> = {
+  alert: 'OK',
+  confirm: 'Confirm',
+  prompt: 'Submit',
+};
 
 function classes(...values: Array<string | undefined>): string {
   return values.filter((value): value is string => value !== undefined && value.length > 0).join(
@@ -39,8 +74,20 @@ function classes(...values: Array<string | undefined>): string {
   );
 }
 
-/** Render explicit native-dialog intents for a desktop host to execute. */
-export function DesktopDialog({
+function cancelResult(kind: DesktopDialogKind): DesktopDialogResult {
+  if (kind === 'alert') return { kind };
+  return kind === 'confirm' ? { kind, confirmed: false } : { kind, value: null };
+}
+
+/** Render native-dialog intents for a desktop host, or one browser dialog surface. */
+export function DesktopDialog(props: DesktopDialogProps): VNode {
+  return props.kind === undefined
+    ? <DesktopDialogRequests {...props} />
+    : <DesktopDialogSurface {...props} kind={props.kind} />;
+}
+
+/** The shipped request controls: one native intent per kind, exactly as before. */
+function DesktopDialogRequests({
   message,
   defaultValue,
   onRequest,
@@ -55,8 +102,8 @@ export function DesktopDialog({
       data-state={disabled ? 'disabled' : 'ready'}
     >
       <div class='ns-desktop-dialog__copy' data-scope='desktop-dialog' data-part='copy'>
-        <strong>Native dialogs</strong>
-        <span>{message}</span>
+        <strong data-scope='desktop-dialog' data-part='title'>Native dialogs</strong>
+        <span data-scope='desktop-dialog' data-part='message'>{message}</span>
       </div>
       <div
         class='ns-desktop-dialog__actions'
@@ -66,6 +113,7 @@ export function DesktopDialog({
       >
         {DIALOG_KINDS.map((kind) => (
           <button
+            key={kind}
             type='button'
             class='ns-desktop-dialog__action'
             data-scope='desktop-dialog'
@@ -78,6 +126,119 @@ export function DesktopDialog({
           </button>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** A non-modal native dialog element; the host owns showing, removing and focus return. */
+function DesktopDialogSurface({
+  kind,
+  message,
+  defaultValue = '',
+  disabled = false,
+  class: className,
+  title,
+  confirmLabel,
+  cancelLabel = 'Cancel',
+  onResult,
+}: DesktopDialogProps & { readonly kind: DesktopDialogKind }): VNode {
+  const id = useId();
+  const [value, setValue] = useState(defaultValue);
+  const titleId = `${id}-title`;
+  const messageId = `${id}-message`;
+  const report = (result: DesktopDialogResult) => {
+    if (!disabled) onResult?.(result);
+  };
+  const submit = (event: JSX.TargetedSubmitEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (kind === 'alert') report({ kind });
+    else if (kind === 'confirm') report({ kind, confirmed: true });
+    else report({ kind, value });
+  };
+  return (
+    <section
+      class={classes('ns-desktop-dialog', className)}
+      data-scope='desktop-dialog'
+      data-part='root'
+      data-kind={kind}
+      data-state={disabled ? 'disabled' : 'rest'}
+    >
+      <dialog
+        open
+        class='ns-desktop-dialog__surface'
+        data-scope='desktop-dialog'
+        data-part='desktop-dialog'
+        aria-labelledby={titleId}
+        aria-describedby={messageId}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          report(cancelResult(kind));
+        }}
+      >
+        <form class='ns-desktop-dialog__form' onSubmit={submit}>
+          <div class='ns-desktop-dialog__copy' data-scope='desktop-dialog' data-part='copy'>
+            <h2
+              class='ns-desktop-dialog__title'
+              data-scope='desktop-dialog'
+              data-part='title'
+              id={titleId}
+            >
+              {title ?? DEFAULT_TITLES[kind]}
+            </h2>
+            <p
+              class='ns-desktop-dialog__message'
+              data-scope='desktop-dialog'
+              data-part='message'
+              id={messageId}
+            >
+              {message}
+            </p>
+          </div>
+          {kind === 'prompt' && (
+            <input
+              class='ns-desktop-dialog__input'
+              data-scope='desktop-dialog'
+              data-part='input'
+              name='value'
+              type='text'
+              value={value}
+              onInput={(event) => setValue(event.currentTarget.value)}
+              aria-labelledby={messageId}
+              disabled={disabled}
+            />
+          )}
+          <div
+            class='ns-desktop-dialog__actions'
+            data-scope='desktop-dialog'
+            data-part='actions'
+            role='group'
+            aria-labelledby={titleId}
+          >
+            {kind !== 'alert' && (
+              <button
+                type='button'
+                class='ns-desktop-dialog__action'
+                data-scope='desktop-dialog'
+                data-part='action'
+                disabled={disabled}
+                onClick={() => report(cancelResult(kind))}
+              >
+                {cancelLabel}
+              </button>
+            )}
+            <button
+              type='submit'
+              class='ns-desktop-dialog__action'
+              data-scope='desktop-dialog'
+              data-part='action'
+              disabled={disabled}
+            >
+              {confirmLabel ?? DEFAULT_CONFIRM_LABELS[kind]}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </section>
   );
 }

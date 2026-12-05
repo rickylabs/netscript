@@ -318,6 +318,7 @@ test('ai-interaction/strict-accessibility-utility-and-rtl', async ({ page }, inf
 
 test('ai-interaction/native-form-before-js-and-real-hydration', async ({ page, browser }, info) => {
   const context = await browser.newContext({
+    extraHTTPHeaders: info.project.use.extraHTTPHeaders,
     javaScriptEnabled: false,
     viewport: info.project.use.viewport,
     colorScheme: info.project.use.colorScheme,
@@ -347,7 +348,7 @@ test('message-scroller/same-shell-chat-composer-and-reader', async ({ page }, in
     '/shell?layout=chat&scheme=' + (info.project.use.colorScheme === 'dark' ? 'dark' : 'light'),
   );
   const shell = page.locator('#shell-example');
-  await expect(shell).toHaveAttribute('data-sidebar-mode', 'hydrated');
+  await expect(page.getByLabel('Shell host controls')).toHaveAttribute('data-hydrated', 'true');
   const root = shell.locator('.ns-message-scroller');
   const view = root.getByRole('region', { name: 'Shell conversation' });
   await expect(root).toHaveAttribute('data-scrollable', 'up');

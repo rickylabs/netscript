@@ -120,6 +120,23 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C event={{applyMode:"manual",version:"1.2.0",manualUpdateUrl:"https://example.com/download"}} />',
   'desktop-only':
     '<C fallback={<p>Desktop binding unavailable in this browser.</p>}>Desktop content</C>',
+  'anchor-nav':
+    '<C label="On this page"><C.Link href="#order-summary">Summary</C.Link><C.Link href="#order-items">Items</C.Link><C.Link href="#order-history">History</C.Link></C>',
+  attachment: '<C title="Packing slip SO–10480.pdf" description="PDF · 184 KB" state="done" />',
+  'attribute-chip': '<C name="status" value="shipped" />',
+  'file-tree':
+    '<C label="Order export" items={[{id:"orders",type:"folder",name:"orders",children:[{id:"summary",type:"file",name:"summary.csv"},{id:"lines",type:"file",name:"line-items.csv"}]}]} />',
+  hero:
+    '<C eyebrow="Orders" title="Fulfil every order on time" actions={<Button>Create order</Button>}>Track fulfillment across every channel.</C>',
+  questionnaire:
+    '<C title="How should this order ship?" options={[{value:"standard",label:"Standard"},{value:"express",label:"Express"}]} />',
+  trace:
+    '<C title="Order lookup" status="done"><C.Line title="Fetch order SO–10480" status="done" /><C.Line title="Check stock" status="done" /></C>',
+  toc:
+    '<C label="On this page"><C.Item href="#order-summary">Summary</C.Item><C.Item href="#order-items">Items</C.Item><C.Item href="#order-returns" level="3">Returns</C.Item></C>',
+  resizable:
+    '<C label="Order list" endLabel="Order details" startContent={<p>Orders</p>} endContent={<p>SO–10480 · Ready for fulfillment</p>} />',
+  'file-path-chip': '<C path="exports/orders/summary.csv" />',
   'mcp-ui-widget': '<C src="./widget/" theme="studio-utility" title="Host-provided MCP widget" />',
   'a2ui-surface':
     '<C surfaceId="demo-surface" messages={[{version:"1.0",createSurface:{surfaceId:"demo-surface",catalogId:"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}},{version:"1.0",updateComponents:{surfaceId:"demo-surface",components:[{id:"root",component:"Text",text:"All services operational"}]}}]} />',

@@ -139,7 +139,8 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       },
       {
         'name': 'sidebar-backdrop',
-        'when': 'Present with navigation; the SidebarToggle island opens it with the mobile drawer.',
+        'when':
+          'Present with navigation; the SidebarToggle island opens it with the mobile drawer.',
       },
       {
         'name': 'rail',

@@ -19,6 +19,9 @@ export const STRICT_NEW_COMPONENTS: readonly string[] = [
   'hero',
   'window-chrome',
   'tray-menu',
+  'desktop-dialog',
+  'desktop-notification',
+  'update-prompt',
 ];
 
 /** A deliberately reviewed private binding; public axes must always use canonical validation. */
@@ -42,5 +45,11 @@ export const privateDataBindings: readonly PrivateDataBinding[] = [
     part: 'action',
     attribute: 'data-action-id',
     purpose: 'Caller stable command callback payload; never read by CSS.',
+  },
+  {
+    component: 'desktop-dialog',
+    part: 'action',
+    attribute: 'data-dialog-kind',
+    purpose: 'Legacy native request kind on each request control; never read by CSS.',
   },
 ];

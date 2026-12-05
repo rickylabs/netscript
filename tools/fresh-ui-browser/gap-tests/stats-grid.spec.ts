@@ -50,8 +50,9 @@ test('stats-grid/container-adaptive-columns-and-defaults', async ({ page }) => {
     .toBe(1);
   const automatic = page.locator('#stats-default .ns-stats-grid');
   await expect(automatic).not.toHaveAttribute('data-columns');
+  // Without a columns cap the phone layout pairs metrics two-up below 36rem.
   expect(await automatic.evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length))
-    .toBe(page.viewportSize()!.width < 640 ? 1 : 5);
+    .toBe(page.viewportSize()!.width <= 576 ? 2 : 5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 

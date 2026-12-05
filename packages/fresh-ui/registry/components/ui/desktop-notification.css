@@ -1,6 +1,6 @@
 .ns-desktop-notification {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--ns-space-3);
   align-items: center;
   padding: var(--ns-space-4);
@@ -20,6 +20,7 @@
 
 .ns-desktop-notification__copy {
   display: grid;
+  flex: 1 1 10rem;
   gap: var(--ns-space-1);
   min-inline-size: 0;
 }
@@ -54,12 +55,8 @@
 }
 
 @media (max-width: 30rem) {
-  .ns-desktop-notification {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
   .ns-desktop-notification__action {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 }
 
@@ -73,6 +70,7 @@
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='desktop-notification'][data-part='root'] {
+    max-inline-size: 22.5rem;
     background: var(--ns-surface-raised);
     border: var(--ns-border-width) solid var(--ns-border);
     border-radius: var(--ns-radius-card);

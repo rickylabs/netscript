@@ -1,7 +1,7 @@
 import { Toc } from '../../packages/fresh-ui/registry/components/ui/toc.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
 import { MessageScroller } from '../../packages/fresh-ui/registry/components/ui/message-scroller.tsx';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { SidebarShell } from '../../packages/fresh-ui/registry/components/ui/sidebar-shell.tsx';
 import SidebarToggle from '../../packages/fresh-ui/registry/islands/SidebarToggle.tsx';
 import type { SidebarNavSection } from '../../packages/fresh-ui/registry/components/ui/sidebar-shell.tsx';
@@ -49,7 +49,7 @@ export function StaticShell() {
   );
 }
 
-/** Browser host owns all layout and modal ports; no backend is simulated. */
+/** Browser host owns the layout inputs; SidebarToggle owns the off-canvas drawer. */
 export function ShellExamples() {
   const parameters = new URLSearchParams(location.search);
   const initialLayout = parameters.get('layout');
@@ -62,16 +62,17 @@ export function ShellExamples() {
   const [custom, setCustom] = useState(parameters.get('custom') !== 'false');
   const [disabled, setDisabled] = useState(false);
   const [legacySelectors, setLegacySelectors] = useState(false);
-  const [controlled, setControlled] = useState(false);
-  const [accept, setAccept] = useState(false);
-  const [open, setOpen] = useState(false);
   const [revision, setRevision] = useState(0);
   const [messages, setMessages] = useState(60);
-  const reasons = useRef<string[]>([]);
-  const output = useRef<HTMLOutputElement>(null);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
   return (
     <>
-      <div aria-label='Shell host controls' class='shell-host-controls'>
+      <div
+        aria-label='Shell host controls'
+        class='shell-host-controls'
+        data-hydrated={hydrated ? 'true' : undefined}
+      >
         <button type='button' onClick={() => setLayout('dashboard')}>Dashboard layout</button>
         <button type='button' onClick={() => setLayout('chat')}>Chat layout</button>
         <button type='button' onClick={() => setLayout('docs')}>Docs layout</button>
@@ -82,16 +83,6 @@ export function ShellExamples() {
         <button type='button' onClick={() => setSidebar('expanded')}>Expand sidebar</button>
         <button type='button' onClick={() => setVariant('floating')}>Floating sidebar</button>
         <button type='button' onClick={() => setVariant('inset')}>Inset sidebar</button>
-        <button
-          type='button'
-          onClick={() => {
-            setControlled(true);
-            setOpen(true);
-          }}
-        >
-          Refuse dismissal
-        </button>
-        <button type='button' onClick={() => setAccept(true)}>Accept dismissal</button>
         <button type='button' onClick={() => setRevision((value) => value + 1)}>
           Parent refresh
         </button>
@@ -105,7 +96,6 @@ export function ShellExamples() {
           Use legacy selectors
         </button>
         <button type='button' onClick={() => setShow((value) => !value)}>Mount shell</button>
-        <output ref={output} aria-label='Shell proposals' />
       </div>
       {show && (
         <SidebarShell
@@ -156,12 +146,6 @@ export function ShellExamples() {
               <Button type='submit' variant='ghost' size='sm'>Send</Button>
             </form>
           }
-          sidebarOpen={controlled ? open : undefined}
-          onSidebarOpenChange={(next, details) => {
-            reasons.current.push(`${next}:${details.reason}`);
-            if (output.current) output.current.value = JSON.stringify(reasons.current);
-            if (controlled && (next || accept)) setOpen(next);
-          }}
         >
           {layout === 'chat'
             ? (

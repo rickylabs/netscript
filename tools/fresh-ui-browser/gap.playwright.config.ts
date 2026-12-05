@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import process from 'node:process';
+import { SOURCE_STYLE_HEADER } from '../../packages/fresh-ui/tests/contracts/styles.ts';
+import { registeredBrowserStyles } from './gap-style-adapters.ts';
 
 /** Parallel worktrees may assign a separate fixture port without sharing servers. */
 const fixturePort = Number(process.env.FRESH_UI_GAP_PORT ?? '4187');
@@ -23,31 +25,37 @@ export default defineConfig({
     timezoneId: 'UTC',
     trace: 'retain-on-failure',
   },
+  // Every registered source style runs every project; its header selects real sources and CSS.
   // Native tab/window actions use the full Chromium headless implementation.
-  projects: [
-    ...['light', 'dark'].flatMap((colorScheme) =>
-      [390, 1280].map((width) => ({
-        name: `${colorScheme}-${width}`,
-        grepInvert: /@touch/,
+  projects: registeredBrowserStyles().flatMap(({ id }) => {
+    const extraHTTPHeaders = { [SOURCE_STYLE_HEADER]: id };
+    return [
+      ...['light', 'dark'].flatMap((colorScheme) =>
+        [390, 1280].map((width) => ({
+          name: `${colorScheme}-${width}/${id}`,
+          grepInvert: /@touch/,
+          use: {
+            channel: 'chromium',
+            colorScheme: colorScheme as 'light' | 'dark',
+            viewport: { width, height: 900 },
+            extraHTTPHeaders,
+          },
+        }))
+      ),
+      {
+        name: `touch-light-390/${id}`,
+        testMatch: ['**/overlays.spec.ts', '**/display-motion.spec.ts', '**/resizable.spec.ts'],
+        grep: /@touch/,
         use: {
           channel: 'chromium',
-          colorScheme: colorScheme as 'light' | 'dark',
-          viewport: { width, height: 900 },
+          hasTouch: true,
+          colorScheme: 'light' as const,
+          viewport: { width: 390, height: 900 },
+          extraHTTPHeaders,
         },
-      }))
-    ),
-    {
-      name: 'touch-light-390',
-      testMatch: ['**/overlays.spec.ts', '**/display-motion.spec.ts', '**/resizable.spec.ts'],
-      grep: /@touch/,
-      use: {
-        channel: 'chromium',
-        hasTouch: true,
-        colorScheme: 'light',
-        viewport: { width: 390, height: 900 },
       },
-    },
-  ],
+    ];
+  }),
   webServer: {
     command:
       `deno run --allow-read --allow-write=test-results --allow-run gap-build.ts && deno run --allow-read --allow-net=127.0.0.1 gap-server.ts ${fixturePort}`,

@@ -1,0 +1,78 @@
+# #2584 worklog: Desktop audit and additive style-contract harness
+
+Builder slice for #2584 (follow-up of #2416, Wave 0 of epic #2784). Branch
+`t3/fresh-ui-desktop-audit-style-contract`, one PR against `main`. Drift: `drift.md`.
+
+## Checkpoint audit (`3249723` -> current main)
+
+- **Ported:** 16 new Layout/AI/Docs identities (scroll-area, aspect-ratio, resizable, marker,
+  trace, attachment, message-scroller, questionnaire, file-path-chip, attribute-chip, file-tree,
+  figure, toc, anchor-nav, ruled-grid, hero) with contracts, fixtures and gap specs; StatsGrid,
+  DataTable and DataGrid audits; WindowChrome and TrayMenu audits; section navigation; the
+  `sidebar-support` navigation model (nested groups, level, count, marker, chevron); docs/chat
+  layouts, rail and floating/inset shell variants; native modal close ownership for Dialog/Sheet;
+  the S3 phase-2b run directory.
+- **Already on main / superseded:** SidebarShell mobile behaviour (main's off-canvas drawer from
+  #2612/#2830), pluggable Icon and busy Button (#2830), theme bytes split (#2829), axe allowance
+  re-keying (#2831).
+- **Dropped:** checkpoint shell disclosure + hydrated modal drawer and its controlled-open props,
+  sidebar events, toggle -> sidebar-support dependency, and the browser cases that exercised them.
+- **New in this slice:** Desktop K3-K6 audit (DesktopDialog browser surface with a separate
+  `onResult` port; legacy `onRequest` intents unchanged), DesktopNotification `action` /
+  `actionLabel`, Utility geometry for notification/update prompt, production `registry:style`
+  extension declarations and harness, per-style browser routing.
+
+## Style registration facts
+
+- Registered source styles: exactly one, `Utility` -> `style-utility`
+  (`meta.netscriptStyleExtensions: []`, explicit empty list read through `getStyleExtensions`).
+- Token presets (24) and themes (11) are separate from source styles and cannot declare
+  extensions; the reader throws for any non-source-style item.
+- Browser routing: every gap project sends `x-fresh-ui-source-style: <id>`; the server serves only
+  registered adapters and answers 400 for missing/unknown styles.
+
+## Test matrix
+
+| Area | Cases | Result |
+| --- | --- | --- |
+| Utility base render (all shipped contracts) | 554 fixtures | pass |
+| Desktop lifecycle fixtures (strict) | 18 (dialog 8, notification 5, update 3, desktop-only 2) + 4 keyboard maps | pass |
+| `desktop-lifecycle.test.tsx` | 7 | pass |
+| `style-extensions.test.tsx` | 10 tests: explicit empty Utility; registration/provider/adapter completeness (missing, duplicate, stray, CSS support item, theme); 18 malformed declarations + non-array + duplicate normalized name; field invalid on CSS support style, theme and component items; promotion when two styles declare one extension; catalog collisions; positive synthetic `data-x-*` boolean/string/number, `x-badge` slot and `x-html-art` block for the declaring provider only; undeclared additions fail in strict and legacy scopes; prop, part, variant and keyboard mutants (plus attribute-variant and missing-contract) fail | 10/10 pass |
+| render + lifecycle + extensions files | 573 | pass |
+| fresh-ui unit suite (pre-fix run) | 1,020 | 1,019 pass, 1 fail (modifier guard, fixed; re-run below) |
+| Gap browser suite, 4 projects (light/dark x 390/1280) | 891 | 867 pass, 24 by-design skips, 0 fail |
+| Desktop + shell gap specs on final CSS | 60 | 58 pass, 2 by-design skips |
+
+## CSS measurement (final)
+
+| Budget | main | branch | ceiling |
+| --- | --- | --- | --- |
+| componentCss raw | 324,774 | 383,443 | 384,000 |
+| componentCss gzip | 42,327 | 51,461 | 51,500 |
+| blocksCss raw | 24,445 | 35,757 | 36,000 |
+| blocksCss gzip | 3,919 | 5,949 | 6,000 |
+| chartsCss raw / gzip | 14,502 / 2,625 | unchanged | 15,000 / 2,700 |
+
+Rejection proof (`css-budget-rejection-proof.log`): raw-only +640 bytes (the file's own opening
+rules, compressible) -> 384,083 raw FAIL, 51,498 gzip pass; restore byte-identical (4 carriers
+sha256-equal) and pass; gzip-only incompressible comment -> 383,748 raw pass, 51,820 gzip FAIL;
+restore byte-identical and pass.
+
+## Commands (exit codes)
+
+- `deno task --cwd packages/fresh-ui check` 0; `lint` 0; `test` 1 (modifier guard; fixed, re-run
+  below)
+- `deno task --cwd packages/fresh-ui-themes check` 0; `test` 0 (5 passed)
+- `deno task --cwd packages/fresh-ui registry:embed` 0; `registry:embed:check` 0; `tokens:check` 0;
+  `tokens:embed:check` 0
+- `deno test ... tests/publish-size.test.ts` 0 (5 passed)
+- `deno task doc:lint --root packages/fresh-ui` 1 (125 = 124 interactive.ts + 1 contracts.json,
+  identical to main's baseline; 0 added)
+- `deno task gen:assets-barrel` 0; `check:design-skill` 0
+- `deno task gen:agent-docs-prose` 0 (after the docs previews); `gen:publish-assets` 0
+- `npx playwright test -c gap.playwright.config.ts` 0 (891: 867 pass, 24 skipped)
+- `css-budget-rejection-proof.sh` 0
+
+Screenshots (Light and Dark, 390 and 1280; dialog requests, dialog surfaces, notifications,
+updates): `.llm/tmp/2584/shots/` (16 PNG, not committed).

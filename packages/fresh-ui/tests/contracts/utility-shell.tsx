@@ -139,7 +139,6 @@ export const shellKeyboard: readonly ContractKeyboardFixture[] = [
     component: 'sidebar-toggle',
     scenario: 'owned-native-state',
     keys: ['Enter', 'Space'],
-    expectation:
-      'One native button opens and closes the drawer and reports its expanded state.',
+    expectation: 'One native button opens and closes the drawer and reports its expanded state.',
   },
 ];

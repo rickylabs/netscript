@@ -318,6 +318,7 @@ test(
   'docs-navigation/server-only-narrow-native-links-and-disclosure',
   async ({ browser }, info) => {
     const context = await browser.newContext({
+      extraHTTPHeaders: info.project.use.extraHTTPHeaders,
       javaScriptEnabled: false,
       viewport: { width: 390, height: 900 },
       colorScheme: info.project.use.colorScheme,
@@ -462,7 +463,7 @@ test(
       );
       await expect(page.getByRole('heading', { name: 'Inset document navigation' })).toBeVisible();
       const shell = page.locator('#observed-inset-shell');
-      await expect(shell.locator('.ns-dashboard__disclosure')).toHaveCount(1);
+      await expect(shell.locator('aside[data-sidebar]')).toHaveCount(1);
       const main = shell.locator('.ns-dashboard__main');
       await expect(main).toHaveCSS('overflow-y', 'hidden');
       expect(await main.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);

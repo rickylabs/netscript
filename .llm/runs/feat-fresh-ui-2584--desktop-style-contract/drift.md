@@ -1,0 +1,43 @@
+# #2584 drift
+
+Drift between the S3 phase-2b checkpoint (closed PR #2538, `3249723`), the issue text and the
+branch as merged onto current `main`. Each entry states the resolution.
+
+1. **Budget rule.** The checkpoint's "x1.02 headroom" rule is gone. `payload-budgets.ts` now
+   carries the only CSS growth policy: raise in the change that adds components, round up to the
+   next 1,000 raw / 100 gzip bytes, name the items. `componentCss` 325,000/42,400 ->
+   384,000/51,500 and `blocksCss` 25,000/4,000 -> 36,000/6,000 follow that rule. No parallel rule.
+2. **SidebarShell.** Main (#2612, #2830) replaced the checkpoint's native-disclosure plus hydrated
+   modal drawer with an off-canvas drawer opened by `SidebarToggle`. Dropped from the port: the
+   checkpoint shell's `sidebarOpen`/`defaultSidebarOpen`/`onSidebarOpenChange`, sidebar events,
+   the toggle's `sidebar-support` dependency, and the shell browser cases for disclosure, hydrated
+   modal and controlled dismissal. Kept: nested navigation groups, level/count/marker/chevron,
+   docs/chat layouts, rail and floating/inset variants. `gap-tests/shell.spec.ts` and the
+   contracts README shell section now describe the drawer.
+3. **StatsGrid narrow layout.** Main #2783 made the automatic grid two-up below 36rem. Kept main's
+   rule; the ported spec now expects two columns there (explicit `columns` still auto-fit to one).
+4. **CodeBlock selectors.** Main added `data-part="code"` on `<code>`; six ported gap selectors
+   updated.
+5. **Docs component generator.** Main #2560 (after the checkpoint base) requires a preview for any
+   registry item whose required props cannot be synthesized. Added previews for anchor-nav,
+   attachment, attribute-chip, file-tree, hero, questionnaire, trace, toc, resizable and
+   file-path-chip.
+6. **K3 DesktopDialog keyboard/APG.** The catalog claimed the modal dialog pattern (focus cycle,
+   restore trigger focus). The browser surface is a native `<dialog open>` rendered in flow; the
+   host owns modality and removal. K3 apg/keyboard now say exactly that.
+7. **Figma-only Desktop states.** The ledger's notification tone axis and meta line, and the
+   update prompt's available/downloading/error states, have no shipped API: the SDK ready event
+   exposes only `applyMode` automatic/manual. Not invented; recorded as design-only.
+8. **DesktopOnly browser proof.** Workspace member resolution maps `@netscript/sdk/*` to the local
+   SDK (pulling `@orpc`) inside the gap bundle, so DesktopOnly is proven by SSR/unit tests and
+   `isDesktopBindingAvailable`, not the browser fixture.
+9. **Native OS proof.** No native dialog/notification/update UI is opened by any test (#859).
+10. **Doc-lint debt (#2531).** The checkpoint recorded 123 TS + 1 JSON. Current `main` is 124 TS +
+    1 JSON (the +1 comes from main's combobox changes, files identical to main here). This branch
+    adds 0. A private-type-ref introduced by `getStyleExtensions` was fixed by exporting
+    `StyleExtension`/`StyleExtensionType` from `registry-v2.ts`.
+11. **Modifier-class guard.** The dialog surface first used BEM modifier classes; the
+    legacy-modifier guard rejects them. Styling now keys on the existing `data-kind` axis and
+    `type='button'`.
+12. **Branch base.** Work started on `dc61736c4`; `main` gained #2838 (generated MCP docs files
+    only) and is merged before the generated carriers are rebuilt.

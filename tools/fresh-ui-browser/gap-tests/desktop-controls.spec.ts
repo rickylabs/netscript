@@ -134,6 +134,7 @@ test('tray-menu dismissal survives rerender and unrelated focus never closes ano
 
 test('tray-menu/ssr-native-tab-order', async ({ browser, baseURL }, info) => {
   const context = await browser.newContext({
+    extraHTTPHeaders: info.project.use.extraHTTPHeaders,
     javaScriptEnabled: false,
     viewport: info.project.use.viewport,
     colorScheme: info.project.use.colorScheme,

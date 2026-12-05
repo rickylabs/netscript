@@ -782,6 +782,41 @@ Each includes its CSS, theme seed and canonical class helper. Canonical Desktop
 contracts and actual source/browser fixtures are shared by all styles. Private
 `data-desktop-action` and `data-action-id` carry callback payloads only; public
 platform/state/source/type/action axes remain contract-checked. These DOM tests
-do not prove native OS effects (#859). The separate Dialog, Notification,
-UpdatePrompt and DesktopOnly audit and the all-style extension harness remain
-required in this phase.
+do not prove native OS effects (#859).
+
+### Desktop dialogs, notifications and updates
+
+`DesktopDialog` keeps its request controls: without `kind` it renders one native
+button per dialog kind and passes `{ kind, message, defaultValue }` to
+`onRequest`. Rendering never opens a native dialog. Set `kind` to `alert`,
+`confirm` or `prompt` to render the browser dialog surface instead: a native
+`<dialog open>` element in flow, named by its `title` and described by its
+`message`. Its outcome goes only to `onResult`, shaped like the native return
+values: `{ kind: 'alert' }`, `{ kind: 'confirm', confirmed }` or
+`{ kind: 'prompt', value }`, where a cancelled prompt yields `null`. Escape
+reports the cancel result. The surface never calls `onRequest`. The host shows
+and removes it, owns modality and returns focus. `confirmLabel` and
+`cancelLabel` rename the actions, and `disabled` disables every control.
+
+```tsx
+<DesktopDialog
+  kind='confirm'
+  title='Discard changes?'
+  message='Unsaved edits to this layout will be lost.'
+  confirmLabel='Discard'
+  onResult={(result) => result.kind === 'confirm' && result.confirmed && discard()}
+/>;
+```
+
+`DesktopNotification` passes its `notification` unchanged to `onRequest`, and only
+after an explicit activation. `actionLabel` renames the action, which defaults to
+"Notify me". `action={false}` renders a read-only preview with no Tab stop.
+`DesktopUpdatePrompt` renders the automatic and manual branches of the SDK ready
+event exhaustively: the automatic branch shows a restart button only when
+`onRestart` is supplied, and the manual branch links to the installer.
+`DesktopOnly` renders its `fallback`, or nothing, on the server and on the first
+client render. It mounts `children` only after it detects a callable desktop
+binding.
+
+The browser tests exercise every request, outcome and restart port with real
+keypresses. They do not open native OS dialogs, notifications or installers.

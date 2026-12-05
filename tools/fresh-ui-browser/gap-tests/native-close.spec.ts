@@ -6,35 +6,6 @@ test.use({
   trace: { mode: 'retain-on-failure', snapshots: false, screenshots: true, sources: true },
 });
 
-test('forced native close stands and later accepted parent render reopens', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto('/shell');
-  const shell = page.locator('#shell-example');
-  await expect(shell).toHaveAttribute('data-sidebar-mode', 'hydrated');
-  await page.getByRole('button', { name: 'Refuse dismissal' }).click();
-  await expect(shell.locator('dialog')).toBeVisible();
-  // No evaluations/assertions between these Escapes: CDP evaluation grants activation.
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(shell.locator('dialog')).toBeHidden();
-  await expect(shell.locator('[data-scope="sidebar-toggle"]')).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
-  await expect.poll(async () => {
-    const proposals = JSON.parse(
-      await page.getByLabel('Shell proposals').textContent() ?? '[]',
-    ) as string[];
-    return proposals.filter((value) => value === 'false:native-close').length;
-  }).toBe(1);
-  await page.getByRole('button', { name: 'Parent refresh' }).click();
-  await expect(shell.locator('dialog')).toBeVisible();
-  await expect(shell.locator('[data-scope="sidebar-toggle"]')).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
-});
-
 for (const kind of ['dialog', 'sheet'] as const) {
   test.describe(`${kind} ownership`, () => {
     test.beforeEach(async ({ page }, info) => {

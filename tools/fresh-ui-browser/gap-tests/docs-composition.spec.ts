@@ -294,6 +294,7 @@ test(
     )
       .toHaveCount(1);
     const context = await page.context().browser()!.newContext({
+      extraHTTPHeaders: info.project.use.extraHTTPHeaders,
       javaScriptEnabled: false,
       viewport: info.project.use.viewport,
       colorScheme: info.project.use.colorScheme,

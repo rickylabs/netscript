@@ -89,6 +89,7 @@
   /* Studio Utility: role bindings for the shipped contract. */
 
   & [data-scope='update-prompt'][data-part='root'] {
+    max-inline-size: 32.5rem;
     background: var(--ns-card);
     border: var(--ns-border-width) solid var(--ns-border);
     border-radius: var(--ns-radius-card);

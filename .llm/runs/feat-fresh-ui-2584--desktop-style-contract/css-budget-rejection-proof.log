@@ -1,0 +1,31 @@
+== baseline
+7b76dcbaed3e9fc2f8576438a40fcf0f4912d2f98363d733b21c6d75c06bb717  packages/fresh-ui/registry/components/ui/hero.css
+74238925bdef87b2a6992614467cbb94cf9a23c4ff6cb9cd9862a5034ec2e8c6  packages/fresh-ui/registry.generated.ts
+10dd5e3098ad1daad1801e150c9b0a55e675b906ba2cf4abd8186121d1fc9917  packages/fresh-ui/src/registry/assets/registry.generated.ts
+ecd7298d370f3c8dc6c2c65eec689ab60f9fd9e1203f1b3293ed0f35696ae82b  packages/cli/src/kernel/assets/embedded.generated.ts
+{"componentCss":{"files":97,"bytes":{"raw":383443,"gzip":51461},"budget":{"raw":384000,"gzip":51500}}}
+  componentCss raw ... ok (0ms)
+  componentCss gzip ... ok (0ms)
+ok | 1 passed (2 steps) | 0 failed | 4 filtered out (49ms)
+== raw-only bloat (+640 bytes repeating the file's own opening rules)
+{"componentCss":{"files":97,"bytes":{"raw":384083,"gzip":51498},"budget":{"raw":384000,"gzip":51500}}}
+  componentCss raw ... FAILED (0ms)
+  componentCss gzip ... ok (0ms)
+FAILED | 0 passed (1 step) | 1 failed (1 step) | 4 filtered out (42ms)
+== restored
+carriers byte-identical
+{"componentCss":{"files":97,"bytes":{"raw":383443,"gzip":51461},"budget":{"raw":384000,"gzip":51500}}}
+  componentCss raw ... ok (0ms)
+  componentCss gzip ... ok (0ms)
+ok | 1 passed (2 steps) | 0 failed | 4 filtered out (47ms)
+== gzip-only bloat (+~305 incompressible bytes)
+{"componentCss":{"files":97,"bytes":{"raw":383748,"gzip":51820},"budget":{"raw":384000,"gzip":51500}}}
+  componentCss raw ... ok (0ms)
+  componentCss gzip ... FAILED (0ms)
+FAILED | 0 passed (1 step) | 1 failed (1 step) | 4 filtered out (53ms)
+== restored
+carriers byte-identical
+{"componentCss":{"files":97,"bytes":{"raw":383443,"gzip":51461},"budget":{"raw":384000,"gzip":51500}}}
+  componentCss raw ... ok (0ms)
+  componentCss gzip ... ok (0ms)
+ok | 1 passed (2 steps) | 0 failed | 4 filtered out (50ms)
