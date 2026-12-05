@@ -1,6 +1,7 @@
 import { legacy } from '../assets/legacy.generated.ts';
 import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import type { BuiltToken, TokenContextOutput } from '../domain/token-output.ts';
+import { tokenCssValue } from './format-context.ts';
 
 /** Deduplicate effective presets while retaining all requested inputs in build metadata. */
 export function effectiveContexts(contexts: readonly TokenContextOutput[]): TokenContextOutput[] {
@@ -13,9 +14,10 @@ export function effectiveContexts(contexts: readonly TokenContextOutput[]): Toke
   });
 }
 
-type ModernColor = 'oklch' | 'mix';
+type ModernValue = 'oklch' | 'mix' | 'linear';
 
-function modernColor(token: BuiltToken): ModernColor | undefined {
+function modernValue(token: BuiltToken): ModernValue | undefined {
+  if (token.type === 'cubicBezier') return token.value.startsWith('linear(') ? 'linear' : undefined;
   return token.type !== 'color'
     ? undefined
     : token.value.startsWith('oklch(')
@@ -25,12 +27,18 @@ function modernColor(token: BuiltToken): ModernColor | undefined {
     : undefined;
 }
 
-function declarations(tokens: Readonly<Record<string, BuiltToken>>, modern?: ModernColor): string {
-  return Object.values(tokens).filter((token) => !modern || modernColor(token) === modern).map(
+/** sRGB hex for a modern color; the DTCG cubic Bézier for a `linear()` easing. */
+function baseValue(token: BuiltToken): string | undefined {
+  if (token.type !== 'cubicBezier') return token.hex;
+  return Array.isArray(token.resolved) ? tokenCssValue(token.type, token.resolved) : undefined;
+}
+
+function declarations(tokens: Readonly<Record<string, BuiltToken>>, modern?: ModernValue): string {
+  return Object.values(tokens).filter((token) => !modern || modernValue(token) === modern).map(
     (token) => {
       // Custom properties accept unsupported functions; real fallbacks need @supports.
-      const value = !modern && modernColor(token) ? token.hex : token.value;
-      if (value === undefined) throw new Error(`Missing color fallback: ${token.cssVar}`);
+      const value = !modern && modernValue(token) ? baseValue(token) : token.value;
+      if (value === undefined) throw new Error(`Missing CSS fallback: ${token.cssVar}`);
       return `  ${token.cssVar}: ${value};${token.path[0] === 'ease' ? ' /* @kind other */' : ''}`;
     },
   ).join('\n');
@@ -109,12 +117,15 @@ export function formatTokensCss(
     const [kind, condition] of [
       ['oklch', '(color: oklch(50% 0.1 120))'],
       ['mix', '(color: oklch(50% 0.1 120)) and (color: color-mix(in oklab, red, blue))'],
+      ['linear', '(animation-timing-function: linear(0, 1))'],
     ] as const
   ) {
     const modern = modernSelectors.map(({ selector, tokens }) => {
       const values = declarations(tokens, kind);
       return values ? `${selector} {\n${values}\n}` : '';
     }).filter(Boolean);
+    // An overridden spring leaves nothing to guard; the color blocks keep their legacy shape.
+    if (kind === 'linear' && modern.length === 0) continue;
     blocks.push(`@supports ${condition} {\n${modern.join('\n\n')}\n}`);
   }
   return blocks.join('\n\n') + '\n';
