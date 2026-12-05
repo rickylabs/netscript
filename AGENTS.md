@@ -131,11 +131,7 @@ Preferred order:
 
 1. Relevant MCP server or repo-native tool.
 2. Reusable Deno scripts in `.llm/tools/` or `tools/`.
-3. Focused shell commands — **prefix read-heavy `git`/`gh`/`grep`/`ls`/`docker` commands with
-   `rtk`** to cut output tokens 60–90% (e.g. `rtk git status`, `rtk git diff`,
-   `rtk grep <pattern>`); use `rtk proxy <cmd>` for `deno task` runs. See `.agents/skills/rtk`.
-   `rtk` preserves command semantics and exit codes — do not use it for interactive commands, MCP
-   calls, or file I/O.
+3. Focused shell commands.
 4. Web search only when repo context is insufficient or freshness is required.
 
 Use checked-in Deno scripts instead of complex one-off PowerShell when the logic is reusable.
@@ -154,13 +150,6 @@ command map, the trap rationale, the catalog law (`catalog:` is npm-only), and t
 inspection surface are documented once in `.agents/skills/netscript-deno-toolchain` — that skill is
 the canonical home; do not restate its gotchas elsewhere.
 
-### Supervisor wake (token-free)
-
-When supervising sub-agents, do not poll. Run `.llm/tools/harness/watch-run.ts <run-dir>` as a
-**background** process: it `Deno.watchFs`-es `worklog.md` and exits 0 on the next change (re-waking
-the supervisor turn), or exits 2 on a `--timeout-seconds` heartbeat if a sub-agent hangs without
-writing.
-
 ## Validation
 
 Aspire static checks target maintained framework source, shipped resources, and documentation.
@@ -175,15 +164,10 @@ under scratch; internal run/temp files stay excluded.
 Run the smallest validation that proves the change. For targeted `deno check` commands that touch
 workspace code, include `--unstable-kv`.
 
-Wrap `deno task` validation runs in `rtk proxy` to keep logs tracked and compressed (e.g.
-`rtk proxy deno task check`), and prefix git inspection between slices with `rtk` (`rtk git status`,
-`rtk git diff`). See `.agents/skills/rtk`.
-
 For a gate that must survive CI log loss or a long worker lifecycle, run the allowlisted command
 through `.llm/tools/gates/run-gate.ts`. CI writes atomic JSON under `.llm/tmp/gate-receipts/<job>/`
 and uploads it with `if: always()`; workers keep same-ID/same-hash promises in the lifecycle-memory
-store. RTK output is exploratory only and is never the durable verdict source. A command receipt
-proves that command, not the sufficiency of a merge gate set.
+store. A command receipt proves that command, not the sufficiency of a merge gate set.
 
 For root check, test, lint, and formatting validation, prefer the structured wrappers:
 `.llm/tools/run-deno-check.ts`, `.llm/tools/run-deno-test.ts`, `.llm/tools/run-deno-lint.ts`, and

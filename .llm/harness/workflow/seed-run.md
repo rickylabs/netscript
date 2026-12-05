@@ -138,7 +138,7 @@ and re-read the stage contracts.
   Durable reviewed bodies may live in the run directory. Run `gh` from a neutral dir in a Windows
   worktree.
 - Push with explicit refspecs; a worktree created off `origin/main` inherits it as upstream.
-- Tool-surface mandates (rtk, deps wrappers, scoped check/lint/fmt) live in `workflow/tooling.md`
+- Tool-surface mandates (deps wrappers, scoped check/lint/fmt) live in `workflow/tooling.md`
   and the `netscript-tools` / `netscript-deno-toolchain` skills.
 
 ## Acceptance

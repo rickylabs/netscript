@@ -14,8 +14,8 @@ commands live in [`consumer-README.md`](./consumer-README.md), which is installe
 This README is reference for the tooling **architecture**; it does not restate the operating rules
 that govern _when_ to reach for these tools. For those, see:
 
-- [`AGENTS.md` -> Tooling](../../AGENTS.md#tooling) -- preferred tool order, the `rtk` token-saving
-  convention, the dependency-decision policy, and the supervisor-wake pattern.
+- [`AGENTS.md` -> Tooling](../../AGENTS.md#tooling) -- preferred tool order and the
+  dependency-decision policy.
 - [`AGENTS.md` -> Validation](../../AGENTS.md#validation) -- which validation proves which change,
   plus the scoped check/lint/fmt wrapper policy.
 - [`.llm/harness/README.md`](../harness/README.md) -- harness run mechanics that orchestrate these

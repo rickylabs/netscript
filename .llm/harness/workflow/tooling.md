@@ -9,7 +9,6 @@ Canonical homes:
 - **netscript-tools** — validation wrappers, gate evidence, git ground-truth, supervisor automation.
 - **netscript-deno-toolchain** — the Deno 2.9 dependency/release/inspection toolchain and the
   `deps/*` wrappers (the `deno outdated --latest` trap, the `catalog:` npm-only law).
-- **rtk** — token-compressing prefix for read-heavy `git`/`gh`/`grep`/`ls` and `rtk proxy <cmd>`.
 
 ## Quality gates — evidence is wrapper-sourced (mandatory)
 
