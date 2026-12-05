@@ -162,6 +162,9 @@ Deno.test('built-in icon sets cover every built-in name with distinct styles', (
     assertStrictEquals(set.id, id);
     assertStrictEquals(set.viewBox, '0 0 24 24');
     assert(Object.isFrozen(set) && Object.isFrozen(set.glyphs), `${id} must be immutable`);
+    // Built-in sets skip runtime validation to keep it out of render-only bundles; prove each one
+    // passes it unchanged.
+    assertEquals(defineIconSet(set), set);
     for (const name of names) {
       assert(set.glyphs[name] !== undefined, `${id} must define ${name}`);
       const html = render(<Icon name={name} iconSet={set} />);

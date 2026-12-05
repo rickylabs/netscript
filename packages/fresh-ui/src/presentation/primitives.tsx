@@ -237,25 +237,33 @@ export function defineIconSet<const TName extends string>(
     throw new TypeError('Icon set id must be a non-empty string.');
   }
   assertViewBox(iconSet.viewBox, `Icon set "${iconSet.id}"`);
-  const glyphs: Record<string, IconGlyph> = {};
-  for (const [name, glyph] of Object.entries<IconGlyph | undefined>(iconSet.glyphs)) {
+  // Validate the copy, never the caller's object, so later mutation cannot bypass the checks.
+  const set = freezeIconSet(iconSet);
+  for (const [name, glyph] of Object.entries<IconGlyph | undefined>(set.glyphs)) {
     if (glyph === undefined) continue;
     const label = `Icon "${name}" in set "${iconSet.id}"`;
-    // Validate the copy, never the caller's object, so later mutation cannot bypass the checks.
-    const copy = copyGlyph(glyph);
-    const { paths, viewBox } = toGlyphDefinition(copy);
+    const { paths, viewBox } = toGlyphDefinition(glyph);
     if (
       paths.length === 0 || paths.some((path) => typeof path !== 'string' || path.trim() === '')
     ) {
       throw new TypeError(`${label} must define at least one non-empty path.`);
     }
     if (viewBox !== undefined) assertViewBox(viewBox, label);
-    glyphs[name] = copy;
   }
-  return Object.freeze({
-    ...iconSet,
-    glyphs: Object.freeze(glyphs) as IconSet<TName>['glyphs'],
-  });
+  return set;
+}
+
+/**
+ * Frozen deep copy of an icon set, without validation. The static built-in sets use it directly
+ * (the test suite runs them through {@link defineIconSet}), so bundles that only render icons do
+ * not ship the validator.
+ */
+function freezeIconSet<TName extends string>(iconSet: IconSet<TName>): IconSet<TName> {
+  const glyphs: Record<string, IconGlyph> = {};
+  for (const [name, glyph] of Object.entries<IconGlyph | undefined>(iconSet.glyphs)) {
+    if (glyph !== undefined) glyphs[name] = copyGlyph(glyph);
+  }
+  return Object.freeze({ ...iconSet, glyphs: Object.freeze(glyphs) as IconSet<TName>['glyphs'] });
 }
 
 function copyGlyph(glyph: IconGlyph): IconGlyph {
@@ -274,7 +282,7 @@ function squareDot(x: number, y: number): string {
   return `M${x - 0.25} ${y - 0.25}h.5v.5h-.5Z`;
 }
 
-const LUCIDE_ICON_SET = defineIconSet<BuiltInIconName>({
+const LUCIDE_ICON_SET = freezeIconSet<BuiltInIconName>({
   id: 'lucide',
   viewBox: '0 0 24 24',
   glyphs: ICON_PATHS,
@@ -301,7 +309,7 @@ export const ICON_SETS: {
   readonly sharp: IconSet<BuiltInIconName>;
 } = Object.freeze({
   lucide: LUCIDE_ICON_SET,
-  minimal: defineIconSet<BuiltInIconName>({
+  minimal: freezeIconSet<BuiltInIconName>({
     id: 'minimal',
     viewBox: '0 0 24 24',
     strokeLinecap: 'round',
@@ -324,7 +332,7 @@ export const ICON_SETS: {
       trash: ['M4 6h16', 'm7 6 1 14h8l1-14', 'M10 6V4h4v2'],
     },
   }),
-  geometric: defineIconSet<BuiltInIconName>({
+  geometric: freezeIconSet<BuiltInIconName>({
     id: 'geometric',
     viewBox: '0 0 24 24',
     strokeLinecap: 'butt',
@@ -364,7 +372,7 @@ export const ICON_SETS: {
       ],
     },
   }),
-  sharp: defineIconSet<BuiltInIconName>({
+  sharp: freezeIconSet<BuiltInIconName>({
     id: 'sharp',
     viewBox: '0 0 24 24',
     glyphs: ICON_PATHS,
