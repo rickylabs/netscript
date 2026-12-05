@@ -48,12 +48,22 @@ class MemoryCacheStore implements FrontendHandshakeCacheStore {
   }
 }
 
-function manifest(name: string, frontend?: unknown): InstalledInstallerManifest {
-  const installation = name.split('/').pop()!;
+function manifest(
+  name: string,
+  frontend?: unknown,
+  installation = name.split('/').pop()!,
+): InstalledInstallerManifest {
   return {
     path: join(ROOT, 'plugins', installation, 'scaffold.plugin.json'),
     installation,
     value: frontend === undefined ? { name } : { name, frontend },
+    installationRecord: {
+      installationId: installation,
+      mountId: installation,
+      packageName: name,
+      version: '1.0.0',
+      source: `jsr:${name}@1.0.0`,
+    },
   };
 }
 
@@ -73,7 +83,10 @@ function harness(
     dependencies: {
       cache,
       readInstalledManifests: () => Promise.resolve(manifests),
-      resolveModule: (_root, declared) => Promise.resolve({ specifier: declared.moduleSpecifier }),
+      resolveModule: (_root, declared) =>
+        Promise.resolve({
+          specifier: `${declared.packageName}${declared.pointer.export.slice(1)}`,
+        }),
       probe: (_root, target, resolution) => {
         probed.push([target.specifier, resolution]);
         return Promise.resolve(
@@ -108,19 +121,20 @@ Deno.test('prepare reads handshakes with fetch resolution and writes only on com
   );
 
   const prepared = await prepareFrontendHandshakes(ROOT, dependencies);
-  assertEquals(prepared.plugins, ['@acme/plugin-crons']);
+  assertEquals(prepared.plugins, ['plugin-crons']);
   assertEquals(cache.writes, 0);
   assertEquals(probed, [['@acme/plugin-crons/frontend', 'fetch']]);
 
   assertEquals(await prepared.commit(false), {
     path: FRONTEND_HANDSHAKE_CACHE_PATH,
-    plugins: ['@acme/plugin-crons'],
+    plugins: ['plugin-crons'],
     outcome: 'written',
   });
   assertEquals(JSON.parse(cache.text!), {
     schemaVersion: 1,
     plugins: {
-      '@acme/plugin-crons': {
+      'plugin-crons': {
+        packageName: '@acme/plugin-crons',
         export: './frontend',
         framework: 'fresh',
         handshakes: [{ family: 'app', major: 1 }],
@@ -241,11 +255,12 @@ Deno.test('an advisory envelope is excluded with attribution and the app handsha
   });
   const prepared = await prepareFrontendHandshakes(ROOT, dependencies);
   assertEquals(prepared.excluded, [{
-    pluginName: '@acme/plugin-crons',
+    installationId: 'plugin-crons',
+    packageName: '@acme/plugin-crons',
     message: 'devtools envelope 1: bad major',
   }]);
   await prepared.commit(false);
-  assertEquals(JSON.parse(cache.text!).plugins['@acme/plugin-crons'].handshakes, [
+  assertEquals(JSON.parse(cache.text!).plugins['plugin-crons'].handshakes, [
     { family: 'app', major: 1 },
   ]);
 });
@@ -266,6 +281,49 @@ Deno.test('a blocking-family envelope fails generation with attribution', async 
   assertStringIncludes(error.message, 'app envelope 0: bad major');
 });
 
+Deno.test('two installations of one package give two cache entries keyed by installation id', async () => {
+  const { cache, dependencies } = harness(
+    [
+      manifest('@acme/plugin-crons', POINTER, 'crons-a'),
+      manifest('@acme/plugin-crons', { export: './ui', framework: 'fresh' }, 'crons-b'),
+    ],
+    { '@acme/plugin-crons/frontend': APP1, '@acme/plugin-crons/ui': APP2 },
+  );
+  const prepared = await prepareFrontendHandshakes(ROOT, dependencies);
+  assertEquals(prepared.plugins, ['crons-a', 'crons-b']);
+  await prepared.commit(false);
+  const plugins = JSON.parse(cache.text!).plugins;
+  assertEquals(plugins['crons-a'], {
+    packageName: '@acme/plugin-crons',
+    export: './frontend',
+    framework: 'fresh',
+    handshakes: [{ family: 'app', major: 1 }],
+  });
+  assertEquals(plugins['crons-b'].export, './ui');
+  assertEquals(plugins['crons-b'].handshakes, [{ family: 'app', major: 2 }]);
+  assertEquals(
+    (await inspectFrontendHandshakes(ROOT, dependencies)).map((finding) => [
+      finding.kind,
+      'installationId' in finding ? finding.installationId : '',
+    ]),
+    [['current', 'crons-a'], ['current', 'crons-b']],
+  );
+});
+
+Deno.test('prepare rejects a pointer without an installation record, asking for a reinstall', async () => {
+  const { dependencies, probed } = harness([{
+    path: join(ROOT, 'plugins', 'crons', 'scaffold.plugin.json'),
+    installation: 'crons',
+    value: { name: '@acme/plugin-crons', frontend: POINTER },
+  }], {});
+  const error = await assertRejects(
+    () => prepareFrontendHandshakes(ROOT, dependencies),
+    FrontendHandshakeGenerationError,
+  );
+  assertStringIncludes(error.message, 'netscript plugin install --name crons');
+  assertEquals(probed, []);
+});
+
 Deno.test('inspect reports nothing when no frontend pointer or cache exists', async () => {
   const { dependencies } = harness([manifest('@acme/plugin-plain')], {});
   assertEquals(await inspectFrontendHandshakes(ROOT, dependencies), []);
@@ -279,7 +337,8 @@ Deno.test('inspect probes with cached-only resolution and reports a current hand
   probed.length = 0;
   assertEquals(await inspectFrontendHandshakes(ROOT, dependencies), [{
     kind: 'current',
-    pluginName: '@acme/plugin-crons',
+    installationId: 'plugin-crons',
+    packageName: '@acme/plugin-crons',
     handshakes: [{ family: 'app', major: 1 }],
   }]);
   assertEquals(probed, [['@acme/plugin-crons/frontend', 'cached-only']]);
@@ -305,7 +364,8 @@ Deno.test('inspect reports drift with both values when the module and the cache 
   };
   assertEquals(await inspectFrontendHandshakes(ROOT, upgraded), [{
     kind: 'drift',
-    pluginName: '@acme/plugin-crons',
+    installationId: 'plugin-crons',
+    packageName: '@acme/plugin-crons',
     moduleExport: './frontend',
     cachedExport: './frontend',
     module: [{ family: 'app', major: 2 }],
@@ -355,7 +415,8 @@ Deno.test('inspect reports missing, orphaned, invalid, unreadable, and envelope 
   cache.text = JSON.stringify({
     schemaVersion: 1,
     plugins: {
-      '@acme/plugin-gone': {
+      'plugin-gone': {
+        packageName: '@acme/plugin-gone',
         export: './frontend',
         framework: 'fresh',
         handshakes: [{ family: 'app', major: 1 }],
@@ -364,15 +425,18 @@ Deno.test('inspect reports missing, orphaned, invalid, unreadable, and envelope 
   });
   const findings = await inspectFrontendHandshakes(ROOT, dependencies);
   assertEquals(
-    findings.map((finding) => [finding.kind, 'pluginName' in finding ? finding.pluginName : '']),
+    findings.map((finding) => [
+      finding.kind,
+      'installationId' in finding ? finding.installationId : '',
+    ]),
     [
-      ['invalid-pointer', '@acme/plugin-bad'],
       ['invalid-manifest', 'garbled'],
-      ['probe-failed', '@acme/plugin-broken'],
-      ['excluded', '@acme/plugin-mixed'],
-      ['invalid-envelope', '@acme/plugin-mixed'],
-      ['not-generated', '@acme/plugin-new'],
-      ['orphaned', '@acme/plugin-gone'],
+      ['invalid-pointer', 'plugin-bad'],
+      ['probe-failed', 'plugin-broken'],
+      ['excluded', 'plugin-mixed'],
+      ['invalid-envelope', 'plugin-mixed'],
+      ['not-generated', 'plugin-new'],
+      ['orphaned', 'plugin-gone'],
     ],
   );
 });

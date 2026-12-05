@@ -59,7 +59,11 @@ describe('generate plugin registries command', () => {
       prepareFrontendHandshakes: () => {
         order.push('prepare');
         return Promise.resolve(prepared(order, {
-          excluded: [{ pluginName: '@acme/plugin-crons', message: 'devtools envelope 1: bad' }],
+          excluded: [{
+            installationId: 'crons',
+            packageName: '@acme/plugin-crons',
+            message: 'devtools envelope 1: bad',
+          }],
         }));
       },
       generate: () => {
@@ -74,8 +78,10 @@ describe('generate plugin registries command', () => {
     assertEquals(order, ['prepare', 'registries', 'commit:false']);
     assertEquals(output, [
       'Plugin registry generation complete: 0 written.',
-      'Frontend envelope excluded for plugin "@acme/plugin-crons": devtools envelope 1: bad',
-      'Frontend handshake cache written: 1 plugin(s) (.netscript/generated/frontend.handshake.json).',
+      'Frontend envelope excluded for installation "crons" (@acme/plugin-crons): ' +
+      'devtools envelope 1: bad',
+      'Frontend handshake cache written: 1 installation(s) ' +
+      '(.netscript/generated/frontend.handshake.json).',
     ]);
   });
 

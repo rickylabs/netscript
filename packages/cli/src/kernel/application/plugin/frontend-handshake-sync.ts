@@ -23,6 +23,11 @@ export interface FrontendModuleTarget {
   readonly specifier: string;
   /** Configuration file for resolving the module graph; omitted means no configuration. */
   readonly configPath?: string;
+  /**
+   * Directory the module may read at evaluation time, such as a local package root; omitted
+   * means the module may read nothing.
+   */
+  readonly readRoot?: string;
 }
 
 /** Outcome of reading one frontend module's handshakes out of process. */
@@ -44,7 +49,10 @@ export type ProbeFrontendHandshakes = (
   resolution: FrontendProbeResolution,
 ) => Promise<FrontendHandshakeProbeResult>;
 
-/** Resolve the module a declared pointer names, or explain why it cannot be resolved. */
+/**
+ * Resolve the module a declared pointer names through its installation record, or explain why it
+ * cannot be resolved.
+ */
 export type ResolveFrontendModule = (
   projectRoot: string,
   declared: DeclaredFrontendPointer,
@@ -67,12 +75,12 @@ export interface FrontendHandshakeDependencies {
   readonly probe: ProbeFrontendHandshakes;
 }
 
-/** Generation failure listing every plugin whose frontend pointer could not be used. */
+/** Generation failure listing every installation whose frontend pointer could not be used. */
 export class FrontendHandshakeGenerationError extends Error {
-  /** Create the error from per-plugin failure lines. */
+  /** Create the error from per-installation failure lines. */
   constructor(readonly failures: readonly string[]) {
     super(
-      `Frontend pointer validation failed for ${failures.length} plugin(s):\n${
+      `Frontend pointer validation failed for ${failures.length} installation(s):\n${
         failures.map((failure) => `  - ${failure}`).join('\n')
       }`,
     );
@@ -82,8 +90,10 @@ export class FrontendHandshakeGenerationError extends Error {
 
 /** An advisory-family envelope that was excluded instead of failing generation. */
 export interface FrontendEnvelopeExclusion {
-  /** Plugin whose module exported the envelope. */
-  readonly pluginName: string;
+  /** Installation whose module exported the envelope. */
+  readonly installationId: string;
+  /** Published package name of the installation. */
+  readonly packageName: string;
   /** Description naming the family and envelope index. */
   readonly message: string;
 }
@@ -92,7 +102,7 @@ export interface FrontendEnvelopeExclusion {
 export interface FrontendHandshakeGenerationResult {
   /** Project-relative cache path. */
   readonly path: string;
-  /** Plugins whose handshakes were recorded, sorted by name. */
+  /** Installations whose handshakes were recorded, sorted by installation id. */
   readonly plugins: readonly string[];
   /** What happened to the cache file. */
   readonly outcome: 'written' | 'unchanged' | 'removed' | 'absent' | 'dry-run';
@@ -100,7 +110,7 @@ export interface FrontendHandshakeGenerationResult {
 
 /** Validated, probed handshakes waiting to be published once the rest of generation succeeds. */
 export interface PreparedFrontendHandshakes {
-  /** Plugins whose handshakes will be recorded, sorted by name. */
+  /** Installations whose handshakes will be recorded, sorted by installation id. */
   readonly plugins: readonly string[];
   /** Advisory-family envelopes that were excluded. */
   readonly excluded: readonly FrontendEnvelopeExclusion[];
@@ -112,8 +122,8 @@ export interface PreparedFrontendHandshakes {
  * Validate every installed frontend pointer and read the handshakes its module declares, without
  * writing anything.
  *
- * Throws {@linkcode FrontendHandshakeGenerationError} naming each plugin whose manifest, pointer,
- * module, or blocking-family envelope is invalid. The returned `commit` publishes the cache; call it
+ * Throws {@linkcode FrontendHandshakeGenerationError} naming each installation whose manifest,
+ * installation record, pointer, module, or blocking-family envelope is invalid. The returned `commit` publishes the cache; call it
  * only after the rest of generation succeeds, so a failed generation never leaves a current cache.
  */
 export async function prepareFrontendHandshakes(
@@ -128,7 +138,8 @@ export async function prepareFrontendHandshakes(
   const excluded: FrontendEnvelopeExclusion[] = [];
   for (const declared of pointers) {
     const probed = await probeDeclared(projectRoot, declared, dependencies, 'fetch');
-    const subject = `Plugin "${declared.pluginName}" frontend export ${declared.pointer.export}`;
+    const subject = `Installation "${declared.installationId}" (${declared.packageName}) ` +
+      `frontend export ${declared.pointer.export}`;
     if (probed.status === 'failed') {
       failures.push(`${subject}: ${probed.message}`);
       continue;
@@ -139,9 +150,14 @@ export async function prepareFrontendHandshakes(
       continue;
     }
     for (const entry of advisory) {
-      excluded.push({ pluginName: declared.pluginName, message: describeRejectedEnvelope(entry) });
+      excluded.push({
+        installationId: declared.installationId,
+        packageName: declared.packageName,
+        message: describeRejectedEnvelope(entry),
+      });
     }
-    plugins[declared.pluginName] = {
+    plugins[declared.installationId] = {
+      packageName: declared.packageName,
       export: declared.pointer.export,
       framework: declared.pointer.framework,
       handshakes: probed.handshakes,
@@ -188,40 +204,42 @@ async function commitFrontendHandshakes(
   return { ...base, outcome: 'written' };
 }
 
-/** One plugin's frontend handshake state, compared against the generated cache. */
+/** Who a finding is about: the host installation id, with the package name as provenance. */
+interface FindingSubject {
+  /** Host-assigned installation id (or the installation directory without a record). */
+  readonly installationId: string;
+  /** Published package name, when known. */
+  readonly packageName?: string;
+}
+
+/** One installation's frontend handshake state, compared against the generated cache. */
 export type FrontendHandshakeFinding =
-  | {
+  | FindingSubject & {
     readonly kind: 'current';
-    readonly pluginName: string;
     readonly handshakes: readonly FrontendHandshake[];
   }
-  | {
+  | FindingSubject & {
     readonly kind: 'drift';
-    readonly pluginName: string;
     readonly moduleExport: string;
     readonly cachedExport: string;
     readonly module: readonly FrontendHandshake[];
     readonly cached: readonly FrontendHandshake[];
   }
-  | {
+  | FindingSubject & {
     readonly kind: 'not-generated';
-    readonly pluginName: string;
     readonly module: readonly FrontendHandshake[];
   }
-  | {
+  | FindingSubject & {
     readonly kind: 'orphaned';
-    readonly pluginName: string;
     readonly cached: readonly FrontendHandshake[];
   }
-  | {
-    readonly kind: 'invalid-manifest' | 'invalid-pointer';
-    readonly pluginName: string;
+  | FindingSubject & {
+    readonly kind: 'invalid-manifest' | 'invalid-pointer' | 'invalid-installation';
     readonly message: string;
     readonly issues: readonly string[];
   }
-  | {
+  | FindingSubject & {
     readonly kind: 'probe-failed' | 'invalid-envelope' | 'excluded';
-    readonly pluginName: string;
     readonly message: string;
   }
   | { readonly kind: 'invalid-cache'; readonly path: string }
@@ -242,46 +260,48 @@ export async function inspectFrontendHandshakes(
   );
   const findings: FrontendHandshakeFinding[] = problems.map((problem) => ({
     kind: problem.kind,
-    pluginName: problem.pluginName,
+    installationId: problem.installationId,
     message: problem.message,
     issues: problem.issues,
   }));
   const cached = await readCache(projectRoot, dependencies.cache, findings);
   for (const declared of pointers) {
     const probed = await probeDeclared(projectRoot, declared, dependencies, 'cached-only');
-    const pluginName = declared.pluginName;
+    const subject = { installationId: declared.installationId, packageName: declared.packageName };
     if (probed.status === 'failed') {
       findings.push({
+        ...subject,
         kind: 'probe-failed',
-        pluginName,
         message: `export ${declared.pointer.export}: ${probed.message}`,
       });
       continue;
     }
     const { blocking, advisory } = partitionRejectedEnvelopes(probed.rejected);
     for (const entry of advisory) {
-      findings.push({ kind: 'excluded', pluginName, message: describeRejectedEnvelope(entry) });
+      findings.push({ ...subject, kind: 'excluded', message: describeRejectedEnvelope(entry) });
     }
     if (blocking.length > 0) {
       findings.push({
+        ...subject,
         kind: 'invalid-envelope',
-        pluginName,
         message: blocking.map(describeRejectedEnvelope).join('; '),
       });
       continue;
     }
-    const entry = Object.hasOwn(cached, pluginName) ? cached[pluginName] : undefined;
+    const entry = Object.hasOwn(cached, declared.installationId)
+      ? cached[declared.installationId]
+      : undefined;
     if (!entry) {
-      findings.push({ kind: 'not-generated', pluginName, module: probed.handshakes });
+      findings.push({ ...subject, kind: 'not-generated', module: probed.handshakes });
       continue;
     }
     findings.push(
-      entry.export === declared.pointer.export &&
+      entry.export === declared.pointer.export && entry.packageName === declared.packageName &&
         sameFrontendHandshakes(entry.handshakes, probed.handshakes)
-        ? { kind: 'current', pluginName, handshakes: probed.handshakes }
+        ? { ...subject, kind: 'current', handshakes: probed.handshakes }
         : {
+          ...subject,
           kind: 'drift',
-          pluginName,
           moduleExport: declared.pointer.export,
           cachedExport: entry.export,
           module: probed.handshakes,
@@ -289,13 +309,18 @@ export async function inspectFrontendHandshakes(
         },
     );
   }
-  const declaredNames = new Set([
-    ...pointers.map((entry) => entry.pluginName),
-    ...problems.map((entry) => entry.pluginName),
+  const declaredIds = new Set([
+    ...pointers.map((entry) => entry.installationId),
+    ...problems.map((entry) => entry.installationId),
   ]);
-  for (const name of Object.keys(cached).sort()) {
-    if (!declaredNames.has(name)) {
-      findings.push({ kind: 'orphaned', pluginName: name, cached: cached[name].handshakes });
+  for (const id of Object.keys(cached).sort()) {
+    if (!declaredIds.has(id)) {
+      findings.push({
+        kind: 'orphaned',
+        installationId: id,
+        packageName: cached[id].packageName,
+        cached: cached[id].handshakes,
+      });
     }
   }
   return findings;

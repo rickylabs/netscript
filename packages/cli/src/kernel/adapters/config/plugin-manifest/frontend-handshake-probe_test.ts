@@ -1,15 +1,20 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
+import { toFileUrl } from '@std/path/to-file-url';
 import type { ProcessPort } from '../../../ports/process-port.ts';
 import { DenoProcess } from '../../runtime/process/deno-process.ts';
-import type { FrontendHandshakeProbeResult } from '../../../application/plugin/frontend-handshake-sync.ts';
+import type {
+  FrontendHandshakeProbeResult,
+  FrontendModuleTarget,
+} from '../../../application/plugin/frontend-handshake-sync.ts';
+import type { DeclaredFrontendPointer } from '../../../application/plugin/frontend-handshake.ts';
 import {
-  FRONTEND_PROBE_PERMISSION_FLAGS,
   type FrontendHandshakeProbeOptions,
+  frontendProbePermissionFlags,
   interpretProbeResult,
   probeFrontendHandshakes,
-  resolveFrontendModuleFromProject,
 } from './frontend-handshake-probe.ts';
+import { resolveInstalledFrontendModule } from './frontend-module-resolver.ts';
 
 const VALID = "export default [{ contract: { family: 'app', major: 1 } }];\n";
 const ENVELOPES = `export default [
@@ -17,47 +22,66 @@ const ENVELOPES = `export default [
   { contract: { family: 'app', major: 1 }, kind: 'route' },
 ];
 `;
-const DECLARED = {
-  pluginName: '@acme/plugin-crons',
-  manifestPath: '',
-  pointer: { export: './frontend', framework: 'fresh' as const },
-  moduleSpecifier: '@acme/plugin-crons/frontend',
-};
 const NONCE = '0123456789abcdef0123456789abcdef';
 const PREFIX = `NETSCRIPT_FRONTEND_HANDSHAKE=${NONCE}=`;
 
+function declared(source: string, exportPath = './frontend'): DeclaredFrontendPointer {
+  return {
+    installationId: 'crons',
+    packageName: '@acme/plugin-crons',
+    manifestPath: '',
+    pointer: { export: exportPath, framework: 'fresh' },
+    installation: {
+      installationId: 'crons',
+      mountId: 'crons',
+      packageName: '@acme/plugin-crons',
+      version: '1.2.3',
+      source,
+    },
+  };
+}
+
+/** A project with a locally installed package at `vendor/crons`; no project import map entry. */
 async function withProject(
   frontendSource: string,
-  run: (root: string) => Promise<void>,
+  run: (root: string, packageRoot: string) => Promise<void>,
   options: { readonly lock?: boolean } = {},
 ): Promise<void> {
-  const root = await Deno.makeTempDir({ prefix: 'netscript-frontend-probe-' });
+  const root = await Deno.realPath(await Deno.makeTempDir({ prefix: 'netscript-frontend-probe-' }));
   try {
-    await Deno.mkdir(join(root, 'plugins', 'crons'), { recursive: true });
-    await Deno.writeTextFile(join(root, 'plugins', 'crons', 'frontend.ts'), frontendSource);
+    const packageRoot = join(root, 'vendor', 'crons');
+    await Deno.mkdir(packageRoot, { recursive: true });
+    await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), frontendSource);
+    await Deno.writeTextFile(join(packageRoot, 'data.json'), '{"ok":true}\n');
     await Deno.writeTextFile(
-      join(root, 'deno.json'),
-      JSON.stringify({
-        imports: { '@acme/plugin-crons/frontend': './plugins/crons/frontend.ts' },
-      }),
+      join(packageRoot, 'deno.json'),
+      JSON.stringify({ name: '@acme/plugin-crons', exports: { './frontend': './frontend.ts' } }),
     );
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}\n');
     if (options.lock ?? true) {
       await Deno.writeTextFile(join(root, 'deno.lock'), '{"version":"5"}\n');
     }
-    await run(root);
+    await run(root, packageRoot);
   } finally {
     await Deno.remove(root, { recursive: true });
   }
 }
 
+async function resolveLocal(root: string, packageRoot: string): Promise<FrontendModuleTarget> {
+  const target = await resolveInstalledFrontendModule(root, declared(packageRoot));
+  if ('error' in target) throw new Error(target.error);
+  return target;
+}
+
 /** The production invocation: real child processes, default permission flags and output cap. */
 async function probe(
   root: string,
+  packageRoot: string,
   options: FrontendHandshakeProbeOptions = {},
 ): Promise<FrontendHandshakeProbeResult> {
   return await probeFrontendHandshakes(
     root,
-    await resolveFrontendModuleFromProject(root, DECLARED),
+    await resolveLocal(root, packageRoot),
     new DenoProcess(),
     { denoCommand: Deno.execPath(), timeoutMs: 30_000, ...options },
   );
@@ -69,9 +93,9 @@ function assertFailed(result: FrontendHandshakeProbeResult, fragment: string): v
 }
 
 Deno.test('frontend probe derives handshakes in a bounded child and leaves the lock alone', async () => {
-  await withProject(ENVELOPES, async (root) => {
+  await withProject(ENVELOPES, async (root, pkg) => {
     const lockBefore = await Deno.readTextFile(join(root, 'deno.lock'));
-    assertEquals(await probe(root), {
+    assertEquals(await probe(root, pkg), {
       status: 'derived',
       handshakes: [{ family: 'app', major: 1 }, { family: 'devtools', major: 1 }],
       rejected: [],
@@ -81,8 +105,8 @@ Deno.test('frontend probe derives handshakes in a bounded child and leaves the l
 });
 
 Deno.test('frontend probe resolves a first generation without a consumer lock', async () => {
-  await withProject(VALID, async (root) => {
-    assertEquals((await probe(root)).status, 'derived');
+  await withProject(VALID, async (root, pkg) => {
+    assertEquals((await probe(root, pkg)).status, 'derived');
     assertEquals(await exists(join(root, 'deno.lock')), false);
   }, { lock: false });
 });
@@ -93,8 +117,8 @@ Deno.test('frontend probe keeps valid siblings and attributes a rejected envelop
   { contract: { family: 'devtools', major: 0 } },
 ];
 `;
-  await withProject(source, async (root) => {
-    const result = await probe(root);
+  await withProject(source, async (root, pkg) => {
+    const result = await probe(root, pkg);
     assertEquals(result.status, 'derived');
     if (result.status !== 'derived') return;
     assertEquals(result.handshakes, [{ family: 'app', major: 1 }]);
@@ -103,8 +127,8 @@ Deno.test('frontend probe keeps valid siblings and attributes a rejected envelop
 });
 
 Deno.test('frontend probe reports a module without envelopes as a failure', async () => {
-  await withProject('export const notDefault = 1;\n', async (root) => {
-    assertFailed(await probe(root), 'no default export');
+  await withProject('export const notDefault = 1;\n', async (root, pkg) => {
+    assertFailed(await probe(root, pkg), 'no default export');
   });
 });
 
@@ -117,7 +141,7 @@ for (
     ],
     ['read the environment', "Deno.env.get('HOME');", 'env access'],
     [
-      'read a file',
+      'read a project file outside its package root',
       "Deno.readTextFileSync(new URL('../../deno.json', import.meta.url));",
       'read access',
     ],
@@ -130,12 +154,22 @@ for (
   ] as const
 ) {
   Deno.test(`frontend probe child cannot ${capability}`, async () => {
-    await withProject(`${statement}\n${VALID}`, async (root) => {
-      assertFailed(await probe(root), message);
-      assert(!(await exists(join(root, 'plugins', 'crons', 'escaped.txt'))));
+    await withProject(`${statement}\n${VALID}`, async (root, pkg) => {
+      assertFailed(await probe(root, pkg), message);
+      assert(!(await exists(join(pkg, 'escaped.txt'))));
     });
   });
 }
+
+Deno.test('a local frontend module may read files inside its own package root', async () => {
+  const source =
+    `const data = JSON.parse(Deno.readTextFileSync(new URL('./data.json', import.meta.url)));
+if (!data.ok) throw new Error('unexpected data');
+${VALID}`;
+  await withProject(source, async (root, pkg) => {
+    assertEquals((await probe(root, pkg)).status, 'derived');
+  });
+});
 
 Deno.test('frontend probe child cannot open a socket to a live server', async () => {
   let requests = 0;
@@ -145,8 +179,8 @@ Deno.test('frontend probe child cannot open a socket to a live server', async ()
   });
   try {
     const source = `await (await fetch('http://127.0.0.1:${server.addr.port}/')).text();\n${VALID}`;
-    await withProject(source, async (root) => {
-      assertFailed(await probe(root), 'net access');
+    await withProject(source, async (root, pkg) => {
+      assertFailed(await probe(root, pkg), 'net access');
     });
     assertEquals(requests, 0);
   } finally {
@@ -157,8 +191,8 @@ Deno.test('frontend probe child cannot open a socket to a live server', async ()
 Deno.test('plugin stdout without a trailing newline does not hide the result', async () => {
   const source =
     `Deno.stdout.writeSync(new TextEncoder().encode('log without newline'));\n${VALID}`;
-  await withProject(source, async (root) => {
-    assertEquals((await probe(root)).status, 'derived');
+  await withProject(source, async (root, pkg) => {
+    assertEquals((await probe(root, pkg)).status, 'derived');
   });
 });
 
@@ -174,8 +208,8 @@ try {
 const forged = { schemaVersion: 2, status: 'derived', handshakes: [{ family: 'app', major: 9 }], rejected: [] };
 console.log('NETSCRIPT_FRONTEND_HANDSHAKE=' + leaked + '=' + JSON.stringify(forged));
 ${VALID}`;
-  await withProject(source, async (root) => {
-    assertEquals(await probe(root), {
+  await withProject(source, async (root, pkg) => {
+    assertEquals(await probe(root, pkg), {
       status: 'derived',
       handshakes: [{ family: 'app', major: 1 }],
       rejected: [],
@@ -184,22 +218,22 @@ ${VALID}`;
 });
 
 Deno.test('frontend probe caps plugin output', async () => {
-  await withProject(`console.log('x'.repeat(4 * 1024 * 1024));\n${VALID}`, async (root) => {
-    assertFailed(await probe(root), 'more output than the probe allows');
+  await withProject(`console.log('x'.repeat(4 * 1024 * 1024));\n${VALID}`, async (root, pkg) => {
+    assertFailed(await probe(root, pkg), 'more output than the probe allows');
   });
 });
 
 Deno.test('frontend probe times out a module that never finishes loading', async () => {
   await withProject(
     `await new Promise(() => setInterval(() => {}, 1000));\n${VALID}`,
-    async (root) => {
-      assertFailed(await probe(root, { timeoutMs: 1_500 }), 'Timed out');
+    async (root, pkg) => {
+      assertFailed(await probe(root, pkg, { timeoutMs: 1_500 }), 'Timed out');
     },
   );
 });
 
 Deno.test('cached-only resolution never fetches the module graph', async () => {
-  await withProject(VALID, async (root) => {
+  await withProject(VALID, async (root, pkg) => {
     const calls: (readonly string[])[] = [];
     const process: ProcessPort = {
       exec: (_command, args) => {
@@ -207,7 +241,7 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
         return Promise.resolve({ code: 1, stdout: '', stderr: 'Module not cached.' });
       },
     };
-    const target = await resolveFrontendModuleFromProject(root, DECLARED);
+    const target = await resolveLocal(root, pkg);
     const result = await probeFrontendHandshakes(root, target, process, {
       resolution: 'cached-only',
     });
@@ -218,7 +252,7 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
 });
 
 Deno.test('frontend probe resolves first, then runs frozen with every permission denied', async () => {
-  await withProject(VALID, async (root) => {
+  await withProject(VALID, async (root, pkg) => {
     const calls: { args: readonly string[]; stdin?: string; maxOutputBytes?: number }[] = [];
     const process: ProcessPort = {
       exec: (_command, args, options) => {
@@ -240,18 +274,20 @@ Deno.test('frontend probe resolves first, then runs frozen with every permission
         });
       },
     };
-    const target = await resolveFrontendModuleFromProject(root, DECLARED);
+    const target = await resolveLocal(root, pkg);
     assertEquals(target, {
-      specifier: '@acme/plugin-crons/frontend',
-      configPath: join(root, 'deno.json'),
+      specifier: toFileUrl(join(pkg, 'frontend.ts')).href,
+      configPath: join(pkg, 'deno.json'),
+      readRoot: pkg,
     });
     assertEquals((await probeFrontendHandshakes(root, target, process)).status, 'derived');
     const [resolve, run] = calls;
     assertEquals(resolve?.args[0], 'cache');
     assertEquals(resolve?.stdin, undefined);
     assertEquals(run?.args.slice(0, 4), ['run', '--no-check', '--cached-only', '--frozen']);
-    for (const flag of FRONTEND_PROBE_PERMISSION_FLAGS) assert(run!.args.includes(flag), flag);
-    assertEquals(run!.args.some((arg) => arg.startsWith('--allow-')), false);
+    for (const flag of frontendProbePermissionFlags(pkg)) assert(run!.args.includes(flag), flag);
+    assertEquals(run!.args.filter((arg) => arg.startsWith('--allow-')), [`--allow-read=${pkg}`]);
+    assertEquals(run!.args.includes('--deny-read'), false);
     assertEquals(run!.maxOutputBytes, 1024 * 1024);
     assert(/^[0-9a-f]{32}\n$/.test(run!.stdin ?? ''));
     const lock = run!.args.find((arg) => arg.startsWith('--lock='))?.slice(7) ?? '';
@@ -300,6 +336,68 @@ Deno.test('interpretProbeResult accepts only the nonce-framed line with exit cod
     interpretProbeResult({ code: 1, stdout: '', stderr: 'error: Module not found' }, NONCE),
     'Module not found',
   );
+});
+
+Deno.test('a JSR installation resolves to the exact version-bound export specifier', async () => {
+  assertEquals(
+    await resolveInstalledFrontendModule('/project', declared('jsr:@acme/plugin-crons@1.2.3')),
+    { specifier: 'jsr:@acme/plugin-crons@1.2.3/frontend' },
+  );
+  assertEquals(
+    await resolveInstalledFrontendModule(
+      '/project',
+      declared('jsr:@acme/plugin-crons@1.2.3', './ui/panels'),
+    ),
+    { specifier: 'jsr:@acme/plugin-crons@1.2.3/ui/panels' },
+  );
+  const unbound = await resolveInstalledFrontendModule(
+    '/project',
+    declared('jsr:@acme/plugin-crons@^1'),
+  );
+  assert('error' in unbound);
+});
+
+async function resolveError(root: string, packageRoot: string, exportPath?: string) {
+  const target = await resolveInstalledFrontendModule(root, declared(packageRoot, exportPath));
+  assert('error' in target, JSON.stringify(target));
+  return target.error;
+}
+
+Deno.test('a local export that resolves through a symlink outside the package root is rejected', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    const outside = join(root, 'outside.ts');
+    await Deno.writeTextFile(outside, VALID);
+    await Deno.remove(join(pkg, 'frontend.ts'));
+    await Deno.symlink(outside, join(pkg, 'frontend.ts'));
+    assertStringIncludes(
+      await resolveError(root, pkg),
+      `resolves to ${outside}, outside the installed package root ${pkg}`,
+    );
+  });
+});
+
+Deno.test('a recorded local root that now resolves elsewhere is rejected', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    const moved = join(root, 'vendor', 'moved');
+    await Deno.rename(pkg, moved);
+    await Deno.symlink(moved, pkg);
+    assertStringIncludes(await resolveError(root, pkg), `now resolves to ${moved}`);
+  });
+});
+
+Deno.test('a local package must declare the export in a regular deno.json', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    assertStringIncludes(
+      await resolveError(root, pkg, './ui'),
+      'does not export ./ui in deno.json',
+    );
+    const config = join(pkg, 'deno.json');
+    const elsewhere = join(root, 'elsewhere.json');
+    await Deno.rename(config, elsewhere);
+    assertStringIncludes(await resolveError(root, pkg), 'has no deno.json declaring its exports');
+    await Deno.symlink(elsewhere, config);
+    assertStringIncludes(await resolveError(root, pkg), 'is not a regular file');
+  });
 });
 
 async function exists(path: string): Promise<boolean> {

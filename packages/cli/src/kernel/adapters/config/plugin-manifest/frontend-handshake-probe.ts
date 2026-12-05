@@ -1,6 +1,5 @@
 import { join } from '@std/path';
 import type { ProcessPort, ProcessResult } from '../../../ports/process-port.ts';
-import type { DeclaredFrontendPointer } from '../../../application/plugin/frontend-handshake.ts';
 import type {
   FrontendHandshakeProbeResult,
   FrontendModuleTarget,
@@ -22,21 +21,23 @@ const CAPACITY_EXCEEDED = 'Process output capacity exceeded.';
 const RUNNER = new URL('./frontend-handshake-probe-runner.ts', import.meta.url).href;
 
 /**
- * Permission flags for the execution step. Nothing is granted: the generated entry imports the
- * frontend module statically, so loading its graph needs no permission, and module code that
- * reads files or the environment, opens a socket, writes, spawns, or calls FFI or system APIs
- * fails instead.
+ * Permission flags for the execution step. Nothing is granted except, for a local package, reads
+ * of that package's own root: the generated entry imports the frontend module statically, so
+ * loading its graph needs no permission, and module code that reads other files or the
+ * environment, opens a socket, writes, spawns, or calls FFI or system APIs fails instead.
  */
-export const FRONTEND_PROBE_PERMISSION_FLAGS: readonly string[] = Object.freeze([
-  '--deny-read',
-  '--deny-write',
-  '--deny-net',
-  '--deny-env',
-  '--deny-run',
-  '--deny-ffi',
-  '--deny-sys',
-  '--no-prompt',
-]);
+export function frontendProbePermissionFlags(readRoot?: string): readonly string[] {
+  return [
+    readRoot === undefined ? '--deny-read' : `--allow-read=${readRoot}`,
+    '--deny-write',
+    '--deny-net',
+    '--deny-env',
+    '--deny-run',
+    '--deny-ffi',
+    '--deny-sys',
+    '--no-prompt',
+  ];
+}
 
 /** Options for the bounded frontend handshake probe. */
 export interface FrontendHandshakeProbeOptions {
@@ -62,7 +63,8 @@ export interface FrontendHandshakeProbeOptions {
  *
  * The first child resolves the module graph into a scratch lock seeded from the consumer lock,
  * when one exists, without executing any module code. The second child runs a generated entry
- * against that scratch lock with `--cached-only --frozen` and every permission denied. The
+ * against that scratch lock with `--cached-only --frozen` and every permission denied (a local
+ * package may read its own root). The
  * result is framed with a per-run nonce delivered on stdin, so plugin output cannot be mistaken
  * for it, and it is accepted only when the child exits with code 0.
  */
@@ -110,7 +112,7 @@ export async function probeFrontendHandshakes(
       '--cached-only',
       '--frozen',
       ...graph,
-      ...FRONTEND_PROBE_PERMISSION_FLAGS,
+      ...frontendProbePermissionFlags(target.readRoot),
       entryPath,
     ], { cwd: scratch, timeoutMs, maxOutputBytes, stdin: `${nonce}\n` });
     if (result.timedOut) return failed(`Timed out after ${timeoutMs} ms.`);
@@ -118,27 +120,6 @@ export async function probeFrontendHandshakes(
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }
-}
-
-/**
- * Resolve a declared pointer through the project's own configuration: the bare specifier
- * `<package><export subpath>` with the project `deno.json` (or `deno.jsonc`) as the config.
- */
-export async function resolveFrontendModuleFromProject(
-  projectRoot: string,
-  declared: DeclaredFrontendPointer,
-): Promise<FrontendModuleTarget> {
-  for (const name of ['deno.json', 'deno.jsonc']) {
-    const configPath = join(projectRoot, name);
-    try {
-      if ((await Deno.lstat(configPath)).isFile) {
-        return { specifier: declared.moduleSpecifier, configPath };
-      }
-    } catch (error) {
-      if (!(error instanceof Deno.errors.NotFound)) throw error;
-    }
-  }
-  return { specifier: declared.moduleSpecifier };
 }
 
 /** Render the generated probe entry: the runner first, then the frontend module, both static. */

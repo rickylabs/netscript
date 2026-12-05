@@ -4,6 +4,10 @@ import {
   validateFrontendPointerAtGenerateTime,
 } from '@netscript/plugin/protocol';
 import {
+  parsePluginInstallationRecord,
+  type PluginInstallationRecord,
+} from './plugin-installation-record.ts';
+import {
   deriveFrontendHandshakes,
   type FrontendHandshake,
   type RejectedFrontendEnvelope,
@@ -28,8 +32,10 @@ export type InstalledInstallerManifest =
     readonly path: string;
     /** Installation directory name. */
     readonly installation: string;
-    /** Parsed JSON value; validated by the caller. */
+    /** Parsed JSON value without the host-owned `netscriptInstall` block; validated by the caller. */
     readonly value: unknown;
+    /** Raw `netscriptInstall.installation` record, when the copy has one. */
+    readonly installationRecord?: unknown;
   }
   | {
     /** Absolute path of the `scaffold.plugin.json` copy. */
@@ -40,51 +46,59 @@ export type InstalledInstallerManifest =
     readonly parseError: string;
   };
 
-/** A valid frontend pointer declared by an installed plugin. */
+/** A valid frontend pointer declared by one installation. */
 export interface DeclaredFrontendPointer {
-  /** Published plugin package name. */
-  readonly pluginName: string;
+  /** Host-assigned installation id. */
+  readonly installationId: string;
+  /** Published package name, kept as provenance. */
+  readonly packageName: string;
   /** Installer manifest copy that declared the pointer. */
   readonly manifestPath: string;
   /** Validated pointer. */
   readonly pointer: FrontendContributionPointer;
-  /** Bare module specifier the pointer resolves to, such as `@acme/plugin-crons/frontend`. */
-  readonly moduleSpecifier: string;
+  /** Host-owned installation record the module is resolved through. */
+  readonly installation: PluginInstallationRecord;
 }
 
-/** A frontend pointer that failed generate-time validation. */
+/** A manifest, pointer, or installation record that cannot be used. */
 export interface FrontendPointerProblem {
-  /** `invalid-manifest` when the copy is not JSON; `invalid-pointer` when its pointer is invalid. */
-  readonly kind: 'invalid-manifest' | 'invalid-pointer';
-  /** Plugin that declared the pointer, or the installation name when the manifest is unreadable. */
-  readonly pluginName: string;
-  /** Installer manifest copy that declared the pointer. */
+  /** What is wrong: the manifest JSON, the pointer, or the installation record. */
+  readonly kind: 'invalid-manifest' | 'invalid-pointer' | 'invalid-installation';
+  /** Installation id from the record, or the installation directory name. */
+  readonly installationId: string;
+  /** Installer manifest copy the problem was found in. */
   readonly manifestPath: string;
-  /** Failure summary naming the plugin. */
+  /** Failure summary naming the installation. */
   readonly message: string;
-  /** Individual validation issues. */
+  /** Individual issues. */
   readonly issues: readonly string[];
 }
 
-/** Valid pointers and validation problems found across installed manifests. */
+/** Valid pointers and problems found across installed manifests. */
 export interface CollectedFrontendPointers {
-  /** Valid pointers, sorted by plugin name. */
+  /** Valid pointers, sorted by installation id. */
   readonly pointers: readonly DeclaredFrontendPointer[];
-  /** Invalid pointers, sorted by plugin name. */
+  /** Problems, sorted by installation id. */
   readonly problems: readonly FrontendPointerProblem[];
 }
 
-/** Validate the frontend pointer of every installed manifest copy. */
+/**
+ * Validate the frontend pointer and installation record of every installed manifest copy.
+ *
+ * A pointer is usable only with a valid host installation record, and installation and mount ids
+ * must be unique: a duplicate is reported for every copy that claims it instead of one copy
+ * replacing another.
+ */
 export function collectFrontendPointers(
   manifests: readonly InstalledInstallerManifest[],
 ): CollectedFrontendPointers {
-  const pointers: DeclaredFrontendPointer[] = [];
+  const candidates: DeclaredFrontendPointer[] = [];
   const problems: FrontendPointerProblem[] = [];
   for (const manifest of manifests) {
     if ('parseError' in manifest) {
       problems.push({
         kind: 'invalid-manifest',
-        pluginName: manifest.installation,
+        installationId: manifest.installation,
         manifestPath: manifest.path,
         message:
           `Installed manifest ${manifest.path} (installation "${manifest.installation}") is not valid JSON.`,
@@ -92,37 +106,81 @@ export function collectFrontendPointers(
       });
       continue;
     }
-    const pluginName = readPluginName(manifest);
-    const result = validateFrontendPointerAtGenerateTime(manifest.value, pluginName);
+    const result = validateFrontendPointerAtGenerateTime(manifest.value, readPluginName(manifest));
+    if (result.ok && !result.pointer) continue;
+    const record = manifest.installationRecord === undefined
+      ? undefined
+      : parsePluginInstallationRecord(manifest.installationRecord);
+    const installationId = record?.ok ? record.record.installationId : manifest.installation;
     if (!result.ok) {
       problems.push({
         kind: 'invalid-pointer',
-        pluginName,
+        installationId,
         manifestPath: manifest.path,
         message: result.error.message,
         issues: result.error.issues.map((issue) => `${issue.path}: ${issue.message}`),
       });
       continue;
     }
-    if (!result.pointer) continue;
-    pointers.push({
-      pluginName,
+    if (!record?.ok) {
+      problems.push(installationProblem(manifest, record?.issues));
+      continue;
+    }
+    candidates.push({
+      installationId,
+      packageName: record.record.packageName,
       manifestPath: manifest.path,
-      pointer: result.pointer,
-      moduleSpecifier: frontendModuleSpecifier(pluginName, result.pointer),
+      pointer: result.pointer!,
+      installation: record.record,
     });
   }
-  const byName = (left: { pluginName: string }, right: { pluginName: string }) =>
-    compareCodeUnits(left.pluginName, right.pluginName);
-  return { pointers: pointers.sort(byName), problems: problems.sort(byName) };
+  const pointers: DeclaredFrontendPointer[] = [];
+  for (const candidate of candidates) {
+    const clashes = candidates.filter((other) =>
+      other !== candidate && (other.installationId === candidate.installationId ||
+        other.installation.mountId === candidate.installation.mountId)
+    );
+    if (clashes.length === 0) {
+      pointers.push(candidate);
+      continue;
+    }
+    problems.push({
+      kind: 'invalid-installation',
+      installationId: candidate.installationId,
+      manifestPath: candidate.manifestPath,
+      message: `Installation "${candidate.installationId}" (${candidate.packageName}) at ${
+        dirname(candidate.manifestPath)
+      } shares its installation or mount id with ${
+        clashes.map((other) => dirname(other.manifestPath)).join(', ')
+      }.`,
+      issues: ['installation ids and mount ids must be unique; remove or rename one installation'],
+    });
+  }
+  const byId = (left: { installationId: string }, right: { installationId: string }) =>
+    compareCodeUnits(left.installationId, right.installationId);
+  return { pointers: pointers.sort(byId), problems: problems.sort(byId) };
 }
 
-/** Bare module specifier for a pointer: the package name joined with its export subpath. */
-export function frontendModuleSpecifier(
-  pluginName: string,
-  pointer: FrontendContributionPointer,
-): string {
-  return `${pluginName}${pointer.export.slice(1)}`;
+function installationProblem(
+  manifest: { readonly path: string; readonly installation: string; readonly value: unknown },
+  issues: readonly string[] | undefined,
+): FrontendPointerProblem {
+  const name = manifest.installation;
+  const reinstall =
+    `reinstall to record the installation (\`netscript plugin install --name ${name} …\`)`;
+  return {
+    kind: 'invalid-installation',
+    installationId: name,
+    manifestPath: manifest.path,
+    message: issues === undefined
+      ? `Plugin "${
+        readPluginName(manifest)
+      }" (installation "${name}") declares a frontend pointer but ${manifest.path} has no installation record; ${reinstall}.`
+      : `Plugin "${
+        readPluginName(manifest)
+      }" (installation "${name}") has an invalid installation record in ${manifest.path}; ${reinstall}.`,
+    issues: issues ?? [],
+  };
 }
 
 /** Whether two sorted handshake lists are equal. */
@@ -149,8 +207,10 @@ export const FRONTEND_HANDSHAKE_CACHE_PATH = '.netscript/generated/frontend.hand
 /** Version of the frontend handshake cache file format. */
 export const FRONTEND_HANDSHAKE_CACHE_VERSION = 1 as const;
 
-/** Handshakes recorded for one plugin when plugin output was generated. */
+/** Handshakes recorded for one installation when plugin output was generated. */
 export interface FrontendHandshakeCacheEntry {
+  /** Published package name of the installation, kept as provenance. */
+  readonly packageName: string;
   /** Pointer export recorded at generation time. */
   readonly export: string;
   /** Pointer framework recorded at generation time. */
@@ -163,7 +223,7 @@ export interface FrontendHandshakeCacheEntry {
 export interface FrontendHandshakeCache {
   /** Cache file format version. */
   readonly schemaVersion: typeof FRONTEND_HANDSHAKE_CACHE_VERSION;
-  /** Entries keyed by plugin package name. */
+  /** Entries keyed by host-assigned installation id. */
   readonly plugins: Readonly<Record<string, FrontendHandshakeCacheEntry>>;
 }
 
@@ -173,6 +233,7 @@ export function renderFrontendHandshakeCache(cache: FrontendHandshakeCache): str
     Object.keys(cache.plugins).sort(compareCodeUnits).map((name) => {
       const entry = cache.plugins[name];
       return [name, {
+        packageName: entry.packageName,
         export: entry.export,
         framework: entry.framework,
         handshakes: sortFrontendHandshakes(entry.handshakes).map((handshake) => ({
@@ -201,7 +262,10 @@ export function parseFrontendHandshakeCache(text: string): FrontendHandshakeCach
   if (!isRecord(value.plugins)) return undefined;
   const plugins: Record<string, FrontendHandshakeCacheEntry> = {};
   for (const [name, entry] of Object.entries(value.plugins)) {
-    if (!isRecord(entry) || typeof entry.export !== 'string' || entry.framework !== 'fresh') {
+    if (
+      !isRecord(entry) || typeof entry.packageName !== 'string' ||
+      typeof entry.export !== 'string' || entry.framework !== 'fresh'
+    ) {
       return undefined;
     }
     if (!Array.isArray(entry.handshakes)) return undefined;
@@ -212,6 +276,7 @@ export function parseFrontendHandshakeCache(text: string): FrontendHandshakeCach
       });
     if (!derived.ok || derived.rejected.length > 0) return undefined;
     plugins[name] = {
+      packageName: entry.packageName,
       export: entry.export,
       framework: entry.framework,
       handshakes: derived.handshakes,

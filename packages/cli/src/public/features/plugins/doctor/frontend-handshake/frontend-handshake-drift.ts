@@ -5,7 +5,10 @@ import type { PluginDoctorCheck, PluginDoctorCheckStatus } from '../doctor-plugi
 const FRONTEND_HANDSHAKE_TITLE = 'Frontend handshake matches generated cache';
 const FRONTEND_HANDSHAKE_REMEDIATION = 'Run: netscript generate plugins';
 
-/** Map one frontend handshake finding to a doctor check that names both values on drift. */
+/**
+ * Map one frontend handshake finding to a doctor check keyed by installation id. Messages name the
+ * installation and its package, and drift messages name both values.
+ */
 export function frontendHandshakeCheck(finding: FrontendHandshakeFinding): PluginDoctorCheck {
   if (finding.kind === 'invalid-cache') {
     return check(
@@ -22,13 +25,16 @@ export function frontendHandshakeCheck(finding: FrontendHandshakeFinding): Plugi
         `inside the project, then run: netscript generate plugins`,
     );
   }
-  const id = `frontend-handshake:${finding.pluginName}`;
+  const id = `frontend-handshake:${finding.installationId}`;
+  const subject = finding.packageName === undefined
+    ? finding.installationId
+    : `${finding.installationId} (${finding.packageName})`;
   switch (finding.kind) {
     case 'current':
       return check(
         id,
         'healthy',
-        `${finding.pluginName}: module and generated cache agree on ${
+        `${subject}: module and generated cache agree on ${
           formatFrontendHandshakes(finding.handshakes)
         }.`,
       );
@@ -36,7 +42,7 @@ export function frontendHandshakeCheck(finding: FrontendHandshakeFinding): Plugi
       return check(
         id,
         'error',
-        `${finding.pluginName}: handshake drift: module declares ${
+        `${subject}: handshake drift: module declares ${
           formatFrontendHandshakes(finding.module)
         } (export ${finding.moduleExport}); generated cache records ${
           formatFrontendHandshakes(finding.cached)
@@ -46,7 +52,7 @@ export function frontendHandshakeCheck(finding: FrontendHandshakeFinding): Plugi
       return check(
         id,
         'warning',
-        `${finding.pluginName}: module declares ${
+        `${subject}: module declares ${
           formatFrontendHandshakes(finding.module)
         }; the generated cache has no entry. ${FRONTEND_HANDSHAKE_REMEDIATION}`,
       );
@@ -54,30 +60,31 @@ export function frontendHandshakeCheck(finding: FrontendHandshakeFinding): Plugi
       return check(
         id,
         'warning',
-        `${finding.pluginName}: generated cache records ${
+        `${subject}: generated cache records ${
           formatFrontendHandshakes(finding.cached)
         } but no installed manifest declares a frontend pointer. ${FRONTEND_HANDSHAKE_REMEDIATION}`,
       );
     case 'invalid-manifest':
     case 'invalid-pointer':
-      return check(id, 'error', `${finding.message} ${finding.issues.join('; ')}`);
+    case 'invalid-installation':
+      return check(id, 'error', [finding.message, ...finding.issues].join(' '));
     case 'probe-failed':
       return check(
         id,
         'error',
-        `${finding.pluginName}: could not read the frontend module handshake: ${finding.message}`,
+        `${subject}: could not read the frontend module handshake: ${finding.message}`,
       );
     case 'invalid-envelope':
       return check(
         id,
         'error',
-        `${finding.pluginName}: the frontend module exports an invalid envelope: ${finding.message}`,
+        `${subject}: the frontend module exports an invalid envelope: ${finding.message}`,
       );
     case 'excluded':
       return check(
         `${id}:excluded`,
         'warning',
-        `${finding.pluginName}: an advisory envelope is excluded from the cache: ${finding.message}`,
+        `${subject}: an advisory envelope is excluded from the cache: ${finding.message}`,
       );
   }
 }

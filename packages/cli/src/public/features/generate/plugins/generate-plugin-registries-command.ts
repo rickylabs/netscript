@@ -112,12 +112,13 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
         print(`Plugin registry generation complete: ${generated.length} ${verb}.`);
         for (const exclusion of prepared?.excluded ?? []) {
           print(
-            `Frontend envelope excluded for plugin "${exclusion.pluginName}": ${exclusion.message}`,
+            `Frontend envelope excluded for installation "${exclusion.installationId}" ` +
+              `(${exclusion.packageName}): ${exclusion.message}`,
           );
         }
         if (frontend && frontend.outcome !== 'absent') {
           print(
-            `Frontend handshake cache ${frontend.outcome}: ${frontend.plugins.length} plugin(s) (${frontend.path}).`,
+            `Frontend handshake cache ${frontend.outcome}: ${frontend.plugins.length} installation(s) (${frontend.path}).`,
           );
         }
         if (options.verbose) {

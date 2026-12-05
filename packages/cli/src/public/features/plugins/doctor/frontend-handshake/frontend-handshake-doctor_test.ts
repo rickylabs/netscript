@@ -72,6 +72,8 @@ interface Fixture {
   readonly cache: MemoryCacheStore;
   readonly dependencies: FrontendHandshakeDependencies;
   setProbe(result: FrontendHandshakeProbeResult): void;
+  /** Probe result for one resolved module specifier; others use the shared result. */
+  setProbeFor(specifier: string, result: FrontendHandshakeProbeResult): void;
 }
 
 async function fixture(manifests: Readonly<Record<string, string>>): Promise<Fixture> {
@@ -81,27 +83,48 @@ async function fixture(manifests: Readonly<Record<string, string>>): Promise<Fix
   }
   const cache = new MemoryCacheStore();
   let probeResult = APP1;
+  const probes = new Map<string, FrontendHandshakeProbeResult>();
   return {
     fs,
     cache,
     setProbe: (result) => {
       probeResult = result;
     },
+    setProbeFor: (specifier, result) => {
+      probes.set(specifier, result);
+    },
     dependencies: {
       cache,
       readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
-      resolveModule: (_root, declared) => Promise.resolve({ specifier: declared.moduleSpecifier }),
-      probe: () => Promise.resolve(probeResult),
+      resolveModule: (_root, declared) =>
+        Promise.resolve({
+          specifier: `${declared.installation.source}${declared.pointer.export.slice(1)}`,
+        }),
+      probe: (_root, target) => Promise.resolve(probes.get(target.specifier) ?? probeResult),
     },
   };
 }
 
-const CRONS_MANIFEST = JSON.stringify({
-  schemaVersion: 1,
-  name: '@acme/plugin-crons',
-  frontend: { export: './frontend', framework: 'fresh' },
-  netscriptInstall: { managedFilesBefore: {} },
-});
+/** An installer manifest as `plugin install --name <installationId>` records it. */
+function cronsManifest(installationId: string, version = '1.0.0'): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    name: '@acme/plugin-crons',
+    frontend: { export: './frontend', framework: 'fresh' },
+    netscriptInstall: {
+      installation: {
+        installationId,
+        mountId: installationId,
+        packageName: '@acme/plugin-crons',
+        version,
+        source: `jsr:@acme/plugin-crons@${version}`,
+      },
+      managedFilesBefore: {},
+    },
+  });
+}
+
+const CRONS_MANIFEST = cronsManifest('crons');
 
 function runDoctor(
   context: Fixture,
@@ -148,7 +171,7 @@ Deno.test('plugin doctor prints frontend handshake drift when the module and the
   assertStringIncludes(text, 'frontend\terror\tFrontend handshake matches generated cache');
   assertStringIncludes(
     text,
-    '@acme/plugin-crons: handshake drift: module declares app@2 (export ./frontend); ' +
+    'crons (@acme/plugin-crons): handshake drift: module declares app@2 (export ./frontend); ' +
       'generated cache records app@1 (export ./frontend). Run: netscript generate plugins',
   );
 });
@@ -161,7 +184,7 @@ Deno.test('plugin doctor reports a matching frontend handshake as healthy and wr
   assertStringIncludes(
     doctor.output.join('\n'),
     'frontend\thealthy\tFrontend handshake matches generated cache\t' +
-      '@acme/plugin-crons: module and generated cache agree on app@1.',
+      'crons (@acme/plugin-crons): module and generated cache agree on app@1.',
   );
   assertEquals(context.cache.writes, 1);
   assertEquals(context.cache.text, before);
@@ -197,11 +220,14 @@ Deno.test('plugin doctor keeps the app handshake and warns about an excluded dev
   const doctor = runDoctor(context);
   await doctor.run();
   const text = doctor.output.join('\n');
-  assertStringIncludes(text, '@acme/plugin-crons: module and generated cache agree on app@1.');
+  assertStringIncludes(
+    text,
+    'crons (@acme/plugin-crons): module and generated cache agree on app@1.',
+  );
   assertStringIncludes(
     text,
     'frontend\twarning\tFrontend handshake matches generated cache\t' +
-      '@acme/plugin-crons: an advisory envelope is excluded from the cache: ' +
+      'crons (@acme/plugin-crons): an advisory envelope is excluded from the cache: ' +
       'devtools envelope 1: bad major',
   );
 });
@@ -236,13 +262,60 @@ Deno.test('frontend handshake checks give each finding a distinct, attributable 
       path: '.netscript/generated/frontend.handshake.json',
       reason: '.netscript passes through a filesystem link',
     }),
-    frontendHandshakeCheck({ kind: 'invalid-envelope', pluginName: '@acme/x', message: 'app' }),
-    frontendHandshakeCheck({ kind: 'excluded', pluginName: '@acme/x', message: 'devtools' }),
+    frontendHandshakeCheck({
+      kind: 'invalid-envelope',
+      installationId: 'x',
+      packageName: '@acme/x',
+      message: 'app',
+    }),
+    frontendHandshakeCheck({
+      kind: 'excluded',
+      installationId: 'x',
+      packageName: '@acme/x',
+      message: 'devtools',
+    }),
   ];
   assertEquals(checks.map((check) => [check.id, check.status]), [
     ['frontend-handshake:cache', 'error'],
-    ['frontend-handshake:@acme/x', 'error'],
-    ['frontend-handshake:@acme/x:excluded', 'warning'],
+    ['frontend-handshake:x', 'error'],
+    ['frontend-handshake:x:excluded', 'warning'],
   ]);
   assertStringIncludes(checks[0]?.message ?? '', 'filesystem link');
+  assertStringIncludes(checks[1]?.message ?? '', 'x (@acme/x):');
+});
+
+Deno.test('plugin doctor reports each installation of one package under its own installation id', async () => {
+  const context = await fixture({
+    crons: cronsManifest('crons', '1.0.0'),
+    'crons-legacy': cronsManifest('crons-legacy', '0.9.0'),
+  });
+  context.setProbeFor('jsr:@acme/plugin-crons@0.9.0/frontend', {
+    status: 'derived',
+    handshakes: [{ family: 'app', major: 2 }],
+    rejected: [],
+  });
+  await (await prepareFrontendHandshakes(ROOT, context.dependencies)).commit(false);
+  assertEquals(Object.keys(JSON.parse(context.cache.text ?? '{}').plugins), [
+    'crons',
+    'crons-legacy',
+  ]);
+
+  context.setProbeFor('jsr:@acme/plugin-crons@0.9.0/frontend', APP1);
+  const reports = await doctorPlugin({ projectRoot: ROOT }, {
+    fs: context.fs,
+    process: HEALTHY_MODULE_PROCESS,
+    loadConfig: () =>
+      Promise.resolve(defineConfig({ name: 'two', databases: { config: [] }, plugins: [] })),
+    inspectFrontendHandshakes: (projectRoot) =>
+      inspectFrontendHandshakes(projectRoot, context.dependencies),
+  });
+  const frontend = reports.find((report) => report.pluginName === 'frontend');
+  assertEquals(frontend?.checks.map((check) => [check.id, check.status]), [
+    ['frontend-handshake:crons', 'healthy'],
+    ['frontend-handshake:crons-legacy', 'error'],
+  ]);
+  assertStringIncludes(
+    frontend?.checks[1]?.message ?? '',
+    'crons-legacy (@acme/plugin-crons): handshake drift: module declares app@1',
+  );
 });

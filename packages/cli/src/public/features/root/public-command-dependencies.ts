@@ -85,10 +85,8 @@ import {
   inspectFrontendHandshakes,
   prepareFrontendHandshakes,
 } from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
-import {
-  probeFrontendHandshakes,
-  resolveFrontendModuleFromProject,
-} from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { probeFrontendHandshakes } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { resolveInstalledFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
 import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
 import { inspectPluginRuntime } from '../plugins/doctor/plugin-runtime-health.ts';
@@ -288,7 +286,7 @@ export function createPublicCommandDependencies(
   const frontendHandshakeDependencies: FrontendHandshakeDependencies = {
     cache: new ContainedFrontendHandshakeCacheStore(),
     readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
-    resolveModule: resolveFrontendModuleFromProject,
+    resolveModule: resolveInstalledFrontendModule,
     probe: (projectRoot, target, resolution) =>
       probeFrontendHandshakes(projectRoot, target, process, { resolution }),
   };

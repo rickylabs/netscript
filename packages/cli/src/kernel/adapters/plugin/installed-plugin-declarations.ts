@@ -71,7 +71,8 @@ export async function readInstalledDeclarations(
 /**
  * Read every installed `scaffold.plugin.json` copy from configured and conventional directories.
  *
- * The host-owned `netscriptInstall` metadata block is removed; every other key is kept as written.
+ * The host-owned `netscriptInstall` metadata block is removed, except for its installation record,
+ * which is returned separately; every other key is kept as written.
  * A copy that is not valid JSON is returned with its parse error and installation directory, so
  * callers can report it instead of failing on a raw `SyntaxError`.
  */
@@ -102,11 +103,16 @@ export async function readInstalledInstallerManifests(
       continue;
     }
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const { netscriptInstall: _installMetadata, ...installerManifest } = value as Record<
-        string,
-        unknown
-      >;
-      manifests.push({ path, installation, value: installerManifest });
+      const { netscriptInstall, ...installerManifest } = value as Record<string, unknown>;
+      const installationRecord = netscriptInstall && typeof netscriptInstall === 'object'
+        ? Reflect.get(netscriptInstall, 'installation')
+        : undefined;
+      manifests.push({
+        path,
+        installation,
+        value: installerManifest,
+        ...(installationRecord === undefined ? {} : { installationRecord }),
+      });
     } else {
       manifests.push({ path, installation, value });
     }
