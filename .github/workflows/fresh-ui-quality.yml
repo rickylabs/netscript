@@ -8,6 +8,9 @@ on:
       - 'packages/fresh-ui/**'
       - '!packages/fresh-ui/**/*.md'
       - '!packages/fresh-ui/**/*.mdx'
+      - 'packages/fresh-ui-themes/**'
+      - '!packages/fresh-ui-themes/**/*.md'
+      - '!packages/fresh-ui-themes/**/*.mdx'
       - 'packages/*/deno.json'
       - 'packages/*/deno.jsonc'
       - 'packages/cli/e2e/deno.json'
@@ -16,6 +19,9 @@ on:
       - 'plugins/*/deno.jsonc'
       - 'deno.lock'
       - 'tools/fresh-ui-browser/**'
+      - '.llm/tools/css/**'
+      - '.llm/tools/fitness/compare-css-parity.ts'
+      - '.llm/tools/fitness/compare-css-parity_test.ts'
       - 'packages/fresh/**'
       - 'packages/cli/src/kernel/assets/app/**'
       - 'packages/cli/src/kernel/assets/embedded.generated.ts'
@@ -35,6 +41,9 @@ on:
       - 'packages/fresh-ui/**'
       - '!packages/fresh-ui/**/*.md'
       - '!packages/fresh-ui/**/*.mdx'
+      - 'packages/fresh-ui-themes/**'
+      - '!packages/fresh-ui-themes/**/*.md'
+      - '!packages/fresh-ui-themes/**/*.mdx'
       - 'packages/*/deno.json'
       - 'packages/*/deno.jsonc'
       - 'packages/cli/e2e/deno.json'
@@ -43,6 +52,9 @@ on:
       - 'plugins/*/deno.jsonc'
       - 'deno.lock'
       - 'tools/fresh-ui-browser/**'
+      - '.llm/tools/css/**'
+      - '.llm/tools/fitness/compare-css-parity.ts'
+      - '.llm/tools/fitness/compare-css-parity_test.ts'
       - 'packages/fresh/**'
       - 'packages/cli/src/kernel/assets/app/**'
       - 'packages/cli/src/kernel/assets/embedded.generated.ts'
@@ -267,6 +279,19 @@ jobs:
         if: env.RUN == 'true'
         working-directory: tools/fresh-ui-browser
         run: npx playwright install --with-deps chromium
+      - name: CSS budget and rule comparator regressions
+        if: env.RUN == 'true'
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate fresh-ui-css-tests --id fresh-ui-css-tests
+          --output .llm/tmp/gate-receipts/fresh-ui-browser/css-tests.receipt.json
+      - name: Replay the #2558 Utility CSS parity proof from committed inputs
+        if: env.RUN == 'true'
+        run: >-
+          deno run --allow-read --allow-write --allow-run --allow-env
+          .llm/tools/gates/run-gate.ts --gate fresh-ui-css-parity --id fresh-ui-css-parity
+          --output .llm/tmp/gate-receipts/fresh-ui-browser/css-parity.receipt.json
+          --child-report .llm/tmp/css-parity/parity.json -- --output .llm/tmp/css-parity
       - name: Generate local-source gallery app
         if: env.RUN == 'true'
         run: >-
@@ -304,5 +329,6 @@ jobs:
             tools/fresh-ui-browser/test-results/
             tools/fresh-ui-browser/playwright-report/
             .llm/tmp/gate-receipts/fresh-ui-browser/
+            .llm/tmp/css-parity/
           if-no-files-found: error
           retention-days: 30

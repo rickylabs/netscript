@@ -1,0 +1,36 @@
+/* Flat authoring, as the component sheets were written before consolidation. */
+.ns-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-2);
+  border-radius: var(--ns-component-button-radius);
+  padding: var(--ns-space-2) var(--ns-space-4);
+  transition:
+    background var(--ns-motion-duration-normal) var(--ns-motion-easing-normal),
+    color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+}
+
+.ns-btn:focus-visible {
+  outline: 2px solid var(--ns-ring);
+  outline-offset: 2px;
+}
+
+.ns-btn:disabled,
+.ns-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ns-btn[data-size='sm'] {
+  padding: var(--ns-space-1) var(--ns-space-3);
+}
+
+.ns-toolbar > .ns-btn + .ns-btn {
+  margin-inline-start: var(--ns-space-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ns-btn {
+    transition: none;
+  }
+}

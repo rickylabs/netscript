@@ -39,6 +39,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/directory-ldap` | `@netscript/directory-ldap` | 2 | Keep | Keep LDAP/AD transport, strict TLS, and `ldapts` filters behind `DirectoryPort`. |
 | `packages/fresh` | `@netscript/fresh` | 4 | Keep | Preserve per-concern builders and route contracts. |
 | `packages/fresh-ui` | `@netscript/fresh-ui` | 4 | Keep | Keep registry and interactive foundations explicit. |
+| `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | 1 | Keep | Keep generated theme data the only surface; sources stay in fresh-ui and docs. |
 | `packages/kv` | `@netscript/kv` | 2 | Refactor | Split oversized adapters while preserving the provider-neutral port. |
 | `packages/logger` | `@netscript/logger` | 2 | Keep | Preserve structured logging adapters and integrations. |
 | `packages/mcp` | `@netscript/mcp` | 2 | Keep | Keep MCP transports behind token-bounded tool contracts. |
@@ -94,7 +95,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 40 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 41 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 

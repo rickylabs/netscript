@@ -1,0 +1,40 @@
+/* The consolidation with regressions the comparator must name: a changed value, a lost
+   declaration, a dropped rule, and a rule that escaped its @media context. */
+.ns-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ns-space-3);
+  border-radius: var(--ns-component-button-radius);
+  padding: var(--ns-space-2) var(--ns-space-4);
+  transition: background var(--ns-motion-duration-normal) var(--ns-motion-easing-normal), color var(--ns-motion-duration-normal) var(--ns-motion-easing-normal);
+  /* Lost the reduced-motion context: this now applies to every user. */
+  transition: none;
+
+  &:focus-visible { outline: 2px solid var(--ns-ring); }
+
+  &:disabled, &[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.ns-toolbar > .ns-btn + .ns-btn { margin-inline-start: var(--ns-space-1); }
+
+@layer components {
+  .ns-card {
+    display: grid;
+    gap: var(--ns-space-3);
+    background: var(--ns-color-surface);
+
+    [data-part='title'] { font-weight: var(--ns-weight-heading); }
+  }
+}
+
+@supports (container-type: inline-size) {
+  .ns-card { container-type: inline-size; }
+}
+
+@keyframes ns-card-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

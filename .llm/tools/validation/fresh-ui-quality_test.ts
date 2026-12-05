@@ -88,6 +88,9 @@ Deno.test('Fresh UI workflow trigger paths cover every private-lock input on bot
     'plugins/*/deno.jsonc',
     'deno.lock',
     'tools/fresh-ui-browser/**',
+    '.llm/tools/css/**',
+    '.llm/tools/fitness/compare-css-parity.ts',
+    '.llm/tools/fitness/compare-css-parity_test.ts',
     'packages/fresh/**',
     'packages/cli/src/kernel/assets/app/**',
     'packages/cli/src/kernel/assets/embedded.generated.ts',
@@ -114,6 +117,19 @@ Deno.test('Fresh UI workflow trigger paths cover every private-lock input on bot
     true,
     'MDX negation must follow the positive Fresh UI path',
   );
+
+  // Theme bytes ship in their own package but are still Fresh UI inputs.
+  const themesIndex = pullRequestPaths?.indexOf('packages/fresh-ui-themes/**') ?? -1;
+  assertEquals(themesIndex >= 0, true, 'pull_request paths missing packages/fresh-ui-themes/**');
+  for (
+    const negation of ['!packages/fresh-ui-themes/**/*.md', '!packages/fresh-ui-themes/**/*.mdx']
+  ) {
+    assertEquals(
+      (pullRequestPaths?.indexOf(negation) ?? -1) > themesIndex,
+      true,
+      `${negation} must follow the positive Fresh UI themes path`,
+    );
+  }
 });
 
 Deno.test('frozen Fresh UI check rejects lock drift without rewriting the lock', async () => {
@@ -158,6 +174,8 @@ Deno.test('Fresh UI CI preserves quality gates and captures the real gallery mat
       'fresh-ui-tokens',
       'fresh-ui-browser',
       'fresh-ui-browser-contract',
+      'fresh-ui-css-tests',
+      'fresh-ui-css-parity',
     ]
   ) {
     assertStringIncludes(workflow, `--gate ${gate} `);

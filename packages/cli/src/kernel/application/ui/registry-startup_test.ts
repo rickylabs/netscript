@@ -1,5 +1,11 @@
 import { assert, assertEquals } from '@std/assert';
 
+/** Registry payload carriers: core components and themes, each kept off the startup path. */
+const REGISTRY_CARRIERS = [
+  '/fresh-ui/registry.generated.ts',
+  '/fresh-ui-themes/themes.generated.ts',
+];
+
 type Module = {
   specifier: string;
   dependencies?: { isDynamic?: boolean; code?: { specifier: string } }[];
@@ -20,15 +26,17 @@ Deno.test('CLI registry command graph keeps registry payload out of static start
   function visit(specifier: string) {
     if (seen.has(specifier)) return;
     seen.add(specifier);
-    assert(!specifier.endsWith('/fresh-ui/registry.generated.ts'), specifier);
+    for (const carrier of REGISTRY_CARRIERS) assert(!specifier.endsWith(carrier), specifier);
     for (const dependency of modules.get(specifier)?.dependencies ?? []) {
       if (dependency.code && !dependency.isDynamic) visit(dependency.code.specifier);
     }
   }
   visit(entry);
   assert(seen.size > 1, 'Traverse resolved static imports, not only the entrypoint');
-  assert(
-    graph.modules.some((module) => module.specifier.endsWith('/fresh-ui/registry.generated.ts')),
-    'Registry remains reachable through the dynamic command path',
-  );
+  for (const carrier of REGISTRY_CARRIERS) {
+    assert(
+      graph.modules.some((module) => module.specifier.endsWith(carrier)),
+      `${carrier} remains reachable through the dynamic command path`,
+    );
+  }
 });
