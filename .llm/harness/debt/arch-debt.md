@@ -5,13 +5,10 @@
 - **ID:** `cli-frontend-handshake-929`.
 - **Reason:** The frontend-contribution W1 pointer slice (issues #929 and #1474, epic #922) adds a
   generate-time handshake derivation and a doctor drift check. Measured with
-  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `c66d456e7`,
-  `packages/cli` goes from `FAIL=0 WARN=73` to `FAIL=0 WARN=74` with these deltas:
-  - **A13 (new):** `src/kernel/adapters/config/plugin-manifest/frontend-handshake-probe-runner.ts`
-    calls `Deno.exit`. It is the bounded probe child's runner, like the existing
-    `configured-plugin-manifest-probe-child.ts` (same WARN on `main`). It must end the process
-    even when imported plugin code leaves timers or sockets open; the parent reads the exit code
-    and the nonce-framed result line, and accepts a derived result only on exit code 0.
+  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `63cf18743`,
+  `packages/cli` stays at `FAIL=0 WARN=73`: no new warning, but these existing ones deepen. (The
+  probe child's entry is generated into a scratch directory at run time, so it adds no source file
+  and no A13 site.)
   - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
     goes from **998 to 1029** lines as counted by `check-doctrine` (dependency field, report
     wiring, and a 17-line `diagnoseFrontendHandshakes`).
@@ -32,8 +29,7 @@
 - **Why deferred / cost:** Splitting the doctor use case and the composition root is a separate CLI
   restructuring. This slice adds no new responsibility to either file beyond wiring, and keeps the
   new logic in focused kernel modules. The accepted cost is +31, +20, and +26 lines in three
-  over-cap files, one subfolder in an over-cap directory, and one A13 site with the same rationale
-  as an existing one.
+  over-cap files and one subfolder in an over-cap directory.
 - **Owner:** CLI maintainers.
 - **Target:** When the frontend registry emitters and the doctor contribution-state checks land in
   the W2 wave, fold the handshake cache into the generated frontend registry, then split
@@ -46,8 +42,7 @@
 - **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
   `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, `install-plugin.ts` at or below
   its `main` size of 827 lines, no F-16 warning for
-  `src/public/features/plugins/doctor/`, and A13 only for documented probe-child entrypoints
-  (`configured-plugin-manifest-probe-child.ts`, `frontend-handshake-probe-runner.ts`).
+  `src/public/features/plugins/doctor/`.
 
 ## packages/plugin — frontend pointer public surface (`plugin-frontend-pointer-surface-929`)
 

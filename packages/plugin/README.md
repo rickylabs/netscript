@@ -292,11 +292,20 @@ doctor checks are keyed by installation name, so one package installed under two
 entry and a check for each.
 
 The host reads the handshakes in a separate Deno process that runs with every permission denied
-and never writes the project lock. A JSR installation may read no files. A local installation may
-read its own package directory, and its `deno.json` and export must be regular files inside that
-directory. Those checks run before the process starts, so they do not stop a link inside the
-package that points elsewhere or is swapped afterwards, and a static import of a file outside the
-package needs no read permission. Treat a local plugin as code you chose to run.
+and writes neither the project lock nor the package directory. A JSR installation may read no
+files. A local installation may read its own package directory, and its `deno.json` and export must
+be regular files inside that directory. Deno permission lists are comma-separated, so a local
+package whose path contains a comma is refused: move it and reinstall. The package's `deno.json`
+applies while its module loads, including its import map and, for a workspace member, the
+workspace configuration; its `vendor` setting is ignored. Those checks run before the process
+starts, so they do not stop a link inside the package that points elsewhere or is swapped
+afterwards, and a static import of a file outside the package needs no read permission. Treat a
+local plugin as code you chose to run.
+
+The project lock is selected as Deno selects it, from `deno.json` or, when that file is absent,
+`deno.jsonc`. A lock that is a link, an invalid configuration, or a lock that cannot be read fails
+the handshake read. A project without a lock, or with `"lock": false`, resolves into an empty
+scratch lock.
 
 ## Installer manifest compatibility
 
