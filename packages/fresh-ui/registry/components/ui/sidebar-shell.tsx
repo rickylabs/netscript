@@ -173,7 +173,12 @@ export function SidebarShell(
           aria-label={navLabel}
         >
           {navigation.map((section, index) => (
-            <div key={section.label ?? `section-${index}`}>
+            <div
+              key={section.label ?? `section-${index}`}
+              data-part='nav-section'
+              data-scope='sidebar'
+              data-value={section.label}
+            >
               {index > 0 && (
                 <div
                   class='ns-dashboard__nav-divider'

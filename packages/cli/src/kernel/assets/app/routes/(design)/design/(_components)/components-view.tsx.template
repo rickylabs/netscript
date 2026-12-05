@@ -554,6 +554,7 @@ function renderDemo(name: string): VNode | null {
             ].map((row) => (
               <DataTable.Row
                 key={row.name}
+                data-value={row.name}
                 class='grid-cols-[minmax(0,1fr)_auto_auto] items-center'
               >
                 <span class='truncate text-sm font-medium text-ns-fg'>{row.name}</span>
