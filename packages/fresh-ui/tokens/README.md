@@ -95,7 +95,9 @@ NS One motion source. Three more pairs carry enter, exit and settle motion:
 
 The registry `toast` and `sheet-styles` items read these roles and contain no
 literal durations or curves. The toast island hides a toast when its exit
-animation ends, so its timing lives only in CSS.
+animation ends, so its timing lives only in CSS. The sheet's enter has no fill
+mode: at rest the open sheet has no transform, so it is not the containing block
+of fixed children such as a toast region.
 
 DTCG 2025.10 has no type for a CSS `linear()` easing. `motion-easing-settle`
 keeps the `cubicBezier` type: `$value` is the nearest cubic Bézier,
@@ -140,7 +142,7 @@ or `color-mix()` derivations, never new literals.
 | `chart-diverging-1` … `7` | Polarity around a midpoint | Warm pole, two OKLab steps toward the neutral midpoint (66, 33%), the midpoint, two steps, cool pole |
 | `chart-track`, `chart-grid`, `chart-axis` | Bar tracks, gridlines, baseline | `fg` over `bg` at 8, 12 and 32% (sRGB) |
 | `chart-threshold` | Dashed target line | `muted-fg` |
-| `chart-tooltip-bg`, `chart-tooltip-fg` | Chart tooltip | `tooltip-bg`, `tooltip-fg` |
+| `chart-tooltip-bg`, `chart-tooltip-fg` | Chart tooltip | `tooltip-bg`, `tooltip-fg`; outline it with `tooltip-border`, since the surface can match the card in Dark |
 
 The categorical set has eight slots. Assign them in fixed order and never cycle
 them: a ninth series folds into "Other" or small multiples. Slots 6–8 keep one
@@ -153,10 +155,15 @@ gates in both schemes:
 - OKLCH lightness 0.43–0.78 in Light and 0.48–0.70 in Dark, chroma at least 0.10;
 - adjacent pairs 5–6, 6–7 and 7–8 at least ΔE 15 (OKLab × 100) under normal
   vision, and at least ΔE 8 under simulated protanopia and deuteranopia
-  (Machado 2009). Liquid's 6–7 pair is the one exception: ΔE 8.0 in Light and
-  7.0 in Dark under simulated deficiency (28 and 29 under normal vision), above
+  (Machado 2009). Liquid's 6–7 pair is the one exception: ΔE 7.98 in Light and
+  6.97 in Dark under simulated deficiency (28 and 29 under normal vision), above
   the floor of 6. Charts that use it keep the 2px surface gap and a legend;
 - no slot closer than ΔE 6 to any other slot.
+
+The shared ramps have no pink or cyan hue, so in some presets a non-adjacent
+pair shares a hue family and differs mainly in lightness
+(Tactile's slots 1 and 6, Liquid's 2 and 6). Charts always carry a legend, so
+color is never the only identity cue.
 
 The sequential hue is the preset's first chromatic slot: `chart-2` in NS One and
 the Studio flavors, whose `chart-1` is ink, and `chart-1` elsewhere. Low steps
