@@ -308,6 +308,7 @@
           "jsr:@netscript/fresh-ui@0.0.10",
           "jsr:@netscript/fresh@0.0.10",
           "jsr:@netscript/mcp@0.0.10",
+          "jsr:@netscript/plugin-frontend-core@0.0.10",
           "jsr:@netscript/plugin-sagas-core@0.0.10",
           "jsr:@netscript/plugin-streams-core@0.0.10",
           "jsr:@netscript/plugin-triggers-core@0.0.10",
