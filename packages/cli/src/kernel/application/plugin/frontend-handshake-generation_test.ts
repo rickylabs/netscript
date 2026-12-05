@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { join } from '@std/path';
+import { join, relative } from '@std/path';
 import { DenoProcess } from '../../adapters/runtime/process/deno-process.ts';
 import { DenoFileSystem } from '../../adapters/runtime/file-system/deno-file-system.ts';
 import { probeFrontendHandshakes } from '../../adapters/config/plugin-manifest/frontend-handshake-probe.ts';
@@ -180,6 +180,19 @@ const WITH_JSR_DEPENDENCY = `import { basename } from 'jsr:@std/path@1';
 export default [{ contract: { family: basename('/contributions/app'), major: 1 } }];
 `;
 
+/** A consumer lock whose recorded `@std/path@1.1.6` integrity does not match the registry. */
+const TAMPERED_LOCK = `${
+  JSON.stringify(
+    {
+      version: '5',
+      specifiers: { 'jsr:@std/path@1': '1.1.6' },
+      jsr: { '@std/path@1.1.6': { integrity: '0'.repeat(64) } },
+    },
+    null,
+    2,
+  )
+}\n`;
+
 async function lockIntegrity(path: string): Promise<string | undefined> {
   const lock = JSON.parse(await Deno.readTextFile(path));
   return lock.jsr?.['@std/path@1.1.6']?.integrity;
@@ -210,20 +223,7 @@ Deno.test('doctor enforces consumer lock integrity for a frontend dependency and
     const dependencies = productionDependencies();
     await (await prepareFrontendHandshakes(root, dependencies)).commit(false);
     const consumerLock = join(root, 'deno.lock');
-    await Deno.writeTextFile(
-      consumerLock,
-      `${
-        JSON.stringify(
-          {
-            version: '5',
-            specifiers: { 'jsr:@std/path@1': '1.1.6' },
-            jsr: { '@std/path@1.1.6': { integrity: '0'.repeat(64) } },
-          },
-          null,
-          2,
-        )
-      }\n`,
-    );
+    await Deno.writeTextFile(consumerLock, TAMPERED_LOCK);
     const before = await Deno.readTextFile(consumerLock);
     const findings = await inspectFrontendHandshakes(root, dependencies);
     assertEquals(findings.map((finding) => finding.kind), ['probe-failed']);
@@ -234,5 +234,98 @@ Deno.test('doctor enforces consumer lock integrity for a frontend dependency and
     assertEquals(message.includes('\x1b['), false);
     assertEquals(await Deno.readTextFile(consumerLock), before);
     assertEquals(await lockIntegrity(consumerLock), '0'.repeat(64));
+  });
+});
+
+async function generationError(root: string): Promise<string> {
+  const error = await assertRejects(
+    () => prepareFrontendHandshakes(root, productionDependencies()),
+    FrontendHandshakeGenerationError,
+  );
+  return error.message;
+}
+
+Deno.test('a symlinked consumer lock fails generation instead of being ignored', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), WITH_JSR_DEPENDENCY);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    await Deno.writeTextFile(join(root, 'tampered.lock'), TAMPERED_LOCK);
+    await Deno.symlink(join(root, 'tampered.lock'), join(root, 'deno.lock'));
+    assertStringIncludes(
+      await generationError(root),
+      'The consumer lock cannot be read: Linked paths cannot prove generated ownership.',
+    );
+  });
+});
+
+Deno.test('a deno.jsonc project has its consumer lock integrity enforced', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), WITH_JSR_DEPENDENCY);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    await Deno.remove(join(root, 'deno.json'));
+    await Deno.writeTextFile(join(root, 'deno.jsonc'), '// consumer project\n{}\n');
+    await Deno.writeTextFile(join(root, 'deno.lock'), TAMPERED_LOCK);
+    assertStringIncludes(await generationError(root), 'Integrity check failed for package');
+  });
+});
+
+Deno.test('an invalid consumer lock configuration fails generation', async () => {
+  for (const config of ['{ "lock": 5 }', '{ "lock": ', '[]']) {
+    await withProject(async ({ root, packageRoot }) => {
+      await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+      await Deno.writeTextFile(join(root, 'deno.json'), config);
+      assertStringIncludes(await generationError(root), 'The consumer lock cannot be read:');
+    });
+  }
+});
+
+async function writeVendoringConfig(packageRoot: string): Promise<void> {
+  await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), WITH_JSR_DEPENDENCY);
+  await Deno.writeTextFile(
+    join(packageRoot, 'deno.json'),
+    JSON.stringify({ vendor: true, exports: { './frontend': './frontend.ts' } }),
+  );
+}
+
+Deno.test('a local "vendor": true config does not make generation or doctor write a vendor directory', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await writeVendoringConfig(packageRoot);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    const dependencies = productionDependencies();
+    await (await prepareFrontendHandshakes(root, dependencies)).commit(false);
+    assertEquals((await inspectFrontendHandshakes(root, dependencies))[0]?.kind, 'current');
+    assertEquals(
+      await Deno.lstat(join(packageRoot, 'vendor')).then(() => true, () => false),
+      false,
+    );
+  });
+});
+
+Deno.test('generation never writes through a symlinked vendor directory', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await writeVendoringConfig(packageRoot);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    const outside = join(root, 'outside-vendor');
+    await Deno.mkdir(outside);
+    await Deno.symlink(outside, join(packageRoot, 'vendor'));
+    await prepareFrontendHandshakes(root, productionDependencies());
+    assertEquals(await Array.fromAsync(Deno.readDir(outside)), []);
+  });
+});
+
+Deno.test('a relative project root does not report a configured plugin as a duplicate', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    await Deno.writeTextFile(
+      join(root, 'netscript.config.ts'),
+      "export default { plugins: ['./plugins/crons/mod.ts'] };\n",
+    );
+    const manifests = await readInstalledInstallerManifests(
+      relative(Deno.cwd(), root),
+      new DenoFileSystem(),
+    );
+    assertEquals(manifests.map((manifest) => manifest.path), [
+      join(root, 'plugins', 'crons', 'scaffold.plugin.json'),
+    ]);
   });
 });

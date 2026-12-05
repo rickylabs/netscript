@@ -80,8 +80,11 @@ export async function readInstalledInstallerManifests(
   projectRoot: string,
   fs: FileSystemPort,
 ): Promise<InstalledInstallerManifest[]> {
-  const directories = [...await readConfiguredPluginDirectories(projectRoot, fs)];
-  for (const root of [projectRoot, join(projectRoot, SCAFFOLD_DIRS.PLUGINS)]) {
+  // Configured directories resolve to absolute paths; scan the same absolute root so a plugin
+  // listed in both places is read once.
+  const rootDir = resolve(projectRoot);
+  const directories = [...await readConfiguredPluginDirectories(rootDir, fs)];
+  for (const root of [rootDir, join(rootDir, SCAFFOLD_DIRS.PLUGINS)]) {
     if (!await fs.exists(root)) continue;
     for (const entry of await fs.readDir(root)) {
       if (entry.isDirectory) directories.push(join(root, entry.name));

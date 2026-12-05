@@ -1,8 +1,8 @@
 /**
  * Dependency-free handshake derivation.
  *
- * The bounded probe runner imports this module, so it must not import anything: the probe child
- * resolves only the frontend module's own dependency graph.
+ * The generated probe entry imports this module in the bounded probe child, so it must not import
+ * anything: the child resolves only the frontend module's own dependency graph.
  *
  * @module
  */

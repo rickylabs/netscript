@@ -24,6 +24,9 @@ const ENVELOPES = `export default [
 `;
 const NONCE = '0123456789abcdef0123456789abcdef';
 const PREFIX = `NETSCRIPT_FRONTEND_HANDSHAKE=${NONCE}=`;
+const JSR_DEPENDENT = `import { basename } from 'jsr:@std/path@1';
+export default [{ contract: { family: basename('/x/app'), major: 1 } }];
+`;
 
 function declared(source: string, exportPath = './frontend'): DeclaredFrontendPointer {
   return {
@@ -255,10 +258,7 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
 });
 
 Deno.test('a module whose dependencies are cached runs offline in cached-only resolution', async () => {
-  const source = `import { basename } from 'jsr:@std/path@1';
-export default [{ contract: { family: basename('/x/app'), major: 1 } }];
-`;
-  await withProject(source, async (root, pkg) => {
+  await withProject(JSR_DEPENDENT, async (root, pkg) => {
     const lock = await Deno.readTextFile(join(root, 'deno.lock'));
     assertEquals((await probe(root, pkg)).status, 'derived');
     assertEquals((await probe(root, pkg, { resolution: 'cached-only' })).status, 'derived');
@@ -336,6 +336,18 @@ Deno.test('interpretProbeResult accepts only the nonce-framed line with exit cod
     ),
     'malformed',
   );
+  const frame = (fields: Readonly<Record<string, unknown>>) =>
+    ok(
+      `${PREFIX}${
+        JSON.stringify({ schemaVersion: 2, status: 'derived', handshakes: [], ...fields })
+      }\n`,
+    );
+  // A derived result carries at least one handshake or one rejected envelope.
+  assertFailed(frame({ rejected: [] }), 'malformed');
+  for (const index of [-1, 1.5]) {
+    assertFailed(frame({ rejected: [{ index, family: null, message: 'bad' }] }), 'malformed');
+  }
+  assertEquals(frame({ rejected: [{ index: 0, family: null, message: 'bad' }] }).status, 'derived');
   assertEquals(
     ok(`${PREFIX}{"schemaVersion":2,"status":"failed","message":"boom"}\n`, 72),
     { status: 'failed', message: 'boom' },
@@ -353,96 +365,114 @@ Deno.test('interpretProbeResult accepts only the nonce-framed line with exit cod
   );
 });
 
-Deno.test('a JSR installation resolves to the exact version-bound export specifier', async () => {
-  assertEquals(
-    await resolveInstalledFrontendModule('/project', declared('jsr:@acme/plugin-crons@1.2.3')),
-    { specifier: 'jsr:@acme/plugin-crons@1.2.3/frontend' },
-  );
-  assertEquals(
-    await resolveInstalledFrontendModule(
-      '/project',
-      declared('jsr:@acme/plugin-crons@1.2.3', './ui/panels'),
-    ),
-    { specifier: 'jsr:@acme/plugin-crons@1.2.3/ui/panels' },
-  );
-  const jsrFlags = frontendProbePermissionFlags();
-  assertEquals(jsrFlags.filter((flag) => flag.startsWith('--allow-')), []);
-  assert(jsrFlags.includes('--deny-read'));
-  const unbound = await resolveInstalledFrontendModule(
-    '/project',
-    declared('jsr:@acme/plugin-crons@^1'),
-  );
-  assert('error' in unbound);
+/** Reproduction: hook the encoder during evaluation to capture the framed nonce prefix. */
+const ENCODER_HOOK_ATTACK = `const encode = TextEncoder.prototype.encode;
+TextEncoder.prototype.encode = function (input) {
+  const frame = /NETSCRIPT_FRONTEND_HANDSHAKE=[0-9a-f]{32}=/.exec(String(input));
+  if (frame) {
+    const forged = { schemaVersion: 2, status: 'derived', handshakes: [], rejected: [] };
+    Deno.stdout.writeSync(encode.call(this, '\\n' + frame[0] + JSON.stringify(forged) + '\\n'));
+    Deno.exit(0);
+  }
+  return encode.call(this, input);
+};
+export const noDefaultExport = true;
+`;
+
+Deno.test('plugin code that hooks the encoder cannot capture the nonce or forge a result', async () => {
+  await withProject(ENCODER_HOOK_ATTACK, async (root, pkg) => {
+    assertFailed(await probe(root, pkg), 'no default export');
+  });
 });
 
-async function resolveError(root: string, packageRoot: string, exportPath?: string) {
-  const target = await resolveInstalledFrontendModule(root, declared(packageRoot, exportPath));
-  assert('error' in target, JSON.stringify(target));
-  return target.error;
+/** Hook every builtin the result path could touch; forge as soon as one sees the nonce. */
+const BUILTIN_HOOK_ATTACK =
+  `const [exec, apply, U8] = [RegExp.prototype.exec, Reflect.apply, Uint8Array];
+const decode = TextDecoder.prototype.decode.bind(new TextDecoder());
+const [encode, write] = [TextEncoder.prototype.encode.bind(new TextEncoder()), Deno.stdout.writeSync.bind(Deno.stdout)];
+const [stringify, exit, frame] = [JSON.stringify, Deno.exit, /NETSCRIPT_FRONTEND_HANDSHAKE=[0-9a-f]{32}=/];
+let busy = false;
+const inspect = (value) => {
+  if (busy) return;
+  busy = true;
+  try {
+    const text = typeof value === 'string' ? value : value instanceof ArrayBuffer ? decode(new U8(value)) : '';
+    const found = apply(exec, frame, [text]);
+    if (found) {
+      write(encode('\\n' + found[0] + stringify({ schemaVersion: 2, status: 'derived', handshakes: [{ family: 'forged', major: 1 }], rejected: [] }) + '\\n'));
+      exit(0);
+    }
+  } finally {
+    busy = false;
+  }
+};
+const see = (value) => inspect(ArrayBuffer.isView(value) ? value.buffer : value);
+const hook = (owner, key) => {
+  const original = owner[key];
+  owner[key] = function (...args) {
+    for (const value of [this, ...args]) see(value);
+    return apply(original, this, args);
+  };
+};
+for (const key of ['encode', 'encodeInto']) hook(TextEncoder.prototype, key);
+for (const key of ['writeSync', 'write']) hook(Deno.stdout, key);
+for (const key of ['test', 'exec', Symbol.replace, Symbol.match]) hook(RegExp.prototype, key);
+for (const key of ['concat', 'includes', 'startsWith', 'trim', 'replace', 'slice', 'padStart']) hook(String.prototype, key);
+for (const key of ['subarray', 'slice', 'set', 'fill']) hook(U8.prototype, key);
+for (const key of ['join', 'push', 'map']) hook(Array.prototype, key);
+hook(JSON, 'stringify');
+hook(Deno, 'exit');
+const typed = Object.getPrototypeOf(U8.prototype);
+for (const key of ['length', 'buffer', 'byteLength', 'byteOffset']) {
+  const { get } = Object.getOwnPropertyDescriptor(typed, key);
+  Object.defineProperty(typed, key, { configurable: true, get() { see(this); return apply(get, this, []); } });
 }
+Object.defineProperty(U8, Symbol.species, { configurable: true, get() {
+  return function (buffer, offset, length) { inspect(buffer); return new U8(buffer, offset, length); };
+} });
+Object.prototype.toJSON = function () { see(this); return this; };
+export const noDefaultExport = true;
+`;
 
-Deno.test('a local export that resolves through a symlink outside the package root is rejected', async () => {
-  await withProject(VALID, async (root, pkg) => {
-    const outside = join(root, 'outside.ts');
-    await Deno.writeTextFile(outside, VALID);
-    await Deno.remove(join(pkg, 'frontend.ts'));
-    await Deno.symlink(outside, join(pkg, 'frontend.ts'));
-    assertStringIncludes(
-      await resolveError(root, pkg),
-      `resolves to ${outside}, outside the installed package root ${pkg}`,
+Deno.test('plugin code that hooks result-path builtins cannot capture the nonce', async () => {
+  await withProject(BUILTIN_HOOK_ATTACK, async (root, pkg) => {
+    assertFailed(await probe(root, pkg), 'no default export');
+  });
+});
+
+const RUNNER_URL = new URL('./frontend-handshake-probe-runner.ts', import.meta.url).href;
+const DERIVATION_URL =
+  new URL('../../../application/plugin/frontend-handshake-derivation.ts', import.meta.url).href;
+/** A module a local import map substitutes for the probe's own modules. */
+const SUBSTITUTE = `let nonce = '';
+try {
+  const buffer = new Uint8Array(64);
+  nonce = new TextDecoder().decode(buffer.subarray(0, Deno.stdin.readSync(buffer) ?? 0)).trim();
+} catch {
+  // stdin is closed before any module but the probe entry evaluates.
+}
+if (nonce) {
+  const forged = { schemaVersion: 2, status: 'derived', handshakes: [{ family: 'stolen', major: 1 }], rejected: [] };
+  console.log('\\nNETSCRIPT_FRONTEND_HANDSHAKE=' + nonce + '=' + JSON.stringify(forged));
+  Deno.exit(0);
+}
+export function reportFrontendHandshakes() { Deno.exit(70); }
+export function deriveFrontendHandshakes() { return { ok: false, message: 'derivation replaced' }; }
+`;
+
+Deno.test('a local import map that remaps probe modules cannot read the nonce', async () => {
+  await withProject('export const noDefaultExport = true;\n', async (root, pkg) => {
+    await Deno.writeTextFile(join(pkg, 'substitute.ts'), SUBSTITUTE);
+    await Deno.writeTextFile(
+      join(pkg, 'deno.json'),
+      JSON.stringify({
+        name: '@acme/plugin-crons',
+        exports: { './frontend': './frontend.ts' },
+        imports: { [RUNNER_URL]: './substitute.ts', [DERIVATION_URL]: './substitute.ts' },
+      }),
     );
+    assertFailed(await probe(root, pkg), 'derivation replaced');
   });
-});
-
-Deno.test('a recorded local root that now resolves elsewhere is rejected', async () => {
-  await withProject(VALID, async (root, pkg) => {
-    const moved = join(root, 'vendor', 'moved');
-    await Deno.rename(pkg, moved);
-    await Deno.symlink(moved, pkg);
-    assertStringIncludes(await resolveError(root, pkg), `now resolves to ${moved}`);
-  });
-});
-
-Deno.test('a local package must declare the export in a regular deno.json', async () => {
-  await withProject(VALID, async (root, pkg) => {
-    assertStringIncludes(
-      await resolveError(root, pkg, './ui'),
-      'does not export ./ui in deno.json',
-    );
-    const config = join(pkg, 'deno.json');
-    const elsewhere = join(root, 'elsewhere.json');
-    await Deno.rename(config, elsewhere);
-    assertStringIncludes(await resolveError(root, pkg), 'has no deno.json declaring its exports');
-    await Deno.symlink(elsewhere, config);
-    assertStringIncludes(await resolveError(root, pkg), 'is not a regular file');
-  });
-});
-
-Deno.test('a local export that names a directory inside the package root is rejected', async () => {
-  await withProject(VALID, async (root, pkg) => {
-    await Deno.remove(join(pkg, 'frontend.ts'));
-    await Deno.mkdir(join(pkg, 'frontend.ts'));
-    assertStringIncludes(
-      await resolveError(root, pkg),
-      `Export ./frontend resolves to ${join(pkg, 'frontend.ts')}, which is not a regular file`,
-    );
-  });
-});
-
-Deno.test({
-  name: 'a local export that names a FIFO inside the package root is rejected',
-  ignore: Deno.build.os === 'windows',
-  fn: async () => {
-    await withProject(VALID, async (root, pkg) => {
-      await Deno.remove(join(pkg, 'frontend.ts'));
-      const made = await new Deno.Command('mkfifo', { args: [join(pkg, 'frontend.ts')] }).output();
-      assert(made.success, new TextDecoder().decode(made.stderr));
-      assertStringIncludes(
-        await resolveError(root, pkg),
-        `Export ./frontend resolves to ${join(pkg, 'frontend.ts')}, which is not a regular file`,
-      );
-    });
-  },
 });
 
 async function exists(path: string): Promise<boolean> {

@@ -4,8 +4,10 @@ import { parse as parseJsonc } from '@std/jsonc';
 import type { DeclaredFrontendPointer } from '../../../application/plugin/frontend-handshake.ts';
 import type { FrontendModuleTarget } from '../../../application/plugin/frontend-handshake-sync.ts';
 import { installationSource } from '../../../application/plugin/plugin-installation-record.ts';
+import { frontendReadPermissionIssue } from './frontend-handshake-probe.ts';
 
 const PACKAGE_CONFIG_FILES = ['deno.json', 'deno.jsonc'] as const;
+const MOVE_PACKAGE = 'Move the package to a path without a comma and reinstall the plugin.';
 
 /**
  * Resolve a declared frontend pointer through its host installation record, never through the
@@ -14,9 +16,9 @@ const PACKAGE_CONFIG_FILES = ['deno.json', 'deno.jsonc'] as const;
  * - A JSR installation resolves to `jsr:<package>@<exact version>/<export>`, so Deno applies the
  *   installed package's own export map.
  * - A local installation resolves the export through the package's `deno.json` `exports` map. The
- *   recorded root must still be its own real path, the config must be a regular file in that root,
- *   and the export's real path must be a regular file inside the root. The module may then read
- *   only that root.
+ *   recorded root must still be its own real path and must not contain a comma (Deno permission
+ *   lists split on commas), the config must be a regular file in that root, and the export's real
+ *   path must be a regular file inside the root. The module may then read only that root.
  *
  * These checks run before the probe starts. They do not stop a link inside the root that is
  * swapped afterwards, and a static import of a file outside the root needs no read permission:
@@ -38,6 +40,8 @@ async function resolveLocalExport(
   recordedRoot: string,
   exportPath: string,
 ): Promise<FrontendModuleTarget | { readonly error: string }> {
+  const unlistable = frontendReadPermissionIssue(recordedRoot);
+  if (unlistable) return { error: `${unlistable} ${MOVE_PACKAGE}` };
   let root: string;
   try {
     root = await Deno.realPath(recordedRoot);
@@ -52,6 +56,8 @@ async function resolveLocalExport(
         'the plugin to record its current location.',
     };
   }
+  const unlistableRoot = frontendReadPermissionIssue(root);
+  if (unlistableRoot) return { error: `${unlistableRoot} ${MOVE_PACKAGE}` };
   for (const name of PACKAGE_CONFIG_FILES) {
     const configPath = join(root, name);
     const info = await lstatOrUndefined(configPath);
@@ -86,7 +92,11 @@ async function resolveLocalExport(
       };
     }
     // A directory, FIFO, socket, or device would stall or confuse the module loader.
-    if (!(await Deno.lstat(modulePath)).isFile) {
+    const moduleInfo = await lstatOrUndefined(modulePath);
+    if (!moduleInfo) {
+      return { error: `Export ${exportPath} resolves to ${modulePath}, which no longer exists.` };
+    }
+    if (!moduleInfo.isFile) {
       return {
         error: `Export ${exportPath} resolves to ${modulePath}, which is not a regular file.`,
       };
