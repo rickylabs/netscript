@@ -42,15 +42,19 @@ required sessions and models) lives in `.agents/skills/netscript-harness` and `.
 Multi-agent work in this repo runs on the epic #574 agentic runtime system by default — not on
 ad-hoc shell orchestration:
 
-- **Routing is data, not prose.** The fleet matrix authority is the pinned Harness
-  `packages/routing/matrix/`; inspect it through `deno task agentic:matrix` and its row, evaluator,
-  fallback, or JSON filters. NetScript's internal launch resolver lives in
-  `.llm/tools/agentic/runtime/routing-policy.ts` and reads that same pinned Harness matrix. Do not
-  shell-scrape TypeScript, restate routes, or invent model fallbacks. Pure UI/UX specialization uses
-  the owner-requested `ui_ux` role. Any owner matrix override must be recorded verbatim in a harness
-  `.llm/runs/**/worklog.md`; it never bypasses evaluator session/family independence.
-- **Volatile values have one home per runtime.** The fleet model catalog is in pinned Harness; the
-  remaining NetScript internal runtime keeps its model ids, tool versions, and endpoints in
+- **Routing is data, not prose.** The routing authority is the `routing` section of the root
+  `harness.config.json`: the owner-ratified models, roles, tasks, review rules, and subscription
+  order of #2801. The same file names the repository's verification `commands` and `gates`. Inspect
+  the routing through `deno task agentic:matrix` (`--role <role>`, `--task <task>`, `--json`);
+  `.llm/harness/workflow/lane-policy.md` summarizes it. Opus, Sol, Sonnet, and Fable are `latest`
+  globs, never pinned versions. NetScript's fallback launch resolver,
+  `.llm/tools/agentic/runtime/routing-policy.ts`, re-exports the policy loader and resolver; its
+  pinned Harness tables are interim launcher mechanics, not routing authority. Do not shell-scrape
+  TypeScript, restate routes, or invent model fallbacks. Any owner matrix override must be recorded
+  verbatim in a harness `.llm/runs/**/worklog.md`; it never bypasses evaluator session/family
+  independence.
+- **Volatile values have one home per runtime.** Routing model ids live in `harness.config.json`.
+  The NetScript internal runtime keeps its launch ids, tool versions, and endpoints in
   `.llm/tools/agentic/config/` (`models.ts`, `versions.ts`, `endpoints.ts`). A guard test fails if
   NetScript's internal values are hardcoded elsewhere.
 - **Drive lanes through the agentic suite.** `.llm/tools/agentic/` (exposed as

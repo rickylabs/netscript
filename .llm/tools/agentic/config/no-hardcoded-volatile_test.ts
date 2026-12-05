@@ -5,8 +5,10 @@
  *
  *  - LAYER A (exact, authoritative): the forbidden set is DERIVED from ALL
  *    exported string values of `config/models.ts` + `config/versions.ts` +
- *    `config/endpoints.ts` (via `mod.ts`) — not a hand-maintained subset. Any
- *    such value appearing in a production source is a violation. The one
+ *    `config/endpoints.ts` (via `mod.ts`), plus every model id and `latest`
+ *    glob in the routing policy (`harness.config.json` → `routing`) — not a
+ *    hand-maintained subset. Any such value appearing in a production source
+ *    is a violation. The one
  *    documented exclusion is `agy` (also the legitimate Antigravity CLI
  *    executable name, used as a path/argv token across `wsl/` and the adapters).
  *
@@ -26,6 +28,7 @@
 
 import { assert } from '@std/assert';
 import * as config from './mod.ts';
+import { loadHarnessConfig } from './harness-config.ts';
 import { MODEL_IDS } from './models.ts';
 import { OPENCODE_TOOL } from './versions.ts';
 
@@ -40,6 +43,11 @@ function collectStrings(value: unknown, out: Set<string>): void {
 }
 const configValues = new Set<string>();
 collectStrings(config, configValues);
+// The routing policy is the other home of model ids: its concrete ids and `latest` globs are
+// forbidden in suite sources too.
+for (const model of Object.values(loadHarnessConfig().routing.models)) {
+  collectStrings(model.id ?? model.latest, configValues);
+}
 
 /**
  * `agy` (=`MODEL_IDS.antigravity`) is also the Antigravity CLI executable name,
@@ -102,8 +110,8 @@ const TESTS_ALLOWED_TO_PIN_CONTRACT_LITERALS = new Set<string>([
 
 /**
  * The suite README, scanned by Layer A with an explicit illustrative allowlist.
- * `codexSol` is the marked illustrative `--model` example; `codex`
- * (`gpt-6-sol`) is the same value as that illustrative example.
+ * `codexSol` is the marked illustrative `--model` example; `codex` is the
+ * same value as that illustrative example.
  */
 const README_ILLUSTRATIVE_ALLOWLIST = new Set<string>([
   MODEL_IDS.codexSol,

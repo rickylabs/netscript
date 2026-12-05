@@ -1,9 +1,13 @@
 /**
  * Transitional local model identifiers for the agentic suite.
  *
- * Harness owns workload/coordinator bindings and provider-specific route IDs.
- * This module re-exports its pinned model catalog and retains only the model
- * IDs needed by transitional local provider tools and OpenRouter presets.
+ * Model routing — which model builds and which reviews — is the `routing`
+ * section of the root `harness.config.json`, loaded by
+ * `config/harness-config.ts` (#2801). The pinned Harness catalog re-exported
+ * here only names the launch ids the interim fallback launcher can dispatch.
+ * Opus, Sol and Fable launch ids resolve from that catalog through the
+ * policy's `latest` globs when first read, so no version of them is pinned in
+ * this repository and importing this module needs no file access.
  * Local preset IDs feed `runtime/provider-profiles.ts` `OPENROUTER_PRESETS`.
  *
  * There is no other hardcoded model-id literal under `.llm/tools/agentic/**`
@@ -19,50 +23,74 @@ export const COPILOT_AGENT_TASK_MODEL_IDS = [
   'gpt-5.4',
 ] as const;
 
+/**
+ * The newest launch id the pinned Harness catalog offers for a policy model
+ * with a `latest` glob. Fails loudly rather than falling back to a pinned id.
+ */
+function latestLaunchId(model: 'opus' | 'sol' | 'fable'): string {
+  const { routing } = loadHarnessConfig();
+  const id = resolveModelId(routing, model, Object.values(ROUTING_MODEL_IDS));
+  if (id === undefined) {
+    throw new RangeError(
+      `no pinned launch id matches ${HARNESS_CONFIG_PATH} routing model "${model}"`,
+    );
+  }
+  return id;
+}
+
 /** First-party model ids used by transitional local provider tools. */
 export const MODEL_IDS: Readonly<{
-  codexSol: typeof ROUTING_MODEL_IDS.solNative;
+  codexSol: string;
   codexLuna: typeof ROUTING_MODEL_IDS.lunaNative;
-  fable: typeof ROUTING_MODEL_IDS.fable51Native;
-  opus: typeof ROUTING_MODEL_IDS.opus55Native;
-  sonnet: 'claude-sonnet-5-5';
+  fable: string;
+  opus: string;
   antigravity: 'agy';
   antigravityDocs: 'gemini-3.6-flash-high';
-}> = {
-  /** OpenAI/Codex default for ordinary work; former Luna cells use low, other Sol cells use xhigh. */
-  codexSol: ROUTING_MODEL_IDS.solNative,
-  /** OpenAI/Codex compatibility capability; no longer the simple-task default. */
-  codexLuna: ROUTING_MODEL_IDS.lunaNative,
-  /** Anthropic/Claude most-capable model. */
-  fable: ROUTING_MODEL_IDS.fable51Native,
-  /** Anthropic/Claude orchestration, review, documentation, and workflow model. */
-  opus: ROUTING_MODEL_IDS.opus55Native,
-  /** Anthropic/Claude cost-efficient docs, chores, and token-limit review fallback. */
-  sonnet: 'claude-sonnet-5-5',
-  /** Google/Antigravity CLI identifier. */
-  antigravity: 'agy',
-  /** Google/Antigravity documentation and evidence model. */
-  antigravityDocs: 'gemini-3.6-flash-high',
-} as const;
+}> = Object.freeze(
+  {
+    /** Latest Sol (policy `latest` glob) in the pinned launch catalog. */
+    get codexSol(): string {
+      return latestLaunchId('sol');
+    },
+    /** OpenAI/Codex compatibility capability; not a route in the routing policy. */
+    codexLuna: ROUTING_MODEL_IDS.lunaNative,
+    /** Latest Fable (policy `latest` glob) in the pinned launch catalog. */
+    get fable(): string {
+      return latestLaunchId('fable');
+    },
+    /** Latest Opus (policy `latest` glob) in the pinned launch catalog. */
+    get opus(): string {
+      return latestLaunchId('opus');
+    },
+    /** Google/Antigravity CLI identifier. */
+    antigravity: 'agy',
+    /** Google/Antigravity documentation and evidence model. */
+    antigravityDocs: 'gemini-3.6-flash-high',
+  } as const,
+);
 
-/** Harness owns the typed provider-specific routing model catalog. */
+/** The pinned Harness catalog names the launch ids the interim fallback launcher can dispatch. */
 import { ROUTING_MODEL_IDS } from '@harness/models';
+import { HARNESS_CONFIG_PATH, loadHarnessConfig, resolveModelId } from './harness-config.ts';
 import { OPENROUTER_LAUNCHER_MODEL_IDS } from '@harness/openrouter-launcher-policy';
 export { ROUTING_MODEL_IDS };
 
 /**
  * Native-provider model ids in the CLI-argument spelling the rollout canary
  * passes to `provider-canary` (`claude`/`codex` `--model` args). These use the
- * provider CLIs' own dashed spelling. Matrix capabilities now use these same
- * dispatchable CLI ids; this table remains the provider-canary argument set.
+ * provider CLIs' own dashed spelling and follow the latest Opus and Sol globs.
  */
 export const NATIVE_CANARY_MODEL_ARGS: Readonly<{
-  claudeOpus: typeof ROUTING_MODEL_IDS.opus55Native;
-  codex: typeof ROUTING_MODEL_IDS.solNative;
-}> = {
-  claudeOpus: ROUTING_MODEL_IDS.opus55Native,
-  codex: ROUTING_MODEL_IDS.solNative,
-} as const;
+  claudeOpus: string;
+  codex: string;
+}> = Object.freeze({
+  get claudeOpus(): string {
+    return MODEL_IDS.opus;
+  },
+  get codex(): string {
+    return MODEL_IDS.codexSol;
+  },
+});
 
 /**
  * API launcher approvals projected from the pinned Harness routing document.
