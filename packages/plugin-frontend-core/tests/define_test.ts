@@ -332,3 +332,36 @@ Deno.test('defineAppDescriptor: a JSON Schema must be portable JSON in descripto
     );
   }
 });
+
+Deno.test('define: malformed budgets and tabs are contract errors, never silently accepted', () => {
+  type Input = Parameters<typeof defineAppDescriptor>[0];
+  const descriptor = {
+    id: 'retention',
+    apiMajor: 1,
+    title: 'Retention',
+    zone: 'dataset.detail.panels/v1',
+    schema: { type: 'object' },
+  } as const;
+  for (const budgets of [5, 'small', ['initialJsKb'], null]) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend(
+          {
+            pluginKind: 'workers',
+            routes: [{ ...route, budgets }],
+          } as unknown as FrontendDefinition,
+        ),
+    );
+    expectCode(
+      'invalid-contribution',
+      () => defineFrontend({ pluginKind: 'workers', budgets } as unknown as FrontendDefinition),
+    );
+  }
+  for (const tabs of [{}, 'history', [null], ['history']]) {
+    expectCode(
+      'invalid-contribution',
+      () => defineAppDescriptor({ ...descriptor, tabs } as unknown as Input),
+    );
+  }
+});
