@@ -117,7 +117,8 @@ const RESULT_RETURN_V009 = `  if (query.isLoading) return <p role='status'>Loadi
   );`;
 
 /** The v0.0.9–v0.0.10 query result renderer, byte for byte. */
-const RESULT_TEMPLATE_V009 = `
+/** The query result view every generator shipped in v0.0.9 through v0.0.10. */
+export const RESULT_TEMPLATE_V009: string = `
 function fieldLabel(value: string): string {
   return value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
 }

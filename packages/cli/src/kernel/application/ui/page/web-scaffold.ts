@@ -3,6 +3,7 @@ import { dirname, resolve } from '@std/path';
 import { cleanUiPagePath } from './page-path.ts';
 import { navigationLabel, planNavigationRegistration } from './app-navigation.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import type { GeneratedSourceFormatterPort } from '../../../ports/generated-source-formatter-port.ts';
 import { selectClientBinding } from '../../resource-slice/selection/client-selector.ts';
 import { GENERATED_LINE_WIDTH } from './query-result-template.ts';
 import {
@@ -57,6 +58,9 @@ export interface UiIslandScaffoldInput extends WriteOptions {
   readonly query?: boolean;
   readonly client?: string;
 }
+/** Lays generated source out exactly as the generated workspace's `deno fmt` does. */
+export type UiSourceFormatter = Pick<GeneratedSourceFormatterPort, 'formatContents'>;
+
 /** Every file `ui:add page` would write, with the context its page templates rendered from. */
 export interface UiPagePlan extends UiScaffoldResult {
   readonly context: UiPageTemplateContext;
@@ -66,6 +70,7 @@ export interface UiPagePlan extends UiScaffoldResult {
 export async function planUiPage(
   input: Omit<UiPageScaffoldInput, keyof WriteOptions>,
   fs: FileSystemPort,
+  formatter?: UiSourceFormatter,
 ): Promise<UiPagePlan> {
   const segment = cleanUiPagePath(input.path);
   const routeId = cleanRouteId(input.route ?? segment.replaceAll('/', '.'));
@@ -88,7 +93,57 @@ export async function planUiPage(
     fs,
   );
   if (navigation.edit) files.push({ ...navigation.edit, role: 'navigation-registration' });
-  return { context, files, nextSteps: [...PAGE_FRAME_GUIDANCE, ...navigation.nextSteps] };
+  const entries = { router: routeEntry(segment, routeId), navigation: navigation.entry };
+  return {
+    context,
+    files: formatter ? await formatPlannedFiles(files, entries, formatter) : files,
+    nextSteps: [...PAGE_FRAME_GUIDANCE, ...navigation.nextSteps],
+  };
+}
+
+/**
+ * Run planned output through the real formatter, so every page name and route id passes the
+ * generated workspace's `fmt --check`. New files are formatted whole; in the app-owned `router.ts`
+ * and `navigation.ts` only the appended entry is, inside a stand-in declaration.
+ */
+async function formatPlannedFiles(
+  files: readonly UiGeneratedFile[],
+  entries: Readonly<{ router: string; navigation?: string }>,
+  formatter: UiSourceFormatter,
+): Promise<UiGeneratedFile[]> {
+  const owned = files.filter((file) => !UI_REGISTRATION_ROLES.has(file.role));
+  const router = `export const appRoutes = {\n${entries.router}} as const;\n`;
+  const navigation = entries.navigation === undefined
+    ? undefined
+    : `export const appNavigation = [\n${entries.navigation}\n];\n`;
+  const formatted = await formatter.formatContents([
+    ...owned.map((file) => ({ targetPath: file.path, content: file.content })),
+    { targetPath: 'router.ts', content: router },
+    ...(navigation ? [{ targetPath: 'navigation.ts', content: navigation }] : []),
+  ]);
+  const routerEntry = between(formatted[owned.length], '\n', '} as const;');
+  const navigationEntry = navigation ? between(formatted[owned.length + 1], '\n', '\n];') : '';
+  return files.map((file) => {
+    const index = owned.indexOf(file);
+    if (index >= 0) return { ...file, content: formatted[index] };
+    const [raw, laidOut] = file.role === 'route-registration'
+      ? [entries.router, routerEntry]
+      : [entries.navigation ?? '', navigationEntry];
+    return raw ? { ...file, content: file.content.replace(raw, () => laidOut) } : file;
+  });
+}
+
+function between(source: string, start: string, end: string): string {
+  return source.slice(source.indexOf(start) + start.length, source.lastIndexOf(end));
+}
+
+/** Where `ui:add page <segment>` writes its generator-owned files, in every template generation. */
+export function uiPageOwnedPaths(
+  projectRoot: string,
+  segment: string,
+): Readonly<{ dir: string; page: string; loader: string; island: string }> {
+  const dir = resolve(projectRoot, 'routes', segment);
+  return { dir, ...uiPagePaths({ dir, name: pascalCase(segment.split('/').at(-1) ?? 'page') }) };
 }
 
 /** Place one template generation's rendered page files at their generator-owned paths. */
@@ -110,21 +165,26 @@ export function uiPageFiles(
 export async function scaffoldUiPage(
   input: UiPageScaffoldInput,
   fs: FileSystemPort,
+  formatter?: UiSourceFormatter,
 ): Promise<UiScaffoldResult> {
-  const { files, nextSteps } = await planUiPage(input, fs);
+  const { files, nextSteps } = await planUiPage(input, fs, formatter);
   await applyPlan(files, input, fs);
   return { files, nextSteps };
 }
 export async function scaffoldUiIsland(
   input: UiIslandScaffoldInput,
   fs: FileSystemPort,
+  formatter?: UiSourceFormatter,
 ): Promise<UiScaffoldResult> {
   const name = pascalCase(input.name);
   const binding = input.query
     ? await selectClientBinding(input.projectRoot, fs, input.client)
     : undefined;
   const path = resolve(input.projectRoot, 'routes', '(_islands)', `${name}.tsx`);
-  const content = renderUiIsland(path, name, binding);
+  const rendered = renderUiIsland(path, name, binding);
+  const content = formatter
+    ? (await formatter.formatContents([{ targetPath: path, content: rendered }]))[0]
+    : rendered;
   const files: UiGeneratedFile[] = [{ path, content, role: 'island' }];
   await applyPlan(files, input, fs);
   return { files, nextSteps: [] };

@@ -12,6 +12,8 @@ import { DenoGeneratedSourceFormatter } from '../../../adapters/runtime/process/
 import { readTemplateAsset } from '../../../adapters/templates/template-asset.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { scaffoldUiIsland, scaffoldUiPage } from './web-scaffold.ts';
+import { removeUiPage } from './remove-ui-page.ts';
+import { toFileUrl } from '@std/path';
 import {
   QUERY_RESULT_COMPONENTS,
   QUERY_RESULT_SUCCESS_RETURN,
@@ -112,7 +114,14 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
       'initialDataUpdatedAt: props.cachedAt',
       'QueryResult value={query.data}',
       'data-query-result',
-      "<div role='status' aria-busy='true'>",
+      "<div role='status' aria-busy='true' style='--ns-muted: var(--ns-border)'>",
+      // #2410: phones get stacked placeholder cards below ResponsiveTable's 44rem breakpoint.
+      "<div class='max-[44rem]:hidden'>",
+      "<Skeleton variant='stats' cards={3} style='--ns-grid-min: 100%' />",
+      // A failed server prefetch renders the page with the failure and a working retry.
+      'prefetchFailed: true',
+      'enabled: !props.prefetchFailed',
+      'const waiting = query.isFetching || (!query.isError && !props.prefetchFailed);',
       "from '@app/components/ui/mod.ts';",
       // #2410: list, empty, loading and error states render Fresh UI primitives.
       '<ResponsiveTable',
@@ -591,7 +600,7 @@ Deno.test('generated pages and navigation entries are already in deno fmt canoni
         const fs = new MemoryFileSystemAdapter();
         await seedApp(fs, { contract });
         await fs.writeFile(NAVIGATION_PATH, NAVIGATION_SOURCE);
-        const result = await scaffoldUiPage({ projectRoot: APP_ROOT, path, island }, fs);
+        const result = await scaffoldUiPage({ projectRoot: APP_ROOT, path, island }, fs, formatter);
         for (const file of result.files) {
           assertEquals(
             await formatter.formatContent(file.path, file.content),
@@ -606,6 +615,7 @@ Deno.test('generated pages and navigation entries are already in deno fmt canoni
         const result = await scaffoldUiIsland(
           { projectRoot: APP_ROOT, name: path, query, dryRun: true },
           fs,
+          formatter,
         );
         const [file] = result.files;
         assertEquals(
@@ -657,5 +667,188 @@ Deno.test('edited app and resource templates emit canonical generated source', a
       return value;
     });
     assertEquals(await formatter.formatContent('fixture.tsx', rendered), rendered, template);
+  }
+});
+
+Deno.test('a 63-character final segment with an 86-character --route passes deno fmt --check', async () => {
+  const formatter = new DenoGeneratedSourceFormatter(new DenoProcess());
+  const segment = 'quarterly-operational-readiness-review-dashboard-for-the-region';
+  assertEquals(segment.length, 63);
+  const route =
+    'operations.regional-readiness-review-dashboard-for-every-team-and-quarter.overview.v12';
+  assertEquals(route.length, 86);
+  for (const contract of [PERSISTENT_CONTRACT, MEMORY_CONTRACT]) {
+    for (const island of [false, true]) {
+      const fs = new MemoryFileSystemAdapter();
+      await seedApp(fs, { contract });
+      await fs.writeFile(NAVIGATION_PATH, NAVIGATION_SOURCE);
+      const path = `operations/${segment}`;
+      await scaffoldUiPage(
+        { projectRoot: APP_ROOT, path, route, island, nav: true },
+        fs,
+        formatter,
+      );
+      const written = [...fs.getFiles()].filter(([file]) =>
+        file.startsWith(`${APP_ROOT}/routes/`) || file === ROUTER_PATH || file === NAVIGATION_PATH
+      );
+      assertEquals(written.length, island ? 5 : 3);
+      for (const [file, content] of written) {
+        assertEquals(await formatter.formatContent(file, content), content, `${file} (${island})`);
+      }
+      // The laid-out entries still read as the generator's own, so ui:remove page undoes them.
+      const removed = await removeUiPage(
+        { projectRoot: APP_ROOT, path },
+        fs,
+        () => Promise.resolve(),
+        formatter,
+      );
+      assertEquals(removed.status, 'removed');
+      assertEquals(await fs.readFile(ROUTER_PATH), ROUTER_SOURCE);
+      assertEquals(await fs.readFile(NAVIGATION_PATH), NAVIGATION_SOURCE);
+    }
+  }
+});
+
+/** Every name a module imports or declares at top level, in source order. */
+function moduleBindings(source: string): string[] {
+  const names: string[] = [];
+  for (const [, list] of source.matchAll(/^import (?:type )?\{([^}]*)\} from/gm)) {
+    names.push(...list.split(',').map((name) => name.replace(/^\s*type\s+/, '').trim()));
+  }
+  for (const [, name] of source.matchAll(/^import (?:type )?(\w+) from/gm)) names.push(name);
+  for (
+    const [, name] of source.matchAll(
+      /^(?:export )?(?:default )?(?:async )?(?:function|const|type|interface|class) (\w+)/gm,
+    )
+  ) names.push(name);
+  return names.filter(Boolean);
+}
+
+Deno.test('generated components never shadow an import or helper of their module', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await seedApp(fs);
+  const islands = [
+    ['alert', true, 'AlertView'],
+    ['query-result', true, 'QueryResultView'],
+    ['button', false, 'ButtonView'],
+    ['skeleton', true, 'SkeletonView'],
+  ] as const;
+  for (const [name, query, component] of islands) {
+    const [file] = (await scaffoldUiIsland({ projectRoot: APP_ROOT, name, query }, fs)).files;
+    // The public file name keeps the requested name; only the internal identifier moves.
+    assert(file.path.endsWith(`/routes/(_islands)/${component.replace(/View$/, '')}.tsx`));
+    assertStringIncludes(file.content, `export default function ${component}()`);
+    const bindings = moduleBindings(file.content);
+    assertEquals(bindings.length, new Set(bindings).size, `${name}: ${bindings.join(', ')}`);
+  }
+  for (
+    const [path, island] of [['query', true], ['define', false], ['query-island', true]] as const
+  ) {
+    const result = await scaffoldUiPage({ projectRoot: APP_ROOT, path, island }, fs);
+    for (const file of result.files.filter((planned) => planned.role !== 'route-registration')) {
+      const bindings = moduleBindings(file.content);
+      assertEquals(bindings.length, new Set(bindings).size, `${path} ${file.role}: ${bindings}`);
+    }
+  }
+  const page = await fs.readFile(`${APP_ROOT}/routes/define/index.tsx`);
+  assertStringIncludes(page, 'export const definePageView = definePage()');
+  const island = await fs.readFile(`${APP_ROOT}/routes/query/(_islands)/QueryIsland.tsx`);
+  assertStringIncludes(island, 'export default function QueryIslandView(props: Props)');
+  assertStringIncludes(
+    island,
+    "import { QueryIsland, useIslandQuery } from '@netscript/fresh/query';",
+  );
+});
+
+Deno.test('amounts use the unit the service contract declares and stay raw otherwise', async () => {
+  const declared = `import { z } from 'zod';
+export const OrderSchemaV1 = z.object({
+  amount: z.number().int().min(-2147483648).max(2147483647).describe('Signed integer minor units'),
+  currency: z.string().length(3),
+});
+export const OrdersCrudContractV1 = createCrudContract({ resource: 'orders' });
+`;
+  const cases = [
+    [declared, "<QueryResult value={query.data} amountUnit='minor' />"],
+    [
+      declared.replace('minor units', 'major units'),
+      "<QueryResult value={query.data} amountUnit='major' />",
+    ],
+    [PERSISTENT_CONTRACT, '<QueryResult value={query.data} />'],
+    [
+      `${PERSISTENT_CONTRACT}export const Totals = z.object({\n  amount: z.number(),\n  note: z.string().describe('minor units'),\n});\n`,
+      '<QueryResult value={query.data} />',
+    ],
+  ] as const;
+  for (const [contract, expected] of cases) {
+    const fs = new MemoryFileSystemAdapter();
+    await seedApp(fs, { contract });
+    await scaffoldUiPage({ projectRoot: APP_ROOT, path: 'orders', island: true }, fs);
+    await scaffoldUiIsland({ projectRoot: APP_ROOT, name: 'order-feed', query: true }, fs);
+    for (
+      const path of [
+        `${APP_ROOT}/routes/orders/(_islands)/OrdersIsland.tsx`,
+        `${APP_ROOT}/routes/(_islands)/OrderFeed.tsx`,
+      ]
+    ) {
+      const source = await fs.readFile(path);
+      assertStringIncludes(source, expected);
+      assertEquals([...source.matchAll(/<QueryResult value=\{query\.data\}/g)].length, 1);
+    }
+  }
+});
+
+Deno.test('the query loader renders the page even when the server prefetch fails', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await seedApp(fs);
+  await scaffoldUiPage({ projectRoot: APP_ROOT, path: 'orders', island: true }, fs);
+  const generated = await fs.readFile(`${APP_ROOT}/routes/orders/(_shared)/query-loaders.ts`);
+  const dir = await Deno.makeTempDir({ prefix: 'ui-loader-' });
+  try {
+    // Run the generated loader against a controllable client: only its imports are replaced.
+    await Deno.writeTextFile(
+      `${dir}/query-client.ts`,
+      `export function createNetScriptQueryClient() {
+  return { fetchQuery: (options: { queryFn: () => Promise<unknown> }) => options.queryFn() };
+}
+`,
+    );
+    await Deno.writeTextFile(
+      `${dir}/orders.ts`,
+      `export const state = { fail: true };
+export const ordersQueries = {
+  list: {
+    queryOptions: (input: unknown) => ({
+      queryKey: ['orders', 'list', input],
+      queryFn: () => state.fail ? Promise.reject(new Error('service down')) : Promise.resolve([{ id: 1 }]),
+    }),
+  },
+};
+`,
+    );
+    const loader = generated
+      .replace("'@netscript/sdk/query-client'", "'./query-client.ts'")
+      .replace(/from '[^']*lib\/orders\.ts'/, "from './orders.ts'");
+    await Deno.writeTextFile(`${dir}/query-loaders.ts`, loader);
+    const module = await import(toFileUrl(`${dir}/query-loaders.ts`).href);
+    const client = await import(toFileUrl(`${dir}/orders.ts`).href);
+    const errors: unknown[][] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => errors.push(args);
+    try {
+      const failed = await module.loadOrdersData();
+      assertEquals(failed.prefetchFailed, true);
+      assertEquals(failed.initialData, undefined);
+      assertEquals(failed.input, { limit: 20, page: 1, sortBy: 'id', sortOrder: 'asc' });
+      assertEquals(errors.length, 1);
+      client.state.fail = false;
+      const loaded = await module.loadOrdersData();
+      assertEquals(loaded.prefetchFailed, false);
+      assertEquals(loaded.initialData, [{ id: 1 }]);
+    } finally {
+      console.error = original;
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
   }
 });

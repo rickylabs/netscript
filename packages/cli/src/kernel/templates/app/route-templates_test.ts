@@ -522,11 +522,45 @@ describe('app route template rendering', () => {
       middleware.indexOf('developmentReferencesAvailable()) {') < middleware.indexOf('ctx.next()'),
       'runtime refusal must happen before delegating to the design route',
     );
+    assertStringIncludes(navigation, 'const env = Deno.env;');
     assertStringIncludes(
       navigation,
-      "return (Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')) === 'development';",
+      "return (env.get('MODE') ?? env.get('NODE_ENV')) === 'development';",
     );
     assertEquals(navigation.includes("?? 'development'"), false);
+  });
+
+  it('the design predicate still reads the runtime env after the Fresh Vite transform', async () => {
+    const navigation = await readTemplateAsset(TEMPLATE_KEYS.appNavigation);
+    // Negative control: the literal form this predicate avoids is inlined by the same transform.
+    const literal = "export const nodeEnv = Deno.env.get('NODE_ENV');\n";
+    const [transformed, inlined] = await freshViteTransform([navigation, literal]);
+    assertEquals(inlined.includes("Deno.env.get('NODE_ENV')"), false, inlined);
+    const header = /export function developmentReferencesAvailable\(\)\s*\{/.exec(transformed);
+    assert(header, transformed);
+    const rest = transformed.slice(header.index + header[0].length);
+    const body = rest.slice(0, rest.search(/\n\}/));
+    assertMatch(body, /env\.get\(["']MODE["']\)\s*\?\?\s*env\.get\(["']NODE_ENV["']\)/);
+    assertEquals(
+      /\?\?\s*["'](?:development|production)["']|["'](?:development|production)["']\s*===\s*["']/
+        .test(body),
+      false,
+      `Vite inlined the environment:\n${body}`,
+    );
+    // A Vite development build replaces import.meta.env.MODE; the env read stays at runtime.
+    const runtime = body.replace('import.meta.env.MODE', "'development'");
+    const cases: readonly [Readonly<Record<string, string>>, boolean][] = [
+      [{ NODE_ENV: 'development' }, true],
+      [{ NODE_ENV: 'production' }, false],
+      [{}, false],
+      [{ MODE: 'development', NODE_ENV: 'production' }, true],
+      [{ MODE: 'production', NODE_ENV: 'development' }, false],
+    ];
+    for (const [env, expected] of cases) {
+      const values = new Map(Object.entries(env));
+      const run = new Function('Deno', runtime) as (deno: unknown) => boolean;
+      assertEquals(run({ env: { get: (key: string) => values.get(key) } }), expected);
+    }
   });
 
   it('design links appear only when the design middleware would serve them (#2410)', async () => {
@@ -540,7 +574,7 @@ describe('app route template rendering', () => {
     // Vite bundles /design only in development mode, and the middleware also needs a
     // development runtime; the shared predicate requires both.
     assertStringIncludes(predicate, "if (import.meta.env.MODE !== 'development') return false;");
-    assertStringIncludes(predicate, "Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')");
+    assertStringIncludes(predicate, "env.get('MODE') ?? env.get('NODE_ENV')");
     assertStringIncludes(
       navigation,
       'return appNavigation.filter((item) => !item.developmentOnly || references);',
@@ -757,3 +791,37 @@ describe('app route template rendering', () => {
     assert(!output.includes('context.db'));
   });
 });
+
+/** Run modules through Vite's TypeScript strip and Fresh's `fresh:patches` transform. */
+async function freshViteTransform(sources: readonly string[]): Promise<readonly string[]> {
+  const script = `
+import { fresh } from '@fresh/plugin-vite';
+import { transformWithEsbuild } from 'vite';
+const sources = JSON.parse(await new Response(Deno.stdin.readable).text());
+const plugin = [fresh()].flat(Infinity).find((candidate) => candidate?.name === 'fresh:patches');
+if (!plugin?.transform) throw new Error('fresh:patches transform not found');
+const handler = typeof plugin.transform === 'function' ? plugin.transform : plugin.transform.handler;
+const context = { environment: { name: 'ssr', config: { consumer: 'server' } }, warn() {} };
+const results = [];
+for (const source of sources) {
+  // Vite strips TypeScript before plugin transforms run.
+  const code = (await transformWithEsbuild(source, '/app/navigation.ts', { loader: 'ts' })).code;
+  const result = await handler.call(context, code, '/app/navigation.js', { ssr: true });
+  results.push(typeof result === 'string' ? result : result?.code ?? code);
+}
+console.log(JSON.stringify(results));
+`;
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ['eval', '--no-lock', '--ext=ts', script],
+    cwd: new URL('../../../../../fresh/', import.meta.url),
+    stdin: 'piped',
+    stdout: 'piped',
+    stderr: 'piped',
+  }).spawn();
+  const writer = child.stdin.getWriter();
+  await writer.write(new TextEncoder().encode(JSON.stringify(sources)));
+  await writer.close();
+  const output = await child.output();
+  assertEquals(output.code, 0, new TextDecoder().decode(output.stderr));
+  return JSON.parse(new TextDecoder().decode(output.stdout));
+}

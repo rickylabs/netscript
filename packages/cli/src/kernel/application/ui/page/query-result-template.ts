@@ -259,12 +259,20 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
 
 /** Loading and failure states for a generated query surface, built from Fresh UI primitives. */
 export const QUERY_STATE_TEMPLATE: string = `
-/** Loading: the skeleton is decorative, so the visually hidden label is what gets announced. */
+/**
+ * Loading: the skeleton is decorative, so the visually hidden label is what gets announced. Bones
+ * take the border role for contrast, and phones get stacked cards like ResponsiveTable's.
+ */
 function QueryLoading({ label }: { label: string }): VNode {
   return (
-    <div role='status' aria-busy='true'>
+    <div role='status' aria-busy='true' style='--ns-muted: var(--ns-border)'>
       <span class='sr-only'>{label}</span>
-      <Skeleton variant='table' rows={5} />
+      <div class='max-[44rem]:hidden'>
+        <Skeleton variant='table' rows={5} />
+      </div>
+      <div class='hidden max-[44rem]:block'>
+        <Skeleton variant='stats' cards={3} style='--ns-grid-min: 100%' />
+      </div>
     </div>
   );
 }
@@ -287,6 +295,36 @@ function QueryFailure(
 }
 `;
 
+/** The query surface a generated module embeds: its UI barrel import plus state and result views. */
+export function queryResultModuleParts(): Readonly<{ uiImport: string; body: string }> {
+  return {
+    uiImport: uiBarrelImport([...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS]),
+    body: `${QUERY_STATE_TEMPLATE}${QUERY_RESULT_TEMPLATE.slice(1)}`,
+  };
+}
+
+/** Identifiers a generated query module declares or imports besides its own components. */
+export const QUERY_MODULE_IDENTIFIERS: readonly string[] = [
+  ...[...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS].map((name) =>
+    name.replace(/^type /, '')
+  ),
+  'AmountUnit',
+  'QueryFailure',
+  'QueryIsland',
+  'QueryLoading',
+  'QueryResult',
+  'RecordTable',
+  'RichRecordValue',
+  'StatusBadge',
+  'VNode',
+  'fieldLabel',
+  'isFieldRecord',
+  'useIslandQuery',
+];
+
+/** Amount unit a service contract declares for its records' `amount` field. */
+export type QueryAmountUnit = 'minor' | 'major';
+
 /** Shared successful result surface for page and resource-island generators. */
 export const QUERY_RESULT_SUCCESS_RETURN: string = `  return (
     <div data-query-result>
@@ -294,10 +332,28 @@ export const QUERY_RESULT_SUCCESS_RETURN: string = `  return (
     </div>
   );`;
 
-/** Query-state presentation keeps stale data visible while a background refresh runs. */
-export const QUERY_RESULT_RETURN: string =
-  `  if (query.isLoading) return <QueryLoading label='Loading records…' />;
-  if (query.isError) {
+/** The success return, passing the contract's declared amount unit to the formatter. */
+export function querySuccessReturn(amountUnit?: QueryAmountUnit): string {
+  return amountUnit
+    ? QUERY_RESULT_SUCCESS_RETURN.replace(
+      'value={query.data}',
+      `value={query.data} amountUnit='${amountUnit}'`,
+    )
+    : QUERY_RESULT_SUCCESS_RETURN;
+}
+
+/**
+ * Query-state presentation. With `prefetch`, a failed server prefetch (`props.prefetchFailed`)
+ * renders the failure at once instead of waiting; a retry shows the skeleton while it is pending,
+ * and data already loaded stays visible unless a later fetch fails.
+ */
+export function queryResultReturn(
+  options: Readonly<{ amountUnit?: QueryAmountUnit; prefetch?: boolean }> = {},
+): string {
+  const settled = options.prefetch ? '(!query.isError && !props.prefetchFailed)' : '!query.isError';
+  return `  const waiting = query.isFetching || ${settled};
+  if (query.data === undefined && waiting) return <QueryLoading label='Loading records…' />;
+  if (query.isError || query.data === undefined) {
     return (
       <QueryFailure
         message='Unable to load records.'
@@ -306,4 +362,5 @@ export const QUERY_RESULT_RETURN: string =
       />
     );
   }
-${QUERY_RESULT_SUCCESS_RETURN}`;
+${querySuccessReturn(options.amountUnit)}`;
+}

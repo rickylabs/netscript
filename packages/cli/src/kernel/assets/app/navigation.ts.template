@@ -56,11 +56,13 @@ export function rendersAppChrome(pathname: string): boolean {
  * Whether the development reference routes under `/design` answer requests. Vite bundles them only
  * in development mode (`vite.config.ts`), and `routes/(design)/design/_middleware.ts` serves them
  * only when `MODE`, or `NODE_ENV` when `MODE` is unset, is `development`. Links to them use this
- * same check, so they never point at a 404.
+ * same check, so they never point at a 404. The environment is read through a binding because
+ * Fresh's Vite transform replaces literal `Deno.env.get('NODE_ENV')` calls at build time.
  */
 export function developmentReferencesAvailable(): boolean {
   if (import.meta.env.MODE !== 'development') return false;
-  return (Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')) === 'development';
+  const env = Deno.env;
+  return (env.get('MODE') ?? env.get('NODE_ENV')) === 'development';
 }
 
 /** Navigation and command results exclude references unavailable in production. */

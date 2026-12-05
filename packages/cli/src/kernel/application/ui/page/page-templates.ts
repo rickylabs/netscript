@@ -2,12 +2,9 @@ import { dirname, relative, resolve } from '@std/path';
 import type { ClientBinding } from '../../resource-slice/selection/client-selector.ts';
 import {
   GENERATED_LINE_WIDTH,
-  QUERY_RESULT_COMPONENTS,
-  QUERY_RESULT_RETURN,
-  QUERY_RESULT_TEMPLATE,
-  QUERY_STATE_COMPONENTS,
-  QUERY_STATE_TEMPLATE,
-  uiBarrelImport,
+  QUERY_MODULE_IDENTIFIERS,
+  queryResultModuleParts,
+  queryResultReturn,
 } from './query-result-template.ts';
 
 /** Inputs one `ui:add page` template generation renders from. */
@@ -78,6 +75,8 @@ function pageTemplate(
   dataBound: boolean,
 ): string {
   const camel = camelCase(name);
+  // `define` would otherwise declare `definePage` over its own import.
+  const pageName = distinctName(`${camel}Page`, ['PageHeader', 'appRoutes', 'definePage', 'page']);
   const imports = dataBound
     ? `import ${name}Island from './(_islands)/${name}Island.tsx';\nimport { load${name}Data } from './(_shared)/query-loaders.ts';\n`
     : '';
@@ -93,9 +92,9 @@ function pageTemplate(
   const metaCall = meta.length <= GENERATED_LINE_WIDTH
     ? meta
     : `  .withMeta(() => ({\n    title: '${title}',\n  }))`;
-  return `import { PageHeader } from '@app/components/ui/mod.ts';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n${imports}${content}\nexport const ${camel}Page = definePage()\n${
+  return `import { PageHeader } from '@app/components/ui/mod.ts';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n${imports}${content}\nexport const ${pageName} = definePage()\n${
     chainCall('withRoute', [routeReference(routeId)])
-  }\n${metaCall}\n${layer}\n  .withLayout((slots) => (\n    <main class='ns-shell ns-section ns-stack ns-stack--lg'>\n      <PageHeader>\n        <PageHeader.Main>\n          <PageHeader.Intro>\n            <h1>${title}</h1>\n          </PageHeader.Intro>\n        </PageHeader.Main>\n      </PageHeader>\n      {slots.${camel}()}\n    </main>\n  ))\n  .build();\n\nexport const { default: page } = ${camel}Page;\nexport { page as default };\n`;
+  }\n${metaCall}\n${layer}\n  .withLayout((slots) => (\n    <main class='ns-shell ns-section ns-stack ns-stack--lg'>\n      <PageHeader>\n        <PageHeader.Main>\n          <PageHeader.Intro>\n            <h1>${title}</h1>\n          </PageHeader.Intro>\n        </PageHeader.Main>\n      </PageHeader>\n      {slots.${camel}()}\n    </main>\n  ))\n  .build();\n\nexport const { default: page } = ${pageName};\nexport { page as default };\n`;
 }
 
 /**
@@ -152,37 +151,51 @@ function loaderTemplate(binding: ClientBinding, path: string, name: string): str
     specifier(path, binding.path)
   }';\n\n${
     constDeclaration(input, binding.input)
-  }\n\nexport async function load${name}Data() {\n  const input = ${input};\n  const queryClient = createNetScriptQueryClient();\n  const queryOptions = ${query}.list.queryOptions(input);\n  const cachedAt = Date.now();\n  const initialData = await queryClient.fetchQuery({\n    queryKey: queryOptions.queryKey,\n    queryFn: queryOptions.queryFn,\n  });\n  return { input, initialData, cachedAt };\n}\n`;
+  }\n\n/** Server prefetch. A failed service call still renders the page; the island offers a retry. */\nexport async function load${name}Data() {\n  const input = ${input};\n  const queryClient = createNetScriptQueryClient();\n  const queryOptions = ${query}.list.queryOptions(input);\n  const cachedAt = Date.now();\n  try {\n    const initialData = await queryClient.fetchQuery({\n      queryKey: queryOptions.queryKey,\n      queryFn: queryOptions.queryFn,\n    });\n    return { input, initialData, cachedAt, prefetchFailed: false };\n  } catch (error) {\n    console.error('Unable to prefetch records; the page renders with a retry.', error);\n    return { input, initialData: undefined, cachedAt, prefetchFailed: true };\n  }\n}\n`;
 }
 
-/** The query surface: state components, the result renderer, and the UI barrel import they need. */
-function queryIslandParts(): Readonly<{ uiImport: string; body: string }> {
-  return {
-    uiImport: uiBarrelImport([...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS]),
-    body: `${QUERY_STATE_TEMPLATE}${QUERY_RESULT_TEMPLATE.slice(1)}`,
-  };
+/**
+ * A component name that shadows nothing else the module declares or imports (`ui:add island alert
+ * --query` must not declare `Alert` over its UI import). File names keep the public name.
+ */
+function distinctName(candidate: string, reserved: readonly string[]): string {
+  let name = candidate;
+  while (reserved.includes(name)) name = `${name}View`;
+  return name;
 }
 
 function dataIslandTemplate(binding: ClientBinding, path: string, name: string): string {
   const query = binding.queries;
-  const { uiImport, body } = queryIslandParts();
+  const loader = `load${name}Data`;
+  const reserved = [...QUERY_MODULE_IDENTIFIERS, 'InferDefinePageLayerLoaderProps', 'Props', query];
+  const data = distinctName(`${name}Data`, [...reserved, loader]);
+  const island = distinctName(`${name}Island`, [...reserved, loader, data]);
+  const { uiImport, body } = queryResultModuleParts();
   return `import type { VNode } from 'preact';\nimport type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
     specifier(path, binding.path)
-  }';\nimport { load${name}Data } from '../(_shared)/query-loaders.ts';\n\n${
-    propsType(`load${name}Data`)
-  }\n\nfunction ${name}Data(props: Props) {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(props.input),\n    queryKey: ${query}.list.clientKey(props.input),\n    initialData: props.initialData,\n    initialDataUpdatedAt: props.cachedAt,\n  });\n${QUERY_RESULT_RETURN}\n}\n${body}\n${
-    functionSignature(`export default function ${name}Island`, 'props: Props')
-  }\n  return (\n    <QueryIsland>\n      <${name}Data {...props} />\n    </QueryIsland>\n  );\n}\n`;
+  }';\nimport { ${loader} } from '../(_shared)/query-loaders.ts';\n\n${
+    propsType(loader)
+  }\n\nfunction ${data}(props: Props) {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(props.input),\n    queryKey: ${query}.list.clientKey(props.input),\n    initialData: props.initialData,\n    initialDataUpdatedAt: props.cachedAt,\n    enabled: !props.prefetchFailed,\n  });\n${
+    queryResultReturn({ amountUnit: binding.amountUnit, prefetch: true })
+  }\n}\n${body}\n${
+    functionSignature(`export default function ${island}`, 'props: Props')
+  }\n  return (\n    <QueryIsland>\n      <${data} {...props} />\n    </QueryIsland>\n  );\n}\n`;
 }
 
 function queryIslandTemplate(binding: ClientBinding, path: string, name: string): string {
   const query = binding.queries;
-  const { uiImport, body } = queryIslandParts();
+  const reserved = [...QUERY_MODULE_IDENTIFIERS, query, 'input'];
+  const island = distinctName(name, reserved);
+  const data = distinctName(`${name}Data`, [...reserved, island]);
+  const { uiImport, body } = queryResultModuleParts();
   return `import type { VNode } from 'preact';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
     specifier(path, binding.path)
-  }';\n\nconst input = ${binding.input};\n\nfunction ${name}Data() {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(input),\n    queryKey: ${query}.list.clientKey(input),\n  });\n${QUERY_RESULT_RETURN}\n}\n${body}\nexport default function ${name}() {\n  return (\n    <QueryIsland>\n      <${name}Data />\n    </QueryIsland>\n  );\n}\n`;
+  }';\n\nconst input = ${binding.input};\n\nfunction ${data}() {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(input),\n    queryKey: ${query}.list.clientKey(input),\n  });\n${
+    queryResultReturn({ amountUnit: binding.amountUnit })
+  }\n}\n${body}\nexport default function ${island}() {\n  return (\n    <QueryIsland>\n      <${data} />\n    </QueryIsland>\n  );\n}\n`;
 }
 
 function signalTemplate(name: string): string {
-  return `import { useSignal } from '@preact/signals';\nimport { Button } from '@app/components/ui/mod.ts';\n\nexport default function ${name}() {\n  const count = useSignal(0);\n  return <Button type='button' onClick={() => count.value++}>Count: {count.value}</Button>;\n}\n`;
+  const island = distinctName(name, ['Button', 'count', 'useSignal']);
+  return `import { useSignal } from '@preact/signals';\nimport { Button } from '@app/components/ui/mod.ts';\n\nexport default function ${island}() {\n  const count = useSignal(0);\n  return <Button type='button' onClick={() => count.value++}>Count: {count.value}</Button>;\n}\n`;
 }

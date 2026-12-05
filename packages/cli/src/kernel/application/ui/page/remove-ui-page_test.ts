@@ -8,6 +8,8 @@ import { LEGACY_UI_PAGE_GENERATIONS } from './legacy-page-templates.ts';
 import { removeUiPage } from './remove-ui-page.ts';
 import { planUiPage, scaffoldUiPage, uiPageFiles } from './web-scaffold.ts';
 import type { GeneratedSourceFormatterPort } from '../../../ports/generated-source-formatter-port.ts';
+import { DenoFileSystem } from '../../../adapters/runtime/file-system/deno-file-system.ts';
+import { dirname, join } from '@std/path';
 
 const ROOT = '/workspace/app';
 const ROUTER = `${ROOT}/router.ts`;
@@ -19,7 +21,8 @@ const FORMATTER = {
 
 class InterruptedFileSystem extends MemoryFileSystemAdapter {
   failRouterWrite = false;
-  failDelete = false;
+  failEntry: string | undefined;
+  readonly removed: string[] = [];
 
   override writeFile(path: string, content: string): Promise<void> {
     if (this.failRouterWrite && path === ROUTER) {
@@ -28,9 +31,10 @@ class InterruptedFileSystem extends MemoryFileSystemAdapter {
     return super.writeFile(path, content);
   }
 
-  override remove(path: string): Promise<void> {
-    if (this.failDelete && path === PAGE) return Promise.reject(new Error('Interrupted delete'));
-    return super.remove(path);
+  override removeEntry(path: string): Promise<void> {
+    if (path === this.failEntry) return Promise.reject(new Error('Interrupted delete'));
+    this.removed.push(path);
+    return super.removeEntry(path);
   }
 }
 
@@ -48,31 +52,54 @@ export const appRoutes = {
   return fs;
 }
 
-Deno.test('page removal writes router before deleting files and can retry that interruption boundary', async () => {
-  const fs = await fixture();
-  let manifests = 0;
-  const remove = () =>
-    removeUiPage({ projectRoot: ROOT, path: 'admin/catalog' }, fs, () => {
-      manifests++;
-      return Promise.resolve();
-    }, FORMATTER);
-  const before = new Map(fs.getFiles());
-  fs.failRouterWrite = true;
-  await assertRejects(remove, Error, 'Interrupted write');
-  assertEquals(fs.getFiles(), before);
-  assertEquals(manifests, 0);
-  fs.failRouterWrite = false;
-  fs.failDelete = true;
-  await assertRejects(remove, Error, 'Interrupted delete');
-  assert(await fs.exists(PAGE));
-  assert(!(await fs.readFile(ROUTER)).includes('admin.catalog'));
-  assertEquals(manifests, 0);
-  fs.failDelete = false;
-  assertEquals((await remove()).status, 'removed');
-  assert(!await fs.exists(PAGE));
-  assert(!await fs.exists(`${ROOT}/routes/admin`));
-  assert(await fs.exists(`${ROOT}/routes`));
-  assertEquals(manifests, 1);
+Deno.test('page removal deletes every file before rewriting the registration', async () => {
+  const fs = await dataApp(new InterruptedFileSystem());
+  await fs.writeFile(`${ROOT}/navigation.ts`, await readTemplateAsset(TEMPLATE_KEYS.appNavigation));
+  await scaffoldUiPage({ projectRoot: ROOT, path: 'orders', island: true }, fs);
+  const routerWrites: string[] = [];
+  const order: string[] = [];
+  const original = fs.writeFile.bind(fs);
+  fs.writeFile = (path, content) => {
+    order.push(path);
+    if (path === ROUTER) routerWrites.push(path);
+    return original(path, content);
+  };
+  const result = await removeOrders(fs);
+  assertEquals(result.status, 'removed');
+  assertEquals(fs.removed.slice(0, 3), [DATA_PAGE, DATA_LOADER, DATA_ISLAND]);
+  assertEquals(order, [`${ROOT}/navigation.ts`, ROUTER]);
+  assertEquals(routerWrites.length, 1);
+  assert(!await fs.exists(`${ROOT}/routes/orders`));
+});
+
+Deno.test('an interrupted removal is refused on rerun, never reported absent', async () => {
+  for (const interruption of ['second unlink', 'router write'] as const) {
+    const fs = await dataApp(new InterruptedFileSystem());
+    await scaffoldUiPage({ projectRoot: ROOT, path: 'orders', island: true }, fs);
+    let manifests = 0;
+    const remove = () =>
+      removeUiPage({ projectRoot: ROOT, path: 'orders' }, fs, () => {
+        manifests++;
+        return Promise.resolve();
+      }, FORMATTER);
+    if (interruption === 'second unlink') fs.failEntry = DATA_LOADER;
+    else fs.failRouterWrite = true;
+    await assertRejects(remove, Error, 'Interrupted');
+    assert(!await fs.exists(DATA_PAGE), interruption);
+    assert((await fs.readFile(ROUTER)).includes("'orders'"), interruption);
+    assertEquals(await fs.exists(DATA_LOADER), interruption === 'second unlink');
+    assertEquals(manifests, 0);
+    fs.failEntry = undefined;
+    fs.failRouterWrite = false;
+    await assertRejects(remove, Error, 'page is missing but its registration remains');
+    // Even with the registration gone, a remaining scaffold file blocks an `absent` report.
+    await fs.writeFile(ROUTER, (await fs.readFile(ROUTER)).replace(/^ {2}'orders'.*\n/m, ''));
+    if (interruption === 'second unlink') {
+      await assertRejects(remove, Error, `a scaffold file remains: ${DATA_LOADER}`);
+    } else {
+      assertEquals((await remove()).status, 'absent');
+    }
+  }
 });
 
 Deno.test('missing page with a formatted registration still refuses without mutation', async () => {
@@ -210,8 +237,9 @@ export { page as default };
 `;
 
 /** An app with one generated query client, as `netscript init --service` writes it. */
-async function dataApp(): Promise<MemoryFileSystemAdapter> {
-  const fs = new MemoryFileSystemAdapter();
+async function dataApp<T extends MemoryFileSystemAdapter = MemoryFileSystemAdapter>(
+  fs: T = new MemoryFileSystemAdapter() as T,
+): Promise<T> {
   await fs.writeFile(
     ROUTER,
     `import { createRouteReference } from '@netscript/fresh/route';
@@ -329,4 +357,176 @@ Deno.test('a legacy page the app reformatted with deno fmt is still recognised',
   await fs.writeFile(DATA_PAGE, page);
   await fs.writeFile(DATA_LOADER, loader);
   assertEquals((await removeOrders(fs, formatter)).status, 'removed');
+});
+
+Deno.test('page removal refuses a route generator binding for any other route', async () => {
+  const fs = await fixture();
+  const generated = await fs.readFile(PAGE);
+  for (
+    const [importLine, binding] of [
+      ["import { routes } from '@app/.generated/routes.ts';\n", 'routes.health.$route'],
+      ["import { routes } from '@app/.generated/routes.ts';\n", 'routes.admin.$route'],
+      ["import { routes } from '@app/elsewhere.ts';\n", 'routes.admin.catalog.$route'],
+    ]
+  ) {
+    const authored = generated
+      .replace(
+        "import { definePage } from '@app/utils.ts';\n",
+        `import { definePage } from '@app/utils.ts';\n${importLine}`,
+      )
+      .replace('definePage()\n', `definePage()\n  .withRoute(${binding})\n`);
+    await fs.writeFile(PAGE, authored);
+    await assertRejects(
+      () =>
+        removeUiPage(
+          { projectRoot: ROOT, path: 'admin/catalog' },
+          fs,
+          () => Promise.resolve(),
+          FORMATTER,
+        ),
+      Error,
+      `has diverged: ${PAGE}`,
+    );
+    assertEquals(await fs.readFile(PAGE), authored);
+  }
+});
+
+Deno.test('page removal refuses symbolic links in any path component before mutating', async () => {
+  const sandbox = await Deno.makeTempDir({ prefix: 'ui-remove-links-' });
+  try {
+    const fs = new DenoFileSystem();
+    const cases = [
+      ['routes/admin', true],
+      ['routes/admin/catalog/index.tsx', false],
+      ['routes/orders/(_islands)', true],
+      ['routes/orders/(_shared)/query-loaders.ts', false],
+      ['router.ts', false],
+    ] as const;
+    for (const [index, [linked, directory]] of cases.entries()) {
+      // The data binding reads contracts two levels above the app root, inside the sandbox.
+      const workspace = join(sandbox, `case-${index}`);
+      const root = join(workspace, 'apps', 'web');
+      const outside = join(sandbox, `outside-${index}`);
+      await fs.writeFile(
+        join(root, 'router.ts'),
+        `import { createRouteReference } from '@netscript/fresh/route';
+export const appRoutes = {
+  home: routes.$route,
+} as const;
+`,
+      );
+      await fs.writeFile(join(root, 'lib/orders.ts'), ORDERS_QUERY);
+      await fs.writeFile(
+        join(workspace, 'contracts/versions/v1/orders.contract.ts'),
+        CRUD_CONTRACT,
+      );
+      const path = linked.startsWith('routes/orders') ? 'orders' : 'admin/catalog';
+      await scaffoldUiPage({ projectRoot: root, path, island: path === 'orders' }, fs);
+      // Move the component outside the app and link it back in: the files stay byte-identical.
+      const target = join(outside, linked);
+      await Deno.mkdir(dirname(target), { recursive: true });
+      await Deno.rename(join(root, linked), target);
+      await Deno.symlink(target, join(root, linked), { type: directory ? 'dir' : 'file' });
+      const before = await snapshot(sandbox);
+      await assertRejects(
+        () => removeUiPage({ projectRoot: root, path }, fs, () => Promise.resolve(), FORMATTER),
+        Error,
+        'is a symbolic link',
+      );
+      assertEquals(await snapshot(sandbox), before, linked);
+    }
+  } finally {
+    await Deno.remove(sandbox, { recursive: true });
+  }
+});
+
+const ORDERS_QUERY = `import { createQueryFactories } from '@netscript/sdk/query';
+export const ordersName = 'orders';
+export const ordersQueries = createQueryFactories({
+  service: { contract: ordersContract, client: ordersClient },
+}).service;
+`;
+const CRUD_CONTRACT =
+  `export const OrdersCrudContractV1 = createCrudContract({ resource: 'orders' });\n`;
+
+/** Every file and link under `dir`, with file contents, without following links. */
+async function snapshot(dir: string): Promise<Record<string, string>> {
+  const entries: Record<string, string> = {};
+  const visit = async (path: string): Promise<void> => {
+    for await (const entry of Deno.readDir(path)) {
+      const child = join(path, entry.name);
+      if (entry.isSymlink) entries[child] = `-> ${await Deno.readLink(child)}`;
+      else if (entry.isDirectory) await visit(child);
+      else entries[child] = await Deno.readTextFile(child);
+    }
+  };
+  await visit(dir);
+  return entries;
+}
+
+interface ReleasedPages {
+  readonly contracts: Readonly<Record<'crud' | 'memory', string>>;
+  readonly queryClient: string;
+  readonly releases: Readonly<Record<string, Readonly<Record<string, Record<string, string>>>>>;
+}
+
+Deno.test('pages the released v0.0.8 and v0.0.10 CLIs wrote are removed from static fixtures', async () => {
+  // Real release output, committed as data: compatibility no longer depends on the frozen renderer.
+  const fixture: ReleasedPages = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        '../../../../../tests/fixtures/released-output/ui-pages.json',
+        import.meta.url,
+      ),
+    ),
+  );
+  const shop = '/workspace/shop';
+  const app = `${shop}/apps/dashboard`;
+  const setup = async (
+    key: string,
+    files: Record<string, string>,
+    edit = (text: string) => text,
+  ) => {
+    const [path, , contract] = key.split('|') as [string, string, 'crud' | 'memory'];
+    const id = path.replaceAll('/', '.');
+    const fs = new MemoryFileSystemAdapter();
+    await fs.writeFile(
+      `${app}/router.ts`,
+      `import { createRouteReference } from '@netscript/fresh/route';
+export const appRoutes = {
+  '${id}': createRouteReference('/${path}', { id: '${id}', kind: 'page' }),
+} as const;
+`,
+    );
+    await fs.writeFile(`${app}/lib/orders.ts`, fixture.queryClient);
+    await fs.writeFile(
+      `${shop}/contracts/versions/v1/orders.contract.ts`,
+      fixture.contracts[contract],
+    );
+    for (const [file, content] of Object.entries(files)) {
+      await fs.writeFile(`${app}/${file}`, edit(content));
+    }
+    const remove = () =>
+      removeUiPage({ projectRoot: app, path }, fs, () => Promise.resolve(), FORMATTER);
+    return { fs, id, remove };
+  };
+  for (const [release, cases] of Object.entries(fixture.releases)) {
+    for (const [key, files] of Object.entries(cases)) {
+      const { fs, id, remove } = await setup(key, files);
+      const result = await remove();
+      assertEquals(result.status, 'removed', `${release} ${key}`);
+      assertEquals(result.files.length, Object.keys(files).length, `${release} ${key}`);
+      for (const file of Object.keys(files)) assert(!await fs.exists(`${app}/${file}`));
+      assert(!(await fs.readFile(`${app}/router.ts`)).includes(`'${id}'`));
+      // One edited line in a released page is refused, and nothing is deleted.
+      const edited = await setup(
+        key,
+        files,
+        (text) => text.replace('definePage()', 'definePage( )'),
+      );
+      const before = new Map(edited.fs.getFiles());
+      await assertRejects(edited.remove, Error, 'has diverged');
+      assertEquals(edited.fs.getFiles(), before);
+    }
+  }
 });
