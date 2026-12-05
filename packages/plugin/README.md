@@ -211,6 +211,7 @@ process-owned disposal to the embedding host.
 | `./health`        | Background child state, bounded restart policy, and the child HTTP health transport                                                                      |
 | `./adapter`       | The adapter seam deployable plugins expose and hosts drive                                                                                               |
 | `./config`        | Configuration surfaces for host tooling                                                                                                                  |
+| `./protocol`      | The `scaffold.plugin.json` installer manifest schema, the frontend pointer type, and its generate-time validator                                        |
 | `./cli`           | Plugin CLI command-group plumbing and argument parsing                                                                                                   |
 | `./sdk`           | Plugin discovery for external tooling                                                                                                                    |
 | `./contract-base` | The base oRPC contract every plugin API contract extends                                                                                                 |
@@ -247,6 +248,66 @@ if (!result.ok) {
 **Breaking:** unknown contribution keys now fail validation; they are no longer ignored. Rename a
 misspelled key to the documented one. The per-key identity and scope rules are listed in the
 [plugin reference](https://rickylabs.github.io/netscript/reference/plugin/#root-composition-validation).
+
+## Point to frontend contributions
+
+A plugin that ships UI points at one package export with `.withFrontend()`. The pointer is exactly
+`{ export, framework: 'fresh' }`; the pointed-to module default-exports its contribution envelopes,
+and the host reads each envelope's contract family and major from that module when it generates
+plugin output. The pointer never repeats them, so there is one place to change a contract major.
+
+```ts
+import { definePlugin } from '@netscript/plugin';
+
+const plugin = definePlugin('@acme/plugin-crons', '1.0.0')
+  .withFrontend({ export: './frontend', framework: 'fresh' })
+  .build();
+```
+
+Declare the same pointer in `scaffold.plugin.json`:
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "@acme/plugin-crons",
+  "frontend": { "export": "./frontend", "framework": "fresh" }
+}
+```
+
+`.withFrontend()` throws `PluginValidationError` for an unknown key, a framework other than
+`fresh`, or an export that is absolute, escapes the package with `..`, or contains a backslash, NUL
+byte, or percent-encoded delimiter. `netscript generate plugins` applies the same rules to the
+manifest block through `validateFrontendPointerAtGenerateTime` (exported from
+`@netscript/plugin/protocol`) and fails with the installation's name when the block is malformed.
+`netscript plugin doctor` reports when a frontend module's contract family or major no longer
+matches what `generate plugins` recorded.
+
+The host loads the export through the installation that `netscript plugin install` records in the
+installed `scaffold.plugin.json`, never through the project import map. A JSR installation loads
+`jsr:<package>@<exact version>/<export>`, so the package's own export map applies. A local
+installation loads the export declared in the package's `deno.json`, which must resolve inside the
+package directory. A plugin installed before the host recorded installations fails generation with
+a request to reinstall it (`netscript plugin install --name <name> …`). The generated cache and the
+doctor checks are keyed by installation name, so one package installed under two names gets an
+entry and a check for each.
+
+The host reads the handshakes in a separate Deno process that runs with every permission denied
+and never writes the project lock. A JSR installation may read no files. A local installation may
+read its own package directory, and its `deno.json` and export must be regular files inside that
+directory. Those checks run before the process starts, so they do not stop a link inside the
+package that points elsewhere or is swapped afterwards, and a static import of a file outside the
+package needs no read permission. Treat a local plugin as code you chose to run.
+
+## Installer manifest compatibility
+
+`parsePluginManifest` keeps top-level keys it does not know. A host that ships this parser still
+parses a manifest written for a newer host, and ignores an extra block such as `frontend` that it
+does not understand. Hosts released before this parser read the top level strictly and reject the
+whole manifest when it carries any unknown block, so a plugin that declares a new block needs a host
+with the forward-compatible parser. `schemaVersion` stays `1` for these additive blocks and changes
+only for a change a forward-compatible host cannot safely ignore. Every known block stays strict: an unknown key inside `capabilities`,
+`scaffolder`, `provider`, `officialSource`, `linking`, `postScripts`, or `databaseRequirement` is
+still a parse error.
 
 ## Extend SDK discovery
 

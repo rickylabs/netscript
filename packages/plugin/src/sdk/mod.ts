@@ -42,6 +42,8 @@ export type {
   ContractVersionContribution,
   DbSchemaContribution,
   E2eContribution,
+  FrontendContributionPointer,
+  FrontendFramework,
   MigrationContribution,
   PluginContributions,
   PluginDependencies,
