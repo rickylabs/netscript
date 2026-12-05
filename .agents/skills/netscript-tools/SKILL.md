@@ -165,13 +165,6 @@ default; `--apply` is explicit and can act only on positively proven run-owned r
 Use `deno task maint:dogfood-skills` to install the local CLI's current consumer bundle into
 `.agents/generated/consumer-skills/`; never fork that bundle by hand.
 
-- **`maint/gh-token.ts`** (`deno task maint:gh-token check|store`) — durable GitHub-token
-  resolver/store. `check` resolves a token from any healthy source (env candidates → `gh auth token`
-  → credential store), validates it against `GET /user`, and reports only the source + login (never
-  the token). `store` reads ONE PAT from stdin and persists it to durable stores so later sessions
-  auto-resolve. Use `check` at the start of any GitHub session; use `store` once when a token is
-  missing or rotated.
-
 Read the routing through `deno task harness:config`, never by shell-scraping TypeScript or JSON. The
 viewer (`.llm/tools/harness-config/routing-matrix.ts`, a temporary bridge until
 `rickylabs/harness#846` ships) reads only the `routing` section of the root `harness.config.json`,

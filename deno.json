@@ -122,7 +122,6 @@
     "maint:claude-hook-log": "deno run --no-lock --no-prompt --allow-env=CLAUDE_PROJECT_DIR,NETSCRIPT_RUN_ID,CLAUDE_SESSION_ID --allow-write=.llm/tmp/claude/hooks .llm/tools/maint/claude/claude-hook-log.ts",
     "maint:dogfood-skills": "deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/maint/dogfood-skills.ts",
     "maint:dogfood-skills:check": "deno run --no-lock --allow-read --allow-write --allow-run .llm/tools/maint/dogfood-skills.ts --check",
-    "maint:gh-token": "deno run --no-lock --allow-run --allow-env --allow-net .llm/tools/maint/gh-token.ts",
     "release:preflight": "deno run --allow-read .llm/tools/release/preflight-text-imports.ts",
     "publish:readiness": "deno run --allow-read --allow-run --allow-net=jsr.io,api.jsr.io .llm/tools/release/publish-readiness.ts",
     "release:cut": "deno run --allow-read --allow-write --allow-run --allow-env --allow-net=api.github.com .llm/tools/release/cut.ts",

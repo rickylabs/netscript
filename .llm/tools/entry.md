@@ -5,8 +5,6 @@ across sessions; temporary investigation scripts belong under `.llm/tmp/`.
 
 ## Rules
 
-- Prefer these tools over brittle PowerShell `Select-String`, `findstr`, or ad hoc quoting-heavy
-  pipelines when scanning this repo from a Windows MCP session.
 - Keep tool permissions explicit. Most scanners only need `--allow-read`.
 - Do not duplicate doctrine/package fitness gates here. The current repo keeps those under
   `.llm/tools/fitness/`.
@@ -162,13 +160,6 @@ forking its skill content.
   - `deno run --allow-read --allow-run .llm/tools/run-deno-fmt.ts --root packages --root plugins --ext ts,tsx --ignore-line-endings`
 - Notes: `--ignore-line-endings` counts known baseline line-ending drift without listing every
   ignored file. Add `--show-ignored` only when the ignored file list is needed.
-
-### `git/git-commit-paths.ts`
-
-- Purpose: run `git commit` with explicit message/path inputs without Windows shell quoting issues.
-- Example commands:
-  - `deno run --allow-run .llm/tools/git/git-commit-paths.ts --message chore-sync --all-staged --dry-run`
-  - `deno run --allow-read --allow-run .llm/tools/git/git-commit-paths.ts --message-file .llm/tmp/commit-message.txt --path-file .llm/tmp/commit-paths.txt --push`
 
 ## Non-ported Old Tools
 

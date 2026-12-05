@@ -370,12 +370,6 @@
       "shard": 2
     },
     {
-      "path": ".llm/tools/maint/wsl-command_test.ts",
-      "durationMs": 2,
-      "tests": 4,
-      "shard": 6
-    },
-    {
       "path": ".llm/tools/quality/changed-source-files_test.ts",
       "durationMs": 744,
       "tests": 3,
