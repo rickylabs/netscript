@@ -1,7 +1,12 @@
-import { dirname, isAbsolute, join, normalize, relative, resolve, toFileUrl } from '@std/path';
+import { dirname, join, normalize, relative, resolve, toFileUrl } from '@std/path';
 import { normalize as posixNormalize } from '@std/path/posix';
 
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
+import {
+  createPathContainment,
+  type PathAlias,
+  type PathContainment,
+} from '../paths/path-containment.ts';
 import { importEntryForDependency, mergeDenoJsonImports } from './registry-deno-json.ts';
 import { renderUiRegistryStyles, writeStylesAggregator } from './registry-styles.ts';
 
@@ -66,7 +71,8 @@ type PlannedFile = {
   readonly target: string;
 };
 
-const TARGET_PREFIXES: readonly [prefix: string, directory: string][] = [
+/** Registry target aliases; the shared resolver expands them and keeps each target inside its alias. */
+const TARGET_ALIASES: readonly PathAlias[] = [
   ['@ui/', 'components/ui/'],
   ['@islands/', 'islands/ui/'],
   ['@assets/', 'assets/'],
@@ -85,8 +91,15 @@ export async function installUiRegistryItems(
   dependencies: UiInstallDependencies,
 ): Promise<UiInstallResult> {
   const { freshUiRegistryManifest } = await import('@netscript/fresh-ui/registry');
-  const registryRoot = input.registryRoot === undefined ? undefined : resolve(input.registryRoot);
-  const projectRoot = resolve(input.projectRoot);
+  const registry = input.registryRoot === undefined
+    ? undefined
+    : await createPathContainment(input.registryRoot, { fs: dependencies.fs });
+  const registryRoot = registry?.root.path;
+  const project = await createPathContainment(input.projectRoot, {
+    fs: dependencies.fs,
+    aliases: TARGET_ALIASES,
+  });
+  const projectRoot = project.root.path;
   const manifest = registryRoot === undefined
     ? freshUiRegistryManifest
     : await loadRegistryManifest(registryRoot);
@@ -94,7 +107,8 @@ export async function installUiRegistryItems(
     ? (await import('@netscript/fresh-ui/registry')).FRESH_UI_REGISTRY_CONTENT
     : undefined;
   const items = resolveRegistryItems(manifest, input.names, input.theme);
-  const plannedFiles = planFiles(registryRoot, projectRoot, items);
+  // Every source and target is resolved before the first write, so one escaping path writes nothing.
+  const plannedFiles = await planFiles(registry, project, items);
   const sourceToTarget = new Map(plannedFiles.map((file) => [normalize(file.source), file.target]));
   const copiedFiles: string[] = [];
 
@@ -143,10 +157,10 @@ export async function listUiRegistryItems(
   }
 > {
   const { freshUiRegistryManifest } = await import('@netscript/fresh-ui/registry');
-  const projectRoot = resolve(projectRootInput);
+  const project = await createPathContainment(projectRootInput, { fs, aliases: TARGET_ALIASES });
   const items = await Promise.all(freshUiRegistryManifest.items.map(async (item) => {
     const present = await Promise.all(
-      item.files.map((file) => fs.exists(resolveTarget(projectRoot, file.target))),
+      item.files.map(async (file) => fs.exists((await project.resolve(file.target)).path)),
     );
     return {
       ...item,
@@ -166,23 +180,23 @@ export async function updateUiRegistryItems(
   const { freshUiRegistryManifest, FRESH_UI_REGISTRY_CONTENT } = await import(
     '@netscript/fresh-ui/registry'
   );
-  const projectRoot = resolve(projectRootInput);
+  const project = await createPathContainment(projectRootInput, { fs, aliases: TARGET_ALIASES });
   const selected = names.length
     ? resolveRegistryItems(freshUiRegistryManifest, names)
-    : (await listUiRegistryItems(projectRoot, fs)).items.filter((item) => item.installed);
+    : (await listUiRegistryItems(project.root.path, fs)).items.filter((item) => item.installed);
   const updated: string[] = [];
   const drifted: string[] = [];
-  for (const file of planFiles(undefined, projectRoot, selected)) {
+  const plannedFiles = await planFiles(undefined, project, selected);
+  const sourceToTarget = new Map(
+    plannedFiles.map((entry) => [normalize(entry.source), entry.target]),
+  );
+  for (const file of plannedFiles) {
     const desired = rewriteRegistryImports(
       readRegistryContent(FRESH_UI_REGISTRY_CONTENT, file.source),
       file.source,
       file.target,
       undefined,
-      new Map(
-        planFiles(undefined, projectRoot, selected).map((
-          entry,
-        ) => [normalize(entry.source), entry.target]),
-      ),
+      sourceToTarget,
     );
     if (!await fs.exists(file.target)) {
       await fs.writeFile(file.target, desired);
@@ -199,30 +213,38 @@ export async function removeUiRegistryItem(
   fs: FileSystemPort,
 ): Promise<readonly string[]> {
   const { freshUiRegistryManifest } = await import('@netscript/fresh-ui/registry');
-  const projectRoot = resolve(projectRootInput);
+  const project = await createPathContainment(projectRootInput, { fs, aliases: TARGET_ALIASES });
+  const projectRoot = project.root.path;
   const item = freshUiRegistryManifest.items.find((candidate) => candidate.name === name);
   if (!item) throw new Error(`Unknown Fresh UI registry item: ${name}`);
+  // Locate every copy up front: a target that escapes the project refuses the removal outright.
+  const located = await Promise.all(freshUiRegistryManifest.items.map(async (entry) => ({
+    name: entry.name,
+    registryDependencies: entry.registryDependencies,
+    files: await Promise.all(
+      entry.files.map(async (file) => (await project.resolve(file.target)).path),
+    ),
+  })));
   // Without a lock, the copies on disk are the only record of declared composition seams. A
   // partially copied dependent still imports this item, so any surviving file it owns blocks.
   const dependents = await survivingRegistryDependents(
-    freshUiRegistryManifest.items,
+    located,
     name,
-    (file) => resolveTarget(projectRoot, file.target),
+    (path) => path,
     (path) => fs.exists(path),
   );
   if (dependents.length) {
     throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
   }
   const removed: string[] = [];
-  for (const file of item.files) {
-    const target = resolveTarget(projectRoot, file.target);
+  for (const target of located.find((entry) => entry.name === name)?.files ?? []) {
     if (await fs.exists(target)) {
       await fs.remove(target);
       removed.push(target);
     }
   }
   // Drop the stylesheet imports this item registered, unless a surviving item still uses them.
-  const stylesPath = resolve(projectRoot, 'assets', 'styles.css');
+  const stylesPath = (await project.resolve('@assets/styles.css')).path;
   const imports = (entry: UiRegistryItem) =>
     entry.css?.map((css) => css.content.trim()).filter((css) => css.startsWith('@import ')) ?? [];
   if (imports(item).length && await fs.exists(stylesPath)) {
@@ -237,7 +259,7 @@ export async function removeUiRegistryItem(
       );
     }
   }
-  const denoJsonPath = resolve(projectRoot, 'deno.json');
+  const denoJsonPath = (await project.resolve('deno.json')).path;
   if (await fs.exists(denoJsonPath)) {
     const config = JSON.parse(await fs.readFile(denoJsonPath)) as {
       imports?: Record<string, string>;
@@ -355,29 +377,23 @@ export function resolveRegistryItems(
   return resolved;
 }
 
-function planFiles(
-  registryRoot: string | undefined,
-  projectRoot: string,
+async function planFiles(
+  registry: PathContainment | undefined,
+  project: PathContainment,
   items: readonly UiRegistryItem[],
-): readonly PlannedFile[] {
+): Promise<readonly PlannedFile[]> {
   const files = new Map<string, PlannedFile>();
   for (const item of items) {
     for (const file of item.files) {
-      const source = registryRoot === undefined ? file.source : resolve(registryRoot, file.source);
-      const target = resolveTarget(projectRoot, file.target);
+      // Built-in sources are keys into the bundled registry content, not filesystem paths.
+      const source = registry === undefined
+        ? file.source
+        : (await registry.resolve(file.source)).path;
+      const target = (await project.resolve(file.target)).path;
       files.set(normalize(source), { source, target });
     }
   }
   return [...files.values()];
-}
-
-function resolveTarget(projectRoot: string, target: string): string {
-  for (const [prefix, directory] of TARGET_PREFIXES) {
-    if (target.startsWith(prefix)) {
-      return resolve(projectRoot, directory, target.slice(prefix.length));
-    }
-  }
-  return isAbsolute(target) ? target : resolve(projectRoot, target);
 }
 
 function isTypeScriptLike(path: string): boolean {

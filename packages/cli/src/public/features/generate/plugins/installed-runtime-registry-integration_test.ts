@@ -655,6 +655,99 @@ Deno.test('JSR-only imports retain the published manifest and generator fallback
   });
 });
 
+const SCOPED_REGISTRY_PATH = '.netscript/generated/plugin-scoped/scoped.registry.ts';
+
+/**
+ * A legacy (pre-inspection-protocol) generator that writes the way the authoring SDK's
+ * `LocalProjectFiles` does: from `Deno.cwd()`, creating the parent directory first.
+ */
+const SCOPED_GENERATOR = `
+const value = (flag: string) => Deno.args[Deno.args.indexOf(flag) + 1];
+const manifest = JSON.parse(await Deno.readTextFile(value('--manifest')));
+for (const target of manifest.runtimeRegistries) {
+  const output = Deno.cwd() + '/' + target.registryPath;
+  await Deno.mkdir(output.slice(0, output.lastIndexOf('/')), { recursive: true });
+  await Deno.writeTextFile(output, 'export const registry = new Map();\\n');
+}
+if (Deno.args.includes('--escape')) await Deno.writeTextFile(value('--escape'), 'escaped');
+`;
+
+async function writeScopedGeneratorProject(
+  projectRoot: string,
+  generatorArgs: readonly string[] = [],
+): Promise<void> {
+  await write(join(projectRoot, 'deno.json'), JSON.stringify({ workspace: ['./plugins/scoped'] }));
+  await write(
+    join(projectRoot, 'appsettings.json'),
+    JSON.stringify({
+      NetScript: {
+        Plugins: {
+          scoped: {
+            Entrypoint: './plugins/scoped/services/main.ts',
+            InstalledFrom: './plugins/scoped',
+          },
+        },
+      },
+    }),
+  );
+  await write(
+    join(projectRoot, 'plugins/scoped/deno.json'),
+    JSON.stringify({ name: '@acme/plugin-scoped', version: '1.0.0' }),
+  );
+  await write(
+    join(projectRoot, 'plugins/scoped/scaffold.runtime.json'),
+    JSON.stringify({
+      runtimeRegistryGenerator: { command: 'gen.ts', args: generatorArgs },
+      runtimeRegistries: [{ dir: 'scoped', registryPath: SCOPED_REGISTRY_PATH }],
+    }),
+  );
+  await write(join(projectRoot, 'plugins/scoped/gen.ts'), SCOPED_GENERATOR);
+  await write(join(projectRoot, 'plugins/scoped/services/main.ts'), 'export {};\n');
+  await write(join(projectRoot, 'scoped/item.ts'), 'export const item = {};\n');
+}
+
+function scopedGenerator() {
+  return createInstalledRuntimeRegistryGenerator({
+    fs: new DenoFileSystem(),
+    process: new DenoProcess(),
+    fetchManifest: () => Promise.reject(new Error('A workspace plugin must not fetch.')),
+  });
+}
+
+// G-2 (RFC 0005 §9 INV-2): the scoped grant is enough for an SDK-shaped generator, including
+// when the project is reached through a symlink, and a write outside it fails as that plugin's error.
+Deno.test('G-2: a scoped legacy generator writes its registry and cannot write elsewhere', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-scoped-generator-' });
+  const projectRoot = join(fixture, 'project');
+  const linkedRoot = join(fixture, 'linked');
+  const escaped = join(fixture, 'outside', 'escaped.txt');
+  try {
+    await Deno.mkdir(dirname(escaped), { recursive: true });
+    await writeScopedGeneratorProject(projectRoot);
+    await scopedGenerator()({ dryRun: false, projectRoot });
+    assertEquals(
+      await Deno.readTextFile(join(projectRoot, SCOPED_REGISTRY_PATH)),
+      'export const registry = new Map();\n',
+    );
+
+    await Deno.remove(join(projectRoot, '.netscript'), { recursive: true });
+    await Deno.symlink(projectRoot, linkedRoot);
+    await scopedGenerator()({ dryRun: false, projectRoot: linkedRoot });
+    assert(await new DenoFileSystem().exists(join(projectRoot, SCOPED_REGISTRY_PATH)));
+
+    await writeScopedGeneratorProject(projectRoot, ['--escape', escaped]);
+    const error = await assertRejects(
+      () => scopedGenerator()({ dryRun: false, projectRoot }),
+      Error,
+      'Runtime registry generator failed for "@acme/plugin-scoped"',
+    );
+    assert(String(error).includes('NotCapable'), String(error));
+    assertEquals(await new DenoFileSystem().exists(escaped), false);
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
+});
+
 class RecordingGeneratorProcess implements ProcessPort {
   generator?: string;
 
@@ -681,7 +774,7 @@ class RecordingGeneratorProcess implements ProcessPort {
         stderr: '',
       };
     }
-    this.generator = args[args.indexOf('--allow-write') + 1];
+    this.generator = args[args.indexOf('--project-root') - 1];
     const projectRoot = args[args.indexOf('--project-root') + 1];
     await write(
       join(projectRoot, TRIGGER_REGISTRY_PATH),
