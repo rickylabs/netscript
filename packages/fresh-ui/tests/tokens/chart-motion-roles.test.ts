@@ -301,7 +301,10 @@ Deno.test('the settle spring ships a Bézier base and a linear() override behind
       contexts,
       `${preset}: one linear() override per context`,
     );
-    assert(css.indexOf(LINEAR_SUPPORTS) > css.lastIndexOf(`: ${SETTLE_BEZIER};`), 'override follows');
+    assert(
+      css.indexOf(LINEAR_SUPPORTS) > css.lastIndexOf(`: ${SETTLE_BEZIER};`),
+      'override follows',
+    );
   }
 });
 

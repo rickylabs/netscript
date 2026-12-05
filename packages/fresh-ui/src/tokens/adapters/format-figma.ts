@@ -87,9 +87,7 @@ export function formatFigmaPreset(
           type: token.type === 'color' ? 'COLOR' : typeof value === 'number' ? 'FLOAT' : 'STRING',
           scopes: [],
           codeSyntax: `var(${token.cssVar})`,
-          ...(fallback
-            ? { description: `CSS linear() easing; Bézier fallback ${fallback}.` }
-            : {}),
+          ...(fallback ? { description: `CSS linear() easing; Bézier fallback ${fallback}.` } : {}),
           values: { Light: value, Dark: figmaValue(dark.tokens[name]) },
         };
       },
