@@ -292,12 +292,6 @@
       "shard": 5
     },
     {
-      "path": ".llm/tools/harness/extract-verdict_test.ts",
-      "durationMs": 3,
-      "tests": 6,
-      "shard": 5
-    },
-    {
       "path": ".llm/tools/harness/render-milestone-status_test.ts",
       "durationMs": 4,
       "tests": 3,

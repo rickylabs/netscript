@@ -70,14 +70,6 @@ NetScript); their Tool column gives the path from `.llm/tools/`.
 | `maint:claude-hook-log` | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                         |
 | `maint:check-claude`    | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                              |
 
-## Supervisor wake — no polling
-
-Wake is event-driven, never a polling loop kept in agent context:
-
-| Tool                                        | Wakes on                                                                                         |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `.llm/tools/harness/watch-run.ts <run-dir>` | next change to the run dir's `worklog.md` (background; exit 0 on change, 2 on heartbeat timeout) |
-
 ## Tool layout
 
 `.llm/tools/` is organized into topic subfolders: `harness-config/` (temporary `harness.config.json`
@@ -85,7 +77,7 @@ loader/viewer bridge), `maint/` (maintainer utilities: teardown, Claude surface 
 `deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine +
 design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
 (find/list/compare code surfaces), `reporting/` (coverage-report
-generation), `e2e/`, `harness/` (supervisor wake), and `validation/` (readme/scaffold/internal-doc
+generation), `e2e/`, `harness/` (milestone status and run cleanup), and `validation/` (readme/scaffold/internal-doc
 checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because
 `.gitignore` has an unanchored `coverage/` rule that would silently un-track any file placed in a
 `coverage/` directory anywhere in the tree.

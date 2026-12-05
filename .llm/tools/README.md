@@ -33,7 +33,7 @@ that govern _when_ to reach for these tools. For those, see:
 | `.llm/tools/e2e/`        | Retained independent behavioral scaffold diagnostic; not the merge-readiness gate.                                                                                                                                                                                  | Prefer `deno task e2e:cli` for merge readiness.                                                          |
 | `.llm/tools/fitness/`    | Doctrine and package-readiness gates. Do not duplicate these under the `.llm/tools/` root.                                                                                                                                                                          | The `netscript-doctrine` skill + `docs/architecture/doctrine/`.                                          |
 | `.llm/tools/gates/`      | Durable process-evidence envelopes, atomic CI receipts, lifecycle-local replay protection, and gate-set sufficiency. Existing domain tools remain authoritative.                                                                                                    | [`entry.md`](./entry.md) and the `netscript-tools` skill.                                                |
-| `.llm/tools/harness/`    | Token-free filesystem wake utility for active harness runs.                                                                                                                                                                                                         | [`watch-run.ts`](#supervisor-watch-watch-runts).                                                         |
+| `.llm/tools/harness/`    | Milestone status rendering/validation and run-state cleanup.                                                                                                                                                                                                         | Root `harness:milestone:*` / `harness:cleanup` tasks.                                                         |
 | `.llm/tools/release/`    | Version cutting, publish orchestration, JSR administration, and release preflight.                                                                                                                                                                                  | Volatile release endpoints live in `release/config/`.                                                    |
 | `.llm/tools/reporting/`  | Focused machine-readable coverage reporting.                                                                                                                                                                                                                        | Root `coverage:functions` task.                                                                          |
 | `.llm/tools/validation/` | CI and maintenance policy checks: close gate, docs links, README standard, scaffold versions.                                                                                                                                                                       | Root tasks and CI workflows.                                                                             |
@@ -55,8 +55,6 @@ for replicating the `agentic/` cleanup standard on other folders.
 - Use `.llm/tools/run-deno-fmt.ts` to run scoped, non-mutating fmt checks by root and extension. Add
   `--ignore-line-endings` for known baseline line-ending drift; add `--show-ignored` only when the
   ignored file list is needed.
-- Use `.llm/tools/harness/watch-run.ts <run-dir>` as a **background** process to wake the supervisor
-  when a sub-agent writes -- never poll. See [Supervisor watch](#supervisor-watch-watch-runts).
 - Use the `deps:*` tasks for any dependency-version or dead-import decision. See the
   [Dependency toolbelt](#dependency-toolbelt-llmtoolsdeps).
 - Use `.llm/tools/fitness/*.ts` for doctrine and package-readiness gates; do not duplicate those
@@ -209,21 +207,6 @@ contract without copying or comparing skill trees.
 `maint/claude/validate-claude-surface.ts` is the F1 fitness gate for any change to Claude
 configuration, skills, hooks, or agent-orchestration docs (see `CLAUDE.md`).
 
-## Supervisor watch (`watch-run.ts`)
-
-`watch-run.ts <run-dir>` blocks until a harness run directory changes, then exits -- so the
-supervisor re-wakes without polling (which burns tokens). Run it as a **background** process: it
-`Deno.watchFs`-es the run dir and exits **0** on the first relevant change (a sub-agent appending
-`worklog.md`), or exits **2** on the `--timeout-seconds` heartbeat if a sub-agent hangs without
-writing. Bad args exit **1**.
-
-```powershell
-deno run --allow-read .llm/tools/harness/watch-run.ts <run-dir> --files worklog.md --timeout-seconds 1800 --quiet
-```
-
-Defaults: `--files worklog.md`, `--timeout-seconds 1800`. See
-[`AGENTS.md` -> Tooling (Supervisor wake)](../../AGENTS.md#tooling) for the surrounding convention.
-
 ## Maintenance map
 
 | Concern                                        | Single maintenance point                                                             |
@@ -245,7 +228,6 @@ Defaults: `--files worklog.md`, `--timeout-seconds 1800`. See
 | `run-deno-check.ts`                       | Scoped `deno check` runner and parser for saved, stdin, or wrapped command output.                       |
 | `run-deno-lint.ts`                        | Scoped lint runner with grouped JSON findings.                                                           |
 | `run-deno-fmt.ts`                         | Scoped fmt runner with non-mutating `--check` default.                                                   |
-| `harness/watch-run.ts`                    | Background supervisor wake: exit on run-dir change, heartbeat on timeout.                                |
 | `harness-config/*.ts`                     | Temporary `harness.config.json` loader, pure routing resolver, and `harness:config` viewer bridge.       |
 | `e2e/scaffold-e2e-test.ts`                | Retained independent behavioral scaffold diagnostic; not a merge gate.                                   |
 | `deps/*.ts`                               | Dependency-version, dead-import, audit, and prod-install decisions (see above).                          |
