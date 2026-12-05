@@ -216,13 +216,19 @@ export interface IconSet<TName extends string = string> {
   readonly strokeLinejoin?: IconStrokeLinejoin;
 }
 
+/** SVG `<number>`: optional sign, digits with an optional fraction, optional exponent. */
+const SVG_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+
 /**
- * Validates and freezes an icon set definition.
+ * Validates an icon set definition and returns a frozen deep copy of it.
+ *
+ * Glyph tables and path lists are copied before they are frozen, so changing
+ * the caller's arrays or objects after registration never alters the set.
  *
  * @param iconSet Icon set identifier, grid, glyph table and stroke defaults.
- * @returns The same definition, frozen.
+ * @returns A frozen deep copy of the definition.
  * @throws {TypeError} When the identifier is empty, a `viewBox` is not four
- * numbers with a positive width and height, or a glyph has no path data.
+ * SVG numbers with a positive width and height, or a glyph has no path data.
  */
 export function defineIconSet<const TName extends string>(
   iconSet: IconSet<TName>,
@@ -231,19 +237,41 @@ export function defineIconSet<const TName extends string>(
     throw new TypeError('Icon set id must be a non-empty string.');
   }
   assertViewBox(iconSet.viewBox, `Icon set "${iconSet.id}"`);
+  const glyphs: Record<string, IconGlyph> = {};
   for (const [name, glyph] of Object.entries<IconGlyph | undefined>(iconSet.glyphs)) {
     if (glyph === undefined) continue;
     const label = `Icon "${name}" in set "${iconSet.id}"`;
-    const definition = toGlyphDefinition(glyph);
+    // Validate the copy, never the caller's object, so later mutation cannot bypass the checks.
+    const copy = copyGlyph(glyph);
+    const { paths, viewBox } = toGlyphDefinition(copy);
     if (
-      definition.paths.length === 0 ||
-      definition.paths.some((path) => typeof path !== 'string' || path.trim() === '')
+      paths.length === 0 || paths.some((path) => typeof path !== 'string' || path.trim() === '')
     ) {
       throw new TypeError(`${label} must define at least one non-empty path.`);
     }
-    if (definition.viewBox !== undefined) assertViewBox(definition.viewBox, label);
+    if (viewBox !== undefined) assertViewBox(viewBox, label);
+    glyphs[name] = copy;
   }
-  return Object.freeze({ ...iconSet, glyphs: Object.freeze({ ...iconSet.glyphs }) });
+  return Object.freeze({
+    ...iconSet,
+    glyphs: Object.freeze(glyphs) as IconSet<TName>['glyphs'],
+  });
+}
+
+function copyGlyph(glyph: IconGlyph): IconGlyph {
+  if (isGlyphPathList(glyph)) return Object.freeze([...glyph]);
+  if (typeof glyph !== 'object' || glyph === null || !Array.isArray(glyph.paths)) {
+    return Object.freeze({ paths: Object.freeze([]) });
+  }
+  return Object.freeze({ ...glyph, paths: Object.freeze([...glyph.paths]) });
+}
+
+/**
+ * Closed square dot centred on `x`, `y` for butt-capped sets: a zero-length
+ * `h.01` dot paints nothing without a round or square cap.
+ */
+function squareDot(x: number, y: number): string {
+  return `M${x - 0.25} ${y - 0.25}h.5v.5h-.5Z`;
 }
 
 const LUCIDE_ICON_SET = defineIconSet<BuiltInIconName>({
@@ -303,12 +331,15 @@ export const ICON_SETS: {
     strokeLinejoin: 'miter',
     glyphs: {
       ...ICON_PATHS,
+      'alert-triangle': ['M12 3 22 21H2Z', 'M12 9v4', squareDot(12, 17)],
       bell: ['M6 17v-7a6 6 0 0 1 12 0v7', 'M4 17h16', 'M10 21h4'],
+      'circle-alert': ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z', 'M12 8v4', squareDot(12, 16)],
       copy: ['M8 8h12v12H8Z', 'M16 8V4H4v12h4'],
       'corner-down-left': ['M20 4v11H4', 'm9 10-5 5 5 5'],
       download: ['M3 15v6h18v-6', 'm7 10 5 5 5-5', 'M12 15V3'],
       'external-link': ['M18 13v8H3V6h8', 'M15 3h6v6', 'M10 14 21 3'],
       'file-text': ['M4 2h10l6 6v14H4Z', 'M14 2v6h6', 'M8 9h2', 'M8 13h8', 'M8 17h8'],
+      info: ['M12 16v-4', squareDot(12, 8), 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z'],
       'key-round': [
         'M7.5 21a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z',
         'M10.7 13.3 21 3',
@@ -324,7 +355,7 @@ export const ICON_SETS: {
       'shield-alert': [
         'M12 2 20 5v6.5c0 4.8-3.3 8.4-8 10.5-4.7-2.1-8-5.7-8-10.5V5Z',
         'M12 8v4',
-        'M12 16h.01',
+        squareDot(12, 16),
       ],
       'shield-x': [
         'M12 2 20 5v6.5c0 4.8-3.3 8.4-8 10.5-4.7-2.1-8-5.7-8-10.5V5Z',
@@ -644,7 +675,11 @@ function isIconSet(value: unknown): value is IconSet {
 }
 
 function assertViewBox(viewBox: unknown, label: string): void {
-  const parts = typeof viewBox === 'string' ? viewBox.trim().split(/[\s,]+/).map(Number) : [];
+  // `Number()` alone accepts `0x10`, `0b1`, `Infinity` and empty strings; only the SVG number
+  // grammar, separated by whitespace and/or one comma, is a valid viewBox. `1e999` still fails
+  // the finiteness check below.
+  const tokens = typeof viewBox === 'string' ? viewBox.trim().split(/\s*,\s*|\s+/) : [];
+  const parts = tokens.every((token) => SVG_NUMBER.test(token)) ? tokens.map(Number) : [];
   if (
     parts.length !== 4 || parts.some((part) => !Number.isFinite(part)) || parts[2] <= 0 ||
     parts[3] <= 0

@@ -60,3 +60,25 @@ Deno.test('the server-rendered toggle is a collapsed button that never submits',
   assertMatch(html, /aria-label="Open sidebar"/);
   assertMatch(html, /data-scope="sidebar-toggle"/);
 });
+
+Deno.test('the closed mobile drawer is hidden by CSS before the toggle hydrates', async () => {
+  const css = await Deno.readTextFile(
+    new URL('../../../../registry/styles/layouts.css', import.meta.url),
+  );
+  const drawer =
+    css.match(/@media \(max-width: 1024px\) \{\n {2}\.ns-dashboard \{[\s\S]*?\n\}/)?.[0] ??
+      '';
+  // Closed (no `data-state` yet, or `rest`) is hidden from Tab and the accessibility tree; the
+  // hiding waits for the slide-out, and opening shows the drawer at once.
+  assertMatch(
+    drawer,
+    /\n {2}\.ns-dashboard__sidebar \{[^}]*visibility: hidden;[^}]*visibility 0s 200ms;[^}]*\}/,
+  );
+  assertMatch(
+    drawer,
+    /\.ns-dashboard__sidebar\[data-state='open'\] \{[^}]*visibility: visible;[^}]*transition-delay: 0s;/,
+  );
+  // Desktop never hides the sidebar.
+  const desktop = css.slice(0, css.indexOf('@media (max-width: 1024px) {\n  .ns-dashboard {'));
+  assert(!/\.ns-dashboard__sidebar \{[^}]*visibility/.test(desktop));
+});

@@ -135,8 +135,16 @@ fixture cases.
 `SidebarShell` and `SidebarToggle` owners around Button, Spinner and Icon fixtures; the drawer's
 fixed layout and scroll lock would otherwise affect the shared fixture page. It checks the closed
 drawer is inert and skipped by Tab at 320 and 390 pixels, keyboard open, Escape and backdrop focus
-return, desktop resize, a busy Button keeping focus and width, forced-colors spinner contrast, and
-icon strokes rasterized at 14, 16, 20 and 24 pixels against a scaling-stroke control. Screenshots under `test-results/gaps` are local review evidence. This is a separate
+return, Tab-out never focusing a covered control, toggle unmount and route-transition cleanup,
+desktop resize, a busy Button keeping focus, width and label position under real repeat clicks and
+blocking implicit form submission, forced-colors spinner contrast, a visible geometric `info` dot,
+and icon strokes rasterized at 14, 16, 20 and 24 pixels against a scaling-stroke control.
+
+`gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
+the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
+does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to
+check the drawer before hydration at 320, 390 and 1280 pixels and an `IconProvider` across the
+island boundary. Screenshots under `test-results/gaps` are local review evidence. This is a separate
 local gate; the default gallery CI config does not run it implicitly.
 
 To save a new, dated baseline after a successful run:

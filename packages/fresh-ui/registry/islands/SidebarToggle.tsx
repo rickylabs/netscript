@@ -48,10 +48,13 @@ function focusFirst(container: HTMLElement): void {
 /**
  * Toggles the mobile dashboard sidebar and its backdrop state.
  *
- * Below the drawer breakpoint the closed sidebar is `inert`, so its off-screen links are neither
- * Tab stops nor exposed to assistive technology. Opening moves focus into the drawer; Escape or
- * the backdrop closes it, restores page scrolling and returns focus to this trigger. Moving focus
- * out of the drawer, following one of its links or widening past the breakpoint also closes it.
+ * Below the drawer breakpoint `layouts.css` hides the closed sidebar from first paint, before this
+ * island hydrates; once hydrated the closed sidebar is also `inert`, so its off-screen links are
+ * neither Tab stops nor exposed to assistive technology. Opening moves focus into the drawer;
+ * Escape or the backdrop closes it, restores page scrolling and returns focus to this trigger.
+ * Moving focus out of the drawer (including tabbing past its last link onto this trigger, which the
+ * open drawer covers), following one of its links or widening past the breakpoint also closes it.
+ * Unmounting the toggle returns the drawer and backdrop to their closed state.
  * @param props Button, selector, breakpoint, and icon overrides for the toggle.
  * @returns A hydrated sidebar toggle button.
  */
@@ -75,15 +78,34 @@ export default function SidebarToggle({
   useEffect(() => {
     if (typeof globalThis.matchMedia !== 'function') return;
     const query = globalThis.matchMedia(mobileQuery);
+    const sidebar = document.querySelector<HTMLElement>(sidebarSelector);
+    // Narrowing hides the closed drawer (`layouts.css`), and the browser may drop focus from it to
+    // <body> before this media query change arrives. Remember a sidebar element that lost focus to
+    // nowhere because it became hidden, so the trigger can take focus instead.
+    let stranded = false;
+    const handleSidebarFocusOut = (event: FocusEvent) => {
+      stranded = event.relatedTarget === null && event.target instanceof Element &&
+        getComputedStyle(event.target).visibility === 'hidden';
+    };
     const sync = () => {
+      const focus = document.activeElement;
+      const lost = focus === null || focus === document.body;
+      if (query.matches && (sidebar?.contains(focus) || (stranded && lost))) {
+        triggerRef.current?.focus();
+      }
+      stranded = false;
       setMobile(query.matches);
       // The desktop layout ignores the drawer state; never carry an open drawer across.
       if (!query.matches) setOpen(false);
     };
     sync();
     query.addEventListener('change', sync);
-    return () => query.removeEventListener('change', sync);
-  }, [mobileQuery]);
+    sidebar?.addEventListener('focusout', handleSidebarFocusOut);
+    return () => {
+      query.removeEventListener('change', sync);
+      sidebar?.removeEventListener('focusout', handleSidebarFocusOut);
+    };
+  }, [mobileQuery, sidebarSelector]);
 
   useEffect(() => {
     const sidebar = document.querySelector<HTMLElement>(sidebarSelector);
@@ -107,15 +129,26 @@ export default function SidebarToggle({
       triggerRef.current?.focus();
       setOpen(false);
     };
+    // Tab moves focus as its default action, after keydown: remember it for the next focusin.
+    let tabbing = false;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') tabbing = true;
       if (event.key !== 'Escape') return;
       event.preventDefault();
       closeToTrigger();
     };
+    const handlePointerDown = () => {
+      tabbing = false;
+    };
     const handleFocusIn = (event: FocusEvent) => {
       const target = event.target;
+      const viaTab = tabbing;
+      tabbing = false;
       if (!(target instanceof Node) || sidebar?.contains(target)) return;
-      if (triggerRef.current?.contains(target)) return;
+      // A pointer press on the trigger focuses it before its click toggles the drawer, so keep the
+      // drawer open for that click. Tabbing onto the trigger lands on a control the open drawer
+      // covers: close the drawer so the focused trigger is visible again.
+      if (!viaTab && triggerRef.current?.contains(target)) return;
       setOpen(false);
     };
     const handleSidebarClick = (event: MouseEvent) => {
@@ -123,6 +156,7 @@ export default function SidebarToggle({
     };
 
     document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('pointerdown', handlePointerDown, true);
     document.addEventListener('focusin', handleFocusIn);
     backdrop?.addEventListener('click', closeToTrigger);
     sidebar?.addEventListener('click', handleSidebarClick);
@@ -130,12 +164,25 @@ export default function SidebarToggle({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('pointerdown', handlePointerDown, true);
       document.removeEventListener('focusin', handleFocusIn);
       backdrop?.removeEventListener('click', closeToTrigger);
       sidebar?.removeEventListener('click', handleSidebarClick);
       body.style.overflow = previousOverflow;
     };
   }, [backdropSelector, mobile, open, sidebarSelector]);
+
+  // Unmounting (a route or partial swap that drops this island while the shell stays) must not
+  // strand an open drawer or backdrop with no trigger left to close them. Return both to the
+  // closed server-rendered state: `layouts.css` keeps a closed mobile drawer hidden, and dropping
+  // the island-owned `inert` keeps a later desktop layout navigable.
+  useEffect(() => () => {
+    const sidebar = document.querySelector<HTMLElement>(sidebarSelector);
+    const backdrop = document.querySelector<HTMLElement>(backdropSelector);
+    sidebar?.setAttribute('data-state', 'rest');
+    backdrop?.setAttribute('data-state', 'rest');
+    sidebar?.removeAttribute('inert');
+  }, [backdropSelector, sidebarSelector]);
 
   useEffect(() => {
     globalThis.addEventListener('popstate', close);

@@ -656,6 +656,8 @@
     display: flex;
   }
 
+  /* Closed means hidden from first paint, before SidebarToggle hydrates: `visibility` keeps the
+     off-screen links out of the Tab order and the accessibility tree. It flips after the slide. */
   .ns-dashboard__sidebar {
     position: fixed;
     top: 0;
@@ -663,11 +665,16 @@
     z-index: var(--ns-z-overlay);
     width: 280px;
     transform: translateX(-100%);
-    transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+    visibility: hidden;
+    transition:
+      transform 200ms cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s 200ms;
   }
 
   .ns-dashboard__sidebar[data-state='open'] {
     transform: translateX(0);
+    visibility: visible;
+    transition-delay: 0s;
   }
 
   .ns-dashboard__sidebar-backdrop {

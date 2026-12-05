@@ -90,7 +90,7 @@ export function Button(props: ButtonProps): VNode {
     ? (
       <span
         aria-hidden='true'
-        class='ns-spinner'
+        class='ns-spinner ns-btn__spinner'
         data-size='sm'
         data-part='root'
         data-scope='spinner'
@@ -188,15 +188,15 @@ export function Button(props: ButtonProps): VNode {
     onClick,
     ...buttonProps
   } = props;
-  // A busy button stays focusable: native `disabled` would drop focus to <body>. It announces
-  // itself as unavailable, cannot submit a form, and ignores activation until loading ends.
+  // A busy button stays focusable: native `disabled` would drop focus to <body>. It keeps its
+  // `type` so it stays the form's default button: implicit submission (Enter in a text field) fires
+  // a click at it, and the canceled click blocks that submission and every repeat activation.
   const busy = loading && !disabled;
-  const buttonType = busy ? 'button' : type;
 
   return (
     <button
       {...buttonProps}
-      type={buttonType}
+      type={type}
       disabled={disabled}
       aria-disabled={busy ? 'true' : buttonProps['aria-disabled']}
       aria-busy={loading ? 'true' : undefined}

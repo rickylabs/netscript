@@ -27,8 +27,16 @@ Deno.test('a busy button stays focusable: aria-disabled and aria-busy, never nat
   assertMatch(tag, /aria-disabled="true"/);
   assertMatch(tag, /aria-busy="true"/);
   assertMatch(tag, /data-state="loading"/);
-  // A busy submit button must not submit its form a second time.
-  assertMatch(tag, /type="button"/);
+  // It stays the form's default button; its canceled click blocks implicit and repeat submission.
+  assertMatch(tag, /type="submit"/);
+});
+
+Deno.test('a busy submit button cancels the click that implicit submission fires at it', () => {
+  let calls = 0;
+  const busy = Button({ type: 'submit', loading: true, onClick: () => calls++, children: 'Save' });
+  assertStrictEquals((busy as unknown as ElementLike).props.type, 'submit');
+  assertStrictEquals(activate(busy).prevented, true);
+  assertStrictEquals(calls, 0);
 });
 
 Deno.test('a busy button ignores activation without calling the caller handler', () => {
@@ -81,27 +89,43 @@ Deno.test('a busy or disabled link ignores activation and drops its href', () =>
 Deno.test('the loading spinner replaces the leading icon in the spinner part', () => {
   const html = render(<Button loading icon={<svg data-icon='lead' />}>Save</Button>);
   assert(!html.includes('data-icon="lead"'), 'the icon is swapped out while busy');
-  assertMatch(html, /data-part="spinner"[^>]*>\s*<span[^>]*class="ns-spinner"/);
+  assertMatch(html, /data-part="spinner"[^>]*>\s*<span[^>]*class="ns-spinner ns-btn__spinner"/);
   const iconButton = rootTag(render(<IconButton label='Refresh' icon='↻' loading />));
   assertMatch(iconButton, /aria-busy="true"/);
   assert(!/\sdisabled(?:[\s=>])/.test(iconButton), iconButton);
 });
 
-Deno.test('button and spinner CSS size the spinner like the icon it replaces', async () => {
+Deno.test('button and spinner CSS give a default Icon and the spinner one icon slot', async () => {
   const buttonCss = await Deno.readTextFile(
     new URL('../../../../registry/components/ui/button.css', import.meta.url),
   );
   const spinnerCss = await Deno.readTextFile(
     new URL('../../../../registry/components/ui/spinner.css', import.meta.url),
   );
+  for (
+    const [selector, token, fallback] of [
+      ['\\.ns-btn', 'md', 16],
+      ["\\.ns-btn\\[data-size='sm'\\]", 'sm', 14],
+      ["\\.ns-btn\\[data-size='lg'\\]", 'lg', 20],
+    ] as const
+  ) {
+    assertMatch(
+      buttonCss,
+      new RegExp(
+        `\\n${selector} \\{\\s*--ns-btn-icon: var\\(--ns-size-icon-${token}, ${fallback}px\\);`,
+      ),
+    );
+  }
   assertMatch(
     buttonCss,
-    /\.ns-btn \.ns-spinner \{[^}]*width: var\(--ns-size-icon-md, 16px\);[^}]*height: var\(--ns-size-icon-md, 16px\);/,
+    /svg\[data-scope='icon'\]\[width='1em'\],\n\.ns-btn \.ns-btn__spinner \{[^}]*width: var\(--ns-btn-icon\);[^}]*height: var\(--ns-btn-icon\);/,
   );
+  // Busy buttons keep pointer input so a repeat click cannot drop focus to <body>.
   assertMatch(
     buttonCss,
-    /\.ns-btn\[data-size='sm'\] \.ns-spinner \{[^}]*width: var\(--ns-size-icon-sm, 16px\);[^}]*height: var\(--ns-size-icon-sm, 16px\);/,
+    /\.ns-btn:disabled,\n\.ns-btn\[aria-disabled='true'\]:not\(\[data-state='loading'\]\) \{\s*pointer-events: none;/,
   );
+  assertEquals(buttonCss.match(/pointer-events: none/g)?.length, 1);
   assertMatch(spinnerCss, /\.ns-spinner \{[^}]*box-sizing: border-box;/);
   const forced = spinnerCss.match(/@media \(forced-colors: active\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   for (

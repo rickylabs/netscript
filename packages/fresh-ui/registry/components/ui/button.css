@@ -30,9 +30,15 @@
 .ns-btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
-  pointer-events: none;
   box-shadow: none;
   transform: none;
+}
+
+/* A busy button keeps pointer input: a repeat click lands on it, keeping focus, and its
+   activation guard ignores the click. Passing it through would drop focus to <body>. */
+.ns-btn:disabled,
+.ns-btn[aria-disabled='true']:not([data-state='loading']) {
+  pointer-events: none;
 }
 
 /* Loading: the button is inert but visibly working, not half-dead. */
@@ -41,16 +47,35 @@
   opacity: 0.85;
 }
 
-/* Inside a button the spinner follows the label color and fills the icon box. */
-.ns-btn .ns-spinner {
-  color: inherit;
-  width: var(--ns-size-icon-md, 16px);
-  height: var(--ns-size-icon-md, 16px);
+.ns-btn[data-state='loading']:is(:hover, :active) {
+  box-shadow: none;
+  transform: none;
 }
 
-.ns-btn[data-size='sm'] .ns-spinner {
-  width: var(--ns-size-icon-sm, 16px);
-  height: var(--ns-size-icon-sm, 16px);
+/* One icon slot per size: a default-size Icon and the busy spinner share its box, so swapping
+   one for the other moves neither the label nor the button edge. */
+.ns-btn {
+  --ns-btn-icon: var(--ns-size-icon-md, 16px);
+}
+
+.ns-btn[data-size='sm'] {
+  --ns-btn-icon: var(--ns-size-icon-sm, 14px);
+}
+
+.ns-btn[data-size='lg'] {
+  --ns-btn-icon: var(--ns-size-icon-lg, 20px);
+}
+
+.ns-btn :is([data-part='icon-start'], [data-part='icon-end']) > svg[data-scope='icon'][width='1em'],
+.ns-btn .ns-btn__spinner {
+  flex-shrink: 0;
+  width: var(--ns-btn-icon);
+  height: var(--ns-btn-icon);
+}
+
+/* Inside a button the spinner follows the label color. */
+.ns-btn .ns-btn__spinner {
+  color: inherit;
 }
 
 /* Primary — copper action with 3D shadow depth */

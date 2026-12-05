@@ -83,7 +83,7 @@ from `@netscript/fresh-ui/primitives`.
 | `Icon`                                                                                               | component                | Renders a named stroke-SVG icon (`IconName`) at a given `IconSize`, forwarding standard SVG attributes. |
 | `ICON_PATHS`                                                                                         | const                    | The Lucide stroke paths for every built-in icon name.                                                   |
 | `ICON_SETS`                                                                                          | const                    | Curated built-in icon sets: `lucide` (default), `minimal`, `geometric` and `sharp`.                     |
-| `defineIconSet`                                                                                      | function                 | Validates and freezes an icon set: a glyph table on its own `viewBox`, with stroke defaults.            |
+| `defineIconSet`                                                                                      | function                 | Validates an icon set (SVG-number `viewBox`, glyphs, stroke defaults) and returns a frozen deep copy.   |
 | `IconProvider` / `useIconSet`                                                                        | component / hook         | Provide an icon set to descendant icons, and read the provided set.                                     |
 | `IconNameRegistry`                                                                                   | interface                | Declaration-merging seam that widens `IconName` with application glyph names.                           |
 | `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule and solid fill.     |
@@ -116,6 +116,31 @@ const appIcons = defineIconSet({
 <IconProvider iconSet={appIcons}>
   <Icon name='brand-mark' title='Brand' />
 </IconProvider>;
+```
+
+`defineIconSet` copies the glyph table and every path list before freezing them, so later changes to
+the arrays or objects you passed in never alter a registered set.
+
+`IconProvider` is Preact context, and context does not cross a Fresh 2.x server-to-island boundary.
+An island hydrates from its serialized props alone: a provider in a route or layout reaches the
+island's server-rendered markup, but icons the hydrated island renders fall back to Lucide. Provide
+the set inside the island instead, either by importing it in the island module or by passing it as
+a serializable prop (an icon set is plain data) and wrapping the island's content:
+
+```tsx
+// islands/Toolbar.tsx
+import { Icon, IconProvider, type IconSet } from '@netscript/fresh-ui/primitives';
+
+export default function Toolbar({ iconSet }: { iconSet: IconSet }) {
+  return (
+    <IconProvider iconSet={iconSet}>
+      <Icon name='brand-mark' title='Brand' />
+    </IconProvider>
+  );
+}
+
+// routes/index.tsx renders the island with the set as a prop
+<Toolbar iconSet={appIcons} />;
 ```
 
 ## Status and risk tone helpers
