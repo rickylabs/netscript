@@ -22,7 +22,7 @@
    - S4c (+2 → 18): `createServiceMcpStdioServer(service: Readonly<{ readonly name: string; readonly mcp?: StartedMcpSurface; stop(): Promise<void> }>, options?)` (runtime) + `ServiceMcpStdioHandle` (type). Structural parameter keeps standalone `./src/mcp/mod.ts` free of `private-type-ref`.
 4. **`@netscript/plugin` (`createPluginService`)**: optional `mcp?: ServiceMcpMount` binding canonical nested `router` only (`+0` exports).
 5. **`@netscript/telemetry/mcp` (Arch 2, new subpath `./src/orpc/mcp-mod.ts`, 6 symbols ≤ 20; `+0` on `attributes.ts` & `orpc.ts`, `telemetry/src/` stays `12/12`)**:
-   - Runtime (2): `MCP_ATTRS` (S1), `createMcpTelemetryPlugin` (S5) using oRPC v2 `after: ['~tracing']` with outer `routingInterceptors` async-iterator `onFinish` ending explicit `SpanKind.SERVER` `mcp.tools/call` strictly post-drain, `@opentelemetry/core@^2.12.1` `W3CTraceContextPropagator` + `W3CBaggagePropagator` (malformed `%` safe, zero OTel 3.x migration), and pull + cleanup ALS detachment.
+   - Runtime (2): `MCP_ATTRS` (S1), `createMcpTelemetryPlugin` (S5) using oRPC v2 `after: ['~tracing']` with outer `routingInterceptors` async-iterator `onFinish` ending explicit `SpanKind.SERVER` `mcp.tools/call` strictly post-drain, `@opentelemetry/core` on the [#2832](https://github.com/rickylabs/netscript/issues/2832) OTel pins `W3CTraceContextPropagator` + `W3CBaggagePropagator` (malformed `%` safe; amended 2026-12-05), and pull + cleanup ALS detachment.
    - Types (4): `McpAttrKey` (S1), `McpTelemetryPluginOptions`, `McpTraceParentResolution`, `McpTelemetrySpanContext` (S5).
 
 ### Commit Slices, Ratified Scope & Release Gate
@@ -78,3 +78,9 @@
 - Owner decisions: (1) `D3` amended — final `B5` caps via a NetScript `server.registerTool` wrapper (`installResultCaps` in `output-guard.ts`, installed by `registrar.ts`; one `JSON.stringify` per call); #2592 is no longer a blocker. (2) `D4` amended — workspace OTel pins move first in [#2832](https://github.com/rickylabs/netscript/issues/2832); S5 depends on it.
 - Added Probe M7 `probes/mcp-register-tool-cap-probe.ts` (`5 passed | 0 failed`): under-cap passthrough with 1 stringify, `maxResultBytes` on the text copy with 0 stringify, `maxWireResultBytes` on the final result, `isError` envelope passing SDK output validation, per-message and cumulative progress caps closing the source iterator, and a no-wrapper control.
 - Revised `rfcs/0016-orpc-v2-auto-mcp.md` (status, D3/D4, problems 5 and 7, §4.3 pipeline, §5, §6, probe table, §9, S0/S2/S3/S4c/S5, drawbacks, alternatives, breaking changes, unresolved questions) and plan/supervisor/context-pack/research/drift. S0 is now 11 files.
+
+### 2026-12-05 — Hydrogen Confirmation R3 (`e34891569` → `PASS_PLAN`)
+- Antigravity quota exhausted, so the owner routed this round to Hydrogen on the GitHub Copilot provider. Verdict `PASS_PLAN`, `0` blocking findings. The reviewer re-read `@orpc/mcp@2.0.0-beta.54` and SDK `2.4.0` source and confirmed the wrapper sees the final `CallToolResult`, the ctx spread keeps every `mcpReq` field, and the `isError` envelope skips output validation.
+- Advisories applied: stale OTel parenthetical in this worklog's design summary; Probe M7 added to the RFC §8 and context-pack command lists and the RFC problem-statement probe list; `research.md` empty-iterator line now carries the SDK `2.4.0` correction; S3 rows (RFC + plan) now require a per-tool `mcpMeta({ maxResultBytes })` lookup by tool name and progress-overflow tests under both `responseMode: 'json'` and `'auto'` (SSE).
+- Hydrogen round count on this RFC: R2 (Antigravity) + R3 (Copilot) = 2 of max 3.
+
