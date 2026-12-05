@@ -186,14 +186,39 @@ export function articleToMarkdown(article: Element, origin: URL): string {
     .trim() + '\n';
 }
 
-/** Serialize an element's children as a sequence of Markdown blocks. */
+/**
+ * Serialize an element's children as a sequence of Markdown blocks.
+ *
+ * Consecutive inline nodes form one paragraph. Without this, a block sibling (a `<pre>` in a
+ * callout body, a nested list in a list item) would turn each text node and `<code>` around
+ * it into a separate paragraph and drop its inline formatting.
+ */
 function childBlocks(el: Element | ParentNode, origin: URL): string {
   const parts: string[] = [];
+  let inline = '';
+  const flushInline = () => {
+    const text = inline.trim();
+    if (text) parts.push(text);
+    inline = '';
+  };
   for (const child of Array.from(el.childNodes)) {
+    if (isInlineNode(child)) {
+      inline += inlineMd(child, origin);
+      continue;
+    }
+    flushInline();
     const block = blockMd(child, origin);
     if (block && block.trim()) parts.push(block.trim());
   }
+  flushInline();
   return parts.join('\n\n');
+}
+
+/** Text, comments and phrasing elements without block children belong to the current paragraph. */
+function isInlineNode(node: ChildNode): boolean {
+  if (node.nodeType !== NODE_ELEMENT) return true;
+  const el = node as Element;
+  return !BLOCK_TAGS.has(el.tagName.toLowerCase()) && !hasBlockChild(el);
 }
 
 function hasBlockChild(el: Element): boolean {
@@ -342,6 +367,7 @@ function inlineMd(node: ChildNode, origin: URL): string {
     case 'button':
     case 'script':
     case 'style':
+    case 'template':
       return '';
     default:
       return inlineChildren(el, origin);

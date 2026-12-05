@@ -28,6 +28,54 @@ export function inlineCode(value: string): string {
   );
 }
 
+/**
+ * Inline formatting an author may write in a component string. Matched case-sensitively, so a
+ * type parameter such as `<S>` or `<B>` is never read as a tag.
+ */
+const INLINE_TEXT_TAGS = new Set([
+  'a',
+  'abbr',
+  'br',
+  'code',
+  'em',
+  'kbd',
+  'mark',
+  'small',
+  'span',
+  'strong',
+  'sub',
+  'sup',
+]);
+
+/** Escape every `<` that does not open or close an allowed inline tag. */
+function escapePlaceholders(html: string): string {
+  return html.replace(
+    /<\/?([A-Za-z][^\s<>/]*)[^<>]*>|</g,
+    (token, name?: string) =>
+      name !== undefined && INLINE_TEXT_TAGS.has(name) ? token : escapeHtml(token),
+  );
+}
+
+/**
+ * Render an author string from a component argument (the `ic` filter): backtick spans become
+ * inline code and inline formatting tags pass through. Any other `<…>`, such as a type
+ * parameter (`defineFreshApp<State>`) or a placeholder (`--ns-<intent>-subtle`), renders as
+ * literal text instead of being parsed as an unknown element that swallows it.
+ */
+export function inlineText(value: string): string {
+  let html = '';
+  let last = 0;
+  for (const match of value.matchAll(/(<code\b[^>]*>)([\s\S]*?)<\/code>|`([^`]+)`/g)) {
+    html += escapePlaceholders(value.slice(last, match.index));
+    const [whole, open, code, backtick] = match;
+    html += backtick === undefined
+      ? `${open}${escapePlaceholders(code)}</code>`
+      : `<code>${escapeHtml(backtick)}</code>`;
+    last = match.index + whole.length;
+  }
+  return html + escapePlaceholders(value.slice(last));
+}
+
 function escapeAttribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 }
@@ -56,7 +104,8 @@ export const CALLOUT_CLOSE_HTML = '</div>\n</aside>';
 
 /**
  * The whole callout: the `calloutHtml` filter behind `comp.callout`.
- * A `title` replaces the label, with backtick spans rendered as inline code.
+ * A `title` replaces the label and renders like other component strings (see `inlineText`).
+ * The body is already-rendered HTML, so only its backtick spans change.
  */
 export function renderCallout(
   content: unknown,
@@ -64,7 +113,7 @@ export function renderCallout(
   title?: unknown,
   alert?: unknown,
 ): string {
-  const label = title ? inlineCode(String(title)) : undefined;
+  const label = title ? inlineText(String(title)) : undefined;
   return calloutOpenHtml(type, label, alert ? String(alert) : undefined) +
     inlineCode(String(content ?? '')) + CALLOUT_CLOSE_HTML;
 }
