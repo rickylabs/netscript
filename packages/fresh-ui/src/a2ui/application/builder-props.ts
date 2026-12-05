@@ -408,7 +408,7 @@ export interface FreshUiStatsGridProps extends FreshUiBuilderBaseProps {
   /** Grid column count. */
   readonly columns?: '2' | '3' | '4';
   /** Joined cell borders toggle. */
-  readonly joined?: 'false' | 'true';
+  readonly joined?: boolean;
   /** Stat label slot child. */
   readonly label?: A2uiChildInput;
   /** Stat value slot child. */
