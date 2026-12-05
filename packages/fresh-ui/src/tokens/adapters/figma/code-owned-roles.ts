@@ -1,4 +1,4 @@
-import type { TokenPreset } from './token-contract.ts';
+import type { TokenPreset } from '../../domain/token-contract.ts';
 
 /** One code-owned motion role whose literal the importer lifts into a primitive. */
 export interface CodeOwnedMotionRole {
