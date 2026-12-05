@@ -1,4 +1,4 @@
-import { expect, type Response as BrowserResponse, test } from '@playwright/test';
+import { expect, type Page, type Response as BrowserResponse, test } from '@playwright/test';
 import type { ComponentCatalog } from '../../docs-site/fresh-ui/catalog.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -10,6 +10,20 @@ import { analyzeStylePolicy } from '../../docs-site/style-policy.ts';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SITE = resolve(REPO, 'docs/site/_site/assets/fresh-ui');
+
+/** Choose a builder option the way a person does: open its picker, then click its label. */
+async function pick(page: Page, name: string, value: string): Promise<void> {
+  const input = page.locator(`[data-builder] input[name="${name}"][value="${value}"]`);
+  const picker = page.locator(`[data-pick="${name}"]`);
+  if (
+    await picker.count() && !(await picker.evaluate((node) => (node as HTMLDetailsElement).open))
+  ) {
+    await picker.locator('> summary').click();
+  }
+  await page.locator(`[data-builder] label:has(> input[name="${name}"][value="${value}"])`).click();
+  await expect(input).toBeChecked();
+}
+const checkedTheme = (page: Page) => page.locator('[data-builder] input[name="theme"]:checked');
 
 test(
   'isolated preview CSS matches canonical registry sources and keeps its authored style policy',
@@ -104,7 +118,7 @@ for (
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(path);
     const component = path === 'create/'
-      ? 'workspace'
+      ? 'overview'
       : path.includes('command-palette')
       ? 'command-palette'
       : 'button';
@@ -143,10 +157,11 @@ for (
 
 test('builder shares the CLI code and imports a preset without inventing axes', async ({ page }) => {
   await page.goto('create/');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   const catalog: ComponentCatalog = await (await page.request.get('assets/fresh-ui/catalog.json'))
     .json();
   const frame = page.frameLocator('[data-component-preview]');
-  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'workspace');
+  await expect(frame.locator('html')).toHaveAttribute('data-preview-ready', 'overview');
   const computed = () =>
     frame.locator('html').evaluate((root) => {
       const style = getComputedStyle(root);
@@ -161,40 +176,150 @@ test('builder shares the CLI code and imports a preset without inventing axes', 
   const effective = (id: string) => {
     const preset = catalog.presets.find((p) => p.id === id)!;
     return {
-      radius: preset.values['radius-control'],
+      radius: preset.radius!,
       font: preset.values['font-sans'].replace(/["']/g, '').replace(/\s*,\s*/g, ','),
     };
   };
+  const payload = async () => {
+    const code = await page.locator('[data-preset-code]').inputValue();
+    expect(code).toMatch(/^ns1_/);
+    return page.evaluate(
+      (code) => JSON.parse(atob(code.slice(4).replaceAll('-', '+').replaceAll('_', '/'))),
+      code,
+    );
+  };
   expect(await computed()).toEqual(effective('studio-utility'));
-  await page.locator('[data-preset-choice]').selectOption('studio-cloud');
-  await expect(page.locator('[data-effective="accent"]')).toHaveText('Blue');
-  const code = await page.locator('[data-preset-code]').inputValue();
-  expect(code).toMatch(/^ns1_/);
-  const payload = await page.evaluate(
-    (code) => JSON.parse(atob(code.slice(4).replaceAll('-', '+').replaceAll('_', '/'))),
-    code,
-  );
-  expect(payload).toEqual({ version: 1, theme: 'studio-cloud', style: 'style-utility' });
-  await expect(page.frameLocator('[data-component-preview]').locator('html')).toHaveAttribute(
-    'data-flavor',
-    'cloud',
-  );
+  await pick(page, 'theme', 'studio-cloud');
+  await expect(page.locator('[data-current="accent"]')).toHaveText('Blue');
+  expect(await payload()).toEqual({ version: 1, theme: 'studio-cloud', style: 'style-utility' });
+  await expect(frame.locator('html')).toHaveAttribute('data-flavor', 'cloud');
   expect(await computed()).toEqual(effective('studio-cloud'));
-  await expect(page.locator('[data-preset-command="init"]')).toContainText(code);
-  await expect(page.locator('[data-preset-command="ui:apply"]')).toContainText(code);
+  const code = await page.locator('[data-preset-code]').inputValue();
+  for (const command of ['init', 'ui:apply', 'task']) {
+    await expect(page.locator(`[data-preset-command="${command}"]`)).toContainText(code);
+  }
+  await expect(page.locator('[data-diff-row="theme"]')).toHaveAttribute('data-changed', '');
+  await expect(page.locator('[data-diff-summary]')).toContainText('differ from the default');
   await page.reload();
-  await expect(page.locator('[data-preset-choice]')).toHaveValue('studio-cloud');
+  await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.locator('input[name="preset"]').fill('ns1_broken');
   await page.getByRole('button', { name: 'Apply preset code' }).click();
   await expect(page.locator('[data-builder-status]')).toContainText('Invalid UI preset code');
-  await expect(page.locator('[data-preset-choice]')).toHaveValue('studio-cloud');
+  await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.locator('input[name="preset"]').fill('ns2_e30');
   await page.getByRole('button', { name: 'Apply preset code' }).click();
   await expect(page.locator('[data-builder-status]')).toHaveText('Unsupported UI preset version');
-  await expect(page.locator('[data-preset-choice]')).toHaveValue('studio-cloud');
+  await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   await page.goto('create/?preset=' + 'x'.repeat(5_000));
   await expect(page.locator('[data-builder-status]')).toContainText('exceeds 4096 characters');
-  await expect(page.locator('[data-preset-choice]')).toHaveValue('studio-utility');
+  await expect(checkedTheme(page)).toHaveValue('studio-utility');
+});
+
+test('builder facets, icons, screens and scheme drive the live preview', async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('create/');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  const root = page.frameLocator('[data-component-preview]').locator('html');
+  await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+  // A facet selects the closest shipped preset and says so.
+  await pick(page, 'accent', 'Violet');
+  await expect(checkedTheme(page)).toHaveValue('studio-playful');
+  await expect(page.locator('[data-builder-status]')).toHaveText(
+    'Studio Playful is the closest shipped preset.',
+  );
+  await expect(root).toHaveAttribute('data-preset', 'studio-playful');
+  await expect(page.locator('[data-builder] input[name="radius"]:checked')).toHaveValue('999px');
+  // The icon set is live in the preview and carried by the code.
+  await pick(page, 'icons', 'sharp');
+  await expect(root).toHaveAttribute('data-icons', 'sharp');
+  await expect(
+    page.frameLocator('[data-component-preview]').locator('svg[data-scope="icon"]').first(),
+  ).toHaveAttribute('stroke-linecap', 'square');
+  await expect(page.locator('[data-icon-note]')).toBeVisible();
+  const code = await page.locator('[data-preset-code]').inputValue();
+  expect(
+    await page.evaluate(
+      (code) => JSON.parse(atob(code.slice(4).replaceAll('-', '+').replaceAll('_', '/'))),
+      code,
+    ),
+  ).toEqual({ version: 1, theme: 'studio-playful', style: 'style-utility', iconLibrary: 'sharp' });
+  await expect(page).toHaveURL(new RegExp('[?&]preset=' + code));
+  // Screens switch in place, and links inside the preview keep the screen control in sync.
+  await page.locator('[data-builder] label:has(> input[name="screen"][value="orders"])').click();
+  await expect(root).toHaveAttribute('data-preview-ready', 'orders');
+  await page.frameLocator('[data-component-preview]').getByRole('link', { name: 'SO-10482' })
+    .first().click();
+  await expect(root).toHaveAttribute('data-preview-ready', 'order');
+  await expect(page.locator('[data-builder] input[name="screen"][value="order"]')).toBeChecked();
+  await expect(page.locator('[data-full-page]')).toHaveAttribute('href', /component=order&/);
+  // The preview scheme is independent of the docs scheme once chosen.
+  const other = info.project.use.colorScheme === 'dark' ? 'light' : 'dark';
+  await page.locator(`[data-builder] label:has(> input[name="scheme"][value="${other}"])`).click();
+  await expect(root).toHaveAttribute('data-scheme', other);
+  await expect(page.locator('[data-builder]')).toHaveAttribute('data-scheme', other);
+  // Radio groups are keyboard operable.
+  await pick(page, 'theme', 'studio-utility');
+  await page.locator('[data-builder] input[name="theme"][value="studio-utility"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(checkedTheme(page)).toHaveValue('studio-cloud');
+  await expect(root).toHaveAttribute('data-preset', 'studio-cloud');
+  // Styles that have not shipped are shown as designed states, not missing controls.
+  await page.locator('[data-pick="menu"] > summary').click();
+  await expect(page.locator('[data-pick="menu"] .ns-coming')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('every registered preset renders in the builder in light and dark', async ({ page }, info) => {
+  test.skip(info.project.name !== 'light-1280', 'One complete census across both schemes.');
+  test.setTimeout(240_000);
+  const catalog: ComponentCatalog = await (await page.request.get('assets/fresh-ui/catalog.json'))
+    .json();
+  const registry: {
+    items: { type: string; meta?: { preset?: { id?: string } } }[];
+  } = JSON.parse(await readFile(resolve(REPO, 'packages/fresh-ui/registry.json'), 'utf8'));
+  const registered = registry.items.filter((item) => item.type === 'registry:theme')
+    .map((item) => item.meta?.preset?.id).filter(Boolean).sort();
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('create/');
+  await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+  const offered = await page.locator('[data-builder] input[name="theme"]').evaluateAll((inputs) =>
+    inputs.map((input) => (input as HTMLInputElement).value).sort()
+  );
+  expect(offered).toEqual(registered);
+  expect(catalog.presets.map((preset) => preset.id).sort()).toEqual(registered);
+  const frame = page.frameLocator('[data-component-preview]');
+  const root = frame.locator('html');
+  for (const preset of catalog.presets) {
+    await pick(page, 'theme', preset.id);
+    const backgrounds: string[] = [];
+    for (const scheme of ['light', 'dark']) {
+      await page.locator(`[data-builder] label:has(> input[name="scheme"][value="${scheme}"])`)
+        .click();
+      await expect(root).toHaveAttribute('data-preset', preset.id);
+      await expect(root).toHaveAttribute('data-scheme', scheme);
+      await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+      await expect(frame.locator('#preview .nw-app')).toHaveCount(1);
+      const state = await root.evaluate((html) => ({
+        sheet: [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')]
+          .some((link) =>
+            link.href.endsWith('/presets/' + html.dataset.preset + '.css') &&
+            link.sheet !== null
+          ),
+        radius: getComputedStyle(html).getPropertyValue('--ns-radius-control').trim(),
+        background: getComputedStyle(html).backgroundColor,
+        loading: document.querySelector('#preview > p')?.textContent ?? '',
+      }));
+      expect(state.sheet, preset.id + ' stylesheet').toBe(true);
+      expect(state.radius, preset.id + ' radius').toBe(preset.radius);
+      expect(state.loading, preset.id + ' loading notice').toBe('');
+      backgrounds.push(state.background);
+    }
+    expect(backgrounds[0], preset.id + ' designed dark scheme').not.toBe(backgrounds[1]);
+  }
+  expect(errors).toEqual([]);
 });
 
 test(
@@ -224,15 +349,22 @@ test(
     await page.goto('create/');
     await expect(page.frameLocator('[data-component-preview]').locator('html')).toHaveAttribute(
       'data-preview-ready',
-      'workspace',
+      'overview',
     );
     expect([...external]).toEqual([]);
     for (const preset of catalog.presets) {
-      await page.locator('[data-preset-choice]').selectOption(preset.id);
+      await pick(page, 'theme', preset.id);
       const root = page.frameLocator('[data-component-preview]').locator('html');
       await expect(root).toHaveAttribute('data-preset', preset.id);
-      await expect(root).toHaveAttribute('data-preview-ready', 'workspace');
+      await expect(root).toHaveAttribute('data-preview-ready', 'overview');
       expect([...external], preset.id).toEqual([]);
+    }
+    for (const screen of ['orders', 'order', 'command']) {
+      await page.locator(`[data-builder] label:has(> input[name="screen"][value="${screen}"])`)
+        .click();
+      await expect(page.frameLocator('[data-component-preview]').locator('html'))
+        .toHaveAttribute('data-preview-ready', screen);
+      expect([...external], screen).toEqual([]);
     }
     for (const component of catalog.components) {
       await page.goto(
@@ -278,7 +410,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   await expect(page.frameLocator('[data-component-preview]').locator('html'))
     .toHaveAttribute(
       'data-preview-ready',
-      'workspace',
+      'overview',
     );
   await page.waitForLoadState('networkidle');
   expect(failures).toEqual([]);
@@ -320,7 +452,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
   await expect(page.frameLocator('[data-component-preview]').locator('html')).toHaveAttribute(
     'data-preview-ready',
-    'workspace',
+    'overview',
   );
   await page.waitForLoadState('networkidle');
   expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(false);
@@ -328,9 +460,7 @@ test('builder initial requests obey payload budgets and defer the catalog, codec
   await measured('builderPresets');
   await page.locator('input[name="preset"]').fill('studio-cloud');
   await page.getByRole('button', { name: 'Apply preset code' }).click();
-  await expect(page.locator('[data-preset-choice]')).toHaveValue(
-    'studio-cloud',
-  );
+  await expect(checkedTheme(page)).toHaveValue('studio-cloud');
   expect(requests.some((url) => /\/preset-[^/]+\.js$/.test(url))).toBe(true);
   expect(requests.some((url) => /\/catalog\.json(?:$|\?)/.test(url))).toBe(
     false,

@@ -1,10 +1,19 @@
 import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import {
   COMPONENT_ROOT,
+  COMPONENT_STYLES,
   type ComponentCatalog,
   type ComponentPage,
+  DEFAULT_ICON_LIBRARY,
   DEFAULT_PRESET,
+  DEFAULT_SCREEN,
+  ICON_LIBRARIES,
+  PRESET_GROUPS,
+  type PresetChoice,
+  presetGroup,
+  type PresetSwatch,
   PREVIEW_ROOT,
+  SCREENS,
 } from './catalog.ts';
 
 export interface ReferencePage {
@@ -135,14 +144,329 @@ export function referencePages(catalog: ComponentCatalog): ReferencePage[] {
   return pages;
 }
 
-export function builderPage(catalog: ComponentCatalog): ReferencePage {
-  const preset = catalog.presets.find((preset) => preset.id === DEFAULT_PRESET)!;
-  const options = catalog.presets.map((p) =>
-    `<option value="${e(p.id)}"${p.id === DEFAULT_PRESET ? ' selected' : ''}>${e(p.id)}</option>`
+/** Builder facets, in panel order. Each maps to one property of a shipped preset. */
+export const BUILDER_FACETS = [
+  { key: 'accent', label: 'Accent' },
+  { key: 'gray', label: 'Base gray' },
+  { key: 'radius', label: 'Radius' },
+  { key: 'density', label: 'Density' },
+  { key: 'type', label: 'Type' },
+] as const;
+type FacetKey = typeof BUILDER_FACETS[number]['key'];
+
+const DENSITY_ORDER = ['Dense', 'Compact', 'Comfortable', 'Airy', 'Chunky'];
+const DENSITY_GAP: Readonly<Record<string, string>> = {
+  Dense: '2px',
+  Compact: '3px',
+  Comfortable: '5px',
+  Airy: '7px',
+  Chunky: '5px',
+};
+
+/** The value a preset contributes to one facet. */
+export function facetValue(preset: PresetChoice, key: FacetKey): string {
+  if (key === 'accent') return preset.accent;
+  if (key === 'gray') return preset.gray ?? '';
+  if (key === 'radius') return preset.radius ?? preset.values['radius-control'] ?? '';
+  if (key === 'density') return preset.sourceDensity ?? preset.density;
+  const fonts = preset.fonts;
+  if (!fonts) return preset.values['font-sans'] ?? '';
+  return fonts.heading === fonts.body ? fonts.heading : `${fonts.heading} + ${fonts.body}`;
+}
+
+const label = (preset: PresetChoice): string => preset.label ?? preset.id;
+const radiusLabel = (value: string): string =>
+  parseFloat(value) >= 999 ? 'Pill' : value === '0px' ? 'Square' : value;
+
+/** Thumbnail colors as inline custom properties; chrome around them uses only theme tokens. */
+function swatchStyle(
+  swatch: PresetChoice['swatch'],
+  keys: readonly (keyof PresetSwatch)[],
+): string {
+  if (!swatch) return '';
+  const short: Record<string, string> = {
+    bg: 'bg',
+    surface: 'sf',
+    fg: 'fg',
+    muted: 'mu',
+    border: 'bd',
+    primary: 'pr',
+    primaryFg: 'pf',
+    accent: 'ac',
+  };
+  const vars: string[] = [];
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const key of keys) {
+      const value = swatch[scheme][key];
+      if (Array.isArray(value)) {
+        value.forEach((step, index) =>
+          vars.push(`--sw-${scheme[0]}-${key === 'chart' ? 'c' : 'g'}${index + 1}:${step}`)
+        );
+      } else vars.push(`--sw-${scheme[0]}-${short[key]}:${value}`);
+    }
+  }
+  return ` style="${e(vars.join(';'))}"`;
+}
+
+const THUMB_KEYS = ['bg', 'surface', 'fg', 'muted', 'border', 'primary', 'chart'] as const;
+const thumb = (preset: PresetChoice, extra = ''): string =>
+  `<span class="ns-thumb${extra}" aria-hidden="true"${
+    swatchStyle(preset.swatch, THUMB_KEYS)
+  }><span class="ns-thumb__side"></span><span class="ns-thumb__main"><span class="ns-thumb__title"></span><span class="ns-thumb__kpis"><i></i><i></i><i></i></span><span class="ns-thumb__chart"><i></i><i></i><i></i><i></i><i></i></span></span></span>`;
+
+function picker(
+  key: string,
+  title: string,
+  current: string,
+  body: string,
+  options: { open?: boolean; visual?: string } = {},
+): string {
+  return `<details class="ns-pick" name="ns-pick" data-pick="${key}"${
+    options.open ? ' open' : ''
+  }><summary><span class="ns-pick__label">${title}</span><span class="ns-pick__value">${
+    options.visual ?? ''
+  }<span data-current="${key}">${
+    e(current)
+  }</span></span><span class="ns-pick__chevron" aria-hidden="true"></span></summary><div class="ns-pick__body">${body}</div></details>`;
+}
+
+const group = (legend: string, body: string, hidden = false): string =>
+  `<fieldset class="ns-pick__group"><legend${
+    hidden ? ' class="ns-sr-only"' : ''
+  }>${legend}</legend>${body}</fieldset>`;
+
+/** One representative preset per facet value; Studio flavors first, then catalog order. */
+function representatives(
+  presets: readonly PresetChoice[],
+  key: FacetKey,
+): Map<string, PresetChoice> {
+  const result = new Map<string, PresetChoice>();
+  const ordered = [
+    ...presets.filter((p) => p.language === 'studio'),
+    ...presets.filter((p) => p.language !== 'studio'),
+  ];
+  for (const preset of ordered) {
+    const value = facetValue(preset, key);
+    if (value && !result.has(value)) result.set(value, preset);
+  }
+  const values = [...result.keys()];
+  if (key === 'radius') values.sort((a, b) => parseFloat(a) - parseFloat(b));
+  if (key === 'density') {
+    values.sort((a, b) => DENSITY_ORDER.indexOf(a) - DENSITY_ORDER.indexOf(b));
+  }
+  if (key === 'type') values.sort((a, b) => a.localeCompare(b));
+  return new Map(values.map((value) => [value, result.get(value)!]));
+}
+
+function facetOption(key: FacetKey, value: string, preset: PresetChoice, checked: boolean): string {
+  const caption = key === 'radius' ? radiusLabel(value) : value;
+  const input = `<input type="radio" name="${key}" value="${e(value)}" data-label="${e(caption)}"${
+    checked ? ' checked' : ''
+  }>`;
+  if (key === 'type') {
+    // Family names, not glyph samples: this site hosts only the default preset's fonts.
+    const fonts = preset.fonts;
+    const detail = !fonts ? '' : fonts.heading === fonts.body ? 'One family' : `with ${fonts.body}`;
+    return `<label class="ns-option ns-option--type">${input}<span class="ns-option__text"><strong>${
+      e(fonts?.heading ?? value)
+    }</strong><small>${e(detail)}</small></span></label>`;
+  }
+  let visual = '';
+  if (key === 'accent') {
+    visual = `<span class="ns-swatch"${swatchStyle(preset.swatch, ['primary'])}></span>`;
+  } else if (key === 'gray') {
+    visual = `<span class="ns-ramp"${
+      swatchStyle(preset.swatch, ['gray'])
+    }><i></i><i></i><i></i><i></i></span>`;
+  } else if (key === 'radius') {
+    visual = `<span class="ns-corner" style="--corner:${e(value)}"></span>`;
+  } else {
+    visual = `<span class="ns-density" style="--gap:${DENSITY_GAP[value] ?? '4px'}"${
+      value === 'Chunky' ? ' data-chunky' : ''
+    }><i></i><i></i><i></i></span>`;
+  }
+  return `<label class="ns-option ns-option--${key}">${input}${visual}<span class="ns-option__text">${
+    e(caption)
+  }</span></label>`;
+}
+
+/** The builder: a fixed control panel, a live Northwind preview and the preset output. */
+export function builderPage(
+  catalog: ComponentCatalog,
+  options: { readonly release?: string } = {},
+): ReferencePage {
+  const presets = catalog.presets;
+  const preset = presets.find((preset) => preset.id === DEFAULT_PRESET)!;
+  const icons = ICON_LIBRARIES.find((set) => set.id === DEFAULT_ICON_LIBRARY)!;
+  const cli = `jsr:@netscript/cli${options.release ? '@' + options.release : ''}`;
+  const previewSrc =
+    `${PREVIEW_ROOT}preview/?component=${DEFAULT_SCREEN}&amp;theme=${DEFAULT_PRESET}`;
+
+  const themeCards = PRESET_GROUPS.map(({ id, label: legend }) => {
+    const cards = presets.filter((p) => (p.group ?? presetGroup(p.id, p.language)) === id);
+    if (!cards.length) return '';
+    return group(
+      legend,
+      '<div class="ns-theme-grid">' + cards.map((p) =>
+        `<label class="ns-theme-card"><input type="radio" name="theme" value="${e(p.id)}"${
+          p.id === DEFAULT_PRESET ? ' checked' : ''
+        } data-code="${e(p.code)}" data-label="${e(label(p))}" data-language="${e(p.language)}"${
+          BUILDER_FACETS.map(({ key }) =>
+            ` data-${key}="${e(facetValue(p, key))}"`
+          ).join('')
+        }>${thumb(p)}<span class="ns-theme-card__text"><strong>${e(label(p))}</strong><small>${
+          e(p.accent)
+        } · ${e(facetValue(p, 'density'))}</small></span></label>`
+      ).join('') + '</div>',
+    );
+  }).join('');
+
+  const facetPickers = BUILDER_FACETS.map(({ key, label: title }) => {
+    const values = representatives(presets, key);
+    const current = facetValue(preset, key);
+    const options = [...values].map(([value, rep]) =>
+      facetOption(key, value, rep, value === current)
+    ).join('');
+    return picker(
+      key,
+      title,
+      key === 'radius' ? radiusLabel(current) : current,
+      group(title, `<div class="ns-options ns-options--${key}">${options}</div>`, true) +
+        `<p class="ns-pick__hint">Picks the closest shipped preset with this value.${
+          key === 'type'
+            ? ' This site hosts Host Grotesk and Fragment Mono; the preview shows other families in a fallback font, and your app loads the real ones.'
+            : ''
+        }</p>`,
+    );
+  }).join('');
+
+  const iconOptions = ICON_LIBRARIES.map((set) =>
+    `<label class="ns-option ns-option--icons"><input type="radio" name="icons" value="${set.id}"${
+      set.id === DEFAULT_ICON_LIBRARY ? ' checked' : ''
+    } data-label="${e(set.label)}"><span class="ns-glyphs" aria-hidden="true">${
+      (catalog.icons?.[set.id] ?? []).join('')
+    }</span><span class="ns-option__text"><strong>${e(set.label)}</strong><small>${
+      e(set.detail)
+    }</small></span></label>`
   ).join('');
-  const flavors = catalog.presets.filter((p) => p.flavor).map((p) =>
-    `<option value="${e(p.flavor!)}">${e(p.flavor!)}</option>`
-  ).join('');
+
+  const style = COMPONENT_STYLES[0];
+  const panel =
+    '<form class="ns-builder__panel" data-builder-controls aria-label="Theme settings">' +
+    '<fieldset class="ns-builder__fields" data-builder-lock disabled><legend class="ns-sr-only">Theme settings</legend>' +
+    picker('theme', 'Theme', label(preset), themeCards, {
+      open: true,
+      visual: thumb(preset, ' ns-thumb--mini').replace(
+        '<span class="ns-thumb',
+        '<span data-current-thumb class="ns-thumb',
+      ),
+    }) +
+    facetPickers +
+    picker(
+      'icons',
+      'Icons',
+      icons.label,
+      group('Icon library', `<div class="ns-options ns-options--icons">${iconOptions}</div>`, true),
+    ) +
+    picker(
+      'style',
+      'Component style',
+      style.label,
+      group(
+        'Component style',
+        `<label class="ns-option ns-option--style"><input type="radio" name="style" value="${style.id}" checked><span class="ns-option__text"><strong>${style.label}</strong><small>Square controls, hairline borders, quiet chrome.</small></span></label>`,
+        true,
+      ) +
+        '<div class="ns-coming" role="note"><strong>More styles are coming</strong><p>A component style reshapes control anatomy, borders and states across every component. New styles appear here as they ship in the registry.</p></div>',
+    ) +
+    picker(
+      'menu',
+      'Menu',
+      'From the theme',
+      '<div class="ns-coming" role="note"><strong>Coming with the component styles</strong><p>Menus, popovers and the command palette use each theme’s own treatment for now. A separate menu picker arrives with the next component style.</p></div>',
+    ) +
+    '</fieldset></form>';
+
+  const segmented = (
+    name: string,
+    legend: string,
+    items: readonly { id: string; label: string }[],
+  ) =>
+    `<fieldset class="ns-seg" data-builder-lock disabled><legend class="ns-sr-only">${legend}</legend>${
+      items.map((item, index) =>
+        `<label><input type="radio" name="${name}" value="${item.id}"${
+          index === 0 ? ' checked' : ''
+        }><span>${e(item.label)}</span></label>`
+      ).join('')
+    }</fieldset>`;
+
+  const stage = '<section class="ns-builder__stage" aria-label="Live preview">' +
+    '<div class="ns-builder__toolbar">' +
+    segmented('screen', 'Preview screen', SCREENS) +
+    segmented('scheme', 'Preview scheme', [{ id: 'light', label: 'Light' }, {
+      id: 'dark',
+      label: 'Dark',
+    }]) +
+    `<a class="ns-builder__full" data-full-page href="${previewSrc}" target="_blank" rel="noopener">Full page<span aria-hidden="true"> ↗</span></a></div>` +
+    `<div class="ns-builder__window"><iframe class="ns-builder__frame" title="Live Northwind preview" data-component-preview data-builder-frame src="${previewSrc}"></iframe></div></section>`;
+
+  const command = (kind: string, title: string, value: string, note = '') =>
+    `<div class="ns-out-command"><div class="ns-out-command__head"><h3>${title}</h3><button type="button" class="ns-copy" data-copy="${kind}" aria-label="Copy ${title} command">Copy</button></div>${note}<div class="ns-out-code"><code data-preset-command="${kind}">${
+      e(value)
+    }</code></div></div>`;
+  const taskSnippet = (code: string) =>
+    `{\n  "tasks": {\n    "theme": "deno run -A ${cli} ui:apply --preset ${code}"\n  }\n}`;
+
+  const diffRows = [
+    { key: 'theme', title: 'Theme', value: label(preset) },
+    ...BUILDER_FACETS.map(({ key, label: title }) => ({
+      key,
+      title,
+      value: key === 'radius' ? radiusLabel(facetValue(preset, key)) : facetValue(preset, key),
+    })),
+    { key: 'icons', title: 'Icons', value: icons.label },
+  ];
+
+  const output = '<section class="ns-builder__output" aria-labelledby="use-this-preset">' +
+    '<div class="ns-out-head"><h2 id="use-this-preset">Use this preset</h2><p>The code installs exactly what the preview shows.</p></div>' +
+    '<div class="ns-out-grid"><div class="ns-out-card">' +
+    '<div class="ns-out-command"><div class="ns-out-command__head"><h3><label for="ns-preset-code">Preset code</label></h3><span class="ns-out-actions"><button type="button" class="ns-copy" data-copy="code">Copy code</button><button type="button" class="ns-copy" data-copy="link">Copy share link</button></span></div>' +
+    `<textarea id="ns-preset-code" data-preset-code readonly rows="2" spellcheck="false">${
+      e(preset.code)
+    }</textarea></div>` +
+    command('init', 'New app', `netscript init my-app --preset ${preset.code}`) +
+    command('ui:apply', 'Existing app', `netscript ui:apply --preset ${preset.code}`) +
+    command(
+      'task',
+      'deno task',
+      taskSnippet(preset.code),
+      '<p>Add the task to <code>deno.json</code>, then run <code>deno task theme</code>. It needs no global install.</p>',
+    ) +
+    '</div><div class="ns-out-card ns-out-card--diff">' +
+    `<h3>What changes</h3><p data-diff-summary>Same values as the default, ${
+      e(label(preset))
+    }.</p>` +
+    '<dl class="ns-diff">' +
+    diffRows.map((row) =>
+      `<div data-diff-row="${row.key}"><dt>${row.title}</dt><dd><span class="ns-diff__from" data-diff-from>${
+        e(row.value)
+      }</span><span class="ns-diff__arrow" aria-hidden="true">→</span><span class="ns-diff__to" data-diff-to>${
+        e(row.value)
+      }</span></dd></div>`
+    ).join('') + '</dl>' +
+    '<h4>Files <code>ui:apply</code> writes</h4><ul class="ns-files">' +
+    '<li><code>assets/tokens.css</code><span>with <code>theme-bridge.css</code>, <code>tokens.json</code>, <code>fonts.json</code> and <code>theme-preset.json</code>, rebuilt</span></li>' +
+    `<li><code>tokens.config.json</code><span><code data-diff-preset>"preset": "${DEFAULT_PRESET}"</code></span></li>` +
+    `<li><code data-diff-skill>.agents/skills/fresh-ui-theme-${DEFAULT_PRESET}/</code><span>the theme’s <code>DESIGN.md</code> and <code>SKILL.md</code></span></li>` +
+    `<li><code>components.json</code><span data-diff-config><code>"style": "${style.id}"</code></span></li>` +
+    '</ul><p class="ns-out-note">Your components and <code>tokens/semantic.tokens.json</code> stay as they are.</p>' +
+    '<p class="ns-out-note" data-icon-note hidden>Wrap your layout in <code data-icon-provider>&lt;IconProvider iconSet={ICON_SETS.lucide}&gt;</code> from <code>@netscript/fresh-ui/primitives</code> to render the chosen glyphs.</p>' +
+    '</div></div>' +
+    '<form class="ns-import" data-preset-import><label for="ns-preset-import">Open a preset code or shared link</label><div class="ns-import__row"><input id="ns-preset-import" name="preset" autocomplete="off" spellcheck="false" required placeholder="ns1_… or https://…?preset=ns1_…" /><button type="submit">Apply preset code</button></div></form>' +
+    '<p role="status" class="ns-builder__status" data-builder-status></p>' +
+    '<noscript><p>Enable JavaScript to change the preview and generate a different preset. The default code above installs Studio Utility.</p></noscript>' +
+    '</section>';
+
   return {
     url: '/create/',
     title: 'Theme builder',
@@ -150,44 +474,11 @@ export function builderPage(catalog: ComponentCatalog): ReferencePage {
     order: 2,
     edit_source: '/design-system/components.page.ts',
     content: assets +
-      '<h1>Build your theme</h1><p>Choose a starting point. See it on real Fresh UI components, then take the same preset into your app.</p>' +
-      '<div class="ns-builder"><div class="ns-builder__controls">' +
-      `<label>Base theme or preset<select data-preset-choice disabled>${options}</select></label>` +
-      `<label>Studio flavor<select data-flavor-choice disabled><option value="">Preset-specific</option>${flavors}</select></label>` +
-      '<label>Component style<select aria-describedby="style-help" disabled><option>Utility</option></select></label>' +
-      '<label>Preview scheme<select data-preview-scheme disabled><option value="system">Follow docs</option><option value="light">Light</option><option value="dark">Dark</option></select></label></div>' +
-      '<p id="style-help">Utility is the available component style. Each theme preset supplies its accent, geometry, fonts, density and menu treatment.</p>' +
-      heading('Remaining pickers') +
-      '<p>Only Utility component anatomy is implemented. Styles beyond Utility will become independent choices after S6b ships their registry implementations. Icon library and font family are not independent builder choices yet; the builder uses shipped glyphs and preset fonts. Menu style has no independent field in the current preset resolver. Accent, radius and density also follow the selected fixed preset. Add these pickers only when the resolver can reproduce them; no selection is silently discarded.</p>' +
-      '<p>Preview fonts available on this site are self-hosted. Other declared font families use their platform fallback stacks.</p>' +
-      '<dl class="ns-builder__values">' +
-      ['accent', 'radius', 'fonts', 'density', 'icons', 'menu'].map((key) =>
-        `<dt>${key[0].toUpperCase() + key.slice(1)}</dt><dd data-effective="${key}">${
-          e(
-            key === 'accent'
-              ? preset.accent
-              : key === 'density'
-              ? preset.density
-              : 'From selected preset',
-          )
-        }</dd>`
-      ).join('') + '</dl>' +
-      heading('Live workspace') + preview('workspace') +
-      '<noscript><p>Enable JavaScript to change the preview and generate a different preset. The default code below installs Studio Utility.</p></noscript>' +
-      heading('Use this preset') +
-      `<label>Preset code<textarea data-preset-code readonly rows="3">${
-        e(preset.code)
-      }</textarea></label>` +
-      '<div class="ns-builder__actions"><button type="button" data-copy-preset="code">Copy code</button><button type="button" data-copy-preset="link">Copy share link</button></div>' +
-      fence(`netscript init my-app --preset ${preset.code}`, 'bash').replace(
-        '<code class="language-bash">',
-        '<code class="language-bash" data-preset-command="init">',
-      ) +
-      fence(`netscript ui:apply --preset ${preset.code}`, 'bash').replace(
-        '<code class="language-bash">',
-        '<code class="language-bash" data-preset-command="ui:apply">',
-      ) +
-      '<form data-preset-import><label>Open a preset code or shared link<input name="preset" autocomplete="off" spellcheck="false" required /></label><button type="submit">Apply preset code</button></form>' +
-      '<p role="status" data-builder-status></p><p><a href="/design-system/components/">Explore component references</a> · <a href="/design-system/token-contract/">Read the token contract</a></p></div>',
+      '<div class="ns-builder-intro"><h1>Build your theme</h1><p>Pick a theme and tune it. Northwind updates as you go, built from real Fresh UI components. Every choice maps to a shipped preset, so the code installs exactly what you see.</p></div>' +
+      `<div class="ns-builder" data-builder data-twin-ignore>${panel}<div class="ns-builder__main">${stage}${output}</div></div>` +
+      `<p class="ns-builder-foot">The builder offers all ${presets.length} shipped presets: ${
+        presets.map((p) => code(p.id)).join(', ')
+      }. Apply one with <code>netscript ui:apply --preset &lt;id&gt;</code>; <a href="/web-layer/how-to/theme-your-app/">Theme your app</a> covers the details.</p>` +
+      '<p class="ns-builder-foot"><a href="/design-system/components/">Explore component references</a> · <a href="/design-system/token-contract/">Read the token contract</a></p>',
   };
 }
