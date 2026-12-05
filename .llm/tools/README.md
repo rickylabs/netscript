@@ -25,22 +25,24 @@ that govern _when_ to reach for these tools. For those, see:
 
 | Subtree                  | Purpose                                                                                                                                                                                                                                                             | Detail                                                                                                   |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `.llm/tools/` (root)     | Stable-path structured check/test/lint/fmt/doc-lint wrappers and the generated-assets barrel maintainer.                                                                                                                                                            | This README + [`entry.md`](./entry.md).                                                                  |
+| `.llm/tools/` (root)     | Stable-path structured check/test/lint/fmt/doc-lint wrappers and the generated-assets barrel maintainer.                                                                                                                                                            | This README.                                                                                             |
 | `.llm/tools/deps/`       | Structured wrappers over the Deno 2.9 dependency commands (`latest`/`outdated`/`why`/`audit`/`prod-install`) plus the centralization/catalog/file-link scan gates.                                                                                                  | [Dependency toolbelt](#dependency-toolbelt-llmtoolsdeps) below and the `netscript-deno-toolchain` skill. |
 | `.llm/tools/harness-config/` | Temporary bridge (`#2801` §1): strict loader, pure model-routing resolver, viewer CLI (`deno task harness:config`), doc-parity test, and whole-repo rule 7 guard for root `harness.config.json`. | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below + [`README`](./harness-config/README.md). |
 | `.llm/tools/maint/`          | NetScript maintainer utilities: run-owned teardown, dogfood-skills, Claude surface validation and hook logging.                                                                       | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below.                                            |
 | `.llm/tools/docs/`       | Docs-site source checks for internal links and caveat ownership.                                                                                                                                                                                                    | Invoked from `docs/site/deno.json`.                                                                      |
 | `.llm/tools/e2e/`        | Retained independent behavioral scaffold diagnostic; not the merge-readiness gate.                                                                                                                                                                                  | Prefer `deno task e2e:cli` for merge readiness.                                                          |
 | `.llm/tools/fitness/`    | Doctrine and package-readiness gates. Do not duplicate these under the `.llm/tools/` root.                                                                                                                                                                          | The `netscript-doctrine` skill + `docs/architecture/doctrine/`.                                          |
-| `.llm/tools/gates/`      | Durable process-evidence envelopes, atomic CI receipts, lifecycle-local replay protection, and gate-set sufficiency. Existing domain tools remain authoritative.                                                                                                    | [`entry.md`](./entry.md) and the `netscript-tools` skill.                                                |
+| `.llm/tools/gates/`      | Durable process-evidence envelopes, atomic CI receipts, lifecycle-local replay protection, and gate-set sufficiency. Existing domain tools remain authoritative.                                                                                                    | The `netscript-tools` skill.                                                                             |
 | `.llm/tools/release/`    | Version cutting, publish orchestration, JSR administration, and release preflight.                                                                                                                                                                                  | Volatile release endpoints live in `release/config/`.                                                    |
 | `.llm/tools/reporting/`  | Focused machine-readable coverage reporting.                                                                                                                                                                                                                        | Root `coverage:functions` task.                                                                          |
 | `.llm/tools/validation/` | CI and maintenance policy checks: close gate, docs links, README standard, scaffold versions.                                                                                                                                                                       | Root tasks and CI workflows.                                                                             |
 
-The [`CLEANUP-PLAYBOOK.md`](./CLEANUP-PLAYBOOK.md) is the operational spec for making any one
-`.llm/tools/<folder>/` suite production-grade (concern-folder structure, a central `config/` single
-source, the `@std`-first rule, a from-scratch README, and the hard gate set). It is the entry point
-for replicating the `agentic/` cleanup standard on other folders.
+Conventions:
+
+- Keep tool permissions explicit. Most scanners only need `--allow-read`.
+- Do not duplicate doctrine/package fitness gates under the `.llm/tools/` root; they live in
+  `fitness/`.
+- Temporary investigation scripts belong under `.llm/tmp/`, not here.
 
 ## Start Here
 
@@ -66,7 +68,6 @@ for replicating the `agentic/` cleanup standard on other folders.
   not wrap E2E domain reports a second time.
 - Use `deno task harness:config` (backed by `.llm/tools/harness-config/`) to inspect the routing
   policy in root `harness.config.json`; see its [`README`](./harness-config/README.md).
-- Use [`CLEANUP-PLAYBOOK.md`](./CLEANUP-PLAYBOOK.md) when cleaning up any `.llm/tools/` folder.
 
 ## Runtime tier timeout calibration
 
@@ -112,6 +113,14 @@ deno task e2e:cli
 # Explicit full suite with readable output
 deno task e2e:cli run scaffold.runtime --cleanup --format pretty
 
+# List suites / gates, or run one gate (scaffold.plugins is a narrower smoke, not the merge gate)
+deno task e2e:cli suites
+deno task e2e:cli gates scaffold.runtime
+deno task e2e:cli gate scaffold.runtime generated.deno-check --cleanup --format pretty
+
+# Durable receipt for one allowlisted gate
+deno task gates:run --gate check --id check-1 --output .llm/tmp/gate-receipts/check.json
+
 # Scoped check / saved-log check diagnostics
 deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --root packages/logger --pretty
 deno run --allow-read --allow-run .llm/tools/run-deno-check.ts --input .llm/tmp/check.log --pretty
@@ -145,8 +154,8 @@ generated output).
 Thin, structured wrappers over the Deno 2.9 dependency commands. They emit JSON by default
 (`--pretty` for human output) so agents read versions/advisories without scraping human tables or
 re-querying registries by hand. The `netscript-deno-toolchain` skill is the canonical command map;
-[`entry.md`](./entry.md#dependency-toolbelt-deps) carries the per-script detail. The full registry
-of `deps:*` tasks lives in `deno.json`.
+the table and examples below carry the per-script detail. The full registry of `deps:*` tasks lives
+in `deno.json`.
 
 > **Gotcha (load-bearing): never decide "latest" from `deno outdated --latest`.** The native
 > `--latest` view ignores semver and reports pre-release tags as latest (it once reported
@@ -162,6 +171,16 @@ of `deps:*` tasks lives in `deno.json`.
 | `deps:prod-install` | `deps/prod-install.ts`                                                                              | Proves the production (non-dev) surface installs against the frozen lock enforced by `deno ci --prod`. Additive to the quality lane.                                                                                                                          |
 | `deps:census`       | `deps/census.ts`                                                                                    | Workspace dependency census.                                                                                                                                                                                                                                  |
 | `deps:check`        | `deps/scan-jsr-centralization.ts`, `deps/audit-file-link.ts`, `deps/scan-npm-catalog-compliance.ts` | Centralization, file-link, and npm-catalog-compliance scan gates (run together by the task).                                                                                                                                                                  |
+
+`deps:latest` reads **declared** specifiers (what we bump); use `deps:outdated` for the lock-aware /
+transitive view. `deps:prod-install` accepts `--skip-types`. Direct invocations:
+
+```text
+deno run --allow-read --allow-net .llm/tools/deps/latest.ts --behind-only --pretty
+deno run --allow-read --allow-run .llm/tools/deps/outdated.ts --latest --pretty
+deno run --allow-read --allow-run .llm/tools/deps/why.ts @hono/hono --pretty
+deno run --allow-read --allow-net --allow-run .llm/tools/deps/audit.ts --level critical --pretty
+```
 
 ## Maintainer and routing-config tooling
 
@@ -232,9 +251,6 @@ configuration, skills, hooks, or agent-orchestration docs (see `CLAUDE.md`).
 | `deps/*.ts`                               | Dependency-version, dead-import, audit, and prod-install decisions (see above).                          |
 | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, Claude settings, gitignore, the repo-skill bridge, and hook lock hygiene.          |
 | `maint/claude/claude-hook-log.ts`         | Append Claude hook events as run-scoped JSONL (hook target).                                             |
-| `CLEANUP-PLAYBOOK.md`                     | Operational spec to clean up any `.llm/tools/` folder.                                                   |
-
-See `.llm/tools/entry.md` for examples and selection notes.
 
 
 Standalone browser npm coverage is selected with `--project tools/fresh-ui-browser` on root

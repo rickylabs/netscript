@@ -211,4 +211,4 @@ Deno 2.9 makes two `deno task` features first-class; the repo uses both in root 
    the local CLI under `.agents/generated/consumer-skills/`, not hand-authored here.
 
 For repo-native validation wrappers, gate evidence, and git ground-truth, see the
-**netscript-tools** skill. For the toolbelt source, see `.llm/tools/entry.md` § Dependency toolbelt.
+**netscript-tools** skill. For the toolbelt source, see `.llm/tools/README.md` § Dependency toolbelt.

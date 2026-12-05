@@ -74,8 +74,8 @@ NetScript); their Tool column gives the path from `.llm/tools/`.
 
 `.llm/tools/` is organized into topic subfolders: `harness-config/` (temporary `harness.config.json`
 loader/viewer bridge), `maint/` (maintainer utilities: teardown, Claude surface checks),
-`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine +
-design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
+`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine
+gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
 (find/list/compare code surfaces), `reporting/` (coverage-report
 generation), `e2e/`, and `validation/` (readme/scaffold/internal-doc
 checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because
