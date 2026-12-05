@@ -209,9 +209,9 @@ three-tier source and extension guide is [tokens/README.md](tokens/README.md).
 `ui:add toc` and `ui:add anchor-nav` install native navigation links and their
 shared copied section-tracking support. Import from your copied components:
 
-```tsx
-import { Toc } from '@/components/ui/toc.tsx';
-import { AnchorNav } from '@/components/ui/anchor-nav.tsx';
+```tsx no-check:imports components that ui:add copies into the app
+import { Toc } from '@app/components/ui/toc.tsx';
+import { AnchorNav } from '@app/components/ui/anchor-nav.tsx';
 
 <Toc breakpoint='desktop' defaultCurrentId='installation'>
   <Toc.Item href='#installation'>Installation</Toc.Item>
@@ -414,8 +414,8 @@ Keep the automatic column layout, or cap it with `columns={2}`, `3` or `4`. Ever
 container: a narrow rail still stacks its cards. `joined` creates one ruled strip, including when
 cards wrap. Both options belong to the grid; `variant` and `delta` belong to each card.
 
-```tsx
-import { StatsGrid } from './components/ui/stats-grid.tsx';
+```tsx no-check:imports components that ui:add copies into the app
+import { StatsGrid } from '@app/components/ui/stats-grid.tsx';
 
 <StatsGrid columns={3} joined>
   <StatsGrid.Card
@@ -455,9 +455,9 @@ with a `DataGrid` inside the body. The frame's `state` defaults to `default`; it
 `selection`, `empty` and `loading`. Loading exposes native busy state. `DataTable.Row` keeps its
 optional `cols` grid template and preserves native string or object styles.
 
-```tsx
+```tsx no-check:imports components that ui:add copies into the app
 import { DataGrid } from '@netscript/fresh-ui';
-import { DataTable } from './components/ui/data-table.tsx';
+import { DataTable } from '@app/components/ui/data-table.tsx';
 
 <DataTable>
   <DataTable.Header>Recent sessions</DataTable.Header>
@@ -522,14 +522,14 @@ to receive both the frame and package presentation styles.
 ### AI event labels, step traces and attachments
 
 Install `marker`, `trace` or `attachment` with `ui:add`; import the copied
-component from `@/components/ui/<name>.tsx`. Their Utility CSS is installed through
+component from `@app/components/ui/<name>.tsx`. Their Utility CSS is installed through
 the registry. Marker uses presentation variants `default`, `border` and
 `separator`; optional `label` takes precedence over `children`, and `icon` is
 decorative. Supplied native child controls keep their ordinary tab order.
 
-```tsx
-import { Trace } from '@/components/ui/trace.tsx';
-import { Attachment } from '@/components/ui/attachment.tsx';
+```tsx no-check:imports components that ui:add copies into the app
+import { Trace } from '@app/components/ui/trace.tsx';
+import { Attachment } from '@app/components/ui/attachment.tsx';
 
 <Trace status='running' title='Agent trace' duration='2.1s'>
   <Trace.Line
@@ -581,7 +581,7 @@ transfer outcomes; these components never create automatic live announcements.
 ### Pinned message scrolling and native questionnaires
 
 Install message-scroller or questionnaire with ui:add and import the copied
-component from @/components/ui/. MessageScroller requires a nonblank label and a
+component from `@app/components/ui/`. MessageScroller requires a nonblank label and a
 finite height, or a parent with a constrained flex/grid track:
 
     <MessageScroller label='Conversation' style={{ height: 320 }}>
@@ -636,7 +636,7 @@ change or submit callback.
 
 Copy FilePathChip, AttributeChip, FileTree and Figure with `netscript ui:add`
 using the item names `file-path-chip`, `attribute-chip`, `file-tree` and `figure`.
-Import each component from its copied `@/components/ui/` module. FilePathChip and
+Import each component from its copied `@app/components/ui/` module. FilePathChip and
 FileTree use the public L0 Icon surface; the curated folder glyph retains its
 Lucide ISC/Feather MIT notice. AttributeChip and Figure need no runtime package
 import. Each item installs its own CSS through the normal registry support.
@@ -778,11 +778,12 @@ stays dismissed through unrelated parent/item updates. No global listeners or
 native bridge effects are installed.
 
 Install the controls with `ui:add desktop-window-chrome` or `ui:add desktop-tray-menu`.
-Each includes its CSS, theme seed and canonical class helper. Canonical Desktop
-contracts and actual source/browser fixtures are shared by all styles. Private
-`data-desktop-action` and `data-action-id` carry callback payloads only; public
-platform/state/source/type/action axes remain contract-checked. These DOM tests
-do not prove native OS effects (#859).
+Each includes its CSS, theme seed and canonical class helper. Every style renders
+the same canonical Desktop contracts. Private `data-desktop-action` and
+`data-action-id` carry callback payloads only; the public platform, state, source,
+type and action axes are part of the contract. These controls render browser DOM
+only; native menus, tray and window actions come from `createDesktopChrome` on
+`./desktop`.
 
 ### Desktop dialogs, notifications and updates
 
@@ -798,7 +799,9 @@ reports the cancel result. The surface never calls `onRequest`. The host shows
 and removes it, owns modality and returns focus. `confirmLabel` and
 `cancelLabel` rename the actions, and `disabled` disables every control.
 
-```tsx
+```tsx no-check:imports a component that ui:add copies into the app; discard is the host's handler
+import { DesktopDialog } from '@app/components/ui/desktop-dialog.tsx';
+
 <DesktopDialog
   kind='confirm'
   title='Discard changes?'
