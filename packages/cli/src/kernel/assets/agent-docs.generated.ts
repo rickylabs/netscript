@@ -55,7 +55,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-directory-core": [".","./domain","./ports","./testing"],
 
-  "@netscript/plugin-frontend-core": [".","./contracts/v1"],
+  "@netscript/plugin-frontend-core": [".","./contracts/v1","./discovery"],
 
   "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
 
