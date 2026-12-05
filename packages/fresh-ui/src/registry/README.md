@@ -40,6 +40,35 @@ To add a component, author its item, files and dependencies in `registry.json`, 
 appropriate collection and style map, and regenerate the embedded registry carrier. To extend a
 style, change its source map and supply items with the same public component contract.
 
+## Composition seams
+
+Registry items record a layer as `meta.netscript.layer`: `2` for components and `3` for blocks.
+These are the earlier layer numbers; the five-layer model in `docs/design-system/ARCHITECTURE.md`
+calls the same items L3 open-code components and L4 crafted widgets. A relative import from one
+registry item into another layered item is a composition seam, for example `alert-dialog` and
+`icon-button` on `button`, or `data-table` on `card`. Every seam is declared:
+
+- The importing item lists the imported item directly in `registryDependencies`. A path through
+  another dependency does not count, so removing an unrelated dependency can never orphan an import.
+- Imports never point up a layer. An item that composes a `layer: 3` block is itself `layer: 3`;
+  `chart` is `layer: 3` because it composes `empty-state`.
+- Foundation helpers without a layer (`cn`, `public-types`, `toast-support`) may arrive through any
+  declared path, normally `theme-seed`.
+
+The same dependencies appear in both views: `registry.manifest.ts` projects them unchanged for the
+legacy installer. `ui:add` resolves them transitively in both installers. The v2 installer records
+each dependency in `fresh-ui.lock.json` with `requested: false`, and the requesting item lists it
+under `registryDependencies`. `ui:remove` refuses to delete an item that another installed item
+still requires. Without a lock, it checks the installed copies instead.
+
+`tests/registry/l2-composition-seams.test.ts` runs with the package tests. It reads every
+registry source file through Deno's module graph (`deno info --json`), so it sees exactly the
+imports Deno resolves: static, type-only, side-effect, re-export and dynamic imports, including
+those after JSX. Stylesheet `@import` rules are read from the CSS and resolved against install
+targets. A source that does not parse fails the check, as does any undeclared, upward or
+unresolved relative import. The CLI tests install each registry item alone and require every
+relative import in the copies to resolve.
+
 First-party `jsr:@netscript/*` dependencies use the exact workspace release version, including
 export subpaths. The coordinated stable/canary bump owns these pins through
 `RELEASE_ASSET_VERSION_FILES` in `.llm/tools/deps/bump-version.ts`; release preparation then rebuilds
