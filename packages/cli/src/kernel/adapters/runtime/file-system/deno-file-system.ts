@@ -2,16 +2,12 @@
  * Deno-backed filesystem adapter for CLI workflows.
  */
 
-import { ensureDir, walk } from "@std/fs";
-import { dirname, resolve } from "@std/path";
+import { ensureDir, walk } from '@std/fs';
+import { dirname, resolve } from '@std/path';
 
-import type {
-  DirEntry,
-  FileInfo,
-  WalkEntry,
-} from "../../../domain/core-types.ts";
-import type { FileSystemPort } from "../../../ports/file-system-port.ts";
-import { resolvePhysicalPath } from "./physical-path.ts";
+import type { DirEntry, FileInfo, WalkEntry } from '../../../domain/core-types.ts';
+import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import { resolvePhysicalPath } from './physical-path.ts';
 
 interface CopyFileOperations {
   copyFile(src: string, dest: string): Promise<void>;
