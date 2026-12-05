@@ -70,45 +70,12 @@ export async function createPathContainment(
     path: rootPath,
     physicalPath: await physical(rootPath, root),
   };
-  const aliases = [...(options.aliases ?? [])].sort(([left], [right]) =>
-    right.length - left.length
-  );
+  const aliases = options.aliases ?? [];
 
   return {
     root: rootLocation,
     async resolve(target: string): Promise<ContainedPath> {
-      if (target.length === 0 || target.includes('\0')) {
-        throw new PathContainmentError(
-          'invalid',
-          rootPath,
-          target,
-          `Path ${JSON.stringify(target)} is not a usable path under ${rootPath}.`,
-        );
-      }
-      const alias = aliases.find(([prefix]) => target.startsWith(prefix));
-      const base = alias ? resolve(rootPath, alias[1]) : rootPath;
-      const rest = alias ? target.slice(alias[0].length) : target;
-      if (isAbsolute(rest)) {
-        throw new PathContainmentError(
-          'absolute',
-          rootPath,
-          target,
-          `Path "${target}" is absolute; contributed paths must be relative to ${rootPath}.`,
-        );
-      }
-      const path = resolve(base, rest);
-      for (const boundary of new Set([base, rootPath])) {
-        if (!isStrictlyInside(boundary, path)) {
-          throw new PathContainmentError(
-            'escape',
-            boundary,
-            target,
-            path === boundary
-              ? `Path "${target}" resolves to ${boundary} itself; contributed paths must name an entry inside it.`
-              : `Path "${target}" resolves outside ${boundary}; contributed paths must stay inside it.`,
-          );
-        }
-      }
+      const path = resolveLexicalContainedPath(rootPath, target, aliases);
       const physicalPath = await physical(path, target);
       if (!isStrictlyInside(rootLocation.physicalPath, physicalPath)) {
         throw new PathContainmentError(
@@ -137,6 +104,69 @@ export async function resolveContainedPath(
   options: PathContainmentOptions = {},
 ): Promise<ContainedPath> {
   return await (await createPathContainment(root, options)).resolve(target);
+}
+
+/**
+ * The lexical half of the shared resolver, for planning code that must stay synchronous.
+ *
+ * It applies the same alias expansion and the same `invalid`, `absolute` and `escape` rules as
+ * {@link PathContainment.resolve}, which calls it, but does not follow symbolic links. Every
+ * filesystem read or write must still go through {@link PathContainment.resolve}.
+ *
+ * @returns The absolute, lexically normalized path.
+ * @throws {PathContainmentError} when `target` is not a usable path strictly inside `root`.
+ */
+export function resolveLexicalContainedPath(
+  root: string,
+  target: string,
+  aliases: readonly PathAlias[] = [],
+): string {
+  const rootPath = resolve(root);
+  if (target.length === 0 || target.includes('\0')) {
+    throw new PathContainmentError(
+      'invalid',
+      rootPath,
+      target,
+      `Path ${JSON.stringify(target)} is not a usable path under ${rootPath}.`,
+    );
+  }
+  const alias = matchPathAlias(target, aliases);
+  const base = alias ? resolve(rootPath, alias[1]) : rootPath;
+  const rest = alias ? target.slice(alias[0].length) : target;
+  if (isAbsolute(rest)) {
+    throw new PathContainmentError(
+      'absolute',
+      rootPath,
+      target,
+      `Path "${target}" is absolute; contributed paths must be relative to ${rootPath}.`,
+    );
+  }
+  const path = resolve(base, rest);
+  for (const boundary of new Set([base, rootPath])) {
+    if (!isStrictlyInside(boundary, path)) {
+      throw new PathContainmentError(
+        'escape',
+        boundary,
+        target,
+        path === boundary
+          ? `Path "${target}" resolves to ${boundary} itself; contributed paths must name an entry inside it.`
+          : `Path "${target}" resolves outside ${boundary}; contributed paths must stay inside it.`,
+      );
+    }
+  }
+  return path;
+}
+
+/** The alias whose prefix starts `target`, preferring the longest prefix. */
+export function matchPathAlias(
+  target: string,
+  aliases: readonly PathAlias[],
+): PathAlias | undefined {
+  let match: PathAlias | undefined;
+  for (const alias of aliases) {
+    if (target.startsWith(alias[0]) && alias[0].length > (match?.[0].length ?? -1)) match = alias;
+  }
+  return match;
 }
 
 async function physicalLocation(

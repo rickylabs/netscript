@@ -1,5 +1,6 @@
-import { isAbsolute, relative, resolve } from '@std/path';
+import { relative, resolve } from '@std/path';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import { createPathContainment } from '../../paths/path-containment.ts';
 import type { UiRegistryPathPort } from '../../../ports/ui-registry-port.ts';
 
 /** An application write plan shared by registry and the existing token builder. */
@@ -7,7 +8,10 @@ export interface UiWritePlan {
   readonly fs: FileSystemPort;
   readonly writes: Map<string, string>;
   readonly removals: Set<string>;
-  /** Validate all physical destinations before executing any planned mutation. */
+  /**
+   * Prove every staged destination with the shared path-containment resolver, then execute the
+   * planned mutations. `paths` is an optional extra guard; nothing is written if any check fails.
+   */
   commit(paths?: UiRegistryPathPort): Promise<void>;
 }
 
@@ -54,20 +58,19 @@ export function planUiWrites(root: string, inner: FileSystemPort): UiWritePlan {
     copy: async (from, to) => {
       await fs.writeFile(to, await fs.readFile(from));
     },
+    // A staged path lands wherever the real filesystem would put it.
+    ...(inner.physicalPath ? { physicalPath: (path: string) => inner.physicalPath!(path) } : {}),
   };
   return {
     fs,
     writes,
     removals,
     commit: async (paths) => {
+      const project = await createPathContainment(root, { fs: inner });
       for (const path of [...directories, ...writes.keys(), ...removals]) {
-        const inside = relative(resolve(root), path);
-        if (
-          isAbsolute(inside) || inside === '..' || inside.startsWith('../') ||
-          inside.startsWith('..\\') || (removals.has(path) && !inside)
-        ) {
-          throw new Error('Registry write plan escapes the application file boundary');
-        }
+        // Creating the root itself is a no-op; writing or removing it is refused by the resolver.
+        if (directories.has(path) && path === project.root.path) continue;
+        await project.resolve(relative(project.root.path, path));
         if (paths) await paths.assertContained(root, path);
       }
       for (const directory of directories) await inner.createDir(directory);

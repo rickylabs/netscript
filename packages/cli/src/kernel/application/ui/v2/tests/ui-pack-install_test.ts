@@ -2,10 +2,16 @@
  * End-to-end `ui:add` / `ui:update` / `ui:remove` of first-party pack items through the real
  * builtin catalog and its default Utility style: style resolution, disk writes and the lock.
  */
-import { assert, assertEquals, assertRejects } from '@std/assert';
+import { assert, assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
+import { join } from '@std/path';
 import type { Registry, RegistryPack } from '@netscript/fresh-ui/registry-v2';
 import { FRESH_UI_REGISTRY_CONTENT, freshUiRegistryJson } from '@netscript/fresh-ui/registry';
+import { DenoFileSystem } from '../../../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
+import {
+  PathContainmentError,
+  type PathContainmentViolation,
+} from '../../../../domain/errors/path-containment-error.ts';
 import { UI_DEFAULT_STYLE, UiConfigSchema } from '../../../../domain/ui/ui-config.ts';
 import { readUiLock, writeUiMetadata } from '../config-lock.ts';
 import { installUiRegistry } from '../install-registry.ts';
@@ -260,5 +266,111 @@ Deno.test('a style replaces a pack item only when it maps the qualified pack ref
     const lock = await readUiLock('/app', fs);
     assert(lock);
     assert(Object.hasOwn(lock.items, '@netscript/charts/card'));
+  }
+});
+
+/** One pack item per hostile copy target (RFC 0005 §9 G-1), each with the violation it must raise. */
+const HOSTILE_TARGETS: Readonly<Record<string, readonly [string, PathContainmentViolation]>> = {
+  absolute: ['/etc/x', 'absolute'],
+  parent: ['../../x', 'escape'],
+  alias: ['@ui/../../x', 'escape'],
+};
+
+const HOSTILE_PACK: RegistryPack = {
+  namespace: '@netscript/hostile',
+  load: () =>
+    Promise.resolve({
+      registry: {
+        items: Object.entries(HOSTILE_TARGETS).map(([name, [target]]) => ({
+          name,
+          type: 'registry:ui' as const,
+          files: [{ path: `registry/hostile/${name}.ts`, type: 'registry:ui' as const, target }],
+        })),
+      },
+      content: Object.fromEntries(
+        Object.keys(HOSTILE_TARGETS).map((name) => [`registry/hostile/${name}.ts`, 'export {};\n']),
+      ),
+    }),
+};
+
+Deno.test('G-1: pack install rejects absolute, parent and alias escapes before writing anything', async (t) => {
+  for (const [name, [target, violation]] of Object.entries(HOSTILE_TARGETS)) {
+    await t.step(`${name}: ${target}`, async () => {
+      const deps: UiRegistryDependencies & { readonly fs: MemoryFileSystemAdapter } = {
+        fs: new MemoryFileSystemAdapter(),
+        packs: [HOSTILE_PACK],
+      };
+      await deps.fs.writeFile('/app/deno.json', '{}');
+      const before = new Map(deps.fs.getFiles());
+      const error = await assertRejects(() =>
+        installUiRegistry({ root: '/app', names: [`@netscript/hostile/${name}`] }, deps)
+      );
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals(error.violation, violation);
+      assertEquals(error.target, target);
+      assertEquals(deps.fs.getFiles(), before);
+    });
+  }
+});
+
+/** A real app whose `components/ui` alias directory is a symbolic link to a sibling directory. */
+async function linkedApp(): Promise<{ root: string; outside: string; dispose(): Promise<void> }> {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-ui-pack-containment-' });
+  const root = join(fixture, 'app');
+  const outside = join(fixture, 'outside');
+  await Deno.mkdir(join(root, 'components'), { recursive: true });
+  await Deno.mkdir(outside);
+  await Deno.writeTextFile(join(root, 'deno.json'), '{}');
+  return {
+    root,
+    outside,
+    dispose: () => Deno.remove(fixture, { recursive: true }),
+  };
+}
+
+async function entries(directory: string): Promise<string[]> {
+  const names: string[] = [];
+  for await (const entry of Deno.readDir(directory)) names.push(entry.name);
+  return names.sort();
+}
+
+Deno.test('G-1: pack install refuses a copy target that escapes through a symlink', async () => {
+  const app = await linkedApp();
+  try {
+    await Deno.symlink(app.outside, join(app.root, 'components', 'ui'));
+    // No path port is injected: physical containment comes from the filesystem port itself.
+    const deps: UiRegistryDependencies = { fs: new DenoFileSystem(), packs: [CHARTS_PACK] };
+    const error = await assertRejects(() =>
+      installUiRegistry({ root: app.root, names: ['@netscript/charts/card'] }, deps)
+    );
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'link-escape');
+    assertEquals(await entries(app.outside), []);
+    assertEquals(await entries(app.root), ['components', 'deno.json']);
+  } finally {
+    await app.dispose();
+  }
+});
+
+Deno.test('G-1: pack remove never deletes through a symlink escape', async () => {
+  const app = await linkedApp();
+  try {
+    const deps: UiRegistryDependencies = { fs: new DenoFileSystem(), packs: [CHARTS_PACK] };
+    await installUiRegistry({ root: app.root, names: ['@netscript/charts/card'] }, deps);
+    const charts = join(app.root, 'components', 'ui', 'charts');
+    const copy = await Deno.readTextFile(join(charts, 'card.tsx'));
+    // Swap the installed directory for a link to an identical copy outside the app.
+    await Deno.mkdir(join(app.outside, 'charts'));
+    await Deno.writeTextFile(join(app.outside, 'charts', 'card.tsx'), copy);
+    await Deno.remove(charts, { recursive: true });
+    await Deno.symlink(join(app.outside, 'charts'), charts);
+    const error = await assertRejects(() =>
+      removeUiRegistry(app.root, '@netscript/charts/card', deps)
+    );
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'link-escape');
+    assertEquals(await Deno.readTextFile(join(app.outside, 'charts', 'card.tsx')), copy);
+  } finally {
+    await app.dispose();
   }
 });
