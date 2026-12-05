@@ -1,26 +1,27 @@
 ---
 layout: layouts/base.vto
-title: "@netscript/devtools-core"
+title: '@netscript/devtools-core'
 ---
 
 # `@netscript/devtools-core`
 
 The contribution spine for NetScript plugin UI, plus the DevTools payload family. A plugin's
 frontend export yields one envelope per payload family. The host negotiates each envelope's
-`(family, major)` with `negotiateEnvelope`, assigns every installation a `ContributionIdentity`,
-matches each contribution's zone with `resolveZoneTarget`, and orders every zone with
-`orderContributions`. Every outcome a host can report maps onto six diagnosis states.
+`(family, major)` with `negotiateEnvelope`, routes it to the projection that renders it with
+`routeEnvelope`, assigns every installation a `ContributionIdentity`, matches each contribution's
+zone with `resolveZoneTarget`, and orders every zone with `orderContributions`. Every outcome a host
+can report maps onto six diagnosis states.
 
 The package holds types and pure functions only. It has no IO, no ports, and no renderer or
 framework dependency. The application payload family builds on the same spine in
-[`@netscript/plugin-frontend-core`](../plugin-frontend-core/), which re-exports the
-family-neutral symbols unchanged.
+[`@netscript/plugin-frontend-core`](../plugin-frontend-core/), which re-exports the family-neutral
+symbols unchanged.
 
 ## Sub-path exports
 
-| Export | Entrypoint | Purpose |
-| --- | --- | --- |
-| `@netscript/devtools-core` | `./mod.ts` | The spine and the DevTools family vocabulary. |
+| Export                                  | Entrypoint                  | Purpose                                         |
+| --------------------------------------- | --------------------------- | ----------------------------------------------- |
+| `@netscript/devtools-core`              | `./mod.ts`                  | The spine and the DevTools family vocabulary.   |
 | `@netscript/devtools-core/contracts/v1` | `./src/contracts/v1/mod.ts` | The same surface, pinned to contract version 1. |
 
 ## Example
@@ -35,8 +36,18 @@ import {
 } from '@netscript/devtools-core';
 
 const ordered = orderContributions({ anchors: ['workers/queue-depth/v1'] }, [
-  { identity: { mountId: 'sagas' }, id: 'timeline', apiMajor: 1, fullyQualifiedId: 'sagas/timeline/v1' },
-  { identity: { mountId: 'workers' }, id: 'queue-depth', apiMajor: 1, fullyQualifiedId: 'workers/queue-depth/v1' },
+  {
+    identity: { mountId: 'sagas' },
+    id: 'timeline',
+    apiMajor: 1,
+    fullyQualifiedId: 'sagas/timeline/v1',
+  },
+  {
+    identity: { mountId: 'workers' },
+    id: 'queue-depth',
+    apiMajor: 1,
+    fullyQualifiedId: 'workers/queue-depth/v1',
+  },
 ]);
 console.log(ordered.map((item) => item.fullyQualifiedId));
 // ['workers/queue-depth/v1', 'sagas/timeline/v1']
@@ -46,27 +57,32 @@ const resolution = resolveZoneTarget('workers.consle/v1', {
   zones: DEVTOOLS_ZONE_IDS.map((id) => ({ id })),
 });
 if (resolution.outcome === 'diagnosed') {
-  console.log(resolution.diagnosis.state, failsInstall(DEVTOOLS_FAILURE_POLICY, resolution.diagnosis.state));
+  console.log(
+    resolution.diagnosis.state,
+    failsInstall(DEVTOOLS_FAILURE_POLICY, resolution.diagnosis.state),
+  );
   // 'unknown-zone' false
 }
 ```
 
 ## Envelope and negotiation
 
-A plugin yields one envelope per payload family. The envelope carries the `(family, major)` handshake and an opaque `contributions` list; it never validates payloads.
+A plugin yields one envelope per payload family. The envelope carries the `(family, major)` handshake and an opaque `contributions` list; it never validates payloads. Negotiation is host-wide: a family no projection serves is quarantined. Routing then sends an accepted envelope to the projection that renders it.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `FamilyRef` | interface | The handshake key: a payload family and its major version. |
+| `assertFamilyRef` | function | Assert that `value` is a well-formed handshake: an object whose own data properties hold a non-empty `family` string and a positive safe-integer `major`. |
 | `ContributionEnvelope` | interface | One plugin's contributions to one payload family. |
 | `ContributionRequires` | interface | Host capabilities a contribution needs before it can work. |
+| `ContributionProcedureReference` | interface | A static reference to one procedure a contribution requests: a module and a named export, never a serialized function. |
 | `ContributionBudgets` | interface | Envelope-level budgets. |
-| `negotiateEnvelope` | function | Negotiate an envelope's `(family, major)` against the windows a host declares. |
-| `EnvelopeNegotiation` | type | Result of `negotiateEnvelope`. |
-| `EnvelopeAccepted` | interface | The envelope's family and major are inside the host's window. |
-| `EnvelopeForeignFamily` | interface | The envelope belongs to a family this host does not serve; another projection owns it. |
-| `EnvelopeWindowMismatch` | interface | The host serves the family but not this major; the envelope is quarantined. |
-| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: positive integer majors, at most two of them, and consecutive when there are two (a one-major deprecation window). |
+| `negotiateEnvelope` | function | Negotiate an envelope's `(family, major)` against every window the host serves, across all of its projections. |
+| `EnvelopeNegotiation` | type | Result of `negotiateEnvelope`: host-wide acceptance, or a quarantine. |
+| `routeEnvelope` | function | Route an envelope to one host projection. |
+| `EnvelopeProjection` | interface | The windows one host projection renders, and the windows its sibling projections render. |
+| `EnvelopeRoute` | type | Result of `routeEnvelope`: a host-wide negotiation, or `foreign-family` when a sibling projection of the host serves the envelope. |
+| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes with positive safe-integer majors, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
 | `FamilySchemaRegistry` | interface | Registry of the payload schemas a host supports, keyed by `(family, major)`. |
 
 ## Identity
@@ -77,32 +93,26 @@ The host assigns every installation an identity quartet. A contribution is addre
 | --- | --- | --- |
 | `ContributionIdentity` | interface | Identity quartet for one plugin installation. |
 | `ContributionKey` | interface | The two fields of a contribution that, with a `mountId`, make its fully-qualified id. |
-| `CONTRIBUTION_ID_PATTERN` | const | Pattern every contribution `id` matches: a lowercase letter, then lowercase letters, digits, or `-`. |
-| `isContributionId` | function | Report whether `id` is a valid contribution slug. |
+| `isContributionId` | function | Report whether `id` is a valid contribution slug: a string that starts with a lowercase letter and continues with lowercase letters, digits, or `-`. |
 | `assertContributionKey` | function | Assert that a contribution's slug and payload major are well formed. |
 | `FullyQualifiedContributionId` | type | Fully-qualified contribution id: `<mountId>/<id>/v<apiMajor>`. |
 | `fullyQualifiedContributionId` | function | Derive the fully-qualified id `<mountId>/<id>/v<apiMajor>` that ordering anchors, diagnoses, and generated registries key on. |
 | `IdentityClaim` | interface | One contribution as seen by `findIdentityCollisions`. |
 | `IdentityCollision` | type | A generate-time identity collision; every collision is an error. |
-| `DuplicateMountIdCollision` | interface | Two installations were assigned the same `mountId`. |
-| `DuplicateContributionIdCollision` | interface | One installation declares the same contribution `id` twice within one family. |
-| `findIdentityCollisions` | function | Find identity collisions across every installation's contributions: a `mountId` shared by two installations, or a contribution `id` repeated within one `(installation, family)`. |
+| `findIdentityCollisions` | function | Find identity collisions across every installation's contributions, in this order: |
 
 ## Zones
 
-Zone ids are version-suffixed (`name/vN`) and matched by exact, case-sensitive equality. A miss is always one of three diagnoses.
+Zone ids are version-suffixed (`name/vN`) and matched by exact, case-sensitive equality. A miss is always one of three diagnoses. A host mounts at most two consecutive versions of one zone.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `ZoneDescriptor` | interface | One zone a host mounts. |
-| `ZONE_ID_PATTERN` | const | Pattern of a version-suffixed zone id: a name, then `/v` and a positive major. |
-| `ParsedZoneId` | interface | A zone id split into its name and zone-contract version. |
 | `parseZoneId` | function | Split a zone id into its name and version. |
+| `assertHostZoneWindows` | function | Assert that a host's mounted zones are servable, at host composition: every id is a version-suffixed zone id, no id is mounted twice, and each zone name serves at most two consecutive versions (a one-version deprecation window). |
 | `ZoneTargetContext` | interface | The zone a contribution targets, and the vocabulary to diagnose it against. |
 | `resolveZoneTarget` | function | Resolve a contribution's target zone by exact, case-sensitive equality on the full version-suffixed id. |
-| `ZoneTargetResolution` | type | Result of `resolveZoneTarget`. |
-| `ZoneTargetMatched` | interface | The target exactly matches a mounted zone. |
-| `ZoneTargetDiagnosed` | interface | The target matches no mounted zone; the diagnosis says why. |
+| `ZoneTargetResolution` | type | Result of `resolveZoneTarget`: the matched zone, or the diagnosis to record. |
 
 ## Ordering
 
@@ -117,7 +127,6 @@ Anchored contributions come first, in anchor order. The rest sort by `order`, th
 | `assertContributionOrder` | function | Assert that an order hint is an integer in `[-100, 100]`. |
 | `orderContributions` | function | Order the contributions of one zone. |
 | `planZoneContributions` | function | Order one zone, then apply the per-plugin limit and the zone capacity. |
-| `ZonePlanOptions` | interface | Options for `planZoneContributions`. |
 | `ZonePlan` | interface | The deterministic outcome of ordering and capping one zone. |
 
 ## Diagnosis
@@ -158,9 +167,10 @@ The DevTools zone vocabulary is closed and host-owned: plugins target zones, the
 | `DevToolsFamilyRef` | interface | Handshake of the DevTools family. |
 | `DEVTOOLS_FAILURE_POLICY` | const | DevTools failure policy: a broken DevTools contribution never fails `plugin install` and never takes down a valid sibling envelope. |
 | `DevToolsContributionBase` | interface | Fields every DevTools contribution kind extends. |
+| `DevToolsContributionEnvelope` | interface | An envelope of the DevTools family. |
+| `DevToolsContributionRequires` | interface | Host capabilities DevTools contributions request. |
 | `DEVTOOLS_ZONE_IDS` | const | The closed, host-owned DevTools zone vocabulary. |
 | `DevToolsZoneId` | type | One version-suffixed DevTools zone id. |
-| `DevToolsZone` | type | Alias of `DevToolsZoneId`: the closed DevTools zone vocabulary. |
 | `DevToolsZoneContextMap` | interface | Binds each DevTools zone id to the typed data its panels receive. |
 | `DevToolsZoneDescriptor` | interface | A zone mounted by the DevTools host. |
 | `DevToolsHostDescriptor` | interface | What the DevTools host serves, as generate-time data. |
@@ -183,6 +193,8 @@ Each DevTools zone receives one typed, bounded data shape.
 | `DevToolsWindow` | interface | A bounded window of history rows. |
 | `DevToolsProcedureId` | type | `<namespace>:<kebab-name>` procedure id from a closed, generated vocabulary. |
 | `DevToolsProcedureResult` | type | Result of one host-invoked contributed read procedure. |
+| `DevToolsDataProtocol` | interface | Handshake of the DevTools data protocol a contributed procedure speaks. |
+| `DevToolsProcedureReference` | interface | A static reference to one contributed DevTools read procedure: a module and a named export, never a serialized function. |
 
 ## DevTools UI nodes
 

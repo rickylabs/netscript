@@ -9,7 +9,7 @@ presence-only secret handles, portable loaders, and the plugin catalog, on the s
 spine.**
 
 A plugin describes its application UI as data. `defineFrontend` compiles routes, typed zone views,
-schema descriptors, islands, nav entries, and procedure grants into one validated `app` envelope.
+schema descriptors, islands, nav entries, and procedure requests into one validated `app` envelope.
 The host reads that envelope, matches each contribution to a zone, and renders it with its own
 components. This package holds the contracts and pure validation only: no renderer, no framework,
 and no IO. Plugins depend on it; hosts implement it.
@@ -96,14 +96,23 @@ console.log(JSON.stringify(handle));
 
 ## Contribution kinds
 
-| Kind         | Purpose                                                  |
-| ------------ | -------------------------------------------------------- |
-| `route`      | A page with a portable loader and an optional view       |
-| `zone`       | A view rendered into one typed host zone                 |
-| `descriptor` | A schema with `x-ns-ui` hints, rendered by the host      |
-| `island`     | A client island module with an optional size budget      |
-| `nav`        | A navigation entry in a sidebar, top bar, or spaces zone |
-| `procedure`  | A gateway procedure the plugin's views may call          |
+| Kind         | Purpose                                                                                         |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `route`      | A page with a portable loader, an optional view, and optional size budgets                      |
+| `zone`       | A view rendered into one typed host zone                                                        |
+| `descriptor` | A schema with `x-ns-ui` hints, rendered into an app zone or the inspector sections target       |
+| `island`     | A client island module, named by a relative `moduleSpec`, with an optional size budget          |
+| `nav`        | A navigation entry in a sidebar, top bar, or spaces zone                                        |
+| `procedure`  | A request for a gateway procedure the plugin's views call; the host decides whether to grant it |
+
+Every contribution carries `apiMajor`; the versioning and deprecation rules are the spine's,
+described in the
+[`@netscript/devtools-core` README](https://jsr.io/@netscript/devtools-core#versioning-and-deprecation).
+
+## Permissions
+
+None. The package performs no IO and reads no environment, files, or network, so importing it
+requires no Deno permission flags.
 
 ## Public surface
 
@@ -111,6 +120,7 @@ console.log(JSON.stringify(handle));
 | ---------------- | ------------------------------------------------------------------------ |
 | `.`              | The `app` family contracts, authoring helpers, and the re-exported spine |
 | `./contracts/v1` | The same surface, pinned to contract version 1                           |
+| `./discovery`    | Contribution-factory declarations read by host discovery tooling         |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/plugin-frontend-core@<version>`](https://jsr.io/@netscript/plugin-frontend-core/doc).
@@ -126,9 +136,9 @@ The always-current symbol list is
 
 ## Compatibility
 
-Plain TypeScript. Zod is used in examples and tests only and is never re-exported; any Standard
-Schema library or a hand-written JSON Schema works as a descriptor schema. Importable in any
-TypeScript environment, including Node.js and Bun via JSR's npm compatibility.
+Deno only; Node.js and Bun are not tested or supported. Zod is used in examples and tests only and
+is never re-exported; any Standard Schema library or a hand-written JSON Schema works as a
+descriptor schema.
 
 ## License
 

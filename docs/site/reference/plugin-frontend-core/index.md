@@ -1,15 +1,15 @@
 ---
 layout: layouts/base.vto
-title: "@netscript/plugin-frontend-core"
+title: '@netscript/plugin-frontend-core'
 ---
 
 # `@netscript/plugin-frontend-core`
 
-Frontend contracts for NetScript plugins: the `app` payload family on the shared contribution
-spine. A plugin describes its application UI as data. `defineFrontend` compiles routes, typed zone
-views, schema descriptors, islands, nav entries, and procedure grants into one validated `app`
-envelope; `defineAppDescriptor` builds a descriptor whose schema carries canonical `x-ns-ui` field
-hints for the host to render.
+Frontend contracts for NetScript plugins: the `app` payload family on the shared contribution spine.
+A plugin describes its application UI as data. `defineFrontend` compiles routes, typed zone views,
+schema descriptors, islands, nav entries, and procedure requests into one validated `app` envelope;
+`defineAppDescriptor` builds a descriptor whose schema carries canonical `x-ns-ui` field hints for
+the host to render.
 
 The package holds contracts and pure validation only: no renderer, no framework, and no IO. The
 spine (envelope, identity, zone matching, ordering, diagnosis) is re-exported from
@@ -18,10 +18,11 @@ objects.
 
 ## Sub-path exports
 
-| Export | Entrypoint | Purpose |
-| --- | --- | --- |
-| `@netscript/plugin-frontend-core` | `./mod.ts` | The `app` family contracts, authoring helpers, and the re-exported spine. |
-| `@netscript/plugin-frontend-core/contracts/v1` | `./src/contracts/v1/mod.ts` | The same surface, pinned to contract version 1. |
+| Export                                         | Entrypoint                  | Purpose                                                                   |
+| ---------------------------------------------- | --------------------------- | ------------------------------------------------------------------------- |
+| `@netscript/plugin-frontend-core`              | `./mod.ts`                  | The `app` family contracts, authoring helpers, and the re-exported spine. |
+| `@netscript/plugin-frontend-core/contracts/v1` | `./src/contracts/v1/mod.ts` | The same surface, pinned to contract version 1.                           |
+| `@netscript/plugin-frontend-core/discovery`    | `./src/discovery.ts`        | Contribution-factory declarations for host discovery tooling.             |
 
 ## Example
 
@@ -41,7 +42,10 @@ const endpoint = defineAppDescriptor({
   schema: {
     type: 'object',
     properties: {
-      apiToken: { type: 'string', 'x-ns-ui': { title: 'Bearer Token', secret: true, widget: 'secret-field' } },
+      apiToken: {
+        type: 'string',
+        'x-ns-ui': { title: 'Bearer Token', secret: true, widget: 'secret-field' },
+      },
     },
   },
 });
@@ -72,7 +76,7 @@ console.log(createRedactedSecretHandle(true).isSet); // true
 | `AppContributionBase` | interface | Fields every `app` contribution kind extends. |
 | `AppContributionEnvelope` | interface | An envelope of the `app` family. |
 | `AppHostDescriptor` | interface | What one `app` host serves, as generate-time data. |
-| `FrontendRequires` | type | Host capabilities `app` contributions need. |
+| `FrontendRequires` | interface | Host capabilities `app` contributions request. |
 | `FrontendBudgets` | interface | `app` budgets. |
 | `ModuleRef` | type | A package-relative export of the contributing plugin: `'./frontend/loaders/jobs'`. |
 
@@ -107,7 +111,7 @@ Each context-bearing zone id maps to the JSON-serializable context its views and
 | `IslandContribution` | interface | An `island` contribution: a client component the host's build includes. |
 | `NavContribution` | interface | A `nav` contribution: one navigation entry. |
 | `NavTarget` | type | Where a `nav` entry points. |
-| `ProcedureContribution` | interface | A `procedure` contribution: one procedure of the plugin's own contract that the host gateway may expose to the browser. |
+| `ProcedureContribution` | interface | A `procedure` contribution: a request that the host gateway expose one procedure of the plugin's own contract to the browser. |
 | `FrontendKindRegistry` | interface | Typed renderer registry a host populates at composition. |
 
 ## Descriptors and field hints
@@ -117,6 +121,8 @@ Only the `x-ns-ui` key is read. Hints are rendering metadata; the server still e
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `AppDescriptorContribution` | interface | A `descriptor` contribution: a schema with `x-ns-ui` hints, rendered natively by the host. |
+| `DescriptorTarget` | type | Where a descriptor renders: a typed `app` zone, or the inspector sections anchor. |
+| `INSPECTOR_SECTIONS_TARGET` | const | The inspector sections anchor. |
 | `DescriptorSchema` | type | The schema a descriptor carries: a Standard Schema or a JSON Schema document. |
 | `DescriptorJsonSchema` | type | A JSON Schema document, as produced by `z.toJSONSchema()` or authored by hand. |
 | `DescriptorTabSpec` | interface | A typed dock tab a descriptor adds to the inspector. |
@@ -135,7 +141,8 @@ A secret crosses to the browser only as a presence-only handle. Edits come back 
 | `REDACTED_SECRET_SENTINEL` | const | The sentinel every redacted secret handle carries. |
 | `RedactedSecretHandle` | interface | The browser-visible stand-in for a secret: exactly three fields, none derived from the secret's value. |
 | `createRedactedSecretHandle` | function | Create a frozen presence-only handle. |
-| `isRedactedSecretHandle` | function | Report whether `value` is exactly a presence-only handle: a plain object with exactly the three handle fields, correctly typed, and nothing else. |
+| `isRedactedSecretHandle` | function | Report whether `value` is exactly a presence-only handle: a plain object whose own properties are exactly the three handle fields, each an enumerable data property with the right value. |
+| `snapshotRedactedSecretHandle` | function | Re-create a received handle as a fresh, frozen, canonical handle before serializing it. |
 | `SECRET_FIELD_SUBMISSION_MODES` | const | Every `SecretFieldSubmission` mode. |
 | `SecretFieldSubmission` | type | Server-side interpretation of a write-only secret field, the union `resolveSecretFieldSubmission` from `@netscript/fresh-ui/interactive` returns. |
 
@@ -156,22 +163,32 @@ A secret crosses to the browser only as a presence-only handle. Edits come back 
 | `PortableHandlerResult` | type | What a portable route loader returns: data to render, or a redirect. |
 | `PortableRouteLoader` | type | Signature of the loader a `route` contribution's `loaderExport` module exports. |
 
+## Discovery
+
+Host tooling reads these declarations from `@netscript/plugin-frontend-core/discovery`. Frontend contributions are found through the manifest frontend pointer, so the frontend factories declare no registry axis.
+
+| Symbol | Kind | Description |
+| --- | --- | --- |
+| `NETSCRIPT_CONTRIBUTION_BUILDERS` | const | Registry axes for exported factories; null excludes values without a contribution id. |
+
 ## Spine: envelope and negotiation
 
-A plugin yields one envelope per payload family. The envelope carries the `(family, major)` handshake and an opaque `contributions` list; it never validates payloads.
+A plugin yields one envelope per payload family. The envelope carries the `(family, major)` handshake and an opaque `contributions` list; it never validates payloads. Negotiation is host-wide: a family no projection serves is quarantined. Routing then sends an accepted envelope to the projection that renders it.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `FamilyRef` | interface | The handshake key: a payload family and its major version. |
+| `assertFamilyRef` | function | Assert that `value` is a well-formed handshake: an object whose own data properties hold a non-empty `family` string and a positive safe-integer `major`. |
 | `ContributionEnvelope` | interface | One plugin's contributions to one payload family. |
 | `ContributionRequires` | interface | Host capabilities a contribution needs before it can work. |
+| `ContributionProcedureReference` | interface | A static reference to one procedure a contribution requests: a module and a named export, never a serialized function. |
 | `ContributionBudgets` | interface | Envelope-level budgets. |
-| `negotiateEnvelope` | function | Negotiate an envelope's `(family, major)` against the windows a host declares. |
-| `EnvelopeNegotiation` | type | Result of `negotiateEnvelope`. |
-| `EnvelopeAccepted` | interface | The envelope's family and major are inside the host's window. |
-| `EnvelopeForeignFamily` | interface | The envelope belongs to a family this host does not serve; another projection owns it. |
-| `EnvelopeWindowMismatch` | interface | The host serves the family but not this major; the envelope is quarantined. |
-| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: positive integer majors, at most two of them, and consecutive when there are two (a one-major deprecation window). |
+| `negotiateEnvelope` | function | Negotiate an envelope's `(family, major)` against every window the host serves, across all of its projections. |
+| `EnvelopeNegotiation` | type | Result of `negotiateEnvelope`: host-wide acceptance, or a quarantine. |
+| `routeEnvelope` | function | Route an envelope to one host projection. |
+| `EnvelopeProjection` | interface | The windows one host projection renders, and the windows its sibling projections render. |
+| `EnvelopeRoute` | type | Result of `routeEnvelope`: a host-wide negotiation, or `foreign-family` when a sibling projection of the host serves the envelope. |
+| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes with positive safe-integer majors, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
 | `FamilySchemaRegistry` | interface | Registry of the payload schemas a host supports, keyed by `(family, major)`. |
 
 ## Spine: identity
@@ -182,32 +199,26 @@ The host assigns every installation an identity quartet. A contribution is addre
 | --- | --- | --- |
 | `ContributionIdentity` | interface | Identity quartet for one plugin installation. |
 | `ContributionKey` | interface | The two fields of a contribution that, with a `mountId`, make its fully-qualified id. |
-| `CONTRIBUTION_ID_PATTERN` | const | Pattern every contribution `id` matches: a lowercase letter, then lowercase letters, digits, or `-`. |
-| `isContributionId` | function | Report whether `id` is a valid contribution slug. |
+| `isContributionId` | function | Report whether `id` is a valid contribution slug: a string that starts with a lowercase letter and continues with lowercase letters, digits, or `-`. |
 | `assertContributionKey` | function | Assert that a contribution's slug and payload major are well formed. |
 | `FullyQualifiedContributionId` | type | Fully-qualified contribution id: `<mountId>/<id>/v<apiMajor>`. |
 | `fullyQualifiedContributionId` | function | Derive the fully-qualified id `<mountId>/<id>/v<apiMajor>` that ordering anchors, diagnoses, and generated registries key on. |
 | `IdentityClaim` | interface | One contribution as seen by `findIdentityCollisions`. |
 | `IdentityCollision` | type | A generate-time identity collision; every collision is an error. |
-| `DuplicateMountIdCollision` | interface | Two installations were assigned the same `mountId`. |
-| `DuplicateContributionIdCollision` | interface | One installation declares the same contribution `id` twice within one family. |
-| `findIdentityCollisions` | function | Find identity collisions across every installation's contributions: a `mountId` shared by two installations, or a contribution `id` repeated within one `(installation, family)`. |
+| `findIdentityCollisions` | function | Find identity collisions across every installation's contributions, in this order: |
 
 ## Spine: zones
 
-Zone ids are version-suffixed (`name/vN`) and matched by exact, case-sensitive equality. A miss is always one of three diagnoses.
+Zone ids are version-suffixed (`name/vN`) and matched by exact, case-sensitive equality. A miss is always one of three diagnoses. A host mounts at most two consecutive versions of one zone.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
 | `ZoneDescriptor` | interface | One zone a host mounts. |
-| `ZONE_ID_PATTERN` | const | Pattern of a version-suffixed zone id: a name, then `/v` and a positive major. |
-| `ParsedZoneId` | interface | A zone id split into its name and zone-contract version. |
 | `parseZoneId` | function | Split a zone id into its name and version. |
+| `assertHostZoneWindows` | function | Assert that a host's mounted zones are servable, at host composition: every id is a version-suffixed zone id, no id is mounted twice, and each zone name serves at most two consecutive versions (a one-version deprecation window). |
 | `ZoneTargetContext` | interface | The zone a contribution targets, and the vocabulary to diagnose it against. |
 | `resolveZoneTarget` | function | Resolve a contribution's target zone by exact, case-sensitive equality on the full version-suffixed id. |
-| `ZoneTargetResolution` | type | Result of `resolveZoneTarget`. |
-| `ZoneTargetMatched` | interface | The target exactly matches a mounted zone. |
-| `ZoneTargetDiagnosed` | interface | The target matches no mounted zone; the diagnosis says why. |
+| `ZoneTargetResolution` | type | Result of `resolveZoneTarget`: the matched zone, or the diagnosis to record. |
 
 ## Spine: ordering
 
@@ -222,7 +233,6 @@ Anchored contributions come first, in anchor order. The rest sort by `order`, th
 | `assertContributionOrder` | function | Assert that an order hint is an integer in `[-100, 100]`. |
 | `orderContributions` | function | Order the contributions of one zone. |
 | `planZoneContributions` | function | Order one zone, then apply the per-plugin limit and the zone capacity. |
-| `ZonePlanOptions` | interface | Options for `planZoneContributions`. |
 | `ZonePlan` | interface | The deterministic outcome of ordering and capping one zone. |
 
 ## Spine: diagnosis

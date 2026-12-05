@@ -18,6 +18,8 @@ dependency: registry emission belongs to the CLI, and rendering belongs to the h
 
 - **One envelope, many families**: `ContributionEnvelope` carries a `(family, major)` contract and
   an opaque `contributions` list. The envelope never validates payloads; each family's schema does.
+  `negotiateEnvelope` checks the contract against every family the host serves, and `routeEnvelope`
+  hands an accepted envelope to the projection that renders it.
 - **Identity that survives multiple installs**: `ContributionIdentity` separates the package, the
   plugin kind, the installation, and the mount, so two installs of one plugin never collide. A
   contribution's fully-qualified id is `<mountId>/<id>/v<apiMajor>`.
@@ -112,6 +114,30 @@ if (resolution.outcome === 'diagnosed') {
 Under the `fail-install` policy, `excluded-error` and `quarantine` diagnoses fail the install. Under
 `exclude-and-diagnose`, which the DevTools family uses, no diagnosis does.
 
+## Versioning and deprecation
+
+A contribution's payload contract is versioned by its `apiMajor` field, and the fully-qualified id
+carries it: `workers/queue-depth/v1`.
+
+- **Additive changes keep the major.** A new optional field on an existing kind is a minor change;
+  validators ignore fields they do not know.
+- **Breaking changes mint a new major.** Renaming or removing a field, or changing its meaning,
+  bumps `apiMajor`, which yields a new fully-qualified id (`workers/queue-depth/v2`).
+- **One-major deprecation window.** While a new major rolls out, a plugin may keep emitting the
+  previous major next to it; the old major goes when the next one ships. Both ids are distinct, both
+  sort deterministically, and a host anchor pins exactly one of them.
+- **Hosts serve at most two consecutive majors.** The same rule applies to payload families and to
+  zone versions. `assertHostFamilyWindows` and `assertHostZoneWindows` reject a gap or a third major
+  when the host is composed.
+- **Outside the window is a diagnosis, not a crash.** An envelope whose `(family, major)` no host
+  projection serves becomes a `window-mismatch` quarantine; a zone at an unserved version becomes
+  `zone-contract-mismatch`.
+
+## Permissions
+
+None. The package performs no IO and reads no environment, files, or network, so importing it
+requires no Deno permission flags.
+
 ## Public surface
 
 | Entry            | What it gives you                              |
@@ -119,14 +145,14 @@ Under the `fail-install` policy, `excluded-error` and `quarantine` diagnoses fai
 | `.`              | The spine and the DevTools family vocabulary   |
 | `./contracts/v1` | The same surface, pinned to contract version 1 |
 
-| Area      | Symbols                                                                             |
-| --------- | ----------------------------------------------------------------------------------- |
-| Envelope  | `FamilyRef`, `ContributionEnvelope`, `negotiateEnvelope`, `assertHostFamilyWindows` |
-| Identity  | `ContributionIdentity`, `fullyQualifiedContributionId`, `findIdentityCollisions`    |
-| Zones     | `ZoneDescriptor`, `parseZoneId`, `resolveZoneTarget`                                |
-| Ordering  | `orderContributions`, `planZoneContributions`, `CONTRIBUTION_ORDER_MIN`, `..._MAX`  |
-| Diagnosis | `ContributionDiagnosis`, `CONTRIBUTION_DIAGNOSIS_STATES`, `failsInstall`            |
-| DevTools  | `DEVTOOLS_FAMILY`, `DEVTOOLS_ZONE_IDS`, `DevToolsZoneContextMap`, `DevToolsUiNode`  |
+| Area      | Symbols                                                                                                            |
+| --------- | ------------------------------------------------------------------------------------------------------------------ |
+| Envelope  | `FamilyRef`, `ContributionEnvelope`, `negotiateEnvelope`, `routeEnvelope`, `assertHostFamilyWindows`               |
+| Identity  | `ContributionIdentity`, `fullyQualifiedContributionId`, `findIdentityCollisions`                                   |
+| Zones     | `ZoneDescriptor`, `parseZoneId`, `resolveZoneTarget`, `assertHostZoneWindows`                                      |
+| Ordering  | `orderContributions`, `planZoneContributions`, `CONTRIBUTION_ORDER_MIN`, `CONTRIBUTION_ORDER_MAX`                  |
+| Diagnosis | `ContributionDiagnosis`, `CONTRIBUTION_DIAGNOSIS_STATES`, `failsInstall`                                           |
+| DevTools  | `DEVTOOLS_FAMILY`, `DEVTOOLS_ZONE_IDS`, `DevToolsZoneContextMap`, `DevToolsContributionEnvelope`, `DevToolsUiNode` |
 
 The application payload family builds on this spine in
 [`@netscript/plugin-frontend-core`](https://jsr.io/@netscript/plugin-frontend-core), which
@@ -144,8 +170,8 @@ re-exports the family-neutral symbols unchanged. The always-current symbol list 
 
 ## Compatibility
 
-Plain TypeScript with one type-only dependency on the Standard Schema specification. Importable in
-any TypeScript environment, including Node.js and Bun via JSR's npm compatibility.
+Deno only. The package is plain TypeScript with one type-only dependency on the Standard Schema
+specification, but its supported runtime is Deno; Node.js and Bun are not tested or supported.
 
 ## License
 
