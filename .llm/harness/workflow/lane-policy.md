@@ -11,14 +11,14 @@ routing table. rickylabs/harness#846 will ship the file's JSON Schema and valida
 is the reference instance: Harness uses this repository's `harness.config.json` as its validator's
 test fixture.
 
-Inspect the routing with `deno task agentic:matrix`. Use `--role <role>` or `--task <task>` for one
-entry and `--json` for automation. The viewer, the resolver and the fallback launcher read only the
-root `harness.config.json`. Do not reconstruct routes with `sed`, `grep` or `awk`.
+Inspect the routing with `deno task harness:config`. Use `--role <role>` or `--task <task>` for one
+entry and `--json` for automation. The viewer and resolver read only the root
+`harness.config.json`. Do not reconstruct routes with `sed`, `grep` or `awk`.
 
 ## Summary
 
 The block below is the viewer's output. Change `routing` in `harness.config.json` first, then paste
-the new `deno task agentic:matrix` output here; `routing-policy-doc-parity_test.ts` fails when the
+the new `deno task harness:config` output here; `routing-policy-doc-parity_test.ts` fails when the
 two disagree.
 
 <!-- generated-routing-summary:start -->
@@ -108,7 +108,7 @@ OpenRouter is the last resort and never serves heavy-priced models.
    PR only to keep iterating.
 7. No model literals in compiled TypeScript: models live only in the policy and in live discovery.
 
-The loader (`../../tools/agentic/config/harness-config.ts`) validates the whole file. It reads only
+The loader (`../../tools/harness-config/harness-config.ts`) validates the whole file. It reads only
 the root `harness.config.json` and requires `version: 1`. It refuses unknown keys at every level,
 reserved names, unknown role or model references, a model with both or neither of `id` and
 `latest`, a missing `routing` or `routing.tasks.default`, an `iterate` role other than
@@ -116,7 +116,7 @@ reserved names, unknown role or model references, a model with both or neither o
 `routing`, a label that selects more than one task, a gate that names an unknown command, an
 extension without its own `version`, and any string value other than `$schema` that starts with `/`,
 `~` or a drive letter or contains `://`. The resolver is
-`../../tools/agentic/runtime/model-routing.ts`.
+`../../tools/harness-config/model-routing.ts`.
 
 ## Evaluation
 
@@ -158,30 +158,11 @@ separate-session rule or the different-family first review.
 The #2801 matrix itself is recorded word for word in
 [`.llm/runs/chore-routing-matrix-2801/worklog.md`](../../runs/chore-routing-matrix-2801/worklog.md).
 
-## Interim fallback launcher
+## Fallback launcher boundary
 
-The `.llm/tools/agentic/` suite is the fallback launcher for hosts without T3 Code or Herdr. Until
-#2801 section 2 simplifies it, its resolver (`../../tools/agentic/runtime/routing-policy.ts`) still
-re-exports the pinned Harness workload and coordinator tables, the `complex`/`architecture`
-privileged-row check, and its own transport precedence. Those govern only how that launcher
-dispatches. They are not routing authority, and where they differ from the policy, the policy wins.
-The launcher already resolves its Opus, Sol and Fable launch ids through the policy's `latest` globs
-(`../../tools/agentic/config/models.ts`).
-
-The launcher's paid-route guards stay in force while it exists:
-
-- GitHub Copilot launches need an exact live connector catalog attestation and a positive per-launch
-  AI-credit reservation against the local monthly ledger. Reconcile that ledger against GitHub
-  billing; never assume overage is enabled.
-- OpenCode Go, Ollama, and OpenRouter launches need a positive estimated cost and proven current
-  usage before process spawn. The expense guard fails closed when usage cannot be fetched or is
-  missing, stale, malformed, exhausted, or provider-mismatched. It must never silently consume
-  funded balance. Allowance snapshots are operational state and must not be committed.
-- Provider keys live in mode-600 files under the user's NetScript agentic config directory. The
-  launcher loads only the selected provider key into the child and clears rival provider keys. Never
-  put credential values in argv, prompts, logs, receipts, run artifacts, or Git.
-
-Subscription limits remain in `../../tools/agentic/config/subscriptions.ts`.
+NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Any fallback
+launcher lives in the Harness repository. `.llm/tools/harness-config/` is a temporary loader and
+viewer bridge until `rickylabs/harness#846` ships the JSON Schema and validator.
 
 ## Legacy boundary
 

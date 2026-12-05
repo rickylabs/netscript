@@ -8,5 +8,5 @@ Never self-certify generated work: evaluator session and vendor family must diff
 lockfiles and unrelated changes; do not introduce lockfile churn, workflow edits, repository-setting
 changes, or secrets. Use scoped structured validation wrappers and record exact-head evidence.
 
-OpenHands remains available. CI approval, steering comments, and UI cancellation remain explicit
-human actions. Agent Tasks live creation is disabled in this Pro+ integration; do not bypass it.
+CI approval, steering comments, and UI cancellation remain explicit human actions. Agent Tasks live
+creation is disabled in this Pro+ integration; do not bypass it.

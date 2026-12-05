@@ -19,7 +19,6 @@ operate this codebase end-to-end without re-deriving the API from documentation 
 | `aspire`             | Aspire/.NET integration, AppHost shape, and Deno hosting package expectations.                                    | active |
 | `aspire-upgrade`     | Aspire version bumps: pin map, fixture re-record, carrier chain, runtime proof, canary class.                     | active |
 | `rtk`                | Token-saving CLI proxy. Prefix read-heavy git/gh/grep/ls/docker commands with `rtk`; `rtk proxy` for `deno task`. | active |
-| `claude-manager`     | Operate Claude Code and WSL Codex sessions: discover, steer, monitor, MCP-bridge, and poll daemon status.         | active |
 
 `.agents/skills/` is the single repository-skill source for every agent. Claude Code discovers that
 source through the lone `.claude/skills/repo-skills/SKILL.md` bridge and reads the matching skill
@@ -38,7 +37,6 @@ If a prompt is vague, route it to the narrowest skill that fits:
 - Aspire/.NET scaffold or AppHost work → `aspire`
 - Taking a new Aspire release (patch/minor/major pin bump) → `aspire-upgrade`
 - Read-heavy git/gh/grep/ls/docker output, or tracking `deno task` runs → `rtk`
-- Claude Code, Zed ACP, or WSL Codex session steering/status → `claude-manager`
 - Anything else → ask for clarification rather than guess
 
 ---

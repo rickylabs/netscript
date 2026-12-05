@@ -14,12 +14,10 @@ this skill tells you what to load and in what order.
 
 Agent lanes and their model bindings are configuration, not dogma — the routing data lives in
 the `routing` section of the root [`harness.config.json`](../../../harness.config.json),
-summarized in [`workflow/lane-policy.md`](../../../.llm/harness/workflow/lane-policy.md). Four
+summarized in [`workflow/lane-policy.md`](../../../.llm/harness/workflow/lane-policy.md). Three
 rules are hard: **generator-session ≠ evaluator-session**, **generator vendor family ≠ evaluator vendor family**,
-the **slice review gate** (no implementation lane self-certifies), and, in the interim agentic
-fallback launcher, **complex/architecture tier selection requires explicit owner or
-milestone-coordinator authority with a recorded rationale**. Task, role, model, resolved id, and
-fallbacks are recorded in the run dir's `supervisor.md`/`drift.md`.
+and the **slice review gate** (no implementation lane self-certifies). Task, role, model, resolved
+id, and fallbacks are recorded in the run dir's `supervisor.md`/`drift.md`.
 
 ## When to Use
 
@@ -43,7 +41,6 @@ fallbacks are recorded in the run dir's `supervisor.md`/`drift.md`.
 | **PLAN-EVAL**           | Conditional pre-implementation pass for complex/decision-heavy work; hard stop when selected.                                                                                  |
 | **IMPL-EVAL**           | Mandatory final pass after implementation unless the owner explicitly waives it.                                                                                               |
 | **Routing matrix**      | Models, builder and reviewer roles, tasks, review rules, and subscription order; single source `harness.config.json` (`routing`), summarized in `workflow/lane-policy.md`.     |
-| **Privileged tiers**    | Interim agentic fallback launcher only: `complex` and `architecture` fail closed unless the owner or milestone coordinator explicitly authorizes the row and records why.      |
 | **Slice review gate**   | Tier-A supervisor substantively reviews each landed slice before the sign-off commit; no lane self-certifies (A1).                                                             |
 | **Supervisor identity** | Every run dir carries `supervisor.md` (model, session, host, paths, branch, baseline, lanes).                                                                                  |
 | **Plan-Gate**           | Checklist (`gates/plan-gate.md`) that PLAN-EVAL enforces.                                                                                                                      |
@@ -63,8 +60,7 @@ For a **release milestone**, use the milestone-cluster route instead: read
 integration branch. Create the intake, inventory, DAG, cluster-state, and generated status
 artifacts; Step 0 must validate before any implementation or evaluation lane starts.
 
-For OpenHands or local-agent handoffs during a run, also read
-`.llm/harness/workflow/agent-handoff.md` and `.agents/skills/openhands-handoff/SKILL.md`.
+For cross-agent handoffs during a run, also read `.llm/harness/workflow/agent-handoff.md`.
 
 ## Workflow
 
@@ -130,16 +126,8 @@ routing here — defer to those files. The items below are the parts of the cont
   in the run. PLAN-EVAL is risk-selected.
   Re-steer the same evaluator. Only Hydrogen and Sonnet iterate on a review, for at most three
   rounds; at five or more total rounds, raise it to the owner with a wrap-up proposal.
-- **Privileged-row authority.** In the interim agentic fallback launcher, `complex` and
-  `architecture` require explicit owner or milestone-coordinator authorization plus a recorded
-  rationale. Never promote a task into either row from complexity inference, file count, or
-  evaluator role alone; cap it at `feature` otherwise.
-- **Tier-D mobile-visibility proof.** A Tier-D (WSL Codex) implementation slice is launched only via
-  skills + `.llm/tools/agentic/` (never ad-hoc `wsl.exe`), and only when the run artifacts include
-  the WSL worktree path, concrete Codex thread id, daemon-managed `remote-control` proof, and the
-  follow-up steering command for that same thread. Without those, record the launch as
-  failed/not-attached. Claude helpers (`codex:rescue`, `codex:codex-rescue`, `codex-companion.mjs`,
-  internal `general-purpose` agents) are local tool surfaces, not daemon-attached Codex threads.
+- **Session provenance.** Record branch, worktree, session/thread identity, selected model, and
+  resolved id in the run artifacts for every delegated implementation or evaluation session.
 - **Per-slice trackability.** Every implementation slice is independently trackable: branch/worktree
   identity, agent/thread identity, files touched, tests run, commit hash, push status, and PR
   comment/status. Each slice commits, pushes, and comments on the draft PR before the next slice is
@@ -327,7 +315,7 @@ User says "use harness"
   -> complex/decision-heavy plan or genuine need for adversarial advice? run PLAN-EVAL (separate session); otherwise record PLAN-EVAL: N/A
   -> supervised? assign lanes per workflow/lane-policy.md (generator != evaluator session)
   -> slice landed + gates green? Tier-A supervisor reviews before the sign-off commit
-  -> OpenHands/local/cloud handoff? read workflow/agent-handoff.md
+  -> cross-agent handoff? read workflow/agent-handoff.md
   -> update run artifacts while working
   -> commit slice? push + comment on the draft PR (the commit trail); keep worklog/context-pack current
   -> discovered violation not fixed? update arch-debt.md

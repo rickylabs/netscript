@@ -1,9 +1,9 @@
 import { assertEquals } from '@std/assert';
 import { fromFileUrl } from '@std/path';
 
-// NetScript maintainer tools live under `maint:` / `.llm/tools/maint/`. Agent orchestration
-// under `agentic:` / `.llm/tools/agentic/` is leaving NetScript (#2052), so a maintainer tool
-// must never depend on it, and neither namespace may run the other's code.
+// NetScript maintainer tools live under `maint:` / `.llm/tools/maint/`. The retired
+// `agentic:` / `.llm/tools/agentic/` orchestration suite was removed under #2801 / #2052,
+// so neither `deno.json` nor maintainer code may depend on it.
 
 const repo = fromFileUrl(new URL('../../../', import.meta.url)).replace(/\/$/, '');
 const maintRoot = `${repo}/.llm/tools/maint`;
@@ -35,20 +35,12 @@ Deno.test('maint: tasks run maintainer code only', async () => {
   assertEquals(offenders, []);
 });
 
-// Tasks whose entry point is Harness code at a pinned commit (agentic/task-separator_test.ts).
-const HARNESS_AGENTIC_TASKS = new Set(['agentic:matrix', 'agentic:pr-checks']);
-
-Deno.test('agentic: tasks run agentic code only, never maintainer code', async () => {
-  const offenders = Object.entries(await tasks())
-    .filter(([name]) => name.startsWith('agentic:') && !HARNESS_AGENTIC_TASKS.has(name))
-    .filter(([, command]) =>
-      !command.includes('.llm/tools/agentic/') || command.includes('.llm/tools/maint/')
-    )
-    .map(([name]) => name);
+Deno.test('no retired agentic: tasks remain in deno.json', async () => {
+  const offenders = Object.keys(await tasks()).filter((name) => name.startsWith('agentic:'));
   assertEquals(offenders, []);
 });
 
-Deno.test('maintainer code imports nothing from the agentic tree', async () => {
+Deno.test('maintainer code imports nothing from the retired agentic tree', async () => {
   const offenders: string[] = [];
   for (const path of await sources(maintRoot)) {
     // Comments may name the old location; only static, side-effect and dynamic imports count.

@@ -256,7 +256,6 @@ Deno.test('owned Claude hook files contain no host-specific home path', async ()
     '.llm/tools/maint/claude/claude-hook-log.ts',
     '.llm/tools/maint/claude/claude-hook-log_test.ts',
     '.llm/tools/maint/claude/validate-claude-surface.ts',
-    '.llm/tools/agentic/README.md',
   ];
   for (const file of ownedFiles) {
     const content = await Deno.readTextFile(join(PROJECT_ROOT, file));

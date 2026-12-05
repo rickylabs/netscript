@@ -60,8 +60,8 @@ Step 0 sweep/cleanup/dependency gate, then coordinates exactly four topic lanes.
 - Cross-agent handoffs use `workflow/agent-handoff.md`; GitHub comments remain evidence, not a
   replacement for harness artifacts.
 - Gate evidence is wrapper-sourced: [`workflow/tooling.md`](./workflow/tooling.md) indexes the
-  mandatory tool surface (scoped check/lint/fmt + `deps/*` wrappers, the `agentic:*` task family,
-  and the event-driven wake tools), cross-referencing the `netscript-tools` and
+  mandatory tool surface (scoped check/lint/fmt + `deps/*` wrappers, `harness:config`, `maint:*`
+  utilities, and the event-driven wake tool), cross-referencing the `netscript-tools` and
   `netscript-deno-toolchain` skills.
 
 ## Run Artifacts
