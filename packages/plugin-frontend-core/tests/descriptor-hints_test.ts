@@ -78,3 +78,15 @@ Deno.test('readNsUiFieldHints: every listed widget hint is accepted', () => {
     assertEquals(hints?.widget, widget);
   }
 });
+
+Deno.test('readNsUiFieldHints: a node whose x-ns-ui holds only unknown hints has no hints', () => {
+  assertEquals(readNsUiFieldHints({ type: 'string', [NS_UI_KEY]: { colour: 'red' } }), undefined);
+  assertEquals(
+    readNsUiFieldHints({ type: 'string', [NS_UI_KEY]: { widget: 'slider' } }),
+    undefined,
+  );
+  assertEquals(readNsUiFieldHints({ type: 'string', [NS_UI_KEY]: {} }), undefined);
+  assertEquals(readNsUiFieldHints({ type: 'string', [NS_UI_KEY]: { secret: true } }), {
+    secret: true,
+  });
+});

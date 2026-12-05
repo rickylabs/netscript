@@ -4,6 +4,7 @@ import {
   isRedactedSecretHandle,
   REDACTED_SECRET_SENTINEL,
   type RedactedSecretHandle,
+  snapshotRedactedSecretHandle,
 } from '../mod.ts';
 import type { Equals } from './fixtures.ts';
 
@@ -98,4 +99,49 @@ Deno.test('negative control: handle-shaped objects that could leak or impersonat
   for (const [index, value] of rejected.entries()) {
     assertEquals(isRedactedSecretHandle(value), false, `case ${index}`);
   }
+});
+
+Deno.test('createRedactedSecretHandle: a non-boolean is rejected without echoing the value', () => {
+  for (const value of [...SAMPLE_VALUES, 1, null, undefined, {}, new Boolean(true)]) {
+    const error = assertThrows(
+      () => createRedactedSecretHandle(value as unknown as boolean),
+      TypeError,
+    );
+    if (typeof value === 'string') assertEquals(error.message.includes(value), false);
+    assertEquals(error.message, 'isSet must be a boolean');
+  }
+});
+
+Deno.test('isRedactedSecretHandle: accessors and non-enumerable fields are rejected without invoking getters', () => {
+  let reads = 0;
+  const getterHandle = { __nsSecretHandle: true, sentinel: REDACTED_SECRET_SENTINEL };
+  Object.defineProperty(getterHandle, 'isSet', {
+    enumerable: true,
+    get(): boolean {
+      reads += 1;
+      return true;
+    },
+  });
+  const hiddenIsSet = { __nsSecretHandle: true, sentinel: REDACTED_SECRET_SENTINEL };
+  Object.defineProperty(hiddenIsSet, 'isSet', { value: true, enumerable: false });
+  assertEquals(isRedactedSecretHandle(getterHandle), false);
+  assertEquals(isRedactedSecretHandle(hiddenIsSet), false);
+  assertEquals(reads, 0);
+});
+
+Deno.test('snapshotRedactedSecretHandle: serializes a fresh canonical handle, never the received object', () => {
+  const received = { isSet: true, sentinel: REDACTED_SECRET_SENTINEL, __nsSecretHandle: true };
+  const snapshot = snapshotRedactedSecretHandle(received);
+  assertEquals(snapshot === (received as unknown), false);
+  assertEquals(Object.isFrozen(snapshot), true);
+  assertEquals(
+    JSON.stringify(snapshot),
+    `{"__nsSecretHandle":true,"sentinel":"${REDACTED_SECRET_SENTINEL}","isSet":true}`,
+  );
+  received.isSet = false;
+  assertEquals(snapshot.isSet, true);
+
+  const leaky = { ...received, digest: SAMPLE_VALUES[0] };
+  const error = assertThrows(() => snapshotRedactedSecretHandle(leaky), TypeError);
+  assertEquals(error.message.includes(SAMPLE_VALUES[0]), false);
 });

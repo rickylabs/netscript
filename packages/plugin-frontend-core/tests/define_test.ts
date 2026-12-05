@@ -205,3 +205,130 @@ Deno.test('defineAppDescriptor: rejects invalid schemas and tabs', () => {
   expectCode('invalid-contribution', () => defineAppDescriptor({ ...base, tabs: [tab, tab] }));
   expectCode('order-out-of-range', () => defineAppDescriptor({ ...base, order: -101 }));
 });
+
+Deno.test('defineFrontend: snapshots contributions, requires, and budgets; later edits never reach the envelope', () => {
+  const cssExports: `./${string}`[] = ['./frontend/routes/jobs.css'];
+  const authoredRoute = { ...route, cssExports };
+  const authoredNav = { ...nav, target: { kind: 'route' as const, routeId: 'jobs' } };
+  const requires = { procedures: ['getJob'] };
+  const budgets = { initialJsKb: 12 };
+  const envelope = defineFrontend({
+    pluginKind: 'workers',
+    routes: [authoredRoute],
+    nav: [authoredNav],
+    requires,
+    budgets,
+  });
+
+  (authoredRoute as { title: string }).title = 'Mutated';
+  authoredRoute.cssExports.push('./frontend/routes/extra.css');
+  (authoredNav.target as { routeId: string }).routeId = 'other';
+  requires.procedures.push('deleteEverything');
+  budgets.initialJsKb = 999;
+
+  const [emittedRoute, emittedNav] = envelope.contributions as readonly [
+    RouteContribution,
+    NavContribution,
+  ];
+  assertEquals(emittedRoute.title, 'Jobs');
+  assertEquals(emittedRoute.cssExports, ['./frontend/routes/jobs.css']);
+  assertEquals(emittedNav.target, { kind: 'route', routeId: 'jobs' });
+  assertEquals(envelope.requires?.procedures, ['getJob']);
+  assertEquals(envelope.budgets?.initialJsKb, 12);
+  for (
+    const value of [
+      emittedRoute,
+      emittedRoute.cssExports,
+      emittedNav.target,
+      envelope.requires,
+      envelope.requires?.procedures,
+      envelope.budgets,
+    ]
+  ) {
+    assertEquals(Object.isFrozen(value), true);
+  }
+});
+
+Deno.test('defineAppDescriptor: snapshots a JSON Schema; keeps a Standard Schema by reference', () => {
+  const jsonSchema = { type: 'object', properties: { days: { type: 'integer' } } };
+  const descriptor = defineAppDescriptor({
+    id: 'retention',
+    apiMajor: 1,
+    title: 'Retention',
+    zone: 'dataset.detail.panels/v1',
+    schema: jsonSchema,
+  });
+  jsonSchema.properties.days.type = 'string';
+  assertEquals(descriptor.schema, { type: 'object', properties: { days: { type: 'integer' } } });
+  assertEquals(Object.isFrozen(descriptor.schema), true);
+
+  const standard = z.object({ days: z.number() });
+  const withStandard = defineAppDescriptor({
+    id: 'retention-standard',
+    apiMajor: 1,
+    title: 'Retention',
+    zone: 'dataset.detail.panels/v1',
+    schema: standard,
+  });
+  assertStrictEquals(withStandard.schema, standard);
+});
+
+Deno.test('defineAppDescriptor: a JSON Schema must be portable JSON in descriptor and tab schemas', () => {
+  const base = {
+    id: 'retention',
+    apiMajor: 1,
+    title: 'Retention',
+    zone: 'dataset.detail.panels/v1',
+  } as const;
+  const tab = {
+    id: 'history',
+    title: 'History',
+    anchor: 'inspector/dock/v1',
+    procedureId: 'getHistory',
+  } as const;
+  const cyclic: Record<string, unknown> = { type: 'object' };
+  cyclic.self = cyclic;
+  const notPortable: readonly unknown[] = [
+    new Map([['type', 'object']]),
+    { type: 'object', default: new Date(0) },
+    { type: 'number', maximum: Number.POSITIVE_INFINITY },
+    { type: 'object', properties: undefined },
+    { type: 'string', format: () => 'uri' },
+    cyclic,
+    Object.assign(Object.create({ inherited: true }), { type: 'object' }),
+  ];
+  for (const schema of notPortable) {
+    expectCode('invalid-contribution', () => defineAppDescriptor({ ...base, schema } as never));
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineAppDescriptor(
+          { ...base, schema: {}, tabs: [{ ...tab, inputSchema: schema }] } as never,
+        ),
+    );
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineAppDescriptor(
+          { ...base, schema: {}, tabs: [{ ...tab, outputSchema: schema }] } as never,
+        ),
+    );
+  }
+  // The Standard Schema discriminator is validated on its own terms.
+  const badStandard: readonly unknown[] = [
+    { '~standard': { version: 1, vendor: 'x' } },
+    { '~standard': { version: 2, vendor: 'x', validate: () => ({ value: 1 }) } },
+    { '~standard': { version: 1, validate: () => ({ value: 1 }) } },
+    { '~standard': null },
+  ];
+  for (const schema of badStandard) {
+    expectCode('invalid-contribution', () => defineAppDescriptor({ ...base, schema } as never));
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineAppDescriptor(
+          { ...base, schema: {}, tabs: [{ ...tab, inputSchema: schema }] } as never,
+        ),
+    );
+  }
+});

@@ -54,6 +54,8 @@ export {
   type DescriptorJsonSchema,
   type DescriptorSchema,
   type DescriptorTabSpec,
+  type DescriptorTarget,
+  INSPECTOR_SECTIONS_TARGET,
   NS_UI_KEY,
   NS_UI_WIDGET_HINTS,
   type NsUiFieldHints,
@@ -67,6 +69,7 @@ export {
   type RedactedSecretHandle,
   SECRET_FIELD_SUBMISSION_MODES,
   type SecretFieldSubmission,
+  snapshotRedactedSecretHandle,
 } from './secrets.ts';
 export {
   type FrontendPluginCatalog,

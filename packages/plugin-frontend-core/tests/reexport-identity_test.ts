@@ -8,11 +8,12 @@ import type { Equals } from './fixtures.ts';
 const SPINE_RUNTIME_EXPORTS = [
   'assertContributionKey',
   'assertContributionOrder',
+  'assertFamilyRef',
   'assertHostFamilyWindows',
+  'assertHostZoneWindows',
   'CONTRIBUTION_CONTRACT_ERROR_CODES',
   'CONTRIBUTION_DIAGNOSIS_CLASS',
   'CONTRIBUTION_DIAGNOSIS_STATES',
-  'CONTRIBUTION_ID_PATTERN',
   'CONTRIBUTION_ORDER_MAX',
   'CONTRIBUTION_ORDER_MIN',
   'ContributionContractError',
@@ -26,7 +27,7 @@ const SPINE_RUNTIME_EXPORTS = [
   'parseZoneId',
   'planZoneContributions',
   'resolveZoneTarget',
-  'ZONE_ID_PATTERN',
+  'routeEnvelope',
 ] as const satisfies readonly (keyof typeof spine)[];
 
 const DEVTOOLS_FAMILY_RUNTIME_EXPORTS = [

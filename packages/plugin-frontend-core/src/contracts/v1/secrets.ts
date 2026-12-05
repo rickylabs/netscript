@@ -25,10 +25,11 @@ export interface RedactedSecretHandle {
 
 /**
  * Create a frozen presence-only handle. It takes a boolean, not the secret, so no secret material
- * can reach the handle.
+ * can reach the handle. Any other input is rejected with a fixed message that never echoes it.
  *
  * @param isSet Whether a value is stored.
  * @returns A frozen {@linkcode RedactedSecretHandle}.
+ * @throws {TypeError} When `isSet` is not a boolean primitive.
  *
  * @example Redact a stored token
  * ```ts
@@ -41,6 +42,7 @@ export interface RedactedSecretHandle {
  * ```
  */
 export function createRedactedSecretHandle(isSet: boolean): RedactedSecretHandle {
+  if (typeof isSet !== 'boolean') throw new TypeError('isSet must be a boolean');
   return Object.freeze({
     __nsSecretHandle: true,
     sentinel: REDACTED_SECRET_SENTINEL,
@@ -51,23 +53,71 @@ export function createRedactedSecretHandle(isSet: boolean): RedactedSecretHandle
 const HANDLE_KEYS: readonly string[] = ['__nsSecretHandle', 'isSet', 'sentinel'];
 
 /**
- * Report whether `value` is exactly a presence-only handle: a plain object with exactly the three
- * handle fields, correctly typed, and nothing else. A handle-shaped object carrying any extra
+ * Report whether `value` is exactly a presence-only handle: a plain object whose own properties
+ * are exactly the three handle fields, each an enumerable data property with the right value.
+ * Accessors are rejected without being invoked. A handle-shaped object carrying any extra
  * property, enumerable or not (a digest, a fingerprint, a smuggled value), is rejected.
  *
  * @param value Any value about to cross a serialization boundary.
  * @returns `true` only for an exact presence-only handle.
+ *
+ * @example Reject a handle that smuggles a digest
+ * ```ts
+ * import { createRedactedSecretHandle, isRedactedSecretHandle } from '@netscript/plugin-frontend-core';
+ *
+ * const handle = createRedactedSecretHandle(true);
+ * console.log(isRedactedSecretHandle(handle)); // true
+ * console.log(isRedactedSecretHandle({ ...handle, digest: 'sha256:00' })); // false
+ * ```
  */
 export function isRedactedSecretHandle(value: unknown): value is RedactedSecretHandle {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  return readHandlePresence(value) !== undefined;
+}
+
+/**
+ * Re-create a received handle as a fresh, frozen, canonical handle before serializing it. The
+ * received object is never serialized itself, so later mutation or extra state on it cannot
+ * cross the boundary.
+ *
+ * @param value A value that should be an exact presence-only handle.
+ * @returns A fresh frozen handle with the same `isSet`.
+ * @throws {TypeError} With a fixed message, never echoing `value`, when it is not an exact handle.
+ *
+ * @example Serialize a canonical copy
+ * ```ts
+ * import { REDACTED_SECRET_SENTINEL, snapshotRedactedSecretHandle } from '@netscript/plugin-frontend-core';
+ *
+ * const received = { __nsSecretHandle: true, sentinel: REDACTED_SECRET_SENTINEL, isSet: false };
+ * console.log(JSON.stringify(snapshotRedactedSecretHandle(received)));
+ * // {"__nsSecretHandle":true,"sentinel":"__NS_REDACTED_SECRET__","isSet":false}
+ * ```
+ */
+export function snapshotRedactedSecretHandle(value: unknown): RedactedSecretHandle {
+  const isSet = readHandlePresence(value);
+  if (isSet === undefined) throw new TypeError('value is not an exact redacted secret handle');
+  return createRedactedSecretHandle(isSet);
+}
+
+/** The handle's `isSet` when `value` is an exact handle; `undefined` otherwise. Never runs getters. */
+function readHandlePresence(value: unknown): boolean | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
   const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) return false;
+  if (prototype !== Object.prototype && prototype !== null) return undefined;
   const keys = Reflect.ownKeys(value);
-  if (keys.length !== HANDLE_KEYS.length) return false;
-  if (!keys.every((key) => typeof key === 'string' && HANDLE_KEYS.includes(key))) return false;
-  return Reflect.get(value, '__nsSecretHandle') === true &&
-    Reflect.get(value, 'sentinel') === REDACTED_SECRET_SENTINEL &&
-    typeof Reflect.get(value, 'isSet') === 'boolean';
+  if (keys.length !== HANDLE_KEYS.length) return undefined;
+  const fields = new Map<string, unknown>();
+  for (const key of keys) {
+    if (typeof key !== 'string' || !HANDLE_KEYS.includes(key)) return undefined;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    if (descriptor === undefined || !('value' in descriptor) || !descriptor.enumerable) {
+      return undefined;
+    }
+    fields.set(key, descriptor.value);
+  }
+  if (fields.get('__nsSecretHandle') !== true) return undefined;
+  if (fields.get('sentinel') !== REDACTED_SECRET_SENTINEL) return undefined;
+  const isSet = fields.get('isSet');
+  return typeof isSet === 'boolean' ? isSet : undefined;
 }
 
 /** Every {@linkcode SecretFieldSubmission} mode. */

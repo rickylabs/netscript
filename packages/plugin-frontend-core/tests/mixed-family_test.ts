@@ -18,6 +18,7 @@ import {
   type FamilyRef,
   negotiateEnvelope,
   resolveZoneTarget,
+  routeEnvelope,
   type ZoneDescriptor,
 } from '../mod.ts';
 
@@ -159,9 +160,14 @@ Deno.test('app negotiation: old host and new plugin, new host and old plugin', (
   assertEquals(failsInstall(DEVTOOLS_FAILURE_POLICY, 'window-mismatch'), false);
 });
 
-Deno.test('app negotiation: a DevTools-only host routes app envelopes away instead of quarantining', () => {
-  assertEquals(negotiateEnvelope([DEVTOOLS_FAMILY], APP_FAMILY), {
+Deno.test('app negotiation: the DevTools projection routes app envelopes to the app projection', () => {
+  assertEquals(routeEnvelope({ served: [DEVTOOLS_FAMILY], siblings: [APP_FAMILY] }, APP_FAMILY), {
     outcome: 'foreign-family',
     contract: APP_FAMILY,
   });
+  // With no app projection at all, the same envelope is quarantined instead.
+  assertEquals(
+    routeEnvelope({ served: [DEVTOOLS_FAMILY], siblings: [] }, APP_FAMILY).outcome,
+    'window-mismatch',
+  );
 });

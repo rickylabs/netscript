@@ -64,10 +64,22 @@ export interface FrontendBudgets extends ContributionBudgets {
 }
 
 /**
- * Host capabilities `app` contributions need. `procedures` is the deny-by-default gateway's
- * allowlist: each entry names a procedure of the plugin's own contract.
+ * Host capabilities `app` contributions request. Each procedure is requested by its name in the
+ * plugin's own contract. A request is not a grant: the deny-by-default gateway exposes only the
+ * requests the host approves.
+ *
+ * @example Request two procedures of the plugin's contract
+ * ```ts
+ * import type { FrontendRequires } from '@netscript/plugin-frontend-core';
+ *
+ * const requires: FrontendRequires = { procedures: ['getJob', 'triggerJob'] };
+ * console.log(requires.procedures?.length); // 2
+ * ```
  */
-export type FrontendRequires = ContributionRequires;
+export interface FrontendRequires extends ContributionRequires {
+  /** Procedure names of the plugin's own contract the contributions request. */
+  readonly procedures?: readonly string[];
+}
 
 /** An envelope of the `app` family. Assignable to the spine's `ContributionEnvelope`. */
 export interface AppContributionEnvelope extends ContributionEnvelope {

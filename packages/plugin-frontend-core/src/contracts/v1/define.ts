@@ -8,8 +8,8 @@
 import {
   assertContributionKey,
   assertContributionOrder,
-  CONTRIBUTION_ID_PATTERN,
   ContributionContractError,
+  isContributionId,
 } from '@netscript/devtools-core';
 import {
   APP_FAMILY,
@@ -22,6 +22,7 @@ import type {
   AppDescriptorContribution,
   DescriptorSchema,
   DescriptorTabSpec,
+  DescriptorTarget,
 } from './descriptor.ts';
 import type {
   AppContributionKind,
@@ -30,7 +31,8 @@ import type {
   ProcedureContribution,
   RouteContribution,
 } from './kinds.ts';
-import type { AppZoneId, ZoneContribution } from './zones.ts';
+import { isPortableJson, isStandardSchema, snapshotAuthoring } from './snapshot.ts';
+import type { ZoneContribution } from './zones.ts';
 
 /**
  * The keyed authoring form of one plugin's `app` contributions. Each list holds one kind; there
@@ -51,9 +53,9 @@ export interface FrontendDefinition {
   readonly islands?: readonly IslandContribution[];
   /** Navigation entries. */
   readonly nav?: readonly NavContribution[];
-  /** Gateway procedure grants. */
+  /** Gateway procedure requests. */
   readonly procedures?: readonly ProcedureContribution[];
-  /** Host capabilities the contributions need. */
+  /** Host capabilities the contributions request. */
   readonly requires?: FrontendRequires;
   /** `app` budgets. */
   readonly budgets?: FrontendBudgets;
@@ -72,10 +74,15 @@ const GROUP_KINDS = [
  * Compile a keyed definition into one frozen `app` envelope. Contributions are emitted grouped by
  * kind (routes, zones, descriptors, islands, nav, procedures), in authored order within a group.
  *
+ * Every authored value is snapshotted into frozen data before it is validated, so editing the
+ * definition afterwards never changes the envelope. Standard Schema instances are the exception:
+ * they are opaque and kept by reference, never copied or frozen.
+ *
  * @param definition The keyed authoring form.
  * @returns A frozen {@linkcode AppContributionEnvelope} with `contract` set to `APP_FAMILY`.
  * @throws {ContributionContractError} When the plugin kind, base, a contribution's kind, id,
- *   payload major, or order hint, an id repeated within the envelope, or a budget is invalid.
+ *   payload major, order hint, kind-specific fields, an id repeated within the envelope, a
+ *   procedure request, or a budget is invalid, or when authored data is not portable.
  *
  * @example A plugin with one route and one nav entry
  * ```ts
@@ -92,6 +99,7 @@ const GROUP_KINDS = [
  *     routePattern: '/jobs',
  *     loaderExport: './frontend/loaders/jobs',
  *     viewExport: './frontend/routes/jobs',
+ *     budgets: { initialJsKb: 12 },
  *   }],
  *   nav: [{
  *     kind: 'nav',
@@ -109,20 +117,25 @@ const GROUP_KINDS = [
  * ```
  */
 export function defineFrontend(definition: FrontendDefinition): AppContributionEnvelope {
-  if (!CONTRIBUTION_ID_PATTERN.test(definition.pluginKind)) {
+  const { pluginKind, base } = definition;
+  if (!isContributionId(pluginKind)) {
     throw invalid(
-      `pluginKind "${definition.pluginKind}" must match ${CONTRIBUTION_ID_PATTERN}`,
-      definition.pluginKind,
+      `pluginKind "${String(pluginKind)}" must be a lowercase slug`,
+      String(pluginKind),
     );
   }
-  if (definition.base !== undefined && !definition.base.startsWith('/')) {
-    throw invalid(`base "${definition.base}" must start with "/"`, definition.pluginKind);
+  if (base !== undefined && (typeof base !== 'string' || !base.startsWith('/'))) {
+    throw invalid(`base "${String(base)}" must start with "/"`, pluginKind);
   }
 
   const contributions: AppContributionBase[] = [];
   const ids = new Set<string>();
   for (const [group, kind] of GROUP_KINDS) {
-    for (const contribution of definition[group] ?? []) {
+    for (const authored of definition[group] ?? []) {
+      const contribution = snapshotAuthoring(
+        authored as AppContributionBase & { readonly kind: string },
+        pluginKind,
+      );
       if (contribution.kind !== kind) {
         throw invalid(
           `"${contribution.id}" is listed under ${group} but declares kind "${contribution.kind}"`,
@@ -130,10 +143,11 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
         );
       }
       assertBase(contribution);
+      assertKindFields(contribution);
       if (ids.has(contribution.id)) {
         throw new ContributionContractError(
           'duplicate-contribution-id',
-          `contribution id "${contribution.id}" appears more than once in plugin "${definition.pluginKind}"`,
+          `contribution id "${contribution.id}" appears more than once in plugin "${pluginKind}"`,
           contribution.id,
         );
       }
@@ -141,32 +155,41 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
       contributions.push(contribution);
     }
   }
-  assertBudgets(definition.budgets, definition.pluginKind);
+  const requires = definition.requires === undefined
+    ? undefined
+    : snapshotAuthoring(definition.requires, pluginKind);
+  assertRequires(requires, pluginKind);
+  const budgets = definition.budgets === undefined
+    ? undefined
+    : snapshotAuthoring(definition.budgets, pluginKind);
+  assertBudgets(budgets, pluginKind);
 
   return Object.freeze({
     contract: APP_FAMILY,
-    pluginKind: definition.pluginKind,
-    ...(definition.base === undefined ? {} : { base: definition.base }),
+    pluginKind,
+    ...(base === undefined ? {} : { base }),
     contributions: Object.freeze(contributions),
-    ...(definition.requires === undefined ? {} : { requires: definition.requires }),
-    ...(definition.budgets === undefined ? {} : { budgets: definition.budgets }),
+    ...(requires === undefined ? {} : { requires }),
+    ...(budgets === undefined ? {} : { budgets }),
   });
 }
 
 /** Input to {@linkcode defineAppDescriptor}: a descriptor without its `kind`. */
-export type AppDescriptorInput<Z extends AppZoneId, S extends DescriptorSchema> = Omit<
+export type AppDescriptorInput<Z extends DescriptorTarget, S extends DescriptorSchema> = Omit<
   AppDescriptorContribution<Z, S>,
   'kind'
 >;
 
 /**
- * Build one frozen `descriptor` contribution. The schema object is kept by reference and is not
- * frozen.
+ * Build one frozen `descriptor` contribution. The authored fields are snapshotted into frozen
+ * data. A Standard Schema is opaque and kept by reference; it is never copied or frozen. A JSON
+ * Schema must be portable JSON (plain objects, arrays, strings, finite numbers, booleans, and
+ * `null`) and is snapshotted like any other authored data. Tab schemas follow the same rules.
  *
  * @param input The descriptor fields without `kind`.
  * @returns A frozen {@linkcode AppDescriptorContribution} with `kind: 'descriptor'`.
  * @throws {ContributionContractError} When the id, payload major, order hint, schema, or a tab is
- *   invalid.
+ *   invalid, or when authored data is not portable.
  *
  * @example A webhook endpoint descriptor
  * ```ts
@@ -195,32 +218,17 @@ export type AppDescriptorInput<Z extends AppZoneId, S extends DescriptorSchema> 
  * console.log(webhookEndpoint.kind, webhookEndpoint.zone);
  * ```
  */
-export function defineAppDescriptor<Z extends AppZoneId, S extends DescriptorSchema>(
+export function defineAppDescriptor<Z extends DescriptorTarget, S extends DescriptorSchema>(
   input: AppDescriptorInput<Z, S>,
 ): AppDescriptorContribution<Z, S> {
-  assertBase(input);
-  if (!isDescriptorSchema(input.schema)) {
-    throw invalid(
-      `descriptor "${input.id}" schema must be a Standard Schema or a JSON Schema object`,
-      input.id,
-    );
-  }
-  const tabIds = new Set<string>();
-  for (const tab of input.tabs ?? []) {
-    assertTab(input.id, tab);
-    if (tabIds.has(tab.id)) {
-      throw invalid(`descriptor "${input.id}" repeats tab id "${tab.id}"`, input.id);
-    }
-    tabIds.add(tab.id);
-  }
-
-  return Object.freeze({
-    ...input,
+  const snapshot = snapshotAuthoring(input, 'descriptor');
+  const descriptor: AppDescriptorContribution = Object.freeze({
+    ...snapshot,
     kind: 'descriptor' as const,
-    ...(input.tabs === undefined
-      ? {}
-      : { tabs: Object.freeze(input.tabs.map((tab) => Object.freeze({ ...tab }))) }),
   });
+  assertBase(descriptor);
+  assertKindFields(descriptor);
+  return descriptor as AppDescriptorContribution<Z, S>;
 }
 
 function assertBase(contribution: AppContributionBase): void {
@@ -231,10 +239,46 @@ function assertBase(contribution: AppContributionBase): void {
   }
 }
 
-function assertTab(descriptorId: string, tab: DescriptorTabSpec): void {
-  if (!CONTRIBUTION_ID_PATTERN.test(tab.id)) {
+/** Kind-specific field checks, keyed by kind; kinds without extra fields have no entry. */
+const KIND_FIELD_CHECKS: Readonly<Partial<Record<AppContributionKind, (item: never) => void>>> = {
+  route: (route: RouteContribution) => assertBudgets(route.budgets, route.id),
+  island: (island: IslandContribution) => {
+    if (typeof island.moduleSpec !== 'string' || !island.moduleSpec.startsWith('./')) {
+      throw invalid(
+        `island "${island.id}" needs a package-relative moduleSpec starting with "./"`,
+        island.id,
+      );
+    }
+  },
+  descriptor: (descriptor: AppDescriptorContribution) => assertDescriptorFields(descriptor),
+};
+
+function assertKindFields(contribution: AppContributionBase & { readonly kind: string }): void {
+  const check = KIND_FIELD_CHECKS[contribution.kind as AppContributionKind];
+  check?.(contribution as never);
+}
+
+function assertDescriptorFields(descriptor: AppDescriptorContribution): void {
+  if (!isDescriptorSchema(descriptor.schema, true)) {
     throw invalid(
-      `descriptor "${descriptorId}" tab id "${tab.id}" must match ${CONTRIBUTION_ID_PATTERN}`,
+      `descriptor "${descriptor.id}" schema must be a Standard Schema or a portable JSON Schema object`,
+      descriptor.id,
+    );
+  }
+  const tabIds = new Set<string>();
+  for (const tab of descriptor.tabs ?? []) {
+    assertTab(descriptor.id, tab);
+    if (tabIds.has(tab.id)) {
+      throw invalid(`descriptor "${descriptor.id}" repeats tab id "${tab.id}"`, descriptor.id);
+    }
+    tabIds.add(tab.id);
+  }
+}
+
+function assertTab(descriptorId: string, tab: DescriptorTabSpec): void {
+  if (!isContributionId(tab.id)) {
+    throw invalid(
+      `descriptor "${descriptorId}" tab id "${String(tab.id)}" must be a lowercase slug`,
       descriptorId,
     );
   }
@@ -251,34 +295,50 @@ function assertTab(descriptorId: string, tab: DescriptorTabSpec): void {
     );
   }
   for (const schema of [tab.inputSchema, tab.outputSchema]) {
-    if (schema !== undefined && !isDescriptorSchema(schema)) {
+    if (schema !== undefined && !isDescriptorSchema(schema, false)) {
       throw invalid(
-        `descriptor "${descriptorId}" tab "${tab.id}" schemas must be Standard Schema or JSON Schema objects`,
+        `descriptor "${descriptorId}" tab "${tab.id}" schemas must be Standard Schemas or portable JSON Schema objects`,
         descriptorId,
       );
     }
   }
 }
 
-function assertBudgets(budgets: FrontendBudgets | undefined, pluginKind: string): void {
-  for (const [name, value] of Object.entries(budgets ?? {})) {
-    if (
-      value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
-    ) {
+function assertRequires(requires: FrontendRequires | undefined, pluginKind: string): void {
+  for (const procedure of requires?.procedures ?? []) {
+    if (typeof procedure !== 'string' || procedure.length === 0) {
       throw invalid(
-        `budget "${name}" is ${value}; budgets are finite non-negative numbers`,
+        `plugin "${pluginKind}" requests procedures by their non-empty contract name`,
         pluginKind,
       );
     }
   }
 }
 
-function isDescriptorSchema(value: unknown): value is DescriptorSchema {
+function assertBudgets(budgets: FrontendBudgets | undefined, subject: string): void {
+  for (const [name, value] of Object.entries(budgets ?? {})) {
+    if (
+      value !== undefined && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    ) {
+      throw invalid(
+        `budget "${name}" is ${value}; budgets are finite non-negative numbers`,
+        subject,
+      );
+    }
+  }
+}
+
+/**
+ * A snapshotted schema is a well-formed Standard Schema, or a portable JSON Schema object. The
+ * Standard Schema discriminator is validated on its own terms; the JSON branch never sees one.
+ */
+function isDescriptorSchema(value: unknown, required: boolean): value is DescriptorSchema {
+  if (value === undefined) return !required;
+  if ((typeof value === 'object' || typeof value === 'function') && value !== null) {
+    if ('~standard' in value) return isStandardSchema(value);
+  }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  if (!('~standard' in value)) return true;
-  const standard = (value as { readonly '~standard': unknown })['~standard'];
-  return typeof standard === 'object' && standard !== null && 'validate' in standard &&
-    typeof standard.validate === 'function';
+  return isPortableJson(value);
 }
 
 function invalid(message: string, subject: string): ContributionContractError {

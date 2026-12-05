@@ -64,7 +64,8 @@ const STRING_HINTS = ['title', 'description', 'group'] as const;
  * are dropped.
  *
  * @param node A JSON Schema node, such as one property of `z.toJSONSchema(schema)`.
- * @returns A frozen copy of the recognized hints, or `undefined` when the node has none.
+ * @returns A frozen copy of the recognized hints, or `undefined` when the node has no
+ *   recognized hint (including an `x-ns-ui` record that holds only unknown keys).
  *
  * @example Read the hints of a secret field
  * ```ts
@@ -91,6 +92,7 @@ export function readNsUiFieldHints(node: unknown): NsUiFieldHints | undefined {
   }
   if (typeof raw.order === 'number' && Number.isFinite(raw.order)) hints.order = raw.order;
   if (typeof raw.widget === 'string' && isWidgetHint(raw.widget)) hints.widget = raw.widget;
+  if (Object.keys(hints).length === 0) return undefined;
   return Object.freeze(hints) as NsUiFieldHints;
 }
 
@@ -108,7 +110,26 @@ export type DescriptorJsonSchema = { readonly [key: string]: unknown };
 /** The schema a descriptor carries: a Standard Schema or a JSON Schema document. */
 export type DescriptorSchema = StandardSchemaV1<unknown, unknown> | DescriptorJsonSchema;
 
-/** A typed dock tab a descriptor adds to the inspector. Its data comes from a granted procedure. */
+/**
+ * The inspector sections anchor. Only descriptors may target it; it is not a zone id, so a `zone`
+ * contribution can never name it.
+ */
+export const INSPECTOR_SECTIONS_TARGET = 'inspector/sections/v1' as const;
+
+/**
+ * Where a descriptor renders: a typed `app` zone, or the inspector sections anchor.
+ *
+ * @example Target the inspector sections anchor
+ * ```ts
+ * import { type DescriptorTarget, INSPECTOR_SECTIONS_TARGET } from '@netscript/plugin-frontend-core';
+ *
+ * const targets: readonly DescriptorTarget[] = ['run.detail.panels/v1', INSPECTOR_SECTIONS_TARGET];
+ * console.log(targets.length); // 2
+ * ```
+ */
+export type DescriptorTarget = AppZoneId | typeof INSPECTOR_SECTIONS_TARGET;
+
+/** A typed dock tab a descriptor adds to the inspector. Its data comes from an approved procedure. */
 export interface DescriptorTabSpec {
   /** Tab slug, unique within the descriptor. */
   readonly id: string;
@@ -126,14 +147,18 @@ export interface DescriptorTabSpec {
 
 /** A `descriptor` contribution: a schema with `x-ns-ui` hints, rendered natively by the host. */
 export interface AppDescriptorContribution<
-  Z extends AppZoneId = AppZoneId,
+  Z extends DescriptorTarget = DescriptorTarget,
   S extends DescriptorSchema = DescriptorSchema,
 > extends AppContributionBase {
   /** Kind discriminator. */
   readonly kind: 'descriptor';
-  /** The target zone. */
+  /** The target: a typed `app` zone, or {@linkcode INSPECTOR_SECTIONS_TARGET}. */
   readonly zone: Z;
-  /** The versioned field schema; the consumer's domain schema stays authoritative. */
+  /**
+   * The versioned field schema; the consumer's domain schema stays authoritative. A Standard
+   * Schema is kept by reference and is never copied or frozen; a JSON Schema must be portable JSON
+   * and is snapshotted into frozen data.
+   */
   readonly schema: S;
   /** Optional dock tabs. */
   readonly tabs?: readonly DescriptorTabSpec[];

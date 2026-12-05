@@ -5,7 +5,7 @@
  * @module
  */
 
-import type { AppContributionBase, ModuleRef } from './app-family.ts';
+import type { AppContributionBase, FrontendBudgets, ModuleRef } from './app-family.ts';
 import type { AppDescriptorContribution } from './descriptor.ts';
 import type { AppNavZoneId, ZoneContribution } from './zones.ts';
 
@@ -21,14 +21,16 @@ export interface RouteContribution extends AppContributionBase {
   readonly viewExport?: ModuleRef;
   /** Package-owned stylesheets for the route. */
   readonly cssExports?: readonly ModuleRef[];
+  /** Budgets for this route alone; the family test kit asserts them. */
+  readonly budgets?: FrontendBudgets;
 }
 
 /** An `island` contribution: a client component the host's build includes. */
 export interface IslandContribution extends AppContributionBase {
   /** Kind discriminator. */
   readonly kind: 'island';
-  /** The island module. */
-  readonly moduleExport: ModuleRef;
+  /** Package subpath of the island module: `'./frontend/islands/job-table'`. */
+  readonly moduleSpec: ModuleRef;
   /** Package-owned stylesheets for the island. */
   readonly cssExports?: readonly ModuleRef[];
   /** JavaScript ceiling for the island, in KiB. */
@@ -73,8 +75,10 @@ export interface NavContribution extends AppContributionBase {
 }
 
 /**
- * A `procedure` contribution: one procedure of the plugin's own contract that the host gateway
- * may expose to the browser. The host still approves the grant and enforces authorization.
+ * A `procedure` contribution: a request that the host gateway expose one procedure of the plugin's
+ * own contract to the browser. It is not a grant. The host decides whether to approve it, and the
+ * approved grant (its authorization policy and parameter binding) is host data, not part of this
+ * contribution.
  */
 export interface ProcedureContribution extends AppContributionBase {
   /** Kind discriminator. */
@@ -97,7 +101,7 @@ export interface AppContributionKindMap {
   readonly island: IslandContribution;
   /** Navigation entries. */
   readonly nav: NavContribution;
-  /** Gateway procedure grants. */
+  /** Gateway procedure requests. */
   readonly procedure: ProcedureContribution;
 }
 
