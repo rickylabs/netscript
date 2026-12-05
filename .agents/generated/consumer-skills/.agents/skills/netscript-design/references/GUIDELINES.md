@@ -55,9 +55,15 @@ contexts with a DTCG resolver file. This section maps one onto the other. Owners
 - **Node-level exceptions are Figma-only.** A primitive or raw value bound directly on a Figma node
   is a temporary exception. The theme's `DESIGN.md` names the role that replaces it, pending in
   #2414. It never ships in L2 component CSS.
-- **Layer ownership is unchanged.** L0/L1 own platform behaviour, attributes and prop getters. L2
-  registry components consume component and semantic tokens. An L2 component never imports another
-  L2 component.
+- **Layer ownership is unchanged.** This bullet uses the earlier layer numbers that registry items
+  record as `meta.netscript.layer`: L2 registry components are the five-layer model's L3 open-code
+  components, and L3 registry blocks are its L4 crafted widgets (`ARCHITECTURE.md`). L0/L1 own
+  platform behaviour, attributes and prop getters. L2 registry components consume component and
+  semantic tokens. An L2 component imports another L2 component only through a **declared
+  composition seam**: the importing item lists it directly in its `registryDependencies`, `ui:add`
+  installs it, and `fresh-ui.lock.json` records it. No item imports a higher layer. A registry check
+  fails on any undeclared, upward or unresolved import. Shared behaviour still moves down to L0/L1,
+  and larger compositions move up to L3 registry blocks.
 
 ### 2.2 How Figma collections map to the resolver
 
@@ -239,6 +245,18 @@ component spec first, so every style can render it.
    - states that never rely on shadow or colour alone;
    - reduced-motion and RTL mirroring;
    - hit targets of at least 24px (44px recommended for touch).
+
+### Agent surfaces and embedded MCP Apps
+
+Give each A2UI surface and MCP App host a Light and Dark specimen. Bind host colors to Scheme,
+typography and shape to Theme set, and spacing to Density. Preserve state, risk and part names when
+making a style-specific component. Give touch actions at least 44 × 44 px. Keep the resource URI,
+trust state and display control in the host chrome.
+
+Check the running guest after switching the host scheme. A customized host supplies its generated
+bundle of 76 guest CSS variables. Verify status ink against its actual fill in both documents.
+The consumer walkthrough covers instance swaps, variable bindings, portable theme export and the
+complete guest key map. [Customize A2UI and MCP Apps in Figma](../site/web-layer/how-to/customize-a2ui-and-mcp-apps.md)
 
 ## 4. The quality method
 
