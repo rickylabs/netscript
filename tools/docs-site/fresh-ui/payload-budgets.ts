@@ -40,7 +40,12 @@ export const PAYLOAD_BUDGETS = {
   //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
   //   and 100 gzip bytes.
   blocksCss: { raw: 36_000, gzip: 6_000 },
-  builderJavaScript: { raw: 120_000, gzip: 38_000 },
+  // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
+  //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
+  //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
+  //   and the audited stats-grid and data-table parts in the workspace preview: measured 38,506
+  //   gzip (105,441 raw, within the raw ceiling); gzip raised to the next 100 bytes.
+  builderJavaScript: { raw: 120_000, gzip: 38_600 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

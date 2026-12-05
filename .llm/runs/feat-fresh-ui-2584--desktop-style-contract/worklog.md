@@ -129,3 +129,16 @@ Final local results:
   prose -> MCP corpus -> publish assets; `check:design-skill`, `check:assets-barrel`,
   `check:agent-docs-prose`, `check:mcp-export-corpus`, `check:publish-assets` all 0.
 - Merged current `main` (#2836, harness routing config only; no overlapping files) before push.
+
+## Second CI pass on PR #2845 (`2ca309d`)
+
+34 checks passed, including required `quality` and `check-test`, `build`, `fresh-ui-quality`,
+Fresh UI design browser evidence and `figma-component-library`. The non-required "Utility docs
+browser and style policy" job failed on two cases this branch introduced: the isolated
+`direction` preview never signalled ready (drift 18) and `builderJavaScript` gzip measured
+38,492 against 38,000 (drift 19). Reproduced locally on a fresh docs build (38,506), fixed, then:
+
+- `deno task --cwd docs/site build` 0 (`check:fresh-ui` PASS, 97 components)
+- docs browser suite (`docs.playwright.config.ts`, all four projects) 0: 170 passed, 6 skipped
+- `deno test tools/docs-site/fresh-ui/` 0 (7 passed)
+- Gap browser suite on the final CSS 0: 891 tests, 867 passed, 24 skipped by design

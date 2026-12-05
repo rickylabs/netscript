@@ -61,3 +61,12 @@ branch as merged onto current `main`. Each entry states the resolution.
     back to `main`'s census (5 errors, 4 READMEs; 5 exempt, 128 checked against a floor of 73) and
     its ceiling is unchanged. The Desktop controls' scope sentence now uses product language
     instead of a test note with an issue reference.
+18. **Direction preview.** The docs generator synthesizes a text child for `direction`, which
+    `Direction` rejects without `as` (it needs one native element child), so its isolated preview
+    threw before signalling ready. A rich preview (`as="section" dir="rtl"`) now mounts it.
+19. **Builder JavaScript budget.** The hosted docs browser test counts every JS response on
+    `/create`, including the workspace preview. The 17 added identities add one lazy loader entry
+    each to `preview.js` (+292 gzip, measured by stripping them), and the audited StatsGrid and
+    DataTable parts render in the workspace preview: 38,506 gzip against 38,000. Neither chunk has
+    module-load code to tree-shake, so `builderJavaScript` gzip follows the growth rule at the
+    constant (next 100 bytes: 38,600, items named); raw stays 120,000 (105,441 measured).

@@ -137,6 +137,8 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
   resizable:
     '<C label="Order list" endLabel="Order details" startContent={<p>Orders</p>} endContent={<p>SO–10480 · Ready for fulfillment</p>} />',
   'file-path-chip': '<C path="exports/orders/summary.csv" />',
+  direction:
+    '<C as="section" dir="rtl" aria-label="Right-to-left order note"><p>SO–10480 · Ready for fulfillment</p></C>',
   'mcp-ui-widget': '<C src="./widget/" theme="studio-utility" title="Host-provided MCP widget" />',
   'a2ui-surface':
     '<C surfaceId="demo-surface" messages={[{version:"1.0",createSurface:{surfaceId:"demo-surface",catalogId:"https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"}},{version:"1.0",updateComponents:{surfaceId:"demo-surface",components:[{id:"root",component:"Text",text:"All services operational"}]}}]} />',
