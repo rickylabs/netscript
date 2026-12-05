@@ -176,7 +176,7 @@ Deno.test('a frontend pointer without an installation record asks for a reinstal
 });
 
 /** A frontend module importing a published JSR package, as real contribution modules do. */
-const WITH_JSR_DEPENDENCY = `import { basename } from 'jsr:@std/path@1.1.6';
+const WITH_JSR_DEPENDENCY = `import { basename } from 'jsr:@std/path@1';
 export default [{ contract: { family: basename('/contributions/app'), major: 1 } }];
 `;
 
@@ -216,7 +216,7 @@ Deno.test('doctor enforces consumer lock integrity for a frontend dependency and
         JSON.stringify(
           {
             version: '5',
-            specifiers: { 'jsr:@std/path@1.1.6': '1.1.6' },
+            specifiers: { 'jsr:@std/path@1': '1.1.6' },
             jsr: { '@std/path@1.1.6': { integrity: '0'.repeat(64) } },
           },
           null,

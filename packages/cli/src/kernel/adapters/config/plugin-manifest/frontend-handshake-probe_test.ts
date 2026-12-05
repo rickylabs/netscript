@@ -255,7 +255,7 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
 });
 
 Deno.test('a module whose dependencies are cached runs offline in cached-only resolution', async () => {
-  const source = `import { basename } from 'jsr:@std/path@1.1.6';
+  const source = `import { basename } from 'jsr:@std/path@1';
 export default [{ contract: { family: basename('/x/app'), major: 1 } }];
 `;
   await withProject(source, async (root, pkg) => {
