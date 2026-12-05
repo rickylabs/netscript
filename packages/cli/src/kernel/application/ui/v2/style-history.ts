@@ -1,7 +1,7 @@
-import { basename, resolve } from '@std/path';
+import { basename } from '@std/path';
 import { APP_TOKEN_FILES } from '@netscript/fresh-ui/token-config';
 import type { UiLock, UiLockedFile } from '../../../domain/ui/ui-lock.ts';
-import type { UiRegistryPathPort } from '../../../ports/ui-registry-port.ts';
+import type { PathContainment } from '../../paths/path-containment.ts';
 import type { UiResolvedItem } from './registry-client.ts';
 import { isUiComponentStyle } from './style-sources.ts';
 import type { UiWritePlan } from './ui-write-plan.ts';
@@ -45,15 +45,15 @@ export function uiRetiringComponentStyles(
 
 /** Remove obsolete style-owned copies through the same preflight plan, preserving shared/core files. */
 export async function retireUiStyleFiles(input: {
-  readonly root: string;
   readonly previous?: UiLock;
   readonly lock: UiLock;
   readonly retiring: ReadonlySet<string>;
   readonly plan: UiWritePlan;
-  readonly paths?: UiRegistryPathPort;
+  /** The app's shared path-containment resolver; every retired copy is located through it. */
+  readonly project: PathContainment;
   readonly report: (file: UiLockedFile, current: string) => Promise<void>;
 }): Promise<void> {
-  const { root, previous, lock, retiring, plan, paths, report } = input;
+  const { previous, lock, retiring, plan, project, report } = input;
   for (const ref of retiring) delete lock.items[ref];
   const seen = new Set<string>();
   for (const ref of retiring) {
@@ -66,8 +66,7 @@ export async function retireUiStyleFiles(input: {
           item.files.some((copy) => copy.target === file.target)
         )
       ) continue;
-      const path = resolve(root, file.target);
-      await paths?.assertContained(root, path);
+      const { path } = await project.resolve(file.target);
       if (!await plan.fs.exists(path)) continue;
       await report(file, await plan.fs.readFile(path));
       await plan.fs.remove(path);

@@ -7,6 +7,7 @@ import {
 } from '../../../domain/ui/ui-lock.ts';
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
 import { UI_CONFIG_FILE, UI_LOCK_FILE } from '../../../domain/ui/ui-config.ts';
+import { createPathContainment } from '../../paths/path-containment.ts';
 import { readUiConfig, readUiLock, writeUiMetadata } from './config-lock.ts';
 import { planUiCopies, type UiCopyFile, uiTargetPath } from './copy-files.ts';
 import { applyRegistryEffects, registryCssFiles } from './registry-effects.ts';
@@ -77,11 +78,11 @@ export async function prepareUiRegistryInstall(
   deps: UiRegistryDependencies,
 ): Promise<UiRegistryInstallPlan> {
   const root = resolve(input.root);
+  // Every location this install reads or writes is proven by the shared resolver first.
+  const project = await createPathContainment(root, { fs: deps.fs });
   // Lock keys, requested flags and style choices use canonical core names, however spelled.
   const names = input.names.map(canonicalUiRef);
-  for (const name of [UI_CONFIG_FILE, UI_LOCK_FILE]) {
-    await deps.paths?.assertContained(root, resolve(root, name));
-  }
+  for (const name of [UI_CONFIG_FILE, UI_LOCK_FILE]) await project.resolve(name);
   let config = input.config ?? await readUiConfig(root, deps.fs);
   const previous = await readUiLock(root, deps.fs);
   const previousStyle = previous?.appliedStyle ?? config.style;
@@ -107,7 +108,7 @@ export async function prepareUiRegistryInstall(
       if (!['registry:component', 'registry:ui', 'registry:block'].includes(item.type)) continue;
       for (const file of item.files ?? []) {
         const target = uiTargetPath(root, file, config);
-        if (await deps.fs.exists(resolve(root, target))) untracked.push(target);
+        if (await deps.fs.exists((await project.resolve(target)).path)) untracked.push(target);
       }
     }
     if (untracked.length) {
@@ -145,8 +146,7 @@ export async function prepareUiRegistryInstall(
   for (const entry of entries) {
     const records: UiLockedFile[] = [];
     for (const file of files.filter((copy) => copy.owner === entry.ref)) {
-      const path = resolve(root, file.target);
-      await deps.paths?.assertContained(root, path);
+      const { path } = await project.resolve(file.target);
       const exists = await deps.fs.exists(path);
       const current = exists ? await deps.fs.readFile(path) : undefined;
       const baseline = previous?.items[entry.ref]?.files.find((copy) =>
@@ -226,12 +226,11 @@ export async function prepareUiRegistryInstall(
     };
   }
   await retireUiStyleFiles({
-    root,
     previous,
     lock,
     retiring,
     plan,
-    paths: deps.paths,
+    project,
     report: async (file, current) => {
       const localHash = await uiContentHash(current);
       const edited = !file.managed && localHash !== file.hash;
@@ -265,7 +264,7 @@ export async function prepareUiRegistryInstall(
     });
     for (const item of Object.values(lock.items)) {
       for (const file of item.files.filter((file) => file.managed)) {
-        const path = resolve(root, file.target);
+        const { path } = await project.resolve(file.target);
         if (await plan.fs.exists(path)) {
           file.content = await plan.fs.readFile(path);
           file.hash = await uiContentHash(file.content);

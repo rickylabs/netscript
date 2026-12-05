@@ -7,6 +7,11 @@ import {
   UI_LOCK_FILE,
   type UiConfig,
 } from '../../../domain/ui/ui-config.ts';
+import {
+  matchPathAlias,
+  type PathAlias,
+  resolveLexicalContainedPath,
+} from '../../paths/path-containment.ts';
 import { rewriteRegistryImports } from '../registry.ts';
 import { isUiPackItem, UI_PACK_SOURCE_PREFIX, type UiResolvedItem } from './registry-client.ts';
 
@@ -19,7 +24,20 @@ export interface UiCopyFile {
   readonly managed: boolean;
 }
 
-/** Resolve upstream and legacy target placeholders through the selected app's aliases. */
+/** The app's configured aliases as shared-resolver prefixes, for example `@ui/` → `components/ui/`. */
+export function uiPathAliases(config: UiConfig): readonly PathAlias[] {
+  return Object.entries(config.aliases).map(([alias, directory]) =>
+    [`@${alias}/`, `${directory}/`] as const
+  );
+}
+
+/**
+ * Resolve upstream and legacy target placeholders through the selected app's aliases.
+ *
+ * Containment is decided by the shared path-containment resolver, so an absolute, parent-escaping
+ * or alias-escaping target is a `PathContainmentError` before the stricter registry path format is
+ * checked. Physical containment is proven again wherever the target is read or written.
+ */
 export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig): string {
   const aliases = config.aliases;
   const defaultDirectory = file.path.endsWith('.css')
@@ -34,20 +52,15 @@ export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig)
   let target = file.target ??
     `${defaultDirectory}/${basename(file.path).replace(/\.template$/, '')}`;
   if (target.startsWith('~/')) target = target.slice(2);
-  for (const [alias, directory] of Object.entries(aliases)) {
-    if (target.startsWith(`@${alias}/`)) {
-      target = `${directory}/${target.slice(alias.length + 2)}`;
-      break;
-    }
-  }
-  if (target.startsWith('@') || !isUiRelativePath(target)) {
+  const prefixes = uiPathAliases(config);
+  const path = resolveLexicalContainedPath(root, target, prefixes);
+  const alias = matchPathAlias(target, prefixes);
+  const expanded = alias ? `${alias[1]}${target.slice(alias[0].length)}` : target;
+  if (expanded.startsWith('@') || !isUiRelativePath(expanded)) {
     throw new Error('Invalid registry destination path');
   }
-  const local = relative(resolve(root), resolve(root, target)).replaceAll('\\', '/');
-  if (
-    !isUiRelativePath(local) || local === '.' || local.toLowerCase() === UI_CONFIG_FILE ||
-    local.toLowerCase() === UI_LOCK_FILE
-  ) {
+  const local = relative(resolve(root), path).replaceAll('\\', '/');
+  if (local.toLowerCase() === UI_CONFIG_FILE || local.toLowerCase() === UI_LOCK_FILE) {
     throw new Error('Registry files cannot replace app registry metadata or escape the app');
   }
   return local;

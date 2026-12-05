@@ -34,4 +34,14 @@ export interface FileSystemPort {
 
   /** Walk a directory tree recursively. */
   walk(dir: string): AsyncIterable<WalkEntry>;
+
+  /**
+   * Resolve where `path` physically lands once symbolic links are followed: the real path of its
+   * nearest existing ancestor joined with the segments that do not exist yet. Rejects a path that
+   * passes through a dangling link rather than treating the link as a new file.
+   *
+   * Adapters backed by a real filesystem should implement this. Path containment checks fall back
+   * to lexical resolution when it is absent, which is exact only for link-free filesystems.
+   */
+  physicalPath?(path: string): Promise<string>;
 }

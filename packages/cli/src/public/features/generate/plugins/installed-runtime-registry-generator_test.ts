@@ -143,11 +143,13 @@ describe('installed runtime registry generator', () => {
     }]);
     assertEquals(process.calls.length, 1);
     assertEquals(process.calls[0].options, { cwd: '/workspace/app' });
-    assertEquals(process.calls[0].args.slice(0, 4), [
+    assertEquals(process.calls[0].args.slice(0, 6), [
       'run',
       '--config',
       '/workspace/app/deno.json',
-      '--allow-read',
+      '--no-prompt',
+      '--allow-read=/workspace/app',
+      '--allow-write=/workspace/app/.netscript/generated/plugin-custom',
     ]);
     assertEquals(
       process.calls[0].args.includes(
@@ -160,6 +162,139 @@ describe('installed runtime registry generator', () => {
       false,
     );
   });
+
+  // G-2 (RFC 0005 §9 INV-2, drift D-7): the plugin-owned generator never receives a bare grant.
+  it('G-2: spawns the generator with scoped grants and no bare --allow-read/--allow-write', async () => {
+    const fs = new MemoryFileSystem({
+      '/workspace/app/appsettings.json': appsettings(
+        'custom-api',
+        'jsr:@acme/plugin-custom@1.2.3/services',
+      ),
+      '/workspace/app/deno.json': '{}',
+      '/workspace/app/custom/item.ts': 'export const item = {};',
+    });
+    const process = new RecordingProcess(fs);
+    const generate = createInstalledRuntimeRegistryGenerator({
+      fs,
+      process,
+      fetchManifest: () => Promise.resolve(jsonResponse(runtimeManifest('custom'))),
+    });
+
+    await generate({ dryRun: false, projectRoot: '/workspace/app' });
+
+    assertEquals(process.calls.length, 1);
+    const args = process.calls[0].args;
+    assertEquals(args.includes('--allow-read'), false);
+    assertEquals(args.includes('--allow-write'), false);
+    assertEquals(args.filter((arg) => /^(-A|--allow-|--allow-all)/.test(arg)), [
+      '--allow-read=/workspace/app',
+      '--allow-write=/workspace/app/.netscript/generated/plugin-custom',
+    ]);
+    assertEquals(args.includes('--no-prompt'), true);
+    const module =
+      'https://jsr.io/@acme/plugin-custom/1.2.3/src/cli/generate-runtime-registries.ts';
+    // Deno reads permission flags only before the script; anything after it is generator input.
+    assertEquals(
+      args.indexOf('--allow-write=/workspace/app/.netscript/generated/plugin-custom') <
+        args.indexOf(module),
+      true,
+    );
+  });
+
+  it('G-2: grants write only to the directories of every declared registry', async () => {
+    const fs = new MemoryFileSystem({
+      '/workspace/app/appsettings.json': appsettings(
+        'custom-api',
+        'jsr:@acme/plugin-custom@1.2.3/services',
+      ),
+      '/workspace/app/deno.json': '{}',
+    });
+    const manifest = {
+      runtimeRegistryGenerator: { command: 'src/cli/generate-runtime-registries.ts' },
+      runtimeRegistries: [
+        { dir: 'jobs', registryPath: '.netscript/generated/plugin-custom/jobs.registry.ts' },
+        { dir: 'flows', registryPath: '.netscript/generated/plugin-custom/flows.registry.ts' },
+        { dir: 'extra', registryPath: 'generated/custom/extra.registry.ts' },
+      ],
+    };
+    const process = new RecordingProcess(fs);
+    const generate = createInstalledRuntimeRegistryGenerator({
+      fs,
+      process,
+      fetchManifest: () => Promise.resolve(jsonResponse(manifest)),
+    });
+
+    await generate({ dryRun: false, projectRoot: '/workspace/app' });
+
+    assertEquals(process.calls[0].args.filter((arg) => arg.startsWith('--allow-')), [
+      '--allow-read=/workspace/app',
+      '--allow-write=/workspace/app/.netscript/generated/plugin-custom,' +
+      '/workspace/app/generated/custom',
+    ]);
+  });
+
+  it('G-2: the protocol 1 inspection spawn is read-scoped and carries no write grant', async () => {
+    const fs = new MemoryFileSystem({
+      '/workspace/app/appsettings.json': appsettings(
+        'custom-api',
+        'jsr:@acme/plugin-custom@1.2.3/services',
+      ),
+      '/workspace/app/deno.json': '{}',
+      '/workspace/app/custom/item.ts': 'export const item = {};',
+    });
+    const process = new RecordingProcess(fs);
+    const generate = createInstalledRuntimeRegistryGenerator({
+      fs,
+      process,
+      fetchManifest: () => Promise.resolve(jsonResponse(runtimeManifest('custom', 1))),
+    });
+
+    await generate({ dryRun: true, projectRoot: '/workspace/app' });
+
+    const args = process.calls[0].args;
+    assertEquals(args.filter((arg) => /^(-A|--allow-|--allow-all)/.test(arg)), [
+      '--allow-read=/workspace/app',
+    ]);
+    assertEquals(args.includes('--no-prompt'), true);
+  });
+
+  for (
+    const [label, target] of [
+      ['an escaping registry path', { dir: 'custom', registryPath: '../../outside/x.ts' }],
+      ['an absolute registry path', { dir: 'custom', registryPath: '/etc/x.ts' }],
+      ['an escaping source directory', { dir: '../../etc', registryPath: 'generated/x.ts' }],
+      ['an absolute source directory', { dir: '/etc', registryPath: 'generated/x.ts' }],
+    ] as const
+  ) {
+    it(`G-1: rejects ${label} before spawning or writing`, async () => {
+      const fs = new MemoryFileSystem({
+        '/workspace/app/appsettings.json': appsettings(
+          'custom-api',
+          'jsr:@acme/plugin-custom@1.2.3/services',
+        ),
+        '/workspace/app/deno.json': '{}',
+        '/workspace/app/custom/item.ts': 'export const item = {};',
+      });
+      const before = new Map(fs.files);
+      const process = new RecordingProcess(fs);
+      const generate = createInstalledRuntimeRegistryGenerator({
+        fs,
+        process,
+        fetchManifest: () =>
+          Promise.resolve(jsonResponse({
+            runtimeRegistryGenerator: { command: 'src/cli/generate-runtime-registries.ts' },
+            runtimeRegistries: [target],
+          })),
+      });
+
+      const error = await assertRejects(() =>
+        generate({ dryRun: false, projectRoot: '/workspace/app' })
+      );
+      assertEquals((error as Error).name, 'PathContainmentError', String(error));
+      assertEquals(process.calls, []);
+      assertEquals(fs.files, before);
+    });
+  }
 
   it('runs the declared generator and reports zero items for an empty runtime', async () => {
     const fs = new MemoryFileSystem({
