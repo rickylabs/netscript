@@ -1,7 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { z } from 'zod';
 import {
-  FRONTEND_POINTER_INVALID,
   parsePluginManifest,
   PLUGIN_MANIFEST_SCHEMA_VERSION,
   validateFrontendPointerAtGenerateTime,
@@ -134,7 +133,7 @@ Deno.test('a malformed frontend block is a generate-time error, not a manifest p
   const pointer = validateFrontendPointerAtGenerateTime(parsed.manifest, parsed.manifest.name);
   assertEquals(pointer.ok, false);
   if (pointer.ok) return;
-  assertEquals(pointer.error.code, FRONTEND_POINTER_INVALID);
+  assertEquals(pointer.error.code, 'FRONTEND_POINTER_INVALID');
   assertEquals(pointer.error.pluginName, '@acme/plugin-crons');
   assertStringIncludes(pointer.error.message, '@acme/plugin-crons');
   const paths = pointer.error.issues.map((issue) => issue.path).sort();

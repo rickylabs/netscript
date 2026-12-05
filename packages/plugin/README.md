@@ -277,16 +277,18 @@ Declare the same pointer in `scaffold.plugin.json`:
 `.withFrontend()` throws `PluginValidationError` for an unknown key, a framework other than
 `fresh`, or an export that is absolute, escapes the package with `..`, or contains a backslash, NUL
 byte, or percent-encoded delimiter. `netscript generate plugins` applies the same rules to the
-manifest block through `validateFrontendPointerAtGenerateTime` and fails with the plugin's name when
-the block is malformed. `netscript plugin doctor` reports when a frontend module's contract family
+manifest block through `validateFrontendPointerAtGenerateTime` (exported from
+`@netscript/plugin/protocol`) and fails with the plugin's name when the block is malformed. `netscript plugin doctor` reports when a frontend module's contract family
 or major no longer matches what `generate plugins` recorded.
 
 ## Installer manifest compatibility
 
-`parsePluginManifest` keeps top-level keys it does not know. A manifest written for a newer host,
-with an extra block such as `frontend`, still parses on an older host, which ignores the block.
-`schemaVersion` stays `1` for these additive blocks and changes only for a change an older host
-cannot safely ignore. Every known block stays strict: an unknown key inside `capabilities`,
+`parsePluginManifest` keeps top-level keys it does not know. A host that ships this parser still
+parses a manifest written for a newer host, and ignores an extra block such as `frontend` that it
+does not understand. Hosts released before this parser read the top level strictly and reject the
+whole manifest when it carries any unknown block, so a plugin that declares a new block needs a host
+with the forward-compatible parser. `schemaVersion` stays `1` for these additive blocks and changes
+only for a change a forward-compatible host cannot safely ignore. Every known block stays strict: an unknown key inside `capabilities`,
 `scaffolder`, `provider`, `officialSource`, `linking`, `postScripts`, or `databaseRequirement` is
 still a parse error.
 

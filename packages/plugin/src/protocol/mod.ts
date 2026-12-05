@@ -9,18 +9,10 @@ export {
   PLUGIN_MANIFEST_SCHEMA_VERSION,
   PluginInstallerManifestSchema,
 } from './manifest.ts';
-export {
-  FRONTEND_FRAMEWORKS,
-  FRONTEND_POINTER_INVALID,
-  parseFrontendContributionPointer,
-  validateFrontendPointerAtGenerateTime,
-} from './frontend-pointer.ts';
+export { validateFrontendPointerAtGenerateTime } from './frontend-pointer.ts';
 export type {
   FrontendContributionPointer,
   FrontendFramework,
-  FrontendPointerIssue,
-  FrontendPointerParseResult,
-  FrontendPointerValidationError,
   FrontendPointerValidationResult,
 } from './frontend-pointer.ts';
 export type {

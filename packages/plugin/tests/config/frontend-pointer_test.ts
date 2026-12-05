@@ -9,11 +9,11 @@ import {
 } from '../../src/config/mod.ts';
 import type { PluginManifest } from '../../src/config/mod.ts';
 import {
-  parseFrontendContributionPointer,
   parsePluginManifest,
   PLUGIN_MANIFEST_SCHEMA_VERSION,
   validateFrontendPointerAtGenerateTime,
 } from '../../src/protocol/mod.ts';
+import { parseFrontendContributionPointer } from '../../src/protocol/frontend-pointer.ts';
 
 const POINTER = { export: './frontend', framework: 'fresh' } as const;
 

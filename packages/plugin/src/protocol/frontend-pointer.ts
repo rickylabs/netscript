@@ -4,9 +4,6 @@ import { isSafeExportPath } from './export-path.ts';
 /** Frontend framework a frontend contribution pointer may name. */
 export type FrontendFramework = 'fresh';
 
-/** Frontend frameworks accepted by {@linkcode validateFrontendPointerAtGenerateTime}. */
-export const FRONTEND_FRAMEWORKS: readonly FrontendFramework[] = Object.freeze(['fresh']);
-
 /**
  * Pointer from a plugin to the package export that holds its frontend contributions.
  *
@@ -20,42 +17,44 @@ export interface FrontendContributionPointer {
   readonly framework: FrontendFramework;
 }
 
-/** Error code reported for a frontend pointer that fails validation. */
-export const FRONTEND_POINTER_INVALID = 'FRONTEND_POINTER_INVALID' as const;
-
-/** One validation issue found in a frontend contribution pointer. */
-export interface FrontendPointerIssue {
-  /** Dot-separated path to the invalid value, rooted at `frontend`. */
-  readonly path: string;
-  /** Human-readable validation failure. */
-  readonly message: string;
-}
-
-/** Structured failure for a frontend contribution pointer, naming the declaring plugin. */
-export interface FrontendPointerValidationError {
-  /** Stable error code. */
-  readonly code: typeof FRONTEND_POINTER_INVALID;
-  /** Name of the plugin that declared the pointer. */
-  readonly pluginName: string;
-  /** Human-readable failure summary naming the plugin. */
-  readonly message: string;
-  /** Every issue found in the pointer. */
-  readonly issues: readonly FrontendPointerIssue[];
-}
-
-/** Result of parsing one frontend contribution pointer value. */
-export type FrontendPointerParseResult =
-  | { readonly ok: true; readonly pointer: FrontendContributionPointer }
-  | { readonly ok: false; readonly error: FrontendPointerValidationError };
-
 /**
  * Result of validating the `frontend` block of a manifest.
  *
- * `pointer` is `null` when the manifest declares no frontend pointer; absence is not an error.
+ * `pointer` is `null` when the manifest declares no frontend pointer; absence is not an error. A
+ * failure names the declaring plugin and lists every issue, each with a dot-separated `path`
+ * rooted at `frontend`.
  */
 export type FrontendPointerValidationResult =
   | { readonly ok: true; readonly pointer: FrontendContributionPointer | null }
-  | { readonly ok: false; readonly error: FrontendPointerValidationError };
+  | {
+    readonly ok: false;
+    readonly error: {
+      /** Stable error code. */
+      readonly code: 'FRONTEND_POINTER_INVALID';
+      /** Name of the plugin that declared the pointer. */
+      readonly pluginName: string;
+      /** Human-readable failure summary naming the plugin. */
+      readonly message: string;
+      /** Every issue found in the pointer. */
+      readonly issues: readonly {
+        /** Dot-separated path to the invalid value, rooted at `frontend`. */
+        readonly path: string;
+        /** Human-readable validation failure. */
+        readonly message: string;
+      }[];
+    };
+  };
+
+/** Structured pointer failure shared by the builder and the generate-time validator. */
+export type FrontendPointerFailure = Extract<
+  FrontendPointerValidationResult,
+  { readonly ok: false }
+>['error'];
+
+/** Result of parsing one frontend contribution pointer value (package-internal). */
+export type FrontendPointerParseResult =
+  | { readonly ok: true; readonly pointer: FrontendContributionPointer }
+  | { readonly ok: false; readonly error: FrontendPointerFailure };
 
 const PERCENT_ENCODED_DELIMITER = /%(?:2e|2f|5c|00)/i;
 
@@ -71,22 +70,12 @@ const frontendPointerSchema = z.object({
 }).strict();
 
 /**
- * Validate a frontend contribution pointer value.
+ * Parse a frontend contribution pointer value (package-internal; the builder and the generate-time
+ * validator share it).
  *
  * The pointer must be exactly `{ export, framework: 'fresh' }`: unknown keys are rejected, and
  * `export` must be a relative package subpath that cannot escape the package (no absolute path, no
  * `..` segment, no backslash, no NUL byte, no percent-encoded delimiter).
- *
- * @example
- * ```ts
- * import { parseFrontendContributionPointer } from '@netscript/plugin/protocol';
- *
- * const result = parseFrontendContributionPointer(
- *   { export: './frontend', framework: 'fresh' },
- *   '@acme/plugin-crons',
- * );
- * if (result.ok) console.log(result.pointer.export); // './frontend'
- * ```
  */
 export function parseFrontendContributionPointer(
   value: unknown,
@@ -105,7 +94,7 @@ export function parseFrontendContributionPointer(
   return {
     ok: false,
     error: {
-      code: FRONTEND_POINTER_INVALID,
+      code: 'FRONTEND_POINTER_INVALID',
       pluginName,
       message: `Plugin "${pluginName}" declares an invalid frontend pointer.`,
       issues,
@@ -118,7 +107,14 @@ export function parseFrontendContributionPointer(
  *
  * The installer manifest parses this block without validating it, so an older host ignores it
  * and a malformed block never fails the whole manifest parse. Hosts call this function when they
- * generate plugin output; a malformed block is then an error that names the plugin.
+ * generate plugin output; a malformed block is then an error that names the plugin. The pointer
+ * must be exactly `{ export, framework: 'fresh' }`, with `export` a relative package subpath that
+ * cannot escape the package.
+ *
+ * @param manifest Raw installer manifest value, as parsed from `scaffold.plugin.json`.
+ * @param pluginName Plugin name used in the failure message.
+ * @returns `{ ok: true, pointer }`, where `pointer` is `null` when the manifest has no `frontend`
+ * block, or `{ ok: false, error }` listing every issue.
  *
  * @example
  * ```ts
