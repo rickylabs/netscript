@@ -211,6 +211,20 @@ export interface DevToolsZoneContextMap {
 export type DevToolsZoneId = keyof DevToolsZoneContextMap;
 
 /**
+ * Alias of {@linkcode DevToolsZoneId}: the closed DevTools zone vocabulary. New code names
+ * `DevToolsZoneId`.
+ *
+ * @example Target a DevTools zone by its alias
+ * ```ts
+ * import type { DevToolsZone } from '@netscript/devtools-core';
+ *
+ * const zone: DevToolsZone = 'plugin.detail/v1';
+ * console.log(zone);
+ * ```
+ */
+export type DevToolsZone = DevToolsZoneId;
+
+/**
  * A zone mounted by the DevTools host.
  *
  * @example A capped DevTools zone

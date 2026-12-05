@@ -171,6 +171,7 @@ The DevTools zone vocabulary is closed and host-owned: plugins target zones, the
 | `DevToolsContributionRequires` | interface | Host capabilities DevTools contributions request. |
 | `DEVTOOLS_ZONE_IDS` | const | The closed, host-owned DevTools zone vocabulary. |
 | `DevToolsZoneId` | type | One version-suffixed DevTools zone id. |
+| `DevToolsZone` | type | Alias of `DevToolsZoneId`: the closed DevTools zone vocabulary. |
 | `DevToolsZoneContextMap` | interface | Binds each DevTools zone id to the typed data its panels receive. |
 | `DevToolsZoneDescriptor` | interface | A zone mounted by the DevTools host. |
 | `DevToolsHostDescriptor` | interface | What the DevTools host serves, as generate-time data. |

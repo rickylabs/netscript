@@ -86,6 +86,7 @@ export {
   type DevToolsHostDescriptor,
   type DevToolsKind,
   type DevToolsKindRegistry,
+  type DevToolsZone,
   type DevToolsZoneContextMap,
   type DevToolsZoneDescriptor,
   type DevToolsZoneId,

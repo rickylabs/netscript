@@ -8,6 +8,7 @@ import {
   type DevToolsKind,
   type DevToolsLink,
   type DevToolsUiNode,
+  type DevToolsZone,
   type DevToolsZoneContextMap,
   type DevToolsZoneId,
 } from '../mod.ts';
@@ -24,6 +25,7 @@ const linkTargetsAreClosed: Equals<(typeof DEVTOOLS_LINK_TARGETS)[number], DevTo
   true;
 const kindsAreClosed: Equals<(typeof DEVTOOLS_KINDS)[number], DevToolsKind> = true;
 const zoneIdIsNotWidened: Equals<DevToolsZoneId, string> = false;
+const zoneAliasMatches: Equals<DevToolsZone, DevToolsZoneId> = true;
 // The envelope validates no payload: it stays `readonly unknown[]`.
 const payloadIsUnknown: Equals<ContributionEnvelope['contributions'], readonly unknown[]> = true;
 
@@ -35,8 +37,9 @@ Deno.test('surface: closed vocabularies are const-derived and never widened to s
       linkTargetsAreClosed,
       kindsAreClosed,
       payloadIsUnknown,
+      zoneAliasMatches,
     ],
-    [true, true, true, true, true],
+    [true, true, true, true, true, true],
   );
   assertEquals(zoneIdIsNotWidened, false);
   for (const id of DEVTOOLS_ZONE_IDS) assertEquals(/\/v[1-9][0-9]*$/.test(id), true, id);
