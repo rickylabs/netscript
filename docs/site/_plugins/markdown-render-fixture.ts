@@ -568,14 +568,175 @@ Deno.test('apiTable strings keep type parameters and placeholders as text', asyn
     [...desc.querySelectorAll('*')].map((element) => element.tagName.toLowerCase()),
     ['code', 'code', 'strong', 'a'],
   );
-  const markdown = twin(html);
-  ok(markdown.includes('**JobResult<TResult> — the handler result**'), markdown);
-  ok(
-    markdown.includes(
-      '| defineFreshApp<State>(...) takes Array<() => Promise<boolean>>; ' +
-        '.state<S>({…}).on<Type,Payload>(…) wraps a <form> as `--ns-<intent>-subtle`, ' +
-        '`Map<K, V>`, **bold** and [a link](https://docs.example.test/netscript/x/). |',
-    ),
-    markdown,
+  // The twin, rendered again as Markdown, shows the same text and the same formatting.
+  const view = renderTwin(twin(html));
+  strictEqual(
+    view.querySelector('p strong')?.textContent,
+    'JobResult<TResult> — the handler result',
   );
+  const cell = view.querySelector('tbody td:last-child')!;
+  strictEqual(cell.textContent, desc.textContent);
+  deepStrictEqual(
+    [...cell.querySelectorAll('*')].map((element) => element.tagName.toLowerCase()),
+    ['code', 'code', 'strong', 'a'],
+  );
+  strictEqual(
+    cell.querySelector('a')?.getAttribute('href'),
+    'https://docs.example.test/netscript/x/',
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* Twins rendered back as Markdown                                     */
+/* ------------------------------------------------------------------ */
+
+/** Render a twin the way an agent UI or GitHub would: Markdown with raw HTML enabled. */
+function renderTwin(markdown: string): Element {
+  return article(site().render(markdown));
+}
+
+/** Element names a rendered twin may contain; anything else came from literal text. */
+const TWIN_ELEMENTS = new Set([
+  'a',
+  'aside',
+  'blockquote',
+  'br',
+  'code',
+  'div',
+  'em',
+  'h1',
+  'h2',
+  'h3',
+  'p',
+  'pre',
+  'span',
+  'strong',
+  'svg',
+  'table',
+  'tbody',
+  'td',
+  'th',
+  'thead',
+  'tr',
+  'ul',
+  'li',
+]);
+
+/** Elements outside the expected set; a callout's own icon artwork is not text. */
+function unexpectedElements(root: Element): string[] {
+  return [...root.querySelectorAll('*')].filter((element) => !element.closest('svg'))
+    .map((element) => element.tagName.toLowerCase())
+    .filter((name) => !TWIN_ELEMENTS.has(name));
+}
+
+Deno.test('a rendered twin shows placeholders and literal Markdown characters as text', async () => {
+  const table = await renderComponent('apiTable', {
+    caption: 'JobResult<TResult> — the handler result',
+    rows: [{
+      name: 'defineFreshApp',
+      type: 'bootstrap',
+      desc: 'defineFreshApp<State>(...) and .state<S>({…}) wrap a <details> element; ' +
+        'Promise<boolean> & the entity &amp;lt; stay literal, as do *stars* and [text](url).',
+    }],
+  });
+  const tableView = renderTwin(twin(table));
+  deepStrictEqual(unexpectedElements(tableView), []);
+  strictEqual(
+    tableView.querySelector('table caption, p strong')?.textContent,
+    'JobResult<TResult> — the handler result',
+  );
+  strictEqual(
+    tableView.querySelector('tbody td:last-child')?.textContent,
+    'defineFreshApp<State>(...) and .state<S>({…}) wrap a <details> element; ' +
+      'Promise<boolean> & the entity &lt; stay literal, as do *stars* and [text](url).',
+  );
+
+  const callout = await calloutPage(
+    'note',
+    'Why useIslandQuery<T>?',
+    '\nPass &lt;name&gt; with *stars*, snake_case, __init__ and a `tick`.\n',
+  );
+  const calloutView = renderTwin(twin(callout));
+  deepStrictEqual(unexpectedElements(calloutView), []);
+  const text = calloutView.textContent ?? '';
+  ok(text.includes('Why useIslandQuery<T>?'), text);
+  ok(text.includes('Pass <name> with *stars*, snake_case, __init__ and a tick.'), text);
+  strictEqual(calloutView.querySelector('code')?.textContent, 'tick');
+});
+
+Deno.test('a rendered twin keeps literal line starts in their paragraphs', () => {
+  const view = renderTwin(
+    twin(
+      '<p>1. Not a list</p><p># Not a heading</p><p>&gt; Not a quote</p>' +
+        '<p>- Not a list item</p><p>Line<br>=== not a heading</p>',
+    ),
+  );
+  deepStrictEqual(
+    [...view.children].map((element) => element.tagName.toLowerCase()),
+    ['p', 'p', 'p', 'p', 'p'],
+  );
+  deepStrictEqual([...view.querySelectorAll('p')].map((p) => p.textContent), [
+    '1. Not a list',
+    '# Not a heading',
+    '> Not a quote',
+    '- Not a list item',
+    'Line\n=== not a heading',
+  ]);
+});
+
+Deno.test('a link whose quoted attribute contains < renders as a link', async () => {
+  const html = await renderComponent('apiTable', {
+    rows: [{
+      name: 'x',
+      type: 'y',
+      desc: 'See <a href="/x/" title="x < y">link</a>.',
+    }],
+  });
+  const link = article(html).querySelector('.ns-api-table__desc a');
+  ok(link, html);
+  strictEqual(link.getAttribute('href'), '/x/');
+  strictEqual(link.getAttribute('title'), 'x < y');
+  strictEqual(link.textContent, 'link');
+});
+
+Deno.test('formatting tags count as markup only when they pair up', async () => {
+  const html = await renderComponent('apiTable', {
+    rows: [{
+      name: 'x',
+      type: 'y',
+      desc: 'Array<code> end, a stray </strong>, <em>open only, ' +
+        'a break<br>here, <br/> and <br />, but <br class="x"> is text.',
+    }],
+  });
+  const desc = article(html).querySelector('.ns-api-table__desc')!;
+  strictEqual(
+    desc.textContent,
+    'Array<code> end, a stray </strong>, <em>open only, ' +
+      'a breakhere,  and , but <br class="x"> is text.',
+  );
+  deepStrictEqual(
+    [...desc.querySelectorAll('*')].map((element) => element.tagName.toLowerCase()),
+    ['br', 'br', 'br'],
+  );
+});
+
+Deno.test('a hard line break survives the twin and renders again', async () => {
+  const html = await calloutPage(
+    'note',
+    'Breaks',
+    '\nFirst<br>\nsecond\n<pre><code class="language-bash">deno task</code></pre>\n',
+  );
+  const view = renderTwin(twin(html));
+  const paragraph = [...view.querySelectorAll('p')].find((p) => p.textContent?.includes('First'));
+  ok(paragraph?.querySelector('br'), twin(html));
+  strictEqual(paragraph?.textContent, 'First\nsecond');
+  strictEqual(view.querySelector('pre code')?.textContent, 'deno task\n');
+
+  const trailing = twin(
+    '<p>Trailing<br></p><table><tr><th>A</th></tr><tr><td>one<br>two</td></tr></table>',
+  );
+  ok(!trailing.includes('\\\n') && !/\\\s*$/m.test(trailing.split('\n')[0]), trailing);
+  const trailingView = renderTwin(trailing);
+  strictEqual(trailingView.querySelector('p')?.textContent, 'Trailing');
+  strictEqual(trailingView.querySelector('td')?.textContent, 'one two');
 });
