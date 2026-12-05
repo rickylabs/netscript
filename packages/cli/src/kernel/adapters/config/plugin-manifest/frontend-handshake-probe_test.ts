@@ -248,6 +248,21 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
     assertFailed(result, 'Module not cached.');
     assertEquals(calls.map((args) => args[0]), ['run']);
     assert(calls[0]!.includes('--cached-only'));
+    // The scratch lock may gain the module's own dependencies; the consumer lock is never touched.
+    assert(calls[0]!.includes('--frozen=false'));
+    assertEquals(calls[0]!.includes('--frozen'), false);
+  });
+});
+
+Deno.test('a module whose dependencies are cached runs offline in cached-only resolution', async () => {
+  const source = `import { basename } from 'jsr:@std/path@1.1.6';
+export default [{ contract: { family: basename('/x/app'), major: 1 } }];
+`;
+  await withProject(source, async (root, pkg) => {
+    const lock = await Deno.readTextFile(join(root, 'deno.lock'));
+    assertEquals((await probe(root, pkg)).status, 'derived');
+    assertEquals((await probe(root, pkg, { resolution: 'cached-only' })).status, 'derived');
+    assertEquals(await Deno.readTextFile(join(root, 'deno.lock')), lock);
   });
 });
 
@@ -401,6 +416,33 @@ Deno.test('a local package must declare the export in a regular deno.json', asyn
     await Deno.symlink(elsewhere, config);
     assertStringIncludes(await resolveError(root, pkg), 'is not a regular file');
   });
+});
+
+Deno.test('a local export that names a directory inside the package root is rejected', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    await Deno.remove(join(pkg, 'frontend.ts'));
+    await Deno.mkdir(join(pkg, 'frontend.ts'));
+    assertStringIncludes(
+      await resolveError(root, pkg),
+      `Export ./frontend resolves to ${join(pkg, 'frontend.ts')}, which is not a regular file`,
+    );
+  });
+});
+
+Deno.test({
+  name: 'a local export that names a FIFO inside the package root is rejected',
+  ignore: Deno.build.os === 'windows',
+  fn: async () => {
+    await withProject(VALID, async (root, pkg) => {
+      await Deno.remove(join(pkg, 'frontend.ts'));
+      const made = await new Deno.Command('mkfifo', { args: [join(pkg, 'frontend.ts')] }).output();
+      assert(made.success, new TextDecoder().decode(made.stderr));
+      assertStringIncludes(
+        await resolveError(root, pkg),
+        `Export ./frontend resolves to ${join(pkg, 'frontend.ts')}, which is not a regular file`,
+      );
+    });
+  },
 });
 
 async function exists(path: string): Promise<boolean> {

@@ -19,6 +19,8 @@ const MAX_MESSAGE_LENGTH = 2_000;
 const EMPTY_LOCK = '{\n  "version": "5"\n}\n';
 const CAPACITY_EXCEEDED = 'Process output capacity exceeded.';
 const RUNNER = new URL('./frontend-handshake-probe-runner.ts', import.meta.url).href;
+/** Plain diagnostics: child errors are quoted into generation and doctor messages. */
+const CHILD_ENV = { NO_COLOR: '1' } as const;
 
 /**
  * Permission flags for the execution step. Nothing is granted except, for a local package, reads
@@ -59,14 +61,21 @@ export interface FrontendHandshakeProbeOptions {
 }
 
 /**
- * Read a frontend module's handshakes in two bounded child processes.
+ * Read a frontend module's handshakes in bounded child processes.
  *
- * The first child resolves the module graph into a scratch lock seeded from the consumer lock,
- * when one exists, without executing any module code. The second child runs a generated entry
- * against that scratch lock with `--cached-only --frozen` and every permission denied (a local
- * package may read its own root). The
- * result is framed with a per-run nonce delivered on stdin, so plugin output cannot be mistaken
- * for it, and it is accepted only when the child exits with code 0.
+ * Every child works on a scratch lock seeded from the consumer lock, when one exists, so the
+ * consumer lock is never written and its integrity hashes are always enforced.
+ *
+ * - `fetch` (generation): a first child resolves the module graph into the scratch lock without
+ *   executing module code; the second child then runs `--cached-only --frozen` against it.
+ * - `cached-only` (diagnosis): no resolution child. The run is `--cached-only --frozen=false`, so
+ *   graph entries the consumer lock does not list (the frontend module's own dependencies) are
+ *   added to the scratch copy, while an uncached module still fails and a hash mismatch against
+ *   the consumer lock still fails.
+ *
+ * The execution child runs a generated entry with every permission denied (a local package may
+ * read its own root). The result is framed with a per-run nonce delivered on stdin, so plugin
+ * output cannot be mistaken for it, and it is accepted only when the child exits with code 0.
  */
 export async function probeFrontendHandshakes(
   projectRoot: string,
@@ -89,10 +98,12 @@ export async function probeFrontendHandshakes(
     const config = target.configPath ? ['--config', target.configPath] : ['--no-config'];
     const graph = ['--lock=' + lockPath, '--node-modules-dir=none', ...config];
 
-    if ((options.resolution ?? 'fetch') === 'fetch') {
+    const fetch = (options.resolution ?? 'fetch') === 'fetch';
+    if (fetch) {
       const resolveTimeoutMs = options.resolveTimeoutMs ?? DEFAULT_RESOLVE_TIMEOUT_MS;
       const resolved = await process.exec(deno, ['cache', ...graph, entryPath], {
         cwd: scratch,
+        env: CHILD_ENV,
         timeoutMs: resolveTimeoutMs,
         maxOutputBytes,
       });
@@ -110,11 +121,11 @@ export async function probeFrontendHandshakes(
       'run',
       '--no-check',
       '--cached-only',
-      '--frozen',
+      fetch ? '--frozen' : '--frozen=false',
       ...graph,
       ...frontendProbePermissionFlags(target.readRoot),
       entryPath,
-    ], { cwd: scratch, timeoutMs, maxOutputBytes, stdin: `${nonce}\n` });
+    ], { cwd: scratch, env: CHILD_ENV, timeoutMs, maxOutputBytes, stdin: `${nonce}\n` });
     if (result.timedOut) return failed(`Timed out after ${timeoutMs} ms.`);
     return interpretProbeResult(result, nonce);
   } finally {

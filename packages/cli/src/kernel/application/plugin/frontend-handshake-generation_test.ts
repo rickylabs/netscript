@@ -174,3 +174,65 @@ Deno.test('a frontend pointer without an installation record asks for a reinstal
     );
   });
 });
+
+/** A frontend module importing a published JSR package, as real contribution modules do. */
+const WITH_JSR_DEPENDENCY = `import { basename } from 'jsr:@std/path@1.1.6';
+export default [{ contract: { family: basename('/contributions/app'), major: 1 } }];
+`;
+
+async function lockIntegrity(path: string): Promise<string | undefined> {
+  const lock = JSON.parse(await Deno.readTextFile(path));
+  return lock.jsr?.['@std/path@1.1.6']?.integrity;
+}
+
+Deno.test('a frontend module with a JSR dependency stays current in doctor after generation', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), WITH_JSR_DEPENDENCY);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    const dependencies = productionDependencies();
+    assertEquals(
+      (await (await prepareFrontendHandshakes(root, dependencies)).commit(false)).outcome,
+      'written',
+    );
+    assertEquals(await inspectFrontendHandshakes(root, dependencies), [{
+      kind: 'current',
+      installationId: 'crons',
+      packageName: '@acme/plugin-crons',
+      handshakes: [{ family: 'app', major: 1 }],
+    }]);
+  });
+});
+
+Deno.test('doctor enforces consumer lock integrity for a frontend dependency and leaves the lock alone', async () => {
+  await withProject(async ({ root, packageRoot }) => {
+    await Deno.writeTextFile(join(packageRoot, 'frontend.ts'), WITH_JSR_DEPENDENCY);
+    await install(join(root, 'plugins', 'crons'), 'crons', packageRoot);
+    const dependencies = productionDependencies();
+    await (await prepareFrontendHandshakes(root, dependencies)).commit(false);
+    const consumerLock = join(root, 'deno.lock');
+    await Deno.writeTextFile(
+      consumerLock,
+      `${
+        JSON.stringify(
+          {
+            version: '5',
+            specifiers: { 'jsr:@std/path@1.1.6': '1.1.6' },
+            jsr: { '@std/path@1.1.6': { integrity: '0'.repeat(64) } },
+          },
+          null,
+          2,
+        )
+      }\n`,
+    );
+    const before = await Deno.readTextFile(consumerLock);
+    const findings = await inspectFrontendHandshakes(root, dependencies);
+    assertEquals(findings.map((finding) => finding.kind), ['probe-failed']);
+    const [finding] = findings;
+    const message = finding?.kind === 'probe-failed' ? finding.message : '';
+    assertStringIncludes(message, 'Integrity check failed for package');
+    assertStringIncludes(message, 'Package: @std/path@1.1.6');
+    assertEquals(message.includes('\x1b['), false);
+    assertEquals(await Deno.readTextFile(consumerLock), before);
+    assertEquals(await lockIntegrity(consumerLock), '0'.repeat(64));
+  });
+});
