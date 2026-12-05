@@ -8,10 +8,10 @@ import {
   loadHarnessConfig,
   type RoleStep,
   type RoutingPolicy,
-} from '../../config/harness-config.ts';
-import { normalizeTaskArguments } from '../../lib/task-arguments.ts';
+} from './harness-config.ts';
+import { normalizeTaskArguments } from '../maint/task-arguments.ts';
 
-const USAGE = 'Usage: deno task agentic:matrix [--role <role> | --task <task>] [--json]';
+const USAGE = 'Usage: deno task harness:config [--role <role> | --task <task>] [--json]';
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

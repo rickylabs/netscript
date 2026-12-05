@@ -1,6 +1,6 @@
 /**
  * Model-routing resolution over the validated `routing` section of `harness.config.json`, loaded by
- * `config/harness-config.ts`.
+ * `./harness-config.ts`.
  *
  * Pure functions: the caller supplies live discovery (the catalogue of wire ids, availability and
  * subscription pace). Which subscription serves a model is discovered live; only the subscription
@@ -12,15 +12,22 @@ import {
   type RoleStep,
   type RoutingPolicy,
   type RoutingTask,
-} from '../config/harness-config.ts';
+} from './harness-config.ts';
 
 export { resolveModelId };
 
 /** Live discovery the resolver consults for each candidate model. */
 export interface RoutingAvailability {
-  /** Whether some subscription can serve this model now. Defaults to available. */
+  /**
+   * Whether the newest catalogue id that `resolveModelId` returns, from the full live catalogue
+   * and not one filtered by availability, is served now by a subscription listed in
+   * `routing.subscriptions`. It must never fall back to an older id. Defaults to available.
+   */
   readonly isAvailable?: (model: string) => boolean;
-  /** Whether the subscription serving this model is ahead of pace. Defaults to on pace. */
+  /**
+   * Whether the listed subscription that would serve this step is ahead of pace. Defaults to on
+   * pace.
+   */
   readonly isAheadOfPace?: (model: string) => boolean;
 }
 

@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
-import { loadHarnessConfig, parseHarnessConfig } from '../config/harness-config.ts';
+import { loadHarnessConfig, parseHarnessConfig } from './harness-config.ts';
 import {
   eligibleModels,
   mayBlockSolelyOn,

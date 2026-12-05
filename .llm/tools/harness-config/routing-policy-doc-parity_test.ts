@@ -1,6 +1,7 @@
-import { assert, assertEquals } from '@std/assert';
-import { HARNESS_CONFIG_PATH, loadHarnessConfig } from './routing-policy.ts';
-import { renderRoutingSummary } from './cli/routing-matrix.ts';
+import { assert, assertEquals, assertThrows } from '@std/assert';
+import { HARNESS_CONFIG_PATH, loadHarnessConfig } from './harness-config.ts';
+import { renderRoutingSummary } from './routing-matrix.ts';
+import { normalizeTaskArguments } from '../maint/task-arguments.ts';
 
 const LANE_POLICY = '.llm/harness/workflow/lane-policy.md';
 
@@ -42,4 +43,30 @@ Deno.test('AGENTS.md names harness.config.json as the routing authority', async 
   const bullet = agents.slice(agents.indexOf('**Routing is data, not prose.**')).slice(0, 600);
   assert(bullet.includes('`harness.config.json`'));
   assertEquals(/\.harness\/|harness\.toml|routing\.json/.test(bullet), false);
+});
+
+Deno.test('harness:config views the repository routing policy', async () => {
+  const config = JSON.parse(await Deno.readTextFile('deno.json')) as {
+    tasks: Record<string, string>;
+  };
+  assertEquals(
+    config.tasks['harness:config'],
+    'deno run --no-lock --allow-read .llm/tools/harness-config/routing-matrix.ts',
+  );
+});
+
+Deno.test('task arguments accept one leading separator and reject every later separator', () => {
+  assertEquals(normalizeTaskArguments(['--role', 'builder']), ['--role', 'builder']);
+  assertEquals(normalizeTaskArguments(['--', '--role', 'builder']), ['--role', 'builder']);
+  assertEquals(normalizeTaskArguments(['--']), []);
+  assertThrows(
+    () => normalizeTaskArguments(['--role', 'builder', '--']),
+    Error,
+    'Unknown argument: --',
+  );
+  assertThrows(
+    () => normalizeTaskArguments(['--', '--', '--role', 'builder']),
+    Error,
+    'Unknown argument: --',
+  );
 });

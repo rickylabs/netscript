@@ -517,7 +517,7 @@ function deepFreeze<T>(value: T): T {
 }
 
 /** The repository root, located from this module. */
-export const REPOSITORY_ROOT: URL = new URL('../../../../', import.meta.url);
+export const REPOSITORY_ROOT: URL = new URL('../../../', import.meta.url);
 
 const loaded = new Map<string, HarnessConfig>();
 
