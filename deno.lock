@@ -219,7 +219,6 @@
     "npm:vite@7.3.8": "7.3.8_@types+node@26.6.10",
     "npm:vite@^7.1.4": "7.3.8_@types+node@26.6.10",
     "npm:zod@^3.24.0": "3.25.76",
-    "npm:zod@^4.6.5": "4.6.7",
     "npm:zod@^4.6.7": "4.6.7"
   },
   "jsr": {
@@ -5277,6 +5276,7 @@
           "jsr:@netscript/fresh-ui@0.0.10",
           "jsr:@netscript/fresh@0.0.10",
           "jsr:@netscript/mcp@0.0.10",
+          "jsr:@netscript/plugin-frontend-core@0.0.10",
           "jsr:@netscript/plugin-sagas-core@0.0.10",
           "jsr:@netscript/plugin-streams-core@0.0.10",
           "jsr:@netscript/plugin-triggers-core@0.0.10",
