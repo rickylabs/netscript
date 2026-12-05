@@ -119,8 +119,9 @@ export function assertContributionOrder(order: number | undefined, subject: stri
  *    anchor sequence;
  * 2. the rest sort by `(order ?? 0, mountId, id, apiMajor)`, comparing strings by code unit.
  *
- * `apiMajor` completes the total order for the case of one installation serving two majors of the
- * same contribution.
+ * `apiMajor` is the last key, so the comparator is a total order over fully-qualified ids. It
+ * never lets one `id` be reused at two majors: an `id` is unique within one installation and
+ * payload family, so a legacy variant emitted next to its successor carries its own `id`.
  *
  * @param zone The zone descriptor; only `anchors` is read.
  * @param items The contributions targeting the zone.

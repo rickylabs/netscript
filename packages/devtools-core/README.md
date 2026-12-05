@@ -123,9 +123,12 @@ carries it: `workers/queue-depth/v1`.
   validators ignore fields they do not know.
 - **Breaking changes mint a new major.** Renaming or removing a field, or changing its meaning,
   bumps `apiMajor`, which yields a new fully-qualified id (`workers/queue-depth/v2`).
-- **One-major deprecation window.** While a new major rolls out, a plugin may keep emitting the
-  previous major next to it; the old major goes when the next one ships. Both ids are distinct, both
-  sort deterministically, and a host anchor pins exactly one of them.
+- **One-major deprecation window.** While a new major rolls out, a plugin may keep emitting a legacy
+  variant next to the new one; the legacy variant goes when the next major ships. A contribution
+  `id` is unique within one installation and payload family whatever its `apiMajor`, so the legacy
+  variant needs its own `id` (`queue-depth-legacy` at `v1` next to `queue-depth` at `v2`); reusing
+  one `id` at two majors is a duplicate. `apiMajor` still completes the ordering comparator's total
+  order, so both variants sort deterministically, and a host anchor pins exactly one of them.
 - **Hosts serve at most two consecutive majors.** The same rule applies to payload families and to
   zone versions. `assertHostFamilyWindows` and `assertHostZoneWindows` reject a gap or a third major
   when the host is composed.

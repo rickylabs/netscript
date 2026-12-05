@@ -365,3 +365,19 @@ Deno.test('define: malformed budgets and tabs are contract errors, never silentl
     );
   }
 });
+
+Deno.test('defineFrontend: one id at two payload majors is a duplicate; a legacy variant needs its own id', () => {
+  const error = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        routes: [{ ...route, apiMajor: 1 }, { ...route, apiMajor: 2 }],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(error.code, 'duplicate-contribution-id');
+  const legacy = { ...route, id: 'jobs-legacy', apiMajor: 1 };
+  const current = { ...route, apiMajor: 2 };
+  const envelope = defineFrontend({ pluginKind: 'workers', routes: [legacy, current] });
+  assertEquals(envelope.contributions, [legacy, current]);
+});
