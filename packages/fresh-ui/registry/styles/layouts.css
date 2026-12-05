@@ -523,10 +523,10 @@ summary.ns-dashboard__nav-group-label {
   color: var(--ns-fg);
   background: var(--ns-hover);
 }
+.ns-dashboard__nav-item[aria-current='page'],
 .ns-dashboard__nav-item[data-state='selected'] {
   color: var(--ns-fg);
   font-weight: 600;
-  background: var(--ns-nav-active);
 }
 .ns-dashboard__nav-item[data-state='disabled'] {
   opacity: 0.5;
@@ -746,11 +746,7 @@ summary.ns-dashboard__nav-group-label {
     grid-template-areas: 'topbar' 'main';
   }
   .ns-dashboard .ns-dashboard__mobile-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 32px;
-    min-height: 32px;
+    display: flex;
   }
   .ns-dashboard[data-nav='false'] .ns-dashboard__mobile-trigger {
     display: none;

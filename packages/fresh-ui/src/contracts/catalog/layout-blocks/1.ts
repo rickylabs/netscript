@@ -592,7 +592,7 @@ export const layout_blocks_1: readonly ComponentContract[] = [
         'Move through caller-owned native controls in source order; the grid and cards add no tab stops.',
     }],
     tokenRoles: [
-      'kpi/bg-1..4',
+      'kpi/bg-1|2|3|4',
       'kpi/border',
       'kpi/border-top',
       'kpi/border-right',

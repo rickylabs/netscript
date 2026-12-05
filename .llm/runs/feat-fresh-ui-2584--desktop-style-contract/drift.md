@@ -41,3 +41,16 @@ branch as merged onto current `main`. Each entry states the resolution.
     `type='button'`.
 12. **Branch base.** Work started on `dc61736c4`; `main` gained #2838 (generated MCP docs files
     only) and is merged before the generated carriers are rebuilt.
+13. **Mobile sidebar trigger.** The port carried the checkpoint's 32px inline-flex trigger into the
+    `max-width: 1024px` block. Main's gallery geometry expects the control-height-sm trigger
+    (28px); main's `display: flex` sizing is restored.
+14. **Base selected nav state.** The checkpoint gave the theme-agnostic
+    `.ns-dashboard__nav-item[data-state='selected']` rule a `--ns-nav-active` fill and dropped the
+    `[aria-current='page']` selector. NS One maps `--ns-nav-active` to solid `--ns-primary`, so the
+    current link failed contrast in dark (3.41:1). Main's base rule (foreground and weight only,
+    both selectors) is restored; the Studio Utility scoped fill is unchanged.
+15. **Figma token-role grammar.** The StatsGrid KPI role `kpi/bg-1..4` is not a legal range (a
+    range must be a whole numeric segment); it is now the sibling shorthand `kpi/bg-1|2|3|4`.
+16. **Reference exports.** `docs:exports-drift` requires every export on the Fresh UI reference
+    page; `StyleExtension`, `StyleExtensionType`, `getStyleExtensions` and
+    `STYLE_EXTENSIONS_META_KEY` are now listed, with a style-extension subsection.

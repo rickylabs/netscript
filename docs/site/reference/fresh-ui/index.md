@@ -51,6 +51,8 @@ parts distinguish a specification from a rendered implementation.
 | `ContractProp` | interface | Public prop kind, values, default and behavior description. |
 | `ContractSlot` | interface | Content seam and receiving part. |
 | `ContractValue` | type | Serializable scalar prop default. |
+| `StyleExtension` | interface | One additive style declaration: `component`, `name`, `type`, `default` and `maps-to`. |
+| `StyleExtensionType` | type | Extension kind: `boolean`, `string`, `number`, `slot` or `block`. |
 | `componentContracts` | const | Typed catalog covering shipped components and six approved Figma categories. |
 | `serializeComponentContracts` | function | Deterministically serialize a catalog to JSON with a trailing newline. |
 | `default` | JSON module value | `./contracts.json` exports the versioned catalog as its default value. |
@@ -637,6 +639,37 @@ manifest on `@netscript/fresh-ui/registry`.
 | `RegistryPackNamespace` | type | Scoped package name that prefixes a pack's item references. |
 | `isRegistryPackNamespace` | function | Whether a string is a lowercase scoped package name other than the core namespace. |
 | `FRESH_UI_CORE_REGISTRY_NAMESPACE` | const | `@netscript/fresh-ui`: lets a pack depend on a core item as `@netscript/fresh-ui/<item>`; bare pack dependencies resolve inside the pack. |
+| `getStyleExtensions` | function | Reads and validates a source `registry:style` item's extension declarations; returns a frozen list, or throws for malformed, duplicate or misplaced declarations. |
+| `STYLE_EXTENSIONS_META_KEY` | const | `netscriptStyleExtensions`: the item `meta` key that holds the declarations. |
+| `StyleExtension` / `StyleExtensionType` | interface / type | Re-exported declaration types (see [Component contracts](#component-contracts)). |
+
+### Style extensions
+
+A source style (a `registry:style` item with `meta.components`) may add presentation hooks without
+changing any component's base contract. It lists them under `meta.netscriptStyleExtensions`; an
+empty list means the style adds nothing. Each entry names an x-prefixed hook and the only target it
+may render: a `data-x-*` attribute for `boolean`, `string` and `number`, or an optional named part
+for `slot` (`slot:<style-item>/<name>`) and `block` (`block:<style-item>/<name>`). Base props,
+parts, variants and keyboard behavior stay identical across styles, and any hook that two styles
+declare belongs in the base contract.
+
+```json
+{
+  "component": "badge",
+  "name": "x-tone",
+  "type": "string",
+  "default": "neutral",
+  "maps-to": "data-x-tone"
+}
+```
+
+```ts
+import { getStyleExtensions, validateRegistry } from '@netscript/fresh-ui/registry-v2';
+
+const registry = validateRegistry(source);
+const style = registry.items.find((item) => item.name === 'style-utility');
+const extensions = style ? getStyleExtensions(style) : [];
+```
 
 ## Token build tooling
 

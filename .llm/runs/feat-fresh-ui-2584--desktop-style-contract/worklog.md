@@ -1,7 +1,7 @@
 # #2584 worklog: Desktop audit and additive style-contract harness
 
 Builder slice for #2584 (follow-up of #2416, Wave 0 of epic #2784). Branch
-`t3/fresh-ui-desktop-audit-style-contract`, one PR against `main`. Drift: `drift.md`.
+`feat/fresh-ui-desktop-audit-style-contract` (PR #2845), one PR against `main`. Drift: `drift.md`.
 
 ## Checkpoint audit (`3249723` -> current main)
 
@@ -49,16 +49,17 @@ Builder slice for #2584 (follow-up of #2416, Wave 0 of epic #2784). Branch
 
 | Budget | main | branch | ceiling |
 | --- | --- | --- | --- |
-| componentCss raw | 324,774 | 383,443 | 384,000 |
-| componentCss gzip | 42,327 | 51,461 | 51,500 |
+| componentCss raw | 324,774 | 383,349 | 384,000 |
+| componentCss gzip | 42,327 | 51,449 | 51,500 |
 | blocksCss raw | 24,445 | 35,757 | 36,000 |
 | blocksCss gzip | 3,919 | 5,949 | 6,000 |
 | chartsCss raw / gzip | 14,502 / 2,625 | unchanged | 15,000 / 2,700 |
 
-Rejection proof (`css-budget-rejection-proof.log`): raw-only +640 bytes (the file's own opening
-rules, compressible) -> 384,083 raw FAIL, 51,498 gzip pass; restore byte-identical (4 carriers
-sha256-equal) and pass; gzip-only incompressible comment -> 383,748 raw pass, 51,820 gzip FAIL;
-restore byte-identical and pass.
+Rejection proof on the final CSS (`css-budget-rejection-proof.log`): raw-only +720 bytes (the
+file's first 360 bytes twice, compressible) -> 384,069 raw FAIL, 51,494 gzip pass; restore
+byte-identical (4 carriers sha256-equal) and pass; gzip-only incompressible comment -> 383,654 raw
+pass, 51,809 gzip FAIL; restore byte-identical and pass. The earlier +640-byte raw case (384,083)
+no longer crosses the ceiling after the selected-state fix shrank the CSS, so the payload grew.
 
 ## Commands (exit codes)
 
@@ -88,3 +89,30 @@ After merging current `main` (#2838) and regenerating the MCP carriers:
 
 Screenshots (Light and Dark, 390 and 1280; dialog requests, dialog surfaces, notifications,
 updates): `.llm/tmp/2584/shots/` (16 PNG, not committed).
+
+## First CI pass on PR #2845 and fixes
+
+CI on `3804ed7` failed `quality`/`build` (`docs:exports-drift`: the style-extension exports were
+missing from the reference page) and `figma-component-library` (`kpi/bg-1..4` is not a legal token
+role range). The full local gallery replay then showed the remaining `fresh-ui-browser` failures:
+
+- Mobile sidebar trigger geometry (32px vs main's 28px control-height-sm): main's sizing restored
+  (drift 13).
+- Axe inventory (drift 14 and the baseline review): the first replay found a new NS One dark
+  contrast failure on the current nav link, caused by the ported base selected-state fill; main's
+  base rule is restored and the finding is gone. The reviewed baseline then removes 24 DesktopTrayMenu
+  allowances (3 per components case; their debt owners go too) and 8 stale NS One nav-group
+  allowances, re-keys 6 StatsGrid badge allowances 1:1 from the header to the badge part, and
+  adds 34 NS One light gallery-head badge allowances (the 17 new identities x 2 cases, same shape
+  as the 56 existing). 204 -> 206 allowances; Studio Utility component routes now carry 0.
+  `accessibility.contract.ts` pins identity keys that exist (gallery item id, StatsGrid badge part)
+  instead of the stale nav-group id.
+
+Final local results:
+
+- CI gallery replay from a fresh local-source scaffold: `fresh-ui-css-tests` 0,
+  `fresh-ui-css-parity` 0, `init` 0, `ui:add theme-previews` 0, `fresh-ui-browser-contract` 0
+  (18 passed), `fresh-ui-browser` 0 (68 passed). One intermediate gate run had a single
+  `query-result` dark-1280 dynamic-import fetch failure (spec and fixtures unchanged from `main`);
+  the full re-run passed 68/68.
+- `css-budget-rejection-proof.sh` 0 (numbers above).

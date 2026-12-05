@@ -30,7 +30,7 @@ export const PAYLOAD_BUDGETS = {
   //   figure, toc, anchor-nav, ruled-grid, hero), the StatsGrid/DataTable and Desktop audits
   //   (window-chrome, tray-menu, desktop-dialog surface, notification, update prompt) and the
   //   SidebarShell docs/chat layouts, nested navigation groups and floating/inset variants
-  //   (layouts): measured 324,774 -> 383,443 raw (+58,669), 42,327 -> 51,461 gzip (+9,134);
+  //   (layouts): measured 324,774 -> 383,349 raw (+58,575), 42,327 -> 51,449 gzip (+9,122);
   //   raised to the next 1,000 raw and 100 gzip bytes.
   componentCss: { raw: 384_000, gzip: 51_500 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
