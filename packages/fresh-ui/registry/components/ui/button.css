@@ -34,8 +34,7 @@
   transform: none;
 }
 
-/* A busy button keeps pointer input: a repeat click lands on it, keeping focus, and its
-   activation guard ignores the click. Passing it through would drop focus to <body>. */
+/* Busy buttons keep pointer input, so a repeat click keeps focus. */
 .ns-btn:disabled,
 .ns-btn[aria-disabled='true']:not([data-state='loading']) {
   pointer-events: none;
@@ -52,8 +51,7 @@
   transform: none;
 }
 
-/* One icon slot per size: a default-size Icon and the busy spinner share its box, so swapping
-   one for the other moves neither the label nor the button edge. */
+/* A default-size Icon and the spinner share one icon slot per size. */
 .ns-btn {
   --ns-btn-icon: var(--ns-size-icon-md, 16px);
 }
@@ -71,10 +69,6 @@
   flex-shrink: 0;
   width: var(--ns-btn-icon);
   height: var(--ns-btn-icon);
-}
-
-/* Inside a button the spinner follows the label color. */
-.ns-btn .ns-btn__spinner {
   color: inherit;
 }
 

@@ -5,7 +5,10 @@ export const PAYLOAD_BUDGETS = {
   // + #2629 spinner box-sizing, icon-token spinner box in buttons and forced-colors track/arc, and
   //   #2612 semantic sidebar nav list: measured 323,536 -> 324,140 raw (+604), 41,973 -> 42,114 gzip
   //   (+141); gzip raised 42,100 -> 42,200, raw unchanged.
-  componentCss: { raw: 325_000, gzip: 42_200 },
+  // + #2629 shared default-Icon/spinner slot per button size and busy-button pointer input, and
+  //   #2612 pre-hydration hidden mobile drawer: measured 324,140 -> 324,774 raw (+634),
+  //   42,114 -> 42,327 gzip (+213); gzip raised 42,200 -> 42,400, raw unchanged.
+  componentCss: { raw: 325_000, gzip: 42_400 },
   builderJavaScript: { raw: 120_000, gzip: 38_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;

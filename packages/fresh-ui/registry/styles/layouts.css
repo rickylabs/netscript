@@ -656,8 +656,7 @@
     display: flex;
   }
 
-  /* Closed means hidden from first paint, before SidebarToggle hydrates: `visibility` keeps the
-     off-screen links out of the Tab order and the accessibility tree. It flips after the slide. */
+  /* Closed is hidden (no Tab stops or AT) from first paint, before SidebarToggle hydrates. */
   .ns-dashboard__sidebar {
     position: fixed;
     top: 0;

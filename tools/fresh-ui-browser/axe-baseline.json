@@ -7,7 +7,7 @@
     "version": "4.11.4"
   },
   "browser": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/153.0.8010.12 Safari/537.36",
-  "review": "S6a scaffold-default migration: 20 complete Chromium/axe cases. Explicit NS One token/component previews exactly retain their previous route findings. Studio Utility default routes remove 172 stale contrast allowances; the components gallery retains only the same three DesktopTrayMenu semantics findings per case. No new or increased rule/target/count and no new contrast allowance. Independent review and full passing replay required; see .llm/runs/orch-divybot-6539987333--s6a/ci-repair-review.md.",
+  "review": "S6a scaffold-default migration: 20 complete Chromium/axe cases. Explicit NS One token/component previews exactly retain their previous route findings. Studio Utility default routes remove 172 stale contrast allowances; the components gallery retains only the same three DesktopTrayMenu semantics findings per case. No new or increased rule/target/count and no new contrast allowance. Independent review and full passing replay required; see .llm/runs/orch-divybot-6539987333--s6a/ci-repair-review.md. Semantic sidebar navigation lists (#2612) re-key existing nodes 1:1 with unchanged rule, impact and count: nav-group labels now resolve to their ids, and the DesktopTrayMenu list gains a class-qualified selector because axe no longer finds a bare ul unique. No new or increased finding and no new contrast allowance.",
   "debt": {
     "color-contrast": "Existing theme/gallery contrast: tokens v2 in design-system epic #2412.",
     "aria-required-children": "Existing DesktopTrayMenu semantics: design-system component slice in epic #2412.",
@@ -15,7 +15,7 @@
   },
   "cases": {
     "/design/components?preset=ns-one|dark-1280": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-card__header[data-scope=\\\"card\\\"][data-part=\\\"header\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-data-table__row.grid-cols-\\\\[minmax\\\\(0\\\\,1fr\\\\)_auto_auto\\\\].items-center:nth-child(1) > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-data-table__row.grid-cols-\\\\[minmax\\\\(0\\\\,1fr\\\\)_auto_auto\\\\].items-center:nth-child(2) > .ns-badge[data-variant=\\\"secondary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
@@ -23,13 +23,13 @@
       "[\"color-contrast\",\"serious\",[\".ns-responsive-table__cell-value[data-part=\\\"cell-value\\\"][data-scope=\\\"table\\\"] > .ns-badge[data-variant=\\\"secondary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-responsive-table__cell-value[data-part=\\\"cell-value\\\"][data-scope=\\\"table\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-stats-grid__header[data-scope=\\\"stats-grid\\\"][data-part=\\\"header\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(1) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(2) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-0\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-1\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components?preset=ns-one|dark-390": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-card__header[data-scope=\\\"card\\\"][data-part=\\\"header\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-data-table__row.grid-cols-\\\\[minmax\\\\(0\\\\,1fr\\\\)_auto_auto\\\\].items-center:nth-child(1) > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-data-table__row.grid-cols-\\\\[minmax\\\\(0\\\\,1fr\\\\)_auto_auto\\\\].items-center:nth-child(2) > .ns-badge[data-variant=\\\"secondary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
@@ -41,7 +41,7 @@
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components?preset=ns-one|light-1280": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-card__header[data-scope=\\\"card\\\"][data-part=\\\"header\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-cluster--md > .ns-badge[data-variant=\\\"primary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-dashboard__sidebar-header > .ns-badge[data-variant=\\\"secondary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
@@ -113,14 +113,14 @@
       "[\"color-contrast\",\"serious\",[\"#item-toast > .ns-gallery-item__head > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"#item-tool-approval-card > .ns-gallery-item__head > .ns-badge[data-variant=\\\"primary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"#item-tool-call-card > .ns-gallery-item__head > .ns-badge[data-variant=\\\"primary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(1) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(2) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-0\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-1\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"div[data-part=\\\"badges\\\"] > .ns-badge[data-variant=\\\"primary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components?preset=ns-one|light-390": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-card__header[data-scope=\\\"card\\\"][data-part=\\\"header\\\"] > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-cluster--md > .ns-badge[data-variant=\\\"primary\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\".ns-data-table__row.grid-cols-\\\\[minmax\\\\(0\\\\,1fr\\\\)_auto_auto\\\\].items-center:nth-child(1) > .ns-badge[data-variant=\\\"success\\\"][data-emphasis=\\\"subtle\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
@@ -196,22 +196,22 @@
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components|dark-1280": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components|dark-390": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components|light-1280": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
     "/design/components|light-390": {
-      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > ul\"]]": 1,
+      "[\"aria-required-children\",\"critical\",[\".ns-desktop-tray-menu > .ns-desktop-tray-menu__items[data-part=\\\"items\\\"][role=\\\"menu\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"role-item\\\"]\"]]": 1,
       "[\"listitem\",\"serious\",[\"li[data-part=\\\"submenu\\\"]\"]]": 1
     },
@@ -219,8 +219,8 @@
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-destructive)\\\"] > code\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-secondary)\\\"] > code\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-success)\\\"] > code\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(1) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(2) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-0\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-1\"]]": 1
     },
     "/design/tokens?preset=ns-one|dark-390": {
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-destructive)\\\"] > code\"]]": 1,
@@ -231,8 +231,8 @@
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-destructive)\\\"] > code\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-secondary)\\\"] > code\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"button[data-token-copy=\\\"var(--ns-success)\\\"] > code\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(1) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
-      "[\"color-contrast\",\"serious\",[\"div:nth-child(2) > .ns-dashboard__nav-group[data-part=\\\"nav-group\\\"][role=\\\"list\\\"] > .ns-dashboard__nav-group-label[data-part=\\\"nav-group-label\\\"][data-scope=\\\"sidebar\\\"]\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-0\"]]": 1,
+      "[\"color-contrast\",\"serious\",[\"#main-content-nav-group-1\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"span[data-variant=\\\"primary\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1,
       "[\"color-contrast\",\"serious\",[\"span[data-variant=\\\"secondary\\\"] > span[data-part=\\\"label\\\"][data-scope=\\\"badge\\\"]\"]]": 1
     },
