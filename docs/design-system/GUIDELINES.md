@@ -60,9 +60,15 @@ contexts with a DTCG resolver file. This section maps one onto the other. Owners
 - **Node-level exceptions are Figma-only.** A primitive or raw value bound directly on a Figma node
   is a temporary exception. The theme's `DESIGN.md` names the role that replaces it, pending in
   #2414. It never ships in L2 component CSS.
-- **Layer ownership is unchanged.** L0/L1 own platform behaviour, attributes and prop getters. L2
-  registry components consume component and semantic tokens. An L2 component never imports another
-  L2 component.
+- **Layer ownership is unchanged.** This bullet uses the earlier layer numbers that registry items
+  record as `meta.netscript.layer`: L2 registry components are the five-layer model's L3 open-code
+  components, and L3 registry blocks are its L4 crafted widgets (`ARCHITECTURE.md`). L0/L1 own
+  platform behaviour, attributes and prop getters. L2 registry components consume component and
+  semantic tokens. An L2 component imports another L2 component only through a **declared
+  composition seam**: the importing item lists it directly in its `registryDependencies`, `ui:add`
+  installs it, and `fresh-ui.lock.json` records it. No item imports a higher layer. A registry check
+  fails on any undeclared, upward or unresolved import. Shared behaviour still moves down to L0/L1,
+  and larger compositions move up to L3 registry blocks.
 
 ### 2.2 How Figma collections map to the resolver
 

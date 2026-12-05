@@ -79,6 +79,10 @@ export const navigation_2: readonly ComponentContract[] = [
         'when': 'when the corresponding content or subcomponent is supplied',
       },
       {
+        'name': 'nav-section',
+        'when': 'when the corresponding content or subcomponent is supplied',
+      },
+      {
         'name': 'nav-group',
         'when': 'when the corresponding content or subcomponent is supplied',
       },
