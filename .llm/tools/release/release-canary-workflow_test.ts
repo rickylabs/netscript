@@ -82,9 +82,6 @@ function classifyConcurrencyGroup(group: string): string {
   ) {
     return 'repo-wide literal';
   }
-  if (group.startsWith('openhands-${{') && group.includes('github.ref')) {
-    return 'entity-keyed / ref fallback';
-  }
   if (
     group.includes('inputs.republish-version') ||
     group.includes('github.event.pull_request.number')
@@ -252,8 +249,6 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
     'fresh-ui-quality.yml',
     'generated-carriers.yml',
     'jsr-settings.yml',
-    'openhands-agent.yml',
-    'openhands-phase-eval.yml',
     'pages.yml',
     'pr-metadata-gates.yml',
     'publish.yml',
@@ -329,21 +324,6 @@ Deno.test('all workflow concurrency mappings are classified and repo-wide litera
       classification: 'repo-wide literal',
       cancelInProgress: false,
       queue: 'max',
-    },
-    {
-      workflow: 'openhands-agent.yml',
-      scope: 'workflow',
-      group:
-        'openhands-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}',
-      classification: 'entity-keyed / ref fallback',
-      cancelInProgress: false,
-    },
-    {
-      workflow: 'openhands-phase-eval.yml',
-      scope: 'workflow',
-      group: 'openhands-phase-eval-${{ github.event.pull_request.number }}',
-      classification: 'entity-keyed',
-      cancelInProgress: false,
     },
     {
       workflow: 'pages.yml',
