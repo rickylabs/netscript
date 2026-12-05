@@ -251,7 +251,7 @@ Deno.test('cached-only resolution never fetches the module graph', async () => {
   });
 });
 
-Deno.test('frontend probe resolves first, then runs frozen with every permission denied', async () => {
+Deno.test('frontend probe resolves first, then runs frozen with only its package root readable', async () => {
   await withProject(VALID, async (root, pkg) => {
     const calls: { args: readonly string[]; stdin?: string; maxOutputBytes?: number }[] = [];
     const process: ProcessPort = {
@@ -350,6 +350,9 @@ Deno.test('a JSR installation resolves to the exact version-bound export specifi
     ),
     { specifier: 'jsr:@acme/plugin-crons@1.2.3/ui/panels' },
   );
+  const jsrFlags = frontendProbePermissionFlags();
+  assertEquals(jsrFlags.filter((flag) => flag.startsWith('--allow-')), []);
+  assert(jsrFlags.includes('--deny-read'));
   const unbound = await resolveInstalledFrontendModule(
     '/project',
     declared('jsr:@acme/plugin-crons@^1'),
