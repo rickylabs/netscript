@@ -26,7 +26,7 @@ Harness mode activates when the user says `use harness` or explicitly asks for a
     A–I. Seed runs are drafts-only until owner ratification.
 11. For a **milestone-cluster run** (the deliverable is a release milestone landed through several
     direct-to-`main` PRs and a cut), read `workflow/milestone-run.md` and
-    `agent-milestone-orchestrator`. Instantiate its five milestone artifacts and pass Step 0 before
+    the Harness `profiles/milestone-coordinator.md` role. Instantiate its five milestone artifacts and pass Step 0 before
     dispatch. This route replaces the generic supervisor integration-branch mechanics for release
     milestones.
 

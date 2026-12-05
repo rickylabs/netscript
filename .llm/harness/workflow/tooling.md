@@ -77,7 +77,7 @@ loader/viewer bridge), `maint/` (maintainer utilities: teardown, Claude surface 
 `deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine +
 design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
 (find/list/compare code surfaces), `reporting/` (coverage-report
-generation), `e2e/`, `harness/` (milestone status and run cleanup), and `validation/` (readme/scaffold/internal-doc
+generation), `e2e/`, and `validation/` (readme/scaffold/internal-doc
 checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because
 `.gitignore` has an unanchored `coverage/` rule that would silently un-track any file placed in a
 `coverage/` directory anywhere in the tree.
