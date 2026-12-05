@@ -250,6 +250,49 @@ Deno.test('parsePluginInstallationRecord binds a JSR source to the exact package
   assertEquals(installedJsrSpecifier('@acme/crons', '1.2.3'), 'jsr:@acme/crons@1.2.3');
 });
 
+Deno.test('parsePluginInstallationRecord requires an exact installed version', () => {
+  for (const version of ['1.2.3', '0.0.1-alpha.12', '2.0.0-rc.1+build.5']) {
+    const exact = {
+      ...record('crons', '@acme/crons'),
+      version,
+      source: `jsr:@acme/crons@${version}`,
+    };
+    assertEquals(parsePluginInstallationRecord(exact).ok, true, version);
+  }
+  for (const version of ['^1.0.0', '1.x', '~1.2.3', '1.2', 'latest', '>=1.0.0', '1.2.3 || 2.0.0']) {
+    for (const source of [`jsr:@acme/crons@${version}`, '/srv/plugins/crons']) {
+      const parsed = parsePluginInstallationRecord({
+        ...record('crons', '@acme/crons'),
+        version,
+        source,
+      });
+      assertEquals(parsed.ok, false, `${version} ${source}`);
+      if (!parsed.ok) {
+        assertEquals(parsed.issues, [
+          `installation.version: expected an exact version such as 1.2.3, found ${version}`,
+        ]);
+      }
+    }
+  }
+});
+
+Deno.test('a record whose package name differs from the installed manifest name is rejected', () => {
+  const collected = collectFrontendPointers([
+    installed(
+      'plugins/crons',
+      { name: '@acme/crons', frontend: POINTER },
+      record('crons', '@acme/other'),
+    ),
+  ]);
+  assertEquals(collected.pointers, []);
+  const [problem] = collected.problems;
+  assertEquals(problem?.kind, 'invalid-installation');
+  assertStringIncludes(problem?.message ?? '', 'invalid installation record');
+  assertEquals(problem?.issues, [
+    'installation.packageName: expected @acme/crons (the installed manifest name), found @acme/other',
+  ]);
+});
+
 Deno.test('collectFrontendPointers reports an unparsable manifest by path and installation', () => {
   const collected = collectFrontendPointers([{
     path: '/p/plugins/broken/scaffold.plugin.json',

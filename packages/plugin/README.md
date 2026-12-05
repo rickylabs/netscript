@@ -291,6 +291,13 @@ a request to reinstall it (`netscript plugin install --name <name> …`). The ge
 doctor checks are keyed by installation name, so one package installed under two names gets an
 entry and a check for each.
 
+The host reads the handshakes in a separate Deno process that runs with every permission denied
+and never writes the project lock. A JSR installation may read no files. A local installation may
+read its own package directory, and its `deno.json` and export must be regular files inside that
+directory. Those checks run before the process starts, so they do not stop a link inside the
+package that points elsewhere or is swapped afterwards, and a static import of a file outside the
+package needs no read permission. Treat a local plugin as code you chose to run.
+
 ## Installer manifest compatibility
 
 `parsePluginManifest` keeps top-level keys it does not know. A host that ships this parser still

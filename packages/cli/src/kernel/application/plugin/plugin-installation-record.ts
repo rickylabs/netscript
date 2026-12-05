@@ -26,6 +26,10 @@ export interface PluginInstallationRecord {
   readonly source: string;
 }
 
+/** An exact semantic version, optionally with prerelease and build metadata; never a range. */
+const EXACT_VERSION =
+  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
 /** Where an installation's modules come from. */
 export type PluginInstallationSource =
   | { readonly kind: 'jsr'; readonly specifier: string }
@@ -56,6 +60,11 @@ export function parsePluginInstallationRecord(
     version: text('version'),
     source: text('source'),
   };
+  if (issues.length === 0 && !EXACT_VERSION.test(parsed.version)) {
+    issues.push(
+      `installation.version: expected an exact version such as 1.2.3, found ${parsed.version}`,
+    );
+  }
   if (issues.length === 0) {
     const source = installationSource(parsed);
     if ('issue' in source) issues.push(source.issue);

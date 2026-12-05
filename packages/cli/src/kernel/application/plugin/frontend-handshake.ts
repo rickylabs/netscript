@@ -126,6 +126,13 @@ export function collectFrontendPointers(
       problems.push(installationProblem(manifest, record?.issues));
       continue;
     }
+    const manifestName = isRecord(manifest.value) ? manifest.value.name : undefined;
+    if (typeof manifestName === 'string' && manifestName !== record.record.packageName) {
+      problems.push(installationProblem(manifest, [
+        `installation.packageName: expected ${manifestName} (the installed manifest name), found ${record.record.packageName}`,
+      ]));
+      continue;
+    }
     candidates.push({
       installationId,
       packageName: record.record.packageName,
