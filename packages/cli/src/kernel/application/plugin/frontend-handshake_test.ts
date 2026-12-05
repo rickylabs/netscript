@@ -2,9 +2,11 @@ import { assertEquals, assertStringIncludes } from '@std/assert';
 import {
   collectFrontendPointers,
   deriveFrontendHandshakes,
+  describeRejectedEnvelope,
   formatFrontendHandshakes,
   frontendModuleSpecifier,
   parseFrontendHandshakeCache,
+  partitionRejectedEnvelopes,
   renderFrontendHandshakeCache,
   sameFrontendHandshakes,
 } from './frontend-handshake.ts';
@@ -16,6 +18,7 @@ Deno.test('deriveFrontendHandshakes reads a single envelope default export', () 
   assertEquals(deriveFrontendHandshakes({ default: app1 }), {
     ok: true,
     handshakes: [{ family: 'app', major: 1 }],
+    rejected: [],
   });
 });
 
@@ -32,6 +35,7 @@ Deno.test('deriveFrontendHandshakes de-duplicates and sorts sibling envelopes', 
       { family: 'app', major: 2 },
       { family: 'devtools', major: 1 },
     ],
+    rejected: [],
   });
 });
 
@@ -39,31 +43,77 @@ for (
   const [name, namespace] of [
     ['no default export', { envelopes: [app1] }],
     ['an empty envelope list', { default: [] }],
-    ['an envelope without a contract', { default: [{ kind: 'route' }] }],
-    ['a non-integer major', { default: [{ contract: { family: 'app', major: 1.5 } }] }],
-    ['a zero major', { default: [{ contract: { family: 'app', major: 0 } }] }],
-    ['an empty family', { default: [{ contract: { family: '', major: 1 } }] }],
     ['a non-object namespace', null],
   ] as const
 ) {
-  Deno.test(`deriveFrontendHandshakes rejects ${name}`, () => {
+  Deno.test(`deriveFrontendHandshakes fails a module with ${name}`, () => {
     assertEquals(deriveFrontendHandshakes(namespace).ok, false);
   });
 }
+
+for (
+  const [name, envelope, family] of [
+    ['an envelope without a contract', { kind: 'route' }, null],
+    ['a non-integer major', { contract: { family: 'app', major: 1.5 } }, 'app'],
+    ['a zero major', { contract: { family: 'app', major: 0 } }, 'app'],
+    ['an empty family', { contract: { family: '', major: 1 } }, null],
+  ] as const
+) {
+  Deno.test(`deriveFrontendHandshakes rejects ${name} and attributes its family`, () => {
+    const result = deriveFrontendHandshakes({ default: [envelope] });
+    assertEquals(result.ok, true);
+    if (!result.ok) return;
+    assertEquals(result.handshakes, []);
+    assertEquals(result.rejected.map((entry) => [entry.index, entry.family]), [[0, family]]);
+  });
+}
+
+Deno.test('a malformed devtools sibling keeps the app handshake and is advisory', () => {
+  const result = deriveFrontendHandshakes({
+    default: [app1, { contract: { family: 'devtools', major: 0 } }],
+  });
+  assertEquals(result.ok, true);
+  if (!result.ok) return;
+  assertEquals(result.handshakes, [{ family: 'app', major: 1 }]);
+  const { blocking, advisory } = partitionRejectedEnvelopes(result.rejected);
+  assertEquals(blocking, []);
+  assertEquals(advisory.map((entry) => [entry.index, entry.family]), [[1, 'devtools']]);
+  assertStringIncludes(describeRejectedEnvelope(advisory[0]!), 'devtools envelope 1');
+});
+
+Deno.test('a malformed app or unattributed envelope blocks generation', () => {
+  const result = deriveFrontendHandshakes({
+    default: [devtools1, { contract: { family: 'app', major: 'one' } }, { contract: {} }],
+  });
+  assertEquals(result.ok, true);
+  if (!result.ok) return;
+  assertEquals(result.handshakes, [{ family: 'devtools', major: 1 }]);
+  const { blocking, advisory } = partitionRejectedEnvelopes(result.rejected);
+  assertEquals(advisory, []);
+  assertEquals(blocking.map((entry) => entry.family), ['app', null]);
+  assertStringIncludes(describeRejectedEnvelope(blocking[1]!), 'unattributed envelope 2');
+});
 
 Deno.test('collectFrontendPointers validates each installed manifest pointer', () => {
   const collected = collectFrontendPointers([
     {
       path: '/p/plugins/zeta/scaffold.plugin.json',
+      installation: 'zeta',
       value: { name: '@acme/zeta', frontend: { export: './frontend', framework: 'fresh' } },
     },
-    { path: '/p/plugins/plain/scaffold.plugin.json', value: { name: '@acme/plain' } },
+    {
+      path: '/p/plugins/plain/scaffold.plugin.json',
+      installation: 'plain',
+      value: { name: '@acme/plain' },
+    },
     {
       path: '/p/plugins/bad/scaffold.plugin.json',
+      installation: 'bad',
       value: { name: '@acme/bad', frontend: { export: '/abs', framework: 'fresh', major: 1 } },
     },
     {
       path: '/p/plugins/unnamed/scaffold.plugin.json',
+      installation: 'unnamed',
       value: { frontend: { export: './ui', framework: 'fresh' } },
     },
   ]);
@@ -73,9 +123,26 @@ Deno.test('collectFrontendPointers validates each installed manifest pointer', (
     ['unnamed', 'unnamed/ui'],
   ]);
   assertEquals(collected.problems.length, 1);
+  assertEquals(collected.problems[0]?.kind, 'invalid-pointer');
   assertEquals(collected.problems[0]?.pluginName, '@acme/bad');
   assertStringIncludes(collected.problems[0]?.message ?? '', '@acme/bad');
   assertEquals(collected.problems[0]?.issues.length, 2);
+});
+
+Deno.test('collectFrontendPointers reports an unparsable manifest by path and installation', () => {
+  const collected = collectFrontendPointers([{
+    path: '/p/plugins/broken/scaffold.plugin.json',
+    installation: 'broken',
+    parseError: 'Unexpected end of JSON input',
+  }]);
+  assertEquals(collected.pointers, []);
+  assertEquals(collected.problems.length, 1);
+  const [problem] = collected.problems;
+  assertEquals(problem?.kind, 'invalid-manifest');
+  assertEquals(problem?.pluginName, 'broken');
+  assertStringIncludes(problem?.message ?? '', '/p/plugins/broken/scaffold.plugin.json');
+  assertStringIncludes(problem?.message ?? '', 'installation "broken"');
+  assertEquals(problem?.issues, ['Unexpected end of JSON input']);
 });
 
 Deno.test('frontendModuleSpecifier joins the package name with the export subpath', () => {

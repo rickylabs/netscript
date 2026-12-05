@@ -35,7 +35,7 @@ import type {
 import { diagnosePluginRuntime, readPluginRuntimeDeclarations } from './plugin-runtime-health.ts';
 import { checkRuntimeRegistryDrift } from './runtime-registry-drift.ts';
 import type { FrontendHandshakeFinding } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
-import { frontendHandshakeCheck } from './frontend-handshake-drift.ts';
+import { frontendHandshakeCheck } from './frontend-handshake/frontend-handshake-drift.ts';
 
 export const CONFIGURED_MODULE_RESOLVES_CHECK = 'configured-module-resolves';
 export const CONFIGURED_MODULE_EXPORTS_MANIFEST_CHECK = 'configured-module-exports-manifest';

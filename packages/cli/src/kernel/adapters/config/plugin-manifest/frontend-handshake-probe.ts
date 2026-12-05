@@ -1,130 +1,249 @@
 import { join } from '@std/path';
-import type { ProcessPort } from '../../../ports/process-port.ts';
-import type { FrontendHandshakeProbeResult } from '../../../application/plugin/frontend-handshake-sync.ts';
-import { deriveFrontendHandshakes } from '../../../application/plugin/frontend-handshake-derivation.ts';
+import type { ProcessPort, ProcessResult } from '../../../ports/process-port.ts';
+import type { DeclaredFrontendPointer } from '../../../application/plugin/frontend-handshake.ts';
+import type {
+  FrontendHandshakeProbeResult,
+  FrontendModuleTarget,
+} from '../../../application/plugin/frontend-handshake-sync.ts';
+import {
+  deriveFrontendHandshakes,
+  type RejectedFrontendEnvelope,
+} from '../../../application/plugin/frontend-handshake-derivation.ts';
 import { readConsumerInspectionLock } from '../../runtime/process/frozen-plugin-inspection.ts';
 
-const PROBE_RESULT_PREFIX = 'NETSCRIPT_FRONTEND_HANDSHAKE_PROBE=';
-const PROBE_SCHEMA_VERSION = 1;
+const RESULT_PREFIX = 'NETSCRIPT_FRONTEND_HANDSHAKE=';
+const RESULT_SCHEMA_VERSION = 2;
 const DEFAULT_TIMEOUT_MS = 5_000;
-const CHILD_PROBE = new URL('./frontend-handshake-probe-child.ts', import.meta.url).href;
+const DEFAULT_RESOLVE_TIMEOUT_MS = 60_000;
+const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
+const MAX_MESSAGE_LENGTH = 2_000;
+const EMPTY_LOCK = '{\n  "version": "5"\n}\n';
+const CAPACITY_EXCEEDED = 'Process output capacity exceeded.';
+const RUNNER = new URL('./frontend-handshake-probe-runner.ts', import.meta.url).href;
+
+/**
+ * Permission flags for the execution step. Nothing is granted: the generated entry imports the
+ * frontend module statically, so loading its graph needs no permission, and module code that
+ * reads files or the environment, opens a socket, writes, spawns, or calls FFI or system APIs
+ * fails instead.
+ */
+export const FRONTEND_PROBE_PERMISSION_FLAGS: readonly string[] = Object.freeze([
+  '--deny-read',
+  '--deny-write',
+  '--deny-net',
+  '--deny-env',
+  '--deny-run',
+  '--deny-ffi',
+  '--deny-sys',
+  '--no-prompt',
+]);
 
 /** Options for the bounded frontend handshake probe. */
 export interface FrontendHandshakeProbeOptions {
-  /** Child process timeout in milliseconds. */
+  /** Execution-step timeout in milliseconds. */
   readonly timeoutMs?: number;
-  /** Deno executable used for the child. */
+  /** Dependency-resolution timeout in milliseconds. */
+  readonly resolveTimeoutMs?: number;
+  /**
+   * `fetch` resolves the module graph before execution (generation); `cached-only` runs only
+   * against already-cached modules and never touches the network (diagnosis).
+   */
+  readonly resolution?: 'fetch' | 'cached-only';
+  /** Maximum captured bytes per output stream for each child. */
+  readonly maxOutputBytes?: number;
+  /** Deno executable used for the children. */
   readonly denoCommand?: string;
-  /** Child module override for contract tests. */
-  readonly childSpecifier?: string;
+  /** Runner module override for contract tests. */
+  readonly runnerSpecifier?: string;
 }
 
 /**
- * Read a frontend module's handshakes in a bounded child process.
+ * Read a frontend module's handshakes in two bounded child processes.
  *
- * The child runs against a frozen scratch copy of the consumer lock, cannot write or spawn, and
- * reports only the `(family, major)` pairs of the module's default-exported envelopes.
+ * The first child resolves the module graph into a scratch lock seeded from the consumer lock,
+ * when one exists, without executing any module code. The second child runs a generated entry
+ * against that scratch lock with `--cached-only --frozen` and every permission denied. The
+ * result is framed with a per-run nonce delivered on stdin, so plugin output cannot be mistaken
+ * for it, and it is accepted only when the child exits with code 0.
  */
 export async function probeFrontendHandshakes(
   projectRoot: string,
-  moduleSpecifier: string,
+  target: FrontendModuleTarget,
   process: ProcessPort,
   options: FrontendHandshakeProbeOptions = {},
 ): Promise<FrontendHandshakeProbeResult> {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  let lockBytes: Uint8Array;
-  try {
-    lockBytes = await readConsumerInspectionLock(projectRoot);
-  } catch (error) {
-    return {
-      status: 'failed',
-      message: `Inspection preparation failed: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    };
-  }
+  const deno = options.denoCommand ?? 'deno';
+  const maxOutputBytes = options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES;
   const scratch = await Deno.makeTempDir({ prefix: 'netscript-frontend-handshake-' });
   try {
     const lockPath = join(scratch, 'deno.lock');
-    await Deno.writeFile(lockPath, lockBytes, { createNew: true });
-    const args = [
+    await Deno.writeFile(lockPath, await seedLock(projectRoot), { createNew: true });
+    const entryPath = join(scratch, 'probe-entry.ts');
+    await Deno.writeTextFile(
+      entryPath,
+      renderProbeEntry(options.runnerSpecifier ?? RUNNER, target.specifier),
+      { createNew: true },
+    );
+    const config = target.configPath ? ['--config', target.configPath] : ['--no-config'];
+    const graph = ['--lock=' + lockPath, '--node-modules-dir=none', ...config];
+
+    if ((options.resolution ?? 'fetch') === 'fetch') {
+      const resolveTimeoutMs = options.resolveTimeoutMs ?? DEFAULT_RESOLVE_TIMEOUT_MS;
+      const resolved = await process.exec(deno, ['cache', ...graph, entryPath], {
+        cwd: scratch,
+        timeoutMs: resolveTimeoutMs,
+        maxOutputBytes,
+      });
+      if (resolved.timedOut) {
+        return failed(`Resolving the module graph timed out after ${resolveTimeoutMs} ms.`);
+      }
+      if (resolved.code !== 0) {
+        return failed(`Could not resolve the module graph: ${describeFailure(resolved)}`);
+      }
+    }
+
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const nonce = createNonce();
+    const result = await process.exec(deno, [
       'run',
       '--no-check',
-      `--lock=${lockPath}`,
+      '--cached-only',
       '--frozen',
-      '--node-modules-dir=none',
-      '--allow-read',
-      '--allow-env',
-      '--allow-net',
-      '--deny-write',
-      '--deny-run',
-      '--no-prompt',
-    ];
-    const denoConfig = join(projectRoot, 'deno.json');
-    if (await isFile(denoConfig)) args.push('--config', denoConfig);
-    args.push(options.childSpecifier ?? CHILD_PROBE, moduleSpecifier);
-
-    const result = await process.exec(options.denoCommand ?? 'deno', args, {
-      cwd: projectRoot,
-      timeoutMs,
-    });
-    if (result.timedOut) {
-      return { status: 'failed', message: `Timed out after ${timeoutMs} ms.` };
-    }
-    const payload = readProbePayload(result.stdout);
-    if (payload) return payload;
-    return {
-      status: 'failed',
-      message: result.stderr.trim() || result.stdout.trim() ||
-        `Probe exited with code ${result.code} and no payload.`,
-    };
+      ...graph,
+      ...FRONTEND_PROBE_PERMISSION_FLAGS,
+      entryPath,
+    ], { cwd: scratch, timeoutMs, maxOutputBytes, stdin: `${nonce}\n` });
+    if (result.timedOut) return failed(`Timed out after ${timeoutMs} ms.`);
+    return interpretProbeResult(result, nonce);
   } finally {
     await Deno.remove(scratch, { recursive: true });
   }
 }
 
-/** Parse the child's result line without trusting values produced by imported plugin code. */
-export function readProbePayload(stdout: string): FrontendHandshakeProbeResult | undefined {
-  const line = stdout.split('\n').findLast((candidate) =>
-    candidate.startsWith(PROBE_RESULT_PREFIX)
-  );
+/**
+ * Resolve a declared pointer through the project's own configuration: the bare specifier
+ * `<package><export subpath>` with the project `deno.json` (or `deno.jsonc`) as the config.
+ */
+export async function resolveFrontendModuleFromProject(
+  projectRoot: string,
+  declared: DeclaredFrontendPointer,
+): Promise<FrontendModuleTarget> {
+  for (const name of ['deno.json', 'deno.jsonc']) {
+    const configPath = join(projectRoot, name);
+    try {
+      if ((await Deno.lstat(configPath)).isFile) {
+        return { specifier: declared.moduleSpecifier, configPath };
+      }
+    } catch (error) {
+      if (!(error instanceof Deno.errors.NotFound)) throw error;
+    }
+  }
+  return { specifier: declared.moduleSpecifier };
+}
+
+/** Render the generated probe entry: the runner first, then the frontend module, both static. */
+export function renderProbeEntry(runnerSpecifier: string, moduleSpecifier: string): string {
+  return [
+    `import { reportFrontendHandshakes } from ${JSON.stringify(runnerSpecifier)};`,
+    `import * as frontendModule from ${JSON.stringify(moduleSpecifier)};`,
+    'reportFrontendHandshakes(frontendModule);',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Interpret the execution child's output. Only the line framed with this run's nonce counts, a
+ * `derived` result requires exit code 0, and output beyond the cap is a failure.
+ */
+export function interpretProbeResult(
+  result: ProcessResult,
+  nonce: string,
+): FrontendHandshakeProbeResult {
+  if (result.code !== 0 && result.stderr === CAPACITY_EXCEEDED) {
+    return failed('The frontend module wrote more output than the probe allows.');
+  }
+  const framed = readFramedPayload(result.stdout, nonce);
+  if (!framed) {
+    return failed(`The frontend module did not load: ${describeFailure(result)}`);
+  }
+  if (framed.status === 'derived' && result.code !== 0) {
+    return failed(`The probe exited with code ${result.code} after reporting handshakes.`);
+  }
+  return framed;
+}
+
+function readFramedPayload(
+  stdout: string,
+  nonce: string,
+): FrontendHandshakeProbeResult | undefined {
+  const prefix = `${RESULT_PREFIX}${nonce}=`;
+  const line = stdout.split('\n').findLast((candidate) => candidate.startsWith(prefix));
   if (!line) return undefined;
   let value: unknown;
   try {
-    value = JSON.parse(line.slice(PROBE_RESULT_PREFIX.length));
+    value = JSON.parse(line.slice(prefix.length));
   } catch {
-    return { status: 'failed', message: 'Probe payload is not valid JSON.' };
+    return failed('Probe result is not valid JSON.');
   }
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { status: 'failed', message: 'Probe payload is not an object.' };
+  if (!isRecord(value) || value.schemaVersion !== RESULT_SCHEMA_VERSION) {
+    return failed('Probe result has an unsupported schema version.');
   }
-  if (Reflect.get(value, 'schemaVersion') !== PROBE_SCHEMA_VERSION) {
-    return { status: 'failed', message: 'Probe payload has an unsupported schema version.' };
+  if (value.status === 'failed') {
+    return failed(typeof value.message === 'string' ? value.message : 'Probe failed.');
   }
-  const status = Reflect.get(value, 'status');
-  if (status === 'failed') {
-    const message = Reflect.get(value, 'message');
-    return {
-      status: 'failed',
-      message: typeof message === 'string' ? message : 'Probe failed without a message.',
-    };
+  if (value.status !== 'derived' || !Array.isArray(value.handshakes)) {
+    return failed('Probe result has an unsupported status.');
   }
-  if (status !== 'derived') {
-    return { status: 'failed', message: 'Probe payload has an unsupported status.' };
-  }
-  const handshakes = Reflect.get(value, 'handshakes');
   const derived = deriveFrontendHandshakes({
-    default: Array.isArray(handshakes) ? handshakes.map((contract) => ({ contract })) : undefined,
+    default: value.handshakes.map((contract) => ({ contract })),
   });
-  return derived.ok
-    ? { status: 'derived', handshakes: derived.handshakes }
-    : { status: 'failed', message: `Probe payload is malformed: ${derived.message}` };
+  const rejected = readRejected(value.rejected);
+  if (value.handshakes.length === 0 && rejected) {
+    return { status: 'derived', handshakes: [], rejected };
+  }
+  if (!derived.ok || derived.rejected.length > 0 || !rejected) {
+    return failed('Probe result is malformed.');
+  }
+  return { status: 'derived', handshakes: derived.handshakes, rejected };
 }
 
-async function isFile(path: string): Promise<boolean> {
-  try {
-    return (await Deno.stat(path)).isFile;
-  } catch {
-    return false;
+function readRejected(value: unknown): readonly RejectedFrontendEnvelope[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const rejected: RejectedFrontendEnvelope[] = [];
+  for (const entry of value) {
+    if (
+      !isRecord(entry) || typeof entry.index !== 'number' || typeof entry.message !== 'string' ||
+      (entry.family !== null && typeof entry.family !== 'string')
+    ) return undefined;
+    rejected.push({ index: entry.index, family: entry.family, message: entry.message });
   }
+  return rejected;
+}
+
+async function seedLock(projectRoot: string): Promise<Uint8Array> {
+  try {
+    return await readConsumerInspectionLock(projectRoot);
+  } catch {
+    // No usable consumer lock yet (a first generation): resolve into an empty scratch lock.
+    return new TextEncoder().encode(EMPTY_LOCK);
+  }
+}
+
+function describeFailure(result: ProcessResult): string {
+  const text = result.stderr.trim() || result.stdout.trim() ||
+    `exited with code ${result.code} and no output`;
+  return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH)}…` : text;
+}
+
+function createNonce(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function failed(message: string): FrontendHandshakeProbeResult {
+  return { status: 'failed', message };
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

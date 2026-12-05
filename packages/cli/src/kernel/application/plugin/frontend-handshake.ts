@@ -6,6 +6,7 @@ import {
 import {
   deriveFrontendHandshakes,
   type FrontendHandshake,
+  type RejectedFrontendEnvelope,
   sortFrontendHandshakes,
 } from './frontend-handshake-derivation.ts';
 
@@ -13,15 +14,31 @@ export { deriveFrontendHandshakes, sortFrontendHandshakes };
 export type {
   FrontendHandshake,
   FrontendHandshakeDerivation,
+  RejectedFrontendEnvelope,
 } from './frontend-handshake-derivation.ts';
 
-/** Raw installer manifest copy found in the project. */
-export interface InstalledInstallerManifest {
-  /** Absolute path of the `scaffold.plugin.json` copy. */
-  readonly path: string;
-  /** Parsed JSON value; validated by the caller. */
-  readonly value: unknown;
-}
+/**
+ * Raw installer manifest copy found in the project, or why it could not be parsed.
+ *
+ * `installation` is the directory the installer wrote the copy into.
+ */
+export type InstalledInstallerManifest =
+  | {
+    /** Absolute path of the `scaffold.plugin.json` copy. */
+    readonly path: string;
+    /** Installation directory name. */
+    readonly installation: string;
+    /** Parsed JSON value; validated by the caller. */
+    readonly value: unknown;
+  }
+  | {
+    /** Absolute path of the `scaffold.plugin.json` copy. */
+    readonly path: string;
+    /** Installation directory name. */
+    readonly installation: string;
+    /** JSON parse failure. */
+    readonly parseError: string;
+  };
 
 /** A valid frontend pointer declared by an installed plugin. */
 export interface DeclaredFrontendPointer {
@@ -37,7 +54,9 @@ export interface DeclaredFrontendPointer {
 
 /** A frontend pointer that failed generate-time validation. */
 export interface FrontendPointerProblem {
-  /** Plugin that declared the pointer. */
+  /** `invalid-manifest` when the copy is not JSON; `invalid-pointer` when its pointer is invalid. */
+  readonly kind: 'invalid-manifest' | 'invalid-pointer';
+  /** Plugin that declared the pointer, or the installation name when the manifest is unreadable. */
   readonly pluginName: string;
   /** Installer manifest copy that declared the pointer. */
   readonly manifestPath: string;
@@ -62,10 +81,22 @@ export function collectFrontendPointers(
   const pointers: DeclaredFrontendPointer[] = [];
   const problems: FrontendPointerProblem[] = [];
   for (const manifest of manifests) {
+    if ('parseError' in manifest) {
+      problems.push({
+        kind: 'invalid-manifest',
+        pluginName: manifest.installation,
+        manifestPath: manifest.path,
+        message:
+          `Installed manifest ${manifest.path} (installation "${manifest.installation}") is not valid JSON.`,
+        issues: [manifest.parseError],
+      });
+      continue;
+    }
     const pluginName = readPluginName(manifest);
     const result = validateFrontendPointerAtGenerateTime(manifest.value, pluginName);
     if (!result.ok) {
       problems.push({
+        kind: 'invalid-pointer',
         pluginName,
         manifestPath: manifest.path,
         message: result.error.message,
@@ -173,12 +204,13 @@ export function parseFrontendHandshakeCache(text: string): FrontendHandshakeCach
     if (!isRecord(entry) || typeof entry.export !== 'string' || entry.framework !== 'fresh') {
       return undefined;
     }
-    const derived = deriveFrontendHandshakes({
-      default: Array.isArray(entry.handshakes)
-        ? entry.handshakes.map((contract) => ({ contract }))
-        : undefined,
-    });
-    if (!derived.ok) return undefined;
+    if (!Array.isArray(entry.handshakes)) return undefined;
+    const derived = entry.handshakes.length === 0
+      ? { ok: true as const, handshakes: [], rejected: [] }
+      : deriveFrontendHandshakes({
+        default: entry.handshakes.map((contract) => ({ contract })),
+      });
+    if (!derived.ok || derived.rejected.length > 0) return undefined;
     plugins[name] = {
       export: entry.export,
       framework: entry.framework,
@@ -188,7 +220,59 @@ export function parseFrontendHandshakeCache(text: string): FrontendHandshakeCach
   return { schemaVersion: FRONTEND_HANDSHAKE_CACHE_VERSION, plugins };
 }
 
-function readPluginName(manifest: InstalledInstallerManifest): string {
+/**
+ * Families whose malformed envelopes are excluded and diagnosed instead of failing generation.
+ *
+ * RFC 0010 §2.5: `devtools` is advisory (`exclude-and-diagnose`); `app` fails generation. An
+ * envelope whose family cannot be read cannot be shown to be advisory, so it fails generation too.
+ */
+export const ADVISORY_FRONTEND_FAMILIES: ReadonlySet<string> = new Set(['devtools']);
+
+/** Split rejected envelopes into those that block generation and those that are only diagnosed. */
+export function partitionRejectedEnvelopes(rejected: readonly RejectedFrontendEnvelope[]): {
+  readonly blocking: readonly RejectedFrontendEnvelope[];
+  readonly advisory: readonly RejectedFrontendEnvelope[];
+} {
+  const blocking: RejectedFrontendEnvelope[] = [];
+  const advisory: RejectedFrontendEnvelope[] = [];
+  for (const entry of rejected) {
+    (entry.family !== null && ADVISORY_FRONTEND_FAMILIES.has(entry.family) ? advisory : blocking)
+      .push(entry);
+  }
+  return { blocking, advisory };
+}
+
+/** Describe a rejected envelope with its family, such as `devtools envelope 1: …`. */
+export function describeRejectedEnvelope(entry: RejectedFrontendEnvelope): string {
+  return `${entry.family ?? 'unattributed'} envelope ${entry.index}: ${entry.message}`;
+}
+
+/** What the cache path currently holds. */
+export type FrontendHandshakeCacheRead =
+  | { readonly status: 'absent' }
+  | { readonly status: 'present'; readonly text: string }
+  | { readonly status: 'unsafe'; readonly reason: string };
+
+/** Contained storage for the generated frontend handshake cache. */
+export interface FrontendHandshakeCacheStore {
+  /** Read the cache without following links. */
+  read(projectRoot: string): Promise<FrontendHandshakeCacheRead>;
+  /** Publish new content atomically; throws {@linkcode FrontendHandshakeCacheUnsafeError}. */
+  write(projectRoot: string, content: string): Promise<void>;
+  /** Remove the cache file only; throws {@linkcode FrontendHandshakeCacheUnsafeError}. */
+  remove(projectRoot: string): Promise<'removed' | 'absent'>;
+}
+
+/** The cache path is linked, not a regular file, or otherwise unsafe to write. */
+export class FrontendHandshakeCacheUnsafeError extends Error {
+  /** Create the error for a project-relative cache path. */
+  constructor(readonly path: string, readonly reason: string) {
+    super(`Refusing to use the frontend handshake cache at ${path}: ${reason}.`);
+    this.name = 'FrontendHandshakeCacheUnsafeError';
+  }
+}
+
+function readPluginName(manifest: { readonly path: string; readonly value: unknown }): string {
   const name = isRecord(manifest.value) ? manifest.value.name : undefined;
   return typeof name === 'string' && name.length > 0 ? name : basename(dirname(manifest.path));
 }

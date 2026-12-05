@@ -3,8 +3,21 @@ import { describe, it } from 'jsr:@std/testing@^1/bdd';
 
 import { createGeneratePluginRegistriesCommand } from './generate-plugin-registries-command.ts';
 import { MemoryFileSystemAdapter } from '../../../../kernel/adapters/scaffold/memory-fs.ts';
-import { ConfigError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
-import { FrontendHandshakeGenerationError } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import { ConfigError, IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
+import { FrontendHandshakeCacheUnsafeError } from '../../../../kernel/application/plugin/frontend-handshake.ts';
+import {
+  FrontendHandshakeGenerationError,
+  type FrontendHandshakeGenerationResult,
+  type PreparedFrontendHandshakes,
+} from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+
+const BASE = {
+  resolveProjectRoot: (root?: string) => Promise.resolve(root),
+  walker: { walk: () => Promise.resolve([]) },
+  extractor: { extract: () => Promise.resolve([]) },
+  emitter: { emit: () => Promise.resolve([]) },
+  fs: new MemoryFileSystemAdapter(),
+};
 
 describe('generate plugin registries command', () => {
   it('runs the authoritative generator for the resolved project root', async () => {
@@ -38,22 +51,16 @@ describe('generate plugin registries command', () => {
     ]);
   });
 
-  it('validates frontend pointers before generating registries and reports the cache', async () => {
+  it('prepares frontend handshakes, generates registries, then commits the cache', async () => {
     const order: string[] = [];
     const output: string[] = [];
     const command = createGeneratePluginRegistriesCommand({
-      resolveProjectRoot: (root) => Promise.resolve(root),
-      walker: { walk: () => Promise.resolve([]) },
-      extractor: { extract: () => Promise.resolve([]) },
-      emitter: { emit: () => Promise.resolve([]) },
-      fs: new MemoryFileSystemAdapter(),
-      generateFrontendHandshakes: (input) => {
-        order.push(`frontend:${input.dryRun}`);
-        return Promise.resolve({
-          path: '.netscript/generated/frontend.handshake.json',
-          plugins: ['@acme/plugin-crons'],
-          outcome: 'written',
-        });
+      ...BASE,
+      prepareFrontendHandshakes: () => {
+        order.push('prepare');
+        return Promise.resolve(prepared(order, {
+          excluded: [{ pluginName: '@acme/plugin-crons', message: 'devtools envelope 1: bad' }],
+        }));
       },
       generate: () => {
         order.push('registries');
@@ -64,22 +71,36 @@ describe('generate plugin registries command', () => {
 
     await command.parse(['--project-root', '/workspace/app']);
 
-    assertEquals(order, ['frontend:false', 'registries']);
+    assertEquals(order, ['prepare', 'registries', 'commit:false']);
     assertEquals(output, [
       'Plugin registry generation complete: 0 written.',
+      'Frontend envelope excluded for plugin "@acme/plugin-crons": devtools envelope 1: bad',
       'Frontend handshake cache written: 1 plugin(s) (.netscript/generated/frontend.handshake.json).',
     ]);
+  });
+
+  it('does not publish the frontend cache when registry generation fails', async () => {
+    const order: string[] = [];
+    const command = createGeneratePluginRegistriesCommand({
+      ...BASE,
+      prepareFrontendHandshakes: () => Promise.resolve(prepared(order)),
+      generate: () => Promise.reject(new Error('registry emit failed')),
+      print: () => {},
+    });
+
+    await assertRejects(
+      () => command.parse(['--project-root', '/workspace/app']),
+      Error,
+      'registry emit failed',
+    );
+    assertEquals(order, []);
   });
 
   it('fails generate plugins on an invalid frontend pointer without generating registries', async () => {
     let generated = false;
     const command = createGeneratePluginRegistriesCommand({
-      resolveProjectRoot: (root) => Promise.resolve(root),
-      walker: { walk: () => Promise.resolve([]) },
-      extractor: { extract: () => Promise.resolve([]) },
-      emitter: { emit: () => Promise.resolve([]) },
-      fs: new MemoryFileSystemAdapter(),
-      generateFrontendHandshakes: () =>
+      ...BASE,
+      prepareFrontendHandshakes: () =>
         Promise.reject(
           new FrontendHandshakeGenerationError([
             'Plugin "@acme/plugin-bad" declares an invalid frontend pointer. frontend.export: bad',
@@ -100,26 +121,69 @@ describe('generate plugin registries command', () => {
     assertEquals(generated, false);
   });
 
-  it('prints nothing about frontend handshakes when no plugin declares a pointer', async () => {
+  it('reports an unsafe cache path as an I/O error', async () => {
+    const command = createGeneratePluginRegistriesCommand({
+      ...BASE,
+      prepareFrontendHandshakes: () =>
+        Promise.resolve({
+          plugins: ['@acme/plugin-crons'],
+          excluded: [],
+          commit: () =>
+            Promise.reject(
+              new FrontendHandshakeCacheUnsafeError(
+                '.netscript/generated/frontend.handshake.json',
+                '.netscript passes through a filesystem link',
+              ),
+            ),
+        }),
+      generate: () => Promise.resolve([]),
+      print: () => {},
+    });
+
+    const error = await assertRejects(
+      () => command.parse(['--project-root', '/workspace/app']),
+      IoError,
+    );
+    assertStringIncludes(error.message, 'filesystem link');
+  });
+
+  it('commits in dry-run mode and prints nothing when no plugin declares a pointer', async () => {
+    const order: string[] = [];
     const output: string[] = [];
     const command = createGeneratePluginRegistriesCommand({
-      resolveProjectRoot: (root) => Promise.resolve(root),
-      walker: { walk: () => Promise.resolve([]) },
-      extractor: { extract: () => Promise.resolve([]) },
-      emitter: { emit: () => Promise.resolve([]) },
-      fs: new MemoryFileSystemAdapter(),
-      generateFrontendHandshakes: () =>
-        Promise.resolve({
-          path: '.netscript/generated/frontend.handshake.json',
-          plugins: [],
-          outcome: 'absent',
-        }),
+      ...BASE,
+      prepareFrontendHandshakes: () =>
+        Promise.resolve(prepared(order, { plugins: [], outcome: 'absent' })),
       generate: () => Promise.resolve([]),
       print: (message) => output.push(message),
     });
 
     await command.parse(['--project-root', '/workspace/app', '--dry-run']);
 
+    assertEquals(order, ['commit:true']);
     assertEquals(output, ['Plugin registry generation complete: 0 would write.']);
   });
 });
+
+function prepared(
+  order: string[],
+  overrides: {
+    readonly plugins?: readonly string[];
+    readonly excluded?: PreparedFrontendHandshakes['excluded'];
+    readonly outcome?: FrontendHandshakeGenerationResult['outcome'];
+  } = {},
+): PreparedFrontendHandshakes {
+  const plugins = overrides.plugins ?? ['@acme/plugin-crons'];
+  return {
+    plugins,
+    excluded: overrides.excluded ?? [],
+    commit: (dryRun) => {
+      order.push(`commit:${dryRun}`);
+      return Promise.resolve({
+        path: '.netscript/generated/frontend.handshake.json',
+        plugins,
+        outcome: overrides.outcome ?? 'written',
+      });
+    },
+  };
+}

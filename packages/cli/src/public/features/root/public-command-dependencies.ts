@@ -82,10 +82,14 @@ import type { JsrPackageFileFetcher } from '../../infra/jsr/verify-jsr-package-i
 import { doctorPlugin } from '../plugins/doctor/doctor-plugin-use-case.ts';
 import {
   type FrontendHandshakeDependencies,
-  generateFrontendHandshakes,
   inspectFrontendHandshakes,
+  prepareFrontendHandshakes,
 } from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
-import { probeFrontendHandshakes } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import {
+  probeFrontendHandshakes,
+  resolveFrontendModuleFromProject,
+} from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
 import { inspectPluginRuntime } from '../plugins/doctor/plugin-runtime-health.ts';
 import type { RemovePluginDependencies } from '../plugins/remove/remove-plugin.ts';
@@ -282,10 +286,11 @@ export function createPublicCommandDependencies(
   };
   const generatePluginRegistries = createInstalledRuntimeRegistryGenerator(registryDependencies);
   const frontendHandshakeDependencies: FrontendHandshakeDependencies = {
-    fs,
+    cache: new ContainedFrontendHandshakeCacheStore(),
     readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
-    probe: (projectRoot, moduleSpecifier) =>
-      probeFrontendHandshakes(projectRoot, moduleSpecifier, process),
+    resolveModule: resolveFrontendModuleFromProject,
+    probe: (projectRoot, target, resolution) =>
+      probeFrontendHandshakes(projectRoot, target, process, { resolution }),
   };
   const renderPluginRegistries = createInstalledRuntimeRegistryRenderer(registryDependencies);
   const serviceAddDependencies = {
@@ -487,8 +492,8 @@ export function createPublicCommandDependencies(
       emitter: new RegistryEmitter(),
       fs,
       generate: generatePluginRegistries,
-      generateFrontendHandshakes: (input) =>
-        generateFrontendHandshakes(input, frontendHandshakeDependencies),
+      prepareFrontendHandshakes: (projectRoot) =>
+        prepareFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
       check: (projectRoot) =>
         checkPluginRegistries(
           projectRoot,
