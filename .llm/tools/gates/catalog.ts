@@ -1,6 +1,5 @@
 export const GATE_CATALOG = {
   'gates-test': ['deno', 'task', 'gates:test'],
-  'milestone-cluster-test': ['deno', 'task', 'harness:milestone:test'],
   'harness-tooling-check': [
     'deno',
     'check',
@@ -11,8 +10,6 @@ export const GATE_CATALOG = {
     '.llm/tools/gates/process-runner_test.ts',
     '.llm/tools/gates/receipt-store_test.ts',
     '.llm/tools/run-deno-test.ts',
-    '.llm/tools/harness/render-milestone-status.ts',
-    '.llm/tools/harness/validate-milestone-cluster.ts',
   ],
   'check-test-job': ['deno', 'task', 'check'],
   'quality-job': ['deno', 'task', 'ci:quality'],

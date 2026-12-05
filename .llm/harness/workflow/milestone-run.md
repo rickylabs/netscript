@@ -5,7 +5,7 @@ Operating profile for **milestone-cluster runs** — four topic orchestrators (`
 and delegates coherent PR-sized leaves directly against `main`; read-only watchers report liveness,
 one coordinator controls cross-topic ordering and merges, and one release captain owns publication.
 This document is the **run**: what a milestone run produces and proves. The judgement — how to
-cluster, sequence, delegate, and decide — is the `agent-milestone-orchestrator` skill (the
+cluster, sequence, delegate, and decide — is the Harness `profiles/milestone-coordinator.md` profile (the
 **role**); the canary schedule is [`canary-cadence.md`](./canary-cadence.md). A paragraph lives in
 exactly one of the three and is referenced from the others.
 
@@ -77,18 +77,15 @@ later milestones. Before that ruling, every agent preserves the tracked run dire
 supervisor, evaluator, cleanup lane, or merge audit may infer retention from age, path shape, host
 metadata, or PR type.
 
-After the owner grants a post-release cleanup scope, preview it with
-`deno task harness:cleanup --all-unretained --pretty`. The command preserves every run belonging to
-the newest two release generations and any RFC-related run identified by its name, an `rfc.md` /
-`RFC-AUTHORITY.md` marker, or an `rfcs/` design directory. It also supports age-bounded `.llm/tmp`
-cleanup. Nothing is removed without `--apply`; `--all-unretained` is the explicit owner-controlled
-full sweep used after a stable cut.
+After the owner grants a post-release cleanup scope, delete exactly the run directories the owner
+selected. There is no sweep tool; nothing is removed by age or path shape.
 
-Create the five milestone artifacts from `templates/`, then run:
+Create the five milestone artifacts from `templates/`, then run the Harness milestone tools
+(`rickylabs/harness` `packages/method`):
 
 ```text
-deno task harness:milestone:render -- <run-dir>
-deno task harness:milestone:validate -- <run-dir>
+harness-method milestone render <run-dir>
+harness-method milestone validate <run-dir> [--github-prs <export.json>]
 ```
 
 The validator is the dispatch gate. A missing, stale, or invalid artifact is a red gate, not an
@@ -116,7 +113,7 @@ implementer or evaluator starts**:
 5. Build the dependency DAG. Each active issue appears once; every `requires`, `rfc-prerequisite`,
    and `cross-epic-order` edge points from an earlier wave to a later one.
 6. Obtain owner ratification of intake and inventory, render status, and run
-   `harness:milestone:validate`. Do not dispatch until it passes.
+   `harness-method milestone validate`. Do not dispatch until it passes.
 
 Scope may change after freeze only as an explicit re-intake checkpoint: append the new candidate
 decision, perform the GitHub move, update inventory/DAG/state at current `main`, re-ratify, and
@@ -151,9 +148,9 @@ Lane assignments are configuration — bindings live only in [`lane-policy.md`](
 
 | Stage                        | Contract (produce → proof)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **0 — Intake gate**          | intake sweep + actual GitHub moves + cleaned inventory + dependency DAG + owner ratification → `harness:milestone:validate` passes before any worker/evaluator dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| **0 — Intake gate**          | intake sweep + actual GitHub moves + cleaned inventory + dependency DAG + owner ratification → `harness-method milestone validate` passes before any worker/evaluator dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | **A — Cluster bootstrap**    | `supervisor.md` + exactly four topic orchestrators + read-only watchers + single coordinator recorded in cluster state → rendered status is current                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| **A1 — Reporting bootstrap** | schema-v2 `reporting` populated from fresh GitHub/session/runtime reconciliation, hourly heartbeat armed, generated status current → `harness:milestone:validate` accepts the report contract before the first wave dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| **A1 — Reporting bootstrap** | schema-v2 `reporting` populated from fresh GitHub/session/runtime reconciliation, hourly heartbeat armed, generated status current → `harness-method milestone validate` accepts the report contract before the first wave dispatch                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | **B — Wave plan**            | `plan.md`: coherent direct-to-`main` leaf clusters, topological sequence, meaningful canary checkpoints (per [`canary-cadence.md`](./canary-cadence.md)), and **dispatch preconditions checked: provider quota and paid-transport verification** — both became gates by costing real time in 0.0.4 (a hard stop on an exhausted quota; $7.43 billed to the wrong transport — `cut-trace.md` failure table) **[observed]**. These are procedural gates: the proof is the **recorded check output** (what was queried, when, result) in `worklog.md` before dispatch — a wave dispatched without that record is a did-not-run of the gate, visible as the record's absence |
 | **C — Wave dispatch**        | topic orchestrators delegate one supervisor per PR cluster in a separate session per `harness.config.json` ([`lane-policy.md`](./lane-policy.md) owns routing; [`agent-handoff.md`](./agent-handoff.md) owns the handoff protocol; the skill owns the judgement) → immutable leaf identity recorded (session/thread id, worktree, PR, head)                                                                                                                                                                                                                                                                                                                       |
 | **D — Wave landing**         | every PR in the wave merged through the **pre-merge gate** below → per-PR gate record in `worklog.md`, merge appended to `cut-trace.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |

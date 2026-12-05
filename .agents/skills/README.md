@@ -10,15 +10,14 @@ operate this codebase end-to-end without re-deriving the API from documentation 
 
 ## What's in the box
 
-| Skill                | Scope                                                                                                             | Status |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------ |
-| `netscript-doctrine` | **CORE** — Navigate the architecture doctrine for `packages/` and `plugins/`.                                     | active |
-| `netscript-harness`  | **CORE** — Orchestrate harness-mode runs (9-phase model, Plan-Gate, dual evaluators).                             | active |
-| `jsr-audit`          | **CORE** — Audit packages for JSR readiness. Required Plan-Gate input for package/plugin waves.                   | active |
-| `deno-fresh`         | Frontend development with Fresh 2.x, Preact, and Tailwind CSS in Deno.                                            | active |
-| `aspire`             | Aspire/.NET integration, AppHost shape, and Deno hosting package expectations.                                    | active |
-| `aspire-upgrade`     | Aspire version bumps: pin map, fixture re-record, carrier chain, runtime proof, canary class.                     | active |
-| `rtk`                | Token-saving CLI proxy. Prefix read-heavy git/gh/grep/ls/docker commands with `rtk`; `rtk proxy` for `deno task`. | active |
+| Skill                | Scope                                                                                           | Status |
+| -------------------- | ----------------------------------------------------------------------------------------------- | ------ |
+| `netscript-doctrine` | **CORE** — Navigate the architecture doctrine for `packages/` and `plugins/`.                   | active |
+| `netscript-harness`  | **CORE** — Orchestrate harness-mode runs (9-phase model, Plan-Gate, dual evaluators).           | active |
+| `jsr-audit`          | **CORE** — Audit packages for JSR readiness. Required Plan-Gate input for package/plugin waves. | active |
+| `deno-fresh`         | Frontend development with Fresh 2.x, Preact, and Tailwind CSS in Deno.                          | active |
+| `aspire`             | Aspire/.NET integration, AppHost shape, and Deno hosting package expectations.                  | active |
+| `aspire-upgrade`     | Aspire version bumps: pin map, fixture re-record, carrier chain, runtime proof, canary class.   | active |
 
 `.agents/skills/` is the single repository-skill source for every agent. Claude Code discovers that
 source through the lone `.claude/skills/repo-skills/SKILL.md` bridge and reads the matching skill
@@ -36,7 +35,6 @@ If a prompt is vague, route it to the narrowest skill that fits:
 - Fresh/Deno frontend → `deno-fresh`
 - Aspire/.NET scaffold or AppHost work → `aspire`
 - Taking a new Aspire release (patch/minor/major pin bump) → `aspire-upgrade`
-- Read-heavy git/gh/grep/ls/docker output, or tracking `deno task` runs → `rtk`
 - Anything else → ask for clarification rather than guess
 
 ---

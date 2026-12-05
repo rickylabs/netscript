@@ -9,7 +9,6 @@ Canonical homes:
 - **netscript-tools** — validation wrappers, gate evidence, git ground-truth, supervisor automation.
 - **netscript-deno-toolchain** — the Deno 2.9 dependency/release/inspection toolchain and the
   `deps/*` wrappers (the `deno outdated --latest` trap, the `catalog:` npm-only law).
-- **rtk** — token-compressing prefix for read-heavy `git`/`gh`/`grep`/`ls` and `rtk proxy <cmd>`.
 
 ## Quality gates — evidence is wrapper-sourced (mandatory)
 
@@ -68,28 +67,17 @@ NetScript); their Tool column gives the path from `.llm/tools/`.
 | Task                    | Tool                                      | Use                                                                                          |
 | ----------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `harness:config`        | `harness-config/routing-matrix.ts`        | render `harness.config.json` → `routing`; `--role`, `--task`, `--json`                       |
-| `maint:gh-token`        | `maint/gh-token.ts`                       | **durable GitHub-token resolver/store** — `check` at session start, `store` once on rotation |
 | `maint:claude-hook-log` | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                         |
 | `maint:check-claude`    | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                              |
-
-`maint/gh-token.ts` is documented in **netscript-tools** § Maintainer Utilities And Routing Viewer.
-
-## Supervisor wake — no polling
-
-Wake is event-driven, never a polling loop kept in agent context:
-
-| Tool                                        | Wakes on                                                                                         |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `.llm/tools/harness/watch-run.ts <run-dir>` | next change to the run dir's `worklog.md` (background; exit 0 on change, 2 on heartbeat timeout) |
 
 ## Tool layout
 
 `.llm/tools/` is organized into topic subfolders: `harness-config/` (temporary `harness.config.json`
-loader/viewer bridge), `maint/` (maintainer utilities: teardown, `gh-token`, Claude surface checks),
-`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine +
-design-system gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
-(find/list/compare code surfaces), `git/` (ground-truth git helpers), `reporting/` (coverage-report
-generation), `e2e/`, `harness/` (supervisor wake), and `validation/` (readme/scaffold/internal-doc
+loader/viewer bridge), `maint/` (maintainer utilities: teardown, Claude surface checks),
+`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine
+gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
+(find/list/compare code surfaces), `reporting/` (coverage-report
+generation), `e2e/`, and `validation/` (readme/scaffold/internal-doc
 checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because
 `.gitignore` has an unanchored `coverage/` rule that would silently un-track any file placed in a
 `coverage/` directory anywhere in the tree.
