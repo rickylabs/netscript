@@ -12,6 +12,8 @@ export const CONTRIBUTION_CONTRACT_ERROR_CODES = [
   'duplicate-contribution-id',
   'invalid-capacity',
   'invalid-family-window',
+  'invalid-family-ref',
+  'invalid-zone-window',
   'invalid-contribution',
 ] as const;
 

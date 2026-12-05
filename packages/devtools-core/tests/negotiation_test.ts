@@ -6,6 +6,7 @@ import {
   DEVTOOLS_FAMILY,
   type FamilyRef,
   negotiateEnvelope,
+  routeEnvelope,
 } from '../mod.ts';
 
 const envelope = (contract: FamilyRef): ContributionEnvelope => ({
@@ -61,8 +62,11 @@ Deno.test('negotiateEnvelope: matching host and plugin majors are accepted', () 
   );
 });
 
-Deno.test('negotiateEnvelope: an envelope of a family the host does not serve belongs to another projection', () => {
-  const outcome = negotiateEnvelope([DEVTOOLS_FAMILY], { family: 'app', major: 1 });
+Deno.test('routeEnvelope: an envelope a sibling projection serves belongs to that projection', () => {
+  const outcome = routeEnvelope(
+    { served: [DEVTOOLS_FAMILY], siblings: [{ family: 'app', major: 1 }] },
+    { family: 'app', major: 1 },
+  );
   assertEquals(outcome, { outcome: 'foreign-family', contract: { family: 'app', major: 1 } });
 });
 

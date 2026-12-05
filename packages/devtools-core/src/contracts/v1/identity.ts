@@ -23,7 +23,7 @@ export interface ContributionIdentity {
 }
 
 /** Pattern every contribution `id` matches: a lowercase letter, then lowercase letters, digits, or `-`. */
-export const CONTRIBUTION_ID_PATTERN: RegExp = /^[a-z][a-z0-9-]*$/;
+const CONTRIBUTION_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 
 /** Fully-qualified contribution id: `<mountId>/<id>/v<apiMajor>`. */
 export type FullyQualifiedContributionId = `${string}/${string}/v${number}`;
@@ -37,13 +37,22 @@ export interface ContributionKey {
 }
 
 /**
- * Report whether `id` is a valid contribution slug.
+ * Report whether `id` is a valid contribution slug: a string that starts with a lowercase letter
+ * and continues with lowercase letters, digits, or `-`. A non-string is never a slug.
  *
  * @param id Candidate contribution slug.
- * @returns `true` when `id` matches {@linkcode CONTRIBUTION_ID_PATTERN}.
+ * @returns `true` only for a well-formed slug.
+ *
+ * @example Check slugs before registering them
+ * ```ts
+ * import { isContributionId } from '@netscript/devtools-core';
+ *
+ * console.log(isContributionId('queue-depth')); // true
+ * console.log(isContributionId('Queue Depth')); // false
+ * ```
  */
-export function isContributionId(id: string): boolean {
-  return CONTRIBUTION_ID_PATTERN.test(id);
+export function isContributionId(id: unknown): id is string {
+  return typeof id === 'string' && CONTRIBUTION_ID_PATTERN.test(id);
 }
 
 /**
@@ -77,21 +86,36 @@ export function fullyQualifiedContributionId(
  * Assert that a contribution's slug and payload major are well formed.
  *
  * @param contribution The contribution's slug and payload major.
- * @throws {ContributionContractError} When `id` breaks the slug pattern or `apiMajor` is not a
- *   positive integer.
+ * @throws {ContributionContractError} With code `invalid-contribution-id` when `id` is missing,
+ *   not a string, or breaks the slug pattern, or `invalid-api-major` when `apiMajor` is not a
+ *   positive safe integer.
+ *
+ * @example Reject a contribution without an id
+ * ```ts
+ * import { assertContributionKey, ContributionContractError } from '@netscript/devtools-core';
+ *
+ * assertContributionKey({ id: 'jobs', apiMajor: 1 });
+ * try {
+ *   assertContributionKey({ id: 'Jobs', apiMajor: 1 });
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) console.log(error.code); // invalid-contribution-id
+ * }
+ * ```
  */
 export function assertContributionKey(contribution: ContributionKey): void {
   if (!isContributionId(contribution.id)) {
     throw new ContributionContractError(
       'invalid-contribution-id',
-      `contribution id "${contribution.id}" must match ${CONTRIBUTION_ID_PATTERN}`,
-      contribution.id,
+      typeof contribution.id === 'string'
+        ? `contribution id "${contribution.id}" must match ${CONTRIBUTION_ID_PATTERN}`
+        : 'contribution id must be a string',
+      typeof contribution.id === 'string' ? contribution.id : undefined,
     );
   }
-  if (!Number.isInteger(contribution.apiMajor) || contribution.apiMajor < 1) {
+  if (!Number.isSafeInteger(contribution.apiMajor) || contribution.apiMajor < 1) {
     throw new ContributionContractError(
       'invalid-api-major',
-      `contribution "${contribution.id}" declares apiMajor ${contribution.apiMajor}; apiMajor must be a positive integer`,
+      `contribution "${contribution.id}" declares apiMajor ${contribution.apiMajor}; apiMajor must be a positive safe integer`,
       contribution.id,
     );
   }
@@ -129,20 +153,86 @@ export interface DuplicateContributionIdCollision {
   readonly id: string;
 }
 
+/**
+ * One `installationId` was claimed with different identities: another package, plugin kind, or
+ * mount. An installation has exactly one identity, so its contribution ids are not comparable
+ * until this is resolved.
+ */
+export interface ConflictingInstallationCollision {
+  /** Collision discriminator. */
+  readonly kind: 'conflicting-installation';
+  /** The reused installation id. */
+  readonly installationId: string;
+  /** Every distinct identity claimed for it, sorted by package, kind, then mount. */
+  readonly identities: readonly ContributionIdentity[];
+}
+
 /** A generate-time identity collision; every collision is an error. */
-export type IdentityCollision = DuplicateMountIdCollision | DuplicateContributionIdCollision;
+export type IdentityCollision =
+  | ConflictingInstallationCollision
+  | DuplicateMountIdCollision
+  | DuplicateContributionIdCollision;
 
 /**
- * Find identity collisions across every installation's contributions: a `mountId` shared by two
- * installations, or a contribution `id` repeated within one `(installation, family)`. The result
- * is sorted, so it is identical for any input order.
+ * Find identity collisions across every installation's contributions, in this order:
+ *
+ * 1. an `installationId` claimed with conflicting provenance or mount assignments;
+ * 2. a `mountId` shared by two installations;
+ * 3. a contribution `id` repeated within one `(installation, family)`, compared only for
+ *    installations whose identity is consistent.
+ *
+ * Each group is sorted, so the result is identical for any input order.
  *
  * @param claims Every contribution the host is about to register.
  * @returns The collisions, empty when identities are sound.
+ *
+ * @example Two installations share one mount
+ * ```ts
+ * import { type ContributionIdentity, findIdentityCollisions } from '@netscript/devtools-core';
+ *
+ * const install = (installationId: string): ContributionIdentity => ({
+ *   packageName: '@netscript/plugin-workers',
+ *   pluginKind: 'workers',
+ *   installationId,
+ *   mountId: 'workers',
+ * });
+ * const collisions = findIdentityCollisions([
+ *   { identity: install('workers-a'), family: 'app', id: 'jobs' },
+ *   { identity: install('workers-b'), family: 'app', id: 'jobs' },
+ * ]);
+ * console.log(collisions.map((collision) => collision.kind)); // ['duplicate-mount-id']
+ * ```
  */
 export function findIdentityCollisions(
   claims: readonly IdentityClaim[],
 ): readonly IdentityCollision[] {
+  const identitiesByInstallation = new Map<string, Map<string, ContributionIdentity>>();
+  for (const { identity } of claims) {
+    const identities = identitiesByInstallation.get(identity.installationId) ?? new Map();
+    const snapshot: ContributionIdentity = {
+      packageName: identity.packageName,
+      pluginKind: identity.pluginKind,
+      installationId: identity.installationId,
+      mountId: identity.mountId,
+    };
+    identities.set(identityKey(snapshot), snapshot);
+    identitiesByInstallation.set(identity.installationId, identities);
+  }
+  const conflicting = new Set<string>();
+  const installationCollisions: ConflictingInstallationCollision[] = [];
+  for (const [installationId, identities] of identitiesByInstallation) {
+    if (identities.size < 2) continue;
+    conflicting.add(installationId);
+    installationCollisions.push({
+      kind: 'conflicting-installation',
+      installationId,
+      identities: [...identities]
+        .sort(([a], [b]) => compareCodeUnits(a, b))
+        .map(([, identity]) => identity),
+    });
+  }
+  installationCollisions.sort((a, b) => compareCodeUnits(a.installationId, b.installationId));
+
   const installationsByMount = new Map<string, Set<string>>();
   const seenIds = new Set<string>();
   const duplicateIds = new Map<string, DuplicateContributionIdCollision>();
@@ -153,6 +243,7 @@ export function findIdentityCollisions(
     installations.add(installationId);
     installationsByMount.set(mountId, installations);
 
+    if (conflicting.has(installationId)) continue;
     const key = JSON.stringify([installationId, claim.family, claim.id]);
     if (seenIds.has(key)) {
       duplicateIds.set(key, {
@@ -177,7 +268,11 @@ export function findIdentityCollisions(
     .sort(([a], [b]) => compareCodeUnits(a, b))
     .map(([, collision]) => collision);
 
-  return [...mountCollisions, ...idCollisions];
+  return [...installationCollisions, ...mountCollisions, ...idCollisions];
+}
+
+function identityKey(identity: ContributionIdentity): string {
+  return JSON.stringify([identity.packageName, identity.pluginKind, identity.mountId]);
 }
 
 /**

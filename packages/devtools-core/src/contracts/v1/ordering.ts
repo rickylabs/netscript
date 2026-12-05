@@ -6,7 +6,11 @@
 
 import type { CapacityRejectedDiagnosis } from './diagnosis.ts';
 import { ContributionContractError } from './errors.ts';
-import { compareCodeUnits, type ContributionIdentity } from './identity.ts';
+import {
+  compareCodeUnits,
+  type ContributionIdentity,
+  fullyQualifiedContributionId,
+} from './identity.ts';
 import type { ZoneDescriptor } from './zones.ts';
 
 /** Lowest allowed `order` hint. */
@@ -65,9 +69,10 @@ export function assertContributionOrder(order: number | undefined, subject: stri
  * @param zone The zone descriptor; only `anchors` is read.
  * @param items The contributions targeting the zone.
  * @returns A new array in final order.
- * @throws {ContributionContractError} With code `order-out-of-range` for an order hint outside
- *   `[-100, 100]` or not an integer, or `duplicate-contribution-id` when two items share a
- *   fully-qualified id.
+ * @throws {ContributionContractError} With code `invalid-contribution-id` when a supplied
+ *   `fullyQualifiedId` differs from its derivation `<mountId>/<id>/v<apiMajor>` (checked before
+ *   any anchor matching or sorting), `order-out-of-range` for an order hint outside `[-100, 100]`
+ *   or not an integer, or `duplicate-contribution-id` when two items share a fully-qualified id.
  *
  * @example An anchor beats a lower order hint
  * ```ts
@@ -96,6 +101,16 @@ export function orderContributions<T extends ResolvedContribution>(
   zone: Pick<ZoneDescriptor, 'anchors'>,
   items: readonly T[],
 ): readonly T[] {
+  for (const item of items) {
+    const derived = fullyQualifiedContributionId(item.identity, item);
+    if (item.fullyQualifiedId !== derived) {
+      throw new ContributionContractError(
+        'invalid-contribution-id',
+        `supplied fully-qualified id "${item.fullyQualifiedId}" does not match its derivation "${derived}"`,
+        derived,
+      );
+    }
+  }
   const seen = new Set<string>();
   for (const item of items) {
     assertContributionOrder(item.order, item.fullyQualifiedId);

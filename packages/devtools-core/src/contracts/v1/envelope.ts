@@ -5,6 +5,7 @@
  */
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
+import type { DevToolsProcedureReference } from './data.ts';
 import type { WindowMismatchDiagnosis } from './diagnosis.ts';
 import { ContributionContractError } from './errors.ts';
 
@@ -16,15 +17,22 @@ export interface FamilyRef {
   readonly major: number;
 }
 
+/**
+ * One procedure a contribution requests. A string names a procedure of the plugin's own contract,
+ * the `app` family's form. A {@linkcode DevToolsProcedureReference} references a DevTools read
+ * procedure by module and export. Each family envelope narrows the list to its own form.
+ */
+export type ContributionProcedureRequest = string | DevToolsProcedureReference;
+
 /** Host capabilities a contribution needs before it can work. */
 export interface ContributionRequires {
   /** Ports the host must provide. */
   readonly ports?: readonly string[];
   /**
-   * Procedures of the plugin's own contract the host gateway must grant. This list is the
-   * gateway's allowlist, not documentation.
+   * Procedures the contributions request. A request is not a grant: the host approves each one at
+   * generation, and an unapproved request exposes nothing.
    */
-  readonly procedures?: readonly string[];
+  readonly procedures?: readonly ContributionProcedureRequest[];
 }
 
 /** Envelope-level budgets. Each family interprets them; the family test kit asserts them. */
@@ -74,19 +82,19 @@ export interface ContributionEnvelope {
 export interface EnvelopeAccepted {
   /** Negotiation outcome. */
   readonly outcome: 'accepted';
-  /** The accepted handshake. */
+  /** A fresh copy of the accepted handshake. */
   readonly contract: FamilyRef;
 }
 
-/** The envelope belongs to a family this host does not serve; another projection owns it. */
+/** A sibling projection of this host serves the envelope; this projection skips it. */
 export interface EnvelopeForeignFamily {
-  /** Negotiation outcome. */
+  /** Routing outcome. */
   readonly outcome: 'foreign-family';
-  /** The envelope's handshake. */
+  /** A fresh copy of the envelope's handshake. */
   readonly contract: FamilyRef;
 }
 
-/** The host serves the family but not this major; the envelope is quarantined. */
+/** No projection of this host serves the envelope's `(family, major)`; it is quarantined. */
 export interface EnvelopeWindowMismatch {
   /** Negotiation outcome. */
   readonly outcome: 'window-mismatch';
@@ -94,18 +102,54 @@ export interface EnvelopeWindowMismatch {
   readonly diagnosis: WindowMismatchDiagnosis;
 }
 
-/** Result of {@linkcode negotiateEnvelope}. */
-export type EnvelopeNegotiation = EnvelopeAccepted | EnvelopeForeignFamily | EnvelopeWindowMismatch;
+/** Result of {@linkcode negotiateEnvelope}: host-wide acceptance or quarantine. */
+export type EnvelopeNegotiation = EnvelopeAccepted | EnvelopeWindowMismatch;
+
+/** Result of {@linkcode routeEnvelope}: a host-wide negotiation, or a sibling projection's envelope. */
+export type EnvelopeRoute = EnvelopeNegotiation | EnvelopeForeignFamily;
+
+/** The windows one host projection renders, and the windows its sibling projections render. */
+export interface EnvelopeProjection {
+  /** The `(family, major)` windows this projection renders. */
+  readonly served: readonly FamilyRef[];
+  /** The `(family, major)` windows the host's other projections render. */
+  readonly siblings: readonly FamilyRef[];
+}
 
 /**
- * Negotiate an envelope's `(family, major)` against the windows a host declares. A host accepts an
- * envelope only when its exact `(family, major)` is declared. A served family with an undeclared
- * major is a `window-mismatch` quarantine, never a crash or a silent drop. A family the host does
- * not serve at all belongs to another projection, so it is reported as `foreign-family`.
+ * Assert that `value` is a well-formed handshake: an object whose own data properties hold a
+ * non-empty `family` string and a positive safe-integer `major`. Accessor properties are rejected
+ * without being invoked.
  *
- * @param hostFamilies The `(family, major)` windows the host declares.
- * @param contract The envelope's handshake.
+ * @param value A candidate handshake, typically an envelope's `contract`.
+ * @throws {ContributionContractError} With code `invalid-family-ref`.
+ *
+ * @example Reject a handshake whose major would not survive JSON
+ * ```ts
+ * import { assertFamilyRef, ContributionContractError } from '@netscript/devtools-core';
+ *
+ * try {
+ *   assertFamilyRef({ family: 'devtools', major: Number.NaN });
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) console.log(error.code); // invalid-family-ref
+ * }
+ * ```
+ */
+export function assertFamilyRef(value: unknown): asserts value is FamilyRef {
+  readFamilyRef(value, 'invalid-family-ref');
+}
+
+/**
+ * Negotiate an envelope's `(family, major)` against every window the host serves, across all of
+ * its projections. The exact `(family, major)` is accepted. Any other handshake is a
+ * `window-mismatch` quarantine, never a crash or a silent drop. That covers a served family with
+ * an unserved major, and a family no projection serves (`hostMajors` is then empty).
+ *
+ * @param hostFamilies Every `(family, major)` window the host serves.
+ * @param contract The envelope's handshake; validated before any comparison.
  * @returns The negotiation outcome.
+ * @throws {ContributionContractError} With code `invalid-family-ref` for a malformed handshake,
+ *   or `invalid-family-window` for a host window that {@linkcode assertHostFamilyWindows} rejects.
  *
  * @example An old host meets a newer plugin
  * ```ts
@@ -120,59 +164,157 @@ export type EnvelopeNegotiation = EnvelopeAccepted | EnvelopeForeignFamily | Env
  */
 export function negotiateEnvelope(
   hostFamilies: readonly FamilyRef[],
-  contract: FamilyRef,
+  contract: unknown,
 ): EnvelopeNegotiation {
-  const hostMajors = hostFamilies
-    .filter((entry) => entry.family === contract.family)
+  const ref = readFamilyRef(contract, 'invalid-family-ref');
+  const windows = readHostWindows(hostFamilies);
+  const hostMajors = windows
+    .filter((entry) => entry.family === ref.family)
     .map((entry) => entry.major)
     .sort((a, b) => a - b);
-  if (hostMajors.length === 0) return { outcome: 'foreign-family', contract };
-  if (hostMajors.includes(contract.major)) return { outcome: 'accepted', contract };
+  if (hostMajors.includes(ref.major)) return { outcome: 'accepted', contract: ref };
   return {
     outcome: 'window-mismatch',
     diagnosis: {
       state: 'window-mismatch',
-      family: contract.family,
-      declaredMajor: contract.major,
+      family: ref.family,
+      declaredMajor: ref.major,
       hostMajors: [...new Set(hostMajors)],
     },
   };
 }
 
 /**
- * Assert that a host declares a servable window for every family: positive integer majors, at
- * most two of them, and consecutive when there are two (a one-major deprecation window).
+ * Route an envelope to one host projection. The envelope is first negotiated host-wide over the
+ * served and sibling windows together, so a family no projection serves is quarantined. An
+ * envelope the host accepts but this projection does not render is `foreign-family`: a sibling
+ * projection owns it.
+ *
+ * @param projection The windows this projection renders and the windows its siblings render.
+ * @param contract The envelope's handshake; validated before routing.
+ * @returns `accepted`, `foreign-family`, or a `window-mismatch` quarantine.
+ * @throws {ContributionContractError} With code `invalid-family-ref` for a malformed handshake,
+ *   or `invalid-family-window` when the combined windows are not servable or a window is claimed
+ *   by both this projection and a sibling.
+ *
+ * @example The DevTools projection skips an `app` envelope
+ * ```ts
+ * import { DEVTOOLS_FAMILY, routeEnvelope } from '@netscript/devtools-core';
+ *
+ * const projection = { served: [DEVTOOLS_FAMILY], siblings: [{ family: 'app', major: 1 }] };
+ * console.log(routeEnvelope(projection, { family: 'app', major: 1 }).outcome); // foreign-family
+ * ```
+ */
+export function routeEnvelope(projection: EnvelopeProjection, contract: unknown): EnvelopeRoute {
+  const ref = readFamilyRef(contract, 'invalid-family-ref');
+  const served = readHostWindows(projection.served);
+  const siblings = readHostWindows(projection.siblings);
+  const servedKeys = new Set(served.map(windowKey));
+  for (const sibling of siblings) {
+    if (servedKeys.has(windowKey(sibling))) {
+      throw new ContributionContractError(
+        'invalid-family-window',
+        `window ${sibling.family}/v${sibling.major} is claimed by this projection and a sibling`,
+        sibling.family,
+      );
+    }
+  }
+  const negotiation = negotiateEnvelope([...served, ...siblings], ref);
+  if (negotiation.outcome === 'window-mismatch') return negotiation;
+  if (servedKeys.has(windowKey(ref))) return negotiation;
+  return { outcome: 'foreign-family', contract: ref };
+}
+
+/**
+ * Assert that a host declares a servable window for every family: well-formed handshakes with
+ * positive safe-integer majors, at most two majors per family, and consecutive when there are two
+ * (a one-major deprecation window).
  *
  * @param hostFamilies The `(family, major)` windows the host declares.
  * @throws {ContributionContractError} With code `invalid-family-window` when a window is not
  *   servable.
+ *
+ * @example A gap between majors is not a deprecation window
+ * ```ts
+ * import { assertHostFamilyWindows, ContributionContractError } from '@netscript/devtools-core';
+ *
+ * try {
+ *   assertHostFamilyWindows([{ family: 'devtools', major: 1 }, { family: 'devtools', major: 3 }]);
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) console.log(error.code); // invalid-family-window
+ * }
+ * ```
  */
 export function assertHostFamilyWindows(hostFamilies: readonly FamilyRef[]): void {
+  readHostWindows(hostFamilies);
+}
+
+function readHostWindows(hostFamilies: readonly FamilyRef[]): readonly FamilyRef[] {
+  const windows = hostFamilies.map((entry) => readFamilyRef(entry, 'invalid-family-window'));
   const majorsByFamily = new Map<string, Set<number>>();
-  for (const entry of hostFamilies) {
-    if (!Number.isInteger(entry.major) || entry.major < 1) {
-      throw new ContributionContractError(
-        'invalid-family-window',
-        `family "${entry.family}" declares major ${entry.major}; majors must be positive integers`,
-        entry.family,
-      );
-    }
+  for (const entry of windows) {
     const majors = majorsByFamily.get(entry.family) ?? new Set<number>();
     majors.add(entry.major);
     majorsByFamily.set(entry.family, majors);
   }
   for (const [family, majorSet] of majorsByFamily) {
-    const majors = [...majorSet].sort((a, b) => a - b);
-    if (majors.length > 2 || (majors.length === 2 && majors[1] - majors[0] !== 1)) {
-      throw new ContributionContractError(
-        'invalid-family-window',
-        `family "${family}" declares majors [${
-          majors.join(', ')
-        }]; a host serves at most two consecutive majors`,
-        family,
-      );
-    }
+    assertConsecutiveWindow(family, [...majorSet], 'invalid-family-window');
   }
+  return windows;
+}
+
+/**
+ * Assert at most two majors, consecutive when there are two. Shared by family and zone windows.
+ *
+ * @param subject The family or zone name the window belongs to.
+ * @param majors The distinct majors served for it.
+ * @param code The error code to raise.
+ */
+export function assertConsecutiveWindow(
+  subject: string,
+  majors: readonly number[],
+  code: 'invalid-family-window' | 'invalid-zone-window',
+): void {
+  const sorted = [...majors].sort((a, b) => a - b);
+  if (sorted.length > 2 || (sorted.length === 2 && sorted[1] - sorted[0] !== 1)) {
+    throw new ContributionContractError(
+      code,
+      `"${subject}" serves majors [${
+        sorted.join(', ')
+      }]; a host serves at most two consecutive majors`,
+      subject,
+    );
+  }
+}
+
+function readFamilyRef(
+  value: unknown,
+  code: 'invalid-family-ref' | 'invalid-family-window',
+): FamilyRef {
+  const family = readOwnData(value, 'family');
+  const major = readOwnData(value, 'major');
+  if (typeof family !== 'string' || family.length === 0) {
+    throw new ContributionContractError(code, 'a family handshake needs a non-empty family name');
+  }
+  if (typeof major !== 'number' || !Number.isSafeInteger(major) || major < 1) {
+    throw new ContributionContractError(
+      code,
+      `family "${family}" needs a positive safe-integer major`,
+      family,
+    );
+  }
+  return Object.freeze({ family, major });
+}
+
+/** Read an own data property without invoking accessors; `undefined` for anything else. */
+function readOwnData(value: unknown, key: string): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+function windowKey(ref: FamilyRef): string {
+  return JSON.stringify([ref.family, ref.major]);
 }
 
 /**

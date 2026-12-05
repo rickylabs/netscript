@@ -6,6 +6,7 @@
  */
 
 import type {
+  DevToolsProcedureReference,
   PluginDetailData,
   RunDetailData,
   SagasConsoleData,
@@ -14,7 +15,7 @@ import type {
   WorkersConsoleData,
 } from './data.ts';
 import type { FamilyFailurePolicy } from './diagnosis.ts';
-import type { FamilyRef } from './envelope.ts';
+import type { ContributionEnvelope, ContributionRequires, FamilyRef } from './envelope.ts';
 import type { ZoneDescriptor } from './zones.ts';
 
 /** Handshake of the DevTools family. */
@@ -48,6 +49,46 @@ export interface DevToolsContributionBase {
   readonly icon?: string;
   /** Order hint: an integer in `[-100, 100]`. Out-of-range values are generate-time errors. */
   readonly order?: number;
+}
+
+/**
+ * Host capabilities DevTools contributions request. Each procedure is a static
+ * {@linkcode DevToolsProcedureReference}; the host approves it at generation.
+ */
+export interface DevToolsContributionRequires extends ContributionRequires {
+  /** DevTools read procedures the contributions request. */
+  readonly procedures?: readonly DevToolsProcedureReference[];
+}
+
+/**
+ * An envelope of the DevTools family. Assignable to the spine's `ContributionEnvelope`.
+ *
+ * @example The crons plugin's DevTools envelope
+ * ```ts
+ * import { DEVTOOLS_FAMILY, type DevToolsContributionEnvelope } from '@netscript/devtools-core';
+ *
+ * const envelope: DevToolsContributionEnvelope = {
+ *   contract: DEVTOOLS_FAMILY,
+ *   pluginKind: 'crons',
+ *   contributions: [{ id: 'queue', apiMajor: 1, title: 'Cron queue', zone: 'plugin.detail/v1' }],
+ *   requires: {
+ *     procedures: [{
+ *       protocol: { family: 'netscript.devtools-data', major: 1 },
+ *       id: 'crons:queue-snapshot',
+ *       module: '@acme/plugin-crons/devtools/procedures',
+ *       export: 'queueSnapshotProcedure',
+ *       kind: 'read',
+ *     }],
+ *   },
+ * };
+ * console.log(envelope.requires?.procedures?.[0].id); // crons:queue-snapshot
+ * ```
+ */
+export interface DevToolsContributionEnvelope extends ContributionEnvelope {
+  /** Always the DevTools handshake. */
+  readonly contract: DevToolsFamilyRef;
+  /** Host capabilities the contributions request. */
+  readonly requires?: DevToolsContributionRequires;
 }
 
 /**

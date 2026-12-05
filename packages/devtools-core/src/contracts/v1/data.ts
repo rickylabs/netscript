@@ -23,6 +23,46 @@ export interface DevToolsWindow<TRow> {
 /** `<namespace>:<kebab-name>` procedure id from a closed, generated vocabulary. Never a URL. */
 export type DevToolsProcedureId = `${string}:${string}`;
 
+/** Handshake of the DevTools data protocol a contributed procedure speaks. */
+export interface DevToolsDataProtocol {
+  /** Always `'netscript.devtools-data'`. */
+  readonly family: 'netscript.devtools-data';
+  /** Always `1` in this contract version. */
+  readonly major: 1;
+}
+
+/**
+ * A static reference to one contributed DevTools read procedure: a module and a named export,
+ * never a serialized function. It is a request. The host approves it at generation, and an
+ * unapproved reference exposes nothing.
+ *
+ * @example Request the crons queue snapshot
+ * ```ts
+ * import type { DevToolsProcedureReference } from '@netscript/devtools-core';
+ *
+ * const queueSnapshot: DevToolsProcedureReference = {
+ *   protocol: { family: 'netscript.devtools-data', major: 1 },
+ *   id: 'crons:queue-snapshot',
+ *   module: '@acme/plugin-crons/devtools/procedures',
+ *   export: 'queueSnapshotProcedure',
+ *   kind: 'read',
+ * };
+ * console.log(queueSnapshot.id);
+ * ```
+ */
+export interface DevToolsProcedureReference {
+  /** The data protocol the procedure speaks. */
+  readonly protocol: DevToolsDataProtocol;
+  /** Procedure id, prefixed `<pluginId>:`; the generator rejects any other prefix. */
+  readonly id: DevToolsProcedureId;
+  /** Plugin-package module specifier that exports the procedure. */
+  readonly module: string;
+  /** Named export of the procedure binding in `module`. */
+  readonly export: string;
+  /** Procedure kind; v1 serves read procedures only. */
+  readonly kind: 'read';
+}
+
 /** Result of one host-invoked contributed read procedure. */
 export type DevToolsProcedureResult<TOut> =
   | {

@@ -9,6 +9,8 @@ import type {
   UnknownZoneDiagnosis,
   ZoneContractMismatchDiagnosis,
 } from './diagnosis.ts';
+import { assertConsecutiveWindow } from './envelope.ts';
+import { ContributionContractError } from './errors.ts';
 
 /**
  * One zone a host mounts. Zones are host data: adding a zone is a data change, not a contract
@@ -27,7 +29,7 @@ export interface ZoneDescriptor {
 }
 
 /** Pattern of a version-suffixed zone id: a name, then `/v` and a positive major. */
-export const ZONE_ID_PATTERN: RegExp = /^(.+)\/v([1-9][0-9]*)$/;
+const ZONE_ID_PATTERN = /^(.+)\/v([1-9][0-9]*)$/;
 
 /** A zone id split into its name and zone-contract version. */
 export interface ParsedZoneId {
@@ -41,12 +43,71 @@ export interface ParsedZoneId {
  * Split a zone id into its name and version.
  *
  * @param id Candidate zone id.
- * @returns The parsed id, or `undefined` when `id` carries no `/v<major>` suffix.
+ * @returns The parsed id, or `undefined` when `id` carries no `/v<major>` suffix or the major is
+ *   not a safe integer (a major that would round or overflow is never a zone version).
+ *
+ * @example Split a zone id
+ * ```ts
+ * import { parseZoneId } from '@netscript/devtools-core';
+ *
+ * console.log(parseZoneId('workers.console/v1')); // { name: 'workers.console', version: 1 }
+ * console.log(parseZoneId('workers.console')); // undefined
+ * ```
  */
 export function parseZoneId(id: string): ParsedZoneId | undefined {
+  if (typeof id !== 'string') return undefined;
   const match = ZONE_ID_PATTERN.exec(id);
   if (!match) return undefined;
-  return { name: match[1], version: Number(match[2]) };
+  const version = Number(match[2]);
+  if (!Number.isSafeInteger(version)) return undefined;
+  return { name: match[1], version };
+}
+
+/**
+ * Assert that a host's mounted zones are servable, at host composition: every id is a
+ * version-suffixed zone id, no id is mounted twice, and each zone name serves at most two
+ * consecutive versions (a one-version deprecation window).
+ *
+ * @param zones The zones a host mounts.
+ * @throws {ContributionContractError} With code `invalid-zone-window`.
+ *
+ * @example A gap between zone versions is rejected
+ * ```ts
+ * import { assertHostZoneWindows, ContributionContractError } from '@netscript/devtools-core';
+ *
+ * assertHostZoneWindows([{ id: 'example/v1' }, { id: 'example/v2' }]);
+ * try {
+ *   assertHostZoneWindows([{ id: 'example/v1' }, { id: 'example/v3' }]);
+ * } catch (error) {
+ *   if (error instanceof ContributionContractError) console.log(error.code); // invalid-zone-window
+ * }
+ * ```
+ */
+export function assertHostZoneWindows(zones: readonly ZoneDescriptor[]): void {
+  const seen = new Set<string>();
+  const versionsByName = new Map<string, number[]>();
+  for (const zone of zones) {
+    const parsed = parseZoneId(zone.id);
+    if (!parsed) {
+      throw new ContributionContractError(
+        'invalid-zone-window',
+        `zone "${zone.id}" must be "<zoneName>/v<major>" with a safe-integer major`,
+        zone.id,
+      );
+    }
+    if (seen.has(zone.id)) {
+      throw new ContributionContractError(
+        'invalid-zone-window',
+        `zone "${zone.id}" is mounted more than once`,
+        zone.id,
+      );
+    }
+    seen.add(zone.id);
+    versionsByName.set(parsed.name, [...(versionsByName.get(parsed.name) ?? []), parsed.version]);
+  }
+  for (const [name, versions] of versionsByName) {
+    assertConsecutiveWindow(name, versions, 'invalid-zone-window');
+  }
 }
 
 /** The zone a contribution targets, and the vocabulary to diagnose it against. */
@@ -91,6 +152,8 @@ export type ZoneTargetResolution = ZoneTargetMatched | ZoneTargetDiagnosed;
  * @param target The zone id the contribution targets.
  * @param context The family vocabulary and the host's mounted zones.
  * @returns The match, or the diagnosis to record.
+ * @throws {ContributionContractError} With code `invalid-zone-window` when the mounted zones fail
+ *   {@linkcode assertHostZoneWindows}.
  *
  * @example Four distinct outcomes
  * ```ts
@@ -112,6 +175,7 @@ export function resolveZoneTarget(
   target: string,
   context: ZoneTargetContext,
 ): ZoneTargetResolution {
+  assertHostZoneWindows(context.zones);
   const zone = context.zones.find((candidate) => candidate.id === target);
   if (zone) return { outcome: 'matched', zone };
   if (context.vocabulary.includes(target)) {

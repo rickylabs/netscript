@@ -17,7 +17,7 @@ export {
 } from './errors.ts';
 export {
   assertContributionKey,
-  CONTRIBUTION_ID_PATTERN,
+  type ConflictingInstallationCollision,
   type ContributionIdentity,
   type ContributionKey,
   type DuplicateContributionIdCollision,
@@ -30,23 +30,28 @@ export {
   isContributionId,
 } from './identity.ts';
 export {
+  assertFamilyRef,
   assertHostFamilyWindows,
   type ContributionBudgets,
   type ContributionEnvelope,
+  type ContributionProcedureRequest,
   type ContributionRequires,
   type EnvelopeAccepted,
   type EnvelopeForeignFamily,
   type EnvelopeNegotiation,
+  type EnvelopeProjection,
+  type EnvelopeRoute,
   type EnvelopeWindowMismatch,
   type FamilyRef,
   type FamilySchemaRegistry,
   negotiateEnvelope,
+  routeEnvelope,
 } from './envelope.ts';
 export {
+  assertHostZoneWindows,
   type ParsedZoneId,
   parseZoneId,
   resolveZoneTarget,
-  ZONE_ID_PATTERN,
   type ZoneDescriptor,
   type ZoneTargetContext,
   type ZoneTargetDiagnosed,
@@ -85,6 +90,8 @@ export {
   DEVTOOLS_KINDS,
   DEVTOOLS_ZONE_IDS,
   type DevToolsContributionBase,
+  type DevToolsContributionEnvelope,
+  type DevToolsContributionRequires,
   type DevToolsFamilyRef,
   type DevToolsHostDescriptor,
   type DevToolsKind,
@@ -102,7 +109,9 @@ export {
   type DevToolsUiNode,
 } from './ui-node.ts';
 export type {
+  DevToolsDataProtocol,
   DevToolsProcedureId,
+  DevToolsProcedureReference,
   DevToolsProcedureResult,
   DevToolsWindow,
   PluginDetailData,

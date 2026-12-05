@@ -82,7 +82,7 @@ export interface WindowMismatchDiagnosis {
   readonly family: string;
   /** The major the envelope declares. */
   readonly declaredMajor: number;
-  /** The majors the host serves for that family, ascending. */
+  /** The majors the host serves for that family, ascending; empty when no projection serves it. */
   readonly hostMajors: readonly number[];
 }
 
