@@ -83,7 +83,7 @@
     "agentic:wsl-foundation": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env --allow-net=nodejs.org,registry.npmjs.org,antigravity.google .llm/tools/agentic/wsl/wsl-foundation.ts",
     "agentic:runtime": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/agentic/runtime/cli/agentic-runtime.ts",
     "agentic:routing-state": "deno run --no-lock --allow-read --allow-env .llm/tools/agentic/runtime/cli/routing-state.ts",
-    "agentic:matrix": "deno run --no-lock https://raw.githubusercontent.com/rickylabs/harness/bd02f966a42dd1029b4349a038c52d0928fac41f/packages/routing/matrix/cli/matrix-view.ts",
+    "agentic:matrix": "deno run --no-lock --allow-read .llm/tools/agentic/runtime/cli/routing-matrix.ts",
     "agentic:expense-watch": "deno run --no-lock --allow-read --allow-env --allow-net=opencode.ai .llm/tools/agentic/runtime/cli/expense-watch.ts",
     "agentic:antigravity-evidence": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env .llm/tools/agentic/runtime/cli/antigravity-evidence-cli.ts",
     "agentic:provider-canary": "deno run --no-lock --allow-run --allow-env .llm/tools/agentic/runtime/cli/provider-canary.ts",

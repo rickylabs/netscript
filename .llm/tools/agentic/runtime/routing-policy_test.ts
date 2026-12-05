@@ -5,8 +5,10 @@ import {
   assertEvaluatorIndependence,
   CANONICAL_COORDINATOR_POLICY,
   CANONICAL_ROUTE_POLICY,
+  loadRoutingPolicy,
   resolveCoordinatorRoute,
   resolveLegacyRouteForNewSelection,
+  resolveModelId,
   resolveWorkloadRoute,
 } from './routing-policy.ts';
 
@@ -30,17 +32,16 @@ Deno.test('active route and paid-launch policy read the pinned Harness matrix', 
   }
 });
 
-Deno.test('native routes and rollout canaries use the current harness model IDs', () => {
-  assertEquals(MODEL_IDS.codexSol, 'gpt-6.1-sol');
+Deno.test('native routes and rollout canaries resolve latest launch ids from the routing policy', () => {
+  const { policy } = loadRoutingPolicy();
+  const catalog = Object.values(ROUTING_MODEL_IDS);
+  assertEquals(MODEL_IDS.codexSol, resolveModelId(policy, 'sol', catalog));
+  assertEquals(MODEL_IDS.fable, resolveModelId(policy, 'fable', catalog));
+  assertEquals(MODEL_IDS.opus, resolveModelId(policy, 'opus', catalog));
   assertEquals(MODEL_IDS.codexLuna, 'gpt-6-luna');
-  assertEquals(MODEL_IDS.fable, 'claude-fable-5-1');
-  assertEquals(MODEL_IDS.opus, 'claude-opus-5-5');
-  assertEquals(MODEL_IDS.sonnet, 'claude-sonnet-5-5');
   assertEquals(ROUTING_MODEL_IDS.solNative, MODEL_IDS.codexSol);
   assertEquals(ROUTING_MODEL_IDS.lunaNative, MODEL_IDS.codexLuna);
   assertEquals(ROUTING_MODEL_IDS.astraNative, 'gpt-6-astra');
-  assertEquals(ROUTING_MODEL_IDS.fable51Native, MODEL_IDS.fable);
-  assertEquals(ROUTING_MODEL_IDS.opus55Native, MODEL_IDS.opus);
   assertEquals(NATIVE_CANARY_MODEL_ARGS.codex, MODEL_IDS.codexSol);
   assertEquals(NATIVE_CANARY_MODEL_ARGS.claudeOpus, MODEL_IDS.opus);
 
@@ -54,12 +55,12 @@ Deno.test('native routes and rollout canaries use the current harness model IDs'
   );
 });
 
-Deno.test('Codex uses Sol 6.1 low for trivial work, xhigh otherwise, and unchanged Astra', () => {
+Deno.test('Codex uses latest Sol low for trivial work, xhigh otherwise, and unchanged Astra', () => {
   for (const tier of ['simple', 'straightforward', 'feature'] as const) {
     const route = resolveWorkloadRoute({ tier, role: 'implementation', worktree: '.' });
     assertEquals(
       [route.model, route.effort],
-      ['gpt-6.1-sol', tier === 'simple' ? 'low' : 'xhigh'],
+      [MODEL_IDS.codexSol, tier === 'simple' ? 'low' : 'xhigh'],
       tier,
     );
   }
@@ -223,7 +224,7 @@ Deno.test('standard Muse uses its verified provider without substituting a contr
   assertEquals(ollama.transport, 'claude');
 });
 
-Deno.test('deep research uses Gemini by coverage and only native Sol 6.1 low as fallback', () => {
+Deno.test('deep research uses Gemini by coverage and only native latest Sol low as fallback', () => {
   const primary = resolveWorkloadRoute({
     tier: 'straightforward',
     role: 'deep_research',
@@ -338,7 +339,7 @@ Deno.test('owner override bypasses a matrix cell but not evaluator-family indepe
   );
 });
 
-Deno.test('owner override resolves Claude Opus 5.5 high without changing a matrix cell', () => {
+Deno.test('owner override resolves a Harness Opus logical id at high without changing a matrix cell', () => {
   const selected = resolveWorkloadRoute({
     tier: 'straightforward',
     role: 'implementation',

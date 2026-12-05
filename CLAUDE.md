@@ -8,8 +8,8 @@
   `AGENTS.md`, `.agents/skills/`, and `.llm/harness/`.
 - For harnessed NetScript work, Claude coordinates. WSL Codex implements slice work when a
   mobile-visible implementation agent is required. Evaluation follows
-  `.llm/harness/workflow/lane-policy.md`: native opposite-family sessions are the local default;
-  OpenRouter is explicit third-opinion/native-limit escalation, and OpenHands is for explicitly
+  `.llm/harness/workflow/lane-policy.md`: the first review is always an opposite-family session;
+  OpenRouter is the last resort, except for heavy-priced models; OpenHands is for explicitly
   cloud-driven work.
 - Repository skills have one authoritative home: `.agents/skills/`. Before invoking a repo skill by
   name, read `.agents/skills/<name>/SKILL.md` directly. The lone
@@ -21,8 +21,9 @@
 
 ## Reasoning Policy
 
-- Select model/provider/effort from `.llm/harness/workflow/lane-policy.md` and pass the resulting
-  identity explicitly to the launcher. Do not maintain a second routing table here.
+- Select the model from the routing policy `.harness/routing.json` (named by
+  `.harness/harness.toml`, summarized in `.llm/harness/workflow/lane-policy.md`) and pass the
+  resulting identity explicitly to the launcher. Do not maintain a second routing table here.
 
 ## Claude Workflow Policy
 
