@@ -25,12 +25,27 @@ export const PAYLOAD_BUDGETS = {
   //   #2612 pre-hydration hidden mobile drawer: measured 324,140 -> 324,774 raw (+634),
   //   42,114 -> 42,327 gzip (+213); gzip raised 42,200 -> 42,400 (the next 100 gzip bytes, as the
   //   growth policy requires), raw unchanged.
-  componentCss: { raw: 325_000, gzip: 42_400 },
+  // + #2584 Layout/AI/Docs identities (scroll-area, aspect-ratio, resizable, marker, trace,
+  //   attachment, message-scroller, questionnaire, file-path-chip, attribute-chip, file-tree,
+  //   figure, toc, anchor-nav, ruled-grid, hero), the StatsGrid/DataTable and Desktop audits
+  //   (window-chrome, tray-menu, desktop-dialog surface, notification, update prompt) and the
+  //   SidebarShell docs/chat layouts, nested navigation groups and floating/inset variants
+  //   (layouts): measured 324,774 -> 383,349 raw (+58,575), 42,327 -> 51,449 gzip (+9,122);
+  //   raised to the next 1,000 raw and 100 gzip bytes.
+  componentCss: { raw: 384_000, gzip: 51_500 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
-  blocksCss: { raw: 25_000, gzip: 4_000 },
-  builderJavaScript: { raw: 120_000, gzip: 38_000 },
+  // + #2584 StatsGrid KPI tokens and DataTable/DataGrid audit (stats-grid, data-table): measured
+  //   24,445 -> 35,757 raw (+11,312), 3,919 -> 5,949 gzip (+2,030); raised to the next 1,000 raw
+  //   and 100 gzip bytes.
+  blocksCss: { raw: 36_000, gzip: 6_000 },
+  // + #2584 preview loader entries for the 17 added identities (scroll-area, aspect-ratio,
+  //   resizable, marker, trace, attachment, message-scroller, questionnaire, file-path-chip,
+  //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
+  //   and the audited stats-grid and data-table parts in the workspace preview: measured 38,506
+  //   gzip (105,441 raw, within the raw ceiling); gzip raised to the next 100 bytes.
+  builderJavaScript: { raw: 120_000, gzip: 38_600 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
 

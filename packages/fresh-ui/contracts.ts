@@ -17,5 +17,6 @@ export type {
   ContractSlot,
   ContractValue,
 } from './src/contracts/component-contract.ts';
+export type { StyleExtension, StyleExtensionType } from './src/contracts/style-extension.ts';
 export { serializeComponentContracts } from './src/contracts/serialization.ts';
 export { componentContracts } from './src/contracts/catalog.ts';

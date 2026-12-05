@@ -37,7 +37,9 @@ Deno.test('catalog preserves all owner-approved Figma identities and uses regist
     'secret-field',
     'tool-approval-card',
   ]);
-  assertEquals(componentContracts.components.filter((c) => !c.shipped).length, 17);
+  assert(ids.includes('I6'));
+  assert(ids.includes('L10'));
+  assertEquals(componentContracts.components.filter((c) => !c.shipped).length, 0);
 });
 
 Deno.test('contracts are self-consistent and losslessly serializable', () => {

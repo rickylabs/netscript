@@ -31,5 +31,8 @@ export {
   validateRegistryItem,
 } from './src/registry/validate-registry.ts';
 
+export { getStyleExtensions, STYLE_EXTENSIONS_META_KEY } from './src/registry/style-extensions.ts';
+export type { StyleExtension, StyleExtensionType } from './src/contracts/style-extension.ts';
+
 export { buildRegistry } from './src/registry/build-registry.ts';
 export type { RegistryBuildInput } from './src/registry/build-registry.ts';

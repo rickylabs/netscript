@@ -3,24 +3,29 @@ import { render } from 'npm:preact-render-to-string@^6.8.3';
 import { componentContracts } from '../../contracts.ts';
 import { basicFixtures } from './utility-basic.tsx';
 import { renderViolations } from './contract-render.ts';
-import { contractStyleProviders } from './styles.ts';
+import { contractStyleProviders } from './style-providers.ts';
 
-const utility = contractStyleProviders[0];
-for (const fixture of utility.fixtures) {
-  Deno.test(`${utility.style}: ${fixture.component}/${fixture.scenario} conforms to the shared contract`, async () => {
-    const contract = componentContracts.components.find((contract) =>
-      contract.name === fixture.component
-    );
-    assert(contract?.shipped, 'fixture must name a shipped contract');
-    assertEquals(
-      renderViolations(
-        contract,
-        fixture,
-        fixture.renderHtml ? await fixture.renderHtml() : render(<>{fixture.render!()}</>),
-      ),
-      [],
-    );
-  });
+// Every registered provider renders every scenario; base checks never stop at the first style.
+for (const provider of contractStyleProviders) {
+  for (const fixture of provider.fixtures) {
+    Deno.test(`${provider.style}: ${fixture.component}/${fixture.scenario} conforms to the shared contract`, async () => {
+      const contract = componentContracts.components.find((contract) =>
+        contract.name === fixture.component
+      );
+      assert(contract?.shipped, 'fixture must name a shipped contract');
+      const html = fixture.renderHtml
+        ? await fixture.renderHtml()
+        : render(<>{fixture.render!()}</>);
+      assertEquals(renderViolations(contract, fixture, html, undefined, provider.extensions), []);
+      // Base renders keep every declared structural slot or block empty.
+      for (const extension of provider.extensions) {
+        if (extension.component !== contract.name) continue;
+        if (extension.type !== 'slot' && extension.type !== 'block') continue;
+        const part = extension['maps-to'].split(/[:/]/).at(-1)!;
+        assertEquals(html.includes(`data-part="${part}"`), false, extension['maps-to']);
+      }
+    });
+  }
 }
 
 Deno.test('render contract fails when a required part or attribute is removed', () => {
@@ -49,16 +54,18 @@ Deno.test('render contract fails when a required part or attribute is removed', 
   );
 });
 
-Deno.test('Utility fixtures cover every shipped contract and exclude design-only gaps', () => {
-  const actual = [...new Set(utility.fixtures.map((fixture) => fixture.component))].sort();
+Deno.test('every provider covers every shipped contract and excludes design-only gaps', () => {
   const expected = componentContracts.components.filter((contract) => contract.shipped).map((
     contract,
   ) => contract.name).sort();
-  assertEquals(actual, expected);
-  for (const fixture of utility.fixtures) {
-    assert(
-      Boolean(fixture.render) !== Boolean(fixture.renderHtml),
-      'one real rendering backend per fixture',
-    );
+  for (const provider of contractStyleProviders) {
+    const actual = [...new Set(provider.fixtures.map((fixture) => fixture.component))].sort();
+    assertEquals(actual, expected, provider.style);
+    for (const fixture of provider.fixtures) {
+      assert(
+        Boolean(fixture.render) !== Boolean(fixture.renderHtml),
+        'one real rendering backend per fixture',
+      );
+    }
   }
 });
