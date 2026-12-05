@@ -23,6 +23,7 @@ export const PUBLISH_ASSET_OUTPUTS: readonly string[] = [
   'packages/cli/src/kernel/assets/skills.generated.ts',
   'packages/plugin/src/kernel/assets/embedded.generated.ts',
   'packages/fresh-ui/registry.generated.ts',
+  'packages/fresh-ui-themes/themes.generated.ts',
   'packages/service/src/primitives/scalar.generated.ts',
   'packages/mcp/src/publish-assets.generated.ts',
   'packages/cli/src/kernel/assets/publish-assets.generated.ts',

@@ -1,6 +1,12 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import authored from '../registry.json' with { type: 'json' };
-import { REGISTRY_ITEM_TYPES, validateRegistry, validateRegistryItem } from '../registry-v2.ts';
+import {
+  FRESH_UI_CORE_REGISTRY_NAMESPACE,
+  isRegistryPackNamespace,
+  REGISTRY_ITEM_TYPES,
+  validateRegistry,
+  validateRegistryItem,
+} from '../registry-v2.ts';
 
 Deno.test('authored Fresh UI registry validates against the published registry and item schemas', () => {
   const registry = validateRegistry(authored);
@@ -34,4 +40,21 @@ Deno.test('protocol supports all twelve upstream categories and duplicate-name r
     Error,
     'path separators',
   );
+});
+
+Deno.test('modular pack namespaces are scoped package names distinct from the core registry', () => {
+  for (const namespace of ['@netscript/charts', '@netscript/blocks', '@acme/ui-kit.v2']) {
+    assertEquals(isRegistryPackNamespace(namespace), true, namespace);
+  }
+  for (
+    const namespace of [
+      FRESH_UI_CORE_REGISTRY_NAMESPACE,
+      '@acme',
+      'netscript/charts',
+      '@netscript/charts/line-chart',
+      '@NetScript/Charts',
+      '@netscript/',
+      'https://example.test/registry',
+    ]
+  ) assertEquals(isRegistryPackNamespace(namespace), false, namespace);
 });

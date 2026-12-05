@@ -1,4 +1,20 @@
-/** Published component CSS and initial builder assets have independent byte ceilings. */
+/**
+ * Published component CSS and initial builder assets have independent byte ceilings.
+ *
+ * CSS growth policy:
+ *
+ * - `componentCss` is the single global ceiling for every shipped non-theme registry stylesheet,
+ *   measured as one joined stylesheet. Theme preset CSS ships in `@netscript/fresh-ui-themes` and
+ *   is not part of it.
+ * - `chartsCss` and `blocksCss` are modular subsets of `componentCss`: the stylesheets of
+ *   {@linkcode CHART_CSS_ITEMS} and of every {@linkcode BLOCK_CSS_ITEM_TYPE} item. A chart or block
+ *   change counts against its modular budget and the global one. They seed the CSS of the planned
+ *   `@netscript/charts` and `@netscript/blocks` packs; when a pack ships as its own package, its
+ *   budget moves with it and its bytes leave `componentCss`.
+ * - Budgets never rise silently. Raise one only in the change that adds the components needing
+ *   it: measure the new raw and gzip totals, round them up to at least the next 1,000 raw and
+ *   100 gzip bytes, and name the added items in a comment at the constant.
+ */
 export const PAYLOAD_BUDGETS = {
   // Gap components from #2488 (owner decision 2026-11-01) + #2669 (secret-field, key-value-editor, chips-input)
   // + externalized A2UI/MCP Apps sheets (tool-approval-card, flow-diagram, a2ui-surface, mcp-app-frame).
@@ -7,11 +23,22 @@ export const PAYLOAD_BUDGETS = {
   //   (+141); gzip raised 42,100 -> 42,200, raw unchanged.
   // + #2629 shared default-Icon/spinner slot per button size and busy-button pointer input, and
   //   #2612 pre-hydration hidden mobile drawer: measured 324,140 -> 324,774 raw (+634),
-  //   42,114 -> 42,327 gzip (+213); gzip raised 42,200 -> 42,400, raw unchanged.
+  //   42,114 -> 42,327 gzip (+213); gzip raised 42,200 -> 42,400 (the next 100 gzip bytes, as the
+  //   growth policy requires), raw unchanged.
   componentCss: { raw: 325_000, gzip: 42_400 },
+  // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
+  chartsCss: { raw: 15_000, gzip: 2_700 },
+  // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.
+  blocksCss: { raw: 25_000, gzip: 4_000 },
   builderJavaScript: { raw: 120_000, gzip: 38_000 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;
+
+/** Registry items whose stylesheets count toward the `chartsCss` budget. */
+export const CHART_CSS_ITEMS: readonly string[] = ['chart', 'chart-block', 'donut'];
+
+/** Registry item type whose stylesheets count toward the `blocksCss` budget. */
+export const BLOCK_CSS_ITEM_TYPE = 'registry:block';
 
 /** Measure wire-equivalent gzip per asset, so separate responses cannot share a dictionary. */
 export async function payloadBytes(
