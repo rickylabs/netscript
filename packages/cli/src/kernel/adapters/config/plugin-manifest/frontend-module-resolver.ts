@@ -15,7 +15,12 @@ const PACKAGE_CONFIG_FILES = ['deno.json', 'deno.jsonc'] as const;
  *   installed package's own export map.
  * - A local installation resolves the export through the package's `deno.json` `exports` map. The
  *   recorded root must still be its own real path, the config must be a regular file in that root,
- *   and the export's real path must stay inside the root. The module may then read only that root.
+ *   and the export's real path must be a regular file inside the root. The module may then read
+ *   only that root.
+ *
+ * These checks run before the probe starts. They do not stop a link inside the root that is
+ * swapped afterwards, and a static import of a file outside the root needs no read permission:
+ * a local package is code the user chose to install, and is trusted to that extent.
  */
 export async function resolveInstalledFrontendModule(
   _projectRoot: string,
@@ -78,6 +83,12 @@ async function resolveLocalExport(
         error:
           `Export ${exportPath} resolves to ${modulePath}, outside the installed package root ` +
           `${root}.`,
+      };
+    }
+    // A directory, FIFO, socket, or device would stall or confuse the module loader.
+    if (!(await Deno.lstat(modulePath)).isFile) {
+      return {
+        error: `Export ${exportPath} resolves to ${modulePath}, which is not a regular file.`,
       };
     }
     return { specifier: toFileUrl(modulePath).href, configPath, readRoot: root };
