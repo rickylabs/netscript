@@ -186,14 +186,39 @@ export function articleToMarkdown(article: Element, origin: URL): string {
     .trim() + '\n';
 }
 
-/** Serialize an element's children as a sequence of Markdown blocks. */
+/**
+ * Serialize an element's children as a sequence of Markdown blocks.
+ *
+ * Consecutive inline nodes form one paragraph. Without this, a block sibling (a `<pre>` in a
+ * callout body, a nested list in a list item) would turn each text node and `<code>` around
+ * it into a separate paragraph and drop its inline formatting.
+ */
 function childBlocks(el: Element | ParentNode, origin: URL): string {
   const parts: string[] = [];
+  let inline = '';
+  const flushInline = () => {
+    const text = paragraphMd(inline);
+    if (text) parts.push(text);
+    inline = '';
+  };
   for (const child of Array.from(el.childNodes)) {
+    if (isInlineNode(child)) {
+      inline += inlineMd(child, origin);
+      continue;
+    }
+    flushInline();
     const block = blockMd(child, origin);
     if (block && block.trim()) parts.push(block.trim());
   }
+  flushInline();
   return parts.join('\n\n');
+}
+
+/** Text, comments and phrasing elements without block children belong to the current paragraph. */
+function isInlineNode(node: ChildNode): boolean {
+  if (node.nodeType !== NODE_ELEMENT) return true;
+  const el = node as Element;
+  return !BLOCK_TAGS.has(el.tagName.toLowerCase()) && !hasBlockChild(el);
 }
 
 function hasBlockChild(el: Element): boolean {
@@ -214,9 +239,7 @@ function isDecorative(el: Element): boolean {
 
 /** Serialize a single node as a block-level Markdown string. */
 function blockMd(node: ChildNode, origin: URL): string {
-  if (node.nodeType === NODE_TEXT) {
-    return collapse(node.textContent ?? '').trim();
-  }
+  if (node.nodeType === NODE_TEXT) return paragraphMd(inlineMd(node, origin));
   if (node.nodeType !== NODE_ELEMENT) return ''; // drops comments
 
   const el = node as Element;
@@ -230,11 +253,11 @@ function blockMd(node: ChildNode, origin: URL): string {
     case 'h4':
     case 'h5':
     case 'h6': {
-      const text = inlineChildren(el, origin).trim();
+      const text = singleLineMd(inlineChildren(el, origin));
       return text ? `${'#'.repeat(Number(tag[1]))} ${text}` : '';
     }
     case 'p':
-      return inlineChildren(el, origin).trim();
+      return paragraphMd(inlineChildren(el, origin));
     case 'ul': {
       // A fenced `tree` keeps its authored ASCII; the nested list is presentation only.
       const tree = el.getAttribute(TREE_SOURCE_ATTRIBUTE);
@@ -251,12 +274,14 @@ function blockMd(node: ChildNode, origin: URL): string {
       const label = el.querySelector('.ns-callout__label');
       const body = el.querySelector('.ns-callout__body');
       const content = body
-        ? (hasBlockChild(body) ? childBlocks(body, origin) : inlineChildren(body, origin)).trim()
+        ? (hasBlockChild(body)
+          ? childBlocks(body, origin)
+          : paragraphMd(inlineChildren(body, origin))).trim()
         : '';
       // Keep authored titles/body, but normalize legacy aliases to supported GitHub markers.
       const marker = el.getAttribute(ALERT_ATTRIBUTE);
       if (el.classList.contains('ns-callout') && kind && label && body && marker) {
-        const title = inlineChildren(label, origin).trim();
+        const title = singleLineMd(inlineChildren(label, origin));
         const canonicalMarker = CALLOUT_TYPES[calloutType(marker)].markdown;
         const head = title && title !== CALLOUT_TYPES[calloutType(kind)].label
           ? `[!${canonicalMarker}]\n**${title}**\n`
@@ -266,7 +291,7 @@ function blockMd(node: ChildNode, origin: URL): string {
       if (el.classList.contains('ns-callout') && kind && label && body) {
         return quoteMd(
           `[!${CALLOUT_TYPES[calloutType(kind)].markdown}]\n${
-            inlineChildren(label, origin).trim()
+            protectLineStarts(singleLineMd(inlineChildren(label, origin)))
           }\n\n${content}`,
         );
       }
@@ -283,7 +308,7 @@ function blockMd(node: ChildNode, origin: URL): string {
     case 'img':
       return imageMd(el, origin);
     case 'figcaption': {
-      const text = inlineChildren(el, origin).trim();
+      const text = singleLineMd(inlineChildren(el, origin));
       return text ? `*${text}*` : '';
     }
     case 'button':
@@ -293,9 +318,76 @@ function blockMd(node: ChildNode, origin: URL): string {
       return '';
     default: {
       if (hasBlockChild(el)) return childBlocks(el, origin);
-      return inlineChildren(el, origin).trim();
+      return paragraphMd(inlineChildren(el, origin));
     }
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Literal text in Markdown                                            */
+/* ------------------------------------------------------------------ */
+
+/** A Markdown hard line break. Unlike two trailing spaces, it survives whitespace cleanup. */
+const HARD_BREAK = '\\\n';
+
+/**
+ * Backslash-escape literal text so a Markdown renderer with raw HTML enabled (the site's own
+ * parser, GitHub, agent UIs) shows it as written: `defineFreshApp<State>` must not become an
+ * element, nor `*stars*` emphasis. Only characters that could start markup are escaped, so
+ * prose stays readable. Markup this serializer generates is never passed through here.
+ */
+export function escapeMarkdownText(text: string): string {
+  return text
+    // A backslash that would otherwise escape the next character, or end the text.
+    .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
+    .replace(/[`*]/g, '\\$&')
+    // Raw HTML, comments, declarations and autolinks.
+    .replace(/<(?=[A-Za-z/!?])/g, '\\<')
+    // Entity and numeric character references.
+    .replace(/&(?=#?[0-9A-Za-z]+;)/g, '\\&')
+    // Underscores that could delimit emphasis; intraword ones cannot.
+    .replace(
+      /_/g,
+      (underscore: string, offset: number, whole: string) =>
+        WORD.test(whole[offset - 1] ?? '') && WORD.test(whole[offset + 1] ?? '')
+          ? underscore
+          : '\\_',
+    )
+    // Inline links and images, and strikethrough.
+    .replace(/\](?=\()/g, '\\]')
+    .replace(/~~/g, '\\~\\~');
+}
+
+const WORD = /[0-9A-Za-z]/;
+
+/** Line starts that would open a heading, quote, list, rule, setext underline or definition. */
+const BLOCK_START =
+  /^(?:#{1,6}(?:\s|$)|>|[-+](?:\s|$)|\d{1,9}[.)](?:\s|$)|=+\s*$|-+\s*$|\[[^\]]*\]:)/;
+
+/** Escape the marker of any line whose literal text would otherwise start a block. */
+function protectLineStarts(markdown: string): string {
+  return markdown.split('\n').map((line) => {
+    const indent = line.length - line.trimStart().length;
+    const rest = line.slice(indent);
+    if (!BLOCK_START.test(rest)) return line;
+    const digits = rest.match(/^\d+/)?.[0] ?? '';
+    return `${line.slice(0, indent)}${digits}\\${rest.slice(digits.length)}`;
+  }).join('\n');
+}
+
+/** One paragraph of inline Markdown: no hard break at either edge, no accidental block start. */
+function paragraphMd(inline: string): string {
+  const text = inline
+    .replace(/\\\n[ \t]*/g, HARD_BREAK)
+    .replace(/^(?:\s*\\\n)+/, '')
+    .replace(/(?:\\\n\s*)+$/, '')
+    .trim();
+  return protectLineStarts(text);
+}
+
+/** Inline Markdown that must stay on one line: headings, titles, table cells and captions. */
+function singleLineMd(inline: string): string {
+  return inline.replaceAll(HARD_BREAK, ' ').replace(/\s*\n\s*/g, ' ').trim();
 }
 
 /** Serialize an element's children as inline Markdown (no block breaks). */
@@ -308,7 +400,7 @@ function inlineChildren(el: Element, origin: URL): string {
 }
 
 function inlineMd(node: ChildNode, origin: URL): string {
-  if (node.nodeType === NODE_TEXT) return collapse(node.textContent ?? '');
+  if (node.nodeType === NODE_TEXT) return escapeMarkdownText(collapse(node.textContent ?? ''));
   if (node.nodeType !== NODE_ELEMENT) return '';
 
   const el = node as Element;
@@ -336,12 +428,13 @@ function inlineMd(node: ChildNode, origin: URL): string {
       return href ? `[${text}](${href})` : text;
     }
     case 'br':
-      return '  \n';
+      return HARD_BREAK;
     case 'img':
       return imageMd(el, origin);
     case 'button':
     case 'script':
     case 'style':
+    case 'template':
       return '';
     default:
       return inlineChildren(el, origin);
@@ -357,7 +450,7 @@ function listMd(el: Element, origin: URL, ordered: boolean): string {
     const pad = ' '.repeat(marker.length);
     const content = hasBlockChild(li as Element)
       ? childBlocks(li as Element, origin)
-      : inlineChildren(li as Element, origin).trim();
+      : paragraphMd(inlineChildren(li as Element, origin));
     const lines = content.split('\n');
     const rendered = lines
       .map((line, i) => (i === 0 ? marker + line : pad + line))
@@ -390,7 +483,7 @@ function figureMd(fig: Element, origin: URL): string {
   const parts: string[] = [];
   if (img) parts.push(imageMd(img, origin));
   if (caption) {
-    const text = inlineChildren(caption, origin).trim();
+    const text = singleLineMd(inlineChildren(caption, origin));
     if (text) parts.push(`*${text}*`);
   }
   return parts.join('\n\n');
@@ -410,7 +503,7 @@ function tableMd(table: Element, origin: URL): string {
 
   for (const row of rows) {
     const cells = Array.from(row.querySelectorAll('th, td')).map((cell) =>
-      inlineChildren(cell as Element, origin).trim().replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ')
+      singleLineMd(inlineChildren(cell as Element, origin)).replace(/\|/g, '\\|')
     );
     if (!cells.length) continue;
     if (header === null && row.querySelector('th')) header = cells;
@@ -425,7 +518,7 @@ function tableMd(table: Element, origin: URL): string {
   const width = header.length;
   const lines: string[] = [];
   if (caption) {
-    const text = inlineChildren(caption, origin).trim();
+    const text = singleLineMd(inlineChildren(caption, origin));
     if (text) lines.push(`**${text}**`, '');
   }
   lines.push(`| ${header.join(' | ')} |`);
