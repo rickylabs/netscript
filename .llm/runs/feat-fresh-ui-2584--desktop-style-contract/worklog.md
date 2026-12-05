@@ -116,3 +116,16 @@ Final local results:
   `query-result` dark-1280 dynamic-import fetch failure (spec and fixtures unchanged from `main`);
   the full re-run passed 68/68.
 - `css-budget-rejection-proof.sh` 0 (numbers above).
+- Quality steps that the first CI failure had masked, run locally through `run-gate.ts`:
+  `docs-source-format`, `lint-report`, `fmt-check-report`, `docs-tagline`,
+  `jsdoc-example-compile`, `emitted-samples`, `publish-dry-run` all PASS; `readme-fences` FAIL
+  (9 new type errors in the ported README fences, drift 17), fixed, then PASS at `main`'s census.
+- `figma-component-library` gate PASS (41 tests; check, lint, fmt, quality, build).
+- `deno task --cwd packages/fresh-ui check` 0, `lint` 0, `test` 0 (1,020 passed);
+  `fresh-ui-themes` `check` 0, `test` 0 (5 passed); `registry:embed:check`, `tokens:check`,
+  `tokens:embed:check` 0; `publish-size.test.ts` 0 (5 passed).
+- `docs:accuracy`, `docs:exports-drift`, `docs:readme-fences`, `arch:check`, `quality:scan` 0.
+- Carrier chain on the final head: registry embed -> token checks -> assets barrel -> agent-docs
+  prose -> MCP corpus -> publish assets; `check:design-skill`, `check:assets-barrel`,
+  `check:agent-docs-prose`, `check:mcp-export-corpus`, `check:publish-assets` all 0.
+- Merged current `main` (#2836, harness routing config only; no overlapping files) before push.

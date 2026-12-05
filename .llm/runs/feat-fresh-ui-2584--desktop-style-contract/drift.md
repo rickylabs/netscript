@@ -54,3 +54,10 @@ branch as merged onto current `main`. Each entry states the resolution.
 16. **Reference exports.** `docs:exports-drift` requires every export on the Fresh UI reference
     page; `StyleExtension`, `StyleExtensionType`, `getStyleExtensions` and
     `STYLE_EXTENSIONS_META_KEY` are now listed, with a style-extension subsection.
+17. **README fences.** The ported README examples imported copied components from
+    `@/components/ui/*` or relative paths, which neither the scaffold (`@app/`) nor the README
+    fence gate resolves: 9 new type errors over a ceiling `main` already meets (5 errors, 4
+    READMEs). The fences now use `@app/components/ui/` with a reasoned `no-check`; the gate is
+    back to `main`'s census (5 errors, 4 READMEs; 5 exempt, 128 checked against a floor of 73) and
+    its ceiling is unchanged. The Desktop controls' scope sentence now uses product language
+    instead of a test note with an issue reference.
