@@ -1,37 +1,11 @@
 import { assertEquals } from 'jsr:@std/assert@^1';
 import { join } from '@std/path';
+import { SCAFFOLD_WORKSPACE_PACKAGES } from '../../kernel/constants/scaffold/scaffold-workspace-packages.ts';
 import { copyLocalPackages } from './packages-copier.ts';
 
-const LOCAL_PACKAGES = [
-  'ai',
-  'aspire',
-  'cli',
-  'config',
-  'cron',
-  'database',
-  'fresh',
-  'fresh-ui',
-  'kv',
-  'logger',
-  'mcp',
-  'plugin',
-  'plugin-ai-core',
-  'plugin-auth-core',
-  'auth-workos',
-  'auth-better-auth',
-  'auth-kv-oauth',
-  'plugin-sagas-core',
-  'queue',
-  'runtime-config',
-  'sdk',
-  'service',
-  'contracts',
-  'plugin-workers-core',
-  'plugin-streams-core',
-  'plugin-triggers-core',
-  'telemetry',
-  'watchers',
-];
+// The fixture monorepo mirrors the real local-scaffold inventory, so a package added there is
+// created here too instead of tripping the copier's missing-source check.
+const LOCAL_PACKAGES: readonly string[] = SCAFFOLD_WORKSPACE_PACKAGES;
 
 Deno.test('copyLocalPackages keeps mysql adapter engine-specific while resolving database imports', async () => {
   const sourceRoot = await Deno.makeTempDir();
