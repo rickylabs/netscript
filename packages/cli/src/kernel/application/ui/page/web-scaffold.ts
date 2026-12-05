@@ -1,13 +1,17 @@
 import { DESIGN_GUIDANCE } from '../../../assets/design-guidance.generated.ts';
-import { QUERY_RESULT_RETURN, QUERY_RESULT_TEMPLATE } from './query-result-template.ts';
-import { dirname, relative, resolve } from '@std/path';
+import { dirname, resolve } from '@std/path';
 import { cleanUiPagePath } from './page-path.ts';
 import { navigationLabel, planNavigationRegistration } from './app-navigation.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import { selectClientBinding } from '../../resource-slice/selection/client-selector.ts';
+import { GENERATED_LINE_WIDTH } from './query-result-template.ts';
 import {
-  type ClientBinding,
-  selectClientBinding,
-} from '../../resource-slice/selection/client-selector.ts';
+  renderUiIsland,
+  renderUiPage,
+  uiPagePaths,
+  type UiPageTemplateContext,
+  type UiPageTemplateFiles,
+} from './page-templates.ts';
 export type UiGeneratedFileRole =
   | 'page'
   | 'query-loader'
@@ -42,8 +46,6 @@ export interface UiPageScaffoldInput extends WriteOptions {
    */
   readonly nav?: boolean | string;
 }
-/** Line width of the generated workspace's `deno fmt` config. */
-const GENERATED_LINE_WIDTH = 100;
 /** Where every scaffolded page gets its frame and theme; printed after `ui:add page`. */
 const PAGE_FRAME_GUIDANCE = [
   'The page renders inside the app chrome from routes/_layout.tsx; navigation.ts lists the top-bar links, and chromelessRoutePrefixes opts a route out.',
@@ -55,44 +57,63 @@ export interface UiIslandScaffoldInput extends WriteOptions {
   readonly query?: boolean;
   readonly client?: string;
 }
-export async function scaffoldUiPage(
-  input: UiPageScaffoldInput,
+/** Every file `ui:add page` would write, with the context its page templates rendered from. */
+export interface UiPagePlan extends UiScaffoldResult {
+  readonly context: UiPageTemplateContext;
+}
+
+/** Plan a page scaffold without touching disk: resolve its binding and render every file. */
+export async function planUiPage(
+  input: Omit<UiPageScaffoldInput, keyof WriteOptions>,
   fs: FileSystemPort,
-): Promise<UiScaffoldResult> {
+): Promise<UiPagePlan> {
   const segment = cleanUiPagePath(input.path);
   const routeId = cleanRouteId(input.route ?? segment.replaceAll('/', '.'));
-  const dir = resolve(input.projectRoot, 'routes', segment);
   const lastSegment = segment.split('/').at(-1) ?? 'page';
-  const name = pascalCase(lastSegment);
   const title = navigationLabel(lastSegment);
   const binding = input.island
     ? await selectClientBinding(input.projectRoot, fs, input.client)
     : undefined;
-  const files: UiGeneratedFile[] = [{
-    path: resolve(dir, 'index.tsx'),
-    content: pageTemplate(name, title, routeId, Boolean(binding)),
-    role: 'page',
-  }];
-  if (binding) {
-    const loader = resolve(dir, '(_shared)', 'query-loaders.ts');
-    files.push({
-      path: loader,
-      content: loaderTemplate(binding, loader, name),
-      role: 'query-loader',
-    }, {
-      path: resolve(dir, '(_islands)', `${name}Island.tsx`),
-      content: dataIslandTemplate(binding, dir, name),
-      role: 'island',
-    });
-  }
+  const context: UiPageTemplateContext = {
+    dir: resolve(input.projectRoot, 'routes', segment),
+    name: pascalCase(lastSegment),
+    title,
+    routeId,
+    ...(binding ? { binding } : {}),
+  };
+  const files = uiPageFiles(context, renderUiPage(context));
   files.push(await routeRegistration(input.projectRoot, segment, routeId, fs));
   const navigation = await planNavigationRegistration(
     { projectRoot: input.projectRoot, segment, routeId, title, nav: input.nav },
     fs,
   );
   if (navigation.edit) files.push({ ...navigation.edit, role: 'navigation-registration' });
+  return { context, files, nextSteps: [...PAGE_FRAME_GUIDANCE, ...navigation.nextSteps] };
+}
+
+/** Place one template generation's rendered page files at their generator-owned paths. */
+export function uiPageFiles(
+  context: UiPageTemplateContext,
+  rendered: UiPageTemplateFiles,
+): UiGeneratedFile[] {
+  const paths = uiPagePaths(context);
+  const files: UiGeneratedFile[] = [{ path: paths.page, content: rendered.page, role: 'page' }];
+  if (rendered.loader !== undefined) {
+    files.push({ path: paths.loader, content: rendered.loader, role: 'query-loader' });
+  }
+  if (rendered.island !== undefined) {
+    files.push({ path: paths.island, content: rendered.island, role: 'island' });
+  }
+  return files;
+}
+
+export async function scaffoldUiPage(
+  input: UiPageScaffoldInput,
+  fs: FileSystemPort,
+): Promise<UiScaffoldResult> {
+  const { files, nextSteps } = await planUiPage(input, fs);
   await applyPlan(files, input, fs);
-  return { files, nextSteps: [...PAGE_FRAME_GUIDANCE, ...navigation.nextSteps] };
+  return { files, nextSteps };
 }
 export async function scaffoldUiIsland(
   input: UiIslandScaffoldInput,
@@ -103,7 +124,7 @@ export async function scaffoldUiIsland(
     ? await selectClientBinding(input.projectRoot, fs, input.client)
     : undefined;
   const path = resolve(input.projectRoot, 'routes', '(_islands)', `${name}.tsx`);
-  const content = binding ? queryIslandTemplate(binding, path, name) : signalTemplate(name);
+  const content = renderUiIsland(path, name, binding);
   const files: UiGeneratedFile[] = [{ path, content, role: 'island' }];
   await applyPlan(files, input, fs);
   return { files, nextSteps: [] };
@@ -156,76 +177,36 @@ async function routeRegistration(
       `Cannot register '${routeId}' in ${path}: route id or path already exists`,
     );
   }
-  const entry =
-    `  '${routeId}': createRouteReference('/${segment}', { id: '${routeId}', kind: 'page' }),\n`;
+  const entry = routeEntry(segment, routeId);
   const content = exact ? source : source.slice(0, end) + '\n' + entry + source.slice(end + 1);
   return { path, content, role: 'route-registration' };
 }
-function pageTemplate(
-  name: string,
-  title: string,
-  routeId: string,
-  dataBound: boolean,
-): string {
-  const camel = camelCase(name);
-  const imports = dataBound
-    ? `import ${name}Island from './(_islands)/${name}Island.tsx';\nimport { load${name}Data } from './(_shared)/query-loaders.ts';\n`
-    : '';
-  const content = dataBound
-    ? ''
-    : `\nfunction ${name}Content() {\n  return <p>Start building this page here.</p>;\n}\n`;
-  const layer = chainCall('withLayer', [
-    `'${camel}'`,
-    dataBound ? `${name}Island` : `${name}Content`,
-    dataBound ? `{ loader: load${name}Data }` : '() => ({})',
-  ]);
-  const meta = `  .withMeta(() => ({ title: '${title}' }))`;
-  const metaCall = meta.length <= GENERATED_LINE_WIDTH
-    ? meta
-    : `  .withMeta(() => ({\n    title: '${title}',\n  }))`;
-  return `import { PageHeader } from '@app/components/ui/mod.ts';\nimport { appRoutes } from '@app/router.ts';\nimport { definePage } from '@app/utils.ts';\n${imports}${content}\nexport const ${camel}Page = definePage()\n  .withRoute(appRoutes['${routeId}'])\n${metaCall}\n${layer}\n  .withLayout((slots) => (\n    <main class='ns-shell ns-section ns-stack ns-stack--lg'>\n      <PageHeader>\n        <PageHeader.Main>\n          <PageHeader.Intro>\n            <h1>${title}</h1>\n          </PageHeader.Intro>\n        </PageHeader.Main>\n      </PageHeader>\n      {slots.${camel}()}\n    </main>\n  ))\n  .build();\n\nexport const { default: page } = ${camel}Page;\nexport { page as default };\n`;
-}
-/** Emit a `.method(args)` chain link the way `deno fmt` lays it out at the generated width. */
-function chainCall(method: string, args: readonly string[]): string {
-  const line = `  .${method}(${args.join(', ')})`;
-  if (line.length <= GENERATED_LINE_WIDTH) return line;
-  return `  .${method}(\n${args.map((arg) => `    ${arg},\n`).join('')}  )`;
-}
-function loaderTemplate(binding: ClientBinding, path: string, name: string): string {
-  const query = binding.queries;
-  const input = `${camelCase(name)}ListInput`;
-  return `import { createNetScriptQueryClient } from '@netscript/sdk/query-client';\nimport { ${query} } from '${
-    specifier(path, binding.path)
-  }';\n\nexport const ${input} = ${binding.input};\n\nexport async function load${name}Data() {\n  const input = ${input};\n  const queryClient = createNetScriptQueryClient();\n  const queryOptions = ${query}.list.queryOptions(input);\n  const cachedAt = Date.now();\n  const initialData = await queryClient.fetchQuery({\n    queryKey: queryOptions.queryKey,\n    queryFn: queryOptions.queryFn,\n  });\n  return { input, initialData, cachedAt };\n}\n`;
-}
-function dataIslandTemplate(
-  binding: ClientBinding,
-  dir: string,
-  name: string,
-): string {
-  const query = binding.queries;
-  const module = specifier(
-    resolve(dir, '(_islands)', `${name}Island.tsx`),
-    binding.path,
-  );
-  return `import type { VNode } from 'preact';\nimport type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\nimport { ${query} } from '${module}';\nimport { load${name}Data } from '../(_shared)/query-loaders.ts';\n\ntype Props = NonNullable<InferDefinePageLayerLoaderProps<typeof load${name}Data>>;\n\nfunction ${name}Data(props: Props) {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(props.input),\n    queryKey: ${query}.list.clientKey(props.input),\n    initialData: props.initialData,\n    initialDataUpdatedAt: props.cachedAt,\n  });\n${QUERY_RESULT_RETURN}\n}\n${QUERY_RESULT_TEMPLATE}\nexport default function ${name}Island(props: Props) {\n  return (\n    <QueryIsland>\n      <${name}Data {...props} />\n    </QueryIsland>\n  );\n}\n`;
-}
-function queryIslandTemplate(
-  binding: ClientBinding,
-  path: string,
-  name: string,
-): string {
-  const query = binding.queries;
-  return `import type { VNode } from 'preact';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\nimport { ${query} } from '${
-    specifier(path, binding.path)
-  }';\n\nconst input = ${binding.input};\n\nfunction ${name}Data() {\n  const query = useIslandQuery({\n    ...${query}.list.queryOptions(input),\n    queryKey: ${query}.list.clientKey(input),\n  });\n${QUERY_RESULT_RETURN}\n}\n${QUERY_RESULT_TEMPLATE}\nexport default function ${name}() {\n  return (\n    <QueryIsland>\n      <${name}Data />\n    </QueryIsland>\n  );\n}\n`;
-}
-function signalTemplate(name: string): string {
-  return `import { useSignal } from '@preact/signals';\nimport { Button } from '@app/components/ui/mod.ts';\n\nexport default function ${name}() {\n  const count = useSignal(0);\n  return <Button type='button' onClick={() => count.value++}>Count: {count.value}</Button>;\n}\n`;
-}
-function specifier(from: string, target: string): string {
-  const path = relative(dirname(from), target).replaceAll('\\', '/');
-  return path.startsWith('.') ? path : `./${path}`;
+/**
+ * One `appRoutes` entry, laid out the way the generated workspace's `deno fmt` lays it out, so a
+ * long page name never fails its `fmt --check`.
+ */
+function routeEntry(segment: string, routeId: string): string {
+  const key = `  '${routeId}':`;
+  const path = `'/${segment}'`;
+  const options = `{ id: '${routeId}', kind: 'page' }`;
+  const single = `${key} createRouteReference(${path}, ${options}),`;
+  if (single.length <= GENERATED_LINE_WIDTH) return `${single}\n`;
+  const hanging = `${key} createRouteReference(${path}, {`;
+  if (hanging.length <= GENERATED_LINE_WIDTH) {
+    return `${hanging}\n    id: '${routeId}',\n    kind: 'page',\n  }),\n`;
+  }
+  // One argument per line; the value moves below its key when even the call opening overflows.
+  const inline = `${key} createRouteReference(`.length <= GENERATED_LINE_WIDTH;
+  const indent = inline ? '  ' : '    ';
+  const opening = inline
+    ? `${key} createRouteReference(`
+    : `${key}\n${indent}createRouteReference(`;
+  const argument = `${indent}  `;
+  const object = `${argument}${options},`;
+  const objectArgument = object.length <= GENERATED_LINE_WIDTH
+    ? `${object}\n`
+    : `${argument}{\n${argument}  id: '${routeId}',\n${argument}  kind: 'page',\n${argument}},\n`;
+  return `${opening}\n${argument}${path},\n${objectArgument}${indent}),\n`;
 }
 function cleanRouteId(id: string): string {
   if (!/^[\w][\w.-]*$/.test(id)) throw new Error(`Invalid route id: ${id}`);
@@ -239,7 +220,4 @@ function pascalCase(value: string): string {
     .replace(/[^a-zA-Z0-9]/g, '');
   if (!result) throw new Error(`Invalid generated name: ${value}`);
   return /^\d/.test(result) ? `Ui${result}` : result;
-}
-function camelCase(value: string): string {
-  return value[0].toLowerCase() + value.slice(1);
 }

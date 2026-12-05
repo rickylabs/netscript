@@ -8,8 +8,10 @@ import type {
   ResourceSliceVariant,
 } from './resource-slice-contract.ts';
 import {
+  QUERY_RESULT_COMPONENTS,
   QUERY_RESULT_SUCCESS_RETURN,
   QUERY_RESULT_TEMPLATE,
+  uiBarrelImport,
 } from '../ui/page/query-result-template.ts';
 import { markOwnedResourceSliceLeaf } from './resource-slice-contract.ts';
 
@@ -150,6 +152,7 @@ function renderVariables(
       )
       : QUERY_RESULT_SUCCESS_RETURN,
     queryResultTemplate: QUERY_RESULT_TEMPLATE.trim(),
+    queryResultImports: uiBarrelImport(QUERY_RESULT_COMPONENTS),
     resource: input.resource,
     resourceCamelCase: input.resourceCamelCase,
     resourcePascalCase: input.resourcePascalCase,

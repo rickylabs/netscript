@@ -281,7 +281,7 @@ describe('app route template rendering', () => {
         "<ChartBlock variant='column' valueDisplay='interactive'",
         "<ChartBlock variant='bar' class='workspace-status-chart'",
         'label: scaffoldStatuses[item.status].label, value: item.count',
-        "import.meta.env.MODE === 'development'",
+        'developmentReferencesAvailable() &&',
         'href={appRoutes.design.href()}',
         'href={appRoutes.designComposition.href()}',
       ]
@@ -508,20 +508,55 @@ describe('app route template rendering', () => {
 
   it('design route middleware refuses every mode except literal development', async () => {
     const middleware = await readTemplateAsset(TEMPLATE_KEYS.appRoutesDesignMiddleware);
+    const navigation = await readTemplateAsset(TEMPLATE_KEYS.appNavigation);
 
     assertStringIncludes(middleware, "import { define } from '@app/utils.ts';");
     assertStringIncludes(
       middleware,
-      "const mode = Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV');",
+      "import { developmentReferencesAvailable } from '@app/navigation.ts';",
     );
-    assertStringIncludes(middleware, "if (mode !== 'development') {");
+    assertStringIncludes(middleware, 'if (!developmentReferencesAvailable()) {');
     assertStringIncludes(middleware, "return new Response('Not Found', { status: 404 });");
     assertStringIncludes(middleware, 'return await ctx.next();');
-    assertEquals(middleware.includes("?? 'development'"), false);
     assert(
-      middleware.indexOf("mode !== 'development'") < middleware.indexOf('ctx.next()'),
+      middleware.indexOf('developmentReferencesAvailable()) {') < middleware.indexOf('ctx.next()'),
       'runtime refusal must happen before delegating to the design route',
     );
+    assertStringIncludes(
+      navigation,
+      "return (Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')) === 'development';",
+    );
+    assertEquals(navigation.includes("?? 'development'"), false);
+  });
+
+  it('design links appear only when the design middleware would serve them (#2410)', async () => {
+    const navigation = await readTemplateAsset(TEMPLATE_KEYS.appNavigation);
+    const adapter = makeAdapter();
+    const dashboard = await adapter.render(appDashboardViewTemplate, SAMPLE_APP_VARS);
+    const predicate = navigation.slice(
+      navigation.indexOf('export function developmentReferencesAvailable(): boolean {'),
+      navigation.indexOf('/** Navigation and command results'),
+    );
+    // Vite bundles /design only in development mode, and the middleware also needs a
+    // development runtime; the shared predicate requires both.
+    assertStringIncludes(predicate, "if (import.meta.env.MODE !== 'development') return false;");
+    assertStringIncludes(predicate, "Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')");
+    assertStringIncludes(
+      navigation,
+      'return appNavigation.filter((item) => !item.developmentOnly || references);',
+    );
+    assertStringIncludes(navigation, "value.startsWith('/design') && !references ? 0 : 1");
+    assertStringIncludes(
+      dashboard,
+      "import { developmentReferencesAvailable } from '@app/navigation.ts';",
+    );
+    for (const source of [navigation.replace(predicate, ''), dashboard]) {
+      assertEquals(
+        source.includes('import.meta.env'),
+        false,
+        'design links must not use a second, build-time-only condition',
+      );
+    }
   });
 
   it('examples landing route keeps the builder in index.tsx and the cards in a child view', async () => {

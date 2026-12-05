@@ -11,7 +11,7 @@ export interface NavigationItem {
   readonly label: string;
   /** `prefix` keeps the link current on nested pages such as `/examples/crud`. */
   readonly match: NavigationMatch;
-  /** Development reference routes are excluded from production builds. */
+  /** Shown only while `developmentReferencesAvailable()` holds, like the `/design` routes. */
   readonly developmentOnly?: boolean;
 }
 
@@ -52,20 +52,30 @@ export function rendersAppChrome(pathname: string): boolean {
   return !chromelessRoutePrefixes.some((prefix) => isUnderPrefix(pathname, prefix));
 }
 
+/**
+ * Whether the development reference routes under `/design` answer requests. Vite bundles them only
+ * in development mode (`vite.config.ts`), and `routes/(design)/design/_middleware.ts` serves them
+ * only when `MODE`, or `NODE_ENV` when `MODE` is unset, is `development`. Links to them use this
+ * same check, so they never point at a 404.
+ */
+export function developmentReferencesAvailable(): boolean {
+  if (import.meta.env.MODE !== 'development') return false;
+  return (Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV')) === 'development';
+}
+
 /** Navigation and command results exclude references unavailable in production. */
 export function visibleNavigation(): readonly NavigationItem[] {
-  return appNavigation.filter((item) =>
-    !item.developmentOnly || import.meta.env.MODE === 'development'
-  );
+  const references = developmentReferencesAvailable();
+  return appNavigation.filter((item) => !item.developmentOnly || references);
 }
 
 /** Count actual page patterns, including nested pages, with the same development filter as navigation. */
 export function generatedPageCount(): number {
+  const references = developmentReferencesAvailable();
   const walk = (node: object): number =>
     Object.entries(node).reduce((count, [key, value]) => {
       if (key === '$route' && typeof value === 'string') {
-        return count +
-          (value.startsWith('/design') && import.meta.env.MODE !== 'development' ? 0 : 1);
+        return count + (value.startsWith('/design') && !references ? 0 : 1);
       }
       return count + (value && typeof value === 'object' ? walk(value) : 0);
     }, 0);

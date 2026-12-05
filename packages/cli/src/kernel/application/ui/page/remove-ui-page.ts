@@ -4,7 +4,13 @@ import type { GeneratedSourceFormatterPort } from '../../../ports/generated-sour
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
 import { removeScaffoldedAppRoute } from '../../resource-slice/reconcile/reconcile-app-routes.ts';
 import { APP_NAVIGATION_FILE, removeNavigationEntry } from './app-navigation.ts';
-import { scaffoldUiPage, UI_REGISTRATION_ROLES } from './web-scaffold.ts';
+import { LEGACY_UI_PAGE_GENERATIONS } from './legacy-page-templates.ts';
+import {
+  planUiPage,
+  UI_REGISTRATION_ROLES,
+  type UiGeneratedFile,
+  uiPageFiles,
+} from './web-scaffold.ts';
 
 /** Safe removal options for an unchanged `ui:add page` scaffold. */
 export interface RemoveUiPageInput {
@@ -60,41 +66,23 @@ export async function removeUiPage(
   const route = source.match(/\.withRoute\(\s*appRoutes\[\s*['"]([\w.-]+)['"]\s*\]\s*,?\s*\)/)?.[1];
   if (!route) throw new Error('Refusing removal: page binding has diverged.');
   const island = /from\s+['"]\.\/\(_islands\)\//.test(source);
-  const plan = await scaffoldUiPage({
+  const plan = await planUiPage({
     projectRoot: input.projectRoot,
     path: segment,
     route,
     island,
     client: input.client,
-    force: true,
-    dryRun: true,
   }, fs);
   const files = plan.files.filter((file) => !UI_REGISTRATION_ROLES.has(file.role));
-  const comparisons = [];
-  for (const file of files) {
-    if (!await fs.exists(file.path) || !(await fs.stat(file.path)).isFile) {
-      throw new Error(`Refusing removal: scaffold file is missing or has diverged: ${file.path}`);
-    }
-    const read = await fs.readFile(file.path);
-    const current = file.role === 'page' ? withoutGeneratedRouteBinding(read) : read;
-    if (current !== file.content) {
-      comparisons.push({ file, current });
-    }
-  }
-  // Normalize only mismatches, in one bounded batch; never format app files on disk.
-  const normalized = await formatter.formatContents(comparisons.flatMap(({ file, current }) => [
-    { targetPath: file.path, content: file.content },
-    { targetPath: file.path, content: current },
-  ]));
-  for (let index = 0; index < comparisons.length; index++) {
-    if (normalized[index * 2] !== normalized[index * 2 + 1]) {
-      throw new Error(
-        `Refusing removal: scaffold file is missing or has diverged: ${
-          comparisons[index].file.path
-        }`,
-      );
-    }
-  }
+  // Pages written by an earlier release stay removable: accept a page only when every file matches
+  // one complete generation, so mixed or edited output is never deleted.
+  const generations = [
+    files,
+    ...LEGACY_UI_PAGE_GENERATIONS.map((generation) =>
+      uiPageFiles(plan.context, generation.render(plan.context))
+    ),
+  ];
+  await assertUnchangedGeneration(files, generations, fs, formatter);
   const routerSource = await fs.readFile(router);
   const reconciled = removeScaffoldedAppRoute(
     routerSource,
@@ -130,6 +118,50 @@ export async function removeUiPage(
   }
   await writeManifest(input.projectRoot);
   return result;
+}
+
+/**
+ * Refuse removal unless the files on disk match one generation exactly, or after `deno fmt`
+ * normalization. Mismatches are normalized in one bounded batch; app files on disk are never
+ * formatted. Every generation shares the same paths, so `owned` lists what must exist.
+ */
+async function assertUnchangedGeneration(
+  owned: readonly UiGeneratedFile[],
+  generations: readonly (readonly UiGeneratedFile[])[],
+  fs: FileSystemPort,
+  formatter: Pick<GeneratedSourceFormatterPort, 'formatContents'>,
+): Promise<void> {
+  const current = new Map<string, string>();
+  for (const file of owned) {
+    if (!await fs.exists(file.path) || !(await fs.stat(file.path)).isFile) {
+      throw divergedFile(file.path);
+    }
+    const read = await fs.readFile(file.path);
+    current.set(file.path, file.role === 'page' ? withoutGeneratedRouteBinding(read) : read);
+  }
+  const matches = (file: UiGeneratedFile) => current.get(file.path) === file.content;
+  if (generations.some((files) => files.every(matches))) return;
+  const pending = new Map<string, { readonly targetPath: string; readonly content: string }>();
+  const key = (path: string, content: string) => `${path}\0${content}`;
+  for (const file of generations.flat().filter((candidate) => !matches(candidate))) {
+    pending.set(key(file.path, file.content), { targetPath: file.path, content: file.content });
+    const read = current.get(file.path) ?? '';
+    pending.set(key(file.path, read), { targetPath: file.path, content: read });
+  }
+  const entries = [...pending];
+  const formatted = await formatter.formatContents(entries.map(([, entry]) => entry));
+  const normalized = new Map(entries.map(([id], index) => [id, formatted[index]]));
+  const equivalent = (file: UiGeneratedFile) =>
+    matches(file) ||
+    normalized.get(key(file.path, file.content)) ===
+      normalized.get(key(file.path, current.get(file.path) ?? ''));
+  if (generations.some((files) => files.every(equivalent))) return;
+  const diverged = generations[0].find((file) => !equivalent(file)) ?? generations[0][0];
+  throw divergedFile(diverged.path);
+}
+
+function divergedFile(path: string): Error {
+  return new Error(`Refusing removal: scaffold file is missing or has diverged: ${path}`);
 }
 
 /**

@@ -2,6 +2,7 @@
 import type { VNode } from 'preact';
 import type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';
 import { QueryIsland, useIslandQuery } from '@netscript/fresh/query';
+{{queryResultImports}}
 import { {{queryFactoryName}} } from '{{clientModuleSpecifier}}';
 import { load{{resourcePascalCase}}Resource } from '../(_shared)/{{resource}}-loaders.ts';
 

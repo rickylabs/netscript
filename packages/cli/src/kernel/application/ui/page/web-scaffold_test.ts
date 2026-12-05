@@ -12,7 +12,13 @@ import { DenoGeneratedSourceFormatter } from '../../../adapters/runtime/process/
 import { readTemplateAsset } from '../../../adapters/templates/template-asset.ts';
 import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { scaffoldUiIsland, scaffoldUiPage } from './web-scaffold.ts';
-import { QUERY_RESULT_SUCCESS_RETURN, QUERY_RESULT_TEMPLATE } from './query-result-template.ts';
+import {
+  QUERY_RESULT_COMPONENTS,
+  QUERY_RESULT_SUCCESS_RETURN,
+  QUERY_RESULT_TEMPLATE,
+  QUERY_STATE_TEMPLATE,
+  uiBarrelImport,
+} from './query-result-template.ts';
 
 const APP_ROOT = '/workspace/shop/apps/dashboard';
 const ROUTER_PATH = `${APP_ROOT}/router.ts`;
@@ -106,11 +112,25 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
       'initialDataUpdatedAt: props.cachedAt',
       'QueryResult value={query.data}',
       'data-query-result',
-      "role='status'",
-      "role='alert'",
+      "<div role='status' aria-busy='true'>",
+      "from '@app/components/ui/mod.ts';",
+      // #2410: list, empty, loading and error states render Fresh UI primitives.
+      '<ResponsiveTable',
+      'ResponsiveTableColumn<Record<string, unknown>>[]',
+      "<EmptyState heading='No records yet'",
+      '<Badge variant={variant}>',
+      "<Skeleton variant='table'",
+      "<Alert\n      variant='destructive'",
+      'onRetry={() => query.refetch()}',
+      'retrying={query.isFetching}',
     ]
   ) {
     assertStringIncludes(source, fragment);
+  }
+  for (
+    const rawMarkup of ['<table', 'workspace-query-table', "class='ns-badge'", "<p role='alert'>"]
+  ) {
+    assertFalse(source.includes(rawMarkup), `generated data screen still emits ${rawMarkup}`);
   }
   assertFalse(source.includes('JSON.stringify(query.data'));
   assertFalse(source.includes('useSignal(0)'));
@@ -118,6 +138,7 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
   const island = files.find((file) => file.role === 'island');
   assert(island);
   assertStringIncludes(island.content, QUERY_RESULT_TEMPLATE.trim());
+  assertStringIncludes(island.content, QUERY_STATE_TEMPLATE.trim());
   assertStringIncludes(island.content, QUERY_RESULT_SUCCESS_RETURN);
   assertEquals([...island.content.matchAll(/\bfunction QueryResult\(/g)].length, 1);
 }
@@ -397,6 +418,11 @@ Deno.test('standalone islands use the route-tree convention and query mode binds
   await seedApp(fs);
 
   await scaffoldUiIsland({ projectRoot: APP_ROOT, name: 'live-counter' }, fs);
+  // #2410: the signal island renders the Button primitive, not a bare <button>.
+  const counter = await fs.readFile(`${APP_ROOT}/routes/(_islands)/LiveCounter.tsx`);
+  assertStringIncludes(counter, "import { Button } from '@app/components/ui/mod.ts';");
+  assertStringIncludes(counter, "<Button type='button'");
+  assertFalse(counter.includes('<button'));
   const queryResult = await scaffoldUiIsland(
     { projectRoot: APP_ROOT, name: 'query-panel', query: true },
     fs,
@@ -411,6 +437,9 @@ Deno.test('standalone islands use the route-tree convention and query mode binds
   assertStringIncludes(queryIsland, '.list.queryOptions(');
   assertStringIncludes(queryIsland, '.list.clientKey(');
   assertStringIncludes(queryIsland, QUERY_RESULT_TEMPLATE.trim());
+  assertStringIncludes(queryIsland, QUERY_STATE_TEMPLATE.trim());
+  assertStringIncludes(queryIsland, '<QueryLoading');
+  assertStringIncludes(queryIsland, '<QueryFailure');
   assertStringIncludes(queryIsland, QUERY_RESULT_SUCCESS_RETURN);
   assertEquals([...queryIsland.matchAll(/\bfunction QueryResult\(/g)].length, 1);
   // Regression: a runtime scaffold.runtime run against a real project caught the emitted
@@ -545,28 +574,60 @@ Deno.test('apps without navigation.ts get guidance by default and a pre-write fa
 
 Deno.test('generated pages and navigation entries are already in deno fmt canonical form', async () => {
   const formatter = new DenoGeneratedSourceFormatter(new DenoProcess());
-  for (
-    const path of ['notes', 'data-screen', 'quarterly-operational-readiness-review-dashboard']
-  ) {
-    for (const island of [false, true]) {
+  // #2410: 'customer-orders' is the shortest name whose CRUD list input and route registration
+  // overflowed lineWidth 100; every role is pinned at every length, including the router entry,
+  // the query loader and the island.
+  const paths = [
+    'notes',
+    'data-screen',
+    'customer-orders',
+    'admin/customer-orders',
+    'quarterly-operational-readiness-review-dashboard',
+    'operations/quarterly-operational-readiness-review-dashboard-for-regional-teams',
+  ];
+  for (const path of paths) {
+    for (const contract of [PERSISTENT_CONTRACT, MEMORY_CONTRACT]) {
+      for (const island of [false, true]) {
+        const fs = new MemoryFileSystemAdapter();
+        await seedApp(fs, { contract });
+        await fs.writeFile(NAVIGATION_PATH, NAVIGATION_SOURCE);
+        const result = await scaffoldUiPage({ projectRoot: APP_ROOT, path, island }, fs);
+        for (const file of result.files) {
+          assertEquals(
+            await formatter.formatContent(file.path, file.content),
+            file.content,
+            `${file.role} for '${path}' (island: ${island}) must survive deno fmt --check`,
+          );
+        }
+      }
       const fs = new MemoryFileSystemAdapter();
-      await seedApp(fs);
-      await fs.writeFile(NAVIGATION_PATH, NAVIGATION_SOURCE);
-      const result = await scaffoldUiPage({ projectRoot: APP_ROOT, path, island }, fs);
-      for (const file of result.files) {
-        if (file.role === 'route-registration') continue;
-        // The query-loader/island templates predate this check and still overflow at very long
-        // names; the page and the navigation entry are pinned for every length.
-        const longName = path.length > 40;
-        if (longName && file.role !== 'page' && file.role !== 'navigation-registration') continue;
+      await seedApp(fs, { contract });
+      for (const query of [false, true]) {
+        const result = await scaffoldUiIsland(
+          { projectRoot: APP_ROOT, name: path, query, dryRun: true },
+          fs,
+        );
+        const [file] = result.files;
         assertEquals(
           await formatter.formatContent(file.path, file.content),
           file.content,
-          `${file.role} for '${path}' (island: ${island}) must survive deno fmt --check`,
+          `island '${path}' (query: ${query}) must survive deno fmt --check`,
         );
       }
     }
   }
+});
+
+Deno.test('long page names wrap the query-loader input the way deno fmt does', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await seedApp(fs);
+  await scaffoldUiPage({ projectRoot: APP_ROOT, path: 'customer-orders', island: true }, fs);
+  const loader = await fs.readFile(`${APP_ROOT}/routes/customer-orders/(_shared)/query-loaders.ts`);
+  assertStringIncludes(
+    loader,
+    "export const customerOrdersListInput = {\n  limit: 20,\n  page: 1,\n  sortBy: 'id',\n  sortOrder: 'asc',\n} as const;\n",
+  );
+  assert(loader.split('\n').every((line) => line.length <= 100));
 });
 
 Deno.test('edited app and resource templates emit canonical generated source', async () => {
@@ -577,6 +638,7 @@ Deno.test('edited app and resource templates emit canonical generated source', a
     'resource-slice/(_islands)/ResourceIsland.tsx.template',
   ];
   const values: Readonly<Record<string, string>> = {
+    queryResultImports: uiBarrelImport(QUERY_RESULT_COMPONENTS),
     queryResultReturn: QUERY_RESULT_SUCCESS_RETURN,
     queryResultTemplate: QUERY_RESULT_TEMPLATE.trim(),
     name: 'shop',
