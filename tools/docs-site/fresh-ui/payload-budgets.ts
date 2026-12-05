@@ -18,7 +18,14 @@
 export const PAYLOAD_BUDGETS = {
   // Gap components from #2488 (owner decision 2026-11-01) + #2669 (secret-field, key-value-editor, chips-input)
   // + externalized A2UI/MCP Apps sheets (tool-approval-card, flow-diagram, a2ui-surface, mcp-app-frame).
-  componentCss: { raw: 325_000, gzip: 42_100 },
+  // + #2629 spinner box-sizing, icon-token spinner box in buttons and forced-colors track/arc, and
+  //   #2612 semantic sidebar nav list: measured 323,536 -> 324,140 raw (+604), 41,973 -> 42,114 gzip
+  //   (+141); gzip raised 42,100 -> 42,200, raw unchanged.
+  // + #2629 shared default-Icon/spinner slot per button size and busy-button pointer input, and
+  //   #2612 pre-hydration hidden mobile drawer: measured 324,140 -> 324,774 raw (+634),
+  //   42,114 -> 42,327 gzip (+213); gzip raised 42,200 -> 42,400 (the next 100 gzip bytes, as the
+  //   growth policy requires), raw unchanged.
+  componentCss: { raw: 325_000, gzip: 42_400 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.

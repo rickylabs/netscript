@@ -165,7 +165,7 @@ declare const setSelectedIds: (next: ReadonlySet<string>) => void;
 | ---------------- | ------------------------------------------------------------------------------------------------ |
 | `.`              | `cn`, `withToast` / `getToast` / `stripToastFromUrl`, `DataGrid`, `Icon`                         |
 | `./interactive`  | `ActionMenu`, `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip` |
-| `./primitives`   | `Icon`, `Show`, `SrOnly`, `VisuallyHidden` — headless platform primitives                        |
+| `./primitives`   | `Icon`, `IconProvider`, `defineIconSet`, `ICON_SETS`, `Show`, `SrOnly`, `VisuallyHidden`         |
 | `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload` — the safe generative-UI renderer                           |
 | `./desktop`      | `createDesktopChrome` — menus, tray, dialogs, notifications, window actions                      |
 | `./registry`     | The registry manifest and content map the CLI copies from (merged with `@netscript/fresh-ui-themes`) |

@@ -1,3 +1,4 @@
+import { Foundations, ISLANDS } from './gap-foundations-fixture.tsx';
 import { PageHeaders } from './gap-page-header-fixture.tsx';
 import { SecretKvChips } from './gap-secret-kv-chips-fixture.tsx';
 import { CommandPalettes } from './gap-command-palette-fixture.tsx';
@@ -11,7 +12,7 @@ import { Overlays } from './gap-overlays-fixture.tsx';
 import { Navigation } from './gap-navigation-fixture.tsx';
 import { Calendars } from './gap-calendar-fixture.tsx';
 import { Forms } from './gap-forms-fixture.tsx';
-import { render } from 'preact';
+import { h, hydrate, render, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
 import { Button } from '../../packages/fresh-ui/registry/components/ui/button.tsx';
@@ -76,4 +77,17 @@ function Actions() {
     </main>
   );
 }
-render(<Actions />, document.getElementById('app')!);
+const app = document.getElementById('app')!;
+if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1') {
+  // Fresh semantics: the page stays server markup and only island roots hydrate, from serialized
+  // props, so Preact context from the server tree never reaches them.
+  for (const root of app.querySelectorAll<HTMLElement>('[data-island]')) {
+    const island = ISLANDS[root.dataset.island as keyof typeof ISLANDS] as (
+      props: Record<string, unknown>,
+    ) => VNode;
+    hydrate(h(island, JSON.parse(root.dataset.props ?? '{}')), root);
+  }
+} else {
+  // The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone.
+  render(parameters.get('fixture') === 'foundations' ? <Foundations /> : <Actions />, app);
+}

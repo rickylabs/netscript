@@ -55,57 +55,62 @@ function isItemActive(pathname: string, item: SidebarNavItem): boolean {
 }
 
 function SidebarShellNavGroup(
-  { label, items, pathname }: {
+  { label, labelId, items, pathname }: {
     label?: string;
+    labelId: string;
     items: readonly SidebarNavItem[];
     pathname: string;
   },
 ): VNode {
+  // Native list markup keeps each anchor's link role; `role="listitem"` on <a> replaced it.
+  // The explicit list role survives WebKit dropping list semantics under `list-style: none`.
   return (
-    <div
-      class='ns-dashboard__nav-group'
-      data-part='nav-group'
-      data-scope='sidebar'
-      role='list'
-    >
+    <div class='ns-dashboard__nav-group' data-part='nav-group' data-scope='sidebar'>
       {label && (
         <span
           class='ns-dashboard__nav-group-label'
           data-part='nav-group-label'
           data-scope='sidebar'
+          id={labelId}
         >
           {label}
         </span>
       )}
-      {items.map((item) => {
-        const active = isItemActive(pathname, item);
-        return (
-          <a
-            key={item.href}
-            href={item.href}
-            role='listitem'
-            class={cn('ns-dashboard__nav-item')}
-            data-state={active ? ('selected') : undefined}
-            data-part='nav-item'
-            data-scope='sidebar'
-            aria-current={active ? 'page' : undefined}
-          >
-            {item.icon && (
-              <span
-                class='ns-dashboard__nav-icon'
-                data-part='nav-icon'
+      <ul
+        class='ns-dashboard__nav-list'
+        role='list'
+        aria-labelledby={label ? labelId : undefined}
+      >
+        {items.map((item) => {
+          const active = isItemActive(pathname, item);
+          return (
+            <li key={item.href}>
+              <a
+                href={item.href}
+                class={cn('ns-dashboard__nav-item')}
+                data-state={active ? ('selected') : undefined}
+                data-part='nav-item'
                 data-scope='sidebar'
-                aria-hidden='true'
+                aria-current={active ? 'page' : undefined}
               >
-                {item.icon}
-              </span>
-            )}
-            <span class='ns-dashboard__nav-label' data-part='nav-label' data-scope='sidebar'>
-              {item.label}
-            </span>
-          </a>
-        );
-      })}
+                {item.icon && (
+                  <span
+                    class='ns-dashboard__nav-icon'
+                    data-part='nav-icon'
+                    data-scope='sidebar'
+                    aria-hidden='true'
+                  >
+                    {item.icon}
+                  </span>
+                )}
+                <span class='ns-dashboard__nav-label' data-part='nav-label' data-scope='sidebar'>
+                  {item.label}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -179,6 +184,7 @@ export function SidebarShell(
               )}
               <SidebarShellNavGroup
                 label={section.label}
+                labelId={`${contentId}-nav-group-${index}`}
                 items={section.items}
                 pathname={pathname}
               />
