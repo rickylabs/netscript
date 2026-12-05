@@ -171,11 +171,8 @@ export async function prepareUiRegistryInstall(
           registryDiff: uiFileDiff(current, file.content, file.target, ['local', 'registry']),
         });
       }
-      if (edited && (!input.force || strict)) {
-        drifted.add(file.target);
-        if (baseline) records.push(baseline);
-        continue;
-      }
+      // A target owned by another installed item always rejects, before local edits are weighed:
+      // otherwise an edited copy would lock that item's baseline under this entry.
       const sharing = Object.entries(previous?.items ?? {}).find(([ref, item]) =>
         !selected.has(ref) &&
         item.files.some((copy) =>
@@ -186,6 +183,11 @@ export async function prepareUiRegistryInstall(
         throw new Error(
           `Registry target is shared with installed item ${sharing[0]}: ${file.target}`,
         );
+      }
+      if (edited && (!input.force || strict)) {
+        drifted.add(file.target);
+        if (baseline) records.push(baseline);
+        continue;
       }
       const aggregator = path === resolve(root, config.aliases.assets, 'styles.css');
       const preserve = exists &&
