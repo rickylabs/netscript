@@ -1,8 +1,7 @@
 # Platform Lessons (tooling)
 
-Source: supervisor sessions for `feat/package-quality` Wave 2 (2a–2c); Wave 4 4a IMPL-EVAL
-(filtered-output masking); Wave 4 4b (OpenHands eval automation lock churn); Wave 4 4d PLAN-EVAL
-(stale OpenHands summary comment).
+Source: supervisor sessions for `feat/package-quality` Wave 2 (2a–2c) and Wave 4 4a IMPL-EVAL
+(filtered-output masking).
 
 These are environment gotchas that silently corrupt harness bookkeeping if not known up front.
 
@@ -20,22 +19,6 @@ summarized output for a PASS/FAIL verdict. Run the underlying
 `deno check --unstable-kv <entrypoints>` (or `deno task check`) and read the raw exit code + full
 error list. When a consumer check "passes" but you didn't see the file list and error count, treat
 it as unverified.
-
-## The OpenHands eval automation can commit `deno.lock` churn (silent drift)
-
-Wave 4 4b (historical — OpenHands is now retired): an OpenHands **PLAN-EVAL** run's `deno check` /
-`deno publish --dry-run` re-resolved the workspace and committed `deno.lock` churn (a
-`@opentelemetry/semantic-conventions` downgrade) that rode unreviewed into the merged umbrella.
-Rule: an evaluator must never mutate the lock (`git checkout -- deno.lock` before commit), diff the
-lock against the TRUE base not the working baseline, and reconcile-don't-revert mid-wave.
-
-## The OpenHands `<!-- openhands-agent-summary -->` PR comment can be stale
-
-Wave 4 4d (historical — OpenHands is now retired): the persistent per-PR summary comment
-(`<!-- openhands-agent-summary -->`) bumped its `updated_at` but kept a **prior run's**
-package/phase/verdict body, showing a stale `FAIL_FIX` on a different PR. Rule: the verdict source
-is the committed run artifact (`plan-eval.md`/`evaluate.md`), never a persistent PR summary
-comment.
 
 ## Syncing a local track worktree without touching lock files
 

@@ -1,5 +1,7 @@
 # PLAN-EVAL — <run-id>
 
+> Process doc pending a Harness home, see #2801.
+
 - Plan evaluator session: <id / date>
 - Run: <run-id>
 - Surface / archetype: <...>

@@ -137,7 +137,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - `verify-plugin.ts` exists and passes,
 - runtime declarations are validated against host loader expectations,
