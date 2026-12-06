@@ -1162,3 +1162,23 @@ Deno.test('design gallery and browser harness inputs schedule Fresh UI evidence'
   assertEquals(classifyPath('tools/fresh-ui-browser/tests/design.spec.ts').scaffold, false);
   assertEquals(classifyPath('packages/sdk/src/unrelated.ts').freshUi, false);
 });
+
+Deno.test('harness.config.json and toolchain.env always schedule quality and run Harness validator', async () => {
+  for (const path of ['harness.config.json', '.github/toolchain.env']) {
+    const decision = decide({ eventName: 'pull_request', files: [path], labels: [] });
+    assertEquals(decision.needsDeno, true, path);
+  }
+
+  const ci = await Deno.readTextFile('.github/workflows/ci.yml');
+  const qualityJob = workflowJob(ci, 'quality');
+  assertEquals(typeof qualityJob, 'string');
+  assertEquals(qualityJob!.includes('source .github/toolchain.env'), true);
+  assertEquals(qualityJob!.includes('repository: rickylabs/harness'), true);
+  assertEquals(qualityJob!.includes('ref: ${{ steps.toolchain.outputs.harness-ref }}'), true);
+  assertEquals(qualityJob!.includes('path: .llm/tmp/harness-src'), true);
+  assertEquals(
+    qualityJob!.includes('.llm/tmp/harness-src/packages/routing/src/adapters/cli/config.ts'),
+    true,
+  );
+  assertEquals(qualityJob!.includes('validate --root .'), true);
+});

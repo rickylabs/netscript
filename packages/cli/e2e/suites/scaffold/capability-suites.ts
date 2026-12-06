@@ -32,6 +32,7 @@ const SERVICE_GATES = [
   GATE.DATABASE_CODEGEN,
   GATE.GENERATED_SERVICE_CLIENT_CONTRACT,
   GATE.GENERATED_SERVICE_CHECK,
+  GATE.GENERATED_APP_CHECK,
   // GATE.GENERATED_DENO_LINT is deliberately NOT wired into the service suite.
   // It already runs in the runtime suite, where the scaffold registers plugins.
   // `register-plugins.mts` and `register-background.mts` are lint-clean for every

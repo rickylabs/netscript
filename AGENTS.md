@@ -6,8 +6,8 @@ architecture decisions, gates, and debt entries. Use `.agents/skills/netscript-h
 `.llm/harness/` for harnessed work. Follow `.agents/rules/*.mdc` where present.
 
 Use `.agents/skills/netscript-cli` for CLI/scaffold/plugin/maintainer command work and
-`.agents/skills/netscript-tools` for repo tooling, validation evidence, OpenHands triggers, raw git
-verification, and lock-hygiene decisions.
+`.agents/skills/netscript-tools` for repo tooling, validation evidence, raw git verification, and
+lock-hygiene decisions.
 
 Use `.agents/skills/netscript-deno-toolchain` for any dependency, version, release, or
 API-inspection work — it maps the native Deno 2.9 toolchain (`outdated`, `why`, `audit`,
@@ -37,29 +37,19 @@ When the user says `use harness`, activate the harness workflow. The evaluator m
 session from the implementation session — the full evaluator protocol (PLAN-EVAL / IMPL-EVAL,
 required sessions and models) lives in `.agents/skills/netscript-harness` and `.llm/harness/`.
 
-## Default Operating Workflow (agentic runtime)
+## Routing and Configuration
 
-Multi-agent work in this repo runs on the epic #574 agentic runtime system by default — not on
-ad-hoc shell orchestration:
-
-- **Routing is data, not prose.** The fleet matrix authority is the pinned Harness
-  `packages/routing/matrix/`; inspect it through `deno task agentic:matrix` and its row, evaluator,
-  fallback, or JSON filters. NetScript's internal launch resolver lives in
-  `.llm/tools/agentic/runtime/routing-policy.ts` and reads that same pinned Harness matrix. Do not
-  shell-scrape TypeScript, restate routes, or invent model fallbacks. Pure UI/UX specialization uses
-  the owner-requested `ui_ux` role. Any owner matrix override must be recorded verbatim in a harness
-  `.llm/runs/**/worklog.md`; it never bypasses evaluator session/family independence.
-- **Volatile values have one home per runtime.** The fleet model catalog is in pinned Harness; the
-  remaining NetScript internal runtime keeps its model ids, tool versions, and endpoints in
-  `.llm/tools/agentic/config/` (`models.ts`, `versions.ts`, `endpoints.ts`). A guard test fails if
-  NetScript's internal values are hardcoded elsewhere.
-- **Drive lanes through the agentic suite.** `.llm/tools/agentic/` (exposed as
-  `deno task
-  agentic:*`) is the only interface for launching/watching/steering Codex, dispatching
-  OpenHands, and PR lifecycle — never ad-hoc `wsl.exe`/PowerShell. The desired-state runtime
-  controller (`deno task agentic:runtime doctor|status|repair codex-remote`) is the health/repair
-  entry point. The suite map is `.llm/tools/agentic/README.md`; the harness-facing index is
-  `.llm/harness/workflow/tooling.md`.
+- **Routing is data, not prose.** The routing authority is the `routing` section of the root
+  `harness.config.json`: the owner-ratified models, roles, tasks, review rules, and subscription
+  order of #2801. The same file names the repository's verification `commands` and `gates`. Inspect
+  the routing through `deno task harness:config` (`--role <role>`, `--task <task>`, `--json`);
+  `.llm/harness/workflow/lane-policy.md` summarizes it. Opus, Sol, Sonnet, and Fable are `latest`
+  globs, never pinned versions. Do not shell-scrape TypeScript, restate routes, or invent model
+  fallbacks. Any owner override must be recorded verbatim in a harness `.llm/runs/**/worklog.md`;
+  it never bypasses evaluator session/family independence.
+- **No model literals in code (rule 7).** Routing model ids live only in `harness.config.json` and
+  live discovery; `.llm/tools/harness-config/no-hardcoded-volatile_test.ts` enforces this across
+  the repository. The harness-facing tooling index is `.llm/harness/workflow/tooling.md`.
 
 ## Operating Rules
 
@@ -141,11 +131,7 @@ Preferred order:
 
 1. Relevant MCP server or repo-native tool.
 2. Reusable Deno scripts in `.llm/tools/` or `tools/`.
-3. Focused shell commands — **prefix read-heavy `git`/`gh`/`grep`/`ls`/`docker` commands with
-   `rtk`** to cut output tokens 60–90% (e.g. `rtk git status`, `rtk git diff`,
-   `rtk grep <pattern>`); use `rtk proxy <cmd>` for `deno task` runs. See `.agents/skills/rtk`.
-   `rtk` preserves command semantics and exit codes — do not use it for interactive commands, MCP
-   calls, or file I/O.
+3. Focused shell commands.
 4. Web search only when repo context is insufficient or freshness is required.
 
 Use checked-in Deno scripts instead of complex one-off PowerShell when the logic is reusable.
@@ -164,13 +150,6 @@ command map, the trap rationale, the catalog law (`catalog:` is npm-only), and t
 inspection surface are documented once in `.agents/skills/netscript-deno-toolchain` — that skill is
 the canonical home; do not restate its gotchas elsewhere.
 
-### Supervisor wake (token-free)
-
-When supervising sub-agents, do not poll. Run `.llm/tools/harness/watch-run.ts <run-dir>` as a
-**background** process: it `Deno.watchFs`-es `worklog.md` and exits 0 on the next change (re-waking
-the supervisor turn), or exits 2 on a `--timeout-seconds` heartbeat if a sub-agent hangs without
-writing.
-
 ## Validation
 
 Aspire static checks target maintained framework source, shipped resources, and documentation.
@@ -185,15 +164,10 @@ under scratch; internal run/temp files stay excluded.
 Run the smallest validation that proves the change. For targeted `deno check` commands that touch
 workspace code, include `--unstable-kv`.
 
-Wrap `deno task` validation runs in `rtk proxy` to keep logs tracked and compressed (e.g.
-`rtk proxy deno task check`), and prefix git inspection between slices with `rtk` (`rtk git status`,
-`rtk git diff`). See `.agents/skills/rtk`.
-
 For a gate that must survive CI log loss or a long worker lifecycle, run the allowlisted command
 through `.llm/tools/gates/run-gate.ts`. CI writes atomic JSON under `.llm/tmp/gate-receipts/<job>/`
 and uploads it with `if: always()`; workers keep same-ID/same-hash promises in the lifecycle-memory
-store. RTK output is exploratory only and is never the durable verdict source. A command receipt
-proves that command, not the sufficiency of a merge gate set.
+store. A command receipt proves that command, not the sufficiency of a merge gate set.
 
 For root check, test, lint, and formatting validation, prefer the structured wrappers:
 `.llm/tools/run-deno-check.ts`, `.llm/tools/run-deno-test.ts`, `.llm/tools/run-deno-lint.ts`, and
@@ -251,22 +225,6 @@ false readiness payloads, prefix sibling resources, and removal of the streams p
 These readiness checks complement the durable-work behavior gates; local focused tests alone do not
 prove a clean scaffold's full runtime or cleanup. `scaffold.plugins` is narrower: it stops after
 plugin scaffold, registry generation, and plugin doctor.
-
-OpenHands PR trigger template for this gate:
-
-```text
-@openhands-agent model=openrouter/qwen/qwen3.8-flash output=pr-comment
-run the full scaffold runtime E2E smoke for this PR.
-
-Use this single one-pass command from the repository root:
-
-deno task e2e:cli run scaffold.runtime --cleanup --format pretty
-
-Do not split this into individual gate commands. Report the raw exit code and summarize failing suite/test names if any. Preserve lock hygiene: do not commit deno.lock or source churn unless the run explicitly requires a reviewed fix.
-```
-
-OpenHands does not currently expose reasoning-effort attestation. Its workflow comments and
-summaries must state that limitation; do not claim `max` effort for an OpenHands run.
 
 This gate is expensive. Do not run it for every intermediate implementation loop; run it during the
 evaluator/merge-readiness pass or when explicitly requested.

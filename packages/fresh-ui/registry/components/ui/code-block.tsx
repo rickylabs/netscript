@@ -166,6 +166,8 @@ function CodeRows({ rows, language, variant, lineNumbers }: {
             {...line}
             content={line.content ?? (markup === undefined
               ? undefined
+              // highlight.js escapes the source; highlightedLines re-splits on span/newline only.
+              // deno-lint-ignore react-no-danger -- escaped highlight.js output
               : <span dangerouslySetInnerHTML={{ __html: markup }} />)}
             variant={line.variant ?? variant}
             number={line.number ?? index + 1}
