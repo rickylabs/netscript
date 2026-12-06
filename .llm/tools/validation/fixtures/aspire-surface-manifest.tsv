@@ -63,7 +63,6 @@ path	class	owner	disposition
 .llm/tools/gates/catalog.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/gates/run-aspire-mcp-smoke.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/generate-cli-assets-barrel.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
-.llm/tools/harness-config/validate_test.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/maint/dogfood-skills.ts	tooling-doc	S7/S13	tooling and gate docs regenerated into agent-tools corpus
 .llm/tools/maint/teardown/__fixtures__/aspire-ps-17.0.0.json	teardown	S7	orphan cleanup, stop --force, descendants, MCP_COMMAND regex, 17.0.0 fixture
 .llm/tools/maint/teardown/__fixtures__/process-tree-17.0.0-orphaned.json	teardown	S7	orphan cleanup, stop --force, descendants, MCP_COMMAND regex, 17.0.0 fixture

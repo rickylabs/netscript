@@ -12,6 +12,9 @@
 /** The only file this reader loads, relative to the repository root. */
 export const HARNESS_CONFIG_PATH = 'harness.config.json';
 
+/** The only `version` this reader understands. */
+export const SUPPORTED_HARNESS_CONFIG_VERSION = 1;
+
 const VALIDATE_HINT = 'run `deno task harness:config:validate` to validate the file';
 
 /** A routed model: a concrete wire id, or a `latest` glob resolved against the live catalogue. */
@@ -93,6 +96,9 @@ function asRoutingPolicy(value: unknown): RoutingPolicy {
   ) {
     throw new HarnessConfigError('incomplete `routing` section');
   }
+  if (!isPlain(value.tasks.default)) {
+    throw new HarnessConfigError('missing `routing.tasks.default`');
+  }
   return {
     models: value.models as Readonly<Record<string, RoutingModel>>,
     roles: value.roles as Readonly<Record<string, readonly RoleStep[]>>,
@@ -144,10 +150,16 @@ export function loadHarnessConfig(root: URL = REPOSITORY_ROOT): HarnessConfig {
   if (!isPlain(parsed)) {
     throw new HarnessConfigError('root value must be a JSON object');
   }
+  if (parsed.version !== SUPPORTED_HARNESS_CONFIG_VERSION) {
+    throw new HarnessConfigError(
+      `version ${JSON.stringify(parsed.version)} is not readable by this viewer ` +
+        `(expected ${SUPPORTED_HARNESS_CONFIG_VERSION})`,
+    );
+  }
 
   const config: HarnessConfig = deepFreeze({
     ...(typeof parsed.$schema === 'string' ? { $schema: parsed.$schema } : {}),
-    version: typeof parsed.version === 'number' ? parsed.version : 0,
+    version: SUPPORTED_HARNESS_CONFIG_VERSION,
     ...(isPlain(parsed.commands)
       ? { commands: parsed.commands as Readonly<Record<string, string>> }
       : {}),

@@ -20,7 +20,7 @@ Deno.test('parseHarnessRef reads NETSCRIPT_HARNESS_REF from toolchain.env text',
     '# comment',
     'NETSCRIPT_DENO_VERSION=v2.9.8',
     `${HARNESS_REF_KEY}=${SAMPLE_SHA}`,
-    'NETSCRIPT_ASPIRE_SDK_VERSION=17.0.0',
+    'NETSCRIPT_DOTNET_CHANNEL=10.0',
   ].join('\n');
   assertEquals(parseHarnessRef(sample), SAMPLE_SHA);
   assertEquals(parseHarnessRef(`${HARNESS_REF_KEY}=${SAMPLE_SHA}\r\n`), SAMPLE_SHA);
