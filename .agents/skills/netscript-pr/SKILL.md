@@ -14,8 +14,8 @@ house format.
 
 `gh` is **not** on PATH in this environment. Use the **GitHub MCP** tools for all PR/issue/label
 operations (`create_pull_request`, `update_pull_request`, `add_issue_comment`, `issue_write`,
-`pull_request_read`, label tools). For ground-truth branch/remote state, spawn git directly (RTK can
-serve stale reads) — see the **netscript-tools** skill.
+`pull_request_read`, label tools). For ground-truth branch/remote state, run git directly — see the
+**netscript-tools** skill.
 
 ## Branch naming
 
@@ -169,23 +169,22 @@ closing keyword (including epics/umbrellas referenced with `Part of`) are never 
 The mirror and checker fetch the PR, its labels/body/head, comments, and every closing issue live
 through the API at execution time. Workflow event payloads supply only repository and PR
 identifiers: a job re-run retains its original event snapshot, but because every read is live, a
-re-run after labeling works. `openhands-phase-eval.yml` listens to `labeled`, but `ci.yml` — which
-runs the acceptance mirror and close-gate — does not. After applying `status:ready-merge`, re-run the
-existing CI workflow with `gh run rerun <run-id>` so those jobs read the live labels. Do not push
-solely to refresh them: a push moves the head and invalidates an existing IMPL-EVAL verdict. Every
-pretty/JSON verdict prints `headSha`, `evaluatedAt`, and per-issue `number`, `updatedAt`, and
-`bodySha256`, so reviewers can mechanically detect a verdict evaluated against an older issue body.
+re-run after labeling works. `ci.yml` — which runs the acceptance mirror and close-gate — does not
+listen to `labeled`. After applying `status:ready-merge`, re-run the existing CI workflow with
+`gh run rerun <run-id>` so those jobs read the live labels. Do not push solely to refresh them: a
+push moves the head and invalidates an existing IMPL-EVAL verdict. Every pretty/JSON verdict prints
+`headSha`, `evaluatedAt`, and per-issue `number`, `updatedAt`, and `bodySha256`, so reviewers can
+mechanically detect a verdict evaluated against an older issue body.
 
 ### Close-gate operator playbook (read before touching a red close-gate)
 
 1. **Pre-flight before labeling.** Validate the evidence mapping locally — this catches every
    mapping error without burning a CI round trip:
    `GH_TOKEN=$(gh auth token) deno run --allow-env --allow-net .llm/tools/validation/mirror-acceptance-evidence.ts --repo <owner/name> --pr <n> --dry-run --pretty`
-2. **Red close-gate? Establish currency first.** Run
-   `deno task agentic:pr-checks -- --repo <owner/name> --pr <n> --pretty` before any forensic
-   digging. A red whose classification is `superseded`/`stale-post-merge`/`cancelled` is not a
-   current failure — do not chase it; let the queued current run land or trigger one. Only a
-   `current-fail` close-gate is worth reading.
+2. **Red close-gate? Establish currency first.** Inspect live PR check runs for the current head
+   SHA before any forensic digging. A red run from an older head SHA or a cancelled/superseded run
+   is not a current failure — do not chase it; let the queued current run land or trigger one. Only
+   a current failure on the live head is worth reading.
 3. **Read the verdict's provenance.** Every gate/mirror output prints `headSha`, `evaluatedAt`,
    and per-issue `updatedAt` + `bodySha256`. If the snapshot predates your latest issue/body edit,
    the verdict is stale by construction — refresh the run instead of re-deriving the mapping.
@@ -295,11 +294,7 @@ evaluator read):
 - Open multi-slice work as a **draft** PR; per-commit CI (Phase C tier 1) runs on drafts but is
   non-blocking.
 - Flip to **ready for review** only when the slice checklist is complete and IMPL-EVAL is expected
-  to pass. Readiness alone never triggers OpenHands. For an explicitly cloud-driven fallback, add
-  `openhands` before the transition; automation then enters `status:impl-eval` and dispatches once
-  unless `impl-eval:skip` is present. Before the transition, select at most one optional
-  `eval:model:qwen` or `eval:model:glm` override. Do not also dispatch a manual `@openhands-agent`
-  run for the same head.
+  to pass. Evaluation runs in a separate opposite-family session per `harness.config.json`.
 
 ## Label taxonomy (namespaced — Phase D)
 
@@ -313,11 +308,7 @@ a board column reflect reality.
   `kv`, `sdk`, `service`, `config`, `telemetry`, `ai-core`, `plugin-ai`, `docs`
 - `priority:` — `p0` (release blocker), `p1`, `p2`, `p3`
 - `ci:` — `skip-e2e`, `skip-scaffold`, `full` (manual overrides for the path-filtered CI);
-  `impl-eval:skip` — attributed escape hatch for an opted-in ready-for-review IMPL-EVAL;
-  `eval:model:qwen`, `eval:model:glm` — mutually exclusive override for the next status-driven
-  OpenHands phase; `docs-eval:skip` is a deprecated compatibility label; `gate:` — `e2e`, `jsr`
-- OpenHands fallback — `openhands` explicitly opts into the cloud runner; PR readiness never
-  implies it.
+  `gate:` — `e2e`, `jsr`
 - `epic:` — groups every issue/PR belonging to a program epic (e.g. `epic:ai-stack`,
   `epic:deployment`); the epic's own umbrella issue carries `type:umbrella`.
 - `wave:` — scheduling band: `v1`, `v1-min`, `defer`. It does not determine the milestone (see

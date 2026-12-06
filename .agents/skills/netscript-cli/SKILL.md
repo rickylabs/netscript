@@ -1,6 +1,6 @@
 ---
 name: netscript-cli
-description: NetScript CLI, scaffold, maintainer, plugin, and E2E command guide. Use whenever a task mentions netscript init, netscript-dev, maintainer CLI, scaffold output, generated projects, plugin install/sync/list/doctor, generate plugins/runtime-schemas, DB/service commands, Aspire scaffold validation, full CLI E2E, or OpenHands requests to run CLI scaffold suites.
+description: NetScript CLI, scaffold, maintainer, plugin, and E2E command guide. Use whenever a task mentions netscript init, netscript-dev, maintainer CLI, scaffold output, generated projects, plugin install/sync/list/doctor, generate plugins/runtime-schemas, DB/service commands, Aspire scaffold validation, or full CLI E2E.
 ---
 
 # NetScript CLI
@@ -54,8 +54,7 @@ the generated Aspire runtime left running for inspection. `scaffold.plugins` is 
 plugin scaffold and diagnostic suite; it does not run DB init/generate/seed or Aspire runtime
 behavior.
 
-OpenHands prompt template (dispatch it with `dispatch-openhands.ts` and the explicit
-provider/model/effort selected from `.llm/harness/workflow/lane-policy.md`):
+Delegated validation prompt template:
 
 ```text
 use harness

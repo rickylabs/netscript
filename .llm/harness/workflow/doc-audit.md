@@ -1,10 +1,10 @@
 # Documentation Audit Profile
 
-This profile governs documentation changesets under the 2026-09-04 delegation matrix. Route the
-writer through the workload tier's `documentation` cell and route accuracy review through the same
-tier's `implementation_evaluation` cell. The active matrix and different-vendor-family rule in
-[`lane-policy.md`](./lane-policy.md) are authoritative; historical `docs_audit` and `docs_polish`
-lane names are deserialize-only.
+This profile governs documentation changesets under the routing policy in the `routing` section of
+[`harness.config.json`](../../../harness.config.json). Pick the writer from the task's build
+role and the accuracy reviewer from its review role. The policy and different-vendor-family rule
+summarized in [`lane-policy.md`](./lane-policy.md) are authoritative; historical `docs_audit` and
+`docs_polish` lane names are deserialize-only.
 
 ## Pipeline
 
@@ -14,7 +14,7 @@ lane names are deserialize-only.
 3. **Fix** — re-steer the same writer session on the same model. A fresh fixer is exceptional and
    must be justified in the run log.
 4. **Re-audit** — re-steer the same evaluator session. Documentation has a hard maximum of two
-   evaluation rounds regardless of the tier's larger IMPL-EVAL allowance.
+   evaluation rounds, below the general iterative-review allowance.
 5. **Polish** — the writer edits in place for voice, flow, and precision after accuracy passes.
 6. **Merge** — only after the exact-head gates and substantive review are green.
 
@@ -26,8 +26,8 @@ baseline drift, and false completeness claims only become visible at changeset s
 The writer and evaluator must be separate sessions from different vendor families. If the first
 evaluator candidate conflicts with the selected writer, skip it and continue the declared evaluator
 chain. Every accuracy gate is executed by the evaluator; generator claims are not gate evidence.
-Record workload tier, requested/observed identities, exact head, fallback reason, and any paid-route
-expense decision.
+Record the task and role, requested/observed identities, exact head, fallback reason, and any
+paid-route expense decision.
 
 ## Polish doctrine
 
