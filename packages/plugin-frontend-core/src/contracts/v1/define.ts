@@ -14,10 +14,10 @@ import {
 import {
   assertBudgets,
   assertKindFields,
+  assertMountBase,
   assertRequires,
+  describeValue,
   invalid,
-  isPlainRecord,
-  ownField,
 } from './authoring-checks.ts';
 import {
   APP_FAMILY,
@@ -38,7 +38,7 @@ import type {
   ProcedureContribution,
   RouteContribution,
 } from './kinds.ts';
-import { snapshotAuthoring } from './snapshot.ts';
+import { isDescriptorSchemaSlot, isPlainRecord, ownField, snapshotAuthoring } from './snapshot.ts';
 import type { ZoneContribution } from './zones.ts';
 
 /**
@@ -100,15 +100,18 @@ const GROUP_KINDS = [
  * Compile a keyed definition into one frozen `app` envelope. Contributions are emitted grouped by
  * kind (routes, zones, descriptors, islands, nav, procedures), in authored order within a group.
  *
- * Every authored value is snapshotted into frozen data before it is validated, so editing the
- * definition afterwards never changes the envelope. Standard Schema instances are the exception:
- * they are opaque and kept by reference, never copied or frozen.
+ * Every authored value is read through own data properties and snapshotted into frozen plain
+ * data before it is validated, so no getter runs and editing the definition afterwards never
+ * changes the envelope. The one exception is a Standard Schema in a descriptor's schema slots
+ * (`schema`, and each tab's `inputSchema` and `outputSchema`): it is opaque and kept by reference,
+ * never copied or frozen. Anywhere else, a `~standard` key is ordinary data.
  *
  * @param definition The keyed authoring form.
  * @returns A frozen {@linkcode AppContributionEnvelope} with `contract` set to `APP_FAMILY`.
- * @throws {ContributionContractError} When the plugin kind, base, a contribution's kind, id,
- *   payload major, order hint, kind-specific fields, an id repeated within the envelope, a
- *   procedure request, or a budget is invalid, or when authored data is not portable.
+ * @throws {ContributionContractError} When the plugin kind, base path, a contribution's kind, id,
+ *   payload major, order hint, kind-specific fields (including every module reference, which must
+ *   be a package-relative path), an id repeated within the envelope, a procedure request, or a
+ *   budget is invalid, or when authored data is not portable.
  *
  * @example A plugin with one route and one nav entry
  * ```ts
@@ -144,20 +147,18 @@ const GROUP_KINDS = [
  */
 export function defineFrontend(definition: FrontendDefinition): AppContributionEnvelope {
   if (!isPlainRecord(definition)) {
-    throw invalid('a frontend definition must be a plain object', 'definition');
+    throw invalid('a frontend definition must be a plain object');
   }
   const pluginKind = ownField(definition, 'pluginKind');
   if (!isContributionId(pluginKind)) {
     throw invalid(
-      `pluginKind "${String(pluginKind)}" must be a lowercase slug`,
-      String(pluginKind),
+      `pluginKind ${describeValue(pluginKind)} must be a lowercase slug`,
+      typeof pluginKind === 'string' ? pluginKind : undefined,
     );
   }
-  const authored: object = snapshotAuthoring(definition, pluginKind);
+  const authored: object = snapshotAuthoring(definition, pluginKind, isFrontendSchemaSlot);
   const base = ownField(authored, 'base');
-  if (base !== undefined && (typeof base !== 'string' || !base.startsWith('/'))) {
-    throw invalid(`base "${String(base)}" must start with "/"`, pluginKind);
-  }
+  assertMountBase(base, pluginKind);
 
   const contributions: AppContributionBase[] = [];
   const ids = new Set<string>();
@@ -212,11 +213,21 @@ function readGroup(
     }
     const declared = ownField(item, 'kind');
     if (declared !== kind) {
-      const id = String(ownField(item, 'id'));
-      throw invalid(`"${id}" is listed under ${group} but declares kind "${String(declared)}"`, id);
+      const id = ownField(item, 'id');
+      throw invalid(
+        `${describeValue(id)} is listed under ${group} but declares kind ${
+          describeValue(declared)
+        }`,
+        typeof id === 'string' ? id : pluginKind,
+      );
     }
     return item as AppContributionBase & { readonly kind: string };
   });
+}
+
+/** A descriptor's schema slots, inside a frontend definition's `descriptors` list. */
+function isFrontendSchemaSlot(path: readonly string[]): boolean {
+  return path[0] === 'descriptors' && path[1] === '*' && isDescriptorSchemaSlot(path.slice(2));
 }
 
 /**
@@ -242,10 +253,12 @@ export type AppDescriptorInput<Z extends DescriptorTarget, S extends DescriptorS
 >;
 
 /**
- * Build one frozen `descriptor` contribution. The authored fields are snapshotted into frozen
- * data. A Standard Schema is opaque and kept by reference; it is never copied or frozen. A JSON
- * Schema must be portable JSON (plain objects, arrays, strings, finite numbers, booleans, and
- * `null`) and is snapshotted like any other authored data. Tab schemas follow the same rules.
+ * Build one frozen `descriptor` contribution from a plain input object. The authored fields are
+ * read through own data properties and snapshotted into frozen plain data. A Standard Schema in
+ * `schema` or a tab's `inputSchema` or `outputSchema` is opaque and kept by reference; it is never
+ * copied or frozen, and it must expose `~standard` and its fields as data or through its own
+ * prototype. A JSON Schema must be portable JSON (plain objects, arrays, strings, finite numbers,
+ * booleans, and `null`) and is snapshotted like any other authored data.
  *
  * @param input The descriptor fields without `kind`.
  * @returns A frozen {@linkcode AppDescriptorContribution} with `kind: 'descriptor'`.
@@ -282,7 +295,10 @@ export type AppDescriptorInput<Z extends DescriptorTarget, S extends DescriptorS
 export function defineAppDescriptor<Z extends DescriptorTarget, S extends DescriptorSchema>(
   input: AppDescriptorInput<Z, S>,
 ): AppDescriptorContribution<Z, S> {
-  const snapshot = snapshotAuthoring(input, 'descriptor');
+  if (!isPlainRecord(input)) {
+    throw invalid('descriptor input must be a plain object');
+  }
+  const snapshot = snapshotAuthoring(input, 'descriptor', isDescriptorSchemaSlot);
   const descriptor: AppDescriptorContribution = Object.freeze({
     ...snapshot,
     kind: 'descriptor' as const,

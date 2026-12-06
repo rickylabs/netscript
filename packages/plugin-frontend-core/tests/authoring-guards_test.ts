@@ -51,6 +51,37 @@ const UNSAFE_MODULE_REFS: readonly unknown[] = [
   '',
   42,
   null,
+  // Double encoding and encoded NUL survive a single decode.
+  './%252e%252e/x',
+  './%252e%252e%252fetc/passwd',
+  './a%252fb',
+  './a%255cb',
+  './a%00b',
+  // Query and fragment suffixes are not module paths (`?url` CSS imports are forbidden).
+  './frontend/view.css?url',
+  './frontend/view#../x',
+  // Compatibility forms that NFKC-normalize to a dot, a slash or a backslash, and other non-ASCII.
+  './\uFF0E\uFF0E/x',
+  './a\uFF0Fb',
+  './a\uFF3Cb',
+  './\u2024\u2024/x',
+  './caf\u00e9.css',
+  // Control characters, whitespace, drive colons, quotes and backticks.
+  './a\nb',
+  './a\rb',
+  './a\tb',
+  './a\x7fb',
+  './.. ',
+  './ ..',
+  './a b',
+  './C:/Windows/win.ini',
+  "./a'b",
+  './a"b',
+  './a`b',
+  // Segments that end in a dot, which Windows strips.
+  './a./b',
+  './a/b.',
+  './...',
 ];
 
 /** Every module-reference field, with the group and base contribution that carries it. */
@@ -108,6 +139,29 @@ Deno.test('module refs: list fields must be arrays, and safe references are acce
     }],
   });
   assertEquals(envelope.contributions.length, 1);
+});
+
+Deno.test('module refs: Fresh route file names are accepted on every field', () => {
+  const freshRefs = [
+    './routes/(admin)/[id].tsx',
+    './routes/[...slug].tsx',
+    './frontend/@scope/view_v2-final.ts',
+    './routes/_layout.tsx',
+    './frontend/a.b.c/index.module.css',
+  ];
+  for (const { group, base, field, list } of MODULE_REF_FIELDS) {
+    for (const ref of freshRefs) {
+      const envelope = define({
+        pluginKind: 'workers',
+        [group]: [{ ...base, [field]: list ? [ref] : ref }],
+      });
+      assertEquals(
+        (envelope as { contributions: unknown[] }).contributions.length,
+        1,
+        `${group}.${field} = ${ref}`,
+      );
+    }
+  }
 });
 
 Deno.test('definition: top-level accessors are never invoked', () => {

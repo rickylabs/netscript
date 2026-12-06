@@ -7,7 +7,7 @@
 
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { AppContributionBase } from './app-family.ts';
-import { isPlainRecord, ownField } from './authoring-checks.ts';
+import { isPlainRecord, ownField } from './snapshot.ts';
 import type { AppZoneId } from './zones.ts';
 
 /**
