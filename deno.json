@@ -73,6 +73,7 @@
     "aspire:bump": "deno run --allow-read --allow-write --allow-net=api.nuget.org .llm/tools/deps/aspire-bump.ts",
     "version:bump": "deno run --allow-read --allow-write --allow-run --allow-env .llm/tools/deps/bump-version.ts",
     "harness:config": "deno run --no-lock --allow-read .llm/tools/harness-config/routing-matrix.ts",
+    "harness:config:validate": "deno run --no-lock --allow-read --allow-write --allow-run=git,deno .llm/tools/harness-config/validate.ts",
     "design:sync": "deno run --no-lock --allow-read --allow-write --allow-run --allow-env tools/design-sync/mod.ts",
     "docs:links": "deno run --no-lock --allow-read .llm/tools/validation/check-internal-doc-links.ts --pretty",
     "docs:exports-drift": "deno run --no-lock --allow-read --allow-run=deno .llm/tools/docs/check-exports-drift.ts",
