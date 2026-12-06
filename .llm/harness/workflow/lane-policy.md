@@ -7,13 +7,13 @@ tasks, review rules, subscription order, and override rules. The same file names
 verification `commands` and the `gates` that run them.
 
 This page summarizes the routing section and adds the process rules around it; it is not a second
-routing table. rickylabs/harness#846 will ship the file's JSON Schema and validator, and NetScript
-is the reference instance: Harness uses this repository's `harness.config.json` as its validator's
-test fixture.
+routing table. Validation is owned by Harness's `harness-config validate` at the commit pinned by
+`NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`, run locally via
+`deno task harness:config:validate` and enforced in the required CI `quality` job.
 
 Inspect the routing with `deno task harness:config`. Use `--role <role>` or `--task <task>` for one
-entry and `--json` for automation. The viewer and resolver read only the root
-`harness.config.json`. Do not reconstruct routes with `sed`, `grep` or `awk`.
+entry and `--json` for automation. The viewer shim reads only the root `harness.config.json`. Do not
+reconstruct routes with `sed`, `grep` or `awk`.
 
 ## Summary
 
@@ -108,15 +108,13 @@ OpenRouter is the last resort and never serves heavy-priced models.
    PR only to keep iterating.
 7. No model literals in compiled TypeScript: models live only in the policy and in live discovery.
 
-The loader (`../../tools/harness-config/harness-config.ts`) validates the whole file. It reads only
-the root `harness.config.json` and requires `version: 1`. It refuses unknown keys at every level,
-reserved names, unknown role or model references, a model with both or neither of `id` and
-`latest`, a missing `routing` or `routing.tasks.default`, an `iterate` role other than
-`review.iterativeRole`, an unknown override scope, an `override.locked` path that names no key under
-`routing`, a label that selects more than one task, a gate that names an unknown command, an
-extension without its own `version`, and any string value other than `$schema` that starts with `/`,
-`~` or a drive letter or contains `://`. The resolver is
-`../../tools/harness-config/model-routing.ts`.
+Harness's `harness-config validate` (pinned via `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`,
+invoked by `deno task harness:config:validate` and enforced in CI) is the validator authority for
+the root `harness.config.json`: it checks `version: 1`, strict keys, role/model/task references,
+`id`/`latest` exclusivity, review and override rules, gate command references, extension versions,
+and machine-local path exclusions. NetScript keeps no duplicate validator or resolver;
+`../../tools/harness-config/harness-config.ts` is a thin viewer-only reader shim until
+`rickylabs/harness#849` ships `harness-config resolve --role/--task --json`.
 
 ## Evaluation
 
@@ -161,8 +159,11 @@ The #2801 matrix itself is recorded word for word in
 ## Fallback launcher boundary
 
 NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Any fallback
-launcher lives in the Harness repository. `.llm/tools/harness-config/` is a temporary loader and
-viewer bridge until `rickylabs/harness#846` ships the JSON Schema and validator.
+launcher lives in the Harness repository. Validation of `harness.config.json` runs Harness's
+`harness-config validate` at the pinned SHA (`deno task harness:config:validate`, plus CI);
+`.llm/tools/harness-config/` keeps only the viewer shim (`deno task harness:config`) until
+`rickylabs/harness#849` ships `harness-config resolve`, alongside the doc-parity test and rule-7
+guard.
 
 ## Legacy boundary
 

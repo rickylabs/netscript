@@ -4,7 +4,12 @@
  * the generated summary in `.llm/harness/workflow/lane-policy.md`, which a parity test checks.
  */
 
-import { loadHarnessConfig, type RoleStep, type RoutingPolicy } from './harness-config.ts';
+import {
+  HarnessConfigError,
+  loadHarnessConfig,
+  type RoleStep,
+  type RoutingPolicy,
+} from './harness-config.ts';
 import { normalizeTaskArguments } from '../maint/task-arguments.ts';
 
 const USAGE = 'Usage: deno task harness:config [--role <role> | --task <task>] [--json]';
@@ -128,16 +133,26 @@ function main(): number {
     console.error(`Unknown task "${task}". Tasks: ${Object.keys(policy.tasks).join(', ')}.`);
     return 3;
   }
-  if (json) {
-    const selected = role !== undefined
-      ? { role, chain: policy.roles[role] }
-      : task !== undefined
-      ? { task, roles: policy.tasks[task] }
-      : policy;
-    console.log(JSON.stringify(selected, null, 2));
-  } else if (role !== undefined) console.log(roleLine(policy, role));
-  else if (task !== undefined) console.log(taskLine(policy, task));
-  else console.log(renderRoutingSummary(policy));
+  let output: string;
+  try {
+    if (json) {
+      const selected = role !== undefined
+        ? { role, chain: policy.roles[role] }
+        : task !== undefined
+        ? { task, roles: policy.tasks[task] }
+        : policy;
+      output = JSON.stringify(selected, null, 2);
+    } else if (role !== undefined) output = roleLine(policy, role);
+    else if (task !== undefined) output = taskLine(policy, task);
+    else output = renderRoutingSummary(policy);
+  } catch (error) {
+    // The shim enforces no rules, so a structurally odd file can break rendering. Report it as
+    // an unreadable config rather than crashing.
+    const detail = error instanceof Error ? error.message : String(error);
+    console.error(new HarnessConfigError(`cannot be rendered (${detail})`).message);
+    return 5;
+  }
+  console.log(output);
   return 0;
 }
 
