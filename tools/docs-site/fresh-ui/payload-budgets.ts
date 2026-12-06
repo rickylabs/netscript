@@ -45,6 +45,10 @@ export const PAYLOAD_BUDGETS = {
   //   attribute-chip, file-tree, figure, toc, anchor-nav, ruled-grid, hero, direction; +292 gzip)
   //   and the audited stats-grid and data-table parts in the workspace preview: measured 38,506
   //   gzip (105,441 raw, within the raw ceiling); gzip raised to the next 100 bytes.
+  // + #2584 the docs search palette script now loads on first use (the shell keeps the trigger,
+  //   shortcuts and dialog lifecycle) and Direction no longer pulls cloneElement into the shared
+  //   Preact chunk: browser-measured initial /create JavaScript 100,236 raw / 36,567 gzip after the
+  //   two-pane builder merge (39,098 gzip before); ceilings unchanged.
   builderJavaScript: { raw: 120_000, gzip: 38_600 },
   builderPresets: { raw: 16_000, gzip: 4_000 },
 } as const;

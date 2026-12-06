@@ -3,15 +3,7 @@
  * @layer 2
  * @description Applies local native direction to the caller's HTML boundary without an extra wrapper.
  */
-import {
-  cloneElement,
-  type ComponentChildren,
-  h,
-  isValidElement,
-  type JSX,
-  type Ref,
-  type VNode,
-} from 'preact';
+import { type ComponentChildren, h, isValidElement, type JSX, type Ref, type VNode } from 'preact';
 
 /** Native container tags supported by the JSX-safe boundary form. */
 export type DirectionBoundary =
@@ -86,7 +78,15 @@ export function Direction(
   if ('data-scope' in children.props || 'data-part' in children.props) {
     throw new TypeError('Direction requires an unscoped boundary; nest components inside it');
   }
-  return cloneElement(children, attributes);
+  // Same result as cloneElement for a native element: the child's key, ref, props and children,
+  // with the boundary attributes on top. Using h keeps cloneElement out of every Preact bundle.
+  const { key, ref } = children;
+  return h<JSX.HTMLAttributes<HTMLElement>>(children.type, {
+    key,
+    ref,
+    ...children.props,
+    ...attributes,
+  });
 }
 
 /** Alias of Direction with the same local, single-boundary native semantics. */

@@ -85,6 +85,28 @@ Deno.test('Direction preserves the existing boundary identity and owns only dire
   );
 });
 
+Deno.test('Direction child boundary keeps key and children; boundaryRef replaces the child ref', () => {
+  const childRef = createRef<HTMLElement>();
+  const boundaryRef = createRef<HTMLElement>();
+  const content = h('p', {}, 'Content');
+  const child = h('div', { key: 'kept', ref: childRef, id: 'region' }, content);
+  const kept = Direction({ dir: 'rtl', children: child });
+  assertEquals(kept.key, 'kept');
+  assertEquals(kept.ref, childRef);
+  assertEquals(kept.props.children, content);
+  assertEquals(kept.props.id, 'region');
+  const replaced = Direction({ dir: 'rtl', boundaryRef, title: 'Region', children: child });
+  assertEquals(replaced.key, 'kept');
+  assertEquals(replaced.ref, boundaryRef);
+  assertEquals(replaced.props.children, content);
+  assertEquals(replaced.props.title, 'Region');
+  assertEquals('ref' in replaced.props, false);
+  assertEquals(
+    render(replaced),
+    '<div id="region" title="Region" dir="rtl" data-dir="rtl" data-scope="direction" data-part="root"><p>Content</p></div>',
+  );
+});
+
 Deno.test('Direction rejects invalid and already scoped boundaries on the server', () => {
   for (
     const children of [

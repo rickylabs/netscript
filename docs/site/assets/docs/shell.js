@@ -54,6 +54,76 @@ if (sidebar && drawer instanceof HTMLDialogElement && trigger) {
 }
 root.classList.add('js');
 
+// The search palette script loads on first use. The shell owns the dialog lifecycle: trigger,
+// shortcuts, Escape, focus return and the reload fallback, so they work before the script arrives.
+const searchDialog = document.querySelector('#search-dialog');
+const searchTrigger = document.querySelector('[data-search-trigger]');
+let searchModule;
+let searchOpener;
+function openSearch() {
+  if (!(searchDialog instanceof HTMLDialogElement) || searchDialog.open) return;
+  searchOpener = document.activeElement;
+  searchDialog.returnValue = '';
+  searchDialog.showModal();
+  searchTrigger?.setAttribute('aria-expanded', 'true');
+  // Focus first, so a query typed while the script loads lands in the field.
+  searchDialog.querySelector('#search-query').focus();
+  searchModule ??= import('./search.js');
+  searchModule.then((search) => search.opened(), () => {
+    // A failed load keeps the trigger usable: the next open tries again.
+    searchModule = undefined;
+    if (!searchDialog.open) return;
+    searchDialog.dataset.state = 'error';
+    searchDialog.querySelector('[data-search-status]').textContent =
+      'Search is unavailable. Reload the page or browse the documentation navigation.';
+    searchDialog.querySelector('[data-search-count]').textContent = 'Pagefind unavailable';
+    searchDialog.querySelector('[data-search-retry]').hidden = false;
+  });
+}
+searchTrigger?.addEventListener('click', (event) => {
+  event.preventDefault();
+  openSearch();
+});
+searchTrigger?.addEventListener('keydown', (event) => {
+  if (event.key === ' ') {
+    event.preventDefault();
+    openSearch();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (searchDialog?.open) searchDialog.close();
+    else openSearch();
+  }
+});
+searchDialog?.querySelector('#search-query').addEventListener('keydown', (event) => {
+  // Enter never submits the dialog form; the palette opens the selected result.
+  if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+});
+searchDialog?.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    searchDialog.close();
+  }
+});
+searchDialog?.addEventListener('click', (event) => {
+  if (event.target === searchDialog) searchDialog.close();
+});
+searchDialog?.querySelector('[data-search-retry]').addEventListener(
+  'click',
+  () => location.reload(),
+);
+searchDialog?.addEventListener('close', () => {
+  if (searchDialog.open) return;
+  searchTrigger?.setAttribute('aria-expanded', 'false');
+  // Opening a result navigates away; any other close returns focus to where search opened.
+  if (
+    searchDialog.returnValue !== 'navigate' && searchOpener instanceof HTMLElement &&
+    searchOpener.isConnected
+  ) searchOpener.focus();
+});
+
 // Keep the standard Pagefind UI independent of the palette, and load it on demand.
 const fallback = document.querySelector('#search-fallback');
 let fallbackReady = false;
