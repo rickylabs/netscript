@@ -29,6 +29,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/database": [".","./adapters","./adapters/mssql","./adapters/mysql","./adapters/postgres","./commands","./commands/postgres","./connection-strings/postgres","./extensions","./pg-fast","./ports","./scripts","./testing","./tracing"],
 
+  "@netscript/devtools-core": [".","./contracts/v1"],
+
   "@netscript/directory-ldap": ["."],
 
   "@netscript/fresh": [".","./ai","./ai/sandbox","./builders","./defer","./defer/island","./desktop","./error","./form","./interactive","./navigation","./query","./route","./server","./streams","./testing","./vite"],
@@ -54,6 +56,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
   "@netscript/plugin-auth-core": [".","./authenticator","./config","./contracts/v1","./domain","./ports","./presets","./sdk","./streams","./telemetry","./testing"],
 
   "@netscript/plugin-directory-core": [".","./domain","./ports","./testing"],
+
+  "@netscript/plugin-frontend-core": [".","./contracts/v1","./discovery"],
 
   "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
 

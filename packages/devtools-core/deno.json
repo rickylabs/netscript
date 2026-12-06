@@ -1,0 +1,32 @@
+{
+  "name": "@netscript/devtools-core",
+  "version": "0.0.10",
+  "description": "Contribution spine for NetScript plugin UI: family envelope, host-assigned identity, deterministic zone ordering, six-state diagnosis, and the DevTools family vocabulary.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./contracts/v1": "./src/contracts/v1/mod.ts"
+  },
+  "imports": {
+    "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
+    "@std/assert": "jsr:@std/assert@^1"
+  },
+  "tasks": {
+    "check": "deno check mod.ts src/contracts/v1/mod.ts",
+    "test": "deno test --allow-read tests/",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "tests/**",
+      "**/*_test.ts",
+      "**/*.test.ts"
+    ]
+  }
+}
