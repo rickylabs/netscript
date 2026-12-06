@@ -94,7 +94,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - the README quick-start example matches the current public API,
 - `build()` returns an immutable definition,

@@ -9,12 +9,14 @@ order: 1
 # Compare NetScript
 
 Choose by the application you need to operate. NetScript is most useful when services, background
-work and the browser need shared contracts and resource wiring. These six cases show that fit;
-they do not rank frameworks by speed or count files as a proxy for maintainability.
+work and the browser need shared contracts and resource wiring. The two scenario guides examine those
+boundaries directly, and [production benchmarks](/comparisons/benchmarks/) measure verified
+throughput, tail latency, memory, cold start, and sidecar footprint across 12 frameworks.
 
-{{ comp.cardsGrid({ columns: 2, cards: [
+{{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Web apps", title: "Live dashboard, versioned SaaS, admin form", body: "Three service-backed web cases, with checked NetScript code and the usual alternatives.", href: "/comparisons/frontend/" },
-  { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" }
+  { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" },
+  { eyebrow: "Benchmarks", title: "Production & subsystem benchmarks (v0.0.11)", body: "Verified 1/2/4 vCPU PG 18 SLO scaling, 12-framework MySQL/PG baselines, and S1–S11 telemetry.", href: "/comparisons/benchmarks/" }
 ] }) }}
 
 ## Capability table

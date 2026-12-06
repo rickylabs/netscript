@@ -9,8 +9,8 @@ export interface PluginComposition {
   /**
    * Collection axes merged across every plugin.
    *
-   * Single-valued axes (`aspire`, `doctor`) are plugin-owned module paths and are not merged; read
-   * them from each entry of `plugins`.
+   * Single-valued axes (`aspire`, `doctor`, `frontend`) are plugin-owned module references and are
+   * not merged; read them from each entry of `plugins`.
    */
   readonly contributions: PluginContributions;
 }

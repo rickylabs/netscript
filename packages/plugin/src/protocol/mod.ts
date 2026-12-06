@@ -9,6 +9,12 @@ export {
   PLUGIN_MANIFEST_SCHEMA_VERSION,
   PluginInstallerManifestSchema,
 } from './manifest.ts';
+export { validateFrontendPointerAtGenerateTime } from './frontend-pointer.ts';
+export type {
+  FrontendContributionPointer,
+  FrontendFramework,
+  FrontendPointerValidationResult,
+} from './frontend-pointer.ts';
 export type {
   PluginDatabaseRequirement,
   PluginInstallerManifest,

@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertRejects } from '@std/assert';
 import { join, relative } from '@std/path';
 import * as windows from '@std/path/windows';
 import {
@@ -24,10 +24,7 @@ Deno.test('consumer lock selection honors string and object paths without writin
       await prepareLock(root, path);
       const before = await snapshot(root);
       const lockBytes = await Deno.readFile(join(root, path));
-      assertEquals(
-        await readConsumerInspectionLock(root),
-        lockBytes,
-      );
+      assertEquals(await readConsumerInspectionLock(root), { status: 'present', bytes: lockBytes });
       assertEquals((await probe(root)).status, 'resolved');
       assertEquals(await Deno.readFile(join(root, path)), lockBytes);
       assertEquals(await snapshot(root), before);
@@ -59,12 +56,60 @@ Deno.test('consumer lock on another Windows volume keeps absolute authority and 
     try {
       Deno.open = (path, options) => open(remap(path), options);
       Deno.lstat = (path) => lstat(remap(path));
-      assertEquals(await readConsumerInspectionLock(root), expected);
+      assertEquals(await readConsumerInspectionLock(root), { status: 'present', bytes: expected });
     } finally {
       Deno.open = open;
       Deno.lstat = lstat;
     }
     assertEquals(await Deno.readFile(join(root, 'deno.lock')), expected);
+  });
+});
+
+const LOCK = '{\n  "version": "5"\n}\n';
+
+Deno.test('consumer lock state distinguishes present, absent, disabled and unconfigured', async () => {
+  await withProject(async (root) => {
+    assertEquals(await readConsumerInspectionLock(root), { status: 'absent' });
+    await Deno.writeTextFile(join(root, 'deno.lock'), LOCK);
+    assertEquals(await readConsumerInspectionLock(root), {
+      status: 'present',
+      bytes: new TextEncoder().encode(LOCK),
+    });
+    await Deno.writeTextFile(join(root, 'deno.json'), '{ "lock": false }\n');
+    assertEquals(await readConsumerInspectionLock(root), { status: 'disabled' });
+    await Deno.remove(join(root, 'deno.json'));
+    assertEquals(await readConsumerInspectionLock(root), { status: 'unconfigured' });
+  });
+});
+
+Deno.test('consumer lock selection reads deno.jsonc only when there is no deno.json', async () => {
+  await withProject(async (root) => {
+    await Deno.remove(join(root, 'deno.json'));
+    await Deno.mkdir(join(root, 'locks'));
+    await Deno.writeTextFile(join(root, 'deno.jsonc'), '// project\n{ "lock": "locks/a.lock" }\n');
+    await Deno.writeTextFile(join(root, 'locks', 'a.lock'), LOCK);
+    assertEquals(await readConsumerInspectionLock(root), {
+      status: 'present',
+      bytes: new TextEncoder().encode(LOCK),
+    });
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}\n');
+    assertEquals(await readConsumerInspectionLock(root), { status: 'absent' });
+  });
+});
+
+Deno.test('a linked lock, an invalid configuration or an unreadable lock throws', async () => {
+  await withProject(async (root) => {
+    await Deno.writeTextFile(join(root, 'elsewhere.lock'), LOCK);
+    await Deno.symlink(join(root, 'elsewhere.lock'), join(root, 'deno.lock'));
+    await assertRejects(() => readConsumerInspectionLock(root), Error, 'Linked paths');
+    await Deno.remove(join(root, 'deno.lock'));
+    for (const config of ['{ "lock": 5 }', '{ "lock": ', '[]', '{ "lock": { "path": 1 } }']) {
+      await Deno.writeTextFile(join(root, 'deno.json'), config);
+      await assertRejects(() => readConsumerInspectionLock(root));
+    }
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}\n');
+    await Deno.mkdir(join(root, 'deno.lock'));
+    await assertRejects(() => readConsumerInspectionLock(root), Error, 'Invalid inspection file');
   });
 });
 
