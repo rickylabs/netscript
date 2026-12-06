@@ -1,6 +1,7 @@
 import { assertNativeDenoAppHost } from '../../../../kernel/adapters/aspire/apphost-package-dependencies.ts';
 import { createInstalledRuntimeRegistryGenerator } from '../../generate/plugins/installed-runtime-registry-generator.ts';
 import type { GenerateInstalledPluginRegistries } from '../../generate/plugins/generate-installed-plugin-registries.ts';
+import type { GenerateContributionRegistries } from '../../generate/replace-set/emit-all-registries.ts';
 import { reconcileBrowserAuth } from '../../../../kernel/adapters/plugin/browser-auth-reconciler.ts';
 import {
   parsePluginManifest,
@@ -93,6 +94,9 @@ export interface InstallPluginDependencies
   extends RenderPluginDependencies, PluginOwnedScaffoldDependencies {
   /** Installed manifest-driven registry producer; tests may inject a recording producer. */
   readonly generateRegistries?: GenerateInstalledPluginRegistries;
+
+  /** Transactional frontend and DevTools contribution registry emitter (L12). */
+  readonly generateFrontendRegistries?: GenerateContributionRegistries;
 
   /** Plugin kind registry. */
   readonly registry?: PluginKindRegistry;
@@ -831,22 +835,26 @@ export async function compileInstalledPluginRegistries(
     readonly fs: FileSystemPort;
     readonly processRunner?: ProcessPort;
     readonly generateRegistries?: GenerateInstalledPluginRegistries;
+    readonly generateFrontendRegistries?: GenerateContributionRegistries;
   },
 ): Promise<void> {
-  if (!resolvedPlugin) return;
-  const declaresRuntime = resolvedPlugin.source.kind === 'local-path'
-    ? await dependencies.fs.exists(join(resolvedPlugin.source.path, 'scaffold.runtime.json'))
-    : Object.keys(resolvedPlugin.descriptor.versionMetadata.files).some((path) =>
-      path.replace(/^\//, '') === 'scaffold.runtime.json'
-    );
-  if (!declaresRuntime) return;
-  const generate = dependencies.generateRegistries ??
-    (dependencies.processRunner
-      ? createInstalledRuntimeRegistryGenerator({
-        fs: dependencies.fs,
-        process: dependencies.processRunner,
-        fetchManifest: (url) => fetch(url, { headers: { Accept: 'application/json' } }),
-      })
-      : undefined);
-  await generate?.({ projectRoot, dryRun: false });
+  if (resolvedPlugin) {
+    const declaresRuntime = resolvedPlugin.source.kind === 'local-path'
+      ? await dependencies.fs.exists(join(resolvedPlugin.source.path, 'scaffold.runtime.json'))
+      : Object.keys(resolvedPlugin.descriptor.versionMetadata.files).some((path) =>
+        path.replace(/^\//, '') === 'scaffold.runtime.json'
+      );
+    if (declaresRuntime) {
+      const generate = dependencies.generateRegistries ??
+        (dependencies.processRunner
+          ? createInstalledRuntimeRegistryGenerator({
+            fs: dependencies.fs,
+            process: dependencies.processRunner,
+            fetchManifest: (url) => fetch(url, { headers: { Accept: 'application/json' } }),
+          })
+          : undefined);
+      await generate?.({ projectRoot, dryRun: false });
+    }
+  }
+  await dependencies.generateFrontendRegistries?.({ projectRoot, dryRun: false });
 }

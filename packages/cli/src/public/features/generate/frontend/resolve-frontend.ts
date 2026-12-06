@@ -1,0 +1,428 @@
+/**
+ * Resolve, validate, order, and collision-check `app` frontend contributions (#930).
+ *
+ * @module
+ */
+
+import {
+  APP_FAILURE_POLICY,
+  APP_FAMILY,
+  APP_NAV_ZONE_IDS,
+  APP_ZONE_IDS,
+  type AppHostDescriptor,
+  assertHostFamilyWindows,
+  assertHostZoneWindows,
+  type ContributionIdentity,
+  DEFAULT_LIMIT_PER_PLUGIN,
+  failsInstall,
+  findIdentityCollisions,
+  type FrontendBudgets,
+  fullyQualifiedContributionId,
+  type IdentityClaim,
+  INSPECTOR_SECTIONS_TARGET,
+  isContributionId,
+  type NavContribution,
+  planZoneContributions,
+  routeEnvelope,
+} from '@netscript/plugin-frontend-core';
+import { DEVTOOLS_FAMILY } from '@netscript/devtools-core';
+import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
+import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import {
+  type AppFrontendHostConfig,
+  type AttributedContributionDiagnosis,
+  DEFAULT_APP_RESERVED_PATHS,
+  FrontendEmissionError,
+  type ResolvedAppDescriptor,
+  type ResolvedAppFrontendPlan,
+  type ResolvedAppNav,
+  type ResolvedAppRoute,
+  type ResolvedAppZoneContribution,
+} from './contracts.ts';
+import {
+  assertNoBasePathCollisions,
+  assertNoRouteCollisions,
+  composeUrlPaths,
+  normalizeHostBasePath,
+  normalizePluginMountBase,
+  type PluginMountBaseClaim,
+} from './route-collisions.ts';
+import {
+  appendRequiredProcedures,
+  type AppPlanAccumulator,
+  isPlainRecord,
+  resolveNavContributions,
+  resolveNonNavContribution,
+  validateAppContributionBase,
+} from './resolve-frontend-items.ts';
+
+const ALL_APP_ZONE_VOCABULARY: readonly string[] = [
+  ...APP_ZONE_IDS,
+  ...APP_NAV_ZONE_IDS,
+  INSPECTOR_SECTIONS_TARGET,
+];
+
+/** Build a complete `AppHostDescriptor` from optional overrides. */
+export function buildAppHostDescriptor(config: AppFrontendHostConfig = {}): AppHostDescriptor {
+  const descriptor: AppHostDescriptor = {
+    host: 'app',
+    families: config.descriptor?.families ?? [APP_FAMILY],
+    zones: config.descriptor?.zones ?? ALL_APP_ZONE_VOCABULARY.map((id) => ({ id })),
+    reservedPaths: config.descriptor?.reservedPaths ?? DEFAULT_APP_RESERVED_PATHS,
+    limitPerPlugin: config.descriptor?.limitPerPlugin ?? DEFAULT_LIMIT_PER_PLUGIN,
+  };
+  assertHostFamilyWindows(descriptor.families);
+  assertHostZoneWindows(descriptor.zones);
+  return descriptor;
+}
+
+/** Validate, collision-check, and deterministically order all `app` frontend contributions. */
+export async function resolveAppFrontendPlan(
+  plugins: readonly LoadedPluginEnvelopes[],
+  hostConfig: AppFrontendHostConfig,
+  fs: FileSystemPort,
+): Promise<ResolvedAppFrontendPlan> {
+  const host = buildAppHostDescriptor(hostConfig);
+  const hostBasePath = normalizeHostBasePath(hostConfig.basePath);
+  const baseOverrides = hostConfig.basePathOverrides ?? {};
+  const sortedPlugins = [...plugins].sort((left, right) =>
+    compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
+    compareCodeUnits(left.identity.installationId, right.identity.installationId)
+  );
+
+  const identityClaims: IdentityClaim[] = [];
+  const identitiesByMount = new Map<string, ContributionIdentity>();
+  const mountBaseClaims: PluginMountBaseClaim[] = [];
+  const resolvedBases: Record<string, string> = {};
+  const budgetsByMount: Record<string, FrontendBudgets> = {};
+  const warnings: string[] = [];
+  const routesByInstallation = new Map<string, Map<string, ResolvedAppRoute>>();
+
+  const diagnoses: AttributedContributionDiagnosis[] = [];
+  const acc: AppPlanAccumulator = {
+    host,
+    hostBasePath,
+    approvedProcedures: hostConfig.approvedProcedures ?? new Set<string>(),
+    fs,
+    checkedModules: new Set<string>(),
+    cssSet: new Set<string>(),
+    diagnoses,
+    onDiagnosis: (identity, fullyQualifiedId, diagnosis) =>
+      handleAppDiagnosis(diagnoses, identity, fullyQualifiedId, diagnosis),
+    routes: [],
+    routeClaims: [],
+    rawZones: new Map(),
+    rawDescriptors: new Map(),
+    rawNav: new Map(),
+    islands: [],
+    procedures: [],
+  };
+
+  for (const plugin of sortedPlugins) {
+    let hasAppEnvelope = false;
+    let preferredBase: string | undefined;
+    let lockedPluginKind: string | undefined;
+    for (const [index, rawEnvelope] of plugin.envelopes.entries()) {
+      if (!isPlainRecord(rawEnvelope)) {
+        throw new FrontendEmissionError(
+          'invalid-envelope',
+          `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`,
+        );
+      }
+      const route = routeEnvelope(
+        { served: host.families, siblings: [DEVTOOLS_FAMILY] },
+        rawEnvelope.contract,
+      );
+      if (route.outcome === 'foreign-family') continue;
+      hasAppEnvelope = true;
+      if (route.outcome === 'window-mismatch') {
+        acc.diagnoses.push({
+          installationId: plugin.identity.installationId,
+          mountId: plugin.identity.mountId,
+          packageName: plugin.identity.packageName,
+          diagnosis: route.diagnosis,
+        });
+        if (failsInstall(APP_FAILURE_POLICY, route.diagnosis.state)) {
+          throw new FrontendEmissionError(
+            'diagnosis-blocked',
+            `Installation "${plugin.identity.installationId}" declares ${route.diagnosis.family}/v${route.diagnosis.declaredMajor}, outside host window [${
+              route.diagnosis.hostMajors.join(', ')
+            }].`,
+          );
+        }
+        continue;
+      }
+
+      const pluginKind = rawEnvelope.pluginKind;
+      if (!isContributionId(pluginKind)) {
+        throw new FrontendEmissionError(
+          'invalid-envelope',
+          `Installation "${plugin.identity.installationId}" declares invalid pluginKind ${
+            JSON.stringify(pluginKind)
+          }.`,
+        );
+      }
+      if (lockedPluginKind !== undefined && lockedPluginKind !== pluginKind) {
+        throw new FrontendEmissionError(
+          'invalid-envelope',
+          `Installation "${plugin.identity.installationId}" declares conflicting pluginKind values "${lockedPluginKind}" and "${pluginKind}".`,
+        );
+      }
+      lockedPluginKind = pluginKind;
+      const identity: ContributionIdentity = { ...plugin.identity, pluginKind };
+      identitiesByMount.set(identity.mountId, identity);
+      acc.checkedModules.add(plugin.entrypointSpecifier);
+
+      if (typeof rawEnvelope.base === 'string') preferredBase = rawEnvelope.base;
+      const pluginBase = normalizePluginMountBase(
+        baseOverrides[identity.mountId] ?? preferredBase ?? `/plugins/${identity.mountId}`,
+        identity.mountId,
+      );
+      const composedBase = composeUrlPaths(hostBasePath, pluginBase);
+      resolvedBases[identity.mountId] = composedBase;
+
+      if (isPlainRecord(rawEnvelope.budgets)) {
+        budgetsByMount[identity.mountId] = rawEnvelope.budgets as FrontendBudgets;
+      }
+      if (!Array.isArray(rawEnvelope.contributions)) {
+        throw new FrontendEmissionError(
+          'invalid-envelope',
+          `Installation "${identity.installationId}" envelope ${index} contributions must be an array.`,
+        );
+      }
+
+      const declaredRoutes = routesByInstallation.get(identity.installationId) ?? new Map();
+      routesByInstallation.set(identity.installationId, declaredRoutes);
+      const pendingNav: {
+        readonly identity: ContributionIdentity;
+        readonly raw: NavContribution;
+      }[] = [];
+
+      for (const rawItem of rawEnvelope.contributions) {
+        const base = validateAppContributionBase(rawItem, identity);
+        const fqId = fullyQualifiedContributionId(identity, base);
+        identityClaims.push({ identity, family: APP_FAMILY.family, id: base.id });
+        if (base.kind === 'nav') {
+          pendingNav.push({ identity, raw: rawItem as NavContribution });
+          continue;
+        }
+        await resolveNonNavContribution({
+          acc,
+          plugin,
+          identity,
+          pluginBase,
+          composedBase,
+          declaredRoutes,
+          kind: base.kind,
+          fqId,
+          rawItem,
+        });
+      }
+
+      resolveNavContributions(pendingNav, declaredRoutes, acc);
+      appendRequiredProcedures(rawEnvelope.requires, identity, acc);
+    }
+
+    if (hasAppEnvelope) {
+      const mountId = plugin.identity.mountId;
+      const pluginBase = normalizePluginMountBase(
+        baseOverrides[mountId] ?? preferredBase ?? `/plugins/${mountId}`,
+        mountId,
+      );
+      mountBaseClaims.push({
+        installationId: plugin.identity.installationId,
+        mountId,
+        pluginBase,
+        composedBase: composeUrlPaths(hostBasePath, pluginBase),
+      });
+    }
+  }
+
+  const collisions = findIdentityCollisions(identityClaims);
+  if (collisions.length > 0) {
+    throw new FrontendEmissionError(
+      'identity-collision',
+      `Frontend identity collision(s): ${collisions.map(formatAppIdentityCollision).join('; ')}.`,
+    );
+  }
+
+  assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);
+  assertNoRouteCollisions(acc.routeClaims, hostBasePath, host.reservedPaths);
+
+  const orderedZones: ResolvedAppZoneContribution[] = [];
+  const orderedDescriptors: ResolvedAppDescriptor[] = [];
+  const orderedNav: ResolvedAppNav[] = [];
+  const limitPerPlugin = host.limitPerPlugin ?? DEFAULT_LIMIT_PER_PLUGIN;
+
+  for (const zone of [...host.zones].sort((a, b) => compareCodeUnits(a.id, b.id))) {
+    const zoneItems = acc.rawZones.get(zone.id) ?? [];
+    if (zoneItems.length > 0) {
+      const plan = planZoneContributions(zone, zoneItems, { limitPerPlugin });
+      orderedZones.push(...plan.winners);
+      recordZonePlanDiagnostics(
+        plan.rejected,
+        plan.unmatchedAnchors,
+        zone.id,
+        zoneItems,
+        acc.diagnoses,
+        warnings,
+      );
+    }
+    const descriptorItems = acc.rawDescriptors.get(zone.id) ?? [];
+    if (descriptorItems.length > 0) {
+      const plan = planZoneContributions(zone, descriptorItems, { limitPerPlugin });
+      orderedDescriptors.push(...plan.winners);
+      recordZonePlanDiagnostics(
+        plan.rejected,
+        plan.unmatchedAnchors,
+        zone.id,
+        descriptorItems,
+        acc.diagnoses,
+        warnings,
+      );
+    }
+    const navItems = acc.rawNav.get(zone.id) ?? [];
+    if (navItems.length > 0) {
+      const plan = planZoneContributions(zone, navItems, { limitPerPlugin });
+      orderedNav.push(...plan.winners);
+      recordZonePlanDiagnostics(
+        plan.rejected,
+        plan.unmatchedAnchors,
+        zone.id,
+        navItems,
+        acc.diagnoses,
+        warnings,
+      );
+    }
+  }
+
+  acc.routes.sort(compareByOrderAndIdentity);
+  acc.islands.sort(compareByOrderAndIdentity);
+  acc.procedures.sort((left, right) =>
+    compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
+    compareCodeUnits(left.contribution.procedureId, right.contribution.procedureId)
+  );
+
+  return {
+    basePath: hostBasePath,
+    identities: [...identitiesByMount.values()].sort((left, right) =>
+      compareCodeUnits(left.mountId, right.mountId)
+    ),
+    resolvedBases: Object.fromEntries(
+      Object.entries(resolvedBases).sort(([a], [b]) => compareCodeUnits(a, b)),
+    ),
+    routes: acc.routes,
+    zones: orderedZones,
+    descriptors: orderedDescriptors,
+    islands: acc.islands,
+    nav: orderedNav,
+    procedures: acc.procedures,
+    cssSpecifiers: [...acc.cssSet].sort(compareCodeUnits),
+    checkedModuleSpecifiers: [...acc.checkedModules].sort(compareCodeUnits),
+    diagnoses: sortAppDiagnoses(acc.diagnoses),
+    warnings: [...new Set(warnings)].sort(compareCodeUnits),
+    budgetsByMount: Object.fromEntries(
+      Object.entries(budgetsByMount).sort(([a], [b]) => compareCodeUnits(a, b)),
+    ),
+  };
+}
+
+function handleAppDiagnosis(
+  diagnoses: AttributedContributionDiagnosis[],
+  identity: ContributionIdentity,
+  fullyQualifiedId: string,
+  diagnosis: AttributedContributionDiagnosis['diagnosis'],
+): void {
+  diagnoses.push({
+    installationId: identity.installationId,
+    mountId: identity.mountId,
+    packageName: identity.packageName,
+    fullyQualifiedId,
+    diagnosis,
+  });
+  if (failsInstall(APP_FAILURE_POLICY, diagnosis.state)) {
+    throw new FrontendEmissionError(
+      'diagnosis-blocked',
+      `Contribution "${fullyQualifiedId}" failed zone resolution with state "${diagnosis.state}".`,
+    );
+  }
+}
+
+function recordZonePlanDiagnostics<
+  T extends { readonly fullyQualifiedId: string; readonly identity: ContributionIdentity },
+>(
+  rejected: readonly AttributedContributionDiagnosis['diagnosis'][],
+  unmatchedAnchors: readonly string[],
+  zoneId: string,
+  items: readonly T[],
+  diagnoses: AttributedContributionDiagnosis[],
+  warnings: string[],
+): void {
+  const byFq = new Map(items.map((item) => [item.fullyQualifiedId, item.identity]));
+  for (const diagnosis of rejected) {
+    const fqId = 'fullyQualifiedId' in diagnosis ? diagnosis.fullyQualifiedId : undefined;
+    const identity = fqId ? byFq.get(fqId) : undefined;
+    diagnoses.push({
+      installationId: identity?.installationId ?? '',
+      mountId: identity?.mountId ?? '',
+      packageName: identity?.packageName ?? '',
+      fullyQualifiedId: fqId,
+      diagnosis,
+    });
+  }
+  for (const anchor of unmatchedAnchors) {
+    warnings.push(`Zone "${zoneId}" anchor "${anchor}" matched no installed contribution.`);
+  }
+}
+
+function compareByOrderAndIdentity(
+  left: {
+    readonly identity: ContributionIdentity;
+    readonly contribution: {
+      readonly id: string;
+      readonly apiMajor: number;
+      readonly order?: number;
+    };
+  },
+  right: {
+    readonly identity: ContributionIdentity;
+    readonly contribution: {
+      readonly id: string;
+      readonly apiMajor: number;
+      readonly order?: number;
+    };
+  },
+): number {
+  return (left.contribution.order ?? 0) - (right.contribution.order ?? 0) ||
+    compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
+    compareCodeUnits(left.contribution.id, right.contribution.id) ||
+    left.contribution.apiMajor - right.contribution.apiMajor;
+}
+
+function sortAppDiagnoses(
+  diagnoses: readonly AttributedContributionDiagnosis[],
+): readonly AttributedContributionDiagnosis[] {
+  return [...diagnoses].sort((left, right) =>
+    compareCodeUnits(left.mountId, right.mountId) ||
+    compareCodeUnits(left.fullyQualifiedId ?? '', right.fullyQualifiedId ?? '') ||
+    compareCodeUnits(left.diagnosis.state, right.diagnosis.state)
+  );
+}
+
+function formatAppIdentityCollision(
+  collision: ReturnType<typeof findIdentityCollisions>[number],
+): string {
+  if (collision.kind === 'duplicate-mount-id') {
+    return `duplicate mountId "${collision.mountId}" claimed by [${
+      collision.installationIds.join(', ')
+    }]`;
+  }
+  if (collision.kind === 'duplicate-contribution-id') {
+    return `duplicate contribution id "${collision.id}" in (${collision.installationId}, ${collision.family})`;
+  }
+  return `conflicting installation "${collision.installationId}"`;
+}
+
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}

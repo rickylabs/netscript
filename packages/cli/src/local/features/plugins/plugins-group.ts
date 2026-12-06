@@ -27,6 +27,8 @@ export function createLocalPluginCommand(
         sourceRootStartDir,
         installPluginDependencies: {
           generateRegistries: dependencies.pluginInstallDependencies.generateRegistries,
+          generateFrontendRegistries:
+            dependencies.pluginInstallDependencies.generateFrontendRegistries,
           fs: dependencies.fs,
           scaffolder: dependencies.scaffolder,
           templateAdapter: dependencies.templateAdapter,

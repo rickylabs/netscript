@@ -64,6 +64,10 @@ export function createUpdatePluginCommand(
           );
         }
         await stage.commit();
+        await generator.generateFrontendRegistries?.({
+          projectRoot,
+          dryRun: false,
+        });
         renderDoctorReport(result.browserAuthReport, print);
         const version = result.resolvedPlugin?.version ?? 'local';
         print(

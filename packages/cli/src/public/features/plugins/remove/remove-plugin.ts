@@ -17,6 +17,7 @@ import type {
 import type { PluginDispatchPort, PluginDispatchResult } from '../dispatch/plugin-dispatch-port.ts';
 import { planPluginRemoval, type PluginInstallState } from './plugin-removal-plan.ts';
 import { captureProjectPaths, restoreProjectPaths } from './project-path-snapshot.ts';
+import type { GenerateContributionRegistries } from '../../generate/replace-set/emit-all-registries.ts';
 
 /** Input for host-side plugin removal. */
 export interface RemovePluginInput {
@@ -68,6 +69,8 @@ export interface RemovePluginDependencies {
   readonly formatter: GeneratedSourceFormatterPort;
   /** Optional regeneration override for contract tests. */
   readonly regenerateHelpers?: typeof regenerateAspireHelpersWithDependencies;
+  /** Transactional frontend and DevTools contribution registry emitter (L12). */
+  readonly generateFrontendRegistries?: GenerateContributionRegistries;
 }
 
 /** Remove a plugin from host configuration and dispatch the plugin remove verb. */
@@ -106,6 +109,10 @@ export async function removePlugin(
       await reverseManagedInstallFiles(input.projectRoot, plan.installState, dependencies.fs);
     }
     await reconcilePluginReferences(input.projectRoot, dependencies.fs);
+    await dependencies.generateFrontendRegistries?.({
+      projectRoot: input.projectRoot,
+      dryRun: false,
+    });
     const { written: browserAuthFiles, report: browserAuthReport } = await reconcileBrowserAuth(
       input.projectRoot,
       dependencies.fs,

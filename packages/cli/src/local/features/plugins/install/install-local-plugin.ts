@@ -67,6 +67,9 @@ export interface InstallLocalPluginDependencies {
   /** Manifest-driven registry producer shared with the public install flow. */
   readonly generateRegistries?:
     import('../../../../public/features/generate/plugins/generate-installed-plugin-registries.ts').GenerateInstalledPluginRegistries;
+  /** Transactional frontend and DevTools contribution registry emitter (L12). */
+  readonly generateFrontendRegistries?:
+    import('../../../../public/features/generate/replace-set/emit-all-registries.ts').GenerateContributionRegistries;
   /** Filesystem used for validation and workspace mutation. */
   readonly fs: FileSystemPort;
   /** Scaffold writer used by starter and DB flows. */
