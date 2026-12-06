@@ -47,7 +47,8 @@
     "zod": "catalog:",
     "@netscript/plugin-workers-core": "jsr:@netscript/plugin-workers-core@0.0.10",
     "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.10",
-    "@netscript/plugin-triggers-core": "jsr:@netscript/plugin-triggers-core@0.0.10"
+    "@netscript/plugin-triggers-core": "jsr:@netscript/plugin-triggers-core@0.0.10",
+    "@netscript/plugin-frontend-core": "jsr:@netscript/plugin-frontend-core@0.0.10"
   },
   "compilerOptions": {
     "strict": true,

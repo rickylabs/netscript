@@ -35,6 +35,8 @@
 /packages/telemetry/        @rickylabs
 /packages/ai/               @rickylabs
 /packages/plugin-ai-core/   @rickylabs
+/packages/devtools-core/    @rickylabs
+/packages/plugin-frontend-core/ @rickylabs
 /packages/auth-better-auth/ @rickylabs
 /plugins/                   @rickylabs
 
