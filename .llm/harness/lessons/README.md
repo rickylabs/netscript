@@ -23,7 +23,7 @@ files — only create a lesson file when there is content to promote.
 | Retrieval behavior         | `retrieval.md`                              |
 | Validation gotchas         | `validation.md`                             |
 | Platform-specific behavior | `platform.md`                               |
-| Package/plugin doctrine    | doctrine file or `netscript-doctrine` skill |
-| Run mechanics              | `workflow/`                                 |
+| Package/plugin doctrine    | doctrine file or `netscript-doctrine` skill                           |
+| Generic run mechanics      | Harness (`rickylabs/harness`, pinned in `.github/toolchain.env`)      |
 
 If a note is only useful for one run, keep it in that run's `worklog.md` or `context-pack.md`.

@@ -1,5 +1,7 @@
 # Phase Group Registry: <supervisor>
 
+> Process doc pending a Harness home, see #2801.
+
 The group map for a supervisor run. One row/section per **phase group** (a capability-scoped
 deliverable = one branch + worktree + nested run + sub-PR + evaluator passes: PLAN-EVAL before
 implementation, IMPL-EVAL after). See `workflow/supervisor.md`.

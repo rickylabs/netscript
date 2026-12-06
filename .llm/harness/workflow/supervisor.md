@@ -1,5 +1,7 @@
 # Supervisor Workflow
 
+> Process doc pending a Harness home, see #2801.
+
 Operating protocol for **supervisor runs** — harness runs that aggregate several capability-scoped
 **phase groups**, where each group is its own branch + worktree + nested harness sub-run + sub-PR +
 evaluator pass, merged into one integration branch that PRs to the base branch.
@@ -7,7 +9,8 @@ evaluator pass, merged into one integration branch that PRs to the base branch.
 > **Milestone exclusion.** Do not use this integration-branch topology for a release milestone. A
 > milestone is a `milestone-cluster` run: exactly four topic orchestrators delegate independent leaf
 > PRs directly against `main`, while one coordinator holds merge authority and one release captain
-> owns publication. See [`milestone-run.md`](./milestone-run.md).
+> owns publication. See Harness `profiles/milestone-coordinator.md` (at the commit pinned by
+> `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`).
 
 > **Provenance.** Promoted from the plugin-platform supervisor run (`feat/plugin-platform-impl`, PR
 > #96), which proved this model across 8 groups (sub-PRs #86–#95) and satisfied its own § 8
@@ -18,9 +21,9 @@ evaluator pass, merged into one integration branch that PRs to the base branch.
 
 Use a supervisor run when one deliverable is too large for a single harness run and splits into
 **two or more phase groups** with dependency ordering (a multi-wave package program or a platform
-rewrite). Release milestones use `milestone-run.md` even when they span many capability groups. A
+rewrite). Release milestones use Harness `profiles/milestone-coordinator.md` even when they span many capability groups. A
 **phase group** is sized to _one reviewable PR with its own evaluator pass_ — never a single command
-or file. Single-surface changes use the normal `run-loop.md`.
+or file. Single-surface changes use the normal Harness `profiles/leaf.md` run loop.
 
 ## Run layout
 
@@ -44,8 +47,8 @@ Before launching a phase group:
 - [ ] Base-branch sync is current (see § 5).
 - [ ] `drift.md` reviewed — no unresolved `architectural` drift blocking the next group.
 - [ ] `phase-registry.md` updated with the new group's status → `active`.
-- [ ] The group will run its own Plan-Gate (PLAN-EVAL) before implementation — see `run-loop.md`
-      § 4.
+- [ ] The group will run its own Plan-Gate (PLAN-EVAL) before implementation — see Harness
+      `profiles/leaf.md` and the local NetScript checklist `.llm/harness/gates/plan-gate.md`.
 
 ## 2. Group launch protocol
 
@@ -77,7 +80,7 @@ in the group's worktree on its own branch, never directly on the integration bra
 > may keep the short `<group>` name.
 
 Brief the group agent with `templates/agent-briefing.md`. The group agent then runs the normal
-`run-loop.md` (Research -> Plan & Design -> Plan-Gate/PLAN-EVAL -> sliced implementation -> gates)
+Harness `profiles/leaf.md` run loop (Research -> Plan & Design -> Plan-Gate/PLAN-EVAL -> sliced implementation -> gates)
 and may not commit an implementation slice before PLAN-EVAL returns `PASS`. It produces its run
 artifacts and hands off to a **separate evaluator session**. On `PASS`, the integration owner merges
 the draft sub-PR `--no-ff` (§ 3) and it closes.

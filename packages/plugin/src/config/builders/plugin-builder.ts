@@ -2,11 +2,15 @@ import type { BackgroundProcessorContribution } from '../domain/background-proce
 import type { ContractVersionContribution } from '../domain/contract-version-contribution.ts';
 import type { DbSchemaContribution } from '../domain/db-schema-contribution.ts';
 import type { E2eContribution } from '../domain/e2e-contribution.ts';
+import {
+  type FrontendContributionPointer,
+  parseFrontendContributionPointer,
+} from '../../protocol/frontend-pointer.ts';
 import type { MigrationContribution } from '../domain/migration-contribution.ts';
 import type { PluginContributions } from '../domain/plugin-contributions.ts';
 import type { PluginDependencies } from '../domain/plugin-dependencies.ts';
 import type { PluginLifecycleHooks } from '../domain/plugin-lifecycle-hooks.ts';
-import type { PluginType } from '../../domain/mod.ts';
+import { type PluginType, PluginValidationError } from '../../domain/mod.ts';
 import type { PluginManifest } from '../domain/plugin-manifest.ts';
 import type { PluginMetadata } from '../domain/plugin-metadata.ts';
 import type { RuntimeConfigTopicContribution } from '../domain/runtime-config-topic-contribution.ts';
@@ -312,6 +316,51 @@ export class PluginBuilder<
     const value = this.#resolve(doctor);
     return this.#clone<TName, TVersion, TContributions & { readonly doctor: string }>({
       contributions: { ...this.#state.contributions, doctor: value },
+    });
+  }
+
+  /**
+   * Point the plugin at the package export that holds its frontend contributions.
+   *
+   * The pointer must be exactly `{ export, framework: 'fresh' }`, with `export` a relative package
+   * subpath such as `./frontend`. The contract family and major are not part of the pointer: the
+   * host reads them from the contribution envelopes that the pointed-to module exports.
+   *
+   * @throws {PluginValidationError} When the pointer has unknown keys, an unsupported framework,
+   * or an export path that is absolute or escapes the package.
+   *
+   * @example
+   * ```ts
+   * import { definePlugin } from '@netscript/plugin';
+   *
+   * const plugin = definePlugin('@acme/plugin-crons', '1.0.0')
+   *   .withFrontend({ export: './frontend', framework: 'fresh' })
+   *   .build();
+   * console.log(plugin.contributions.frontend?.export); // './frontend'
+   * ```
+   */
+  withFrontend(
+    frontend: ContributionInput<FrontendContributionPointer, TDependencies>,
+  ): PluginBuilder<
+    TName,
+    TVersion,
+    TContributions & { readonly frontend: FrontendContributionPointer },
+    TDependencies
+  > {
+    const pluginName = this.#state.name ?? '<unnamed plugin>';
+    const parsed = parseFrontendContributionPointer(this.#resolve(frontend), pluginName);
+    if (!parsed.ok) {
+      throw new PluginValidationError(
+        parsed.error.message,
+        parsed.error.issues.map((issue) => `${issue.path}: ${issue.message}`),
+      );
+    }
+    return this.#clone<
+      TName,
+      TVersion,
+      TContributions & { readonly frontend: FrontendContributionPointer }
+    >({
+      contributions: { ...this.#state.contributions, frontend: parsed.pointer },
     });
   }
 

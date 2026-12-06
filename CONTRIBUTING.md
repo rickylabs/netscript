@@ -29,7 +29,8 @@ tooling, and validation that every change follows.
 
 ## Development workflow
 
-Use the harness workflow in [`.llm/harness/`](.llm/harness/README.md) for substantial changes.
+Use the framework archetypes, gates, and debt registry in [`.llm/harness/`](.llm/harness/README.md)
+(with multi-agent process in Harness, `rickylabs/harness`) for substantial changes.
 Package and plugin work follows the Architecture Doctrine under
 [`docs/architecture/doctrine/`](docs/architecture/doctrine/) — identify the archetype, public
 surface, and gates before changing framework code.
