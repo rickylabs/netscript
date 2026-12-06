@@ -1,7 +1,7 @@
 ---
 rfc: 0015
 title: TanStack Query v2 SSR hydration, cache invalidation, and streamed queries for @netscript/sdk and @netscript/fresh
-status: Draft
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-11-29
 updated: 2026-12-04
