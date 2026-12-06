@@ -1,6 +1,6 @@
 ---
 name: netscript-tools
-description: NetScript repository tooling and validation guide. Use whenever a task involves repo-native Deno wrappers, rtk, raw git verification, gate evidence, PR comments, lock hygiene, root check/lint/fmt wrappers, doc-lint, publish dry-run, JSR audits, worktree synchronization, or deciding which command is a trustworthy verdict source.
+description: NetScript repository tooling and validation guide. Use whenever a task involves repo-native Deno wrappers, raw git verification, gate evidence, PR comments, lock hygiene, root check/lint/fmt wrappers, doc-lint, publish dry-run, JSR audits, worktree synchronization, or deciding which command is a trustworthy verdict source.
 ---
 
 # NetScript Tools
@@ -19,15 +19,14 @@ developer surface. Do not create a parallel fitness tree outside `.llm/tools/`.
 
 ## Git And Status
 
-RTK can cache read-heavy git output. For ground-truth branch state, spawn git directly:
+For ground-truth branch state, run git directly and read its raw exit code:
 
-```powershell
-deno eval 'const p = new Deno.Command("git", { args: ["status", "--short"] }).outputSync(); await Deno.stdout.write(p.stdout); await Deno.stderr.write(p.stderr); Deno.exit(p.code);'
-deno eval 'const p = new Deno.Command("git", { args: ["ls-remote", "origin", "refs/heads/<branch>"] }).outputSync(); await Deno.stdout.write(p.stdout); await Deno.stderr.write(p.stderr); Deno.exit(p.code);'
+```sh
+git status --short
+git ls-remote origin refs/heads/<branch>
 ```
 
-Use `rtk` for exploratory read-heavy commands when token reduction matters. Do not use filtered RTK
-output as the sole PASS/FAIL source for gates.
+Do not use filtered or summarized output as the sole PASS/FAIL source for gates.
 
 ## Validation Wrappers
 
@@ -165,13 +164,6 @@ default; `--apply` is explicit and can act only on positively proven run-owned r
 
 Use `deno task maint:dogfood-skills` to install the local CLI's current consumer bundle into
 `.agents/generated/consumer-skills/`; never fork that bundle by hand.
-
-- **`maint/gh-token.ts`** (`deno task maint:gh-token check|store`) — durable GitHub-token
-  resolver/store. `check` resolves a token from any healthy source (env candidates → `gh auth token`
-  → credential store), validates it against `GET /user`, and reports only the source + login (never
-  the token). `store` reads ONE PAT from stdin and persists it to durable stores so later sessions
-  auto-resolve. Use `check` at the start of any GitHub session; use `store` once when a token is
-  missing or rotated.
 
 Read the routing through `deno task harness:config`, never by shell-scraping TypeScript or JSON. The
 viewer (`.llm/tools/harness-config/routing-matrix.ts`, a temporary bridge until
