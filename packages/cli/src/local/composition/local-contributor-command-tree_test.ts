@@ -32,6 +32,7 @@ describe('local contributor CLI composition', () => {
       'ui:apply',
       'ui:init',
       'ui:list',
+      'ui:theme',
       'ui:update',
       'ui:view',
       'ui:search',

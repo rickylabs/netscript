@@ -1,4 +1,11 @@
 import type {
+  BrandThemeInput,
+  BrandThemeResult,
+  CssTokenContrastReport,
+  ManagedTokensMergeResult,
+  RebuiltTokensPreserveResult,
+} from '@netscript/fresh-ui/tokens';
+import type {
   TokenEngineBuildOptions,
   TokenEngineDefaults,
   TokenEnginePort,
@@ -15,6 +22,32 @@ export class FreshUiTokenEngine implements TokenEnginePort {
         [name, document],
       ) => [name, JSON.stringify(document, null, 2) + '\n']),
     );
+  }
+
+  async checkCssContrast(css: string): Promise<CssTokenContrastReport> {
+    const engine = await import('@netscript/fresh-ui/tokens');
+    return engine.checkTokensCssContrast(css);
+  }
+
+  async generateBrandTheme(input: BrandThemeInput): Promise<BrandThemeResult> {
+    const engine = await import('@netscript/fresh-ui/tokens');
+    return engine.generateBrandTheme(input);
+  }
+
+  async mergeManagedTokens(
+    existingCss: string,
+    upstreamCss: string,
+  ): Promise<ManagedTokensMergeResult> {
+    const engine = await import('@netscript/fresh-ui/tokens');
+    return engine.mergeManagedTokensCss(existingCss, upstreamCss);
+  }
+
+  async preserveRebuiltTokens(
+    existingCss: string,
+    rebuiltCss: string,
+  ): Promise<RebuiltTokensPreserveResult> {
+    const engine = await import('@netscript/fresh-ui/tokens');
+    return engine.preserveRebuiltTokensCss(existingCss, rebuiltCss);
   }
 
   async outputFiles(

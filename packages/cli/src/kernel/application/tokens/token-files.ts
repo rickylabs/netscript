@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative, resolve } from '@std/path';
+import { join, relative } from '@std/path';
 import {
   TOKEN_ASSET_DIR,
   TOKEN_CONFIG_FILE,
@@ -9,8 +9,13 @@ import {
 } from '../../domain/tokens/token-config.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
+import {
+  createPathContainment,
+  type PathContainment,
+  resolveLexicalContainedPath,
+} from '../paths/path-containment.ts';
 
-/** Collaborators shared by the three app token operations. */
+/** Collaborators shared by the app token operations. */
 export interface AppTokenDependencies {
   readonly fs: FileSystemPort;
   readonly tokenEngine: TokenEnginePort;
@@ -21,57 +26,85 @@ export function tokenOutputFile(name: string): string {
   return join(name.startsWith(TOKEN_PREVIEW_PREFIX) ? TOKEN_STATIC_DIR : TOKEN_ASSET_DIR, name);
 }
 
-/** Bound configurable input paths to the selected application. */
+/** Bound configurable input paths lexically to the selected application. */
 export function appTokenPath(root: string, path: string): string {
-  const target = resolve(root, path);
-  const inside = relative(resolve(root), target);
-  if (
-    isAbsolute(path) || inside === '..' || inside.startsWith('../') || inside.startsWith('..\\')
-  ) {
-    throw new Error(`Token paths must stay inside the Fresh app: ${path}`);
-  }
-  return target;
+  return resolveLexicalContainedPath(root, path);
+}
+
+/** Bind the shared physical path-containment resolver to the selected Fresh application. */
+export async function createTokenContainment(
+  root: string,
+  fs: FileSystemPort,
+): Promise<PathContainment> {
+  return await createPathContainment(root, { fs });
 }
 
 /** Explicit project roots must also identify an app, not a multi-app workspace. */
-export async function assertTokenApp(root: string, fs: FileSystemPort): Promise<void> {
+export async function assertTokenApp(
+  root: string,
+  fs: FileSystemPort,
+  project?: PathContainment,
+): Promise<void> {
+  const containment = project ?? await createTokenContainment(root, fs);
+  const denoJson = (await containment.resolve('deno.json')).path;
+  const routes = (await containment.resolve('routes')).path;
   if (
-    !await fs.exists(join(root, 'deno.json')) || !await fs.exists(join(root, 'routes')) ||
-    !(await fs.stat(join(root, 'routes'))).isDirectory
+    !await fs.exists(denoJson) || !await fs.exists(routes) ||
+    !(await fs.stat(routes)).isDirectory
   ) throw new Error('Token commands require a Fresh app with deno.json and routes; select --app');
 }
 
 /** Missing configuration uses bundled sources; declared configuration is validated strictly. */
-export async function readTokenConfig(root: string, fs: FileSystemPort) {
-  const path = join(root, TOKEN_CONFIG_FILE);
+export async function readTokenConfig(
+  root: string,
+  fs: FileSystemPort,
+  project?: PathContainment,
+) {
+  const containment = project ?? await createTokenContainment(root, fs);
+  const { path } = await containment.resolve(TOKEN_CONFIG_FILE);
   return await fs.exists(path)
     ? TokenConfigSchema.parse(JSON.parse(await fs.readFile(path)))
     : undefined;
 }
 
-/** Load caller-owned documents; the builder validates their complete DTCG contract. */
+/** Load caller-owned documents; every source path is proven contained before reading. */
 export async function readTokenSources(
   root: string,
   sourceRoot: string,
   fs: FileSystemPort,
+  project?: PathContainment,
 ): Promise<Readonly<Record<string, string>>> {
-  const directory = appTokenPath(root, sourceRoot);
+  const containment = project ?? await createTokenContainment(root, fs);
+  const directory = (await containment.resolve(sourceRoot)).path;
+  const resolverTarget = `${
+    sourceRoot.replaceAll('\\', '/').replace(/\/+$/, '')
+  }/${TOKEN_RESOLVER_FILE}`;
+  const resolverPath = (await containment.resolve(resolverTarget)).path;
   const documents: Record<string, string> = {
-    [TOKEN_RESOLVER_FILE]: await fs.readFile(join(directory, TOKEN_RESOLVER_FILE)),
+    [TOKEN_RESOLVER_FILE]: await fs.readFile(resolverPath),
   };
   for await (const entry of fs.walk(directory)) {
-    if (!entry.isFile || !entry.path.endsWith('.json')) continue;
-    const name = relative(directory, entry.path).replaceAll('\\', '/');
-    if (name !== TOKEN_RESOLVER_FILE) documents[name] = await fs.readFile(entry.path);
+    if (entry.isDirectory) continue;
+    const isSymlinkEntry = !entry.isFile && !entry.isDirectory;
+    if (!isSymlinkEntry && !entry.path.endsWith('.json')) continue;
+    const entryRelative = relative(containment.root.path, entry.path).replaceAll('\\', '/');
+    const contained = await containment.resolve(entryRelative);
+    if (!entry.path.endsWith('.json')) continue;
+    if (isSymlinkEntry && !(await fs.stat(contained.path)).isFile) continue;
+    const name = relative(directory, contained.path).replaceAll('\\', '/');
+    if (name !== TOKEN_RESOLVER_FILE) documents[name] = await fs.readFile(contained.path);
   }
   return documents;
 }
 
-/** Read an explicit override even when absent, so a typo cannot silently drop customization. */
+/** Read an explicit override even when absent, proving containment before reading. */
 export async function readTokenOverride(
   root: string,
   path: string | undefined,
   fs: FileSystemPort,
+  project?: PathContainment,
 ): Promise<string | undefined> {
-  return path === undefined ? undefined : await fs.readFile(appTokenPath(root, path));
+  if (path === undefined) return undefined;
+  const containment = project ?? await createTokenContainment(root, fs);
+  return await fs.readFile((await containment.resolve(path)).path);
 }

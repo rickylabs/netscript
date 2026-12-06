@@ -31,6 +31,13 @@ export interface SemanticIntent {
   readonly tokens: readonly DesignToken[];
 }
 
+const THEME_RAMP_ORDER: Readonly<Record<string, readonly string[]>> = {
+  studio: ['gray', 'paper', 'swiss-red', 'red', 'amber', 'grass', 'blue', 'slate', 'teal'],
+  'ns-one': ['gray', 'copper', 'teal', 'slate', 'red', 'amber'],
+  terminal: ['gray', 'lime', 'blue', 'red', 'amber', 'violet', 'orange'],
+  default: ['gray', 'slate', 'blue', 'red', 'amber', 'grass', 'teal'],
+};
+
 const INTENT_ORDER = [
   'primary',
   'secondary',
@@ -58,6 +65,62 @@ const FOUNDATION_ORDER = [
   'ring',
 ] as const;
 
+function rampStepKey(token: DesignToken): number {
+  const segment = token.path[2];
+  if (segment !== undefined) {
+    const parsed = Number(segment);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const trailing = token.name.match(/(\d+)$/);
+  return trailing ? Number(trailing[1]) : Number.POSITIVE_INFINITY;
+}
+
+/** Options controlling theme-aware ramp ordering on `/design/tokens`. */
+export interface DeriveColorRampsOptions {
+  /** Active preset language (for example `'studio'`, `'ns-one'`, `'terminal'`). */
+  readonly language?: string;
+}
+
+/**
+ * Derive primitive color ramps directly from the app's tokens in deterministic display order:
+ * the active theme's own ramps first, then any remaining unused or app-added ramps alphabetically.
+ * Every manifest ramp is preserved so `/design/tokens` remains a complete token reference.
+ */
+export function deriveColorRamps(
+  tokens: readonly DesignToken[],
+  options: DeriveColorRampsOptions = {},
+): readonly ColorRamp[] {
+  const groups = new Map<string, DesignToken[]>();
+  for (const token of tokens) {
+    if (token.path[0] !== 'color') continue;
+    const rampName = token.path[1];
+    if (!rampName) continue;
+    const entries = groups.get(rampName) ?? [];
+    entries.push(token);
+    groups.set(rampName, entries);
+  }
+
+  const themePriority = THEME_RAMP_ORDER[options.language ?? ''] ?? THEME_RAMP_ORDER.default;
+  const knownIndex = new Map(themePriority.map((name, index) => [name, index]));
+  const orderedNames = [...groups.keys()].sort((left, right) => {
+    const leftKnown = knownIndex.get(left);
+    const rightKnown = knownIndex.get(right);
+    if (leftKnown !== undefined && rightKnown !== undefined) return leftKnown - rightKnown;
+    if (leftKnown !== undefined) return -1;
+    if (rightKnown !== undefined) return 1;
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+
+  return orderedNames.map((name) => ({
+    name,
+    steps: [...groups.get(name)!].sort((left, right) => {
+      const diff = rampStepKey(left) - rampStepKey(right);
+      if (diff !== 0) return diff;
+      return left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
+    }),
+  }));
+}
+
 /** Build a request-local projection; static manifest data is never changed. */
 export function createDesignTokenModel(presetId: keyof typeof manifest.presets) {
   const preset = manifest.presets[presetId];
@@ -74,9 +137,7 @@ export function createDesignTokenModel(presetId: keyof typeof manifest.presets) 
     cssVar: token.cssVar,
     path: token.path,
   }));
-  const byName = new Map(allTokens.map((token) => [token.name, token]));
   const tokensIn = (group: string) => allTokens.filter((token) => token.path[0] === group);
-  const rampDefinitions = presetId === manifest.defaultPreset ? manifest.ramps : manifest.allRamps;
   /** Sorts spacing tokens by their resolved pixel size. */
   function spaceSize(token: DesignToken): number {
     if (token.value.endsWith('px')) return Number.parseFloat(token.value);
@@ -90,13 +151,14 @@ export function createDesignTokenModel(presetId: keyof typeof manifest.presets) 
     total: allTokens.length,
   } as const;
 
-  /** Primitive color ramps in display order. */
-  const colorRamps: readonly ColorRamp[] = rampDefinitions.map((ramp) => ({
-    name: ramp.name,
-    steps: ramp.steps.map((name) => byName.get(name)).filter((token): token is DesignToken =>
-      token !== undefined
-    ),
-  }));
+  /** Primitive color ramps derived from the app's tokens in deterministic display order. */
+  const colorRamps: readonly ColorRamp[] = deriveColorRamps(allTokens, {
+    language: 'language' in preset && typeof preset.language === 'string'
+      ? preset.language
+      : presetId.startsWith('studio')
+      ? 'studio'
+      : presetId,
+  });
 
   /** Theme-independent semantic foundation tokens (surfaces, text, borders). */
   const foundationTokens: readonly DesignToken[] = FOUNDATION_ORDER.map(
