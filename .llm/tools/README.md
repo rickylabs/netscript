@@ -27,7 +27,7 @@ that govern _when_ to reach for these tools. For those, see:
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `.llm/tools/` (root)     | Stable-path structured check/test/lint/fmt/doc-lint wrappers and the generated-assets barrel maintainer.                                                                                                                                                            | This README.                                                                                             |
 | `.llm/tools/deps/`       | Structured wrappers over the Deno 2.9 dependency commands (`latest`/`outdated`/`why`/`audit`/`prod-install`) plus the centralization/catalog/file-link scan gates.                                                                                                  | [Dependency toolbelt](#dependency-toolbelt-llmtoolsdeps) below and the `netscript-deno-toolchain` skill. |
-| `.llm/tools/harness-config/` | Temporary bridge (`#2801` §1): strict loader, pure model-routing resolver, viewer CLI (`deno task harness:config`), doc-parity test, and whole-repo rule 7 guard for root `harness.config.json`. | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below + [`README`](./harness-config/README.md). |
+| `.llm/tools/harness-config/` | Validation wrapper (`deno task harness:config:validate`, pinned to Harness via `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`), viewer-only shim (`deno task harness:config`, until `rickylabs/harness#849`), doc-parity test, and whole-repo rule 7 guard for root `harness.config.json`. | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below + [`README`](./harness-config/README.md). |
 | `.llm/tools/maint/`          | NetScript maintainer utilities: run-owned teardown, dogfood-skills, Claude surface validation and hook logging.                                                                       | [Maintainer and routing-config tooling](#maintainer-and-routing-config-tooling) below.                                            |
 | `.llm/tools/docs/`       | Docs-site source checks for internal links and caveat ownership.                                                                                                                                                                                                    | Invoked from `docs/site/deno.json`.                                                                      |
 | `.llm/tools/e2e/`        | Retained independent behavioral scaffold diagnostic; not the merge-readiness gate.                                                                                                                                                                                  | Prefer `deno task e2e:cli` for merge readiness.                                                          |
@@ -66,8 +66,10 @@ Conventions:
   separately. Declared-head overrides are recorded as diagnostic and cannot satisfy an evidence set.
   Declared child reports must be fresh JSON; missing, malformed, or stale reports fail closed. Do
   not wrap E2E domain reports a second time.
-- Use `deno task harness:config` (backed by `.llm/tools/harness-config/`) to inspect the routing
-  policy in root `harness.config.json`; see its [`README`](./harness-config/README.md).
+- Use `deno task harness:config:validate` to validate root `harness.config.json` with Harness's
+  `harness-config validate` (pinned in `.github/toolchain.env`, also enforced in CI), and
+  `deno task harness:config` to inspect its `routing` section; see
+  [`harness-config/README.md`](./harness-config/README.md).
 
 ## Runtime tier timeout calibration
 
@@ -203,13 +205,16 @@ foreign and unknown-owner resources are reported and left alone.
 `.agents/generated/consumer-skills/`. This generated consumer view follows the CLI bundle as it
 changes; do not copy or edit its skill content by hand.
 
-### Routing-config bridge (`.llm/tools/harness-config/`)
+### Harness config validation and viewer shim (`.llm/tools/harness-config/`)
 
-Temporary bridge for `#2801` §1 until `rickylabs/harness#846` ships the JSON Schema and validator
-for root `harness.config.json`. Provides the strict loader (`harness-config.ts`), pure routing
-resolver (`model-routing.ts`), read-only viewer (`routing-matrix.ts`, exposed as
-`deno task harness:config`), doc-parity test, and whole-repo rule 7 guard
-(`no-hardcoded-volatile_test.ts`). See [`harness-config/README.md`](./harness-config/README.md).
+Root `harness.config.json` is validated by Harness's `harness-config validate` at the commit pinned
+by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`, run locally via
+`deno task harness:config:validate` (`validate.ts`) and enforced in the required CI `quality` job.
+The local viewer (`routing-matrix.ts` + thin reader `harness-config.ts`, exposed as
+`deno task harness:config`) is a viewer-only shim until `rickylabs/harness#849` ships
+`harness-config resolve --role/--task --json`. The directory also keeps the `lane-policy.md`
+doc-parity test and whole-repo rule 7 guard (`no-hardcoded-volatile_test.ts`). See
+[`harness-config/README.md`](./harness-config/README.md).
 
 The Claude-surface subset keeps the Claude Code project honest. Repository skills live only in
 `.agents/skills/`; `.claude/skills/` contains one discovery bridge. The operating rule lives in
@@ -218,7 +223,8 @@ contract without copying or comparing skill trees.
 
 | Task                 | Script                                    | Purpose                                                                                                                                                                                         | Flags                                               |
 | -------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `harness:config`     | `harness-config/routing-matrix.ts`        | Render `harness.config.json` → `routing` as Markdown or JSON; temporary bridge until `rickylabs/harness#846`.                                                                                   | `--role <role>`, `--task <task>`, `--json`          |
+| `harness:config:validate` | `harness-config/validate.ts`         | Validate root `harness.config.json` with Harness's `harness-config validate` at `NETSCRIPT_HARNESS_REF` (`.github/toolchain.env`); mirrored in CI `quality`.                                   | `--json`, `--root <dir>`                            |
+| `harness:config`          | `harness-config/routing-matrix.ts`   | Render `harness.config.json` → `routing` as Markdown or JSON; viewer-only shim until `rickylabs/harness#849`.                                                                                   | `--role <role>`, `--task <task>`, `--json`          |
 | `maint:check-claude` | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, settings, gitignore, the single `.claude/skills/repo-skills` bridge, and hook lock hygiene. It does not copy or compare repository skills. Exits non-zero on any failure. | `--pretty`                                          |
 | (hook target)        | `maint/claude/claude-hook-log.ts`         | Reads a hook event from stdin and appends it as JSONL to `.llm/tmp/claude/hooks/$NETSCRIPT_RUN_ID/events.jsonl` (run/session scoped). Invoked by a Claude Code hook, not run by hand.           | (stdin; `NETSCRIPT_RUN_ID`, `CLAUDE_SESSION_ID` env) |
 
@@ -235,7 +241,7 @@ configuration, skills, hooks, or agent-orchestration docs (see `CLAUDE.md`).
 | Package/doctrine gates                         | `fitness/` plus the Architecture Doctrine                                            |
 | Repository validation policy                   | `validation/` and the root `deno.json` task bindings                                 |
 | Scoped Deno gate behavior                      | Stable root `run-deno-*.ts` entry points                                             |
-| Routing policy and validation bridge           | `harness.config.json` and `harness-config/`                                          |
+| Routing policy, validation, and viewer shim    | `harness.config.json`, `.github/toolchain.env`, and `harness-config/`                |
 | Repository skills                              | Edit the single authoritative `.agents/skills/` tree                                 |
 
 ## Tool index
@@ -246,7 +252,7 @@ configuration, skills, hooks, or agent-orchestration docs (see `CLAUDE.md`).
 | `run-deno-check.ts`                       | Scoped `deno check` runner and parser for saved, stdin, or wrapped command output.                       |
 | `run-deno-lint.ts`                        | Scoped lint runner with grouped JSON findings.                                                           |
 | `run-deno-fmt.ts`                         | Scoped fmt runner with non-mutating `--check` default.                                                   |
-| `harness-config/*.ts`                     | Temporary `harness.config.json` loader, pure routing resolver, and `harness:config` viewer bridge.       |
+| `harness-config/*.ts`                     | Pinned Harness `harness-config validate` wrapper, `harness:config` viewer shim, and rule 7 guard.        |
 | `e2e/scaffold-e2e-test.ts`                | Retained independent behavioral scaffold diagnostic; not a merge gate.                                   |
 | `deps/*.ts`                               | Dependency-version, dead-import, audit, and prod-install decisions (see above).                          |
 | `maint/claude/validate-claude-surface.ts` | Validate `CLAUDE.md`, Claude settings, gitignore, the repo-skill bridge, and hook lock hygiene.          |

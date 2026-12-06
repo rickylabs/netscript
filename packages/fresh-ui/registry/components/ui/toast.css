@@ -184,11 +184,11 @@
 }
 
 .ns-toast-enter {
-  animation: ns-toast-enter 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ns-toast-enter var(--ns-motion-duration-enter) var(--ns-motion-easing-enter);
 }
 
 .ns-toast-exit {
-  animation: ns-toast-exit 0.2s cubic-bezier(0.4, 0, 1, 1);
+  animation: ns-toast-exit var(--ns-motion-duration-exit) var(--ns-motion-easing-exit);
   animation-fill-mode: forwards;
 }
 
