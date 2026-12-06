@@ -1,14 +1,17 @@
-# Tooling Index
+# NetScript Repository Tooling Index
 
-The single harness-facing index of the **mandatory** tool surface for a run. This page is a map, not
-a manual: it names each tool, its `deno task` entry, and when to reach for it, then points at the
-canonical skill that documents flags and gotchas. Do not restate command maps here.
+The single index of NetScript's **mandatory** repository tool surface: validation wrappers, gates,
+dependency checks, release tools, and maintainer utilities. This page is a map, not a manual —
+canonical flags and gotchas live in the skills below.
 
 Canonical homes:
 
-- **netscript-tools** — validation wrappers, gate evidence, git ground-truth, supervisor automation.
+- **netscript-tools** — validation wrappers, durable gate receipts, git ground-truth, maintainer
+  utilities, and lock hygiene.
 - **netscript-deno-toolchain** — the Deno 2.9 dependency/release/inspection toolchain and the
   `deps/*` wrappers (the `deno outdated --latest` trap, the `catalog:` npm-only law).
+- **netscript-release** — canary-first release cuts, publish readiness, OIDC publication, and
+  rollback.
 
 ## Quality gates — evidence is wrapper-sourced (mandatory)
 
@@ -24,13 +27,13 @@ Raw root `deno check .` / `deno fmt --check` / `deno lint` and hand-rolled regis
 | Format       | `deno task fmt:check` · `.llm/tools/run-deno-fmt.ts --root <path> --ext ts,tsx`           | source TS only (`--ext ts,tsx`)                                                                                                                                                                                                                                                  |
 | Doc-lint     | `deno task doc:lint --root <pkg> --pretty` · `.llm/tools/run-deno-doc-lint.ts`            | lints the full `deno.json` export map; per-file attribution                                                                                                                                                                                                                      |
 | Code-quality | `deno task quality:gate` (`quality:scan` + `arch:check`) · repo audit `quality:scan:repo` | **required** for any `packages/**`/`plugins/**` wave; the scoped check/lint/fmt wrappers do NOT catch `any`/`as unknown as`/host-side hardcoded plugin names or an inline `deno-lint-ignore no-explicit-any` — `quality:gate` does. Mirrored by CI `code-quality.yml`. See #745. |
+| Durable gate | `deno task gates:run --gate <id> --id <invocation> --output <receipt.json>`               | allowlisted gate receipt runner (`.llm/tools/gates/run-gate.ts`)                                                                                                                                                                                                                 |
 
 **Framework-wave gate law:** a slice touching `packages/**` or `plugins/**` is not gate-complete on
 the scoped check/lint/fmt wrappers alone — run `deno task quality:gate`. A green wrapper over code
-containing `any`, `as unknown as`, or a hardcoded plugin-name branch is a false pass; that is the
-exact hole that let the beta.9 CLI wave merge violations (#745). The `quality:scan` escape hatch is
-an inline `// quality-allow: <reason>` on the offending line only — never a blanket ignore — and its
-count is reported (`--max-allow <n>` bounds it).
+containing `any`, `as unknown as`, or a hardcoded plugin-name branch is a false pass (#745). The
+`quality:scan` escape hatch is an inline `// quality-allow: <reason>` on the offending line only —
+never a blanket ignore — and its count is reported (`--max-allow <n>` bounds it).
 
 See **netscript-tools** § Validation Wrappers / Publish And Docs.
 
@@ -49,40 +52,31 @@ never a registry curl, never `deno outdated --latest` for "latest".
 
 See **netscript-deno-toolchain** (canonical: command map + gotchas).
 
-## Maintainer and routing-config tools
+## Release and verification gates
 
-NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Routing data
-lives in the root `harness.config.json`, validated by Harness's `harness-config validate` at the
-pinned SHA in `.github/toolchain.env` (`deno task harness:config:validate`, plus CI) and inspected
-through the `.llm/tools/harness-config/` viewer shim (`deno task harness:config`) until
-`rickylabs/harness#849` ships `harness-config resolve --role/--task --json`.
-
-**Symptom: “my PR is green but should not merge yet.”** Run
-`deno task check:review-threads -- --repo rickylabs/netscript --pr <number> --pretty`. The read-only
-gate exposes silent review findings before merge: a reply or reasoned decline counts as answered, UI
-resolution is irrelevant, and outdated threads are listed but do not block.
-
-`maint:` rows are NetScript maintainer tools under `.llm/tools/maint/` (Decision M keeps them in
-NetScript); their Tool column gives the path from `.llm/tools/`.
-
-| Task                    | Tool                                      | Use                                                                                          |
-| ----------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `harness:config:validate` | `harness-config/validate.ts`              | validate root `harness.config.json` with pinned Harness `harness-config validate`            |
-| `harness:config`          | `harness-config/routing-matrix.ts`        | render `harness.config.json` → `routing`; `--role`, `--task`, `--json` (shim until `#849`)   |
-| `maint:claude-hook-log` | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                         |
-| `maint:check-claude`    | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                              |
+| Task                                                                    | Use                                                                                           |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `deno task e2e:cli` (`run scaffold.runtime --cleanup --format pretty`)  | Full local-source CLI scaffold + plugin + Aspire runtime merge-readiness suite                |
+| `deno task publish:readiness` / `deno task release:preflight`           | Pre-publish composition, asset preflight, and JSR readiness checks                            |
+| `deno task release:cut -- <version>` / `release:canary` / `release:publish` | Coordinated version cut, canary candidate, and stable GitHub Release trigger (`netscript-release`) |
+| `deno task check:review-threads -- --repo rickylabs/netscript --pr <n> --pretty` | Read-only PR review-thread gate; exits non-zero on unanswered current review threads          |
+| `deno task maint:leak-check` / `deno task maint:teardown`               | Run-owned resource leak reporter and `--apply`-gated teardown                                 |
+| `deno task maint:dogfood-skills`                                        | Install local CLI consumer skill bundle into `.agents/generated/consumer-skills/`             |
+| `deno task maint:check-claude`                                          | Validate `CLAUDE.md`, settings, single repo-skill bridge, and hook lock hygiene               |
+| `deno task harness:config:validate`                                     | Validate root `harness.config.json` with pinned Harness `harness-config validate`             |
+| `deno task harness:config`                                              | Render `harness.config.json` → `routing`; `--role`, `--task`, `--json` (viewer shim until `rickylabs/harness#849`) |
 
 ## Tool layout
 
 `.llm/tools/` is organized into topic subfolders: `harness-config/` (pinned Harness
-`harness-config validate` wrapper, viewer shim until `rickylabs/harness#849`, and rule 7 guard), `maint/` (maintainer utilities: teardown, Claude surface checks),
-`deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine
-gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
-(find/list/compare code surfaces), `reporting/` (coverage-report
-generation), `e2e/`, and `validation/` (readme/scaffold/internal-doc
-checks). Note: the coverage-report tool lives in `reporting/`, **not** `coverage/`, because
-`.gitignore` has an unanchored `coverage/` rule that would silently un-track any file placed in a
-`coverage/` directory anywhere in the tree.
+`harness-config validate` wrapper, viewer shim until `rickylabs/harness#849`, and rule 7 guard),
+`maint/` (maintainer utilities: teardown, dogfood-skills, Claude surface checks), `deps/`
+(dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine gates), `gates/`
+(durable gate receipt runner), `release/` (publish/JSR wrappers, cut, github-release), `reporting/`
+(coverage-report generation), `search/` (find/list/compare code surfaces), `e2e/`, and
+`validation/` (readme/scaffold/internal-doc/close-gate checks). Note: the coverage-report tool lives
+in `reporting/`, **not** `coverage/`, because `.gitignore` has an unanchored `coverage/` rule that
+would silently un-track any file placed in a `coverage/` directory anywhere in the tree.
 
 **Stable-path exceptions — do not move into a subfolder:**
 

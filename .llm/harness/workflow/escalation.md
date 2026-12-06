@@ -1,5 +1,7 @@
 # Escalation Protocol
 
+> Process doc pending a Harness home, see #2801.
+
 Companion to `supervisor.md` § 4. Run this review after **every** phase-group merge in a supervisor
 run. Its job is to catch cross-cutting consequences of a merged group before the next group
 launches.

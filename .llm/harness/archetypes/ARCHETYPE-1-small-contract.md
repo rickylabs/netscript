@@ -89,7 +89,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - the README documents the type table and permissions,
 - the public surface exports a curated contract, not every internal type,

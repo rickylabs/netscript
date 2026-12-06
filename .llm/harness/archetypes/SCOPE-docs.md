@@ -29,6 +29,37 @@ Docs may describe either current state or doctrine target state. Keep those sepa
 | Terminology      | Names match doctrine and `.claude/09-glossary.md`               |
 | Drift log        | Material mismatch is recorded in run `drift.md`                 |
 
+## NetScript Docs Gate Set
+
+For documentation changesets (paired with Harness `profiles/docs.md` for the writer/review loop),
+audit the whole changeset against this NetScript gate set:
+
+| Gate                       | What it checks                                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `deno task docs:links`     | Internal links resolve and the changeset leaves no dangling references.                                                |
+| Site build                 | The documentation site builds cleanly with the changeset applied.                                                      |
+| Internal-wording scan      | Changed public lines contain no issue/PR numbers, internal project names, or internal process vocabulary.              |
+| Versionless-specifier scan | Pinnable `jsr:@netscript/*` examples use the `{{ releaseSpecifier }}` convention.                                      |
+| Command/API accuracy       | Every documented command family is sampled against the live public entrypoint; API claims are checked with `deno doc`. |
+| Template/generated drift   | Generated barrels, registries, and described output match their source templates.                                      |
+| Navigation/front matter    | New pages are navigable, have correct front matter, and are not orphaned.                                              |
+| Prose quality              | Heading structure, context, redundancy, and command setup are reader-ready.                                            |
+| Cross-page consistency     | Changed claims do not contradict the rest of the documentation tree.                                                   |
+
+### Gate log
+
+Record one row per gate in the run artifact (structured for later pattern-mining into
+`.llm/tools/docs/` automation):
+
+| Column     | Content                                                    |
+| ---------- | ---------------------------------------------------------- |
+| Gate       | Gate name from the table above.                            |
+| Command(s) | Exact commands executed.                                   |
+| Scope      | Files, pages, command families, and changed lines covered. |
+| Result     | `PASS` or `FAIL`.                                          |
+| Findings   | Concrete file/line/claim findings.                         |
+| Proceeded  | Fixed in place, returned to writer, or blocked.            |
+
 ## False-Done States
 
 - Polished prose duplicates doctrine instead of referencing it.

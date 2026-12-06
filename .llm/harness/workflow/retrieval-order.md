@@ -1,5 +1,7 @@
 # Retrieval Order
 
+> Process doc pending a Harness home, see #2801.
+
 Use the narrowest source that can answer the question. Prefer existing run artifacts and repo-native
 sources before broad scans or web searches.
 

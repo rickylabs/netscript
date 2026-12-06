@@ -156,7 +156,7 @@ Deno.test('docs surfaces are docs-only', () => {
       'README.md',
       'docs/site/index.md',
       'docs/architecture/doctrine/x.md',
-      '.llm/harness/workflow/run-loop.md',
+      '.llm/harness/README.md',
       '.agents/skills/netscript-pr/SKILL.md',
       '.claude/skills/x/SKILL.md',
       'CONTRIBUTING.mdx',

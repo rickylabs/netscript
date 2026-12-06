@@ -2,6 +2,7 @@ import type { BackgroundProcessorContribution } from './background-processor-con
 import type { ContractVersionContribution } from './contract-version-contribution.ts';
 import type { DbSchemaContribution } from './db-schema-contribution.ts';
 import type { E2eContribution } from './e2e-contribution.ts';
+import type { FrontendContributionPointer } from '../../protocol/frontend-pointer.ts';
 import type { MigrationContribution } from './migration-contribution.ts';
 import type { RuntimeConfigTopicContribution } from './runtime-config-topic-contribution.ts';
 import type { SdkClientContributionReference } from './sdk-client-contribution-reference.ts';
@@ -40,4 +41,11 @@ export interface PluginContributions {
   readonly aspire?: string;
   /** Plugin adapter module containing doctor checks. */
   readonly doctor?: string;
+  /**
+   * Pointer to the package export holding the plugin's frontend contributions.
+   *
+   * The contract family and major are read from the pointed-to module when plugin output is
+   * generated; the pointer does not repeat them.
+   */
+  readonly frontend?: FrontendContributionPointer;
 }

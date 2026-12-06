@@ -13,6 +13,8 @@ export type {
   E2eContribution,
   EmitterPort,
   ExtractedContribution,
+  FrontendContributionPointer,
+  FrontendFramework,
   ManifestResolverPort,
   MigrationContribution,
   PluginContext,
