@@ -265,7 +265,6 @@ mount to warm the client cache, so `useQuery` resolves without a network call:
 // apps/dashboard/routes/(dashboard)/dashboard/orders/(_islands)/OrdersQueryIsland.tsx
 import { useRef } from 'preact/hooks';
 import {
-  getIslandQueryClient,
   hydrateFromDehydrated,
   invalidateServerQueryCache,
   QueryIsland,
@@ -281,9 +280,9 @@ function OrdersQueryInner(props) {
   const currentKey = listOptions.queryKey;
   const hydratedRef = useRef(false);
 
-  // Warm the client cache from the server-dehydrated state, once, before first render.
+  // Warm the active island QueryClient from the server-dehydrated state, once, before first render.
   if (!hydratedRef.current && props.dehydratedState) {
-    hydrateFromDehydrated(getIslandQueryClient(), props.dehydratedState);
+    hydrateFromDehydrated(queryClient, props.dehydratedState);
     hydratedRef.current = true;
   }
 
