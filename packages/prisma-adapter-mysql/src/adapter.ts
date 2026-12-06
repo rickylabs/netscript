@@ -30,11 +30,20 @@ import {
   type MySqlFieldInfo,
 } from './conversion.ts';
 import { convertDriverError, isConnectionError } from './errors.ts';
-import { DEFAULT_MYSQL_POOL_SIZE, toMysql2PoolOptions } from './pool-options.ts';
+import {
+  DEFAULT_ALLOW_PUBLIC_KEY_RETRIEVAL,
+  DEFAULT_MYSQL_POOL_SIZE,
+  toMysql2PoolOptions,
+} from './pool-options.ts';
 import { isResultReturningSql } from './sql-detection.ts';
 import type { MySqlCapabilities, MySqlConnectionConfig, PrismaMySqlOptions } from './types.ts';
 
-export { DEFAULT_MYSQL_POOL_SIZE, isResultReturningSql, toMysql2PoolOptions };
+export {
+  DEFAULT_ALLOW_PUBLIC_KEY_RETRIEVAL,
+  DEFAULT_MYSQL_POOL_SIZE,
+  isResultReturningSql,
+  toMysql2PoolOptions,
+};
 
 const PACKAGE_NAME = '@netscript/prisma-adapter-mysql';
 const debug = Debug('prisma:driver-adapter:deno-mysql');
@@ -434,7 +443,12 @@ export interface PrismaMySqlQuery {
   args: unknown[];
   /** Prisma argument metadata for each argument. */
   argTypes: Array<{
-    /** Prisma scalar type name. */
+    /**
+     * Prisma scalar type name.
+     *
+     * Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+     * leakage from npm types; verify on Prisma upgrades.
+     */
     scalarType:
       | 'string'
       | 'int'
@@ -461,7 +475,12 @@ export interface PrismaMySqlQuery {
 export interface PrismaMySqlResultSet {
   /** Column names in result order. */
   columnNames: string[];
-  /** Prisma 7 column types in result order. */
+  /**
+   * Prisma 7 column types in result order.
+   *
+   * Mirrors `@prisma/driver-adapter-utils` `ColumnType` (`ColumnTypeEnum`) to avoid JSR slow-type
+   * leakage from npm types; verify on Prisma upgrades.
+   */
   columnTypes: Array<
     | 0
     | 1

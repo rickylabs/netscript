@@ -1,10 +1,52 @@
-import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
-import { ColumnTypeEnum, DriverAdapterError } from '@prisma/driver-adapter-utils';
+/**
+ * Live MySQL 8.4 Docker integration test for `@netscript/prisma-adapter-mysql`.
+ *
+ * Runs locally on request when `NETSCRIPT_TEST_MYSQL_DOCKER=1` is set and is skipped in CI.
+ * Optional image override: `NETSCRIPT_TEST_MYSQL_IMAGE` (defaults to `mysql:8.4`).
+ */
+
+import { assert, assertEquals, assertRejects, assertStringIncludes } from 'jsr:@std/assert@1';
+import {
+  type ColumnType,
+  ColumnTypeEnum,
+  DriverAdapterError,
+  type SqlResultSet,
+} from '@prisma/driver-adapter-utils';
 
 import { PrismaMySql } from '../mod.ts';
 
 const enabled = Deno.env.get('NETSCRIPT_TEST_MYSQL_DOCKER') === '1';
 const mysqlImage = Deno.env.get('NETSCRIPT_TEST_MYSQL_IMAGE') ?? 'mysql:8.4';
+
+/**
+ * Exact Prisma 7.10.1 raw serializer contract (`ur()` in `@prisma/client/runtime/client.js`).
+ */
+function serializePrismaRawCell(value: unknown, columnType: ColumnType): unknown {
+  if (value === null) {
+    return null;
+  }
+  switch (columnType) {
+    case ColumnTypeEnum.Int32:
+      if (typeof value === 'number') return Math.trunc(value);
+      if (typeof value === 'string') return Math.trunc(Number(value));
+      throw new Error(`Cannot serialize value of type ${typeof value} as Int32`);
+    case ColumnTypeEnum.Int64:
+      if (typeof value === 'number') return BigInt(Math.trunc(value));
+      if (typeof value === 'string') return value;
+      throw new Error(`Cannot serialize value of type ${typeof value} as Int64`);
+    case ColumnTypeEnum.Json:
+      if (typeof value === 'string') return JSON.parse(value);
+      throw new Error(`Cannot serialize value of type ${typeof value} as Json`);
+    default:
+      return value;
+  }
+}
+
+function serializePrismaRawResultSet(result: SqlResultSet): unknown[][] {
+  return result.rows.map((row) =>
+    row.map((cell, index) => serializePrismaRawCell(cell, result.columnTypes[index]))
+  );
+}
 
 async function docker(...args: string[]): Promise<string> {
   const result = await new Deno.Command('docker', {
@@ -48,12 +90,14 @@ async function startColdMysql84(): Promise<{
   database: string;
   username: string;
   password: string;
+  rootPassword: string;
   close(): Promise<void>;
 }> {
   const owner = crypto.randomUUID();
   const database = 'netscript_test';
   const username = 'coldapp';
   const password = 'cold-password-123';
+  const rootPassword = 'root-password-123';
 
   const container = await docker(
     'run',
@@ -65,7 +109,7 @@ async function startColdMysql84(): Promise<{
     '--publish',
     '0.0.0.0::3306',
     '-e',
-    'MYSQL_ROOT_PASSWORD=root-password-123',
+    `MYSQL_ROOT_PASSWORD=${rootPassword}`,
     '-e',
     `MYSQL_DATABASE=${database}`,
     '-e',
@@ -87,6 +131,7 @@ async function startColdMysql84(): Promise<{
       database,
       username,
       password,
+      rootPassword,
       async close(): Promise<void> {
         const label = await docker(
           'inspect',
@@ -106,13 +151,13 @@ async function startColdMysql84(): Promise<{
 
 Deno.test({
   name:
-    'MySQL 8.4 cold plain-TCP caching_sha2_password, non-CA TLS, CTEs, and real rowsAsArray column metadata',
+    'MySQL 8.4 cold plain-TCP caching_sha2_password, non-CA TLS, CTEs, JSON/BIGINT/UTC, and rowsAsArray metadata',
   ignore: !enabled,
   async fn() {
     const server = await startColdMysql84();
     try {
-      // 1. Cold plain-TCP connection with allowPublicKeyRetrieval: false must reject
-      //    with PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED because the SHA2 fast-auth cache is cold.
+      // 1. Cold plain-TCP connection with explicit allowPublicKeyRetrieval: false must fail
+      //    with the mapped actionable error because the SHA2 fast-auth cache is cold.
       const deniedFactory = new PrismaMySql({
         hostname: server.hostname,
         port: server.port,
@@ -123,16 +168,18 @@ Deno.test({
       });
       const deniedAdapter = await deniedFactory.connect();
       try {
-        await assertRejects(
+        const deniedError = await assertRejects(
           () => deniedAdapter.queryRaw({ sql: 'SELECT 1', args: [], argTypes: [] }),
           DriverAdapterError,
-          'Public key retrieval is not allowed',
         );
+        assertStringIncludes(deniedError.message, 'Enable TLS');
+        assertStringIncludes(deniedError.message, 'allowPublicKeyRetrieval');
       } finally {
         await deniedAdapter.dispose();
       }
 
-      // 2. Default cold plain-TCP connection (no CLI warm-up) connects and queries cleanly.
+      // 2. Default cold plain-TCP connection (omitting allowPublicKeyRetrieval; no CLI warm-up)
+      //    connects cleanly on mysql2 >= 3.26 and reports supportsRelationJoins: true.
       const factory = new PrismaMySql({
         hostname: server.hostname,
         port: server.port,
@@ -149,7 +196,7 @@ Deno.test({
 
         const ping = await adapter.queryRaw({ sql: 'SELECT 1 AS ok', args: [], argTypes: [] });
         assertEquals(ping.columnNames, ['ok']);
-        assertEquals(ping.rows, [[1]]);
+        assertEquals(ping.rows, [['1']]);
 
         // 3. CTE WITH ... SELECT and WITH RECURSIVE ... SELECT queries return rows & metadata.
         const cte = await adapter.queryRaw({
@@ -161,13 +208,14 @@ Deno.test({
         assertEquals(cte.columnNames, ['n', 'label']);
         assertEquals(cte.columnTypes, [ColumnTypeEnum.Int64, ColumnTypeEnum.Text]);
         assertEquals(cte.rows, [
-          [1, '10'],
-          [2, '20'],
-          [3, '30'],
-          [4, '40'],
+          ['1', '10'],
+          ['2', '20'],
+          ['3', '30'],
+          ['4', '40'],
         ]);
 
-        // 4. Real column metadata on 0-row SELECT and NULL-heavy rows.
+        // 4. Real column metadata on 0-row SELECT, NULL-heavy rows, JSON string, BIGINT precision,
+        //    and UTC DATE/DATETIME values.
         await adapter.executeScript(`
           CREATE TABLE metadata_probe (
             id INT PRIMARY KEY,
@@ -178,6 +226,7 @@ Deno.test({
             amount DECIMAL(10, 2) NULL,
             payload JSON NULL,
             created_at DATETIME NULL,
+            event_date DATE NULL,
             notes TEXT NULL,
             raw_blob BLOB NULL
           )
@@ -192,6 +241,7 @@ Deno.test({
           'amount',
           'payload',
           'created_at',
+          'event_date',
           'notes',
           'raw_blob',
         ];
@@ -204,6 +254,7 @@ Deno.test({
           ColumnTypeEnum.Numeric,
           ColumnTypeEnum.Json,
           ColumnTypeEnum.DateTime,
+          ColumnTypeEnum.Date,
           ColumnTypeEnum.Text,
           ColumnTypeEnum.Bytes,
         ];
@@ -217,7 +268,7 @@ Deno.test({
         assertEquals(emptyResult.columnTypes, expectedTypes);
         assertEquals(emptyResult.rows, []);
 
-        // Insert a NULL-heavy row first, then a populated row.
+        // Insert a NULL-heavy row first, then a populated row with BIGINT > Number.MAX_SAFE_INTEGER.
         await adapter.executeRaw({
           sql: 'INSERT INTO metadata_probe (id) VALUES (?)',
           args: [1],
@@ -225,16 +276,17 @@ Deno.test({
         });
         await adapter.executeRaw({
           sql:
-            'INSERT INTO metadata_probe (id, big, label, bin_text, raw_bytes, amount, payload, created_at, notes, raw_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO metadata_probe (id, big, label, bin_text, raw_bytes, amount, payload, created_at, event_date, notes, raw_blob) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           args: [
             2,
-            '9007199254740991',
+            '9007199254740993',
             'hello',
             'CaseSensitive',
             'AQID',
             '42.50',
-            '{"ok":true}',
+            '{"ok":true,"n":42}',
             '2026-06-07T12:34:56.000Z',
+            '2026-06-07T00:00:00.000Z',
             'long text',
             'BAUG',
           ],
@@ -247,6 +299,7 @@ Deno.test({
             { scalarType: 'decimal', arity: 'scalar' },
             { scalarType: 'json', arity: 'scalar' },
             { scalarType: 'datetime', dbType: 'DATETIME', arity: 'scalar' },
+            { scalarType: 'datetime', dbType: 'DATE', arity: 'scalar' },
             { scalarType: 'string', arity: 'scalar' },
             { scalarType: 'bytes', arity: 'scalar' },
           ],
@@ -259,14 +312,36 @@ Deno.test({
         });
         assertEquals(nullHeavy.columnNames, expectedColumns);
         assertEquals(nullHeavy.columnTypes, expectedTypes);
-        assertEquals(nullHeavy.rows[0], [1, null, null, null, null, null, null, null, null, null]);
+        assertEquals(nullHeavy.rows[0], [
+          1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+        ]);
         assertEquals(nullHeavy.rows[1][0], 2);
+        assertEquals(nullHeavy.rows[1][1], '9007199254740993');
         assertEquals(nullHeavy.rows[1][2], 'hello');
         assertEquals(nullHeavy.rows[1][3], 'CaseSensitive');
         assertEquals(nullHeavy.rows[1][4], 'AQID');
         assertEquals(nullHeavy.rows[1][5], '42.50');
-        assertEquals(nullHeavy.rows[1][8], 'long text');
-        assertEquals(nullHeavy.rows[1][9], 'BAUG');
+        assertEquals(typeof nullHeavy.rows[1][6], 'string');
+        assertEquals(JSON.parse(nullHeavy.rows[1][6] as string), { ok: true, n: 42 });
+        assertEquals(nullHeavy.rows[1][7], '2026-06-07T12:34:56+00:00');
+        assertEquals(nullHeavy.rows[1][8], '2026-06-07');
+        assertEquals(nullHeavy.rows[1][9], 'long text');
+        assertEquals(nullHeavy.rows[1][10], 'BAUG');
+
+        // Round-trip live MySQL result set through Prisma 7.10.1's raw serializer contract.
+        const serializedRows = serializePrismaRawResultSet(nullHeavy);
+        assertEquals(serializedRows[1][1], '9007199254740993');
+        assertEquals(serializedRows[1][6], { ok: true, n: 42 });
 
         // Duplicate column names keep positional order via rowsAsArray.
         const dup = await adapter.queryRaw({
@@ -275,7 +350,7 @@ Deno.test({
           argTypes: [],
         });
         assertEquals(dup.columnNames, ['dup', 'dup']);
-        assertEquals(dup.rows, [[10, 20]]);
+        assertEquals(dup.rows, [['10', '20']]);
 
         // 5. Transaction commit & rollback.
         const tx = await adapter.startTransaction();
@@ -294,22 +369,108 @@ Deno.test({
           args: [],
           argTypes: [],
         });
-        assertEquals(afterRollback.rows, [[2]]);
+        assertEquals(afterRollback.rows, [['2']]);
       } finally {
         await adapter.dispose();
       }
 
-      // 6. Non-CA TLS mode ('required') connects against stock MySQL 8.4 self-signed TLS.
+      // 6. Non-UTC host TZ (Europe/Zurich) live check: DATETIME and DATE must not shift.
+      {
+        const modUrl = new URL('../mod.ts', import.meta.url).href;
+        const probeScript = `
+          import { PrismaMySql } from ${JSON.stringify(modUrl)};
+          const factory = new PrismaMySql(${
+          JSON.stringify({
+            hostname: server.hostname,
+            port: server.port,
+            username: server.username,
+            password: server.password,
+            db: server.database,
+          })
+        });
+          const conn = await factory.connect();
+          try {
+            const res = await conn.queryRaw({
+              sql: 'SELECT created_at, event_date FROM metadata_probe WHERE id = 2',
+              args: [],
+              argTypes: [],
+            });
+            console.log(JSON.stringify(res.rows[0]));
+          } finally {
+            await conn.dispose();
+          }
+        `;
+        const tzOut = await new Deno.Command(Deno.execPath(), {
+          args: ['eval', probeScript],
+          cwd: new URL('..', import.meta.url),
+          env: { ...Deno.env.toObject(), TZ: 'Europe/Zurich' },
+          stdout: 'piped',
+          stderr: 'piped',
+        }).output();
+        assertEquals(tzOut.code, 0, new TextDecoder().decode(tzOut.stderr));
+        const tzRow = JSON.parse(new TextDecoder().decode(tzOut.stdout).trim()) as string[];
+        assertEquals(tzRow, ['2026-06-07T12:34:56+00:00', '2026-06-07']);
+      }
+
+      // 7. Create two fresh cold users via root so both explicit allowPublicKeyRetrieval: true
+      //    and allowPublicKeyRetrieval: false + tls.mode: 'required' are exercised cold.
+      const rootFactory = new PrismaMySql({
+        hostname: server.hostname,
+        port: server.port,
+        username: 'root',
+        password: server.rootPassword,
+        db: server.database,
+        allowPublicKeyRetrieval: true,
+      });
+      const rootAdapter = await rootFactory.connect();
+      try {
+        await rootAdapter.executeScript(`
+          CREATE USER 'cold_explicit'@'%' IDENTIFIED BY 'explicit-pass-123';
+          GRANT ALL PRIVILEGES ON ${server.database}.* TO 'cold_explicit'@'%';
+          CREATE USER 'cold_tls'@'%' IDENTIFIED BY 'tls-pass-123';
+          GRANT ALL PRIVILEGES ON ${server.database}.* TO 'cold_tls'@'%';
+          FLUSH PRIVILEGES;
+        `);
+      } finally {
+        await rootAdapter.dispose();
+      }
+
+      // 7a. Cold plain-TCP with explicit allowPublicKeyRetrieval: true connects cleanly.
+      const explicitTrueFactory = new PrismaMySql({
+        hostname: server.hostname,
+        port: server.port,
+        username: 'cold_explicit',
+        password: 'explicit-pass-123',
+        db: server.database,
+        allowPublicKeyRetrieval: true,
+      });
+      const explicitTrueAdapter = await explicitTrueFactory.connect();
+      try {
+        assertEquals(explicitTrueAdapter.getConnectionInfo().supportsRelationJoins, true);
+        const res = await explicitTrueAdapter.queryRaw({
+          sql: 'SELECT 1 AS ok',
+          args: [],
+          argTypes: [],
+        });
+        assertEquals(res.rows, [['1']]);
+      } finally {
+        await explicitTrueAdapter.dispose();
+      }
+
+      // 7b. Cold connection with allowPublicKeyRetrieval: false + tls.mode: 'required' connects
+      //     over TLS (stock MySQL 8.4 auto-generated certs) without needing key retrieval.
       const tlsFactory = new PrismaMySql({
         hostname: server.hostname,
         port: server.port,
-        username: server.username,
-        password: server.password,
+        username: 'cold_tls',
+        password: 'tls-pass-123',
         db: server.database,
+        allowPublicKeyRetrieval: false,
         tls: { mode: 'required' },
       });
       const tlsAdapter = await tlsFactory.connect();
       try {
+        assertEquals(tlsAdapter.getConnectionInfo().supportsRelationJoins, true);
         const cipher = await tlsAdapter.queryRaw({
           sql: "SHOW STATUS LIKE 'Ssl_cipher'",
           args: [],

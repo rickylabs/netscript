@@ -44,6 +44,8 @@ export interface PostgresConnectedDriverAdapter {
     sql: string;
     args: Array<unknown>;
     argTypes: Array<{
+      // Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+      // leakage from npm types; verify on Prisma upgrades.
       scalarType:
         | 'string'
         | 'int'
@@ -62,6 +64,8 @@ export interface PostgresConnectedDriverAdapter {
     }>;
   }): Promise<{
     columnNames: Array<string>;
+    // Mirrors `@prisma/driver-adapter-utils` `ColumnType` (`ColumnTypeEnum`) to avoid JSR
+    // slow-type leakage from npm types; verify on Prisma upgrades.
     columnTypes: Array<
       | 0
       | 1
@@ -104,6 +108,8 @@ export interface PostgresConnectedDriverAdapter {
     sql: string;
     args: Array<unknown>;
     argTypes: Array<{
+      // Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+      // leakage from npm types; verify on Prisma upgrades.
       scalarType:
         | 'string'
         | 'int'
@@ -158,8 +164,8 @@ export interface PostgresConnectedDriverAdapter {
 /**
  * Public structural type returned by PostgreSQL driver adapter factories.
  *
- * Structurally compatible with Prisma 7's `SqlMigrationAwareDriverAdapterFactory`
- * (`provider`, `adapterName`, `connect`, and `connectToShadowDb`) so callers can
+ * Structurally compatible with Prisma 7's `SqlDriverAdapterFactory` (`provider`,
+ * `adapterName`, and `connect`, with optional `connectToShadowDb`) so callers can
  * pass `adapter.getDriverAdapter()` directly to `new PrismaClient({ adapter })`.
  */
 export interface PostgresDriverAdapter {

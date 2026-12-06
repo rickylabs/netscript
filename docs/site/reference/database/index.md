@@ -127,10 +127,10 @@ Exported from `@netscript/database/adapters/mysql`.
 | `MysqlDriverAdapter`         | interface | `interface MysqlDriverAdapter`                                              | Public structural type returned by MySQL driver adapter factories. |
 | `MysqlAdapterConfig`         | interface | `interface MysqlAdapterConfig`                                              | Configuration object for `@netscript/prisma-adapter-mysql`.        |
 | `MysqlConnectionOptions`     | interface | `interface MysqlConnectionOptions`                                          | MySQL-specific connection options.                                 |
-| `parseMysqlConnectionString` | function  | `function parseMysqlConnectionString(connectionString): MysqlAdapterConfig` | Parse a MySQL connection URI into adapter config.                  |
+| `parseMysqlConnectionString` | function  | `function parseMysqlConnectionString(connectionString): MysqlAdapterConfig` | Parse a MySQL connection URI (including `allowPublicKeyRetrieval=true\|false`) into adapter config. |
 | `buildMysqlConnectionString` | function  | `function buildMysqlConnectionString(parts): string`                        | Build a MySQL connection string from parts.                        |
 | `getMysqlConfig`             | function  | `function getMysqlConfig(env): MysqlAdapterConfig`                          | Get MySQL adapter configuration from environment.                  |
-| `getMysqlConfigFromEnv`      | function  | `function getMysqlConfigFromEnv(env)`                                       | Get MySQL configuration from structured environment variables.     |
+| `getMysqlConfigFromEnv`      | function  | `function getMysqlConfigFromEnv(env)`                                       | Get MySQL configuration from structured environment variables (including `{PREFIX}_ALLOW_PUBLIC_KEY_RETRIEVAL`). |
 
 ## Extensions
 

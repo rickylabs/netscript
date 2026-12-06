@@ -425,6 +425,11 @@ Deno.test('structured connection config maps exactly to mysql2 pool options', ()
       connectionLimit: 4,
       multipleStatements: true,
       connectTimeout: 12_345,
+      allowPublicKeyRetrieval: true,
+      jsonStrings: true,
+      timezone: 'Z',
+      supportBigNumbers: true,
+      bigNumberStrings: true,
     },
   );
 });

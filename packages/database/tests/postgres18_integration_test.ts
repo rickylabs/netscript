@@ -1,3 +1,10 @@
+/**
+ * Live PostgreSQL 18 Docker integration test for `@netscript/database` `PostgresAdapter`.
+ *
+ * Runs locally on request when `NETSCRIPT_TEST_POSTGRES_DOCKER=1` is set and is skipped in CI.
+ * Optional image override: `NETSCRIPT_TEST_POSTGRES_IMAGE` (defaults to `postgres:18`).
+ */
+
 import { assert, assertEquals } from '@std/assert';
 import { createPostgresAdapter } from '../adapters/postgres.adapter.ts';
 

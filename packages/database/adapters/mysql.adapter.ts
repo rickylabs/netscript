@@ -21,14 +21,7 @@ import type {
   DatabaseConnectionStatus,
 } from '../ports/database-client.ts';
 
-// ============================================================================
-// MYSQL ADAPTER CONFIG TYPE
-// ============================================================================
-
-/**
- * Configuration object for @netscript/prisma-adapter-mysql.
- * This is what the PrismaMySql adapter expects.
- */
+/** Configuration object for @netscript/prisma-adapter-mysql. */
 export interface MysqlAdapterConfig {
   /** Database hostname */
   hostname: string;
@@ -44,6 +37,12 @@ export interface MysqlAdapterConfig {
   poolSize?: number;
   /** Connection timeout in milliseconds */
   timeout?: number;
+  /**
+   * Whether `caching_sha2_password` / `sha256_password` may fetch the server RSA public key over
+   * an unencrypted TCP connection. Defaults to `true` in `@netscript/prisma-adapter-mysql`; prefer
+   * TLS or set `false` in production.
+   */
+  allowPublicKeyRetrieval?: boolean;
   /** TLS configuration */
   tls?: {
     /** TLS verification mode. */
@@ -65,6 +64,8 @@ export interface MysqlConnectionOptions extends DatabaseConnectionOptions {
   connectionLimit?: number;
   /** Enable multi-statements */
   multipleStatements?: boolean;
+  /** Allow RSA public-key retrieval over unencrypted TCP (`allowPublicKeyRetrieval`). */
+  allowPublicKeyRetrieval?: boolean;
 }
 
 /**
@@ -77,27 +78,20 @@ export interface MysqlDriverAdapter {
   connect(): Promise<unknown>;
 }
 
-// ============================================================================
-// CONNECTION STRING PARSER
-// ============================================================================
+function parseOptionalBoolean(value: string | null | undefined): boolean | undefined {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === 'true') return true;
+  if (normalized === 'false') return false;
+  return undefined;
+}
 
 /**
  * Parses a MySQL connection URI into adapter config.
  *
- * Supports formats:
- * - mysql://user:password@host:port/database
- * - mysql://user:password@host:port/database?ssl=true
+ * Supports `ssl=true`, `poolSize`, `timeout`, and `allowPublicKeyRetrieval=true|false`.
  *
  * @param connectionString - MySQL connection URI
  * @returns MysqlAdapterConfig for PrismaMySql
- *
- * @example
- * ```typescript
- * const config = parseMysqlConnectionString(
- *   'mysql://root:password@localhost:3306/mydb'
- * );
- * // { hostname: 'localhost', port: 3306, db: 'mydb', username: 'root', password: 'password' }
- * ```
  */
 export function parseMysqlConnectionString(connectionString: string): MysqlAdapterConfig {
   const url = new URL(connectionString);
@@ -114,40 +108,29 @@ export function parseMysqlConnectionString(connectionString: string): MysqlAdapt
     password: url.password ? decodeURIComponent(url.password) : undefined,
   };
 
-  // Parse query parameters
   const params = url.searchParams;
 
   if (params.has('ssl') && params.get('ssl') === 'true') {
     config.tls = { mode: 'verify_identity' };
   }
-
   if (params.has('poolSize')) {
     config.poolSize = parseInt(params.get('poolSize')!, 10);
   }
-
   if (params.has('timeout')) {
     config.timeout = parseInt(params.get('timeout')!, 10);
+  }
+  const allowPublicKeyRetrieval = parseOptionalBoolean(params.get('allowPublicKeyRetrieval'));
+  if (allowPublicKeyRetrieval !== undefined) {
+    config.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
   }
 
   return config;
 }
 
-// ============================================================================
-// ENVIRONMENT CONFIG HELPERS
-// ============================================================================
-
 /**
- * Gets MySQL configuration from structured environment variables.
- * These are typically injected by Aspire's WithReference() when referencing
- * a MySQL resource.
- *
- * Checks for env vars in format: {RESOURCENAME}_{PROPERTY}
- * Since resource is typically named "mysql", looks for:
- *   - MYSQL_HOST
- *   - MYSQL_PORT
- *   - MYSQL_DATABASE
- *   - MYSQL_USER
- *   - MYSQL_PASSWORD
+ * Gets MySQL configuration from structured `{RESOURCENAME}_{PROPERTY}` environment variables
+ * (e.g. `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`,
+ * `MYSQL_SSL`, `MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL`).
  *
  * @param resourceName - The resource name prefix (default: 'MYSQL')
  * @returns MysqlAdapterConfig or null if required vars not set
@@ -166,6 +149,9 @@ export function getMysqlConfigFromEnv(resourceName = 'MYSQL'): MysqlAdapterConfi
   const port = Deno.env.get(`${prefix}_PORT`) || Deno.env.get('DATABASE_PORT') || '3306';
   const password = Deno.env.get(`${prefix}_PASSWORD`) || Deno.env.get('DATABASE_PASSWORD');
   const ssl = Deno.env.get(`${prefix}_SSL`)?.toLowerCase() === 'true';
+  const allowPublicKeyRetrieval = parseOptionalBoolean(
+    Deno.env.get(`${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL`),
+  );
 
   const config: MysqlAdapterConfig = {
     hostname,
@@ -177,6 +163,9 @@ export function getMysqlConfigFromEnv(resourceName = 'MYSQL'): MysqlAdapterConfi
 
   if (ssl) {
     config.tls = { mode: 'verify_identity' };
+  }
+  if (allowPublicKeyRetrieval !== undefined) {
+    config.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
   }
 
   return config;
@@ -235,49 +224,25 @@ export function buildMysqlConnectionString(parts: {
   username: string;
   password?: string;
   ssl?: boolean;
+  allowPublicKeyRetrieval?: boolean;
 }): string {
-  const { hostname, port = 3306, db, username, password, ssl } = parts;
+  const { hostname, port = 3306, db, username, password, ssl, allowPublicKeyRetrieval } = parts;
   const encodedPassword = password ? encodeURIComponent(password) : '';
   const auth = password ? `${username}:${encodedPassword}@` : `${username}@`;
 
   const params: string[] = [];
   if (ssl) params.push('ssl=true');
+  if (allowPublicKeyRetrieval !== undefined) {
+    params.push(`allowPublicKeyRetrieval=${allowPublicKeyRetrieval}`);
+  }
 
   const queryString = params.length > 0 ? `?${params.join('&')}` : '';
 
   return `mysql://${auth}${hostname}:${port}/${db}${queryString}`;
 }
 
-// ============================================================================
-// MYSQL ADAPTER CLASS
-// ============================================================================
-
 /**
- * MySQL Adapter
- *
- * Creates and manages MySQL connections using Prisma's native Deno MySQL adapter.
- *
- * @example
- * ```typescript
- * import { PrismaMySql } from '@netscript/prisma-adapter-mysql';
- * import { MysqlAdapter, getMysqlConfig } from '@netscript/database/adapters/mysql';
- * import { PrismaClient } from '@database';
- *
- * // Using structured options
- * const adapter = new MysqlAdapter({
- *   host: 'localhost',
- *   port: 3306,
- *   database: 'mydb',
- *   username: 'root',
- *   password: 'password',
- * });
- *
- * // Or using environment config
- * const config = getMysqlConfig();
- * const driver = new PrismaMySql(config);
- *
- * const client = new PrismaClient({ adapter: adapter.getDriverAdapter() });
- * ```
+ * MySQL Adapter — creates and manages MySQL connections via `@netscript/prisma-adapter-mysql`.
  */
 export class MysqlAdapter<
   TClient extends {
@@ -321,9 +286,15 @@ export class MysqlAdapter<
    * Build config object for @netscript/prisma-adapter-mysql
    */
   private buildAdapterConfig(): MysqlAdapterConfig {
-    // If connection string is provided, parse it
     if (this.options.connectionString) {
-      return parseMysqlConnectionString(this.options.connectionString);
+      const parsed = parseMysqlConnectionString(this.options.connectionString);
+      if (
+        this.options.allowPublicKeyRetrieval !== undefined &&
+        parsed.allowPublicKeyRetrieval === undefined
+      ) {
+        parsed.allowPublicKeyRetrieval = this.options.allowPublicKeyRetrieval;
+      }
+      return parsed;
     }
 
     const {
@@ -334,6 +305,7 @@ export class MysqlAdapter<
       password,
       ssl,
       poolSize,
+      allowPublicKeyRetrieval,
     } = this.options;
 
     if (!host || !database || !username) {
@@ -350,13 +322,14 @@ export class MysqlAdapter<
     if (port) {
       config.port = port;
     }
-
     if (ssl === true || ssl === 'require') {
       config.tls = { mode: 'verify_identity' };
     }
-
     if (poolSize) {
       config.poolSize = poolSize;
+    }
+    if (allowPublicKeyRetrieval !== undefined) {
+      config.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
     }
 
     return config;
@@ -444,22 +417,13 @@ export class MysqlAdapter<
     return $executeRawUnsafe(query, ...params);
   }
 
-  /**
-   * Build connection string from options
-   */
   private buildConnectionString(): string {
     if (this.options.connectionString) {
       return this.options.connectionString;
     }
 
-    const {
-      host,
-      port = 3306,
-      database,
-      username,
-      password,
-      ssl,
-    } = this.options;
+    const { host, port = 3306, database, username, password, ssl, allowPublicKeyRetrieval } =
+      this.options;
 
     if (!host || !database || !username) {
       throw new Error('MySQL connection requires host, database, and username');
@@ -472,6 +436,7 @@ export class MysqlAdapter<
       username,
       password,
       ssl: ssl === true || ssl === 'require',
+      allowPublicKeyRetrieval,
     });
   }
 }

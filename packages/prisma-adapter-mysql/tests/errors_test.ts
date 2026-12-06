@@ -1,4 +1,4 @@
-import { assertEquals, assertFalse, assertThrows } from 'jsr:@std/assert@1';
+import { assertEquals, assertFalse, assertStringIncludes, assertThrows } from 'jsr:@std/assert@1';
 import {
   convertDriverError,
   isConnectionError,
@@ -82,4 +82,24 @@ Deno.test('isConnectionError excludes ordinary mapped and non-driver errors', ()
   assertFalse(isConnectionError({ errno: 1146 }));
   assertFalse(isConnectionError(new Error('plain failure')));
   assertFalse(isConnectionError(null));
+});
+
+Deno.test('convertDriverError maps PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED to an actionable message', () => {
+  const err = Object.assign(
+    new Error('Server requested authentication using caching_sha2_password'),
+    {
+      code: 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED',
+      fatal: true,
+    },
+  );
+
+  assertEquals(isConnectionError(err), true);
+
+  const mapped = convertDriverError(err);
+  assertEquals(mapped.kind, 'mysql');
+  assertEquals(mapped.originalCode, 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED');
+  if (mapped.kind === 'mysql') {
+    assertStringIncludes(mapped.message, 'Enable TLS');
+    assertStringIncludes(mapped.message, 'allowPublicKeyRetrieval');
+  }
 });

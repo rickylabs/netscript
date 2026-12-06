@@ -10,9 +10,11 @@ export interface MySqlTlsConfig {
    * TLS mode selector.
    *
    * - `'disabled'`: plaintext TCP; all other TLS fields are ignored and `ssl` is left unset.
-   * - `'preferred'` / `'required'`: request TLS encryption. Defaults `rejectUnauthorized` to
-   *   `false` when omitted so self-signed certificates (such as stock MySQL 8.4) connect without
-   *   custom CA files; pass `rejectUnauthorized: true` to enforce trust-store verification.
+   * - `'required'` / `'preferred'`: request TLS encryption. `'preferred'` behaves like `'required'`
+   *   and errors if the server does not support TLS rather than falling back to plaintext. Defaults
+   *   `rejectUnauthorized` to `false` when omitted so self-signed certificates (such as stock
+   *   MySQL 8.4) connect without custom CA files; pass `rejectUnauthorized: true` to enforce
+   *   trust-store verification.
    * - `'verify_ca'`: request TLS encryption and verify the server certificate against `caCerts` or
    *   the system trust store (`rejectUnauthorized: true` unless overridden).
    * - `'verify_identity'`: deprecated legacy selector retained for backward compatibility. Without
@@ -73,9 +75,15 @@ export interface MySqlConnectionConfig {
    * Whether `caching_sha2_password` and `sha256_password` authentication may retrieve the
    * server's RSA public key over an unencrypted TCP connection.
    *
-   * Defaults to `true` (matching `mysql2`'s native behavior so cold plain-TCP MySQL 8.4 servers
-   * connect without prior CLI warm-up). Set to `false` to reject unencrypted public-key retrieval
-   * with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`.
+   * **Security warning:** On an unencrypted connection, the RSA public key is fetched from the
+   * server, so a man-in-the-middle on the network path can substitute its own key and capture the
+   * password. The adapter defaults to `true` so unencrypted local and development databases (such
+   * as a scaffolded Aspire MySQL container) connect without extra configuration; this deliberately
+   * differs from `mysql2` >= 3.26, whose own default is `false`.
+   *
+   * In production, enable TLS via `tls.mode` (where public-key retrieval is never used), or set
+   * `allowPublicKeyRetrieval: false` (also supported via `?allowPublicKeyRetrieval=false` or
+   * `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
    */
   allowPublicKeyRetrieval?: boolean;
   /** TLS configuration */

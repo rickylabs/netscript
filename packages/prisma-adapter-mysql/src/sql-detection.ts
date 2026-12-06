@@ -26,6 +26,19 @@ function isWordChar(code: number): boolean {
     code === 36; // $
 }
 
+function isMysqlLineCommentStart(sql: string, index: number): boolean {
+  if (sql[index] !== '-' || sql[index + 1] !== '-') {
+    return false;
+  }
+  if (index + 2 >= sql.length) {
+    return true;
+  }
+  const nextCode = sql.charCodeAt(index + 2);
+  // MySQL treats `--` as a line comment only when followed by whitespace, a control character,
+  // or end-of-input; expressions such as `1--1` are arithmetic subtraction of a negated operand.
+  return nextCode <= 0x20 || nextCode === 0x7f;
+}
+
 function skipWhitespaceAndComments(sql: string, start: number): number {
   let i = start;
   const len = sql.length;
@@ -39,8 +52,16 @@ function skipWhitespaceAndComments(sql: string, start: number): number {
       continue;
     }
 
-    // Block comment /* ... */
+    // Block comment /* ... */ or MySQL executable comment /*!40101 ... */
     if (ch === '/' && sql[i + 1] === '*') {
+      if (sql[i + 2] === '!') {
+        // Unwrap MySQL executable comments so leading `/*!40101 SELECT ... */` is classified as SQL.
+        i += 3;
+        while (i < len && sql.charCodeAt(i) >= 48 && sql.charCodeAt(i) <= 57) {
+          i += 1;
+        }
+        continue;
+      }
       const end = sql.indexOf('*/', i + 2);
       if (end === -1) {
         return len;
@@ -49,8 +70,14 @@ function skipWhitespaceAndComments(sql: string, start: number): number {
       continue;
     }
 
-    // Line comment -- ... (MySQL requires whitespace/control/EOF after --, accept -- broadly)
-    if (ch === '-' && sql[i + 1] === '-') {
+    // Closing delimiter of an unwrapped MySQL executable comment `/*! ... */`
+    if (ch === '*' && sql[i + 1] === '/') {
+      i += 2;
+      continue;
+    }
+
+    // Line comment -- ... (MySQL requires whitespace, control char, or EOF after --)
+    if (isMysqlLineCommentStart(sql, i)) {
       const end = sql.indexOf('\n', i + 2);
       if (end === -1) {
         return len;

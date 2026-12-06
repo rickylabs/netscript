@@ -108,21 +108,29 @@ structured `MySqlConnectionConfig` fields; it does not parse connection strings.
 `PoolOptions.connectionLimit` default). `timeout` maps only to the initial mysql2 `connectTimeout`;
 it is not a query, transaction, queue, idle, or total-operation timeout.
 
-`allowPublicKeyRetrieval` defaults to `true` (matching mysql2's native `caching_sha2_password`
-behavior so cold plain-TCP MySQL 8.4 servers connect without CLI warm-up). Setting
-`allowPublicKeyRetrieval: false` installs auth guards that reject unencrypted RSA public-key
-retrieval with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`.
+`allowPublicKeyRetrieval` defaults to `true` so unencrypted local and development databases (such as
+a scaffolded Aspire MySQL container) connect without extra configuration; this deliberately differs
+from `mysql2` >= 3.26, whose own default is `false`.
+
+> **Security warning:** On an unencrypted connection, the RSA public key is fetched from the server,
+> so a man-in-the-middle on the network path can substitute its own key and capture the password. In
+> production, enable TLS (`tls.mode`), where public-key retrieval is never used, or set
+> `allowPublicKeyRetrieval: false` (also `?allowPublicKeyRetrieval=false` or
+> `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false` through `@netscript/database/adapters/mysql`).
 
 Non-CA TLS options on `MySqlTlsConfig` (`mode: 'required' | 'preferred' | 'verify_ca'`,
 `rejectUnauthorized`, `verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`,
-`minVersion`, `maxVersion`) are forwarded directly into mysql2 `ssl`. `tls.mode: 'verify_identity'`
-remains deprecated and retains its legacy behavior when used alone without other TLS fields: without
-non-empty `caCerts`, mysql2 `ssl` is left unset; with only non-empty `caCerts`, only their
-newline-joined value is forwarded as `ssl.ca`.
+`minVersion`, `maxVersion`) are forwarded directly into mysql2 `ssl`. `tls.mode: 'preferred'`
+behaves like `'required'` and errors if the server lacks TLS rather than falling back to plaintext.
+`tls.mode: 'verify_identity'` remains deprecated and retains its legacy behavior when used alone
+without other TLS fields: without non-empty `caCerts`, mysql2 `ssl` is left unset; with only
+non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`.
 
 Result-returning queries (including `WITH ... SELECT` / `WITH RECURSIVE ... SELECT` CTEs) execute
-with mysql2 `rowsAsArray: true` and use real `[rows, fields]` column metadata so 0-row results,
-NULL-heavy columns, and duplicate column aliases preserve accurate column names and types.
+with mysql2 `rowsAsArray: true`, `jsonStrings: true`, `timezone: 'Z'`, `supportBigNumbers: true`,
+and `bigNumberStrings: true`, and use real `[rows, fields]` column metadata so 0-row results,
+NULL-heavy columns, duplicate column aliases, JSON columns, large `BIGINT` values, and UTC
+`DATE`/`DATETIME` values remain accurate across host timezones.
 
 Works against MySQL 8.x (including 8.4) and MariaDB servers.
 

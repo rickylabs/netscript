@@ -67,12 +67,26 @@ A direct `connect()` caller owns that result and must call `dispose()`.
   `MySqlConnectionConfig` fields. Higher-level NetScript database configuration may normalize other
   input forms separately.
 
+### Public-key retrieval (`allowPublicKeyRetrieval`)
+
+`allowPublicKeyRetrieval` defaults to `true` so unencrypted local and development databases (such as
+a scaffolded Aspire MySQL container) connect without extra configuration; this deliberately differs
+from `mysql2` >= 3.26, whose own default is `false`.
+
+> [!WARNING]
+> On an unencrypted connection, the RSA public key is fetched from the server, so a
+> man-in-the-middle on the network path can substitute its own key and capture the password. In
+> production, enable TLS via `tls.mode` (where public-key retrieval is never used), or set
+> `allowPublicKeyRetrieval: false` (also `?allowPublicKeyRetrieval=false` or
+> `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
+
 ### TLS modes and legacy `verify_identity`
 
 Non-CA TLS options (`mode: "required" | "preferred" | "verify_ca"`, `rejectUnauthorized`,
 `verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`, `minVersion`, `maxVersion`)
-are forwarded into `mysql2` `ssl`. `tls.mode: "verify_identity"` remains deprecated because its
-legacy standalone behavior does not match its name.
+are forwarded into `mysql2` `ssl`. `tls.mode: "preferred"` behaves like `"required"` and errors if
+the server lacks TLS rather than falling back to plaintext. `tls.mode: "verify_identity"` remains
+deprecated because its legacy standalone behavior does not match its name.
 
 > [!CAUTION]
 > - When `tls.mode: "verify_identity"` is used alone without `caCerts` or other TLS options,

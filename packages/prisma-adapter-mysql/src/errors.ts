@@ -61,7 +61,7 @@ export function isConnectionError(error: unknown): boolean {
 export function convertDriverError(error: unknown): DriverAdapterErrorObject {
   if (isDriverError(error)) {
     return {
-      originalCode: (error.errno ?? 0).toString(),
+      originalCode: error.errno !== undefined ? error.errno.toString() : (error.code ?? '0'),
       originalMessage: error.sqlMessage ?? error.message ?? 'N/A',
       ...mapDriverError(error),
     };
@@ -76,6 +76,19 @@ export function convertDriverError(error: unknown): DriverAdapterErrorObject {
  */
 export function mapDriverError(error: MySqlError): MappedError {
   const errno = error.errno ?? 0;
+
+  if (error.code === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') {
+    return {
+      kind: 'mysql',
+      code: errno,
+      message: 'Public key retrieval is not allowed over an unencrypted MySQL connection. ' +
+        'Enable TLS (`tls: { mode: "required" }` or `tls: { mode: "verify_ca" }`), or set ' +
+        '`allowPublicKeyRetrieval: true` (also `?allowPublicKeyRetrieval=true` or ' +
+        '`MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true`) only on trusted networks.',
+      state: error.sqlState ?? 'N/A',
+      cause: error.message ?? undefined,
+    };
+  }
 
   switch (errno) {
     // Unique constraint violation
