@@ -1,7 +1,8 @@
 # Release Gates
 
 Release gates prove a **cut or release-gating run** is safe to publish. They are the hard gates a
-run calls in the Release phase (`workflow/run-loop.md` § 8) — distinct from the per-slice static,
+run calls in the Release phase (see Harness `docs/DOCTRINE.md#run-lifecycle` and
+`profiles/milestone-coordinator.md`) — distinct from the per-slice static,
 fitness, runtime, and consumer gates that prove ordinary implementation work.
 
 This file is the **single source** for the release-gate class inside the harness. The run-loop,
@@ -39,7 +40,7 @@ fix forward, never as flake.
   post-publish authority; pre-merge, record it as `DEBT_ACCEPTED` with an alpha/beta post-publish
   target (the #167 pattern) when the published packages do not yet exist.
 - **The run is not a release cut and does not touch the above surfaces:** the release-gate class is a
-  **no-op** (matching run-loop § 8).
+  **no-op**.
 
 ## Evidence bar
 

@@ -82,7 +82,7 @@ docs/
   rules/           # .mdc rule files
   docs/            # This directory — agent-facing docs
 .llm/
-  harness/         # Harness v3 (workflows, gates, evaluator protocols)
+  harness/         # NetScript framework doctrine: archetypes, gates, debt, tooling index
 ```
 
 ### Subsystems Index
@@ -144,10 +144,9 @@ deno task e2e:cli run scaffold.runtime --cleanup --format pretty
 # (say "use harness" to the agent, or load .agents/skills/netscript-harness/SKILL.md)
 ```
 
-The harness uses an 8-phase model: Bootstrap → Research → Plan & Design → **Plan-Gate** → Implement
-→ Gate → Evaluate → Close.
-
-See `.llm/harness/workflow/run-loop.md` for the full specification.
+The multi-agent run lifecycle, profiles, and evaluator protocols live in Harness
+(`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`). Routing lives
+in `harness.config.json`; NetScript archetypes, gates, and debt live in `.llm/harness/README.md`.
 
 ---
 
@@ -169,13 +168,13 @@ See `.agents/skills/README.md` for the full scope table.
 
 ## Working with AI Agents
 
-| Doc                                                              | Why you'd read this                                   |
-| ---------------------------------------------------------------- | ----------------------------------------------------- |
-| [Harness Activation](../../.llm/harness/workflow/activation.md)  | Bootstrap reading list and mandatory artifacts.       |
-| [Run Loop](../../.llm/harness/workflow/run-loop.md)              | The 8-phase model with Plan-Gate and dual evaluators. |
-| [Plan-Gate](../../.llm/harness/gates/plan-gate.md)               | Checklist for the PLAN-EVAL pass.                     |
-| [Supervisor Workflow](../../.llm/harness/workflow/supervisor.md) | Multi-group supervisor runs.                          |
-| [Skill Authoring](../skills/DEVELOPING.md)                       | How to write a new skill.                             |
+| Doc                                                              | Why you'd read this                                               |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [NetScript Harness Index](../../.llm/harness/README.md)          | NetScript archetypes, gates, debt, and Harness process pointers.  |
+| [Plan-Gate](../../.llm/harness/gates/plan-gate.md)               | NetScript Plan-Gate checklist (PLAN-EVAL).                        |
+| [Tooling Index](../../.llm/harness/workflow/tooling.md)          | Mandatory NetScript validation, dependency, and release wrappers. |
+| [Routing Summary](../../.llm/harness/workflow/lane-policy.md)    | Generated summary of root `harness.config.json`.                  |
+| [Skill Authoring](../skills/DEVELOPING.md)                       | How to write a new skill.                                         |
 
 ---
 
