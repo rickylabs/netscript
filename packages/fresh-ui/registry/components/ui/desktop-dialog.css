@@ -208,10 +208,9 @@
     font-weight: var(--ns-weight-body);
     letter-spacing: var(--ns-tracking-body);
     min-height: var(--ns-control-height-sm);
+    padding-block: 0;
     padding-inline: var(--ns-control-padding-x-sm);
     border-radius: var(--ns-radius-control);
-    box-shadow: none;
-    transform: none;
     background: var(--ns-primary);
     color: var(--ns-primary-fg);
     border: var(--ns-border-width) solid var(--ns-primary-stroke);
@@ -219,8 +218,6 @@
 
   & [data-scope='desktop-dialog'][data-part='action']:hover:not(:disabled) {
     background: var(--ns-primary-hover);
-    box-shadow: none;
-    transform: none;
     opacity: 1;
   }
 
@@ -232,11 +229,12 @@
   & [data-scope='desktop-dialog'][data-kind] [data-part='action'][type='button'] {
     background: transparent;
     color: var(--ns-fg);
-    border-color: var(--ns-border-control);
+    border-color: var(--ns-border);
   }
 
   & [data-scope='desktop-dialog'][data-kind] [data-part='action'][type='button']:hover:not(:disabled) {
     background: var(--ns-muted);
+    border-color: var(--ns-border-hover);
   }
 
   & [data-scope='desktop-dialog'][data-part='action']:focus-visible {

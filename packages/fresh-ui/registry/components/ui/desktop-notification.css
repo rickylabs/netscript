@@ -107,18 +107,15 @@
     font-weight: var(--ns-weight-body);
     letter-spacing: var(--ns-tracking-body);
     min-height: var(--ns-control-height-sm);
+    padding-block: 0;
     padding-inline: var(--ns-control-padding-x-sm);
+    flex-basis: auto;
     border-radius: var(--ns-radius-control);
-    box-shadow: none;
-    transform: none;
     color: var(--ns-fg);
   }
 
   & [data-scope='desktop-notification'][data-part='action']:hover:not(:disabled) {
     background: var(--ns-muted);
-    box-shadow: none;
-    transform: none;
-    opacity: 1;
   }
 
   & [data-scope='desktop-notification'][data-part='action']:active:not(:disabled) {
