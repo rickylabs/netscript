@@ -94,3 +94,26 @@ Every required proof was verified to FAIL (`exit=1`) when the corresponding guar
   - `deno check --unstable-kv packages/mcp/mod.ts`: exit `0`
   - `git diff origin/main -- '*deno.lock'`: empty (zero lockfile churn)
 
+### Round 2 Fixes (PR #2877 Review Findings #1–#13)
+- **P1 #1:** Re-exported `AppTarget, FrontendFramework` in `plugins/{workers,streams,auth,triggers,sagas}/scaffold.ts` and `AppTarget, FrontendFramework, ItemScaffoldContext` in `plugins/workers/doctor.ts`. `doclint-sweep.ts` moved from 5 failing plugins to `{}`.
+- **P1 #2:** Fixed `#add-only-resources` -> `#add-only-and-app-targeted-resources` and reworded resource naming prose in `docs/site/reference/plugin-ai/index.md`. `docs/site check:links` moved from exit `1` to exit `0` (`47334 internal links across 377 pages — all resolve`).
+- **P1 #3:** Migrated `chat-route` to a working 4-file multi-artifact starter (`routes/chat.tsx`, `islands/ChatIsland.tsx`, `routes/api/ai/chat-stream.ts`, `components/ui/chat-markdown.tsx`) forwarding only to `/api/plugins/ai/chat`, byte-identical across headless install and `plugin resource add --app`. Added `plugin-resource-scaffold_test.ts` verifying `deno check --unstable-kv`, `deno fmt --check`, and `deno lint` (Fresh rules) exit `0` on all 4 landed files inside a real scaffolded app.
+- **P2 #4:** Added `createPluginFrontendStartersProbe` (`mode: 'all-frontend'`) and wired it into `inspectPluginStarterDrift` / `update-plugin-command.ts` to compare against current generator output (`upstream-changed`, `missing-provenance`, `local-edit`, `clean`, and version mismatch printed; absent files never created; existing files never overwritten).
+- **P2 #5:** Hardened `extractAppRelativeArtifactPath` to reject `.` / `..` / empty segments and moved `assertNoBackendSurfacePath` to post-containment `relative(appRoot, contained.path)` and `relative(projectRoot, contained.path)`.
+- **P2 #6:** Normalized leading UTF-8 BOM and CRLF -> LF before parsing and SHA-256 hashing in `provenance.ts`; made all 4 starter files `deno fmt --check`-clean under the scaffold default fmt config; documented custom-formatter `local-edit` behavior.
+- **P2 #7:** Unified S-13 procedure source of truth in `probe-entry-renderer.ts` (declared `exposedProcedures` first, recursive nested oRPC router scan as fallback); documented authoritative `requiredProcedures` vs heuristic body scan.
+- **P3 #8–#13:** Printed `driftedFiles` in public and local `plugin install`; added `FileSystemPort.writeFileExclusive` (`createNew: true`) and mid-write rollback tracking; rejected `*/` in provenance header values; removed unhardened `--app` flag parsing from `toCli()` and hardened `scaffold-cli-runner.ts` `isAppTarget`; un-exported `computeStarterBodySha256` & `STARTER_PROVENANCE_TAG` from `@netscript/plugin/adapter` and dropped unused `target` from `DispatchPluginScaffoldOptions`; derived reserved `plugin` subcommands directly from the Cliffy command tree in `run-public-cli.ts`.
+- **Failing-first negative controls:** All 10 Round 2 negative controls (`NC-3`..`NC-11`, `NC-13`) verified `mutated_exit=1` -> `restored_exit=0`, plus `#1` (`doclint-sweep`) and `#2` (`check:links`) captured failing before edits.
+- **Merged `origin/main` (`2cd2be42e`, `#2870`):** Commit `f999bbb59`; bumped `EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT` to `115`, kept both sides on docs & `cli-quality-baseline.json`, regenerated carriers (`2b97686b9`, `3334052aa`, `e14681fcc`).
+- **Final Round 2 test & gate results:**
+  - `packages/plugin` tests: exit `0` (`243 passed, 0 failed, 2 ignored`)
+  - `plugins/ai` tests: exit `0` (`44 passed, 0 failed`)
+  - `plugins/workers` tests: exit `0` (`330 passed, 0 failed, 21 ignored`)
+  - `plugins/streams` tests: exit `0` (`117 passed, 0 failed`)
+  - `plugins/auth` tests: exit `0` (`124 passed, 0 failed`)
+  - `plugins/triggers` tests: exit `0` (`66 passed, 0 failed, 15 ignored`)
+  - `plugins/sagas` tests: exit `0` (`192 passed, 0 failed, 5 ignored`)
+  - `packages/cli` tests: exit `1` (`3,490 passed, 4 failed, 3 ignored`; 0 non-Chrome failures — all 4 are host-missing-Chrome browser tests in `generated-browser-conformance_test.ts` [lines 56, 198, 217] and `generated-client-cache_test.ts` [line 41])
+  - All 6 `check:*` carriers, `docs:accuracy` (`115/115`), `docs:exports-drift`, `docs/site check:links`, `quality:cli`, `quality:scan`, `arch:check`, doctrine ×3 (`plugin: 4`, `ai: 5`, `cli: 74`), `doclint-sweep` (`{}`), codename test, and type-checks: all exit `0`.
+
+
