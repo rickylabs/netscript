@@ -119,3 +119,37 @@
   - Focused CLI design-token tests (`design-tokens-model_test.ts`, `design-theme_test.ts`, `route-templates_test.ts`): exit 0 (38 passed / 0 failed)
   - `deno task quality:cli`: exit 0 (1,352 lint / 1,243 fmt, 0 findings)
   - Local Playwright (`tools/fresh-ui-browser`) skipped: no `node_modules` installed in worktree; CI is the browser verdict.
+
+## 2026-12-06 — Round 3 Review Fixes (P2-1 Fail-Closed CSS Allowlist + P3-1 / P3-2 / P3-3)
+- Captured failing-first evidence on `1a7fbe736` across all 13 CSS shapes (all returned 0 failures before fix), P3-1 (`--ns-primary-hover: #ac693d` pinned in `keptTokens`), P3-2 (`tokens build` dropped `netscript:brand-theme:start` from 1 -> 0), and P3-3 (`--font '"Fira Code", monospace'` threw).
+- Audited all 24 shipped presets: 54 selectors (all within the strict root/quoted-attr allowlist), 3 positive `@supports` rules, 0 `!important`, 0 nested rules, 0 non-canonical custom properties.
+- **P2-1 (fail-closed CSS construct allowlist)**:
+  - Split clean modules `css-allowlist.ts` and `css-syntax.ts` alongside `css-cascade.ts` and `css-contrast.ts` (all under 500 lines, `theme/` at 10 files <= 12).
+  - Enforces strict fail-closed allowlist reporting `"cannot verify"` (naming token, selector, and construct) whenever any checked property or `var()`-referenced custom property is declared in `!important`, any selector outside `:root`/`html`/compound quoted `data-theme`/`data-flavor`/`data-scheme` attrs (`:not([...])`), any nested rule inside a declaration block, any escaped/non-canonical property name (with CSS escape decoding so `--ns-primary-f\67` maps to `--ns-primary-fg`), or any at-rule other than positive `@supports` (conjunctions of `prop: val` without `not`/`or`/`selector(`) or scheme-consistent `@media (prefers-color-scheme: light|dark)`.
+  - Preserved `ui:theme` baseline semantics: pre-existing unverifiable constructs are reported (in JSON and CLI warnings) without blocking valid branding, while newly unverifiable constructs or newly failing pairs refuse with zero writes.
+- **P3-1 (skip legacy edits equal to new upstream)**: `managed-tokens.ts` skips v0.0.8 in-place edits matching `resolveUpstreamTargetValues(upstreamInner)[scheme]` (both base and `@supports` cascade winners in target scope) so `--ns-primary-hover: #ac693d` is not pinned.
+- **P3-2 (preserve brand block & app-owned CSS on token rebuilds)**: Added `preserveRebuiltTokensCss` (`rebuild-tokens.ts`, exported from `@netscript/fresh-ui/tokens`), wired through `TokenEnginePort` -> `buildAppTokens` -> `tokens build`, `ui:apply --preset`, and `ui:init --preset` with `--force` refusal/warning when markers are malformed or a brand block targets a different preset.
+- **P3-3 (quoted `--font` entries)**: `normalizeBrandFontStack` (`brand-inputs.ts`) strips matching outer single/double quotes per family entry while still rejecting backslashes, unmatched/interior quotes, control chars, CSS syntax tokens, and empty entries.
+- Regenerated 5-step carrier chain (`36ccd54e6` agent docs prose, `ad45c3889` MCP export corpus, `bb079028c` publish assets) and verified all 22 gates at exit 0:
+  - `deno task --cwd packages/fresh-ui tokens:embed:check`: exit 0
+  - `deno task check:assets-barrel`: exit 0
+  - `deno task check:agent-docs-prose`: exit 0
+  - `deno task check:mcp-export-corpus`: exit 0
+  - `deno task check:publish-assets`: exit 0
+  - `deno task docs:components:check`: exit 0 (97 components, 24 presets)
+  - `deno task --cwd packages/fresh-ui tokens:check` (frozen): exit 0 (90 SD outputs from 96 inputs)
+  - `deno task --cwd packages/fresh-ui tokens:validate`: exit 0 (96 inputs, 48 contexts, 1,216 roles, 10,772 contrast uses, 0 exclusions)
+  - `deno task --cwd packages/fresh-ui check`: exit 0 (458 files)
+  - `deno task --cwd packages/fresh-ui lint`: exit 0 (458 files)
+  - `deno task --cwd packages/fresh-ui test`: exit 0 (1,051 passed / 0 failed)
+  - `deno task --cwd packages/cli check`: exit 0
+  - Focused CLI suites (11 files, including `apply-ui-command_test.ts`): exit 0 (50 passed / 0 failed)
+  - `deno task docs:exports-drift`: exit 0 (40/40)
+  - `deno task docs:accuracy`: exit 0
+  - `.llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: exit 0 (4 passed / 0 failed)
+  - `deno task quality:cli`: exit 0 (1,352 lint / 1,243 fmt, 0 findings)
+  - `deno task quality:scan`: exit 0
+  - `deno task arch:check`: exit 0
+  - `deno doc --lint packages/fresh-ui/tokens.ts packages/fresh-ui/token-config.ts`: exit 0
+  - `check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
+  - `check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
