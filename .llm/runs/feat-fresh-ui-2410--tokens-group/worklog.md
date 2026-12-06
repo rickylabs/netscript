@@ -63,3 +63,45 @@
   - `deno task doc:lint --root packages/cli`: exit 0 (0 errors across `./mod.ts`, `./scaffolding.ts`, `./testing.ts`)
   - `deno task doc:lint --root packages/fresh-ui`: `./tokens.ts` 0 errors (125 pre-existing errors in untouched `./interactive.ts` and `./contracts.json`)
   - `deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-all packages/cli`: 3,464 passed / 3 ignored / 5 failed in parallel run (4 Chrome-only browser tests under `packages/cli/e2e/tests/application/gates/scaffold/` with no Chrome binary on host: `generated-browser-conformance_test.ts` lines 56, 198, 217 and `generated-client-cache_test.ts` line 41; plus `listener-fault-controller_test.ts:10`, which passed 4/4 standalone in 30ms).
+
+## 2026-12-06 — Round 2 Review Fixes (F1, F2, F4, F5, F7, F8, F9, F10, F12)
+- Captured failing-first evidence on `dd45d02a5` for every scoped finding before editing.
+- **F1 (legacy v0.0.8 in-place edits)** & **F2 (pre-marker v2 `@supports` duplication & cascade)**:
+  - Implemented shared `mergeManagedTokensCss` in `packages/fresh-ui/src/tokens/theme/managed-tokens.ts` (exported from `@netscript/fresh-ui/tokens`), backed by the single CSS cascade parser in `packages/fresh-ui/src/tokens/theme/css-cascade.ts`.
+  - Diffs legacy v0.0.8 inputs against `legacy.css` + released v0.0.8 defaults (`V008_LEGACY_DEFAULTS`), promotes edited and user-added `--ns-*` tokens into app-owned override blocks after `/* netscript:managed-tokens:end */` using upstream's active selector specificity so they win the cascade, and reports truthful `added` / `updated` / `removed` / `kept` token lists.
+  - Recognizes pre-marker v2 managed rules and `@supports` blocks from upstream directly so identical re-sync across all 24 presets is a byte-identical no-op (`changed: false`) and updated upstream dark primary wins the cascade.
+- **F4 (fail-closed CSS contrast checker)**:
+  - Rebuilt `checkTokensCssContrast` in `packages/fresh-ui/src/tokens/theme/css-contrast.ts` + `color-math.ts` + `css-cascade.ts` to evaluate `light-dark()`, nested `var()` fallbacks, non-`--ns-*` vars, and `@media (prefers-color-scheme: light|dark)` as scheme variants, and fail closed with `"cannot resolve"` diagnostics naming token & selector on unresolvable expressions (`rgb(from ...)`, undefined vars) or any other `@media` redefining checked tokens. All 24 shipped presets remain green.
+- **F5 (`ui:theme` / `tokens check` agreement)**:
+  - Included `muted` in `derivePrimaryText` surfaces and added pre-brand vs post-brand full `checkTokensCssContrast` refusal in `packages/fresh-ui/src/tokens/theme/brand-theme.ts` so `ui:theme --primary '#2563eb'` on `terminal` (or any preset) refuses with zero writes if any pair newly fails vs baseline.
+- **F7 (single source of truth & doctrine compliance)**:
+  - Exported `BRAND_RADIUS_PRESETS` / `BrandRadiusPreset` from `@netscript/fresh-ui/token-config` (consumed by CLI without pulling Style Dictionary); routed CLI managed-token merges through `@netscript/fresh-ui/tokens` `mergeManagedTokensCss`; deduplicated `sourceOver` / `toSrgb` into `color-math.ts`.
+  - Relocated new Fresh UI theme modules into `packages/fresh-ui/src/tokens/theme/` and CLI modules into `packages/cli/src/kernel/application/tokens/` + `packages/cli/src/public/features/ui/apply/` to satisfy doctrine A8 (500-line cap) and F-16 (12-child directory cap) with 0 new warnings (`fresh-ui` WARN=14, `cli` WARN=74).
+- **F8 (`--font` hardening)**: Rejected `\`, quotes (`'`, `"`), control characters, and empty segments in `normalizeBrandFontStack` (`brand-inputs.ts`).
+- **F9 (`/design/tokens` theme-first ramps)**: Added `THEME_RAMP_ORDER` in `tokens.ts.template` so Studio Utility orders `gray`, `paper`, `swiss-red` first and omits unused legacy `copper` unless referenced by a semantic token.
+- **F10 (CRLF preservation)**: Preserved CRLF endings in both `generateBrandTheme` and `mergeManagedTokensCss`.
+- **F12 (`ui:theme --json` primary foregrounds)**: Exposed `lightPrimaryFg` and `darkPrimaryFg` in `ui:theme --json`.
+- Regenerated all 5 carriers cleanly (`tokens:embed`, `gen:assets-barrel`, `gen:agent-docs-prose`, `gen:mcp-export-corpus`, `gen:publish-assets`) and verified all 22 gates at exit 0:
+  - `deno task --cwd packages/fresh-ui tokens:embed:check`: exit 0
+  - `deno task check:assets-barrel`: exit 0
+  - `deno task check:agent-docs-prose`: exit 0
+  - `deno task check:mcp-export-corpus`: exit 0
+  - `deno task check:publish-assets`: exit 0
+  - `deno task docs:components:check`: exit 0 (97 components, 24 presets)
+  - `deno task --cwd packages/fresh-ui tokens:check` (frozen): exit 0
+  - `deno task --cwd packages/fresh-ui tokens:validate`: exit 0 (96 inputs, 48 effective contexts, 1,216 roles, 10,772 contrast uses, 0 exact source exclusions)
+  - `deno task --cwd packages/fresh-ui check`: exit 0 (455 files)
+  - `deno task --cwd packages/fresh-ui lint`: exit 0 (455 files)
+  - `deno task --cwd packages/fresh-ui test`: exit 0 (1,047 passed / 0 failed)
+  - `deno task --cwd packages/cli check`: exit 0
+  - Focused CLI token/theme/update/containment/ramp/command-tree suites (10 files): exit 0 (47 passed / 0 failed)
+  - `deno task docs:accuracy`: exit 0
+  - `deno task docs:exports-drift`: exit 0 (40/40)
+  - `.llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: exit 0 (4 passed / 0 failed)
+  - `deno task quality:cli`: exit 0 (1,352 lint / 1,243 fmt, 0 findings)
+  - `deno task quality:scan`: exit 0
+  - `deno task arch:check`: exit 0
+  - `deno task doc:lint --root packages/cli`: exit 0
+  - `deno doc --lint packages/fresh-ui/tokens.ts packages/fresh-ui/token-config.ts`: exit 0
+  - `.llm/tools/fitness/check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
+  - `.llm/tools/fitness/check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
