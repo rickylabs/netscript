@@ -177,7 +177,7 @@ Deno.test('generateBrandTheme reports pre-existing unverifiable constructs witho
   );
   const withPreexistingUnverifiable = `${studioCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`;
 
-  // Pre-existing unverifiable construct is reported in contrast.failures, but does not block valid branding.
+  // Pre-existing app-region conflict is reported in contrast.failures, but does not block valid branding.
   const branded = generateBrandTheme({
     existingCss: withPreexistingUnverifiable,
     primary: '#2563eb',
@@ -186,17 +186,50 @@ Deno.test('generateBrandTheme reports pre-existing unverifiable constructs witho
     branded.contrast.failures.some((row) =>
       (row.reason ?? '').includes('cannot verify') &&
       (row.reason ?? '').includes('--ns-primary-fg') &&
-      (row.reason ?? '').includes('body')
+      /line \d+/.test(row.reason ?? '')
     ),
     true,
   );
 
-  // A newly failing pair still refuses even when the baseline already has an unverifiable construct.
-  assertThrows(
+  // A newly failing pair still refuses even when the baseline already has an app-region conflict,
+  // and the refusal message never suggests the refused color.
+  const err = assertThrows(
     () => generateBrandTheme({ existingCss: withPreexistingUnverifiable, primary: '#ffff00' }),
     Error,
     'Unsafe --primary color',
   );
+  assertEquals(err.message.includes('for example #2563eb'), false);
+});
+
+Deno.test('generateBrandTheme ignores P2-B decoy app CSS and never suggests the refused color', async () => {
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+  const withDecoy =
+    `${studioCss}\n:root,\n[data-theme='marketing'] {\n  --brand-hero: #ff5500;\n}\n`;
+  const clean = generateBrandTheme({ existingCss: studioCss, primary: '#2563eb' });
+  const decoyed = generateBrandTheme({ existingCss: withDecoy, primary: '#2563eb' });
+  assertEquals(decoyed.contrast.failures, []);
+  assertEquals(decoyed.lightPrimary, clean.lightPrimary);
+  assertEquals(decoyed.darkPrimary, clean.darkPrimary);
+  assertStringIncludes(
+    decoyed.css,
+    "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])",
+  );
+  assertEquals(checkTokensCssContrast(decoyed.css).failures, []);
+
+  // Even when #2563eb itself is refused (coupled terminal surface), the error must not suggest #2563eb.
+  const terminalCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/terminal.css', import.meta.url),
+  );
+  const coupledTerminal =
+    `${terminalCss}\n[data-theme='terminal'][data-scheme='dark'] {\n  --ns-terminal-key-bg: #3b4252;\n  --ns-terminal-key-fg: var(--ns-primary);\n}\n`;
+  const refused = assertThrows(
+    () => generateBrandTheme({ existingCss: coupledTerminal, primary: '#2563eb' }),
+    Error,
+    'terminal-key-fg',
+  );
+  assertEquals(refused.message.includes('for example'), false);
 });
 
 Deno.test('generateBrandTheme agrees with tokens check on terminal preset and refuses any newly failing pair', async () => {

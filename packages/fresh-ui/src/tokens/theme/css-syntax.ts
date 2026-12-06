@@ -1,5 +1,89 @@
-import { normalizeSelector } from './css-allowlist.ts';
-import type { CssDeclaration, TopLevelCssBlock } from './theme-contract.ts';
+import { TOKEN_PRESETS } from '../domain/token-presets.ts';
+import type { CssDeclaration, CssTokenScheme, TopLevelCssBlock } from './theme-contract.ts';
+
+const KNOWN_LANGUAGES = new Set<string>(TOKEN_PRESETS.map((preset) => preset.language));
+const KNOWN_FLAVORS = new Set<string>(
+  TOKEN_PRESETS.map((preset) => preset.flavor).filter((f): f is string => Boolean(f)),
+);
+
+/** One parsed single selector in NetScript's finite generated selector grammar. */
+export interface ParsedGeneratedSelector {
+  readonly raw: string;
+  readonly isRoot: boolean;
+  readonly theme?: string;
+  readonly flavor?: string;
+  readonly scheme?: CssTokenScheme;
+  readonly notTheme?: boolean;
+  readonly notFlavor?: boolean;
+  readonly notSchemeDark?: boolean;
+  readonly specificity: number;
+}
+
+/** Parse a single selector strictly against NetScript's finite emitted selector grammar. */
+export function parseGeneratedSelector(selector: string): ParsedGeneratedSelector | undefined {
+  const s = selector.trim();
+  if (!s || /[\s\\]|\/\*/.test(s)) return undefined;
+  if (s === ':root') return { raw: s, isRoot: true, specificity: 100 };
+
+  const simpleTheme = s.match(/^\[data-theme=(['"])(light|dark)\1\]$/);
+  if (simpleTheme) return { raw: s, isRoot: false, theme: simpleTheme[2], specificity: 100 };
+  if (s === "[data-scheme='dark']" || s === '[data-scheme="dark"]') {
+    return { raw: s, isRoot: false, scheme: 'dark', specificity: 100 };
+  }
+  if (
+    s === "[data-scheme='dark']:not([data-theme])" ||
+    s === '[data-scheme="dark"]:not([data-theme])'
+  ) {
+    return { raw: s, isRoot: false, scheme: 'dark', notTheme: true, specificity: 200 };
+  }
+
+  // Known preset selectors: [data-theme='<lang>'] + optional flavor / :not([data-flavor]) + scheme.
+  const full = s.match(
+    /^\[data-theme=(['"])([a-z0-9-]+)\1\](?:(\[data-flavor=(['"])([a-z0-9-]+)\4\])|(:not\(\[data-flavor\]\)))?(?:(\[data-scheme=(['"])dark\8\])|(:not\(\[data-scheme=(['"])dark\10\]\)))$/,
+  );
+  if (!full || !KNOWN_LANGUAGES.has(full[2])) return undefined;
+  const flavor = full[5];
+  if (flavor !== undefined && !KNOWN_FLAVORS.has(flavor)) return undefined;
+  const notFlavor = Boolean(full[6]);
+  const isDark = Boolean(full[7]);
+  const specificity = (flavor !== undefined || notFlavor) ? 300 : 200;
+  return {
+    raw: s,
+    isRoot: false,
+    theme: full[2],
+    ...(flavor ? { flavor } : {}),
+    ...(notFlavor ? { notFlavor: true } : {}),
+    ...(isDark ? { scheme: 'dark' as const } : { notSchemeDark: true }),
+    specificity,
+  };
+}
+
+/** Match a strictly parsed NetScript generated selector against concrete `<html>` attributes. */
+export function matchesGeneratedSelector(
+  selector: string,
+  attrs: { readonly theme?: string; readonly flavor?: string; readonly scheme?: CssTokenScheme },
+): boolean {
+  const parsed = parseGeneratedSelector(selector);
+  if (!parsed) return false;
+  if (parsed.isRoot) return true;
+  if (parsed.theme !== undefined && attrs.theme !== parsed.theme) return false;
+  if (parsed.flavor !== undefined && attrs.flavor !== parsed.flavor) return false;
+  if (parsed.scheme !== undefined && attrs.scheme !== parsed.scheme) return false;
+  if (parsed.notTheme && attrs.theme !== undefined) return false;
+  if (parsed.notFlavor && attrs.flavor !== undefined) return false;
+  if (parsed.notSchemeDark && attrs.scheme === 'dark') return false;
+  return true;
+}
+
+/** Exact Selectors Level 4 specificity for a strictly parsed NetScript generated selector. */
+export function generatedSelectorSpecificity(selector: string): number {
+  return parseGeneratedSelector(selector)?.specificity ?? -1;
+}
+
+/** Collapse CSS comments and whitespace in a selector or at-rule header. */
+export function normalizeSelector(selector: string): string {
+  return selector.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ').trim();
+}
 
 /** Parsed top-level declarations and nested `{ ... }` rule blocks inside a CSS rule body. */
 export interface ParsedRuleBody {

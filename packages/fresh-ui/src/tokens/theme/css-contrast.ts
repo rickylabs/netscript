@@ -1,17 +1,21 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import { CONTROL_CONTRAST_MINIMUM, TEXT_CONTRAST_MINIMUM } from '../domain/contrast-contract.ts';
+import { scanAppRegionConflicts } from './app-css-conflicts.ts';
 import {
   collectReferencedCustomProps,
   hexOf,
   resolveCssColorExpression,
   sourceOver,
 } from './color-math.ts';
-import { resolveCssSchemeTokens, type ResolvedSchemeMap } from './css-cascade.ts';
+import { evaluateGeneratedMatrix, type ResolvedSchemeMap } from './css-cascade.ts';
+import { resolveActivePresetContext, segmentTokensCss } from './generated-blocks.ts';
 import type {
+  CheckTokensCssContrastOptions,
   CssContrastFailure,
   CssContrastMeasurement,
   CssTokenContrastReport,
   CssTokenScheme,
+  GeneratedCssRule,
 } from './theme-contract.ts';
 
 const PACK_PREFIXES = [
@@ -25,6 +29,20 @@ const PACK_PREFIXES = [
   'terminal',
 ] as const;
 
+const CORE_CHECKED_PROPS = [
+  '--ns-bg',
+  '--ns-fg',
+  '--ns-surface',
+  '--ns-card',
+  '--ns-card-fg',
+  '--ns-muted',
+  '--ns-muted-fg',
+  '--ns-primary',
+  '--ns-primary-fg',
+  '--ns-primary-hover',
+  '--ns-ring',
+] as const;
+
 function ownedCssRole(name: string, scheme: CssTokenScheme, language?: string): boolean {
   const schemeMarker = name.match(/(?:^|-)(l|d)-/);
   if (schemeMarker && schemeMarker[1] !== (scheme === 'light' ? 'l' : 'd')) return false;
@@ -34,17 +52,28 @@ function ownedCssRole(name: string, scheme: CssTokenScheme, language?: string): 
   return !pack || pack === language;
 }
 
-function expandReferencedProps(
+function expandTransitiveCheckedProps(
   roots: ReadonlySet<string>,
-  customProps: Readonly<Record<string, string>>,
+  generatedRules: readonly GeneratedCssRule[],
 ): Set<string> {
+  const graph = new Map<string, Set<string>>();
+  for (const rule of generatedRules) {
+    for (const [role, value] of Object.entries(rule.nsDeclarations)) {
+      const prop = `--ns-${role}`;
+      const refs = collectReferencedCustomProps(value);
+      if (refs.length === 0) continue;
+      const set = graph.get(prop) ?? new Set<string>();
+      for (const ref of refs) set.add(ref);
+      graph.set(prop, set);
+    }
+  }
   const visited = new Set<string>(roots);
   const queue = [...roots];
   while (queue.length > 0) {
     const prop = queue.pop()!;
-    const expr = customProps[prop];
-    if (!expr) continue;
-    for (const ref of collectReferencedCustomProps(expr)) {
+    const refs = graph.get(prop);
+    if (!refs) continue;
+    for (const ref of refs) {
       if (!visited.has(ref)) {
         visited.add(ref);
         queue.push(ref);
@@ -64,47 +93,100 @@ function unresolvableReason(
   return `cannot resolve --ns-${role} ("${raw}")${where}`;
 }
 
+function snapshotSignature(scheme: CssTokenScheme, map: ResolvedSchemeMap): string {
+  const entries = Object.entries(map.nsTokens).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return `${scheme}|${entries.map(([k, v]) => `${k}=${v}`).join(';')}`;
+}
+
 /**
- * Evaluate WCAG AA contrast directly against an application's `assets/tokens.css`.
+ * Evaluate WCAG AA contrast on NetScript-generated theme blocks in `assets/tokens.css`.
  *
- * Checks every active `*-fg` token against its base (and hover when present) at >= 4.5:1,
- * and checks the focus ring (`--ns-ring`) against both Light and Dark `bg` and `surface`
- * (plus `card` when present) at >= 3:1. Uses a fail-closed construct allowlist, evaluating
- * positive `@supports` and scheme-consistent `@media (prefers-color-scheme: ...)` blocks while
- * reporting `cannot verify` on any checked or referenced property declared in unsupported
- * selectors, nested rules, `!important`, escaped/non-canonical property names, or other at-rules.
+ * Parses generated blocks (managed preset block and `ui:theme` brand block) strictly against
+ * NetScript's emitted grammar, checks every active `*-fg` foreground pairing (>= 4.5:1) and
+ * focus ring (`--ns-ring`) against `bg`, `surface`, and `card` (>= 3:1) across the full
+ * `(data-scheme × prefers-color-scheme × @supports)` matrix, and scans any app-owned CSS outside
+ * the generated blocks conservatively, reporting `cannot verify` on checked-token conflicts,
+ * escaped `--` identifiers, `@import`, or disallowed body-less at-rules.
  */
-export function checkTokensCssContrast(css: string): CssTokenContrastReport {
-  const resolved = resolveCssSchemeTokens(css);
+export function checkTokensCssContrast(
+  css: string,
+  options?: CheckTokensCssContrastOptions,
+): CssTokenContrastReport {
+  const segmented = segmentTokensCss(css);
   const results: CssContrastMeasurement[] = [];
   const failures: CssContrastFailure[] = [];
-  const checkedCustomProps = new Set<string>();
+  const checkedCustomProps = new Set<string>(CORE_CHECKED_PROPS);
   const failedKeys = new Set<string>();
+  const passResultIndex = new Map<string, number>();
 
   const recordFailure = (entry: CssContrastMeasurement): void => {
-    results.push(entry);
     const key = `${entry.scheme}/${entry.pair}/${entry.reason ?? ''}`;
-    if (!failedKeys.has(key)) {
-      failedKeys.add(key);
-      failures.push({
-        scheme: entry.scheme,
-        pair: entry.pair,
-        foregroundRole: entry.foregroundRole,
-        backgroundRole: entry.backgroundRole,
-        foreground: entry.foreground,
-        background: entry.background,
-        ratio: entry.ratio,
-        minimum: entry.minimum,
-        ...(entry.reason ? { reason: entry.reason } : {}),
-      });
+    if (failedKeys.has(key)) return;
+    failedKeys.add(key);
+    const pairKey = `${entry.scheme}/${entry.pair}`;
+    const existingPassIdx = passResultIndex.get(pairKey);
+    if (existingPassIdx !== undefined) {
+      // Replace an earlier passing measurement from another matrix cell with this failure.
+      results[existingPassIdx] = entry;
+      passResultIndex.delete(pairKey);
+    } else {
+      results.push(entry);
     }
+    failures.push({
+      scheme: entry.scheme,
+      pair: entry.pair,
+      foregroundRole: entry.foregroundRole,
+      backgroundRole: entry.backgroundRole,
+      foreground: entry.foreground,
+      background: entry.background,
+      ratio: entry.ratio,
+      minimum: entry.minimum,
+      ...(entry.reason ? { reason: entry.reason } : {}),
+    });
   };
 
-  const evaluateScheme = (
-    scheme: CssTokenScheme,
-    map: ResolvedSchemeMap,
-    baseMap?: ResolvedSchemeMap,
-  ): void => {
+  for (const violation of segmented.violations) {
+    const role = violation.token?.startsWith('--ns-')
+      ? violation.token.slice('--ns-'.length)
+      : (violation.token ?? 'tokens');
+    recordFailure({
+      scheme: 'light',
+      pair: `${role}/generated`,
+      foregroundRole: role,
+      backgroundRole: 'bg',
+      foreground: '(unverifiable)',
+      background: '(unknown)',
+      ratio: 0,
+      minimum: role === 'ring' ? CONTROL_CONTRAST_MINIMUM : TEXT_CONTRAST_MINIMUM,
+      passed: false,
+      reason: violation.reason,
+    });
+  }
+
+  const { context, violation: presetViolation } = resolveActivePresetContext(
+    segmented.generatedRules,
+    options?.preset,
+  );
+  if (presetViolation) {
+    recordFailure({
+      scheme: 'light',
+      pair: 'preset/generated',
+      foregroundRole: 'preset',
+      backgroundRole: 'bg',
+      foreground: options?.preset ?? '(conflicting)',
+      background: '(unknown)',
+      ratio: 0,
+      minimum: TEXT_CONTRAST_MINIMUM,
+      passed: false,
+      reason: presetViolation.reason,
+    });
+  }
+
+  const cells = evaluateGeneratedMatrix(segmented.generatedRules, context);
+  const evaluatedSnapshots = new Set<string>();
+  const failedPairs = new Set<string>();
+
+  const evaluateMap = (scheme: CssTokenScheme, map: ResolvedSchemeMap, cellLabel: string): void => {
     const tokens = map.nsTokens;
     const customProps = map.customProps;
     const selectors = map.selectors;
@@ -129,7 +211,7 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
         ratio: 0,
         minimum: TEXT_CONTRAST_MINIMUM,
         passed: false,
-        reason,
+        reason: `${reason} (${cellLabel})`,
       });
       return;
     }
@@ -145,12 +227,6 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
       seenPairs.add(pair);
       checkedCustomProps.add(`--ns-${foregroundRole}`);
       checkedCustomProps.add(`--ns-${backgroundRole}`);
-
-      if (baseMap) {
-        const fgSame = baseMap.nsTokens[foregroundRole] === tokens[foregroundRole];
-        const bgSame = baseMap.nsTokens[backgroundRole] === tokens[backgroundRole];
-        if (fgSame && bgSame) return;
-      }
 
       const fgExpr = tokens[foregroundRole];
       const bgExpr = tokens[backgroundRole];
@@ -169,6 +245,7 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
             unresolvableReason(backgroundRole, bgExpr, selectors[`--ns-${backgroundRole}`]),
           );
         }
+        failedPairs.add(`${scheme}/${pair}`);
         recordFailure({
           scheme,
           pair,
@@ -179,7 +256,7 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
           ratio: 0,
           minimum,
           passed: false,
-          reason: reasons.join('; '),
+          reason: `${reasons.join('; ')} (${cellLabel})`,
         });
         return;
       }
@@ -200,8 +277,13 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
         passed,
       };
       if (passed) {
-        results.push(entry);
+        const passKey = `${scheme}/${pair}`;
+        if (!failedPairs.has(passKey) && !passResultIndex.has(passKey)) {
+          passResultIndex.set(passKey, results.length);
+          results.push(entry);
+        }
       } else {
+        failedPairs.add(`${scheme}/${pair}`);
         recordFailure(entry);
       }
     };
@@ -219,7 +301,7 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
 
     for (const name of Object.keys(tokens).sort()) {
       if (!name.endsWith('-fg') || name === 'muted-fg') continue;
-      if (!ownedCssRole(name, scheme, resolved.context.language)) continue;
+      if (!ownedCssRole(name, scheme, context.language)) continue;
       const base = name.slice(0, -'-fg'.length);
       if (tokens[base] !== undefined) measurePair(name, base, TEXT_CONTRAST_MINIMUM);
       if (tokens[`${base}-bg`] !== undefined) {
@@ -242,7 +324,7 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
         ratio: 0,
         minimum: CONTROL_CONTRAST_MINIMUM,
         passed: false,
-        reason: 'cannot resolve --ns-ring ("(missing)")',
+        reason: `cannot resolve --ns-ring ("(missing)") (${cellLabel})`,
       });
     } else {
       for (const bg of ['bg', 'surface', 'card']) {
@@ -251,66 +333,48 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
     }
   };
 
-  evaluateScheme('light', resolved.light);
-  evaluateScheme('dark', resolved.dark);
-  if (resolved.lightMediaVariant) {
-    evaluateScheme('light', resolved.lightMediaVariant, resolved.light);
-  }
-  if (resolved.darkMediaVariant) {
-    evaluateScheme('dark', resolved.darkMediaVariant, resolved.dark);
-  }
-
-  // Expand checked properties to include any custom properties transitively referenced via `var()`.
-  const allCheckedProps = new Set<string>([
-    ...expandReferencedProps(checkedCustomProps, resolved.light.customProps),
-    ...expandReferencedProps(checkedCustomProps, resolved.dark.customProps),
-    ...(resolved.lightMediaVariant
-      ? expandReferencedProps(checkedCustomProps, resolved.lightMediaVariant.customProps)
-      : []),
-    ...(resolved.darkMediaVariant
-      ? expandReferencedProps(checkedCustomProps, resolved.darkMediaVariant.customProps)
-      : []),
-  ]);
-
-  const isCheckedProperty = (canonicalProp: string): boolean => {
-    if (allCheckedProps.has(canonicalProp)) return true;
-    if (canonicalProp.startsWith('--ns-') && canonicalProp.endsWith('-fg')) {
-      const base = canonicalProp.slice('--ns-'.length, -'-fg'.length);
-      return resolved.light.nsTokens[base] !== undefined ||
-        resolved.dark.nsTokens[base] !== undefined ||
-        resolved.light.nsTokens[`${base}-bg`] !== undefined ||
-        resolved.dark.nsTokens[`${base}-bg`] !== undefined;
+  if (segmented.generatedRules.length > 0 && !presetViolation) {
+    for (const cell of cells) {
+      const sig = snapshotSignature(cell.effectiveScheme, cell.map);
+      if (evaluatedSnapshots.has(sig)) continue;
+      evaluatedSnapshots.add(sig);
+      evaluateMap(cell.effectiveScheme, cell.map, cell.label);
     }
-    return false;
-  };
+  } else if (segmented.violations.length === 0 && !presetViolation) {
+    // Empty stylesheet with no generated rules -> fail closed on missing ground.
+    evaluateMap('light', { nsTokens: {}, customProps: {}, selectors: {} }, 'empty');
+  }
 
-  for (const entry of resolved.unverifiableDeclarations) {
-    if (!isCheckedProperty(entry.canonicalProperty)) continue;
-    const role = entry.canonicalProperty.startsWith('--ns-')
-      ? entry.canonicalProperty.slice('--ns-'.length)
-      : entry.canonicalProperty;
-    const minimum = role === 'ring' ? CONTROL_CONTRAST_MINIMUM : TEXT_CONTRAST_MINIMUM;
-    const declaredAs = entry.property !== entry.canonicalProperty
-      ? ` (declared as "${entry.property}")`
-      : '';
-    recordFailure({
-      scheme: 'light',
-      pair: `${role}/unverifiable`,
-      foregroundRole: role,
-      backgroundRole: 'bg',
-      foreground: entry.value,
-      background: resolved.light.nsTokens.bg ?? '(unknown)',
-      ratio: 0,
-      minimum,
-      passed: false,
-      reason:
-        `cannot verify ${entry.canonicalProperty}${declaredAs} ("${entry.value}") in selector "${entry.selector}" (${entry.construct})`,
-    });
+  // Transitive closure of checked tokens through `var()` inside generated blocks.
+  const allCheckedProps = expandTransitiveCheckedProps(
+    checkedCustomProps,
+    segmented.generatedRules,
+  );
+  for (const region of segmented.appRegions) {
+    const conflicts = scanAppRegionConflicts(region.text, region.startLine, allCheckedProps);
+    for (const conflict of conflicts) {
+      const role = conflict.token.startsWith('--ns-')
+        ? conflict.token.slice('--ns-'.length)
+        : conflict.token;
+      const minimum = role === 'ring' ? CONTROL_CONTRAST_MINIMUM : TEXT_CONTRAST_MINIMUM;
+      recordFailure({
+        scheme: 'light',
+        pair: `${role}/app-css`,
+        foregroundRole: role,
+        backgroundRole: 'bg',
+        foreground: conflict.token,
+        background: '(app-css)',
+        ratio: 0,
+        minimum,
+        passed: false,
+        reason: conflict.reason,
+      });
+    }
   }
 
   return {
     checks: results.length,
-    passed: results.length - failures.length,
+    passed: results.filter((row) => row.passed).length,
     results,
     failures,
   };

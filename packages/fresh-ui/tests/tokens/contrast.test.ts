@@ -524,47 +524,57 @@ Deno.test('CSS contrast checker rejects failing *-fg (< 4.5:1) and ring (< 3:1) 
   assertThrows(() => assertTokensCssContrast(ringReport), Error, '--ns-ring');
 });
 
-Deno.test('CSS contrast checker fails closed on light-dark(), nested var(), relative rgb(), non---ns vars, and @media overrides', async () => {
+Deno.test('CSS contrast checker enforces strict generated-block grammar, preamble rules, and @supports matrix', async () => {
   const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
+  const { MANAGED_TOKENS_END_MARKER, MANAGED_TOKENS_START_MARKER } = await import(
+    '../../src/tokens/theme/theme-contract.ts'
+  );
   const studioCss = await Deno.readTextFile(
     new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
   );
-  const lightSel = ":root, [data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
-  const darkSel = "[data-theme='studio'][data-flavor='utility'][data-scheme='dark']";
+  const lightSel = "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
 
-  // 1. light-dark() evaluates per scheme and fails low-contrast ~1.1:1 pair
-  const lightDark = checkTokensCssContrast(
-    `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: light-dark(#eeeeee, #222222);\n}\n`,
-  );
-  assertEquals(
-    lightDark.failures.some((row) => row.scheme === 'light' && row.pair === 'primary-fg/primary'),
-    true,
-  );
+  // Valid @charset and comment preamble before managed block passes cleanly.
+  const validManaged =
+    `@charset "UTF-8";\n/* app banner */\n${MANAGED_TOKENS_START_MARKER}\n${studioCss.trimEnd()}\n${MANAGED_TOKENS_END_MARKER}\n`;
+  assertEquals(checkTokensCssContrast(validManaged).failures, []);
 
-  // 2. Nested var() fallback resolves concrete fallback (~1.1:1) and fails closed when unresolvable
-  const nestedResolved = checkTokensCssContrast(
-    `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: var(--ns-missing, var(--ns-also-missing, #eeeeee));\n}\n`,
-  );
-  assertEquals(
-    nestedResolved.failures.some((row) =>
-      row.scheme === 'light' && row.pair === 'primary-fg/primary'
-    ),
-    true,
-  );
-  const nestedUnresolved = checkTokensCssContrast(
-    `${studioCss}\n${lightSel} {\n  --ns-primary-fg: var(--ns-missing, var(--ns-also-missing));\n}\n`,
-  );
-  assertEquals(
-    nestedUnresolved.failures.some((row) =>
-      row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
-      (row.reason ?? '').includes('cannot resolve') &&
-      (row.reason ?? '').includes('--ns-primary-fg')
-    ),
-    true,
-  );
-  assertThrows(() => assertTokensCssContrast(nestedUnresolved), Error, 'cannot resolve');
+  // Any atom outside NetScript's generated grammar inside a marked block fails closed.
+  const tamperedManagedCases: readonly { readonly name: string; readonly extra: string }[] = [
+    {
+      name: 'light-dark()',
+      extra: `${lightSel} { --ns-primary-fg: light-dark(#fcfcfc, #3a3a3a); }`,
+    },
+    {
+      name: 'var() fallback',
+      extra: `${lightSel} { --ns-primary-fg: var(--ns-missing, #eeeeee); }`,
+    },
+    { name: 'non---ns var()', extra: `${lightSel} { --ns-primary-fg: var(--brand-ink); }` },
+    { name: '!important', extra: `${lightSel} { --ns-primary-fg: #ffffff !important; }` },
+    { name: 'backslash escape', extra: `${lightSel} { --ns-primary-f\\67: #ffffff; }` },
+    { name: 'unbalanced paren', extra: `${lightSel} { --ns-primary-fg: rgb(252 252 252)); }` },
+    {
+      name: 'unsupported @media',
+      extra: `@media (min-width: 1px) { ${lightSel} { --ns-ring: #000000; } }`,
+    },
+    { name: 'non-generated selector', extra: `body { --ns-primary-fg: #ffffff; }` },
+    { name: 'nested rule', extra: `${lightSel} { & { --ns-primary-fg: #ffffff; } }` },
+  ];
+  for (const item of tamperedManagedCases) {
+    const css =
+      `${MANAGED_TOKENS_START_MARKER}\n${studioCss.trimEnd()}\n${item.extra}\n${MANAGED_TOKENS_END_MARKER}\n`;
+    const report = checkTokensCssContrast(css);
+    assertEquals(
+      report.failures.some((row) => (row.reason ?? '').includes('cannot verify')),
+      true,
+      `Tampered generated block "${item.name}" must report "cannot verify"; got ${
+        JSON.stringify(report.failures)
+      }`,
+    );
+    assertThrows(() => assertTokensCssContrast(report), Error, 'cannot verify');
+  }
 
-  // 3. Relative color syntax rgb(from ...) fails closed with "cannot resolve" naming token & selector
+  // Relative color syntax inside a syntactically valid generated rule fails closed with "cannot resolve".
   const relativeRgb = checkTokensCssContrast(
     `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: rgb(from #ffffff r g b / 0.9);\n}\n`,
   );
@@ -572,206 +582,245 @@ Deno.test('CSS contrast checker fails closed on light-dark(), nested var(), rela
     relativeRgb.failures.some((row) =>
       row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
       (row.reason ?? '').includes('cannot resolve') &&
-      (row.reason ?? '').includes('--ns-primary-fg') &&
-      (row.reason ?? '').includes('selector')
+      (row.reason ?? '').includes('--ns-primary-fg')
     ),
     true,
   );
+  assertThrows(() => assertTokensCssContrast(relativeRgb), Error, 'cannot resolve');
 
-  // 4. Non---ns-* custom var resolves when defined (failing low contrast) and fails closed when undefined
-  const nonNsDefined = checkTokensCssContrast(
-    `${studioCss}\n${lightSel} {\n  --brand-fg: #eeeeee;\n  --ns-primary: #ffffff;\n  --ns-primary-fg: var(--brand-fg);\n}\n`,
-  );
+  // Full @supports matrix: a failing base value cannot be masked by a passing @supports oklch override.
+  const baseFailMaskedBySupports =
+    `${studioCss}\n${lightSel} {\n  --ns-primary-fg: #3a3a3a;\n}\n@supports (color: oklch(50% 0.1 120)) {\n  ${lightSel} {\n    --ns-primary-fg: oklch(99% 0 0);\n  }\n}\n`;
+  const matrixReport = checkTokensCssContrast(baseFailMaskedBySupports);
   assertEquals(
-    nonNsDefined.failures.some((row) =>
+    matrixReport.failures.some((row) =>
       row.scheme === 'light' && row.pair === 'primary-fg/primary'
     ),
     true,
   );
-  const nonNsMissing = checkTokensCssContrast(
-    `${studioCss}\n${lightSel} {\n  --ns-primary-fg: var(--brand-undefined);\n}\n`,
-  );
-  assertEquals(
-    nonNsMissing.failures.some((row) =>
-      row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
-      (row.reason ?? '').includes('cannot resolve')
-    ),
-    true,
-  );
-
-  // 5. @media (prefers-color-scheme: dark) ring override is evaluated (both attributed and bare :root)
-  const mediaDarkAttr = checkTokensCssContrast(
-    `${studioCss}\n@media (prefers-color-scheme: dark) {\n  ${darkSel} {\n    --ns-ring: #18181a;\n  }\n}\n`,
-  );
-  assertEquals(
-    mediaDarkAttr.failures.some((row) => row.scheme === 'dark' && row.foregroundRole === 'ring'),
-    true,
-  );
-  const mediaDarkRoot = checkTokensCssContrast(
-    `${studioCss}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --ns-ring: #18181a;\n  }\n}\n`,
-  );
-  assertEquals(
-    mediaDarkRoot.failures.some((row) => row.scheme === 'dark' && row.foregroundRole === 'ring'),
-    true,
-  );
-
-  // 6. Other @media redefining a checked token fails closed; non-color layout tokens in @media still pass
-  const unsupportedMediaRing = checkTokensCssContrast(
-    `${studioCss}\n@media (min-width: 1px) {\n  :root {\n    --ns-ring: #ffffff;\n  }\n}\n`,
-  );
-  assertEquals(
-    unsupportedMediaRing.failures.some((row) =>
-      (row.reason ?? '').includes('cannot verify') &&
-      (row.reason ?? '').includes('--ns-ring') &&
-      (row.reason ?? '').includes('@media (min-width: 1px)')
-    ),
-    true,
-  );
-  const harmlessMediaLayout = checkTokensCssContrast(
-    `${studioCss}\n@media (min-width: 768px) {\n  :root {\n    --ns-space-4: 20px;\n  }\n}\n`,
-  );
-  assertEquals(harmlessMediaLayout.failures, []);
+  assertEquals(matrixReport.passed + matrixReport.failures.length, matrixReport.checks);
 });
 
-Deno.test('CSS contrast checker allowlist fails closed with "cannot verify" across all unmodeled CSS constructs', async () => {
+Deno.test('CSS contrast checker closes all P2-A bypass shapes, app-region lexical conflicts, and P2-B decoy without false positives', async () => {
   const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
   const studioCss = await Deno.readTextFile(
     new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
   );
+  const L = "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
+  const D = "[data-theme='studio'][data-flavor='utility'][data-scheme='dark']";
+  const FAIL_L = `${L} {\n  --ns-primary-fg: #3a3a3a;\n}`;
 
-  const cases: readonly {
+  // All P2-A shapes from the adversarial review matrix must fail (either exact contrast or cannot verify).
+  const p2aCases: readonly {
+    readonly name: string;
+    readonly css: string;
+    readonly expectText?: string;
+  }[] = [
+    {
+      name: 'R3-01 :not() paren inside quoted attribute value',
+      css:
+        `${studioCss}\n:root:not([data-scheme=')']):not([data-flavor=')']):not([data-theme=')']) { --ns-primary-fg: #3a3a3a; }\n`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-02 empty attribute value mask',
+      css: `${studioCss}\n${FAIL_L}\n:root${L}[data-theme=''] { --ns-primary-fg: #fcfcfc; }\n`,
+    },
+    {
+      name: 'R3-03 mixed quote mask',
+      css: `${studioCss}\n${FAIL_L}\n:root${L}[data-theme="it's"] { --ns-primary-fg: #fcfcfc; }\n`,
+    },
+    {
+      name: 'R3-04 false @supports mask',
+      css:
+        `${studioCss}\n${FAIL_L}\n@supports (x-not-a-property: 1) { ${L} { --ns-primary-fg: #fcfcfc; } }\n`,
+    },
+    {
+      name: 'R3-05 @supports missing spaces around and',
+      css:
+        `${studioCss}\n${FAIL_L}\n@supports (color: red)and(color: blue) { ${L} { --ns-primary-fg: #fcfcfc; } }\n`,
+    },
+    {
+      name: 'R3-06 @media prefers-color-scheme: light overriding explicit dark',
+      css:
+        `${studioCss}\n@media (prefers-color-scheme: light) { :root[data-theme='studio'][data-flavor='utility'] { --ns-bg: #ffffff; } }\n`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-07 @media prefers-color-scheme: dark overriding explicit light',
+      css:
+        `${studioCss}\n@media (prefers-color-scheme: dark) { :root[data-theme='studio'][data-flavor='utility'] { --ns-bg: #111111; } }\n`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-12 leading @import before generated block',
+      css: `@import url('evil.css');\n${studioCss}`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-14 duplicate declaration with unbalanced paren',
+      css: `${studioCss}\n${L} { --ns-primary-fg: #3a3a3a; --ns-primary-fg: rgb(252 252 252)); }\n`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-16 stray top-level semicolon prelude',
+      css: `${studioCss}\n${FAIL_L}\nx; :root${L}[data-theme] { --ns-primary-fg: #fcfcfc; }\n`,
+    },
+    {
+      name: 'R3-26 color-scheme: light dark + light-dark()',
+      css:
+        `${studioCss}\n${L} { color-scheme: light dark; --ns-primary-fg: light-dark(#fcfcfc, #3a3a3a); }\n`,
+      expectText: 'cannot verify',
+    },
+    {
+      name: 'R3-31 stray semicolon after closing brace',
+      css: `${studioCss}\n${FAIL_L};\n${L} { --ns-primary-fg: #fcfcfc; }\n`,
+    },
+    {
+      name: 'R3-34 @supports display-p3 false conjunction mask',
+      css:
+        `${studioCss}\n${FAIL_L}\n@supports (color: color(display-p3 1 1 1)) and (x-foo: 1) { ${L} { --ns-primary-fg: #fcfcfc; } }\n`,
+    },
+    {
+      name: 'R3-36 leading @namespace before generated block',
+      css: `@namespace url(http://www.w3.org/2000/svg);\n${studioCss}`,
+      expectText: 'cannot verify',
+    },
+  ];
+  for (const item of p2aCases) {
+    const report = checkTokensCssContrast(item.css);
+    assertEquals(
+      report.failures.length > 0,
+      true,
+      `P2-A case "${item.name}" must fail, never pass silently`,
+    );
+    if (item.expectText) {
+      assertEquals(
+        report.failures.some((row) => (row.reason ?? '').includes(item.expectText!)),
+        true,
+        `P2-A case "${item.name}" expected "${item.expectText}"; got ${
+          JSON.stringify(report.failures)
+        }`,
+      );
+    }
+    assertThrows(() => assertTokensCssContrast(report), Error);
+  }
+
+  // App-region lexical conflict detector: names token and line across all unmodeled constructs.
+  const appRegionCases: readonly {
     readonly name: string;
     readonly css: string;
     readonly expectedToken: string;
-    readonly expectedSelectorPart: string;
-    readonly expectedConstructPart: string;
   }[] = [
     {
-      name: 'N1 !important declaration',
+      name: '!important',
       css: ':root { --ns-primary-fg: #3a3a3a !important; }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: ':root',
-      expectedConstructPart: '!important',
     },
     {
-      name: 'N3 unquoted attribute selector',
-      css:
-        'html[data-theme=studio][data-flavor=utility][data-scheme=dark] { --ns-primary-fg: #3a3a3a; }',
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: 'html[data-theme=studio]',
-      expectedConstructPart: 'unsupported selector',
-    },
-    {
-      name: 'N4 CSS nesting inside rule body',
-      css:
-        "[data-theme='studio'][data-flavor='utility'] { &[data-scheme='dark'] { --ns-primary-fg: #3a3a3a; } }",
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: "&[data-scheme='dark']",
-      expectedConstructPart: 'nested CSS rule',
-    },
-    {
-      name: 'N5 body element selector',
+      name: 'body selector',
       css: 'body { --ns-primary-fg: #3a3a3a; }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: 'body',
-      expectedConstructPart: 'unsupported selector',
+    },
+    { name: 'universal selector', css: '* { --ns-ring: #ffffff; }', expectedToken: '--ns-ring' },
+    {
+      name: 'CSS nesting',
+      css: `${L} { &[data-scheme='dark'] { --ns-primary-fg: #3a3a3a; } }`,
+      expectedToken: '--ns-primary-fg',
     },
     {
-      name: 'scheme-inconsistent @media (prefers-color-scheme: light) wrapping dark selector',
+      name: '@property rule',
       css:
-        "@media (prefers-color-scheme: light) { [data-theme='studio'][data-flavor='utility'][data-scheme='dark'] { --ns-primary-fg: #3a3a3a; } }",
+        '@property --ns-primary-fg { syntax: "<color>"; inherits: true; initial-value: #3a3a3a; }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: '@media (prefers-color-scheme: light)',
-      expectedConstructPart: 'scheme-inconsistent',
     },
     {
-      name: 'universal selector *',
-      css: '* { --ns-ring: #ffffff; }',
-      expectedToken: '--ns-ring',
-      expectedSelectorPart: '*',
-      expectedConstructPart: 'unsupported selector',
-    },
-    {
-      name: 'descendant body selector',
-      css: "[data-scheme='dark'] body { --ns-primary-fg: #3a3a3a; }",
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: "[data-scheme='dark'] body",
-      expectedConstructPart: 'unsupported selector',
-    },
-    {
-      name: 'repeated :root specificity bump',
-      css: ':root:root:root:root { --ns-primary-fg: #ffffff; }',
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: ':root:root:root:root',
-      expectedConstructPart: 'unsupported selector',
-    },
-    {
-      name: ':is() functional pseudo-class',
-      css: ":is(#x, [data-scheme='dark']) { --ns-primary-fg: #3a3a3a; }",
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: ":is(#x, [data-scheme='dark'])",
-      expectedConstructPart: 'unsupported selector',
-    },
-    {
-      name: '@scope at-rule',
+      name: '@scope rule',
       css: '@scope (:root) { :root { --ns-primary-fg: #3a3a3a; } }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: '@scope (:root)',
-      expectedConstructPart: '@scope (:root)',
     },
     {
       name: '@layer with !important',
-      css: '@layer overrides { :root { --ns-primary-fg: #3a3a3a !important; } }',
-      expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: '@layer overrides',
-      expectedConstructPart: '@layer overrides',
+      css: '@layer overrides { :root { --ns-ring: #ffffff !important; } }',
+      expectedToken: '--ns-ring',
     },
     {
-      name: 'escaped custom property name',
+      name: 'escaped property name',
       css: ':root { --ns-primary-f\\67: #3a3a3a; }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: ':root',
-      expectedConstructPart: 'escaped or non-canonical property name',
     },
     {
-      name: 'negated @supports not',
-      css: '@supports not (display: grid) { :root { --ns-primary-fg: #3a3a3a; } }',
+      name: 'escaped leading dashes',
+      css: ':root { \\2d\\2d ns-primary-fg: #3a3a3a; }',
+      expectedToken: '--',
+    },
+    { name: '@import in app region', css: '@import url("extra.css");', expectedToken: '@import' },
+    {
+      name: 'unclosed comment in app region',
+      css: '/* unclosed',
+      expectedToken: 'unclosed comment',
+    },
+    {
+      name: 'unclosed multiline string in app region',
+      css: '.a { content: "oops\n}\n:root { --ns-primary-fg: #3a3a3a; }\n.b { content: "end"; }',
       expectedToken: '--ns-primary-fg',
-      expectedSelectorPart: '@supports not (display: grid)',
-      expectedConstructPart: '@supports not (display: grid)',
     },
     {
-      name: 'var()-referenced custom property overridden inside disallowed selector',
-      css:
-        ":root, [data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']) { --brand-ink: #ffffff; --ns-primary-fg: var(--brand-ink); }\nbody { --brand-ink: #3a3a3a; }",
-      expectedToken: '--brand-ink',
-      expectedSelectorPart: 'body',
-      expectedConstructPart: 'unsupported selector',
+      name: 'transitive var() closure token in app region',
+      css: `${D} { --ns-primary-fg: var(--brand-ink); }\n:where(:root) { --brand-ink: #3a3a3a; }`,
+      expectedToken: '--ns-primary-fg',
     },
   ];
-
-  for (const item of cases) {
+  for (const item of appRegionCases) {
     const report = checkTokensCssContrast(`${studioCss}\n${item.css}\n`);
     const match = report.failures.find((row) => {
       const reason = row.reason ?? '';
       return reason.includes('cannot verify') &&
         reason.includes(item.expectedToken) &&
-        reason.includes(item.expectedSelectorPart) &&
-        reason.includes(item.expectedConstructPart);
+        /line \d+/.test(reason);
     });
     assertEquals(
       Boolean(match),
       true,
-      `Case "${item.name}" must fail closed with "cannot verify" naming token, selector, and construct; got: ${
+      `App-region case "${item.name}" must report "cannot verify" with token & line; got ${
         JSON.stringify(report.failures)
       }`,
     );
-    assertThrows(() => assertTokensCssContrast(report), Error, 'cannot verify');
   }
 
-  // Non-checked declarations inside disallowed constructs must not cause false positives.
-  const harmless = checkTokensCssContrast(
-    `${studioCss}\nbody { --app-layout-gap: 12px !important; }\n@layer custom { * { --ns-space-4: 1.5rem; } }\n`,
+  // P2-B decoy: unrelated app block with :root + [data-theme='marketing'] must not hijack preset.
+  const decoyBlock = ":root,\n[data-theme='marketing'] {\n  --brand-hero: #ff5500;\n}\n";
+  const cleanWithDecoy = checkTokensCssContrast(`${studioCss}\n${decoyBlock}`);
+  assertEquals(cleanWithDecoy.failures, []);
+  assertEquals(cleanWithDecoy.checks, 114);
+
+  const failingWithDecoy = checkTokensCssContrast(`${studioCss}\n${FAIL_L}\n${decoyBlock}`);
+  assertEquals(
+    failingWithDecoy.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary'
+    ),
+    true,
   );
-  assertEquals(harmless.failures, []);
+
+  // Explicit preset option validates against known presets and fails closed on unknown presets.
+  const explicitOk = checkTokensCssContrast(`${studioCss}\n${decoyBlock}`, {
+    preset: 'studio-utility',
+  });
+  assertEquals(explicitOk.failures, []);
+  const explicitUnknown = checkTokensCssContrast(studioCss, { preset: 'unknown-preset' });
+  assertEquals(
+    explicitUnknown.failures.some((row) => (row.reason ?? '').includes('unknown token preset')),
+    true,
+  );
+
+  // Ordinary component CSS using var(--ns-*) and app-own custom properties must never be flagged.
+  const realisticAppCss = [
+    studioCss,
+    '@layer app-overrides;',
+    ':root { --brand-hero: #ff5500; --app-gap: 12px !important; }',
+    '.btn { color: var(--ns-primary-fg); background: var(--ns-primary); border-color: var(--ns-border, #ccc); }',
+    '.btn:focus-visible { outline: 2px solid var(--ns-ring); }',
+    '@media (min-width: 768px) { .card { background: var(--ns-card); color: var(--ns-fg); --ns-space-4: 20px; } }',
+  ].join('\n');
+  assertEquals(checkTokensCssContrast(realisticAppCss).failures, []);
 });

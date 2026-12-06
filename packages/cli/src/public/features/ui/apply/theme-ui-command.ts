@@ -106,15 +106,15 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.brand.contrast.failures.length} pre-existing contrast/verification issue(s) remain in ${result.target}:`,
+          `  warning: ${result.brand.contrast.failures.length} pre-existing app-region conflict(s) remain in ${result.target}; \`netscript tokens check\` will fail until they are moved or removed:`,
         );
-        for (const failure of result.brand.contrast.failures.slice(0, 6)) {
+        for (const failure of result.brand.contrast.failures) {
           print(
             failure.reason
-              ? `    - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
-              : `    - [${failure.scheme}] --ns-${failure.foregroundRole} on --ns-${failure.backgroundRole}: ${
+              ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
+              : `  - [${failure.scheme}] ${failure.pair}: ${
                 failure.ratio.toFixed(2)
-              }:1 < ${failure.minimum}:1`,
+              }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`,
           );
         }
       }

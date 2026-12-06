@@ -1,5 +1,9 @@
 import { extractBrandThemeBlock } from './brand-theme.ts';
-import { detectActiveCssPreset, matchesSelector, parseTokensCssRules } from './css-cascade.ts';
+import {
+  matchesGeneratedSelector,
+  parseGeneratedBlock,
+  resolveActivePresetContext,
+} from './generated-blocks.ts';
 import {
   BRAND_THEME_END_MARKER,
   BRAND_THEME_START_MARKER,
@@ -12,15 +16,21 @@ function applyEol(text: string, eol: '\n' | '\r\n'): string {
   return eol === '\r\n' ? text.replaceAll('\n', '\r\n') : text;
 }
 
+function stripBrandMarkers(brandSection: string): string {
+  return brandSection
+    .replace(BRAND_THEME_START_MARKER, '')
+    .replace(BRAND_THEME_END_MARKER, '')
+    .trim();
+}
+
 function brandBlockMatchesRebuiltPreset(brandSection: string, rebuiltCss: string): boolean {
-  const rebuiltRules = parseTokensCssRules(rebuiltCss);
-  const rebuiltContext = detectActiveCssPreset(rebuiltRules);
-  const brandRules = parseTokensCssRules(brandSection).filter((rule) =>
-    !rule.insideSupports && !rule.mediaScheme
-  );
+  const rebuiltRules = parseGeneratedBlock(rebuiltCss, 1, 'prefix').rules;
+  const rebuiltContext = resolveActivePresetContext(rebuiltRules).context;
+  const brandRules = parseGeneratedBlock(stripBrandMarkers(brandSection), 1, 'strict').rules
+    .filter((rule) => !rule.supportsLayer);
   if (brandRules.length === 0) return false;
 
-  const brandContext = detectActiveCssPreset(brandRules);
+  const brandContext = resolveActivePresetContext(brandRules).context;
   if (
     brandContext.language !== rebuiltContext.language ||
     brandContext.flavor !== rebuiltContext.flavor
@@ -38,19 +48,21 @@ function brandBlockMatchesRebuiltPreset(brandSection: string, rebuiltCss: string
 
   return brandRules.some((rule) =>
     rule.selectors.some((selector) =>
-      selector !== ':root' && selector !== 'html' && matchesSelector(selector, darkAttrs)
+      selector !== ':root' && matchesGeneratedSelector(selector, darkAttrs)
     )
   );
 }
 
 function describeBrandPresetTarget(brandSection: string): string {
-  const ctx = detectActiveCssPreset(parseTokensCssRules(brandSection));
+  const ctx = resolveActivePresetContext(
+    parseGeneratedBlock(stripBrandMarkers(brandSection), 1, 'strict').rules,
+  ).context;
   if (!ctx.language) return 'legacy';
   return ctx.flavor ? `${ctx.language}-${ctx.flavor}` : ctx.language;
 }
 
 function describePresetTarget(css: string): string {
-  const ctx = detectActiveCssPreset(parseTokensCssRules(css));
+  const ctx = resolveActivePresetContext(parseGeneratedBlock(css, 1, 'prefix').rules).context;
   if (!ctx.language) return 'legacy';
   return ctx.flavor ? `${ctx.language}-${ctx.flavor}` : ctx.language;
 }

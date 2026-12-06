@@ -2,6 +2,7 @@ import { join, relative } from '@std/path';
 import {
   TOKEN_ASSET_DIR,
   TOKEN_CONFIG_FILE,
+  TOKEN_PRESET_FILE,
   TOKEN_PREVIEW_PREFIX,
   TOKEN_RESOLVER_FILE,
   TOKEN_STATIC_DIR,
@@ -65,6 +66,43 @@ export async function readTokenConfig(
   return await fs.exists(path)
     ? TokenConfigSchema.parse(JSON.parse(await fs.readFile(path)))
     : undefined;
+}
+
+/**
+ * Resolve the app's recorded token preset from `tokens.config.json` and `<assets>/theme-preset.json`.
+ * Fails closed when both files exist and disagree; returns `undefined` when neither is present so
+ * callers fall back strictly to the generated block's own preset identity.
+ */
+export async function resolveRecordedAppPreset(
+  root: string,
+  fs: FileSystemPort,
+  project: PathContainment,
+  assetsAlias = TOKEN_ASSET_DIR,
+): Promise<string | undefined> {
+  const config = await readTokenConfig(root, fs, project);
+  const configPreset = config?.preset;
+  const presetRelPath = `${assetsAlias}/${TOKEN_PRESET_FILE}`;
+  const presetContained = await project.resolve(presetRelPath);
+  let generatedPreset: string | undefined;
+  if (await fs.exists(presetContained.path)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await fs.readFile(presetContained.path));
+    } catch {
+      throw new Error(`Invalid generated ${presetRelPath}`);
+    }
+    const id = (parsed as { readonly id?: unknown } | null)?.id;
+    if (typeof id !== 'string' || !id.trim()) {
+      throw new Error(`Invalid generated ${presetRelPath}`);
+    }
+    generatedPreset = id;
+  }
+  if (configPreset && generatedPreset && configPreset !== generatedPreset) {
+    throw new Error(
+      `Preset configuration mismatch: ${TOKEN_CONFIG_FILE} specifies "${configPreset}" while ${presetRelPath} specifies "${generatedPreset}". Run \`netscript tokens build\` or \`netscript ui:apply --preset ${configPreset}\` to reconcile them.`,
+    );
+  }
+  return configPreset ?? generatedPreset;
 }
 
 /** Load caller-owned documents; every source path is proven contained before reading. */

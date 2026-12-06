@@ -121,16 +121,16 @@ export function collectReferencedCustomProps(expression: string): readonly strin
 }
 
 /**
- * Resolve a CSS color expression (`hex`, `oklch`, `rgba`, `var(--*)` with nested fallbacks,
- * `light-dark(...)`, `color-mix(...)`) to gamut-mapped sRGB.
+ * Resolve a NetScript-generated CSS color expression (`hex`, `oklch`, `rgba`, `var(--ns-*)`,
+ * `color-mix(...)`) to gamut-mapped sRGB.
  *
- * Returns `undefined` for cycles, undefined vars without concrete fallbacks, or unsupported
- * syntax such as relative color expressions (`rgb(from ...)`), allowing callers to fail closed.
+ * Returns `undefined` for cycles, undefined vars, or unsupported syntax such as relative color
+ * expressions (`rgb(from ...)`), allowing callers to fail closed.
  */
 export function resolveCssColorExpression(
   expression: string,
   customProps: Readonly<Record<string, string>>,
-  scheme: CssTokenScheme = 'light',
+  _scheme: CssTokenScheme = 'light',
   stack: ReadonlySet<string> = new Set(),
 ): Color | undefined {
   const trimmed = expression.trim();
@@ -142,34 +142,16 @@ export function resolveCssColorExpression(
   if (hasBalancedOuterParens(trimmed, 'var(')) {
     const inner = trimmed.slice(4, -1).trim();
     const parts = splitTopLevelCommas(inner);
+    if (parts.length !== 1) return undefined;
     const propName = parts[0]?.trim() ?? '';
     if (!/^--[a-zA-Z0-9_-]+$/.test(propName)) return undefined;
     if (stack.has(propName)) return undefined;
     const nextStack = new Set(stack);
     nextStack.add(propName);
     const target = customProps[propName];
-    if (target !== undefined) {
-      return resolveCssColorExpression(target, customProps, scheme, nextStack);
-    }
-    if (parts.length >= 2) {
-      const fallback = parts.slice(1).join(',').trim();
-      return fallback
-        ? resolveCssColorExpression(fallback, customProps, scheme, nextStack)
-        : undefined;
-    }
-    return undefined;
-  }
-
-  if (hasBalancedOuterParens(trimmed, 'light-dark(')) {
-    const inner = trimmed.slice('light-dark('.length, -1).trim();
-    const parts = splitTopLevelCommas(inner);
-    if (parts.length !== 2) return undefined;
-    return resolveCssColorExpression(
-      scheme === 'light' ? parts[0] : parts[1],
-      customProps,
-      scheme,
-      stack,
-    );
+    return target !== undefined
+      ? resolveCssColorExpression(target, customProps, _scheme, nextStack)
+      : undefined;
   }
 
   if (hasBalancedOuterParens(trimmed, 'color-mix(')) {
@@ -181,8 +163,8 @@ export function resolveCssColorExpression(
     const space = spaceMatch[1].toLowerCase();
     const arg1 = splitMixArgument(parts[1]);
     const arg2 = splitMixArgument(parts[2]);
-    const c1 = resolveCssColorExpression(arg1.colorExpr, customProps, scheme, stack);
-    const c2 = resolveCssColorExpression(arg2.colorExpr, customProps, scheme, stack);
+    const c1 = resolveCssColorExpression(arg1.colorExpr, customProps, _scheme, stack);
+    const c2 = resolveCssColorExpression(arg2.colorExpr, customProps, _scheme, stack);
     if (!c1 || !c2) return undefined;
 
     const p1 = arg1.percent ?? (arg2.percent === undefined ? 50 : 100 - arg2.percent);

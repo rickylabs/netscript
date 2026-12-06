@@ -1,14 +1,8 @@
 import { legacy } from '../assets/legacy.generated.ts';
 import { extractBrandThemeBlock } from './brand-theme.ts';
-import {
-  detectActiveCssPreset,
-  normalizeCssDeclarationValue,
-  normalizeSelector,
-  parseCssDeclarations,
-  parseTokensCssRules,
-  parseTopLevelCssBlocks,
-  resolveUpstreamTargetValues,
-} from './css-cascade.ts';
+import { normalizeCssDeclarationValue, resolveUpstreamTargetValues } from './css-cascade.ts';
+import { normalizeSelector, parseCssDeclarations, parseTopLevelCssBlocks } from './css-syntax.ts';
+import { parseGeneratedBlock, resolveActivePresetContext } from './generated-blocks.ts';
 import {
   MANAGED_TOKENS_END_MARKER,
   MANAGED_TOKENS_START_MARKER,
@@ -299,7 +293,9 @@ export function mergeManagedTokensCss(
 
   const segments = parseTopLevelCssBlocks(withoutBrand);
   const upstreamSchema = buildUpstreamSchema(upstreamInner);
-  const upstreamContext = detectActiveCssPreset(parseTokensCssRules(upstreamInner));
+  const upstreamContext = resolveActivePresetContext(
+    parseGeneratedBlock(upstreamInner, 1, 'prefix').rules,
+  ).context;
   const upstreamTargets = resolveUpstreamTargetValues(upstreamInner);
   const isV2File = withoutBrand.includes('[data-flavor=') ||
     withoutBrand.includes("[data-theme='ns-one']") ||

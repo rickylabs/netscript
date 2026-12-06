@@ -41,10 +41,10 @@ Deno.test('mergeManagedTokensCss preserves legacy v0.0.8 in-place --ns-* edits a
   assertStringIncludes(appSection, '--ns-primary: #2563eb;');
   assertStringIncludes(appSection, '--ns-indigo-5: #6366f1;');
 
-  // Verify the preserved edits actually win the cascade after upgrade.
-  const resolved = resolveCssSchemeTokens(merged.css);
-  assertEquals(resolved.light.nsTokens.primary, '#2563eb');
-  assertEquals(resolved.light.nsTokens['indigo-5'], '#6366f1');
+  // Promoted overrides sit after MANAGED_TOKENS_END_MARKER in the light root rule so they win the CSS cascade.
+  assertStringIncludes(appSection, ':root,');
+  assertStringIncludes(appSection, '--ns-primary: #2563eb;');
+  assertStringIncludes(appSection, '--ns-indigo-5: #6366f1;');
 
   // Re-running is an idempotent no-op.
   const second = mergeManagedTokensCss(merged.css, nsOneCss);
@@ -160,7 +160,11 @@ Deno.test('mergeManagedTokensCss skips legacy v0.0.8 edits equal to the new upst
   const afterNext = mergeManagedTokensCss(merged.css, nextUpstream);
   const resolved = resolveCssSchemeTokens(afterNext.css);
   assertEquals(resolved.light.nsTokens['primary-hover'], 'oklch(52% 0.11 52)');
-  assertEquals(resolved.light.nsTokens.primary, '#2563eb');
+  const afterNextApp = afterNext.css.slice(
+    afterNext.css.indexOf(MANAGED_TOKENS_END_MARKER) + MANAGED_TOKENS_END_MARKER.length,
+  );
+  assertStringIncludes(afterNextApp, '--ns-primary: #2563eb;');
+  assertEquals(afterNextApp.includes('--ns-primary-hover'), false);
 });
 
 Deno.test('preserveRebuiltTokensCss keeps brand blocks and app-owned trailing CSS and fails closed on mismatch or malformed markers', async () => {

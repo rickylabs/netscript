@@ -2,7 +2,7 @@ import type { CssTokenContrastReport } from '@netscript/fresh-ui/tokens';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
 import { readUiConfig } from '../ui/v2/config-lock.ts';
-import { assertTokenApp, createTokenContainment } from './token-files.ts';
+import { assertTokenApp, createTokenContainment, resolveRecordedAppPreset } from './token-files.ts';
 
 /** Dependencies for checking WCAG AA foreground and focus-ring contrast in an app. */
 export interface CheckAppTokensDependencies {
@@ -58,9 +58,11 @@ export async function checkAppTokens(
   await assertTokenApp(input.root, fs, project);
 
   let target = input.file;
+  let assetsAlias: string | undefined;
   if (!target) {
     const config = await readUiConfig(input.root, fs);
-    target = `${config.aliases.assets}/tokens.css`;
+    assetsAlias = config.aliases.assets;
+    target = `${assetsAlias}/tokens.css`;
   }
 
   const contained = await project.resolve(target);
@@ -69,10 +71,14 @@ export async function checkAppTokens(
       `Missing ${target}. Run \`netscript ui:init\` or \`netscript tokens build\` first.`,
     );
   }
+  const preset = !input.file
+    ? await resolveRecordedAppPreset(input.root, fs, project, assetsAlias)
+    : undefined;
   const css = await fs.readFile(contained.path);
+  const options = preset ? { preset } : undefined;
   const report = tokenEngine?.checkCssContrast
-    ? await tokenEngine.checkCssContrast(css)
-    : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(css);
+    ? await tokenEngine.checkCssContrast(css, options)
+    : (await import('@netscript/fresh-ui/tokens')).checkTokensCssContrast(css, options);
 
   return {
     target,

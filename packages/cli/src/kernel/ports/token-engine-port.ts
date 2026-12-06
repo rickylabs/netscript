@@ -1,6 +1,7 @@
 import type {
   BrandThemeInput,
   BrandThemeResult,
+  CheckTokensCssContrastOptions,
   CssTokenContrastReport,
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
@@ -28,7 +29,10 @@ export interface TokenEnginePort {
   /** Convert validated Figma transport with the public shared importer, without filesystem IO. */
   figmaSources?(bundle: unknown): Promise<Readonly<Record<string, string>>>;
   /** Validate foreground/background and focus-ring contrast in compiled `assets/tokens.css`. */
-  checkCssContrast?(css: string): Promise<CssTokenContrastReport>;
+  checkCssContrast?(
+    css: string,
+    options?: CheckTokensCssContrastOptions,
+  ): Promise<CssTokenContrastReport>;
   /** Rewrite only the brand knobs in `assets/tokens.css`, enforcing WCAG AA contrast. */
   generateBrandTheme?(input: BrandThemeInput): Promise<BrandThemeResult>;
   /** Merge an upstream managed token block into `assets/tokens.css`, preserving app overrides. */

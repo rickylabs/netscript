@@ -132,3 +132,57 @@ Deno.test('#2869: tokens check rejects symlinked assets/tokens.css before any ou
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test('tokens check uses authoritative app preset config, ignores decoy app blocks, and fails on config disagreement', async () => {
+  const tokenEngine = new FreshUiTokenEngine();
+  const studioCss = await loadShippedPresetCss('studio-utility');
+  const decoy = ":root,\n[data-theme='marketing'] {\n  --brand-hero: #ff5500;\n}\n";
+
+  // 1. P2-B decoy appended to studio-utility passes clean with 114 Studio pairs checked.
+  const decoyFs = new MemoryFileSystemAdapter();
+  await decoyFs.writeFile('/app/deno.json', '{}');
+  await decoyFs.createDir('/app/routes');
+  await decoyFs.writeFile('/app/assets/tokens.css', `${studioCss}\n${decoy}`);
+  await decoyFs.writeFile(
+    '/app/tokens.config.json',
+    JSON.stringify({ version: 1, preset: 'studio-utility' }),
+  );
+  const decoyResult = await checkAppTokens({ root: '/app' }, { fs: decoyFs, tokenEngine });
+  assertEquals(decoyResult.pass, true);
+  assertEquals(decoyResult.report.checks, 114);
+
+  // 2. Same decoy with a failing Studio light override still catches the Studio failure.
+  const failingDecoyFs = new MemoryFileSystemAdapter();
+  await failingDecoyFs.writeFile('/app/deno.json', '{}');
+  await failingDecoyFs.createDir('/app/routes');
+  await failingDecoyFs.writeFile(
+    '/app/assets/tokens.css',
+    `${studioCss}\n[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']) { --ns-primary-fg: #3a3a3a; }\n${decoy}`,
+  );
+  const failingDecoy = await checkAppTokens({ root: '/app' }, { fs: failingDecoyFs, tokenEngine });
+  assertEquals(failingDecoy.pass, false);
+  assert(
+    failingDecoy.report.failures.some((failure) =>
+      failure.scheme === 'light' && failure.pair === 'primary-fg/primary'
+    ),
+  );
+
+  // 3. Disagreement between tokens.config.json and assets/theme-preset.json fails closed.
+  const disagreeFs = new MemoryFileSystemAdapter();
+  await disagreeFs.writeFile('/app/deno.json', '{}');
+  await disagreeFs.createDir('/app/routes');
+  await disagreeFs.writeFile('/app/assets/tokens.css', studioCss);
+  await disagreeFs.writeFile(
+    '/app/tokens.config.json',
+    JSON.stringify({ version: 1, preset: 'studio-utility' }),
+  );
+  await disagreeFs.writeFile(
+    '/app/assets/theme-preset.json',
+    JSON.stringify({ id: 'ns-one' }),
+  );
+  await assertRejects(
+    () => checkAppTokens({ root: '/app' }, { fs: disagreeFs, tokenEngine }),
+    Error,
+    'Preset configuration mismatch',
+  );
+});

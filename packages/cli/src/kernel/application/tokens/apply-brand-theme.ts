@@ -6,7 +6,7 @@ import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
 import { createPathContainment } from '../paths/path-containment.ts';
 import { readUiConfig } from '../ui/v2/config-lock.ts';
 import { planUiWrites } from '../ui/v2/ui-write-plan.ts';
-import { assertTokenApp } from './token-files.ts';
+import { assertTokenApp, resolveRecordedAppPreset } from './token-files.ts';
 
 /** Collaborators for applying brand theme knobs to a Fresh application. */
 export interface ApplyBrandThemeDependencies {
@@ -72,21 +72,19 @@ export async function applyBrandTheme(
       `Missing ${target}. Run \`netscript ui:init\` or \`netscript tokens build\` first.`,
     );
   }
+  const preset = await resolveRecordedAppPreset(input.root, fs, project, config.aliases.assets);
   const existingCss = await fs.readFile(contained.path);
 
+  const brandInput = {
+    existingCss,
+    ...(preset ? { preset } : {}),
+    primary: input.primary,
+    radius: input.radius,
+    font: input.font,
+  };
   const brand = tokenEngine?.generateBrandTheme
-    ? await tokenEngine.generateBrandTheme({
-      existingCss,
-      primary: input.primary,
-      radius: input.radius,
-      font: input.font,
-    })
-    : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme({
-      existingCss,
-      primary: input.primary,
-      radius: input.radius,
-      font: input.font,
-    });
+    ? await tokenEngine.generateBrandTheme(brandInput)
+    : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme(brandInput);
 
   const changed = brand.css !== existingCss;
   const dryRun = Boolean(input.dryRun);

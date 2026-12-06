@@ -129,11 +129,13 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   const quotedPayload = JSON.parse(quotedLines.join('\n'));
   assertEquals(quotedPayload.font, "'Fira Code', monospace");
 
-  // Pre-existing unverifiable construct is reported without blocking valid ui:theme branding.
+  // Pre-existing app-region conflict does not block valid ui:theme branding; CLI prints the exact
+  // same `cannot verify` line as `tokens check` and warns that `tokens check` will fail until moved/removed.
   await fs.writeFile(
     '/app/assets/tokens.css',
     `${studioCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`,
   );
+  const checkBefore = await checkAppTokens({ root: '/app' }, { fs, tokenEngine });
   const warnLines: string[] = [];
   const warnCmd = createUiThemeCommand({
     installDependencies: { fs, tokenEngine },
@@ -141,8 +143,42 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
     print: (line) => warnLines.push(line),
   });
   await warnCmd.parse(['--primary', '#2563eb', '--dry-run']);
-  assertStringIncludes(warnLines.join('\n'), 'warning:');
-  assertStringIncludes(warnLines.join('\n'), 'cannot verify');
+  const warnOutput = warnLines.join('\n');
+  assertStringIncludes(warnOutput, 'warning:');
+  assertStringIncludes(
+    warnOutput,
+    '`netscript tokens check` will fail until they are moved or removed',
+  );
+  assertStringIncludes(warnOutput, checkBefore.report.failures[0].reason!);
+
+  // P2-B decoy in app CSS behaves identically to a clean studio-utility app.
+  await fs.writeFile(
+    '/app/assets/tokens.css',
+    `${studioCss}\n:root,\n[data-theme='marketing'] {\n  --brand-hero: #ff5500;\n}\n`,
+  );
+  const decoyTheme = await applyBrandTheme(
+    { root: '/app', primary: '#2563eb', dryRun: true },
+    { fs, tokenEngine },
+  );
+  assertEquals(decoyTheme.brand.contrast.failures, []);
+  assertStringIncludes(
+    decoyTheme.brand.css,
+    "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])",
+  );
+
+  // Disagreement between tokens.config.json and assets/theme-preset.json fails closed with zero writes.
+  await fs.writeFile('/app/assets/tokens.css', studioCss);
+  await fs.writeFile(
+    '/app/tokens.config.json',
+    JSON.stringify({ version: 1, preset: 'studio-utility' }),
+  );
+  await fs.writeFile('/app/assets/theme-preset.json', JSON.stringify({ id: 'ns-one' }));
+  await assertRejects(
+    () => applyBrandTheme({ root: '/app', primary: '#2563eb' }, { fs, tokenEngine }),
+    Error,
+    'Preset configuration mismatch',
+  );
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), studioCss);
 });
 
 Deno.test('tokens build and ui:apply --preset preserve ui:theme brand blocks and app-owned CSS, refusing mismatch without --force', async () => {

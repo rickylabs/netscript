@@ -238,15 +238,24 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
 
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
-  const baselineContrast = checkTokensCssContrast(baseCss);
+  const resolved = resolveCssSchemeTokens(baseCss, input.preset);
+  if (resolved.violation) {
+    throw new Error(resolved.violation.reason);
+  }
+  const baselineContrast = checkTokensCssContrast(baseCss, { preset: input.preset });
   const failureBaselineKey = (
     failure: { readonly scheme: string; readonly pair: string; readonly reason?: string },
-  ): string =>
-    failure.reason?.startsWith('cannot verify')
-      ? `${failure.scheme}/${failure.pair}/${failure.reason}`
-      : `${failure.scheme}/${failure.pair}`;
-  const baselineFailureKeys = new Set(baselineContrast.failures.map(failureBaselineKey));
-  const resolved = resolveCssSchemeTokens(baseCss);
+  ): string => {
+    if (failure.pair.endsWith('/app-css') && failure.reason) {
+      return `app/${failure.pair}/${failure.reason.replace(/at line \d+/g, 'at line ?')}`;
+    }
+    return `${failure.scheme}/${failure.pair}`;
+  };
+  const baselineAppConflictKeys = new Set(
+    baselineContrast.failures
+      .filter((failure) => failure.pair.endsWith('/app-css'))
+      .map(failureBaselineKey),
+  );
 
   const schemeColor = (scheme: 'light' | 'dark', role: string, fallback: Color): Color => {
     const map = resolved[scheme];
@@ -404,12 +413,16 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   sections.push(BRAND_THEME_END_MARKER);
 
   const nextCssLf = `${baseCss.trimEnd()}\n\n${sections.join('\n\n')}\n`;
-  const contrast = checkTokensCssContrast(nextCssLf);
+  const contrast = checkTokensCssContrast(nextCssLf, { preset: input.preset });
 
-  // Refuse any pair or unverifiable construct that newly fails compared with the pre-brand baseline.
-  const newFailures = contrast.failures.filter((failure) =>
-    !baselineFailureKeys.has(failureBaselineKey(failure))
-  );
+  // Pre-existing app-region conflicts are reported but do not block the write; any failing
+  // generated-block pair or newly introduced app-region conflict refuses with no writes.
+  const newFailures = contrast.failures.filter((failure) => {
+    if (failure.pair.endsWith('/app-css')) {
+      return !baselineAppConflictKeys.has(failureBaselineKey(failure));
+    }
+    return true;
+  });
   if (newFailures.length > 0) {
     const details = newFailures.map((failure) =>
       failure.reason
@@ -424,7 +437,7 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     throw new Error(
       `${label}: failed WCAG AA contrast requirements:\n${
         details.join('\n')
-      }\nChoose a mid-dark saturated color that clears >= 4.5:1 text contrast and >= 3:1 focus ring contrast against both Light and Dark surfaces (for example #2563eb, #4f46e5, or #0f766e).`,
+      }\nChoose an opaque color that clears >= 4.5:1 text contrast and >= 3:1 focus ring contrast against both Light and Dark surfaces.`,
     );
   }
 

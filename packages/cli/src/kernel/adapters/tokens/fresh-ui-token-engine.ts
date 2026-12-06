@@ -1,6 +1,7 @@
 import type {
   BrandThemeInput,
   BrandThemeResult,
+  CheckTokensCssContrastOptions,
   CssTokenContrastReport,
   ManagedTokensMergeResult,
   RebuiltTokensPreserveResult,
@@ -24,9 +25,12 @@ export class FreshUiTokenEngine implements TokenEnginePort {
     );
   }
 
-  async checkCssContrast(css: string): Promise<CssTokenContrastReport> {
+  async checkCssContrast(
+    css: string,
+    options?: CheckTokensCssContrastOptions,
+  ): Promise<CssTokenContrastReport> {
     const engine = await import('@netscript/fresh-ui/tokens');
-    return engine.checkTokensCssContrast(css);
+    return engine.checkTokensCssContrast(css, options);
   }
 
   async generateBrandTheme(input: BrandThemeInput): Promise<BrandThemeResult> {

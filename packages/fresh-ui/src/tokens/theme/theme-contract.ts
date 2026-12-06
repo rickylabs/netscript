@@ -77,10 +77,25 @@ export interface CssTokenContrastReport {
   readonly failures: readonly CssContrastFailure[];
 }
 
+/** Options accepted by `checkTokensCssContrast`. */
+export interface CheckTokensCssContrastOptions {
+  /**
+   * Authoritative token preset id from app configuration (`tokens.config.json` or
+   * `assets/theme-preset.json`). When omitted, preset identity is derived strictly from the
+   * NetScript-generated block and never from app CSS.
+   */
+  readonly preset?: string;
+}
+
 /** Input accepted by `generateBrandTheme` to rewrite brand knobs in `assets/tokens.css`. */
 export interface BrandThemeInput {
   /** Existing contents of the application's `assets/tokens.css`. */
   readonly existingCss: string;
+  /**
+   * Optional authoritative token preset id from app configuration. When omitted, preset identity
+   * is derived strictly from the NetScript-generated block and never from app CSS.
+   */
+  readonly preset?: string;
   /** Brand primary color (any opaque CSS color accepted by Color.js, e.g. `#2563eb` or `oklch(...)`). */
   readonly primary?: string;
   /** Optional corner-radius scale (`sharp`, `default`, or `soft`). */
@@ -143,20 +158,29 @@ export interface RebuiltTokensPreserveResult {
   readonly reason?: string;
 }
 
+/** Known `@supports` feature layers emitted by NetScript's token compiler and brand generator. */
+export type GeneratedSupportsLayer = 'oklch' | 'oklch-and-mix' | 'linear-easing';
+
 /** One parsed CSS declaration inside a rule body. */
 export interface CssDeclaration {
   readonly property: string;
   readonly value: string;
   readonly raw: string;
+  readonly line?: number;
 }
 
-/** One custom property declared in a CSS construct outside the contrast model's allowlist. */
-export interface UnverifiableCssDeclaration {
-  readonly construct: string;
-  readonly selector: string;
-  readonly property: string;
-  readonly canonicalProperty: string;
-  readonly value: string;
+/** One syntax or structural violation found in the preamble, markers, or a generated block. */
+export interface GeneratedCssViolation {
+  readonly line: number;
+  readonly token?: string;
+  readonly reason: string;
+}
+
+/** One conservative lexical conflict found in the app-owned CSS region outside generated blocks. */
+export interface AppCssConflict {
+  readonly line: number;
+  readonly token: string;
+  readonly reason: string;
 }
 
 /** One top-level CSS segment (comment, rule block, or at-rule). */
@@ -167,14 +191,13 @@ export interface TopLevelCssBlock {
   readonly body: string;
 }
 
-/** One parsed CSS rule block extracted for cascade evaluation. */
-export interface ParsedCssRule {
+/** One strictly validated NetScript-generated CSS rule block. */
+export interface GeneratedCssRule {
   readonly selectors: readonly string[];
   readonly nsDeclarations: Readonly<Record<string, string>>;
-  readonly customDeclarations: Readonly<Record<string, string>>;
-  readonly insideSupports: boolean;
-  readonly mediaScheme?: CssTokenScheme;
+  readonly supportsLayer?: GeneratedSupportsLayer;
   readonly sourceHeader: string;
+  readonly line: number;
   readonly order: number;
 }
 

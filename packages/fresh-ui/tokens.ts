@@ -63,6 +63,7 @@ export type {
   BrandRadiusPreset,
   BrandThemeInput,
   BrandThemeResult,
+  CheckTokensCssContrastOptions,
   CssContrastFailure,
   CssContrastMeasurement,
   CssTokenContrastReport,
