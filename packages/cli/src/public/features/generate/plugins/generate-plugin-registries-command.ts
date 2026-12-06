@@ -117,7 +117,11 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
         const dryRun = options.dryRun ?? false;
         const prepared = await this.#prepareFrontendHandshakes(projectRoot);
         const generated = await this.dependencies.generate({ dryRun, projectRoot });
-        const contributions = await this.#generateFrontendRegistries(projectRoot, dryRun);
+        const contributions = await this.#generateFrontendRegistries(
+          projectRoot,
+          dryRun,
+          prepared?.probedModules,
+        );
         const frontend = prepared ? await commitFrontendHandshakes(prepared, dryRun) : undefined;
 
         const verb = options.dryRun ? 'would write' : 'written';
@@ -142,6 +146,9 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
           print(
             `DevTools contribution registry ${contributions.devtools.outcome}: ${contributions.devtools.files.length} file(s) (${contributions.devtools.targetDir}).`,
           );
+        }
+        for (const warning of contributions?.warnings ?? []) {
+          print(`Warning: ${warning}`);
         }
         if (options.verbose) {
           for (const registry of generated) print(registry.path);
@@ -168,10 +175,16 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
   async #generateFrontendRegistries(
     projectRoot: string,
     dryRun: boolean,
+    preloadedModules?: PreparedFrontendHandshakes['probedModules'],
   ): Promise<GenerateContributionRegistriesResult | undefined> {
     if (!this.dependencies.generateFrontendRegistries) return undefined;
     try {
-      return await this.dependencies.generateFrontendRegistries({ projectRoot, dryRun });
+      return await this.dependencies.generateFrontendRegistries({
+        projectRoot,
+        dryRun,
+        mode: 'generate',
+        preloadedModules,
+      });
     } catch (error) {
       if (
         error instanceof FrontendEmissionError ||

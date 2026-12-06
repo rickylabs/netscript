@@ -5,7 +5,9 @@
  * @module
  */
 
-import { join } from '@std/path';
+import { dirname, join } from '@std/path';
+import type { PathContainment } from '../../../../kernel/application/paths/path-containment.ts';
+import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import type { ReplaceSetFileOps } from './contracts.ts';
 
 /** Planned file in a transactional replace-set after pre-flight containment checks. */
@@ -50,6 +52,7 @@ export const DENO_REPLACE_SET_FILE_OPS: ReplaceSetFileOps = {
         isFile: info.isFile,
         isDirectory: info.isDirectory,
         isSymlink: info.isSymlink,
+        mtimeMs: info.mtime?.getTime(),
       };
     } catch (error) {
       if (error instanceof Deno.errors.NotFound) return undefined;
@@ -111,6 +114,107 @@ export async function pruneDirectoryIfEmpty(
   } catch {
     // Best-effort cleanup of empty staging parent.
   }
+}
+
+/**
+ * Recover a replace-set family if a prior process was killed between the two swap renames, and
+ * clean up stale staging and backup directories belonging to that family.
+ *
+ * Every path inside `stagingParentPath` matching `<family>-*` is proven contained inside
+ * `project` before any rename or removal; symbolic links are rejected with `PathContainmentError`.
+ */
+export async function recoverReplaceSetFromCrash(options: {
+  readonly project: PathContainment;
+  readonly family: string;
+  readonly targetPath: string;
+  readonly stagingParentRel: string;
+  readonly stagingParentPath: string;
+  readonly fileOps: ReplaceSetFileOps;
+  readonly inspectDirectory: (
+    project: PathContainment,
+    relativeDir: string,
+    absoluteDir: string,
+    fileOps: ReplaceSetFileOps,
+  ) => Promise<void>;
+}): Promise<{ readonly recoveredBackup: boolean; readonly cleanedEntries: readonly string[] }> {
+  const {
+    project,
+    family,
+    targetPath,
+    stagingParentRel,
+    stagingParentPath,
+    fileOps,
+    inspectDirectory,
+  } = options;
+  const parentInfo = await fileOps.lstat(stagingParentPath);
+  if (!parentInfo || !parentInfo.isDirectory) {
+    return { recoveredBackup: false, cleanedEntries: [] };
+  }
+  const familyPrefix = `${family}-`;
+  const matching: {
+    readonly name: string;
+    readonly rel: string;
+    readonly path: string;
+    readonly isDirectory: boolean;
+    readonly isBackup: boolean;
+    readonly mtimeMs: number;
+  }[] = [];
+
+  for (const entry of await fileOps.readDir(stagingParentPath)) {
+    if (!entry.name.startsWith(familyPrefix)) continue;
+    const rel = `${stagingParentRel}/${entry.name}`;
+    const resolved = await project.resolve(rel);
+    if (entry.isSymlink) {
+      throw new PathContainmentError(
+        'link-escape',
+        project.root.path,
+        rel,
+        `Staging entry "${rel}" is a symbolic link (${resolved.physicalPath}); refusing crash recovery.`,
+      );
+    }
+    const stat = await fileOps.lstat(resolved.path);
+    matching.push({
+      name: entry.name,
+      rel,
+      path: resolved.path,
+      isDirectory: entry.isDirectory,
+      isBackup: entry.isDirectory && entry.name.endsWith('.backup'),
+      mtimeMs: stat?.mtimeMs ?? 0,
+    });
+  }
+
+  if (matching.length === 0) {
+    return { recoveredBackup: false, cleanedEntries: [] };
+  }
+
+  let restoredPath: string | undefined;
+  const targetInfo = await fileOps.lstat(targetPath);
+  if (!targetInfo) {
+    const backups = matching
+      .filter((entry) => entry.isBackup)
+      .sort((left, right) =>
+        right.mtimeMs - left.mtimeMs || compareCodeUnits(right.name, left.name)
+      );
+    const newest = backups[0];
+    if (newest) {
+      await inspectDirectory(project, newest.rel, newest.path, fileOps);
+      await fileOps.mkdir(dirname(targetPath), true);
+      await fileOps.rename(newest.path, targetPath);
+      restoredPath = newest.path;
+    }
+  }
+
+  const cleanedEntries: string[] = [];
+  for (const entry of matching) {
+    if (entry.path === restoredPath) continue;
+    if (entry.isDirectory) {
+      await inspectDirectory(project, entry.rel, entry.path, fileOps);
+    }
+    await fileOps.remove(entry.path, true);
+    cleanedEntries.push(entry.rel);
+  }
+  await pruneDirectoryIfEmpty(stagingParentPath, fileOps);
+  return { recoveredBackup: restoredPath !== undefined, cleanedEntries };
 }
 
 /** Compare two strings by UTF-16 code units, never locale collation. */

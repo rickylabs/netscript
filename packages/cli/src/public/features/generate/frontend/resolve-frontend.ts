@@ -1,5 +1,5 @@
 /**
- * Resolve, validate, order, and collision-check `app` frontend contributions (#930).
+ * Resolve, validate, order, and collision-check `app` frontend contributions.
  *
  * @module
  */
@@ -12,6 +12,7 @@ import {
   type AppHostDescriptor,
   assertHostFamilyWindows,
   assertHostZoneWindows,
+  ContributionContractError,
   type ContributionIdentity,
   DEFAULT_LIMIT_PER_PLUGIN,
   failsInstall,
@@ -129,10 +130,22 @@ export async function resolveAppFrontendPlan(
           `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`,
         );
       }
-      const route = routeEnvelope(
-        { served: host.families, siblings: [DEVTOOLS_FAMILY] },
-        rawEnvelope.contract,
-      );
+      let route: ReturnType<typeof routeEnvelope>;
+      try {
+        route = routeEnvelope(
+          { served: host.families, siblings: [DEVTOOLS_FAMILY] },
+          rawEnvelope.contract,
+        );
+      } catch (error) {
+        if (
+          error instanceof ContributionContractError &&
+          isPlainRecord(rawEnvelope.contract) &&
+          rawEnvelope.contract.family === DEVTOOLS_FAMILY.family
+        ) {
+          continue;
+        }
+        throw error;
+      }
       if (route.outcome === 'foreign-family') continue;
       hasAppEnvelope = true;
       if (route.outcome === 'window-mismatch') {

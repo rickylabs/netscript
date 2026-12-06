@@ -1,5 +1,5 @@
 /**
- * Deterministic renderers for the complete DevTools replace-set (#1475, RFC 0005 §6 & §10).
+ * Deterministic renderers for the complete DevTools replace-set.
  *
  * Emits all six fixed files (`devtools.registry.ts`, `devtools.islands.ts`, `devtools.routes.ts`,
  * `devtools.css`, `devtools.check.ts`, `devtools.diagnosis.json`) deterministically — including

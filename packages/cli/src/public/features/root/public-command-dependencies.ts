@@ -89,7 +89,7 @@ import {
   inspectFrontendHandshakes,
   prepareFrontendHandshakes,
 } from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
-import { probeFrontendHandshakes } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { probeFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
 import { resolveInstalledFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
 import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
@@ -294,7 +294,7 @@ export function createPublicCommandDependencies(
     readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
     resolveModule: resolveInstalledFrontendModule,
     probe: (projectRoot, target, resolution) =>
-      probeFrontendHandshakes(projectRoot, target, process, { resolution }),
+      probeFrontendModule(projectRoot, target, process, { resolution }),
   };
   const renderPluginRegistries = createInstalledRuntimeRegistryRenderer(registryDependencies);
   const serviceAddDependencies = {

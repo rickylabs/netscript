@@ -10,19 +10,32 @@
  * @module
  */
 
-import { DEVTOOLS_FAMILY } from '@netscript/devtools-core';
+import { DEVTOOLS_FAILURE_POLICY, DEVTOOLS_FAMILY, failsInstall } from '@netscript/devtools-core';
 import { createPathContainment } from '../../../../kernel/application/paths/path-containment.ts';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import type { InstalledInstallerManifest } from '../../../../kernel/application/plugin/frontend-handshake.ts';
-import type { GenerateContributionRegistriesResult, ReplaceSetCheckRunner } from './contracts.ts';
+import type { ProbedFrontendModule } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import {
+  type GenerateContributionRegistriesResult,
+  type ReplaceSetCheckRunner,
+  ReplaceSetTypeCheckError,
+  type TransactionalReplaceSetResult,
+} from './contracts.ts';
 import { discoverInstalledFrontendEnvelopes } from './envelope-loader.ts';
 import {
   DEFAULT_APP_FRONTEND_TARGET_DIR,
   emitAppFrontendRegistry,
   FrontendEmissionError,
 } from '../frontend/mod.ts';
-import { DEFAULT_DEVTOOLS_TARGET_DIR, emitDevtoolsRegistry } from '../devtools/mod.ts';
+import {
+  DEFAULT_DEVTOOLS_TARGET_DIR,
+  DevToolsEmissionError,
+  emitDevtoolsRegistry,
+} from '../devtools/mod.ts';
+
+/** Invocation mode governing family failure policy handling. */
+export type ContributionRegistryGenerationMode = 'generate' | 'lifecycle';
 
 /** Input for regenerating project contribution registries. */
 export interface GenerateContributionRegistriesInput {
@@ -30,6 +43,14 @@ export interface GenerateContributionRegistriesInput {
   readonly projectRoot: string;
   /** When `true`, stage and type-check without swapping live files. */
   readonly dryRun: boolean;
+  /**
+   * Lifecycle commands (`install`, `update`, `remove`) pass `'lifecycle'` so DevTools obeys
+   * `DEVTOOLS_FAILURE_POLICY` (`exclude-and-diagnose`) without failing the command. Explicit
+   * `generate plugins` defaults to `'generate'`.
+   */
+  readonly mode?: ContributionRegistryGenerationMode;
+  /** Optional pre-probed frontend modules from handshake preparation to avoid probing twice. */
+  readonly preloadedModules?: ReadonlyMap<string, ProbedFrontendModule>;
 }
 
 /** Function signature wired into CLI lifecycle commands (`generate`, `install`, `update`, `remove`). */
@@ -65,6 +86,7 @@ export function createContributionRegistryGenerator(
       fs: dependencies.fs,
       process: dependencies.process,
       readInstalledManifests: dependencies.readInstalledManifests,
+      preloadedModules: input.preloadedModules,
       denoCommand: dependencies.denoCommand,
     });
     const discoveryErrors = [
@@ -104,31 +126,54 @@ export function createContributionRegistryGenerator(
       denoCommand: dependencies.denoCommand,
     };
 
-    const app = hasAnyPointer || hasExistingApp
-      ? (await emitAppFrontendRegistry(
+    const warnings: string[] = [];
+    let app: TransactionalReplaceSetResult | undefined;
+    if (hasAnyPointer || hasExistingApp) {
+      const emittedApp = await emitAppFrontendRegistry(
         {
           projectRoot: input.projectRoot,
           plugins: discovered.plugins,
           dryRun: input.dryRun,
         },
         emitterDeps,
-      )).transaction
-      : undefined;
+      );
+      app = emittedApp.transaction;
+      warnings.push(...emittedApp.warnings);
+    }
 
-    const devtools = hasDevtoolsEnvelope || hasExistingDevtools
-      ? (await emitDevtoolsRegistry(
-        {
-          projectRoot: input.projectRoot,
-          plugins: discovered.plugins,
-          dryRun: input.dryRun,
-        },
-        emitterDeps,
-      )).transaction
-      : undefined;
+    let devtools: TransactionalReplaceSetResult | undefined;
+    if (hasDevtoolsEnvelope || hasExistingDevtools) {
+      const advisoryLifecycle = input.mode === 'lifecycle' &&
+        !failsInstall(DEVTOOLS_FAILURE_POLICY, 'load-failure');
+      try {
+        const emittedDevtools = await emitDevtoolsRegistry(
+          {
+            projectRoot: input.projectRoot,
+            plugins: discovered.plugins,
+            dryRun: input.dryRun,
+          },
+          emitterDeps,
+        );
+        devtools = emittedDevtools.transaction;
+        warnings.push(...emittedDevtools.warnings);
+      } catch (error) {
+        const isDevtoolsContributionFailure = error instanceof DevToolsEmissionError ||
+          (error instanceof ReplaceSetTypeCheckError && error.family === 'devtools');
+        if (advisoryLifecycle && isDevtoolsContributionFailure) {
+          warnings.push(
+            `DevTools contribution emission excluded under policy "${DEVTOOLS_FAILURE_POLICY}"; ` +
+              `previous DevTools registry preserved: ${error.message}`,
+          );
+        } else {
+          throw error;
+        }
+      }
+    }
 
     return {
       ...(app ? { app } : {}),
       ...(devtools ? { devtools } : {}),
+      warnings,
     };
   };
 }

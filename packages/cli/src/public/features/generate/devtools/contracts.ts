@@ -1,5 +1,5 @@
 /**
- * Contracts for the transactional DevTools contribution-registry emitter (#1475, RFC 0005 §10).
+ * Contracts for the transactional DevTools contribution-registry emitter.
  *
  * @module
  */

@@ -1,13 +1,14 @@
 /**
- * Shared L12 transactional replace-set engine (RFC 0005 §10).
+ * Shared transactional replace-set engine.
  *
  * Mechanism:
- * 1. Pre-flight path containment via `#2841`'s `createPathContainment` on every target, staging,
- *    backup, and config path before the first mutation.
+ * 1. Pre-flight path containment via `createPathContainment` on every target, staging, backup,
+ *    and config path before the first mutation, plus crash recovery of any stranded family backup.
  * 2. Deterministic staging under `.netscript/generated/.staging/<family>-<txid>/`.
  * 3. `deno check --unstable-kv` on `<stagingDir>/<checkFileName>` against a scratch lock copy.
  * 4. Byte-identical comparison against live `targetDir`: skip swap and preserve mtimes when equal.
- * 5. Atomic directory swap via `Deno.rename`, with backup rollback on any swap error.
+ * 5. Two-rename directory swap via `Deno.rename` with backup rollback on swap errors and
+ *    start-of-transaction crash recovery if a prior run died between the two renames.
  *
  * @module
  */
@@ -28,6 +29,7 @@ import {
   ReplaceSetTypeCheckError,
   type TransactionalFile,
   type TransactionalReplaceSetDependencies,
+  type TransactionalReplaceSetHooks,
   type TransactionalReplaceSetRequest,
   type TransactionalReplaceSetResult,
 } from './contracts.ts';
@@ -38,6 +40,7 @@ import {
   isReplaceSetByteIdentical,
   type PlannedReplaceSetFile,
   pruneDirectoryIfEmpty,
+  recoverReplaceSetFromCrash,
 } from './replace-set-fs.ts';
 
 export { createDefaultReplaceSetCheckRunner };
@@ -66,7 +69,7 @@ export async function executeTransactionalReplaceSet(
   const sortedFiles = [...request.files].sort((left, right) =>
     compareCodeUnits(left.name, right.name)
   );
-  const txid = `${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+  const txid = `${Date.now().toString(36).padStart(12, '0')}-${crypto.randomUUID().slice(0, 8)}`;
   const stagingDirRel = `${stagingParentRel}/${request.family}-${txid}`;
   const backupDirRel = `${stagingParentRel}/${request.family}-${txid}.backup`;
 
@@ -87,6 +90,17 @@ export async function executeTransactionalReplaceSet(
     stagingDirRel,
     sortedFiles,
   );
+  if (!request.dryRun) {
+    await recoverReplaceSetFromCrash({
+      project,
+      family: request.family,
+      targetPath: containedTarget.path,
+      stagingParentRel,
+      stagingParentPath: containedStagingParent.path,
+      fileOps,
+      inspectDirectory: inspectExistingTargetEntries,
+    });
+  }
   await inspectExistingTargetEntries(project, targetDirRel, containedTarget.path, fileOps);
   const configPath = await resolveProjectConfig(project, fileOps);
 
@@ -165,19 +179,20 @@ export async function executeTransactionalReplaceSet(
       };
     }
 
-    // Phase 5: atomic directory swap with backup rollback.
+    // Phase 5: two-rename directory swap with backup rollback.
     await dependencies.hooks?.beforeSwap?.({
       stagingDir: containedStaging.path,
       targetDir: containedTarget.path,
       backupDir: containedBackup.path,
     });
-    await atomicDirectorySwap({
+    await swapReplaceSetDirectories({
       family: request.family,
       targetDirRel,
       targetPath: containedTarget.path,
       stagingPath: containedStaging.path,
       backupPath: containedBackup.path,
       fileOps,
+      hooks: dependencies.hooks,
     });
     stagedCreated = false;
     await pruneDirectoryIfEmpty(containedStagingParent.path, fileOps);
@@ -343,15 +358,16 @@ async function resolveProjectConfig(
   return undefined;
 }
 
-async function atomicDirectorySwap(options: {
+async function swapReplaceSetDirectories(options: {
   readonly family: string;
   readonly targetDirRel: string;
   readonly targetPath: string;
   readonly stagingPath: string;
   readonly backupPath: string;
   readonly fileOps: ReplaceSetFileOps;
+  readonly hooks?: TransactionalReplaceSetHooks;
 }): Promise<void> {
-  const { family, targetDirRel, targetPath, stagingPath, backupPath, fileOps } = options;
+  const { family, targetDirRel, targetPath, stagingPath, backupPath, fileOps, hooks } = options;
   await fileOps.mkdir(dirname(targetPath), true);
   const existing = await fileOps.lstat(targetPath);
   if (!existing) {
@@ -368,6 +384,11 @@ async function atomicDirectorySwap(options: {
     throw new ReplaceSetSwapError(family, targetDirRel, true, error);
   }
   try {
+    await hooks?.afterBackupRename?.({
+      stagingDir: stagingPath,
+      targetDir: targetPath,
+      backupDir: backupPath,
+    });
     await fileOps.rename(stagingPath, targetPath);
   } catch (swapError) {
     let rolledBack = false;

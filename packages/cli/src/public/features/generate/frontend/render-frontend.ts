@@ -1,5 +1,5 @@
 /**
- * Deterministic renderers for the complete `app` frontend replace-set (#930).
+ * Deterministic renderers for the complete `app` frontend replace-set.
  *
  * Emits all 6+1 files even when empty so removal of the last contribution never leaves a dangling
  * import, and emits literal `() => import('...')` loaders plus static imports in `frontend.check.ts`.

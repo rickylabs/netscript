@@ -2,7 +2,7 @@
  * Containment-enforced plugin subpath specifier resolver shared by `app` and `devtools` emitters.
  *
  * Resolves package-relative (`./frontend/...`) or package-prefixed (`@scope/pkg/...`) exports
- * through the host-owned installation record and `#2841`'s `createPathContainment`, rejecting any
+ * through the host-owned installation record and shared path containment, rejecting any
  * traversal or symlink escape with `PathContainmentError` before any staged write occurs.
  *
  * @module
@@ -21,7 +21,7 @@ const FORBIDDEN_SUBPATH_CHAR = /[^\x21-\x7e]|[%?#\\:'"`]/;
 
 /**
  * Resolve one plugin-owned module subpath through its host installation record and package export
- * map, enforcing `#2841` path containment on every local file.
+ * map, enforcing shared path containment on every local file.
  *
  * @throws {PathContainmentError} when `moduleRef` or the local package's `exports` target escapes
  * the package root lexically or through a symbolic link.

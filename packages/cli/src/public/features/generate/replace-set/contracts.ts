@@ -1,9 +1,9 @@
 /**
- * Shared contracts for transactional replace-set emission (L12, RFC 0005 §10).
+ * Shared contracts for transactional replace-set emission.
  *
- * Both the `app` frontend emitter (#930) and the `devtools` emitter (#1475) execute
- * staging, type-checking, byte-identical skipping, atomic swapping, and rollback through
- * this single contract surface.
+ * Both the `app` frontend emitter and the `devtools` emitter execute staging, type-checking,
+ * byte-identical skipping, two-rename directory swapping with crash recovery, and rollback
+ * through this single contract surface.
  *
  * @module
  */
@@ -16,6 +16,7 @@ import type {
   FrontendPointerProblem,
   InstalledInstallerManifest,
 } from '../../../../kernel/application/plugin/frontend-handshake.ts';
+import type { ProbedFrontendModule } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
 
 /** One deterministic file belonging to a generated replace-set. */
 export interface TransactionalFile {
@@ -82,7 +83,12 @@ export interface ReplaceSetFileOps {
   lstat(
     path: string,
   ): Promise<
-    | { readonly isFile: boolean; readonly isDirectory: boolean; readonly isSymlink: boolean }
+    | {
+      readonly isFile: boolean;
+      readonly isDirectory: boolean;
+      readonly isSymlink: boolean;
+      readonly mtimeMs?: number;
+    }
     | undefined
   >;
   /** Atomically rename a file or directory. */
@@ -106,6 +112,12 @@ export interface TransactionalReplaceSetHooks {
   }) => Promise<void> | void;
   /** Invoked immediately before renaming staging into target. */
   readonly beforeSwap?: (context: {
+    readonly stagingDir: string;
+    readonly targetDir: string;
+    readonly backupDir: string;
+  }) => Promise<void> | void;
+  /** Invoked immediately after moving live target to backup and before moving staging into target. */
+  readonly afterBackupRename?: (context: {
     readonly stagingDir: string;
     readonly targetDir: string;
     readonly backupDir: string;
@@ -256,6 +268,8 @@ export interface EnvelopeDiscoveryDependencies {
   readonly readInstalledManifests?: (
     projectRoot: string,
   ) => Promise<readonly InstalledInstallerManifest[]>;
+  /** Optional pre-probed frontend modules keyed by installation id to avoid probing twice. */
+  readonly preloadedModules?: ReadonlyMap<string, ProbedFrontendModule>;
   /** Optional Deno executable path override. */
   readonly denoCommand?: string;
 }
@@ -266,4 +280,6 @@ export interface GenerateContributionRegistriesResult {
   readonly app?: TransactionalReplaceSetResult;
   /** DevTools replace-set outcome, when active or already present on disk. */
   readonly devtools?: TransactionalReplaceSetResult;
+  /** Non-fatal emitter and policy warnings collected across active families. */
+  readonly warnings: readonly string[];
 }

@@ -1,5 +1,5 @@
 /**
- * Transactional DevTools contribution-registry emitter (#1475, RFC 0005 §10 L12).
+ * Transactional DevTools contribution-registry emitter.
  *
  * Composes shared out-of-process envelope discovery, `@netscript/devtools-core` ordering and
  * diagnosis resolution, deterministic 6-file rendering, and the shared L12 transactional

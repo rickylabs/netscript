@@ -1,5 +1,5 @@
 /**
- * Resolve, validate, and deterministically order DevTools contributions (#1475, RFC 0005 §6).
+ * Resolve, validate, and deterministically order DevTools contributions.
  *
  * Uses `@netscript/devtools-core` (`DEVTOOLS_FAMILY`, `DEVTOOLS_ZONE_IDS`, `routeEnvelope`,
  * `findIdentityCollisions`, `assertContributionOrder`, `resolveZoneTarget`,
@@ -12,6 +12,7 @@
 import {
   assertHostFamilyWindows,
   assertHostZoneWindows,
+  ContributionContractError,
   type ContributionIdentity,
   DEFAULT_LIMIT_PER_PLUGIN,
   DEVTOOLS_FAMILY,
@@ -98,10 +99,22 @@ export async function resolveDevToolsPlan(
           `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`,
         );
       }
-      const route = routeEnvelope(
-        { served: host.families, siblings: [APP_FAMILY] },
-        rawEnvelope.contract,
-      );
+      let route: ReturnType<typeof routeEnvelope>;
+      try {
+        route = routeEnvelope(
+          { served: host.families, siblings: [APP_FAMILY] },
+          rawEnvelope.contract,
+        );
+      } catch (error) {
+        if (error instanceof ContributionContractError) {
+          throw new DevToolsEmissionError(
+            'invalid-envelope',
+            `Installation "${plugin.identity.installationId}" envelope ${index} has invalid contract: ${error.message}`,
+            error,
+          );
+        }
+        throw error;
+      }
       if (route.outcome === 'foreign-family') continue;
       if (route.outcome === 'window-mismatch') {
         diagnoses.push({

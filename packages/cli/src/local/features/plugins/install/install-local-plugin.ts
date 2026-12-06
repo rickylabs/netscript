@@ -29,6 +29,9 @@ import type { JsrPluginValidatorPort } from '../../../../public/features/plugins
 import type { JsrPackageFileFetcher } from '../../../../public/infra/jsr/verify-jsr-package-integrity.ts';
 import {
   compileInstalledPluginRegistries,
+  withPluginInstallRollback,
+} from '../../../../public/features/plugins/host/plugin-install-transaction.ts';
+import {
   createDryRunInstallResult,
   createPluginOwnedPluginResult,
   persistPluginMetadata,
@@ -132,154 +135,169 @@ export async function installLocalPlugin(
     serviceConsumers: resolvedPlugin?.descriptor.manifest.linking?.consumers.services,
     registry,
   });
-  const pluginOwned = resolvedPlugin === undefined || dependencies.processRunner === undefined
-    ? undefined
-    : await runPluginOwnedScaffold(plan, resolvedPlugin, descriptorRequest, dependencies);
-  if (request.dryRun === true && pluginOwned !== undefined && resolvedPlugin !== undefined) {
-    return createDryRunInstallResult(plan, resolvedPlugin.descriptor, pluginOwned);
-  }
-  const pluginConfigDirectory = pluginOwned === undefined
-    ? undefined
-    : await resolvePluginConfigDirectory(plan, dependencies.fs);
-  if (
-    pluginOwned?.uiRegistryItems && pluginOwned.uiRegistryItems.length > 0 &&
-    pluginConfigDirectory !== undefined
-  ) {
-    await installUiRegistryItems({
-      projectRoot: pluginConfigDirectory,
-      names: pluginOwned.uiRegistryItems,
-      overwrite: plan.overwrite,
-    }, { fs: dependencies.fs });
-  }
-  const rendered = pluginOwned === undefined || resolvedPlugin === undefined
-    ? await renderLocalPlugin(plan, dependencies)
-    : {
-      ...await renderPluginSupport(plan, dependencies, {
-        importMode: 'local',
-        localBase: ROOT_LOCAL_BASE,
-      }),
-      plugin: await createPluginOwnedPluginResult(
-        plan,
-        resolvedPlugin.descriptor,
-        pluginOwned,
-        dependencies.fs,
-      ),
-      workspaceMembers: [],
-      pluginReferences: mergeUniqueReferences(
-        plan.pluginReferences,
-        resolvedPlugin.descriptor.manifest.officialSource?.pluginReferences ?? [],
-      ),
-      serviceReferences: plan.serviceReferences,
-    };
-
-  const contributesSchemas =
-    resolvedPlugin?.descriptor.manifest.databaseRequirement === undefined ||
-    resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations;
-  const packageFragments = resolvedPlugin && plan.dbDetection.requiresDb && contributesSchemas
-    ? await resolvePluginSchemaFragments(
-      resolvedPlugin,
-      dependencies.fs,
-      dependencies.packageFileFetcher,
-    )
-    : [];
-  const schemaCopies = !contributesSchemas ? [] : await copyPluginSchemasToRootDb(
+  return await withPluginInstallRollback(
     plan.projectRoot,
     plan.pluginName,
-    plan.dbDetection,
-    { fs: dependencies.fs, scaffolder: dependencies.scaffolder },
-    {
-      overwrite: plan.overwrite,
-      packageFragments,
-      schemaDeclared: resolvedPlugin !== undefined &&
-        requiresPackageSchemaFragments(resolvedPlugin) &&
-        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations,
-    },
-  );
-  await dependencies.workspaceMutator.ensureRootImportsForPluginKind(plan.projectRoot, plan.kind);
-  const localServiceEntrypoint =
-    resolvedPlugin?.source.kind === 'local-path' && request.dryRun !== true
-      ? await ensureLocalPluginImports(
+    dependencies.fs,
+    request.dryRun !== true,
+    async () => {
+      const pluginOwned = resolvedPlugin === undefined || dependencies.processRunner === undefined
+        ? undefined
+        : await runPluginOwnedScaffold(plan, resolvedPlugin, descriptorRequest, dependencies);
+      if (request.dryRun === true && pluginOwned !== undefined && resolvedPlugin !== undefined) {
+        return createDryRunInstallResult(plan, resolvedPlugin.descriptor, pluginOwned);
+      }
+      const pluginConfigDirectory = pluginOwned === undefined
+        ? undefined
+        : await resolvePluginConfigDirectory(plan, dependencies.fs);
+      if (
+        pluginOwned?.uiRegistryItems && pluginOwned.uiRegistryItems.length > 0 &&
+        pluginConfigDirectory !== undefined
+      ) {
+        await installUiRegistryItems({
+          projectRoot: pluginConfigDirectory,
+          names: pluginOwned.uiRegistryItems,
+          overwrite: plan.overwrite,
+        }, { fs: dependencies.fs });
+      }
+      const rendered = pluginOwned === undefined || resolvedPlugin === undefined
+        ? await renderLocalPlugin(plan, dependencies)
+        : {
+          ...await renderPluginSupport(plan, dependencies, {
+            importMode: 'local',
+            localBase: ROOT_LOCAL_BASE,
+          }),
+          plugin: await createPluginOwnedPluginResult(
+            plan,
+            resolvedPlugin.descriptor,
+            pluginOwned,
+            dependencies.fs,
+          ),
+          workspaceMembers: [],
+          pluginReferences: mergeUniqueReferences(
+            plan.pluginReferences,
+            resolvedPlugin.descriptor.manifest.officialSource?.pluginReferences ?? [],
+          ),
+          serviceReferences: plan.serviceReferences,
+        };
+
+      const contributesSchemas =
+        resolvedPlugin?.descriptor.manifest.databaseRequirement === undefined ||
+        resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations;
+      const packageFragments = resolvedPlugin && plan.dbDetection.requiresDb && contributesSchemas
+        ? await resolvePluginSchemaFragments(
+          resolvedPlugin,
+          dependencies.fs,
+          dependencies.packageFileFetcher,
+        )
+        : [];
+      const schemaCopies = !contributesSchemas ? [] : await copyPluginSchemasToRootDb(
         plan.projectRoot,
-        resolvedPlugin.source.path,
-        resolvedPlugin.descriptor.manifest.name,
+        plan.pluginName,
+        plan.dbDetection,
+        { fs: dependencies.fs, scaffolder: dependencies.scaffolder },
+        {
+          overwrite: plan.overwrite,
+          packageFragments,
+          schemaDeclared: resolvedPlugin !== undefined &&
+            requiresPackageSchemaFragments(resolvedPlugin) &&
+            resolvedPlugin.descriptor.manifest.capabilities.hasDatabaseMigrations,
+        },
+      );
+      await dependencies.workspaceMutator.ensureRootImportsForPluginKind(
+        plan.projectRoot,
+        plan.kind,
+      );
+      const localServiceEntrypoint =
+        resolvedPlugin?.source.kind === 'local-path' && request.dryRun !== true
+          ? await ensureLocalPluginImports(
+            plan.projectRoot,
+            resolvedPlugin.source.path,
+            resolvedPlugin.descriptor.manifest.name,
+            dependencies.fs,
+          )
+          : undefined;
+      const runtimeProvider = localServiceEntrypoint
+        ? { ...plan.provider, defaultServiceEntrypoint: localServiceEntrypoint }
+        : plan.provider;
+      await dependencies.workspaceMutator.updateAppsettings(
+        plan.projectRoot,
+        rendered.plugin,
+        runtimeProvider,
+        {
+          serviceReferences: mergeUniqueReferences(
+            plan.serviceReferences,
+            rendered.serviceReferences,
+          ),
+          pluginReferences: mergeUniqueReferences(plan.pluginReferences, rendered.pluginReferences),
+          requiresDb: plan.dbDetection.requiresDb,
+          environment: resolvedPlugin?.configuration,
+          sagaStoreBackend: plan.sagaStoreBackend,
+        },
+      );
+      await dependencies.workspaceMutator.ensureNetScriptConfigPlugin(
+        plan.projectRoot,
+        plan.pluginName,
+        pluginOwned === undefined ? rendered.plugin.pluginDir : pluginConfigDirectory,
+        pluginOwned === undefined ? 'mod.ts' : 'plugin.ts',
+      );
+      const provisionedCache = plan.provider.defaultRequiresKv
+        ? await dependencies.workspaceMutator.ensureSharedCache(plan.projectRoot)
+        : false;
+
+      const pluginWorkspaceMembers = pluginConfigDirectory !== undefined &&
+          await dependencies.fs.exists(join(pluginConfigDirectory, SCAFFOLD_FILES.DENO_JSON))
+        ? mergeUniqueReferences(rendered.workspaceMembers, [
+          toWorkspaceRelativePath(plan.projectRoot, pluginConfigDirectory),
+        ])
+        : rendered.workspaceMembers;
+      await dependencies.workspaceMutator.ensureWorkspaceMember(
+        plan.projectRoot,
+        pluginWorkspaceMembers,
+      );
+
+      if (pluginOwned !== undefined && resolvedPlugin !== undefined) {
+        await persistPluginMetadata(plan, resolvedPlugin, pluginOwned, dependencies.fs, {
+          plugin: rendered.plugin,
+        });
+      }
+      const contributionWarnings = request.dryRun !== true
+        ? await compileInstalledPluginRegistries(plan.projectRoot, resolvedPlugin, dependencies)
+        : [];
+      await reconcilePluginReferences(plan.projectRoot, dependencies.fs, {
+        [rendered.plugin.serviceConfigKey ?? rendered.plugin.configKey]:
+          plan.previousServiceConsumers ?? [],
+      });
+      const { written: browserAuthFiles, report: browserAuthReport } = await reconcileBrowserAuth(
+        plan.projectRoot,
         dependencies.fs,
-      )
-      : undefined;
-  const runtimeProvider = localServiceEntrypoint
-    ? { ...plan.provider, defaultServiceEntrypoint: localServiceEntrypoint }
-    : plan.provider;
-  await dependencies.workspaceMutator.updateAppsettings(
-    plan.projectRoot,
-    rendered.plugin,
-    runtimeProvider,
-    {
-      serviceReferences: mergeUniqueReferences(plan.serviceReferences, rendered.serviceReferences),
-      pluginReferences: mergeUniqueReferences(plan.pluginReferences, rendered.pluginReferences),
-      requiresDb: plan.dbDetection.requiresDb,
-      environment: resolvedPlugin?.configuration,
-      sagaStoreBackend: plan.sagaStoreBackend,
+        dependencies.formatter,
+      );
+      const regenerateHelpers = dependencies.regenerateHelpers ??
+        regenerateAspireHelpersWithDependencies;
+      const aspireFiles = await regenerateHelpers(
+        plan.projectRoot,
+        dependencies.fs,
+        dependencies.scaffolder,
+        dependencies.templateAdapter,
+        { formatter: dependencies.formatter },
+      );
+      const helperFiles = [...browserAuthFiles, ...aspireFiles];
+      if (dependencies.processRunner) {
+        await formatGeneratedFiles(dependencies.processRunner, plan.projectRoot, [
+          join(plan.projectRoot, 'netscript.config.ts'),
+        ], (path) => dependencies.fs.exists(path));
+      }
+      return {
+        ...rendered,
+        provisionedCache,
+        schemaCopies,
+        helperFiles,
+        browserAuthReport,
+        ...(contributionWarnings.length > 0 ? { contributionWarnings } : {}),
+      };
     },
   );
-  await dependencies.workspaceMutator.ensureNetScriptConfigPlugin(
-    plan.projectRoot,
-    plan.pluginName,
-    pluginOwned === undefined ? rendered.plugin.pluginDir : pluginConfigDirectory,
-    pluginOwned === undefined ? 'mod.ts' : 'plugin.ts',
-  );
-  const provisionedCache = plan.provider.defaultRequiresKv
-    ? await dependencies.workspaceMutator.ensureSharedCache(plan.projectRoot)
-    : false;
-
-  const pluginWorkspaceMembers = pluginConfigDirectory !== undefined &&
-      await dependencies.fs.exists(join(pluginConfigDirectory, SCAFFOLD_FILES.DENO_JSON))
-    ? mergeUniqueReferences(rendered.workspaceMembers, [
-      toWorkspaceRelativePath(plan.projectRoot, pluginConfigDirectory),
-    ])
-    : rendered.workspaceMembers;
-  await dependencies.workspaceMutator.ensureWorkspaceMember(
-    plan.projectRoot,
-    pluginWorkspaceMembers,
-  );
-
-  if (pluginOwned !== undefined && resolvedPlugin !== undefined) {
-    await persistPluginMetadata(plan, resolvedPlugin, pluginOwned, dependencies.fs, {
-      plugin: rendered.plugin,
-    });
-  }
-  if (request.dryRun !== true) {
-    await compileInstalledPluginRegistries(plan.projectRoot, resolvedPlugin, dependencies);
-  }
-  await reconcilePluginReferences(plan.projectRoot, dependencies.fs, {
-    [rendered.plugin.serviceConfigKey ?? rendered.plugin.configKey]:
-      plan.previousServiceConsumers ?? [],
-  });
-  const { written: browserAuthFiles, report: browserAuthReport } = await reconcileBrowserAuth(
-    plan.projectRoot,
-    dependencies.fs,
-    dependencies.formatter,
-  );
-  const regenerateHelpers = dependencies.regenerateHelpers ??
-    regenerateAspireHelpersWithDependencies;
-  const aspireFiles = await regenerateHelpers(
-    plan.projectRoot,
-    dependencies.fs,
-    dependencies.scaffolder,
-    dependencies.templateAdapter,
-    { formatter: dependencies.formatter },
-  );
-  const helperFiles = [...browserAuthFiles, ...aspireFiles];
-  if (dependencies.processRunner) {
-    await formatGeneratedFiles(dependencies.processRunner, plan.projectRoot, [
-      join(plan.projectRoot, 'netscript.config.ts'),
-    ], (path) => dependencies.fs.exists(path));
-  }
-  return {
-    ...rendered,
-    provisionedCache,
-    schemaCopies,
-    helperFiles,
-    browserAuthReport,
-  };
 }
 
 async function withDefaultLocalPath(

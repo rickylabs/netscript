@@ -1,5 +1,5 @@
 /**
- * Public entrypoint for the `app` frontend transactional registry emitter (#930).
+ * Public entrypoint for the `app` frontend transactional registry emitter.
  *
  * @module
  */

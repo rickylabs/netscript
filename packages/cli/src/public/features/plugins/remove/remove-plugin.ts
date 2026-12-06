@@ -49,6 +49,8 @@ export interface RemovePluginResult {
   readonly browserAuthReport: DoctorReport;
   /** Optional plugin CLI dispatch result. */
   readonly dispatchResult?: PluginDispatchResult;
+  /** Diagnostic warnings emitted during frontend or DevTools contribution regeneration. */
+  readonly contributionWarnings?: readonly string[];
 }
 
 /** Dependencies for removing a plugin from a project. */
@@ -109,10 +111,12 @@ export async function removePlugin(
       await reverseManagedInstallFiles(input.projectRoot, plan.installState, dependencies.fs);
     }
     await reconcilePluginReferences(input.projectRoot, dependencies.fs);
-    await dependencies.generateFrontendRegistries?.({
+    const contributions = await dependencies.generateFrontendRegistries?.({
       projectRoot: input.projectRoot,
       dryRun: false,
+      mode: 'lifecycle',
     });
+    const contributionWarnings = contributions?.warnings ?? [];
     const { written: browserAuthFiles, report: browserAuthReport } = await reconcileBrowserAuth(
       input.projectRoot,
       dependencies.fs,
@@ -134,6 +138,7 @@ export async function removePlugin(
       removedNetScriptConfigPlugin,
       removedPluginDir,
       removedSchemaDirs,
+      ...(contributionWarnings.length > 0 ? { contributionWarnings } : {}),
     };
   } catch (error) {
     try {

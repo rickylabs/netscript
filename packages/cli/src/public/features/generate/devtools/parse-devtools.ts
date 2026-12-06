@@ -1,5 +1,5 @@
 /**
- * Parsing and validation helpers for DevTools contributions and procedures (#1475, RFC 0005 §6).
+ * Parsing and validation helpers for DevTools contributions and procedures.
  *
  * @module
  */
@@ -61,7 +61,11 @@ export function parseDevToolsBase(
     });
   } catch (error) {
     if (error instanceof ContributionContractError) {
-      throw new DevToolsEmissionError('invalid-contribution', error.message, error);
+      throw new DevToolsEmissionError(
+        'invalid-contribution',
+        `Installation "${identity.installationId}": ${error.message}`,
+        error,
+      );
     }
     throw error;
   }

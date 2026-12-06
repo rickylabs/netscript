@@ -1,5 +1,5 @@
 /**
- * Per-item validation, resolution, and sorting for `app` frontend contributions (#930).
+ * Per-item validation, resolution, and sorting for `app` frontend contributions.
  *
  * @module
  */

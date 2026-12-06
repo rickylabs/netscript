@@ -31,6 +31,7 @@ export {
   resolvePluginSubpathSpecifier,
 } from './envelope-loader.ts';
 export {
+  type ContributionRegistryGenerationMode,
   type ContributionRegistryGeneratorDependencies,
   createContributionRegistryGenerator,
   type GenerateContributionRegistries,

@@ -1,5 +1,5 @@
 /**
- * Transactional `app` frontend registry emitter (#930).
+ * Transactional `app` frontend registry emitter.
  *
  * Discovers installed plugin envelopes (or consumes pre-loaded envelopes), validates and
  * collision-checks them, renders the deterministic 6+1 replace-set, and commits via the shared

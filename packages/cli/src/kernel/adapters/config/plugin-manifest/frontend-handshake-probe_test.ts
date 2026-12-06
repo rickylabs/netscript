@@ -13,6 +13,7 @@ import {
   frontendProbePermissionFlags,
   interpretProbeResult,
   probeFrontendHandshakes,
+  probeFrontendModule,
 } from './frontend-handshake-probe.ts';
 import { resolveInstalledFrontendModule } from './frontend-module-resolver.ts';
 
@@ -473,6 +474,32 @@ Deno.test('a local import map that remaps probe modules cannot read the nonce', 
     );
     assertFailed(await probe(root, pkg), 'derivation replaced');
   });
+});
+
+Deno.test('probeFrontendModule returns handshakes and sanitized envelopes in one bounded sandboxed run', async () => {
+  await withProject(
+    `export default [
+  { contract: { family: 'app', major: 1 }, contributions: [{ id: 'home', order: Number.NaN }] },
+  { contract: { family: 'devtools', major: 1 }, contributions: [{ id: 'panel', order: 1 }] },
+];
+`,
+    async (root, pkg) => {
+      const target = await resolveLocal(root, pkg);
+      const result = await probeFrontendModule(root, target, new DenoProcess());
+      assertEquals(result.status, 'derived');
+      if (result.status !== 'derived') return;
+      assertEquals(result.handshakes, [
+        { family: 'app', major: 1 },
+        { family: 'devtools', major: 1 },
+      ]);
+      assertEquals(result.rejected, []);
+      assertEquals(result.envelopes.length, 2);
+      const first = result.envelopes[0] as {
+        contributions: Array<{ order: { __nsNonFiniteNumber: string } }>;
+      };
+      assertEquals(first.contributions[0]!.order.__nsNonFiniteNumber, 'NaN');
+    },
+  );
 });
 
 async function exists(path: string): Promise<boolean> {

@@ -1,5 +1,5 @@
 /**
- * Contracts for the `app` frontend transactional registry emitter (#930).
+ * Contracts for the `app` frontend transactional registry emitter.
  *
  * @module
  */

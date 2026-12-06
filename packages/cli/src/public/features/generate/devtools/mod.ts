@@ -1,5 +1,5 @@
 /**
- * Public entrypoint for the transactional DevTools contribution-registry emitter (#1475).
+ * Public entrypoint for the transactional DevTools contribution-registry emitter.
  *
  * @module
  */

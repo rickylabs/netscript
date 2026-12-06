@@ -1,5 +1,5 @@
 /**
- * Full frontend route-pattern, reserved-path, and `basePath` collision rules (#930).
+ * Full frontend route-pattern, reserved-path, and `basePath` collision rules.
  *
  * Enforces segment-level pattern overlap (not string equality), reserved host path protection
  * before and after host `basePath` composition, mount-base conflicts across plugins, plugin
