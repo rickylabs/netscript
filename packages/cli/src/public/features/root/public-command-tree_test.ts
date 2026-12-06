@@ -32,7 +32,10 @@ Deno.test('public root composes the token build, clean and init commands', () =>
   });
   const tokens = root.getCommands().find((entry) => entry.getName() === 'tokens');
   assert(tokens);
-  assertEquals(tokens.getCommands().map((entry) => entry.getName()), ['build', 'clean', 'init']);
+  assertEquals(
+    tokens.getCommands().map((entry) => entry.getName()),
+    ['build', 'clean', 'init', 'check'],
+  );
 });
 
 Deno.test('public generate group exposes resource fourth with composed dependencies and exact help', () => {
