@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertFalse, assertNotEquals } from 'jsr:@std/assert@^1';
+import {
+  assert,
+  assertEquals,
+  assertFalse,
+  assertNotEquals,
+  assertThrows,
+} from 'jsr:@std/assert@^1';
 import { oc } from '@orpc/contract';
 import { baseContract } from '@netscript/contracts';
 import {
@@ -9,16 +15,29 @@ import {
   type NetScriptMcpMetaPlugin,
   type NetScriptMcpProcedureCarrier,
   type NetScriptMcpToolAnnotations,
+  type NetScriptMcpUiToolMeta,
+  type NetScriptMcpUiToolVisibility,
 } from '@netscript/contracts/mcp';
 
 const ALLOWED_CONTRACTS_SRC_PREFIX = new URL('../src/', import.meta.url).href;
 
 const EXPECTED_MCP_EXPORTS = [
+  'NetScriptA2uiResourceDescriptor',
+  'NetScriptA2uiResourceInput',
   'NetScriptMcpIcon',
   'NetScriptMcpMeta',
   'NetScriptMcpMetaPlugin',
   'NetScriptMcpProcedureCarrier',
   'NetScriptMcpToolAnnotations',
+  'NetScriptMcpUiResourceCsp',
+  'NetScriptMcpUiResourceDescriptor',
+  'NetScriptMcpUiResourceInput',
+  'NetScriptMcpUiResourceMeta',
+  'NetScriptMcpUiResourcePermissions',
+  'NetScriptMcpUiToolMeta',
+  'NetScriptMcpUiToolVisibility',
+  'defineA2uiResource',
+  'defineMcpUiResource',
   'getMcpMeta',
   'mcpMeta',
 ];
@@ -225,6 +244,177 @@ Deno.test('mcpMeta: repeated call replaces prior metadata wholesale and clears e
   assertEquals(Object.keys(getMcpMeta(replacedDisabled) ?? {}), ['enabled']);
 });
 
+Deno.test('mcpMeta({ ui }): lowers tool ui into _meta.ui and legacy _meta["ui/resourceUri"] with default visibility', () => {
+  const route = baseContract
+    .route({ method: 'GET', path: '/whiteboards/{id}' })
+    .meta(mcpMeta({
+      enabled: true,
+      name: 'whiteboard_open',
+      _meta: { category: 'canvas' },
+      ui: { resourceUri: 'ui://acme-whiteboard/editor' },
+    }));
+
+  assertEquals(getMcpMeta(route), {
+    enabled: true,
+    name: 'whiteboard_open',
+    ui: {
+      resourceUri: 'ui://acme-whiteboard/editor',
+      visibility: ['model', 'app'],
+    },
+    _meta: {
+      category: 'canvas',
+      ui: {
+        resourceUri: 'ui://acme-whiteboard/editor',
+        visibility: ['model', 'app'],
+      },
+      'ui/resourceUri': 'ui://acme-whiteboard/editor',
+    },
+  });
+});
+
+Deno.test('mcpMeta({ ui }): supports app-only visibility, deduplication, mutation isolation, and wholesale replace', () => {
+  const mutableVisibility: NetScriptMcpUiToolVisibility[] = ['app', 'app'];
+  const first = baseContract
+    .route({ method: 'POST', path: '/whiteboards/{id}/nodes' })
+    .meta(mcpMeta({
+      enabled: true,
+      ui: {
+        resourceUri: 'ui://acme-whiteboard/editor',
+        visibility: mutableVisibility,
+      },
+    }));
+
+  mutableVisibility.push('model');
+
+  assertEquals(getMcpMeta(first), {
+    enabled: true,
+    ui: {
+      resourceUri: 'ui://acme-whiteboard/editor',
+      visibility: ['app'],
+    },
+    _meta: {
+      ui: {
+        resourceUri: 'ui://acme-whiteboard/editor',
+        visibility: ['app'],
+      },
+      'ui/resourceUri': 'ui://acme-whiteboard/editor',
+    },
+  });
+
+  // Visibility-only tool (no resourceUri) lowers cleanly without an empty resourceUri or legacy key.
+  const visibilityOnly = first.meta(mcpMeta({
+    enabled: true,
+    ui: { visibility: ['app'] },
+  }));
+  assertEquals(getMcpMeta(visibilityOnly), {
+    enabled: true,
+    ui: { visibility: ['app'] },
+    _meta: { ui: { visibility: ['app'] } },
+  });
+  assertEquals(Object.keys(getMcpMeta(visibilityOnly)?.ui ?? {}), ['visibility']);
+  assertEquals(Object.keys(getMcpMeta(visibilityOnly)?._meta ?? {}), ['ui']);
+
+  // Wholesale replace without ui clears ui, lowered _meta.ui, and legacy _meta['ui/resourceUri'].
+  const cleared = first.meta(mcpMeta({ enabled: true }));
+  assertEquals(getMcpMeta(cleared), { enabled: true });
+  assertEquals(getMcpMeta(cleared)?.ui, undefined);
+  assertEquals(getMcpMeta(cleared)?._meta, undefined);
+});
+
+Deno.test('mcpMeta({ ui }): rejects invalid URIs, empty/invalid visibility, resource-only keys, and conflicting _meta.ui', () => {
+  for (
+    const badUri of [
+      'https://example.com/app',
+      'a2ui://acme/draft',
+      'ui://',
+      'ui:///',
+      'ui://%20',
+      'ui://acme/%20',
+      'ui://acme/editor#frag',
+      'ui://acme/editor?q=1',
+      'ui://acme/../secret',
+      'ui://acme//editor',
+      'ui://acme/',
+      'ui://acme/has space',
+      '',
+    ]
+  ) {
+    assertThrows(
+      () => mcpMeta({ enabled: true, ui: { resourceUri: badUri } }),
+      TypeError,
+      'ui://',
+    );
+  }
+
+  assertThrows(
+    () => mcpMeta({ enabled: true, ui: { visibility: [] } }),
+    TypeError,
+    'at least one',
+  );
+  assertThrows(
+    () =>
+      mcpMeta({
+        enabled: true,
+        ui: { visibility: ['both' as unknown as NetScriptMcpUiToolVisibility] },
+      }),
+    TypeError,
+    'visibility',
+  );
+  assertThrows(
+    () =>
+      mcpMeta({
+        enabled: true,
+        ui: { visibility: 'app' as unknown as readonly NetScriptMcpUiToolVisibility[] },
+      }),
+    TypeError,
+    'visibility',
+  );
+
+  // Security/rendering fields belong exclusively on defineMcpUiResource(...), whether passed via
+  // `ui` or smuggled via `_meta.ui`.
+  const forbiddenCases: readonly Record<string, unknown>[] = [
+    { resourceUri: 'ui://acme/editor', csp: { connectDomains: ['https://api.example.com'] } },
+    { resourceUri: 'ui://acme/editor', permissions: { clipboardWrite: true } },
+    { resourceUri: 'ui://acme/editor', prefersBorder: true },
+    { resourceUri: 'ui://acme/editor', domain: 'sandbox.example.com' },
+  ];
+  for (const invalidUi of forbiddenCases) {
+    assertThrows(
+      () => mcpMeta({ enabled: true, ui: invalidUi as NetScriptMcpUiToolMeta }),
+      TypeError,
+      'defineMcpUiResource',
+    );
+    assertThrows(
+      () => mcpMeta({ enabled: true, _meta: { ui: invalidUi } }),
+      TypeError,
+      'defineMcpUiResource',
+    );
+  }
+
+  // Declaring both `ui` and `_meta.ui` (or both `ui.resourceUri` and `_meta['ui/resourceUri']`)
+  // throws instead of silently overwriting caller metadata.
+  assertThrows(
+    () =>
+      mcpMeta({
+        enabled: true,
+        ui: { visibility: ['app'] },
+        _meta: { ui: { visibility: ['model'] } },
+      }),
+    TypeError,
+    '_meta.ui',
+  );
+  assertThrows(
+    () =>
+      mcpMeta({
+        enabled: true,
+        ui: { resourceUri: 'ui://acme/editor' },
+        _meta: { 'ui/resourceUri': 'ui://acme/other' },
+      }),
+    TypeError,
+    'ui/resourceUri',
+  );
+});
+
 Deno.test('mcpMeta: isolates stored metadata from caller object mutations', () => {
   const mutableAnnotations = { readOnlyHint: true };
   const mutableSizes = ['32x32'];
@@ -384,18 +574,38 @@ Deno.test('contracts/mcp: isolatedDeclarations consumer passes under browser lib
       validConsumerPath,
       [
         `import {`,
+        `  defineA2uiResource,`,
+        `  defineMcpUiResource,`,
         `  getMcpMeta,`,
         `  mcpMeta,`,
+        `  type NetScriptA2uiResourceDescriptor,`,
+        `  type NetScriptA2uiResourceInput,`,
         `  type NetScriptMcpIcon,`,
         `  type NetScriptMcpMeta,`,
         `  type NetScriptMcpMetaPlugin,`,
         `  type NetScriptMcpProcedureCarrier,`,
         `  type NetScriptMcpToolAnnotations,`,
+        `  type NetScriptMcpUiResourceCsp,`,
+        `  type NetScriptMcpUiResourceDescriptor,`,
+        `  type NetScriptMcpUiResourceInput,`,
+        `  type NetScriptMcpUiResourceMeta,`,
+        `  type NetScriptMcpUiResourcePermissions,`,
+        `  type NetScriptMcpUiToolMeta,`,
+        `  type NetScriptMcpUiToolVisibility,`,
         `} from '${mcpEntrypoint}';`,
         ``,
         `export const annotations: NetScriptMcpToolAnnotations = { readOnlyHint: true };`,
         `export const icon: NetScriptMcpIcon = { src: 'https://cdn.example.com/tool.svg' };`,
-        `export const config: NetScriptMcpMeta = { enabled: true, name: 'orders_get', annotations, icons: [icon] };`,
+        `export const visibility: readonly NetScriptMcpUiToolVisibility[] = ['app'];`,
+        `export const csp: NetScriptMcpUiResourceCsp = { connectDomains: ['https://api.example.com'] };`,
+        `export const permissions: NetScriptMcpUiResourcePermissions = { clipboardWrite: {} };`,
+        `export const uiMeta: NetScriptMcpUiResourceMeta = { csp, permissions, prefersBorder: true };`,
+        `export const uiInput: NetScriptMcpUiResourceInput = { uri: 'ui://acme/editor', csp, permissions: { clipboardWrite: true }, prefersBorder: true };`,
+        `export const uiResource: NetScriptMcpUiResourceDescriptor = defineMcpUiResource(uiInput);`,
+        `export const a2uiInput: NetScriptA2uiResourceInput = { uri: 'a2ui://acme/preview', catalogIds: ['https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'] };`,
+        `export const a2uiResource: NetScriptA2uiResourceDescriptor = defineA2uiResource(a2uiInput);`,
+        `export const toolUi: NetScriptMcpUiToolMeta = { resourceUri: uiResource.uri, visibility };`,
+        `export const config: NetScriptMcpMeta = { enabled: true, name: 'orders_get', annotations, icons: [icon], ui: toolUi };`,
         `export const applied: { readonly mcp: NetScriptMcpMeta } = mcpMeta(config);`,
         `export const carrier: NetScriptMcpProcedureCarrier = { '~orpc': { meta: applied } };`,
         `export const extracted: NetScriptMcpMeta | undefined = getMcpMeta(carrier);`,
@@ -439,7 +649,7 @@ Deno.test('contracts/mcp: isolatedDeclarations consumer passes under browser lib
   }
 });
 
-Deno.test('contracts/mcp: exports exactly 7 symbols (<= 20) and adds 0 exports to root mod.ts', async () => {
+Deno.test('contracts/mcp: exports exactly 18 symbols (<= 20) and adds 0 exports to root mod.ts', async () => {
   const mcpEntrypoint = new URL('../src/mcp/mod.ts', import.meta.url).href;
   const rootEntrypoint = new URL('../mod.ts', import.meta.url).href;
 

@@ -17,7 +17,7 @@ that doesn't match is rejected before your code runs, and the same contract type
 | `@netscript/contracts` | `./mod.ts` | Core surface: [base contract](#base-contract), [schema helpers](#schema-helper-factories), [errors](#errors), [pagination schemas](#pagination-schemas) and types. |
 | `@netscript/contracts/commands` | `./commands.ts` | [Opt-in command transport errors](#command-contracts). |
 | `@netscript/contracts/crud` | `./crud.ts` | [CRUD contract generators](#netscriptcontractscrud). |
-| `@netscript/contracts/mcp` | `./src/mcp/mod.ts` | [Browser-safe MCP tool opt-in metadata helpers and types](#netscriptcontractsmcp). |
+| `@netscript/contracts/mcp` | `./src/mcp/mod.ts` | [Browser-safe MCP tool opt-in metadata, UI resource descriptors, and types](#netscriptcontractsmcp). |
 | `@netscript/contracts/query` | `./query.ts` | [Query, filter, and pagination helpers](#netscriptcontractsquery). |
 | `@netscript/contracts/streams` | `./streams.ts` | [Runtime-free stream endpoint contracts and canonical offset grammar](#netscriptcontractsstreams). |
 | `@netscript/contracts/transform` | `./transform.ts` | [Typed transformer factories](#netscriptcontractstransform). |
@@ -325,30 +325,69 @@ routes and services. Re-exports `ContractParseResult` and `ContractSchema`.
 
 ## `@netscript/contracts/mcp`
 
-Browser-safe, fail-closed MCP tool opt-in metadata helpers and structural types for oRPC
-contracts, without importing any server, OpenAPI, or MCP runtime package. Repeated
-`.meta(mcpMeta(...))` calls replace the stored `mcp` metadata wholesale, clearing any omitted
-limits or annotations while preserving sibling `access` and `policy` metadata.
+Browser-safe, fail-closed MCP tool opt-in metadata helpers, MCP Apps (`ui://`) and A2UI-over-MCP
+(`a2ui://`) resource descriptors, and structural types for oRPC contracts, without importing any
+server, OpenAPI, or MCP runtime package. Repeated `.meta(mcpMeta(...))` calls replace the stored
+`mcp` metadata wholesale, clearing any omitted limits, UI bindings, or annotations while preserving
+sibling `access` and `policy` metadata. Tool `ui` metadata accepts only `resourceUri` (`ui://...`)
+and `visibility` (`('model' | 'app')[]`, defaulting to `['model', 'app']`), while security and
+rendering metadata (`csp`, `permissions`, `prefersBorder`, `domain`) lives exclusively on resource
+descriptors built with `defineMcpUiResource`.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `mcpMeta` | function | `function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta }` | Creates fail-closed MCP tool opt-in metadata with wholesale replace semantics for `.meta(...)`. |
+| `mcpMeta` | function | `function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta }` | Creates fail-closed MCP tool opt-in metadata with wholesale replace semantics for `.meta(...)`, validating and lowering optional `ui` into `_meta.ui` (plus `_meta['ui/resourceUri']` when `resourceUri` is set). |
 | `getMcpMeta` | function | `function getMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScriptMcpMeta \| undefined` | Reads `NetScriptMcpMeta` from a contract or procedure carrier, returning `undefined` when absent or malformed. |
-| `NetScriptMcpMeta` | interface | `interface NetScriptMcpMeta` | Contract-level MCP tool exposure metadata (`enabled`, naming, annotations, icons, extension metadata, and result/progress caps). |
+| `defineMcpUiResource` | function | `function defineMcpUiResource(input: NetScriptMcpUiResourceInput): NetScriptMcpUiResourceDescriptor` | Validates and freezes a `ui://` MCP Apps resource descriptor (`text/html;profile=mcp-app`) with resource-level `_meta.ui` (`csp`, `permissions`, `prefersBorder`, `domain`). |
+| `defineA2uiResource` | function | `function defineA2uiResource(input: NetScriptA2uiResourceInput): NetScriptA2uiResourceDescriptor` | Validates and freezes an `a2ui://` A2UI-over-MCP resource descriptor (`application/a2ui+json`) with optional deduplicated `catalogIds`. |
+| `NetScriptMcpMeta` | interface | `interface NetScriptMcpMeta` | Contract-level MCP tool exposure metadata (`enabled`, naming, annotations, icons, extension metadata, tool `ui`, and result/progress caps). |
 | `NetScriptMcpToolAnnotations` | interface | `interface NetScriptMcpToolAnnotations` | Structural MCP behavioral hint annotations (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). |
 | `NetScriptMcpIcon` | interface | `interface NetScriptMcpIcon` | Public catalog icon descriptor (`src`, optional `mimeType` and `sizes`). |
+| `NetScriptMcpUiToolVisibility` | type alias | `type NetScriptMcpUiToolVisibility = 'model' \| 'app'` | Caller audience authorized to discover or invoke an MCP tool (`'model'` or `'app'`). |
+| `NetScriptMcpUiToolMeta` | interface | `interface NetScriptMcpUiToolMeta` | Tool-level MCP Apps UI metadata (`resourceUri`, `visibility`); forbids resource-only security and rendering fields. |
+| `NetScriptMcpUiResourceCsp` | interface | `interface NetScriptMcpUiResourceCsp` | Content Security Policy origin allowlists (`connectDomains`, `resourceDomains`, `frameDomains`, `baseUriDomains`) on resource `_meta.ui.csp`. |
+| `NetScriptMcpUiResourcePermissions` | interface | `interface NetScriptMcpUiResourcePermissions` | Wire-format sandbox permissions (`camera`, `microphone`, `geolocation`, `clipboardWrite`) lowered to `{}` on resource `_meta.ui.permissions`. |
+| `NetScriptMcpUiResourceMeta` | interface | `interface NetScriptMcpUiResourceMeta` | Resource-level `_meta.ui` security and rendering metadata (`csp`, `permissions`, `prefersBorder`, `domain`). |
+| `NetScriptMcpUiResourceInput` | interface | `interface NetScriptMcpUiResourceInput` | Input options accepted by `defineMcpUiResource` (supports ergonomic boolean `true` or `{}` permissions). |
+| `NetScriptMcpUiResourceDescriptor` | interface | `interface NetScriptMcpUiResourceDescriptor` | Validated, immutable `ui://` MCP Apps resource descriptor returned by `defineMcpUiResource`. |
+| `NetScriptA2uiResourceInput` | interface | `interface NetScriptA2uiResourceInput` | Input options accepted by `defineA2uiResource`. |
+| `NetScriptA2uiResourceDescriptor` | interface | `interface NetScriptA2uiResourceDescriptor` | Validated, immutable `a2ui://` A2UI-over-MCP resource descriptor returned by `defineA2uiResource`. |
 | `NetScriptMcpProcedureCarrier` | interface | `interface NetScriptMcpProcedureCarrier` | Structural carrier matching any contract or procedure leaf exposing `'~orpc'.meta`. |
 | `NetScriptMcpMetaPlugin` | interface | `interface NetScriptMcpMetaPlugin` | Structural metadata plugin contract with `name: 'mcp'` and wholesale replace `init(meta)`. |
 
 ```typescript
 import { baseContract } from '@netscript/contracts';
-import { getMcpMeta, mcpMeta } from '@netscript/contracts/mcp';
+import {
+  defineA2uiResource,
+  defineMcpUiResource,
+  getMcpMeta,
+  mcpMeta,
+} from '@netscript/contracts/mcp';
 import { z } from 'zod';
+
+export const editorResource = defineMcpUiResource({
+  uri: 'ui://acme-whiteboard/editor',
+  title: 'Interactive Diagram Editor',
+  csp: { connectDomains: ['https://assets.example.com'] },
+  permissions: { clipboardWrite: true },
+  prefersBorder: true,
+});
+
+export const previewResource = defineA2uiResource({
+  uri: 'a2ui://acme-workflows/draft-preview',
+  title: 'Pipeline Draft Preview',
+  catalogIds: ['https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'],
+});
 
 export const getOrder = baseContract
   .route({ method: 'GET', path: '/orders/{id}', summary: 'Fetch an order by ID' })
   .meta({ access: { authentication: 'required', authorization: { scopes: ['orders:read'] } } })
-  .meta(mcpMeta({ enabled: true, name: 'orders_get', maxResultBytes: 32_768 }))
+  .meta(mcpMeta({
+    enabled: true,
+    name: 'orders_get',
+    maxResultBytes: 32_768,
+    ui: { resourceUri: editorResource.uri, visibility: ['model', 'app'] },
+  }))
   .input(z.object({ id: z.string().min(1) }))
   .output(z.object({ id: z.string(), status: z.string() }));
 
