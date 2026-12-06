@@ -191,3 +191,25 @@
   - `check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
   - `check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
   - Per-file `deno fmt --check` & `deno lint` on all changed files (with temp no-exclude `--config` for `packages/cli`): exit 0
+
+## 2026-12-06 — Perf Optimization, `var()` Caps, Advisory Marking, Wording Fixes & `origin/main` Merge
+- **Performance (`fa5f014ab`)**:
+  - Replaced O(N²) `lineAtOffset` scans in `generated-grammar.ts` with O(N) incremental newline tracking (`countNewlines`, `skipWsAndComments`, `readBalancedBlock`).
+  - Pre-parsed generated selectors once onto `GeneratedCssRule.parsedSelectors` (`theme-contract.ts`, `css-syntax.ts`, `generated-grammar.ts`) and matched via `matchesParsedGeneratedSelector` in `css-cascade.ts` and `generated-blocks.ts`.
+  - Dynamically pruned `@supports` layers that declare zero contrast-relevant roles (`collectContrastRelevantRoles`), deduplicated equivalent matrix cells before winner map construction, and added bounded pure caches for literal sRGB colors (`color-math.ts`), `segmentTokensCss` (`generated-blocks.ts`), and per-cell color resolution (`css-contrast.ts`), plus single-pass segmentation reuse in `brand-theme.ts` and shared preset fixtures in `contrast.test.ts` and `brand-theme.test.ts`.
+  - Added deterministic `var()` resolution caps (`MAX_VAR_RESOLUTION_DEPTH = 32`, `MAX_VAR_RESOLUTION_VISITS = 256`) with full DAG memoization in `color-math.ts` + `css-contrast.ts`, reporting `"cannot verify"` past the cap.
+  - Reviewer `r4/perf.ts` / `perf2.ts` improvements vs `f1eed59bf`: `checkTokensCssContrast` (studio-utility) `570 ms → 26.3 ms`, `generateBrandTheme` `1,167 ms → 57.9 ms`, `var()` DAG depth 12 `12 s → 17.7 ms`, depth 16 `190 s → 16.8 ms`, depth 20 `18.3 ms`, 8,000 generated rules `64 s → 38.2 ms` warm / `114 ms` cold.
+  - Modified Fresh UI token test files (`contrast.test.ts`, `brand-theme.test.ts`, `managed-tokens.test.ts`): `130.431 s → 5.264 s` (24.8× faster).
+  - Back-to-back local `deno task --cwd packages/fresh-ui test`: `origin/main` `674,622 ms` (1,034 tests) vs branch `714,058 ms` (1,052 tests), delta `+39.4 s` (target `<= 60 s`).
+- **Advisory marking & P3 #4 wording fixes (`fa5f014ab`)**:
+  - Marked `tokens check` and `ui:theme` contrast checks advisory (best-effort static check; pass does not guarantee rendered contrast) in CLI text output, `--json` (`advisory: true` on `CheckAppTokensResult` and `contrast.advisory: true` on `ui:theme --json`), and public docs (`docs/site/cli-reference.md`, `docs/site/reference/cli/commands.md`, `docs/site/reference/fresh-ui/index.md`), keeping all non-zero failure exit codes unchanged.
+  - Split `formatTokenContrastFailures` headline into below-AA pair count vs cannot-verify item count (`check-app-tokens.ts`).
+  - Added `cannot verify` + resolution path guidance (`ui:theme --primary <color>` or `tokens/semantic.tokens.json` + `tokens build`) to `ui:update --tokens-only` kept-override output (`update-ui-command.ts`) and `ui:theme` app-region conflict warning (`theme-ui-command.ts`).
+- **Merge `origin/main` (`146e11d97`) & carrier chain (`6f0d0becb`, `e8805600b`)**:
+  - Merged `origin/main` cleanly (including #2871 `0cd0828d1` and #2874 `9e58fca2a`) with zero conflicts, regenerated all 5 carrier steps (`agent-docs-prose` and `publish-assets` updated), and verified all carrier checks + `check:aspire-version-parity` + all gates at exit 0.
+- **Harness parity vs `f1eed59bf`**:
+  - `r4/shapes4.ts`: 57/57 verdicts identical (known P2-1/2/3 reproduce as expected; `G12` failure count halved from 56 to 28 due to removing duplicate `linear-easing` cell copies).
+  - `r4/fp4.ts`: `presets=24 falsePositives=0 brand accepted=125 refused=91 parityViolations=0 refusalSuggestsColour=0`.
+  - `cli/p2b.sh`, `cli/legacy.sh`, `cli/p21.sh`: identical exit codes and verdicts with updated advisory/wording copy.
+  - `r3/` set: 0 `SILENT-BYPASS`, `fp.ts` 24/24, `nosupports.ts` 0/24, `probe-r2shapes.ts` 21/21.
+  - `contain.sh`: 35/35 hostile containment cases rejected (`inside=same outside=same`), 4/4 positive controls exited 0.
