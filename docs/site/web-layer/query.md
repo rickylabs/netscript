@@ -15,7 +15,7 @@ its cache with the root cache-entry helpers.
 
 | Import | What it provides |
 | --- | --- |
-| `@netscript/fresh/query` | TanStack Query for islands: the `QueryIsland` provider, the shared `QueryClient` (`getIslandQueryClient`), query and mutation hooks (`useIslandQuery`, `useIslandMutation` and the rest), live-query hooks (`useLiveQuery`, `useLiveSuspenseQuery`), and hydration utilities for streaming SSR. |
+| `@netscript/fresh/query` | TanStack Query for islands: the `QueryIsland` provider, the browser `QueryClient` singleton (`getIslandQueryClient`), query and mutation hooks (`useIslandQuery`, `useIslandMutation` and the rest), live-query hooks (`useLiveQuery`, `useLiveSuspenseQuery`), and hydration utilities for streaming SSR. |
 | `@netscript/fresh` (root) | Page-loader cache helpers over plain `CacheEntryLike` values (a `data` payload plus a `cachedAt` Unix-epoch timestamp in milliseconds). A loader uses them to check whether its cache is complete and how fresh it is before it serves cached data or refetches. |
 
 Import island hooks from `@netscript/fresh/query`, not from
@@ -353,15 +353,19 @@ restores it with `HydrationBoundary` or `hydrateFromDehydrated`.
 [The query bridge](/web-layer/query-bridge/#dehydrate-or-props) explains when to
 dehydrate and when to pass `initialData` props instead.
 
-`getIslandQueryClient()` returns the shared island client, `useQueryClient`
-returns the active handle inside an island, and `resetIslandQueryClient()`
-clears the singleton, mainly for tests.
+In the browser, `getIslandQueryClient()` returns the shared tab-lifetime island
+client and `resetIslandQueryClient()` clears the singleton, mainly for tests.
+Inside an island, `useQueryClient()` returns the active `QueryClient` provided
+by `<QueryIsland>`.
 
-> [!CAUTION]
-> The island `QueryClient` is a module-scoped singleton. Calling
-> `getIslandQueryClient()` on the server creates a client that is then shared
-> across requests. Build a per-request client for SSR prefetch and treat the
-> singleton as browser-only.
+> [!NOTE]
+> During SSR, each `<QueryIsland>` render gets its own isolated `QueryClient`
+> and never reads or writes a module-level singleton. Hydrate or seed render
+> data through `useQueryClient()` inside the island rather than calling
+> `getIslandQueryClient()`, which returns an isolated throwaway client on the
+> server. On the server, sibling islands share no cache, so each island seeds
+> its own `initialData`; a per-request shared client across sibling islands is a
+> separate piece of work.
 
 ## API summary
 
@@ -386,7 +390,7 @@ Query subpath (`@netscript/fresh/query`):
 | `useIslandSuspenseQuery`     | Suspense variant of the island query.                    |
 | `useLiveQuery`               | Run an island live query through the query surface.      |
 | `useLiveSuspenseQuery`       | Suspense variant of the live query.                      |
-| `getIslandQueryClient`       | Get (or create) the shared island `QueryClient`.         |
+| `getIslandQueryClient`       | Get (or create) the browser island `QueryClient` (throwaway client on SSR). |
 | `useQueryClient`             | Return the active island QueryClient handle.             |
 | `resetIslandQueryClient`     | Reset the island QueryClient singleton (testing).        |
 | `useIsFetching` / `useIsMutating` | Count active island queries / mutations.            |

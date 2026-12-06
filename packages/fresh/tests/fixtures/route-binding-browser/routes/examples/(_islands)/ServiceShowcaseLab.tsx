@@ -30,35 +30,31 @@ function ServiceShowcaseLabInner(props: ServiceShowcaseLabProps) {
   if (typeof document !== 'undefined') {
     const attempts = Number(browserEvidence.__serviceShowcaseInnerRenderAttempts ?? 0);
     browserEvidence.__serviceShowcaseInnerRenderAttempts = attempts + 1;
-    browserEvidence.__serviceShowcaseSingletonClientAttempts = Number(
-      browserEvidence.__serviceShowcaseSingletonClientAttempts ?? 0,
-    ) + 1;
-  }
-
-  const islandQueryClient = getIslandQueryClient();
-  const hydratedCacheRef = useRef(false);
-  const [hydrated, setHydrated] = useState(false);
-
-  if (typeof document !== 'undefined') {
-    browserEvidence.__serviceShowcaseSingletonClientResolved = true;
-  }
-
-  if (!hydratedCacheRef.current) {
-    hydrateFromDehydrated(islandQueryClient, props.dehydratedState);
-    hydratedCacheRef.current = true;
-  }
-
-  if (typeof document !== 'undefined') {
-    browserEvidence.__serviceShowcaseHydratedCache = hydratedCacheRef.current;
     browserEvidence.__serviceShowcaseQueryClientHookAttempts = Number(
       browserEvidence.__serviceShowcaseQueryClientHookAttempts ?? 0,
     ) + 1;
   }
 
   const queryClient = useQueryClient();
+  const hydratedCacheRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
 
   if (typeof document !== 'undefined') {
     browserEvidence.__serviceShowcaseQueryClientHookResolved = true;
+  }
+
+  if (!hydratedCacheRef.current) {
+    hydrateFromDehydrated(queryClient, props.dehydratedState);
+    hydratedCacheRef.current = true;
+  }
+
+  if (typeof document !== 'undefined') {
+    browserEvidence.__serviceShowcaseHydratedCache = hydratedCacheRef.current;
+    browserEvidence.__serviceShowcaseSingletonClientAttempts = Number(
+      browserEvidence.__serviceShowcaseSingletonClientAttempts ?? 0,
+    ) + 1;
+    const islandQueryClient = getIslandQueryClient();
+    browserEvidence.__serviceShowcaseSingletonClientResolved = true;
     browserEvidence.__serviceShowcaseQueryClientMatchesSingleton =
       queryClient === islandQueryClient;
     browserEvidence.__serviceShowcaseQueryClientData = queryClient.getQueryData<ServiceRow>(
