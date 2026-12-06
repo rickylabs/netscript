@@ -68,6 +68,7 @@ export type {
   CssTokenContrastReport,
   CssTokenScheme,
   ManagedTokensMergeResult,
+  RebuiltTokensPreserveResult,
 } from './src/tokens/theme/theme-contract.ts';
 export {
   assertTokensCssContrast,
@@ -75,3 +76,4 @@ export {
 } from './src/tokens/theme/css-contrast.ts';
 export { generateBrandTheme } from './src/tokens/theme/brand-theme.ts';
 export { mergeManagedTokensCss } from './src/tokens/theme/managed-tokens.ts';
+export { preserveRebuiltTokensCss } from './src/tokens/theme/rebuild-tokens.ts';

@@ -11,7 +11,9 @@ import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
 import { FreshUiTokenEngine } from '../../adapters/tokens/fresh-ui-token-engine.ts';
 import { PathContainmentError } from '../../domain/errors/path-containment-error.ts';
 import { createUiThemeCommand } from '../../../public/features/ui/apply/theme-ui-command.ts';
+import { applyUiPreset } from '../ui/v2/presets/apply-preset.ts';
 import { applyBrandTheme } from './apply-brand-theme.ts';
+import { buildAppTokens } from './build-app-tokens.ts';
 import { checkAppTokens } from './check-app-tokens.ts';
 
 async function loadPresetCss(preset: string): Promise<string> {
@@ -115,6 +117,115 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
     Error,
     'sharp, default, soft',
   );
+
+  // Quoted multi-word font stacks work cleanly via CLI --font.
+  const quotedLines: string[] = [];
+  const quotedCmd = createUiThemeCommand({
+    installDependencies: { fs, tokenEngine },
+    resolveUiAppRoot: () => Promise.resolve('/app'),
+    print: (line) => quotedLines.push(line),
+  });
+  await quotedCmd.parse(['--font', '"Fira Code", monospace', '--dry-run', '--json']);
+  const quotedPayload = JSON.parse(quotedLines.join('\n'));
+  assertEquals(quotedPayload.font, "'Fira Code', monospace");
+
+  // Pre-existing unverifiable construct is reported without blocking valid ui:theme branding.
+  await fs.writeFile(
+    '/app/assets/tokens.css',
+    `${studioCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`,
+  );
+  const warnLines: string[] = [];
+  const warnCmd = createUiThemeCommand({
+    installDependencies: { fs, tokenEngine },
+    resolveUiAppRoot: () => Promise.resolve('/app'),
+    print: (line) => warnLines.push(line),
+  });
+  await warnCmd.parse(['--primary', '#2563eb', '--dry-run']);
+  assertStringIncludes(warnLines.join('\n'), 'warning:');
+  assertStringIncludes(warnLines.join('\n'), 'cannot verify');
+});
+
+Deno.test('tokens build and ui:apply --preset preserve ui:theme brand blocks and app-owned CSS, refusing mismatch without --force', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  const studioCss = await loadPresetCss('studio-utility');
+  await fs.writeFile('/app/deno.json', '{}');
+  await fs.createDir('/app/routes');
+  await fs.writeFile('/app/assets/tokens.css', studioCss);
+  await fs.writeFile(
+    '/app/tokens.config.json',
+    JSON.stringify({ version: 1, preset: 'studio-utility' }),
+  );
+  const tokenEngine = new FreshUiTokenEngine();
+
+  // 1. ui:theme followed by tokens build keeps the brand block intact.
+  await applyBrandTheme({ root: '/app', primary: '#2563eb', radius: 'soft' }, { fs, tokenEngine });
+  const brandedCss = await fs.readFile('/app/assets/tokens.css');
+  assertStringIncludes(brandedCss, '/* netscript:brand-theme:start */');
+
+  await buildAppTokens({ root: '/app' }, { fs, tokenEngine });
+  const afterBuild = await fs.readFile('/app/assets/tokens.css');
+  assertEquals(
+    (afterBuild.match(/\/\* netscript:brand-theme:start \*\//g) ?? []).length,
+    1,
+    'tokens build must keep the ui:theme brand block',
+  );
+  assertStringIncludes(afterBuild, '--ns-primary: #2563eb;');
+  assertStringIncludes(afterBuild, '--ns-radius-card: 20px;');
+
+  // 2. Managed-marker file preserves everything app-owned after the managed end marker on tokens build.
+  const managedWithAppCss =
+    `/* netscript:managed-tokens:start */\n${studioCss.trimEnd()}\n/* netscript:managed-tokens:end */\n\n:root { --app-custom-banner: #123456; }\n`;
+  await fs.writeFile('/app/assets/tokens.css', managedWithAppCss);
+  await buildAppTokens({ root: '/app' }, { fs, tokenEngine });
+  const afterManagedBuild = await fs.readFile('/app/assets/tokens.css');
+  assertStringIncludes(afterManagedBuild, '/* netscript:managed-tokens:start */');
+  assertStringIncludes(afterManagedBuild, '--app-custom-banner: #123456;');
+
+  // 3. Rebuilding a different preset when a brand block exists refuses without --force (zero writes)
+  //    and warns + overwrites when --force is set.
+  await fs.writeFile('/app/assets/tokens.css', brandedCss);
+  await assertRejects(
+    () => buildAppTokens({ root: '/app', preset: 'ns-one' }, { fs, tokenEngine }),
+    Error,
+    '--force',
+  );
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), brandedCss);
+
+  const forced = await buildAppTokens(
+    { root: '/app', preset: 'ns-one', force: true },
+    { fs, tokenEngine },
+  );
+  assertEquals((forced.warnings ?? []).length, 1);
+  assertStringIncludes(forced.warnings![0], '--force');
+
+  // 4. ui:apply --preset refuses cross-preset brand loss without --force, preserves on same preset.
+  await fs.writeFile('/app/assets/tokens.css', brandedCss);
+  await fs.writeFile(
+    '/app/tokens.config.json',
+    JSON.stringify({ version: 1, preset: 'studio-utility' }),
+  );
+  await assertRejects(
+    () =>
+      applyUiPreset(
+        { root: '/app', preset: 'ns-one' },
+        { fs, tokenEngine },
+      ),
+    Error,
+    '--force',
+  );
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), brandedCss);
+
+  await applyUiPreset(
+    { root: '/app', preset: 'studio-utility' },
+    { fs, tokenEngine },
+  );
+  const afterSamePresetApply = await fs.readFile('/app/assets/tokens.css');
+  assertEquals(
+    (afterSamePresetApply.match(/\/\* netscript:brand-theme:start \*\//g) ?? []).length,
+    1,
+    'ui:apply --preset on matching preset must keep the ui:theme brand block',
+  );
+  assertStringIncludes(afterSamePresetApply, '--ns-primary: #2563eb;');
 });
 
 Deno.test('#2869: ui:theme rejects symlinked assets/tokens.css before any outside read or write', async () => {

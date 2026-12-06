@@ -239,9 +239,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
   const baselineContrast = checkTokensCssContrast(baseCss);
-  const baselineFailureKeys = new Set(
-    baselineContrast.failures.map((failure) => `${failure.scheme}/${failure.pair}`),
-  );
+  const failureBaselineKey = (
+    failure: { readonly scheme: string; readonly pair: string; readonly reason?: string },
+  ): string =>
+    failure.reason?.startsWith('cannot verify')
+      ? `${failure.scheme}/${failure.pair}/${failure.reason}`
+      : `${failure.scheme}/${failure.pair}`;
+  const baselineFailureKeys = new Set(baselineContrast.failures.map(failureBaselineKey));
   const resolved = resolveCssSchemeTokens(baseCss);
 
   const schemeColor = (scheme: 'light' | 'dark', role: string, fallback: Color): Color => {
@@ -402,9 +406,9 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   const nextCssLf = `${baseCss.trimEnd()}\n\n${sections.join('\n\n')}\n`;
   const contrast = checkTokensCssContrast(nextCssLf);
 
-  // Refuse any pair that newly fails compared with the pre-brand baseline.
+  // Refuse any pair or unverifiable construct that newly fails compared with the pre-brand baseline.
   const newFailures = contrast.failures.filter((failure) =>
-    !baselineFailureKeys.has(`${failure.scheme}/${failure.pair}`)
+    !baselineFailureKeys.has(failureBaselineKey(failure))
   );
   if (newFailures.length > 0) {
     const details = newFailures.map((failure) =>

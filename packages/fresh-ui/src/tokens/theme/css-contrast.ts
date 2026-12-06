@@ -69,9 +69,10 @@ function unresolvableReason(
  *
  * Checks every active `*-fg` token against its base (and hover when present) at >= 4.5:1,
  * and checks the focus ring (`--ns-ring`) against both Light and Dark `bg` and `surface`
- * (plus `card` when present) at >= 3:1. Evaluates `@media (prefers-color-scheme: ...)` blocks
- * as scheme variants and fails closed on any unresolvable checked token or unsupported `@media`
- * override targeting a checked token.
+ * (plus `card` when present) at >= 3:1. Uses a fail-closed construct allowlist, evaluating
+ * positive `@supports` and scheme-consistent `@media (prefers-color-scheme: ...)` blocks while
+ * reporting `cannot verify` on any checked or referenced property declared in unsupported
+ * selectors, nested rules, `!important`, escaped/non-canonical property names, or other at-rules.
  */
 export function checkTokensCssContrast(css: string): CssTokenContrastReport {
   const resolved = resolveCssSchemeTokens(css);
@@ -259,30 +260,51 @@ export function checkTokensCssContrast(css: string): CssTokenContrastReport {
     evaluateScheme('dark', resolved.darkMediaVariant, resolved.dark);
   }
 
-  // Expand checked properties to include any non-`--ns-*` custom properties they transitively reference.
+  // Expand checked properties to include any custom properties transitively referenced via `var()`.
   const allCheckedProps = new Set<string>([
     ...expandReferencedProps(checkedCustomProps, resolved.light.customProps),
     ...expandReferencedProps(checkedCustomProps, resolved.dark.customProps),
+    ...(resolved.lightMediaVariant
+      ? expandReferencedProps(checkedCustomProps, resolved.lightMediaVariant.customProps)
+      : []),
+    ...(resolved.darkMediaVariant
+      ? expandReferencedProps(checkedCustomProps, resolved.darkMediaVariant.customProps)
+      : []),
   ]);
 
-  for (const override of resolved.unsupportedMediaOverrides) {
-    if (!allCheckedProps.has(override.property)) continue;
-    const role = override.property.startsWith('--ns-')
-      ? override.property.slice('--ns-'.length)
-      : override.property;
+  const isCheckedProperty = (canonicalProp: string): boolean => {
+    if (allCheckedProps.has(canonicalProp)) return true;
+    if (canonicalProp.startsWith('--ns-') && canonicalProp.endsWith('-fg')) {
+      const base = canonicalProp.slice('--ns-'.length, -'-fg'.length);
+      return resolved.light.nsTokens[base] !== undefined ||
+        resolved.dark.nsTokens[base] !== undefined ||
+        resolved.light.nsTokens[`${base}-bg`] !== undefined ||
+        resolved.dark.nsTokens[`${base}-bg`] !== undefined;
+    }
+    return false;
+  };
+
+  for (const entry of resolved.unverifiableDeclarations) {
+    if (!isCheckedProperty(entry.canonicalProperty)) continue;
+    const role = entry.canonicalProperty.startsWith('--ns-')
+      ? entry.canonicalProperty.slice('--ns-'.length)
+      : entry.canonicalProperty;
     const minimum = role === 'ring' ? CONTROL_CONTRAST_MINIMUM : TEXT_CONTRAST_MINIMUM;
+    const declaredAs = entry.property !== entry.canonicalProperty
+      ? ` (declared as "${entry.property}")`
+      : '';
     recordFailure({
       scheme: 'light',
-      pair: `${role}/@media`,
+      pair: `${role}/unverifiable`,
       foregroundRole: role,
       backgroundRole: 'bg',
-      foreground: override.value,
+      foreground: entry.value,
       background: resolved.light.nsTokens.bg ?? '(unknown)',
       ratio: 0,
       minimum,
       passed: false,
       reason:
-        `cannot resolve ${override.property} ("${override.value}") inside unsupported ${override.media} selector "${override.selector}"`,
+        `cannot verify ${entry.canonicalProperty}${declaredAs} ("${entry.value}") in selector "${entry.selector}" (${entry.construct})`,
     });
   }
 

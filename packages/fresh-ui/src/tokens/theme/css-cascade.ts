@@ -1,186 +1,75 @@
+import {
+  classifyMediaQuery,
+  decodeCssEscapes,
+  hasImportantFlag,
+  isAllowedTokenSelector,
+  isCanonicalCustomPropertyName,
+  isPositiveSupportsHeader,
+  isSelectorConsistentWithMediaScheme,
+  matchesSelector,
+  normalizeSelector,
+  selectorSpecificity,
+  splitTopLevelSelectors,
+} from './css-allowlist.ts';
+import { parseCssDeclarations, parseRuleBody, parseTopLevelCssBlocks } from './css-syntax.ts';
 import type {
   ActiveCssPresetContext,
   CssDeclaration,
   CssTokenScheme,
   ParsedCssRule,
-  TopLevelCssBlock,
+  UnverifiableCssDeclaration,
 } from './theme-contract.ts';
 
-/** Collapse CSS comments and whitespace in a selector or at-rule header. */
-export function normalizeSelector(selector: string): string {
-  return selector.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').trim();
-}
+export {
+  matchesSelector,
+  normalizeSelector,
+  parseCssDeclarations,
+  parseRuleBody,
+  parseTopLevelCssBlocks,
+};
 
-/** Parse top-level comments, rules, and at-rules without breaking on strings or nested braces. */
-export function parseTopLevelCssBlocks(css: string): TopLevelCssBlock[] {
-  const blocks: TopLevelCssBlock[] = [];
-  let i = 0;
-  const len = css.length;
-
-  while (i < len) {
-    while (i < len && /\s/.test(css[i])) i++;
-    if (i >= len) break;
-
-    if (css[i] === '/' && css[i + 1] === '*') {
-      const start = i;
-      const close = css.indexOf('*/', i + 2);
-      i = close === -1 ? len : close + 2;
-      blocks.push({ kind: 'comment', raw: css.slice(start, i), header: '', body: '' });
-      continue;
-    }
-
-    const start = i;
-    let inString: string | null = null;
-    let braceStart = -1;
-    while (i < len) {
-      const ch = css[i];
-      if (inString) {
-        if (ch === '\\') i += 2;
-        else {
-          if (ch === inString) inString = null;
-          i++;
-        }
-        continue;
-      }
-      if (ch === '/' && css[i + 1] === '*') {
-        const close = css.indexOf('*/', i + 2);
-        i = close === -1 ? len : close + 2;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        inString = ch;
-        i++;
-        continue;
-      }
-      if (ch === '{') {
-        braceStart = i;
-        break;
-      }
-      if (ch === ';') {
-        i++;
-        blocks.push({
-          kind: 'at-rule',
-          raw: css.slice(start, i),
-          header: normalizeSelector(css.slice(start, i)),
-          body: '',
-        });
-        braceStart = -2;
-        break;
-      }
-      i++;
-    }
-    if (braceStart === -2) continue;
-    if (braceStart === -1) {
-      const raw = css.slice(start).trim();
-      if (raw) blocks.push({ kind: 'rule', raw, header: normalizeSelector(raw), body: '' });
-      break;
-    }
-
-    const header = normalizeSelector(css.slice(start, braceStart));
-    let depth = 0;
-    inString = null;
-    while (i < len) {
-      const ch = css[i];
-      if (inString) {
-        if (ch === '\\') i += 2;
-        else {
-          if (ch === inString) inString = null;
-          i++;
-        }
-        continue;
-      }
-      if (ch === '/' && css[i + 1] === '*') {
-        const close = css.indexOf('*/', i + 2);
-        i = close === -1 ? len : close + 2;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        inString = ch;
-        i++;
-        continue;
-      }
-      if (ch === '{') depth++;
-      else if (ch === '}') {
-        depth--;
-        if (depth === 0) {
-          i++;
-          break;
-        }
-      }
-      i++;
-    }
-    const raw = css.slice(start, i);
-    const body = css.slice(braceStart + 1, i - 1);
-    blocks.push({
-      kind: header.startsWith('@') ? 'at-rule' : 'rule',
-      raw,
-      header,
-      body,
-    });
-  }
-  return blocks;
-}
-
-/** Parse declarations inside a rule body, respecting strings, comments, and parentheses. */
-export function parseCssDeclarations(body: string): CssDeclaration[] {
-  const cleaned = body.replace(/\/\*[\s\S]*?\*\//g, '');
-  const declarations: CssDeclaration[] = [];
-  let start = 0;
-  let depth = 0;
-  let inString: string | null = null;
-  for (let i = 0; i <= cleaned.length; i++) {
-    const ch = cleaned[i];
-    if (i < cleaned.length) {
-      if (inString) {
-        if (ch === '\\') i++;
-        else if (ch === inString) inString = null;
-        continue;
-      }
-      if (ch === '"' || ch === "'") {
-        inString = ch;
-        continue;
-      }
-      if (ch === '(') depth++;
-      else if (ch === ')') depth = Math.max(0, depth - 1);
-      if (ch !== ';' || depth > 0) continue;
-    }
-    const raw = cleaned.slice(start, i).trim();
-    start = i + 1;
-    if (!raw) continue;
-    const colon = raw.indexOf(':');
-    if (colon === -1) continue;
-    const property = raw.slice(0, colon).trim();
-    const value = raw.slice(colon + 1).trim();
-    if (property && value) declarations.push({ property, value, raw });
-  }
-  return declarations;
-}
-
-function classifyMediaQuery(header: string): {
-  readonly mediaScheme?: CssTokenScheme;
-  readonly unsupportedMedia?: string;
+function parseTokensCssDetailed(css: string): {
+  readonly rules: readonly ParsedCssRule[];
+  readonly unverifiable: readonly UnverifiableCssDeclaration[];
 } {
-  const normalized = header.replace(/\s+/g, ' ').trim();
-  const match = normalized.match(
-    /^@media\s+(?:(?:screen|all)\s+and\s+)?\(\s*prefers-color-scheme\s*:\s*(light|dark)\s*\)$/i,
-  );
-  if (match) {
-    return { mediaScheme: match[1].toLowerCase() as CssTokenScheme };
-  }
-  return { unsupportedMedia: normalized };
-}
-
-/** Parse top-level, `@supports`, and `@media` CSS rules in cascade order. */
-export function parseTokensCssRules(css: string): readonly ParsedCssRule[] {
   const rules: ParsedCssRule[] = [];
+  const unverifiable: UnverifiableCssDeclaration[] = [];
   let order = 0;
+
+  const recordUnverifiableDecl = (
+    decl: CssDeclaration,
+    selector: string,
+    construct: string,
+  ): void => {
+    const canonical = decodeCssEscapes(decl.property);
+    if (!canonical.startsWith('--') && !decl.property.startsWith('--')) return;
+    unverifiable.push({
+      construct,
+      selector,
+      property: decl.property,
+      canonicalProperty: canonical,
+      value: decl.value,
+    });
+  };
+
+  const visitNestedBlock = (body: string, selector: string, construct: string): void => {
+    const parsed = parseRuleBody(body);
+    for (const decl of parsed.declarations) {
+      const reason = hasImportantFlag(decl.value) ? `${construct}, !important` : construct;
+      recordUnverifiableDecl(decl, selector, reason);
+    }
+    for (const nested of parsed.nestedBlocks) {
+      const nextSelector = `${selector} { ${nested.header || '(nested)'} }`;
+      visitNestedBlock(nested.body, nextSelector, construct);
+    }
+  };
 
   function visit(
     source: string,
     ctx: {
       readonly insideSupports: boolean;
       readonly mediaScheme?: CssTokenScheme;
-      readonly unsupportedMedia?: string;
+      readonly unsupportedAtRule?: string;
       readonly atPrefix?: string;
     },
   ): void {
@@ -188,59 +77,121 @@ export function parseTokensCssRules(css: string): readonly ParsedCssRule[] {
       if (block.kind === 'comment') continue;
       if (block.kind === 'at-rule') {
         const lower = block.header.toLowerCase();
+        if (lower.startsWith('@property ')) {
+          const propToken = block.header.slice('@property '.length).trim().split(/\s+/)[0] ?? '';
+          const canonical = decodeCssEscapes(propToken);
+          if (canonical.startsWith('--') || propToken.startsWith('--')) {
+            unverifiable.push({
+              construct: '@property',
+              selector: block.header,
+              property: propToken,
+              canonicalProperty: canonical,
+              value: block.body.trim(),
+            });
+          }
+          continue;
+        }
+        if (!block.body) continue;
+
+        const nextPrefix = ctx.atPrefix ? `${ctx.atPrefix} { ${block.header}` : block.header;
         if (lower.startsWith('@supports')) {
-          if (lower.includes('animation-timing-function')) continue;
+          const positive = isPositiveSupportsHeader(block.header);
           visit(block.body, {
             ...ctx,
             insideSupports: true,
-            atPrefix: ctx.atPrefix ? `${ctx.atPrefix} { ${block.header}` : block.header,
+            unsupportedAtRule: ctx.unsupportedAtRule ?? (positive ? undefined : block.header),
+            atPrefix: nextPrefix,
           });
           continue;
         }
         if (lower.startsWith('@media')) {
           const media = classifyMediaQuery(block.header);
-          const nextUnsupported = ctx.unsupportedMedia ?? media.unsupportedMedia;
-          const nextScheme = nextUnsupported
-            ? undefined
-            : ctx.mediaScheme && media.mediaScheme && ctx.mediaScheme !== media.mediaScheme
-            ? undefined
-            : media.mediaScheme ?? ctx.mediaScheme;
+          const conflictingMedia = ctx.mediaScheme && media.mediaScheme &&
+            ctx.mediaScheme !== media.mediaScheme;
+          const nextUnsupported = ctx.unsupportedAtRule ?? media.unsupportedAtRule ??
+            (conflictingMedia ? block.header : undefined);
           visit(block.body, {
             ...ctx,
-            mediaScheme: nextScheme,
-            unsupportedMedia: nextUnsupported ??
-              (ctx.mediaScheme && media.mediaScheme && ctx.mediaScheme !== media.mediaScheme
-                ? block.header
-                : undefined),
-            atPrefix: ctx.atPrefix ? `${ctx.atPrefix} { ${block.header}` : block.header,
+            mediaScheme: nextUnsupported ? undefined : (media.mediaScheme ?? ctx.mediaScheme),
+            unsupportedAtRule: nextUnsupported,
+            atPrefix: nextPrefix,
           });
           continue;
         }
+
+        // Any other block at-rule (`@scope`, `@layer`, `@container`, etc.) fails closed.
+        visit(block.body, {
+          ...ctx,
+          mediaScheme: undefined,
+          unsupportedAtRule: ctx.unsupportedAtRule ?? block.header,
+          atPrefix: nextPrefix,
+        });
         continue;
       }
 
-      const selectors = block.header
-        .split(',')
-        .map((selector) => selector.trim().replace(/\s+/g, ' '))
-        .filter(Boolean);
+      const selectors = splitTopLevelSelectors(block.header);
+      if (selectors.length === 0) continue;
+      const sourceHeader = ctx.atPrefix ? `${ctx.atPrefix} { ${block.header} }` : block.header;
+      const parsedBody = parseRuleBody(block.body);
+
+      for (const nested of parsedBody.nestedBlocks) {
+        const nestedSelector = `${sourceHeader} { ${nested.header || '(nested)'} }`;
+        visitNestedBlock(
+          nested.body,
+          nestedSelector,
+          ctx.unsupportedAtRule ?? 'nested CSS rule',
+        );
+      }
+
+      const disallowedSelector = selectors.find((selector) => !isAllowedTokenSelector(selector));
+      const inconsistentMediaSelector = !disallowedSelector && ctx.mediaScheme
+        ? selectors.find((selector) =>
+          !isSelectorConsistentWithMediaScheme(selector, ctx.mediaScheme!)
+        )
+        : undefined;
+
+      const ruleConstruct = ctx.unsupportedAtRule ??
+        (disallowedSelector ? 'unsupported selector' : undefined) ??
+        (inconsistentMediaSelector
+          ? `scheme-inconsistent @media (prefers-color-scheme: ${ctx.mediaScheme})`
+          : undefined);
+
       const nsDeclarations: Record<string, string> = {};
       const customDeclarations: Record<string, string> = {};
-      for (const decl of parseCssDeclarations(block.body)) {
-        if (!decl.property.startsWith('--')) continue;
-        customDeclarations[decl.property] = decl.value;
-        if (decl.property.startsWith('--ns-')) {
-          nsDeclarations[decl.property.slice('--ns-'.length)] = decl.value;
+      for (const decl of parsedBody.declarations) {
+        const canonical = decodeCssEscapes(decl.property);
+        if (!canonical.startsWith('--') && !decl.property.startsWith('--')) continue;
+
+        const isCanonical = isCanonicalCustomPropertyName(decl.property, canonical);
+        const isImportant = hasImportantFlag(decl.value);
+        if (ruleConstruct || !isCanonical || isImportant) {
+          const parts: string[] = [];
+          if (ruleConstruct) parts.push(ruleConstruct);
+          if (!isCanonical) parts.push('escaped or non-canonical property name');
+          if (isImportant) parts.push('!important');
+          unverifiable.push({
+            construct: parts.join(', '),
+            selector: sourceHeader,
+            property: decl.property,
+            canonicalProperty: canonical,
+            value: decl.value,
+          });
+          continue;
+        }
+
+        customDeclarations[canonical] = decl.value;
+        if (canonical.startsWith('--ns-')) {
+          nsDeclarations[canonical.slice('--ns-'.length)] = decl.value;
         }
       }
-      if (selectors.length > 0 && Object.keys(customDeclarations).length > 0) {
-        const sourceHeader = ctx.atPrefix ? `${ctx.atPrefix} { ${block.header} }` : block.header;
+
+      if (!ruleConstruct && Object.keys(customDeclarations).length > 0) {
         rules.push({
           selectors,
           nsDeclarations,
           customDeclarations,
           insideSupports: ctx.insideSupports,
           mediaScheme: ctx.mediaScheme,
-          unsupportedMedia: ctx.unsupportedMedia,
           sourceHeader,
           order: order++,
         });
@@ -249,7 +200,12 @@ export function parseTokensCssRules(css: string): readonly ParsedCssRule[] {
   }
 
   visit(css, { insideSupports: false });
-  return rules;
+  return { rules, unverifiable };
+}
+
+/** Parse allowlisted top-level, positive `@supports`, and consistent `@media` CSS rules in cascade order. */
+export function parseTokensCssRules(css: string): readonly ParsedCssRule[] {
+  return parseTokensCssDetailed(css).rules;
 }
 
 /** Infer the active preset identity and matching Light/Dark selectors from `assets/tokens.css`. */
@@ -260,7 +216,7 @@ export function detectActiveCssPreset(rules: readonly ParsedCssRule[]): ActiveCs
   let darkSelectors: readonly string[] = ["[data-theme='dark']", "[data-scheme='dark']"];
 
   for (const rule of rules) {
-    if (rule.insideSupports || rule.mediaScheme || rule.unsupportedMedia) continue;
+    if (rule.insideSupports || rule.mediaScheme) continue;
     if (!rule.selectors.includes(':root')) continue;
     const themeSelector = rule.selectors.find((selector) => /\[data-theme=['"]/.test(selector));
     if (!themeSelector) continue;
@@ -275,7 +231,7 @@ export function detectActiveCssPreset(rules: readonly ParsedCssRule[]): ActiveCs
 
   if (language) {
     for (const rule of rules) {
-      if (rule.insideSupports || rule.mediaScheme || rule.unsupportedMedia) continue;
+      if (rule.insideSupports || rule.mediaScheme) continue;
       const matchesLanguage = rule.selectors.some((selector) => {
         const positive = selector.replace(/:not\([^)]*\)/g, '');
         const hasTheme = positive.includes(`[data-theme='${language}']`) ||
@@ -296,54 +252,6 @@ export function detectActiveCssPreset(rules: readonly ParsedCssRule[]): ActiveCs
   return { language, flavor, lightSelectors, darkSelectors };
 }
 
-function selectorSpecificity(selector: string): number {
-  let count = 0;
-  const normalized = selector.replace(/:not\(([^)]+)\)/g, (_m, inner: string) => {
-    count += (inner.match(/\[[^\]]+\]/g) ?? []).length;
-    return '';
-  });
-  if (normalized.includes(':root')) count += 1;
-  count += (normalized.match(/\[[^\]]+\]/g) ?? []).length;
-  count += (normalized.match(/\.[a-zA-Z_-][\w-]*/g) ?? []).length;
-  return count;
-}
-
-function matchesSelector(
-  selector: string,
-  attrs: { readonly theme?: string; readonly flavor?: string; readonly scheme: CssTokenScheme },
-): boolean {
-  const s = selector.trim();
-  if (s === ':root' || s === 'html') return true;
-  if (/\s/.test(s)) return false;
-
-  const negations = [...s.matchAll(/:not\(([^)]+)\)/g)].map((match) => match[1].trim());
-  const positive = s.replace(/:not\([^)]+\)/g, '');
-  const positiveAttrs = [...positive.matchAll(/\[([a-z-]+)(?:=['"]([^'"]+)['"])?\]/g)];
-
-  const checkAttr = (name: string, expected: string | undefined): boolean => {
-    const actual = name === 'data-theme'
-      ? attrs.theme
-      : name === 'data-flavor'
-      ? attrs.flavor
-      : name === 'data-scheme'
-      ? attrs.scheme
-      : undefined;
-    if (expected === undefined) return actual !== undefined;
-    return actual === expected;
-  };
-
-  for (const [, name, expected] of positiveAttrs) {
-    if (!checkAttr(name, expected)) return false;
-  }
-  for (const negated of negations) {
-    const attrMatch = negated.match(/^\[([a-z-]+)(?:=['"]([^'"]+)['"])?\]$/);
-    if (!attrMatch) continue;
-    if (checkAttr(attrMatch[1], attrMatch[2])) return false;
-  }
-
-  return positiveAttrs.length > 0 || negations.length > 0 || positive.includes(':root');
-}
-
 /** Resolved effective custom properties and declaration provenance for one color scheme. */
 export interface ResolvedSchemeMap {
   readonly nsTokens: Readonly<Record<string, string>>;
@@ -351,107 +259,152 @@ export interface ResolvedSchemeMap {
   readonly selectors: Readonly<Record<string, string>>;
 }
 
-/** One custom property redefined inside an unsupported `@media` block. */
-export interface UnsupportedMediaOverride {
-  readonly media: string;
-  readonly selector: string;
-  readonly property: string;
-  readonly value: string;
+function collectSchemeWinners(
+  rules: readonly ParsedCssRule[],
+  context: ActiveCssPresetContext,
+  scheme: CssTokenScheme,
+  options: {
+    readonly includeSupports: boolean;
+    readonly includeMediaScheme: boolean;
+    readonly allowMediaRootOverride: boolean;
+  },
+): ResolvedSchemeMap {
+  const attrs = context.language
+    ? { theme: context.language, flavor: context.flavor, scheme }
+    : { theme: scheme === 'dark' ? 'dark' : 'light', flavor: undefined, scheme };
+  const winners = new Map<
+    string,
+    { value: string; specificity: number; order: number; selector: string }
+  >();
+
+  for (const rule of rules) {
+    if (!options.includeSupports && rule.insideSupports) continue;
+    if (rule.mediaScheme && (!options.includeMediaScheme || rule.mediaScheme !== scheme)) continue;
+    let bestSpec = -1;
+    for (const selector of rule.selectors) {
+      if (matchesSelector(selector, attrs)) {
+        const spec = selectorSpecificity(selector);
+        const effectiveSpec = options.allowMediaRootOverride && rule.mediaScheme === scheme
+          ? Math.max(spec, 1000)
+          : spec;
+        bestSpec = Math.max(bestSpec, effectiveSpec);
+      }
+    }
+    if (bestSpec < 0) continue;
+    for (const [prop, value] of Object.entries(rule.customDeclarations)) {
+      const previous = winners.get(prop);
+      if (
+        !previous || bestSpec > previous.specificity ||
+        (bestSpec === previous.specificity && rule.order >= previous.order)
+      ) {
+        winners.set(prop, {
+          value,
+          specificity: bestSpec,
+          order: rule.order,
+          selector: rule.sourceHeader,
+        });
+      }
+    }
+  }
+
+  const customProps: Record<string, string> = {};
+  const nsTokens: Record<string, string> = {};
+  const selectors: Record<string, string> = {};
+  for (const [prop, entry] of winners) {
+    customProps[prop] = entry.value;
+    selectors[prop] = entry.selector;
+    if (prop.startsWith('--ns-')) {
+      nsTokens[prop.slice('--ns-'.length)] = entry.value;
+    }
+  }
+  return { nsTokens, customProps, selectors };
 }
 
-/** Resolve effective Light and Dark tokens, `prefers-color-scheme` variants, and unsupported `@media` overrides. */
+/** Resolve effective Light and Dark tokens, `prefers-color-scheme` variants, and unverifiable declarations. */
 export function resolveCssSchemeTokens(css: string): {
   readonly context: ActiveCssPresetContext;
   readonly light: ResolvedSchemeMap;
   readonly dark: ResolvedSchemeMap;
   readonly lightMediaVariant?: ResolvedSchemeMap;
   readonly darkMediaVariant?: ResolvedSchemeMap;
-  readonly unsupportedMediaOverrides: readonly UnsupportedMediaOverride[];
+  readonly unverifiableDeclarations: readonly UnverifiableCssDeclaration[];
 } {
-  const rules = parseTokensCssRules(css);
+  const { rules, unverifiable } = parseTokensCssDetailed(css);
   const context = detectActiveCssPreset(rules);
-
-  const collect = (
-    scheme: CssTokenScheme,
-    includeMediaScheme: boolean,
-    allowMediaRootOverride: boolean,
-  ): ResolvedSchemeMap => {
-    const attrs = context.language
-      ? { theme: context.language, flavor: context.flavor, scheme }
-      : { theme: scheme === 'dark' ? 'dark' : 'light', flavor: undefined, scheme };
-    const winners = new Map<
-      string,
-      { value: string; specificity: number; order: number; selector: string }
-    >();
-
-    for (const rule of rules) {
-      if (rule.unsupportedMedia) continue;
-      if (rule.mediaScheme && (!includeMediaScheme || rule.mediaScheme !== scheme)) continue;
-      let bestSpec = -1;
-      for (const selector of rule.selectors) {
-        if (matchesSelector(selector, attrs)) {
-          const spec = selectorSpecificity(selector);
-          // In OS prefers-color-scheme mode without explicit theme attrs, media :root overrides apply.
-          const effectiveSpec = allowMediaRootOverride && rule.mediaScheme === scheme
-            ? Math.max(spec, 100)
-            : spec;
-          bestSpec = Math.max(bestSpec, effectiveSpec);
-        }
-      }
-      if (bestSpec < 0) continue;
-      for (const [prop, value] of Object.entries(rule.customDeclarations)) {
-        const previous = winners.get(prop);
-        if (
-          !previous || bestSpec > previous.specificity ||
-          (bestSpec === previous.specificity && rule.order >= previous.order)
-        ) {
-          winners.set(prop, {
-            value,
-            specificity: bestSpec,
-            order: rule.order,
-            selector: rule.sourceHeader,
-          });
-        }
-      }
-    }
-
-    const customProps: Record<string, string> = {};
-    const nsTokens: Record<string, string> = {};
-    const selectors: Record<string, string> = {};
-    for (const [prop, entry] of winners) {
-      customProps[prop] = entry.value;
-      selectors[prop] = entry.selector;
-      if (prop.startsWith('--ns-')) {
-        nsTokens[prop.slice('--ns-'.length)] = entry.value;
-      }
-    }
-    return { nsTokens, customProps, selectors };
-  };
-
-  const light = collect('light', true, false);
-  const dark = collect('dark', true, false);
+  const light = collectSchemeWinners(rules, context, 'light', {
+    includeSupports: true,
+    includeMediaScheme: true,
+    allowMediaRootOverride: false,
+  });
+  const dark = collectSchemeWinners(rules, context, 'dark', {
+    includeSupports: true,
+    includeMediaScheme: true,
+    allowMediaRootOverride: false,
+  });
   const hasLightMedia = rules.some((rule) => rule.mediaScheme === 'light');
   const hasDarkMedia = rules.some((rule) => rule.mediaScheme === 'dark');
-
-  const unsupportedMediaOverrides: UnsupportedMediaOverride[] = [];
-  for (const rule of rules) {
-    if (!rule.unsupportedMedia) continue;
-    for (const [property, value] of Object.entries(rule.customDeclarations)) {
-      unsupportedMediaOverrides.push({
-        media: rule.unsupportedMedia,
-        selector: rule.selectors.join(', '),
-        property,
-        value,
-      });
-    }
-  }
 
   return {
     context,
     light,
     dark,
-    ...(hasLightMedia ? { lightMediaVariant: collect('light', true, true) } : {}),
-    ...(hasDarkMedia ? { darkMediaVariant: collect('dark', true, true) } : {}),
-    unsupportedMediaOverrides,
+    ...(hasLightMedia
+      ? {
+        lightMediaVariant: collectSchemeWinners(rules, context, 'light', {
+          includeSupports: true,
+          includeMediaScheme: true,
+          allowMediaRootOverride: true,
+        }),
+      }
+      : {}),
+    ...(hasDarkMedia
+      ? {
+        darkMediaVariant: collectSchemeWinners(rules, context, 'dark', {
+          includeSupports: true,
+          includeMediaScheme: true,
+          allowMediaRootOverride: true,
+        }),
+      }
+      : {}),
+    unverifiableDeclarations: unverifiable,
   };
+}
+
+/** Normalize a CSS declaration value for exact equality checks against upstream targets. */
+export function normalizeCssDeclarationValue(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().replace(
+    /#[0-9a-fA-F]{3,8}\b/g,
+    (hex) => hex.toLowerCase(),
+  );
+}
+
+/** Resolve winning base and full-cascade custom property values per scheme in an upstream stylesheet. */
+export function resolveUpstreamTargetValues(upstreamCss: string): {
+  readonly light: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly dark: ReadonlyMap<string, ReadonlySet<string>>;
+} {
+  const rules = parseTokensCssRules(upstreamCss);
+  const context = detectActiveCssPreset(rules);
+  const collectSet = (scheme: CssTokenScheme): Map<string, Set<string>> => {
+    const base = collectSchemeWinners(rules, context, scheme, {
+      includeSupports: false,
+      includeMediaScheme: false,
+      allowMediaRootOverride: false,
+    });
+    const full = collectSchemeWinners(rules, context, scheme, {
+      includeSupports: true,
+      includeMediaScheme: false,
+      allowMediaRootOverride: false,
+    });
+    const map = new Map<string, Set<string>>();
+    for (const source of [base.customProps, full.customProps]) {
+      for (const [prop, value] of Object.entries(source)) {
+        const set = map.get(prop) ?? new Set<string>();
+        set.add(normalizeCssDeclarationValue(value));
+        map.set(prop, set);
+      }
+    }
+    return map;
+  };
+  return { light: collectSet('light'), dark: collectSet('dark') };
 }

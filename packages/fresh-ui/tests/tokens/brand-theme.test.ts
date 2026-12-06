@@ -135,6 +135,11 @@ Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects inv
       'Inter\\',
       "Inter'",
       'Inter"',
+      '"Fira Code',
+      '\'Fira Code"',
+      'Fira "Code"',
+      '""',
+      "''",
       'Inter\x00Sans',
       'Inter\nSans',
       'Inter,,sans-serif',
@@ -147,10 +152,50 @@ Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects inv
       `Expected ${JSON.stringify(badFont)} to be rejected`,
     );
   }
+  const quotedDouble = generateBrandTheme({
+    existingCss: studioCss,
+    font: '"Fira Code", monospace',
+  });
+  assertEquals(quotedDouble.font, "'Fira Code', monospace");
+  assertStringIncludes(quotedDouble.css, "--ns-font-sans: 'Fira Code', monospace;");
+
+  const quotedSingle = generateBrandTheme({
+    existingCss: studioCss,
+    font: "'IBM Plex Sans', 'Segoe UI', sans-serif",
+  });
+  assertEquals(quotedSingle.font, "'IBM Plex Sans', 'Segoe UI', sans-serif");
   assertThrows(
     () => generateBrandTheme({ existingCss: studioCss }),
     Error,
     'Specify at least one brand option',
+  );
+});
+
+Deno.test('generateBrandTheme reports pre-existing unverifiable constructs without blocking, while refusing new failures', async () => {
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+  const withPreexistingUnverifiable = `${studioCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`;
+
+  // Pre-existing unverifiable construct is reported in contrast.failures, but does not block valid branding.
+  const branded = generateBrandTheme({
+    existingCss: withPreexistingUnverifiable,
+    primary: '#2563eb',
+  });
+  assertEquals(
+    branded.contrast.failures.some((row) =>
+      (row.reason ?? '').includes('cannot verify') &&
+      (row.reason ?? '').includes('--ns-primary-fg') &&
+      (row.reason ?? '').includes('body')
+    ),
+    true,
+  );
+
+  // A newly failing pair still refuses even when the baseline already has an unverifiable construct.
+  assertThrows(
+    () => generateBrandTheme({ existingCss: withPreexistingUnverifiable, primary: '#ffff00' }),
+    Error,
+    'Unsafe --primary color',
   );
 });
 

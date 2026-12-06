@@ -18,7 +18,12 @@ export async function stageUiPresetTokens(input: {
   readonly config: UiConfig;
   readonly plan: UiWritePlan;
   readonly deps: UiRegistryDependencies;
-}): Promise<{ readonly preset: string; readonly files: readonly string[] }> {
+  readonly force?: boolean;
+}): Promise<{
+  readonly preset: string;
+  readonly files: readonly string[];
+  readonly warnings?: readonly string[];
+}> {
   const { root, plan, deps, only, config } = input;
   if (!deps.tokenEngine) throw new Error('UI presets require the token engine');
   const output = new Set(await deps.tokenEngine.outputFiles());
@@ -27,7 +32,12 @@ export async function stageUiPresetTokens(input: {
     const name = relative(resolve(root, TOKEN_ASSET_DIR), resolve(path)).replaceAll('\\', '/');
     return output.has(name) ? resolve(root, config.aliases.assets, name) : path;
   };
-  const result = await buildAppTokens({ root, preset: input.preset }, {
+  const result = await buildAppTokens({
+    root,
+    preset: input.preset,
+    force: input.force,
+    preserveExistingTokensCss: !only.size || only.has('theme'),
+  }, {
     tokenEngine: deps.tokenEngine,
     fs: {
       ...plan.fs,
@@ -64,5 +74,9 @@ export async function stageUiPresetTokens(input: {
       ) + '\n',
     );
   }
-  return { preset: result.preset, files };
+  return {
+    preset: result.preset,
+    files,
+    ...(result.warnings && result.warnings.length > 0 ? { warnings: result.warnings } : {}),
+  };
 }

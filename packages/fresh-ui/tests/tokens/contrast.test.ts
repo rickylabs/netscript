@@ -621,7 +621,7 @@ Deno.test('CSS contrast checker fails closed on light-dark(), nested var(), rela
   );
   assertEquals(
     unsupportedMediaRing.failures.some((row) =>
-      (row.reason ?? '').includes('cannot resolve') &&
+      (row.reason ?? '').includes('cannot verify') &&
       (row.reason ?? '').includes('--ns-ring') &&
       (row.reason ?? '').includes('@media (min-width: 1px)')
     ),
@@ -631,4 +631,147 @@ Deno.test('CSS contrast checker fails closed on light-dark(), nested var(), rela
     `${studioCss}\n@media (min-width: 768px) {\n  :root {\n    --ns-space-4: 20px;\n  }\n}\n`,
   );
   assertEquals(harmlessMediaLayout.failures, []);
+});
+
+Deno.test('CSS contrast checker allowlist fails closed with "cannot verify" across all unmodeled CSS constructs', async () => {
+  const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+
+  const cases: readonly {
+    readonly name: string;
+    readonly css: string;
+    readonly expectedToken: string;
+    readonly expectedSelectorPart: string;
+    readonly expectedConstructPart: string;
+  }[] = [
+    {
+      name: 'N1 !important declaration',
+      css: ':root { --ns-primary-fg: #3a3a3a !important; }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: ':root',
+      expectedConstructPart: '!important',
+    },
+    {
+      name: 'N3 unquoted attribute selector',
+      css:
+        'html[data-theme=studio][data-flavor=utility][data-scheme=dark] { --ns-primary-fg: #3a3a3a; }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: 'html[data-theme=studio]',
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: 'N4 CSS nesting inside rule body',
+      css:
+        "[data-theme='studio'][data-flavor='utility'] { &[data-scheme='dark'] { --ns-primary-fg: #3a3a3a; } }",
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: "&[data-scheme='dark']",
+      expectedConstructPart: 'nested CSS rule',
+    },
+    {
+      name: 'N5 body element selector',
+      css: 'body { --ns-primary-fg: #3a3a3a; }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: 'body',
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: 'scheme-inconsistent @media (prefers-color-scheme: light) wrapping dark selector',
+      css:
+        "@media (prefers-color-scheme: light) { [data-theme='studio'][data-flavor='utility'][data-scheme='dark'] { --ns-primary-fg: #3a3a3a; } }",
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: '@media (prefers-color-scheme: light)',
+      expectedConstructPart: 'scheme-inconsistent',
+    },
+    {
+      name: 'universal selector *',
+      css: '* { --ns-ring: #ffffff; }',
+      expectedToken: '--ns-ring',
+      expectedSelectorPart: '*',
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: 'descendant body selector',
+      css: "[data-scheme='dark'] body { --ns-primary-fg: #3a3a3a; }",
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: "[data-scheme='dark'] body",
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: 'repeated :root specificity bump',
+      css: ':root:root:root:root { --ns-primary-fg: #ffffff; }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: ':root:root:root:root',
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: ':is() functional pseudo-class',
+      css: ":is(#x, [data-scheme='dark']) { --ns-primary-fg: #3a3a3a; }",
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: ":is(#x, [data-scheme='dark'])",
+      expectedConstructPart: 'unsupported selector',
+    },
+    {
+      name: '@scope at-rule',
+      css: '@scope (:root) { :root { --ns-primary-fg: #3a3a3a; } }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: '@scope (:root)',
+      expectedConstructPart: '@scope (:root)',
+    },
+    {
+      name: '@layer with !important',
+      css: '@layer overrides { :root { --ns-primary-fg: #3a3a3a !important; } }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: '@layer overrides',
+      expectedConstructPart: '@layer overrides',
+    },
+    {
+      name: 'escaped custom property name',
+      css: ':root { --ns-primary-f\\67: #3a3a3a; }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: ':root',
+      expectedConstructPart: 'escaped or non-canonical property name',
+    },
+    {
+      name: 'negated @supports not',
+      css: '@supports not (display: grid) { :root { --ns-primary-fg: #3a3a3a; } }',
+      expectedToken: '--ns-primary-fg',
+      expectedSelectorPart: '@supports not (display: grid)',
+      expectedConstructPart: '@supports not (display: grid)',
+    },
+    {
+      name: 'var()-referenced custom property overridden inside disallowed selector',
+      css:
+        ":root, [data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']) { --brand-ink: #ffffff; --ns-primary-fg: var(--brand-ink); }\nbody { --brand-ink: #3a3a3a; }",
+      expectedToken: '--brand-ink',
+      expectedSelectorPart: 'body',
+      expectedConstructPart: 'unsupported selector',
+    },
+  ];
+
+  for (const item of cases) {
+    const report = checkTokensCssContrast(`${studioCss}\n${item.css}\n`);
+    const match = report.failures.find((row) => {
+      const reason = row.reason ?? '';
+      return reason.includes('cannot verify') &&
+        reason.includes(item.expectedToken) &&
+        reason.includes(item.expectedSelectorPart) &&
+        reason.includes(item.expectedConstructPart);
+    });
+    assertEquals(
+      Boolean(match),
+      true,
+      `Case "${item.name}" must fail closed with "cannot verify" naming token, selector, and construct; got: ${
+        JSON.stringify(report.failures)
+      }`,
+    );
+    assertThrows(() => assertTokensCssContrast(report), Error, 'cannot verify');
+  }
+
+  // Non-checked declarations inside disallowed constructs must not cause false positives.
+  const harmless = checkTokensCssContrast(
+    `${studioCss}\nbody { --app-layout-gap: 12px !important; }\n@layer custom { * { --ns-space-4: 1.5rem; } }\n`,
+  );
+  assertEquals(harmless.failures, []);
 });

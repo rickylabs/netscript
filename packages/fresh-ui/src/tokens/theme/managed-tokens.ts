@@ -2,10 +2,12 @@ import { legacy } from '../assets/legacy.generated.ts';
 import { extractBrandThemeBlock } from './brand-theme.ts';
 import {
   detectActiveCssPreset,
+  normalizeCssDeclarationValue,
   normalizeSelector,
   parseCssDeclarations,
   parseTokensCssRules,
   parseTopLevelCssBlocks,
+  resolveUpstreamTargetValues,
 } from './css-cascade.ts';
 import {
   MANAGED_TOKENS_END_MARKER,
@@ -193,6 +195,7 @@ function isManagedSupportsBlock(
 function extractLegacyInPlaceEdits(
   blockBody: string,
   scheme: 'light' | 'dark',
+  upstreamTargetValues: ReadonlyMap<string, ReadonlySet<string>>,
 ): readonly { readonly property: string; readonly value: string }[] {
   const baseline = getLegacyBaseline()[scheme];
   const byProperty = new Map<string, string[]>();
@@ -204,13 +207,18 @@ function extractLegacyInPlaceEdits(
   }
   const edits: { property: string; value: string }[] = [];
   for (const [property, values] of byProperty) {
+    const finalValue = values.at(-1)!;
+    const upstreamKnown = upstreamTargetValues.get(property);
+    if (upstreamKnown?.has(normalizeCssDeclarationValue(finalValue))) {
+      // Already equals the new upstream value in the target scope — do not pin as a local override.
+      continue;
+    }
     const knownValues = baseline.get(property);
     if (!knownValues) {
       // User-added token (either `--ns-*` or non-`--ns-*` custom property).
-      edits.push({ property, value: values.at(-1)! });
+      edits.push({ property, value: finalValue });
       continue;
     }
-    const finalValue = values.at(-1)!;
     if (!knownValues.has(finalValue)) {
       edits.push({ property, value: finalValue });
     }
@@ -292,6 +300,7 @@ export function mergeManagedTokensCss(
   const segments = parseTopLevelCssBlocks(withoutBrand);
   const upstreamSchema = buildUpstreamSchema(upstreamInner);
   const upstreamContext = detectActiveCssPreset(parseTokensCssRules(upstreamInner));
+  const upstreamTargets = resolveUpstreamTargetValues(upstreamInner);
   const isV2File = withoutBrand.includes('[data-flavor=') ||
     withoutBrand.includes("[data-theme='ns-one']") ||
     withoutBrand.includes('[data-theme="ns-one"]') ||
@@ -339,7 +348,7 @@ export function mergeManagedTokensCss(
 
         if (!isV2File) {
           const scheme: 'light' | 'dark' = headerKey === ':root' ? 'light' : 'dark';
-          const edits = extractLegacyInPlaceEdits(segment.body, scheme);
+          const edits = extractLegacyInPlaceEdits(segment.body, scheme, upstreamTargets[scheme]);
           for (const edit of edits) {
             keptTokenSet.add(edit.property);
             if (scheme === 'light') extractedLightEdits.push(edit);

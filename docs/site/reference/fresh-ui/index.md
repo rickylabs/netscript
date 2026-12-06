@@ -731,6 +731,8 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, and contrast report) for `generateBrandTheme`. |
 | `mergeManagedTokensCss` | function | Replaces only the managed token block in `assets/tokens.css`, preserving local edits, legacy in-place overrides, brand blocks, and original line endings while reporting token-level changes. |
 | `ManagedTokensMergeResult` | interface | Outcome returned by `mergeManagedTokensCss`, listing added, updated, removed, and kept local override tokens. |
+| `preserveRebuiltTokensCss` | function | Preserves an existing `ui:theme` brand block and app-owned sections outside the managed token block across token rebuilds, returning a structured refusal reason when preservation is unsafe without `--force`. |
+| `RebuiltTokensPreserveResult` | interface | Outcome returned by `preserveRebuiltTokensCss`, carrying preserved CSS or an actionable refusal reason. |
 
 ```typescript
 import { buildTokens } from '@netscript/fresh-ui/tokens';

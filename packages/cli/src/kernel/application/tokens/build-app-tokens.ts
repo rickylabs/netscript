@@ -46,12 +46,15 @@ export async function buildAppTokens(
     readonly guestTokens?: boolean;
     readonly apiOnly?: boolean;
     readonly headless?: boolean;
+    readonly force?: boolean;
+    readonly preserveExistingTokensCss?: boolean;
   },
   dependencies: AppTokenDependencies,
 ): Promise<{
   readonly preset: string;
   readonly files: readonly string[];
   readonly skipped?: boolean;
+  readonly warnings?: readonly string[];
 }> {
   const { fs, tokenEngine } = dependencies;
   if (input.apiOnly || input.headless || await isHeadlessProject(input.root, fs)) {
@@ -96,11 +99,45 @@ export async function buildAppTokens(
   for (const name of outputFiles) {
     if (typeof result.files[name] !== 'string') throw new Error(`Token engine omitted ${name}`);
   }
+  const contents = outputFiles.map((name) => result.files[name]);
+  const warnings: string[] = [];
+  const tokensIndex = outputFiles.indexOf('tokens.css');
+  if (
+    input.preserveExistingTokensCss !== false &&
+    tokensIndex !== -1 &&
+    await fs.exists(resolvedOutputs[tokensIndex].path)
+  ) {
+    const existingCss = await fs.readFile(resolvedOutputs[tokensIndex].path);
+    const preserved = tokenEngine.preserveRebuiltTokens
+      ? await tokenEngine.preserveRebuiltTokens(existingCss, contents[tokensIndex])
+      : (await import('@netscript/fresh-ui/tokens')).preserveRebuiltTokensCss(
+        existingCss,
+        contents[tokensIndex],
+      );
+    if (!preserved.ok) {
+      const reason = preserved.reason ??
+        'Existing brand theme or app-owned markers in assets/tokens.css could not be preserved.';
+      if (!input.force) {
+        throw new Error(
+          `${reason} Re-run with --force to replace assets/tokens.css (and re-apply \`netscript ui:theme\` if needed).`,
+        );
+      }
+      warnings.push(
+        `Warning: replacing assets/tokens.css because --force was set (${reason})`,
+      );
+    } else if (preserved.css !== undefined) {
+      contents[tokensIndex] = preserved.css;
+    }
+  }
   for (let index = 0; index < files.length; index++) {
     await fs.writeFile(
       resolvedOutputs[index].path,
-      result.files[outputFiles[index]],
+      contents[index],
     );
   }
-  return { preset: result.preset, files };
+  return {
+    preset: result.preset,
+    files,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }

@@ -3,6 +3,7 @@ import type {
   BrandThemeResult,
   CssTokenContrastReport,
   ManagedTokensMergeResult,
+  RebuiltTokensPreserveResult,
 } from '@netscript/fresh-ui/tokens';
 
 /** Raw DTCG documents keep compiler implementation types outside the CLI port. */
@@ -35,6 +36,11 @@ export interface TokenEnginePort {
     existingCss: string,
     upstreamCss: string,
   ): Promise<ManagedTokensMergeResult>;
+  /** Preserve brand blocks and app-owned sections outside managed markers during token rebuilds. */
+  preserveRebuiltTokens?(
+    existingCss: string,
+    rebuiltCss: string,
+  ): Promise<RebuiltTokensPreserveResult>;
   outputFiles(
     previews?: boolean,
     options?: { readonly guestTokens?: boolean },

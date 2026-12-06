@@ -94,24 +94,39 @@ export function parseBrandPrimaryColor(raw: string): Color {
 
 /**
  * Validate and format a `--font` family or comma-separated font stack.
- * Rejects backslashes, quotes, control characters, and CSS syntax tokens.
+ * Strips matching outer single or double quotes per family entry before validating.
+ * Rejects backslashes, unmatched or interior quotes, control characters, and CSS syntax tokens.
  */
 export function normalizeBrandFontStack(raw: string): string {
   const trimmed = raw.trim();
   if (
     !trimmed ||
     CONTROL_CHAR_PATTERN.test(raw) ||
-    /[\\'";{}]|\/\*|\*\/|url\s*\(/i.test(trimmed)
+    /[\\;{}]|\/\*|\*\/|url\s*\(/i.test(trimmed)
   ) {
     throw new Error(
-      `Invalid --font value "${raw}": font family names must not contain backslashes, quotes, control characters, or CSS syntax characters.`,
+      `Invalid --font value "${raw}": font family names must not contain backslashes, control characters, or CSS syntax characters.`,
     );
   }
   const parts: string[] = [];
   for (const segment of trimmed.split(',')) {
-    const family = segment.trim();
+    let family = segment.trim();
     if (!family) {
       throw new Error(`Invalid --font value "${raw}": font family entry cannot be empty.`);
+    }
+    if (
+      (family.startsWith('"') && family.endsWith('"') && family.length >= 2) ||
+      (family.startsWith("'") && family.endsWith("'") && family.length >= 2)
+    ) {
+      family = family.slice(1, -1).trim();
+    }
+    if (!family) {
+      throw new Error(`Invalid --font value "${raw}": font family entry cannot be empty.`);
+    }
+    if (/['"]/.test(family)) {
+      throw new Error(
+        `Invalid --font value "${raw}": font family names must not contain unmatched or interior quotes.`,
+      );
     }
     parts.push(family);
   }

@@ -55,6 +55,11 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
       '--no-guest-tokens',
       'Skip standalone guest-tokens.css and 76-key mcp-ui-styles.json outputs',
     )
+    .option(
+      '--force',
+      'Replace assets/tokens.css even if a brand block or app-owned markers cannot be preserved',
+      { default: false },
+    )
     .option('--api-only', 'Omit UI token files for API-only projects')
     .option('--headless', 'Omit UI token files for headless projects')
     .action(async (options: TokenCommandOptions) => {
@@ -80,6 +85,7 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
         print('Skipped UI token build for API-only/headless project.');
         return;
       }
+      for (const warning of result.warnings ?? []) print(warning);
       print(`Built ${result.files.length} token assets for ${result.preset}.`);
     });
   const clean = appCommand('clean', 'Remove generated token assets while retaining app sources')

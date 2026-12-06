@@ -104,5 +104,19 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       print(
         `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed.`,
       );
+      if (result.brand.contrast.failures.length > 0) {
+        print(
+          `  warning: ${result.brand.contrast.failures.length} pre-existing contrast/verification issue(s) remain in ${result.target}:`,
+        );
+        for (const failure of result.brand.contrast.failures.slice(0, 6)) {
+          print(
+            failure.reason
+              ? `    - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
+              : `    - [${failure.scheme}] --ns-${failure.foregroundRole} on --ns-${failure.backgroundRole}: ${
+                failure.ratio.toFixed(2)
+              }:1 < ${failure.minimum}:1`,
+          );
+        }
+      }
     });
 }

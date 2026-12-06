@@ -58,7 +58,10 @@ export function createUiInitCommand(
           root: projectRoot,
           preset: options.preset,
           initializeNames: DEFAULT_UI_INIT_ITEMS,
+          force: options.force,
         }, dependencies.installDependencies);
+        const warnings = 'warnings' in result ? result.warnings ?? [] : [];
+        for (const warning of warnings) print(warning);
         print(`Initialized Fresh UI preset; component style: ${result.style}.`);
         return;
       }

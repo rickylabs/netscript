@@ -4,7 +4,12 @@ import {
   MANAGED_TOKENS_START_MARKER,
 } from '../../src/tokens/theme/theme-contract.ts';
 import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
-import { mergeManagedTokensCss, TOKEN_PRESETS } from '../../tokens.ts';
+import {
+  generateBrandTheme,
+  mergeManagedTokensCss,
+  preserveRebuiltTokensCss,
+  TOKEN_PRESETS,
+} from '../../tokens.ts';
 
 Deno.test('mergeManagedTokensCss preserves legacy v0.0.8 in-place --ns-* edits and user-added tokens in cascade-winning position', async () => {
   const released = JSON.parse(
@@ -117,4 +122,81 @@ Deno.test('mergeManagedTokensCss preserves CRLF line endings and fails closed on
     Error,
     'Malformed managed token markers',
   );
+});
+
+Deno.test('mergeManagedTokensCss skips legacy v0.0.8 edits equal to the new upstream value instead of pinning them', async () => {
+  const released = JSON.parse(
+    await Deno.readTextFile(
+      new URL('../../../cli/tests/fixtures/released-output/theme-tokens.json', import.meta.url),
+    ),
+  );
+  const v008Css: string = released.releases['v0.0.8']['theme-seed']['assets/tokens.css'];
+  const nsOneCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/ns-one.css', import.meta.url),
+  );
+
+  // v0.0.8 user set --ns-primary-hover to #ac693d, which equals ns-one's upstream light fallback,
+  // alongside a genuine --ns-primary: #2563eb edit that differs from upstream.
+  const editedV008 = v008Css
+    .replace('--ns-primary-hover: var(--ns-copper-7);', '--ns-primary-hover: #ac693d;')
+    .replace('--ns-primary: var(--ns-copper-6);', '--ns-primary: #2563eb;');
+
+  const merged = mergeManagedTokensCss(editedV008, nsOneCss);
+  assertEquals(merged.keptTokens, ['--ns-primary']);
+  assertEquals(merged.keptTokens.includes('--ns-primary-hover'), false);
+
+  const endIdx = merged.css.indexOf(MANAGED_TOKENS_END_MARKER);
+  const appSection = merged.css.slice(endIdx + MANAGED_TOKENS_END_MARKER.length);
+  assertEquals(appSection.includes('--ns-primary-hover'), false);
+  assertStringIncludes(appSection, '--ns-primary: #2563eb;');
+
+  // When upstream later changes --ns-primary-hover, the unpinned token updates cleanly.
+  const nextUpstream = nsOneCss
+    .replaceAll('--ns-primary-hover: #ac693d;', '--ns-primary-hover: #9a552a;')
+    .replaceAll(
+      '--ns-primary-hover: oklch(58.5% 0.105 52);',
+      '--ns-primary-hover: oklch(52% 0.11 52);',
+    );
+  const afterNext = mergeManagedTokensCss(merged.css, nextUpstream);
+  const resolved = resolveCssSchemeTokens(afterNext.css);
+  assertEquals(resolved.light.nsTokens['primary-hover'], 'oklch(52% 0.11 52)');
+  assertEquals(resolved.light.nsTokens.primary, '#2563eb');
+});
+
+Deno.test('preserveRebuiltTokensCss keeps brand blocks and app-owned trailing CSS and fails closed on mismatch or malformed markers', async () => {
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+  const nsOneCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/ns-one.css', import.meta.url),
+  );
+  const brandedStudio = generateBrandTheme({ existingCss: studioCss, primary: '#2563eb' }).css;
+
+  // Same-preset rebuild keeps the brand block intact.
+  const samePreset = preserveRebuiltTokensCss(brandedStudio, studioCss);
+  assertEquals(samePreset.ok, true);
+  assertEquals(samePreset.preserved, true);
+  assertStringIncludes(samePreset.css!, '/* netscript:brand-theme:start */');
+  assertStringIncludes(samePreset.css!, '--ns-primary: #2563eb;');
+
+  // Managed-marker file preserves both trailing app-owned CSS and brand block.
+  const withManagedAndApp =
+    `${MANAGED_TOKENS_START_MARKER}\n${studioCss.trimEnd()}\n${MANAGED_TOKENS_END_MARKER}\n\n:root { --app-custom: #123456; }\n`;
+  const rebuiltManaged = preserveRebuiltTokensCss(withManagedAndApp, studioCss);
+  assertEquals(rebuiltManaged.ok, true);
+  assertEquals(rebuiltManaged.preserved, true);
+  assertStringIncludes(rebuiltManaged.css!, '--app-custom: #123456;');
+
+  // Cross-preset rebuild with a studio brand block refuses cleanly.
+  const mismatch = preserveRebuiltTokensCss(brandedStudio, nsOneCss);
+  assertEquals(mismatch.ok, false);
+  assertStringIncludes(mismatch.reason ?? '', 'brand block');
+
+  // Malformed brand markers refuse cleanly.
+  const malformed = preserveRebuiltTokensCss(
+    `${studioCss}\n/* netscript:brand-theme:start */\n:root { --ns-primary: #2563eb; }\n`,
+    studioCss,
+  );
+  assertEquals(malformed.ok, false);
+  assertStringIncludes(malformed.reason ?? '', 'Malformed brand theme block');
 });

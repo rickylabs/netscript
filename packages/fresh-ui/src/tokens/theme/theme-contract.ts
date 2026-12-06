@@ -131,11 +131,32 @@ export interface ManagedTokensMergeResult {
   readonly keptTokens: readonly string[];
 }
 
+/** Outcome of preserving brand blocks and app-owned sections during a token rebuild. */
+export interface RebuiltTokensPreserveResult {
+  /** Whether existing app-owned sections or brand blocks could be preserved safely. */
+  readonly ok: boolean;
+  /** Resulting `assets/tokens.css` when `ok` is true. */
+  readonly css?: string;
+  /** Whether a brand block or managed app-owned trailing section was preserved. */
+  readonly preserved: boolean;
+  /** Actionable explanation when `ok` is false and `--force` is required to overwrite. */
+  readonly reason?: string;
+}
+
 /** One parsed CSS declaration inside a rule body. */
 export interface CssDeclaration {
   readonly property: string;
   readonly value: string;
   readonly raw: string;
+}
+
+/** One custom property declared in a CSS construct outside the contrast model's allowlist. */
+export interface UnverifiableCssDeclaration {
+  readonly construct: string;
+  readonly selector: string;
+  readonly property: string;
+  readonly canonicalProperty: string;
+  readonly value: string;
 }
 
 /** One top-level CSS segment (comment, rule block, or at-rule). */
@@ -153,7 +174,6 @@ export interface ParsedCssRule {
   readonly customDeclarations: Readonly<Record<string, string>>;
   readonly insideSupports: boolean;
   readonly mediaScheme?: CssTokenScheme;
-  readonly unsupportedMedia?: string;
   readonly sourceHeader: string;
   readonly order: number;
 }
