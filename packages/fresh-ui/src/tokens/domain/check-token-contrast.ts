@@ -136,7 +136,8 @@ export function assertContrastCoverage(
     };
     chartSurfaces.push(...(packSurfaces[context.preset.language] ?? []));
     for (const name of Object.keys(context.tokens).filter((name) => ownedRole(name, context))) {
-      const chart = /^(?:studio-)?chart-(?:(?:l|d)-)?[1-5]$/.test(name);
+      const chart = /^(?:studio-)?chart-(?:(?:l|d)-)?[1-5]$/.test(name) ||
+        /^chart-[6-8]$/.test(name);
       const syntax = name.startsWith('code-syntax-');
       if (!chart && !syntax) continue;
       for (const background of chart ? chartSurfaces : ['code-bg']) {

@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "isolatedDeclarations": true,
+    "lib": ["esnext", "dom"]
+  }
+}

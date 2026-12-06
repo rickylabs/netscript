@@ -15069,6 +15069,474 @@
           ]
         }
       }
+    },
+    "motion-duration-enter": {
+      "$type": "duration",
+      "$value": "{context.dark.motion-duration-enter}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-duration-enter",
+          "category": [
+            "motion",
+            "motion-duration-enter"
+          ]
+        }
+      }
+    },
+    "motion-duration-exit": {
+      "$type": "duration",
+      "$value": "{context.dark.motion-duration-exit}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-duration-exit",
+          "category": [
+            "motion",
+            "motion-duration-exit"
+          ]
+        }
+      }
+    },
+    "motion-duration-settle": {
+      "$type": "duration",
+      "$value": "{context.dark.motion-duration-settle}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-duration-settle",
+          "category": [
+            "motion",
+            "motion-duration-settle"
+          ]
+        }
+      }
+    },
+    "motion-easing-enter": {
+      "$type": "cubicBezier",
+      "$value": "{context.dark.motion-easing-enter}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-easing-enter",
+          "category": [
+            "motion",
+            "motion-easing-enter"
+          ]
+        }
+      }
+    },
+    "motion-easing-exit": {
+      "$type": "cubicBezier",
+      "$value": "{context.dark.motion-easing-exit}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-easing-exit",
+          "category": [
+            "motion",
+            "motion-easing-exit"
+          ]
+        }
+      }
+    },
+    "motion-easing-settle": {
+      "$type": "cubicBezier",
+      "$value": "{context.dark.motion-easing-settle}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-motion-easing-settle",
+          "category": [
+            "motion",
+            "motion-easing-settle"
+          ]
+        }
+      }
+    },
+    "chart-6": {
+      "$type": "color",
+      "$value": "{context.dark.chart-6}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-6",
+          "category": [
+            "semantic",
+            "chart-6"
+          ]
+        }
+      }
+    },
+    "chart-7": {
+      "$type": "color",
+      "$value": "{context.dark.chart-7}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-7",
+          "category": [
+            "semantic",
+            "chart-7"
+          ]
+        }
+      }
+    },
+    "chart-8": {
+      "$type": "color",
+      "$value": "{context.dark.chart-8}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-8",
+          "category": [
+            "semantic",
+            "chart-8"
+          ]
+        }
+      }
+    },
+    "chart-track": {
+      "$type": "color",
+      "$value": "{context.dark.chart-track}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-track",
+          "category": [
+            "semantic",
+            "chart-track"
+          ]
+        }
+      }
+    },
+    "chart-grid": {
+      "$type": "color",
+      "$value": "{context.dark.chart-grid}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-grid",
+          "category": [
+            "semantic",
+            "chart-grid"
+          ]
+        }
+      }
+    },
+    "chart-axis": {
+      "$type": "color",
+      "$value": "{context.dark.chart-axis}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-axis",
+          "category": [
+            "semantic",
+            "chart-axis"
+          ]
+        }
+      }
+    },
+    "chart-diverging-4": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-4}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-4",
+          "category": [
+            "semantic",
+            "chart-diverging-4"
+          ]
+        }
+      }
+    },
+    "chart-threshold": {
+      "$type": "color",
+      "$value": "{context.dark.chart-threshold}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-threshold",
+          "category": [
+            "semantic",
+            "chart-threshold"
+          ]
+        }
+      }
+    },
+    "chart-threshold-halo": {
+      "$type": "color",
+      "$value": "{context.dark.chart-threshold-halo}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-threshold-halo",
+          "category": [
+            "semantic",
+            "chart-threshold-halo"
+          ]
+        }
+      }
+    },
+    "chart-tooltip-bg": {
+      "$type": "color",
+      "$value": "{context.dark.chart-tooltip-bg}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-tooltip-bg",
+          "category": [
+            "semantic",
+            "chart-tooltip-bg"
+          ]
+        }
+      }
+    },
+    "chart-tooltip-fg": {
+      "$type": "color",
+      "$value": "{context.dark.chart-tooltip-fg}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-tooltip-fg",
+          "category": [
+            "semantic",
+            "chart-tooltip-fg"
+          ]
+        }
+      }
+    },
+    "chart-sequential-1": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-1}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-1",
+          "category": [
+            "semantic",
+            "chart-sequential-1"
+          ]
+        }
+      }
+    },
+    "chart-sequential-2": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-2}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-2",
+          "category": [
+            "semantic",
+            "chart-sequential-2"
+          ]
+        }
+      }
+    },
+    "chart-sequential-3": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-3}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-3",
+          "category": [
+            "semantic",
+            "chart-sequential-3"
+          ]
+        }
+      }
+    },
+    "chart-sequential-4": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-4}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-4",
+          "category": [
+            "semantic",
+            "chart-sequential-4"
+          ]
+        }
+      }
+    },
+    "chart-sequential-5": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-5}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-5",
+          "category": [
+            "semantic",
+            "chart-sequential-5"
+          ]
+        }
+      }
+    },
+    "chart-sequential-6": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-6}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-6",
+          "category": [
+            "semantic",
+            "chart-sequential-6"
+          ]
+        }
+      }
+    },
+    "chart-sequential-7": {
+      "$type": "color",
+      "$value": "{context.dark.chart-sequential-7}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-sequential-7",
+          "category": [
+            "semantic",
+            "chart-sequential-7"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-0": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-0}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-0",
+          "category": [
+            "semantic",
+            "chart-heatmap-0"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-1": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-1}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-1",
+          "category": [
+            "semantic",
+            "chart-heatmap-1"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-2": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-2}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-2",
+          "category": [
+            "semantic",
+            "chart-heatmap-2"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-3": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-3}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-3",
+          "category": [
+            "semantic",
+            "chart-heatmap-3"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-4": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-4}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-4",
+          "category": [
+            "semantic",
+            "chart-heatmap-4"
+          ]
+        }
+      }
+    },
+    "chart-heatmap-5": {
+      "$type": "color",
+      "$value": "{context.dark.chart-heatmap-5}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-heatmap-5",
+          "category": [
+            "semantic",
+            "chart-heatmap-5"
+          ]
+        }
+      }
+    },
+    "chart-diverging-1": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-1}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-1",
+          "category": [
+            "semantic",
+            "chart-diverging-1"
+          ]
+        }
+      }
+    },
+    "chart-diverging-7": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-7}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-7",
+          "category": [
+            "semantic",
+            "chart-diverging-7"
+          ]
+        }
+      }
+    },
+    "chart-diverging-2": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-2}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-2",
+          "category": [
+            "semantic",
+            "chart-diverging-2"
+          ]
+        }
+      }
+    },
+    "chart-diverging-6": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-6}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-6",
+          "category": [
+            "semantic",
+            "chart-diverging-6"
+          ]
+        }
+      }
+    },
+    "chart-diverging-3": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-3}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-3",
+          "category": [
+            "semantic",
+            "chart-diverging-3"
+          ]
+        }
+      }
+    },
+    "chart-diverging-5": {
+      "$type": "color",
+      "$value": "{context.dark.chart-diverging-5}",
+      "$extensions": {
+        "netscript": {
+          "cssVar": "--ns-chart-diverging-5",
+          "category": [
+            "semantic",
+            "chart-diverging-5"
+          ]
+        }
+      }
     }
   }
 }
