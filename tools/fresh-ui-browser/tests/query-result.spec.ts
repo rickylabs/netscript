@@ -47,3 +47,32 @@ for (const generator of ['page', 'resource']) {
     });
   });
 }
+
+test('a failed prefetch never shows rows an earlier load left in the shared client', async ({ page }) => {
+  test.skip(EXTERNAL_SERVER, 'Requires the owned scaffold with installed component fixtures');
+  await page.goto('/');
+  const fixture = `/@fs/${APP_DIR}/browser-fixtures/test-query-result.tsx`;
+  const prior = [{ reference: 'ORD-PRIOR-1', status: 'paid', amount: 100, currency: 'USD' }];
+  await page.evaluate(async ({ fixture, prior }) => {
+    await (await import(fixture)).renderFailureAfterSuccess(prior);
+  }, { fixture, prior });
+  const root = page.locator('#query-result-fixture');
+  await expect(root.getByRole('alert')).toContainText('Unable to load records.');
+  await expect(root.locator('[data-query-result]')).toHaveCount(0);
+  await expect(root).not.toContainText('ORD-PRIOR-1');
+
+  // The retry shows the skeleton, not the cached rows, until its own fetch returns.
+  await page.evaluate(() => {
+    const control = globalThis as { __usersFixtureGate?: Promise<void>; __release?: () => void };
+    control.__usersFixtureGate = new Promise<void>((resolve) => {
+      control.__release = resolve;
+    });
+  });
+  await root.getByRole('button', { name: 'Try again' }).click();
+  const loading = root.locator('[role="status"][aria-busy="true"]');
+  await expect(loading).toHaveCount(1);
+  await expect(root).not.toContainText('ORD-PRIOR-1');
+  await page.evaluate(() => (globalThis as { __release?: () => void }).__release?.());
+  await expect(root.locator('[data-query-result]')).toContainText('ORD-1042');
+  await expect(root).not.toContainText('ORD-PRIOR-1');
+});

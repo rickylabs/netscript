@@ -41,6 +41,8 @@ export interface NavigationRegistrationInput {
 /** The planned `navigation.ts` rewrite, if any, plus guidance to print after the plan. */
 export interface NavigationRegistrationPlan {
   readonly edit?: { readonly path: string; readonly content: string };
+  /** The entry the edit appends, so a caller can lay it out with the workspace formatter. */
+  readonly entry?: string;
   readonly nextSteps: readonly string[];
 }
 
@@ -66,7 +68,10 @@ export async function planNavigationRegistration(
   const content = source === undefined
     ? undefined
     : addNavigationEntry(source, input.routeId, label);
-  if (content !== undefined) return { edit: { path, content }, nextSteps: [] };
+  if (content !== undefined) {
+    const entry = content === source ? undefined : renderNavigationEntry(input.routeId, label);
+    return { edit: { path, content }, ...(entry ? { entry } : {}), nextSteps: [] };
+  }
   const reason = source === undefined
     ? `${path} does not exist (the app predates scaffold navigation)`
     : `${path} has no recognizable '${APP_NAVIGATION_DECLARATION}' array`;

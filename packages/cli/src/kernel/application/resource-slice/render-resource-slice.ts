@@ -8,9 +8,12 @@ import type {
   ResourceSliceVariant,
 } from './resource-slice-contract.ts';
 import {
-  QUERY_RESULT_SUCCESS_RETURN,
+  QUERY_RESULT_COMPONENTS,
   QUERY_RESULT_TEMPLATE,
+  querySuccessReturn,
+  uiBarrelImport,
 } from '../ui/page/query-result-template.ts';
+import { RESULT_TEMPLATE_V009 } from '../ui/page/legacy-page-templates.ts';
 import { markOwnedResourceSliceLeaf } from './resource-slice-contract.ts';
 
 type ResourceSliceTemplateName =
@@ -87,6 +90,21 @@ async function renderPreviousCanonicalContents(
   templateRenderer: TemplatePort,
   presentation: ResourceResultPresentation = {},
 ): Promise<readonly string[]> {
+  if (leaf.role === 'island') {
+    // Islands written by v0.0.9 through v0.0.10 (and main before Fresh UI states) reconcile as an
+    // owned migration: same template, without the UI barrel import and with the earlier view.
+    return [
+      await renderOwnedLeaf(
+        plan,
+        leaf,
+        leaf.options,
+        templates,
+        templateRenderer,
+        presentation,
+        PREVIOUS_ISLAND,
+      ),
+    ];
+  }
   if (leaf.role !== 'page' && leaf.role !== 'view') return [];
   const previous: string[] = [];
   for (const options of strictOptionSubsets(leaf.options)) {
@@ -104,11 +122,12 @@ async function renderOwnedLeaf(
   templates: ResourceSliceTemplateAssets,
   templateRenderer: TemplatePort,
   presentation: ResourceResultPresentation = {},
+  generation: IslandGeneration = CURRENT_ISLAND,
 ): Promise<string> {
   const template = templateFor(templates, leaf.template);
   const body = await templateRenderer.render(
-    template,
-    renderVariables(plan, options, presentation),
+    leaf.role === 'island' ? generation.template(template) : template,
+    { ...renderVariables(plan, options, presentation), ...generation.variables },
   );
   return await markOwnedResourceSliceLeaf({
     resource: plan.input.resource,
@@ -122,6 +141,19 @@ async function renderOwnedLeaf(
       : {}),
   }, body);
 }
+
+/** How one island template generation differs from the shipped template and variables. */
+interface IslandGeneration {
+  readonly template: (shipped: string) => string;
+  readonly variables: Readonly<Record<string, string>>;
+}
+
+const CURRENT_ISLAND: IslandGeneration = { template: (shipped) => shipped, variables: {} };
+
+const PREVIOUS_ISLAND: IslandGeneration = {
+  template: (shipped) => shipped.replace('{{queryResultImports}}\n', ''),
+  variables: { queryResultTemplate: RESULT_TEMPLATE_V009.trim() },
+};
 
 function templateFor(templates: ResourceSliceTemplateAssets, name: string): string {
   if (!isResourceSliceTemplateName(name)) {
@@ -143,13 +175,9 @@ function renderVariables(
   const partialName = `${input.resource}-summary`;
   const partialRoute = `/partials/${input.routeSegments.join('/')}/summary`;
   return {
-    queryResultReturn: presentation.amountUnit
-      ? QUERY_RESULT_SUCCESS_RETURN.replace(
-        'value={query.data}',
-        `value={query.data} amountUnit='${presentation.amountUnit}'`,
-      )
-      : QUERY_RESULT_SUCCESS_RETURN,
+    queryResultReturn: querySuccessReturn(presentation.amountUnit),
     queryResultTemplate: QUERY_RESULT_TEMPLATE.trim(),
+    queryResultImports: uiBarrelImport(QUERY_RESULT_COMPONENTS),
     resource: input.resource,
     resourceCamelCase: input.resourceCamelCase,
     resourcePascalCase: input.resourcePascalCase,

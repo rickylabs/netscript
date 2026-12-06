@@ -59,6 +59,7 @@ export type { ScaffoldResult } from './src/kernel/domain/core-types.ts';
 export type {
   DirEntry,
   FileInfo,
+  LinkInfo,
   ScaffoldOptions,
   WalkEntry,
 } from './src/kernel/domain/core-types.ts';
