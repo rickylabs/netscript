@@ -84,6 +84,7 @@ import type { DoctorPluginCommandDependencies } from '../plugins/doctor/doctor-p
 import type { JsrPluginValidatorPort } from '../plugins/install/jsr-plugin-validator-port.ts';
 import type { JsrPackageFileFetcher } from '../../infra/jsr/verify-jsr-package-integrity.ts';
 import { doctorPlugin } from '../plugins/doctor/doctor-plugin-use-case.ts';
+import { collectContributionDoctorCheckGroups } from '../plugins/doctor/contributions/mod.ts';
 import {
   type FrontendHandshakeDependencies,
   inspectFrontendHandshakes,
@@ -450,6 +451,8 @@ export function createPublicCommandDependencies(
           inspectRuntimeRegistries: generatePluginRegistries,
           inspectFrontendHandshakes: (projectRoot) =>
             inspectFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
+          resolveContributionExtraChecks: (context) =>
+            collectContributionDoctorCheckGroups(context, { fs, process }),
         }),
     },
     authSessionHttp: new FetchAuthSessionHttp(),

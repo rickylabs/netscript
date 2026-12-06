@@ -1,11 +1,7 @@
 import { fromFileUrl, isAbsolute, resolve } from '@std/path';
 import { toFileUrl } from '@std/path/to-file-url';
 import type { NetScriptConfig } from '@netscript/config';
-import type {
-  DoctorReport,
-  NetScriptPlugin,
-  PluginCommandContext,
-} from '@netscript/plugin/adapter';
+import type { NetScriptPlugin, PluginCommandContext } from '@netscript/plugin/adapter';
 
 import type { RegisteredPluginConfig } from '../../../../kernel/domain/resolved-config.ts';
 import {
@@ -36,6 +32,12 @@ import { diagnosePluginRuntime, readPluginRuntimeDeclarations } from './plugin-r
 import { checkRuntimeRegistryDrift } from './runtime-registry-drift.ts';
 import type { FrontendHandshakeFinding } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
 import { frontendHandshakeCheck } from './frontend-handshake/frontend-handshake-drift.ts';
+import {
+  type ContributionDoctorCheckGroup,
+  createReadOnlyDoctorContext,
+  DOCTOR_READ_ONLY_ERROR,
+  runExtraDoctorChecks,
+} from './contributions/mod.ts';
 
 export const CONFIGURED_MODULE_RESOLVES_CHECK = 'configured-module-resolves';
 export const CONFIGURED_MODULE_EXPORTS_MANIFEST_CHECK = 'configured-module-exports-manifest';
@@ -105,6 +107,10 @@ export interface PluginDoctorDependencies {
   readonly inspectFrontendHandshakes?: (
     projectRoot: string,
   ) => Promise<readonly FrontendHandshakeFinding[]>;
+  /** Collect read-only frontend and DevTools contribution checks executed through `extraChecks`. */
+  readonly resolveContributionExtraChecks?: (
+    context: PluginCommandContext,
+  ) => Promise<readonly ContributionDoctorCheckGroup[]>;
 }
 
 /** One named resource observed from a running AppHost. */
@@ -154,6 +160,10 @@ export async function doctorPlugin(
     input.projectRoot,
     dependencies,
   );
+  const contributionReports = await diagnoseContributions(
+    input.projectRoot,
+    dependencies,
+  );
   let runtimeDeclarations: readonly PluginHealthDeclaration[] = [];
   let runtimeDeclarationError: PluginDoctorReport | undefined;
   let runtimeDeclarationWarnings: readonly PluginDoctorReport[] = [];
@@ -194,6 +204,7 @@ export async function doctorPlugin(
       dockerReport,
       runtimeRegistryReport,
       frontendHandshakeReport,
+      ...contributionReports,
       runtimeDeclarationError,
       ...runtimeDeclarationWarnings,
       ...runtimeReports,
@@ -238,6 +249,7 @@ export async function doctorPlugin(
     dockerReport,
     runtimeRegistryReport,
     frontendHandshakeReport,
+    ...contributionReports,
     runtimeDeclarationError,
     ...runtimeDeclarationWarnings,
     ...runtimeReports,
@@ -301,6 +313,41 @@ async function diagnoseFrontendHandshakes(
       'Frontend handshake inspection',
       error,
     );
+  }
+}
+
+async function diagnoseContributions(
+  projectRoot: string,
+  dependencies: PluginDoctorDependencies,
+): Promise<readonly PluginDoctorReport[]> {
+  if (!dependencies.resolveContributionExtraChecks) return [];
+  try {
+    const context = await createReadOnlyDoctorContext(projectRoot, dependencies.fs);
+    const groups = await dependencies.resolveContributionExtraChecks(context);
+    const reports: PluginDoctorReport[] = [];
+    for (const group of groups) {
+      const checks = await runExtraDoctorChecks(
+        group.extraChecks,
+        context,
+        `contribution:${group.subject}`,
+      );
+      if (checks.length > 0) {
+        reports.push({
+          pluginName: group.subject,
+          status: aggregateStatus(checks),
+          checks,
+        });
+      }
+    }
+    return reports;
+  } catch (error) {
+    return [
+      workspaceErrorReport(
+        'contributions:inspection',
+        'Contribution diagnostics',
+        error,
+      ),
+    ];
   }
 }
 
@@ -932,20 +979,11 @@ async function checkPluginDoctor(
       dryRun: true,
       fileSystem: {
         readText: (path) => fs.readFile(resolve(projectRoot, path)),
-        writeText: () => Promise.reject(new Error('Doctor checks are read-only.')),
+        writeText: () => Promise.reject(new Error(DOCTOR_READ_ONLY_ERROR)),
         exists: (path) => fs.exists(resolve(projectRoot, path)),
       },
     };
-    const checks: DoctorReport['checks'][number][] = [];
-    for (const check of adapter.doctor?.extraChecks ?? []) {
-      checks.push(await check.run(context));
-    }
-    return checks.map((check, index) => ({
-      id: `plugin:${index}:${check.name}`,
-      title: check.name,
-      status: check.ok ? 'healthy' : 'error',
-      message: check.message,
-    }));
+    return await runExtraDoctorChecks(adapter.doctor?.extraChecks ?? [], context, 'plugin');
   } catch (error) {
     return [{
       id: 'plugin-doctor-import',

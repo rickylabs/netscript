@@ -16,6 +16,7 @@ import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.t
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import type { InstalledInstallerManifest } from '../../../../kernel/application/plugin/frontend-handshake.ts';
 import type {
+  AttributedMissingExport,
   LoadedPluginEnvelopes,
   ReplaceSetCheckRunner,
   ReplaceSetFileOps,
@@ -39,12 +40,18 @@ export const DEVTOOLS_FILENAMES = [
   'devtools.routes.ts',
 ] as const;
 
-/** Host configuration for generating the DevTools replace-set. */
+/** Host configuration for generating or diagnosing the DevTools replace-set. */
 export interface DevToolsEmitterHostConfig {
   /** Optional host descriptor overrides; defaults to RFC 0005 v1 DevTools zones and family. */
   readonly descriptor?: Partial<DevToolsHostDescriptor>;
   /** Forced DevTools mount base (defaults to `'/_devtools'`); envelope `base` is always ignored. */
   readonly devtoolsBase?: string;
+  /**
+   * Resolution posture: `'emit'` (default) raises emission errors; `'diagnose'` collects all
+   * diagnoses and missing exports without aborting on the first issue (still propagating path
+   * containment errors).
+   */
+  readonly resolveMode?: 'emit' | 'diagnose';
 }
 
 /** Input to {@link emitDevtoolsRegistry}. */
@@ -129,6 +136,7 @@ export interface ResolvedDevToolsPlan {
   readonly cssSpecifiers: readonly string[];
   readonly checkedModuleSpecifiers: readonly string[];
   readonly diagnoses: readonly AttributedDevToolsDiagnosis[];
+  readonly missingExports?: readonly AttributedMissingExport[];
   readonly warnings: readonly string[];
 }
 

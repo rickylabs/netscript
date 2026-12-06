@@ -267,6 +267,25 @@ setting. Switching to `authored` preserves existing generated files; remove unwa
 after your own topology replaces their callers. See the
 [0.0.8 cookie migration](/identity-access/how-to/add-authentication/#008-cookie-migration).
 
+### Frontend and DevTools contribution diagnostics
+
+`netscript plugin doctor` inspects installed app frontend and DevTools plugin contributions in
+read-only mode. Each diagnostic row is keyed by installation `mountId` and covers handshake window
+compatibility, host zone declarations, package export maps, path containment, and orphan or stale
+files under `.netscript/generated/`.
+
+When a contribution cannot mount normally, doctor prints its state from the contribution taxonomy:
+
+- `unknown zone` — target zone is not declared by the host descriptor.
+- `known-but-unmounted` — zone is declared by the host descriptor with `mounted: false` (informational; not quarantined).
+- `capacity-rejected` — zone capacity or per-plugin limit was exceeded after deterministic ordering.
+- `window-mismatch quarantine` — contribution contract major is outside the host's supported window; quarantined rather than silently dropped.
+- `load-failure quarantine` — plugin contribution failed handshake probing, module load, or type validation.
+- `zone-contract-mismatch quarantine` — contribution targets a known zone at an unsupported zone contract version.
+
+Doctor never repairs or rewrites `.netscript/generated/` outputs. Run `netscript generate plugins`
+to regenerate stale or orphaned artifacts, or update the plugin package for compatibility errors.
+
 ## Database
 
 The database workflow uses Prisma with the Deno runtime. Every command below needs Aspire running

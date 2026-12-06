@@ -28,7 +28,8 @@ import {
 } from '@netscript/plugin-frontend-core';
 import { DEVTOOLS_FAMILY } from '@netscript/devtools-core';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
-import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import type { AttributedMissingExport, LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import { compareCodeUnits, isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import {
   type AppFrontendHostConfig,
@@ -52,6 +53,8 @@ import {
 import {
   appendRequiredProcedures,
   type AppPlanAccumulator,
+  handleAppDiagnosis,
+  recordAppLoadFailure,
   resolveNavContributions,
   resolveNonNavContribution,
   validateAppContributionBase,
@@ -99,7 +102,9 @@ export async function resolveAppFrontendPlan(
   const warnings: string[] = [];
   const routesByInstallation = new Map<string, Map<string, ResolvedAppRoute>>();
 
+  const diagnoseMode = hostConfig.resolveMode === 'diagnose';
   const diagnoses: AttributedContributionDiagnosis[] = [];
+  const missingExports: AttributedMissingExport[] = [];
   const acc: AppPlanAccumulator = {
     host,
     hostBasePath,
@@ -108,8 +113,10 @@ export async function resolveAppFrontendPlan(
     checkedModules: new Set<string>(),
     cssSet: new Set<string>(),
     diagnoses,
+    missingExports,
+    diagnoseMode,
     onDiagnosis: (identity, fullyQualifiedId, diagnosis) =>
-      handleAppDiagnosis(diagnoses, identity, fullyQualifiedId, diagnosis),
+      handleAppDiagnosis(diagnoses, identity, fullyQualifiedId, diagnosis, diagnoseMode),
     routes: [],
     routeClaims: [],
     rawZones: new Map(),
@@ -125,10 +132,13 @@ export async function resolveAppFrontendPlan(
     let lockedPluginKind: string | undefined;
     for (const [index, rawEnvelope] of plugin.envelopes.entries()) {
       if (!isPlainRecord(rawEnvelope)) {
-        throw new FrontendEmissionError(
-          'invalid-envelope',
-          `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`,
-        );
+        const message =
+          `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`;
+        if (diagnoseMode) {
+          recordAppLoadFailure(acc.diagnoses, plugin.identity, undefined, message);
+          continue;
+        }
+        throw new FrontendEmissionError('invalid-envelope', message);
       }
       let route: ReturnType<typeof routeEnvelope>;
       try {
@@ -142,6 +152,10 @@ export async function resolveAppFrontendPlan(
           isPlainRecord(rawEnvelope.contract) &&
           rawEnvelope.contract.family === DEVTOOLS_FAMILY.family
         ) {
+          continue;
+        }
+        if (diagnoseMode && error instanceof ContributionContractError) {
+          recordAppLoadFailure(acc.diagnoses, plugin.identity, undefined, error.message);
           continue;
         }
         throw error;
@@ -159,7 +173,7 @@ export async function resolveAppFrontendPlan(
           packageName: plugin.identity.packageName,
           diagnosis: route.diagnosis,
         });
-        if (failsInstall(APP_FAILURE_POLICY, route.diagnosis.state)) {
+        if (!diagnoseMode && failsInstall(APP_FAILURE_POLICY, route.diagnosis.state)) {
           throw new FrontendEmissionError(
             'diagnosis-blocked',
             `Installation "${plugin.identity.installationId}" declares ${route.diagnosis.family}/v${route.diagnosis.declaredMajor}, outside host window [${
@@ -172,18 +186,24 @@ export async function resolveAppFrontendPlan(
 
       const pluginKind = rawEnvelope.pluginKind;
       if (!isContributionId(pluginKind)) {
-        throw new FrontendEmissionError(
-          'invalid-envelope',
+        const message =
           `Installation "${plugin.identity.installationId}" declares invalid pluginKind ${
             JSON.stringify(pluginKind)
-          }.`,
-        );
+          }.`;
+        if (diagnoseMode) {
+          recordAppLoadFailure(acc.diagnoses, plugin.identity, undefined, message);
+          continue;
+        }
+        throw new FrontendEmissionError('invalid-envelope', message);
       }
       if (lockedPluginKind !== undefined && lockedPluginKind !== pluginKind) {
-        throw new FrontendEmissionError(
-          'invalid-envelope',
-          `Installation "${plugin.identity.installationId}" declares conflicting pluginKind values "${lockedPluginKind}" and "${pluginKind}".`,
-        );
+        const message =
+          `Installation "${plugin.identity.installationId}" declares conflicting pluginKind values "${lockedPluginKind}" and "${pluginKind}".`;
+        if (diagnoseMode) {
+          recordAppLoadFailure(acc.diagnoses, plugin.identity, undefined, message);
+          continue;
+        }
+        throw new FrontendEmissionError('invalid-envelope', message);
       }
       lockedPluginKind = pluginKind;
       const identity: ContributionIdentity = { ...plugin.identity, pluginKind };
@@ -202,10 +222,13 @@ export async function resolveAppFrontendPlan(
         budgetsByMount[identity.mountId] = rawEnvelope.budgets as FrontendBudgets;
       }
       if (!Array.isArray(rawEnvelope.contributions)) {
-        throw new FrontendEmissionError(
-          'invalid-envelope',
-          `Installation "${identity.installationId}" envelope ${index} contributions must be an array.`,
-        );
+        const message =
+          `Installation "${identity.installationId}" envelope ${index} contributions must be an array.`;
+        if (diagnoseMode) {
+          recordAppLoadFailure(acc.diagnoses, identity, undefined, message);
+          continue;
+        }
+        throw new FrontendEmissionError('invalid-envelope', message);
       }
 
       const declaredRoutes = routesByInstallation.get(identity.installationId) ?? new Map();
@@ -216,24 +239,34 @@ export async function resolveAppFrontendPlan(
       }[] = [];
 
       for (const rawItem of rawEnvelope.contributions) {
-        const base = validateAppContributionBase(rawItem, identity);
-        const fqId = fullyQualifiedContributionId(identity, base);
-        identityClaims.push({ identity, family: APP_FAMILY.family, id: base.id });
-        if (base.kind === 'nav') {
-          pendingNav.push({ identity, raw: rawItem as NavContribution });
-          continue;
+        try {
+          const base = validateAppContributionBase(rawItem, identity);
+          const fqId = fullyQualifiedContributionId(identity, base);
+          identityClaims.push({ identity, family: APP_FAMILY.family, id: base.id });
+          if (base.kind === 'nav') {
+            pendingNav.push({ identity, raw: rawItem as NavContribution });
+            continue;
+          }
+          await resolveNonNavContribution({
+            acc,
+            plugin,
+            identity,
+            pluginBase,
+            composedBase,
+            declaredRoutes,
+            kind: base.kind,
+            fqId,
+            rawItem,
+          });
+        } catch (error) {
+          if (error instanceof PathContainmentError || !diagnoseMode) throw error;
+          recordAppLoadFailure(
+            acc.diagnoses,
+            identity,
+            undefined,
+            error instanceof Error ? error.message : String(error),
+          );
         }
-        await resolveNonNavContribution({
-          acc,
-          plugin,
-          identity,
-          pluginBase,
-          composedBase,
-          declaredRoutes,
-          kind: base.kind,
-          fqId,
-          rawItem,
-        });
       }
 
       resolveNavContributions(pendingNav, declaredRoutes, acc);
@@ -257,14 +290,46 @@ export async function resolveAppFrontendPlan(
 
   const collisions = findIdentityCollisions(identityClaims);
   if (collisions.length > 0) {
-    throw new FrontendEmissionError(
-      'identity-collision',
-      `Frontend identity collision(s): ${collisions.map(formatAppIdentityCollision).join('; ')}.`,
-    );
+    if (!diagnoseMode) {
+      throw new FrontendEmissionError(
+        'identity-collision',
+        `Frontend identity collision(s): ${collisions.map(formatAppIdentityCollision).join('; ')}.`,
+      );
+    }
+    const byId = new Map(sortedPlugins.map((plugin) => [plugin.identity.installationId, plugin]));
+    for (const collision of collisions) {
+      const ids = collision.kind === 'duplicate-mount-id'
+        ? collision.installationIds
+        : [collision.installationId];
+      for (const id of ids) {
+        const owner = byId.get(id)?.identity;
+        if (owner) {
+          recordAppLoadFailure(
+            acc.diagnoses,
+            owner,
+            undefined,
+            formatAppIdentityCollision(collision),
+          );
+        }
+      }
+    }
   }
 
-  assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);
-  assertNoRouteCollisions(acc.routeClaims, hostBasePath, host.reservedPaths);
+  try {
+    assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);
+    assertNoRouteCollisions(acc.routeClaims, hostBasePath, host.reservedPaths);
+  } catch (error) {
+    if (!diagnoseMode || error instanceof PathContainmentError) throw error;
+    const owner = sortedPlugins[0]?.identity;
+    if (owner) {
+      recordAppLoadFailure(
+        acc.diagnoses,
+        owner,
+        undefined,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
 
   const orderedZones: ResolvedAppZoneContribution[] = [];
   const orderedDescriptors: ResolvedAppDescriptor[] = [];
@@ -337,32 +402,16 @@ export async function resolveAppFrontendPlan(
     cssSpecifiers: [...acc.cssSet].sort(compareCodeUnits),
     checkedModuleSpecifiers: [...acc.checkedModules].sort(compareCodeUnits),
     diagnoses: sortAppDiagnoses(acc.diagnoses),
+    missingExports: [...acc.missingExports].sort((left, right) =>
+      compareCodeUnits(left.mountId, right.mountId) ||
+      compareCodeUnits(left.fullyQualifiedId, right.fullyQualifiedId) ||
+      compareCodeUnits(left.moduleRef, right.moduleRef)
+    ),
     warnings: [...new Set(warnings)].sort(compareCodeUnits),
     budgetsByMount: Object.fromEntries(
       Object.entries(budgetsByMount).sort(([a], [b]) => compareCodeUnits(a, b)),
     ),
   };
-}
-
-function handleAppDiagnosis(
-  diagnoses: AttributedContributionDiagnosis[],
-  identity: ContributionIdentity,
-  fullyQualifiedId: string,
-  diagnosis: AttributedContributionDiagnosis['diagnosis'],
-): void {
-  diagnoses.push({
-    installationId: identity.installationId,
-    mountId: identity.mountId,
-    packageName: identity.packageName,
-    fullyQualifiedId,
-    diagnosis,
-  });
-  if (failsInstall(APP_FAILURE_POLICY, diagnosis.state)) {
-    throw new FrontendEmissionError(
-      'diagnosis-blocked',
-      `Contribution "${fullyQualifiedId}" failed zone resolution with state "${diagnosis.state}".`,
-    );
-  }
 }
 
 function recordZonePlanDiagnostics<

@@ -51,9 +51,12 @@ export async function discoverInstalledFrontendEnvelopes(
   const plugins: LoadedPluginEnvelopes[] = [];
   const probeFailures: {
     readonly installationId: string;
+    readonly mountId: string;
     readonly packageName: string;
+    readonly exportPath: string;
     readonly message: string;
   }[] = [];
+  const resolveModule = dependencies.resolveModule ?? resolveInstalledFrontendModule;
 
   for (const declared of pointers) {
     const preloaded = matchPreloadedModule(
@@ -66,29 +69,36 @@ export async function discoverInstalledFrontendEnvelopes(
       entrypointSpecifier = preloaded.target.specifier;
       envelopes = preloaded.envelopes;
     } else {
-      const target = await resolveInstalledFrontendModule(project.root.physicalPath, declared);
+      const target = await resolveModule(project.root.physicalPath, declared);
       if ('error' in target) {
         probeFailures.push({
           installationId: declared.installationId,
+          mountId: declared.installation.mountId,
           packageName: declared.packageName,
+          exportPath: declared.pointer.export,
           message: `frontend export ${declared.pointer.export}: ${target.error}`,
         });
         continue;
       }
-      const probed = await probeFrontendModule(
-        project.root.physicalPath,
-        target,
-        dependencies.process,
-        {
-          denoCommand: dependencies.denoCommand,
-          timeoutMs: ENVELOPE_PROBE_TIMEOUT_MS,
-          maxOutputBytes: ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
-        },
-      );
+      const probed = dependencies.probeModule
+        ? await dependencies.probeModule(project.root.physicalPath, target)
+        : await probeFrontendModule(
+          project.root.physicalPath,
+          target,
+          dependencies.process,
+          {
+            denoCommand: dependencies.denoCommand,
+            resolution: dependencies.resolution,
+            timeoutMs: dependencies.timeoutMs ?? ENVELOPE_PROBE_TIMEOUT_MS,
+            maxOutputBytes: dependencies.maxOutputBytes ?? ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
+          },
+        );
       if (probed.status === 'failed') {
         probeFailures.push({
           installationId: declared.installationId,
+          mountId: declared.installation.mountId,
           packageName: declared.packageName,
+          exportPath: declared.pointer.export,
           message: `frontend export ${declared.pointer.export}: ${probed.message}`,
         });
         continue;

@@ -5,6 +5,7 @@
  */
 
 export {
+  type AttributedMissingExport,
   type DiscoveredFrontendEnvelopes,
   type EnvelopeDiscoveryDependencies,
   type GenerateContributionRegistriesResult,
