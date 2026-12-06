@@ -2,14 +2,19 @@
  * `QueryIsland` — island-level TanStack Query provider.
  *
  * Every island that uses TanStack Query hooks must be wrapped in a
- * `QueryClientProvider`. `QueryIsland` wraps this with the shared singleton
- * `QueryClient` from {@link getIslandQueryClient}.
+ * `QueryClientProvider`. In the browser, `QueryIsland` supplies the shared
+ * tab-lifetime `QueryClient` from {@link getIslandQueryClient}. During SSR,
+ * `QueryIsland` creates a fresh per-render `QueryClient` (or reuses an
+ * enclosing `QueryClientProvider` context) and never reads or writes the
+ * module-level singleton.
  *
  * @module
  */
 
-import { QueryClientProvider } from '@tanstack/preact-query';
-import { getIslandQueryClient } from './query-client.ts';
+import { QueryClientContext, QueryClientProvider } from '@tanstack/preact-query';
+import { useContext, useRef } from 'preact/hooks';
+import { IS_BROWSER } from 'fresh/runtime';
+import { createIslandQueryClient, getIslandQueryClient } from './query-client.ts';
 import type { IslandQueryClient, QueryIslandChildren } from './query-types.ts';
 
 /**
@@ -18,7 +23,7 @@ import type { IslandQueryClient, QueryIslandChildren } from './query-types.ts';
 export interface QueryIslandProps {
   /** Island content. */
   children: QueryIslandChildren;
-  /** Override the shared QueryClient (for testing). */
+  /** Override the default QueryClient (for testing or custom SSR roots). */
   queryClient?: IslandQueryClient;
 }
 
@@ -42,7 +47,21 @@ export interface QueryIslandProps {
  * ```
  */
 export function QueryIsland({ children, queryClient }: QueryIslandProps): object {
-  const client = queryClient ?? getIslandQueryClient();
+  const inheritedClient = useContext(QueryClientContext);
+  const serverClientRef = useRef<IslandQueryClient | undefined>(undefined);
+
+  let client: IslandQueryClient;
+  if (queryClient) {
+    client = queryClient;
+  } else if (inheritedClient) {
+    client = inheritedClient;
+  } else if (IS_BROWSER) {
+    client = getIslandQueryClient();
+  } else {
+    serverClientRef.current ??= createIslandQueryClient();
+    client = serverClientRef.current;
+  }
+
   return (
     <QueryClientProvider client={client}>
       {children}

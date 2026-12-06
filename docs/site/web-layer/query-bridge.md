@@ -261,10 +261,10 @@ On the client, the moment you hydrate decides whether the first render sees the 
 
 - `HydrationBoundary` hydrates inside a `useEffect`, so children render once against an empty cache
   before the data arrives. Use it when the island's own fallback is acceptable for one frame.
-- Calling `hydrateFromDehydrated(getIslandQueryClient(), state)` during render, guarded so it runs
-  once, adds the entries before the children render. The
-  [live dashboard tutorial](/tutorials/live-dashboard/04-definePage-QueryIsland/) does this, so its
-  island paints without a spinner.
+- Calling `hydrateFromDehydrated(useQueryClient(), state)` during render, guarded so it runs once,
+  adds the entries to the active `<QueryIsland>` client before the children render on both SSR and
+  the browser. The [live dashboard tutorial](/tutorials/live-dashboard/04-definePage-QueryIsland/)
+  does this, so its island paints without a spinner.
 
 `QueryHydrationScript` delivers the state another way: it writes it into a
 `<script type="application/json">` tag (default id `__netscript_query_state__`) and escapes every
@@ -304,10 +304,12 @@ Two consequences follow:
 
 ## What to watch for
 
-- **`getIslandQueryClient()` does not throw on the server**, although its JSDoc says it does. It
-  creates a module-scoped client instead, and no guard stops a cross-request leak. Build a
-  per-request client with `createNetScriptQueryClient()` for prefetch, as the
-  [query cache page](/web-layer/query/#server-prefetch-and-hydration) explains.
+- **`getIslandQueryClient()` returns an isolated throwaway client on the server.** It never reads or
+  writes a module-level singleton during SSR, so hydrating or seeding into `getIslandQueryClient()`
+  during render will not reach the active `<QueryIsland>`. Use `useQueryClient()` inside an island
+  to hydrate render data, and build a per-request client with `createNetScriptQueryClient()` for
+  server prefetch, as the [query cache page](/web-layer/query/#server-prefetch-and-hydration)
+  explains.
 - **`getCachedEntry` returns `null` on a cold cache, not an empty payload.** Branch on it; a
   destructure throws.
 - **`clientKey()` returns a prefix for any falsy input, not only an omitted one.**
