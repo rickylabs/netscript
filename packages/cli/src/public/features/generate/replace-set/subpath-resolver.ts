@@ -16,6 +16,7 @@ import { createPathContainment } from '../../../../kernel/application/paths/path
 import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import type { DeclaredFrontendPointer } from '../../../../kernel/application/plugin/frontend-handshake.ts';
 import { installationSource } from '../../../../kernel/application/plugin/plugin-installation-record.ts';
+import { isPlainRecord } from './replace-set-fs.ts';
 
 const FORBIDDEN_SUBPATH_CHAR = /[^\x21-\x7e]|[%?#\\:'"`]/;
 
@@ -191,10 +192,10 @@ async function readContainedPackageConfig(
 }
 
 function readExportTarget(config: unknown, exportPath: string): string | undefined {
-  if (!isRecord(config)) return undefined;
+  if (!isPlainRecord(config)) return undefined;
   const exports = Reflect.get(config, 'exports');
   if (typeof exports === 'string') return exportPath === '.' ? exports : undefined;
-  if (!isRecord(exports) || !Object.hasOwn(exports, exportPath)) return undefined;
+  if (!isPlainRecord(exports) || !Object.hasOwn(exports, exportPath)) return undefined;
   const target = Reflect.get(exports, exportPath);
   return typeof target === 'string' ? target : undefined;
 }
@@ -210,8 +211,4 @@ async function lstatOrUndefined(path: string): Promise<Deno.FileInfo | undefined
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

@@ -100,6 +100,7 @@ async function collectPluginInstallSnapshotPaths(
     join(projectRoot, 'netscript.config.ts'),
     join(projectRoot, SCAFFOLD_FILES.DENO_JSON),
     join(projectRoot, 'deno.jsonc'),
+    join(projectRoot, 'deno.lock'),
     join(projectRoot, 'aspire'),
     join(projectRoot, pluginName),
     ...await browserAuthReconciliationPaths(projectRoot, fs),

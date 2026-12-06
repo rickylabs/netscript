@@ -19,6 +19,7 @@ import { prepareFrontendHandshakes } from '../../../../kernel/application/plugin
 import { PluginKindRegistry } from '../../../../kernel/application/registries/plugin-kind-registry.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../kernel/application/registries/template-registry.ts';
 import { ConfigError, IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
+import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import { installLocalPlugin } from '../../../../local/features/plugins/install/install-local-plugin.ts';
 import {
@@ -32,11 +33,12 @@ import { createUpdatePluginCommand } from '../../plugins/update/update-plugin-co
 import { createGeneratePluginRegistriesCommand } from '../plugins/generate-plugin-registries-command.ts';
 import {
   createContributionRegistryGenerator,
+  discoverInstalledFrontendEnvelopes,
   type GenerateContributionRegistriesResult,
   ReplaceSetTypeCheckError,
 } from '../replace-set/mod.ts';
 import { DEFAULT_APP_FRONTEND_TARGET_DIR } from './mod.ts';
-import { DEFAULT_DEVTOOLS_TARGET_DIR } from '../devtools/mod.ts';
+import { DEFAULT_DEVTOOLS_TARGET_DIR, DEVTOOLS_FILENAMES } from '../devtools/mod.ts';
 
 await DEFAULT_TEMPLATE_REGISTRY.hydrate();
 
@@ -227,10 +229,41 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
       routeId: 'healthy-home',
       viewSource: 'export const healthyValue: number = 7;\n',
     });
+    await Deno.writeTextFile(join(projectRoot, 'deno.lock'), '{\n  "version": "5"\n}\n');
 
     const fs = new DenoFileSystem();
     const process = new DenoProcess();
+    const mutatedLockJson = `${
+      JSON.stringify(
+        {
+          version: '5',
+          remote: {
+            'https://example.invalid/mutated-by-jsr-scaffold.ts':
+              '0000000000000000000000000000000000000000000000000000000000000000',
+          },
+        },
+        null,
+        2,
+      )
+    }\n`;
+    const lockMutatingProcess: ProcessPort = {
+      exec: async (command, args, options) => {
+        const result = await process.exec(command, args, options);
+        if (
+          result.code === 0 &&
+          args.some((arg) => arg.includes('pkg-broken') && arg.endsWith('scaffold.ts'))
+        ) {
+          // Simulate Deno updating projectRoot/deno.lock when executing a JSR scaffold without --no-lock.
+          await Deno.writeTextFile(join(projectRoot, 'deno.lock'), mutatedLockJson);
+        }
+        return result;
+      },
+    };
     const deps = makeInstallDependencies(fs, process);
+    const brokenInstallDeps: InstallPluginDependencies = {
+      ...deps,
+      processRunner: lockMutatingProcess,
+    };
 
     await installPlugin({
       kind: 'good',
@@ -249,9 +282,10 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
     const configBefore = await Deno.readTextFile(join(projectRoot, 'netscript.config.ts'));
     const appsettingsBefore = await Deno.readTextFile(join(projectRoot, 'appsettings.json'));
     const denoJsonBefore = await Deno.readTextFile(join(projectRoot, 'deno.json'));
+    const denoLockBefore = await Deno.readTextFile(join(projectRoot, 'deno.lock'));
     assertStringIncludes(v1Registry, 'good-home');
 
-    // Public install rollback on broken contribution.
+    // Public install rollback on broken contribution (including deno.lock mutation).
     const err = await assertRejects(
       () =>
         installPlugin({
@@ -265,7 +299,7 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
           localPath: brokenPkg,
           projectRoot,
           overwrite: false,
-        }, deps),
+        }, brokenInstallDeps),
       ReplaceSetTypeCheckError,
     );
     assertStringIncludes(err.diagnostic, 'TS2322');
@@ -276,6 +310,7 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
     assertEquals(await Deno.readTextFile(join(projectRoot, 'netscript.config.ts')), configBefore);
     assertEquals(await Deno.readTextFile(join(projectRoot, 'appsettings.json')), appsettingsBefore);
     assertEquals(await Deno.readTextFile(join(projectRoot, 'deno.json')), denoJsonBefore);
+    assertEquals(await Deno.readTextFile(join(projectRoot, 'deno.lock')), denoLockBefore);
 
     // Local contributor install also rolls back byte-identically on emission failure.
     const localErr = await assertRejects(
@@ -292,7 +327,7 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
           projectRoot,
           overwrite: false,
         }, {
-          ...deps,
+          ...brokenInstallDeps,
           pluginScaffolder: new PluginScaffolder(deps.scaffolder, fs, deps.registry!),
         }),
       ReplaceSetTypeCheckError,
@@ -301,6 +336,7 @@ Deno.test('frontend #930 lifecycle: type-broken contribution fails install, roll
     assertEquals(await fs.exists(join(projectRoot, 'plugins/broken')), false);
     assertEquals(await Deno.readTextFile(join(projectRoot, 'netscript.config.ts')), configBefore);
     assertEquals(await Deno.readTextFile(join(projectRoot, 'appsettings.json')), appsettingsBefore);
+    assertEquals(await Deno.readTextFile(join(projectRoot, 'deno.lock')), denoLockBefore);
 
     // Following healthy install succeeds without manual cleanup.
     await installPlugin({
@@ -523,16 +559,20 @@ Deno.test('frontend #930 lifecycle: install, generate plugins, update, and remov
   }
 });
 
-Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails plugin install, preserves previous DevTools set, and surfaces diagnostic and emitter warnings', async () => {
+Deno.test('devtools RFC 0005 policy: excludes only broken installations into devtools.diagnosis.json, lands valid siblings, and removes departed plugins with zero orphans', async () => {
   const root = await Deno.makeTempDir({ prefix: 'netscript-dt-policy-' });
+  const freshProjectRoot = join(root, 'fresh-project');
   const projectRoot = join(root, 'project');
-  const goodPkg = join(root, 'pkg-good-dt');
-  const brokenModulePkg = join(root, 'pkg-broken-dt-module');
-  const badOrderPkg = join(root, 'pkg-bad-dt-order');
+  const alphaPkg = join(root, 'pkg-alpha');
+  const betaPkg = join(root, 'pkg-beta');
+  const gammaPkg = join(root, 'pkg-gamma');
+  const badOrderPkg = join(root, 'pkg-bad-order');
+  await Deno.mkdir(freshProjectRoot, { recursive: true });
   await Deno.mkdir(projectRoot, { recursive: true });
   try {
+    await writeLifecycleProject(freshProjectRoot);
     await writeLifecycleProject(projectRoot);
-    await writeThirdPartyFrontendPackage(goodPkg, {
+    await writeThirdPartyFrontendPackage(alphaPkg, {
       packageName: '@acme/plugin-alpha',
       pluginKind: 'alpha',
       routeId: 'alpha-home',
@@ -540,13 +580,20 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
       includeDevtools: true,
       devtoolsBase: '/ignored-custom-base',
     });
-    await writeThirdPartyFrontendPackage(brokenModulePkg, {
-      packageName: '@acme/plugin-broken-dt',
-      pluginKind: 'broken-dt',
-      routeId: 'broken-dt-home',
+    await writeThirdPartyFrontendPackage(betaPkg, {
+      packageName: '@acme/plugin-beta',
+      pluginKind: 'beta',
+      routeId: 'beta-home',
       viewSource: 'export const healthyAppRoute = true;\n',
       includeDevtools: true,
       devtoolsPanelSource: 'export const brokenPanel: number = "not-a-number";\n',
+    });
+    await writeThirdPartyFrontendPackage(gammaPkg, {
+      packageName: '@acme/plugin-gamma',
+      pluginKind: 'gamma',
+      routeId: 'gamma-home',
+      viewSource: 'export const gamma = 3;\n',
+      includeDevtools: true,
     });
     await writeThirdPartyFrontendPackage(badOrderPkg, {
       packageName: '@acme/plugin-bad-order',
@@ -561,8 +608,44 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
     const process = new DenoProcess();
     const deps = makeInstallDependencies(fs, process);
 
-    // 1. Install healthy plugin declaring ignored DevTools `base` -> surfaces emitter warning.
-    const goodInstall = await installPlugin({
+    // 0. Fresh project with NO prior DevTools directory: installing broken beta succeeds, emits
+    //    empty valid registry + load-failure diagnosis, and never claims a prior set was preserved.
+    const freshInstall = await installPlugin({
+      kind: 'beta',
+      pluginName: 'beta',
+      serviceReferences: [],
+      pluginReferences: [],
+      noDb: true,
+      includeSamples: false,
+      skipConfirmation: true,
+      localPath: betaPkg,
+      projectRoot: freshProjectRoot,
+      overwrite: false,
+    }, deps);
+    assertEquals(
+      freshInstall.contributionWarnings?.some((warning) =>
+        warning.includes('beta') &&
+        warning.includes('exclude-and-diagnose') &&
+        !warning.includes('previous DevTools registry preserved')
+      ),
+      true,
+    );
+    const freshDiag = JSON.parse(
+      await Deno.readTextFile(
+        join(freshProjectRoot, DEFAULT_DEVTOOLS_TARGET_DIR, 'devtools.diagnosis.json'),
+      ),
+    );
+    assertEquals(freshDiag.diagnoses.length, 1);
+    assertEquals(freshDiag.diagnoses[0].installationId, 'beta');
+    assertEquals(freshDiag.diagnoses[0].diagnosis.state, 'load-failure');
+    assertStringIncludes(freshDiag.diagnoses[0].diagnosis.message, 'TS2322');
+    assertEquals(
+      freshDiag.diagnoses[0].diagnosis.message.includes('.staging/devtools-'),
+      false,
+    );
+
+    // 1. Install healthy alpha declaring ignored DevTools `base` -> surfaces emitter warning.
+    const alphaInstall = await installPlugin({
       kind: 'alpha',
       pluginName: 'alpha',
       serviceReferences: [],
@@ -570,19 +653,18 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
       noDb: true,
       includeSamples: false,
       skipConfirmation: true,
-      localPath: goodPkg,
+      localPath: alphaPkg,
       projectRoot,
       overwrite: false,
     }, deps);
     assertEquals(
-      goodInstall.contributionWarnings?.some((warning) => warning.includes('base')),
+      alphaInstall.contributionWarnings?.some((warning) => warning.includes('base')),
       true,
     );
 
     const appDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
     const dtDir = join(projectRoot, DEFAULT_DEVTOOLS_TARGET_DIR);
-    const v1DevtoolsRegistry = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
-    assertStringIncludes(v1DevtoolsRegistry, 'alpha');
+    assertStringIncludes(await Deno.readTextFile(join(dtDir, 'devtools.registry.ts')), 'alpha');
 
     // Explicit `generate plugins` also surfaces non-fatal emitter warnings on healthy runs.
     const genWarnings: string[] = [];
@@ -602,7 +684,7 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
       true,
     );
 
-    // 2. Install plugin with broken DevTools panel module via `plugin install` command -> succeeds!
+    // 2. Install beta (type-broken DevTools panel) via `plugin install` command -> succeeds!
     const installOutput: string[] = [];
     const installCmd = createPluginInstallCommand({
       installPluginDependencies: deps,
@@ -610,45 +692,78 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
       print: (line) => installOutput.push(line),
     });
     await installCmd.parse([
-      'broken-dt',
+      'beta',
       '--name',
-      'broken-dt',
+      'beta',
       '--no-db',
       '--no-samples',
       '--skip-confirmation',
       '--local-path',
-      brokenModulePkg,
+      betaPkg,
       '--project-root',
       projectRoot,
     ]);
 
-    // Plugin persisted, healthy `app` sibling emitted, prior DevTools set preserved intact, warning printed!
+    assertEquals(await fs.exists(join(projectRoot, 'plugins/beta/scaffold.plugin.json')), true);
+    const appAfterBeta = await Deno.readTextFile(join(appDir, 'frontend.registry.ts'));
+    assertStringIncludes(appAfterBeta, 'alpha-home');
+    assertStringIncludes(appAfterBeta, 'beta-home');
+    const dtAfterBeta = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
+    assertStringIncludes(dtAfterBeta, 'alpha/inspect/v1');
     assertEquals(
-      await fs.exists(join(projectRoot, 'plugins/broken-dt/scaffold.plugin.json')),
+      (await Deno.readTextFile(join(dtDir, 'devtools.check.ts'))).includes('pkg-beta'),
+      false,
+    );
+    const diagAfterBeta = JSON.parse(
+      await Deno.readTextFile(join(dtDir, 'devtools.diagnosis.json')),
+    );
+    assertEquals(
+      diagAfterBeta.diagnoses.some((entry: {
+        installationId: string;
+        fullyQualifiedId?: string;
+        diagnosis: { state: string; module?: string; message: string };
+      }) =>
+        entry.installationId === 'beta' &&
+        entry.fullyQualifiedId === 'beta/inspect/v1' &&
+        entry.diagnosis.state === 'load-failure' &&
+        entry.diagnosis.module?.endsWith('panel.ts') === true &&
+        entry.diagnosis.message.includes('TS2322')
+      ),
       true,
     );
-    const appAfterBrokenDt = await Deno.readTextFile(join(appDir, 'frontend.registry.ts'));
-    assertStringIncludes(appAfterBrokenDt, 'alpha-home');
-    assertStringIncludes(appAfterBrokenDt, 'broken-dt-home');
-    assertEquals(await Deno.readTextFile(join(dtDir, 'devtools.registry.ts')), v1DevtoolsRegistry);
     assertEquals(
       installOutput.some((line) =>
         line.startsWith('Warning:') &&
+        line.includes('beta') &&
         line.includes('exclude-and-diagnose') &&
-        line.includes('panel.ts')
+        line.includes('panel.ts') &&
+        !line.includes('previous DevTools registry preserved')
       ),
       true,
     );
 
-    // 3. Explicit `generate plugins` (mode: 'generate') still surfaces the broken DevTools failure as ConfigError.
-    const genErr = await assertRejects(
-      () => genCmd.parse(['--project-root', projectRoot]),
-      ConfigError,
-    );
-    assertStringIncludes(genErr.message, 'TS2322');
-    assertEquals(await Deno.readTextFile(join(dtDir, 'devtools.registry.ts')), v1DevtoolsRegistry);
+    // 3. Install healthy gamma while broken beta is still installed -> gamma MUST land in DevTools!
+    await installPlugin({
+      kind: 'gamma',
+      pluginName: 'gamma',
+      serviceReferences: [],
+      pluginReferences: [],
+      noDb: true,
+      includeSamples: false,
+      skipConfirmation: true,
+      localPath: gammaPkg,
+      projectRoot,
+      overwrite: false,
+    }, deps);
+    const dtAfterGamma = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
+    assertStringIncludes(dtAfterGamma, 'alpha/inspect/v1');
+    assertStringIncludes(dtAfterGamma, 'gamma/inspect/v1');
+    const checkAfterGamma = await Deno.readTextFile(join(dtDir, 'devtools.check.ts'));
+    assertStringIncludes(checkAfterGamma, 'pkg-alpha');
+    assertStringIncludes(checkAfterGamma, 'pkg-gamma');
+    assertEquals(checkAfterGamma.includes('pkg-beta'), false);
 
-    // 4. Out-of-range DevTools `order: 999` validation failure also succeeds during `plugin install` with diagnostic warning.
+    // 4. Install bad-order (L6 order: 999) -> alpha & gamma stay active, both beta & bad-order diagnosed.
     const badOrderInstall = await installPlugin({
       kind: 'bad-order',
       pluginName: 'bad-order',
@@ -667,7 +782,160 @@ Deno.test('devtools RFC 0005 policy: broken DevTools contribution never fails pl
       ),
       true,
     );
-    assertEquals(await Deno.readTextFile(join(dtDir, 'devtools.registry.ts')), v1DevtoolsRegistry);
+    const diagAfterBadOrder = JSON.parse(
+      await Deno.readTextFile(join(dtDir, 'devtools.diagnosis.json')),
+    );
+    const diagnosedIds = diagAfterBadOrder.diagnoses.map(
+      (entry: { installationId: string }) => entry.installationId,
+    );
+    assertEquals(diagnosedIds.includes('beta'), true);
+    assertEquals(diagnosedIds.includes('bad-order'), true);
+
+    // 5. Remove alpha while beta & bad-order remain broken -> alpha is GONE from EVERY DevTools file,
+    //    gamma remains active, beta & bad-order remain diagnosed, and devtools.check.ts passes deno check!
+    await removePlugin(
+      { pluginName: 'alpha', projectRoot, skipDispatch: true },
+      {
+        fs,
+        workspaceMutator: new PluginWorkspaceMutator(fs),
+        dispatchPort: { dispatch: () => Promise.resolve({ code: 0, stdout: '', stderr: '' }) },
+        processRunner: process,
+        formatter: new DenoGeneratedSourceFormatter(process),
+        generateFrontendRegistries: deps.generateFrontendRegistries,
+      },
+    );
+
+    for (const fileName of DEVTOOLS_FILENAMES) {
+      const content = await Deno.readTextFile(join(dtDir, fileName));
+      assertEquals(
+        content.includes('alpha'),
+        false,
+        `Expected removed plugin "alpha" to be completely absent from ${fileName}, got:\n${content}`,
+      );
+    }
+    const dtAfterRemove = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
+    assertStringIncludes(dtAfterRemove, 'gamma/inspect/v1');
+    const diagAfterRemove = JSON.parse(
+      await Deno.readTextFile(join(dtDir, 'devtools.diagnosis.json')),
+    );
+    assertEquals(
+      diagAfterRemove.diagnoses.some((entry: {
+        installationId: string;
+        diagnosis: { state: string };
+      }) => entry.installationId === 'beta' && entry.diagnosis.state === 'load-failure'),
+      true,
+    );
+    const dtCheckResult = await process.exec(
+      Deno.execPath(),
+      ['check', '--unstable-kv', '--no-lock', join(dtDir, 'devtools.check.ts')],
+      { cwd: projectRoot },
+    );
+    assertEquals(dtCheckResult.code, 0, dtCheckResult.stderr);
+
+    // 6. Explicit `generate plugins` (mode: 'generate') still surfaces DevTools failure as ConfigError
+    //    and leaves the live DevTools replace-set untouched.
+    const dtRegistryBeforeGen = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
+    await assertRejects(
+      () => genCmd.parse(['--project-root', projectRoot]),
+      ConfigError,
+    );
+    assertEquals(await Deno.readTextFile(join(dtDir, 'devtools.registry.ts')), dtRegistryBeforeGen);
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('contribution generator recovers stranded .staging/<family>-*.backup with zero remaining pointers and absent targetDir', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-inactive-recovery-' });
+  const projectRoot = join(root, 'project');
+  const outsideDir = join(root, 'outside');
+  const pkgRoot = join(root, 'pkg-alpha');
+  await Deno.mkdir(projectRoot, { recursive: true });
+  await Deno.mkdir(outsideDir, { recursive: true });
+  try {
+    await writeLifecycleProject(projectRoot);
+    await writeThirdPartyFrontendPackage(pkgRoot, {
+      packageName: '@acme/plugin-alpha',
+      pluginKind: 'alpha',
+      routeId: 'alpha-home',
+      viewSource: 'export const alpha = 1;\n',
+      includeDevtools: true,
+    });
+
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const deps = makeInstallDependencies(fs, process);
+
+    await installPlugin({
+      kind: 'alpha',
+      pluginName: 'alpha',
+      serviceReferences: [],
+      pluginReferences: [],
+      noDb: true,
+      includeSamples: false,
+      skipConfirmation: true,
+      localPath: pkgRoot,
+      projectRoot,
+      overwrite: false,
+    }, deps);
+
+    // Remove the only plugin's manifest (zero remaining pointers), then simulate a kill between
+    // Rename 1 (target -> .staging/<family>-*.backup) and Rename 2 (staging -> target) for both
+    // families so neither live targetDir exists and zero pointers remain.
+    await Deno.remove(join(projectRoot, 'plugins/alpha'), { recursive: true });
+    const appDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+    const dtDir = join(projectRoot, DEFAULT_DEVTOOLS_TARGET_DIR);
+    const stagingDir = join(projectRoot, '.netscript/generated/.staging');
+    await Deno.mkdir(stagingDir, { recursive: true });
+    await Deno.rename(appDir, join(stagingDir, 'app-000000000001-deadbeef.backup'));
+    await Deno.mkdir(join(stagingDir, 'app-000000000001-deadbeef'), { recursive: true });
+    await Deno.rename(dtDir, join(stagingDir, 'devtools-000000000001-deadbeef.backup'));
+    await Deno.mkdir(join(stagingDir, 'devtools-000000000001-deadbeef'), { recursive: true });
+    assertEquals(await fs.exists(appDir), false);
+    assertEquals(await fs.exists(dtDir), false);
+
+    // Next generator run sees zero pointers and absent targetDirs, yet recovers both families and
+    // converges them to valid empty replace-sets with zero staging leftovers.
+    const generated = await deps.generateFrontendRegistries!({
+      projectRoot,
+      dryRun: false,
+      mode: 'generate',
+    });
+    assertEquals(generated.app?.outcome, 'written');
+    assertEquals(generated.devtools?.outcome, 'written');
+    assertEquals(await fs.exists(stagingDir), false);
+
+    const appCheck = await Deno.readTextFile(join(appDir, 'frontend.check.ts'));
+    const dtCheck = await Deno.readTextFile(join(dtDir, 'devtools.check.ts'));
+    assertEquals(appCheck.includes('pkg-alpha'), false);
+    assertEquals(dtCheck.includes('pkg-alpha'), false);
+    for (
+      const checkPath of [
+        join(appDir, 'frontend.check.ts'),
+        join(dtDir, 'devtools.check.ts'),
+      ]
+    ) {
+      const check = await process.exec(
+        Deno.execPath(),
+        ['check', '--unstable-kv', '--no-lock', checkPath],
+        { cwd: projectRoot },
+      );
+      assertEquals(check.code, 0, check.stderr);
+    }
+
+    // Symlinked backup pointing outside projectRoot is still rejected even when inactive.
+    await Deno.remove(appDir, { recursive: true });
+    await Deno.mkdir(stagingDir, { recursive: true });
+    await Deno.symlink(outsideDir, join(stagingDir, 'app-evil.backup'));
+    await assertRejects(
+      () =>
+        deps.generateFrontendRegistries!({
+          projectRoot,
+          dryRun: false,
+          mode: 'generate',
+        }),
+      PathContainmentError,
+    );
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => undefined);
   }
@@ -705,10 +973,18 @@ Deno.test('generate plugins probes each installed frontend module once through s
     }, installDeps);
 
     let probeRunCalls = 0;
+    const handshakeProbeBudgets: {
+      readonly timeoutMs?: number;
+      readonly maxOutputBytes?: number;
+    }[] = [];
     const countingProcess: ProcessPort = {
       exec: async (command, args, options) => {
         if (args[0] === 'run') {
           probeRunCalls += 1;
+          handshakeProbeBudgets.push({
+            timeoutMs: options?.timeoutMs,
+            maxOutputBytes: options?.maxOutputBytes,
+          });
         }
         return await realProcess.exec(command, args, options);
       },
@@ -742,6 +1018,27 @@ Deno.test('generate plugins probes each installed frontend module once through s
     await genCmd.parse(['--project-root', projectRoot]);
 
     assertEquals(probeRunCalls, 1);
+    assertEquals(handshakeProbeBudgets, [{ timeoutMs: 5_000, maxOutputBytes: 1024 * 1024 }]);
+
+    // Direct envelope discovery (without preloadedModules) uses the 15 s / 2 MiB envelope budget.
+    const directBudgets: { readonly timeoutMs?: number; readonly maxOutputBytes?: number }[] = [];
+    const directProcess: ProcessPort = {
+      exec: async (command, args, options) => {
+        if (args[0] === 'run') {
+          directBudgets.push({
+            timeoutMs: options?.timeoutMs,
+            maxOutputBytes: options?.maxOutputBytes,
+          });
+        }
+        return await realProcess.exec(command, args, options);
+      },
+    };
+    const discoveredDirect = await discoverInstalledFrontendEnvelopes(projectRoot, {
+      fs,
+      process: directProcess,
+    });
+    assertEquals(discoveredDirect.plugins.length, 1);
+    assertEquals(directBudgets, [{ timeoutMs: 15_000, maxOutputBytes: 2 * 1024 * 1024 }]);
     assertEquals(
       await fs.exists(join(projectRoot, '.netscript/generated/frontend.handshake.json')),
       true,

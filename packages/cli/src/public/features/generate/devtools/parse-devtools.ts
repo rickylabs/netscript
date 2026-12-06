@@ -17,7 +17,10 @@ import {
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
 import { resolvePluginSubpathSpecifier } from '../replace-set/subpath-resolver.ts';
+import { compareCodeUnits, isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import { DEFAULT_DEVTOOLS_ROUTE_BASE, DevToolsEmissionError } from './contracts.ts';
+
+export { compareCodeUnits, isPlainRecord };
 
 const DEVTOOLS_KIND_SET: ReadonlySet<string> = new Set(DEVTOOLS_KINDS);
 
@@ -43,6 +46,8 @@ export function parseDevToolsBase(
     throw new DevToolsEmissionError(
       'invalid-contribution',
       `Installation "${identity.installationId}" contains a non-object DevTools contribution.`,
+      undefined,
+      { installationIds: [identity.installationId] },
     );
   }
   const kindRaw = rawItem.kind ?? 'panel';
@@ -52,6 +57,8 @@ export function parseDevToolsBase(
       `Installation "${identity.installationId}" declares unknown DevTools kind ${
         JSON.stringify(kindRaw)
       }.`,
+      undefined,
+      { installationIds: [identity.installationId] },
     );
   }
   try {
@@ -65,24 +72,26 @@ export function parseDevToolsBase(
         'invalid-contribution',
         `Installation "${identity.installationId}": ${error.message}`,
         error,
+        { installationIds: [identity.installationId] },
       );
     }
     throw error;
   }
+  const fqId = `${identity.mountId}/${String(rawItem.id)}/v${String(rawItem.apiMajor)}`;
   if (typeof rawItem.title !== 'string' || rawItem.title.length === 0) {
     throw new DevToolsEmissionError(
       'invalid-contribution',
-      `DevTools contribution "${identity.mountId}/${String(rawItem.id)}/v${
-        String(rawItem.apiMajor)
-      }" requires a non-empty title.`,
+      `DevTools contribution "${fqId}" requires a non-empty title.`,
+      undefined,
+      { installationIds: [identity.installationId], fullyQualifiedId: fqId },
     );
   }
   if (typeof rawItem.zone !== 'string' || rawItem.zone.length === 0) {
     throw new DevToolsEmissionError(
       'invalid-contribution',
-      `DevTools contribution "${identity.mountId}/${String(rawItem.id)}/v${
-        String(rawItem.apiMajor)
-      }" requires a target zone.`,
+      `DevTools contribution "${fqId}" requires a target zone.`,
+      undefined,
+      { installationIds: [identity.installationId], fullyQualifiedId: fqId },
     );
   }
   return {
@@ -99,7 +108,11 @@ export function parseDevToolsBase(
 }
 
 /** Enforce L6 (RFC 0005 §6): out-of-range `order` is a generate-time error, never clamped. */
-export function assertDevToolsOrder(rawOrder: unknown, subject: string): void {
+export function assertDevToolsOrder(
+  rawOrder: unknown,
+  subject: string,
+  installationId?: string,
+): void {
   if (rawOrder === undefined) return;
   try {
     if (isPlainRecord(rawOrder) && typeof rawOrder.__nsNonFiniteNumber === 'string') {
@@ -112,7 +125,15 @@ export function assertDevToolsOrder(rawOrder: unknown, subject: string): void {
     assertContributionOrder(rawOrder as number, subject);
   } catch (error) {
     if (error instanceof ContributionContractError) {
-      throw new DevToolsEmissionError('order-out-of-range', error.message, error);
+      throw new DevToolsEmissionError(
+        'order-out-of-range',
+        error.message,
+        error,
+        {
+          ...(installationId ? { installationIds: [installationId] } : {}),
+          fullyQualifiedId: subject,
+        },
+      );
     }
     throw error;
   }
@@ -123,10 +144,13 @@ export function parseDevToolsProcedure(
   raw: unknown,
   identity: ContributionIdentity,
 ): DevToolsProcedureReference {
+  const attribution = { installationIds: [identity.installationId] } as const;
   if (!isPlainRecord(raw)) {
     throw new DevToolsEmissionError(
       'invalid-procedure',
       `DevTools installation "${identity.mountId}" declares a non-object procedure reference.`,
+      undefined,
+      attribution,
     );
   }
   const protocol = raw.protocol;
@@ -138,6 +162,8 @@ export function parseDevToolsProcedure(
     throw new DevToolsEmissionError(
       'invalid-procedure',
       `DevTools installation "${identity.mountId}" procedure requires protocol { family: "netscript.devtools-data", major: 1 }.`,
+      undefined,
+      attribution,
     );
   }
   const id = raw.id;
@@ -148,6 +174,8 @@ export function parseDevToolsProcedure(
     throw new DevToolsEmissionError(
       'invalid-procedure',
       `DevTools installation "${identity.mountId}" procedure id must use "<namespace>:<name>" format.`,
+      undefined,
+      attribution,
     );
   }
   const namespace = id.slice(0, id.indexOf(':'));
@@ -155,6 +183,8 @@ export function parseDevToolsProcedure(
     throw new DevToolsEmissionError(
       'invalid-procedure',
       `DevTools procedure "${id}" namespace "${namespace}" must match mountId "${identity.mountId}" or pluginKind "${identity.pluginKind}".`,
+      undefined,
+      attribution,
     );
   }
   if (kind !== 'read') {
@@ -163,6 +193,8 @@ export function parseDevToolsProcedure(
       `DevTools procedure "${id}" declares kind ${
         JSON.stringify(kind)
       }; DevTools v1 serves "read" procedures only.`,
+      undefined,
+      attribution,
     );
   }
   if (
@@ -172,6 +204,8 @@ export function parseDevToolsProcedure(
     throw new DevToolsEmissionError(
       'invalid-procedure',
       `DevTools procedure "${id}" requires non-empty module and export.`,
+      undefined,
+      attribution,
     );
   }
   return {
@@ -195,6 +229,12 @@ export async function resolveDevToolsSubpath(
     throw new DevToolsEmissionError(
       'missing-export',
       `DevTools contribution "${subject}": ${resolved.message}`,
+      undefined,
+      {
+        installationIds: [plugin.identity.installationId],
+        fullyQualifiedId: subject,
+        module: moduleRef,
+      },
     );
   }
   return resolved.specifier;
@@ -244,14 +284,4 @@ export function formatDevToolsCollision(
     return `duplicate contribution id "${collision.id}" in (${collision.installationId}, ${collision.family})`;
   }
   return `conflicting installation "${collision.installationId}"`;
-}
-
-/** Compare two strings by UTF-16 code unit, never locale collation. */
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-/** Guard for plain object records. */
-export function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

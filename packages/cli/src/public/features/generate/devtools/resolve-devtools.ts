@@ -73,6 +73,10 @@ export async function resolveDevToolsPlan(
   plugins: readonly LoadedPluginEnvelopes[],
   hostConfig: DevToolsEmitterHostConfig,
   fs: FileSystemPort,
+  extras?: {
+    readonly diagnoses?: readonly AttributedDevToolsDiagnosis[];
+    readonly warnings?: readonly string[];
+  },
 ): Promise<ResolvedDevToolsPlan> {
   const host = buildDevToolsHostDescriptor(hostConfig);
   const devtoolsBase = normalizeDevToolsBase(hostConfig.devtoolsBase);
@@ -97,6 +101,8 @@ export async function resolveDevToolsPlan(
         throw new DevToolsEmissionError(
           'invalid-envelope',
           `Installation "${plugin.identity.installationId}" envelope ${index} must be an object.`,
+          undefined,
+          { installationIds: [plugin.identity.installationId] },
         );
       }
       let route: ReturnType<typeof routeEnvelope>;
@@ -111,6 +117,7 @@ export async function resolveDevToolsPlan(
             'invalid-envelope',
             `Installation "${plugin.identity.installationId}" envelope ${index} has invalid contract: ${error.message}`,
             error,
+            { installationIds: [plugin.identity.installationId] },
           );
         }
         throw error;
@@ -133,6 +140,8 @@ export async function resolveDevToolsPlan(
           `Installation "${plugin.identity.installationId}" declares invalid pluginKind ${
             JSON.stringify(pluginKind)
           }.`,
+          undefined,
+          { installationIds: [plugin.identity.installationId] },
         );
       }
       const identity: ContributionIdentity = { ...plugin.identity, pluginKind };
@@ -151,13 +160,15 @@ export async function resolveDevToolsPlan(
         throw new DevToolsEmissionError(
           'invalid-envelope',
           `Installation "${identity.installationId}" DevTools envelope ${index} contributions must be an array.`,
+          undefined,
+          { installationIds: [identity.installationId] },
         );
       }
 
       for (const rawItem of rawEnvelope.contributions) {
         const parsed = parseDevToolsBase(rawItem, identity);
         const fqId = fullyQualifiedContributionId(identity, parsed);
-        assertDevToolsOrder(parsed.rawOrder, fqId);
+        assertDevToolsOrder(parsed.rawOrder, fqId, identity.installationId);
         identityClaims.push({ identity, family: DEVTOOLS_FAMILY.family, id: parsed.id });
 
         const target = resolveZoneTarget(parsed.zone, {
@@ -256,9 +267,19 @@ export async function resolveDevToolsPlan(
 
   const collisions = findIdentityCollisions(identityClaims);
   if (collisions.length > 0) {
+    const collidingIds = new Set<string>();
+    for (const collision of collisions) {
+      if (collision.kind === 'duplicate-mount-id') {
+        for (const id of collision.installationIds) collidingIds.add(id);
+      } else {
+        collidingIds.add(collision.installationId);
+      }
+    }
     throw new DevToolsEmissionError(
       'identity-collision',
       `DevTools identity collision(s): ${collisions.map(formatDevToolsCollision).join('; ')}.`,
+      undefined,
+      { installationIds: [...collidingIds].sort(compareCodeUnits) },
     );
   }
 
@@ -305,11 +326,13 @@ export async function resolveDevToolsPlan(
     islandSpecifiers: [...islandSet].sort(compareCodeUnits),
     cssSpecifiers: [...cssSet].sort(compareCodeUnits),
     checkedModuleSpecifiers: [...checkedModules].sort(compareCodeUnits),
-    diagnoses: [...diagnoses].sort((left, right) =>
+    diagnoses: [...diagnoses, ...(extras?.diagnoses ?? [])].sort((left, right) =>
       compareCodeUnits(left.mountId, right.mountId) ||
+      compareCodeUnits(left.installationId, right.installationId) ||
       compareCodeUnits(left.fullyQualifiedId ?? '', right.fullyQualifiedId ?? '') ||
-      compareCodeUnits(left.diagnosis.state, right.diagnosis.state)
+      compareCodeUnits(left.diagnosis.state, right.diagnosis.state) ||
+      compareCodeUnits(JSON.stringify(left.diagnosis), JSON.stringify(right.diagnosis))
     ),
-    warnings: [...new Set(warnings)].sort(compareCodeUnits),
+    warnings: [...new Set([...warnings, ...(extras?.warnings ?? [])])].sort(compareCodeUnits),
   };
 }

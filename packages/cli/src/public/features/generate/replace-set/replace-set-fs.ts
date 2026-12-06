@@ -222,6 +222,11 @@ export function compareCodeUnits(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
+/** Narrow an unknown value to a non-null, non-array plain record. */
+export function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 async function collectRelativeFileNames(
   directory: string,
   prefix: string,

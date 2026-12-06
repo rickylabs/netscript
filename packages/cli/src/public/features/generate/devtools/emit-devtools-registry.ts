@@ -23,14 +23,17 @@ import { resolveDevToolsPlan } from './resolve-devtools.ts';
 /**
  * Emit the DevTools contribution registry transactionally:
  * discover -> resolve & validate (incl. L6 `order` range) -> render -> stage -> `deno check`
- * (`devtools.check.ts`) -> atomic swap or skip / rollback.
+ * (`devtools.check.ts`) -> two-rename swap or skip / rollback.
  */
 export async function emitDevtoolsRegistry(
   input: EmitDevToolsRegistryInput,
   dependencies: EmitDevToolsRegistryDependencies,
 ): Promise<EmitDevToolsRegistryResult> {
   const plugins = input.plugins ?? await loadInstalledPlugins(input.projectRoot, dependencies);
-  const plan = await resolveDevToolsPlan(plugins, input.host ?? {}, dependencies.fs);
+  const plan = await resolveDevToolsPlan(plugins, input.host ?? {}, dependencies.fs, {
+    diagnoses: input.extraDiagnoses,
+    warnings: input.extraWarnings,
+  });
   const files = renderDevToolsReplaceSet(plan);
   const transaction = await executeTransactionalReplaceSet(
     {

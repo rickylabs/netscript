@@ -59,6 +59,10 @@ export interface EmitDevToolsRegistryInput {
   readonly host?: DevToolsEmitterHostConfig;
   /** Optional pre-loaded plugin envelopes (bypasses out-of-process discovery when supplied). */
   readonly plugins?: readonly LoadedPluginEnvelopes[];
+  /** Optional pre-attributed diagnoses (such as lifecycle `load-failure` exclusions) merged into `devtools.diagnosis.json`. */
+  readonly extraDiagnoses?: readonly AttributedDevToolsDiagnosis[];
+  /** Optional extra non-fatal warnings merged into `devtools.diagnosis.json` and returned to callers. */
+  readonly extraWarnings?: readonly string[];
   /** When `true`, stage and type-check without swapping into `targetDir`. */
   readonly dryRun?: boolean;
 }
@@ -140,6 +144,16 @@ export interface EmitDevToolsRegistryResult {
   readonly contributionCount: number;
 }
 
+/** Attribution metadata linking a {@link DevToolsEmissionError} to the offending installation(s). */
+export interface DevToolsErrorAttribution {
+  /** Offending installation id(s), when attributable. */
+  readonly installationIds?: readonly string[];
+  /** Offending fully-qualified contribution id, when attributable. */
+  readonly fullyQualifiedId?: string;
+  /** Offending module export or specifier, when attributable. */
+  readonly module?: string;
+}
+
 /** Generate-time error raised on invalid DevTools identity, order, procedure, or discovery state. */
 export class DevToolsEmissionError extends Error {
   /** Machine-readable error code. */
@@ -151,10 +165,18 @@ export class DevToolsEmissionError extends Error {
     | 'order-out-of-range'
     | 'invalid-procedure'
     | 'missing-export';
+  /** Optional structured attribution for per-installation lifecycle exclusion. */
+  readonly attribution?: DevToolsErrorAttribution;
 
-  constructor(code: DevToolsEmissionError['code'], message: string, cause?: unknown) {
+  constructor(
+    code: DevToolsEmissionError['code'],
+    message: string,
+    cause?: unknown,
+    attribution?: DevToolsErrorAttribution,
+  ) {
     super(message, { cause });
     this.name = 'DevToolsEmissionError';
     this.code = code;
+    this.attribution = attribution;
   }
 }

@@ -11,6 +11,7 @@ export {
   DEVTOOLS_FILENAMES,
   DevToolsEmissionError,
   type DevToolsEmitterHostConfig,
+  type DevToolsErrorAttribution,
   type EmitDevToolsRegistryDependencies,
   type EmitDevToolsRegistryInput,
   type EmitDevToolsRegistryResult,
@@ -21,3 +22,4 @@ export {
 export { buildDevToolsHostDescriptor, resolveDevToolsPlan } from './resolve-devtools.ts';
 export { renderDevToolsReplaceSet } from './render-devtools.ts';
 export { emitDevtoolsRegistry } from './emit-devtools-registry.ts';
+export { emitDevtoolsAdvisoryLifecycle, pluginHasDevtoolsEnvelope } from './advisory-lifecycle.ts';

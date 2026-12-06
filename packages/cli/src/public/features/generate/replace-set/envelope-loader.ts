@@ -24,8 +24,12 @@ import type {
   EnvelopeDiscoveryDependencies,
   LoadedPluginEnvelopes,
 } from './contracts.ts';
+import { compareCodeUnits, isPlainRecord } from './replace-set-fs.ts';
 
 export { resolvePluginSubpathSpecifier } from './subpath-resolver.ts';
+
+const ENVELOPE_PROBE_TIMEOUT_MS = 15_000;
+const ENVELOPE_PROBE_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 
 /**
  * Discover every installed plugin's frontend envelopes out-of-process.
@@ -75,7 +79,11 @@ export async function discoverInstalledFrontendEnvelopes(
         project.root.physicalPath,
         target,
         dependencies.process,
-        { denoCommand: dependencies.denoCommand },
+        {
+          denoCommand: dependencies.denoCommand,
+          timeoutMs: ENVELOPE_PROBE_TIMEOUT_MS,
+          maxOutputBytes: ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
+        },
       );
       if (probed.status === 'failed') {
         probeFailures.push({
@@ -127,17 +135,11 @@ function matchPreloadedModule(
 
 function readPluginKind(envelopes: readonly unknown[]): string | undefined {
   for (const envelope of envelopes) {
-    if (isRecord(envelope) && typeof envelope.pluginKind === 'string' && envelope.pluginKind) {
+    if (
+      isPlainRecord(envelope) && typeof envelope.pluginKind === 'string' && envelope.pluginKind
+    ) {
       return envelope.pluginKind;
     }
   }
   return undefined;
-}
-
-function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

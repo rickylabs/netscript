@@ -16,10 +16,8 @@ const MODULE_RESULT_PREFIX = 'NETSCRIPT_FRONTEND_MODULE=';
 const RESULT_SCHEMA_VERSION = 2;
 const MODULE_RESULT_SCHEMA_VERSION = 1;
 const DEFAULT_TIMEOUT_MS = 5_000;
-const DEFAULT_MODULE_TIMEOUT_MS = 15_000;
 const DEFAULT_RESOLVE_TIMEOUT_MS = 60_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 1024 * 1024;
-const DEFAULT_MODULE_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const MAX_MESSAGE_LENGTH = 2_000;
 const EMPTY_LOCK = '{\n  "version": "5"\n}\n';
 const CAPACITY_EXCEEDED = 'Process output capacity exceeded.';
@@ -145,8 +143,8 @@ export async function probeFrontendModule(
     ...options,
     tempPrefix: 'netscript-frontend-module-',
     entryFileName: 'module-probe-entry.js',
-    defaultTimeoutMs: DEFAULT_MODULE_TIMEOUT_MS,
-    defaultMaxOutputBytes: DEFAULT_MODULE_MAX_OUTPUT_BYTES,
+    defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+    defaultMaxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
     defaultDenoCommand: Deno.execPath(),
     renderEntry: () => renderModuleProbeEntry(target.specifier),
     interpret: interpretModuleProbeResult,
@@ -335,10 +333,6 @@ function readNonce() {
 `;
 }
 
-/**
- * Interpret the execution child's output. Only the line framed with this run's nonce counts, a
- * `derived` result requires exit code 0, and output beyond the cap is a failure.
- */
 function interpretModuleProbeResult(
   result: ProcessResult,
   nonce: string,
@@ -379,6 +373,10 @@ function interpretModuleProbeResult(
   };
 }
 
+/**
+ * Interpret the execution child's output. Only the line framed with this run's nonce counts, a
+ * `derived` result requires exit code 0, and output beyond the cap is a failure.
+ */
 export function interpretProbeResult(
   result: ProcessResult,
   nonce: string,

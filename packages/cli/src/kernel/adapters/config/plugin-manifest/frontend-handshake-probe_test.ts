@@ -502,6 +502,62 @@ Deno.test('probeFrontendModule returns handshakes and sanitized envelopes in one
   );
 });
 
+Deno.test('probeFrontendModule defaults to 5 s / 1 MiB handshake-and-doctor budget and honors caller overrides', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    const observed: {
+      readonly step: string;
+      readonly timeoutMs?: number;
+      readonly maxOutputBytes?: number;
+    }[] = [];
+    const mockProcess: ProcessPort = {
+      exec: (_command, args, options) => {
+        observed.push({
+          step: args[0] ?? '',
+          timeoutMs: options?.timeoutMs,
+          maxOutputBytes: options?.maxOutputBytes,
+        });
+        const nonce = options?.stdin?.trim() ?? '';
+        return Promise.resolve({
+          code: 0,
+          stdout: args[0] === 'run'
+            ? `NETSCRIPT_FRONTEND_MODULE=${nonce}=${
+              JSON.stringify({
+                schemaVersion: 1,
+                status: 'derived',
+                handshakes: [{ family: 'app', major: 1 }],
+                rejected: [],
+                envelopes: [{ contract: { family: 'app', major: 1 }, contributions: [] }],
+              })
+            }\n`
+            : '',
+          stderr: '',
+        });
+      },
+    };
+    const target = await resolveLocal(root, pkg);
+
+    // Default (handshake prep & doctor): 5 s / 1 MiB.
+    const defaultResult = await probeFrontendModule(root, target, mockProcess, {
+      resolution: 'cached-only',
+    });
+    assertEquals(defaultResult.status, 'derived');
+    assertEquals(observed, [{ step: 'run', timeoutMs: 5_000, maxOutputBytes: 1024 * 1024 }]);
+
+    // Caller override (envelope loader): 15 s / 2 MiB.
+    observed.length = 0;
+    const expandedResult = await probeFrontendModule(root, target, mockProcess, {
+      resolution: 'fetch',
+      timeoutMs: 15_000,
+      maxOutputBytes: 2 * 1024 * 1024,
+    });
+    assertEquals(expandedResult.status, 'derived');
+    assertEquals(observed, [
+      { step: 'cache', timeoutMs: 60_000, maxOutputBytes: 2 * 1024 * 1024 },
+      { step: 'run', timeoutMs: 15_000, maxOutputBytes: 2 * 1024 * 1024 },
+    ]);
+  });
+});
+
 async function exists(path: string): Promise<boolean> {
   try {
     await Deno.lstat(path);
