@@ -2,9 +2,25 @@ import type {
   NetScriptMcpIcon,
   NetScriptMcpMeta,
   NetScriptMcpToolAnnotations,
+  NetScriptMcpUiToolMeta,
+  NetScriptMcpUiToolVisibility,
 } from '../domain/procedure-meta.ts';
+import { assertValidResourceUri } from './ui-resources.ts';
 
-export type { NetScriptMcpIcon, NetScriptMcpMeta, NetScriptMcpToolAnnotations };
+export type {
+  NetScriptMcpIcon,
+  NetScriptMcpMeta,
+  NetScriptMcpToolAnnotations,
+  NetScriptMcpUiToolMeta,
+  NetScriptMcpUiToolVisibility,
+};
+
+const DEFAULT_TOOL_VISIBILITY: readonly NetScriptMcpUiToolVisibility[] = Object.freeze([
+  'model',
+  'app',
+]);
+
+const FORBIDDEN_TOOL_UI_KEYS = ['csp', 'permissions', 'prefersBorder', 'domain'] as const;
 
 /**
  * Structural carrier matching any contract or procedure leaf that exposes `'~orpc'.meta`.
@@ -55,6 +71,86 @@ function isNetScriptMcpMeta(value: unknown): value is NetScriptMcpMeta {
   return isRecord(value) && typeof value['enabled'] === 'boolean';
 }
 
+function normalizeToolUiMeta(
+  raw: NetScriptMcpUiToolMeta,
+): {
+  readonly resourceUri?: `ui://${string}`;
+  readonly visibility: readonly NetScriptMcpUiToolVisibility[];
+} {
+  if (!isRecord(raw)) {
+    throw new TypeError('mcpMeta ui configuration must be a plain object.');
+  }
+  const rawRecord: Readonly<Record<string, unknown>> = raw;
+  for (const forbiddenKey of FORBIDDEN_TOOL_UI_KEYS) {
+    if (Object.hasOwn(rawRecord, forbiddenKey) && rawRecord[forbiddenKey] !== undefined) {
+      throw new TypeError(
+        `Tool ui metadata cannot declare "${forbiddenKey}"; place resource security and rendering fields on defineMcpUiResource(...) instead.`,
+      );
+    }
+  }
+
+  let resourceUri: `ui://${string}` | undefined;
+  if (raw.resourceUri !== undefined) {
+    resourceUri = assertValidResourceUri(raw.resourceUri, 'ui://', 'Tool ui.resourceUri');
+  }
+
+  let visibility: readonly NetScriptMcpUiToolVisibility[] = DEFAULT_TOOL_VISIBILITY;
+  if (raw.visibility !== undefined) {
+    if (!Array.isArray(raw.visibility)) {
+      throw new TypeError('Tool ui.visibility must be an array of "model" and/or "app".');
+    }
+    const seen = new Set<NetScriptMcpUiToolVisibility>();
+    for (const entry of raw.visibility) {
+      if (entry !== 'model' && entry !== 'app') {
+        throw new TypeError(
+          `Invalid tool ui.visibility entry ${JSON.stringify(entry)}; expected "model" or "app".`,
+        );
+      }
+      seen.add(entry);
+    }
+    visibility = Object.freeze([...seen]);
+  }
+
+  return Object.freeze({
+    ...(resourceUri !== undefined ? { resourceUri } : {}),
+    visibility,
+  });
+}
+
+/**
+ * Lowers a procedure's {@linkcode NetScriptMcpMeta} into a wire-ready MCP tool `_meta` record.
+ *
+ * When `meta.ui` is present, it is validated and lowered into `_meta.ui` with `visibility`
+ * defaulting to `['model', 'app']` and merged over any sibling keys from `meta._meta`. The single
+ * lowered `_meta` shape is shared across both standalone MCP registration and automatic contract
+ * projection.
+ *
+ * @param meta Procedure MCP metadata to lower.
+ * @returns Lowered wire-ready `_meta` object, or `undefined` when neither `_meta` nor `ui` is set.
+ * @example
+ * ```ts
+ * import { lowerMcpToolMeta } from '@netscript/contracts/mcp';
+ *
+ * const lowered = lowerMcpToolMeta({
+ *   enabled: true,
+ *   ui: { resourceUri: 'ui://acme-whiteboard/editor' },
+ * });
+ * // { ui: { resourceUri: 'ui://acme-whiteboard/editor', visibility: ['model', 'app'] } }
+ * ```
+ */
+export function lowerMcpToolMeta(
+  meta: NetScriptMcpMeta,
+): Readonly<Record<string, unknown>> | undefined {
+  if (meta.ui === undefined) {
+    return meta._meta !== undefined ? { ...meta._meta } : undefined;
+  }
+  const loweredUi = normalizeToolUiMeta(meta.ui);
+  return {
+    ...(meta._meta !== undefined ? { ...meta._meta } : {}),
+    ui: loweredUi,
+  };
+}
+
 function cloneMcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMeta {
   const normalized: {
     enabled: boolean;
@@ -64,6 +160,7 @@ function cloneMcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMeta {
     annotations?: NetScriptMcpToolAnnotations;
     icons?: readonly NetScriptMcpIcon[];
     _meta?: Readonly<Record<string, unknown>>;
+    ui?: NetScriptMcpUiToolMeta;
     maxResultBytes?: number;
     maxProgressEvents?: number;
     allowDeprecated?: boolean;
@@ -89,7 +186,16 @@ function cloneMcpMeta(incoming: NetScriptMcpMeta): NetScriptMcpMeta {
       return cloned;
     });
   }
-  if (incoming._meta !== undefined) normalized._meta = { ...incoming._meta };
+  if (incoming.ui !== undefined) {
+    const normalizedUi = normalizeToolUiMeta(incoming.ui);
+    normalized.ui = normalizedUi;
+    normalized._meta = {
+      ...(incoming._meta !== undefined ? { ...incoming._meta } : {}),
+      ui: normalizedUi,
+    };
+  } else if (incoming._meta !== undefined) {
+    normalized._meta = { ...incoming._meta };
+  }
   if (incoming.maxResultBytes !== undefined) {
     normalized.maxResultBytes = incoming.maxResultBytes;
   }

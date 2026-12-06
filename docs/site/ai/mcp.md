@@ -317,6 +317,65 @@ const groups = runtime.invokeSync(
 console.log(activeNames, groups); // ["alpha", "gamma"], ["INV", "2026", "0042"]
 ```
 
+## Contract-level UI resource and visibility descriptors (`@netscript/contracts/mcp`)
+
+When your own services expose MCP tools and UI resources from shared oRPC contracts, declare the
+resource descriptors and tool visibility directly in `@netscript/contracts/mcp` — a browser-safe
+subpath with zero server or MCP runtime dependencies:
+
+- **`defineMcpUiResource`** creates an immutable `ui://` resource descriptor
+  (`text/html;profile=mcp-app`) and lowers security and rendering settings (`csp`, `permissions`,
+  `prefersBorder`, `domain`) onto resource-level `_meta.ui` (converting boolean `true` permissions
+  such as `{ clipboardWrite: true }` to canonical wire `{}` objects).
+- **`defineA2uiResource`** creates an immutable `a2ui://` resource descriptor
+  (`application/a2ui+json`) with optional deduplicated `_meta.a2ui.catalogIds`.
+- **`mcpMeta({ enabled: true, ui })`** and **`lowerMcpToolMeta`** attach tool-level `resourceUri`
+  (`ui://...`) and `visibility` (`['model', 'app']` by default, or `['app']` for UI-only tools),
+  lowering into wire `_meta.ui` while rejecting resource-only keys (`csp`, `permissions`,
+  `prefersBorder`, `domain`) on tool metadata.
+
+```ts
+import { baseContract } from "@netscript/contracts";
+import {
+  defineA2uiResource,
+  defineMcpUiResource,
+  mcpMeta,
+} from "@netscript/contracts/mcp";
+
+export const editorResource = defineMcpUiResource({
+  uri: "ui://acme-whiteboard/editor",
+  title: "Interactive Diagram Editor",
+  csp: { connectDomains: ["https://assets.example.com"] },
+  permissions: { clipboardWrite: true },
+  prefersBorder: true,
+});
+
+export const draftPreviewResource = defineA2uiResource({
+  uri: "a2ui://acme-workflows/draft-preview",
+  title: "Pipeline Draft Preview",
+  catalogIds: ["https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"],
+});
+
+export const openWhiteboard = baseContract
+  .route({ method: "GET", path: "/whiteboards/{id}" })
+  .meta(mcpMeta({
+    enabled: true,
+    name: "whiteboard_open",
+    ui: { resourceUri: editorResource.uri },
+  }));
+
+export const updateWhiteboardNode = baseContract
+  .route({ method: "POST", path: "/whiteboards/{id}/nodes" })
+  .meta(mcpMeta({
+    enabled: true,
+    name: "whiteboard_update_node",
+    ui: { visibility: ["app"] },
+  }));
+```
+
+See the [`@netscript/contracts` reference](/reference/contracts/#netscriptcontractsmcp) for the full
+descriptor and lowering surface.
+
 ## `ui://` resources
 
 An MCP tool result can carry `ui://` resources (inline blocks, result-level `_meta.ui.resourceUri`

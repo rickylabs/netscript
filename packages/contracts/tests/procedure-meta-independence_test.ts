@@ -7,13 +7,25 @@ const CONTRACT_METADATA_SYMBOLS = [
 ];
 
 const MCP_METADATA_SYMBOLS = [
-  'NetScriptMcpToolAnnotations',
+  'NetScriptA2uiResourceDescriptor',
+  'NetScriptA2uiResourceInput',
   'NetScriptMcpIcon',
   'NetScriptMcpMeta',
-  'NetScriptMcpProcedureCarrier',
   'NetScriptMcpMetaPlugin',
-  'mcpMeta',
+  'NetScriptMcpProcedureCarrier',
+  'NetScriptMcpToolAnnotations',
+  'NetScriptMcpUiResourceCsp',
+  'NetScriptMcpUiResourceDescriptor',
+  'NetScriptMcpUiResourceInput',
+  'NetScriptMcpUiResourceMeta',
+  'NetScriptMcpUiResourcePermissions',
+  'NetScriptMcpUiToolMeta',
+  'NetScriptMcpUiToolVisibility',
+  'defineA2uiResource',
+  'defineMcpUiResource',
   'getMcpMeta',
+  'lowerMcpToolMeta',
+  'mcpMeta',
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

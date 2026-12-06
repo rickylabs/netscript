@@ -75,6 +75,48 @@ export interface NetScriptMcpIcon {
 }
 
 /**
+ * Caller audience authorized to discover or invoke an MCP tool (`'model'` or `'app'`).
+ *
+ * When omitted on tool metadata, visibility defaults to `['model', 'app']`.
+ *
+ * @example
+ * ```ts
+ * const audience: NetScriptMcpUiToolVisibility = 'app';
+ * ```
+ */
+export type NetScriptMcpUiToolVisibility = 'model' | 'app';
+
+/**
+ * Tool-level MCP Apps UI metadata attached via `mcpMeta({ ui })`.
+ *
+ * Carries only `resourceUri` (`ui://...`) and `visibility` (`('model' | 'app')[]`). Security and
+ * rendering fields (`csp`, `permissions`, `prefersBorder`, `domain`) belong exclusively on
+ * resource descriptors (`defineMcpUiResource`), never on tool metadata.
+ *
+ * @example
+ * ```ts
+ * const ui: NetScriptMcpUiToolMeta = {
+ *   resourceUri: 'ui://acme-whiteboard/editor',
+ *   visibility: ['app'],
+ * };
+ * ```
+ */
+export interface NetScriptMcpUiToolMeta {
+  /** Optional `ui://` resource URI associated with this tool. */
+  readonly resourceUri?: string;
+  /** Authorized callers (`['model']`, `['app']`, or `['model', 'app']`; defaults to `['model', 'app']`). */
+  readonly visibility?: readonly NetScriptMcpUiToolVisibility[];
+  /** Forbidden on tool metadata; declare CSP on `defineMcpUiResource` instead. */
+  readonly csp?: never;
+  /** Forbidden on tool metadata; declare permissions on `defineMcpUiResource` instead. */
+  readonly permissions?: never;
+  /** Forbidden on tool metadata; declare `prefersBorder` on `defineMcpUiResource` instead. */
+  readonly prefersBorder?: never;
+  /** Forbidden on tool metadata; declare `domain` on `defineMcpUiResource` instead. */
+  readonly domain?: never;
+}
+
+/**
  * NetScript contract-level MCP tool exposure metadata.
  *
  * Tool exposure is fail-closed: a procedure is exposed over MCP only when it opts in with
@@ -86,6 +128,7 @@ export interface NetScriptMcpIcon {
  *   enabled: true,
  *   name: 'orders_get',
  *   maxResultBytes: 32_768,
+ *   ui: { resourceUri: 'ui://orders/detail', visibility: ['model', 'app'] },
  * };
  * ```
  */
@@ -104,6 +147,8 @@ export interface NetScriptMcpMeta {
   readonly icons?: readonly NetScriptMcpIcon[];
   /** Optional JSON-serializable public catalog extension metadata. */
   readonly _meta?: Readonly<Record<string, unknown>>;
+  /** Optional tool-level MCP Apps UI binding and caller visibility. */
+  readonly ui?: NetScriptMcpUiToolMeta;
   /** Optional per-tool maximum JSON result size in bytes. */
   readonly maxResultBytes?: number;
   /** Optional per-tool maximum progress event count for streaming tools. */
