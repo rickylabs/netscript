@@ -1428,6 +1428,42 @@
   --ns-motion-duration-spring: 300ms;
   --ns-motion-easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ns-font-tabular: 1;
+  --ns-motion-duration-enter: 220ms;
+  --ns-motion-duration-exit: 200ms;
+  --ns-motion-duration-settle: 400ms;
+  --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-9);
+  --ns-chart-7: var(--ns-violet-9);
+  --ns-chart-8: var(--ns-grass-9);
+  --ns-chart-track: #ededed;
+  --ns-chart-grid: #e4e4e4;
+  --ns-chart-axis: #b8b8b8;
+  --ns-chart-diverging-4: #d7d7d7;
+  --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
+  --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
+  --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
+  --ns-chart-sequential-1: #dee8f3;
+  --ns-chart-sequential-2: #bdd1e7;
+  --ns-chart-sequential-3: #9dbbda;
+  --ns-chart-sequential-4: #7da4cd;
+  --ns-chart-sequential-5: #598bbe;
+  --ns-chart-sequential-6: var(--ns-chart-2);
+  --ns-chart-sequential-7: #305881;
+  --ns-chart-heatmap-0: var(--ns-chart-track);
+  --ns-chart-heatmap-1: #c1d4e8;
+  --ns-chart-heatmap-2: #95b5d7;
+  --ns-chart-heatmap-3: #6593c3;
+  --ns-chart-heatmap-4: var(--ns-chart-sequential-6);
+  --ns-chart-heatmap-5: var(--ns-chart-sequential-7);
+  --ns-chart-diverging-1: var(--ns-orange-11);
+  --ns-chart-diverging-7: var(--ns-blue-11);
+  --ns-chart-diverging-2: #d5815f;
+  --ns-chart-diverging-6: #6298d4;
+  --ns-chart-diverging-3: #d9ad9b;
+  --ns-chart-diverging-5: #9db8d7;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -2614,6 +2650,42 @@
   --ns-motion-duration-spring: 300ms;
   --ns-motion-easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ns-font-tabular: 1;
+  --ns-motion-duration-enter: 220ms;
+  --ns-motion-duration-exit: 200ms;
+  --ns-motion-duration-settle: 400ms;
+  --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-10);
+  --ns-chart-7: var(--ns-violet-9);
+  --ns-chart-8: var(--ns-grass-10);
+  --ns-chart-track: #29292b;
+  --ns-chart-grid: #323233;
+  --ns-chart-axis: #5c5c5e;
+  --ns-chart-diverging-4: #3f3f40;
+  --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
+  --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
+  --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
+  --ns-chart-sequential-1: #222933;
+  --ns-chart-sequential-2: #2b3b4e;
+  --ns-chart-sequential-3: #344e6a;
+  --ns-chart-sequential-4: #3e6288;
+  --ns-chart-sequential-5: #4878ab;
+  --ns-chart-sequential-6: var(--ns-chart-2);
+  --ns-chart-sequential-7: #82adda;
+  --ns-chart-heatmap-0: var(--ns-chart-track);
+  --ns-chart-heatmap-1: #2a394a;
+  --ns-chart-heatmap-2: #375371;
+  --ns-chart-heatmap-3: #44719f;
+  --ns-chart-heatmap-4: var(--ns-chart-sequential-6);
+  --ns-chart-heatmap-5: var(--ns-chart-sequential-7);
+  --ns-chart-diverging-1: var(--ns-orange-9);
+  --ns-chart-diverging-7: var(--ns-blue-10);
+  --ns-chart-diverging-2: #b65f35;
+  --ns-chart-diverging-6: #447dba;
+  --ns-chart-diverging-3: #7a513f;
+  --ns-chart-diverging-5: #445e7b;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -2897,6 +2969,8 @@
   --ns-amber-4: #f0b758;
   --ns-amber-5: #d69e3c;
   --ns-amber-6: #bc8519;
+  --ns-blue-11: #0d74ce;
+  --ns-blue-9: #0090ff;
   --ns-gray-1: #fcfaf6;
   --ns-gray-10: #1b1916;
   --ns-gray-11: #12100e;
@@ -2909,6 +2983,8 @@
   --ns-gray-7: #5c5b57;
   --ns-gray-8: #413f3c;
   --ns-gray-9: #282623;
+  --ns-indigo-10: #3358d4;
+  --ns-orange-11: #cc4e00;
   --ns-red-4: #f57164;
   --ns-red-5: #d9584c;
   --ns-red-6: #bd3e35;
@@ -2927,6 +3003,7 @@
   --ns-teal-5: #3e938e;
   --ns-teal-6: #227c78;
   --ns-teal-7: #026460;
+  --ns-tomato-9: #e54d2e;
   --ns-copper-1: #ffece1;
   --ns-copper-2: #fecdb0;
   --ns-copper-3: #f9af82;
@@ -3019,6 +3096,42 @@
   --ns-motion-duration-spring: 300ms;
   --ns-motion-easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ns-font-tabular: 1;
+  --ns-motion-duration-enter: 220ms;
+  --ns-motion-duration-exit: 200ms;
+  --ns-motion-duration-settle: 400ms;
+  --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-9);
+  --ns-chart-7: var(--ns-tomato-9);
+  --ns-chart-8: var(--ns-indigo-10);
+  --ns-chart-track: #e9e7e3;
+  --ns-chart-grid: #dfddd9;
+  --ns-chart-axis: #aeada9;
+  --ns-chart-diverging-4: #d0cecb;
+  --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
+  --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
+  --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
+  --ns-chart-sequential-1: #dbe4ec;
+  --ns-chart-sequential-2: #bbcee1;
+  --ns-chart-sequential-3: #9cb8d6;
+  --ns-chart-sequential-4: #7ca3ca;
+  --ns-chart-sequential-5: #598abd;
+  --ns-chart-sequential-6: var(--ns-chart-2);
+  --ns-chart-sequential-7: #284f76;
+  --ns-chart-heatmap-0: var(--ns-chart-track);
+  --ns-chart-heatmap-1: #bfd1e2;
+  --ns-chart-heatmap-2: #94b3d3;
+  --ns-chart-heatmap-3: #6592c1;
+  --ns-chart-heatmap-4: var(--ns-chart-sequential-6);
+  --ns-chart-heatmap-5: var(--ns-chart-sequential-7);
+  --ns-chart-diverging-1: var(--ns-orange-11);
+  --ns-chart-diverging-7: var(--ns-blue-11);
+  --ns-chart-diverging-2: #d27e5b;
+  --ns-chart-diverging-6: #6095d0;
+  --ns-chart-diverging-3: #d4a793;
+  --ns-chart-diverging-5: #99b2cf;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -3303,6 +3416,7 @@
   --ns-amber-4: #f0b758;
   --ns-amber-5: #d69e3c;
   --ns-amber-6: #bc8519;
+  --ns-blue-10: #3b9eff;
   --ns-gray-1: #fcfaf6;
   --ns-gray-10: #1b1916;
   --ns-gray-11: #12100e;
@@ -3315,6 +3429,8 @@
   --ns-gray-7: #5c5b57;
   --ns-gray-8: #413f3c;
   --ns-gray-9: #282623;
+  --ns-indigo-9: #3e63dd;
+  --ns-orange-9: #f76b15;
   --ns-red-4: #f57164;
   --ns-red-5: #d9584c;
   --ns-red-6: #bd3e35;
@@ -3333,6 +3449,7 @@
   --ns-teal-5: #3e938e;
   --ns-teal-6: #227c78;
   --ns-teal-7: #026460;
+  --ns-tomato-8: #ac4d39;
   --ns-copper-1: #ffece1;
   --ns-copper-2: #fecdb0;
   --ns-copper-3: #f9af82;
@@ -3425,6 +3542,42 @@
   --ns-motion-duration-spring: 300ms;
   --ns-motion-easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ns-font-tabular: 1;
+  --ns-motion-duration-enter: 220ms;
+  --ns-motion-duration-exit: 200ms;
+  --ns-motion-duration-settle: 400ms;
+  --ns-motion-easing-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ns-motion-easing-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ns-motion-easing-settle: cubic-bezier(0.25, 0.3, 0.1, 1);
+  --ns-chart-6: var(--ns-blue-10);
+  --ns-chart-7: var(--ns-tomato-8);
+  --ns-chart-8: var(--ns-indigo-9);
+  --ns-chart-track: #1c1b19;
+  --ns-chart-grid: #262523;
+  --ns-chart-axis: #575553;
+  --ns-chart-diverging-4: #353431;
+  --ns-chart-threshold: var(--ns-muted-fg);
+  --ns-chart-threshold-halo: var(--ns-card);
+  --ns-chart-tooltip-bg: var(--ns-tooltip-bg);
+  --ns-chart-tooltip-fg: var(--ns-tooltip-fg);
+  --ns-chart-sequential-1: #141a20;
+  --ns-chart-sequential-2: #202e3d;
+  --ns-chart-sequential-3: #2b445c;
+  --ns-chart-sequential-4: #375a7e;
+  --ns-chart-sequential-5: #4475a6;
+  --ns-chart-sequential-6: var(--ns-chart-2);
+  --ns-chart-sequential-7: #86b0dc;
+  --ns-chart-heatmap-0: var(--ns-chart-track);
+  --ns-chart-heatmap-1: #1e2c39;
+  --ns-chart-heatmap-2: #2e4965;
+  --ns-chart-heatmap-3: #406c98;
+  --ns-chart-heatmap-4: var(--ns-chart-sequential-6);
+  --ns-chart-heatmap-5: var(--ns-chart-sequential-7);
+  --ns-chart-diverging-1: var(--ns-orange-9);
+  --ns-chart-diverging-7: var(--ns-blue-10);
+  --ns-chart-diverging-2: #b25b2e;
+  --ns-chart-diverging-6: #4079b4;
+  --ns-chart-diverging-3: #724834;
+  --ns-chart-diverging-5: #3d5670;
   --ns-component-button-bg: var(--ns-primary);
   --ns-component-button-fg: var(--ns-primary-fg);
   --ns-component-button-hover: var(--ns-primary-hover);
@@ -5056,6 +5209,8 @@
   --ns-amber-4: oklch(81.5% 0.13 78);
   --ns-amber-5: oklch(73.5% 0.13 78);
   --ns-amber-6: oklch(65.5% 0.13 78);
+  --ns-blue-11: oklch(55.575% 0.16222 252.194706);
+  --ns-blue-9: oklch(64.9294% 0.19304 251.779887);
   --ns-gray-1: oklch(98.5% 0.006 85);
   --ns-gray-10: oklch(21.5% 0.006 85);
   --ns-gray-11: oklch(17.5% 0.006 85);
@@ -5068,6 +5223,8 @@
   --ns-gray-7: oklch(47% 0.006 85);
   --ns-gray-8: oklch(37% 0.006 85);
   --ns-gray-9: oklch(27% 0.006 85);
+  --ns-indigo-10: oklch(51.0646% 0.195374 266.577914);
+  --ns-orange-11: oklch(58.5488% 0.174261 42.735686);
   --ns-red-4: oklch(70.5% 0.165 28);
   --ns-red-5: oklch(62.5% 0.165 28);
   --ns-red-6: oklch(54.5% 0.165 28);
@@ -5086,6 +5243,7 @@
   --ns-teal-5: oklch(61% 0.082 190);
   --ns-teal-6: oklch(53.5% 0.082 190);
   --ns-teal-7: oklch(45.5% 0.078 190);
+  --ns-tomato-9: oklch(62.7076% 0.193584 33.338987);
   --ns-copper-1: oklch(95.5% 0.025 52);
   --ns-copper-2: oklch(88.5% 0.068 52);
   --ns-copper-3: oklch(81.5% 0.105 52);
@@ -5118,6 +5276,7 @@
   --ns-amber-4: oklch(81.5% 0.13 78);
   --ns-amber-5: oklch(73.5% 0.13 78);
   --ns-amber-6: oklch(65.5% 0.13 78);
+  --ns-blue-10: oklch(68.8383% 0.169325 251.404033);
   --ns-gray-1: oklch(98.5% 0.006 85);
   --ns-gray-10: oklch(21.5% 0.006 85);
   --ns-gray-11: oklch(17.5% 0.006 85);
@@ -5130,6 +5289,8 @@
   --ns-gray-7: oklch(47% 0.006 85);
   --ns-gray-8: oklch(37% 0.006 85);
   --ns-gray-9: oklch(27% 0.006 85);
+  --ns-indigo-9: oklch(54.375% 0.191015 267.005386);
+  --ns-orange-9: oklch(69.0796% 0.190911 45.015128);
   --ns-red-4: oklch(70.5% 0.165 28);
   --ns-red-5: oklch(62.5% 0.165 28);
   --ns-red-6: oklch(54.5% 0.165 28);
@@ -5148,6 +5309,7 @@
   --ns-teal-5: oklch(61% 0.082 190);
   --ns-teal-6: oklch(53.5% 0.082 190);
   --ns-teal-7: oklch(45.5% 0.078 190);
+  --ns-tomato-8: oklch(53.8064% 0.129378 33.407092);
   --ns-copper-1: oklch(95.5% 0.025 52);
   --ns-copper-2: oklch(88.5% 0.068 52);
   --ns-copper-3: oklch(81.5% 0.105 52);
@@ -5164,10 +5326,111 @@
 [data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']),
 [data-theme='studio']:not([data-flavor]):not([data-scheme='dark']) {
   --ns-liquid-success-tint: color-mix(in oklab, var(--ns-liquid-tag-green) 12%, oklch(0% 0 0 / 0));
+  --ns-chart-track: color-mix(in srgb, var(--ns-fg) 8%, var(--ns-bg));
+  --ns-chart-grid: color-mix(in srgb, var(--ns-fg) 12%, var(--ns-bg));
+  --ns-chart-axis: color-mix(in srgb, var(--ns-fg) 32%, var(--ns-bg));
+  --ns-chart-diverging-4: color-mix(in srgb, var(--ns-fg) 18%, var(--ns-bg));
+  --ns-chart-sequential-1: color-mix(in oklab, var(--ns-chart-2) 16%, var(--ns-bg));
+  --ns-chart-sequential-2: color-mix(in oklab, var(--ns-chart-2) 32%, var(--ns-bg));
+  --ns-chart-sequential-3: color-mix(in oklab, var(--ns-chart-2) 48%, var(--ns-bg));
+  --ns-chart-sequential-4: color-mix(in oklab, var(--ns-chart-2) 64%, var(--ns-bg));
+  --ns-chart-sequential-5: color-mix(in oklab, var(--ns-chart-2) 82%, var(--ns-bg));
+  --ns-chart-sequential-7: color-mix(in oklab, var(--ns-chart-2) 70%, var(--ns-fg));
+  --ns-chart-heatmap-1: color-mix(in oklab, var(--ns-chart-2) 30%, var(--ns-bg));
+  --ns-chart-heatmap-2: color-mix(in oklab, var(--ns-chart-2) 52%, var(--ns-bg));
+  --ns-chart-heatmap-3: color-mix(in oklab, var(--ns-chart-2) 76%, var(--ns-bg));
+  --ns-chart-diverging-2: color-mix(in oklab, var(--ns-chart-diverging-1) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-6: color-mix(in oklab, var(--ns-chart-diverging-7) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-3: color-mix(in oklab, var(--ns-chart-diverging-1) 33%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-5: color-mix(in oklab, var(--ns-chart-diverging-7) 33%, var(--ns-chart-diverging-4));
 }
 
 [data-theme='studio'][data-flavor='utility'][data-scheme='dark'],
 [data-theme='studio']:not([data-flavor])[data-scheme='dark'] {
   --ns-liquid-success-tint: color-mix(in oklab, var(--ns-liquid-tag-green) 12%, oklch(0% 0 0 / 0));
+  --ns-chart-track: color-mix(in srgb, var(--ns-fg) 8%, var(--ns-bg));
+  --ns-chart-grid: color-mix(in srgb, var(--ns-fg) 12%, var(--ns-bg));
+  --ns-chart-axis: color-mix(in srgb, var(--ns-fg) 32%, var(--ns-bg));
+  --ns-chart-diverging-4: color-mix(in srgb, var(--ns-fg) 18%, var(--ns-bg));
+  --ns-chart-sequential-1: color-mix(in oklab, var(--ns-chart-2) 16%, var(--ns-bg));
+  --ns-chart-sequential-2: color-mix(in oklab, var(--ns-chart-2) 32%, var(--ns-bg));
+  --ns-chart-sequential-3: color-mix(in oklab, var(--ns-chart-2) 48%, var(--ns-bg));
+  --ns-chart-sequential-4: color-mix(in oklab, var(--ns-chart-2) 64%, var(--ns-bg));
+  --ns-chart-sequential-5: color-mix(in oklab, var(--ns-chart-2) 82%, var(--ns-bg));
+  --ns-chart-sequential-7: color-mix(in oklab, var(--ns-chart-2) 70%, var(--ns-fg));
+  --ns-chart-heatmap-1: color-mix(in oklab, var(--ns-chart-2) 30%, var(--ns-bg));
+  --ns-chart-heatmap-2: color-mix(in oklab, var(--ns-chart-2) 52%, var(--ns-bg));
+  --ns-chart-heatmap-3: color-mix(in oklab, var(--ns-chart-2) 76%, var(--ns-bg));
+  --ns-chart-diverging-2: color-mix(in oklab, var(--ns-chart-diverging-1) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-6: color-mix(in oklab, var(--ns-chart-diverging-7) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-3: color-mix(in oklab, var(--ns-chart-diverging-1) 33%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-5: color-mix(in oklab, var(--ns-chart-diverging-7) 33%, var(--ns-chart-diverging-4));
+}
+
+[data-theme='ns-one']:not([data-scheme='dark']),
+[data-theme='light'] {
+  --ns-chart-track: color-mix(in srgb, var(--ns-fg) 8%, var(--ns-bg));
+  --ns-chart-grid: color-mix(in srgb, var(--ns-fg) 12%, var(--ns-bg));
+  --ns-chart-axis: color-mix(in srgb, var(--ns-fg) 32%, var(--ns-bg));
+  --ns-chart-diverging-4: color-mix(in srgb, var(--ns-fg) 18%, var(--ns-bg));
+  --ns-chart-sequential-1: color-mix(in oklab, var(--ns-chart-2) 16%, var(--ns-bg));
+  --ns-chart-sequential-2: color-mix(in oklab, var(--ns-chart-2) 32%, var(--ns-bg));
+  --ns-chart-sequential-3: color-mix(in oklab, var(--ns-chart-2) 48%, var(--ns-bg));
+  --ns-chart-sequential-4: color-mix(in oklab, var(--ns-chart-2) 64%, var(--ns-bg));
+  --ns-chart-sequential-5: color-mix(in oklab, var(--ns-chart-2) 82%, var(--ns-bg));
+  --ns-chart-sequential-7: color-mix(in oklab, var(--ns-chart-2) 70%, var(--ns-fg));
+  --ns-chart-heatmap-1: color-mix(in oklab, var(--ns-chart-2) 30%, var(--ns-bg));
+  --ns-chart-heatmap-2: color-mix(in oklab, var(--ns-chart-2) 52%, var(--ns-bg));
+  --ns-chart-heatmap-3: color-mix(in oklab, var(--ns-chart-2) 76%, var(--ns-bg));
+  --ns-chart-diverging-2: color-mix(in oklab, var(--ns-chart-diverging-1) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-6: color-mix(in oklab, var(--ns-chart-diverging-7) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-3: color-mix(in oklab, var(--ns-chart-diverging-1) 33%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-5: color-mix(in oklab, var(--ns-chart-diverging-7) 33%, var(--ns-chart-diverging-4));
+}
+
+[data-theme='ns-one'][data-scheme='dark'],
+[data-theme='dark'],
+[data-scheme='dark']:not([data-theme]) {
+  --ns-chart-track: color-mix(in srgb, var(--ns-fg) 8%, var(--ns-bg));
+  --ns-chart-grid: color-mix(in srgb, var(--ns-fg) 12%, var(--ns-bg));
+  --ns-chart-axis: color-mix(in srgb, var(--ns-fg) 32%, var(--ns-bg));
+  --ns-chart-diverging-4: color-mix(in srgb, var(--ns-fg) 18%, var(--ns-bg));
+  --ns-chart-sequential-1: color-mix(in oklab, var(--ns-chart-2) 16%, var(--ns-bg));
+  --ns-chart-sequential-2: color-mix(in oklab, var(--ns-chart-2) 32%, var(--ns-bg));
+  --ns-chart-sequential-3: color-mix(in oklab, var(--ns-chart-2) 48%, var(--ns-bg));
+  --ns-chart-sequential-4: color-mix(in oklab, var(--ns-chart-2) 64%, var(--ns-bg));
+  --ns-chart-sequential-5: color-mix(in oklab, var(--ns-chart-2) 82%, var(--ns-bg));
+  --ns-chart-sequential-7: color-mix(in oklab, var(--ns-chart-2) 70%, var(--ns-fg));
+  --ns-chart-heatmap-1: color-mix(in oklab, var(--ns-chart-2) 30%, var(--ns-bg));
+  --ns-chart-heatmap-2: color-mix(in oklab, var(--ns-chart-2) 52%, var(--ns-bg));
+  --ns-chart-heatmap-3: color-mix(in oklab, var(--ns-chart-2) 76%, var(--ns-bg));
+  --ns-chart-diverging-2: color-mix(in oklab, var(--ns-chart-diverging-1) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-6: color-mix(in oklab, var(--ns-chart-diverging-7) 66%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-3: color-mix(in oklab, var(--ns-chart-diverging-1) 33%, var(--ns-chart-diverging-4));
+  --ns-chart-diverging-5: color-mix(in oklab, var(--ns-chart-diverging-7) 33%, var(--ns-chart-diverging-4));
+}
+}
+
+@supports (animation-timing-function: linear(0, 1)) {
+:root,
+[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']),
+[data-theme='studio']:not([data-flavor]):not([data-scheme='dark']) {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='studio'][data-flavor='utility'][data-scheme='dark'],
+[data-theme='studio']:not([data-flavor])[data-scheme='dark'] {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='ns-one']:not([data-scheme='dark']),
+[data-theme='light'] {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
+}
+
+[data-theme='ns-one'][data-scheme='dark'],
+[data-theme='dark'],
+[data-scheme='dark']:not([data-theme]) {
+  --ns-motion-easing-settle: linear(0, 0.062, 0.192, 0.338, 0.477, 0.596, 0.694, 0.771, 0.831, 0.877, 0.911, 0.937, 0.955, 0.969, 0.979, 0.986, 0.991, 0.994, 0.997, 0.999, 1);
 }
 }
