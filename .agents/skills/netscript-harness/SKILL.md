@@ -56,7 +56,7 @@ For a **supervisor run** (two or more capability-scoped phase groups), also read
 groups in `phase-registry.md`.
 
 For a **release milestone**, use the milestone-cluster route instead: read
-`workflow/milestone-run.md` and `agent-milestone-orchestrator`. Do not apply the generic supervisor
+`workflow/milestone-run.md` and the Harness `profiles/milestone-coordinator.md` role. Do not apply the generic supervisor
 integration branch. Create the intake, inventory, DAG, cluster-state, and generated status
 artifacts; Step 0 must validate before any implementation or evaluation lane starts.
 
@@ -209,8 +209,9 @@ agent with `templates/agent-briefing.md`.
 
 Milestone clusters additionally keep `milestone-intake.json`, `milestone-inventory.json`,
 `milestone-dependency-dag.json`, `milestone-cluster-state.json`, generated `milestone-status.md`,
-`cut-trace.md`, and `receipts/`. Run `harness:milestone:render` after every state transition and
-`harness:milestone:validate` before dispatch or release-captain activation. New milestone clusters
+`cut-trace.md`, and `receipts/`. Run Harness `harness-method milestone render <run-dir>` after every state
+transition and `harness-method milestone validate <run-dir>` before dispatch or release-captain
+activation. New milestone clusters
 use schema-v2 `reporting` and the hourly/event-driven owner-facing contract in
 `workflow/milestone-reporting.md`; its generated report is also the pace/intervention surface.
 

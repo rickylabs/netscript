@@ -88,8 +88,7 @@ Component CSS and markup consume only the semantic vocabulary:
 - documented exceptions carry a `ds-allow-raw-color` or `ds-allow-color-utility` marker on the
   offending line.
 
-Enforced by the fitness gates `check-ds-no-raw-hex.ts` and `check-ds-color-utilities.ts` (workspace
-`.llm/tools/fitness/`).
+No automated gate enforces this rule today; reviewers check it against component CSS and markup.
 
 ## Motion rule
 

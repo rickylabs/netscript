@@ -14,8 +14,8 @@ house format.
 
 `gh` is **not** on PATH in this environment. Use the **GitHub MCP** tools for all PR/issue/label
 operations (`create_pull_request`, `update_pull_request`, `add_issue_comment`, `issue_write`,
-`pull_request_read`, label tools). For ground-truth branch/remote state, spawn git directly (RTK can
-serve stale reads) — see the **netscript-tools** skill.
+`pull_request_read`, label tools). For ground-truth branch/remote state, run git directly — see the
+**netscript-tools** skill.
 
 ## Branch naming
 

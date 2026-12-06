@@ -202,12 +202,6 @@
       "shard": 4
     },
     {
-      "path": ".llm/tools/fitness/check-ds-gates_test.ts",
-      "durationMs": 313,
-      "tests": 2,
-      "shard": 2
-    },
-    {
       "path": ".llm/tools/fitness/check-public-jsdoc-codenames_test.ts",
       "durationMs": 2182,
       "tests": 4,
@@ -292,30 +286,6 @@
       "shard": 4
     },
     {
-      "path": ".llm/tools/harness/cleanup-state_test.ts",
-      "durationMs": 26,
-      "tests": 3,
-      "shard": 5
-    },
-    {
-      "path": ".llm/tools/harness/extract-verdict_test.ts",
-      "durationMs": 3,
-      "tests": 6,
-      "shard": 5
-    },
-    {
-      "path": ".llm/tools/harness/render-milestone-status_test.ts",
-      "durationMs": 4,
-      "tests": 3,
-      "shard": 4
-    },
-    {
-      "path": ".llm/tools/harness/validate-milestone-cluster_test.ts",
-      "durationMs": 161,
-      "tests": 23,
-      "shard": 2
-    },
-    {
       "path": ".llm/tools/maint/claude/claude-hook-log_test.ts",
       "durationMs": 2054,
       "tests": 9,
@@ -368,12 +338,6 @@
       "durationMs": 9,
       "tests": 19,
       "shard": 2
-    },
-    {
-      "path": ".llm/tools/maint/wsl-command_test.ts",
-      "durationMs": 2,
-      "tests": 4,
-      "shard": 6
     },
     {
       "path": ".llm/tools/quality/changed-source-files_test.ts",

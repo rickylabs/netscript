@@ -27,7 +27,10 @@ export default define.page(function AppShell({ Component, state }) {
         <link rel='preconnect' href='https://fonts.gstatic.com' crossOrigin='anonymous' />
         {fontImports.map((href) => <link key={href} href={href} rel='stylesheet' />)}
         {previewStylesheet && <link href={previewStylesheet} rel='stylesheet' />}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script
+          // deno-lint-ignore react-no-danger -- static constant run before paint, not user input
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
       </head>
       <body f-client-nav={!previewStylesheet}>
         <a href='#main-content' class='ns-skip-link'>Skip to main content</a>
