@@ -105,3 +105,17 @@
   - `deno doc --lint packages/fresh-ui/tokens.ts packages/fresh-ui/token-config.ts`: exit 0
   - `.llm/tools/fitness/check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
   - `.llm/tools/fitness/check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
+
+## 2026-12-06 — CI Follow-up (F9 Manifest Ramp Preservation)
+- Restored all 19 manifest ramps on Studio Utility `/design/tokens` (`packages/cli/src/kernel/assets/app/routes/(design)/design/(_shared)/tokens.ts.template`) to preserve the #2503 browser contract (`figure.ns-token-ramp` count === `allRamps.length` = 19), keeping Studio's active ramps first (`gray`, `paper`, `swiss-red`, …) and placing unused ramps (`copper`, etc.) alphabetically after them.
+- Updated `packages/cli/src/kernel/templates/app/design-tokens-model_test.ts` (`'/design/tokens orders active theme ramps first and places unused ramps after them'`) and `drift.md`.
+- Regenerated 5-step carrier chain (`ef13132ab` updated embedded assets barrel) and re-verified:
+  - `deno task --cwd packages/fresh-ui tokens:embed:check`: exit 0
+  - `deno task check:assets-barrel`: exit 0
+  - `deno task check:agent-docs-prose`: exit 0
+  - `deno task check:mcp-export-corpus`: exit 0
+  - `deno task check:publish-assets`: exit 0
+  - `deno task docs:components:check`: exit 0 (97 components, 24 presets)
+  - Focused CLI design-token tests (`design-tokens-model_test.ts`, `design-theme_test.ts`, `route-templates_test.ts`): exit 0 (38 passed / 0 failed)
+  - `deno task quality:cli`: exit 0 (1,352 lint / 1,243 fmt, 0 findings)
+  - Local Playwright (`tools/fresh-ui-browser`) skipped: no `node_modules` installed in worktree; CI is the browser verdict.
