@@ -98,6 +98,22 @@ Treat legacy profile hints (`profile: package`, `profile: docs`, etc.) as intent
 7. When a docs-only PR is opened, apply `ci:skip-e2e` (and `ci:skip-scaffold` when scaffold-static
    is not applicable); use `ci:full` when the full CI surface must run.
 
+## NetScript Evaluator Checks
+
+In addition to Harness evaluator profiles (`profiles/plan-evaluator.md`,
+`profiles/implementation-evaluator.md`), NetScript evaluators check:
+
+- **Close-gate before `status:ready-merge`:** verify every closed issue's acceptance/`gate:` boxes
+  and the PR Definition-of-Done checklist are checked with linked evidence
+  ([`.agents/skills/netscript-pr/SKILL.md`](../netscript-pr/SKILL.md)).
+- **`## SKILL` chapter in agent briefs:** every implementation, evaluation, or side-fix brief
+  carries a `## SKILL` chapter naming its governing skills; PR bodies follow `netscript-pr`
+  templates and do not require one.
+- **Release-gate class on cuts:** cut and release-gating runs require green raw-exit-code evidence
+  for `scaffold.runtime` / `e2e-cli-prod` and the cut-time checklist
+  ([`.llm/harness/gates/release-gates.md`](../../../.llm/harness/gates/release-gates.md) and
+  `.agents/skills/netscript-release/SKILL.md`).
+
 ## Common Pitfalls
 
 - **Scoped wrappers alone are not a full framework verdict** — the scoped check/lint/fmt wrappers

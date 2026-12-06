@@ -25,7 +25,7 @@ refactor, a roadmap replan, a big triage.
 **Do not** use a seed run for a single slice or an already-scoped fix — use the normal Harness
 leaf run (`profiles/leaf.md`). A seed run whose fan-width is forced to 1 topic is still legitimate (single-feature
 seed); a seed run for a 30-line change is ceremony. When in doubt: if the deliverable is *issues*,
-seed; if the deliverable is *code*, run-loop.
+seed; if the deliverable is *code*, use Harness `profiles/leaf.md`.
 
 ## Run layout
 
@@ -111,9 +111,9 @@ planning record stays honest; the live board stays authoritative.
 
 ## Hard invariants
 
-- Both `lane-policy.md` invariants (generator-session ≠ evaluator-session; no lane
-  self-certifies — the supervisor substantively reviews every landed stage before its sign-off
-  commit).
+- Both Harness evaluation invariants (`docs/DOCTRINE.md#run-invariants` I2 and `profiles/leaf.md`:
+  generator-session ≠ evaluator-session; no lane self-certifies — the supervisor substantively
+  reviews every landed stage before its sign-off commit).
 - `supervisor.md` written at stage A from Harness `packages/method/templates/supervisor.md`. A run dir without it is not
   activated — enforced here because the exemplar itself
   skipped it and its identity had to be recovered by transcript search.

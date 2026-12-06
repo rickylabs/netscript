@@ -48,7 +48,7 @@ Before launching a phase group:
 - [ ] `drift.md` reviewed — no unresolved `architectural` drift blocking the next group.
 - [ ] `phase-registry.md` updated with the new group's status → `active`.
 - [ ] The group will run its own Plan-Gate (PLAN-EVAL) before implementation — see Harness
-      `profiles/leaf.md` and `gates/plan-gate.md`.
+      `profiles/leaf.md` and the local NetScript checklist `.llm/harness/gates/plan-gate.md`.
 
 ## 2. Group launch protocol
 

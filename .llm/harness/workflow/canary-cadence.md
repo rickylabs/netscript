@@ -106,8 +106,9 @@ mechanism feeds them into the stable release note today. The stable note is comp
 continuous visibility: each payload is recorded as it lands, so the #1083 class — a closed issue
 whose deliverable _is_ a release note, invisible at cut time — can be read off the canary notes
 instead of reconstructed at the cut, which is exactly where it was historically dropped. The
-cut-time review therefore reads the canary notes when composing the stable intro; today that is a
-manual read-through, and whether it gains tooling is an open implementation question.
+[`Cut-time checklist`](../gates/release-gates.md#cut-time-checklist) in `gates/release-gates.md`
+therefore reads the canary notes when composing the stable intro; today that is a manual
+read-through, and whether it gains tooling is an open implementation question.
 
 ## The drift gate
 
@@ -162,6 +163,7 @@ whole milestone on a publish step. (What a failed canary means, and what to do a
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | `.llm/tools/release/canary-label.ts` (`deno task release:canary-label`)                                                                                              | label derivation, payload computation, note rendering, drift gate                           |
 | `.agents/skills/netscript-release`                                                                                                                                   | all publish mechanics, the green canary pair, failed-canary doctrine, rollback              |
+| [`../gates/release-gates.md`](../gates/release-gates.md)                                                                                                             | pre-merge gate, gate integrity rules, and the cut-time checklist that reads canary notes    |
 | Harness `profiles/milestone-coordinator.md` & `packages/method/README.md`                                                                                            | the milestone coordinator role, run contract, and validation/rendering tools                |
 | [Archived 0.0.4 cut trace](https://github.com/rickylabs/netscript/blob/d8187e5a8656de8f9443f4e33f0a91ece56a7dd2/.llm/runs/release-0.0.4--orchestration/cut-trace.md) | the observed evidence base                                                                  |
 | #1149 · #1160 · #1119                                                                                                                                                | live-canary exercise (0.0.5) · drift-scoping defect (fixed) · naming collision              |

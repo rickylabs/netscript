@@ -15,6 +15,9 @@ producing avoidable drift. The Plan-Gate makes Plan & Design a deliverable with 
 the cheap fix (change the plan) happens before the expensive one (rewrite the code). The
 gold-standard reference is netscript-start PR #95.
 
+The Plan-Gate is triggered by the scope you end up in (not just the initial brief), and a plan is
+never written retroactively after implementation to clear a gate.
+
 ## Checklist
 
 A plan PASSES only if every box is checked. Any unchecked box → `FAIL_PLAN`.

@@ -25,8 +25,8 @@
 
 ## Claude Workflow Policy
 
-- Treat Claude dynamic workflows / Ultracode as a supervisor accelerator for hard planning, research
-  synthesis, and orchestration design.
+- Treat Claude dynamic workflows / Ultracode as an expensive supervisor accelerator for hard
+  planning, research synthesis, and orchestration design.
 - Do not use Claude workflows as the default implementation lane for NetScript framework slices.
 - Implementation runs in a separate session per `harness.config.json`.
 - When a workflow is justified, cap its role to producing a compact plan, agent briefs, or evaluator

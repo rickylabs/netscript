@@ -26,7 +26,9 @@ git status --short
 git ls-remote origin refs/heads/<branch>
 ```
 
-Do not use filtered or summarized output as the sole PASS/FAIL source for gates.
+Do not use filtered or summarized output as the sole PASS/FAIL source for gates. The verdict source
+for an evaluation is the committed run artifact (`plan-eval.md` / `evaluate.md`), never a persistent
+PR summary comment.
 
 ## Validation Wrappers
 
@@ -181,7 +183,8 @@ routing model literals appear in production code outside `harness.config.json`.
 
 Do not delete lock files or caches. Do not run `deno cache --reload` without approval. If automation
 or validation mutates `deno.lock`, inspect the diff against the true branch base before accepting
-it.
+it. An evaluator must never commit `deno.lock` churn and must diff the lockfile against the true
+branch base rather than the working baseline.
 
 ## Worktree Sync
 
