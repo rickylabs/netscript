@@ -1,5 +1,6 @@
 import { Badge, Button, ChartBlock, PageHeader, Progress, StatsGrid } from '@app/components/ui/mod.ts';
 import { scaffoldAmount, scaffoldDate, scaffoldInitials, scaffoldRecordCount, scaffoldStatuses, type ScaffoldCapability, type ScaffoldRecords } from '@app/lib/scaffold-contract.ts';
+import { developmentReferencesAvailable } from '@app/navigation.ts';
 import { appRoutes } from '@app/router.ts';
 import { CapabilityEmpty } from './capability-empty.tsx';
 import { RecordTable } from './record-table.tsx';
@@ -55,6 +56,6 @@ export default function DashboardView({ records, overview, capabilities, locale 
       </section>
     </div>
     {workers && <section class='workspace-section' data-capability={workers.id} data-capability-state={workers.state}><header class='workspace-section-heading'><div><h2>Background work</h2><p>Jobs from your connected workers.</p></div></header>{workers.items?.length ? <><p class='workspace-muted'>{workers.description}</p><div class='workspace-jobs'>{workers.items.map((job) => <article class='workspace-job' key={job.label}><div class='workspace-job-heading'><strong>{job.label}</strong><Badge variant={job.state === 'completed' ? 'success' : job.state === 'failed' ? 'destructive' : job.state === 'running' ? 'info' : 'muted'}>{job.state?.replaceAll('_', ' ') ?? 'Registered'}</Badge></div><p>{job.detail}</p>{typeof job.progress === 'number' ? <><Progress value={job.progress} label={`${job.label} progress`} variant={job.state === 'failed' ? 'destructive' : job.state === 'completed' ? 'success' : 'primary'} /><span class='workspace-job-meta'>{job.progress}% reported</span></> : <span class='workspace-job-meta'>Progress not reported</span>}{job.timestamp && <time class='workspace-job-meta' dateTime={job.timestamp}>{scaffoldDate(job.timestamp, locale, true)}</time>}</article>)}</div></> : <CapabilityEmpty capability={workers} />}</section>}
-    {import.meta.env.MODE === 'development' && <footer class='workspace-reference'><a href={appRoutes.design.href()}>Design reference</a><a href={appRoutes.designComposition.href()}>Composition guide</a></footer>}
+    {developmentReferencesAvailable() && <footer class='workspace-reference'><a href={appRoutes.design.href()}>Design reference</a><a href={appRoutes.designComposition.href()}>Composition guide</a></footer>}
   </div>;
 }

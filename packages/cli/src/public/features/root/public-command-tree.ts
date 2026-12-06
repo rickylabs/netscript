@@ -123,6 +123,7 @@ export function createPublicCommandRegistry(): CliCommandRegistry<PublicCommandC
       createUiAddCommand({
         installDependencies: dependencies.uiInstallDependencies,
         resolveUiAppRoot: dependencies.resolveUiAppRoot,
+        formatter: dependencies.uiPageFormatter,
       }),
   });
   registry.register('ui:apply', {

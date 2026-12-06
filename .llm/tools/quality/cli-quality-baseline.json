@@ -40,7 +40,6 @@
     "packages/cli/src/kernel/adapters/plugin/netscript-config-plugin.ts": "b97dadc2641cee64b302eabacd907e4eb29fbe1886c04f4852294a02c375574b",
     "packages/cli/src/kernel/adapters/plugin/plugin-reference-reconciler_test.ts": "c520e340c15df42ae205e38e606a17ac51128c6fb1002d900319e0a977522aa6",
     "packages/cli/src/kernel/adapters/plugin/scaffolder.ts": "23f471fe74b2bd453253c8a213ba5e9a934e1093072bc44dede7e34c606ffd58",
-    "packages/cli/src/kernel/adapters/runtime/file-system/deno-file-system.ts": "23b4d1d7ebebf9f3910005a7188693d15e7c2140214adf741f888ded0f1c29a8",
     "packages/cli/src/kernel/adapters/runtime/file-system/deno-file-system_test.ts": "6f0b255199810778061e33b9d82f03652a0e3b91deb077497d799508d0331c6c",
     "packages/cli/src/kernel/adapters/scaffold/directory-copier.ts": "bc842fe955784142626254dde1adac143b168a304c8b6fe5ca4b550ae974bc97",
     "packages/cli/src/kernel/adapters/secrets/env-file-secrets-store_test.ts": "1645fce14638f2c762e71ee215d3b05a0a22bc864cb7542014679f96cc3e3231",

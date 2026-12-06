@@ -23,7 +23,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/config": [".","./merge","./paths","./schema/plugins"],
 
-  "@netscript/contracts": [".","./commands","./crud","./query","./streams","./transform","./typebox"],
+  "@netscript/contracts": [".","./commands","./crud","./mcp","./query","./streams","./transform","./typebox"],
 
   "@netscript/cron": [".","./adapters","./ports","./testing"],
 
@@ -85,7 +85,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./rate-limit","./rpc-path"],
 
-  "@netscript/telemetry": [".","./ai","./attributes","./commands","./config","./context","./hono","./instrumentation","./orpc","./otel","./query","./registry","./testing","./tracer"],
+  "@netscript/telemetry": [".","./ai","./attributes","./commands","./config","./context","./hono","./instrumentation","./mcp","./orpc","./otel","./query","./registry","./testing","./tracer"],
 
   "@netscript/watchers": ["."],
 };
