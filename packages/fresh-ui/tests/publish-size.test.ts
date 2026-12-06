@@ -1,64 +1,77 @@
 import { assert, assertEquals } from '@std/assert';
 import { walk } from 'jsr:@std/fs@1';
-import { fromFileUrl, relative } from '@std/path';
-import { PAYLOAD_BUDGETS } from '../../../tools/docs-site/fresh-ui/payload-budgets.ts';
-import { FRESH_UI_REGISTRY_CONTENT } from '../registry.generated.ts';
+import { fromFileUrl, join, relative, toFileUrl } from '@std/path';
+import {
+  BLOCK_CSS_ITEM_TYPE,
+  CHART_CSS_ITEMS,
+  PAYLOAD_BUDGETS,
+} from '../../../tools/docs-site/fresh-ui/payload-budgets.ts';
+import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../registry.generated.ts';
+import { freshUiRegistryJson } from '../src/registry/fresh-ui-registry.ts';
+import type { RegistryItem } from '../src/registry/registry-contract.ts';
 
 // Budget the actual uncompressed publish file set, not a directory approximation or tar size.
 const PUBLISH_BUDGET_BYTES = 5_000_000;
 
-// Budget every authored and shipped non-theme CSS byte.
-const COMPONENT_CSS_BUDGET = PAYLOAD_BUDGETS.componentCss;
+type CssBudget = { readonly raw: number; readonly gzip: number };
 
-Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) => {
-  const root = new URL('../', import.meta.url);
+/** Theme CSS is budgeted with its own package; decide on the package-relative path only. */
+function isComponentCssSource(path: string): boolean {
+  return path.startsWith('registry/') && path.endsWith('.css') &&
+    !path.startsWith('registry/theme/');
+}
+
+/** Inventory authored component CSS under one package root, wherever the checkout lives. */
+async function componentCssSources(root: URL): Promise<string[]> {
   const sources: string[] = [];
   for await (
-    const entry of walk(new URL('registry/', root), {
-      exts: ['.css'],
-      includeDirs: false,
-      skip: [/[/\\]theme(?:[/\\]|$)/],
-    })
+    const entry of walk(new URL('registry/', root), { exts: ['.css'], includeDirs: false })
   ) {
-    sources.push(relative(fromFileUrl(root), entry.path).replaceAll('\\', '/'));
+    const path = relative(fromFileUrl(root), entry.path).replaceAll('\\', '/');
+    if (isComponentCssSource(path)) sources.push(path);
   }
-  const shipped = Object.keys(FRESH_UI_REGISTRY_CONTENT)
-    .filter((path) => path.endsWith('.css') && !path.startsWith('registry/theme/'))
-    .sort();
-  assert(sources.length > 0, 'Component CSS inventory must not be empty');
-  assertEquals(shipped, sources.sort(), 'Budget must cover every authored and shipped CSS file');
-  for (const path of shipped) {
-    assertEquals(
-      FRESH_UI_REGISTRY_CONTENT[path],
-      await Deno.readTextFile(new URL(path, root)),
-      `Stale shipped CSS: ${path}; run deno task gen:assets-barrel`,
-    );
-  }
-  // Stable ordering and one separator model the combined component stylesheet before minification.
+  return sources.sort();
+}
+
+/** Package-relative stylesheets owned by the selected registry items. */
+function registryItemCss(select: (item: RegistryItem) => boolean): string[] {
+  const paths = freshUiRegistryJson.items.filter(select).flatMap((item) =>
+    (item.files ?? []).map((file) => file.path.replace(/^packages\/fresh-ui\//, ''))
+  );
+  return [...new Set(paths.filter(isComponentCssSource))].sort();
+}
+
+// Stable ordering and one separator model the combined stylesheet before minification.
+async function cssPayload(paths: readonly string[]): Promise<CssBudget> {
   const css = new TextEncoder().encode(
-    shipped.map((path) => FRESH_UI_REGISTRY_CONTENT[path]).join('\n'),
+    paths.map((path) => FRESH_UI_CORE_REGISTRY_CONTENT[path]).join('\n'),
   );
   const compressed = await new Response(
     new Blob([css]).stream().pipeThrough(new CompressionStream('gzip')),
   ).arrayBuffer();
-  const bytes = { raw: css.byteLength, gzip: compressed.byteLength };
-  console.log(
-    JSON.stringify({
-      componentCss: { files: shipped.length, bytes, budget: COMPONENT_CSS_BUDGET },
-    }),
-  );
+  return { raw: css.byteLength, gzip: compressed.byteLength };
+}
+
+async function assertCssBudget(
+  t: Deno.TestContext,
+  label: string,
+  paths: readonly string[],
+  budget: CssBudget,
+): Promise<void> {
+  const bytes = await cssPayload(paths);
+  console.log(JSON.stringify({ [label]: { files: paths.length, bytes, budget } }));
   for (const kind of ['raw', 'gzip'] as const) {
-    await t.step(kind, () => {
+    await t.step(`${label} ${kind}`, () => {
       assert(
-        bytes[kind] <= COMPONENT_CSS_BUDGET[kind],
-        `Component CSS ${kind} payload ${bytes[kind]} exceeds ${COMPONENT_CSS_BUDGET[kind]} bytes`,
+        bytes[kind] <= budget[kind],
+        `${label} ${kind} payload ${bytes[kind]} exceeds ${budget[kind]} bytes`,
       );
     });
   }
-});
+}
 
-Deno.test('fresh-ui native publish file set stays below five MB', async () => {
-  const root = new URL('../', import.meta.url);
+/** Sum the files `deno publish` would upload, exactly as the native dry run lists them. */
+async function publishFileSet(root: URL): Promise<{ files: number; bytes: number }> {
   const result = await new Deno.Command(Deno.execPath(), {
     args: ['publish', '--dry-run', '--allow-dirty'],
     cwd: root,
@@ -71,18 +84,82 @@ Deno.test('fresh-ui native publish file set stays below five MB', async () => {
   assertEquals(result.code, 0, output);
   const files = [...output.matchAll(/^\s+(file:\/\/.+) \([^\n]+\)$/gm)].map((match) => match[1]);
   assert(files.length > 0, 'Native publish output must enumerate files');
-  const bytes = (await Promise.all(files.map(async (url) => (await Deno.stat(new URL(url))).size)))
-    .reduce((sum, size) => sum + size, 0);
+  const sizes = await Promise.all(files.map(async (url) => (await Deno.stat(new URL(url))).size));
+  return { files: files.length, bytes: sizes.reduce((sum, size) => sum + size, 0) };
+}
+
+async function assertPublishBudget(packageName: string, root: URL): Promise<void> {
+  const { files, bytes } = await publishFileSet(root);
   console.log(
-    JSON.stringify({
-      package: '@netscript/fresh-ui',
-      files: files.length,
-      bytes,
-      budget: PUBLISH_BUDGET_BYTES,
-    }),
+    JSON.stringify({ package: packageName, files, bytes, budget: PUBLISH_BUDGET_BYTES }),
   );
   assert(
     bytes <= PUBLISH_BUDGET_BYTES,
-    `Published payload ${bytes} exceeds ${PUBLISH_BUDGET_BYTES} bytes`,
+    `${packageName} published payload ${bytes} exceeds ${PUBLISH_BUDGET_BYTES} bytes`,
+  );
+}
+
+Deno.test('component CSS inventory ignores theme directories above the package root', async () => {
+  const checkout = await Deno.makeTempDir({ prefix: 'fresh-ui-css-inventory-' });
+  try {
+    const packageRoot = join(checkout, 'theme', 'netscript', 'packages', 'fresh-ui');
+    const component = join(packageRoot, 'registry', 'components', 'ui', 'button.css');
+    const preset = join(packageRoot, 'registry', 'theme', 'presets', 'studio-utility.css');
+    for (const file of [component, preset]) {
+      await Deno.mkdir(join(file, '..'), { recursive: true });
+      await Deno.writeTextFile(file, '.ns-button { color: var(--ns-color-fg); }\n');
+    }
+    // The former absolute-path skip pattern matched this checkout's `/theme/` ancestor.
+    assert(/[/\\]theme(?:[/\\]|$)/.test(component));
+    assertEquals(
+      await componentCssSources(toFileUrl(`${packageRoot}/`)),
+      ['registry/components/ui/button.css'],
+    );
+  } finally {
+    await Deno.remove(checkout, { recursive: true });
+  }
+});
+
+Deno.test('shipped component CSS stays within raw and gzip budgets', async (t) => {
+  const root = new URL('../', import.meta.url);
+  const sources = await componentCssSources(root);
+  const shipped = Object.keys(FRESH_UI_CORE_REGISTRY_CONTENT).filter(isComponentCssSource).sort();
+  assert(sources.length > 0, 'Component CSS inventory must not be empty');
+  assertEquals(shipped, sources, 'Budget must cover every authored and shipped CSS file');
+  for (const path of shipped) {
+    assertEquals(
+      FRESH_UI_CORE_REGISTRY_CONTENT[path],
+      await Deno.readTextFile(new URL(path, root)),
+      `Stale shipped CSS: ${path}; run deno task gen:assets-barrel`,
+    );
+  }
+  await assertCssBudget(t, 'componentCss', shipped, PAYLOAD_BUDGETS.componentCss);
+});
+
+Deno.test('modular chart and block CSS stay within their budgets', async (t) => {
+  const names = new Set(freshUiRegistryJson.items.map((item) => item.name));
+  for (const name of CHART_CSS_ITEMS) {
+    assert(names.has(name), `Chart CSS budget names unknown registry item: ${name}`);
+  }
+  const shipped = new Set(Object.keys(FRESH_UI_CORE_REGISTRY_CONTENT));
+  const groups = {
+    chartsCss: registryItemCss((item) => CHART_CSS_ITEMS.includes(item.name)),
+    blocksCss: registryItemCss((item) => item.type === BLOCK_CSS_ITEM_TYPE),
+  } as const;
+  for (const [label, paths] of Object.entries(groups) as [keyof typeof groups, string[]][]) {
+    assert(paths.length > 0, `${label} must cover at least one stylesheet`);
+    for (const path of paths) assert(shipped.has(path), `${label} names unshipped CSS: ${path}`);
+    await assertCssBudget(t, label, paths, PAYLOAD_BUDGETS[label]);
+  }
+});
+
+Deno.test('fresh-ui native publish file set stays below five MB', async () => {
+  await assertPublishBudget('@netscript/fresh-ui', new URL('../', import.meta.url));
+});
+
+Deno.test('fresh-ui-themes native publish file set stays below five MB', async () => {
+  await assertPublishBudget(
+    '@netscript/fresh-ui-themes',
+    new URL('../../fresh-ui-themes/', import.meta.url),
   );
 });

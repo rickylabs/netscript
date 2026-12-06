@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
-import { FRESH_UI_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
+import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
 import { freshUiRegistryManifest } from '../../../../registry.manifest.ts';
 import { DesktopUpdatePrompt } from '../../../../registry/components/ui/desktop-update-prompt.tsx';
 import { DesktopWindowChrome } from '../../../../registry/components/ui/desktop-window-chrome.tsx';
@@ -144,7 +144,7 @@ Deno.test('desktop registry items obey the L2 authority chain and form a desktop
         `${file.source} must not import another copy-source module`,
       );
       assertEquals(
-        FRESH_UI_REGISTRY_CONTENT[file.source],
+        FRESH_UI_CORE_REGISTRY_CONTENT[file.source],
         source,
         `${file.source} must be content-identical in the generated registry`,
       );

@@ -4,6 +4,8 @@
  * Embedded Fresh UI copy-registry manifest and file content.
  */
 
+import { FRESH_UI_THEME_REGISTRY_CONTENT } from '@netscript/fresh-ui-themes';
+import { FRESH_UI_CORE_REGISTRY_CONTENT } from './registry.generated.ts';
 import { freshUiRegistryManifest as manifest } from './registry.manifest.ts';
 
 export { freshUiRegistryJson } from './src/registry/fresh-ui-registry.ts';
@@ -17,7 +19,18 @@ export type {
   RegistryItemType,
 } from './src/registry/registry-contract.ts';
 
-export { FRESH_UI_REGISTRY_CONTENT } from './registry.generated.ts';
+/**
+ * Exact registry copy bytes, keyed by source path relative to this package root.
+ *
+ * Components, islands, styles, libs and the core theme files ship in this package. Theme presets,
+ * the generated `registry/theme/tokens.json` catalog and theme documentation ship in
+ * `@netscript/fresh-ui-themes`, which keeps each JSR tarball under the publish size limit; the
+ * authored DTCG source in `tokens/v2/` stays here. Both carriers merge here into one lookup.
+ */
+export const FRESH_UI_REGISTRY_CONTENT: Record<string, string> = {
+  ...FRESH_UI_CORE_REGISTRY_CONTENT,
+  ...FRESH_UI_THEME_REGISTRY_CONTENT,
+};
 
 /** File entry copied from the Fresh UI registry into an application workspace. */
 export type FreshUiRegistryFile = {

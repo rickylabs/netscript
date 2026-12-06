@@ -31,7 +31,8 @@ npm test
 
 Playwright reinstalls Message and Markdown with `ui:add --force` into the owned test scaffold before starting its dev task,
 verifies that both use the same `highlight.js` `^11` import mapping, and stops the server afterward.
-The full matrix has 60 tests: 20 route/axe captures, 12 navigation cases, and four CodeBlock
+The full matrix has 68 tests: 20 route/axe captures, 12 navigation cases, four island hydration
+cases, four stable-fingerprint reorder/collision cases, four CodeBlock
 re-render cases, eight Badge CSS cascade/fallback cases, eight Avatar fetch-count cases, and eight generated-query DOM contract cases. The latter compile the shipped
 page template and the complete canonical resource island/loader (the same people/users/partial
 plan as scaffold.runtime), use the real public query singleton, and execute the same observation expression
@@ -129,7 +130,22 @@ normal Playwright setup above. Minimal workers may reuse project-managed librari
 
 `gap-tests/actions.spec.ts` names the scenarios declared in
 `packages/fresh-ui/tests/contracts/utility-actions.tsx`. New categories add their own spec and real
-fixture cases. Screenshots under `test-results/gaps` are local review evidence. This is a separate
+fixture cases.
+
+`gap-tests/foundations.spec.ts` loads `/?fixture=foundations`, which renders only the real
+`SidebarShell` and `SidebarToggle` owners around Button, Spinner and Icon fixtures; the drawer's
+fixed layout and scroll lock would otherwise affect the shared fixture page. It checks the closed
+drawer is inert and skipped by Tab at 320 and 390 pixels, keyboard open, Escape and backdrop focus
+return, Tab-out never focusing a covered control, toggle unmount and route-transition cleanup,
+desktop resize, a busy Button keeping focus, width and label position under real repeat clicks and
+blocking implicit form submission, forced-colors spinner contrast, a visible geometric `info` dot,
+and icon strokes rasterized at 14, 16, 20 and 24 pixels against a scaling-stroke control.
+
+`gap-build.ts` also server-renders that page (`gap-ssr.tsx`). `/?fixture=foundations&ssr=1` serves
+the server markup and hydrates only `[data-island]` roots from their serialized props, as Fresh
+does; `&hydrate=off` omits the script. The spec uses it, with the script withheld or held back, to
+check the drawer before hydration at 320, 390 and 1280 pixels and an `IconProvider` across the
+island boundary. Screenshots under `test-results/gaps` are local review evidence. This is a separate
 local gate; the default gallery CI config does not run it implicitly.
 
 To save a new, dated baseline after a successful run:
@@ -176,6 +192,39 @@ allowance is lowered in a reviewed commit, so a resolved issue cannot silently r
 in this baseline have zero allowances. The engine version is checked at runtime, and the baseline
 records source commit and Chromium provenance. Full plain `axe.json` reports, including minor and
 moderate findings, are included in CI artifacts.
+
+### Stable fingerprints
+
+A fingerprint is `[rule, impact, target]`. Axe tells identical siblings apart with positional
+selectors such as `:nth-child(2)`, so a raw target changes whenever the gallery reorders. Before
+verification, the spec replaces each positional segment of a target with the element's stable
+identity, read from the live page. The identity is its tag, then:
+
+1. its S3 part attributes, `data-scope`, `data-part` and `data-slot`, in that order;
+2. its first item attribute: `id`, `data-registry-item`, `data-value`, `name`, `href` or `for`.
+
+Text is never part of a key, so editing copy, timestamps or an icon inside a part cannot rename a
+finding. An element with neither part attributes nor an item attribute fails and names the
+attributes to add. Repeated parts such as rows or sidebar sections need an item attribute, usually
+`data-value`, to tell them apart.
+
+For example, `.ns-data-table__row:nth-child(1) > .ns-badge` becomes
+`div[data-scope="data-table"][data-part="row"][data-value="web-frontend"] > .ns-badge`. When the
+item attribute is short, axe often keys on it directly, for example
+`div[data-value="web-frontend"] > .ns-badge`. Segments without a position stay exactly as axe
+reported them, and the attached `axe.json` keeps both the raw `target` and the `stableTarget`.
+
+The contract fails closed. It fails when a positional target crosses a frame or shadow root, uses
+a descendant or sibling combinator, or matches anything other than exactly one element. It also
+fails when an ancestor has no stable identity, and when the stable target selects any node other
+than the scanned one, such as an identically labelled passing sibling. That way an allowance cannot
+move to a different node. A key that is still positional fails. Two distinct scanned nodes that
+resolve to one key are a **selector collision** and fail too, rather than merging their counts. The
+same node reported twice is still an increased count. Schema 2 baselines must contain no positional
+key, only serious/critical impacts, positive counts and a recorded debt owner for every rule. Frame
+and shadow-root targets are valid keys. Both the spec and the recorder check this. `accessibility.contract.ts` proves each of these
+cases deterministically, and the gallery spec repeats reorder, growth and collision against real
+axe output in Chromium.
 
 The existing serious `color-contrast` findings affect token specimens, badges, destructive
 controls, form errors and navigation labels. They belong to the **tokens v2** slice of #2412. The

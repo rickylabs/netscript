@@ -756,7 +756,7 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
   {
     'name': 'chart',
     'kind': 'component',
-    'layer': 2,
+    'layer': 3,
     'description': 'Accessible Cartesian area/line series with native source-data disclosure.',
   },
   {

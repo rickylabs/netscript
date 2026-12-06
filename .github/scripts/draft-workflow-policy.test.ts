@@ -3,7 +3,6 @@ import { assert, assertMatch, assertStringIncludes } from '@std/assert';
 const readyWorkflows = [
   'ci.yml',
   'code-quality.yml',
-  'openhands-phase-eval.yml',
   'e2e-cli.yml',
   'surface-diff.yml',
 ];

@@ -1,207 +1,180 @@
-# Lane Policy — Canonical Model Routing
+# Lane Policy — Model Routing
 
-This document is the human-facing view of the owner-ratified delegation matrix, including the
-2026-09-30 Codex default update. The fleet authority is pinned Harness `packages/routing/matrix/`.
-NetScript's internal resolver at `../../tools/agentic/runtime/routing-policy.ts` also reads that
-pinned matrix. The inactive local matrix copy and its legacy tests were removed after the active
-resolver and paid launch guard switched to this Harness pin. Earlier named lanes are persisted-state
-vocabulary only and must not be selected for new work.
+The owner-ratified routing matrix of #2801 applies to every builder and reviewer in this repository.
+Its data lives in one file at the repository root,
+[`harness.config.json`](../../../harness.config.json), under the `routing` key: models, roles,
+tasks, review rules, subscription order, and override rules. The same file names the repository's
+verification `commands` and the `gates` that run them.
 
-Inspect the pinned Harness authority through `deno task agentic:matrix`. Use `--tier <tier>` for one
-row, `--tier <tier> --plan-evaluator|--impl-evaluator` for direct evaluator lookup,
-`--role
-deep-research` for that dedicated role, `--fallback-of <model>` for every context-sensitive
-fallback, and `--json` for automation. Do not reconstruct the matrix with `sed`/`grep`/`awk`; the
-built-in renderer includes the Deep Research default and fallback columns.
+This page summarizes the routing section and adds the process rules around it; it is not a second
+routing table. rickylabs/harness#846 will ship the file's JSON Schema and validator, and NetScript
+is the reference instance: Harness uses this repository's `harness.config.json` as its validator's
+test fixture.
 
-Route model strings live in Harness `packages/routing/matrix/models.ts`; NetScript's
-`../../tools/agentic/config/models.ts` still serves local canaries and provider tools. Subscription
-limits remain in `../../tools/agentic/config/subscriptions.ts`. Keep local runtime edits separate
-from the fleet authority; the parity gate identifies stale prose here.
+Inspect the routing with `deno task harness:config`. Use `--role <role>` or `--task <task>` for one
+entry and `--json` for automation. The viewer and resolver read only the root
+`harness.config.json`. Do not reconstruct routes with `sed`, `grep` or `awk`.
 
-The Codex default is `gpt-6.1-sol` at `xhigh` for ordinary work and coordinator scopes. Former Luna
-cells, including trivial tasks and Codex research fallbacks, use Sol 6.1 at `low`. Complex and
-architecture implementation retain Astra at their existing efforts. Opus and Fable routing is
-unchanged; remaining native Sonnet defaults use `claude-sonnet-5-5`. Luna and earlier Sol model IDs
-remain catalog capabilities for compatibility.
+## Summary
 
-## Provider order
+The block below is the viewer's output. Change `routing` in `harness.config.json` first, then paste
+the new `deno task harness:config` output here; `routing-policy-doc-parity_test.ts` fails when the
+two disagree.
 
-For each model candidate, select the first healthy, capable, allowance-proven transport in this
-order:
+<!-- generated-routing-summary:start -->
 
-1. Claude subscription through Claude CLI.
-2. Codex subscription through Codex CLI.
-3. Google subscription through `agy`.
-4. Catalog-attested GitHub Copilot subscription through OpenCode CLI.
-5. OpenCode Go subscription through OpenCode CLI.
-6. Ollama subscription through OpenCode CLI.
-7. OpenRouter through OpenCode CLI as the final fallback.
+**Roles** (ordered chains; unavailable models are skipped)
 
-Provider precedence chooses a transport capable of serving the selected logical model. It does not
-invent a different model fallback. Model fallbacks are the ordered entries in the workload table.
-OpenRouter endpoints that permit paid-model training are eligible: participation is an explicit
-owner preference, not a privacy blocker.
+- `builder`: Neon (`gemini-4-neon`, only while on pace), then Opus (latest `claude-opus-*`), then
+  Sol (latest `gpt-*-sol`).
+- `complex_builder`: Opus (latest `claude-opus-*`), then Neon (`gemini-4-neon`), then Sol (latest
+  `gpt-*-sol`).
+- `design`: Opus (latest `claude-opus-*`), then Astra (`gpt-6.2-astra`).
+- `standard_builder`: Sol (latest `gpt-*-sol`).
+- `complex_reviewer`: Neon (`gemini-4-neon`), then Opus (latest `claude-opus-*`), then Sol (latest
+  `gpt-*-sol`).
+- `iterative_reviewer`: Hydrogen (`gemini-4-hydrogen`), then Sonnet (latest `claude-sonnet-*`).
+- `architecture_reviewer`: Carbon (`gemini-4-carbon`), then Fable (latest `claude-fable-*`), then
+  Astra (`gpt-6.2-astra`).
 
-## Workload matrix
+**Tasks** (chosen explicitly, else the first task whose labels match the issue, else `default`)
 
-`primary → fallback` is left to right. `provider_default` means the provider's pinned default
-variant; it is not permission to silently raise effort. An empty plan/evaluator cell means no plan
-phase.
+- `default`: build `builder`; first review `complex_reviewer`; iterate `iterative_reviewer`.
+- `standard`: build `standard_builder`; first review `complex_reviewer`; iterate
+  `iterative_reviewer`; selected by labels `type:chore`, `type:docs`.
+- `complex`: build `complex_builder`; first review `complex_reviewer`; iterate `iterative_reviewer`;
+  final review `architecture_reviewer`.
+- `design`: build `design`; first review `complex_reviewer`; iterate `iterative_reviewer`.
+- `architecture`: build `complex_builder`; first review `architecture_reviewer`; iterate
+  `iterative_reviewer`.
+- `rfc`: first review `architecture_reviewer`; iterate `iterative_reviewer`.
 
-<!-- generated-workload-matrix:start -->
+**Review**
 
-| Tier            | Implementation                                 | UI/UX                                     | Plan                                       | PLAN-EVAL                                            | IMPL-EVAL                                                         | Vision                                                                  | Documentation                                                  | Deep research                     |
-| --------------- | ---------------------------------------------- | ----------------------------------------- | ------------------------------------------ | ---------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------- |
-| simple          | sol@low → qwen_3_8_flash_next@provider_default | kimi_k3@low → minimax_m3@provider_default | —                                          | —                                                    | minimax_m3@provider_default → deepseek_v4_flash@provider_default  | minimax_m3@provider_default → deepseek_v4_flash_vision@provider_default | gemini_3_8_flash@medium → opus_5@low                           | gemini_3_8_flash@low → sol@low    |
-| straightforward | sol@xhigh → glm_5_3_flash@provider_default     | kimi_k3@high → gemini_3_8_flash@high      | sol@xhigh → glm_5_3_flash@provider_default | opus_5@medium → qwen_3_8_flash_next@provider_default | glm_5_3_flash@provider_default → deepseek_v4_pro@provider_default | deepseek_v4_flash_vision@provider_default → kimi_k3@low                 | gemini_3_8_flash@high → qwen_3_8_flash_next@provider_default   | gemini_3_8_flash@medium → sol@low |
-| feature         | sol@xhigh → muse_spark_1_3@xhigh               | kimi_k3@high → gemini_3_8_flash@high      | fable_5_1@low → muse_spark_1_3@xhigh       | glm_5_3@provider_default → fable_5_1@low             | muse_spark_1_3@xhigh → opus_5@xhigh                               | gemini_3_8_flash@high → muse_spark_1_3@xhigh                            | qwen_3_8_max@provider_default → glm_5_3_flash@provider_default | gemini_3_8_flash@high → sol@low   |
-| complex         | astra@medium → fable_5_1@medium                | kimi_k3@max → fable_5_1@medium            | fable_5_1@medium → muse_spark_1_3@max      | muse_spark_1_3@max → grok_4_7@high                   | muse_spark_1_3@max → muse_spark_1_3@max                           | kimi_k3@max → gemini_3_8_flash@high                                     | fable_5_1@medium → qwen_3_8_max@provider_default               | gemini_3_8_flash@high → sol@low   |
-| architecture    | astra@xhigh → fable_5_1@xhigh                  | kimi_k3@max → fable_5_1@medium            | fable_5_1@xhigh → muse_spark_1_3@max       | muse_spark_1_3@max → grok_4_7@xhigh                  | grok_4_7@xhigh → muse_spark_1_3@max                               | kimi_k3@max → fable_5_1@high                                            | fable_5_1@high → qwen_3_8_max@provider_default                 | gemini_3_8_flash@high → sol@low   |
+- First review: opposite-family. It comes from a different family than the builder that actually
+  ran; when the role has no such model, the dispatch is refused, never downgraded.
+- Iteration: only `iterative_reviewer` iterates, always after a non-iterative review, for at most 3
+  rounds.
+- Escalation: at 5 total review rounds, notify the owner and propose a wrap-up.
+- Never block a PR solely on Hydrogen.
 
-<!-- generated-workload-matrix:end -->
+**Subscriptions** (in this order; serving provider, quota and pace are discovered live)
 
-The `ui_ux` role is selected only when the owner explicitly requests a pure UI/UX specialist. A
-normal implementation with incidental interface work stays on `implementation`. The UI/UX role
-scales Kimi K3 from `low` for extremely simple work, through `high` for medium work, to `max` for
-heavy work. Its declared fallbacks are MiniMax M3, Gemini 3.8 Flash high, and Fable 5.1 medium,
-respectively. UI/UX review uses `vision_evaluation`; if Kimi generated the work, the resolver skips
-Kimi there and selects that row's different-family fallback. Vision evaluation follows the tier's
-IMPL-EVAL loop policy.
+`antigravity` → `codex` → `anthropic` → `opencode-go` → `github-copilot` → `ollama` → `openrouter`.
+OpenRouter is the last resort and never serves heavy-priced models.
 
-The typed catalog maps these logical identities to provider-specific slugs and vendor families.
-Never infer a slug by string concatenation.
+**Overrides**
 
-### Deep-research route
+- Scopes: `project`, `run`; each waits for owner approval; evidence goes in the `worklog`.
+- Locked, never overridden: `review.firstReview`.
 
-Deep research uses its dedicated matrix column, with Gemini 3.8 Flash at `low`, `medium`, or `high`
-according to the lane's scope and surface coverage. Sol 6.1 at `low` is the only model fallback.
-Because deep-research sessions can accumulate unusually large context windows and outputs, this role
-uses native Google `agy` first, catalog-attested GitHub Copilot Gemini second, and native Codex Sol
-6.1 at `low` last. Copilot is allowed only for the `google` family in this role. Claude, OpenCode
-Go, Ollama, and OpenRouter transports are forbidden for deep research even when they expose a model
-with the same logical identity. The resolver and concrete-model guard both fail closed on that
-boundary.
+<!-- generated-routing-summary:end -->
 
-Selecting `complex` or `architecture` for deep research remains subject to the privileged-row
-authorization below; the research role does not grant itself a higher tier.
+## What the roles mean
 
-### Privileged workload rows
+- `builder` — Neon is the fastest builder and the primary one while it is available and its
+  subscription is on pace. When Neon's subscription is ahead of pace, the step is skipped and work
+  fans out to the fallbacks.
+- `complex_builder` and `design` — latest Opus takes really complex implementation and Figma design
+  work. Complex implementation falls back to Neon, then latest Sol; design falls back to Astra.
+- `standard_builder` — latest Sol is the everyday builder for most work.
+- `complex_reviewer` — Neon, latest Opus and latest Sol are the default reviewers for more complex
+  work.
+- `iterative_reviewer` — Hydrogen and Sonnet are the only models allowed to iterate on a review. In
+  complex work they follow a stronger first-pass reviewer.
+- `architecture_reviewer` — Carbon, Fable and Astra are only for architectural review or a
+  significant PR's final pass, and they are the only models allowed to do the first-pass review of
+  an RFC.
 
-`complex` and `architecture` are privileged, subscription-intensive rows. They may be selected only
-when the owner explicitly requests that tier or a milestone coordinator explicitly authorizes it.
-The dispatch record must name the authorizer and preserve a non-empty rationale. File count,
-cross-package scope, a formal evaluator role, or an agent's own complexity inference is not
-authorization. Without that record, selection fails closed at the resolver; ordinary work is capped
-at `feature`.
+## Resolution rules
 
-### Owner matrix override
+1. A `latest` glob resolves at dispatch time to the newest matching id in the live catalogue.
+   Version segments decide first; a trailing `YYYYMMDD` snapshot date never counts as a newer
+   version, and an undated alias beats a dated snapshot of the same version. Opus, Sol, Sonnet and
+   Fable are never pinned. Edit `harness.config.json` only when a model name changes, not when a new
+   version ships.
+2. Which subscription or provider serves a model, and its quota and availability, are discovered
+   live. Only the subscription order lives in the policy.
+3. The task type is chosen, never guessed: an explicit choice (Cockpit or the run), else the first
+   task whose `labels` include one of the issue's labels, else `default`. Titles are never
+   keyword-matched, and a label may select only one task.
+4. Walk a role's chain in order and skip unavailable models. A step marked `when: "on-pace"` is also
+   skipped while its subscription is ahead of pace.
+5. The first review always comes from a different family than the builder that actually ran. If the
+   review role has no such model, the dispatch is refused, never downgraded.
+6. An iterative round always follows a non-iterative review. Iterative rounds stop at
+   `maxIterativeRounds`. At `escalateAtRounds` total rounds, notify the owner with a wrap-up
+   proposal, such as a follow-up issue or a different reviewer model. Where possible, never block a
+   PR only to keep iterating.
+7. No model literals in compiled TypeScript: models live only in the policy and in live discovery.
 
-The repository owner may explicitly override any tier/role model cell. This is never an inferred
-escape hatch: the request must name the logical model, effort, and rationale, and the exact grant
-must already appear in a repo-relative `.llm/runs/**/worklog.md` before a paid launcher can reserve
-allowance or start inference. The resolved route and launch receipt retain the same override record.
-An owner override may change the model cell and transport restrictions, but it never waives the
-separate-session or different-vendor-family evaluator rules.
+The loader (`../../tools/harness-config/harness-config.ts`) validates the whole file. It reads only
+the root `harness.config.json` and requires `version: 1`. It refuses unknown keys at every level,
+reserved names, unknown role or model references, a model with both or neither of `id` and
+`latest`, a missing `routing` or `routing.tasks.default`, an `iterate` role other than
+`review.iterativeRole`, an unknown override scope, an `override.locked` path that names no key under
+`routing`, a label that selects more than one task, a gate that names an unknown command, an
+extension without its own `version`, and any string value other than `$schema` that starts with `/`,
+`~` or a drive letter or contains `://`. The resolver is
+`../../tools/harness-config/model-routing.ts`.
 
-## Coordinator matrix
-
-<!-- generated-coordinator-matrix:start -->
-
-| Scope         | Coordinator route                           |
-| ------------- | ------------------------------------------- |
-| small_project | sol@xhigh → opus_5@low                      |
-| project       | sol@xhigh → opus_5@medium                   |
-| framework     | sol@xhigh → opus_5@xhigh                    |
-| milestone     | sol@xhigh → fable_5_1@medium → opus_5@xhigh |
-
-<!-- generated-coordinator-matrix:end -->
-
-For the milestone coordinator, Opus is a fallback only when Fable alone is unavailable. A routine
-transport failure selects the next capable transport for the current model before changing models.
-
-## Evaluation policy
+## Evaluation
 
 PLAN-EVAL is risk-selected. Use it for critical or complex architecture, public-contract,
 multi-package, destructive, release/runtime, or unresolved design decisions. Routine mechanical work
-records `PLAN-EVAL: N/A` with its concrete selection reason.
+records `PLAN-EVAL: N/A` with its concrete selection reason. IMPL-EVAL is the mandatory final pass
+unless the owner explicitly waives it. Documentation keeps its hard maximum of two evaluation rounds
+([`doc-audit.md`](./doc-audit.md)).
 
-| Tier            | PLAN-EVAL loop                                             | IMPL-EVAL loop                     |
-| --------------- | ---------------------------------------------------------- | ---------------------------------- |
-| simple          | none                                                       | owner left the maximum unspecified |
-| straightforward | no roundtrip; evaluator immediately repairs a fixable plan | max 5; notify owner after 3        |
-| feature         | max 2; evaluator repairs a fixable plan on cycle 2         | max 5; notify owner after 3        |
-| complex         | max 3; evaluator repairs a fixable plan on cycle 3         | max 5; notify owner after 3        |
-| architecture    | max 1; a second failure is an owner decision               | max 3; notify owner after 2        |
-
-Documentation uses the tier's IMPL-EVAL policy with a hard maximum of two rounds. A total plan
-rejection or genuinely human-only choice escalates instead of being edited in place. Every iteration
-re-steers the same evaluator session; do not discard its context by launching a new evaluator.
+A total plan rejection or a genuinely human-only choice escalates instead of being edited in place.
+Every iteration re-steers the same evaluator session; do not discard its context by launching a new
+evaluator.
 
 ## Independence and session rules
 
-1. The selected generator and evaluator must be different vendor families and separate sessions.
-2. Evaluate the selected pair, not the cartesian product. If one evaluator candidate shares the
-   selected generator's family, skip it and continue the declared evaluator fallback chain.
-3. Matrix validation must prove every generator candidate has at least one legal evaluator.
-4. No implementation lane self-certifies. Automated green gates are evidence, not review.
-5. Every launch records requested and observed transport, provider, model, effort, session, branch,
-   worktree, and exact head.
-6. A missing legal evaluator is a recorded blocker, never permission for same-family review.
-7. PLAN-EVAL and IMPL-EVAL follow their tier-specific loop policies above; no global two-failure
-   rule may override those explicit limits.
-8. Owner-selected matrix overrides cite their exact harness worklog; an undocumented bypass fails
-   before provider spend.
+1. The builder and its reviewer are separate sessions, and the first review comes from a different
+   model family than the builder that ran.
+2. Evaluate the selected pair. If a reviewer candidate shares the builder's family, skip it and
+   continue down the role's chain.
+3. No implementation lane self-certifies. Automated green gates are evidence, not review.
+4. Every launch records requested and observed transport, subscription, model, resolved id, effort,
+   session, branch, worktree, and exact head.
+5. A missing legal reviewer is a refused dispatch, never permission for same-family review.
+6. Owner-selected overrides cite their exact harness worklog; an undocumented bypass fails before
+   provider spend.
 
-## Paid-route expense and credentials
+## Overrides
 
-GitHub Copilot requires an exact live connector catalog attestation and a positive per-launch
-AI-credit reservation against a local monthly ledger. Non-default effort also requires the exact
-variant to appear in the connector's verbose model metadata before dispatch. Missing or malformed
-state and exhausted included allowance block; a valid prior-month ledger rolls over at the UTC
-reset. Caps reserve credits conservatively but are not a provider-enforced token ceiling or
-authoritative remaining balance. Reconcile the ledger against GitHub billing; never assume overage
-is enabled.
+The policy's `override` block says which override scopes the repository accepts (`project`, `run`;
+an empty list means none), whether an override waits for owner approval (`autoApprove: false`), and
+which paths are `locked` and can never be overridden (`review.firstReview`). Cockpit keeps its
+routing as an optional per-project or per-run override on top of this policy.
 
-OpenCode owns Copilot device OAuth. Launchers do not read its credential store or inject a Copilot
-key and clear rival provider keys. Native Claude, Codex, and `agy` remain their family defaults;
-attested non-native models prefer Copilot before Go/Ollama/OpenRouter.
+An override is never an inferred escape hatch: it names the model, the role or task, and the
+rationale, and the exact grant must already appear in a repo-relative `.llm/runs/**/worklog.md`
+before a paid launcher can reserve allowance or start inference. It never waives the
+separate-session rule or the different-family first review.
 
-OpenCode Go, Ollama, and OpenRouter launches require a positive estimated cost and proven current
-usage before process spawn. Go usage is fetched directly from the authenticated subscription API on
-every dispatch; a caller-provided Go snapshot is never trusted. Ollama and OpenRouter currently
-consume fresh normalized snapshots. The expense guard returns structured JSON and fails closed when
-usage cannot be fetched, is missing, stale, malformed, exhausted, provider-mismatched, or the Ollama
-tier/concurrency is unresolved.
+The #2801 matrix itself is recorded word for word in
+[`.llm/runs/chore-routing-matrix-2801/worklog.md`](../../runs/chore-routing-matrix-2801/worklog.md).
 
-- OpenCode Go enforces live rolling five-hour, weekly, and monthly percentages plus the selected
-  model's published effective allowance. The documented 12/30/60 USD windows are the $60 reference
-  allocation; lower-inclusion models scale all three windows (for example, Grok's 15 USD allocation
-  yields 3/7.5/15 USD effective limits). Non-`ok` status, 100% usage, unknown model weighting, or an
-  unavailable usage endpoint blocks before spawn. It must never silently consume funded Zen balance.
-- Ollama resolves Pro, Max, or Team explicitly, then enforces included monthly credits and
-  concurrency. It must never guess a tier or silently consume extra balance.
-- OpenRouter requires proven available balance and remains the final fallback.
-- Allowance snapshots are operational state and must not be committed.
+## Fallback launcher boundary
 
-Provider keys live in mode-600 files under the user's NetScript agentic config directory. The
-launcher loads only the selected provider key into the child and clears rival provider keys. Never
-put credential values in argv, prompts, logs, receipts, run artifacts, or Git.
+NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Any fallback
+launcher lives in the Harness repository. `.llm/tools/harness-config/` is a temporary loader and
+viewer bridge until `rickylabs/harness#846` ships the JSON Schema and validator.
 
 ## Legacy boundary
 
-Legacy lane names remain readable only to deserialize historical run state. New selection must
-supply a workload tier and role. The resolver fails closed rather than heuristically mapping a
-legacy lane into this matrix. Historical `.llm/runs/**` evidence is not rewritten.
+Workload tiers, coordinator scopes and earlier lane names remain readable only to deserialize
+historical run state. Historical `.llm/runs/**` evidence is not rewritten.
 
 ## Selection and handoff
 
-- Record tier, role, selected logical model, fallback reason, transport, provider, effort, and
-  evaluation policy in `supervisor.md` and `drift.md`.
+- Record the task, the role, the selected model and its resolved id, the fallback reason, the
+  subscription and transport, effort, and the review plan in `supervisor.md` and `drift.md`.
 - Every implementation/evaluation brief starts with `use harness` and has a `## SKILL` section.
 - When mobile supervision is required, prove native Claude Remote Control or Codex daemon
   attachment; a provider-gateway process is not Remote Control.
 - Persisted run artifacts are committed cross-agent context. Their retention remains
   owner-controlled.
-- #582 owns rollout/promotion canaries. This policy selects and validates routes but does not
-  promote them.

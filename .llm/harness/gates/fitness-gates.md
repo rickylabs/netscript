@@ -20,11 +20,6 @@ All paths are under `.llm/tools/fitness/`.
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | `check-doctrine.ts`        | Mechanical doctrine evaluator — axioms A1..A14 + anti-patterns AP-1..AP-30 at the granularity that can be checked mechanically; findings tagged `A##`/`AP-##`/`F-DOCT-##`. Takes `--root <pkg>` (defaults to repo-wide with no root).      | per-root anti-pattern coverage (`--root <pkg>`); this is the script `deno task arch:check` runs |
 | `audit-jsr-package.ts`     | Single-package JSR + doctrine audit; internal gates F-1 (folder vocabulary), F-2 (file-count caps), F-3 (no `I`-prefix), F-4 (no helpers/utils dumping ground), F-5 (`mod.ts` present), F-6 (`deno.json` JSR-valid), F-7 (publish dry-run clean); also docs/surface/slow-types/tests sections. | per-package JSR + doctrine readiness (`--root <pkg>`) |
-| `check-ds-no-raw-hex.ts`   | Design-system gate: no raw hex color literals; tokens only.                                                                                                                                                                              | design-token discipline (design-system packages) |
-| `check-ds-color-utilities.ts` | Design-system gate: color utilities go through the token layer, not ad-hoc.                                                                                                                                                           | design-token discipline (design-system packages) |
-
-Support file (not a gate entrypoint): `check-ds-gates_test.ts` — the unit test for the two
-design-system gates.
 
 ## `deno task arch:check`
 
@@ -65,8 +60,8 @@ that matches the gate. Examples:
   docs/surface/slow-types sections of `audit-jsr-package.ts`).
 - Permission declaration: compare README permissions to the touched `Deno.*`, network, KV, and
   process calls by reading the changed files.
-- Design tokens: run `check-ds-no-raw-hex.ts` / `check-ds-color-utilities.ts` for design-system
-  packages.
+- Design tokens: review component CSS and markup against the token rule in
+  `.agents/skills/fresh-ui-horizontal/l0-conventions.md`; no automated gate covers it.
 
 Manual evidence is temporary. If a domain later gains a dedicated script, that script replaces the
 manual check and this file is updated to name it.

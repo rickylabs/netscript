@@ -11,6 +11,7 @@ import { readUiConfig, readUiLock, writeUiMetadata } from './config-lock.ts';
 import { planUiCopies, type UiCopyFile, uiTargetPath } from './copy-files.ts';
 import { applyRegistryEffects, registryCssFiles } from './registry-effects.ts';
 import {
+  canonicalUiRef,
   createUiRegistryClient,
   uiDependencyReference,
   type UiRegistryDependencies,
@@ -76,6 +77,8 @@ export async function prepareUiRegistryInstall(
   deps: UiRegistryDependencies,
 ): Promise<UiRegistryInstallPlan> {
   const root = resolve(input.root);
+  // Lock keys, requested flags and style choices use canonical core names, however spelled.
+  const names = input.names.map(canonicalUiRef);
   for (const name of [UI_CONFIG_FILE, UI_LOCK_FILE]) {
     await deps.paths?.assertContained(root, resolve(root, name));
   }
@@ -86,7 +89,7 @@ export async function prepareUiRegistryInstall(
     client: await createUiRegistryClient(config, deps),
     config,
     previous,
-    names: input.names,
+    names,
     theme: input.theme,
     selectStyle: input.selectStyle,
   });
@@ -133,9 +136,7 @@ export async function prepareUiRegistryInstall(
   const selected = new Set([...entries.map((entry) => entry.ref), ...retiring]);
   const replaceManaged = input.replaceManaged ??
     (!!input.theme ||
-      entries.some((entry) =>
-        entry.item.type === 'registry:theme' && input.names.includes(entry.ref)
-      ));
+      entries.some((entry) => entry.item.type === 'registry:theme' && names.includes(entry.ref)));
   const owned = new Map(
     Object.values(previous?.items ?? {}).flatMap((item) =>
       item.files.map((file) => [file.target, file] as const)
@@ -170,11 +171,8 @@ export async function prepareUiRegistryInstall(
           registryDiff: uiFileDiff(current, file.content, file.target, ['local', 'registry']),
         });
       }
-      if (edited && (!input.force || strict)) {
-        drifted.add(file.target);
-        if (baseline) records.push(baseline);
-        continue;
-      }
+      // A target owned by another installed item always rejects, before local edits are weighed:
+      // otherwise an edited copy would lock that item's baseline under this entry.
       const sharing = Object.entries(previous?.items ?? {}).find(([ref, item]) =>
         !selected.has(ref) &&
         item.files.some((copy) =>
@@ -185,6 +183,11 @@ export async function prepareUiRegistryInstall(
         throw new Error(
           `Registry target is shared with installed item ${sharing[0]}: ${file.target}`,
         );
+      }
+      if (edited && (!input.force || strict)) {
+        drifted.add(file.target);
+        if (baseline) records.push(baseline);
+        continue;
       }
       const aggregator = path === resolve(root, config.aliases.assets, 'styles.css');
       const preserve = exists &&
@@ -207,7 +210,7 @@ export async function prepareUiRegistryInstall(
       sourceHash: await uiContentHash(JSON.stringify({ ...entry.item, files: entry.files })),
       type: entry.item.type,
       ...(isUiComponentStyle(entry) ? { componentStyle: true } : {}),
-      requested: input.names.includes(entry.ref) || previous?.items[entry.ref]?.requested || false,
+      requested: names.includes(entry.ref) || previous?.items[entry.ref]?.requested || false,
       files: records,
       registryDependencies: entry.resolvedDependencies
         ? [...entry.resolvedDependencies]

@@ -174,8 +174,8 @@ Validation schemas for plugin-backed entries written into the generated `appsett
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `pluginEntrySchema` | const | `const pluginEntrySchema: PluginSettingsSchema<PluginEntry>` | Validates a NetScript.Plugins.<key> appsettings entry. |
-| `backgroundProcessorEntrySchema` | const | `const backgroundProcessorEntrySchema: PluginSettingsSchema<BackgroundProcessorEntry>` | Validates a NetScript.BackgroundProcessors.<key> appsettings entry. |
+| `pluginEntrySchema` | const | `const pluginEntrySchema: PluginSettingsSchema<PluginEntry>` | Validates a `NetScript.Plugins.<key>` appsettings entry. |
+| `backgroundProcessorEntrySchema` | const | `const backgroundProcessorEntrySchema: PluginSettingsSchema<BackgroundProcessorEntry>` | Validates a `NetScript.BackgroundProcessors.<key>` appsettings entry. |
 | `installedVersionSchema` | const | `const installedVersionSchema: PluginSettingsSchema<InstalledVersionFields>` | Validates installed plugin version metadata stored on appsettings entries. |
 
 | Symbol | Kind | Description |

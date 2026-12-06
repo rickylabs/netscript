@@ -26,17 +26,20 @@ validated page in the consuming app. Stages, in order — no stage may be
 skipped:
 
 1. **Registry source** (framework worktree, `packages/fresh-ui/registry/`)
-   - L2 component: `components/ui/<name>.tsx` + `<name>.css`. May import
-     L0/L1 and `lib/` — NEVER another L2 file.
+   - L2 component (registry metadata `layer: 2`; vNext L3 open-code
+     component): `components/ui/<name>.tsx` + `<name>.css`. May import
+     L0/L1 and `lib/`; another `layer: 2` file only as a declared
+     composition seam (listed directly in `registryDependencies`, never a
+     higher layer) — see `l0-conventions.md` § Layer rules for the mapping
+     to the vNext layers and § Composition seams.
    - CSS uses only `--ns-*` variables and `color-mix()` over them; class
      vocabulary `ns-<block>`, `ns-<block>__<part>`, `ns-<block>--<mod>`.
    - Every animation declares reduced-motion behavior (motion rule).
-   - Register the item in `registry/manifest.ts` (kind, layer, files,
-     dependencies, collections).
+   - Register the item in `packages/fresh-ui/registry.json` (kind, layer,
+     files, `registryDependencies` for every cross-item import, collections);
+     `tests/registry/l2-composition-seams.test.ts` rejects undeclared seams.
 2. **Package gates** (from `packages/fresh-ui/`):
-   `deno task check` · `deno task test` · and from the workspace root
-   `deno run --allow-read .llm/tools/fitness/check-ds-no-raw-hex.ts` and
-   `...check-ds-color-utilities.ts`. New gates get a negative test:
+   `deno task check` · `deno task test`. New gates get a negative test:
    inject a violation, prove FAIL + exit 1, revert, prove PASS.
 3. **Copy to consumer** (repo-genesis worktree): registry tsx →
    `apps/playground/components/ui/`, css → `apps/playground/assets/ui/`,
@@ -82,15 +85,14 @@ skipped:
 - fmt: root config excludes the package; use
   `deno fmt --no-config --indent-width 2 --line-width 100 --single-quote`
   for package CSS/md until the config is unified (doctrine plan C-7).
-- rtk shell proxy: `rg` not on PATH, compound `find` predicates fail,
-  `cat`-based diffs can error misleadingly — use plain Bash, absolute
-  paths, `cmp -s` / `diff --strip-trailing-cr`.
+- Shell: `rg` may not be on PATH — use plain Bash, absolute paths,
+  `cmp -s` / `diff --strip-trailing-cr`.
 - Token vocabulary: it is `--ns-muted-fg` (NOT `--ns-fg-muted`). Check
   names against `registry/theme/tokens.css` before writing CSS.
 - Bash cwd resets to the framework worktree after every command; always
   `cd` with absolute paths.
 - `gh` CLI unavailable: use the GitHub MCP `add_issue_comment` for PR
-  comments. Raw `git` (not rtk) for verdict-bearing reads.
+  comments. Raw `git` for verdict-bearing reads.
 
 ## Fresh-UI Code Design & Figma Parity Scorecard
 
@@ -125,7 +127,7 @@ Figma or ships a multi-theme design-system upgrade, pair the browser gate above 
 | **3. Hierarchy & breathing room** | Clean visual grouping, consistent spacing tokens, no double borders/insets, zero dead space or duplicated status copy. |
 | **4. Dark-mode craft & contrast** | Active states outrank passive ones; dark skeletons legible (`>= 1.3:1`); clear primary vs secondary action separation without washed-out fills. |
 | **5. Mobile (`390×844`) & touch ergonomics** | `scrollWidth <= innerWidth`, `>= 44px` (`48px` primary) stacked touch actions with commit last, `white-space: nowrap` on code/identifiers so short slugs never split mid-token. |
-| **6. Semantic & protocol completeness** | Canonical `data-scope`/`data-part`/`data-state` anatomy, accurate ARIA roles (`alert`, `status`, `<dl>`, `<time>`, native `<dialog>`), zero L2→L2 imports, honest security/trust chrome. |
+| **6. Semantic & protocol completeness** | Canonical `data-scope`/`data-part`/`data-state` anatomy, accurate ARIA roles (`alert`, `status`, `<dl>`, `<time>`, native `<dialog>`), zero undeclared or upward registry-item imports (`layer: 2`/`3`), honest security/trust chrome. |
 | **7. Figma Parity Score** | Side-by-side comparison of real-Fresh-UI-CSS renders against post-fix Figma exports: `<= 1px` geometry tolerance on close-ups, matching copy/parts/states, and synchronized status→tone tokens. |
 
 Every review outputs four structured sections: **Verdict** (`APPROVE` or `CHANGES_REQUESTED`),
@@ -137,8 +139,11 @@ Nothing ships with an open `B-*` finding or any axis `< 8.0`.
 ## Hard prohibitions
 
 - No self-evaluation, no merging, no editing locked plan tables.
-- No raw colors / stock Tailwind palette utilities in components (gates
-  enforce; allow markers `ds-allow-raw-color` / `ds-allow-color-utility`
+- No raw colors / stock Tailwind palette utilities in components (review
+  enforces; allow markers `ds-allow-raw-color` / `ds-allow-color-utility`
   only with a documented platform reason).
-- No L2→L2 imports; shared behavior goes down (L0/L1), composition up (L3).
+- No undeclared or upward imports between registry items (`layer: 2`/`3`,
+  the vNext L3/L4): a sideways import is a declared seam in
+  `registryDependencies`; shared behavior goes down (L0/L1), larger
+  composition up to a `layer: 3` block.
 - No new dependencies without checking Web Platform / `@std/*` first.

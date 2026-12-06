@@ -113,3 +113,45 @@ export interface Registry {
   /** Publisher metadata, including NetScript collections. */
   readonly meta?: Readonly<Record<string, unknown>>;
 }
+
+/**
+ * Namespace that addresses the core builtin registry from a modular pack.
+ *
+ * A pack item declares `@netscript/fresh-ui/card` to depend on the core `card` item; bare names in a
+ * pack resolve inside that pack.
+ */
+export const FRESH_UI_CORE_REGISTRY_NAMESPACE = '@netscript/fresh-ui';
+
+/** Scoped package name of a modular registry pack, such as `@netscript/charts`. */
+export type RegistryPackNamespace = `@${string}/${string}`;
+
+/** Catalog and exact copy bytes of one modular registry pack. */
+export interface RegistryPackSource {
+  /** Items and collections the pack publishes. */
+  readonly registry: Registry;
+  /** Copy bytes keyed by each item file's `path`. */
+  readonly content: Readonly<Record<string, string>>;
+}
+
+/**
+ * A first-party registry pack resolved alongside the core builtin registry.
+ *
+ * Items resolve as `<namespace>/<item>`, for example `@netscript/charts/line-chart`. The registry
+ * client calls `load` at most once, on the first reference to the namespace.
+ */
+export interface RegistryPack {
+  /** Scoped package name that prefixes every item reference. */
+  readonly namespace: RegistryPackNamespace;
+  /** Load the pack's catalog and copy bytes. */
+  readonly load: () => Promise<RegistryPackSource>;
+}
+
+const REGISTRY_PACK_NAMESPACE = /^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/;
+
+/**
+ * Whether `value` is a valid pack namespace: a lowercase scoped package name other than the core
+ * registry's own namespace.
+ */
+export function isRegistryPackNamespace(value: string): value is RegistryPackNamespace {
+  return REGISTRY_PACK_NAMESPACE.test(value) && value !== FRESH_UI_CORE_REGISTRY_NAMESPACE;
+}
