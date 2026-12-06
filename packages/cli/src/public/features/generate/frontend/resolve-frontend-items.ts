@@ -25,6 +25,7 @@ import {
 } from '@netscript/plugin-frontend-core';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import { isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import { resolvePluginSubpathSpecifier } from '../replace-set/subpath-resolver.ts';
 import {
   type AttributedContributionDiagnosis,
@@ -390,11 +391,6 @@ export async function resolveRequiredSubpath(
     );
   }
   return resolved.specifier;
-}
-
-/** Guard for plain object records. */
-export function isPlainRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 async function collectCss(

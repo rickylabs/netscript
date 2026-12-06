@@ -83,6 +83,7 @@ async function writeThirdPartyFrontendPackage(
     readonly viewSource: string;
     readonly routeId: string;
     readonly includeDevtools?: boolean;
+    readonly devtoolsMajor?: number;
     readonly devtoolsPanelSource?: string;
     readonly devtoolsOrder?: number;
     readonly devtoolsBase?: string;
@@ -134,7 +135,7 @@ console.log(JSON.stringify({ status: ctx.dryRun ? 'planned' : 'applied', created
       await Deno.writeTextFile(join(packageRoot, 'panel.ts'), options.devtoolsPanelSource);
     }
     envelopes.push(`{
-      contract: { family: 'devtools', major: 1 },
+      contract: { family: 'devtools', major: ${options.devtoolsMajor ?? 1} },
       pluginKind: ${JSON.stringify(options.pluginKind)},${
       options.devtoolsBase !== undefined
         ? `\n      base: ${JSON.stringify(options.devtoolsBase)},`
@@ -1055,6 +1056,212 @@ Deno.test('generate plugins probes each installed frontend module once through s
       ),
       'inspect',
     );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('devtools RFC 0005 window-mismatch: devtools/v2 succeeds across install, update, and generate plugins, quarantines in devtools.diagnosis.json, and leaves app registry and sibling plugins unaffected', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'netscript-dt-window-mismatch-' });
+  const projectRoot = join(root, 'project');
+  const alphaPkg = join(root, 'pkg-alpha');
+  const workersPkg = join(root, 'pkg-workers-dtv2');
+  await Deno.mkdir(projectRoot, { recursive: true });
+  try {
+    await writeLifecycleProject(projectRoot);
+    await writeThirdPartyFrontendPackage(alphaPkg, {
+      packageName: '@acme/plugin-alpha',
+      pluginKind: 'alpha',
+      routeId: 'alpha-home',
+      viewSource: 'export const alpha = 1;\n',
+      includeDevtools: true,
+    });
+    await writeThirdPartyFrontendPackage(workersPkg, {
+      packageName: '@netscript/plugin-workers',
+      pluginKind: 'workers',
+      routeId: 'workers-v1',
+      viewSource: 'export const workersVersion = 1;\n',
+      includeDevtools: true,
+      devtoolsMajor: 2,
+    });
+
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const deps = makeInstallDependencies(fs, process);
+    const generateFrontendRegistries = deps.generateFrontendRegistries!;
+    const appDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+    const dtDir = join(projectRoot, DEFAULT_DEVTOOLS_TARGET_DIR);
+
+    const assertExpectedState = async (expectedWorkersRoute: string): Promise<void> => {
+      const appRegistry = await Deno.readTextFile(join(appDir, 'frontend.registry.ts'));
+      assertStringIncludes(appRegistry, 'alpha-home');
+      assertStringIncludes(appRegistry, expectedWorkersRoute);
+
+      const dtRegistry = await Deno.readTextFile(join(dtDir, 'devtools.registry.ts'));
+      assertStringIncludes(dtRegistry, 'alpha/inspect/v1');
+      assertEquals(dtRegistry.includes('workers/inspect/v1'), false);
+
+      const dtCheck = await Deno.readTextFile(join(dtDir, 'devtools.check.ts'));
+      assertStringIncludes(dtCheck, 'pkg-alpha');
+      assertEquals(dtCheck.includes('pkg-workers-dtv2'), false);
+
+      const dtDiag = JSON.parse(
+        await Deno.readTextFile(join(dtDir, 'devtools.diagnosis.json')),
+      );
+      assertEquals(
+        dtDiag.diagnoses.some((entry: {
+          installationId: string;
+          mountId: string;
+          packageName: string;
+          diagnosis: {
+            state: string;
+            family?: string;
+            declaredMajor?: number;
+            hostMajors?: readonly number[];
+          };
+        }) =>
+          entry.installationId === 'workers' &&
+          entry.mountId === 'workers' &&
+          entry.packageName === '@netscript/plugin-workers' &&
+          entry.diagnosis.state === 'window-mismatch' &&
+          entry.diagnosis.family === 'devtools' &&
+          entry.diagnosis.declaredMajor === 2 &&
+          Array.isArray(entry.diagnosis.hostMajors) &&
+          entry.diagnosis.hostMajors.length === 1 &&
+          entry.diagnosis.hostMajors[0] === 1
+        ),
+        true,
+      );
+
+      for (
+        const checkPath of [
+          join(appDir, 'frontend.check.ts'),
+          join(dtDir, 'devtools.check.ts'),
+        ]
+      ) {
+        const check = await process.exec(
+          Deno.execPath(),
+          ['check', '--unstable-kv', '--no-lock', checkPath],
+          { cwd: projectRoot },
+        );
+        assertEquals(check.code, 0, check.stderr);
+      }
+    };
+
+    // Seed unaffected sibling plugin `alpha` (app/v1 + devtools/v1).
+    await installPlugin({
+      kind: 'alpha',
+      pluginName: 'alpha',
+      serviceReferences: [],
+      pluginReferences: [],
+      noDb: true,
+      includeSamples: false,
+      skipConfirmation: true,
+      localPath: alphaPkg,
+      projectRoot,
+      overwrite: false,
+    }, deps);
+
+    // 1. `plugin install` with devtools/v2 succeeds and quarantines only the mismatched DevTools envelope.
+    await installPlugin({
+      kind: 'workers',
+      pluginName: 'workers',
+      serviceReferences: [],
+      pluginReferences: [],
+      noDb: true,
+      includeSamples: false,
+      skipConfirmation: true,
+      localPath: workersPkg,
+      projectRoot,
+      overwrite: false,
+    }, deps);
+    await assertExpectedState('workers-v1');
+
+    // 2. `generate plugins` succeeds with handshake prep + contribution regeneration.
+    const handshakeDeps = {
+      cache: new ContainedFrontendHandshakeCacheStore(),
+      readInstalledManifests: (dir: string) => readInstalledInstallerManifests(dir, fs),
+      resolveModule: resolveInstalledFrontendModule,
+      probe: (
+        dir: string,
+        target: Parameters<typeof probeFrontendModule>[1],
+        resolution: NonNullable<Parameters<typeof probeFrontendModule>[3]>['resolution'],
+      ) => probeFrontendModule(dir, target, process, { resolution }),
+    };
+    const registryDeps = {
+      resolveProjectRoot: () => Promise.resolve(projectRoot),
+      generate: () => Promise.resolve([]),
+      prepareFrontendHandshakes: (dir: string) => prepareFrontendHandshakes(dir, handshakeDeps),
+      generateFrontendRegistries,
+      walker: new FilesystemWalker(),
+      extractor: createContributionExtractor(),
+      emitter: new RegistryEmitter(),
+      fs,
+      print: () => undefined,
+    };
+    const genCmd = createGeneratePluginRegistriesCommand(registryDeps);
+    await genCmd.parse(['--project-root', projectRoot]);
+    await assertExpectedState('workers-v1');
+
+    // 3. `plugin update` succeeds, updates app route to workers-v2, and keeps devtools/v2 quarantined.
+    await writeThirdPartyFrontendPackage(workersPkg, {
+      packageName: '@netscript/plugin-workers',
+      pluginKind: 'workers',
+      routeId: 'workers-v2',
+      viewSource: 'export const workersVersion = 2;\n',
+      includeDevtools: true,
+      devtoolsMajor: 2,
+    });
+    const resolvedLocal = await resolveLocalPluginDescriptor(
+      workersPkg,
+      new PluginKindRegistry(),
+      fs,
+    );
+    const realWorkersPkg = await Deno.realPath(workersPkg);
+    const updateEmitter = async (
+      input: Parameters<typeof generateFrontendRegistries>[0],
+    ): Promise<GenerateContributionRegistriesResult> => {
+      const manifestPath = join(input.projectRoot, 'plugins/workers/scaffold.plugin.json');
+      const installed = JSON.parse(await Deno.readTextFile(manifestPath));
+      installed.netscriptInstall.installation.source = realWorkersPkg;
+      await Deno.writeTextFile(manifestPath, `${JSON.stringify(installed, null, 2)}\n`);
+      return await generateFrontendRegistries(input);
+    };
+    const updateCmd = createUpdatePluginCommand({
+      resolveProjectRoot: () => Promise.resolve(projectRoot),
+      installPluginDependencies: {
+        ...deps,
+        pluginValidator: {
+          validate: () => Promise.resolve({ ok: true, descriptor: resolvedLocal.descriptor }),
+        },
+        processRunner: {
+          exec: async (cmd, args, options) => {
+            if (args.some((arg) => arg.endsWith('/scaffold'))) {
+              return {
+                code: 0,
+                stdout: JSON.stringify({
+                  status: 'applied',
+                  createdFiles: [],
+                  modifiedFiles: [],
+                  databaseMigrationsAdded: false,
+                }),
+                stderr: '',
+              };
+            }
+            return await process.exec(cmd, args, options);
+          },
+        },
+        generateFrontendRegistries: updateEmitter,
+      },
+      registryDependencies: {
+        ...registryDeps,
+        generateFrontendRegistries: updateEmitter,
+      },
+      projectStage: new DenoProjectStage(),
+      print: () => undefined,
+    });
+    await updateCmd.parse(['workers', '--project-root', projectRoot]);
+    await assertExpectedState('workers-v2');
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => undefined);
   }

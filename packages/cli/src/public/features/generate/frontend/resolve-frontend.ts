@@ -29,6 +29,7 @@ import {
 import { DEVTOOLS_FAMILY } from '@netscript/devtools-core';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import { compareCodeUnits, isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import {
   type AppFrontendHostConfig,
   type AttributedContributionDiagnosis,
@@ -51,7 +52,6 @@ import {
 import {
   appendRequiredProcedures,
   type AppPlanAccumulator,
-  isPlainRecord,
   resolveNavContributions,
   resolveNonNavContribution,
   validateAppContributionBase,
@@ -147,6 +147,10 @@ export async function resolveAppFrontendPlan(
         throw error;
       }
       if (route.outcome === 'foreign-family') continue;
+      if (
+        route.outcome === 'window-mismatch' &&
+        route.diagnosis.family === DEVTOOLS_FAMILY.family
+      ) continue;
       hasAppEnvelope = true;
       if (route.outcome === 'window-mismatch') {
         acc.diagnoses.push({
@@ -434,8 +438,4 @@ function formatAppIdentityCollision(
     return `duplicate contribution id "${collision.id}" in (${collision.installationId}, ${collision.family})`;
   }
   return `conflicting installation "${collision.installationId}"`;
-}
-
-function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
