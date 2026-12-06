@@ -16,6 +16,7 @@ import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../../../kernel/adapters/scaffold/template-adapter.ts';
 import { PluginKindRegistry } from '../../../../kernel/application/registries/plugin-kind-registry.ts';
 import { resolveLocalPluginDescriptor } from '../install/install-plugin.ts';
+import { formatStarterWithProvenance } from '@netscript/plugin/adapter';
 import { createUpdatePluginCommand } from './update-plugin-command.ts';
 import type { EmitterPort } from '@netscript/plugin/sdk';
 
@@ -595,3 +596,55 @@ for (const apps of [['web'], []]) {
     }
   });
 }
+
+Deno.test('plugin update reports app-owned starter drift without overwriting and recognises clean starters', async () => {
+  const fixture = await createFixture();
+  try {
+    const settingsPath = join(fixture.root, 'appsettings.json');
+    const settings = JSON.parse(await Deno.readTextFile(settingsPath));
+    settings.NetScript.Apps = { web: { Type: 'app', Enabled: true, Workdir: 'apps/web' } };
+    await Deno.writeTextFile(settingsPath, JSON.stringify(settings, null, 2) + '\n');
+    await Deno.writeTextFile(
+      join(fixture.root, 'deno.json'),
+      JSON.stringify({ workspace: ['apps/web'], imports: {} }) + '\n',
+    );
+    await Deno.mkdir(join(fixture.root, 'apps/web/routes'), { recursive: true });
+
+    const cleanStarter = await formatStarterWithProvenance(
+      'export default function CleanPage() { return null; }\n',
+      {
+        plugin: '@netscript/plugin-streams',
+        resource: 'stream-view',
+        version: '0.0.10',
+      },
+    );
+    const driftedStarter = `${await formatStarterWithProvenance(
+      'export default function EditedPage() { return null; }\n',
+      {
+        plugin: '@netscript/plugin-streams',
+        resource: 'stream-feed',
+        version: '0.0.10',
+      },
+    )}// local app customization\n`;
+
+    const cleanPath = join(fixture.root, 'apps/web/routes/clean.tsx');
+    const driftedPath = join(fixture.root, 'apps/web/routes/drifted.tsx');
+    await Deno.writeTextFile(cleanPath, cleanStarter);
+    await Deno.writeTextFile(driftedPath, driftedStarter);
+
+    await fixture.command.parse(['streams']);
+
+    const cleanLine = fixture.messages().find((line) =>
+      line.includes('Starter clean (unedited): apps/web/routes/clean.tsx')
+    );
+    const driftLine = fixture.messages().find((line) =>
+      line.includes('Starter drift (preserved, not overwritten): apps/web/routes/drifted.tsx')
+    );
+    assertEquals(Boolean(cleanLine), true, fixture.messages().join('\n'));
+    assertEquals(Boolean(driftLine), true, fixture.messages().join('\n'));
+    assertEquals(await Deno.readTextFile(cleanPath), cleanStarter);
+    assertEquals(await Deno.readTextFile(driftedPath), driftedStarter);
+  } finally {
+    await Deno.remove(fixture.root, { recursive: true });
+  }
+});

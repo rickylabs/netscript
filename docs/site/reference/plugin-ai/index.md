@@ -205,15 +205,16 @@ The plugin defines three install shapes:
 The thread-store scaffolder is an add-only adapter resource rather than part of the default install
 set, so an app that does not want durable threads never receives a bundled store.
 
-### Add-only resources
+### Add-only and app-targeted resources
 
-The connector exposes three resources beyond the default set; each emits one artifact:
+The connector exposes four adapter resources:
 
 | Resource | Artifact | Purpose |
 | --- | --- | --- |
 | `tool` | `ai/tools/<id>.ts` | A Standard-Schema AI tool over `@netscript/ai/tools`. |
 | `agent` | `ai/agents/<id>.ts` | A bounded agent loop over `@netscript/ai/agent`. |
 | `thread-store` | `ai/thread-store.ts` | An opt-in `Deno.Kv`-backed durable-thread store (`--persist-threads`). |
+| `chat-route` | `<app>/routes/chat.tsx` | App-owned frontend chat starter (`chatRouteResource`, `target: 'frontend'`) landed via `netscript plugin resource add ai chat-route --app <target>`. |
 
 Each resource derives its file and exported-symbol names from a user-supplied id via the shared
 `fileStem` / `exportStem` helpers, so `summarize` emits `ai/tools/summarize.ts` exporting

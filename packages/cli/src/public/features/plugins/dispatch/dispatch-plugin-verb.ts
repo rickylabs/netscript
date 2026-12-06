@@ -2,7 +2,7 @@ import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts'
 import { NETSCRIPT_RELEASE_VERSION } from '../../../../kernel/constants/jsr-specifiers.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import { join } from '@std/path';
-import type { ScaffoldResult } from '@netscript/plugin/protocol';
+import type { AppTarget, ScaffoldResult } from '@netscript/plugin/protocol';
 import { EXIT_CODES } from '../host/plugin-loader.ts';
 import type { ValidatedPluginDescriptor } from '../install/jsr-plugin-validator-port.ts';
 import {
@@ -60,6 +60,8 @@ export interface DispatchPluginScaffoldOptions {
   readonly permissionFlags: readonly string[];
   /** Additional arguments forwarded after the context payload. */
   readonly scaffoldArgs?: readonly string[];
+  /** Optional target frontend application for app-owned starter resources. */
+  readonly target?: AppTarget;
   /** Process execution port. */
   readonly processRunner: ProcessPort;
   /** Optional JSR file fetcher used by integrity verification. */
@@ -222,6 +224,7 @@ async function runScaffoldEntrypoint(
             includeSamples: options.includeSamples !== false,
           },
           dryRun: options.dryRun,
+          ...(options.target ? { target: options.target } : {}),
         }),
         ...(options.scaffoldArgs ?? []),
       ],
@@ -270,6 +273,7 @@ function isScaffoldResult(value: unknown): value is ScaffoldResult {
   if (!('databaseMigrationsAdded' in value)) return false;
   const status = value.status;
   const uiRegistryItems = 'uiRegistryItems' in value ? value.uiRegistryItems : undefined;
+  const driftedFiles = 'driftedFiles' in value ? value.driftedFiles : undefined;
   return (
     (status === 'applied' || status === 'planned' || status === 'skipped' || status === 'failed') &&
     Array.isArray(value.createdFiles) &&
@@ -277,6 +281,9 @@ function isScaffoldResult(value: unknown): value is ScaffoldResult {
     typeof value.databaseMigrationsAdded === 'boolean' &&
     (uiRegistryItems === undefined ||
       (Array.isArray(uiRegistryItems) &&
-        uiRegistryItems.every((item) => typeof item === 'string')))
+        uiRegistryItems.every((item) => typeof item === 'string'))) &&
+    (driftedFiles === undefined ||
+      (Array.isArray(driftedFiles) &&
+        driftedFiles.every((item) => typeof item === 'string')))
   );
 }

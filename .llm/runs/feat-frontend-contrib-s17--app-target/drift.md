@@ -1,0 +1,23 @@
+# Drift Log — feat-frontend-contrib-s17--app-target (#939)
+
+Append-only record of intentional divergences, scope boundaries, and discoveries relative to the design docs and issue text.
+
+## D-01 — Resource name `chat-route` vs draft example `chat-page`
+- **Severity:** minor
+- **What:** `.llm/runs/plan-frontend-contrib--seed/design/examples/ai.md:67` informally mentions `plugin resource add ai chat-page --app .`, whereas the actual shipped AI scaffolder in `plugins/ai/src/adapter/resources/chat-route/chat-route.ts:22` and issue `#939`'s acceptance box name it `chat-route`.
+- **Decision:** Keep the canonical resource name `chat-route` so the existing scaffolder name, install starter, and `plugin resource add ai chat-route --app <target>` share one identifier with zero alias drift.
+
+## D-02 — Out-of-scope parallel & follow-on items
+- **Severity:** minor (scope boundary)
+- **What:** Explicitly excluded from `#939`: doctor checks (`#937`/`#1476`), host runtime (`#931`), new contribution kinds (`#2751`), `#2872` follow-ups, and template `router.ts` auto-merge (`#932`/`#941`).
+- **Decision:** Keep `#939` strictly on the `AppTarget` scaffolder seam, provenance/drift semantics, S-13 procedure enforcement, containment, `plugin resource add --app`, `plugin update` drift reporting, and the `plugins/ai` `chat-route` migration.
+
+## D-03 — `normalizePluginItemArgs` collision with `plugin resource add`
+- **Severity:** minor
+- **What:** `packages/cli/src/public/composition/run-public-cli.ts:41-44` rewrote any 4+ arg sequence matching `plugin <x> add <y>` into `plugin item-add <x> <y>`, which would intercept `plugin resource add <plugin> <resource>`.
+- **Decision:** Guard `normalizePluginItemArgs` so built-in `plugin` subcommands (including `resource`) pass through untouched to Cliffy's command tree.
+
+## D-04 — Preserving headless `ai/routes/chat.tsx` fallback when `AppTarget` is omitted
+- **Severity:** minor
+- **What:** Existing tests (`plugins/ai/src/adapter/resources/resources.test.ts` and `packages/cli/src/local/features/plugins/install/install-local-plugin_test.ts`) invoke AI install without an `AppTarget` and assert `./ai/routes/chat.tsx` is emitted and type-checks.
+- **Decision:** `chatRouteScaffolder.emit(input, context)` targets `<target.app>/routes/chat.tsx` (or `routes/chat.tsx` for `.`) whenever `context?.target` is provided, and retains `ai/routes/chat.tsx` when `context?.target` is absent. Both callers emit the exact same stub source and stamp the identical `@netscript-starter` provenance header so their outputs are byte-identical.

@@ -42,6 +42,8 @@ export type {
 export type { PluginLogger } from '../domain/mod.ts';
 export type { FileSystemPort } from '../ports/mod.ts';
 export type {
+  AppTarget,
+  FrontendFramework,
   PluginScaffoldEntrypoint,
   ScaffolderContext,
   ScaffoldResult,
@@ -61,6 +63,7 @@ export type {
   PluginCommandSpec,
   PluginCommandValue,
   PluginResource,
+  PluginResourceTarget,
   RemoveSpec,
   UpdateSpec,
 } from './contract.ts';
@@ -73,9 +76,29 @@ export {
 export { createPluginAdapter } from './factory.ts';
 export type { ScaffoldArtifact, ScaffoldArtifactBody } from './item/artifact.ts';
 export { artifactText, textArtifact } from './item/artifact.ts';
-export type { ItemScaffolder } from './item/item-scaffolder.ts';
+export type { ItemScaffoldContext, ItemScaffolder } from './item/item-scaffolder.ts';
 export type { StubSource, TokenValues } from './item/substitute.ts';
 export { defineStub, substituteTokens } from './item/substitute.ts';
+export type {
+  ParsedStarterFile,
+  StarterDriftInspection,
+  StarterDriftReason,
+  StarterProvenance,
+  StarterProvenanceInput,
+} from './starter/provenance.ts';
+export {
+  computeStarterBodySha256,
+  formatStarterWithProvenance,
+  inspectStarterDrift,
+  parseStarterProvenance,
+  resolveAppTargetPath,
+  STARTER_PROVENANCE_TAG,
+} from './starter/provenance.ts';
+export type {
+  StarterProcedureValidationResult,
+  ValidateStarterProceduresOptions,
+} from './starter/surface.ts';
+export { validateStarterProcedures } from './starter/surface.ts';
 export type { RunInstallCommandOptions } from './commands/install.ts';
 export {
   collectInstallArtifacts,

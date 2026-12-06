@@ -225,12 +225,13 @@ in the installed dependency.
     { name: "Check health", type: "netscript plugin list · netscript plugin doctor · netscript plugin info workers", desc: "List registered plugins, run the wiring sanity check, and show a single plugin's details." },
     { name: "Author your own", type: "netscript plugin new billing", desc: "Scaffold a new two-tier plugin: a JSR-publishable core package plus a thin connector. See <a href=\"/orchestration-runtime/how-to/author-a-plugin/\">author a plugin</a>." },
     { name: "Discover & maintain", type: "netscript marketplace search <query> · netscript plugin update <name> · netscript plugin remove <name>", desc: "Search the plugin marketplace, re-pin and regenerate an installed plugin, or remove one and update workspace registration." },
+    { name: "Add an app-owned starter", type: "netscript plugin resource add <plugin> <resource> --app <target>", desc: "Copy a plugin-declared frontend starter into a chosen Fresh app with a provenance header. Re-runs and <code>plugin update</code> report local edits as drift without overwriting." },
     { name: "Configure the AI plugin", type: "netscript plugin ai <verb> [...args]", desc: "Configure AI tools, agents, models, providers, and MCP servers. A pass-through: every argument after the verb is forwarded verbatim to the installed <code>@netscript/plugin-ai</code> CLI, so its verbs are documented by that plugin, not here. Only <code>--project-root</code> is consumed by NetScript." }
   ]
 }) }}
 
-The extended verbs — `plugin sync`, `enable` / `disable` / `setup`, `item-add`, and the
-`plugin auth` backend/provider/session subcommands — are in the
+The extended verbs — `plugin sync`, `plugin resource add`, `enable` / `disable` / `setup`,
+`item-add`, and the `plugin auth` backend/provider/session subcommands — are in the
 [command reference](/reference/cli/commands/).
 
 ### App-owned browser authentication

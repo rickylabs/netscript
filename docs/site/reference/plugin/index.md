@@ -207,6 +207,7 @@ This entrypoint also re-exports `PluginBuilder`, `ContributionInput`, `Dependenc
 | `PluginCommandSpec` | interface | Optional plugin-owned command handler. |
 | `PluginCommandValue` | type alias | Primitive value accepted in plugin command configuration. |
 | `PluginResource` | interface | Optional plugin-owned resource command. |
+| `PluginResourceTarget` | type alias | Optional target surface (`'frontend'`) declared on a plugin resource or install starter. |
 | `RemoveSpec` | interface | Seam data consumed by the mandatory remove algorithm. |
 | `UpdateSpec` | interface | Seam data consumed by the mandatory update algorithm. |
 | `createDenoFileSystem` | function | Create the default Deno-backed file-system port for adapter commands. |
@@ -230,13 +231,27 @@ This entrypoint also re-exports `PluginBuilder`, `ContributionInput`, `Dependenc
 | `RunPluginCliCommandOptions` | interface | Input consumed by the plugin CLI runner. |
 | `runPluginCliCommand` | function | Route a plugin CLI verb to mandatory logic or a plugin-owned handler. |
 | `runPluginScaffoldCli` | function | Run a plugin scaffold entrypoint from the host CLI subprocess protocol. |
+| `STARTER_PROVENANCE_TAG` | const | Marker tag written on the first line of every app-owned starter provenance header. |
+| `StarterProvenanceInput` | interface | Plugin, resource, and version metadata stamped into an app-owned starter header. |
+| `StarterProvenance` | interface | Parsed provenance metadata carried by a landed starter file, including body SHA-256. |
+| `ParsedStarterFile` | interface | Parsed starter provenance header and trailing source body. |
+| `StarterDriftReason` | type alias | Classification of starter drift (`'local-edit'`, `'missing-provenance'`, or `'upstream-changed'`). |
+| `StarterDriftInspection` | type alias | Clean or drifted inspection result for an existing starter file. |
+| `computeStarterBodySha256` | function | Compute the lowercase hex SHA-256 digest of a starter body. |
+| `formatStarterWithProvenance` | function | Prepend the canonical `@netscript-starter` provenance header to a starter body. |
+| `parseStarterProvenance` | function | Parse a leading `@netscript-starter` provenance header from a starter file. |
+| `inspectStarterDrift` | function | Classify an existing app-owned starter file as clean or drifted without overwriting it. |
+| `resolveAppTargetPath` | function | Resolve an app-relative starter file path against an `AppTarget`. |
+| `ValidateStarterProceduresOptions` | interface | Inputs for starter backend-surface verification. |
+| `StarterProcedureValidationResult` | type alias | Validation result refusing starters that reference unexposed plugin procedures. |
+| `validateStarterProcedures` | function | Verify that a starter only references backend procedures exposed by its plugin. |
 
 This entrypoint also re-exports the root and CLI symbols `DoctorCheck`, `DoctorReport`,
 `PluginCliArgs`, `PluginCliCommand`, `PluginCliResult`, `PluginLogger`, and `FileSystemPort`; the
-protocol symbols `PluginScaffoldEntrypoint`, `ScaffolderContext`, and `ScaffoldResult`; and the
-scaffold symbols `ItemScaffolder`, `ScaffoldArtifact`, `ScaffoldArtifactBody`, `artifactText`,
-`textArtifact`, `StubSource`, `TokenValues`, `defineStub`, and `substituteTokens`, documented in their owning
-sections.
+protocol symbols `AppTarget`, `FrontendFramework`, `PluginScaffoldEntrypoint`, `ScaffolderContext`,
+and `ScaffoldResult`; and the scaffold symbols `ItemScaffoldContext`, `ItemScaffolder`,
+`ScaffoldArtifact`, `ScaffoldArtifactBody`, `artifactText`, `textArtifact`, `StubSource`,
+`TokenValues`, `defineStub`, and `substituteTokens`, documented in their owning sections.
 
 ## `@netscript/plugin/cli`
 
@@ -342,6 +357,7 @@ root/config surface, plus `DoctorCheck` and `DoctorReport` from the CLI surface.
 | `PluginManifestProvider` | interface | Compatibility metadata for plugin-kind provider registration. |
 | `PluginManifestScaffolder` | interface | Plugin-owned scaffold entrypoint declared by the manifest. |
 | `PluginScaffolderRequiredPermissions` | interface | Deno permissions required by a plugin-owned scaffolder. |
+| `AppTarget` | interface | Target frontend application (`app`, `framework`) where app-owned starter artifacts are emitted. |
 | `PluginScaffoldEntrypoint` | type alias | Signature implemented by plugin-owned `./scaffold` exports. |
 | `ScaffolderContext` | interface | Context supplied by an installer to a plugin-owned scaffolder. |
 | `ScaffoldResult` | interface | Result returned by a plugin-owned scaffolder. |
@@ -352,6 +368,9 @@ This entrypoint also re-exports the root `PluginLogger` type.
 
 | Symbol                        | Kind       | Description                                                          |
 | ----------------------------- | ---------- | -------------------------------------------------------------------- |
+| `AppTarget`                   | interface  | Target frontend application passed to app-targeted item scaffolders. |
+| `FrontendFramework`           | type alias | Supported frontend framework identifier for `AppTarget`.             |
+| `ItemScaffoldContext`         | interface  | Optional host context carrying `target?: AppTarget` during emission. |
 | `ItemScaffolder`              | interface  | Unified generator contract for plugin-owned userland items.          |
 | `ScaffoldArtifact`            | interface  | Userland file emitted by a plugin item generator.                    |
 | `ScaffoldArtifactBody`        | interface  | Text body owned by a scaffold artifact.                              |

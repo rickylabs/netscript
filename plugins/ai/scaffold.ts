@@ -12,6 +12,8 @@ import { aiAdapterPlugin } from './src/adapter/plugin.ts';
 import { mcpToolScaffolder } from './src/adapter/resources/mod.ts';
 
 export type {
+  AppTarget,
+  FrontendFramework,
   PluginLogger,
   PluginScaffoldEntrypoint,
   ScaffolderContext,

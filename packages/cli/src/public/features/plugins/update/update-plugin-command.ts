@@ -9,6 +9,7 @@ import { resolveWalkerEmissions } from '../host/trigger-walker.ts';
 import type { GeneratePluginRegistriesCommandDependencies } from '../../generate/plugins/generate-plugin-registries-command.ts';
 import { IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { ProjectStagePort } from '../../../../kernel/ports/project-stage-port.ts';
+import { inspectPluginStarterDrift } from '../resource/starter-drift.ts';
 
 export interface UpdatePluginCommandDependencies {
   readonly resolveProjectRoot: ProjectRootResolver;
@@ -90,7 +91,32 @@ export function createUpdatePluginCommand(
           print(`Warning: ${warning}`);
         }
         renderDoctorReport(result.browserAuthReport, print);
+        const packageName = result.resolvedPlugin?.package.packageSpecifier;
         const version = result.resolvedPlugin?.version ?? 'local';
+        if (packageName) {
+          const starterReports = await inspectPluginStarterDrift({
+            projectRoot,
+            packageName,
+            expectedVersion: result.resolvedPlugin?.version,
+            pluginNamespaceDir: name,
+            fs: dependencies.installPluginDependencies.fs,
+          });
+          for (const starter of starterReports) {
+            if (starter.status === 'drifted') {
+              print(
+                `Starter drift (preserved, not overwritten): ${starter.path} ` +
+                  `(${starter.provenance.plugin} ${starter.provenance.resource}@${starter.provenance.version}, ${
+                    starter.reason ?? 'local-edit'
+                  })`,
+              );
+            } else {
+              print(
+                `Starter clean (unedited): ${starter.path} ` +
+                  `(${starter.provenance.plugin} ${starter.provenance.resource}@${starter.provenance.version})`,
+              );
+            }
+          }
+        }
         print(
           `Updated ${name} to ${version}; generated ${emissions.length} registries.`,
         );

@@ -1,10 +1,24 @@
-import { formatError } from "../../kernel/domain/errors.ts";
-import {
-  CliExitError,
-  RemoteError,
-} from "../../kernel/domain/errors/cli-exit-error.ts";
-import { DEFAULT_TEMPLATE_REGISTRY } from "../../kernel/application/registries/template-registry.ts";
-import { createPublicCli, type PublicCliHost } from "./create-public-cli.ts";
+import { formatError } from '../../kernel/domain/errors.ts';
+import { CliExitError, RemoteError } from '../../kernel/domain/errors/cli-exit-error.ts';
+import { DEFAULT_TEMPLATE_REGISTRY } from '../../kernel/application/registries/template-registry.ts';
+import { createPublicCli, type PublicCliHost } from './create-public-cli.ts';
+
+const RESERVED_PLUGIN_SUBCOMMANDS = new Set([
+  'resource',
+  'install',
+  'list',
+  'new',
+  'scaffold',
+  'sync',
+  'info',
+  'update',
+  'remove',
+  'doctor',
+  'item-add',
+  'enable',
+  'disable',
+  'setup',
+]);
 
 /** Runtime hooks supplied by the public CLI binary. */
 export interface PublicCliRuntime extends PublicCliHost {
@@ -37,9 +51,12 @@ export async function runPublicCli(runtime: PublicCliRuntime): Promise<void> {
   }
 }
 
-/** Normalize `plugin <name> add <item>` for the static command tree. */
+/** Normalize `plugin <name> add <item>` for the static command tree without intercepting built-in verbs. */
 export function normalizePluginItemArgs(args: string[]): string[] {
-  return args[0] === "plugin" && args.length >= 4 && args[2] === "add"
-    ? ["plugin", "item-add", args[1], args[3], ...args.slice(4)]
+  return args[0] === 'plugin' &&
+      args.length >= 4 &&
+      args[2] === 'add' &&
+      !RESERVED_PLUGIN_SUBCOMMANDS.has(args[1])
+    ? ['plugin', 'item-add', args[1], args[3], ...args.slice(4)]
     : args;
 }

@@ -1,8 +1,11 @@
 import type { FileSystemPort } from '../../ports/mod.ts';
-import type { ScaffolderContext, ScaffoldResult } from '../../protocol/mod.ts';
-import type { NetScriptPlugin, PluginCommandContext } from '../contract.ts';
+import type { AppTarget, ScaffolderContext, ScaffoldResult } from '../../protocol/mod.ts';
+import type { InstallStarterResource, NetScriptPlugin, PluginCommandContext } from '../contract.ts';
 import { artifactText, type ScaffoldArtifact } from '../item/artifact.ts';
+import type { ItemScaffoldContext } from '../item/item-scaffolder.ts';
 import { resolveWorkspacePath } from '../defaults.ts';
+import { formatStarterWithProvenance, inspectStarterDrift } from '../starter/provenance.ts';
+import { validateStarterProcedures } from '../starter/surface.ts';
 
 /** Input consumed by the mandatory install command. */
 export interface RunInstallCommandOptions {
@@ -12,8 +15,18 @@ export interface RunInstallCommandOptions {
   readonly context: PluginCommandContext;
 }
 
+interface PlannedInstallArtifact {
+  readonly artifact: ScaffoldArtifact;
+  readonly frontendStarter: boolean;
+  readonly resourceName: string;
+}
+
 /**
  * Run the core-owned plugin install algorithm.
+ *
+ * Frontend starter resources (`target: 'frontend'`) are validated against the plugin's exposed
+ * procedures before any write, stamped with a `@netscript-starter` provenance header, and
+ * preserved without overwriting when local edits or upstream drift are detected.
  *
  * @param options Plugin contract and command context.
  * @returns Scaffold result describing planned or applied artifacts.
@@ -32,12 +45,14 @@ export interface RunInstallCommandOptions {
 export async function runInstallCommand(
   options: RunInstallCommandOptions,
 ): Promise<ScaffoldResult> {
-  const artifacts = collectInstallArtifacts(
+  const planned = collectPlannedInstallArtifacts(
     options.plugin,
     options.context.options.includeSamples !== false,
+    options.context.target,
   );
   return await writeArtifacts({
-    artifacts,
+    plugin: options.plugin,
+    planned,
     context: options.context,
     fileSystem: options.context.fileSystem,
     uiRegistryItems: options.plugin.install.uiRegistryItems,
@@ -75,6 +90,7 @@ export function createInstallScaffoldEntrypoint(
         config: {},
         dryRun: context.dryRun,
         fileSystem,
+        ...(context.target ? { target: context.target } : {}),
       },
     });
   };
@@ -85,6 +101,7 @@ export function createInstallScaffoldEntrypoint(
  *
  * @param plugin Plugin contract supplying starter resources.
  * @param includeSamples Whether sample starters should be emitted.
+ * @param target Optional target frontend application for app-targeted starters.
  * @returns Artifacts emitted by every starter resource.
  *
  * @example
@@ -100,20 +117,66 @@ export function createInstallScaffoldEntrypoint(
 export function collectInstallArtifacts(
   plugin: NetScriptPlugin,
   includeSamples = true,
+  target?: AppTarget,
 ): readonly ScaffoldArtifact[] {
-  return plugin.install.starterResources.flatMap((starter) => {
-    if (includeSamples || starter.samples === undefined) {
-      return starter.scaffolder.emit(starter.input);
+  const scaffoldContext: ItemScaffoldContext | undefined = target ? { target } : undefined;
+  return plugin.install.starterResources.flatMap((starter) =>
+    emitStarterArtifacts(starter, includeSamples, scaffoldContext)
+  );
+}
+
+function collectPlannedInstallArtifacts(
+  plugin: NetScriptPlugin,
+  includeSamples: boolean,
+  target?: AppTarget,
+): readonly PlannedInstallArtifact[] {
+  const scaffoldContext: ItemScaffoldContext | undefined = target ? { target } : undefined;
+  const planned: PlannedInstallArtifact[] = [];
+
+  for (const starter of plugin.install.starterResources) {
+    const artifacts = emitStarterArtifacts(starter, includeSamples, scaffoldContext);
+    if (starter.target === 'frontend' && artifacts.length > 0) {
+      const surface = validateStarterProcedures({
+        pluginName: plugin.name,
+        pluginKind: plugin.kind,
+        resourceName: starter.scaffolder.name,
+        requiredProcedures: starter.requiredProcedures,
+        exposedProcedures: plugin.exposedProcedures ?? [],
+        artifacts,
+      });
+      if (!surface.ok) {
+        throw new Error(surface.message);
+      }
     }
-    if (starter.samples.kind === 'omit') {
-      return [];
+    for (const artifact of artifacts) {
+      planned.push({
+        artifact,
+        frontendStarter: starter.target === 'frontend',
+        resourceName: starter.scaffolder.name,
+      });
     }
-    return starter.samples.scaffolder.emit(starter.samples.input);
-  });
+  }
+
+  return planned;
+}
+
+function emitStarterArtifacts(
+  starter: InstallStarterResource,
+  includeSamples: boolean,
+  scaffoldContext?: ItemScaffoldContext,
+): readonly ScaffoldArtifact[] {
+  if (includeSamples || starter.samples === undefined) {
+    return starter.scaffolder.emit(starter.input, scaffoldContext);
+  }
+  if (starter.samples.kind === 'omit') {
+    return [];
+  }
+  return starter.samples.scaffolder.emit(starter.samples.input, scaffoldContext);
 }
 
 interface WriteArtifactsOptions {
-  readonly artifacts: readonly ScaffoldArtifact[];
+  readonly plugin: NetScriptPlugin;
+  readonly planned: readonly PlannedInstallArtifact[];
   readonly context: PluginCommandContext;
   readonly fileSystem: FileSystemPort;
   readonly uiRegistryItems?: readonly string[];
@@ -122,12 +185,31 @@ interface WriteArtifactsOptions {
 async function writeArtifacts(options: WriteArtifactsOptions): Promise<ScaffoldResult> {
   const createdFiles: string[] = [];
   const modifiedFiles: string[] = [];
+  const driftedFiles: string[] = [];
+  const pluginVersion = resolvePluginVersion(options.plugin);
 
-  for (const artifact of options.artifacts) {
+  for (const entry of options.planned) {
+    const { artifact, frontendStarter, resourceName } = entry;
     const targetPath = resolveWorkspacePath(options.context.workspaceRoot, artifact.path);
     const exists = await options.fileSystem.exists(targetPath);
     const current = exists ? await options.fileSystem.readText(targetPath) : undefined;
-    const next = artifactText(artifact);
+    const rawBody = artifactText(artifact);
+    const next = frontendStarter
+      ? await formatStarterWithProvenance(rawBody, {
+        plugin: options.plugin.name,
+        resource: resourceName,
+        version: pluginVersion,
+      })
+      : rawBody;
+
+    if (frontendStarter && current !== undefined) {
+      const drift = await inspectStarterDrift(current, next);
+      if (drift.status === 'drifted') {
+        driftedFiles.push(artifact.path);
+      }
+      // App-owned starters are never overwritten once landed.
+      continue;
+    }
 
     if (current === next) {
       continue;
@@ -151,11 +233,27 @@ async function writeArtifacts(options: WriteArtifactsOptions): Promise<ScaffoldR
     status,
     createdFiles,
     modifiedFiles,
-    databaseMigrationsAdded: options.artifacts.some((artifact) =>
+    databaseMigrationsAdded: options.planned.some(({ artifact }) =>
       artifact.databaseMigration === true
     ),
     ...(options.uiRegistryItems && options.uiRegistryItems.length > 0
       ? { uiRegistryItems: options.uiRegistryItems }
       : {}),
+    ...(driftedFiles.length > 0 ? { driftedFiles } : {}),
   };
+}
+
+function resolvePluginVersion(plugin: NetScriptPlugin): string {
+  if (plugin.info?.version && plugin.info.version.trim().length > 0) {
+    return plugin.info.version.trim();
+  }
+  const specifier = plugin.install.dependencySpecifier;
+  const atIndex = specifier.lastIndexOf('@');
+  if (atIndex > 0) {
+    const candidate = specifier.slice(atIndex + 1).replace(/^[~^]/, '').trim();
+    if (candidate.length > 0 && !candidate.includes('/')) {
+      return candidate;
+    }
+  }
+  return '0.0.0';
 }

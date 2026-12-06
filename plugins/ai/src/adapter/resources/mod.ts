@@ -14,6 +14,7 @@ export {
 export { DEFAULT_MODELS_INPUT, type ModelsInput, modelsScaffolder } from './models/models.ts';
 export {
   type ChatRouteInput,
+  chatRouteResource,
   chatRouteScaffolder,
   DEFAULT_CHAT_ROUTE_INPUT,
 } from './chat-route/chat-route.ts';

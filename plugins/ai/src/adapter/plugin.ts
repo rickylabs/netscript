@@ -10,11 +10,12 @@ import {
   type ScaffoldArtifact,
   textArtifact,
 } from '@netscript/plugin/adapter';
+import { aiContract } from '@netscript/plugin-ai-core';
 import { PLUGIN_PACKAGE_VERSION } from '../package-metadata.generated.ts';
 import {
   agentResource,
   barrelScaffolder,
-  chatRouteScaffolder,
+  chatRouteResource,
   DEFAULT_AGENT_INPUT,
   DEFAULT_BARREL_INPUT,
   DEFAULT_CHAT_ROUTE_INPUT,
@@ -35,6 +36,7 @@ import { diagnoseAiProject } from '../cli/ai-project.ts';
 export type { InstallStarterResource, NetScriptPlugin } from '@netscript/plugin/adapter';
 
 const AI_UI_REGISTRY_ITEMS: readonly string[] = ['markdown'];
+const AI_EXPOSED_PROCEDURES: readonly string[] = Object.keys(aiContract);
 const AI_NAMESPACE_DENO_JSON: string = JSON.stringify(
   {
     imports: {
@@ -125,8 +127,10 @@ export const aiStarterResources: readonly InstallStarterResource[] = [
     samples: { kind: 'omit' },
   },
   {
-    scaffolder: chatRouteScaffolder,
+    scaffolder: chatRouteResource.scaffolder,
     input: DEFAULT_CHAT_ROUTE_INPUT,
+    target: chatRouteResource.target,
+    requiredProcedures: chatRouteResource.requiredProcedures,
     samples: { kind: 'omit' },
   },
 ];
@@ -171,6 +175,7 @@ export const aiAdapterPlugin: NetScriptPlugin = {
       'opt-in thread persistence',
     ],
     versionSource: 'package',
+    version: PLUGIN_PACKAGE_VERSION,
   },
   update: {
     strategy: 'dependency',
@@ -179,6 +184,7 @@ export const aiAdapterPlugin: NetScriptPlugin = {
   remove: {
     strategy: 'manifest-only',
   },
-  resources: [toolResource, agentResource, threadStoreResource],
+  exposedProcedures: AI_EXPOSED_PROCEDURES,
+  resources: [toolResource, agentResource, threadStoreResource, chatRouteResource],
   commands: aiCommands,
 };

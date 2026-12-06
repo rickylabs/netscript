@@ -95,6 +95,10 @@ import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/c
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
 import { inspectPluginRuntime } from '../plugins/doctor/plugin-runtime-health.ts';
 import type { RemovePluginDependencies } from '../plugins/remove/remove-plugin.ts';
+import {
+  createPluginResourceProbe,
+  type PluginResourceCommandDependencies,
+} from '../plugins/resource/mod.ts';
 import type { PluginScaffoldDependencies } from '../plugins/scaffold/scaffold-plugin-use-case.ts';
 import type { NewPluginDependencies } from '../plugins/new/new-plugin-use-case.ts';
 import type { PublicCliHost } from './public-command-tree.ts';
@@ -204,6 +208,8 @@ export interface PublicCommandDependencies {
   };
   /** Dependencies for host-side plugin removal. */
   readonly pluginRemoveDependencies: RemovePluginDependencies;
+  /** Dependencies for app-owned plugin starter resource commands. */
+  readonly pluginResourceDependencies: PluginResourceCommandDependencies;
   /** Dependencies for host-side plugin diagnostics. */
   readonly pluginDoctorDependencies:
     & Pick<
@@ -435,6 +441,11 @@ export function createPublicCommandDependencies(
       dispatchPort: createPluginDispatchPort(process),
       processRunner: process,
       generateFrontendRegistries,
+    },
+    pluginResourceDependencies: {
+      fs,
+      resolveProjectRoot,
+      probeResource: createPluginResourceProbe({ fs, process }),
     },
     pluginDoctorDependencies: {
       runtimeDoctor: async ({ projectRoot }) =>

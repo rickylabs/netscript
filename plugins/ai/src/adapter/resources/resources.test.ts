@@ -7,10 +7,14 @@ import '@netscript/ai/anthropic';
 import { getModel } from '@netscript/ai';
 import {
   agentScaffolder,
+  chatRouteResource,
+  chatRouteScaffolder,
+  DEFAULT_CHAT_ROUTE_INPUT,
   mcpToolScaffolder,
   threadStoreScaffolder,
   toolScaffolder,
 } from './mod.ts';
+import { aiContract } from '@netscript/plugin-ai-core';
 import { DEFAULT_TOOL_INPUT } from './tool/tool.ts';
 import { toolStub } from './tool/tool.stub.ts';
 
@@ -274,4 +278,29 @@ Deno.test('ai resource token map rejects misspelled tokens at compile time', () 
   // @ts-expect-error TOOL_EXPORT is required by toolStub.
   substituteTokens(toolStub, { TOOL_ID: 'broken' });
   assertEquals(true, true);
+});
+
+Deno.test('ai chat-route migrates onto AppTarget with one generator for install and resource add', () => {
+  assertEquals(chatRouteResource.name, 'chat-route');
+  assertEquals(chatRouteResource.target, 'frontend');
+  assertEquals(chatRouteResource.requiredProcedures, ['chat']);
+  assertEquals(aiAdapterPlugin.exposedProcedures, Object.keys(aiContract));
+  assert(aiAdapterPlugin.resources?.some((resource) => resource.name === 'chat-route'));
+
+  const target = { app: 'apps/web', framework: 'fresh' as const };
+  const fromInstall = collectInstallArtifacts(aiAdapterPlugin, true, target).find((artifact) =>
+    artifact.path === 'apps/web/routes/chat.tsx'
+  );
+  const [fromResource] = chatRouteResource.scaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, { target });
+
+  assert(fromInstall);
+  assertEquals(fromInstall.path, 'apps/web/routes/chat.tsx');
+  assertEquals(fromResource.path, fromInstall.path);
+  assertEquals(artifactText(fromResource), artifactText(fromInstall));
+
+  const [rootTarget] = chatRouteScaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, {
+    target: { app: '.', framework: 'fresh' },
+  });
+  assertEquals(rootTarget.path, 'routes/chat.tsx');
+  assertEquals(artifactText(rootTarget), artifactText(fromInstall));
 });

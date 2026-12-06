@@ -145,8 +145,8 @@ export const COMMAND_REFERENCE_PATHS: readonly string[] = [
   'docs/site/cli-reference.md',
 ];
 
-/** Ratified command paths; RFC 0014 S7 adds `ui:catalog`. */
-export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 112;
+/** Ratified command paths; includes `plugin resource` for app-owned starter resources. */
+export const EXPECTED_PUBLIC_DIRECT_COMMAND_COUNT = 113;
 /** Ratified UI preset flags are checked against the live tree as well as the reference prose. */
 export const RATIFIED_UI_PRESET_OPTIONS = [
   { command: 'init', flag: '--preset' },
