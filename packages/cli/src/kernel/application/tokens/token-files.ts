@@ -76,7 +76,9 @@ export async function readTokenSources(
 ): Promise<Readonly<Record<string, string>>> {
   const containment = project ?? await createTokenContainment(root, fs);
   const directory = (await containment.resolve(sourceRoot)).path;
-  const resolverTarget = `${sourceRoot.replaceAll('\\', '/').replace(/\/+$/, '')}/${TOKEN_RESOLVER_FILE}`;
+  const resolverTarget = `${
+    sourceRoot.replaceAll('\\', '/').replace(/\/+$/, '')
+  }/${TOKEN_RESOLVER_FILE}`;
   const resolverPath = (await containment.resolve(resolverTarget)).path;
   const documents: Record<string, string> = {
     [TOKEN_RESOLVER_FILE]: await fs.readFile(resolverPath),

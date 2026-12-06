@@ -1,4 +1,10 @@
-import { assert, assertEquals, assertInstanceOf, assertRejects, assertStringIncludes } from '@std/assert';
+import {
+  assert,
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+  assertStringIncludes,
+} from '@std/assert';
 import { join } from '@std/path';
 import { DenoFileSystem } from '../../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../adapters/scaffold/memory-fs.ts';
@@ -10,7 +16,10 @@ import { applyBrandTheme } from './apply-brand-theme.ts';
 
 async function loadStudioCss(): Promise<string> {
   return await Deno.readTextFile(
-    new URL('../../../../../../fresh-ui/registry/theme/presets/studio-utility.css', import.meta.url),
+    new URL(
+      '../../../../../../fresh-ui/registry/theme/presets/studio-utility.css',
+      import.meta.url,
+    ),
   );
 }
 

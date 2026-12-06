@@ -1,4 +1,10 @@
-import { assertEquals, assertInstanceOf, assertRejects, assertStringIncludes, assertThrows } from '@std/assert';
+import {
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
 import { dirname, join } from '@std/path';
 import type { Registry } from '@netscript/fresh-ui/registry-v2';
 import { DenoFileSystem } from '../../../../adapters/runtime/file-system/deno-file-system.ts';

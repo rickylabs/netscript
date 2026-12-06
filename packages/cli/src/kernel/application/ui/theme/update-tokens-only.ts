@@ -301,7 +301,9 @@ function isManagedSupportsBlock(segment: TopLevelSegment): boolean {
     if (child.kind === 'comment') return true;
     if (child.kind !== 'rule' || !isManagedTokenSelector(child.header)) return false;
     const decls = parseDeclarations(child.body);
-    return decls.every((decl) => decl.property.startsWith('--ns-') || decl.property === 'color-scheme');
+    return decls.every((decl) =>
+      decl.property.startsWith('--ns-') || decl.property === 'color-scheme'
+    );
   });
 }
 
@@ -321,7 +323,8 @@ export function mergeManagedTokensCss(
   upstreamTokensCss: string,
 ): ManagedTokensMergeResult {
   const managedInner = upstreamTokensCss.trimEnd();
-  const managedBlock = `${MANAGED_TOKENS_START_MARKER}\n${managedInner}\n${MANAGED_TOKENS_END_MARKER}`;
+  const managedBlock =
+    `${MANAGED_TOKENS_START_MARKER}\n${managedInner}\n${MANAGED_TOKENS_END_MARKER}`;
 
   const hasStart = existingCss.includes(MANAGED_TOKENS_START_MARKER);
   const hasEnd = existingCss.includes(MANAGED_TOKENS_END_MARKER);
@@ -337,10 +340,13 @@ export function mergeManagedTokensCss(
         `Malformed managed token markers in assets/tokens.css; expected matching "${MANAGED_TOKENS_START_MARKER}" and "${MANAGED_TOKENS_END_MARKER}".`,
       );
     }
-    const previousManaged = existingCss.slice(start + MANAGED_TOKENS_START_MARKER.length, end).trim();
+    const previousManaged = existingCss.slice(start + MANAGED_TOKENS_START_MARKER.length, end)
+      .trim();
     const before = existingCss.slice(0, start);
     const after = existingCss.slice(end + MANAGED_TOKENS_END_MARKER.length);
-    const nextCss = after.length > 0 ? `${before}${managedBlock}${after}` : `${before}${managedBlock}\n`;
+    const nextCss = after.length > 0
+      ? `${before}${managedBlock}${after}`
+      : `${before}${managedBlock}\n`;
     const diff = computeTokenDiff(previousManaged, managedInner);
     return {
       css: nextCss,
@@ -476,7 +482,8 @@ export async function updateUiTokensOnly(
       inferred = `theme-${tokenConfig.preset}`;
     }
     if (!inferred) {
-      const presetPath = (await project.resolve(`${config.aliases.assets}/${TOKEN_PRESET_FILE}`)).path;
+      const presetPath =
+        (await project.resolve(`${config.aliases.assets}/${TOKEN_PRESET_FILE}`)).path;
       if (await deps.fs.exists(presetPath)) {
         try {
           const parsed = JSON.parse(await deps.fs.readFile(presetPath)) as { id?: unknown };

@@ -190,9 +190,7 @@ Deno.test('#2869: ui:update --tokens-only rejects symlinked assets/tokens.css be
       return writeFile(path, content);
     };
 
-    const err = await assertRejects(() =>
-      updateUiTokensOnly({ root, name: 'theme-seed' }, { fs })
-    );
+    const err = await assertRejects(() => updateUiTokensOnly({ root, name: 'theme-seed' }, { fs }));
     assertInstanceOf(err, PathContainmentError);
     assertEquals(err.violation, 'link-escape');
     assertEquals(reads.filter((p) => p.includes('tokens.css') || p.includes('secret.css')), []);

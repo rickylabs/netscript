@@ -265,7 +265,10 @@ Deno.test('#2869: tokens build rejects symlinked tokens/linked.json override and
   const env = await realTokenFixture();
   try {
     const secret = join(env.outside, 'secret.json');
-    await Deno.writeTextFile(secret, '{"semantic":{"secret":{"$type":"color","$value":"#123456"}}}');
+    await Deno.writeTextFile(
+      secret,
+      '{"semantic":{"secret":{"$type":"color","$value":"#123456"}}}',
+    );
     const linkedOverride = join(env.root, 'tokens', 'linked.json');
     await Deno.symlink(secret, linkedOverride);
 
@@ -275,7 +278,10 @@ Deno.test('#2869: tokens build rejects symlinked tokens/linked.json override and
     );
     assertInstanceOf(err1, PathContainmentError);
     assertEquals(err1.violation, 'link-escape');
-    assertEquals(env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')), []);
+    assertEquals(
+      env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')),
+      [],
+    );
     assertEquals(env.calls.length, 0);
 
     // 2. tokens.config.json pointing override at symlinked tokens/linked.json
@@ -287,7 +293,10 @@ Deno.test('#2869: tokens build rejects symlinked tokens/linked.json override and
     const err2 = await assertRejects(() => buildAppTokens({ root: env.root }, env));
     assertInstanceOf(err2, PathContainmentError);
     assertEquals(err2.violation, 'link-escape');
-    assertEquals(env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')), []);
+    assertEquals(
+      env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')),
+      [],
+    );
     assertEquals(env.calls.length, 0);
 
     // 3. Symlinked source document inside tokens/source/
@@ -305,7 +314,10 @@ Deno.test('#2869: tokens build rejects symlinked tokens/linked.json override and
     const err3 = await assertRejects(() => buildAppTokens({ root: env.root }, env));
     assertInstanceOf(err3, PathContainmentError);
     assertEquals(err3.violation, 'link-escape');
-    assertEquals(env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')), []);
+    assertEquals(
+      env.reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')),
+      [],
+    );
     assertEquals(env.calls.length, 0);
 
     // 4. Symlinked tokens.config.json itself
@@ -349,9 +361,7 @@ Deno.test('#2869: tokens build, init and clean reject symlinked assets/tokens.cs
     const outsideDir = join(env.outside, 'sources');
     await Deno.mkdir(dirname(join(outsideDir, 'x')), { recursive: true });
     await Deno.symlink(outsideDir, join(env.root, 'tokens', 'source'));
-    const initErr = await assertRejects(() =>
-      initAppTokens({ root: env.root, force: true }, env)
-    );
+    const initErr = await assertRejects(() => initAppTokens({ root: env.root, force: true }, env));
     assertInstanceOf(initErr, PathContainmentError);
     assertEquals(initErr.violation, 'link-escape');
     assertEquals(env.writes.length, 0);

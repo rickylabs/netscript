@@ -30,7 +30,9 @@ export function formatTokenContrastFailures(
   report: CssTokenContrastReport,
 ): string {
   const lines = report.failures.map((failure) =>
-    `  - [${failure.scheme}] ${failure.pair}: ${failure.ratio.toFixed(2)}:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`
+    `  - [${failure.scheme}] ${failure.pair}: ${
+      failure.ratio.toFixed(2)
+    }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`
   );
   return [
     `Token contrast check failed for ${target}: ${report.failures.length} of ${report.checks} pairs fell below WCAG AA thresholds (>= 4.5:1 text, >= 3:1 focus ring).`,
