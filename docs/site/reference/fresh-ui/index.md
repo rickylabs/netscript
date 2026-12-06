@@ -723,6 +723,12 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `TokenPreset` | interface | Preset identity, language/flavor, selected Figma modes and fixed source/public density. |
 | `TokenScheme` | type alias | A supported scheme name derived from TOKEN_SCHEMES. |
 | `TokenDensity` | type alias | A supported density name derived from TOKEN_DENSITIES. |
+| `checkTokensCssContrast` | function | Evaluates every `*-fg` foreground pairing (>= 4.5:1) and focus ring against Light and Dark backgrounds (>= 3:1) in a compiled `assets/tokens.css` stylesheet. |
+| `assertTokensCssContrast` | function | Throws a diagnostic naming every failing pair when a CSS contrast report or stylesheet falls below WCAG AA thresholds. |
+| `CssTokenContrastReport` / `CssContrastMeasurement` / `CssContrastFailure` / `CssTokenScheme` | interfaces / type | Result summary, per-pair measurement, failure detail, and scheme (`light` or `dark`) contracts returned by CSS token contrast checks. |
+| `generateBrandTheme` | function | Rewrites only the brand knobs (primary color, radius scale, and sans font stack) in `assets/tokens.css`, deriving tints, borders, hovers, accent, and ring while validating Light and Dark WCAG AA contrast. |
+| `BRAND_RADIUS_PRESETS` / `BrandRadiusPreset` | const tuple / type | Supported brand corner-radius scales: `sharp`, `default`, and `soft`. |
+| `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, and contrast report) for `generateBrandTheme`. |
 
 ```typescript
 import { buildTokens } from '@netscript/fresh-ui/tokens';

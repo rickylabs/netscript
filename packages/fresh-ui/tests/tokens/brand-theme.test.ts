@@ -2,11 +2,10 @@ import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import {
   BRAND_THEME_END_MARKER,
   BRAND_THEME_START_MARKER,
-  checkTokensCssContrast,
-  generateBrandTheme,
-  resolveCssSchemeTokens,
-  stripBrandThemeBlock,
-} from '../../tokens.ts';
+} from '../../src/tokens/domain/css-contrast-contract.ts';
+import { resolveCssSchemeTokens } from '../../src/tokens/adapters/css-token-contrast.ts';
+import { stripBrandThemeBlock } from '../../src/tokens/adapters/brand-theme.ts';
+import { checkTokensCssContrast, generateBrandTheme } from '../../tokens.ts';
 
 Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix derivations and preserves all other tokens', async () => {
   const studioCss = await Deno.readTextFile(
