@@ -1,7 +1,12 @@
 import { assertEquals, assertInstanceOf, assertStrictEquals } from 'jsr:@std/assert@1';
 import { DriverAdapterError, type SqlQuery } from '@prisma/driver-adapter-utils';
 
-import { getCapabilities, PrismaMySqlAdapter, toMysql2PoolOptions } from '../src/adapter.ts';
+import {
+  getCapabilities,
+  type MysqlQueryResult,
+  PrismaMySqlAdapter,
+  toMysql2PoolOptions,
+} from '../src/adapter.ts';
 import type { MySqlCapabilities, PrismaMySqlOptions } from '../src/types.ts';
 
 interface FakeExecuteResult {
@@ -13,20 +18,20 @@ interface FakeExecuteResult {
 type QueryImpl = (
   sql: string,
   values?: readonly unknown[],
-) => Promise<Record<string, unknown>[]>;
+) => Promise<MysqlQueryResult>;
 type ExecuteImpl = (
   sql: string,
   values?: readonly unknown[],
 ) => Promise<FakeExecuteResult>;
 
 class FakeQueryableClient {
-  queryImpl: QueryImpl = () => Promise.resolve([]);
+  queryImpl: QueryImpl = () => Promise.resolve({ rows: [], fields: [] });
   executeImpl: ExecuteImpl = () => Promise.resolve({ affectedRows: 0 });
 
   query(
     sql: string,
     values?: readonly unknown[],
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<MysqlQueryResult> {
     return this.queryImpl(sql, values);
   }
 
@@ -424,8 +429,8 @@ Deno.test('structured connection config maps exactly to mysql2 pool options', ()
   );
 });
 
-Deno.test('structured connection config defaults pool size to one', () => {
-  assertEquals(toMysql2PoolOptions({}).connectionLimit, 1);
+Deno.test('structured connection config defaults pool size to mysql2 default (10)', () => {
+  assertEquals(toMysql2PoolOptions({}).connectionLimit, 10);
 });
 
 Deno.test('legacy verify_identity without CA certificates leaves TLS unset', () => {

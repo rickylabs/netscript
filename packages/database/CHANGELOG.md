@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Forward `poolSize` (as `pg.PoolConfig.max`), `timeout`, `applicationName`, `schema`, and
+  `adapterName` cleanly in `PostgresAdapter`, and type `PostgresDriverAdapter` with `provider`,
+  `adapterName`, and `PostgresConnectedDriverAdapter` for direct Prisma 7 `PrismaClient` wiring.
 - Refuse duplicate PostgreSQL connection-string keys, case variants and aliases, including identical
   repeated values, with credential-safe `PostgresConnectionStringError` reason `duplicate-key`.
   Accept libpq `verify-ca`/`verify-full` TLS mode spellings and canonicalize decimal ports.

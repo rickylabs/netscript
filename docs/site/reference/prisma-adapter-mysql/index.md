@@ -47,7 +47,8 @@ A direct `connect()` caller owns that result and must call `dispose()`.
 
 | Symbol | Kind | Description |
 | --- | --- | --- |
-| `MySqlConnectionConfig` | interface | Structured MySQL connection configuration: `hostname?`, `port?`, `username?`, `password?`, `db?`, `poolSize?`, `timeout?`, and `tls?`. |
+| `MySqlConnectionConfig` | interface | Structured MySQL connection configuration: `hostname?`, `port?`, `username?`, `password?`, `db?`, `poolSize?` (default `10`), `timeout?`, `allowPublicKeyRetrieval?` (default `true`), and `tls?`. |
+| `MySqlTlsConfig` | interface | Structured MySQL TLS options: `mode?` (`'disabled' \| 'preferred' \| 'required' \| 'verify_ca' \| 'verify_identity'`), `caCerts?`, `rejectUnauthorized?`, `verifyIdentity?`, `cert?`, `key?`, `passphrase?`, `pfx?`, `crl?`, `ciphers?`, `minVersion?`, and `maxVersion?`. |
 | `PrismaMySqlOptions` | interface | Adapter options: `database?` (reported schema name) and `onConnectionError?` (contained connection-failure observer). |
 | `MySqlCapabilities` | interface | Capabilities of the connected MySQL server (`supportsRelationJoins`). |
 
@@ -66,15 +67,18 @@ A direct `connect()` caller owns that result and must call `dispose()`.
   `MySqlConnectionConfig` fields. Higher-level NetScript database configuration may normalize other
   input forms separately.
 
-### Legacy TLS mode
+### TLS modes and legacy `verify_identity`
 
-`tls.mode: "verify_identity"` is deprecated because its name does not match its legacy behavior.
+Non-CA TLS options (`mode: "required" | "preferred" | "verify_ca"`, `rejectUnauthorized`,
+`verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`, `minVersion`, `maxVersion`)
+are forwarded into `mysql2` `ssl`. `tls.mode: "verify_identity"` remains deprecated because its
+legacy standalone behavior does not match its name.
 
 > [!CAUTION]
-> - Without non-empty `caCerts`, mysql2 `ssl` is left unset. The connection is plaintext and no TLS
->   is requested.
-> - With non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`. mysql2
->   hostname identity verification is not enabled.
+> - When `tls.mode: "verify_identity"` is used alone without `caCerts` or other TLS options,
+>   mysql2 `ssl` is left unset and the connection is plaintext.
+> - With only non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`. mysql2
+>   hostname identity verification is not enabled unless `verifyIdentity: true` is also set.
 
 ## Examples
 

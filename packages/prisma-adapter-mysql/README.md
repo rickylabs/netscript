@@ -75,14 +75,14 @@ try {
 
 ## Public surface
 
-| Symbol                                        | What it gives you                                 |
-| --------------------------------------------- | ------------------------------------------------- |
-| `PrismaMySql`                                 | The driver-adapter factory Prisma Client consumes |
-| `PrismaMySqlConnectedAdapter`                 | The connected adapter: raw queries, transactions  |
-| `inferCapabilities`                           | Server-version capability probe (relation joins)  |
-| `MySqlConnectionConfig`, `PrismaMySqlOptions` | Connection and adapter configuration types        |
-| `PrismaMySqlQuery`, `PrismaMySqlResultSet`    | Query and result-set shapes                       |
-| `PrismaMySqlIsolationLevel`                   | Supported transaction isolation levels            |
+| Symbol                                                        | What it gives you                                 |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| `PrismaMySql`                                                 | The driver-adapter factory Prisma Client consumes |
+| `PrismaMySqlConnectedAdapter`                                 | The connected adapter: raw queries, transactions  |
+| `inferCapabilities`                                           | Server-version capability probe (relation joins)  |
+| `MySqlConnectionConfig`, `MySqlTlsConfig`, `PrismaMySqlOptions` | Connection, TLS, and adapter configuration types  |
+| `PrismaMySqlQuery`, `PrismaMySqlResultSet`                    | Query and result-set shapes                       |
+| `PrismaMySqlIsolationLevel`                                   | Supported transaction isolation levels            |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/prisma-adapter-mysql@<version>`](https://jsr.io/@netscript/prisma-adapter-mysql/doc)
@@ -104,16 +104,27 @@ database-layer rewrite. It dynamically imports npm `mysql2/promise`, so Deno dep
 resolution, Node-compatible socket APIs, and `--allow-net`. The low-level factory accepts only the
 structured `MySqlConnectionConfig` fields; it does not parse connection strings.
 
-`poolSize` maps to mysql2 `connectionLimit` and defaults to 1. `timeout` maps only to the initial
-mysql2 `connectTimeout`; it is not a query, transaction, queue, idle, or total-operation timeout.
+`poolSize` maps to mysql2 `connectionLimit` and defaults to `10` (matching mysql2's documented
+`PoolOptions.connectionLimit` default). `timeout` maps only to the initial mysql2 `connectTimeout`;
+it is not a query, transaction, queue, idle, or total-operation timeout.
 
-`tls.mode: 'verify_identity'` is deprecated and retains its legacy behavior. Without non-empty
-`caCerts`, mysql2 `ssl` is left unset, so the connection is plaintext and no TLS is requested. With
-non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`; mysql2 hostname
-identity verification is not enabled. Changing or removing this behavior requires a separately
-scoped breaking change.
+`allowPublicKeyRetrieval` defaults to `true` (matching mysql2's native `caching_sha2_password`
+behavior so cold plain-TCP MySQL 8.4 servers connect without CLI warm-up). Setting
+`allowPublicKeyRetrieval: false` installs auth guards that reject unencrypted RSA public-key
+retrieval with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`.
 
-Works against MySQL 8.x and MariaDB servers.
+Non-CA TLS options on `MySqlTlsConfig` (`mode: 'required' | 'preferred' | 'verify_ca'`,
+`rejectUnauthorized`, `verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`,
+`minVersion`, `maxVersion`) are forwarded directly into mysql2 `ssl`. `tls.mode: 'verify_identity'`
+remains deprecated and retains its legacy behavior when used alone without other TLS fields: without
+non-empty `caCerts`, mysql2 `ssl` is left unset; with only non-empty `caCerts`, only their
+newline-joined value is forwarded as `ssl.ca`.
+
+Result-returning queries (including `WITH ... SELECT` / `WITH RECURSIVE ... SELECT` CTEs) execute
+with mysql2 `rowsAsArray: true` and use real `[rows, fields]` column metadata so 0-row results,
+NULL-heavy columns, and duplicate column aliases preserve accurate column names and types.
+
+Works against MySQL 8.x (including 8.4) and MariaDB servers.
 
 ## License
 

@@ -62,22 +62,25 @@ Root-only symbols beyond the port contracts and the PostgreSQL adapter.
 The default PostgreSQL driver surface, exported from `@netscript/database/adapters` and re-exported
 from the root.
 
-| Symbol                      | Kind      | Signature                                                  | Description                             |
-| --------------------------- | --------- | ---------------------------------------------------------- | --------------------------------------- |
-| `createPostgresAdapter`     | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.            |
-| `PostgresAdapter`           | class     | `class PostgresAdapter`                                    | PostgreSQL adapter.                     |
-| `PostgresConnectionOptions` | interface | `interface PostgresConnectionOptions`                      | PostgreSQL-specific connection options. |
+| Symbol                           | Kind      | Signature                                                  | Description                                                                        |
+| -------------------------------- | --------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `createPostgresAdapter`          | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.                                                       |
+| `PostgresAdapter`                | class     | `class PostgresAdapter`                                    | PostgreSQL adapter forwarding `poolSize` (`max`), `schema`, and `adapterName`.     |
+| `PostgresConnectionOptions`      | interface | `interface PostgresConnectionOptions`                      | PostgreSQL-specific connection options (`schema`, `applicationName`, `adapterName`). |
+| `PostgresDriverAdapter`          | interface | `interface PostgresDriverAdapter`                          | Public structural type returned by PostgreSQL driver adapter factories.            |
+| `PostgresConnectedDriverAdapter` | interface | `interface PostgresConnectedDriverAdapter`                 | Connected PostgreSQL driver adapter returned by `PostgresDriverAdapter.connect()`. |
 
 ### PostgreSQL adapter
 
 Exported from `@netscript/database/adapters/postgres`.
 
-| Symbol                      | Kind      | Signature                                                  | Description                                                             |
-| --------------------------- | --------- | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `createPostgresAdapter`     | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.                                            |
-| `PostgresAdapter`           | class     | `class PostgresAdapter`                                    | PostgreSQL adapter.                                                     |
-| `PostgresDriverAdapter`     | interface | `interface PostgresDriverAdapter`                          | Public structural type returned by PostgreSQL driver adapter factories. |
-| `PostgresConnectionOptions` | interface | `interface PostgresConnectionOptions`                      | PostgreSQL-specific connection options.                                 |
+| Symbol                           | Kind      | Signature                                                  | Description                                                                        |
+| -------------------------------- | --------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `createPostgresAdapter`          | function  | `function createPostgresAdapter(options): PostgresAdapter` | Create a PostgreSQL adapter.                                                       |
+| `PostgresAdapter`                | class     | `class PostgresAdapter`                                    | PostgreSQL adapter forwarding `poolSize` (`max`), `schema`, and `adapterName`.     |
+| `PostgresDriverAdapter`          | interface | `interface PostgresDriverAdapter`                          | Public structural type returned by PostgreSQL driver adapter factories.            |
+| `PostgresConnectedDriverAdapter` | interface | `interface PostgresConnectedDriverAdapter`                 | Connected PostgreSQL driver adapter returned by `PostgresDriverAdapter.connect()`. |
+| `PostgresConnectionOptions`      | interface | `interface PostgresConnectionOptions`                      | PostgreSQL-specific connection options (`schema`, `applicationName`, `adapterName`). |
 
 ### PostgreSQL connection strings
 

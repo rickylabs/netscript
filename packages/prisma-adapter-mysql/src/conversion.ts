@@ -46,13 +46,13 @@ export const enum MySqlColumnType {
   GEOMETRY = 0xff,
 }
 
-// MySQL field flag constants
+// MySQL field flag and charset constants
 const UNSIGNED_FLAG = 1 << 5;
 const BINARY_FLAG = 1 << 7;
+const BINARY_CHARSET = 63;
 
 /**
- * Field metadata from deno_mysql driver.
- * The driver returns metadata in a different format than mariadb npm package.
+ * Field metadata normalized from `mysql2` column definitions.
  */
 export interface MySqlFieldInfo {
   catalog: string;
@@ -67,6 +67,13 @@ export interface MySqlFieldInfo {
   fieldFlag: number;
   decimals: number;
   defaultVal: string;
+}
+
+function isBinaryField(field: MySqlFieldInfo): boolean {
+  if (field.encoding > 0) {
+    return field.encoding === BINARY_CHARSET;
+  }
+  return (field.fieldFlag & BINARY_FLAG) !== 0;
 }
 
 /**
@@ -120,21 +127,16 @@ export function mapColumnType(field: MySqlFieldInfo): ColumnType {
     case MySqlColumnType.VARCHAR:
     case MySqlColumnType.VAR_STRING:
     case MySqlColumnType.STRING:
-      // Check if it's a binary string
-      if (flags & BINARY_FLAG) {
-        return ColumnTypeEnum.Bytes;
-      }
-      return ColumnTypeEnum.Text;
+      // Binary charset (63) marks VARBINARY/BINARY; non-binary charsets with BINARY_FLAG
+      // are case-sensitive text collations (e.g. utf8mb4_bin), not raw bytes.
+      return isBinaryField(field) ? ColumnTypeEnum.Bytes : ColumnTypeEnum.Text;
 
     case MySqlColumnType.BLOB:
     case MySqlColumnType.TINY_BLOB:
     case MySqlColumnType.MEDIUM_BLOB:
     case MySqlColumnType.LONG_BLOB:
-      // BLOB types with binary flag are bytes, otherwise text
-      if (flags & BINARY_FLAG) {
-        return ColumnTypeEnum.Bytes;
-      }
-      return ColumnTypeEnum.Text;
+      // BLOB columns carry binary charset (63); TEXT columns carry a text charset.
+      return isBinaryField(field) ? ColumnTypeEnum.Bytes : ColumnTypeEnum.Text;
 
     case MySqlColumnType.ENUM:
       return ColumnTypeEnum.Enum;
@@ -206,64 +208,83 @@ export function mapArg(
 }
 
 /**
- * Maps a row from MySQL result to Prisma format.
- * deno_mysql returns rows as objects, but Prisma expects arrays.
+ * Convert a single column cell value from `mysql2` into Prisma's result transport format.
+ */
+export function mapCellValue(
+  value: unknown,
+  field: MySqlFieldInfo,
+): ResultValue {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const fieldType = field.fieldType;
+
+  // Handle timestamp/datetime - format as ISO string
+  switch (fieldType) {
+    case MySqlColumnType.TIMESTAMP:
+    case MySqlColumnType.TIMESTAMP2:
+    case MySqlColumnType.DATETIME:
+    case MySqlColumnType.DATETIME2:
+      if (value instanceof Date) {
+        return value.toISOString().replace(/(\.000)?Z$/, '+00:00');
+      }
+      if (typeof value === 'string') {
+        const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value) ? value : `${value}Z`;
+        return new Date(normalized).toISOString().replace(/(\.000)?Z$/, '+00:00');
+      }
+      break;
+
+    case MySqlColumnType.DATE:
+    case MySqlColumnType.NEWDATE:
+      if (value instanceof Date) {
+        return formatDate(value);
+      }
+      break;
+
+    case MySqlColumnType.TIME:
+    case MySqlColumnType.TIME2:
+      if (value instanceof Date) {
+        return formatTime(value);
+      }
+      break;
+  }
+
+  // Handle BigInt
+  if (typeof value === 'bigint') {
+    return value.toString();
+  }
+
+  // Handle Uint8Array / Buffer - convert to base64 for JSON transport
+  if (value instanceof Uint8Array) {
+    return uint8ArrayToBase64(value);
+  }
+
+  return value as ResultValue;
+}
+
+/**
+ * Maps an array row returned by `mysql2` (`rowsAsArray: true`) to Prisma format in column order.
+ */
+export function mapRowArray(
+  row: readonly unknown[],
+  fields: readonly MySqlFieldInfo[],
+): ResultValue[] {
+  const result = new Array<ResultValue>(fields.length);
+  for (let i = 0; i < fields.length; i++) {
+    result[i] = mapCellValue(row[i], fields[i]);
+  }
+  return result;
+}
+
+/**
+ * Maps a row object from MySQL result to Prisma format.
  */
 export function mapRow(
   row: Record<string, unknown>,
   fields: MySqlFieldInfo[],
 ): ResultValue[] {
-  return fields.map((field) => {
-    const value = row[field.name];
-
-    if (value === null || value === undefined) {
-      return null;
-    }
-
-    const fieldType = field.fieldType;
-
-    // Handle timestamp/datetime - format as ISO string
-    switch (fieldType) {
-      case MySqlColumnType.TIMESTAMP:
-      case MySqlColumnType.TIMESTAMP2:
-      case MySqlColumnType.DATETIME:
-      case MySqlColumnType.DATETIME2:
-        if (value instanceof Date) {
-          return value.toISOString().replace(/(\.000)?Z$/, '+00:00');
-        }
-        if (typeof value === 'string') {
-          // Parse and reformat the date string
-          return new Date(`${value}Z`).toISOString().replace(/(\.000)?Z$/, '+00:00');
-        }
-        break;
-
-      case MySqlColumnType.DATE:
-      case MySqlColumnType.NEWDATE:
-        if (value instanceof Date) {
-          return formatDate(value);
-        }
-        break;
-
-      case MySqlColumnType.TIME:
-      case MySqlColumnType.TIME2:
-        if (value instanceof Date) {
-          return formatTime(value);
-        }
-        break;
-    }
-
-    // Handle BigInt
-    if (typeof value === 'bigint') {
-      return value.toString();
-    }
-
-    // Handle Uint8Array - convert to base64 for JSON transport
-    if (value instanceof Uint8Array) {
-      return uint8ArrayToBase64(value);
-    }
-
-    return value as ResultValue;
-  });
+  return fields.map((field) => mapCellValue(row[field.name], field));
 }
 
 /**
