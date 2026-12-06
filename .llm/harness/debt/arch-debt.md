@@ -1,5 +1,48 @@
 # Architecture Debt Registry
 
+## packages/contracts — RFC 0016 `@netscript/contracts/mcp` cross-subpath type reference (`contracts-mcp-cross-subpath-type-ref-2712`)
+
+- **ID:** `contracts-mcp-cross-subpath-type-ref-2712`.
+- **Reason:** RFC 0016 (`#2712`, Slice S1 `#2852`) places all 7 browser-safe MCP metadata exports
+  (`mcpMeta`, `getMcpMeta`, `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, `NetScriptMcpIcon`,
+  `NetScriptMcpProcedureCarrier`, `NetScriptMcpMetaPlugin`) on the dedicated subpath
+  `@netscript/contracts/mcp` (`./src/mcp/mod.ts`, `7 <= 20` F-5 cap, zero F-16 folder growth on
+  `packages/contracts/` `14/14`, `packages/contracts/src/` `5 -> 6 <= 12`), while adding only the
+  optional field `readonly mcp?: NetScriptMcpMeta` on existing `NetScriptProcedureMeta`
+  (`packages/contracts/src/domain/procedure-meta.ts`) so the pre-existing over-cap root entrypoint
+  `packages/contracts/mod.ts` (76 symbols) takes `+0` export growth. In combined multi-entrypoint
+  JSR mode (`run-deno-doc-lint.ts --root packages/contracts`), `./src/mcp/mod.ts` exports
+  `NetScriptMcpMeta`, so `combinedPrivateTypeRef` introduces **0** new diagnostics (remaining at the
+  pre-existing 22 baseline from `origin/main` `e568fd45d`), standalone
+  `deno doc --lint packages/contracts/src/mcp/mod.ts` exits `0` (`0` errors), and
+  `deno publish --dry-run` passes with zero slow types. However, standalone single-entrypoint
+  `deno doc --lint` emits 1 additional `private-type-ref` on `./mod.ts` (`8 -> 9`) and on
+  `./streams.ts` (`0 -> 1`, via `NetScriptProcedureMeta['access']`) for `NetScriptMcpMeta` because
+  single-file `deno doc --lint` does not inspect sibling entrypoints in `packages/contracts/deno.json`
+  (the same multi-entrypoint limitation documented in `sdk-in-process-transport-type-closure-451`).
+- **Why deferred / cost:** Closing that single-file `private-type-ref` would require re-exporting
+  `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, and `NetScriptMcpIcon` from
+  `packages/contracts/mod.ts` (and `packages/contracts/streams.ts`), growing an already-over-cap F-5
+  entrypoint (`76 -> 79` vs cap 20). The accepted cost is 1 standalone single-file `private-type-ref`
+  on `./mod.ts` and `./streams.ts` with `+0` root exports, `+0` combined multi-entrypoint
+  `private-type-ref`, `0` diagnostics on `./src/mcp/mod.ts`, and `0` slow types on
+  `deno publish --dry-run`.
+- **Owner:** `@netscript/contracts` maintainers.
+- **Target:** Next breaking `@netscript/contracts` barrel-consolidation pass (before 1.0 API
+  freeze), or when `deno doc --lint` resolves sibling `deno.json` exports in single-file mode; do
+  not re-export `./mcp` symbols from `packages/contracts/mod.ts` or introduce new combined
+  `deno doc --lint` diagnostics.
+- **Linked plan:** `rfcs/0016-orpc-v2-auto-mcp.md` §1, §3.1, §10 (S1);
+  `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/`; issue #2712; issue #2852.
+- **Created:** 2026-12-06.
+- **Status:** open, DEBT_ACCEPTED (approved per accepted RFC 0016 §3.1 and §10 S1; mirrors
+  `sdk-in-process-transport-type-closure-451`).
+- **Gate:** `packages/contracts/tests/mcp-meta_test.ts` enforces exact `./mcp` export inventory
+  (`7 <= 20`), `+0` MCP symbol leakage onto `mod.ts`, browser-only `deno info` graph, and
+  `isolatedDeclarations` compliance; standalone `deno doc --lint packages/contracts/src/mcp/mod.ts`
+  exits `0`; `run-deno-doc-lint.ts --root packages/contracts` shows `+0` `combinedPrivateTypeRef`
+  (22 -> 22); `deno publish --dry-run` exits `0`.
+
 ## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
 
 - **ID:** `sdk-in-process-transport-type-closure-451`.
