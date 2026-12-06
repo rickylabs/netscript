@@ -13,6 +13,13 @@ Deno.test('CLI discovers every recognizable first-party factory without installe
     defineWebhook: 'triggers',
     defineScheduledTrigger: 'triggers',
     defineFileWatch: 'triggers',
+    // Declared with a null axis on purpose. Frontend contributions are found
+    // through the manifest's `{ export, framework }` frontend pointer, and RFC 0010
+    // forbids extending the source extractor to them. plugin-frontend-core/discovery
+    // declares these factories as known but axis-free, so the extractor accepts a
+    // file that calls them and yields nothing for it.
+    defineFrontend: null,
+    defineAppDescriptor: null,
   };
   // Match the SDK's root and /builders recognizer across every workspace core,
   // including cores that currently export no factories and future core packages.
