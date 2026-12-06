@@ -172,7 +172,7 @@ Deno.test({
           () => deniedAdapter.queryRaw({ sql: 'SELECT 1', args: [], argTypes: [] }),
           DriverAdapterError,
         );
-        assertStringIncludes(deniedError.message, 'Enable TLS');
+        assertStringIncludes(deniedError.message, 'certificate-verifying TLS');
         assertStringIncludes(deniedError.message, 'allowPublicKeyRetrieval');
       } finally {
         await deniedAdapter.dispose();

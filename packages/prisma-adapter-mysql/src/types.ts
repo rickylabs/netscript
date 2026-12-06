@@ -81,9 +81,12 @@ export interface MySqlConnectionConfig {
    * as a scaffolded Aspire MySQL container) connect without extra configuration; this deliberately
    * differs from `mysql2` >= 3.26, whose own default is `false`.
    *
-   * In production, enable TLS via `tls.mode` (where public-key retrieval is never used), or set
-   * `allowPublicKeyRetrieval: false` (also supported via `?allowPublicKeyRetrieval=false` or
-   * `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
+   * In production, use certificate-verifying TLS — `tls: { mode: 'verify_ca' }`,
+   * `tls: { mode: 'verify_identity', caCerts, verifyIdentity: true }`, or `rejectUnauthorized: true`
+   * (note that `required`/`preferred` default `rejectUnauthorized: false`, which encrypts traffic
+   * without authenticating the server certificate) — where public-key retrieval is never used, or
+   * set `allowPublicKeyRetrieval: false` (also supported via `?allowPublicKeyRetrieval=false` or
+   * `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
    */
   allowPublicKeyRetrieval?: boolean;
   /** TLS configuration */

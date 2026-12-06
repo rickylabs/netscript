@@ -23,7 +23,8 @@ function isWordChar(code: number): boolean {
     (code >= 65 && code <= 90) || // A-Z
     (code >= 97 && code <= 122) || // a-z
     code === 95 || // _
-    code === 36; // $
+    code === 36 || // $
+    code >= 0x80; // Non-ASCII Unicode identifier characters (e.g. CTE names like `café`)
 }
 
 function isMysqlLineCommentStart(sql: string, index: number): boolean {

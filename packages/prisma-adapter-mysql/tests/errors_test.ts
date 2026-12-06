@@ -99,7 +99,8 @@ Deno.test('convertDriverError maps PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED to an action
   assertEquals(mapped.kind, 'mysql');
   assertEquals(mapped.originalCode, 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED');
   if (mapped.kind === 'mysql') {
-    assertStringIncludes(mapped.message, 'Enable TLS');
+    assertStringIncludes(mapped.message, 'certificate-verifying TLS');
     assertStringIncludes(mapped.message, 'allowPublicKeyRetrieval');
+    assertStringIncludes(mapped.message, '<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=true');
   }
 });

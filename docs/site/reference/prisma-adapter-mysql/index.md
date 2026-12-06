@@ -76,9 +76,16 @@ from `mysql2` >= 3.26, whose own default is `false`.
 > [!WARNING]
 > On an unencrypted connection, the RSA public key is fetched from the server, so a
 > man-in-the-middle on the network path can substitute its own key and capture the password. In
-> production, enable TLS via `tls.mode` (where public-key retrieval is never used), or set
-> `allowPublicKeyRetrieval: false` (also `?allowPublicKeyRetrieval=false` or
-> `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
+> production, use certificate-verifying TLS — `tls.mode: "verify_ca"`, `tls.mode: "verify_identity"`
+> (with `caCerts` and `verifyIdentity: true`), or `rejectUnauthorized: true` — where public-key
+> retrieval is never used, or set `allowPublicKeyRetrieval: false` (also
+> `?allowPublicKeyRetrieval=false` or `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=false`). Note that
+> `tls.mode: "required"` and `"preferred"` default `rejectUnauthorized: false`, which encrypts
+> traffic without authenticating the server certificate.
+
+- **Time zones (`TIMESTAMP`):** The adapter configures `mysql2` with `timezone: "Z"`, which parses
+  wire timestamps as UTC without issuing `SET time_zone`; because MySQL interprets `TIMESTAMP`
+  columns in the server session time zone, keep the server or session in UTC (the Docker default).
 
 ### TLS modes and legacy `verify_identity`
 

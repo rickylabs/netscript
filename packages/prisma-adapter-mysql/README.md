@@ -114,9 +114,12 @@ from `mysql2` >= 3.26, whose own default is `false`.
 
 > **Security warning:** On an unencrypted connection, the RSA public key is fetched from the server,
 > so a man-in-the-middle on the network path can substitute its own key and capture the password. In
-> production, enable TLS (`tls.mode`), where public-key retrieval is never used, or set
-> `allowPublicKeyRetrieval: false` (also `?allowPublicKeyRetrieval=false` or
-> `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL=false` through `@netscript/database/adapters/mysql`).
+> production, use certificate-verifying TLS — `tls.mode: 'verify_ca'`, `tls.mode: 'verify_identity'`
+> (with `caCerts` and `verifyIdentity: true`), or `rejectUnauthorized: true` — where public-key
+> retrieval is never used, or set `allowPublicKeyRetrieval: false` (also
+> `?allowPublicKeyRetrieval=false` or `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=false` through
+> `@netscript/database/adapters/mysql`). Note that `tls.mode: 'required'` and `'preferred'` default
+> `rejectUnauthorized: false`, which encrypts traffic without authenticating the server certificate.
 
 Non-CA TLS options on `MySqlTlsConfig` (`mode: 'required' | 'preferred' | 'verify_ca'`,
 `rejectUnauthorized`, `verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`,
@@ -130,7 +133,9 @@ Result-returning queries (including `WITH ... SELECT` / `WITH RECURSIVE ... SELE
 with mysql2 `rowsAsArray: true`, `jsonStrings: true`, `timezone: 'Z'`, `supportBigNumbers: true`,
 and `bigNumberStrings: true`, and use real `[rows, fields]` column metadata so 0-row results,
 NULL-heavy columns, duplicate column aliases, JSON columns, large `BIGINT` values, and UTC
-`DATE`/`DATETIME` values remain accurate across host timezones.
+`DATE`/`DATETIME` values remain accurate across host timezones. With `timezone: 'Z'`, `mysql2`
+parses wire timestamps as UTC without issuing `SET time_zone`; because MySQL converts `TIMESTAMP`
+columns using the server session time zone, keep the server or session in UTC (the Docker default).
 
 Works against MySQL 8.x (including 8.4) and MariaDB servers.
 

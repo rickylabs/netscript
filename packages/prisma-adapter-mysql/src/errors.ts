@@ -82,9 +82,10 @@ export function mapDriverError(error: MySqlError): MappedError {
       kind: 'mysql',
       code: errno,
       message: 'Public key retrieval is not allowed over an unencrypted MySQL connection. ' +
-        'Enable TLS (`tls: { mode: "required" }` or `tls: { mode: "verify_ca" }`), or set ' +
-        '`allowPublicKeyRetrieval: true` (also `?allowPublicKeyRetrieval=true` or ' +
-        '`MYSQL_ALLOW_PUBLIC_KEY_RETRIEVAL=true`) only on trusted networks.',
+        'Enable certificate-verifying TLS (`tls: { mode: "verify_ca" }` or ' +
+        '`rejectUnauthorized: true`), or set `allowPublicKeyRetrieval: true` (also ' +
+        '`?allowPublicKeyRetrieval=true` or `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=true`, default ' +
+        'prefix `MYSQL_`) only on trusted networks.',
       state: error.sqlState ?? 'N/A',
       cause: error.message ?? undefined,
     };

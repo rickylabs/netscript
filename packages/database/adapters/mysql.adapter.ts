@@ -78,17 +78,19 @@ export interface MysqlDriverAdapter {
   connect(): Promise<unknown>;
 }
 
-function parseOptionalBoolean(value: string | null | undefined): boolean | undefined {
-  const normalized = value?.trim().toLowerCase();
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  return undefined;
+function parseBooleanFlag(raw: string, source: string): boolean {
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1') return true;
+  if (normalized === 'false' || normalized === '0') return false;
+  throw new Error(
+    `Invalid ${source}: expected one of "true", "false", "1", or "0".`,
+  );
 }
 
 /**
  * Parses a MySQL connection URI into adapter config.
  *
- * Supports `ssl=true`, `poolSize`, `timeout`, and `allowPublicKeyRetrieval=true|false`.
+ * Supports `ssl=true`, `poolSize`, `timeout`, and `allowPublicKeyRetrieval=true|false|1|0`.
  *
  * @param connectionString - MySQL connection URI
  * @returns MysqlAdapterConfig for PrismaMySql
@@ -119,9 +121,11 @@ export function parseMysqlConnectionString(connectionString: string): MysqlAdapt
   if (params.has('timeout')) {
     config.timeout = parseInt(params.get('timeout')!, 10);
   }
-  const allowPublicKeyRetrieval = parseOptionalBoolean(params.get('allowPublicKeyRetrieval'));
-  if (allowPublicKeyRetrieval !== undefined) {
-    config.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
+  if (params.has('allowPublicKeyRetrieval')) {
+    config.allowPublicKeyRetrieval = parseBooleanFlag(
+      params.get('allowPublicKeyRetrieval') ?? '',
+      'MySQL URL parameter "allowPublicKeyRetrieval"',
+    );
   }
 
   return config;
@@ -149,9 +153,8 @@ export function getMysqlConfigFromEnv(resourceName = 'MYSQL'): MysqlAdapterConfi
   const port = Deno.env.get(`${prefix}_PORT`) || Deno.env.get('DATABASE_PORT') || '3306';
   const password = Deno.env.get(`${prefix}_PASSWORD`) || Deno.env.get('DATABASE_PASSWORD');
   const ssl = Deno.env.get(`${prefix}_SSL`)?.toLowerCase() === 'true';
-  const allowPublicKeyRetrieval = parseOptionalBoolean(
-    Deno.env.get(`${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL`),
-  );
+  const allowPublicKeyRetrievalKey = `${prefix}_ALLOW_PUBLIC_KEY_RETRIEVAL`;
+  const allowPublicKeyRetrievalRaw = Deno.env.get(allowPublicKeyRetrievalKey);
 
   const config: MysqlAdapterConfig = {
     hostname,
@@ -164,8 +167,11 @@ export function getMysqlConfigFromEnv(resourceName = 'MYSQL'): MysqlAdapterConfi
   if (ssl) {
     config.tls = { mode: 'verify_identity' };
   }
-  if (allowPublicKeyRetrieval !== undefined) {
-    config.allowPublicKeyRetrieval = allowPublicKeyRetrieval;
+  if (allowPublicKeyRetrievalRaw !== undefined) {
+    config.allowPublicKeyRetrieval = parseBooleanFlag(
+      allowPublicKeyRetrievalRaw,
+      `environment variable "${allowPublicKeyRetrievalKey}"`,
+    );
   }
 
   return config;

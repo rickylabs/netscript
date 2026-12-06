@@ -245,6 +245,9 @@ Deno.test('isResultReturningSql recognizes CTE WITH ... SELECT, executable comme
     '/*! SELECT 1 */',
     '/*!80000 WITH cte AS (SELECT 1) SELECT * FROM cte */',
     '/* trace */ /*!40101 SELECT id FROM users */',
+    // Unicode CTE names
+    'WITH café AS (SELECT 1 AS n) SELECT n FROM café',
+    'WITH résumé_cte(id) AS (SELECT 1) SELECT id FROM résumé_cte',
   ];
 
   for (const sql of resultReturning) {
@@ -259,6 +262,7 @@ Deno.test('isResultReturningSql recognizes CTE WITH ... SELECT, executable comme
     'SET SESSION sql_mode = ""',
     'WITH cte AS (SELECT 1 AS id) UPDATE users JOIN cte ON users.id = cte.id SET users.active = 1',
     'WITH cte AS (SELECT 1 AS id) DELETE users FROM users JOIN cte ON users.id = cte.id',
+    'WITH café AS (SELECT 1 AS id) UPDATE users SET active = 1',
     '/*!40101 INSERT INTO users (name) VALUES (?) */',
     '/*!40101 WITH cte AS (SELECT 1) UPDATE users SET active = 1 */',
   ];
