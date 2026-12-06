@@ -57,3 +57,23 @@ deno test --allow-all --unstable-kv \
 | Docs accuracy | `deno task docs:accuracy` | `0` | `PASS` |
 | Docs exports drift | `deno task docs:exports-drift` | `0` | `PASS` (40/40) |
 | Merge-readiness `scaffold.runtime` | Hosted CI via `e2e-cli-gate` label | Hosted | Not run locally per policy; satisfied by hosted runtime CI tiers |
+
+## Round 2 Fixes (Addressing PR #2876 Round 1 Review)
+
+- **P2-1 (resolver shape isolation):** `resolve-devtools.ts` (`pluginKind`, non-array `contributions`) and `resolve-frontend.ts` (`normalizePluginMountBase`) record `load-failure` and `continue` in `diagnose` mode instead of throwing; `resolveSafely` isolates any per-plugin throw into a mountId-keyed `load-failure quarantine` row while keeping `PathContainmentError` propagation intact (`contributions:containment`).
+- **P2-2 (doctrine debt repayment for `cli-frontend-handshake-929`):** split `doctor-plugin-use-case.ts` by report family into `doctor/diagnostics/` (`report-helpers.ts`, `apphost-docker-checks.ts`, `configured-plugin-checks.ts`, `plugin-manifest-checks.ts`, `create-doctor-dependencies.ts`, plus moved non-baselined diagnostic checks/tests) and moved `diagnoseContributionGroups` into `contributions/extra-checks-runner.ts`. Metrics vs `main`:
+  - `doctor-plugin-use-case.ts`: `1029` (main) → `294` lines (F-1 warning cleared)
+  - `src/public/features/plugins/doctor/`: `15` (main) → `11` immediate children (F-16 warning cleared)
+  - `public-command-dependencies.ts`: `604` (main) → `592` lines (-12 lines vs main)
+  - Total `packages/cli` warnings: `74` (main) → `72` (`FAIL=0`). Amended `.llm/harness/debt/arch-debt.md` and regenerated `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv`.
+- **P3-3:** updated `docs/site/cli-reference.md` `known-but-unmounted` description to match `@netscript/devtools-core` (`zones.ts:178`).
+- **P3-4:** `emitFamilyChecks` replays only persisted `load-failure` exclusions so fixing a zone typo never replays stale persisted `unknown-zone` errors.
+- **P3-5:** included `problem.installationId` (and recorded manifest `mountId`) in `installedMountIds` and guarded stale-byte comparison during incomplete plugin loads.
+- **P3-6:** filtered contribution-owned handshake failure kinds (`invalid-manifest`, `invalid-pointer`, `invalid-installation`, `probe-failed`, `invalid-envelope`) from `frontend` report when contribution checks run, shared a per-invocation probe memo in `createPluginDoctorDependencies` (probing each pointer once), filtered rejected envelope indices so rejected envelopes emit once, and suppressed duplicate `devtools:export-map` rows when a persisted `load-failure` already covers the same `(mountId, fqId, module)`.
+- **P3-7:** added `findBasePathCollisions` / `findRouteCollisions` in `route-collisions.ts` so `resolve-frontend.ts` attributes collisions to every colliding `mountId` instead of `sortedPlugins[0]`.
+- **P3-8:** added `createReadOnlyFileSystemPort` rejecting `writeFile`, `createDir`, `remove`, `copy`, `removeEntry` structurally inside `collectContributionDoctorCheckGroups`.
+- **P3-9:** `frontend:staging-residue` and `devtools:staging-residue` report `warning` (not `error`) via `ContributionDoctorCheckSpec.severity`; recorded `devtools:registry-drift` → `devtools:generated-output` and W3-deferred `devtools:prod-gate` in `drift.md`.
+- **P3-10:** family-specific rejected-envelope check names, `ensureSentence` removing `".. Run:"`, family-scoped handshake strings in healthy rows, non-mountId workspace subject `workspace:contributions`, and deduplicated `Plugin doctor failed:` summary names.
+- **P3-11:** aligned doctor probe defaults to `ENVELOPE_PROBE_TIMEOUT_MS` (`15_000`) and `ENVELOPE_PROBE_MAX_OUTPUT_BYTES` (`2 MiB`).
+- **Round 2 failing-first evidence:** `contribution-doctor-regressions_test.ts` (14 tests): `0/10` failed against unmodified head `a25c90607`, plus `0/4` failed on targeted stub controls for `P2-1d`, `P3-6c`, `P3-8`, `P3-11` -> **`14/14` passed** after fixes (`412 passed | 0 failed` across doctor + devtools + frontend + replace-set suites).
+

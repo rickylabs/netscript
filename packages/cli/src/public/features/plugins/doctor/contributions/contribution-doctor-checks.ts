@@ -2,11 +2,13 @@
  * Unified read-only contribution health checks for `plugin doctor` over the `extraChecks` seam.
  *
  * Covers both the `app` frontend family and the `devtools` family in one implementation, reusing:
- * - the bounded `probeFrontendModule` handshake/envelope probe (5 s / 1 MiB, `cached-only`),
+ * - the bounded `probeFrontendModule` handshake/envelope probe (aligned to the generator's 15 s /
+ *   2 MiB budget, `cached-only`),
  * - `resolveAppFrontendPlan` and `resolveDevToolsPlan` in read-only diagnostic mode,
  * - persisted `frontend.diagnosis.json` and `devtools.diagnosis.json` documents,
  * - in-memory rendered replace-sets for read-only staleness checks,
- * - shared `createPathContainment` on every manifest, export, and generated path.
+ * - shared `createPathContainment` on every manifest, export, and generated path,
+ * - a read-only `FileSystemPort` wrapper rejecting every mutating filesystem method.
  *
  * Output is keyed strictly by host-assigned `mountId`, never by plugin name.
  *
@@ -17,15 +19,19 @@ import type { ContributionIdentity } from '@netscript/devtools-core';
 import type { DoctorCheckSpec, PluginCommandContext } from '@netscript/plugin/adapter';
 import type { DoctorCheck } from '@netscript/plugin/cli';
 import { createPathContainment } from '../../../../../kernel/application/paths/path-containment.ts';
-import { PathContainmentError } from '../../../../../kernel/domain/errors/path-containment-error.ts';
 import {
   collectFrontendPointers,
   describeRejectedEnvelope,
   formatFrontendHandshakes,
+  type InstalledInstallerManifest,
 } from '../../../../../kernel/application/plugin/frontend-handshake.ts';
 import { resolveInstalledFrontendModule } from '../../../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
 import { probeFrontendModule } from '../../../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
 import type { LoadedPluginEnvelopes } from '../../../generate/replace-set/contracts.ts';
+import {
+  ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
+  ENVELOPE_PROBE_TIMEOUT_MS,
+} from '../../../generate/replace-set/envelope-loader.ts';
 import { compareCodeUnits, isPlainRecord } from '../../../generate/replace-set/replace-set-fs.ts';
 import {
   APP_FRONTEND_FILENAMES,
@@ -37,10 +43,21 @@ import {
   DEVTOOLS_FILENAMES,
   resolveDevToolsPlan,
 } from '../../../generate/devtools/mod.ts';
-import type { ContributionDoctorCheckGroup, ContributionDoctorOptions } from './contracts.ts';
+import {
+  CONTRIBUTION_WORKSPACE_SUBJECT,
+  type ContributionDoctorCheckGroup,
+  type ContributionDoctorCheckSpec,
+  type ContributionDoctorOptions,
+  type ContributionFamily,
+} from './contracts.ts';
+import { createReadOnlyFileSystemPort, resolveSafely } from './extra-checks-runner.ts';
 import { readContainedInstalledManifests } from './contained-manifest-reader.ts';
 import { inspectGeneratedProjection, inspectStagingResidue } from './generated-output-inspector.ts';
-import { emitFamilyChecks, emitGeneratedOutputChecks } from './generated-output-checks.ts';
+import {
+  type AddContributionCheck,
+  emitFamilyChecks,
+  emitGeneratedOutputChecks,
+} from './generated-output-checks.ts';
 import {
   formatContainmentCheck,
   formatHandshakeLoadFailureCheck,
@@ -49,7 +66,6 @@ import {
 } from './format-taxonomy.ts';
 
 const DEFAULT_STAGING_PARENT_DIR = '.netscript/generated/.staging';
-const WORKSPACE_SUBJECT = 'contributions';
 
 /**
  * Collect read-only `DoctorCheckSpec` groups keyed by `mountId` for every installed frontend or
@@ -62,16 +78,17 @@ export async function collectContributionDoctorCheckGroups(
   context: PluginCommandContext,
   options: ContributionDoctorOptions,
 ): Promise<readonly ContributionDoctorCheckGroup[]> {
-  const { fs, process } = options;
+  const fs = createReadOnlyFileSystemPort(options.fs);
+  const { process } = options;
   const project = await createPathContainment(context.workspaceRoot, { fs });
   const appTargetDir = options.appTargetDir ?? DEFAULT_APP_FRONTEND_TARGET_DIR;
   const devtoolsTargetDir = options.devtoolsTargetDir ?? DEFAULT_DEVTOOLS_TARGET_DIR;
   const stagingParentDir = options.stagingParentDir ?? DEFAULT_STAGING_PARENT_DIR;
 
-  const grouped = new Map<string, DoctorCheckSpec[]>();
-  const addCheck = (subject: string, check: DoctorCheck): void => {
+  const grouped = new Map<string, ContributionDoctorCheckSpec[]>();
+  const addCheck: AddContributionCheck = (subject, check, severity): void => {
     const list = grouped.get(subject) ?? [];
-    list.push(toDoctorCheckSpec(check));
+    list.push(toDoctorCheckSpec(check, severity));
     grouped.set(subject, list);
   };
 
@@ -87,11 +104,18 @@ export async function collectContributionDoctorCheckGroups(
   }
 
   const { pointers, problems } = collectFrontendPointers(manifestRead.manifests);
+  const installedMountIds = new Set<string>();
+  const installedInstallationIds = new Set<string>();
+  const mountIdsByManifestPath = collectManifestMountIds(manifestRead.manifests);
   for (const problem of problems) {
+    installedInstallationIds.add(problem.installationId);
+    installedMountIds.add(problem.installationId);
+    const recordedMountId = mountIdsByManifestPath.get(problem.manifestPath);
+    if (recordedMountId) installedMountIds.add(recordedMountId);
     addCheck(
-      problem.installationId,
+      recordedMountId ?? problem.installationId,
       formatPointerProblemCheck({
-        subject: problem.installationId,
+        subject: recordedMountId ?? problem.installationId,
         kind: problem.kind,
         message: problem.message,
         issues: problem.issues,
@@ -145,13 +169,16 @@ export async function collectContributionDoctorCheckGroups(
     ((root, target) =>
       probeFrontendModule(root, target, process, {
         resolution: 'cached-only',
+        timeoutMs: ENVELOPE_PROBE_TIMEOUT_MS,
+        maxOutputBytes: ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
         denoCommand: options.denoCommand,
       }));
 
   const loadedPlugins: LoadedPluginEnvelopes[] = [];
-  const handshakesByMount = new Map<string, string>();
-  const installedMountIds = new Set<string>();
-  const installedInstallationIds = new Set<string>();
+  const handshakesByMountFamily = new Map<string, Map<ContributionFamily, string>>();
+  const mountsWithHandshakeFailure = new Set<string>();
+  let hasIncompletePluginLoad = problems.length > 0 ||
+    manifestRead.containmentViolations.length > 0;
 
   for (const declared of pointers) {
     const mountId = declared.installation.mountId;
@@ -160,6 +187,8 @@ export async function collectContributionDoctorCheckGroups(
 
     const target = await resolveModule(project.root.physicalPath, declared);
     if ('error' in target) {
+      hasIncompletePluginLoad = true;
+      mountsWithHandshakeFailure.add(mountId);
       if (isContainmentReason(target.error)) {
         addCheck(
           mountId,
@@ -197,6 +226,8 @@ export async function collectContributionDoctorCheckGroups(
 
     const probed = await probeModule(project.root.physicalPath, target);
     if (probed.status === 'failed') {
+      hasIncompletePluginLoad = true;
+      mountsWithHandshakeFailure.add(mountId);
       addCheck(
         mountId,
         formatHandshakeLoadFailureCheck({
@@ -209,11 +240,22 @@ export async function collectContributionDoctorCheckGroups(
       continue;
     }
 
-    handshakesByMount.set(mountId, formatFrontendHandshakes(probed.handshakes));
+    const byFamily = new Map<ContributionFamily, string>();
+    for (const family of ['app', 'devtools'] as const) {
+      const familyHandshakes = probed.handshakes.filter((entry) => entry.family === family);
+      if (familyHandshakes.length > 0) {
+        byFamily.set(family, formatFrontendHandshakes(familyHandshakes));
+      }
+    }
+    handshakesByMountFamily.set(mountId, byFamily);
+
+    const rejectedIndices = new Set<number>();
     for (const rejected of probed.rejected) {
+      rejectedIndices.add(rejected.index);
       addCheck(
         mountId,
         formatHandshakeLoadFailureCheck({
+          family: rejected.family === 'devtools' ? 'devtools' : 'app',
           mountId,
           packageName: declared.packageName,
           exportPath: declared.pointer.export,
@@ -222,7 +264,10 @@ export async function collectContributionDoctorCheckGroups(
       );
     }
 
-    const pluginKind = readPluginKind(probed.envelopes) ?? declared.installation.installationId;
+    const validEnvelopes = rejectedIndices.size === 0
+      ? probed.envelopes
+      : probed.envelopes.filter((_, index) => !rejectedIndices.has(index));
+    const pluginKind = readPluginKind(validEnvelopes) ?? declared.installation.installationId;
     const identity: ContributionIdentity = {
       packageName: declared.packageName,
       pluginKind,
@@ -233,16 +278,18 @@ export async function collectContributionDoctorCheckGroups(
       identity,
       declared,
       entrypointSpecifier: target.specifier,
-      envelopes: probed.envelopes,
+      envelopes: validEnvelopes,
     });
   }
 
   const appResolution = await resolveSafely(
+    'app',
     loadedPlugins,
     (list) => resolveAppFrontendPlan(list, { ...options.appHost, resolveMode: 'diagnose' }, fs),
     addCheck,
   );
   const devtoolsResolution = await resolveSafely(
+    'devtools',
     loadedPlugins,
     (list) => resolveDevToolsPlan(list, { ...options.devtoolsHost, resolveMode: 'diagnose' }, fs),
     addCheck,
@@ -254,7 +301,8 @@ export async function collectContributionDoctorCheckGroups(
     snapshot: appSnapshot,
     installedMountIds,
     installedInstallationIds,
-    handshakesByMount,
+    mountsWithHandshakeFailure,
+    handshakesByMountFamily,
     addCheck,
   });
   emitFamilyChecks({
@@ -263,11 +311,13 @@ export async function collectContributionDoctorCheckGroups(
     snapshot: devtoolsSnapshot,
     installedMountIds,
     installedInstallationIds,
-    handshakesByMount,
+    mountsWithHandshakeFailure,
+    handshakesByMountFamily,
     addCheck,
   });
 
   await emitGeneratedOutputChecks({
+    fs,
     appSnapshot,
     devtoolsSnapshot,
     stagingSnapshot,
@@ -277,12 +327,17 @@ export async function collectContributionDoctorCheckGroups(
     doctorOptions: options,
     installedMountIds,
     installedInstallationIds,
+    hasIncompletePluginLoad,
     addCheck,
   });
 
   const subjects = [...grouped.keys()].sort((left, right) => {
-    if (left === WORKSPACE_SUBJECT && right !== WORKSPACE_SUBJECT) return 1;
-    if (right === WORKSPACE_SUBJECT && left !== WORKSPACE_SUBJECT) return -1;
+    if (left === CONTRIBUTION_WORKSPACE_SUBJECT && right !== CONTRIBUTION_WORKSPACE_SUBJECT) {
+      return 1;
+    }
+    if (right === CONTRIBUTION_WORKSPACE_SUBJECT && left !== CONTRIBUTION_WORKSPACE_SUBJECT) {
+      return -1;
+    }
     return compareCodeUnits(left, right);
   });
   return subjects.map((subject) => ({
@@ -308,7 +363,7 @@ export function createContributionDoctorExtraChecks(
         for (const spec of group.extraChecks) {
           total += 1;
           const result = await spec.run(context);
-          if (!result.ok) {
+          if (!result.ok && spec.severity !== 'warning') {
             failures.push(`${group.subject}/${result.name}: ${result.message ?? 'failed'}`);
           }
         }
@@ -331,52 +386,28 @@ export function createContributionDoctorExtraChecks(
   }];
 }
 
-async function resolveSafely<TPlan>(
-  loadedPlugins: readonly LoadedPluginEnvelopes[],
-  resolve: (plugins: readonly LoadedPluginEnvelopes[]) => Promise<TPlan>,
-  addCheck: (subject: string, check: DoctorCheck) => void,
-): Promise<{ readonly plan?: TPlan }> {
-  try {
-    return { plan: await resolve(loadedPlugins) };
-  } catch (error) {
-    if (!(error instanceof PathContainmentError)) throw error;
-    const surviving: LoadedPluginEnvelopes[] = [];
-    for (const plugin of loadedPlugins) {
-      try {
-        await resolve([plugin]);
-        surviving.push(plugin);
-      } catch (soloError) {
-        if (soloError instanceof PathContainmentError) {
-          addCheck(
-            plugin.identity.mountId,
-            formatContainmentCheck({
-              subject: plugin.identity.mountId,
-              target: soloError.target,
-              message: soloError.message,
-            }),
-          );
-        } else {
-          surviving.push(plugin);
-        }
-      }
+function collectManifestMountIds(
+  manifests: readonly InstalledInstallerManifest[],
+): ReadonlyMap<string, string> {
+  const byPath = new Map<string, string>();
+  for (const manifest of manifests) {
+    if ('parseError' in manifest || !isPlainRecord(manifest.installationRecord)) continue;
+    const mountId = manifest.installationRecord.mountId;
+    if (typeof mountId === 'string' && mountId.length > 0) {
+      byPath.set(manifest.path, mountId);
     }
-    if (surviving.length < loadedPlugins.length) {
-      return { plan: await resolve(surviving) };
-    }
-    addCheck(
-      WORKSPACE_SUBJECT,
-      formatContainmentCheck({
-        subject: WORKSPACE_SUBJECT,
-        target: error.target,
-        message: error.message,
-      }),
-    );
-    return {};
   }
+  return byPath;
 }
 
-function toDoctorCheckSpec(check: DoctorCheck): DoctorCheckSpec {
-  return { name: check.name, run: () => check };
+function toDoctorCheckSpec(
+  check: DoctorCheck,
+  severity?: 'warning',
+): ContributionDoctorCheckSpec {
+  return severity ? { name: check.name, severity, run: () => check } : {
+    name: check.name,
+    run: () => check,
+  };
 }
 
 function readPluginKind(envelopes: readonly unknown[]): string | undefined {

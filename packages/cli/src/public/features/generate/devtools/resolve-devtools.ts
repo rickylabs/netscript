@@ -166,11 +166,17 @@ export async function resolveDevToolsPlan(
 
       const pluginKind = rawEnvelope.pluginKind;
       if (!isContributionId(pluginKind)) {
-        throw new DevToolsEmissionError(
-          'invalid-envelope',
+        const message =
           `Installation "${plugin.identity.installationId}" declares invalid pluginKind ${
             JSON.stringify(pluginKind)
-          }.`,
+          }.`;
+        if (diagnoseMode) {
+          recordDevToolsLoadFailure(diagnoses, plugin.identity, undefined, message);
+          continue;
+        }
+        throw new DevToolsEmissionError(
+          'invalid-envelope',
+          message,
           undefined,
           { installationIds: [plugin.identity.installationId] },
         );
@@ -188,9 +194,15 @@ export async function resolveDevToolsPlan(
       }
 
       if (!Array.isArray(rawEnvelope.contributions)) {
+        const message =
+          `Installation "${identity.installationId}" DevTools envelope ${index} contributions must be an array.`;
+        if (diagnoseMode) {
+          recordDevToolsLoadFailure(diagnoses, identity, undefined, message);
+          continue;
+        }
         throw new DevToolsEmissionError(
           'invalid-envelope',
-          `Installation "${identity.installationId}" DevTools envelope ${index} contributions must be an array.`,
+          message,
           undefined,
           { installationIds: [identity.installationId] },
         );

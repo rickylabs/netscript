@@ -7,14 +7,19 @@
 export {
   type ContainmentFinding,
   CONTRIBUTION_DIAGNOSIS_LABELS,
+  CONTRIBUTION_WORKSPACE_SUBJECT,
   type ContributionDoctorCheckGroup,
+  type ContributionDoctorCheckSpec,
   type ContributionDoctorOptions,
   type ContributionFamily,
   type PersistedDiagnosisDocument,
 } from './contracts.ts';
 export {
   createReadOnlyDoctorContext,
+  createReadOnlyFileSystemPort,
+  diagnoseContributionGroups,
   DOCTOR_READ_ONLY_ERROR,
+  resolveSafely,
   runExtraDoctorChecks,
 } from './extra-checks-runner.ts';
 export {

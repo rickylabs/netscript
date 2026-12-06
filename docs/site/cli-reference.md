@@ -277,7 +277,7 @@ files under `.netscript/generated/`.
 When a contribution cannot mount normally, doctor prints its state from the contribution taxonomy:
 
 - `unknown zone` — target zone is not declared by the host descriptor.
-- `known-but-unmounted` — zone is declared by the host descriptor with `mounted: false` (informational; not quarantined).
+- `known-but-unmounted` — zone id belongs to the family's canonical zone vocabulary but is not mounted in this host's `zones` list (informational; not quarantined).
 - `capacity-rejected` — zone capacity or per-plugin limit was exceeded after deterministic ordering.
 - `window-mismatch quarantine` — contribution contract major is outside the host's supported window; quarantined rather than silently dropped.
 - `load-failure quarantine` — plugin contribution failed handshake probing, module load, or type validation.

@@ -28,8 +28,10 @@ import { compareCodeUnits, isPlainRecord } from './replace-set-fs.ts';
 
 export { resolvePluginSubpathSpecifier } from './subpath-resolver.ts';
 
-const ENVELOPE_PROBE_TIMEOUT_MS = 15_000;
-const ENVELOPE_PROBE_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+/** Shared out-of-process probe timeout budget (ms) for generation and doctor diagnostics. */
+export const ENVELOPE_PROBE_TIMEOUT_MS = 15_000;
+/** Shared out-of-process probe stdout cap (bytes) for generation and doctor diagnostics. */
+export const ENVELOPE_PROBE_MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 
 /**
  * Discover every installed plugin's frontend envelopes out-of-process.

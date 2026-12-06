@@ -10,6 +10,7 @@
 
 import type { DoctorCheck } from '@netscript/plugin/cli';
 import { PathContainmentError } from '../../../../../kernel/domain/errors/path-containment-error.ts';
+import type { FileSystemPort } from '../../../../../kernel/ports/file-system-port.ts';
 import type { LoadedPluginEnvelopes } from '../../../generate/replace-set/contracts.ts';
 import { compareCodeUnits } from '../../../generate/replace-set/replace-set-fs.ts';
 import {
@@ -24,7 +25,11 @@ import {
   type ResolvedDevToolsPlan,
   resolveDevToolsPlan,
 } from '../../../generate/devtools/mod.ts';
-import type { ContributionDoctorOptions, ContributionFamily } from './contracts.ts';
+import {
+  CONTRIBUTION_WORKSPACE_SUBJECT,
+  type ContributionDoctorOptions,
+  type ContributionFamily,
+} from './contracts.ts';
 import {
   findStaleReplaceSetFiles,
   type GeneratedProjectionSnapshot,
@@ -37,17 +42,23 @@ import {
   formatMissingExportCheck,
 } from './format-taxonomy.ts';
 
-const WORKSPACE_SUBJECT = 'contributions';
+/** Add one doctor check under a subject with optional warning severity. */
+export type AddContributionCheck = (
+  subject: string,
+  check: DoctorCheck,
+  severity?: 'warning',
+) => void;
 
-/** Emit merged live + persisted diagnosis, missing-export, and healthy checks for one family. */
+/** Emit live diagnoses, persisted `load-failure` exclusions, missing exports, and healthy rows. */
 export function emitFamilyChecks(options: {
   readonly family: ContributionFamily;
   readonly plan?: ResolvedAppFrontendPlan | ResolvedDevToolsPlan;
   readonly snapshot: GeneratedProjectionSnapshot;
   readonly installedMountIds: ReadonlySet<string>;
   readonly installedInstallationIds: ReadonlySet<string>;
-  readonly handshakesByMount: ReadonlyMap<string, string>;
-  readonly addCheck: (subject: string, check: DoctorCheck) => void;
+  readonly mountsWithHandshakeFailure: ReadonlySet<string>;
+  readonly handshakesByMountFamily: ReadonlyMap<string, ReadonlyMap<ContributionFamily, string>>;
+  readonly addCheck: AddContributionCheck;
 }): void {
   const {
     family,
@@ -55,25 +66,39 @@ export function emitFamilyChecks(options: {
     snapshot,
     installedMountIds,
     installedInstallationIds,
-    handshakesByMount,
+    mountsWithHandshakeFailure,
+    handshakesByMountFamily,
     addCheck,
   } = options;
 
   const liveDiagnoses: readonly (AttributedContributionDiagnosis | AttributedDevToolsDiagnosis)[] =
     plan?.diagnoses ?? [];
-  const persistedActive = (snapshot.diagnosisDocument?.diagnoses ?? []).filter((entry) =>
-    installedMountIds.has(entry.mountId) || installedInstallationIds.has(entry.installationId)
+  // Replay only persisted `load-failure` exclusions (e.g. generate-time typecheck or advisory
+  // exclusions); live resolution is authoritative for zone, window, capacity, and contract states
+  // so fixing a zone typo never replays stale persisted errors as current.
+  const persistedLoadFailures = (snapshot.diagnosisDocument?.diagnoses ?? []).filter((entry) =>
+    entry.diagnosis.state === 'load-failure' &&
+    !mountsWithHandshakeFailure.has(entry.mountId) &&
+    (installedMountIds.has(entry.mountId) || installedInstallationIds.has(entry.installationId))
   );
-  const merged = deduplicateDiagnoses([...liveDiagnoses, ...persistedActive]);
+  const merged = deduplicateDiagnoses([...liveDiagnoses, ...persistedLoadFailures]);
   const mountsWithDiagnosis = new Set<string>();
+  const coveredLoadFailureModules = new Set<string>();
 
   for (const entry of merged) {
-    const mountId = entry.mountId || entry.installationId || WORKSPACE_SUBJECT;
+    const mountId = entry.mountId || entry.installationId || CONTRIBUTION_WORKSPACE_SUBJECT;
     mountsWithDiagnosis.add(mountId);
+    if (entry.diagnosis.state === 'load-failure' && entry.diagnosis.module) {
+      coveredLoadFailureModules.add(
+        `${mountId}\0${entry.fullyQualifiedId ?? ''}\0${entry.diagnosis.module}`,
+      );
+    }
     addCheck(mountId, formatContributionDiagnosis(family, entry));
   }
 
   for (const missing of plan?.missingExports ?? []) {
+    const moduleKey = `${missing.mountId}\0${missing.fullyQualifiedId}\0${missing.moduleRef}`;
+    if (coveredLoadFailureModules.has(moduleKey)) continue;
     mountsWithDiagnosis.add(missing.mountId);
     addCheck(missing.mountId, formatMissingExportCheck(family, missing));
   }
@@ -81,6 +106,7 @@ export function emitFamilyChecks(options: {
   if (!plan) return;
   for (const identity of plan.identities) {
     if (mountsWithDiagnosis.has(identity.mountId)) continue;
+    const handshake = handshakesByMountFamily.get(identity.mountId)?.get(family) ?? `${family}@1`;
     addCheck(
       identity.mountId,
       formatHealthyMountCheck({
@@ -88,7 +114,7 @@ export function emitFamilyChecks(options: {
         mountId: identity.mountId,
         packageName: identity.packageName,
         contributionCount: countContributionsForMount(family, plan, identity.mountId),
-        handshake: handshakesByMount.get(identity.mountId) ?? `${family}@1`,
+        handshake,
       }),
     );
   }
@@ -136,6 +162,7 @@ function countContributionsForMount(
 
 /** Evaluate orphan/stale generated output and staging residue checks for both families. */
 export async function emitGeneratedOutputChecks(options: {
+  readonly fs: FileSystemPort;
   readonly appSnapshot: GeneratedProjectionSnapshot;
   readonly devtoolsSnapshot: GeneratedProjectionSnapshot;
   readonly stagingSnapshot: StagingResidueSnapshot;
@@ -145,9 +172,11 @@ export async function emitGeneratedOutputChecks(options: {
   readonly doctorOptions: ContributionDoctorOptions;
   readonly installedMountIds: ReadonlySet<string>;
   readonly installedInstallationIds: ReadonlySet<string>;
-  readonly addCheck: (subject: string, check: DoctorCheck) => void;
+  readonly hasIncompletePluginLoad: boolean;
+  readonly addCheck: AddContributionCheck;
 }): Promise<void> {
   const {
+    fs,
     appSnapshot,
     devtoolsSnapshot,
     stagingSnapshot,
@@ -157,10 +186,12 @@ export async function emitGeneratedOutputChecks(options: {
     doctorOptions,
     installedMountIds,
     installedInstallationIds,
+    hasIncompletePluginLoad,
     addCheck,
   } = options;
 
-  const appRendered = appPlan &&
+  const appRendered = !hasIncompletePluginLoad &&
+      appPlan &&
       (appPlan.missingExports?.length ?? 0) === 0 &&
       appSnapshot.containmentViolations.length === 0
     ? renderAppFrontendReplaceSet(appPlan)
@@ -170,7 +201,8 @@ export async function emitGeneratedOutputChecks(options: {
     snapshot: appSnapshot,
     rendered: appRendered,
     installedMountIds,
-    hasExpectedContent: (appPlan?.identities.length ?? 0) > 0 &&
+    hasExpectedContent: !hasIncompletePluginLoad &&
+      (appPlan?.identities.length ?? 0) > 0 &&
       (appPlan?.diagnoses.filter((d) => d.diagnosis.state !== 'known-but-unmounted').length ??
           0) === 0 &&
       (appPlan?.missingExports?.length ?? 0) === 0,
@@ -179,12 +211,17 @@ export async function emitGeneratedOutputChecks(options: {
 
   // Preserve persisted advisory `load-failure` exclusions for still-installed plugins so a valid
   // advisory install does not appear as spurious registry drift.
-  let devtoolsRendered = devtoolsPlan &&
+  let devtoolsRendered = !hasIncompletePluginLoad &&
+      devtoolsPlan &&
       (devtoolsPlan.missingExports?.length ?? 0) === 0 &&
       devtoolsSnapshot.containmentViolations.length === 0
     ? renderDevToolsReplaceSet(devtoolsPlan)
     : undefined;
-  if (devtoolsSnapshot.exists && devtoolsSnapshot.diagnosisDocument) {
+  if (
+    !hasIncompletePluginLoad &&
+    devtoolsSnapshot.exists &&
+    devtoolsSnapshot.diagnosisDocument
+  ) {
     const persistedLoadFailures = devtoolsSnapshot.diagnosisDocument.diagnoses.filter((entry) =>
       entry.diagnosis.state === 'load-failure' &&
       (installedMountIds.has(entry.mountId) || installedInstallationIds.has(entry.installationId))
@@ -198,7 +235,7 @@ export async function emitGeneratedOutputChecks(options: {
         const comparisonPlan = await resolveDevToolsPlan(
           remaining,
           { ...doctorOptions.devtoolsHost, resolveMode: 'diagnose' },
-          doctorOptions.fs,
+          fs,
           {
             diagnoses: persistedLoadFailures,
             warnings: devtoolsSnapshot.diagnosisDocument.warnings,
@@ -216,28 +253,32 @@ export async function emitGeneratedOutputChecks(options: {
     snapshot: devtoolsSnapshot,
     rendered: devtoolsRendered,
     installedMountIds,
-    hasExpectedContent: hasDevtoolsPlugins && (devtoolsPlan?.missingExports?.length ?? 0) === 0,
+    hasExpectedContent: !hasIncompletePluginLoad &&
+      hasDevtoolsPlugins &&
+      (devtoolsPlan?.missingExports?.length ?? 0) === 0,
     addCheck,
   });
 
   for (const residue of stagingSnapshot.appResidue) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family: 'app',
         kind: 'staging-residue',
         detail: `Stale staging residue found at ${residue} from an interrupted transaction.`,
       }),
+      'warning',
     );
   }
   for (const residue of stagingSnapshot.devtoolsResidue) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family: 'devtools',
         kind: 'staging-residue',
         detail: `Stale staging residue found at ${residue} from an interrupted transaction.`,
       }),
+      'warning',
     );
   }
 }
@@ -248,7 +289,7 @@ function emitProjectionOutputFindings(options: {
   readonly rendered?: readonly { readonly name: string; readonly content: string }[];
   readonly installedMountIds: ReadonlySet<string>;
   readonly hasExpectedContent: boolean;
-  readonly addCheck: (subject: string, check: DoctorCheck) => void;
+  readonly addCheck: AddContributionCheck;
 }): void {
   const { family, snapshot, rendered, installedMountIds, hasExpectedContent, addCheck } = options;
   if (snapshot.containmentViolations.length > 0) return;
@@ -256,7 +297,7 @@ function emitProjectionOutputFindings(options: {
   if (!snapshot.exists) {
     if (hasExpectedContent) {
       addCheck(
-        WORKSPACE_SUBJECT,
+        CONTRIBUTION_WORKSPACE_SUBJECT,
         formatGeneratedOutputCheck({
           family,
           kind: 'stale',
@@ -269,7 +310,7 @@ function emitProjectionOutputFindings(options: {
 
   if (snapshot.invalidDiagnosisFile) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family,
         kind: 'invalid-diagnosis-file',
@@ -280,7 +321,7 @@ function emitProjectionOutputFindings(options: {
 
   if (snapshot.orphanFiles.length > 0) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family,
         kind: 'orphan',
@@ -294,7 +335,7 @@ function emitProjectionOutputFindings(options: {
   const orphanedMounts = snapshot.recordedMountIds.filter((id) => !installedMountIds.has(id));
   if (orphanedMounts.length > 0) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family,
         kind: 'orphan',
@@ -307,7 +348,7 @@ function emitProjectionOutputFindings(options: {
 
   if (snapshot.missingFiles.length > 0) {
     addCheck(
-      WORKSPACE_SUBJECT,
+      CONTRIBUTION_WORKSPACE_SUBJECT,
       formatGeneratedOutputCheck({
         family,
         kind: 'stale',
@@ -322,7 +363,7 @@ function emitProjectionOutputFindings(options: {
     const staleFiles = findStaleReplaceSetFiles(snapshot, rendered);
     if (staleFiles.length > 0) {
       addCheck(
-        WORKSPACE_SUBJECT,
+        CONTRIBUTION_WORKSPACE_SUBJECT,
         formatGeneratedOutputCheck({
           family,
           kind: 'stale',

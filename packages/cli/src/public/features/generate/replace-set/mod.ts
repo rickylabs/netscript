@@ -29,6 +29,8 @@ export {
 } from './replace-set-transaction.ts';
 export {
   discoverInstalledFrontendEnvelopes,
+  ENVELOPE_PROBE_MAX_OUTPUT_BYTES,
+  ENVELOPE_PROBE_TIMEOUT_MS,
   resolvePluginSubpathSpecifier,
 } from './envelope-loader.ts';
 export {

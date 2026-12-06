@@ -24,7 +24,7 @@ import {
   DENO_REPLACE_SET_FILE_OPS,
   isPlainRecord,
 } from '../../../generate/replace-set/replace-set-fs.ts';
-import type { ContainmentFinding } from './contracts.ts';
+import { type ContainmentFinding, CONTRIBUTION_WORKSPACE_SUBJECT } from './contracts.ts';
 
 const SCAFFOLD_PLUGIN_MANIFEST = 'scaffold.plugin.json';
 
@@ -131,14 +131,22 @@ async function collectConfiguredRelativeDirs(
     configPath = await project.resolve(configRel);
   } catch (error) {
     if (error instanceof PathContainmentError) {
-      violations.push({ subject: 'contributions', target: configRel, message: error.message });
+      violations.push({
+        subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+        target: configRel,
+        message: error.message,
+      });
       return;
     }
     throw error;
   }
   const configLinkIssue = await checkSymlinkOnRealFs(configPath.path, fs);
   if (configLinkIssue) {
-    violations.push({ subject: 'contributions', target: configRel, message: configLinkIssue });
+    violations.push({
+      subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+      target: configRel,
+      message: configLinkIssue,
+    });
     return;
   }
   if (!await fs.exists(configPath.path)) return;
@@ -153,7 +161,11 @@ async function collectConfiguredRelativeDirs(
       if (rel.length > 0) candidateRelDirs.add(rel);
     } catch (error) {
       if (error instanceof PathContainmentError) {
-        violations.push({ subject: 'contributions', target: specifier, message: error.message });
+        violations.push({
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+          target: specifier,
+          message: error.message,
+        });
         continue;
       }
       throw error;
@@ -176,13 +188,21 @@ async function collectDirectoryChildren(
       const resolved = await project.resolve(relParent);
       const linkIssue = await checkSymlinkOnRealFs(resolved.path, fs);
       if (linkIssue) {
-        violations.push({ subject: 'contributions', target: relParent, message: linkIssue });
+        violations.push({
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+          target: relParent,
+          message: linkIssue,
+        });
         return;
       }
       parentPath = resolved.path;
     } catch (error) {
       if (error instanceof PathContainmentError) {
-        violations.push({ subject: 'contributions', target: relParent, message: error.message });
+        violations.push({
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+          target: relParent,
+          message: error.message,
+        });
         return;
       }
       throw error;

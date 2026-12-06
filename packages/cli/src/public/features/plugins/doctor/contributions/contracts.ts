@@ -30,6 +30,23 @@ import type {
 export type ContributionFamily = 'app' | 'devtools';
 
 /**
+ * Non-mountId-shaped workspace subject for project-level contribution checks.
+ *
+ * Contains a colon, which `isContributionId` forbids in `mountId`, so it can never collide with an
+ * installed plugin mounted under any valid `mountId` (such as `"contributions"`).
+ */
+export const CONTRIBUTION_WORKSPACE_SUBJECT = 'workspace:contributions';
+
+/**
+ * Read-only `DoctorCheckSpec` carrying optional warning severity for non-fatal hygiene checks
+ * (such as leftover `.staging/` residue).
+ */
+export interface ContributionDoctorCheckSpec extends DoctorCheckSpec {
+  /** Optional severity override when `DoctorCheck.ok` is `false`. */
+  readonly severity?: 'warning';
+}
+
+/**
  * Verbatim display labels for every contribution diagnosis state.
  *
  * Exhaustively covers all six states from `@netscript/devtools-core`: the five upstream labels
@@ -50,10 +67,10 @@ export const CONTRIBUTION_DIAGNOSIS_LABELS: {
 
 /** One host-assigned mount (or workspace scope) with its read-only `extraChecks`. */
 export interface ContributionDoctorCheckGroup {
-  /** Host-assigned `mountId`, or `'contributions'` for workspace-wide generated-output checks. */
+  /** Host-assigned `mountId`, or `CONTRIBUTION_WORKSPACE_SUBJECT` for workspace-wide checks. */
   readonly subject: string;
   /** Read-only `DoctorCheckSpec` items executed through the shared `extraChecks` runner. */
-  readonly extraChecks: readonly DoctorCheckSpec[];
+  readonly extraChecks: readonly ContributionDoctorCheckSpec[];
 }
 
 /** Options controlling read-only contribution diagnostics. */
@@ -97,7 +114,7 @@ export interface PersistedDiagnosisDocument {
 
 /** One path-containment violation observed without reading outside the project. */
 export interface ContainmentFinding {
-  /** Host-assigned `mountId` when attributable, otherwise `'contributions'`. */
+  /** Host-assigned `mountId` when attributable, otherwise `CONTRIBUTION_WORKSPACE_SUBJECT`. */
   readonly subject: string;
   /** Offending path or reference. */
   readonly target: string;

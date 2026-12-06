@@ -83,18 +83,15 @@ import type { PluginDispatchPort } from '../plugins/dispatch/plugin-dispatch-por
 import type { DoctorPluginCommandDependencies } from '../plugins/doctor/doctor-plugin-command.ts';
 import type { JsrPluginValidatorPort } from '../plugins/install/jsr-plugin-validator-port.ts';
 import type { JsrPackageFileFetcher } from '../../infra/jsr/verify-jsr-package-integrity.ts';
-import { doctorPlugin } from '../plugins/doctor/doctor-plugin-use-case.ts';
-import { collectContributionDoctorCheckGroups } from '../plugins/doctor/contributions/mod.ts';
+import { createPluginDoctorDependencies } from '../plugins/doctor/diagnostics/create-doctor-dependencies.ts';
 import {
   type FrontendHandshakeDependencies,
-  inspectFrontendHandshakes,
   prepareFrontendHandshakes,
 } from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
 import { probeFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
 import { resolveInstalledFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
 import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
-import { inspectPluginRuntime } from '../plugins/doctor/plugin-runtime-health.ts';
 import type { RemovePluginDependencies } from '../plugins/remove/remove-plugin.ts';
 import type { PluginScaffoldDependencies } from '../plugins/scaffold/scaffold-plugin-use-case.ts';
 import type { NewPluginDependencies } from '../plugins/new/new-plugin-use-case.ts';
@@ -103,8 +100,6 @@ import { FetchAuthSessionHttp } from '../plugins/auth/auth-session-client.ts';
 import type { AuthSessionHttpPort } from '../plugins/auth/auth-types.ts';
 import { generateAspire } from '../generate/aspire/generate-aspire.ts';
 import { AspireAppHostDoctorInspector } from '../../../kernel/adapters/aspire/apphost-doctor-inspector.ts';
-import { DockerCliTopologyInspector } from '../../../kernel/adapters/aspire/docker-topology-inspector.ts';
-import { fetchJsrExportMap } from '../../infra/jsr/fetch-jsr-export-map.ts';
 import { resolveUiAppRoot as resolveUiAppRootFromWorkspace } from '../../../kernel/application/ui/resolve-ui-app-root.ts';
 import type { UiAppRootResolver } from '../../presentation/support.ts';
 import type { GeneratedSourceFormatterPort } from '../../../kernel/ports/generated-source-formatter-port.ts';
@@ -437,24 +432,14 @@ export function createPublicCommandDependencies(
       processRunner: process,
       generateFrontendRegistries,
     },
-    pluginDoctorDependencies: {
-      runtimeDoctor: async ({ projectRoot }) =>
-        await inspectPluginRuntime(projectRoot, fs, appHostInspector),
-      doctor: async (input) =>
-        await doctorPlugin(input, {
-          fs,
-          loadConfig,
-          process,
-          loadJsrExportMap: fetchJsrExportMap,
-          inspectAppHost: appHostInspector,
-          inspectDockerTopology: new DockerCliTopologyInspector(process),
-          inspectRuntimeRegistries: generatePluginRegistries,
-          inspectFrontendHandshakes: (projectRoot) =>
-            inspectFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
-          resolveContributionExtraChecks: (context) =>
-            collectContributionDoctorCheckGroups(context, { fs, process }),
-        }),
-    },
+    pluginDoctorDependencies: createPluginDoctorDependencies({
+      fs,
+      process,
+      loadConfig,
+      appHostInspector,
+      generatePluginRegistries,
+      frontendHandshakeDependencies,
+    }),
     authSessionHttp: new FetchAuthSessionHttp(),
     authRegenerateAspire: async (projectRoot) => {
       const result = await generateAspire({ projectRoot }, {

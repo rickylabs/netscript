@@ -79,13 +79,26 @@
   `doctor-plugin-use-case.ts` by report family so the doctor directory and use case return under
   their caps. Move the installation-record writer out of `install-plugin.ts` when the installer
   is split.
-- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Partial repayment (2026-12-06, PR #2876, issues #937 / #1476):**
+  - **Repaid — A8/AP-1/F-1 on `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`:**
+    split by report family into `src/public/features/plugins/doctor/diagnostics/` (`apphost-docker-checks.ts`, `configured-plugin-checks.ts`, `plugin-manifest-checks.ts`, `report-helpers.ts`, `create-doctor-dependencies.ts`) and `contributions/extra-checks-runner.ts` (`diagnoseContributionGroups`). File drops from **1029 lines** (cap 500) to **294 lines**; F-1 warning cleared.
+  - **Repaid — F-16 on `src/public/features/plugins/doctor/`:** moved non-baselined diagnostic
+    checks and tests into `diagnostics/` (11 children, cap 12); `doctor/` drops from **15 children**
+    (cap 12) to **11 children**; F-16 warning cleared. Overall `packages/cli` doctrine warnings drop
+    from **74 to 72** (`FAIL=0`).
+  - **Reduced — `src/public/features/root/public-command-dependencies.ts`:** extracted
+    `createPluginDoctorDependencies` into `doctor/diagnostics/create-doctor-dependencies.ts`,
+    reducing the composition root from **604 to 592 lines** (still above the 500-line F-1 cap).
+  - **Remaining open items:** bringing `public-command-dependencies.ts` below 500 lines (composition
+    root restructuring) and `install-plugin.ts` at or below 827 lines (installer split), plus
+    folding the handshake cache into the generated frontend registry when W2/W3 completes.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474, #937, #1476; epic #922.
 - **Created:** 2026-12-05.
-- **Status:** open, DEBT_ACCEPTED.
+- **Status:** open (partially repaid), DEBT_ACCEPTED.
 - **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
-  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, `install-plugin.ts` at or below
-  its `main` size of 827 lines, no F-16 warning for
-  `src/public/features/plugins/doctor/`.
+  `public-command-dependencies.ts`, `install-plugin.ts` at or below its `main` size of 827 lines
+  (A8 on `doctor-plugin-use-case.ts` and F-16 on `src/public/features/plugins/doctor/` already
+  cleared in PR #2876).
 
 ## packages/plugin — frontend pointer public surface (`plugin-frontend-pointer-surface-929`)
 

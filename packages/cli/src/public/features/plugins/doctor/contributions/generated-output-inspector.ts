@@ -13,10 +13,11 @@ import {
   compareCodeUnits,
   DENO_REPLACE_SET_FILE_OPS,
 } from '../../../generate/replace-set/replace-set-fs.ts';
-import type {
-  ContainmentFinding,
-  ContributionFamily,
-  PersistedDiagnosisDocument,
+import {
+  type ContainmentFinding,
+  CONTRIBUTION_WORKSPACE_SUBJECT,
+  type ContributionFamily,
+  type PersistedDiagnosisDocument,
 } from './contracts.ts';
 import { extractRegistryMountIds, parseDiagnosisDocument } from './diagnosis-document-parser.ts';
 
@@ -73,7 +74,7 @@ export async function inspectGeneratedProjection(options: {
   } catch (error) {
     if (error instanceof PathContainmentError) {
       containmentViolations.push({
-        subject: 'contributions',
+        subject: CONTRIBUTION_WORKSPACE_SUBJECT,
         target: targetDir,
         message: error.message,
       });
@@ -85,7 +86,7 @@ export async function inspectGeneratedProjection(options: {
   const dirLinkIssue = await checkSymlinkAncestors(project, targetDir, fs);
   if (dirLinkIssue) {
     containmentViolations.push({
-      subject: 'contributions',
+      subject: CONTRIBUTION_WORKSPACE_SUBJECT,
       target: targetDir,
       message: dirLinkIssue,
     });
@@ -98,7 +99,7 @@ export async function inspectGeneratedProjection(options: {
   const targetStat = await fs.stat(targetResolved.path);
   if (!targetStat.isDirectory) {
     containmentViolations.push({
-      subject: 'contributions',
+      subject: CONTRIBUTION_WORKSPACE_SUBJECT,
       target: targetDir,
       message: `Generated target "${targetDir}" is not a directory.`,
     });
@@ -132,7 +133,7 @@ export async function inspectGeneratedProjection(options: {
       const linkIssue = await checkSymlinkOnRealFs(resolved.path, fs);
       if (linkIssue) {
         containmentViolations.push({
-          subject: 'contributions',
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
           target: relPath,
           message: linkIssue,
         });
@@ -142,7 +143,7 @@ export async function inspectGeneratedProjection(options: {
     } catch (error) {
       if (error instanceof PathContainmentError) {
         containmentViolations.push({
-          subject: 'contributions',
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
           target: relPath,
           message: error.message,
         });
@@ -221,7 +222,7 @@ export async function inspectStagingResidue(
   } catch (error) {
     if (error instanceof PathContainmentError) {
       containmentViolations.push({
-        subject: 'contributions',
+        subject: CONTRIBUTION_WORKSPACE_SUBJECT,
         target: stagingParentDir,
         message: error.message,
       });
@@ -233,7 +234,7 @@ export async function inspectStagingResidue(
   const linkIssue = await checkSymlinkAncestors(project, stagingParentDir, fs);
   if (linkIssue) {
     containmentViolations.push({
-      subject: 'contributions',
+      subject: CONTRIBUTION_WORKSPACE_SUBJECT,
       target: stagingParentDir,
       message: linkIssue,
     });
@@ -253,13 +254,17 @@ export async function inspectStagingResidue(
       const child = await project.resolve(rel);
       const childLink = await checkSymlinkOnRealFs(child.path, fs);
       if (childLink) {
-        containmentViolations.push({ subject: 'contributions', target: rel, message: childLink });
+        containmentViolations.push({
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+          target: rel,
+          message: childLink,
+        });
         continue;
       }
     } catch (error) {
       if (error instanceof PathContainmentError) {
         containmentViolations.push({
-          subject: 'contributions',
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
           target: rel,
           message: error.message,
         });
@@ -295,14 +300,22 @@ async function walkContainedDirectory(
       resolved = await project.resolve(childRel);
     } catch (error) {
       if (error instanceof PathContainmentError) {
-        violations.push({ subject: 'contributions', target: childRel, message: error.message });
+        violations.push({
+          subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+          target: childRel,
+          message: error.message,
+        });
         continue;
       }
       throw error;
     }
     const linkIssue = await checkSymlinkOnRealFs(resolved.path, fs);
     if (linkIssue) {
-      violations.push({ subject: 'contributions', target: childRel, message: linkIssue });
+      violations.push({
+        subject: CONTRIBUTION_WORKSPACE_SUBJECT,
+        target: childRel,
+        message: linkIssue,
+      });
       continue;
     }
     if (entry.isDirectory) {

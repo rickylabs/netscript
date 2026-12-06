@@ -67,19 +67,22 @@ export function formatMissingExportCheck(
 
 /** Format a failed out-of-process handshake or module load as `load-failure quarantine`. */
 export function formatHandshakeLoadFailureCheck(options: {
+  readonly family?: ContributionFamily;
   readonly mountId: string;
   readonly packageName?: string;
   readonly exportPath?: string;
   readonly reason: string;
 }): DoctorCheck {
   const label = CONTRIBUTION_DIAGNOSIS_LABELS['load-failure'];
+  const prefix = familyCheckPrefix(options.family ?? 'app');
   const pkg = options.packageName ? ` (${options.packageName})` : '';
   const exp = options.exportPath ? ` [export ${options.exportPath}]` : '';
   return {
-    name: 'frontend:contribution:load-failure',
+    name: `${prefix}:contribution:load-failure`,
     ok: false,
-    message:
-      `${label}: mountId "${options.mountId}"${pkg}${exp} handshake failed: ${options.reason}. ${REMEDIATE_GENERATE}`,
+    message: `${label}: mountId "${options.mountId}"${pkg}${exp} handshake failed: ${
+      ensureSentence(options.reason)
+    } ${REMEDIATE_GENERATE}`,
   };
 }
 
@@ -168,7 +171,9 @@ function formatDiagnosisMessage(
       }] (quarantined, not silently dropped). ${REMEDIATE_UPDATE}`;
     case 'load-failure': {
       const mod = diagnosis.module ? ` [module ${diagnosis.module}]` : '';
-      return `${label}: ${subject}${mod}: ${diagnosis.message}. ${REMEDIATE_GENERATE}`;
+      return `${label}: ${subject}${mod}: ${
+        ensureSentence(diagnosis.message)
+      } ${REMEDIATE_GENERATE}`;
     }
     case 'zone-contract-mismatch': {
       const served = diagnosis.servedVersions.map((version) => `v${version}`).join(', ');
@@ -179,6 +184,11 @@ function formatDiagnosisMessage(
       return `${label}: ${subject}: ${String(exhaustive)}`;
     }
   }
+}
+
+function ensureSentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 function formatSubject(mountId: string, fullyQualifiedId?: string): string {

@@ -46,6 +46,9 @@ import {
   assertNoBasePathCollisions,
   assertNoRouteCollisions,
   composeUrlPaths,
+  findBasePathCollisions,
+  findRouteCollisions,
+  formatAppIdentityCollision,
   normalizeHostBasePath,
   normalizePluginMountBase,
   type PluginMountBaseClaim,
@@ -211,10 +214,23 @@ export async function resolveAppFrontendPlan(
       acc.checkedModules.add(plugin.entrypointSpecifier);
 
       if (typeof rawEnvelope.base === 'string') preferredBase = rawEnvelope.base;
-      const pluginBase = normalizePluginMountBase(
-        baseOverrides[identity.mountId] ?? preferredBase ?? `/plugins/${identity.mountId}`,
-        identity.mountId,
-      );
+      let pluginBase: string;
+      try {
+        pluginBase = normalizePluginMountBase(
+          baseOverrides[identity.mountId] ?? preferredBase ?? `/plugins/${identity.mountId}`,
+          identity.mountId,
+        );
+      } catch (error) {
+        if (!diagnoseMode) throw error;
+        recordAppLoadFailure(
+          acc.diagnoses,
+          identity,
+          undefined,
+          error instanceof Error ? error.message : String(error),
+        );
+        hasAppEnvelope = false;
+        continue;
+      }
       const composedBase = composeUrlPaths(hostBasePath, pluginBase);
       resolvedBases[identity.mountId] = composedBase;
 
@@ -273,7 +289,7 @@ export async function resolveAppFrontendPlan(
       appendRequiredProcedures(rawEnvelope.requires, identity, acc);
     }
 
-    if (hasAppEnvelope) {
+    if (hasAppEnvelope && resolvedBases[plugin.identity.mountId] !== undefined) {
       const mountId = plugin.identity.mountId;
       const pluginBase = normalizePluginMountBase(
         baseOverrides[mountId] ?? preferredBase ?? `/plugins/${mountId}`,
@@ -315,19 +331,22 @@ export async function resolveAppFrontendPlan(
     }
   }
 
-  try {
+  if (!diagnoseMode) {
     assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);
     assertNoRouteCollisions(acc.routeClaims, hostBasePath, host.reservedPaths);
-  } catch (error) {
-    if (!diagnoseMode || error instanceof PathContainmentError) throw error;
-    const owner = sortedPlugins[0]?.identity;
-    if (owner) {
-      recordAppLoadFailure(
-        acc.diagnoses,
-        owner,
-        undefined,
-        error instanceof Error ? error.message : String(error),
-      );
+  } else {
+    const byMount = new Map(
+      sortedPlugins.map((plugin) => [plugin.identity.mountId, plugin.identity]),
+    );
+    const collisionFindings = [
+      ...findBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths),
+      ...findRouteCollisions(acc.routeClaims, hostBasePath, host.reservedPaths),
+    ];
+    for (const finding of collisionFindings) {
+      for (const mountId of finding.mountIds) {
+        const owner = identitiesByMount.get(mountId) ?? byMount.get(mountId);
+        if (owner) recordAppLoadFailure(acc.diagnoses, owner, undefined, finding.message);
+      }
     }
   }
 
@@ -473,18 +492,4 @@ function sortAppDiagnoses(
     compareCodeUnits(left.fullyQualifiedId ?? '', right.fullyQualifiedId ?? '') ||
     compareCodeUnits(left.diagnosis.state, right.diagnosis.state)
   );
-}
-
-function formatAppIdentityCollision(
-  collision: ReturnType<typeof findIdentityCollisions>[number],
-): string {
-  if (collision.kind === 'duplicate-mount-id') {
-    return `duplicate mountId "${collision.mountId}" claimed by [${
-      collision.installationIds.join(', ')
-    }]`;
-  }
-  if (collision.kind === 'duplicate-contribution-id') {
-    return `duplicate contribution id "${collision.id}" in (${collision.installationId}, ${collision.family})`;
-  }
-  return `conflicting installation "${collision.installationId}"`;
 }

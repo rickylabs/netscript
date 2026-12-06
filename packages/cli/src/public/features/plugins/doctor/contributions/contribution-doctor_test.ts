@@ -955,7 +955,10 @@ Deno.test('containment: symlink and ../ in pointer, export, manifest, or generat
     assertStringIncludes(result.output, 'subpath-escape\terror\tcontributions:containment');
     assertStringIncludes(result.output, 'symlink-export\terror\tcontributions:containment');
     assertStringIncludes(result.output, 'sym-manifest\terror\tcontributions:containment');
-    assertStringIncludes(result.output, 'contributions\terror\tcontributions:containment');
+    assertStringIncludes(
+      result.output,
+      'workspace:contributions\terror\tcontributions:containment',
+    );
     assertStringIncludes(result.output, '../outside');
     assertStringIncludes(result.output, 'devtools.diagnosis.json');
   } finally {

@@ -3,18 +3,18 @@ import { copy, walk } from '@std/fs';
 import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
 import { defineConfig } from '@netscript/config';
 
-import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
-import { DenoProcess } from '../../../../kernel/adapters/runtime/process/deno-process.ts';
-import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
-import { netscriptJsrSpecifier } from '../../../../kernel/constants/jsr-specifiers.ts';
+import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { DenoProcess } from '../../../../../kernel/adapters/runtime/process/deno-process.ts';
+import { RemoteError } from '../../../../../kernel/domain/errors/cli-exit-error.ts';
+import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
+import { netscriptJsrSpecifier } from '../../../../../kernel/constants/jsr-specifiers.ts';
 import type { DiagnosticEvidencePort } from '@netscript/mcp';
-import { createInstalledRuntimeRegistryGenerator } from '../../generate/plugins/installed-runtime-registry-generator.ts';
-import type { GenerateInstalledPluginRegistries } from '../../generate/plugins/generate-installed-plugin-registries.ts';
-import { createDoctorPluginCommand } from './doctor-plugin-command.ts';
-import { doctorPlugin, type PluginDoctorDependencies } from './doctor-plugin-use-case.ts';
+import { createInstalledRuntimeRegistryGenerator } from '../../../generate/plugins/installed-runtime-registry-generator.ts';
+import type { GenerateInstalledPluginRegistries } from '../../../generate/plugins/generate-installed-plugin-registries.ts';
+import { createDoctorPluginCommand } from '../doctor-plugin-command.ts';
+import { doctorPlugin, type PluginDoctorDependencies } from '../doctor-plugin-use-case.ts';
 
-const REPOSITORY_ROOT = fromFileUrl(new URL('../../../../../../..', import.meta.url));
+const REPOSITORY_ROOT = fromFileUrl(new URL('../../../../../../../..', import.meta.url));
 
 const NOOP_EVIDENCE: DiagnosticEvidencePort = {
   read: () => Promise.resolve(undefined),
