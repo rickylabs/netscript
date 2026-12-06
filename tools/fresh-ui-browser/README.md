@@ -33,20 +33,23 @@ Playwright reinstalls Message and Markdown with `ui:add --force` into the owned 
 verifies that both use the same `highlight.js` `^11` import mapping, and stops the server afterward.
 It also writes a controllable `users` query client and contract, then runs the real
 `ui:add page query-fixture --island --no-nav --force`, so the app serves a generated data page.
-The full matrix has 72 tests: 20 route/axe captures, 12 navigation cases, four island hydration
+The full matrix has 76 tests: 20 route/axe captures, 12 navigation cases, four island hydration
 cases, four stable-fingerprint reorder/collision cases, four CodeBlock
-re-render cases, eight Badge CSS cascade/fallback cases, eight Avatar fetch-count cases, eight generated-query DOM contract cases and four generated-route cases. The DOM contract cases mount the generated
+re-render cases, eight Badge CSS cascade/fallback cases, eight Avatar fetch-count cases, eight generated-query DOM contract cases, four cached-failure cases and four generated-route cases. The DOM contract cases mount the generated
 page island and the complete canonical resource island/loader (the same people/users/partial
 plan as scaffold.runtime), use the real public query singleton, and execute the same observation expression
 as the full runtime probe. Successful object/list/empty/null/scalar payloads count; loading,
 errors, unrelated markup and an absent list query do not satisfy the complete contract. The
+cached-failure cases mount a successful load and then a failed prefetch without clearing the shared
+client: the alert must render with none of the cached rows, and a retry must show the skeleton and
+then only the rows it fetched. The
 generated-route cases load `/query-fixture`, whose server prefetch fails after a delay: the page
 must still render the destructive alert, a keyboard retry must show the loading skeleton (cards
 below 44rem, bones at least 1.3:1 against their surface) and then the rows, with minor-unit amounts
 formatted as currency. The CodeBlock fixture mounts the installed Message in Chromium and counts calls
 to the real highlighter across streamed text, filename, code, language and mount changes.
 Unknown-language and plain text remain escaped, and the clipboard retains the original code.
-External-server mode skips these sixteen component/query cases because it cannot install the fixtures.
+External-server mode skips these twenty component/query cases because it cannot install the fixtures.
 The Badge cases load the actual registry stylesheet in Chromium with deliberately distinct token
 colors. They verify all seven variants under all three Utility selectors and the info fallback
 under legacy theme selectors; a late generic paint override or a solid secondary text fallback

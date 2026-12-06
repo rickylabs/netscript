@@ -14,6 +14,7 @@ import { TEMPLATE_KEYS } from '../../../assets/manifest.ts';
 import { scaffoldUiIsland, scaffoldUiPage } from './web-scaffold.ts';
 import { removeUiPage } from './remove-ui-page.ts';
 import { toFileUrl } from '@std/path';
+import workspace from '../../../../../../../deno.json' with { type: 'json' };
 import {
   QUERY_RESULT_COMPONENTS,
   QUERY_RESULT_SUCCESS_RETURN,
@@ -112,7 +113,7 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
       'useIslandQuery',
       'initialData: props.initialData',
       'initialDataUpdatedAt: props.cachedAt',
-      'QueryResult value={query.data}',
+      'QueryResult value={data}',
       'data-query-result',
       "<div role='status' aria-busy='true' style='--ns-muted: var(--ns-border)'>",
       // #2410: phones get stacked placeholder cards below ResponsiveTable's 44rem breakpoint.
@@ -121,7 +122,12 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
       // A failed server prefetch renders the page with the failure and a working retry.
       'prefetchFailed: true',
       'enabled: !props.prefetchFailed',
-      'const waiting = query.isFetching || (!query.isError && !props.prefetchFailed);',
+      'const waiting = pending || (!query.isError && !props.prefetchFailed);',
+      // A failed prefetch never shows cached rows: only rows its own retry fetched.
+      "import { useState } from 'preact/hooks';",
+      "const data = props.prefetchFailed && retry !== 'settled' ? undefined : query.data;",
+      "const pending = query.isFetching || retry === 'pending';",
+      "void query.refetch().finally(() => setRetry('settled'));",
       "from '@app/components/ui/mod.ts';",
       // #2410: list, empty, loading and error states render Fresh UI primitives.
       '<ResponsiveTable',
@@ -130,8 +136,8 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
       '<Badge variant={variant}>',
       "<Skeleton variant='table'",
       "<Alert\n      variant='destructive'",
-      'onRetry={() => query.refetch()}',
-      'retrying={query.isFetching}',
+      'onRetry={onRetry}',
+      'retrying={pending}',
     ]
   ) {
     assertStringIncludes(source, fragment);
@@ -148,7 +154,10 @@ function assertDataScreenPlan(files: readonly PlannedFile[]): void {
   assert(island);
   assertStringIncludes(island.content, QUERY_RESULT_TEMPLATE.trim());
   assertStringIncludes(island.content, QUERY_STATE_TEMPLATE.trim());
-  assertStringIncludes(island.content, QUERY_RESULT_SUCCESS_RETURN);
+  assertStringIncludes(
+    island.content,
+    QUERY_RESULT_SUCCESS_RETURN.replace('value={query.data}', 'value={data}'),
+  );
   assertEquals([...island.content.matchAll(/\bfunction QueryResult\(/g)].length, 1);
 }
 
@@ -768,32 +777,30 @@ export const OrderSchemaV1 = z.object({
 });
 export const OrdersCrudContractV1 = createCrudContract({ resource: 'orders' });
 `;
+  // The page island screens the rows a failed prefetch must not show, so it passes `data`.
   const cases = [
-    [declared, "<QueryResult value={query.data} amountUnit='minor' />"],
-    [
-      declared.replace('minor units', 'major units'),
-      "<QueryResult value={query.data} amountUnit='major' />",
-    ],
-    [PERSISTENT_CONTRACT, '<QueryResult value={query.data} />'],
+    [declared, " amountUnit='minor'"],
+    [declared.replace('minor units', 'major units'), " amountUnit='major'"],
+    [PERSISTENT_CONTRACT, ''],
     [
       `${PERSISTENT_CONTRACT}export const Totals = z.object({\n  amount: z.number(),\n  note: z.string().describe('minor units'),\n});\n`,
-      '<QueryResult value={query.data} />',
+      '',
     ],
   ] as const;
-  for (const [contract, expected] of cases) {
+  for (const [contract, unit] of cases) {
     const fs = new MemoryFileSystemAdapter();
     await seedApp(fs, { contract });
     await scaffoldUiPage({ projectRoot: APP_ROOT, path: 'orders', island: true }, fs);
     await scaffoldUiIsland({ projectRoot: APP_ROOT, name: 'order-feed', query: true }, fs);
     for (
-      const path of [
-        `${APP_ROOT}/routes/orders/(_islands)/OrdersIsland.tsx`,
-        `${APP_ROOT}/routes/(_islands)/OrderFeed.tsx`,
+      const [path, value] of [
+        [`${APP_ROOT}/routes/orders/(_islands)/OrdersIsland.tsx`, 'data'],
+        [`${APP_ROOT}/routes/(_islands)/OrderFeed.tsx`, 'query.data'],
       ]
     ) {
       const source = await fs.readFile(path);
-      assertStringIncludes(source, expected);
-      assertEquals([...source.matchAll(/<QueryResult value=\{query\.data\}/g)].length, 1);
+      assertStringIncludes(source, `<QueryResult value={${value}}${unit} />`);
+      assertEquals([...source.matchAll(/<QueryResult value=\{(?:query\.)?data\}/g)].length, 1);
     }
   }
 });
@@ -847,6 +854,95 @@ export const ordersQueries = {
       assertEquals(loaded.initialData, [{ id: 1 }]);
     } finally {
       console.error = original;
+    }
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('a failed prefetch never server-renders rows an earlier request left in the island cache', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await seedApp(fs);
+  await scaffoldUiPage({ projectRoot: APP_ROOT, path: 'orders', island: true }, fs);
+  const generated = await fs.readFile(`${APP_ROOT}/routes/orders/(_islands)/OrdersIsland.tsx`);
+  const preact = `npm:preact@${workspace.catalog.preact}`;
+  const fresh = new URL('../../../../../../fresh/src/application/', import.meta.url);
+  const registry = new URL('../../../../../../fresh-ui/registry/components/ui/', import.meta.url);
+  const dir = await Deno.makeTempDir({ prefix: 'ui-island-ssr-' });
+  try {
+    // Server-render the generated island with the real Fresh query surface and UI primitives;
+    // only its module specifiers are replaced.
+    const ui = [
+      ['Alert', 'alert'],
+      ['Badge', 'badge'],
+      ['Button', 'button'],
+      ['EmptyState', 'empty-state'],
+      ['ResponsiveTable', 'responsive-table'],
+      ['Skeleton', 'skeleton'],
+    ].map(([name, file]) => `export { ${name} } from '${new URL(`${file}.tsx`, registry).href}';\n`)
+      .join('');
+    await Deno.writeTextFile(
+      `${dir}/ui.ts`,
+      `${ui}export type { ResponsiveTableColumn } from '${
+        new URL('responsive-table.tsx', registry).href
+      }';\n`,
+    );
+    await Deno.writeTextFile(
+      `${dir}/orders.ts`,
+      `export const ordersQueries = {
+  list: {
+    clientKey: (input: unknown) => ['orders', 'list', input],
+    queryOptions: (input: unknown) => ({
+      queryKey: ['orders', 'list', input],
+      queryFn: () => Promise.reject(new Error('service down')),
+    }),
+  },
+};
+`,
+    );
+    await Deno.writeTextFile(
+      `${dir}/query-loaders.ts`,
+      'export function loadOrdersData() {\n  return Promise.resolve(undefined);\n}\n',
+    );
+    const island = generated
+      .replace("from 'preact'", `from '${preact}'`)
+      .replace("from 'preact/hooks'", `from '${preact}/hooks'`)
+      .replace("'@netscript/fresh/builders'", `'${new URL('builders/mod.ts', fresh).href}'`)
+      .replace("'@netscript/fresh/query'", `'${new URL('query/mod.ts', fresh).href}'`)
+      .replace("'@app/components/ui/mod.ts'", "'./ui.ts'")
+      .replace(/from '[^']*lib\/orders\.ts'/, "from './orders.ts'")
+      .replace("'../(_shared)/query-loaders.ts'", "'./query-loaders.ts'");
+    await Deno.writeTextFile(`${dir}/island.tsx`, `/** @jsxImportSource ${preact} */\n${island}`);
+    const { default: OrdersIsland } = await import(toFileUrl(`${dir}/island.tsx`).href);
+    const { h } = await import(preact);
+    const { renderToString } = await import(
+      `npm:preact-render-to-string@${workspace.catalog['preact-render-to-string']}`
+    );
+    const { resetIslandQueryClient } = await import(new URL('query/mod.ts', fresh).href);
+    const input = { limit: 20, page: 1, sortBy: 'id', sortOrder: 'asc' };
+    try {
+      // Request 1 prefetched its rows; rendering it fills the process-wide island cache.
+      const loaded = renderToString(h(OrdersIsland, {
+        input,
+        initialData: [{ reference: 'ORD-PRIOR-1', status: 'paid' }],
+        cachedAt: Date.now(),
+        prefetchFailed: false,
+      }));
+      assertStringIncludes(loaded, 'ORD-PRIOR-1');
+      // Request 2 in the same process: its prefetch failed, so it must show the failure.
+      const failed = renderToString(h(OrdersIsland, {
+        input,
+        initialData: undefined,
+        cachedAt: Date.now(),
+        prefetchFailed: true,
+      }));
+      assertStringIncludes(failed, 'role="alert"');
+      assertStringIncludes(failed, 'Unable to load records.');
+      assertStringIncludes(failed, 'Try again');
+      assertFalse(failed.includes('ORD-PRIOR-1'));
+      assertFalse(failed.includes('data-query-result'));
+    } finally {
+      resetIslandQueryClient();
     }
   } finally {
     await Deno.remove(dir, { recursive: true });

@@ -38,6 +38,26 @@ export async function renderState(query: QueryState, withQuery = true): Promise<
   if (!withQuery) client.removeQueries({ queryKey: ['users', 'list'], exact: true });
 }
 
+/**
+ * Mount a successful load, then a failed prefetch of the same query without clearing the shared
+ * island client, the way a server process renders one request after another.
+ */
+export async function renderFailureAfterSuccess(prior: unknown): Promise<void> {
+  await renderState({ data: prior });
+  const container = document.querySelector('#query-result-fixture')!;
+  render(null, container);
+  render(
+    <QueryFixtureIsland
+      input={{ limit: 20, offset: 0 }}
+      initialData={undefined}
+      cachedAt={Date.now()}
+      prefetchFailed
+    />,
+    container,
+  );
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+}
+
 /** Old output tags and unrelated semantic lists must not count as the generated query surface. */
 export async function renderUnrelated(): Promise<void> {
   await renderState({ data: [] });

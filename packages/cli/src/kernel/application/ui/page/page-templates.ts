@@ -167,11 +167,17 @@ function distinctName(candidate: string, reserved: readonly string[]): string {
 function dataIslandTemplate(binding: ClientBinding, path: string, name: string): string {
   const query = binding.queries;
   const loader = `load${name}Data`;
-  const reserved = [...QUERY_MODULE_IDENTIFIERS, 'InferDefinePageLayerLoaderProps', 'Props', query];
+  const reserved = [
+    ...QUERY_MODULE_IDENTIFIERS,
+    'InferDefinePageLayerLoaderProps',
+    'Props',
+    'useState',
+    query,
+  ];
   const data = distinctName(`${name}Data`, [...reserved, loader]);
   const island = distinctName(`${name}Island`, [...reserved, loader, data]);
   const { uiImport, body } = queryResultModuleParts();
-  return `import type { VNode } from 'preact';\nimport type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
+  return `import type { VNode } from 'preact';\nimport type { InferDefinePageLayerLoaderProps } from '@netscript/fresh/builders';\nimport { useState } from 'preact/hooks';\nimport { QueryIsland, useIslandQuery } from '@netscript/fresh/query';\n${uiImport}\nimport { ${query} } from '${
     specifier(path, binding.path)
   }';\nimport { ${loader} } from '../(_shared)/query-loaders.ts';\n\n${
     propsType(loader)

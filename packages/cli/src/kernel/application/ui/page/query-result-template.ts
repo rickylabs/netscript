@@ -332,35 +332,51 @@ export const QUERY_RESULT_SUCCESS_RETURN: string = `  return (
     </div>
   );`;
 
-/** The success return, passing the contract's declared amount unit to the formatter. */
-export function querySuccessReturn(amountUnit?: QueryAmountUnit): string {
-  return amountUnit
-    ? QUERY_RESULT_SUCCESS_RETURN.replace(
-      'value={query.data}',
-      `value={query.data} amountUnit='${amountUnit}'`,
-    )
-    : QUERY_RESULT_SUCCESS_RETURN;
+/**
+ * The success return, passing the contract's declared amount unit to the formatter. `value` is the
+ * expression holding the rows (`query.data` unless the island screens them first).
+ */
+export function querySuccessReturn(amountUnit?: QueryAmountUnit, value = 'query.data'): string {
+  const props = amountUnit ? `value={${value}} amountUnit='${amountUnit}'` : `value={${value}}`;
+  return QUERY_RESULT_SUCCESS_RETURN.replace('value={query.data}', props);
 }
+
+/** Retry state of a page island whose server prefetch failed. */
+const PREFETCH_RETRY =
+  `  // After a failed prefetch, show only rows that a retry on this page fetched: rows already in
+  // the shared query cache can belong to another request.
+  const [retry, setRetry] = useState<'idle' | 'pending' | 'settled'>('idle');
+  const onRetry = () => {
+    setRetry('pending');
+    void query.refetch().finally(() => setRetry('settled'));
+  };
+  const data = props.prefetchFailed && retry !== 'settled' ? undefined : query.data;
+  const pending = query.isFetching || retry === 'pending';
+`;
 
 /**
  * Query-state presentation. With `prefetch`, a failed server prefetch (`props.prefetchFailed`)
- * renders the failure at once instead of waiting; a retry shows the skeleton while it is pending,
- * and data already loaded stays visible unless a later fetch fails.
+ * renders the failure at once, whatever the query cache holds. A retry shows the skeleton while it
+ * is pending and then only the rows it fetched. Data already loaded stays visible unless a later
+ * fetch fails.
  */
 export function queryResultReturn(
   options: Readonly<{ amountUnit?: QueryAmountUnit; prefetch?: boolean }> = {},
 ): string {
-  const settled = options.prefetch ? '(!query.isError && !props.prefetchFailed)' : '!query.isError';
-  return `  const waiting = query.isFetching || ${settled};
-  if (query.data === undefined && waiting) return <QueryLoading label='Loading records…' />;
-  if (query.isError || query.data === undefined) {
+  const prefetch = options.prefetch === true;
+  const data = prefetch ? 'data' : 'query.data';
+  const pending = prefetch ? 'pending' : 'query.isFetching';
+  const settled = prefetch ? '(!query.isError && !props.prefetchFailed)' : '!query.isError';
+  return `${prefetch ? PREFETCH_RETRY : ''}  const waiting = ${pending} || ${settled};
+  if (${data} === undefined && waiting) return <QueryLoading label='Loading records…' />;
+  if (query.isError || ${data} === undefined) {
     return (
       <QueryFailure
         message='Unable to load records.'
-        retrying={query.isFetching}
-        onRetry={() => query.refetch()}
+        retrying={${pending}}
+        onRetry={${prefetch ? 'onRetry' : '() => query.refetch()'}}
       />
     );
   }
-${querySuccessReturn(options.amountUnit)}`;
+${querySuccessReturn(options.amountUnit, data)}`;
 }
