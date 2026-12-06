@@ -5,10 +5,10 @@
 - **ID:** `cli-frontend-handshake-929`.
 - **Reason:** The frontend-contribution W1 pointer slice (issues #929 and #1474, epic #922) adds a
   generate-time handshake derivation and a doctor drift check. Measured with
-  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `63cf18743`,
-  `packages/cli` stays at `FAIL=0 WARN=73`: no new warning, but these existing ones deepen. (The
-  probe child's entry is generated into a scratch directory at run time, so it adds no source file
-  and no A13 site.)
+  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `e2a144a4e`,
+  `packages/cli` stays at `FAIL=0 WARN=74`, the same as `main`: no new warning, but these existing
+  ones deepen. (The probe child's entry is generated into a scratch directory at run time, so it
+  adds no source file and no A13 site.)
   - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
     goes from **998 to 1029** lines as counted by `check-doctrine` (dependency field, report
     wiring, and a 17-line `diagnoseFrontendHandshakes`).
