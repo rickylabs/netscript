@@ -13,7 +13,7 @@ the host to render.
 
 The package holds contracts and pure validation only: no renderer, no framework, and no IO. The
 spine (envelope, identity, zone matching, ordering, diagnosis) is re-exported from
-[`@netscript/devtools-core`](../devtools-core/) unchanged, so the re-exported bindings are the same
+[`@netscript/devtools-core`](/reference/devtools-core/) unchanged, so the re-exported bindings are the same
 objects.
 
 ## Sub-path exports
@@ -63,7 +63,7 @@ console.log(createRedactedSecretHandle(true).isSet); // true
 | --- | --- | --- |
 | `defineFrontend` | function | Compile a keyed definition into one frozen `app` envelope. |
 | `FrontendDefinition` | interface | The keyed authoring form of one plugin's `app` contributions. |
-| `defineAppDescriptor` | function | Build one frozen `descriptor` contribution. |
+| `defineAppDescriptor` | function | Build one frozen `descriptor` contribution from a plain input object. |
 | `AppDescriptorInput` | type | Input to `defineAppDescriptor`: a descriptor without its `kind`. |
 
 ## The app family
@@ -188,7 +188,7 @@ A plugin yields one envelope per payload family. The envelope carries the `(fami
 | `routeEnvelope` | function | Route an envelope to one host projection. |
 | `EnvelopeProjection` | interface | The windows one host projection renders, and the windows its sibling projections render. |
 | `EnvelopeRoute` | type | Result of `routeEnvelope`: a host-wide negotiation, or `foreign-family` when a sibling projection of the host serves the envelope. |
-| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes with positive safe-integer majors, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
+| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes (plain records) with positive safe-integer majors, no window declared twice, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
 | `FamilySchemaRegistry` | interface | Registry of the payload schemas a host supports, keyed by `(family, major)`. |
 
 ## Spine: identity

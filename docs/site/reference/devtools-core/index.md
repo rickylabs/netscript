@@ -14,7 +14,7 @@ can report maps onto six diagnosis states.
 
 The package holds types and pure functions only. It has no IO, no ports, and no renderer or
 framework dependency. The application payload family builds on the same spine in
-[`@netscript/plugin-frontend-core`](../plugin-frontend-core/), which re-exports the family-neutral
+[`@netscript/plugin-frontend-core`](/reference/plugin-frontend-core/), which re-exports the family-neutral
 symbols unchanged.
 
 ## Sub-path exports
@@ -82,7 +82,7 @@ A plugin yields one envelope per payload family. The envelope carries the `(fami
 | `routeEnvelope` | function | Route an envelope to one host projection. |
 | `EnvelopeProjection` | interface | The windows one host projection renders, and the windows its sibling projections render. |
 | `EnvelopeRoute` | type | Result of `routeEnvelope`: a host-wide negotiation, or `foreign-family` when a sibling projection of the host serves the envelope. |
-| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes with positive safe-integer majors, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
+| `assertHostFamilyWindows` | function | Assert that a host declares a servable window for every family: well-formed handshakes (plain records) with positive safe-integer majors, no window declared twice, at most two majors per family, and consecutive when there are two (a one-major deprecation window). |
 | `FamilySchemaRegistry` | interface | Registry of the payload schemas a host supports, keyed by `(family, major)`. |
 
 ## Identity
