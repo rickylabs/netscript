@@ -24,7 +24,6 @@ const MCP_METADATA_SYMBOLS = [
   'defineA2uiResource',
   'defineMcpUiResource',
   'getMcpMeta',
-  'lowerMcpToolMeta',
   'mcpMeta',
 ];
 

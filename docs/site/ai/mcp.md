@@ -328,11 +328,12 @@ subpath with zero server or MCP runtime dependencies:
   `prefersBorder`, `domain`) onto resource-level `_meta.ui` (converting boolean `true` permissions
   such as `{ clipboardWrite: true }` to canonical wire `{}` objects).
 - **`defineA2uiResource`** creates an immutable `a2ui://` resource descriptor
-  (`application/a2ui+json`) with optional deduplicated `_meta.a2ui.catalogIds`.
-- **`mcpMeta({ enabled: true, ui })`** and **`lowerMcpToolMeta`** attach tool-level `resourceUri`
-  (`ui://...`) and `visibility` (`['model', 'app']` by default, or `['app']` for UI-only tools),
-  lowering into wire `_meta.ui` while rejecting resource-only keys (`csp`, `permissions`,
-  `prefersBorder`, `domain`) on tool metadata.
+  (`application/a2ui+json`) with optional deduplicated `catalogIds`.
+- **`mcpMeta({ enabled: true, ui })`** attaches tool-level `resourceUri` (`ui://...`) and
+  `visibility` (`['model', 'app']` by default, or `['app']` for UI-only tools), lowering into wire
+  `_meta.ui` (and the legacy `_meta["ui/resourceUri"]` key when `resourceUri` is set) while
+  rejecting resource-only keys (`csp`, `permissions`, `prefersBorder`, `domain`) on both `ui` and
+  `_meta.ui`.
 
 ```ts
 import { baseContract } from "@netscript/contracts";

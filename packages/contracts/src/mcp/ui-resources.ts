@@ -6,17 +6,16 @@
  * on resource-level `_meta.ui` rather than tool metadata.
  */
 
+import {
+  assertValidCspOrigin,
+  assertValidResourceUri,
+  hasDisallowedUriChars,
+  isPlainObject,
+  validateOptionalString,
+} from './ui-validators.ts';
+
 const MCP_UI_MIME_TYPE = 'text/html;profile=mcp-app' as const;
 const A2UI_MIME_TYPE = 'application/a2ui+json' as const;
-const WHITESPACE_CHAR = /\s/;
-
-function hasDisallowedUriChars(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x20 || code === 0x7f) return true;
-  }
-  return WHITESPACE_CHAR.test(value);
-}
 
 const CSP_KEYS = ['connectDomains', 'resourceDomains', 'frameDomains', 'baseUriDomains'] as const;
 const PERMISSION_KEYS = ['camera', 'microphone', 'geolocation', 'clipboardWrite'] as const;
@@ -208,52 +207,6 @@ export interface NetScriptA2uiResourceDescriptor {
   readonly description?: string;
   /** Optional deduplicated list of A2UI catalog URIs supported by this resource. */
   readonly catalogIds?: readonly string[];
-  /** Wire-ready MCP resource `_meta` carrying `_meta.a2ui.catalogIds` when declared. */
-  readonly _meta?: {
-    /** Resource-level A2UI catalog metadata. */
-    readonly a2ui: {
-      /** Supported A2UI catalog URIs. */
-      readonly catalogIds: readonly string[];
-    };
-  };
-}
-
-function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function hasScheme<TScheme extends string>(
-  value: string,
-  scheme: TScheme,
-): value is `${TScheme}${string}` {
-  return value.startsWith(scheme);
-}
-
-/** Validates that a URI uses the exact required scheme with a non-empty, whitespace-free body. */
-export function assertValidResourceUri<TScheme extends 'ui://' | 'a2ui://'>(
-  uri: unknown,
-  scheme: TScheme,
-  label: string,
-): `${TScheme}${string}` {
-  if (
-    typeof uri !== 'string' || !hasScheme(uri, scheme) || uri.length <= scheme.length ||
-    hasDisallowedUriChars(uri)
-  ) {
-    throw new TypeError(
-      `${label} must use the "${scheme}" scheme with a non-empty, whitespace-free path (received ${
-        JSON.stringify(uri)
-      }).`,
-    );
-  }
-  return uri;
-}
-
-function validateOptionalString(value: unknown, field: string): string | undefined {
-  if (value === undefined) return undefined;
-  if (typeof value !== 'string') {
-    throw new TypeError(`${field} must be a string.`);
-  }
-  return value;
 }
 
 function normalizeCsp(raw: unknown): NetScriptMcpUiResourceCsp {
@@ -283,12 +236,7 @@ function normalizeCsp(raw: unknown): NetScriptMcpUiResourceCsp {
     }
     const cleaned: string[] = [];
     for (const entry of entries) {
-      if (typeof entry !== 'string' || entry.length === 0 || hasDisallowedUriChars(entry)) {
-        throw new TypeError(
-          `MCP UI resource csp.${key} entries must be non-empty strings without whitespace.`,
-        );
-      }
-      cleaned.push(entry);
+      cleaned.push(assertValidCspOrigin(entry, key));
     }
     normalized[key] = Object.freeze(cleaned);
   }
@@ -423,7 +371,7 @@ export function defineMcpUiResource(
 /**
  * Defines and validates an A2UI-over-MCP `a2ui://` resource descriptor (`application/a2ui+json`).
  *
- * When `catalogIds` are provided, they are deduplicated and lowered into `_meta.a2ui.catalogIds`.
+ * When `catalogIds` are provided, they are validated and deduplicated on the returned descriptor.
  *
  * @param input Resource URI, optional display fields, and optional supported A2UI catalog URIs.
  * @returns An immutable {@linkcode NetScriptA2uiResourceDescriptor}.
@@ -477,11 +425,6 @@ export function defineA2uiResource(
     mimeType: A2UI_MIME_TYPE,
     ...(title !== undefined ? { title } : {}),
     ...(description !== undefined ? { description } : {}),
-    ...(catalogIds !== undefined
-      ? {
-        catalogIds,
-        _meta: Object.freeze({ a2ui: Object.freeze({ catalogIds }) }),
-      }
-      : {}),
+    ...(catalogIds !== undefined ? { catalogIds } : {}),
   });
 }

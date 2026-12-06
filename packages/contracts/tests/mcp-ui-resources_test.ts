@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
+import { assert, assertEquals, assertFalse, assertThrows } from 'jsr:@std/assert@^1';
 import {
   defineA2uiResource,
   defineMcpUiResource,
@@ -12,10 +12,19 @@ Deno.test('defineMcpUiResource: emits canonical ui:// descriptor with resource-l
     title: 'Interactive Diagram Editor',
     description: 'Canvas editor for architecture diagrams',
     csp: {
-      connectDomains: ['https://assets.example.com'],
-      resourceDomains: ['https://cdn.example.com'],
+      connectDomains: [
+        'https://assets.example.com',
+        'wss://realtime.example.com:8443',
+        'http://localhost:3000',
+        'ws://localhost:8080',
+      ],
+      resourceDomains: [
+        'https://cdn.example.com',
+        'https://*.cloudflare.com',
+        'https://*.example.com:8443',
+      ],
       frameDomains: ['https://embed.example.com'],
-      baseUriDomains: ['https://base.example.com'],
+      baseUriDomains: ['https://base.example.com', 'https://[::1]:8443'],
     },
     permissions: {
       clipboardWrite: true,
@@ -35,10 +44,19 @@ Deno.test('defineMcpUiResource: emits canonical ui:// descriptor with resource-l
     _meta: {
       ui: {
         csp: {
-          connectDomains: ['https://assets.example.com'],
-          resourceDomains: ['https://cdn.example.com'],
+          connectDomains: [
+            'https://assets.example.com',
+            'wss://realtime.example.com:8443',
+            'http://localhost:3000',
+            'ws://localhost:8080',
+          ],
+          resourceDomains: [
+            'https://cdn.example.com',
+            'https://*.cloudflare.com',
+            'https://*.example.com:8443',
+          ],
           frameDomains: ['https://embed.example.com'],
-          baseUriDomains: ['https://base.example.com'],
+          baseUriDomains: ['https://base.example.com', 'https://[::1]:8443'],
         },
         permissions: {
           camera: {},
@@ -85,18 +103,65 @@ Deno.test('defineMcpUiResource: isolates returned descriptor from caller input m
   assertEquals(resource._meta?.ui.permissions, { geolocation: {} });
 });
 
-Deno.test('defineMcpUiResource: rejects wrong URI schemes and malformed resource metadata', () => {
+Deno.test('defineMcpUiResource: rejects malformed URIs, non-origin CSP entries, and invalid fields', () => {
   for (
     const badUri of [
       'https://example.com/editor',
       'a2ui://acme/editor',
       'ui://',
+      'ui:///',
+      'ui://%20',
+      'ui://acme/%20',
+      'ui://acme/editor#frag',
+      'ui://acme/editor?q=1',
+      'ui://acme/../secret',
+      'ui://acme/%2e%2e/secret',
+      'ui://acme//editor',
+      'ui://acme/',
+      'ui://acme/%ZZ',
       'ui://acme/bad path',
       'ui://acme/tab\there',
       '',
     ]
   ) {
     assertThrows(() => defineMcpUiResource({ uri: badUri }), TypeError, 'ui://');
+  }
+
+  for (
+    const badOrigin of [
+      '*',
+      "'self'",
+      "'none'",
+      "'unsafe-inline'",
+      "'unsafe-eval'",
+      'javascript:',
+      'javascript:alert(1)',
+      'data:text/html',
+      'ftp://files.example.com',
+      'https:',
+      'https://',
+      'https://*',
+      'https://*.com',
+      'https://*.127.0.0.1',
+      'https://*.[::1]',
+      'https://api.*.example.com',
+      'https://api.example.com/path',
+      'https://api.example.com/',
+      'https://api.example.com?q=1',
+      'https://api.example.com#frag',
+      'https://user:pass@api.example.com',
+      'https://bad space.example',
+      '',
+    ]
+  ) {
+    assertThrows(
+      () =>
+        defineMcpUiResource({
+          uri: 'ui://acme/editor',
+          csp: { connectDomains: [badOrigin] },
+        }),
+      TypeError,
+    );
   }
 
   assertThrows(
@@ -107,15 +172,6 @@ Deno.test('defineMcpUiResource: rejects wrong URI schemes and malformed resource
       }),
     TypeError,
     'Unknown MCP UI resource csp key',
-  );
-  assertThrows(
-    () =>
-      defineMcpUiResource({
-        uri: 'ui://acme/editor',
-        csp: { connectDomains: ['https://good.example', 'https://bad space.example'] },
-      }),
-    TypeError,
-    'without whitespace',
   );
   assertThrows(
     () =>
@@ -158,7 +214,7 @@ Deno.test('defineMcpUiResource: rejects wrong URI schemes and malformed resource
   );
 });
 
-Deno.test('defineA2uiResource: emits canonical a2ui:// descriptor and deduplicates catalogIds', () => {
+Deno.test('defineA2uiResource: emits canonical a2ui:// descriptor with top-level catalogIds and no _meta', () => {
   const catalogs = [
     'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
     'https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json',
@@ -182,18 +238,10 @@ Deno.test('defineA2uiResource: emits canonical a2ui:// descriptor and deduplicat
       'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
       'https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json',
     ],
-    _meta: {
-      a2ui: {
-        catalogIds: [
-          'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json',
-          'https://a2ui.org/specification/v1_0/catalogs/mcp/catalog.json',
-        ],
-      },
-    },
   });
+  assertFalse('_meta' in resource);
   assert(Object.isFrozen(resource));
   assert(Object.isFrozen(resource.catalogIds));
-  assert(Object.isFrozen(resource._meta));
 
   const minimal = defineA2uiResource({ uri: 'a2ui://acme/minimal', catalogIds: [] });
   assertEquals(minimal, {
@@ -202,15 +250,23 @@ Deno.test('defineA2uiResource: emits canonical a2ui:// descriptor and deduplicat
     mimeType: 'application/a2ui+json',
   });
   assertEquals(minimal.catalogIds, undefined);
-  assertEquals(minimal._meta, undefined);
+  assertFalse('_meta' in minimal);
 });
 
-Deno.test('defineA2uiResource: rejects wrong URI schemes and malformed catalogIds', () => {
+Deno.test('defineA2uiResource: rejects malformed URIs and catalogIds', () => {
   for (
     const badUri of [
       'ui://acme/draft',
       'https://example.com/draft',
       'a2ui://',
+      'a2ui:///',
+      'a2ui://%20',
+      'a2ui://acme/%20',
+      'a2ui://acme/draft#frag',
+      'a2ui://acme/draft?q=1',
+      'a2ui://acme/../secret',
+      'a2ui://acme//draft',
+      'a2ui://acme/',
       'a2ui://acme/has space',
       '',
     ]

@@ -336,11 +336,10 @@ descriptors built with `defineMcpUiResource`.
 
 | Symbol | Kind | Signature | Description |
 | --- | --- | --- | --- |
-| `mcpMeta` | function | `function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta }` | Creates fail-closed MCP tool opt-in metadata with wholesale replace semantics for `.meta(...)`, validating and lowering optional `ui` into `_meta.ui`. |
+| `mcpMeta` | function | `function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta }` | Creates fail-closed MCP tool opt-in metadata with wholesale replace semantics for `.meta(...)`, validating and lowering optional `ui` into `_meta.ui` (plus `_meta['ui/resourceUri']` when `resourceUri` is set). |
 | `getMcpMeta` | function | `function getMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScriptMcpMeta \| undefined` | Reads `NetScriptMcpMeta` from a contract or procedure carrier, returning `undefined` when absent or malformed. |
-| `lowerMcpToolMeta` | function | `function lowerMcpToolMeta(meta: NetScriptMcpMeta): Readonly<Record<string, unknown>> \| undefined` | Lowers procedure MCP metadata (merging validated `ui` into `_meta.ui` with default `['model', 'app']` visibility) into a wire-ready tool `_meta` record. |
 | `defineMcpUiResource` | function | `function defineMcpUiResource(input: NetScriptMcpUiResourceInput): NetScriptMcpUiResourceDescriptor` | Validates and freezes a `ui://` MCP Apps resource descriptor (`text/html;profile=mcp-app`) with resource-level `_meta.ui` (`csp`, `permissions`, `prefersBorder`, `domain`). |
-| `defineA2uiResource` | function | `function defineA2uiResource(input: NetScriptA2uiResourceInput): NetScriptA2uiResourceDescriptor` | Validates and freezes an `a2ui://` A2UI-over-MCP resource descriptor (`application/a2ui+json`) with optional deduplicated `_meta.a2ui.catalogIds`. |
+| `defineA2uiResource` | function | `function defineA2uiResource(input: NetScriptA2uiResourceInput): NetScriptA2uiResourceDescriptor` | Validates and freezes an `a2ui://` A2UI-over-MCP resource descriptor (`application/a2ui+json`) with optional deduplicated `catalogIds`. |
 | `NetScriptMcpMeta` | interface | `interface NetScriptMcpMeta` | Contract-level MCP tool exposure metadata (`enabled`, naming, annotations, icons, extension metadata, tool `ui`, and result/progress caps). |
 | `NetScriptMcpToolAnnotations` | interface | `interface NetScriptMcpToolAnnotations` | Structural MCP behavioral hint annotations (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). |
 | `NetScriptMcpIcon` | interface | `interface NetScriptMcpIcon` | Public catalog icon descriptor (`src`, optional `mimeType` and `sizes`). |
@@ -362,7 +361,6 @@ import {
   defineA2uiResource,
   defineMcpUiResource,
   getMcpMeta,
-  lowerMcpToolMeta,
   mcpMeta,
 } from '@netscript/contracts/mcp';
 import { z } from 'zod';
@@ -394,7 +392,6 @@ export const getOrder = baseContract
   .output(z.object({ id: z.string(), status: z.string() }));
 
 const mcp = getMcpMeta(getOrder);
-const wireMeta = mcp ? lowerMcpToolMeta(mcp) : undefined;
 ```
 
 ## Examples

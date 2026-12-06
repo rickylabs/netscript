@@ -2,10 +2,10 @@
  * Browser-safe MCP tool opt-in metadata helpers and UI resource descriptors for NetScript oRPC
  * contracts.
  *
- * Provides fail-closed contract metadata (`mcpMeta`, `getMcpMeta`, `lowerMcpToolMeta`), MCP Apps
- * `ui://` resource descriptors (`defineMcpUiResource`), A2UI-over-MCP `a2ui://` resource
- * descriptors (`defineA2uiResource`), and structural MCP metadata types without importing any
- * server, OpenAPI, or MCP runtime package.
+ * Provides fail-closed contract metadata (`mcpMeta`, `getMcpMeta`), MCP Apps `ui://` resource
+ * descriptors (`defineMcpUiResource`), A2UI-over-MCP `a2ui://` resource descriptors
+ * (`defineA2uiResource`), and structural MCP metadata types without importing any server, OpenAPI,
+ * or MCP runtime package.
  *
  * @example
  * ```ts
@@ -31,7 +31,6 @@
 
 export {
   getMcpMeta,
-  lowerMcpToolMeta,
   mcpMeta,
   type NetScriptMcpIcon,
   type NetScriptMcpMeta,
