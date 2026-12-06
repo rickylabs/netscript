@@ -25,6 +25,10 @@ export interface DesktopNotificationProps {
   readonly onRequest?: (notification: DesktopNotificationRequest) => void;
   /** Disable requests when notifications are unavailable. */
   readonly disabled?: boolean;
+  /** Render the request action; defaults to true. A preview without it is read-only. */
+  readonly action?: boolean;
+  /** Request action label; defaults to "Notify me". */
+  readonly actionLabel?: string;
   /** Additional root class name. */
   readonly class?: string;
 }
@@ -40,6 +44,8 @@ export function DesktopNotification({
   notification,
   onRequest,
   disabled = false,
+  action = true,
+  actionLabel = 'Notify me',
   class: className,
 }: DesktopNotificationProps): VNode {
   return (
@@ -71,16 +77,18 @@ export function DesktopNotification({
           ? null
           : <span data-part='body' data-scope='desktop-notification'>{notification.body}</span>}
       </div>
-      <button
-        type='button'
-        class='ns-desktop-notification__action'
-        data-scope='desktop-notification'
-        data-part='action'
-        disabled={disabled}
-        onClick={() => onRequest?.(notification)}
-      >
-        Notify me
-      </button>
+      {action && (
+        <button
+          type='button'
+          class='ns-desktop-notification__action'
+          data-scope='desktop-notification'
+          data-part='action'
+          disabled={disabled}
+          onClick={() => onRequest?.(notification)}
+        >
+          {actionLabel}
+        </button>
+      )}
     </section>
   );
 }

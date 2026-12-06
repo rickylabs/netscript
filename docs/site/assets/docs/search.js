@@ -1,10 +1,10 @@
-// Pagefind stays a lazy static-data dependency. The native dialog owns focus and Escape.
+// Loaded by the docs shell on the first search; the shell owns the dialog lifecycle.
+// Pagefind stays a lazy static-data dependency.
 const PAGE_SIZE = 20;
 const SUB_RESULTS = 2;
 const DEBOUNCE_MS = 120;
 const root = new URL('../../', import.meta.url);
 const dialog = document.querySelector('#search-dialog');
-const trigger = document.querySelector('[data-search-trigger]');
 const input = document.querySelector('#search-query');
 const results = document.querySelector('#search-results');
 const filters = document.querySelector('[data-search-filters]');
@@ -23,8 +23,6 @@ let lane = 'All';
 let limit = PAGE_SIZE;
 let choices = [];
 let selected = -1;
-let opener;
-let navigating = false;
 
 async function loadIndex() {
   if (!indexPromise) {
@@ -222,25 +220,10 @@ async function runSearch(request) {
     retry.hidden = false;
   }
 }
-function openSearch() {
-  if (!dialog || dialog.open) return;
-  navigating = false;
-  opener = document.activeElement;
-  dialog.showModal();
-  trigger.setAttribute('aria-expanded', 'true');
-  input.focus();
-  void runSearch(++generation);
+/** Run the query already in the field, including one typed while this script loaded. */
+export function opened() {
+  if (dialog.open) void runSearch(++generation);
 }
-trigger?.addEventListener('click', (event) => {
-  event.preventDefault();
-  openSearch();
-});
-trigger?.addEventListener('keydown', (event) => {
-  if (event.key === ' ') {
-    event.preventDefault();
-    openSearch();
-  }
-});
 input?.addEventListener('input', () => {
   limit = PAGE_SIZE;
   const request = ++generation;
@@ -259,16 +242,12 @@ input?.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && selected >= 0) {
     event.preventDefault();
     const href = choices[selected].href;
-    navigating = true;
-    dialog.close();
+    dialog.close('navigate');
     location.assign(href);
-  } else if (event.key === 'Enter') event.preventDefault();
+  }
 });
 results?.addEventListener('click', (event) => {
-  if (event.target.closest('[role="option"]')) {
-    navigating = true;
-    dialog.close();
-  }
+  if (event.target.closest('[role="option"]')) dialog.close('navigate');
 });
 results?.addEventListener('pointermove', (event) => {
   const row = event.target.closest('[role="option"]');
@@ -280,30 +259,10 @@ more?.addEventListener('click', () => {
   input.focus();
   void runSearch(++generation);
 });
-retry?.addEventListener('click', () => location.reload());
-dialog?.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') {
-    event.preventDefault();
-    dialog.close();
-  }
-});
-dialog?.addEventListener('click', (event) => {
-  if (event.target === dialog) dialog.close();
-});
 dialog?.addEventListener('close', () => {
   if (dialog.open) return;
   ++generation;
   clearTimeout(timer);
-  trigger.setAttribute('aria-expanded', 'false');
   input.setAttribute('aria-expanded', 'false');
   input.removeAttribute('aria-activedescendant');
-  if (!navigating && opener instanceof HTMLElement && opener.isConnected) opener.focus();
-  navigating = false;
-});
-document.addEventListener('keydown', (event) => {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault();
-    if (dialog.open) dialog.close();
-    else openSearch();
-  }
 });

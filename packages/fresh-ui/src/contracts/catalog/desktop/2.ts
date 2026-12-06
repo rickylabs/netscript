@@ -18,6 +18,25 @@ export const desktop_2: readonly ComponentContract[] = [
       },
       'action': {
         'kind': 'boolean',
+        'default': true,
+        'description': 'Render the request action; a preview without it is read-only.',
+      },
+      'actionLabel': {
+        'kind': 'text',
+        'description': 'Request action label; defaults to Notify me.',
+      },
+      'notification': {
+        'kind': 'collection',
+        'description': 'Title, body, icon and native options passed unchanged to onRequest.',
+        'required': true,
+      },
+      'disabled': {
+        'kind': 'boolean',
+        'description': 'Disables the request action when notifications are unavailable.',
+      },
+      'onRequest': {
+        'kind': 'callback',
+        'description': 'Receives the notification after an explicit activation only.',
       },
     },
     'parts': [
@@ -98,6 +117,18 @@ export const desktop_2: readonly ComponentContract[] = [
           'automatic',
           'manual',
         ],
+        'description': 'Derived from the ready event applyMode; there is no separate state input.',
+      },
+      'event': {
+        'kind': 'collection',
+        'description':
+          'Ready event from the SDK auto-update module; automatic and manual branches are exhaustive.',
+        'required': true,
+      },
+      'onRestart': {
+        'kind': 'callback',
+        'description':
+          'Optional automatic-branch restart port; the manual branch links to the installer instead.',
       },
     },
     'parts': [
@@ -165,6 +196,15 @@ export const desktop_2: readonly ComponentContract[] = [
     'props': {
       'children': {
         'kind': 'slot',
+        'description': 'Mounted only after the desktop binding is detected in the webview.',
+      },
+      'fallback': {
+        'kind': 'slot',
+        'description': 'Browser output before or without the binding; defaults to nothing.',
+      },
+      'bindingName': {
+        'kind': 'text',
+        'description': 'Binding to detect; defaults to the merged NetScript desktop RPC binding.',
       },
     },
     'parts': [
@@ -190,6 +230,7 @@ export const desktop_2: readonly ComponentContract[] = [
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
       'Nonvisual conditional wrapper.',
+      'Server and first client render always emit the fallback, so hydration never mismatches.',
     ],
   },
 ];

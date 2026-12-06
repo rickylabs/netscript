@@ -36,9 +36,45 @@ NetScript extensions live in metadata:
   destinations and the shared component contract stable across styles. `style-utility` points to the
   current component sources. Additional style sources can be published as normal registry items.
 
+- A source style's `meta.netscriptStyleExtensions` lists what that style adds to the shared
+  contracts. A source style is a `registry:style` item with `meta.components`; the field is
+  rejected on CSS support styles, themes and every other item type. Absence means no additions,
+  and `style-utility` declares an explicit empty list.
+
 To add a component, author its item, files and dependencies in `registry.json`, include it in the
 appropriate collection and style map, and regenerate the embedded registry carrier. To extend a
 style, change its source map and supply items with the same public component contract.
+
+## Style extensions
+
+A style can add only presentation, never change the base contract. Base props, parts, variants,
+slots and keyboard behavior are the same in every style. Each declaration has exactly the fields
+`component`, `name`, `type`, `default` and `maps-to`:
+
+```json
+{
+  "component": "data-table",
+  "name": "x-dense",
+  "type": "boolean",
+  "default": false,
+  "maps-to": "data-x-dense"
+}
+```
+
+- `name` starts with `x-`. Camel-case segments normalize to lower-kebab, so `x-denseRows` and
+  `x-dense-rows` name the same extension and are rejected as duplicates on one component.
+- `boolean`, `string` and `number` add one attribute: `maps-to` is `data-` plus the normalized
+  name, and `default` matches the type. Numbers must be finite.
+- `slot` and `block` add optional structure that renders nothing by default: `default` is `null`
+  or `''`. `maps-to` is `slot:<name>`, or `block:<style-item>/<name>` scoped to the declaring style.
+- An extension declared by two source styles belongs in the base contract. Registry validation
+  rejects it so it is promoted instead.
+
+`getStyleExtensions(item)` on `@netscript/fresh-ui/registry-v2` returns an item's validated
+declarations, and `validateRegistry` and `validateRegistryItem` apply the same checks. The
+`StyleExtension` and `StyleExtensionType` types are on `@netscript/fresh-ui/contracts`. The contract
+tests also reject any rendered `data-x-*` attribute, slot or block that the rendering style has not
+declared.
 
 ## Composition seams
 

@@ -204,7 +204,7 @@ test('code-block/per-file-language-runtime-tab-changes-and-recognition', async (
   await page.keyboard.press('ArrowRight');
   await expect(source.getByRole('tab', { name: 'automatic.json', exact: true })).toBeFocused();
   await expect(source.getByRole('tabpanel').locator('.hljs-punctuation')).toHaveCount(3);
-  expect(await source.getByRole('tabpanel').locator('[data-part="code"]').allTextContents())
+  expect(await source.getByRole('tabpanel').locator('span[data-part="code"]').allTextContents())
     .toEqual(['{"ready":true}']);
   await section.getByRole('button', { name: 'Toggle JSON language recognition' }).click();
   await expect(source.getByRole('tabpanel').locator('[class*="hljs-"]')).toHaveCount(0);
@@ -218,7 +218,7 @@ test('code-block/per-file-language-runtime-tab-changes-and-recognition', async (
   await expect(source.getByRole('tab', { name: 'automatic.xml', exact: true })).toBeFocused();
   await expect(source.getByRole('tabpanel').locator('.hljs-tag')).toHaveCount(2);
   await expect(source.getByRole('tabpanel').locator('article')).toHaveCount(0);
-  expect(await source.getByRole('tabpanel').locator('[data-part="code"]').allTextContents())
+  expect(await source.getByRole('tabpanel').locator('span[data-part="code"]').allTextContents())
     .toEqual(['<article>Read &amp; write</article>']);
   await section.getByRole('button', { name: 'Remove extra language file' }).click();
   await expect(source.getByRole('tab')).toHaveCount(2);
@@ -226,7 +226,7 @@ test('code-block/per-file-language-runtime-tab-changes-and-recognition', async (
     'aria-selected',
     'true',
   );
-  expect(await source.getByRole('tabpanel').locator('[data-part="code"]').allTextContents())
+  expect(await source.getByRole('tabpanel').locator('span[data-part="code"]').allTextContents())
     .toEqual(automaticSource.split('\r\n'));
 });
 
@@ -234,17 +234,19 @@ test(
   'code-block/explicit-content-unknown-language-and-nested-row-semantics',
   async ({ page }, info) => {
     const explicit = page.getByRole('group', { name: 'Explicit source', exact: true });
-    expect(await explicit.locator('[data-part="code"]').allTextContents()).toEqual([
+    expect(await explicit.locator('span[data-part="code"]').allTextContents()).toEqual([
       '<b>Caller literal</b>',
       '<em>Explicit token</em>',
     ]);
     await expect(explicit.locator('b, em, [class*="hljs-"]')).toHaveCount(0);
     await expect(explicit.locator('[data-syntax="keyword"]')).toHaveText('<em>Explicit token</em>');
     const unknown = page.getByRole('group', { name: 'Unknown source', exact: true });
-    await expect(unknown.locator('[data-part="code"]')).toHaveText('<div>Literal &amp; text</div>');
+    await expect(unknown.locator('span[data-part="code"]')).toHaveText(
+      '<div>Literal &amp; text</div>',
+    );
     await expect(unknown.locator('code div, [class*="hljs-"]')).toHaveCount(0);
     const nested = page.getByRole('group', { name: 'Nested syntax source', exact: true });
-    expect(await nested.locator('[data-part="code"]').allTextContents()).toEqual([
+    expect(await nested.locator('span[data-part="code"]').allTextContents()).toEqual([
       '\x60hello ${\nNumber(42)',
       '} last\x60',
     ]);
