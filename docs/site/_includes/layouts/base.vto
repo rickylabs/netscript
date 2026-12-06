@@ -1,5 +1,5 @@
 {{ set lane = getDocsLane(url) }}
-{{ set kind = url === "/" ? "home" : (url === "/design-system/" ? "landing" : (url.startsWith("/reference/") || url === "/cli-reference/" ? "reference" : "article")) }}
+{{ set kind = url === "/" ? "home" : (url === "/design-system/" ? "landing" : (url === "/create/" ? "builder" : (url.startsWith("/reference/") || url === "/cli-reference/" ? "reference" : "article"))) }}
 <!doctype html>
 <html lang="en" data-theme="studio" data-flavor="utility" data-gray="neutral" data-accent="ink" data-density="compact" data-scheme="light">
   <head>
@@ -133,8 +133,10 @@
       <footer class="docs-search-footer"><span>{{ comp.kbd({ text: "↑" }) }} {{ comp.kbd({ text: "↓" }) }} to navigate <span>{{ comp.kbd({ text: "↵" }) }} to open</span> <span>{{ comp.kbd({ text: "esc" }) }} to close</span></span><span data-search-count>Pagefind</span></footer>
     </dialog>
     <script type="module" src="{{ '/assets/docs/shell.js' |> url }}"></script>
-    <script type="module" src="{{ '/assets/docs/tabs.js' |> url }}"></script>
-    <script type="module" src="{{ '/assets/docs/toc.js' |> url }}"></script>
+    {{ if kind !== "builder" }}
+      <script type="module" src="{{ '/assets/docs/tabs.js' |> url }}"></script>
+      <script type="module" src="{{ '/assets/docs/toc.js' |> url }}"></script>
+    {{ /if }}
     <script type="module" src="{{ '/assets/docs/search.js' |> url }}"></script>
   </body>
 </html>

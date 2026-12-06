@@ -1,60 +1,126 @@
-import { type ComponentChildren, type ComponentType, h, render } from 'preact';
+import { type ComponentType, h, render } from 'preact';
+import { ICON_SETS, IconProvider } from '@netscript/fresh-ui/primitives';
 import { DEFAULT_PRESET, type PresetCatalog } from './catalog.ts';
 
-/** Mount actual copy-mode registry components inside a CSS-isolated static document. */
-export async function start(examples: Readonly<Record<string, ComponentType>>): Promise<void> {
+/** A lazily imported preview module: a component example or a Northwind screen. */
+export type PreviewLoader = () => Promise<{ examples: Readonly<Record<string, ComponentType>> }>;
+
+/** Builder-owned preview choices; the iframe URL carries the same values for a full page. */
+interface PreviewState {
+  theme: string;
+  scheme: string;
+  icons: string;
+  component: string;
+}
+
+/**
+ * Mount actual copy-mode registry components inside a CSS-isolated static document.
+ *
+ * The builder updates an open preview with `ns-builder-state` messages, so preset, scheme, icon
+ * set and screen changes re-render in place instead of reloading the document.
+ */
+export async function start(
+  loaders: Readonly<Record<string, PreviewLoader>>,
+  initial: string,
+): Promise<void> {
   const catalog: PresetCatalog = await (await fetch(new URL('../presets.json', import.meta.url)))
     .json();
   const query = new URL(location.href).searchParams;
-  const preset = catalog.presets.find((p) => p.id === query.get('theme')) ??
-    catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
-  const stylesheet = document.querySelector<HTMLLinkElement>('#preview-tokens')!;
-  const cssUrl = new URL(preset.id + '.css', stylesheet.href).href;
-  if (stylesheet.href !== cssUrl || !stylesheet.sheet) {
-    await new Promise<void>((resolve, reject) => {
-      stylesheet.onload = () => resolve();
-      stylesheet.onerror = () => reject(new Error('Cannot load preset stylesheet: ' + preset.id));
-      stylesheet.href = cssUrl;
-    });
-  }
-  Object.assign(document.documentElement.dataset, {
-    preset: preset.id,
-    theme: preset.language,
-    flavor: preset.flavor ?? '',
-    density: preset.density.toLowerCase(),
-    scheme: query.get('scheme') === 'dark' ? 'dark' : 'light',
-  });
-  const name = query.get('component') ?? 'workspace';
+  const root = document.documentElement;
   const mount = document.querySelector<HTMLElement>('#preview')!;
-  mount.replaceChildren();
-  const sample = (key: string): ComponentChildren => examples[key] ? h(examples[key], {}) : null;
-  const content = name === 'workspace'
-    ? (
-      <section class='demo-workspace'>
-        <header>
-          <p class='demo-eyebrow'>Commerce / Orders</p>
-          <h1>Orders</h1>
-          <p>Fulfillment, payments and refunds across every channel.</p>
-        </header>
-        {sample('stats-grid')}
-        {sample('data-table')}
-        <div class='demo-detail'>
-          <div>{sample('card')}{sample('checkbox')}{sample('switch')}</div>
-          <div>{sample('alert')}{sample('chart-block')}</div>
-        </div>
-      </section>
-    )
-    : sample(name);
-  if (name !== 'workspace' && !examples[name]) {
-    throw new Error(`Unknown component preview: ${name}`);
-  }
-  render(content, mount);
-  document.documentElement.dataset.previewReady = name;
-  const resize = (): void =>
+  const embedded = parent !== window;
+  let stylesheet = document.querySelector<HTMLLinkElement>('#preview-tokens')!;
+  let state: PreviewState = {
+    theme: query.get('theme') ?? DEFAULT_PRESET,
+    scheme: query.get('scheme') ?? initialScheme(embedded),
+    icons: query.get('icons') ?? 'lucide',
+    component: initial,
+  };
+  const resize = (): void => {
+    if (!embedded) return;
     parent.postMessage({
       type: 'ns-doc-preview-size',
-      height: document.documentElement.scrollHeight,
+      height: Math.ceil(document.body.getBoundingClientRect().height),
     }, location.origin);
-  new ResizeObserver(resize).observe(mount);
-  resize();
+  };
+  const paint = async (): Promise<void> => {
+    const { theme, scheme, icons, component } = state;
+    const preset = catalog.presets.find((p) => p.id === theme) ??
+      catalog.presets.find((p) => p.id === DEFAULT_PRESET)!;
+    const href = new URL(preset.id + '.css', stylesheet.href).href;
+    if (stylesheet.href !== href || !stylesheet.sheet) {
+      // Keep the current preset applied until the next one has loaded, so a switch never flashes.
+      const next = stylesheet.cloneNode() as HTMLLinkElement;
+      await new Promise<void>((resolve, reject) => {
+        next.onload = () => resolve();
+        next.onerror = () => reject(new Error('Cannot load preset stylesheet: ' + preset.id));
+        next.href = href;
+        stylesheet.after(next);
+      });
+      stylesheet.remove();
+      stylesheet = next;
+    }
+    const view = loaders[component] && (await loaders[component]()).examples[component];
+    if (!view) throw new Error('Unknown component preview: ' + component);
+    Object.assign(root.dataset, {
+      preset: preset.id,
+      theme: preset.language,
+      flavor: preset.flavor ?? '',
+      density: preset.density.toLowerCase(),
+      scheme: scheme === 'dark' ? 'dark' : 'light',
+      icons,
+    });
+    const iconSet = ICON_SETS[icons as keyof typeof ICON_SETS] ?? ICON_SETS.lucide;
+    // The static loading notice is not part of the Preact tree; drop it before the first render.
+    if (!root.dataset.previewReady) mount.replaceChildren();
+    render(h(IconProvider, { iconSet, children: h(view, {}) }), mount);
+    root.dataset.previewReady = component;
+    resize();
+  };
+  // Updates apply in order; a burst of changes paints only the latest state.
+  let queue = Promise.resolve();
+  let latest = 0;
+  const update = (next: Partial<PreviewState>): Promise<void> => {
+    state = { ...state, ...next };
+    const id = ++latest;
+    // A failed paint is reported once and must not block later updates.
+    queue = queue.catch(() => undefined).then(() => id === latest ? paint() : undefined);
+    return queue;
+  };
+  addEventListener('message', (event) => {
+    if (
+      event.origin !== location.origin || event.source !== parent ||
+      event.data?.type !== 'ns-builder-state'
+    ) return;
+    update(event.data.state).catch(reportError);
+  });
+  // Screen links switch in place; inside the builder the builder's screen tabs follow.
+  const show = (screen: string): void => {
+    if (!loaders[screen]) return;
+    if (embedded) parent.postMessage({ type: 'ns-preview-screen', screen }, location.origin);
+    const url = new URL(location.href);
+    url.searchParams.set('component', screen);
+    history.replaceState(null, '', url);
+    update({ component: screen }).catch(reportError);
+  };
+  mount.addEventListener('click', (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="?component="]');
+    if (!link) return;
+    event.preventDefault();
+    show(new URLSearchParams(link.getAttribute('href')!.slice(1)).get('component')!);
+  });
+  addEventListener('ns-preview-navigate', (event) => show((event as CustomEvent<string>).detail));
+  // Example forms demonstrate controls; submitting must not navigate the static preview.
+  mount.addEventListener('submit', (event) => event.preventDefault());
+  new ResizeObserver(resize).observe(document.body);
+  await update({});
+  if (embedded) parent.postMessage({ type: 'ns-preview-ready' }, location.origin);
+}
+
+/** An embedded preview opens in the docs page's scheme; a full page follows the system. */
+function initialScheme(embedded: boolean): string {
+  try {
+    if (embedded) return parent.document.documentElement.dataset.scheme ?? 'light';
+  } catch { /* A cross-origin parent keeps the system scheme. */ }
+  return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }

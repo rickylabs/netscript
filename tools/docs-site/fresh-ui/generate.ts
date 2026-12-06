@@ -1,14 +1,21 @@
 import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
+import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
+import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
-import { encodeUiPreset } from '../../../packages/cli/src/kernel/domain/ui/ui-preset.ts';
+import { builderCode } from './preset.ts';
 import { componentExample } from './examples.ts';
 import {
   type ComponentCatalog,
   type ComponentPage,
+  DEFAULT_ICON_LIBRARY,
+  DEFAULT_SCREEN,
+  ICON_LIBRARIES,
   presetCatalog,
   type PresetChoice,
-  WORKSPACE_COMPONENTS,
+  presetGroup,
+  type PresetSwatch,
+  SCREENS,
 } from './catalog.ts';
 import { implementationProps, record, typeText } from './read-props.ts';
 
@@ -111,6 +118,9 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
       toFileUrl(join(ROOT, 'packages/fresh-ui/interactive.ts')).href,
     '@netscript/sdk/desktop': toFileUrl(join(ROOT, 'packages/sdk/src/desktop/mod.ts')).href,
     '@netscript/sdk/auto-update': toFileUrl(join(ROOT, 'packages/sdk/src/auto-update/mod.ts')).href,
+    // Builder screens import copied components by the same path a scaffolded app uses.
+    '@app/components/ui/': toFileUrl(join(OUTPUT, 'source/components/ui')).href + '/',
+    '@app/islands/': toFileUrl(join(OUTPUT, 'source/islands')).href + '/',
   };
   for (const item of items) {
     for (const dependency of item.dependencies ?? []) {
@@ -154,18 +164,109 @@ async function prepareSources(items: readonly RegistryItem[]): Promise<string> {
   return config;
 }
 
-async function presetChoices(): Promise<PresetChoice[]> {
+/** Resolve `var(--ns-*)` references inside one scheme's token values. */
+export function tokenResolver(
+  values: Readonly<Record<string, string>>,
+): (name: string) => string {
+  const resolve = (name: string, depth = 0): string => {
+    const raw = values[name];
+    if (raw === undefined || depth > 16) return '';
+    return raw.replace(
+      /var\(--ns-([\w-]+)(?:\s*,\s*([^()]*))?\)/g,
+      (_, ref: string, fallback?: string) => resolve(ref, depth + 1) || fallback?.trim() || '',
+    );
+  };
+  return (name) => {
+    const value = resolve(name).trim();
+    if (!value || value.includes('var(')) {
+      throw new Error(`Cannot resolve token --ns-${name} for a builder swatch`);
+    }
+    return value;
+  };
+}
+
+/** Thumbnail and facet colors, resolved from the shipped manifest for one scheme. */
+export function presetSwatch(values: Readonly<Record<string, string>>): PresetSwatch {
+  const token = tokenResolver(values);
+  return {
+    bg: token('bg'),
+    surface: token('surface'),
+    fg: token('fg'),
+    muted: token('muted-fg'),
+    border: token('border'),
+    primary: token('primary'),
+    primaryFg: token('primary-fg'),
+    accent: token('accent'),
+    chart: [1, 2, 3, 4, 5].map((step) => token(`chart-${step}`)),
+    gray: [3, 6, 9, 12].map((step) => token(`gray-${step}`)),
+  };
+}
+
+/** First family of a CSS font stack, without quotes. */
+export function fontFamily(stack: string): string {
+  return stack.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+}
+
+/** Glyphs that differ visibly between the built-in icon sets. */
+const ICON_SAMPLES = ['bell', 'settings', 'file-text', 'download'] as const;
+
+/** Serialize a hook-free `Icon` primitive VNode without inline npm renderer imports. */
+export function renderSvgNode(node: unknown): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return escapeHtml(String(node));
+  if (Array.isArray(node)) return node.map(renderSvgNode).join('');
+  if (!record(node) || typeof node.type !== 'string') {
+    throw new Error('Expected intrinsic SVG element from Icon primitive');
+  }
+  const props = record(node.props) ? node.props : {};
+  const attrs = Object.entries(props)
+    .filter(([key, value]) =>
+      key !== 'children' && key !== 'key' && value != null && value !== false
+    )
+    .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
+    .join(' ');
+  const children = renderSvgNode(props.children);
+  return `<${node.type}${attrs ? ' ' + attrs : ''}>${children}</${node.type}>`;
+}
+
+/** Static icon picker samples, rendered through the same `Icon` primitive as the preview. */
+export function iconSamples(): Record<string, string[]> {
+  return Object.fromEntries(ICON_LIBRARIES.map(({ id }) => [
+    id,
+    ICON_SAMPLES.map((name) => renderSvgNode(Icon({ name, size: 18, iconSet: ICON_SETS[id] }))),
+  ]));
+}
+
+/** The earlier default shares the Studio theme mode, so it carries an explicit name. */
+const PRESET_LABELS: Readonly<Record<string, string>> = { 'ns-one': 'NS One' };
+
+/** Builder choices for every shipped token preset, with resolved thumbnail colors. */
+export async function presetChoices(): Promise<PresetChoice[]> {
   const manifest = JSON.parse(await Deno.readTextFile(join(ROOT, REGISTRY, 'theme/tokens.json')));
-  return TOKEN_PRESETS.map((preset) => ({
-    id: preset.id,
-    code: encodeUiPreset({ version: 1, theme: preset.id, style: 'style-utility' }),
-    language: preset.language,
-    flavor: preset.flavor,
-    accent: preset.accentMode,
-    density: preset.density,
-    sourceDensity: preset.sourceDensity,
-    values: manifest.presets[preset.id].schemes.light,
-  }));
+  return TOKEN_PRESETS.map((preset) => {
+    const schemes = manifest.presets[preset.id].schemes;
+    const token = tokenResolver(schemes.light);
+    return {
+      id: preset.id,
+      code: builderCode({ theme: preset.id, iconLibrary: DEFAULT_ICON_LIBRARY }),
+      language: preset.language,
+      flavor: preset.flavor,
+      accent: preset.accentMode,
+      density: preset.density,
+      sourceDensity: preset.sourceDensity,
+      values: schemes.light,
+      label: PRESET_LABELS[preset.id] ??
+        (preset.language === 'studio' ? `Studio ${preset.flavorMode}` : preset.themeMode),
+      group: presetGroup(preset.id, preset.language),
+      gray: preset.grayMode,
+      radius: token('radius-control'),
+      fonts: {
+        heading: fontFamily(token('font-heading')),
+        body: fontFamily(token('font-sans')),
+      },
+      swatch: { light: presetSwatch(schemes.light), dark: presetSwatch(schemes.dark) },
+    };
+  });
 }
 
 /** Build-only source preparation preserves relative registry imports and removes template suffixes. */
@@ -268,6 +369,7 @@ export async function generate(): Promise<ComponentCatalog> {
     componentCssSources: [...cssPaths].sort(),
     components,
     presets: await presetChoices(),
+    icons: iconSamples(),
   };
   await Deno.writeTextFile(join(OUTPUT, 'catalog.json'), JSON.stringify(catalog));
   await Deno.writeTextFile(join(OUTPUT, 'presets.json'), JSON.stringify(presetCatalog(catalog)));
@@ -289,26 +391,32 @@ export const examples: Record<string, () => ComponentChildren> = {
 };`,
     );
   }
+  // Component references load their own example; the builder loads only Northwind screens, so
+  // the component loader table stays out of the builder's initial requests.
   await Deno.writeTextFile(
-    join(examplesDir, 'workspace.tsx'),
-    WORKSPACE_COMPONENTS.map((name, index) =>
-      `import { examples as e${index} } from './${name}.tsx';`
-    ).join('\n') + '\nexport const examples = {' +
-      WORKSPACE_COMPONENTS.map((_, index) => `...e${index}`).join(',') + '};\n',
+    join(OUTPUT, 'components.ts'),
+    `export const loaders = {\n${
+      components.map((page) =>
+        `${JSON.stringify(page.name)}: () => import('./examples/${page.name}.tsx')`
+      ).join(',\n')
+    }\n};\n`,
   );
   const entry = `import { start } from ${
     JSON.stringify(new URL('./preview.tsx', import.meta.url).href)
   };
-const loaders = {
+const screens = {
 ${
-    [...components.map((page) => page.name), 'workspace'].map((name) =>
-      `${JSON.stringify(name)}: () => import('./examples/${name}.tsx')`
+    SCREENS.map(({ id }) =>
+      `${JSON.stringify(id)}: () => import(${
+        JSON.stringify(new URL(`./screens/${id}.tsx`, import.meta.url).href)
+      })`
     ).join(',\n')
   }
 };
-const name = new URL(location.href).searchParams.get('component') ?? 'workspace';
-if (!Object.hasOwn(loaders, name)) throw new Error('Unknown component preview: ' + name);
-await start((await loaders[name as keyof typeof loaders]()).examples);`;
+const name = new URL(location.href).searchParams.get('component') ?? ${
+    JSON.stringify(DEFAULT_SCREEN)
+  };
+await start(Object.hasOwn(screens, name) ? screens : (await import('./components.ts')).loaders, name);`;
   await Deno.writeTextFile(join(OUTPUT, 'preview.tsx'), entry);
   await run([
     'run',

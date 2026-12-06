@@ -23,6 +23,23 @@ export interface PropDoc {
   readonly description: string;
 }
 
+/** Builder groups follow the preset table in the theme guide. */
+export type PresetGroup = 'studio' | 'language' | 'platform';
+
+/** Resolved display colors for one scheme; every value comes from the shipped token manifest. */
+export interface PresetSwatch {
+  readonly bg: string;
+  readonly surface: string;
+  readonly fg: string;
+  readonly muted: string;
+  readonly border: string;
+  readonly primary: string;
+  readonly primaryFg: string;
+  readonly accent: string;
+  readonly chart: readonly string[];
+  readonly gray: readonly string[];
+}
+
 /** Client-safe preset choices; effective values come from the shipped token manifest. */
 export interface PresetChoice {
   readonly id: string;
@@ -33,6 +50,17 @@ export interface PresetChoice {
   readonly density: string;
   readonly sourceDensity?: string;
   readonly values: Readonly<Record<string, string>>;
+  /** Display name, for example `Studio Utility` or `macOS 27`. */
+  readonly label?: string;
+  readonly group?: PresetGroup;
+  /** Base gray ramp the preset is built on. */
+  readonly gray?: string;
+  /** Resolved control radius, for example `0px` or `999px`. */
+  readonly radius?: string;
+  /** First heading and body font families. */
+  readonly fonts?: { readonly heading: string; readonly body: string };
+  /** Build-only resolved colors for builder thumbnails; never sent to the browser catalog. */
+  readonly swatch?: { readonly light: PresetSwatch; readonly dark: PresetSwatch };
 }
 
 /** Rebuilt on every site build; the freshness gate verifies its complete input digest. */
@@ -41,6 +69,8 @@ export interface ComponentCatalog {
   readonly componentCssSources: readonly string[];
   readonly components: readonly ComponentPage[];
   readonly presets: readonly PresetChoice[];
+  /** Build-time icon picker samples keyed by icon set id. */
+  readonly icons?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** Add an implemented anatomy here when its registry style item is available. */
@@ -49,26 +79,66 @@ export const COMPONENT_ROOT = '/design-system/components/';
 export const PREVIEW_ROOT = '/assets/fresh-ui/';
 export const DEFAULT_PRESET = 'studio-utility';
 
+/**
+ * Icon sets the preview can render. Ids mirror `ICON_SETS` in `@netscript/fresh-ui/primitives`;
+ * a test fails when the two drift apart.
+ */
+export const ICON_LIBRARIES = [
+  { id: 'lucide', label: 'Lucide', detail: 'Round caps and joins' },
+  { id: 'sharp', label: 'Sharp', detail: 'Square caps, mitred joins' },
+  { id: 'geometric', label: 'Geometric', detail: 'Straight segments and arcs' },
+  { id: 'minimal', label: 'Minimal', detail: 'Fewer strokes, no containers' },
+] as const;
+export const DEFAULT_ICON_LIBRARY = 'lucide';
+
+/** Northwind screens rendered by the builder preview, each loaded on demand. */
+export const SCREENS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'orders', label: 'Orders' },
+  { id: 'order', label: 'Order' },
+  { id: 'command', label: '⌘K' },
+] as const;
+export const DEFAULT_SCREEN = 'overview';
+
+/** Groups, in display order, matching the preset table in the theme guide. */
+export const PRESET_GROUPS: readonly { readonly id: PresetGroup; readonly label: string }[] = [
+  { id: 'studio', label: 'Studio flavors' },
+  { id: 'language', label: 'Languages' },
+  { id: 'platform', label: 'Platform copies and the earlier default' },
+];
+
+const PLATFORM_PRESETS: ReadonlySet<string> = new Set([
+  'macos-27',
+  'apple-classic',
+  'fluent-2-web',
+  'ns-one',
+]);
+
+/** Every preset belongs to exactly one builder group. */
+export function presetGroup(id: string, language: string): PresetGroup {
+  if (language === 'studio') return 'studio';
+  return PLATFORM_PRESETS.has(id) ? 'platform' : 'language';
+}
+
 /** Browser metadata excludes component documentation and unused token values. */
 export interface PresetCatalog {
   readonly presets: readonly PresetChoice[];
 }
 
-/** The workspace imports only these examples; other previews load on their own pages. */
-export const WORKSPACE_COMPONENTS = [
-  'stats-grid',
-  'data-table',
-  'card',
-  'checkbox',
-  'switch',
-  'alert',
-  'chart-block',
-] as const;
-
 /** Strip build-only documentation and keep only the effective values shown by the builder. */
 export function presetCatalog(catalog: ComponentCatalog): PresetCatalog {
   return {
-    presets: catalog.presets.map((preset) => ({
+    presets: catalog.presets.map((
+      {
+        swatch: _swatch,
+        radius: _radius,
+        fonts: _fonts,
+        label: _label,
+        group: _group,
+        gray: _gray,
+        ...preset
+      },
+    ) => ({
       ...preset,
       values: Object.fromEntries(
         ['radius-control', 'radius-md', 'font-sans', 'font-mono', 'menu-style']
