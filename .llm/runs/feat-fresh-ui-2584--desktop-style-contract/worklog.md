@@ -197,3 +197,58 @@ checks, `registry:embed:check`, `tokens:check`, `tokens:embed:check`, `docs:comp
 `arch:check`, `quality:scan`, fresh-ui `check` and `lint` 0; `publish-size` +
 `style-extensions` 0 (15 passed; componentCss 383,417 / 51,481 unchanged). The browser suites
 above ran on the head before this merge, which added no Fresh UI or builder change.
+
+## Round 3 — builder JavaScript after merging #2844
+
+Coordinator merged `main` 7ceaea816 (#2844, two-pane `/create` builder) as f93094ce2 plus carriers
+e811f4608. The hosted builder budget test then measured 39,098 gzip against 38,600. Instruction:
+no ceiling change; defer code the initial overview does not render, or stop and report.
+
+Diagnosis (browser-measured initial `/create` JS, per file, `main` 37,879 → merged 39,098; see
+drift 24). Overview-only deferral bottomed out at 39,006 (direction patch) — reported. The
+coordinator approved (1) loading `docs/search.js` on first use and (4) `direction.tsx` without
+`cloneElement`; (2) icon-set split and (3) tailwind-merge reclaim stay with #2863.
+
+Implementation (43cc29dc8, carriers c7570465f):
+
+- `shell.js` owns the search dialog lifecycle (trigger click/Space, Cmd/Ctrl+K toggle, Enter guard,
+  Escape, backdrop, focus return via `returnValue`, reload button) and imports `search.js` on the
+  first open; `search.js` exports `opened()` and keeps query/results logic. `base.vto` drops the
+  script tag. Failed import: unavailable state, promise reset, nothing thrown.
+- `direction.tsx` child path uses `h(type, { key, ref, ...props, ...attributes })`; new contract
+  test pins key, children and `boundaryRef` replacing the child ref.
+- `payload-budgets.ts` comment and `tools/docs-site/fresh-ui/README.md` updated; ceilings
+  unchanged.
+
+| Initial `/create` JS | raw | gzip |
+| --- | --- | --- |
+| `main` 7ceaea816 | 104,419 | 37,879 |
+| merged e811f4608 | 108,556 | 39,098 |
+| final (shell 1,264 → 1,987; search.js 3,162 → deferred; Preact core 6,046 → 5,966) | 100,236 | 36,567 |
+| ceiling | 120,000 | 38,600 |
+
+Site build static `check:fresh-ui` closure: 93,943 raw / 34,727 gzip.
+
+Failing-first: the four new docs browser tests (first click with an early query, shortcut with
+Escape before load and reuse, load failure, builder initial requests) were run against a
+git-archive build of e811f4608 (light-1280 and dark-390): 8/8 failed — `search.js` requested at
+load (3 tests) and no unavailable state when the script is aborted (1 test).
+
+Commands (exit codes), on the final head:
+
+- carriers in order: `registry:embed`, `tokens:embed` (no change), `gen:assets-barrel`
+  (committed), `gen:agent-docs-prose`, `gen:mcp-export-corpus`, `gen:publish-assets` (no change)
+- `check:design-skill`, `check:assets-barrel`, `check:agent-docs-prose`,
+  `check:mcp-export-corpus`, `check:publish-assets` all 0; `registry:embed:check`, `tokens:check`,
+  `tokens:embed:check` 0
+- `deno task --cwd packages/fresh-ui check` 0, `lint` 0, `test` 0 (1,034 passed, 0 failed)
+- `deno task docs:components:check` 0 (PASS, 97 components)
+- `deno test --allow-read --allow-run --allow-env --allow-write=.llm/tmp tools/docs-site/fresh-ui/`
+  0 (10 passed)
+- `deno run -A tools/docs-site/check-reproducible.ts` 0 (two builds, 1,511 files, 0 differences);
+  `deno task --cwd docs/site build` 0 within it and via `check:agent-docs-prose`
+- docs browser suite (`docs.playwright.config.ts`, 4 projects) 0: 193 passed, 11 skipped
+- gap specs `desktop-controls`, `desktop-lifecycle`, `toast` (4 projects) 0: 64 passed
+- `deno task e2e:cli` and `netscript-local-docker`: not run (N5 memory hold; no scaffold change)
+
+`main` had not moved past 7ceaea816 at push time; no further merge.

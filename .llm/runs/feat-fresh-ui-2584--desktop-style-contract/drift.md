@@ -92,3 +92,26 @@ branch as merged onto current `main`. Each entry states the resolution.
 23. **`main` merge (#2837).** `gap-fixture.tsx` keeps this branch's route chain and adds #2837's
     standalone `?fixture=toast` branch after `foundations`; the generated carriers took `main`'s
     side and were rebuilt in order after the merge.
+24. **Round 3: builder budget overrun after the #2844 merge.** Merging `main` 7ceaea816 (two-pane
+    `/create` builder) put browser-measured initial `/create` JavaScript at 39,098 gzip against
+    38,600. Per-file growth vs `main` (37,879): SidebarShell plus `lib/sidebar-navigation.tsx`
+    +666, StatsGrid audited parts +261, primitives icon table (`grip-vertical`) +105, DataTable
+    parts +103, Preact core (`cloneElement`, from `direction.tsx`) +80, other files +4. The
+    preview loader table was already lazy (preview.js identical on both sides), and a lazy
+    `ICON_SETS` import made things worse (39,222): `deno bundle` splits at file granularity, and
+    the icon sets share `primitives.tsx` with `Icon`. Deferring only overview-unrendered component
+    code bottomed out at 39,006, so the coordinator approved two options outside component scope
+    instead of raising the ceiling.
+25. **Search palette on first use.** `base.vto` no longer loads `docs/search.js`. `shell.js`
+    owns the dialog lifecycle (trigger click and Space, Cmd/Ctrl+K toggle, Enter guard, Escape,
+    backdrop click, focus return, reload button) and imports `search.js` on the first open; the
+    input is focused before the import, so an early query is searched once the module arrives
+    (`opened()`), and a result opening closes with `returnValue` `navigate` instead of a module
+    flag. A failed import shows the same unavailable state and resets the cached promise, so the
+    trigger stays usable. Shell +723 gzip, search.js −3,162 from initial requests. This also
+    completes the search.js deferral listed under #2863.
+26. **Direction without cloneElement.** The child boundary is built with
+    `h(type, { key, ref, ...props, ...attributes })`, the same result for a native element, which
+    keeps `cloneElement` out of the shared Preact chunk (−80 gzip). A contract test now pins key,
+    children and `boundaryRef` replacing the child ref on the child path. Result: 100,236 raw /
+    36,567 gzip initial `/create` JavaScript; all ceilings unchanged (#2863 owns lowering them).
