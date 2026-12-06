@@ -11,6 +11,8 @@
  * phases can patch files created earlier in the same dry-run.
  */
 
+import { resolve } from '@std/path';
+
 import type { DirEntry, DryRunOperation, FileInfo, WalkEntry } from '../../domain/core-types.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 
@@ -192,6 +194,19 @@ export class DryRunFileSystemAdapter implements FileSystemPort {
    */
   async *walk(dir: string): AsyncIterable<WalkEntry> {
     yield* this.#inner.walk(dir);
+  }
+
+  /**
+   * Resolve where a path physically lands, delegating to the inner adapter.
+   *
+   * Recorded operations never create links, so the inner filesystem decides. An inner adapter
+   * without physical resolution yields the absolute path unchanged.
+   *
+   * @param path - Path to resolve.
+   * @returns The physical location of `path`.
+   */
+  async physicalPath(path: string): Promise<string> {
+    return this.#inner.physicalPath ? await this.#inner.physicalPath(path) : resolve(path);
   }
 
   /**

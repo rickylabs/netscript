@@ -1,6 +1,9 @@
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
+import { join } from '@std/path';
 
+import { DenoFileSystem } from '../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
+import { PathContainmentError } from '../../domain/errors/path-containment-error.ts';
 import {
   installUiRegistryItems,
   listUiRegistryItems,
@@ -158,4 +161,185 @@ Deno.test('lockless removal drops the removed item stylesheet import and keeps t
     fs: fresh,
   });
   assertEquals(after, await fresh.readFile('/app/assets/styles.css'));
+});
+
+/** A registry whose items each name one escaping target, plus a source that leaves the registry. */
+const HOSTILE_REGISTRY = `export const freshUiRegistryManifest = {
+  items: [
+    { name: 'absolute', files: [{ source: 'item.ts', target: '/etc/x' }] },
+    { name: 'parent', files: [{ source: 'item.ts', target: '../../x' }] },
+    { name: 'nested', files: [{ source: 'item.ts', target: 'a/../../x' }] },
+    { name: 'alias', files: [{ source: 'item.ts', target: '@ui/../../x' }] },
+    {
+      name: 'late',
+      files: [
+        { source: 'safe.ts', target: '@ui/safe.tsx' },
+        { source: 'late.ts', target: '../late.ts' },
+      ],
+    },
+    { name: 'source', files: [{ source: '../../outside.ts', target: '@ui/outside.tsx' }] },
+  ],
+  collections: [],
+};
+`;
+
+// G-1 (RFC 0005 §9 INV-1): every escaping target is a structured error raised before any write.
+Deno.test('G-1: registry install rejects escaping targets before writing anything', async () => {
+  const registryRoot = await Deno.makeTempDir({ prefix: 'netscript-hostile-registry-' });
+  try {
+    await Deno.writeTextFile(join(registryRoot, 'registry.manifest.ts'), HOSTILE_REGISTRY);
+    for (const name of ['absolute', 'parent', 'nested', 'alias', 'late', 'source']) {
+      const fs = new MemoryFileSystemAdapter();
+      for (const source of ['item.ts', 'safe.ts', 'late.ts']) {
+        await fs.writeFile(join(registryRoot, source), 'export const value = 1;');
+      }
+      const seeded = [...fs.getFiles().keys()];
+      const error = await assertRejects(() =>
+        installUiRegistryItems(
+          { projectRoot: '/app', registryRoot, names: [name], overwrite: true },
+          { fs },
+        )
+      );
+      assertEquals((error as Error).name, 'PathContainmentError', `${name}: ${error}`);
+      assertEquals([...fs.getFiles().keys()], seeded, `${name} wrote before rejecting`);
+    }
+  } finally {
+    await Deno.remove(registryRoot, { recursive: true });
+  }
+});
+
+Deno.test('G-1: registry install refuses a target that escapes through a symlink', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-link-' });
+  const projectRoot = join(fixture, 'app');
+  const outside = join(fixture, 'outside');
+  try {
+    await Deno.mkdir(projectRoot);
+    await Deno.mkdir(outside);
+    await Deno.symlink(outside, join(projectRoot, 'lib'));
+    const error = await assertRejects(() =>
+      installUiRegistryItems(
+        { projectRoot, names: ['cn'], overwrite: true },
+        { fs: new DenoFileSystem() },
+      )
+    );
+    assertEquals((error as Error).name, 'PathContainmentError');
+    assertEquals(await Array.fromAsync(Deno.readDir(outside)), []);
+    assertEquals((await Array.fromAsync(Deno.readDir(projectRoot))).map((e) => e.name), ['lib']);
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
+});
+
+Deno.test('G-1: registry remove never deletes through a symlink escape', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-link-' });
+  const projectRoot = join(fixture, 'app');
+  const outside = join(fixture, 'outside');
+  try {
+    await Deno.mkdir(projectRoot);
+    await Deno.mkdir(outside);
+    await Deno.writeTextFile(join(outside, 'cn.ts'), 'not a registry copy');
+    await Deno.symlink(outside, join(projectRoot, 'lib'));
+    const error = await assertRejects(() =>
+      removeUiRegistryItem(projectRoot, 'cn', new DenoFileSystem())
+    );
+    assertEquals((error as Error).name, 'PathContainmentError');
+    assertEquals(await Deno.readTextFile(join(outside, 'cn.ts')), 'not a registry copy');
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
+});
+
+// The stylesheet and deno.json are resolved with the copies, so a refusal deletes nothing.
+for (const linked of ['assets/styles.css', 'deno.json']) {
+  Deno.test(`G-1: registry remove refuses ${linked} linked out of the app before deleting`, async () => {
+    const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-link-' });
+    const projectRoot = join(fixture, 'app');
+    const external = join(fixture, 'outside', 'external');
+    try {
+      await Deno.mkdir(join(projectRoot, 'assets'), { recursive: true });
+      await Deno.mkdir(join(projectRoot, 'lib'));
+      await Deno.mkdir(join(fixture, 'outside'));
+      await Deno.writeTextFile(join(projectRoot, 'lib', 'cn.ts'), 'installed');
+      await Deno.writeTextFile(external, '{}\n');
+      await Deno.symlink(external, join(projectRoot, linked));
+      const error = await assertRejects(() =>
+        removeUiRegistryItem(projectRoot, 'cn', new DenoFileSystem())
+      );
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals(error.violation, 'link-escape');
+      assertEquals(await Deno.readTextFile(join(projectRoot, 'lib', 'cn.ts')), 'installed');
+      assertEquals(await Deno.readTextFile(external), '{}\n');
+    } finally {
+      await Deno.remove(fixture, { recursive: true });
+    }
+  });
+}
+
+// P1-1: the aggregator and deno.json are resolved with the component targets, before any write.
+for (const linked of ['assets/styles.css', 'deno.json']) {
+  Deno.test(`G-1: registry install refuses ${linked} linked out of the app before writing`, async () => {
+    const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-link-' });
+    const projectRoot = join(fixture, 'app');
+    const external = join(fixture, 'outside', 'external');
+    try {
+      await Deno.mkdir(join(projectRoot, 'assets'), { recursive: true });
+      await Deno.mkdir(join(fixture, 'outside'));
+      // Valid JSON, so an unguarded install would parse and overwrite it instead of failing.
+      await Deno.writeTextFile(external, '{}\n');
+      await Deno.symlink(external, join(projectRoot, linked));
+      const error = await assertRejects(() =>
+        installUiRegistryItems(
+          { projectRoot, names: ['cn'], overwrite: true },
+          { fs: new DenoFileSystem() },
+        )
+      );
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals(error.violation, 'link-escape');
+      assertEquals(await Deno.readTextFile(external), '{}\n');
+      // No component was copied ahead of the refusal either.
+      assertEquals(
+        (await Array.fromAsync(Deno.readDir(projectRoot))).map((e) => e.name).sort(),
+        [
+          ...new Set(['assets', linked.split('/')[0]]),
+        ].sort(),
+      );
+    } finally {
+      await Deno.remove(fixture, { recursive: true });
+    }
+  });
+}
+
+Deno.test('G-1: registry install never reads an unrequested theme source outside the registry', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-theme-' });
+  const registryRoot = join(fixture, 'registry');
+  try {
+    await Deno.mkdir(registryRoot);
+    await Deno.writeTextFile(
+      join(registryRoot, 'registry.manifest.ts'),
+      `export const freshUiRegistryManifest = {
+  items: [
+    { name: 'theme', kind: 'theme', files: [{ source: '../p2-secret/leak.css', target: '@assets/styles.css' }] },
+    { name: 'button', files: [{ source: 'button.tsx', target: '@ui/button.tsx' }] },
+  ],
+  collections: [],
+};
+`,
+    );
+    const fs = new MemoryFileSystemAdapter();
+    await fs.writeFile(join(registryRoot, 'button.tsx'), 'export const Button = 1;');
+    await fs.writeFile(join(fixture, 'p2-secret', 'leak.css'), 'secret');
+    const seeded = [...fs.getFiles().keys()];
+    const error = await assertRejects(() =>
+      installUiRegistryItems(
+        { projectRoot: '/app', registryRoot, names: ['button'], overwrite: true },
+        { fs },
+      )
+    );
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'escape');
+    assertEquals(error.target, '../p2-secret/leak.css');
+    assertEquals([...fs.getFiles().keys()], seeded);
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
 });

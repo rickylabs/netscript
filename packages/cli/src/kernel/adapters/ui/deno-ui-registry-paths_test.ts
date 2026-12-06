@@ -1,6 +1,7 @@
-import { assertRejects } from '@std/assert';
+import { assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
 import { join } from '@std/path';
 import { DenoUiRegistryPaths } from './deno-ui-registry-paths.ts';
+import { PathContainmentError } from '../../domain/errors/path-containment-error.ts';
 
 Deno.test('registry physical containment rejects source, destination and dangling symlink escapes', async () => {
   const directory = await Deno.makeTempDir();
@@ -32,5 +33,17 @@ Deno.test('registry physical containment rejects source, destination and danglin
     await paths.assertContained(root, join(root, 'new', 'inside.ts'));
   } finally {
     await Deno.remove(directory, { recursive: true });
+  }
+});
+
+Deno.test('registry containment reports the root itself as an escape, not an empty path', async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const error = await assertRejects(() => new DenoUiRegistryPaths().assertContained(root, root));
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'escape');
+    assertEquals(error.target, '.');
+  } finally {
+    await Deno.remove(root, { recursive: true });
   }
 });

@@ -1,7 +1,12 @@
 import { assert, assertEquals } from '@std/assert';
 import { resolve } from '@std/path';
 
-import { APP_CUSTOM_STYLES_MARKER, writeStylesAggregator } from './registry-styles.ts';
+import {
+  APP_CUSTOM_STYLES_MARKER,
+  prepareStylesAggregator,
+  writeStylesAggregator,
+} from './registry-styles.ts';
+import { createPathContainment } from '../paths/path-containment.ts';
 import type { UiRegistryItem, UiRegistryManifest } from './registry.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 
@@ -103,17 +108,23 @@ function collectionItems(name: string): readonly UiRegistryItem[] {
   });
 }
 
+/** Prepare and write the aggregator for `/app` from `/registry`, as `installUiRegistryItems` does. */
+async function aggregate(items: readonly UiRegistryItem[], fs: FileSystemPort): Promise<string> {
+  const prepared = await prepareStylesAggregator({
+    registry: await createPathContainment('/registry'),
+    project: await createPathContainment('/app'),
+    manifest,
+    items,
+    fs,
+  });
+  return await writeStylesAggregator(prepared, items, fs);
+}
+
 Deno.test("writeStylesAggregator registers a collection install's per-item CSS imports", async () => {
   const disk = new Map<string, string>();
   const fs = statefulFs(disk);
 
-  await writeStylesAggregator({
-    registryRoot: '/registry',
-    projectRoot: '/app',
-    manifest,
-    items: collectionItems('ai'),
-    fs,
-  });
+  await aggregate(collectionItems('ai'), fs);
 
   const imports = perItemImports(readStyles(disk));
   for (const expected of ['avatar', 'message']) {
@@ -132,13 +143,7 @@ Deno.test('writeStylesAggregator appends a collection install onto an existing a
   const fs = statefulFs(disk);
 
   // First install seeds the aggregator (mirrors ui:init writing the foundation).
-  await writeStylesAggregator({
-    registryRoot: '/registry',
-    projectRoot: '/app',
-    manifest,
-    items: collectionItems('foundation'),
-    fs,
-  });
+  await aggregate(collectionItems('foundation'), fs);
   const afterFoundation = perItemImports(readStyles(disk));
   if (!afterFoundation.includes("@import './ui/button.css';")) {
     throw new Error(
@@ -147,13 +152,7 @@ Deno.test('writeStylesAggregator appends a collection install onto an existing a
   }
 
   // A later collection install must append, not regenerate from the theme base.
-  await writeStylesAggregator({
-    registryRoot: '/registry',
-    projectRoot: '/app',
-    manifest,
-    items: collectionItems('ai'),
-    fs,
-  });
+  await aggregate(collectionItems('ai'), fs);
   const afterAi = perItemImports(readStyles(disk));
 
   if (!afterAi.includes("@import './ui/button.css';")) {
@@ -176,14 +175,7 @@ Deno.test('writeStylesAggregator appends a collection install onto an existing a
 Deno.test('writeStylesAggregator keeps the app-owned styles below the custom marker across installs', async () => {
   const disk = new Map<string, string>();
   const fs = statefulFs(disk);
-  const install = (collection: string) =>
-    writeStylesAggregator({
-      registryRoot: '/registry',
-      projectRoot: '/app',
-      manifest,
-      items: collectionItems(collection),
-      fs,
-    });
+  const install = (collection: string) => aggregate(collectionItems(collection), fs);
 
   await install('foundation');
   const target = resolve('/app', 'assets', 'styles.css').replaceAll('\\', '/');
@@ -218,12 +210,6 @@ Deno.test('writeStylesAggregator keeps the app-owned styles below the custom mar
 
 Deno.test('writeStylesAggregator ends a fresh aggregator with an empty custom section', async () => {
   const disk = new Map<string, string>();
-  await writeStylesAggregator({
-    registryRoot: '/registry',
-    projectRoot: '/app',
-    manifest,
-    items: collectionItems('foundation'),
-    fs: statefulFs(disk),
-  });
+  await aggregate(collectionItems('foundation'), statefulFs(disk));
   assert(readStyles(disk).endsWith(`\n\n${APP_CUSTOM_STYLES_MARKER}\n`));
 });

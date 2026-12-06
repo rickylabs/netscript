@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { resolve } from '@std/path';
 import { parseUiRegistryJson } from '../../../domain/ui/ui-config.ts';
 import { uiContentHash, uiFileDiff } from '../../../domain/ui/ui-lock.ts';
+import { createPathContainment } from '../../paths/path-containment.ts';
 import { importEntryForDependency } from '../registry-deno-json.ts';
 import {
   listUiRegistryItems,
@@ -114,6 +114,8 @@ export async function removeUiRegistry(
     throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
   }
   const config = await readUiConfig(root, deps.fs);
+  // Every copy this removal reads or deletes is located through the shared resolver.
+  const project = await createPathContainment(root, { fs: deps.fs });
   // The lock records only what this installer wrote. A built-in dependent copied outside it (by
   // the legacy installer or by hand) still imports the seam, so its surviving copies block too.
   // Namespaced items keep the lock check alone, so removal never needs a remote registry.
@@ -122,8 +124,8 @@ export async function removeUiRegistry(
     const untracked = await survivingRegistryDependents(
       (await client.catalog()).items,
       ref,
-      (file) => resolve(root, uiTargetPath(root, file, config)),
-      (path) => deps.fs.exists(path),
+      (file) => uiTargetPath(root, file, config),
+      async (target) => deps.fs.exists((await project.resolve(target)).path),
       (name) => !Object.hasOwn(previous.items, name),
     );
     if (untracked.length) {
@@ -142,8 +144,7 @@ export async function removeUiRegistry(
         item.files.some((other) => other.target === file.target)
       )
     ) continue;
-    const path = resolve(root, file.target);
-    await deps.paths?.assertContained(root, path);
+    const { path } = await project.resolve(file.target);
     if (!await deps.fs.exists(path)) continue;
     const content = await deps.fs.readFile(path);
     if (!file.managed && await uiContentHash(content) !== file.hash) {
@@ -156,7 +157,7 @@ export async function removeUiRegistry(
   if (edited.length) {
     throw new Error(`Refusing removal of edited registry copies:\n${edited.join('\n')}`);
   }
-  const denoPath = resolve(root, 'deno.json');
+  const denoPath = (await project.resolve('deno.json')).path;
   if (await plan.fs.exists(denoPath)) {
     const settings = z.object({ imports: z.record(z.string(), z.string()).optional() })
       .passthrough().parse(parseUiRegistryJson(await plan.fs.readFile(denoPath)));

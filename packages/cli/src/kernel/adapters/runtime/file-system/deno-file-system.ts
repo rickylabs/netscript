@@ -7,6 +7,7 @@ import { dirname, resolve } from '@std/path';
 
 import type { DirEntry, FileInfo, LinkInfo, WalkEntry } from '../../../domain/core-types.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import { resolvePhysicalPath } from './physical-path.ts';
 
 interface CopyFileOperations {
   copyFile(src: string, dest: string): Promise<void>;
@@ -127,5 +128,10 @@ export class DenoFileSystem implements FileSystemPort {
         isDirectory: entry.isDirectory,
       };
     }
+  }
+
+  /** Resolve where a path physically lands once symbolic links are followed. */
+  async physicalPath(path: string): Promise<string> {
+    return await resolvePhysicalPath(path);
   }
 }

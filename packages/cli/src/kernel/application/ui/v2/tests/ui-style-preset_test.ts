@@ -1,6 +1,9 @@
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { assertEquals, assertInstanceOf, assertRejects, assertStringIncludes } from '@std/assert';
+import { dirname, join } from '@std/path';
 import type { Registry } from '@netscript/fresh-ui/registry-v2';
+import { DenoFileSystem } from '../../../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
+import { PathContainmentError } from '../../../../domain/errors/path-containment-error.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { encodeUiPreset } from '../../../../domain/ui/ui-preset.ts';
 import { installUiRegistry, UiRegistryConflictError } from '../install-registry.ts';
@@ -282,4 +285,38 @@ Deno.test('preset filters retain custom token sources and install a font without
   assertStringIncludes(css, 'family=Inter:wght@400');
   assertStringIncludes(css, '.app-heading { font-family: var(--app-font); }');
   assertStringIncludes(await fs.readFile('/app/deno.json'), 'npm:clsx@^2.1.1');
+});
+
+Deno.test('G-1: re-applying a preset never reads a lock-tracked file linked out of the app', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-ui-preset-link-' });
+  const root = join(fixture, 'app');
+  const secret = join(fixture, 'outside', 'secret.css');
+  try {
+    await Deno.mkdir(join(root, 'routes'), { recursive: true });
+    await Deno.mkdir(dirname(secret));
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}');
+    await Deno.writeTextFile(secret, 'outside');
+    const reads: string[] = [];
+    const fs = new DenoFileSystem();
+    const readFile = fs.readFile.bind(fs);
+    fs.readFile = (path) => (reads.push(path), readFile(path));
+    const deps = { fs, tokenEngine: (await presetFixture()).tokenEngine };
+    await applyUiPreset({ root, preset: 'studio-utility', only: 'theme' }, deps);
+    const managed = (await readUiLock(root, fs))!.items['theme-studio-utility'].files
+      .find((file) => file.managed && file.target.endsWith('tokens.css'))!.target;
+    await Deno.remove(join(root, managed));
+    await Deno.symlink(secret, join(root, managed));
+    const lock = await Deno.readTextFile(join(root, 'fresh-ui.lock.json'));
+    reads.length = 0;
+    // A font-only preset leaves the theme installed, so only the lock-baseline refresh sees it.
+    const error = await assertRejects(() =>
+      applyUiPreset({ root, preset: 'ns-one', only: 'font' }, deps)
+    );
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'link-escape');
+    assertEquals(reads.filter((path) => path.endsWith(managed)), []);
+    assertEquals(await Deno.readTextFile(join(root, 'fresh-ui.lock.json')), lock);
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
 });

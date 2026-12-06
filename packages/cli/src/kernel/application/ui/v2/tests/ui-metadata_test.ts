@@ -1,9 +1,16 @@
-import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from '@std/assert';
+import {
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { UiConfigSchema, uiRegistryUrl } from '../../../../domain/ui/ui-config.ts';
 import { uiContentHash, uiFileDiff } from '../../../../domain/ui/ui-lock.ts';
 import { readUiConfig, readUiLock, writeUiMetadata } from '../config-lock.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
+import { PathContainmentError } from '../../../../domain/errors/path-containment-error.ts';
 
 Deno.test('app config preserves unresolved headers, validates aliases and normalizes GitHub sources', async () => {
   const fs = new MemoryFileSystemAdapter();
@@ -106,6 +113,21 @@ Deno.test('staging exposes planned bytes but preflights every destination before
   await plan.commit();
   assertEquals(await fs.readFile('/app/one.ts'), 'one');
 });
+
+for (const effect of ['remove', 'write'] as const) {
+  Deno.test(`staging refuses to ${effect} the root even when the root is a staged directory`, async () => {
+    const fs = new MemoryFileSystemAdapter();
+    await fs.writeFile('/app/keep.ts', 'existing');
+    const plan = planUiWrites('/app', fs);
+    await plan.fs.createDir('/app');
+    if (effect === 'remove') await plan.fs.remove('/app');
+    else await plan.fs.writeFile('/app', 'clobbered');
+    const error = await assertRejects(() => plan.commit());
+    assertInstanceOf(error, PathContainmentError);
+    assertEquals(error.violation, 'escape');
+    assertEquals([...fs.getFiles()], [['/app/keep.ts', 'existing']]);
+  });
+}
 
 Deno.test('registry URL diagnostics distinguish query strings, fragments and credentials without reflecting secrets', () => {
   for (

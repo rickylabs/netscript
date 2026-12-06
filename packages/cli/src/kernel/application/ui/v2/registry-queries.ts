@@ -8,6 +8,7 @@ import {
   UiRegistrySourceSchema,
 } from '../../../domain/ui/ui-config.ts';
 import { uiContentHash } from '../../../domain/ui/ui-lock.ts';
+import { createPathContainment } from '../../paths/path-containment.ts';
 import { readUiConfig, readUiLock } from './config-lock.ts';
 import { uiTargetPath } from './copy-files.ts';
 import {
@@ -29,6 +30,8 @@ export async function listUiRegistry(
 ) {
   const config = await readUiConfig(root, deps.fs);
   const lock = await readUiLock(root, deps.fs);
+  const project = await createPathContainment(root, { fs: deps.fs });
+  const exists = async (target: string) => deps.fs.exists((await project.resolve(target)).path);
   const client = await createUiRegistryClient(config, deps);
   const registry = await client.catalog(namespace);
   const items = await Promise.all(registry.items.map(async (item) => {
@@ -42,13 +45,11 @@ export async function listUiRegistry(
     const installed = lock
       ? recorded !== undefined && (recorded.files.length > 0 || files.length === 0) &&
         (await Promise.all(
-          recorded.files.map((file) => deps.fs.exists(resolve(root, file.target))),
+          recorded.files.map((file) => exists(file.target)),
         )).every(Boolean)
       : files.length > 0 &&
         (await Promise.all(
-          (item.files ?? []).map((file) =>
-            deps.fs.exists(resolve(root, uiTargetPath(root, file, config)))
-          ),
+          (item.files ?? []).map((file) => exists(uiTargetPath(root, file, config))),
         )).every(Boolean);
     const kind = item.meta?.netscript && typeof item.meta.netscript === 'object' &&
         'kind' in item.meta.netscript && typeof item.meta.netscript.kind === 'string'
@@ -82,12 +83,12 @@ export async function viewUiRegistry(root: string, ref: string, deps: UiRegistry
 export async function infoUiRegistry(root: string, deps: UiRegistryDependencies) {
   const config = await readUiConfig(root, deps.fs);
   const lock = await readUiLock(root, deps.fs);
+  const project = await createPathContainment(root, { fs: deps.fs });
   const items = await Promise.all(
     Object.entries(lock?.items ?? {}).map(async ([name, item]) => {
       const edited: string[] = [];
       for (const file of item.files.filter((file) => !file.managed)) {
-        const path = resolve(root, file.target);
-        await deps.paths?.assertContained(root, path);
+        const { path } = await project.resolve(file.target);
         if (
           !await deps.fs.exists(path) ||
           await uiContentHash(await deps.fs.readFile(path)) !== file.hash
@@ -120,12 +121,13 @@ export async function addUiRegistrySource(
   source: unknown,
   deps: UiRegistryDependencies,
 ): Promise<void> {
-  await deps.paths?.assertContained(root, resolve(root, UI_CONFIG_FILE));
+  const { path: configPath } = await (await createPathContainment(root, { fs: deps.fs }))
+    .resolve(UI_CONFIG_FILE);
   const config = await readUiConfig(root, deps.fs);
   config.registries[name] = UiRegistrySourceSchema.parse(source);
   const validated = UiConfigSchema.parse(config);
   const plan = planUiWrites(root, deps.fs);
-  await plan.fs.writeFile(resolve(root, UI_CONFIG_FILE), JSON.stringify(validated, null, 2) + '\n');
+  await plan.fs.writeFile(configPath, JSON.stringify(validated, null, 2) + '\n');
   await plan.commit(deps.paths);
 }
 

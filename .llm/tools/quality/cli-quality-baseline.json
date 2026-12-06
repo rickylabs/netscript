@@ -49,8 +49,6 @@
     "packages/cli/src/kernel/application/scaffold/orchestrate-init.ts": "50f193865b22da92983aa9e93a0e99b833a417e3e0746c280daedab3774590ca",
     "packages/cli/src/kernel/application/scaffold/workspace-init.ts": "7522829d86c59b1131893b29f2b3810cac788e445b63373566b3f15aa976e46b",
     "packages/cli/src/kernel/application/testing/in-memory-scaffolder.ts": "183cba48de45f8f115e09e32fea01a4b1a1257e1aef1155882873e726e9cdc8e",
-    "packages/cli/src/kernel/application/ui/registry-deno-json_test.ts": "f5853f022bfe5dd173e01ccc18ccfd8abe5d8fea1058de54a3a186ae40812c1f",
-    "packages/cli/src/kernel/application/ui/registry-lifecycle_test.ts": "4aa962285b4099a850613ea78c54efe8c987fa749fe27a46d24023d367184754",
     "packages/cli/src/kernel/constants/version-drift_test.ts": "5d46dc8feb3f801badf4e5b8fcd70c073e78ba505ea13f3f2fbc0b7277b8f976",
     "packages/cli/src/kernel/domain/cache-backend.ts": "9ae56cb019a7c79f7e066d329978bbca4bfeb78f99e2374f679be19c9bb13ac8",
     "packages/cli/src/kernel/domain/deploy/activation-convention_test.ts": "bd6869920bf941934766fc6f6eec8f07f318e359a165e2ff28108762bf915b29",

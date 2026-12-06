@@ -1,14 +1,16 @@
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
-import { basename, dirname, isAbsolute, join, relative, resolve } from '@std/path';
+import { basename, dirname, isAbsolute, join, relative } from '@std/path';
 import {
-  discoverInstalledRuntimePackages,
-  type InstalledRuntimePackage,
+  type ContainedPath,
+  createPathContainment,
+  type PathContainment,
+} from '../../../../kernel/application/paths/path-containment.ts';
+import {
+  type DeclaredRuntimeRegistryPlugin,
   type InstalledRuntimeRegistryGeneratorDependencies,
-  readRuntimeManifest,
-  resolveRuntimeManifest,
+  resolveDeclaredRuntimeRegistries,
   type RuntimeRegistryDirectory,
-  type RuntimeRegistryGeneratorDeclaration,
   type RuntimeRegistryTarget,
 } from './runtime-registry-manifests.ts';
 export type {
@@ -34,28 +36,20 @@ export function createInstalledRuntimeRegistryGenerator(
   dependencies: InstalledRuntimeRegistryGeneratorDependencies,
 ): GenerateInstalledPluginRegistries {
   return async (input) => {
-    const packages = await discoverInstalledRuntimePackages(input.projectRoot, dependencies.fs);
+    // Every manifest-declared location below is resolved through the shared containment resolver.
+    const project = await createPathContainment(input.projectRoot, { fs: dependencies.fs });
+    // Every plugin's declarations are proven contained before any removal, spawn or write below.
+    const plugins = await resolveDeclaredRuntimeRegistries(
+      input.projectRoot,
+      project,
+      dependencies,
+    );
     const generated: GeneratedPluginRegistry[] = [];
 
     const rendered = [];
     const legacy = [];
-    const outputOwners = new Set<string>();
-    for (const installed of packages) {
-      const resolvedManifest = await resolveRuntimeManifest(
-        input.projectRoot,
-        installed,
-        dependencies,
-      );
-      if (!resolvedManifest) continue;
-      const manifest = readRuntimeManifest(resolvedManifest.value, installed.name);
-      const generator = manifest.runtimeRegistryGenerator;
-      const targets = manifest.runtimeRegistries;
-      if (!generator || !targets?.length) continue;
-      for (const target of targets) {
-        const path = target.registryPath.toLowerCase();
-        if (outputOwners.has(path)) throw new Error('Plugin registry producer overlap.');
-        outputOwners.add(path);
-      }
+    for (const plugin of plugins) {
+      const { installed, resolvedManifest, manifest, generator, targets } = plugin;
       if (generator.inspectionProtocol === 2) {
         const files = await renderRuntimeRegistryPlan(
           input.projectRoot,
@@ -69,21 +63,9 @@ export function createInstalledRuntimeRegistryGenerator(
       }
 
       const selectedTargets = input.dryRun && generator.inspectionProtocolDeclared
-        ? await inspectRuntimeRegistrySources({
-          dependencies,
-          generator,
-          generatorBase: resolvedManifest.generatorBase,
-          installed,
-          projectRoot: input.projectRoot,
-          rawManifest: manifest.raw,
-          targets,
-        })
+        ? await inspectRuntimeRegistrySources({ dependencies, plugin, project })
         : await Promise.all(targets.map(async (target) => ({
-          sourceFiles: await discoverRegistrableSourceFiles(
-            input.projectRoot,
-            target,
-            dependencies.fs,
-          ),
+          sourceFiles: await discoverRegistrableSourceFiles(project, target, dependencies.fs),
           target,
         })));
       generated.push(...selectedTargets.map(({ sourceFiles, target }) => ({
@@ -102,17 +84,9 @@ export function createInstalledRuntimeRegistryGenerator(
       if (input.dryRun) continue;
 
       legacy.push(async () => {
-        await runGenerator({
-          dependencies,
-          installed,
-          generator,
-          generatorBase: resolvedManifest.generatorBase,
-          projectRoot: input.projectRoot,
-          rawManifest: manifest.raw,
-          targets,
-        });
+        await runGenerator({ dependencies, plugin, project });
         for (const target of targets) {
-          const outputPath = join(input.projectRoot, target.registryPath);
+          const outputPath = (await project.resolve(target.registryPath)).path;
           if (!await dependencies.fs.exists(outputPath)) {
             throw new Error(
               `Installed plugin "${installed.name}" did not write declared registry ${target.registryPath}.`,
@@ -141,9 +115,9 @@ export function createInstalledRuntimeRegistryGenerator(
       });
     }
     if (!input.dryRun) {
-      await removeInactivePluginRegistries(input.projectRoot, rendered, dependencies.fs);
+      await removeInactivePluginRegistries(project, rendered, dependencies.fs);
       for (const file of canonical) {
-        await dependencies.fs.writeFile(join(input.projectRoot, file.path), file.content);
+        await dependencies.fs.writeFile((await project.resolve(file.path)).path, file.content);
       }
       for (const write of legacy) await write();
       await prepareConfiguredPluginGraphs(input.projectRoot, dependencies.fs, dependencies.process);
@@ -154,13 +128,13 @@ export function createInstalledRuntimeRegistryGenerator(
 }
 
 async function discoverRegistrableSourceFiles(
-  projectRoot: string,
+  project: PathContainment,
   target: RuntimeRegistryTarget,
   fs: FileSystemPort,
 ): Promise<readonly string[]> {
-  const files = new Set(await discoverDirectoryFiles(projectRoot, target, fs));
+  const files = new Set(await discoverDirectoryFiles(project, target, fs));
   for (const pluginDir of target.pluginDirs ?? []) {
-    for (const file of await discoverDirectoryFiles(projectRoot, pluginDir, fs)) {
+    for (const file of await discoverDirectoryFiles(project, pluginDir, fs)) {
       files.add(file);
     }
   }
@@ -168,11 +142,12 @@ async function discoverRegistrableSourceFiles(
 }
 
 async function discoverDirectoryFiles(
-  projectRoot: string,
+  project: PathContainment,
   directory: RuntimeRegistryDirectory,
   fs: FileSystemPort,
 ): Promise<readonly string[]> {
-  const absolute = join(projectRoot, directory.dir);
+  const projectRoot = project.root.path;
+  const absolute = (await project.resolve(directory.dir)).path;
   if (!await fs.exists(absolute)) return [];
   const suffixes = directory.fileSuffixes ?? ['.ts'];
   const excluded = new Set(directory.exclude ?? []);
@@ -190,26 +165,24 @@ function normalizeProjectPath(path: string): string {
 
 async function inspectRuntimeRegistrySources(options: {
   readonly dependencies: InstalledRuntimeRegistryGeneratorDependencies;
-  readonly generator: RuntimeRegistryGeneratorDeclaration;
-  readonly generatorBase: string;
-  readonly installed: InstalledRuntimePackage;
-  readonly projectRoot: string;
-  readonly rawManifest: unknown;
-  readonly targets: readonly RuntimeRegistryTarget[];
+  readonly plugin: DeclaredRuntimeRegistryPlugin;
+  readonly project: PathContainment;
 }): Promise<
   readonly { readonly sourceFiles: readonly string[]; readonly target: RuntimeRegistryTarget }[]
 > {
+  const projectRoot = options.project.root.path;
+  const { generator, generatorModule, installed, targets } = options.plugin;
   const fail = (reason: string): never => {
     throw new Error(
-      `Generator inspection protocol 1 failed for ${options.installed.name}: ${reason}`,
+      `Generator inspection protocol 1 failed for ${installed.name}: ${reason}`,
     );
   };
-  if (options.generator.inspectionProtocol !== 1) {
+  if (generator.inspectionProtocol !== 1) {
     fail('manifest inspectionProtocol must be the integer 1');
   }
 
   const declaredPaths = new Set<string>();
-  for (const target of options.targets) {
+  for (const target of targets) {
     if (!isCanonicalProjectPath(target.registryPath)) {
       fail(`manifest registry path is invalid: ${target.registryPath}`);
     }
@@ -219,25 +192,26 @@ async function inspectRuntimeRegistrySources(options: {
     declaredPaths.add(target.registryPath);
   }
 
+  const permissions = await scopedGeneratorPermissions(options.project, []);
   let result: Awaited<ReturnType<ProcessPort['exec']>>;
   try {
     result = await options.dependencies.process.exec('deno', [
       'run',
       '--config',
-      join(options.projectRoot, 'deno.json'),
-      '--allow-read',
-      resolveGeneratorUrl(options.generatorBase, options.generator.command),
+      options.plugin.config,
+      ...permissions,
+      generatorModule,
       '--project-root',
-      options.projectRoot,
-      ...(options.generator.args ?? []),
+      projectRoot,
+      ...(generator.args ?? []),
       '--official-samples',
       'false',
       '--inspect',
       '--inspection-protocol',
       '1',
       '--manifest-json',
-      JSON.stringify(options.rawManifest),
-    ], { cwd: options.projectRoot });
+      JSON.stringify(options.plugin.manifest.raw),
+    ], { cwd: projectRoot });
   } catch (error) {
     throw fail(
       `generator process failed to start: ${
@@ -299,9 +273,10 @@ async function inspectRuntimeRegistrySources(options: {
       if (sources.has(sourcePath)) {
         fail(`response duplicated source for ${registryPath}: ${sourcePath}`);
       }
-      const absoluteSource = resolve(options.projectRoot, sourcePath);
       let isRegularFile = false;
       try {
+        // A source that escapes the project, including through a link, is an invalid report.
+        const absoluteSource = (await options.project.resolve(sourcePath)).path;
         isRegularFile = await options.dependencies.fs.exists(absoluteSource) &&
           (await options.dependencies.fs.stat(absoluteSource)).isFile;
       } catch {
@@ -319,7 +294,7 @@ async function inspectRuntimeRegistrySources(options: {
   for (const path of declaredPaths) {
     if (!reported.has(path)) fail(`response omitted declared registry path: ${path}`);
   }
-  return options.targets.map((target) => ({
+  return targets.map((target) => ({
     sourceFiles: reported.get(target.registryPath) ?? [],
     target,
   }));
@@ -360,48 +335,84 @@ function isCanonicalProjectPath(value: string): boolean {
   );
 }
 
-function resolveGeneratorUrl(generatorBase: string, command: string): string {
-  return generatorBase.startsWith('https:')
-    ? new URL(command, generatorBase).href
-    : join(generatorBase, command);
+/**
+ * Deno flags that confine a plugin-owned generator subprocess (RFC 0005 §9 INV-2, drift D-7).
+ *
+ * - `--no-prompt`: an access outside the grants fails as `NotCapable` instead of prompting.
+ * - `--allow-read=<project root>`: the manifest copy, the declared source directories and the
+ *   project configuration a generator loads all live under the project root, and `Deno.cwd()`
+ *   (the spawn's cwd is the project root) is itself a read of that directory.
+ * - `--allow-write=<registry directories>`: the directory of each declared registry, never the
+ *   file alone. The authoring SDK's `LocalProjectFiles.writeTextFile` and the first-party
+ *   generators create that directory before writing, and Deno checks write permission on the
+ *   directory even when it already exists. `--official-samples false` keeps registries the only
+ *   writes.
+ *
+ * Deno matches grants lexically, so each location is granted as named and at its physical path:
+ * `Deno.cwd()` reports the physical directory when the project is reached through a link. Network,
+ * environment, subprocess, FFI and system access stay denied by omission. Module loading needs no
+ * read grant, so the generator's own package is not granted.
+ */
+async function scopedGeneratorPermissions(
+  project: PathContainment,
+  registryPaths: readonly string[],
+): Promise<readonly string[]> {
+  const flags = ['--no-prompt', `--allow-read=${permissionList([project.root])}`];
+  if (registryPaths.length === 0) return flags;
+  const directories = await Promise.all(registryPaths.map(async (registryPath) => {
+    const output = await project.resolve(registryPath);
+    return { path: dirname(output.path), physicalPath: dirname(output.physicalPath) };
+  }));
+  return [...flags, `--allow-write=${permissionList(directories)}`];
+}
+
+function permissionList(locations: readonly ContainedPath[]): string {
+  const paths = [...new Set(locations.flatMap(({ path, physicalPath }) => [path, physicalPath]))]
+    .sort((left, right) => left.localeCompare(right));
+  const unlistable = paths.find((path) => path.includes(','));
+  if (unlistable !== undefined) {
+    throw new Error(
+      `Cannot scope generator permissions to ${unlistable}: Deno permission lists cannot contain a comma.`,
+    );
+  }
+  return paths.join(',');
 }
 
 async function runGenerator(options: {
   readonly dependencies: InstalledRuntimeRegistryGeneratorDependencies;
-  readonly installed: InstalledRuntimePackage;
-  readonly generator: RuntimeRegistryGeneratorDeclaration;
-  readonly generatorBase: string;
-  readonly projectRoot: string;
-  readonly rawManifest: unknown;
-  readonly targets: readonly RuntimeRegistryTarget[];
+  readonly plugin: DeclaredRuntimeRegistryPlugin;
+  readonly project: PathContainment;
 }): Promise<void> {
-  const manifestPath = join(
-    options.projectRoot,
-    '.netscript',
-    '.runtime-manifests',
-    `${safeName(options.installed.packageName)}.json`,
+  const projectRoot = options.project.root.path;
+  const { config, generator, generatorModule, installed, manifest, targets } = options.plugin;
+  // Resolve every grant before the first write, so an escaping declaration writes nothing.
+  const permissions = await scopedGeneratorPermissions(
+    options.project,
+    targets.map((target) => target.registryPath),
   );
-  await options.dependencies.fs.writeFile(manifestPath, `${JSON.stringify(options.rawManifest)}\n`);
+  const manifestPath = (await options.project.resolve(
+    `.netscript/.runtime-manifests/${safeName(installed.packageName)}.json`,
+  )).path;
+  await options.dependencies.fs.writeFile(manifestPath, `${JSON.stringify(manifest.raw)}\n`);
   try {
     const result = await options.dependencies.process.exec('deno', [
       'run',
       '--config',
-      join(options.projectRoot, 'deno.json'),
-      '--allow-read',
-      '--allow-write',
-      resolveGeneratorUrl(options.generatorBase, options.generator.command),
+      config,
+      ...permissions,
+      generatorModule,
       '--project-root',
-      options.projectRoot,
+      projectRoot,
       '--manifest',
       manifestPath,
-      ...(options.generator.args ?? []),
+      ...(generator.args ?? []),
       '--official-samples',
       'false',
-    ], { cwd: options.projectRoot });
+    ], { cwd: projectRoot });
     if (result.code !== 0) {
       const detail = result.stderr.trim() || result.stdout.trim();
       throw new Error(
-        `Runtime registry generator failed for "${options.installed.name}" (exit ${result.code})${
+        `Runtime registry generator failed for "${installed.name}" (exit ${result.code})${
           detail ? `: ${detail}` : '.'
         }`,
       );
