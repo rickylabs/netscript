@@ -199,6 +199,24 @@ The CSS custom property comes from each variable's code syntax. For example, `su
   - `material/{fill,fill-strong,stroke,track}`.
 - **Language accents** (only meaningful in their theme, but always defined): `aurora/{1..4}`,
   `block/{yellow,blue,green,pink,purple,ink-text}`, `frame/ink`, `control/ink`.
+- **Charts** (code-owned names; values are aliases or mixes of existing primitives):
+  - categorical `--ns-chart-1` to `--ns-chart-8`. The theme's palette sets 1–5; 6–8 map the
+    shared ramps per theme and scheme;
+  - `--ns-chart-sequential-1..7`, `--ns-chart-heatmap-0..5` and `--ns-chart-diverging-1..7`;
+  - neutrals `--ns-chart-track`, `--ns-chart-grid`, `--ns-chart-axis`, `--ns-chart-threshold`,
+    `--ns-chart-threshold-halo` (a solid backing stroke drawn under the dashed threshold line),
+    `--ns-chart-tooltip-bg` and `--ns-chart-tooltip-fg`;
+  - a chart that can show both slots of a listed exception pair
+    (`packages/fresh-ui/tokens/chart-cvd-exceptions.json`) identifies series by direct labels,
+    keyed patterns or marker shapes, or a labelled data table. A color-only legend is not enough;
+    in practice this applies to every chart that uses slot 6 or later.
+- **Motion** (code-owned): `--ns-motion-duration-{fast,normal,slow,spring,enter,exit,settle}` and
+  `--ns-motion-easing-*` with the same suffixes. `--ns-motion-easing-settle` is a critically
+  damped spring expressed as CSS `linear()`.
+
+The token source README (`packages/fresh-ui/tokens/README.md`) defines how each chart ramp is
+built and validated. A theme never edits chart or motion roles directly: it changes the palette and
+surfaces they derive from, and every theme must resolve all of them in Light and Dark.
 
 ### 2.6 Variants and states are data attributes
 

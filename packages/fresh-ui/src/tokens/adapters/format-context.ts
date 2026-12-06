@@ -58,6 +58,23 @@ export function tokenCssValue(type: string, value: TokenValue, mono = false): st
   throw new Error(`Cannot emit ${type} as CSS`);
 }
 
+/** Serialize `$extensions.netscript.linear` stops as a CSS `linear()` easing function. */
+export function linearEasing(stops: readonly (number | readonly [number, number])[]): string {
+  if (stops.length < 2) throw new Error('A linear() easing needs at least two stops');
+  let previous = 0;
+  const parts = stops.map((stop) => {
+    const [output, input] = typeof stop === 'number' ? [stop, undefined] : stop;
+    if (!Number.isFinite(output)) throw new Error(`Invalid linear() output: ${output}`);
+    if (input === undefined) return String(output);
+    if (!Number.isFinite(input) || input < previous || input > 1) {
+      throw new Error(`Invalid linear() input progress: ${input}`);
+    }
+    previous = input;
+    return `${output} ${Math.round(input * 1e6) / 1e4}%`;
+  });
+  return `linear(${parts.join(', ')})`;
+}
+
 /** SD resolves values; this format retains live CSS references and computes vendor mixes. */
 export function formatTokenContext(
   dictionary: Dictionary,
@@ -127,6 +144,7 @@ export function formatTokenContext(
         } ${derive.spread}px ${operand(derive.color)}`;
     }
     if (metadata?.css !== undefined) return metadata.css;
+    if (metadata?.linear && original.$type === 'cubicBezier') return linearEasing(metadata.linear);
     if (isTokenAlias(original.$value)) {
       const target = original.$value.slice(1, -1);
       return reference(target, current) ?? css(target, current);
