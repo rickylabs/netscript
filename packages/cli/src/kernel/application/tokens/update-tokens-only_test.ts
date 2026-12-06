@@ -56,6 +56,9 @@ Deno.test('ui:update theme-seed --tokens-only preserves v0.0.8 in-place --ns-* e
   const output = lines.join('\n');
   assertStringIncludes(output, '2 kept');
   assertStringIncludes(output, 'kept local overrides: --ns-indigo-5, --ns-primary');
+  assertStringIncludes(output, '`cannot verify` by `netscript tokens check`');
+  assertStringIncludes(output, 'netscript ui:theme --primary <color>');
+  assertStringIncludes(output, 'tokens/semantic.tokens.json');
 
   const upgraded = await fs.readFile('/app/assets/tokens.css');
   const startIdx = upgraded.indexOf(MANAGED_START);

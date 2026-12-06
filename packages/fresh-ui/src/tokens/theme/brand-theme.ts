@@ -15,8 +15,10 @@ import {
   sourceOver,
   toSrgb,
 } from './color-math.ts';
-import { resolveCssSchemeTokens } from './css-cascade.ts';
-import { checkTokensCssContrast } from './css-contrast.ts';
+import { resolveSegmentedSchemeTokens } from './css-cascade.ts';
+import { checkSegmentedTokensCssContrast } from './css-contrast.ts';
+import { lineAtOffset } from './css-syntax.ts';
+import { parseGeneratedBlock, segmentTokensCss } from './generated-blocks.ts';
 import {
   BRAND_RADIUS_PRESETS,
   BRAND_THEME_END_MARKER,
@@ -238,11 +240,11 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
 
   const eol = input.existingCss.includes('\r\n') ? '\r\n' : '\n';
   const { withoutBrand: baseCss } = extractBrandThemeBlock(input.existingCss);
-  const resolved = resolveCssSchemeTokens(baseCss, input.preset);
+  const segmentedBase = segmentTokensCss(baseCss);
+  const resolved = resolveSegmentedSchemeTokens(segmentedBase, input.preset);
   if (resolved.violation) {
     throw new Error(resolved.violation.reason);
   }
-  const baselineContrast = checkTokensCssContrast(baseCss, { preset: input.preset });
   const failureBaselineKey = (
     failure: { readonly scheme: string; readonly pair: string; readonly reason?: string },
   ): string => {
@@ -251,11 +253,13 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
     }
     return `${failure.scheme}/${failure.pair}`;
   };
-  const baselineAppConflictKeys = new Set(
-    baselineContrast.failures
-      .filter((failure) => failure.pair.endsWith('/app-css'))
-      .map(failureBaselineKey),
-  );
+  const baselineAppConflictKeys = segmentedBase.appRegions.length > 0
+    ? new Set(
+      checkSegmentedTokensCssContrast(segmentedBase, { preset: input.preset }).failures
+        .filter((failure) => failure.pair.endsWith('/app-css'))
+        .map(failureBaselineKey),
+    )
+    : new Set<string>();
 
   const schemeColor = (scheme: 'light' | 'dark', role: string, fallback: Color): Color => {
     const map = resolved[scheme];
@@ -412,8 +416,21 @@ export function generateBrandTheme(input: BrandThemeInput): BrandThemeResult {
   }
   sections.push(BRAND_THEME_END_MARKER);
 
-  const nextCssLf = `${baseCss.trimEnd()}\n\n${sections.join('\n\n')}\n`;
-  const contrast = checkTokensCssContrast(nextCssLf, { preset: input.preset });
+  const trimmedBase = baseCss.trimEnd();
+  const nextCssLf = `${trimmedBase}\n\n${sections.join('\n\n')}\n`;
+  const brandInner = `\n\n${sections.slice(1, -1).join('\n\n')}\n\n`;
+  const brandContentStartLine = lineAtOffset(trimmedBase, trimmedBase.length) + 2;
+  const nextOrder = (segmentedBase.generatedRules.at(-1)?.order ?? -1) + 1;
+  const brandParsed = parseGeneratedBlock(brandInner, brandContentStartLine, 'strict', nextOrder);
+  const contrast = checkSegmentedTokensCssContrast(
+    {
+      generatedRules: [...segmentedBase.generatedRules, ...brandParsed.rules],
+      appRegions: segmentedBase.appRegions,
+      violations: [...segmentedBase.violations, ...brandParsed.violations],
+      hasManagedMarkers: segmentedBase.hasManagedMarkers,
+    },
+    { preset: input.preset },
+  );
 
   // Pre-existing app-region conflicts are reported but do not block the write; any failing
   // generated-block pair or newly introduced app-region conflict refuses with no writes.

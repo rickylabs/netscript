@@ -62,6 +62,9 @@ export function createUiUpdateCommand(
             ? ` (+${result.keptTokens.length - 8} more)`
             : '';
           print(`  kept local overrides: ${preview}${extra}`);
+          print(
+            '  note: local overrides outside the managed block are reported as `cannot verify` by `netscript tokens check`. Apply brand colors with `netscript ui:theme --primary <color>`, or move custom overrides into `tokens/semantic.tokens.json` and run `netscript tokens build`, then remove the inline overrides from `assets/tokens.css`.',
+          );
         }
         if (result.updatedTokens.length > 0) {
           const preview = result.updatedTokens.slice(0, 8).join(', ');

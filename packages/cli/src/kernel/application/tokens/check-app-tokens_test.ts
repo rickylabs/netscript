@@ -84,7 +84,7 @@ Deno.test('tokens check fails on low-contrast *-fg and low-contrast focus ring',
   const err = await assertRejects(() => cmd.parse(['check']), Error, 'Token contrast check failed');
   assertStringIncludes(err.message, 'ring/');
 
-  // Valid CSS with --json prints machine-readable report
+  // Valid CSS with --json prints machine-readable report including advisory flag
   const okFs = new MemoryFileSystemAdapter();
   await okFs.writeFile('/app/deno.json', '{}');
   await okFs.createDir('/app/routes');
@@ -99,7 +99,41 @@ Deno.test('tokens check fails on low-contrast *-fg and low-contrast focus ring',
   await okCmd.parse(['check', '--json']);
   const parsed = JSON.parse(jsonLines.join('\n'));
   assertEquals(parsed.pass, true);
+  assertEquals(parsed.advisory, true);
   assertEquals(parsed.report.failures, []);
+
+  // Plain text pass output states advisory best-effort static check
+  const textLines: string[] = [];
+  const textCmd = createTokensCommand({
+    fs: okFs,
+    tokenEngine,
+    resolveUiAppRoot: () => Promise.resolve('/app'),
+    print: (line) => textLines.push(line),
+  });
+  await textCmd.parse(['check']);
+  assertStringIncludes(textLines.join('\n'), 'advisory best-effort static check');
+  assertStringIncludes(textLines.join('\n'), 'does not guarantee rendered contrast');
+
+  // Cannot-verify-only failure headline distinguishes unverified items from below-AA ratios
+  const unverifiedFs = new MemoryFileSystemAdapter();
+  await unverifiedFs.writeFile('/app/deno.json', '{}');
+  await unverifiedFs.createDir('/app/routes');
+  await unverifiedFs.writeFile(
+    '/app/assets/tokens.css',
+    `${baseCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`,
+  );
+  const unverifiedCmd = createTokensCommand({
+    fs: unverifiedFs,
+    tokenEngine,
+    resolveUiAppRoot: () => Promise.resolve('/app'),
+    print: () => {},
+  });
+  const unverifiedErr = await assertRejects(
+    () => unverifiedCmd.parse(['check']),
+    Error,
+    'could not be verified',
+  );
+  assertEquals(unverifiedErr.message.includes('fell below WCAG AA'), false);
 });
 
 Deno.test('#2869: tokens check rejects symlinked assets/tokens.css before any outside read', async () => {

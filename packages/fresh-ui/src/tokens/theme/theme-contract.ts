@@ -191,9 +191,23 @@ export interface TopLevelCssBlock {
   readonly body: string;
 }
 
+/** One parsed single selector in NetScript's finite generated selector grammar. */
+export interface ParsedGeneratedSelector {
+  readonly raw: string;
+  readonly isRoot: boolean;
+  readonly theme?: string;
+  readonly flavor?: string;
+  readonly scheme?: CssTokenScheme;
+  readonly notTheme?: boolean;
+  readonly notFlavor?: boolean;
+  readonly notSchemeDark?: boolean;
+  readonly specificity: number;
+}
+
 /** One strictly validated NetScript-generated CSS rule block. */
 export interface GeneratedCssRule {
   readonly selectors: readonly string[];
+  readonly parsedSelectors: readonly ParsedGeneratedSelector[];
   readonly nsDeclarations: Readonly<Record<string, string>>;
   readonly supportsLayer?: GeneratedSupportsLayer;
   readonly sourceHeader: string;

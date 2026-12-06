@@ -102,6 +102,7 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   assertEquals(payload.lightPrimary, '#2563eb');
   assertEquals(typeof payload.lightPrimaryFg, 'string');
   assertEquals(typeof payload.darkPrimaryFg, 'string');
+  assertEquals(payload.contrast.advisory, true);
   assertEquals(payload.contrast.failures, []);
   assertEquals(await fs.readFile('/app/assets/tokens.css'), studioCss);
 
@@ -144,11 +145,13 @@ Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *Primar
   });
   await warnCmd.parse(['--primary', '#2563eb', '--dry-run']);
   const warnOutput = warnLines.join('\n');
+  assertStringIncludes(warnOutput, 'advisory best-effort static check');
   assertStringIncludes(warnOutput, 'warning:');
   assertStringIncludes(
     warnOutput,
-    '`netscript tokens check` will fail until they are moved or removed',
+    '`netscript tokens check` will fail until they are moved to `netscript ui:theme --primary <color>`',
   );
+  assertStringIncludes(warnOutput, '`tokens/semantic.tokens.json` + `netscript tokens build`');
   assertStringIncludes(warnOutput, checkBefore.report.failures[0].reason!);
 
   // P2-B decoy in app CSS behaves identically to a clean studio-utility app.

@@ -78,6 +78,7 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               radius: result.brand.radius,
               font: result.brand.font,
               contrast: {
+                advisory: true,
                 checks: result.brand.contrast.checks,
                 passed: result.brand.contrast.passed,
                 failures: result.brand.contrast.failures,
@@ -102,11 +103,11 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
       if (result.brand.radius) print(`  radius: ${result.brand.radius}`);
       if (result.brand.font) print(`  font: ${result.brand.font}`);
       print(
-        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed.`,
+        `  contrast: ${result.brand.contrast.passed}/${result.brand.contrast.checks} WCAG AA pairs passed (advisory best-effort static check — a pass does not guarantee rendered contrast).`,
       );
       if (result.brand.contrast.failures.length > 0) {
         print(
-          `  warning: ${result.brand.contrast.failures.length} pre-existing app-region conflict(s) remain in ${result.target}; \`netscript tokens check\` will fail until they are moved or removed:`,
+          `  warning: ${result.brand.contrast.failures.length} pre-existing app-region conflict(s) remain in ${result.target}; \`netscript tokens check\` will fail until they are moved to \`netscript ui:theme --primary <color>\` (or a semantic override in \`tokens/semantic.tokens.json\` + \`netscript tokens build\`) or removed from ${result.target}:`,
         );
         for (const failure of result.brand.contrast.failures) {
           print(

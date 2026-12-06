@@ -495,11 +495,17 @@ Deno.test('all 24 shipped presets pass CSS *-fg (>= 4.5:1) and focus ring (>= 3:
   }
 });
 
-Deno.test('CSS contrast checker rejects failing *-fg (< 4.5:1) and ring (< 3:1) in Light or Dark', async () => {
-  const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
-  const studioCss = await Deno.readTextFile(
+let studioCssFixture: string | undefined;
+async function loadStudioCss(): Promise<string> {
+  studioCssFixture ??= await Deno.readTextFile(
     new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
   );
+  return studioCssFixture;
+}
+
+Deno.test('CSS contrast checker rejects failing *-fg (< 4.5:1) and ring (< 3:1) in Light or Dark', async () => {
+  const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
+  const studioCss = await loadStudioCss();
 
   const badFgLight =
     `${studioCss}\n:root,\n[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']) {\n  --ns-primary: #2563eb;\n  --ns-primary-fg: #3b82f6;\n}\n`;
@@ -529,9 +535,7 @@ Deno.test('CSS contrast checker enforces strict generated-block grammar, preambl
   const { MANAGED_TOKENS_END_MARKER, MANAGED_TOKENS_START_MARKER } = await import(
     '../../src/tokens/theme/theme-contract.ts'
   );
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   const lightSel = "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
 
   // Valid @charset and comment preamble before managed block passes cleanly.
@@ -603,9 +607,7 @@ Deno.test('CSS contrast checker enforces strict generated-block grammar, preambl
 
 Deno.test('CSS contrast checker closes all P2-A bypass shapes, app-region lexical conflicts, and P2-B decoy without false positives', async () => {
   const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   const L = "[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
   const D = "[data-theme='studio'][data-flavor='utility'][data-scheme='dark']";
   const FAIL_L = `${L} {\n  --ns-primary-fg: #3a3a3a;\n}`;
@@ -823,4 +825,49 @@ Deno.test('CSS contrast checker closes all P2-A bypass shapes, app-region lexica
     '@media (min-width: 768px) { .card { background: var(--ns-card); color: var(--ns-fg); --ns-space-4: 20px; } }',
   ].join('\n');
   assertEquals(checkTokensCssContrast(realisticAppCss).failures, []);
+
+  // Memoized var() DAG (depth 20, two refs per level) resolves cleanly without exponential blowup,
+  // while excessive var() depth (> 32) and wide expansion budgets (> 256) fail closed with cannot verify.
+  let dagDecl = '  --ns-dag-0: #ffffff;\n';
+  for (let i = 1; i <= 20; i++) {
+    dagDecl += `  --ns-dag-${i}: color-mix(in srgb, var(--ns-dag-${i - 1}), var(--ns-dag-${
+      i - 1
+    }));\n`;
+  }
+  dagDecl += '  --ns-primary-fg: var(--ns-dag-20);\n';
+  assertEquals(checkTokensCssContrast(`${studioCss}\n${L} {\n${dagDecl}}\n`).failures, []);
+
+  let deepDecl = '  --ns-deep-0: #ffffff;\n';
+  for (let i = 1; i <= 40; i++) deepDecl += `  --ns-deep-${i}: var(--ns-deep-${i - 1});\n`;
+  deepDecl += '  --ns-primary-fg: var(--ns-deep-40);\n';
+  const deepReport = checkTokensCssContrast(`${studioCss}\n${L} {\n${deepDecl}}\n`);
+  assertEquals(
+    deepReport.failures.some((row) =>
+      (row.reason ?? '').includes('cannot verify') &&
+      (row.reason ?? '').includes('maximum depth')
+    ),
+    true,
+  );
+
+  let wideDecl = '';
+  for (let i = 0; i < 270; i++) wideDecl += `  --ns-wide-${i}: #ffffff;\n`;
+  let level = Array.from({ length: 270 }, (_, i) => `var(--ns-wide-${i})`);
+  while (level.length > 1) {
+    const next: string[] = [];
+    for (let i = 0; i < level.length; i += 2) {
+      next.push(
+        i + 1 < level.length ? `color-mix(in srgb, ${level[i]}, ${level[i + 1]})` : level[i],
+      );
+    }
+    level = next;
+  }
+  wideDecl += `  --ns-primary-fg: ${level[0]};\n`;
+  const wideReport = checkTokensCssContrast(`${studioCss}\n${L} {\n${wideDecl}}\n`);
+  assertEquals(
+    wideReport.failures.some((row) =>
+      (row.reason ?? '').includes('cannot verify') &&
+      (row.reason ?? '').includes('expansion budget')
+    ),
+    true,
+  );
 });

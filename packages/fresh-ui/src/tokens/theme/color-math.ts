@@ -1,6 +1,25 @@
 import Color from 'npm:colorjs.io@0.5.2';
 import type { CssTokenScheme } from './theme-contract.ts';
 
+const MAX_LITERAL_COLOR_CACHE = 4096;
+const literalColorCache = new Map<string, Color | null>();
+
+function parseCachedLiteralSrgb(trimmed: string): Color | undefined {
+  const cached = literalColorCache.get(trimmed);
+  if (cached !== undefined) return cached ?? undefined;
+  let parsed: Color | null = null;
+  try {
+    parsed = toSrgb(new Color(trimmed));
+  } catch {
+    parsed = null;
+  }
+  if (literalColorCache.size >= MAX_LITERAL_COLOR_CACHE) {
+    literalColorCache.clear();
+  }
+  literalColorCache.set(trimmed, parsed);
+  return parsed ?? undefined;
+}
+
 /** Gamut-map any Color.js value into sRGB using CSS gamut mapping. */
 export function toSrgb(color: Color): Color {
   const srgb = color.to('srgb');
@@ -11,6 +30,18 @@ export function toSrgb(color: Color): Color {
 /** Alpha-composite a translucent foreground over an opaque background in premultiplied sRGB. */
 export function sourceOver(foreground: Color, background: Color): Color {
   const alpha = Number(foreground.alpha);
+  if (
+    foreground.spaceId === 'srgb' &&
+    background.spaceId === 'srgb' &&
+    Number(background.alpha) >= 1
+  ) {
+    if (alpha >= 1) return foreground;
+    if (alpha <= 0) return background;
+    const [fr, fg, fb] = foreground.coords;
+    const [br, bg, bb] = background.coords;
+    const inv = 1 - alpha;
+    return new Color('srgb', [fr * alpha + br * inv, fg * alpha + bg * inv, fb * alpha + bb * inv]);
+  }
   const solid = foreground.clone();
   solid.alpha = 1;
   return background.range(solid, { space: 'srgb', premultiplied: true })(alpha).to('srgb');
@@ -18,6 +49,13 @@ export function sourceOver(foreground: Color, background: Color): Color {
 
 /** Render an opaque 6-digit hex string in sRGB gamut. */
 export function hexOf(color: Color): string {
+  if (color.spaceId === 'srgb' && Number(color.alpha) >= 1) {
+    const [r, g, b] = color.coords;
+    if (r >= 0 && r <= 1 && g >= 0 && g <= 1 && b >= 0 && b <= 1) {
+      const hex = (v: number): string => Math.round(v * 255).toString(16).padStart(2, '0');
+      return `#${hex(r)}${hex(g)}${hex(b)}`;
+    }
+  }
   return toSrgb(color).toString({ format: 'hex', collapse: false });
 }
 
@@ -120,19 +158,34 @@ export function collectReferencedCustomProps(expression: string): readonly strin
   return [...refs];
 }
 
+/** Maximum nested `var()` chain depth allowed before failing closed with `cannot verify`. */
+export const MAX_VAR_RESOLUTION_DEPTH = 32;
+/** Maximum total `var()` expansions per token resolution before failing closed with `cannot verify`. */
+export const MAX_VAR_RESOLUTION_VISITS = 256;
+
+/** Mutable recursion budget shared across a single `resolveCssColorExpression` evaluation. */
+export interface VarResolutionBudget {
+  visits: number;
+  exceeded?: string;
+}
+
 /**
  * Resolve a NetScript-generated CSS color expression (`hex`, `oklch`, `rgba`, `var(--ns-*)`,
  * `color-mix(...)`) to gamut-mapped sRGB.
  *
- * Returns `undefined` for cycles, undefined vars, or unsupported syntax such as relative color
- * expressions (`rgb(from ...)`), allowing callers to fail closed.
+ * Returns `undefined` for cycles, undefined vars, unsupported syntax such as relative color
+ * expressions (`rgb(from ...)`), or when `var()` resolution exceeds `MAX_VAR_RESOLUTION_DEPTH`
+ * or `MAX_VAR_RESOLUTION_VISITS` (recording the reason in `budget.exceeded`).
  */
 export function resolveCssColorExpression(
   expression: string,
   customProps: Readonly<Record<string, string>>,
   _scheme: CssTokenScheme = 'light',
   stack: ReadonlySet<string> = new Set(),
+  memo?: Map<string, Color | null>,
+  budget?: VarResolutionBudget,
 ): Color | undefined {
+  if (budget?.exceeded) return undefined;
   const trimmed = expression.trim();
   if (!trimmed) return undefined;
   if (trimmed.toLowerCase() === 'transparent') {
@@ -145,13 +198,34 @@ export function resolveCssColorExpression(
     if (parts.length !== 1) return undefined;
     const propName = parts[0]?.trim() ?? '';
     if (!/^--[a-zA-Z0-9_-]+$/.test(propName)) return undefined;
+    if (budget) {
+      if (stack.size >= MAX_VAR_RESOLUTION_DEPTH) {
+        budget.exceeded =
+          `var() resolution exceeded maximum depth (${MAX_VAR_RESOLUTION_DEPTH}) at ${propName}`;
+        return undefined;
+      }
+      if (++budget.visits > MAX_VAR_RESOLUTION_VISITS) {
+        budget.exceeded =
+          `var() resolution exceeded maximum expansion budget (${MAX_VAR_RESOLUTION_VISITS}) at ${propName}`;
+        return undefined;
+      }
+    }
+    if (memo?.has(propName)) return memo.get(propName) ?? undefined;
     if (stack.has(propName)) return undefined;
     const nextStack = new Set(stack);
     nextStack.add(propName);
     const target = customProps[propName];
-    return target !== undefined
-      ? resolveCssColorExpression(target, customProps, _scheme, nextStack)
+    const resolved = target !== undefined
+      ? resolveCssColorExpression(target, customProps, _scheme, nextStack, memo, budget)
       : undefined;
+    if (memo && !budget?.exceeded) {
+      if (resolved !== undefined) {
+        memo.set(propName, resolved);
+      } else if (stack.size === 0) {
+        memo.set(propName, null);
+      }
+    }
+    return resolved;
   }
 
   if (hasBalancedOuterParens(trimmed, 'color-mix(')) {
@@ -163,9 +237,10 @@ export function resolveCssColorExpression(
     const space = spaceMatch[1].toLowerCase();
     const arg1 = splitMixArgument(parts[1]);
     const arg2 = splitMixArgument(parts[2]);
-    const c1 = resolveCssColorExpression(arg1.colorExpr, customProps, _scheme, stack);
-    const c2 = resolveCssColorExpression(arg2.colorExpr, customProps, _scheme, stack);
-    if (!c1 || !c2) return undefined;
+    const c1 = resolveCssColorExpression(arg1.colorExpr, customProps, _scheme, stack, memo, budget);
+    if (!c1 || budget?.exceeded) return undefined;
+    const c2 = resolveCssColorExpression(arg2.colorExpr, customProps, _scheme, stack, memo, budget);
+    if (!c2 || budget?.exceeded) return undefined;
 
     const p1 = arg1.percent ?? (arg2.percent === undefined ? 50 : 100 - arg2.percent);
     const p2 = arg2.percent ?? (arg1.percent === undefined ? 50 : 100 - arg1.percent);
@@ -180,9 +255,5 @@ export function resolveCssColorExpression(
     return toSrgb(mixed);
   }
 
-  try {
-    return toSrgb(new Color(trimmed));
-  } catch {
-    return undefined;
-  }
+  return parseCachedLiteralSrgb(trimmed);
 }

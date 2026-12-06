@@ -116,7 +116,7 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
         print(JSON.stringify(result, null, 2));
       } else if (result.pass) {
         print(
-          `Token contrast check passed for ${result.target}: ${result.report.passed}/${result.report.checks} pairs passed (>= 4.5:1 text, >= 3:1 focus ring).`,
+          `Token contrast check passed for ${result.target}: ${result.report.passed}/${result.report.checks} pairs passed (>= 4.5:1 text, >= 3:1 focus ring; advisory best-effort static check — a pass does not guarantee rendered contrast).`,
         );
       }
       if (!result.pass) {

@@ -1,9 +1,18 @@
-import { parseGeneratedSelector } from './css-syntax.ts';
+import {
+  countNewlines,
+  lineAtOffset,
+  parseGeneratedSelector,
+  scanAllowedPreamble,
+  skipWsAndComments,
+} from './css-syntax.ts';
 import type {
   GeneratedCssRule,
   GeneratedCssViolation,
   GeneratedSupportsLayer,
+  ParsedGeneratedSelector,
 } from './theme-contract.ts';
+
+export { countNewlines, lineAtOffset, scanAllowedPreamble, skipWsAndComments };
 
 /** Exact `@supports` headers emitted by NetScript's token compiler and brand generator. */
 const GENERATED_SUPPORTS_HEADERS: Readonly<Record<string, GeneratedSupportsLayer>> = {
@@ -13,72 +22,18 @@ const GENERATED_SUPPORTS_HEADERS: Readonly<Record<string, GeneratedSupportsLayer
   '@supports (animation-timing-function: linear(0, 1))': 'linear-easing',
 };
 
-/** Compute 1-based line number for a character offset in LF-normalized text. */
-export function lineAtOffset(text: string, offset: number): number {
-  let line = 1;
-  const end = Math.min(offset, text.length);
-  for (let i = 0; i < end; i++) if (text[i] === '\n') line++;
-  return line;
-}
-
 const makeViolation = (line: number, reason: string, token?: string): GeneratedCssViolation => ({
   line,
   reason,
   ...(token ? { token } : {}),
 });
 
-/** Skip whitespace and closed CSS comments starting at `index`. */
-export function skipWsAndComments(
-  text: string,
-  index: number,
-  baseLine: number,
-): { readonly index: number; readonly error?: GeneratedCssViolation } {
-  let i = index;
-  while (i < text.length) {
-    while (i < text.length && /\s/.test(text[i])) i++;
-    if (text[i] === '/' && text[i + 1] === '*') {
-      const close = text.indexOf('*/', i + 2);
-      if (close === -1) {
-        const line = baseLine + lineAtOffset(text, i) - 1;
-        return {
-          index: text.length,
-          error: makeViolation(line, `cannot verify: unclosed comment at line ${line}`),
-        };
-      }
-      i = close + 2;
-      continue;
-    }
-    break;
-  }
-  return { index: i };
-}
-
-/** Validate preamble before the first generated block: only whitespace, comments, or `@charset`. */
-export function scanAllowedPreamble(
-  text: string,
-  baseLine: number,
-): { readonly endIndex: number; readonly violation?: GeneratedCssViolation } {
-  let i = 0;
-  while (i < text.length) {
-    const skipped = skipWsAndComments(text, i, baseLine);
-    if (skipped.error) return { endIndex: i, violation: skipped.error };
-    i = skipped.index;
-    if (i >= text.length) return { endIndex: i };
-    const charset = text.slice(i).match(/^@charset\s+(?:"[^"\r\n]*"|'[^'\r\n]*')\s*;/i);
-    if (charset) {
-      i += charset[0].length;
-      continue;
-    }
-    return { endIndex: i };
-  }
-  return { endIndex: i };
-}
-
 function validateGeneratedValue(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return 'empty declaration value';
   if (trimmed.includes('\\')) return 'backslash escape in generated declaration value';
-  if (/\blight-dark\s*\(/i.test(trimmed)) return 'light-dark() inside generated block';
+  const hasParen = trimmed.includes('(');
+  if (hasParen && /\blight-dark\s*\(/i.test(trimmed)) return 'light-dark() inside generated block';
   let paren = 0;
   let bracket = 0;
   let inString: string | null = null;
@@ -103,9 +58,11 @@ function validateGeneratedValue(value: string): string | undefined {
   if (inString) return 'unclosed string in generated declaration value';
   if (paren !== 0) return 'unbalanced parentheses in generated declaration value';
   if (bracket !== 0) return 'unbalanced brackets in generated declaration value';
-  for (const match of trimmed.matchAll(/\bvar\s*\(([^)]*)\)/gi)) {
-    if (!/^\s*--ns-[a-z0-9-]+\s*$/.test(match[1])) {
-      return `non-generated var(${match[1].trim()}) inside generated block`;
+  if (hasParen && /var\s*\(/i.test(trimmed)) {
+    for (const match of trimmed.matchAll(/\bvar\s*\(([^)]*)\)/gi)) {
+      if (!/^\s*--ns-[a-z0-9-]+\s*$/.test(match[1])) {
+        return `non-generated var(${match[1].trim()}) inside generated block`;
+      }
     }
   }
   return undefined;
@@ -121,17 +78,20 @@ function parseGeneratedRuleBody(
     error: makeViolation(line, msg, token),
   });
   let i = 0;
-  while (i < body.length) {
-    const skipped = skipWsAndComments(body, i, bodyBaseLine);
+  let line = bodyBaseLine;
+  const len = body.length;
+  while (i < len) {
+    const skipped = skipWsAndComments(body, i, line);
     if (skipped.error) return { nsDeclarations, error: skipped.error };
     i = skipped.index;
-    if (i >= body.length) break;
+    line = skipped.line;
+    if (i >= len) break;
 
     const declStart = i;
-    const declLine = bodyBaseLine + lineAtOffset(body, declStart) - 1;
+    const declLine = line;
     let inString: string | null = null;
     let semi = -1;
-    while (i < body.length) {
+    while (i < len) {
       const ch = body[i];
       if (inString) {
         if (ch === '\\') {
@@ -150,6 +110,11 @@ function parseGeneratedRuleBody(
         i++;
         continue;
       }
+      if (ch === '\n') {
+        line++;
+        i++;
+        continue;
+      }
       if (ch === '/' && body[i + 1] === '*') {
         const close = body.indexOf('*/', i + 2);
         if (close === -1) {
@@ -158,6 +123,7 @@ function parseGeneratedRuleBody(
             `cannot verify: unclosed comment in generated block at line ${declLine}`,
           );
         }
+        line += countNewlines(body, i + 2, close);
         i = close + 2;
         continue;
       }
@@ -226,20 +192,22 @@ function parseGeneratedRuleBody(
   return { nsDeclarations };
 }
 
-function readBalancedBlock(text: string, start: number, baseLine: number): {
+function readBalancedBlock(text: string, start: number, startLine: number): {
   readonly headerRaw: string;
   readonly body: string;
   readonly bodyBaseLine: number;
   readonly endIndex: number;
+  readonly endLine: number;
   readonly error?: GeneratedCssViolation;
 } {
   let i = start;
-  const startLine = baseLine + lineAtOffset(text, start) - 1;
+  let line = startLine;
   const fail = (msg: string) => ({
     headerRaw: '',
     body: '',
     bodyBaseLine: startLine,
     endIndex: text.length,
+    endLine: line,
     error: makeViolation(startLine, msg),
   });
   let inString: string | null = null;
@@ -254,6 +222,11 @@ function readBalancedBlock(text: string, start: number, baseLine: number): {
         return fail(`cannot verify: unclosed string in generated header at line ${startLine}`);
       }
       if (ch === inString) inString = null;
+      i++;
+      continue;
+    }
+    if (ch === '\n') {
+      line++;
       i++;
       continue;
     }
@@ -278,7 +251,7 @@ function readBalancedBlock(text: string, start: number, baseLine: number): {
     return fail(`cannot verify: unterminated rule header at line ${startLine}`);
   }
   const headerRaw = text.slice(start, braceStart).trim();
-  const bodyBaseLine = baseLine + lineAtOffset(text, braceStart + 1) - 1;
+  const bodyBaseLine = line;
   let depth = 0;
   inString = null;
   while (i < text.length) {
@@ -294,9 +267,15 @@ function readBalancedBlock(text: string, start: number, baseLine: number): {
       i++;
       continue;
     }
+    if (ch === '\n') {
+      line++;
+      i++;
+      continue;
+    }
     if (ch === '/' && text[i + 1] === '*') {
       const close = text.indexOf('*/', i + 2);
       if (close === -1) return fail(`cannot verify: unclosed comment at line ${startLine}`);
+      line += countNewlines(text, i + 2, close);
       i = close + 2;
       continue;
     }
@@ -307,7 +286,13 @@ function readBalancedBlock(text: string, start: number, baseLine: number): {
     }
     if (ch === '{') depth++;
     else if (ch === '}' && --depth === 0) {
-      return { headerRaw, body: text.slice(braceStart + 1, i), bodyBaseLine, endIndex: i + 1 };
+      return {
+        headerRaw,
+        body: text.slice(braceStart + 1, i),
+        bodyBaseLine,
+        endIndex: i + 1,
+        endLine: line,
+      };
     }
     i++;
   }
@@ -332,9 +317,11 @@ function parseSingleGeneratedRule(
     };
   }
   const selectors: string[] = [];
+  const parsedSelectors: ParsedGeneratedSelector[] = [];
   for (const part of headerRaw.split(',')) {
     const trimmed = part.trim();
-    if (!trimmed || !parseGeneratedSelector(trimmed)) {
+    const parsed = trimmed ? parseGeneratedSelector(trimmed) : undefined;
+    if (!trimmed || !parsed) {
       return {
         error: makeViolation(
           ruleLine,
@@ -343,6 +330,7 @@ function parseSingleGeneratedRule(
       };
     }
     selectors.push(trimmed);
+    parsedSelectors.push(parsed);
   }
   const parsedBody = parseGeneratedRuleBody(body, bodyBaseLine);
   if (parsedBody.error) return { error: parsedBody.error };
@@ -350,6 +338,7 @@ function parseSingleGeneratedRule(
   return {
     rule: {
       selectors,
+      parsedSelectors,
       nsDeclarations: parsedBody.nsDeclarations,
       supportsLayer,
       sourceHeader: supportsHeader ? `${supportsHeader} { ${normalizedHeader} }` : normalizedHeader,
@@ -380,20 +369,22 @@ export function parseGeneratedBlock(
   const violations: GeneratedCssViolation[] = [];
   let order = startOrder;
   let i = 0;
+  let line = baseLine;
   const stop = (offset: number, err?: GeneratedCssViolation) => {
     if (mode === 'strict' && err) violations.push(err);
     return { rules, violations, splitOffset: offset, nextOrder: order };
   };
 
   while (i < text.length) {
-    const skipped = skipWsAndComments(text, i, baseLine);
+    const skipped = skipWsAndComments(text, i, line);
     if (skipped.error) return stop(i, skipped.error);
     i = skipped.index;
+    line = skipped.line;
     if (i >= text.length) break;
 
     const blockStart = i;
-    const blockLine = baseLine + lineAtOffset(text, blockStart) - 1;
-    const block = readBalancedBlock(text, blockStart, baseLine);
+    const blockLine = line;
+    const block = readBalancedBlock(text, blockStart, blockLine);
     if (block.error) return stop(blockStart, block.error);
 
     if (block.headerRaw.startsWith('@')) {
@@ -412,13 +403,15 @@ export function parseGeneratedBlock(
       const nestedRules: GeneratedCssRule[] = [];
       let nestedOrder = order;
       let j = 0;
+      let innerCurLine = block.bodyBaseLine;
       while (j < block.body.length) {
-        const innerSkip = skipWsAndComments(block.body, j, block.bodyBaseLine);
+        const innerSkip = skipWsAndComments(block.body, j, innerCurLine);
         if (innerSkip.error) return stop(blockStart, innerSkip.error);
         j = innerSkip.index;
+        innerCurLine = innerSkip.line;
         if (j >= block.body.length) break;
-        const innerLine = block.bodyBaseLine + lineAtOffset(block.body, j) - 1;
-        const innerBlock = readBalancedBlock(block.body, j, block.bodyBaseLine);
+        const innerLine = innerCurLine;
+        const innerBlock = readBalancedBlock(block.body, j, innerLine);
         if (innerBlock.error) return stop(blockStart, innerBlock.error);
         const parsedInner = parseSingleGeneratedRule(
           innerBlock.headerRaw,
@@ -433,10 +426,12 @@ export function parseGeneratedBlock(
         nestedRules.push(parsedInner.rule);
         nestedOrder++;
         j = innerBlock.endIndex;
+        innerCurLine = innerBlock.endLine;
       }
       rules.push(...nestedRules);
       order = nestedOrder;
       i = block.endIndex;
+      line = block.endLine;
       continue;
     }
 
@@ -453,6 +448,7 @@ export function parseGeneratedBlock(
     rules.push(parsedRule.rule);
     order++;
     i = block.endIndex;
+    line = block.endLine;
   }
 
   return { rules, violations, splitOffset: text.length, nextOrder: order };

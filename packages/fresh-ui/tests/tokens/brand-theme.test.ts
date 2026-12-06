@@ -7,10 +7,23 @@ import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
 import { stripBrandThemeBlock } from '../../src/tokens/theme/brand-theme.ts';
 import { checkTokensCssContrast, generateBrandTheme } from '../../tokens.ts';
 
-Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix derivations and preserves all other tokens', async () => {
-  const studioCss = await Deno.readTextFile(
+let studioCssFixture: string | undefined;
+let terminalCssFixture: string | undefined;
+async function loadStudioCss(): Promise<string> {
+  studioCssFixture ??= await Deno.readTextFile(
     new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
   );
+  return studioCssFixture;
+}
+async function loadTerminalCss(): Promise<string> {
+  terminalCssFixture ??= await Deno.readTextFile(
+    new URL('../../registry/theme/presets/terminal.css', import.meta.url),
+  );
+  return terminalCssFixture;
+}
+
+Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix derivations and preserves all other tokens', async () => {
+  const studioCss = await loadStudioCss();
   const beforeTokens = resolveCssSchemeTokens(studioCss);
   const result = generateBrandTheme({
     existingCss: studioCss,
@@ -68,9 +81,7 @@ Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix der
 });
 
 Deno.test('generateBrandTheme refuses unsafe colors with clear contrast diagnostics', async () => {
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   for (
     const unsafe of ['#ffff00', '#fef08a', '#ffffff', '#eeeeee', '#000000', '#18181a', '#38bdf8']
   ) {
@@ -99,9 +110,7 @@ Deno.test('generateBrandTheme refuses unsafe colors with clear contrast diagnost
 });
 
 Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects invalid radius or unsafe font', async () => {
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   for (
     const [radius, expectedControl] of [
       ['sharp', '0px'],
@@ -172,9 +181,7 @@ Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects inv
 });
 
 Deno.test('generateBrandTheme reports pre-existing unverifiable constructs without blocking, while refusing new failures', async () => {
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   const withPreexistingUnverifiable = `${studioCss}\nbody { --ns-primary-fg: #3a3a3a; }\n`;
 
   // Pre-existing app-region conflict is reported in contrast.failures, but does not block valid branding.
@@ -202,9 +209,7 @@ Deno.test('generateBrandTheme reports pre-existing unverifiable constructs witho
 });
 
 Deno.test('generateBrandTheme ignores P2-B decoy app CSS and never suggests the refused color', async () => {
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   const withDecoy =
     `${studioCss}\n:root,\n[data-theme='marketing'] {\n  --brand-hero: #ff5500;\n}\n`;
   const clean = generateBrandTheme({ existingCss: studioCss, primary: '#2563eb' });
@@ -219,9 +224,7 @@ Deno.test('generateBrandTheme ignores P2-B decoy app CSS and never suggests the 
   assertEquals(checkTokensCssContrast(decoyed.css).failures, []);
 
   // Even when #2563eb itself is refused (coupled terminal surface), the error must not suggest #2563eb.
-  const terminalCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/terminal.css', import.meta.url),
-  );
+  const terminalCss = await loadTerminalCss();
   const coupledTerminal =
     `${terminalCss}\n[data-theme='terminal'][data-scheme='dark'] {\n  --ns-terminal-key-bg: #3b4252;\n  --ns-terminal-key-fg: var(--ns-primary);\n}\n`;
   const refused = assertThrows(
@@ -233,9 +236,7 @@ Deno.test('generateBrandTheme ignores P2-B decoy app CSS and never suggests the 
 });
 
 Deno.test('generateBrandTheme agrees with tokens check on terminal preset and refuses any newly failing pair', async () => {
-  const terminalCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/terminal.css', import.meta.url),
-  );
+  const terminalCss = await loadTerminalCss();
   const branded = generateBrandTheme({ existingCss: terminalCss, primary: '#2563eb' });
   const checked = checkTokensCssContrast(branded.css);
   assertEquals(checked.failures, []);
@@ -253,9 +254,7 @@ Deno.test('generateBrandTheme agrees with tokens check on terminal preset and re
 });
 
 Deno.test('generateBrandTheme preserves CRLF line endings when input uses CRLF', async () => {
-  const studioCss = await Deno.readTextFile(
-    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
-  );
+  const studioCss = await loadStudioCss();
   const crlfCss = studioCss.replaceAll('\n', '\r\n');
   const result = generateBrandTheme({ existingCss: crlfCss, primary: '#2563eb', radius: 'sharp' });
   assertEquals(/(^|[^\r])\n/.test(result.css), false, 'CRLF file must contain no bare LF');

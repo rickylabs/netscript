@@ -2,6 +2,7 @@ import { TOKEN_PRESETS } from '../domain/token-presets.ts';
 import {
   generatedSelectorSpecificity,
   matchesGeneratedSelector,
+  matchesParsedGeneratedSelector,
   parseGeneratedSelector,
 } from './css-syntax.ts';
 import { lineAtOffset, parseGeneratedBlock, scanAllowedPreamble } from './generated-grammar.ts';
@@ -18,6 +19,7 @@ import {
 export {
   generatedSelectorSpecificity,
   matchesGeneratedSelector,
+  matchesParsedGeneratedSelector,
   parseGeneratedBlock,
   parseGeneratedSelector,
 };
@@ -84,12 +86,24 @@ function locateMarkerPair(
   };
 }
 
+const MAX_SEGMENT_CACHE = 32;
+const segmentCache = new Map<string, SegmentedTokensCss>();
+
 /**
  * Segment `assets/tokens.css` strictly by NetScript markers (never CSS parsing for marked files),
  * validate the preamble before the first generated block, parse generated blocks strictly against
  * NetScript's grammar, and collect all remaining app regions for lexical conflict detection.
  */
 export function segmentTokensCss(css: string): SegmentedTokensCss {
+  const cached = segmentCache.get(css);
+  if (cached) return cached;
+  const result = segmentTokensCssUncached(css);
+  if (segmentCache.size >= MAX_SEGMENT_CACHE) segmentCache.clear();
+  segmentCache.set(css, result);
+  return result;
+}
+
+function segmentTokensCssUncached(css: string): SegmentedTokensCss {
   const normalized = css.replaceAll('\r\n', '\n');
   const violations: GeneratedCssViolation[] = [];
   const generatedRules: GeneratedCssRule[] = [];
@@ -274,9 +288,8 @@ export function resolveActivePresetContext(
     let darkSelectors: readonly string[] | undefined;
     for (const rule of generatedRules) {
       if (rule.supportsLayer) continue;
-      for (const selector of rule.selectors) {
-        const parsed = parseGeneratedSelector(selector);
-        if (!parsed || parsed.theme !== language || parsed.flavor !== flavor) continue;
+      for (const parsed of rule.parsedSelectors) {
+        if (parsed.theme !== language || parsed.flavor !== flavor) continue;
         if (!lightSelectors && parsed.notSchemeDark) lightSelectors = rule.selectors;
         if (!darkSelectors && parsed.scheme === 'dark') darkSelectors = rule.selectors;
       }
@@ -315,13 +328,11 @@ export function resolveActivePresetContext(
   >();
   for (const rule of generatedRules) {
     if (rule.supportsLayer) continue;
-    if (!rule.selectors.includes(':root')) continue;
+    if (!rule.parsedSelectors.some((parsed) => parsed.isRoot)) continue;
     // Within one rule, prefer an explicit flavored preset selector over its unflavored fallback alias.
-    const ruleCandidates = rule.selectors
-      .map((selector) => parseGeneratedSelector(selector))
-      .filter((parsed): parsed is NonNullable<typeof parsed> =>
-        Boolean(parsed && parsed.theme && parsed.theme !== 'light' && parsed.theme !== 'dark')
-      );
+    const ruleCandidates = rule.parsedSelectors.filter((parsed) =>
+      Boolean(parsed.theme && parsed.theme !== 'light' && parsed.theme !== 'dark')
+    );
     const chosen = ruleCandidates.find((candidate) => candidate.flavor !== undefined) ??
       ruleCandidates[0];
     if (!chosen || !chosen.theme) continue;

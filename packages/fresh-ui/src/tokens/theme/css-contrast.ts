@@ -6,9 +6,14 @@ import {
   hexOf,
   resolveCssColorExpression,
   sourceOver,
+  type VarResolutionBudget,
 } from './color-math.ts';
 import { evaluateGeneratedMatrix, type ResolvedSchemeMap } from './css-cascade.ts';
-import { resolveActivePresetContext, segmentTokensCss } from './generated-blocks.ts';
+import {
+  resolveActivePresetContext,
+  type SegmentedTokensCss,
+  segmentTokensCss,
+} from './generated-blocks.ts';
 import type {
   CheckTokensCssContrastOptions,
   CssContrastFailure,
@@ -112,7 +117,14 @@ export function checkTokensCssContrast(
   css: string,
   options?: CheckTokensCssContrastOptions,
 ): CssTokenContrastReport {
-  const segmented = segmentTokensCss(css);
+  return checkSegmentedTokensCssContrast(segmentTokensCss(css), options);
+}
+
+/** Evaluate WCAG AA contrast from an already-segmented token stylesheet. */
+export function checkSegmentedTokensCssContrast(
+  segmented: SegmentedTokensCss,
+  options?: CheckTokensCssContrastOptions,
+): CssTokenContrastReport {
   const results: CssContrastMeasurement[] = [];
   const failures: CssContrastFailure[] = [];
   const checkedCustomProps = new Set<string>(CORE_CHECKED_PROPS);
@@ -190,13 +202,43 @@ export function checkTokensCssContrast(
     const tokens = map.nsTokens;
     const customProps = map.customProps;
     const selectors = map.selectors;
+    const resolvedVarMemo = new Map<string, Color | null>();
+    const resolvedRoleCache = new Map<
+      string,
+      { readonly color: Color | undefined; readonly exceeded?: string }
+    >();
+    const resolveRoleColor = (
+      role: string,
+    ): { readonly color: Color | undefined; readonly exceeded?: string } => {
+      const cached = resolvedRoleCache.get(role);
+      if (cached !== undefined) return cached;
+      const expr = tokens[role];
+      if (!expr) {
+        const empty = { color: undefined };
+        resolvedRoleCache.set(role, empty);
+        return empty;
+      }
+      const budget: VarResolutionBudget = { visits: 0 };
+      const color = resolveCssColorExpression(
+        expr,
+        customProps,
+        scheme,
+        new Set(),
+        resolvedVarMemo,
+        budget,
+      );
+      const result = budget.exceeded ? { color: undefined, exceeded: budget.exceeded } : { color };
+      resolvedRoleCache.set(role, result);
+      return result;
+    };
     checkedCustomProps.add('--ns-bg');
     const groundExpr = tokens.bg;
-    const ground = groundExpr
-      ? resolveCssColorExpression(groundExpr, customProps, scheme)
-      : undefined;
+    const groundRes = resolveRoleColor('bg');
+    const ground = groundRes.color;
     if (!ground || Number(ground.alpha) < 1) {
-      const reason = !ground
+      const reason = groundRes.exceeded
+        ? `cannot verify --ns-bg (${groundRes.exceeded})`
+        : !ground
         ? unresolvableReason('bg', groundExpr, selectors['--ns-bg'])
         : `cannot resolve opaque --ns-bg ("${groundExpr}") declared in selector "${
           selectors['--ns-bg'] ?? ':root'
@@ -230,19 +272,25 @@ export function checkTokensCssContrast(
 
       const fgExpr = tokens[foregroundRole];
       const bgExpr = tokens[backgroundRole];
-      const fgRaw = fgExpr ? resolveCssColorExpression(fgExpr, customProps, scheme) : undefined;
-      const bgRaw = bgExpr ? resolveCssColorExpression(bgExpr, customProps, scheme) : undefined;
+      const fgRes = resolveRoleColor(foregroundRole);
+      const bgRes = resolveRoleColor(backgroundRole);
+      const fgRaw = fgRes.color;
+      const bgRaw = bgRes.color;
 
       if (!fgRaw || !bgRaw) {
         const reasons: string[] = [];
         if (!fgRaw) {
           reasons.push(
-            unresolvableReason(foregroundRole, fgExpr, selectors[`--ns-${foregroundRole}`]),
+            fgRes.exceeded
+              ? `cannot verify --ns-${foregroundRole} (${fgRes.exceeded})`
+              : unresolvableReason(foregroundRole, fgExpr, selectors[`--ns-${foregroundRole}`]),
           );
         }
         if (!bgRaw) {
           reasons.push(
-            unresolvableReason(backgroundRole, bgExpr, selectors[`--ns-${backgroundRole}`]),
+            bgRes.exceeded
+              ? `cannot verify --ns-${backgroundRole} (${bgRes.exceeded})`
+              : unresolvableReason(backgroundRole, bgExpr, selectors[`--ns-${backgroundRole}`]),
           );
         }
         failedPairs.add(`${scheme}/${pair}`);

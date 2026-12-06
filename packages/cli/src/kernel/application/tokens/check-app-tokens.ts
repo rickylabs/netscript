@@ -21,6 +21,8 @@ export interface CheckAppTokensInput {
 export interface CheckAppTokensResult {
   readonly target: string;
   readonly pass: boolean;
+  /** Marks the contrast check as a best-effort static check; a pass does not guarantee rendered contrast. */
+  readonly advisory: true;
   readonly report: CssTokenContrastReport;
 }
 
@@ -29,6 +31,19 @@ export function formatTokenContrastFailures(
   target: string,
   report: CssTokenContrastReport,
 ): string {
+  const belowAaCount = report.failures.filter((failure) => !failure.reason).length;
+  const unverifiedCount = report.failures.length - belowAaCount;
+  let headline: string;
+  if (belowAaCount > 0 && unverifiedCount > 0) {
+    headline =
+      `Token contrast check failed for ${target}: ${belowAaCount} pair(s) fell below WCAG AA thresholds (>= 4.5:1 text, >= 3:1 focus ring) and ${unverifiedCount} item(s) could not be verified (${report.checks} checked).`;
+  } else if (belowAaCount > 0) {
+    headline =
+      `Token contrast check failed for ${target}: ${belowAaCount} of ${report.checks} pairs fell below WCAG AA thresholds (>= 4.5:1 text, >= 3:1 focus ring).`;
+  } else {
+    headline =
+      `Token contrast check failed for ${target}: ${unverifiedCount} item(s) could not be verified (${report.checks} checked).`;
+  }
   const lines = report.failures.map((failure) =>
     failure.reason
       ? `  - [${failure.scheme}] ${failure.pair}: ${failure.reason}`
@@ -36,10 +51,7 @@ export function formatTokenContrastFailures(
         failure.ratio.toFixed(2)
       }:1 < ${failure.minimum}:1 (${failure.foreground} on ${failure.background})`
   );
-  return [
-    `Token contrast check failed for ${target}: ${report.failures.length} of ${report.checks} pairs fell below WCAG AA thresholds (>= 4.5:1 text, >= 3:1 focus ring).`,
-    ...lines,
-  ].join('\n');
+  return [headline, ...lines].join('\n');
 }
 
 /**
@@ -83,6 +95,7 @@ export async function checkAppTokens(
   return {
     target,
     pass: report.failures.length === 0,
+    advisory: true,
     report,
   };
 }

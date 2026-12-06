@@ -1,8 +1,9 @@
+import { collectReferencedCustomProps } from './color-math.ts';
 import {
-  generatedSelectorSpecificity,
-  matchesGeneratedSelector,
+  matchesParsedGeneratedSelector,
   parseGeneratedBlock,
   resolveActivePresetContext,
+  type SegmentedTokensCss,
   segmentTokensCss,
 } from './generated-blocks.ts';
 import type {
@@ -32,24 +33,22 @@ export interface EvaluatedMatrixCell {
 
 function collectCellWinners(
   rules: readonly GeneratedCssRule[],
-  attrs: { readonly theme?: string; readonly flavor?: string; readonly scheme?: CssTokenScheme },
+  matchSpecs: readonly number[],
   activeSupports: ReadonlySet<GeneratedSupportsLayer>,
+  roleFilter?: ReadonlySet<string>,
 ): ResolvedSchemeMap {
   const winners = new Map<
     string,
     { value: string; specificity: number; order: number; selector: string }
   >();
 
-  for (const rule of rules) {
-    if (rule.supportsLayer && !activeSupports.has(rule.supportsLayer)) continue;
-    let bestSpec = -1;
-    for (const selector of rule.selectors) {
-      if (matchesGeneratedSelector(selector, attrs)) {
-        bestSpec = Math.max(bestSpec, generatedSelectorSpecificity(selector));
-      }
-    }
+  for (let idx = 0; idx < rules.length; idx++) {
+    const bestSpec = matchSpecs[idx];
     if (bestSpec < 0) continue;
+    const rule = rules[idx];
+    if (rule.supportsLayer && !activeSupports.has(rule.supportsLayer)) continue;
     for (const [role, value] of Object.entries(rule.nsDeclarations)) {
+      if (roleFilter && !roleFilter.has(role)) continue;
       const previous = winners.get(role);
       if (
         !previous || bestSpec > previous.specificity ||
@@ -77,6 +76,71 @@ function collectCellWinners(
   return { nsTokens, customProps, selectors };
 }
 
+function matchRuleSpecificities(
+  rules: readonly GeneratedCssRule[],
+  attrs: { readonly theme?: string; readonly flavor?: string; readonly scheme?: CssTokenScheme },
+): number[] {
+  const specs = new Array<number>(rules.length);
+  for (let i = 0; i < rules.length; i++) {
+    let bestSpec = -1;
+    for (const parsed of rules[i].parsedSelectors) {
+      if (matchesParsedGeneratedSelector(parsed, attrs) && parsed.specificity > bestSpec) {
+        bestSpec = parsed.specificity;
+      }
+    }
+    specs[i] = bestSpec;
+  }
+  return specs;
+}
+
+/**
+ * Collect every `--ns-*` role that can participate in WCAG contrast checks (core surfaces/text/ring,
+ * `*-fg` pairs and their candidate bases, plus their transitive `var(--ns-*)` closure across all
+ * generated rules). Roles outside this set cannot affect any contrast check or resolution outcome.
+ */
+function collectContrastRelevantRoles(rules: readonly GeneratedCssRule[]): Set<string> {
+  const seeds = new Set<string>(['bg', 'fg', 'surface', 'card', 'muted', 'muted-fg', 'ring']);
+  const refsByRole = new Map<string, string[]>();
+  for (const rule of rules) {
+    for (const [role, value] of Object.entries(rule.nsDeclarations)) {
+      if (role.endsWith('-fg')) {
+        seeds.add(role);
+        const base = role.slice(0, -'-fg'.length);
+        seeds.add(base);
+        seeds.add(`${base}-bg`);
+        seeds.add(`${base}-hover`);
+      }
+      if (value.includes('var(')) {
+        const refs = collectReferencedCustomProps(value);
+        if (refs.length > 0) {
+          let list = refsByRole.get(role);
+          if (!list) {
+            list = [];
+            refsByRole.set(role, list);
+          }
+          for (const ref of refs) {
+            if (ref.startsWith('--ns-')) list.push(ref.slice('--ns-'.length));
+          }
+        }
+      }
+    }
+  }
+  const relevant = new Set<string>(seeds);
+  const queue = [...seeds];
+  while (queue.length > 0) {
+    const role = queue.pop()!;
+    const refs = refsByRole.get(role);
+    if (!refs) continue;
+    for (const target of refs) {
+      if (!relevant.has(target)) {
+        relevant.add(target);
+        queue.push(target);
+      }
+    }
+  }
+  return relevant;
+}
+
 function powerSet<T>(items: readonly T[]): T[][] {
   const result: T[][] = [[]];
   for (const item of items) {
@@ -91,11 +155,17 @@ function powerSet<T>(items: readonly T[]): T[][] {
 /**
  * Evaluate NetScript-generated CSS rules under the full scheme matrix:
  * `{data-scheme: light, dark, unpinned} × {prefers-color-scheme: light, dark} × P(supportsLayers)`.
+ *
+ * Prunes `@supports` layers that declare zero contrast-relevant roles (for example `linear-easing`
+ * when it only sets `--ns-ease-*`) and deduplicates cells with identical effective scheme, rule
+ * match vector, and active supports before materializing winner maps. Because NetScript's generated
+ * grammar permits at most 3 `@supports` headers, `P(supportsLayers)` is strictly bounded (`<= 8`).
  */
 export function evaluateGeneratedMatrix(
   rules: readonly GeneratedCssRule[],
   context: ActiveCssPresetContext,
 ): readonly EvaluatedMatrixCell[] {
+  const relevantRoles = collectContrastRelevantRoles(rules);
   const presentLayers: GeneratedSupportsLayer[] = [];
   const layerOrder: readonly GeneratedSupportsLayer[] = [
     'oklch',
@@ -103,14 +173,18 @@ export function evaluateGeneratedMatrix(
     'linear-easing',
   ];
   for (const layer of layerOrder) {
-    if (rules.some((rule) => rule.supportsLayer === layer)) {
-      presentLayers.push(layer);
-    }
+    const touchesRelevant = rules.some((rule) =>
+      rule.supportsLayer === layer &&
+      Object.keys(rule.nsDeclarations).some((role) => relevantRoles.has(role))
+    );
+    if (touchesRelevant) presentLayers.push(layer);
   }
   const supportSubsets = powerSet(presentLayers);
   const dataSchemes: readonly ('light' | 'dark' | 'unpinned')[] = ['light', 'dark', 'unpinned'];
   const osSchemes: readonly CssTokenScheme[] = ['light', 'dark'];
   const cells: EvaluatedMatrixCell[] = [];
+  const specCache = new Map<string, readonly number[]>();
+  const seenCellKeys = new Set<string>();
 
   for (const dataScheme of dataSchemes) {
     for (const osScheme of osSchemes) {
@@ -128,10 +202,20 @@ export function evaluateGeneratedMatrix(
           flavor: undefined,
           scheme: dataScheme === 'unpinned' ? undefined : dataScheme,
         };
+      const attrsKey = `${attrs.theme ?? ''}|${attrs.flavor ?? ''}|${attrs.scheme ?? ''}`;
+      let matchSpecs = specCache.get(attrsKey);
+      if (!matchSpecs) {
+        matchSpecs = matchRuleSpecificities(rules, attrs);
+        specCache.set(attrsKey, matchSpecs);
+      }
+      const matchSig = matchSpecs.join(',');
 
       for (const subset of supportSubsets) {
-        const supportSet = new Set(subset);
         const supportsLabel = subset.length > 0 ? subset.join('+') : 'no-supports';
+        const cellKey = `${effectiveScheme}|${matchSig}|${supportsLabel}`;
+        if (seenCellKeys.has(cellKey)) continue;
+        seenCellKeys.add(cellKey);
+        const supportSet = new Set(subset);
         const label = `data-scheme=${dataScheme}, os=${osScheme}, supports=${supportsLabel}`;
         cells.push({
           dataScheme,
@@ -139,7 +223,7 @@ export function evaluateGeneratedMatrix(
           effectiveScheme,
           activeSupports: subset,
           label,
-          map: collectCellWinners(rules, attrs, supportSet),
+          map: collectCellWinners(rules, matchSpecs, supportSet, relevantRoles),
         });
       }
     }
@@ -148,9 +232,9 @@ export function evaluateGeneratedMatrix(
   return cells;
 }
 
-/** Resolve Light and Dark tokens strictly from NetScript's generated blocks (never app CSS). */
-export function resolveCssSchemeTokens(
-  css: string,
+/** Resolve Light and Dark tokens from already-segmented generated blocks. */
+export function resolveSegmentedSchemeTokens(
+  segmented: SegmentedTokensCss,
   explicitPresetId?: string,
 ): {
   readonly context: ActiveCssPresetContext;
@@ -158,7 +242,6 @@ export function resolveCssSchemeTokens(
   readonly dark: ResolvedSchemeMap;
   readonly violation?: GeneratedCssViolation;
 } {
-  const segmented = segmentTokensCss(css);
   const { context, violation } = resolveActivePresetContext(
     segmented.generatedRules,
     explicitPresetId,
@@ -173,10 +256,31 @@ export function resolveCssSchemeTokens(
 
   return {
     context,
-    light: collectCellWinners(segmented.generatedRules, lightAttrs, allSupports),
-    dark: collectCellWinners(segmented.generatedRules, darkAttrs, allSupports),
+    light: collectCellWinners(
+      segmented.generatedRules,
+      matchRuleSpecificities(segmented.generatedRules, lightAttrs),
+      allSupports,
+    ),
+    dark: collectCellWinners(
+      segmented.generatedRules,
+      matchRuleSpecificities(segmented.generatedRules, darkAttrs),
+      allSupports,
+    ),
     ...(violation ? { violation } : {}),
   };
+}
+
+/** Resolve Light and Dark tokens strictly from NetScript's generated blocks (never app CSS). */
+export function resolveCssSchemeTokens(
+  css: string,
+  explicitPresetId?: string,
+): {
+  readonly context: ActiveCssPresetContext;
+  readonly light: ResolvedSchemeMap;
+  readonly dark: ResolvedSchemeMap;
+  readonly violation?: GeneratedCssViolation;
+} {
+  return resolveSegmentedSchemeTokens(segmentTokensCss(css), explicitPresetId);
 }
 
 /** Normalize a CSS declaration value for exact equality checks against upstream targets. */
@@ -201,8 +305,9 @@ export function resolveUpstreamTargetValues(upstreamCss: string): {
     const attrs = context.language
       ? { theme: context.language, flavor: context.flavor, scheme }
       : { theme: scheme === 'dark' ? 'dark' : 'light', flavor: undefined, scheme };
-    const base = collectCellWinners(parsed.rules, attrs, noSupports);
-    const full = collectCellWinners(parsed.rules, attrs, allSupports);
+    const matchSpecs = matchRuleSpecificities(parsed.rules, attrs);
+    const base = collectCellWinners(parsed.rules, matchSpecs, noSupports);
+    const full = collectCellWinners(parsed.rules, matchSpecs, allSupports);
     const map = new Map<string, Set<string>>();
     for (const source of [base.customProps, full.customProps]) {
       for (const [prop, value] of Object.entries(source)) {
