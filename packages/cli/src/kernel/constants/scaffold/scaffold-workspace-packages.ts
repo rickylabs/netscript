@@ -20,6 +20,10 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'auth-better-auth',
   'auth-kv-oauth',
   'plugin-sagas-core',
+  // `@netscript/cli` imports the frontend contribution contracts, which import the devtools core,
+  // so local-source scaffolds copy both instead of resolving them from JSR.
+  'plugin-frontend-core',
+  'devtools-core',
   'queue',
   'runtime-config',
   'sdk',
