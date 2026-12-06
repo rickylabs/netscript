@@ -3,7 +3,8 @@
 NetScript package and plugin architecture is governed by the Architecture Doctrine under
 `docs/architecture/doctrine/`. Use `.agents/skills/netscript-doctrine` for package and plugin
 architecture decisions, gates, and debt entries. Use `.agents/skills/netscript-harness` and
-`.llm/harness/` for harnessed work. Follow `.agents/rules/*.mdc` where present.
+`.llm/harness/` for NetScript archetypes, gates, and debt tracking. Follow `.agents/rules/*.mdc`
+where present.
 
 Use `.agents/skills/netscript-cli` for CLI/scaffold/plugin/maintainer command work and
 `.agents/skills/netscript-tools` for repo tooling, validation evidence, raw git verification, and
@@ -33,23 +34,21 @@ GitHub process. Two obligations are non-negotiable for any agent that opens issu
 Use `.agents/skills/netscript-release` for release cuts, publish handoffs, race-free production E2E
 verification, and rollback.
 
-When the user says `use harness`, activate the harness workflow. The evaluator must be a separate
-session from the implementation session — the full evaluator protocol (PLAN-EVAL / IMPL-EVAL,
-required sessions and models) lives in `.agents/skills/netscript-harness` and `.llm/harness/`.
+When the user says `use harness`, activate the harness workflow defined in Harness
+(`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`). The evaluator
+must be a separate, opposite-family session from the implementation session — follow the Harness
+evaluator profiles (`profiles/plan-evaluator.md`, `profiles/implementation-evaluator.md`) for the
+protocol.
 
-## Routing and Configuration
+## Routing and Harness Handoff
 
-- **Routing is data, not prose.** The routing authority is the `routing` section of the root
-  `harness.config.json`: the owner-ratified models, roles, tasks, review rules, and subscription
-  order of #2801. The same file names the repository's verification `commands` and `gates`. Inspect
-  the routing through `deno task harness:config` (`--role <role>`, `--task <task>`, `--json`);
-  `.llm/harness/workflow/lane-policy.md` summarizes it. Opus, Sol, Sonnet, and Fable are `latest`
-  globs, never pinned versions. Do not shell-scrape TypeScript, restate routes, or invent model
-  fallbacks. Any owner override must be recorded verbatim in a harness `.llm/runs/**/worklog.md`;
-  it never bypasses evaluator session/family independence.
-- **No model literals in code (rule 7).** Routing model ids live only in `harness.config.json` and
-  live discovery; `.llm/tools/harness-config/no-hardcoded-volatile_test.ts` enforces this across
-  the repository. The harness-facing tooling index is `.llm/harness/workflow/tooling.md`.
+- **Routing is data, not prose.** Routing models, roles, tasks, review rules, and verification
+  commands live in the root `harness.config.json`; multi-agent run process, profiles, and templates
+  live in Harness (`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`).
+- Inspect routing with `deno task harness:config` (`--role`, `--task`, `--json`) and validate the
+  config with `deno task harness:config:validate` (also enforced in CI).
+- Routing model literals never appear in production code outside `harness.config.json` (enforced by
+  `.llm/tools/harness-config/no-hardcoded-volatile_test.ts`).
 
 ## Operating Rules
 
@@ -58,8 +57,8 @@ required sessions and models) lives in `.agents/skills/netscript-harness` and `.
 2. Contract first: define the schema/type contract, then implementation, then tests.
 3. Wrap, do not reinvent: prefer Web Platform APIs, `Deno.*`, `@std/*`, and upstream APIs before
    local abstractions.
-4. Research before writing: check relevant `.agents/` skills, `.llm/harness/` context, doctrine,
-   repo docs, and existing code before implementing.
+4. Research before writing: check relevant `.agents/` skills, `.llm/harness/` doctrine/gate files,
+   `docs/architecture/doctrine/`, repo docs, and existing code before implementing.
 5. Drift is explicit: if implementation reality diverges from plan, docs, or doctrine, record it in
    the harness run drift/worklog artifacts.
 6. Do not delete lock files or caches, and do not run `deno cache --reload`, without approval.
@@ -112,7 +111,8 @@ Read only what the task needs.
 1. `AGENTS.md`
 2. relevant `.agents/skills/*/SKILL.md`
 3. relevant doctrine files under `docs/architecture/doctrine/`
-4. relevant harness workflow/archetype/gate files under `.llm/harness/`
+4. relevant NetScript archetypes, gates, debt, and tooling index under `.llm/harness/` (and Harness
+   profiles/process in `rickylabs/harness` when running a harnessed workflow)
 5. relevant run artifacts under `.llm/runs/`
 6. relevant package/plugin docs and README files
 7. focused code
@@ -120,8 +120,7 @@ Read only what the task needs.
 For internal `@netscript/*` package APIs, prefer `deno doc <module>` and
 `deno doc --filter <symbol>` before broad implementation reads — **`deno doc` is your friend**: it
 is the cheapest way to learn a package's public surface without opening source. Likewise
-`deno why
-<pkg>` answers "what pulls this in" before you touch a dependency. The full inspection
+`deno why <pkg>` answers "what pulls this in" before you touch a dependency. The full inspection
 surface (`deno doc --lint` as the publish bar, npm rendering, filters) lives in
 `.agents/skills/netscript-deno-toolchain`.
 
@@ -134,7 +133,7 @@ Preferred order:
 3. Focused shell commands.
 4. Web search only when repo context is insufficient or freshness is required.
 
-Use checked-in Deno scripts instead of complex one-off PowerShell when the logic is reusable.
+Use checked-in Deno scripts instead of complex one-off shell scripts when the logic is reusable.
 Temporary scratch/output belongs in `.llm/tmp/`; reusable helper scripts belong in `.llm/tools/` or
 `tools/` depending on whether they are harness/agent utilities or product-facing repo tooling.
 
@@ -142,8 +141,7 @@ Temporary scratch/output belongs in `.llm/tmp/`; reusable helper scripts belong 
 
 For any "is this the latest / is this outdated / is this import dead / does the published surface
 install" question, use the `.llm/tools/deps/` wrappers
-(`deno task deps:latest|outdated|why|audit|
-prod-install`) instead of hand-rolling registry curls.
+(`deno task deps:latest|outdated|why|audit|prod-install`) instead of hand-rolling registry curls.
 **Never decide "latest" from `deno outdated --latest`** — it ignores semver and surfaces pre-release
 tags as latest; `deps:latest` reads the registry stable channel and is the authority. The full
 command map, the trap rationale, the catalog law (`catalog:` is npm-only), and the `deno doc`
@@ -182,7 +180,7 @@ changes. The wrapper invocations, gate-evidence rules, and lock hygiene are deta
 
 Common commands:
 
-```powershell
+```bash
 deno task check
 deno task test
 deno task lint
@@ -197,7 +195,7 @@ deno task arch:check
 
 Before a branch is considered ready to merge, run the full CLI E2E test suite:
 
-```powershell
+```bash
 deno task e2e:cli
 ```
 
@@ -208,7 +206,7 @@ use `deno task e2e:cli suites`, `deno task e2e:cli gates scaffold.runtime`, or
 For changes that affect scaffold output, plugin scaffolding, DB wiring, Aspire helper generation, or
 official plugin copy mode, use the full runtime smoke in one pass:
 
-```powershell
+```bash
 deno task e2e:cli run scaffold.runtime --cleanup --format pretty
 ```
 

@@ -15,14 +15,16 @@ import type { TelemetryContribution } from '../domain/telemetry-contribution.ts'
 type DoctorCheck = NonNullable<NonNullable<PluginContributions['cli']>['doctorChecks']>[number];
 
 /** Contribution groups with every collection key present and single-valued keys removed. */
-export type CollectionContributions = Required<Omit<PluginContributions, 'aspire' | 'doctor'>>;
+export type CollectionContributions = Required<
+  Omit<PluginContributions, 'aspire' | 'doctor' | 'frontend'>
+>;
 
 /**
  * Merge plugin contribution groups without mutating inputs.
  *
  * Collection keys (including `cli.doctorChecks`) concatenate. Single-valued keys (`aspire`,
- * `doctor`) hold one module per plugin, so setting one on both sides is a collision and throws
- * rather than silently keeping the last. Merge a whole root composition with
+ * `doctor`, `frontend`) hold one module per plugin, so setting one on both sides is a collision and
+ * throws rather than silently keeping the last. Merge a whole root composition with
  * `validatePluginComposition`, which keeps those keys per plugin.
  *
  * @throws {PluginValidationError} When both groups set the same single-valued key.
@@ -36,6 +38,7 @@ export function mergeContributions(
     ...accumulateCollections([left, right]),
     aspire: right.aspire ?? left.aspire,
     doctor: right.doctor ?? left.doctor,
+    frontend: right.frontend ?? left.frontend,
   };
 }
 
@@ -93,13 +96,21 @@ function append<T>(target: T[], source: readonly T[] | undefined): void {
   for (const entry of source) target.push(entry);
 }
 
+function describeSingleton(value: unknown): string {
+  if (value !== null && typeof value === 'object') {
+    const target = Reflect.get(value, 'export');
+    if (typeof target === 'string') return target;
+  }
+  return String(value);
+}
+
 function assertNoSingletonCollision(left: PluginContributions, right: PluginContributions): void {
   const issues = SINGLETON_CONTRIBUTION_KEYS
     .filter((axis) => left[axis] !== undefined && right[axis] !== undefined)
     .map((axis) =>
       `Contribution axis "${axis}" holds one module per plugin; merging "${
-        String(left[axis])
-      }" with "${String(right[axis])}" would drop one.`
+        describeSingleton(left[axis])
+      }" with "${describeSingleton(right[axis])}" would drop one.`
     );
   if (issues.length > 0) {
     throw new PluginValidationError('Single-valued contribution axes collide.', issues);

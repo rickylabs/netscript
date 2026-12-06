@@ -18,8 +18,8 @@ that govern _when_ to reach for these tools. For those, see:
   dependency-decision policy.
 - [`AGENTS.md` -> Validation](../../AGENTS.md#validation) -- which validation proves which change,
   plus the scoped check/lint/fmt wrapper policy.
-- [`.llm/harness/README.md`](../harness/README.md) -- harness run mechanics that orchestrate these
-  tools (worklog tracking, the draft-PR commit trail, gates, evaluator protocol).
+- [`.llm/harness/README.md`](../harness/README.md) -- NetScript archetypes, gates, debt registry,
+  and pointers to Harness (`rickylabs/harness`) for multi-agent process.
 
 ## Subtree map
 

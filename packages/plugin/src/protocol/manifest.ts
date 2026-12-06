@@ -1,6 +1,13 @@
 import { z } from 'zod';
+import { isSafeExportPath } from './export-path.ts';
 
-/** Current published schema version for `scaffold.plugin.json`. */
+/**
+ * Current published schema version for `scaffold.plugin.json`.
+ *
+ * The version stays `1` when a manifest gains an optional top-level block: the installer schema
+ * keeps unknown top-level keys, so an older host parses a newer manifest and ignores the block.
+ * The version changes only for a change an older host cannot safely ignore.
+ */
 export const PLUGIN_MANIFEST_SCHEMA_VERSION = 1;
 
 /** Declared Deno permissions required by a plugin-owned scaffolder. */
@@ -147,7 +154,12 @@ export interface PluginDatabaseRequirement {
   readonly values: Readonly<Record<string, boolean>>;
 }
 
-/** Published `scaffold.plugin.json` contract consumed by NetScript installers. */
+/**
+ * Published `scaffold.plugin.json` contract consumed by NetScript installers.
+ *
+ * Parsing keeps top-level keys this version does not know, so a manifest written for a newer host
+ * still parses here. Every field listed below is validated strictly.
+ */
 export interface PluginInstallerManifest {
   /** Published protocol schema version. */
   readonly schemaVersion: typeof PLUGIN_MANIFEST_SCHEMA_VERSION;
@@ -175,6 +187,14 @@ export interface PluginInstallerManifest {
   readonly linking?: PluginManifestLinking;
   /** Optional configuration-dependent SQL requirement, resolved before installation. */
   readonly databaseRequirement?: PluginDatabaseRequirement;
+  /**
+   * Optional pointer to the plugin's frontend contribution module.
+   *
+   * Parsing keeps this block without validating it. Hosts validate it at generate time with
+   * `validateFrontendPointerAtGenerateTime`, so a malformed block fails generation for this
+   * plugin and never fails the manifest parse.
+   */
+  readonly frontend?: unknown;
 }
 
 const databaseRequirementSchema: z.ZodType<PluginDatabaseRequirement> = z.object({
@@ -293,7 +313,12 @@ export interface PluginInstallerManifestValidator {
     };
 }
 
-/** Zod validator for the published NetScript plugin installer manifest. */
+/**
+ * Zod validator for the published NetScript plugin installer manifest.
+ *
+ * Unknown top-level keys are kept in the parsed value. Nested objects stay strict, so an unknown
+ * key inside `capabilities`, `scaffolder`, `provider`, or another known block is still rejected.
+ */
 export const PluginInstallerManifestSchema: PluginInstallerManifestValidator = z.object({
   schemaVersion: z.literal(PLUGIN_MANIFEST_SCHEMA_VERSION),
   name: z.string().min(1),
@@ -308,7 +333,8 @@ export const PluginInstallerManifestSchema: PluginInstallerManifestValidator = z
   officialSource: officialSourceSchema.optional(),
   linking: linkingSchema.optional(),
   databaseRequirement: databaseRequirementSchema.optional(),
-}).strict().superRefine((manifest, context) => {
+  frontend: z.unknown().optional(),
+}).passthrough().superRefine((manifest, context) => {
   const serviceIdentityFields = [
     manifest.officialSource?.serviceEntrypoint,
     manifest.officialSource?.serviceConfigKey,
@@ -381,17 +407,6 @@ function readSchemaVersion(json: unknown): unknown {
   }
 
   return json.schemaVersion;
-}
-
-function isSafeExportPath(value: string): boolean {
-  if (!value.startsWith('./') || value.includes('\\') || value.includes('\0')) {
-    return false;
-  }
-  const segments = value.slice(2).split('/');
-  if (segments.length === 0) {
-    return false;
-  }
-  return segments.every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 function invalidManifest(

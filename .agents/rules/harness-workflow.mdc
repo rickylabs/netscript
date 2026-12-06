@@ -1,5 +1,5 @@
 ---
-description: Use Harness v3 for substantial NetScript work.
+description: Apply NetScript framework doctrine and Harness rules for substantial work.
 globs:
   - ".llm/**"
   - "packages/**"
@@ -8,15 +8,15 @@ globs:
 alwaysApply: true
 ---
 
-# Harness Workflow
+# Harness & Framework Doctrine
 
-- Start substantial work from `.llm/harness/workflow/activation.md`; keep run artifacts under
-  `.llm/runs/<run-id>/`.
-- Use `.llm/harness/workflow/run-loop.md` for the design checkpoint, implementation loop,
-  validation notes, and handoff.
-- For multi-branch work, follow `.llm/harness/workflow/supervisor.md`: each group gets its own
-  branch, nested run directory, separate evaluator, and `--no-ff` merge.
-- Use `.llm/harness/workflow/escalation.md` when scope changes, a gate cannot run, or accepted
-  debt is required.
-- Record architecture debt with `.llm/harness/templates/debt-entry.md`; do not hide doctrine
-  violations in prose-only docs.
+- Follow Harness (`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`)
+  for the multi-agent run lifecycle, profiles (`profiles/leaf.md`, `profiles/plan-evaluator.md`,
+  `profiles/implementation-evaluator.md`, `profiles/milestone-coordinator.md`), and run templates;
+  keep run artifacts under `.llm/runs/<run-id>/`.
+- Resolve routing from the root `harness.config.json` (`deno task harness:config`; validate with
+  `deno task harness:config:validate`).
+- Apply NetScript package/plugin archetypes, scope overlays, and gates from `.llm/harness/README.md`
+  and `.llm/harness/gates/archetype-gate-matrix.md`.
+- Record deferred doctrine violations in `.llm/harness/debt/arch-debt.md` using
+  `.llm/harness/templates/debt-entry.md`; do not hide doctrine violations in prose-only docs.

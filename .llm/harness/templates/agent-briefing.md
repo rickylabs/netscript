@@ -1,5 +1,7 @@
 # Agent Briefing: <supervisor> / Group <X> — <name>
 
+> Process doc pending a Harness home, see #2801.
+
 Paste this when starting a new agent session for a phase group (see `workflow/supervisor.md` § 2).
 Fill every `<…>` before sending.
 
@@ -36,16 +38,15 @@ You are implementing Phase Group <X> (<name>) of the <supervisor> supervisor run
 4. .agents/skills/netscript-harness/SKILL.md
 
 ### Harness mode
-Read workflow/activation.md + workflow/run-loop.md.
+Read Harness `profiles/README.md` + `profiles/leaf.md` (at the commit pinned by `NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`).
 For package/plugin work also load .agents/skills/netscript-doctrine/SKILL.md and
 select your archetype from archetypes/README.md; apply scope overlays; read
 gates/archetype-gate-matrix.md and debt/arch-debt.md.
 
 Create your run dir at:
   .llm/runs/<supervisor>-<group>--<suffix>/
-Start it with `supervisor.md` (agent identity: model, session, host, worktree,
-branch, baseline SHA, lane table) — a run dir without it is not activated. See
-`workflow/lane-policy.md` § Supervisor identity.
+Start it with `supervisor.md` (from Harness `packages/method/templates/supervisor.md`:
+agent identity: model, session, host, worktree, branch, baseline SHA, routing from `harness.config.json`).
 
 ### What you must produce
 - supervisor.md, research.md, plan.md, worklog.md (Design checkpoint first),
