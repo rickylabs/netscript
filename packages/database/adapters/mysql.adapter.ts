@@ -417,6 +417,7 @@ export class MysqlAdapter<
     return $executeRawUnsafe(query, ...params);
   }
 
+  /** Build a MySQL connection string from adapter options. */
   private buildConnectionString(): string {
     if (this.options.connectionString) {
       return this.options.connectionString;
