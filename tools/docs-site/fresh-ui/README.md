@@ -22,12 +22,38 @@ It compares the input digest, registry census, HTML/Markdown presence, and actua
 against MCP's imported `DOC_CONTENT_BUDGET` (12,288 bytes). The generated catalog and bundles are build artifacts, not a
 second maintained component inventory. Tests include changed-input and added-component controls.
 
-The builder dynamically imports the CLI's existing `ns1_` codec only for an imported code or shared URL. Ordinary preset changes reuse build-time codes. The 24 fixed presets determine accent,
-geometry, fonts, density and menu values; scheme is independent. Previews use the docs site's
-self-hosted fonts and the preset's declared platform fallback stacks for other families. They never
-inject runtime font-provider links. `COMPONENT_STYLES` is the extension seam; Utility is the sole shipped
-anatomy. Add another style only with its real registry implementation. Native desktop and MCP
-host actions are represented by explicit browser examples, with their host boundary documented.
+## Theme builder
+
+`/create/` is a two-pane builder: a sticky control panel beside a large live preview of four
+Northwind screens (`screens/`: overview with KPIs and a chart, orders, order detail and an open
+command palette). The screens compose copy-mode registry components through `@app/components/ui/`
+and the `SidebarToggle` island; `preview.css` adds only layout glue with `--ns-*` tokens.
+
+Every control is a native radio group inside an exclusive `<details name>` disclosure, so the panel
+is keyboard operable without custom widgets. Theme cards carry their build-time code, label and
+facets as data attributes, and their thumbnails read the preset's resolved light and dark colors
+from inline `--sw-*` properties. The default page and shared links therefore need no catalog
+request. The accent, base gray, radius, density and type pickers select the closest shipped preset
+with the chosen value (same design language first, then the most matching facets); the CLI cannot
+reproduce arbitrary combinations, so the builder never invents one. The icon picker is live: the
+preview renders through `IconProvider`, and a non-default set adds `iconLibrary` to the code, which
+`ui:apply` records in `components.json`. Scheme and screen are preview-only choices; share links
+intentionally carry only `?preset=` (omitting `screen` and `scheme`) so a shared URL remains a
+portable preset.
+
+The builder dynamically imports the CLI's `ns1_` codec only for an imported code, a shared link
+that is not a plain theme code, or a non-default icon set. `COMPONENT_STYLES` is the style
+extension seam; Utility is the sole shipped anatomy, and the component style and menu pickers show a
+designed "coming with the style" state until real registry styles exist. Previews use the docs
+site's self-hosted fonts and each preset's fallback stacks for other families; they never inject
+runtime font-provider links. Native desktop and MCP host actions are represented by explicit
+browser examples, with their host boundary documented.
+
+The preview iframe receives `ns-builder-state` messages and re-renders in place; it reports
+`ns-preview-ready`, `ns-preview-screen` (in-preview navigation) and `ns-doc-preview-size` (component
+reference pages grow to their content). `check:fresh-ui` and `generate_test.ts` fail when a
+registered theme, flavor or icon set is missing from the builder; the browser census renders every
+preset in light and dark.
 
 The preview document isolates component CSS from the docs shell. All theme and component assets
 are static; publishing the built directory requires no application server.
@@ -36,7 +62,7 @@ are static; publishing the built directory requires no application server.
 
 `payload-budgets.ts` keeps the component CSS ceiling and the builder ceilings together. The site
 build's `check:fresh-ui` measures the static import closure of the builder, preview bootstrap and
-default workspace, including shared chunks. JavaScript is limited to 120,000 raw / 38,000 gzip bytes;
+default overview screen, including shared chunks. JavaScript is limited to 120,000 raw / 38,000 gzip bytes;
 compact preset metadata to 16,000 raw / 4,000 gzip bytes. Gzip is measured per response. The browser
 budget test also counts the docs shell scripts and every actual script request from the iframe.
 The full documentation catalog, preset codec and unrelated component examples must remain absent
@@ -44,19 +70,15 @@ from initial requests. Budget negative controls fail raw and gzip independently.
 
 `presets.json` contains only preset identity, precomputed codes and displayed token values.
 `catalog.json` remains available for the reference census, without a runtime dependency. Native
-Deno code splitting generates one lazy example module per component; the workspace composes only
-`WORKSPACE_COMPONENTS` from `catalog.ts`. All chunks and CSS are static deployment assets. Adding a
-component needs its registry entry and an example, not a maintained preview inventory.
+Deno code splitting generates one lazy module per Northwind screen and per component example; the
+builder page skips the docs tab and table-of-contents scripts. All chunks and CSS are static
+deployment assets. Adding a component needs its registry entry and an example, not a maintained
+preview inventory.
 
 ## Remaining independent pickers
 
-Only Utility anatomy ships today. Styles beyond Utility await S6b registry implementations before
-being added to `COMPONENT_STYLES`. Icon library and font family are not independently selectable in
-this builder: `UiPreset` can encode those fields, but this builder does not resolve a matching
-preview and therefore rejects them. Menu style has no independent `UiPreset` resolver field.
-Accent, radius and density also follow the fixed preset rather than arbitrary picker overrides.
-
-After S6b supplies the other styles, add the actual style registry entries and resolver mappings,
-then wire the style picker and parity tests. Add icon/font/menu and other independent pickers only
-when the CLI resolver and static preview can reproduce the same values. Preserve round-trip import
-validation; never silently discard unsupported axes. Scheme remains an independent preview choice.
+Only Utility anatomy ships today. Add another style to `COMPONENT_STYLES` with its actual registry
+entry and resolver mapping, then replace the "coming with the style" states and add parity tests.
+Font family and menu style stay preset-owned until the CLI resolver and the static preview can
+reproduce an independent value. Preserve round-trip import validation; never silently discard
+unsupported axes.
