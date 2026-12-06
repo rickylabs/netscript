@@ -1,5 +1,72 @@
 # Architecture Debt Registry
 
+## packages/cli — frontend handshake probe and doctor drift check (`cli-frontend-handshake-929`)
+
+- **ID:** `cli-frontend-handshake-929`.
+- **Reason:** The frontend-contribution W1 pointer slice (issues #929 and #1474, epic #922) adds a
+  generate-time handshake derivation and a doctor drift check. Measured with
+  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `e2a144a4e`,
+  `packages/cli` stays at `FAIL=0 WARN=74`, the same as `main`: no new warning, but these existing
+  ones deepen. (The probe child's entry is generated into a scratch directory at run time, so it
+  adds no source file and no A13 site.)
+  - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
+    goes from **998 to 1029** lines as counted by `check-doctrine` (dependency field, report
+    wiring, and a 17-line `diagnoseFrontendHandshakes`).
+    `src/public/features/root/public-command-dependencies.ts` goes from **575 to 595** lines
+    (composition-root wiring for the cache store, resolver, and probe).
+    `src/public/features/plugins/install/install-plugin.ts` goes from **827 to 853** lines: the
+    installer now writes `netscriptInstall.installation` (`installationId` and `mountId` from
+    `--name`, `packageName`, `version`, and the exact JSR specifier or real local package root),
+    which the frontend resolver reads instead of the project import map. The record shape and its
+    parser live in `src/kernel/application/plugin/plugin-installation-record.ts`; the installer
+    gains only the writer (21 lines with its doc comment), its import (4), and the call (1).
+  - **F-16 (deepened):** `src/public/features/plugins/doctor/` goes from **14 to 15** immediate
+    children for the `frontend-handshake/` subfolder. The subfolder holds the finding-to-check
+    mapping and its doctor tests, so `doctor-plugin-command_test.ts` stays at its `main` size.
+  New kernel files sit in directories at the cap: `src/kernel/application/plugin/` (5 to 12) and
+  `src/kernel/adapters/config/plugin-manifest/` (6 to 12). `src/kernel/adapters/plugin/` is
+  unchanged at 19.
+- **Why deferred / cost:** Splitting the doctor use case and the composition root is a separate CLI
+  restructuring. This slice adds no new responsibility to either file beyond wiring, and keeps the
+  new logic in focused kernel modules. The accepted cost is +31, +20, and +26 lines in three
+  over-cap files and one subfolder in an over-cap directory.
+- **Owner:** CLI maintainers.
+- **Target:** When the frontend registry emitters and the doctor contribution-state checks land in
+  the W2 wave, fold the handshake cache into the generated frontend registry, then split
+  `doctor-plugin-use-case.ts` by report family so the doctor directory and use case return under
+  their caps. Move the installation-record writer out of `install-plugin.ts` when the installer
+  is split.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Created:** 2026-12-05.
+- **Status:** open, DEBT_ACCEPTED.
+- **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
+  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, `install-plugin.ts` at or below
+  its `main` size of 827 lines, no F-16 warning for
+  `src/public/features/plugins/doctor/`.
+
+## packages/plugin — frontend pointer public surface (`plugin-frontend-pointer-surface-929`)
+
+- **ID:** `plugin-frontend-pointer-surface-929`.
+- **Reason:** `PluginContributions['frontend']` makes `FrontendContributionPointer` (and its
+  `FrontendFramework` field type) reachable from every entrypoint that exposes the contribution
+  set, so `deno doc --lint` (`private-type-ref`) requires both types on each such entrypoint,
+  including the `@netscript/plugin-workers` and `@netscript/plugin-streams` roots that re-export
+  `PluginContributions`. Counted as `deno doc --json` symbols against `origin/main`:
+  `@netscript/plugin` root goes from **88 to 90** (the two pointer types; no runtime symbol), and
+  `./protocol` goes from **22 to 26** (`validateFrontendPointerAtGenerateTime`, its result type,
+  and the two pointer types). The pointer parser, failure shape, and framework list stay internal.
+- **Why deferred / cost:** Both barrels are already over the F-5 target on `main`. Hiding the
+  pointer types would break the public type closure; the only runtime addition is the one
+  generate-time validator hosts call.
+- **Owner:** Plugin SDK maintainers.
+- **Target:** The W2 frontend registry wave, when the pointer and handshake contracts move to a
+  dedicated frontend-contribution entrypoint and the root re-exports only the contribution set.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Created:** 2026-12-05.
+- **Status:** open, DEBT_ACCEPTED.
+- **Gate:** `deno doc --json packages/plugin/mod.ts` reports no more symbols than on the `main`
+  commit before this slice merged, and `plugins/*/tests/public/type-refs_test.ts` stay green.
+
 ## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
 
 - **ID:** `sdk-in-process-transport-type-closure-451`.

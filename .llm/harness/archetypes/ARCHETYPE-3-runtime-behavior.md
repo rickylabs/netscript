@@ -100,7 +100,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - start, stop, and failure paths are exercised by tests or runtime gates,
 - async paths respect `AbortSignal`,

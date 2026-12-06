@@ -34,6 +34,8 @@ import type {
 } from '@netscript/plugin/health';
 import { diagnosePluginRuntime, readPluginRuntimeDeclarations } from './plugin-runtime-health.ts';
 import { checkRuntimeRegistryDrift } from './runtime-registry-drift.ts';
+import type { FrontendHandshakeFinding } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import { frontendHandshakeCheck } from './frontend-handshake/frontend-handshake-drift.ts';
 
 export const CONFIGURED_MODULE_RESOLVES_CHECK = 'configured-module-resolves';
 export const CONFIGURED_MODULE_EXPORTS_MANIFEST_CHECK = 'configured-module-exports-manifest';
@@ -99,6 +101,10 @@ export interface PluginDoctorDependencies {
   readonly inspectDockerTopology?: DockerTopologyInspector;
   /** Inspect manifest-declared runtime registries without regenerating them. */
   readonly inspectRuntimeRegistries?: GenerateInstalledPluginRegistries;
+  /** Compare installed frontend modules' handshakes with the generated handshake cache. */
+  readonly inspectFrontendHandshakes?: (
+    projectRoot: string,
+  ) => Promise<readonly FrontendHandshakeFinding[]>;
 }
 
 /** One named resource observed from a running AppHost. */
@@ -144,6 +150,10 @@ export async function doctorPlugin(
   const browserTopologyReport = await diagnoseBrowserTopology(input.projectRoot, dependencies.fs);
   const serviceChecks = await checkServiceEntrypoints(input.projectRoot, dependencies);
   const runtimeRegistryReport = await diagnoseRuntimeRegistries(input.projectRoot, dependencies);
+  const frontendHandshakeReport = await diagnoseFrontendHandshakes(
+    input.projectRoot,
+    dependencies,
+  );
   let runtimeDeclarations: readonly PluginHealthDeclaration[] = [];
   let runtimeDeclarationError: PluginDoctorReport | undefined;
   let runtimeDeclarationWarnings: readonly PluginDoctorReport[] = [];
@@ -183,6 +193,7 @@ export async function doctorPlugin(
       appHostReport,
       dockerReport,
       runtimeRegistryReport,
+      frontendHandshakeReport,
       runtimeDeclarationError,
       ...runtimeDeclarationWarnings,
       ...runtimeReports,
@@ -226,6 +237,7 @@ export async function doctorPlugin(
     appHostReport,
     dockerReport,
     runtimeRegistryReport,
+    frontendHandshakeReport,
     runtimeDeclarationError,
     ...runtimeDeclarationWarnings,
     ...runtimeReports,
@@ -268,6 +280,25 @@ async function diagnoseRuntimeRegistries(
     return workspaceErrorReport(
       'runtime-registry:inspection',
       'Runtime registry inspection',
+      error,
+    );
+  }
+}
+
+async function diagnoseFrontendHandshakes(
+  projectRoot: string,
+  dependencies: PluginDoctorDependencies,
+): Promise<PluginDoctorReport | undefined> {
+  if (!dependencies.inspectFrontendHandshakes) return undefined;
+  try {
+    const findings = await dependencies.inspectFrontendHandshakes(projectRoot);
+    if (findings.length === 0) return undefined;
+    const checks = findings.map(frontendHandshakeCheck);
+    return { pluginName: 'frontend', status: aggregateStatus(checks), checks };
+  } catch (error) {
+    return workspaceErrorReport(
+      'frontend-handshake:inspection',
+      'Frontend handshake inspection',
       error,
     );
   }
