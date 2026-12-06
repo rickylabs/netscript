@@ -22,6 +22,7 @@ need; the root entrypoint holds only diagnostics and the instrumentation registr
 | `@netscript/telemetry/instrumentation` | `./instrumentation.ts` | [Worker/queue/scheduler/SSE instrumentation](#instrumentation-netscripttelemetryinstrumentation). |
 | `@netscript/telemetry/registry` | `./registry.ts` | [Instrumentation lifecycle registry](#registry-netscripttelemetryregistry). |
 | `@netscript/telemetry/orpc` | `./orpc.ts` | [oRPC tracing and error-handling plugins](#orpc-netscripttelemetryorpc). |
+| `@netscript/telemetry/mcp` | `./src/orpc/mcp-mod.ts` | [MCP semantic attribute constants](#mcp-netscripttelemetrymcp). |
 | `@netscript/telemetry/hono` | `./hono.ts` | Hono request and response tracing middleware. |
 | `@netscript/telemetry/ai` | `./ai.ts` | GenAI request, token, and chat-client metrics and tracing. |
 | `@netscript/telemetry/otel` | `./src/adapters/otel/mod.ts` | OpenTelemetry Deno provider adapters. |
@@ -231,6 +232,17 @@ Tracing and error-handling plugins for the NetScript oRPC handler.
 | `TraceContext` | interface | interface | Handler-scoped trace context contract. |
 | `TracingPluginOptions`, `ErrorHandlingPluginOptions` | interface | interfaces | Plugin options. |
 | `ErrorContext`, `ErrorLogger` | interface | interfaces | Error plugin payload and logger contracts. |
+
+## MCP (`@netscript/telemetry/mcp`)
+
+OpenTelemetry GenAI, MCP, and keys-only NetScript semantic attribute constants for MCP tool spans.
+Raw tool argument and result payload values are excluded so sensitive values are never attached to
+spans by default.
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `MCP_ATTRS` | const | `const MCP_ATTRS` | Semantic attribute key map (`mcp.method.name`, `mcp.protocol.version`, `mcp.session.id`, `gen_ai.operation.name`, `gen_ai.tool.name`, `rpc.method`, `netscript.rpc.transport`, `netscript.mcp.arg_keys`). |
+| `McpAttrKey` | type alias | `type McpAttrKey = (typeof MCP_ATTRS)[keyof typeof MCP_ATTRS]` | Literal union of all supported MCP telemetry semantic attribute keys. |
 
 ## Command telemetry
 
