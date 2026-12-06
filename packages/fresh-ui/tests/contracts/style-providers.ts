@@ -50,6 +50,7 @@ const utility: ContractStyleProvider = {
   style: 'Utility',
   registryItem: 'style-utility',
   extensions: getStyleExtensions(sourceStyleItem('style-utility')),
+  // The canonical catalog itself: comparing it is the identity until a second style lands.
   contracts: componentContracts.components,
   fixtures: [
     ...basicFixtures,
@@ -82,6 +83,7 @@ const utility: ContractStyleProvider = {
     ...registryFormFixtures,
     ...registryAgentUiFixtures,
   ],
+  // Not read by any contract test yet; keyboard behavior is exercised by the gap browser specs.
   keyboard: [
     ...actionKeyboard,
     ...formKeyboard,

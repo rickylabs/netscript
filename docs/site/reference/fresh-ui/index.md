@@ -648,10 +648,10 @@ manifest on `@netscript/fresh-ui/registry`.
 A source style (a `registry:style` item with `meta.components`) may add presentation hooks without
 changing any component's base contract. It lists them under `meta.netscriptStyleExtensions`; an
 empty list means the style adds nothing. Each entry names an x-prefixed hook and the only target it
-may render: a `data-x-*` attribute for `boolean`, `string` and `number`, or an optional named part
-for `slot` (`slot:<style-item>/<name>`) and `block` (`block:<style-item>/<name>`). Base props,
-parts, variants and keyboard behavior stay identical across styles, and any hook that two styles
-declare belongs in the base contract.
+may render: a `data-x-*` attribute for `boolean`, `string` and `number`, an optional named part
+for `slot` (`slot:<name>`), or a block scoped to the declaring style
+(`block:<style-item>/<name>`). Base props, parts, variants and keyboard behavior stay identical
+across styles, and any hook that two styles declare belongs in the base contract.
 
 ```json
 {

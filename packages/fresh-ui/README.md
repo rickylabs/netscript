@@ -241,7 +241,7 @@ required href/content, `level='2' | '3'` and preview `state='rest' | 'hover'`.
 Accepted current always wins over preview state; live hover/focus remains CSS.
 Mobile uses an initially closed, uncontrolled native details/summary. Its open
 state survives current updates. Without a forced breakpoint, SSR stays desktop;
-inside a caller-owned Fresh island, hydration selects mobile at767px and below.
+inside a caller-owned Fresh island, hydration selects mobile at 767px and below.
 Only one content branch exists. A resize replacing a focused branch moves focus
 to its corresponding desktop link or mobile summary. Other focus stays put.
 For server-only/no-JS layouts, explicitly compose forced mobile/desktop views.
