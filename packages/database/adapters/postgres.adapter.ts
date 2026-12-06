@@ -6,12 +6,12 @@
  * @module
  */
 
-import { PrismaPg } from '@prisma/adapter-pg';
 import type {
   DatabaseAdapter,
   DatabaseConnectionOptions,
   DatabaseConnectionStatus,
 } from '../ports/database-client.ts';
+import { createPostgresDriverAdapter } from '../src/adapters/postgres-driver-factory.ts';
 
 /**
  * PostgreSQL-specific connection options
@@ -21,18 +21,162 @@ export interface PostgresConnectionOptions extends DatabaseConnectionOptions {
   schema?: string;
   /** Application name for connection tracking */
   applicationName?: string;
+  /**
+   * Optional override for the Prisma 7 `adapterName` reported on the driver adapter.
+   *
+   * Defaults to `'@prisma/adapter-pg'`.
+   */
+  adapterName?: string;
+}
+
+/**
+ * Connected PostgreSQL driver adapter returned by {@linkcode PostgresDriverAdapter.connect}.
+ *
+ * Structurally compatible with Prisma 7's `SqlDriverAdapter`.
+ */
+export interface PostgresConnectedDriverAdapter {
+  /** Database provider identity. */
+  readonly provider: 'postgres';
+  /** Prisma 7 driver adapter package identifier (defaults to `'@prisma/adapter-pg'`). */
+  readonly adapterName: string;
+  /** Execute a parameterized SQL query and return rows and column metadata. */
+  queryRaw(query: {
+    sql: string;
+    args: Array<unknown>;
+    argTypes: Array<{
+      // Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+      // leakage from npm types; verify on Prisma upgrades.
+      scalarType:
+        | 'string'
+        | 'int'
+        | 'bigint'
+        | 'float'
+        | 'decimal'
+        | 'boolean'
+        | 'enum'
+        | 'uuid'
+        | 'json'
+        | 'datetime'
+        | 'bytes'
+        | 'unknown';
+      dbType?: string;
+      arity: 'scalar' | 'list';
+    }>;
+  }): Promise<{
+    columnNames: Array<string>;
+    // Mirrors `@prisma/driver-adapter-utils` `ColumnType` (`ColumnTypeEnum`) to avoid JSR
+    // slow-type leakage from npm types; verify on Prisma upgrades.
+    columnTypes: Array<
+      | 0
+      | 1
+      | 2
+      | 3
+      | 4
+      | 5
+      | 6
+      | 7
+      | 8
+      | 9
+      | 10
+      | 11
+      | 12
+      | 13
+      | 14
+      | 15
+      | 64
+      | 65
+      | 66
+      | 67
+      | 68
+      | 69
+      | 70
+      | 71
+      | 72
+      | 73
+      | 74
+      | 75
+      | 76
+      | 77
+      | 78
+      | 128
+    >;
+    rows: Array<Array<unknown>>;
+    lastInsertId?: string;
+  }>;
+  /** Execute a parameterized SQL statement and return affected row count. */
+  executeRaw(query: {
+    sql: string;
+    args: Array<unknown>;
+    argTypes: Array<{
+      // Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+      // leakage from npm types; verify on Prisma upgrades.
+      scalarType:
+        | 'string'
+        | 'int'
+        | 'bigint'
+        | 'float'
+        | 'decimal'
+        | 'boolean'
+        | 'enum'
+        | 'uuid'
+        | 'json'
+        | 'datetime'
+        | 'bytes'
+        | 'unknown';
+      dbType?: string;
+      arity: 'scalar' | 'list';
+    }>;
+  }): Promise<number>;
+  /** Execute a SQL script containing one or more statements. */
+  executeScript(script: string): Promise<void>;
+  /** Start a database transaction with optional isolation level. */
+  startTransaction(
+    isolationLevel?:
+      | 'READ UNCOMMITTED'
+      | 'READ COMMITTED'
+      | 'REPEATABLE READ'
+      | 'SNAPSHOT'
+      | 'SERIALIZABLE',
+  ): Promise<{
+    readonly provider: 'postgres' | 'mysql' | 'sqlite' | 'sqlserver';
+    readonly adapterName: string;
+    readonly options: { usePhantomQuery: boolean };
+    queryRaw: PostgresConnectedDriverAdapter['queryRaw'];
+    executeRaw: PostgresConnectedDriverAdapter['executeRaw'];
+    commit(): Promise<void>;
+    rollback(): Promise<void>;
+    createSavepoint?(name: string): Promise<void>;
+    rollbackToSavepoint?(name: string): Promise<void>;
+    releaseSavepoint?(name: string): Promise<void>;
+  }>;
+  /** Return connection details used by Prisma (including `supportsRelationJoins`). */
+  getConnectionInfo?(): {
+    schemaName?: string;
+    maxBindValues?: number;
+    supportsRelationJoins: boolean;
+  };
+  /** Close the underlying connection pool and release resources. */
+  dispose(): Promise<void>;
+  /** Return the underlying `pg.Pool` driver instance when available. */
+  underlyingDriver?(): unknown;
 }
 
 /**
  * Public structural type returned by PostgreSQL driver adapter factories.
+ *
+ * Structurally compatible with Prisma 7's `SqlDriverAdapterFactory` (`provider`,
+ * `adapterName`, and `connect`, with optional `connectToShadowDb`) so callers can
+ * pass `adapter.getDriverAdapter()` directly to `new PrismaClient({ adapter })`.
  */
 export interface PostgresDriverAdapter {
   /** Database provider identity. */
-  readonly provider?: string;
+  readonly provider: 'postgres';
+  /** Prisma 7 driver adapter package identifier (defaults to `'@prisma/adapter-pg'`). */
+  readonly adapterName: string;
   /** Open a Prisma driver connection. */
-  connect(): Promise<unknown>;
+  connect(): Promise<PostgresConnectedDriverAdapter>;
   /** Open a shadow database connection when supported by the driver. */
-  connectToShadowDb?(): Promise<unknown>;
+  connectToShadowDb?(): Promise<PostgresConnectedDriverAdapter>;
 }
 
 /**
@@ -80,12 +224,16 @@ export class PostgresAdapter<
   }
 
   /**
-   * Get the Prisma driver adapter for use in client initialization
+   * Get the Prisma driver adapter for use in client initialization.
+   *
+   * Forwards `poolSize` (as `pg.PoolConfig.max`), `timeout` (as `connectionTimeoutMillis`),
+   * `applicationName` (as `application_name`), `schema`, and `adapterName` cleanly to
+   * `@prisma/adapter-pg`.
    */
   getDriverAdapter(): PostgresDriverAdapter {
     if (!this.driverAdapter) {
       const connectionString = this.buildConnectionString();
-      this.driverAdapter = new PrismaPg({ connectionString }) as PostgresDriverAdapter;
+      this.driverAdapter = createPostgresDriverAdapter(connectionString, this.options);
     }
     return this.driverAdapter;
   }

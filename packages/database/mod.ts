@@ -87,6 +87,7 @@ export type {
 export {
   createPostgresAdapter,
   PostgresAdapter,
+  type PostgresConnectedDriverAdapter,
   type PostgresConnectionOptions,
   type PostgresDriverAdapter,
 } from './adapters/mod.ts';
