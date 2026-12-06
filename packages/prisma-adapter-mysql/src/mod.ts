@@ -47,4 +47,9 @@ export type {
   PrismaMySqlTransactionOptions,
 } from './adapter.ts';
 
-export type { MySqlCapabilities, MySqlConnectionConfig, PrismaMySqlOptions } from './types.ts';
+export type {
+  MySqlCapabilities,
+  MySqlConnectionConfig,
+  MySqlTlsConfig,
+  PrismaMySqlOptions,
+} from './types.ts';
