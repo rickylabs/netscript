@@ -37,7 +37,9 @@ request. The accent, base gray, radius, density and type pickers select the clos
 with the chosen value (same design language first, then the most matching facets); the CLI cannot
 reproduce arbitrary combinations, so the builder never invents one. The icon picker is live: the
 preview renders through `IconProvider`, and a non-default set adds `iconLibrary` to the code, which
-`ui:apply` records in `components.json`. Scheme and screen are preview-only choices.
+`ui:apply` records in `components.json`. Scheme and screen are preview-only choices; share links
+intentionally carry only `?preset=` (omitting `screen` and `scheme`) so a shared URL remains a
+portable preset.
 
 The builder dynamically imports the CLI's `ns1_` codec only for an imported code, a shared link
 that is not a plain theme code, or a non-default icon set. `COMPONENT_STYLES` is the style

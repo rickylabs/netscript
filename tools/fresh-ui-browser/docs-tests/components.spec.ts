@@ -138,6 +138,10 @@ for (
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    expect(
+      await frame.locator('html').evaluate((html) => html.scrollWidth <= html.clientWidth),
+      `${path} preview iframe horizontal overflow`,
+    ).toBe(true);
     if (component === 'button') {
       await frame.getByRole('button', { name: 'Save changes' }).click();
       await expect(frame.getByRole('status')).toHaveText('Changes saved');
@@ -268,8 +272,49 @@ test('builder facets, icons, screens and scheme drive the live preview', async (
   await page.locator('[data-pick="menu"] > summary').click();
   await expect(page.locator('[data-pick="menu"] .ns-coming')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(
+    await root.evaluate((html) => html.scrollWidth <= html.clientWidth),
+    'builder preview iframe horizontal overflow',
+  ).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test(
+  'display-scale presets render KPI values and charts without clipping or iframe overflow',
+  async ({
+    page,
+  }, info) => {
+    test.skip(
+      info.project.name !== 'light-390' && info.project.name !== 'light-1280',
+      'Layout metrics are scheme-independent; cover narrow (390) and desktop (1280) viewports.',
+    );
+    await page.goto('create/');
+    await expect(page.locator('html')).toHaveAttribute('data-builder-ready', 'true');
+    const frame = page.frameLocator('[data-component-preview]');
+    const root = frame.locator('html');
+    await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+    for (
+      const preset of ['studio-utility', 'studio-atelier', 'studio-playful', 'studio-workshop']
+    ) {
+      await pick(page, 'theme', preset);
+      await expect(root).toHaveAttribute('data-preset', preset);
+      await expect(root).toHaveAttribute('data-preview-ready', 'overview');
+      const layout = await root.evaluate((html) => ({
+        frameSw: html.scrollWidth,
+        frameCw: html.clientWidth,
+        clippedKpis: [...document.querySelectorAll<HTMLElement>('.ns-stats-grid__value')]
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => `${node.textContent?.trim()}:${node.scrollWidth}>${node.clientWidth}`),
+        truncatedBars: [...document.querySelectorAll<HTMLElement>('.ns-chart__label')]
+          .filter((node) => node.scrollWidth > node.clientWidth)
+          .map((node) => `${node.textContent?.trim()}:${node.scrollWidth}>${node.clientWidth}`),
+      }));
+      expect(layout.frameSw, `${preset} iframe overflow`).toBeLessThanOrEqual(layout.frameCw);
+      expect(layout.clippedKpis, `${preset} clipped KPI values`).toEqual([]);
+      expect(layout.truncatedBars, `${preset} truncated bar labels`).toEqual([]);
+    }
+  },
+);
 
 test('every registered preset renders in the builder in light and dark', async ({ page }, info) => {
   test.skip(info.project.name !== 'light-1280', 'One complete census across both schemes.');
