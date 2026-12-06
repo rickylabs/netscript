@@ -103,7 +103,31 @@ Deno.test('defineMcpUiResource: isolates returned descriptor from caller input m
   assertEquals(resource._meta?.ui.permissions, { geolocation: {} });
 });
 
-Deno.test('defineMcpUiResource: rejects malformed URIs, non-origin CSP entries, and invalid fields', () => {
+Deno.test('defineMcpUiResource: accepts valid IPv4, IPv6, punycode, Unicode IDN, uppercase, trailing-dot, and wildcard CSP origins', () => {
+  const validOrigins = [
+    'https://127.0.0.1',
+    'http://192.168.1.10:8080',
+    'https://[::1]:8080',
+    'http://[::1]',
+    'https://xn--bcher-kva.example',
+    'https://bücher.example',
+    'https://EXAMPLE.com',
+    'https://example.com.',
+    'https://EXAMPLE.com.:443',
+    'https://*.example.com',
+    'https://*.cloudflare.com:8443',
+    'https://*.EXAMPLE.com.',
+    'wss://realtime.example.com:65535',
+    'ws://localhost:1',
+  ];
+  const resource = defineMcpUiResource({
+    uri: 'ui://acme/origins',
+    csp: { resourceDomains: validOrigins },
+  });
+  assertEquals(resource._meta?.ui.csp?.resourceDomains, validOrigins);
+});
+
+Deno.test('defineMcpUiResource: rejects malformed URIs, non-origin or injected CSP entries, and invalid fields', () => {
   for (
     const badUri of [
       'https://example.com/editor',
@@ -151,6 +175,34 @@ Deno.test('defineMcpUiResource: rejects malformed URIs, non-origin CSP entries, 
       'https://api.example.com#frag',
       'https://user:pass@api.example.com',
       'https://bad space.example',
+      // CSP directive injection and punctuation smuggling
+      'https://a.com;script-src',
+      'https://a.com,b.com',
+      "https://a.com'",
+      'https://a.com"',
+      'https://*.example.com;x',
+      'https://a.com!',
+      'https://a.com`x`',
+      'https://a.com{x}',
+      'https://a.com}',
+      'https://a.com(1)',
+      'https://a.com$1',
+      'https://a.com\\path',
+      // Malformed hosts and ports
+      'https://a.com:',
+      'https://[::1]:',
+      'https://a.com:0',
+      'https://a.com:080',
+      'https://a.com:0443',
+      'https://a.com:65536',
+      'https://[::1]:08080',
+      'https://[::1]:65536',
+      'https://*.com.',
+      'https://example.com..',
+      'https://-bad.example.com',
+      'https://bad-.example.com',
+      'https://127.1',
+      'https://0x7f000001',
       '',
     ]
   ) {

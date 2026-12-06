@@ -3,10 +3,21 @@
  */
 
 const WHITESPACE_CHAR = /\s/;
-const ALLOWED_CSP_ORIGIN_RE = /^(https?|wss?):\/\/([^/?#@]+)$/;
+const ALLOWED_CSP_ORIGIN_RE = /^(https?|wss?):\/\/([^/?#@\\]+)$/;
 const AUTHORITY_RE = /^[A-Za-z0-9._-]+(?::[0-9]+)?$/;
 const VALID_PERCENT_ENCODING_RE = /%[0-9A-Fa-f]{2}/g;
 const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const IPV6_BRACKETED_RE = /^\[[0-9A-Fa-f:.]+\]$/;
+const VALID_PORT_RE = /^[1-9][0-9]{0,4}$/;
+const ASCII_HOSTNAME_RE = /^[a-z0-9.-]+$/;
+const HOST_LABEL_RE = /^[\p{L}\p{N}\p{M}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?$/u;
+
+function isAsciiOnly(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    if (value.charCodeAt(i) > 0x7f) return false;
+  }
+  return true;
+}
 
 export function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -110,10 +121,67 @@ export function assertValidResourceUri<TScheme extends 'ui://' | 'a2ui://'>(
   return uri;
 }
 
+function assertValidPort(rawPort: string, entry: string, key: string): void {
+  if (!VALID_PORT_RE.test(rawPort)) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${
+        JSON.stringify(entry)
+      } has an invalid port (must be 1-65535 without leading zeros).`,
+    );
+  }
+  const portNum = Number(rawPort);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} port must be between 1 and 65535.`,
+    );
+  }
+}
+
+function validateRawHostname(
+  rawHost: string,
+  isWildcard: boolean,
+  entry: string,
+  key: string,
+): readonly string[] {
+  if (rawHost.length === 0) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} is missing a host.`,
+    );
+  }
+  const hasTrailingDot = rawHost.endsWith('.');
+  const hostBody = hasTrailingDot ? rawHost.slice(0, -1) : rawHost;
+  if (hostBody.length === 0) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} has an invalid host.`,
+    );
+  }
+  const labels = hostBody.split('.');
+  for (const label of labels) {
+    if (!HOST_LABEL_RE.test(label)) {
+      throw new TypeError(
+        `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} contains invalid host label ${
+          JSON.stringify(label)
+        }.`,
+      );
+    }
+  }
+  if (isWildcard && (labels.length < 2 || IPV4_LITERAL_RE.test(hostBody))) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} wildcard entry ${
+        JSON.stringify(entry)
+      } must target a multi-label domain (e.g. "https://*.example.com").`,
+    );
+  }
+  return labels;
+}
+
 /**
  * Validates a CSP origin entry (`https:`, `http:`, `wss:`, `ws:` plus host and optional port).
  * Supports leading `*.` wildcard subdomains (e.g. `https://*.example.com`) per
  * `@modelcontextprotocol/ext-apps@2.0.4` `McpUiResourceCsp.resourceDomains`.
+ *
+ * Raw host and port text are validated strictly before and against `URL` parsing so CSP directive
+ * separators or punctuation (such as `;`, `,`, `'`, `"`, `!`, backticks, or `{}`) can never pass.
  */
 export function assertValidCspOrigin(entry: unknown, key: string): string {
   if (typeof entry !== 'string' || entry.length === 0 || hasDisallowedUriChars(entry)) {
@@ -130,18 +198,93 @@ export function assertValidCspOrigin(entry: unknown, key: string): string {
     );
   }
   const [, scheme, authority] = match;
+
+  if (authority.startsWith('[')) {
+    const closeBracket = authority.indexOf(']');
+    if (closeBracket === -1) {
+      throw new TypeError(
+        `MCP UI resource csp.${key} entry ${
+          JSON.stringify(entry)
+        } has an unterminated IPv6 literal.`,
+      );
+    }
+    const rawHost = authority.slice(0, closeBracket + 1);
+    if (!IPV6_BRACKETED_RE.test(rawHost)) {
+      throw new TypeError(
+        `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} has an invalid IPv6 host.`,
+      );
+    }
+    const rest = authority.slice(closeBracket + 1);
+    if (rest.length > 0) {
+      if (!rest.startsWith(':')) {
+        throw new TypeError(
+          `MCP UI resource csp.${key} entry ${
+            JSON.stringify(entry)
+          } has unexpected characters after IPv6 literal.`,
+        );
+      }
+      assertValidPort(rest.slice(1), entry, key);
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(`${scheme}://${authority}`);
+    } catch {
+      throw new TypeError(
+        `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} is not a valid IPv6 origin.`,
+      );
+    }
+    if (
+      parsed.protocol !== `${scheme}:` ||
+      parsed.username.length > 0 ||
+      parsed.password.length > 0 ||
+      parsed.pathname !== '/' ||
+      parsed.search.length > 0 ||
+      parsed.hash.length > 0 ||
+      !parsed.hostname.startsWith('[')
+    ) {
+      throw new TypeError(
+        `MCP UI resource csp.${key} entry ${
+          JSON.stringify(entry)
+        } must be a valid IPv6 origin without path, query, fragment, or credentials.`,
+      );
+    }
+    return entry;
+  }
+
   const isWildcard = authority.startsWith('*.');
-  const candidateAuthority = isWildcard ? authority.slice(2) : authority;
-  if (candidateAuthority.length === 0 || candidateAuthority.includes('*')) {
+  const afterWildcard = isWildcard ? authority.slice(2) : authority;
+  if (
+    afterWildcard.length === 0 ||
+    afterWildcard.includes('*') ||
+    afterWildcard.includes('[') ||
+    afterWildcard.includes(']')
+  ) {
     throw new TypeError(
       `MCP UI resource csp.${key} entry ${
         JSON.stringify(entry)
-      } contains an invalid wildcard host.`,
+      } contains an invalid wildcard or bracketed host.`,
     );
   }
+
+  const firstColon = afterWildcard.indexOf(':');
+  if (firstColon !== -1 && afterWildcard.indexOf(':', firstColon + 1) !== -1) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${
+        JSON.stringify(entry)
+      } contains an invalid port separator.`,
+    );
+  }
+  const rawHost = firstColon === -1 ? afterWildcard : afterWildcard.slice(0, firstColon);
+  const rawPort = firstColon === -1 ? undefined : afterWildcard.slice(firstColon + 1);
+  if (rawPort !== undefined) {
+    assertValidPort(rawPort, entry, key);
+  }
+
+  validateRawHostname(rawHost, isWildcard, entry, key);
+
   let parsed: URL;
   try {
-    parsed = new URL(`${scheme}://${candidateAuthority}`);
+    parsed = new URL(`${scheme}://${afterWildcard}`);
   } catch {
     throw new TypeError(
       `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} is not a valid origin.`,
@@ -154,7 +297,8 @@ export function assertValidCspOrigin(entry: unknown, key: string): string {
     parsed.pathname !== '/' ||
     parsed.search.length > 0 ||
     parsed.hash.length > 0 ||
-    parsed.hostname.length === 0
+    parsed.hostname.length === 0 ||
+    !ASCII_HOSTNAME_RE.test(parsed.hostname)
   ) {
     throw new TypeError(
       `MCP UI resource csp.${key} entry ${
@@ -162,15 +306,16 @@ export function assertValidCspOrigin(entry: unknown, key: string): string {
       } must be an origin without path, query, fragment, or credentials.`,
     );
   }
+  if (isAsciiOnly(rawHost) && parsed.hostname !== rawHost.toLowerCase()) {
+    throw new TypeError(
+      `MCP UI resource csp.${key} entry ${JSON.stringify(entry)} must use canonical host syntax.`,
+    );
+  }
   if (isWildcard) {
-    const host = parsed.hostname;
-    if (
-      host.startsWith('[') ||
-      IPV4_LITERAL_RE.test(host) ||
-      !host.includes('.') ||
-      host.startsWith('.') ||
-      host.endsWith('.')
-    ) {
+    const parsedBody = parsed.hostname.endsWith('.')
+      ? parsed.hostname.slice(0, -1)
+      : parsed.hostname;
+    if (IPV4_LITERAL_RE.test(parsedBody) || !parsedBody.includes('.')) {
       throw new TypeError(
         `MCP UI resource csp.${key} wildcard entry ${
           JSON.stringify(entry)
