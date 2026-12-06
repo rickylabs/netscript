@@ -200,6 +200,34 @@ export function createGeneratedCheckGates(): readonly GateDefinition[] {
   ];
 }
 
+/**
+ * Create the gate that runs each generated app's own `check` task (fmt, lint, type-check).
+ *
+ * The workspace quality runner lints app files under the workspace config, so it misses the app's
+ * `fresh` lint tag. Running the app task is what a user does first (#2848).
+ */
+export function createGeneratedAppCheckGates(): readonly GateDefinition[] {
+  return [
+    commandGate(
+      GATE.GENERATED_APP_CHECK,
+      "Run each generated app's own check task",
+      GATE_PHASE.DATABASE,
+      (context) => [
+        'deno',
+        'run',
+        '--allow-read',
+        '--allow-run=deno',
+        join(
+          context.project.repoRoot,
+          'packages/cli/e2e/src/application/gates/scaffold/check-generated-apps.ts',
+        ),
+        context.project.projectRoot,
+      ],
+      (context) => context.project.repoRoot,
+    ),
+  ];
+}
+
 /** Create generated-project boundary behavior gates. */
 export function createProjectBoundaryGates(): readonly GateDefinition[] {
   return [

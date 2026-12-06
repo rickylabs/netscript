@@ -1,0 +1,16 @@
+{
+  "name": "@netscript/rfc-2713-query-ssr-fixture",
+  "version": "0.0.1",
+  "license": "MIT",
+  "lock": false,
+  "compilerOptions": {
+    "strict": true,
+    "isolatedDeclarations": true
+  },
+  "exports": {
+    "./query/ssr": "./mod.ts"
+  },
+  "imports": {
+    "@tanstack/query-core": "npm:@tanstack/query-core@5.108.4"
+  }
+}

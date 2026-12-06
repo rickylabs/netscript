@@ -39,9 +39,7 @@ skipped:
      files, `registryDependencies` for every cross-item import, collections);
      `tests/registry/l2-composition-seams.test.ts` rejects undeclared seams.
 2. **Package gates** (from `packages/fresh-ui/`):
-   `deno task check` · `deno task test` · and from the workspace root
-   `deno run --allow-read .llm/tools/fitness/check-ds-no-raw-hex.ts` and
-   `...check-ds-color-utilities.ts`. New gates get a negative test:
+   `deno task check` · `deno task test`. New gates get a negative test:
    inject a violation, prove FAIL + exit 1, revert, prove PASS.
 3. **Copy to consumer** (repo-genesis worktree): registry tsx →
    `apps/playground/components/ui/`, css → `apps/playground/assets/ui/`,
@@ -87,15 +85,14 @@ skipped:
 - fmt: root config excludes the package; use
   `deno fmt --no-config --indent-width 2 --line-width 100 --single-quote`
   for package CSS/md until the config is unified (doctrine plan C-7).
-- rtk shell proxy: `rg` not on PATH, compound `find` predicates fail,
-  `cat`-based diffs can error misleadingly — use plain Bash, absolute
-  paths, `cmp -s` / `diff --strip-trailing-cr`.
+- Shell: `rg` may not be on PATH — use plain Bash, absolute paths,
+  `cmp -s` / `diff --strip-trailing-cr`.
 - Token vocabulary: it is `--ns-muted-fg` (NOT `--ns-fg-muted`). Check
   names against `registry/theme/tokens.css` before writing CSS.
 - Bash cwd resets to the framework worktree after every command; always
   `cd` with absolute paths.
 - `gh` CLI unavailable: use the GitHub MCP `add_issue_comment` for PR
-  comments. Raw `git` (not rtk) for verdict-bearing reads.
+  comments. Raw `git` for verdict-bearing reads.
 
 ## Fresh-UI Code Design & Figma Parity Scorecard
 
@@ -142,8 +139,8 @@ Nothing ships with an open `B-*` finding or any axis `< 8.0`.
 ## Hard prohibitions
 
 - No self-evaluation, no merging, no editing locked plan tables.
-- No raw colors / stock Tailwind palette utilities in components (gates
-  enforce; allow markers `ds-allow-raw-color` / `ds-allow-color-utility`
+- No raw colors / stock Tailwind palette utilities in components (review
+  enforces; allow markers `ds-allow-raw-color` / `ds-allow-color-utility`
   only with a documented platform reason).
 - No undeclared or upward imports between registry items (`layer: 2`/`3`,
   the vNext L3/L4): a sideways import is a declared seam in

@@ -28,7 +28,7 @@ import {
 import { resolveXref } from './_data/xref.ts';
 import { assertDiagramAssetsExist } from './_diagrams/validate.ts';
 import { aiTooling } from './_plugins/ai-tooling.ts';
-import { inlineCode, renderCallout } from './_plugins/callout.ts';
+import { inlineText, renderCallout } from './_plugins/callout.ts';
 import { fileTreeFence, renderFileTree } from './_plugins/file-tree.ts';
 import { markdownAlerts } from './_plugins/markdown-alerts.ts';
 import { getDocsLane } from './_data.ts';
@@ -128,14 +128,15 @@ site.filter('utilityDiagram', (src: string, alt: string) => {
   return inlineUtilityDiagram(source, alt, 'diagram');
 });
 
-// Inline-code (ic): comp string args are emitted raw and are NOT markdown-
+// Inline text (ic): comp string args are emitted raw and are NOT markdown-
 // processed, so `code` spans authored with backticks render as literal backtick
 // characters. This filter converts backtick pairs to real <code> in component
-// fields that emit author text (apiTable caption/cells/desc), matching how the
-// markdown body already renders inline code. Leaves existing HTML untouched.
+// fields that emit author text (apiTable caption/cells/desc, cards, hero), matching
+// how the markdown body already renders inline code. Inline formatting tags pass
+// through; any other `<…>` (a type parameter or placeholder) renders as text.
 site.filter(
   'ic',
-  (s: unknown) => typeof s === 'string' ? inlineCode(s) : (s ?? ''),
+  (s: unknown) => typeof s === 'string' ? inlineText(s) : (s ?? ''),
 );
 
 // Expose the resolver + raw map as global data for `comp.xref` (so the component

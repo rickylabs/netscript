@@ -6,11 +6,10 @@
 
 - Treat this file as Claude-specific startup context only. Cross-agent doctrine remains in
   `AGENTS.md`, `.agents/skills/`, and `.llm/harness/`.
-- For harnessed NetScript work, Claude coordinates. WSL Codex implements slice work when a
-  mobile-visible implementation agent is required. Evaluation follows
-  `.llm/harness/workflow/lane-policy.md`: native opposite-family sessions are the local default;
-  OpenRouter is explicit third-opinion/native-limit escalation, and OpenHands is for explicitly
-  cloud-driven work.
+- For harnessed NetScript work, Claude coordinates and implementation runs in a separate session
+  per `harness.config.json`. Evaluation follows `.llm/harness/workflow/lane-policy.md`: the first
+  review is always an opposite-family session, and OpenRouter is the last resort and never serves
+  heavy-priced models.
 - Repository skills have one authoritative home: `.agents/skills/`. Before invoking a repo skill by
   name, read `.agents/skills/<name>/SKILL.md` directly. The lone
   `.claude/skills/repo-skills/SKILL.md` entry is discovery guidance, not a copy of that tree.
@@ -21,18 +20,18 @@
 
 ## Reasoning Policy
 
-- Select model/provider/effort from `.llm/harness/workflow/lane-policy.md` and pass the resulting
-  identity explicitly to the launcher. Do not maintain a second routing table here.
+- Select the model from the `routing` section of the root `harness.config.json` (summarized in
+  `.llm/harness/workflow/lane-policy.md`) and pass the resulting identity explicitly to the
+  launcher. Do not maintain a second routing table here.
 
 ## Claude Workflow Policy
 
 - Treat Claude dynamic workflows / Ultracode as an expensive supervisor accelerator for hard
   planning, research synthesis, and orchestration design.
 - Do not use Claude workflows as the default implementation lane for NetScript harness slices.
-- Prefer WSL Codex subagents for implementation so the work remains mobile-visible, daemon-attached,
-  and token-efficient.
+- Implementation runs in a separate session per `harness.config.json`.
 - When a workflow is justified, cap its role to producing a compact plan, agent briefs, or evaluator
-  prompts that are then handed to OpenHands or WSL Codex.
+  prompts that are then handed to the selected implementation or evaluation session.
 
 ### Documentation-authoring exception (recorded 2026-06-18)
 
@@ -49,6 +48,6 @@
   - **Validation stays in a separate opposite-family session** with a per-package/per-domain verdict
     — the Claude workflow is the generator only; it does not self-certify.
   - Any change to **framework source** (e.g. the `@netscript/fresh-ui` `*Namespace` type exports)
-    remains a **WSL Codex** daemon-attached slice, never the Claude workflow.
-- This exception is scoped to documentation. Framework/plugin implementation slices stay on WSL
-  Codex per the rules above.
+    runs in a separate implementation session per `harness.config.json`, never the Claude workflow.
+- This exception is scoped to documentation. Framework/plugin implementation slices run in a
+  separate implementation session per the rules above.
