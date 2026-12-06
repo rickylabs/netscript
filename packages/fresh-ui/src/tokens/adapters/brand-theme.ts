@@ -277,8 +277,8 @@ function formatBlock(selector: string, declarations: Readonly<Record<string, str
 /**
  * Rewrite only the brand knobs (`--primary`, `--radius`, `--font`) in an app's `assets/tokens.css`.
  *
- * Reuses the #2408 `color-mix(in oklab, ...)` derivations for tints, borders, hovers, accent, and
- * ring with computed sRGB fallbacks, validates Light and Dark contrast (>= 4.5:1 text, >= 3:1
+ * Derives tints, borders, hovers, accent, and focus ring using OKLab `color-mix(in oklab, ...)`
+ * rules with computed sRGB fallbacks, validates Light and Dark contrast (>= 4.5:1 text, >= 3:1
  * focus ring against both backgrounds), refuses unsafe colors with a clear diagnostic, and leaves
  * every other token untouched.
  */
