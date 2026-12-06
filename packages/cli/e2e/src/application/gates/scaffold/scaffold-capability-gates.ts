@@ -12,6 +12,7 @@ import {
 } from './behavior-plugins-health-gate.ts';
 import {
   createDatabaseGates,
+  createGeneratedAppCheckGates,
   createGeneratedCheckGates,
   createProjectBoundaryGates,
 } from './database-gates.ts';
@@ -62,6 +63,7 @@ export function createScaffoldCapabilityGates(
     ...createUiAiGates(),
     ...offlineDatabaseGates,
     ...createGeneratedCheckGates(),
+    ...createGeneratedAppCheckGates(),
     ...createProjectBoundaryGates(),
     ...createBehaviorPluginUnhealthyGates(),
     ...createGeneratedPluginCheckGates(),

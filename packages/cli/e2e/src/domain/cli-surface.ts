@@ -109,6 +109,7 @@ export const GATE = {
   GENERATED_SERVICE_CLIENT_CONTRACT: 'generated.service-client-contract',
   GENERATED_CONTRACTS_CHECK: 'generated.contracts-check',
   GENERATED_INFRASTRUCTURE_CHECK: 'generated.infrastructure-check',
+  GENERATED_APP_CHECK: 'generated.app-check',
   GENERATED_RUNTIME_SCHEMAS: 'generated.runtime-schemas',
   GENERATED_PLUGINS_CHECK: 'generated.plugins-check',
   BEHAVIOR_PLUGINS_UNHEALTHY: 'behavior.plugins-unhealthy',
