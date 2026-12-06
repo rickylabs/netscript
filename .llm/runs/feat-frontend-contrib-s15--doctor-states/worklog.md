@@ -62,7 +62,7 @@ deno test --allow-all --unstable-kv \
 
 - **P2-1 (resolver shape isolation):** `resolve-devtools.ts` (`pluginKind`, non-array `contributions`) and `resolve-frontend.ts` (`normalizePluginMountBase`) record `load-failure` and `continue` in `diagnose` mode instead of throwing; `resolveSafely` isolates any per-plugin throw into a mountId-keyed `load-failure quarantine` row while keeping `PathContainmentError` propagation intact (`contributions:containment`).
 - **P2-2 (doctrine debt repayment for `cli-frontend-handshake-929`):** split `doctor-plugin-use-case.ts` by report family into `doctor/diagnostics/` (`report-helpers.ts`, `apphost-docker-checks.ts`, `configured-plugin-checks.ts`, `plugin-manifest-checks.ts`, `create-doctor-dependencies.ts`, plus moved non-baselined diagnostic checks/tests) and moved `diagnoseContributionGroups` into `contributions/extra-checks-runner.ts`. Metrics vs `main`:
-  - `doctor-plugin-use-case.ts`: `1029` (main) → `294` lines (F-1 warning cleared)
+  - `doctor-plugin-use-case.ts`: `1029` (main) → `343` lines (F-1 warning cleared)
   - `src/public/features/plugins/doctor/`: `15` (main) → `11` immediate children (F-16 warning cleared)
   - `public-command-dependencies.ts`: `604` (main) → `592` lines (-12 lines vs main)
   - Total `packages/cli` warnings: `74` (main) → `72` (`FAIL=0`). Amended `.llm/harness/debt/arch-debt.md` and regenerated `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv`.

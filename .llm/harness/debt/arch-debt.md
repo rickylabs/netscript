@@ -81,7 +81,11 @@
   is split.
 - **Partial repayment (2026-12-06, PR #2876, issues #937 / #1476):**
   - **Repaid — A8/AP-1/F-1 on `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`:**
-    split by report family into `src/public/features/plugins/doctor/diagnostics/` (`apphost-docker-checks.ts`, `configured-plugin-checks.ts`, `plugin-manifest-checks.ts`, `report-helpers.ts`, `create-doctor-dependencies.ts`) and `contributions/extra-checks-runner.ts` (`diagnoseContributionGroups`). File drops from **1029 lines** (cap 500) to **294 lines**; F-1 warning cleared.
+    split by report family into `src/public/features/plugins/doctor/diagnostics/`
+    (`apphost-docker-checks.ts`, `configured-plugin-checks.ts`, `plugin-manifest-checks.ts`,
+    `report-helpers.ts`, `create-doctor-dependencies.ts`) and
+    `contributions/extra-checks-runner.ts` (`diagnoseContributionGroups`). File drops from **1029
+    lines** (cap 500) to **343 lines**; F-1 warning cleared.
   - **Repaid — F-16 on `src/public/features/plugins/doctor/`:** moved non-baselined diagnostic
     checks and tests into `diagnostics/` (11 children, cap 12); `doctor/` drops from **15 children**
     (cap 12) to **11 children**; F-16 warning cleared. Overall `packages/cli` doctrine warnings drop
