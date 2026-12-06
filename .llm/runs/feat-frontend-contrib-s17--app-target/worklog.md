@@ -69,3 +69,28 @@ Every required proof was verified to FAIL (`exit=1`) when the corresponding guar
 - `deno task check:aspire-version-parity`: exit `0`
 - `deno task docs:exports-drift`: exit `0`
 - `deno task docs:accuracy`: exit `0` (`113/113`)
+
+### Merge `origin/main` & Carrier Regeneration
+- Merged `origin/main` (`9e58fca2a`, commit `12fafbf64`, zero conflicts).
+- Regenerated carriers in required order, committing after each step that changed files:
+  1. `deno task --cwd packages/fresh-ui tokens:embed`: exit `0` (no diff)
+  2. `deno task gen:assets-barrel`: exit `0` (no diff)
+  3. `deno task gen:agent-docs-prose`: exit `0` -> committed `94a9ff2e1` (`packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts`)
+  4. `deno task gen:mcp-export-corpus`: exit `0` -> committed `dd626e87d` (`packages/mcp/src/infrastructure/export-surfaces/export-surface-corpus.generated.ts`)
+  5. `deno task gen:publish-assets`: exit `0` -> committed `f7fff183b` (`packages/mcp/src/publish-assets.generated.ts`)
+- Post-carrier `check:*` & final gate sweep:
+  - `deno task check:design-skill`: exit `0`
+  - `deno task check:assets-barrel`: exit `0`
+  - `deno task check:agent-docs-prose`: exit `0`
+  - `deno task check:mcp-export-corpus`: exit `0`
+  - `deno task check:publish-assets`: exit `0`
+  - `deno task check:aspire-version-parity`: exit `0`
+  - `deno task docs:accuracy`: exit `0` (`113/113`)
+  - `deno task docs:exports-drift`: exit `0` (`40/40`)
+  - `deno task quality:cli`: exit `0`
+  - `deno task quality:scan`: exit `0`
+  - `deno task arch:check`: exit `0`
+  - `deno test --allow-all .llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: exit `0`
+  - `deno check --unstable-kv packages/mcp/mod.ts`: exit `0`
+  - `git diff origin/main -- '*deno.lock'`: empty (zero lockfile churn)
+
