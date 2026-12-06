@@ -348,7 +348,11 @@ Deno.test('shipped contrast has zero active failures and checks the actual accen
   }
 });
 
-Deno.test('default CSS keeps the legacy byte prefix and fits its six-KB gzip budget', async () => {
+// Raised from 6,000 for the #2628 enter/exit/settle motion roles and the #2784 chart roles
+// (slots 6-8, neutrals, sequential, heatmap, diverging): 6,658 gzip bytes when raised.
+const DEFAULT_TOKEN_CSS_GZIP_BUDGET = 6_700;
+
+Deno.test('default CSS keeps the legacy byte prefix and fits its gzip budget', async () => {
   const build = await built();
   const css = build.files['tokens.css'];
   const original = await Deno.readTextFile(
@@ -362,7 +366,7 @@ Deno.test('default CSS keeps the legacy byte prefix and fits its six-KB gzip bud
     new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip')),
   ).arrayBuffer();
   assertEquals(
-    compressed.byteLength <= 6_000,
+    compressed.byteLength <= DEFAULT_TOKEN_CSS_GZIP_BUDGET,
     true,
     `Default token CSS gzip: ${compressed.byteLength}`,
   );

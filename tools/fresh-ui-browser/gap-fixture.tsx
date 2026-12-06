@@ -32,6 +32,7 @@ import { Overlays } from './gap-overlays-fixture.tsx';
 import { Navigation } from './gap-navigation-fixture.tsx';
 import { Calendars } from './gap-calendar-fixture.tsx';
 import { Forms } from './gap-forms-fixture.tsx';
+import { Toasts } from './gap-toast-fixture.tsx';
 import { h, hydrate, render, type VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { ButtonGroup } from '../../packages/fresh-ui/registry/components/ui/button-group.tsx';
@@ -113,6 +114,9 @@ if (parameters.get('fixture') === 'foundations' && parameters.get('ssr') === '1'
 } else if (parameters.get('fixture') === 'foundations') {
   // The app-shell fixture owns the whole page (fixed drawer, body scroll lock), so it renders alone.
   render(<Foundations />, app);
+} else if (parameters.get('fixture') === 'toast') {
+  // So does the fixed-position toast, whose lifecycle tests patch timers and listeners.
+  render(<Toasts />, app);
 } else if (location.pathname === '/docs-composition-shell') {
   hydrate(<DocsCompositionExamples embedded />, document.getElementById('composition-island')!);
 } else if (location.pathname === '/desktop-controls') {

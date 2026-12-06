@@ -1,0 +1,2287 @@
+{
+  "version": 1,
+  "method": "Machado 2009 dichromacy at severity 1.0 in linear sRGB; OKLab distance × 100; the weakest of protanopia, deuteranopia and tritanopia.",
+  "target": 8,
+  "exceptions": [
+    {
+      "preset": "ns-one",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "ns-one",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.19
+    },
+    {
+      "preset": "ns-one",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "ns-one",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.13
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.19
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.12
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.13
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.48
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.04
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.13
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.49
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.08
+    },
+    {
+      "preset": "studio-utility",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.81
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.78
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.88
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 3.39
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.74
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.63
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.49
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "light",
+      "pair": [
+        7,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.95
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.69
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.33
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.25
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        6,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.1
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.52
+    },
+    {
+      "preset": "studio-cloud",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.19
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.78
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.88
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 3.39
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.74
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.25
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.44
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.96
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "light",
+      "pair": [
+        7,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.07
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.69
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.33
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.25
+    },
+    {
+      "preset": "studio-workshop",
+      "scheme": "dark",
+      "pair": [
+        6,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.1
+    },
+    {
+      "preset": "studio-playful",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.78
+    },
+    {
+      "preset": "studio-playful",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "studio-playful",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.19
+    },
+    {
+      "preset": "studio-playful",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-playful",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-ledger",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "studio-ledger",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.19
+    },
+    {
+      "preset": "studio-ledger",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-ledger",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-atelier",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.78
+    },
+    {
+      "preset": "studio-atelier",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "studio-atelier",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.19
+    },
+    {
+      "preset": "studio-atelier",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-atelier",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "studio-signal",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.78
+    },
+    {
+      "preset": "studio-signal",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "studio-signal",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.19
+    },
+    {
+      "preset": "studio-signal",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.84
+    },
+    {
+      "preset": "studio-signal",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.1
+    },
+    {
+      "preset": "ledger",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.45
+    },
+    {
+      "preset": "ledger",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 5.82
+    },
+    {
+      "preset": "ledger",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.72
+    },
+    {
+      "preset": "ledger",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.38
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.02
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 5.24
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.92
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.81
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.55
+    },
+    {
+      "preset": "signal",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 3.56
+    },
+    {
+      "preset": "signal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.53
+    },
+    {
+      "preset": "signal",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.21
+    },
+    {
+      "preset": "signal",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.08
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.07
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.2
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.76
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.74
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.1
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.65
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.68
+    },
+    {
+      "preset": "glass",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 2.35
+    },
+    {
+      "preset": "glass",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.38
+    },
+    {
+      "preset": "glass",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.08
+    },
+    {
+      "preset": "glass",
+      "scheme": "dark",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.63
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 5.42
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 2.84
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.69
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.68
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.77
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.86
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.91
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "dark",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.07
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.68
+    },
+    {
+      "preset": "macos-27",
+      "scheme": "dark",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 4.14
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 5.89
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 2.84
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.53
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.27
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.45
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.85
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "dark",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.52
+    },
+    {
+      "preset": "apple-classic",
+      "scheme": "dark",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.19
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "light",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.73
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.79
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.16
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.2
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "dark",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.68
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.77
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.28
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.39
+    },
+    {
+      "preset": "fluent-2-web",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 7.02
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.69
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.17
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 3.39
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.43
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.76
+    },
+    {
+      "preset": "tonal",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.98
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.03
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 6.49
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.48
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.26
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.97
+    },
+    {
+      "preset": "tonal",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.97
+    },
+    {
+      "preset": "bloom",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 2.31
+    },
+    {
+      "preset": "bloom",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.87
+    },
+    {
+      "preset": "bloom",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.35
+    },
+    {
+      "preset": "bloom",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.59
+    },
+    {
+      "preset": "bloom",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.28
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.68
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 2.35
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.07
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.2
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.76
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.74
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.1
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.65
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.37
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "protan",
+      "deltaE": 2
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.2
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.98
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.08
+    },
+    {
+      "preset": "cupertino",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.63
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.51
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.86
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        5,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.34
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 3.79
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.95
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.38
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.86
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 3.13
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.12
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.89
+    },
+    {
+      "preset": "liquid",
+      "scheme": "light",
+      "pair": [
+        7,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.98
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.6
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.73
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.81
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.27
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.44
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.49
+    },
+    {
+      "preset": "liquid",
+      "scheme": "dark",
+      "pair": [
+        7,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.97
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.89
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        2,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 6.54
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 2.24
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.26
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.95
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.01
+    },
+    {
+      "preset": "fluent",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.96
+    },
+    {
+      "preset": "fluent",
+      "scheme": "dark",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.89
+    },
+    {
+      "preset": "fluent",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.97
+    },
+    {
+      "preset": "fluent",
+      "scheme": "dark",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 5.86
+    },
+    {
+      "preset": "fluent",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.33
+    },
+    {
+      "preset": "fluent",
+      "scheme": "dark",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.94
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.53
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.04
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.22
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.17
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 4.54
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.1
+    },
+    {
+      "preset": "brutal",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.72
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 4.65
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.58
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.89
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.36
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.69
+    },
+    {
+      "preset": "brutal",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.39
+    },
+    {
+      "preset": "filigrane",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.66
+    },
+    {
+      "preset": "filigrane",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.93
+    },
+    {
+      "preset": "filigrane",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.39
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.02
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 5.24
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.92
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.81
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.55
+    },
+    {
+      "preset": "terminal",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 3.56
+    },
+    {
+      "preset": "terminal",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.53
+    },
+    {
+      "preset": "terminal",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.21
+    },
+    {
+      "preset": "terminal",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 6.08
+    },
+    {
+      "preset": "pixel",
+      "scheme": "light",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.02
+    },
+    {
+      "preset": "pixel",
+      "scheme": "light",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 1.69
+    },
+    {
+      "preset": "pixel",
+      "scheme": "light",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 6
+    },
+    {
+      "preset": "pixel",
+      "scheme": "light",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 6.16
+    },
+    {
+      "preset": "pixel",
+      "scheme": "light",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.13
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        2,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 5.57
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        4,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.45
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        1,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.62
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        3,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 7.3
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        5,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 5.43
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        4,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 6.07
+    },
+    {
+      "preset": "pixel",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.6
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.94
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 3.97
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "protan",
+      "deltaE": 2.51
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.01
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.95
+    },
+    {
+      "preset": "tactile",
+      "scheme": "light",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.64
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        1,
+        6
+      ],
+      "simulation": "deutan",
+      "deltaE": 7.55
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        3,
+        6
+      ],
+      "simulation": "tritan",
+      "deltaE": 2.96
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        4,
+        7
+      ],
+      "simulation": "deutan",
+      "deltaE": 2.43
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        1,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 6.43
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        2,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.15
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        3,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 7.6
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        5,
+        8
+      ],
+      "simulation": "tritan",
+      "deltaE": 7.55
+    },
+    {
+      "preset": "tactile",
+      "scheme": "dark",
+      "pair": [
+        6,
+        8
+      ],
+      "simulation": "protan",
+      "deltaE": 2.27
+    }
+  ]
+}

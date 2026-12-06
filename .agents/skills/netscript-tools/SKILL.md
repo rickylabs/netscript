@@ -165,14 +165,17 @@ default; `--apply` is explicit and can act only on positively proven run-owned r
 Use `deno task maint:dogfood-skills` to install the local CLI's current consumer bundle into
 `.agents/generated/consumer-skills/`; never fork that bundle by hand.
 
-Read the routing through `deno task harness:config`, never by shell-scraping TypeScript or JSON. The
-viewer (`.llm/tools/harness-config/routing-matrix.ts`, a temporary bridge until
-`rickylabs/harness#846` ships) reads only the `routing` section of the root `harness.config.json`,
-after validating the whole file. With no flags it prints the roles, tasks, review rules,
-subscription order and override rules as Markdown, the same text as the summary in
-`.llm/harness/workflow/lane-policy.md`. Use `--role <role>` for one role's ordered model chain,
-`--task <task>` for the roles one task uses, and `--json`, alone or with either flag, for
-structured output. An unknown role or task exits 3; an invalid `harness.config.json` exits 5.
+Validate `harness.config.json` with `deno task harness:config:validate`, which runs Harness's
+`harness-config validate` from the commit pinned by `NETSCRIPT_HARNESS_REF` in
+`.github/toolchain.env` (also enforced in CI). Read the routing through `deno task harness:config`,
+never by shell-scraping TypeScript or JSON. The viewer (`.llm/tools/harness-config/routing-matrix.ts`,
+a viewer-only shim until `rickylabs/harness#849` ships `harness-config resolve --role/--task --json`)
+reads only the `routing` section of the root `harness.config.json`. With no flags it prints the
+roles, tasks, review rules, subscription order and override rules as Markdown, the same text as the
+summary in `.llm/harness/workflow/lane-policy.md`. Use `--role <role>` for one role's ordered model
+chain, `--task <task>` for the roles one task uses, and `--json`, alone or with either flag, for
+structured output. An unknown role or task exits 3; an unreadable `harness.config.json` exits 5 and
+directs you to run `deno task harness:config:validate`.
 
 Overrides follow `routing.override`: a project or run scope, owner approval for each one, never
 `review.firstReview`, and the exact grant recorded in a repo-relative `.llm/runs/**/worklog.md`. An
