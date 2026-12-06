@@ -15,6 +15,10 @@ export type { DbSchemaContribution } from './domain/db-schema-contribution.ts';
 export type { E2eContribution } from './domain/e2e-contribution.ts';
 export type { MigrationContribution } from './domain/migration-contribution.ts';
 export type { PluginContributions } from './domain/plugin-contributions.ts';
+export type {
+  FrontendContributionPointer,
+  FrontendFramework,
+} from '../protocol/frontend-pointer.ts';
 export type { PluginDependencies } from './domain/plugin-dependencies.ts';
 export type { PluginLifecycleHooks } from './domain/plugin-lifecycle-hooks.ts';
 export type { ContributionAxis, PluginContext, PluginLogger } from '../domain/mod.ts';

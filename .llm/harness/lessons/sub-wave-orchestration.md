@@ -1,5 +1,7 @@
 # Lesson: Sub-wave orchestration under an umbrella branch
 
+> Process doc pending a Harness home, see #2801.
+
 ## Context
 
 Source runs:

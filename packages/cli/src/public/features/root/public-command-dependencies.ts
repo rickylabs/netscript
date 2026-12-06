@@ -80,6 +80,15 @@ import type { DoctorPluginCommandDependencies } from '../plugins/doctor/doctor-p
 import type { JsrPluginValidatorPort } from '../plugins/install/jsr-plugin-validator-port.ts';
 import type { JsrPackageFileFetcher } from '../../infra/jsr/verify-jsr-package-integrity.ts';
 import { doctorPlugin } from '../plugins/doctor/doctor-plugin-use-case.ts';
+import {
+  type FrontendHandshakeDependencies,
+  inspectFrontendHandshakes,
+  prepareFrontendHandshakes,
+} from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import { probeFrontendHandshakes } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { resolveInstalledFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
+import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
+import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
 import { inspectPluginRuntime } from '../plugins/doctor/plugin-runtime-health.ts';
 import type { RemovePluginDependencies } from '../plugins/remove/remove-plugin.ts';
 import type { PluginScaffoldDependencies } from '../plugins/scaffold/scaffold-plugin-use-case.ts';
@@ -274,6 +283,13 @@ export function createPublicCommandDependencies(
     process,
   };
   const generatePluginRegistries = createInstalledRuntimeRegistryGenerator(registryDependencies);
+  const frontendHandshakeDependencies: FrontendHandshakeDependencies = {
+    cache: new ContainedFrontendHandshakeCacheStore(),
+    readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
+    resolveModule: resolveInstalledFrontendModule,
+    probe: (projectRoot, target, resolution) =>
+      probeFrontendHandshakes(projectRoot, target, process, { resolution }),
+  };
   const renderPluginRegistries = createInstalledRuntimeRegistryRenderer(registryDependencies);
   const serviceAddDependencies = {
     fs,
@@ -424,6 +440,8 @@ export function createPublicCommandDependencies(
           inspectAppHost: appHostInspector,
           inspectDockerTopology: new DockerCliTopologyInspector(process),
           inspectRuntimeRegistries: generatePluginRegistries,
+          inspectFrontendHandshakes: (projectRoot) =>
+            inspectFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
         }),
     },
     authSessionHttp: new FetchAuthSessionHttp(),
@@ -472,6 +490,8 @@ export function createPublicCommandDependencies(
       emitter: new RegistryEmitter(),
       fs,
       generate: generatePluginRegistries,
+      prepareFrontendHandshakes: (projectRoot) =>
+        prepareFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
       check: (projectRoot) =>
         checkPluginRegistries(
           projectRoot,

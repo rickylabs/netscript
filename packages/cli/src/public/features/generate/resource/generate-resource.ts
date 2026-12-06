@@ -243,7 +243,11 @@ async function readPriorState(
       dependencies.templateRenderer,
       candidatePresentation,
     );
-    if (proof.some((candidate) => candidate.path === leaf.path && candidate.content === content)) {
+    const proven = proof.some((candidate) =>
+      candidate.path === leaf.path &&
+      (candidate.content === content || candidate.previousCanonicalContents?.includes(content))
+    );
+    if (proven) {
       if (candidateInput !== undefined) queryInput = candidateInput;
       if (candidatePresentation !== undefined) presentation = candidatePresentation;
     }

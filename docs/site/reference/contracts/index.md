@@ -17,6 +17,7 @@ that doesn't match is rejected before your code runs, and the same contract type
 | `@netscript/contracts` | `./mod.ts` | Core surface: [base contract](#base-contract), [schema helpers](#schema-helper-factories), [errors](#errors), [pagination schemas](#pagination-schemas) and types. |
 | `@netscript/contracts/commands` | `./commands.ts` | [Opt-in command transport errors](#command-contracts). |
 | `@netscript/contracts/crud` | `./crud.ts` | [CRUD contract generators](#netscriptcontractscrud). |
+| `@netscript/contracts/mcp` | `./src/mcp/mod.ts` | [Browser-safe MCP tool opt-in metadata helpers and types](#netscriptcontractsmcp). |
 | `@netscript/contracts/query` | `./query.ts` | [Query, filter, and pagination helpers](#netscriptcontractsquery). |
 | `@netscript/contracts/streams` | `./streams.ts` | [Runtime-free stream endpoint contracts and canonical offset grammar](#netscriptcontractsstreams). |
 | `@netscript/contracts/transform` | `./transform.ts` | [Typed transformer factories](#netscriptcontractstransform). |
@@ -321,6 +322,38 @@ routes and services. Re-exports `ContractParseResult` and `ContractSchema`.
 | `TypeBoxStandardJsonSchema` | interface | `interface TypeBoxStandardJsonSchema` | Standard Schema v1 `jsonSchema` hook exposing `input()` and `output()`. |
 | `TypeBoxValidationError` | class | `class TypeBoxValidationError extends Error` | Error thrown by `.parse()` carrying structured `issues`. |
 | `TypeBoxValidationIssue` | interface | `interface TypeBoxValidationIssue` | Validation diagnostic extracted from TypeBox `Compiled.Errors()`. |
+
+## `@netscript/contracts/mcp`
+
+Browser-safe, fail-closed MCP tool opt-in metadata helpers and structural types for oRPC
+contracts, without importing any server, OpenAPI, or MCP runtime package. Repeated
+`.meta(mcpMeta(...))` calls replace the stored `mcp` metadata wholesale, clearing any omitted
+limits or annotations while preserving sibling `access` and `policy` metadata.
+
+| Symbol | Kind | Signature | Description |
+| --- | --- | --- | --- |
+| `mcpMeta` | function | `function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMcpMeta }` | Creates fail-closed MCP tool opt-in metadata with wholesale replace semantics for `.meta(...)`. |
+| `getMcpMeta` | function | `function getMcpMeta(procedure: NetScriptMcpProcedureCarrier): NetScriptMcpMeta \| undefined` | Reads `NetScriptMcpMeta` from a contract or procedure carrier, returning `undefined` when absent or malformed. |
+| `NetScriptMcpMeta` | interface | `interface NetScriptMcpMeta` | Contract-level MCP tool exposure metadata (`enabled`, naming, annotations, icons, extension metadata, and result/progress caps). |
+| `NetScriptMcpToolAnnotations` | interface | `interface NetScriptMcpToolAnnotations` | Structural MCP behavioral hint annotations (`title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`). |
+| `NetScriptMcpIcon` | interface | `interface NetScriptMcpIcon` | Public catalog icon descriptor (`src`, optional `mimeType` and `sizes`). |
+| `NetScriptMcpProcedureCarrier` | interface | `interface NetScriptMcpProcedureCarrier` | Structural carrier matching any contract or procedure leaf exposing `'~orpc'.meta`. |
+| `NetScriptMcpMetaPlugin` | interface | `interface NetScriptMcpMetaPlugin` | Structural metadata plugin contract with `name: 'mcp'` and wholesale replace `init(meta)`. |
+
+```typescript
+import { baseContract } from '@netscript/contracts';
+import { getMcpMeta, mcpMeta } from '@netscript/contracts/mcp';
+import { z } from 'zod';
+
+export const getOrder = baseContract
+  .route({ method: 'GET', path: '/orders/{id}', summary: 'Fetch an order by ID' })
+  .meta({ access: { authentication: 'required', authorization: { scopes: ['orders:read'] } } })
+  .meta(mcpMeta({ enabled: true, name: 'orders_get', maxResultBytes: 32_768 }))
+  .input(z.object({ id: z.string().min(1) }))
+  .output(z.object({ id: z.string(), status: z.string() }));
+
+const mcp = getMcpMeta(getOrder);
+```
 
 ## Examples
 

@@ -74,6 +74,12 @@ export interface FileInfo {
   readonly isDirectory: boolean;
 }
 
+/** Metadata for a path itself, without following a final symbolic link. */
+export interface LinkInfo extends FileInfo {
+  /** Whether the path is a symbolic link. */
+  readonly isSymlink: boolean;
+}
+
 /** Entry returned by non-recursive directory reads. */
 export interface DirEntry {
   /** Basename of the entry. */

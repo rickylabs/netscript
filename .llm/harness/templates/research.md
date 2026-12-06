@@ -1,5 +1,7 @@
 # Research — <run-id>
 
+> Process doc pending a Harness home, see #2801.
+
 ## Re-baseline
 
 - Carried-in source: <path / PR / repo, or "none">

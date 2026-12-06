@@ -35,3 +35,12 @@ Deno.test('author guide manifest example uses the public typestate builder', () 
   assertEquals(report.target, '@acme/plugin-analytics');
   assertEquals(report.details.contributionGroups, 2);
 });
+
+Deno.test('README frontend pointer example records the pointer on the manifest', () => {
+  const plugin = definePlugin('@acme/plugin-crons', '1.0.0')
+    .withFrontend({ export: './frontend', framework: 'fresh' })
+    .build();
+
+  assertEquals(plugin.contributions.frontend, { export: './frontend', framework: 'fresh' });
+  assertEquals(inspectPlugin(plugin).target, '@acme/plugin-crons');
+});

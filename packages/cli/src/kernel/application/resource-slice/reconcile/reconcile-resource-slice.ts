@@ -130,7 +130,7 @@ function decideLeaf(
   }
   if (classification.kind === 'owned') {
     if (
-      isCanonicalAdditiveTransition(candidate, current, classification.metadata) || force
+      isCanonicalTransition(candidate, current, classification.metadata) || force
     ) {
       return writeDecision(candidate, 'owned');
     }
@@ -169,12 +169,17 @@ function conflictDecision(
   return { report: { path, action: 'conflict', classification, remedy } };
 }
 
-function isCanonicalAdditiveTransition(
+/**
+ * An owned leaf may be rewritten when it is exactly a previous canonical rendering: either with
+ * fewer layers (an additive request) or with the same layers from an earlier template generation.
+ */
+function isCanonicalTransition(
   candidate: ResourceSliceCandidateLeaf,
   current: string | undefined,
   metadata: OwnedResourceSliceLeafMetadata,
 ): boolean {
-  if (!isSubset(metadata.options, candidate.options)) return false;
+  const migration = optionKey(metadata.options) === optionKey(candidate.options);
+  if (!migration && !isSubset(metadata.options, candidate.options)) return false;
   const currentOptions = optionKey(metadata.options);
   return (candidate.previousCanonicalContents ?? []).some((content) => {
     const previous = parseOwnedResourceSliceLeaf(content);

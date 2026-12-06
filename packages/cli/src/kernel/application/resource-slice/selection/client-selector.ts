@@ -5,7 +5,13 @@ import type { SelectedResourceClient } from '../resource-slice-contract.ts';
 const PREREQUISITE = 'netscript service add --name <service> --with-client';
 
 /** Describes the generated query client selected for a data-bound web slice. */
-export type ClientBinding = Readonly<{ path: string; queries: string; input: string }>;
+export type ClientBinding = Readonly<{
+  path: string;
+  queries: string;
+  input: string;
+  /** Unit the contract declares for record `amount` values; absent means raw values render. */
+  amountUnit?: 'minor' | 'major';
+}>;
 
 /** One conventional query client module: its path, declared service, and query factory export. */
 export type QueryClientModule = Readonly<{ path: string; service: string; queries: string }>;
@@ -67,7 +73,21 @@ export async function selectClientBinding(
   if (!input) {
     bindingError(`unsupported list contract ${contractPath}`, candidates);
   }
-  return { path: module.path, queries: module.queries, input };
+  const amountUnit = declaredAmountUnit(contract);
+  return {
+    path: module.path,
+    queries: module.queries,
+    input,
+    ...(amountUnit ? { amountUnit } : {}),
+  };
+}
+
+/** The unit an `amount` field's description declares: `.describe('Signed integer minor units')`. */
+function declaredAmountUnit(contract: string): 'minor' | 'major' | undefined {
+  const unit = contract.match(
+    /\bamount\s*:[^,;{}]*?\.describe\(\s*(['"`])[^'"`\n]*?\b(minor|major)\s+units?\b[^'"`\n]*\1/i,
+  )?.[2];
+  return unit === undefined ? undefined : unit.toLowerCase() === 'minor' ? 'minor' : 'major';
 }
 
 async function selectQueryClientCandidate(
