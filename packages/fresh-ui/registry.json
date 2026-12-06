@@ -2344,7 +2344,7 @@
       ],
       "dependencies": [
         "npm:highlight.js@^11",
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "type": "registry:component",
       "files": [
@@ -2422,7 +2422,7 @@
       "description": "Inline MCP/tool invocation + result as a native <details> disclosure with status badge and IO panel.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -2728,7 +2728,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -2889,7 +2889,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -3393,7 +3393,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -3807,7 +3807,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.10/auto-update"
+        "jsr:@netscript/sdk@0.0.11-canary.3/auto-update"
       ],
       "type": "registry:component",
       "files": [
@@ -3849,7 +3849,7 @@
         "theme-seed"
       ],
       "dependencies": [
-        "jsr:@netscript/sdk@0.0.10/desktop",
+        "jsr:@netscript/sdk@0.0.11-canary.3/desktop",
         "npm:preact@^10.29.8"
       ],
       "type": "registry:component",
@@ -3878,7 +3878,7 @@
       "description": "Themed sandboxed MCP ui:// widget frame — an allow-scripts-only iframe keyed on the active theme so theme changes force a full remount.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -3929,7 +3929,7 @@
         "card"
       ],
       "dependencies": [
-        "jsr:@netscript/ai@0.0.10",
+        "jsr:@netscript/ai@0.0.11-canary.3",
         "npm:preact@^10.29.8"
       ],
       "type": "registry:lib",
@@ -4894,7 +4894,7 @@
         "calendar"
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5056,7 +5056,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5101,7 +5101,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5145,7 +5145,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5190,7 +5190,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5235,7 +5235,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -5566,7 +5566,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5676,7 +5676,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5719,7 +5719,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5762,7 +5762,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5845,7 +5845,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -5928,7 +5928,7 @@
         }
       ],
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "registryDependencies": [
         "theme-seed",
@@ -6057,7 +6057,7 @@
         }
       },
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ]
     },
     {
@@ -6187,7 +6187,7 @@
       "description": "Write-only credential input that never reveals stored values and emits an explicit keep, replace, or clear form contract.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "files": [
         {
@@ -6230,7 +6230,7 @@
       "description": "Accessible key-value table editor with per-row write-only secret mode, duplicate and pattern validation, and indexed form submission.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "files": [
         {
@@ -6273,7 +6273,7 @@
       "description": "Wrapping multi-value token input with delimiter and paste splitting, per-chip validation, and optional Combobox suggestions.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10"
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3"
       ],
       "files": [
         {
@@ -6316,8 +6316,8 @@
       "description": "Copy-owned Preact island rendering A2UI v1.0 declarative surfaces over the Fresh UI catalog with action POST bindings.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10",
-        "jsr:@netscript/ai@0.0.10",
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3",
+        "jsr:@netscript/ai@0.0.11-canary.3",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
@@ -6384,7 +6384,7 @@
       "description": "Copy-owned Preact island mounting a two-origin sandboxed MCP Apps host frame wired to /api/mcp-apps/call.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10",
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
@@ -6427,7 +6427,7 @@
       "description": "Copy-owned confirmation card for single-use, server-minted A2UI Approval Intents.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10",
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [
@@ -6471,7 +6471,7 @@
       "description": "Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.",
       "author": "NetScript",
       "dependencies": [
-        "jsr:@netscript/fresh-ui@0.0.10",
+        "jsr:@netscript/fresh-ui@0.0.11-canary.3",
         "npm:preact@^10.29.8"
       ],
       "registryDependencies": [

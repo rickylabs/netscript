@@ -1,6 +1,6 @@
 {
   "name": "@netscript/devtools-core",
-  "version": "0.0.10",
+  "version": "0.0.11-canary.3",
   "description": "Contribution spine for NetScript plugin UI: family envelope, host-assigned identity, deterministic zone ordering, six-state diagnosis, and the DevTools family vocabulary.",
   "license": "Apache-2.0",
   "exports": {
