@@ -63,3 +63,52 @@ Every required test was run against a targeted stub/revert of its guarding imple
 - `deno task doc:lint --root packages/cli`: **exit 0** (`totalErrors: 0`).
 - Carrier checks (all 6): `check:design-skill` (0), `check:assets-barrel` (0), `check:agent-docs-prose` (0), `check:mcp-export-corpus` (0), `check:publish-assets` (0), `check:aspire-version-parity` (0).
 - Additional repo checks: `check:netscript-jsr-specifiers` (0), `check:aspire-host-ports` (0), `docs:links` (0).
+
+## 2026-12-06 — Round 2 Review Fixes (`faf8c11c6`)
+
+Addressed all 7 Round 2 findings:
+
+1. **P1-1 (Public JSDoc codenames CI failure):** Removed all `#930`, `#1475`, `#2834`, `#2841` issue references from JSDoc across every added and touched production source file so `.llm/tools/fitness/check-public-jsdoc-codenames_test.ts` passes cleanly.
+2. **P1-2 (Failed `plugin install` rollback):** Extracted `withPluginInstallRollback` and `compileInstalledPluginRegistries` into `packages/cli/src/public/features/plugins/host/plugin-install-transaction.ts` (shrinking `install-plugin.ts` from 860 to 847 lines; `host/` has 7 children <= 12) using `captureProjectPaths`/`restoreProjectPaths`. Wrapped both `install-plugin.ts` and `install-local-plugin.ts` mutations in rollback so failed contribution emission restores `plugins/<name>`, `netscript.config.ts`, `appsettings.json`, `deno.json`, `aspire/`, and `services/` byte-identically and leaves subsequent healthy installs and `generate plugins` succeeding cleanly.
+3. **P2-1 (Two-rename swap crash recovery):** Added `recoverReplaceSetFromCrash` in `replace-set-fs.ts` invoked at the start of `executeTransactionalReplaceSet` under pre-flight `createPathContainment` + recursive symlink inspection, zero-padded `txid` ordering, and `afterBackupRename` test hook. Added deterministic `SIGKILL`-between-renames proving test (`replace-set: SIGKILL between swap renames recovers backup and cleans leftovers on next run`) verifying live target absence after crash, v1 backup restoration and `.staging` cleanup even when the next run fails `deno check`, clean v2 recovery on healthy run, and `PathContainmentError` on symlinked backups.
+4. **P2-2 + P3 (`plugin update` production wiring + post-commit failure guidance):** Updated `update-plugin-command.ts` to override `generateFrontendRegistries: undefined` on the inner staged `installPlugin` call, run post-commit `generateFrontendRegistries({ projectRoot, dryRun: false, mode: 'lifecycle' })`, wrap post-commit failures in a clear `IoError` explaining that the update was already applied and instructing `netscript generate plugins` (preserving `cause`), and print contribution warnings. Updated `frontend-lifecycle_test.ts` to exercise production wiring (`installPluginDependencies.generateFrontendRegistries` populated) proving `innerStageEmitCalls === 0`, `updateRegenCalls === 1`, `app.outcome === 'written'`, and the post-commit `IoError`.
+5. **P2-3 + P3 (RFC 0005 `DEVTOOLS_FAILURE_POLICY = 'exclude-and-diagnose'` + surfaced warnings):** Updated `emit-all-registries.ts` to import `DEVTOOLS_FAILURE_POLICY`, `DEVTOOLS_FAMILY`, and `failsInstall` from `@netscript/devtools-core`, accept `mode?: 'generate' | 'lifecycle'`, collect and return `warnings` from both `app` and `devtools`, and under `'lifecycle'` mode catch `DevToolsEmissionError` and devtools `ReplaceSetTypeCheckError` while preserving the prior DevTools set and emitting a diagnostic warning (keeping `PathContainmentError` and `ReplaceSetSwapError` fatal per RFC 0005:1399, and propagating DevTools errors under explicit `generate plugins` `mode: 'generate'`). Surfaced `contributionWarnings` through `InstallPluginResult`, `RemovePluginResult`, and CLI `print` output in `install-plugin-command.ts`, `install-local-plugin-command.ts`, `remove-plugin-command.ts`, `update-plugin-command.ts`, and `generate-plugin-registries-command.ts`.
+6. **P2-4 (F-2 duplicate probe unification + single probe per plugin):** Extracted a single shared `runBoundedFrontendProbe` + `renderHardenedProbeEntry` + `readFramedPayload` in `frontend-handshake-probe.ts` (485 lines <= 500 cap; `plugin-manifest/` stays at 12 children), added `deriveFrontendModuleProbe` in `frontend-handshake-derivation.ts` and `probeFrontendModule` in `frontend-handshake-probe.ts`, exposed `probedModules` on `PreparedFrontendHandshakes` in `frontend-handshake-sync.ts`, shrunk `envelope-loader.ts` (351 -> 132 lines) to reuse `preloadedModules` and delegate to `probeFrontendModule`, and wired `generate-plugin-registries-command.ts` + `public-command-dependencies.ts` so `generate plugins` probes each installed module once (`probeRunCalls === 1`).
+7. **P3 (Drift D-1 accuracy):** Updated `drift.md` entry `D-1` to state RFC 0010 §1 M1 specifies per-app `.netscript/generated/app/<appName>/` projections while this PR emits a single shared `.netscript/generated/app/frontend.*` projection and defers per-app fan-out.
+
+## 2026-12-06 — Round 2 Failing-First Negative-Control Evidence
+
+Each Round 2 finding was proved failing-first on clean commit `faf8c11c6`, restored immediately via `git checkout -- <file>`, and re-verified green (`replace-set-transaction_test.ts` + `frontend-lifecycle_test.ts`: **11 passed, 0 failed**, exit 0):
+
+1. **R2-NC-1 (P1-2 failed install rollback):** Short-circuited `withPluginInstallRollback` in `plugin-install-transaction.ts` -> `frontend-lifecycle_test.ts` (`--filter "rolls back byte-identically"`) FAILED (exit 1: `plugins/broken` persisted on disk at line 274).
+2. **R2-NC-2 (P2-1 swap crash recovery):** Disabled `recoverReplaceSetFromCrash` call in `replace-set-transaction.ts` -> `replace-set-transaction_test.ts` (`--filter "SIGKILL between swap renames"`) FAILED (exit 1: `targetDir` remained empty `{}` instead of recovering v1 snapshot at line 351).
+3. **R2-NC-3 (P2-2 `plugin update` production wiring):** Removed `generateFrontendRegistries: undefined` override on inner `installPlugin` call in `update-plugin-command.ts` -> `frontend-lifecycle_test.ts` (`--filter "install, generate plugins, update, and remove"`) FAILED (exit 1: `innerStageEmitCalls` was `1`, expected `0` at line 465).
+4. **R2-NC-4 (P2-3 `DEVTOOLS_FAILURE_POLICY` + emitter warnings):**
+   - **R2-NC-4a:** Dropped `emittedDevtools.warnings` forwarding in `emit-all-registries.ts` -> `frontend-lifecycle_test.ts` (`--filter "devtools RFC 0005 policy"`) FAILED (exit 1: ignored `base` warning was `undefined`, expected `true` at line 577).
+   - **R2-NC-4b:** Forced `advisoryLifecycle = false` in `emit-all-registries.ts` -> `frontend-lifecycle_test.ts` (`--filter "devtools RFC 0005 policy"`) FAILED (exit 1: `plugin install` rejected with `ReplaceSetTypeCheckError` on broken DevTools `panel.ts`).
+5. **R2-NC-5 (P2-4 single-probe reuse):** Passed `undefined` instead of `dependencies.preloadedModules?.get(...)` in `envelope-loader.ts` -> `frontend-lifecycle_test.ts` (`--filter "probes each installed frontend module once"`) FAILED (exit 1: `probeRunCalls` was `2`, expected `1` at line 744).
+
+## 2026-12-06 — Round 2 Full Verification & Gate Runs (`faf8c11c6`)
+
+- `deno test --allow-all .llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: **exit 0** (4 passed, 0 failed).
+- `deno test --allow-all .llm/tools/fitness/`: **exit 0** (28 passed, 0 failed).
+- `deno test --allow-all --unstable-kv packages/cli/src/public/features/generate/{replace-set,frontend,devtools,plugins}/ packages/cli/src/kernel/application/plugin/frontend-handshake* packages/cli/src/kernel/adapters/config/plugin-manifest/frontend-* packages/cli/src/public/features/plugins/doctor/frontend-handshake/`: **exit 0** (196 passed, 40 steps, 0 failed).
+- `deno test --allow-all --unstable-kv packages/cli/src/public/features/plugins/{install,update,remove,doctor}/ packages/cli/src/local/features/plugins/`: **exit 0** (399 passed, 56 steps, 0 failed).
+- `deno test --allow-all --unstable-kv packages/devtools-core/ packages/plugin-frontend-core/`: **exit 0** (124 passed, 0 failed).
+- Full root `deno task test`: **exit 1** — **10,716 passed, 236 ignored, 4 failed** (out of 10,956 results; zero non-Chrome failures across the entire workspace). All 4 failures are host-missing-Chrome (`no runnable Chrome-family executable found`) browser E2E tests:
+  - `packages/cli/e2e/tests/application/gates/scaffold/generated-browser-conformance_test.ts:56` (`real generated browser: signin/provider/callback and the next guarded app read`)
+  - `packages/cli/e2e/tests/application/gates/scaffold/generated-browser-conformance_test.ts:198` (`browser conformance detects a generated BFF regression that strips Secure`)
+  - `packages/cli/e2e/tests/application/gates/scaffold/generated-browser-conformance_test.ts:217` (`browser conformance detects a generated SDK call that omits bearer forwarding`)
+  - `packages/cli/e2e/tests/application/gates/scaffold/generated-client-cache_test.ts:41` (`generated production Fresh gives changed immutable client modules new URLs`)
+- `deno task --cwd packages/cli check`: **exit 0**.
+- `deno task check` (root workspace, 4,840 files / 41 batches): **exit 0**.
+- `deno task lint` (3,440 files / 44 batches): **exit 0**.
+- `deno task fmt:check` (3,440 files / 44 batches): **exit 0**.
+- `deno task quality:cli`: **exit 0** (0 lint findings, 0 fmt findings, unchanged baseline).
+- `deno task quality:scan`: **exit 0** (`findings: []`, `allowCount: 7`).
+- `deno task --cwd packages/cli publish:dry-run`: **exit 0** (`Success Dry run complete`).
+- `deno task arch:check`: **exit 0** (locks + zod + db + doctrine `--all-roots` PASS).
+- `deno run --allow-read --allow-run .llm/tools/fitness/check-doctrine.ts --root packages/cli`: **exit 0** (`FAIL=0 WARN=74 INFO=1`, exact baseline).
+- `deno task doc:lint --root packages/cli`: **exit 0** (`totalErrors: 0`).
+- All 6 carrier checks: `check:design-skill` (**0**), `check:assets-barrel` (**0**), `check:agent-docs-prose` (**0**), `check:mcp-export-corpus` (**0**), `check:publish-assets` (**0**), `check:aspire-version-parity` (**0**).
+- Additional repo checks: `check:emitted-samples` (**0**), `check:streams-types` (**0**), `check:netscript-jsr-specifiers` (**0**), `check:aspire-host-ports` (**0**), `docs:links` (**0**), `harness:config:validate` (**0**).
