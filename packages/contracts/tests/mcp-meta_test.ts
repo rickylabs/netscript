@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertFalse, assertNotEquals } from 'jsr:@std/assert@^1';
+import { oc } from '@orpc/contract';
 import { baseContract } from '@netscript/contracts';
 import {
   getMcpMeta,
@@ -10,8 +11,7 @@ import {
   type NetScriptMcpToolAnnotations,
 } from '@netscript/contracts/mcp';
 
-const FORBIDDEN_SERVER_DEP_PATTERN =
-  /(?:@orpc\/mcp|@orpc\/server|@orpc\/openapi|@modelcontextprotocol\/|^node:|@hono\/|hono)/;
+const ALLOWED_CONTRACTS_SRC_PREFIX = new URL('../src/', import.meta.url).href;
 
 const EXPECTED_MCP_EXPORTS = [
   'NetScriptMcpIcon',
@@ -23,30 +23,64 @@ const EXPECTED_MCP_EXPORTS = [
   'mcpMeta',
 ];
 
-function findForbiddenSpecifiers(specifiers: readonly string[]): string[] {
-  return specifiers.filter((specifier) => FORBIDDEN_SERVER_DEP_PATTERN.test(specifier));
+function isAllowedBrowserGraphUrl(url: string, allowedPrefixes: readonly string[]): boolean {
+  return url.startsWith('file:') && allowedPrefixes.some((prefix) => url.startsWith(prefix));
 }
 
-function collectGraphSpecifiers(infoJson: unknown): string[] {
-  const specifiers: string[] = [];
-  if (typeof infoJson !== 'object' || infoJson === null) return specifiers;
+function findDisallowedGraphEntries(
+  infoJson: unknown,
+  allowedPrefixes: readonly string[],
+): string[] {
+  const disallowed = new Set<string>();
+  if (typeof infoJson !== 'object' || infoJson === null) {
+    return ['invalid deno info JSON'];
+  }
   const modules = (infoJson as { modules?: unknown }).modules;
-  if (!Array.isArray(modules)) return specifiers;
+  if (!Array.isArray(modules) || modules.length === 0) {
+    return ['deno info JSON returned no modules'];
+  }
   for (const mod of modules) {
     if (typeof mod !== 'object' || mod === null) continue;
-    const specifier = (mod as { specifier?: unknown }).specifier;
-    if (typeof specifier === 'string') specifiers.push(specifier);
-    const deps = (mod as { dependencies?: unknown }).dependencies;
-    if (Array.isArray(deps)) {
-      for (const dep of deps) {
-        if (typeof dep === 'object' && dep !== null) {
-          const depSpec = (dep as { specifier?: unknown }).specifier;
-          if (typeof depSpec === 'string') specifiers.push(depSpec);
+    const modRecord = mod as {
+      specifier?: unknown;
+      error?: unknown;
+      dependencies?: unknown;
+    };
+    if (typeof modRecord.specifier === 'string') {
+      if (!isAllowedBrowserGraphUrl(modRecord.specifier, allowedPrefixes)) {
+        disallowed.add(modRecord.specifier);
+      }
+    }
+    if (typeof modRecord.error === 'string') {
+      disallowed.add(
+        `module-error(${String(modRecord.specifier ?? 'unknown')}): ${modRecord.error}`,
+      );
+    }
+    if (!Array.isArray(modRecord.dependencies)) continue;
+    for (const dep of modRecord.dependencies) {
+      if (typeof dep !== 'object' || dep === null) continue;
+      const depRecord = dep as {
+        specifier?: unknown;
+        code?: { specifier?: unknown; error?: unknown };
+        type?: { specifier?: unknown; error?: unknown };
+      };
+      const rawSpecifier = typeof depRecord.specifier === 'string'
+        ? depRecord.specifier
+        : 'unknown';
+      for (const edge of [depRecord.code, depRecord.type]) {
+        if (!edge) continue;
+        if (typeof edge.specifier === 'string') {
+          if (!isAllowedBrowserGraphUrl(edge.specifier, allowedPrefixes)) {
+            disallowed.add(edge.specifier);
+          }
+        }
+        if (typeof edge.error === 'string') {
+          disallowed.add(`unresolved(${rawSpecifier}): ${edge.error}`);
         }
       }
     }
   }
-  return specifiers;
+  return [...disallowed].sort();
 }
 
 function collectExportedSymbolNames(docJson: unknown): string[] {
@@ -234,6 +268,11 @@ Deno.test('getMcpMeta: returns undefined for unmarked or malformed procedure car
   for (const carrier of malformedCarriers) {
     assertEquals(getMcpMeta(carrier), undefined);
   }
+
+  // Procedures whose custom meta type does not declare an `mcp` key must still be accepted.
+  const customTaggedRoute = oc.$meta<{ tags?: string[] }>({}).meta({ tags: ['x'] });
+  const customTaggedMcp: NetScriptMcpMeta | undefined = getMcpMeta(customTaggedRoute);
+  assertEquals(customTaggedMcp, undefined);
 });
 
 Deno.test('NetScriptMcpMetaPlugin: structural replace contract aligns with mcpMeta shape', () => {
@@ -253,7 +292,7 @@ Deno.test('NetScriptMcpMetaPlugin: structural replace contract aligns with mcpMe
   });
 });
 
-Deno.test('contracts/mcp: deno info graph has zero server dependencies and rejects server imports', async () => {
+Deno.test('contracts/mcp: deno info graph stays strictly inside packages/contracts/src/ and rejects external or server imports', async () => {
   const entrypoint = new URL('../src/mcp/mod.ts', import.meta.url).href;
   const output = await new Deno.Command(Deno.execPath(), {
     args: ['info', '--no-lock', '--json', entrypoint],
@@ -264,41 +303,59 @@ Deno.test('contracts/mcp: deno info graph has zero server dependencies and rejec
   assertEquals(output.code, 0, stderr);
 
   const infoJson: unknown = JSON.parse(new TextDecoder().decode(output.stdout));
-  const specifiers = collectGraphSpecifiers(infoJson);
-  assert(specifiers.length >= 2, 'expected deno info to list local mcp modules');
+  const disallowed = findDisallowedGraphEntries(infoJson, [ALLOWED_CONTRACTS_SRC_PREFIX]);
   assertEquals(
-    findForbiddenSpecifiers(specifiers),
+    disallowed,
     [],
-    `forbidden server/runtime specifiers found in ./mcp graph: ${specifiers.join(', ')}`,
+    `./mcp graph escaped ${ALLOWED_CONTRACTS_SRC_PREFIX}: ${disallowed.join(', ')}`,
   );
 
-  // Negative control: a real module importing a server/Node module fails the browser-graph gate.
+  // Negative controls: Node server imports, workspace server type-only imports, and Deno runtime
+  // JSR imports must all fail the strict packages/contracts/src/ allowlist.
   const tempDir = await Deno.makeTempDir({ prefix: 'netscript-contracts-mcp-graph-' });
+  const tempPrefix = new URL(`file://${tempDir}/`).href;
   try {
-    const serverImportFixture = `${tempDir}/server-import.ts`;
-    await Deno.writeTextFile(
-      serverImportFixture,
-      [
-        `import { AsyncLocalStorage } from 'node:async_hooks';`,
-        `import { mcpMeta } from '${entrypoint}';`,
-        `export const als = new AsyncLocalStorage<string>();`,
-        `export const meta = mcpMeta({ enabled: true });`,
-      ].join('\n'),
-    );
-    const negOutput = await new Deno.Command(Deno.execPath(), {
-      args: ['info', '--no-lock', '--json', serverImportFixture],
-      stdout: 'piped',
-      stderr: 'piped',
-    }).output();
-    assertEquals(negOutput.code, 0, new TextDecoder().decode(negOutput.stderr));
-    const negSpecifiers = collectGraphSpecifiers(
-      JSON.parse(new TextDecoder().decode(negOutput.stdout)),
-    );
-    const negForbidden = findForbiddenSpecifiers(negSpecifiers);
-    assert(
-      negForbidden.includes('node:async_hooks'),
-      `expected server import fixture to fail browser-graph check; got: ${negForbidden.join(', ')}`,
-    );
+    const cases: readonly { readonly name: string; readonly importLine: string }[] = [
+      {
+        name: 'node:async_hooks',
+        importLine:
+          `import { AsyncLocalStorage } from 'node:async_hooks';\nexport const als = new AsyncLocalStorage<string>();`,
+      },
+      {
+        name: '@netscript/service (type-only)',
+        importLine: `import type {} from '@netscript/service';`,
+      },
+      {
+        name: 'jsr:@std/http@^1/file-server',
+        importLine: `import 'jsr:@std/http@^1/file-server';`,
+      },
+    ];
+
+    for (const [index, testCase] of cases.entries()) {
+      const fixturePath = `${tempDir}/negative-${index}.ts`;
+      await Deno.writeTextFile(
+        fixturePath,
+        [
+          testCase.importLine,
+          `import { mcpMeta } from '${entrypoint}';`,
+          `export const meta = mcpMeta({ enabled: true });`,
+        ].join('\n'),
+      );
+      const negOutput = await new Deno.Command(Deno.execPath(), {
+        args: ['info', '--no-lock', '--json', fixturePath],
+        stdout: 'piped',
+        stderr: 'piped',
+      }).output();
+      assertEquals(negOutput.code, 0, new TextDecoder().decode(negOutput.stderr));
+      const negDisallowed = findDisallowedGraphEntries(
+        JSON.parse(new TextDecoder().decode(negOutput.stdout)),
+        [ALLOWED_CONTRACTS_SRC_PREFIX, tempPrefix],
+      );
+      assert(
+        negDisallowed.length > 0,
+        `expected allowlist to reject ${testCase.name}, but got 0 disallowed entries`,
+      );
+    }
   } finally {
     await Deno.remove(tempDir, { recursive: true });
   }

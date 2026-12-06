@@ -17,7 +17,7 @@
   `deno doc --lint packages/contracts/src/mcp/mod.ts` exits `0` (`0` errors), and
   `deno publish --dry-run` passes with zero slow types. However, standalone single-entrypoint
   `deno doc --lint` emits 1 additional `private-type-ref` on `./mod.ts` (`8 -> 9`) and on
-  `./streams.ts` (`0 -> 1`, via `NetScriptProcedureMeta['access']`) for `NetScriptMcpMeta` because
+  `./streams.ts` (`0 -> 1`, via `NetScriptProcedureMeta['mcp']`) for `NetScriptMcpMeta` because
   single-file `deno doc --lint` does not inspect sibling entrypoints in `packages/contracts/deno.json`
   (the same multi-entrypoint limitation documented in `sdk-in-process-transport-type-closure-451`).
 - **Why deferred / cost:** Closing that single-file `private-type-ref` would require re-exporting

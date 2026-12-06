@@ -20,7 +20,7 @@ export interface NetScriptMcpProcedureCarrier {
   /** Internal oRPC metadata container carrying optional procedure metadata. */
   readonly '~orpc': {
     /** Procedure metadata object, when declared. */
-    readonly meta?: { readonly mcp?: unknown };
+    readonly meta?: object;
   };
 }
 
@@ -147,6 +147,8 @@ export function mcpMeta(incoming: NetScriptMcpMeta): { readonly mcp: NetScriptMc
 export function getMcpMeta(
   procedure: NetScriptMcpProcedureCarrier,
 ): NetScriptMcpMeta | undefined {
-  const raw = procedure['~orpc'].meta?.mcp;
+  const meta = procedure['~orpc'].meta;
+  if (!isRecord(meta)) return undefined;
+  const raw = meta['mcp'];
   return isNetScriptMcpMeta(raw) ? raw : undefined;
 }

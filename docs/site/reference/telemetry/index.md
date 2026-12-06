@@ -236,7 +236,7 @@ Tracing and error-handling plugins for the NetScript oRPC handler.
 ## MCP (`@netscript/telemetry/mcp`)
 
 OpenTelemetry GenAI, MCP, and keys-only NetScript semantic attribute constants for MCP tool spans.
-Raw tool argument and result payload keys are excluded so sensitive values are never attached to
+Raw tool argument and result payload values are excluded so sensitive values are never attached to
 spans by default.
 
 | Symbol | Kind | Signature | Description |
