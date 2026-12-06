@@ -22,6 +22,15 @@ import {
   type FrontendHandshakeGenerationResult,
   type PreparedFrontendHandshakes,
 } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
+import {
+  type GenerateContributionRegistries,
+  type GenerateContributionRegistriesResult,
+  ReplaceSetSwapError,
+  ReplaceSetTypeCheckError,
+} from '../replace-set/mod.ts';
+import { FrontendEmissionError } from '../frontend/mod.ts';
+import { DevToolsEmissionError } from '../devtools/mod.ts';
 
 interface GeneratePluginRegistriesCommandInput {
   readonly check?: boolean;
@@ -37,6 +46,8 @@ export interface GeneratePluginRegistriesCommandDependencies {
   readonly resolveProjectRoot: ProjectRootResolver;
   /** Generate every registry declared by installed plugin runtime manifests. */
   readonly generate: GenerateInstalledPluginRegistries;
+  /** Transactionally emit `app` frontend and `devtools` contribution registries (L12). */
+  readonly generateFrontendRegistries?: GenerateContributionRegistries;
   /**
    * Validate installed frontend pointers and read their module handshakes without writing; the
    * returned commit publishes the cache after registry generation succeeds.
@@ -106,6 +117,11 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
         const dryRun = options.dryRun ?? false;
         const prepared = await this.#prepareFrontendHandshakes(projectRoot);
         const generated = await this.dependencies.generate({ dryRun, projectRoot });
+        const contributions = await this.#generateFrontendRegistries(
+          projectRoot,
+          dryRun,
+          prepared?.probedModules,
+        );
         const frontend = prepared ? await commitFrontendHandshakes(prepared, dryRun) : undefined;
 
         const verb = options.dryRun ? 'would write' : 'written';
@@ -121,8 +137,23 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
             `Frontend handshake cache ${frontend.outcome}: ${frontend.plugins.length} installation(s) (${frontend.path}).`,
           );
         }
+        if (contributions?.app) {
+          print(
+            `Frontend contribution registry ${contributions.app.outcome}: ${contributions.app.files.length} file(s) (${contributions.app.targetDir}).`,
+          );
+        }
+        if (contributions?.devtools) {
+          print(
+            `DevTools contribution registry ${contributions.devtools.outcome}: ${contributions.devtools.files.length} file(s) (${contributions.devtools.targetDir}).`,
+          );
+        }
+        for (const warning of contributions?.warnings ?? []) {
+          print(`Warning: ${warning}`);
+        }
         if (options.verbose) {
           for (const registry of generated) print(registry.path);
+          for (const file of contributions?.app?.files ?? []) print(file);
+          for (const file of contributions?.devtools?.files ?? []) print(file);
         }
       });
   }
@@ -136,6 +167,35 @@ export class GeneratePluginRegistriesCommand extends CliCommand<CliffyCommand> {
     } catch (error) {
       if (error instanceof FrontendHandshakeGenerationError) {
         throw new ConfigError(1, error.message, { cause: error });
+      }
+      throw error;
+    }
+  }
+
+  async #generateFrontendRegistries(
+    projectRoot: string,
+    dryRun: boolean,
+    preloadedModules?: PreparedFrontendHandshakes['probedModules'],
+  ): Promise<GenerateContributionRegistriesResult | undefined> {
+    if (!this.dependencies.generateFrontendRegistries) return undefined;
+    try {
+      return await this.dependencies.generateFrontendRegistries({
+        projectRoot,
+        dryRun,
+        mode: 'generate',
+        preloadedModules,
+      });
+    } catch (error) {
+      if (
+        error instanceof FrontendEmissionError ||
+        error instanceof DevToolsEmissionError ||
+        error instanceof ReplaceSetTypeCheckError ||
+        error instanceof PathContainmentError
+      ) {
+        throw new ConfigError(1, error.message, { cause: error });
+      }
+      if (error instanceof ReplaceSetSwapError) {
+        throw new IoError(1, error.message, { cause: error });
       }
       throw error;
     }

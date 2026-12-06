@@ -7,6 +7,7 @@ import { type ProjectRootResolver, requireProjectRoot } from '../../../presentat
 import { installPlugin, type InstallPluginDependencies } from '../install/install-plugin.ts';
 import { resolveWalkerEmissions } from '../host/trigger-walker.ts';
 import type { GeneratePluginRegistriesCommandDependencies } from '../../generate/plugins/generate-plugin-registries-command.ts';
+import { IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { ProjectStagePort } from '../../../../kernel/ports/project-stage-port.ts';
 
 export interface UpdatePluginCommandDependencies {
@@ -50,7 +51,10 @@ export function createUpdatePluginCommand(
           ci: true,
           projectRoot: stage.root,
           overwrite: true,
-        }, dependencies.installPluginDependencies);
+        }, {
+          ...dependencies.installPluginDependencies,
+          generateFrontendRegistries: undefined,
+        });
         const emissions = await resolveWalkerEmissions({
           projectRoot: stage.root,
           walker: generator.walker,
@@ -64,6 +68,27 @@ export function createUpdatePluginCommand(
           );
         }
         await stage.commit();
+        let contributionWarnings: readonly string[] = [];
+        try {
+          const contributions = await generator.generateFrontendRegistries?.({
+            projectRoot,
+            dryRun: false,
+            mode: 'lifecycle',
+          });
+          contributionWarnings = contributions?.warnings ?? [];
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new IoError(
+            1,
+            `Plugin "${name}" update was already applied to the project, but frontend/DevTools ` +
+              `contribution registry regeneration failed (${detail}). ` +
+              'Fix the contribution issue and re-run `netscript generate plugins`.',
+            { cause: error },
+          );
+        }
+        for (const warning of contributionWarnings) {
+          print(`Warning: ${warning}`);
+        }
         renderDoctorReport(result.browserAuthReport, print);
         const version = result.resolvedPlugin?.version ?? 'local';
         print(

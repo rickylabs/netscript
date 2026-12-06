@@ -82,6 +82,71 @@ export function deriveFrontendHandshakes(moduleNamespace: unknown): FrontendHand
   };
 }
 
+/**
+ * Handshakes and sanitized envelopes read from a frontend module in a single probe invocation.
+ */
+export type FrontendModuleDerivation =
+  | {
+    readonly ok: true;
+    readonly handshakes: readonly FrontendHandshake[];
+    readonly rejected: readonly RejectedFrontendEnvelope[];
+    readonly envelopes: readonly unknown[];
+  }
+  | { readonly ok: false; readonly message: string };
+
+/**
+ * Read both contract handshakes and JSON-safe contribution envelopes from a frontend module
+ * namespace in one pass.
+ */
+export function deriveFrontendModuleProbe(moduleNamespace: unknown): FrontendModuleDerivation {
+  const derived = deriveFrontendHandshakes(moduleNamespace);
+  if (!derived.ok) return derived;
+  const exported = (moduleNamespace as Readonly<Record<string, unknown>>).default;
+  const list = Array.isArray(exported) ? exported : [exported];
+  return {
+    ok: true,
+    handshakes: derived.handshakes,
+    rejected: derived.rejected,
+    envelopes: list.map((item) => sanitizeEnvelopeValue(item, new WeakSet())),
+  };
+}
+
+function sanitizeEnvelopeValue(value: unknown, seen: WeakSet<object>): unknown {
+  if (value === null || value === undefined) return value;
+  const kind = typeof value;
+  if (kind === 'string' || kind === 'boolean') return value;
+  if (kind === 'number') {
+    return Number.isFinite(value) ? value : { __nsNonFiniteNumber: String(value) };
+  }
+  if (kind === 'function' || kind === 'symbol' || kind === 'bigint') return undefined;
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return undefined;
+    seen.add(value);
+    return value.map((entry) => sanitizeEnvelopeValue(entry, seen));
+  }
+  if (kind === 'object') {
+    const obj = value as object;
+    if (seen.has(obj)) return undefined;
+    seen.add(obj);
+    const std = Object.getOwnPropertyDescriptor(obj, '~standard');
+    if (std && 'value' in std && std.value && typeof std.value === 'object') {
+      const stdValue = std.value as Readonly<Record<string, unknown>>;
+      const vendor = typeof stdValue.vendor === 'string' ? stdValue.vendor : 'unknown';
+      const version = typeof stdValue.version === 'number' ? stdValue.version : 1;
+      return { '~standard': { vendor, version } };
+    }
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(obj)) {
+      const desc = Object.getOwnPropertyDescriptor(obj, key);
+      if (!desc || !('value' in desc)) continue;
+      const sanitized = sanitizeEnvelopeValue(desc.value, seen);
+      if (sanitized !== undefined) out[key] = sanitized;
+    }
+    return out;
+  }
+  return undefined;
+}
+
 /** Sort handshakes by family (code units), then major. */
 export function sortFrontendHandshakes(
   handshakes: readonly FrontendHandshake[],

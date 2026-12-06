@@ -36,8 +36,20 @@ export type FrontendHandshakeProbeResult =
     readonly status: 'derived';
     readonly handshakes: readonly FrontendHandshake[];
     readonly rejected: readonly RejectedFrontendEnvelope[];
+    /** Sanitized contribution envelopes when collected by the shared combined probe. */
+    readonly envelopes?: readonly unknown[];
   }
   | { readonly status: 'failed'; readonly message: string };
+
+/** One frontend module probed during handshake preparation, reusable by registry emitters. */
+export interface ProbedFrontendModule {
+  /** Validated pointer and host installation record resolved for this module. */
+  readonly declared: DeclaredFrontendPointer;
+  /** Resolved module specifier and configuration target. */
+  readonly target: FrontendModuleTarget;
+  /** Sanitized contribution envelopes exported by the module. */
+  readonly envelopes: readonly unknown[];
+}
 
 /** `fetch` resolves the module graph first (generation); `cached-only` never fetches (doctor). */
 export type FrontendProbeResolution = 'fetch' | 'cached-only';
@@ -114,6 +126,8 @@ export interface PreparedFrontendHandshakes {
   readonly plugins: readonly string[];
   /** Advisory-family envelopes that were excluded. */
   readonly excluded: readonly FrontendEnvelopeExclusion[];
+  /** Pre-probed frontend modules keyed by installation id, when collected during preparation. */
+  readonly probedModules?: ReadonlyMap<string, ProbedFrontendModule>;
   /** Publish (or, with `dryRun`, only compare) the cache. */
   commit(dryRun: boolean): Promise<FrontendHandshakeGenerationResult>;
 }
@@ -136,15 +150,16 @@ export async function prepareFrontendHandshakes(
   const failures = problems.map((problem) => `${problem.message} ${problem.issues.join('; ')}`);
   const plugins: Record<string, FrontendHandshakeCacheEntry> = {};
   const excluded: FrontendEnvelopeExclusion[] = [];
+  const probedModules = new Map<string, ProbedFrontendModule>();
   for (const declared of pointers) {
-    const probed = await probeDeclared(projectRoot, declared, dependencies, 'fetch');
+    const resolved = await probeDeclaredWithTarget(projectRoot, declared, dependencies, 'fetch');
     const subject = `Installation "${declared.installationId}" (${declared.packageName}) ` +
       `frontend export ${declared.pointer.export}`;
-    if (probed.status === 'failed') {
-      failures.push(`${subject}: ${probed.message}`);
+    if (resolved.probed.status === 'failed') {
+      failures.push(`${subject}: ${resolved.probed.message}`);
       continue;
     }
-    const { blocking, advisory } = partitionRejectedEnvelopes(probed.rejected);
+    const { blocking, advisory } = partitionRejectedEnvelopes(resolved.probed.rejected);
     if (blocking.length > 0) {
       failures.push(`${subject}: ${blocking.map(describeRejectedEnvelope).join('; ')}`);
       continue;
@@ -160,8 +175,15 @@ export async function prepareFrontendHandshakes(
       packageName: declared.packageName,
       export: declared.pointer.export,
       framework: declared.pointer.framework,
-      handshakes: probed.handshakes,
+      handshakes: resolved.probed.handshakes,
     };
+    if (resolved.target && resolved.probed.envelopes !== undefined) {
+      probedModules.set(declared.installationId, {
+        declared,
+        target: resolved.target,
+        envelopes: resolved.probed.envelopes,
+      });
+    }
   }
   if (failures.length > 0) throw new FrontendHandshakeGenerationError(failures);
 
@@ -173,6 +195,7 @@ export async function prepareFrontendHandshakes(
   return {
     plugins: names,
     excluded,
+    ...(probedModules.size > 0 ? { probedModules } : {}),
     commit: (dryRun) =>
       commitFrontendHandshakes(projectRoot, content, names, dryRun, dependencies.cache),
   };
@@ -346,13 +369,25 @@ async function readCache(
   return cache?.plugins ?? {};
 }
 
+async function probeDeclaredWithTarget(
+  projectRoot: string,
+  declared: DeclaredFrontendPointer,
+  dependencies: FrontendHandshakeDependencies,
+  resolution: FrontendProbeResolution,
+): Promise<{
+  readonly target?: FrontendModuleTarget;
+  readonly probed: FrontendHandshakeProbeResult;
+}> {
+  const target = await dependencies.resolveModule(projectRoot, declared);
+  if ('error' in target) return { probed: { status: 'failed', message: target.error } };
+  return { target, probed: await dependencies.probe(projectRoot, target, resolution) };
+}
+
 async function probeDeclared(
   projectRoot: string,
   declared: DeclaredFrontendPointer,
   dependencies: FrontendHandshakeDependencies,
   resolution: FrontendProbeResolution,
 ): Promise<FrontendHandshakeProbeResult> {
-  const target = await dependencies.resolveModule(projectRoot, declared);
-  if ('error' in target) return { status: 'failed', message: target.error };
-  return await dependencies.probe(projectRoot, target, resolution);
+  return (await probeDeclaredWithTarget(projectRoot, declared, dependencies, resolution)).probed;
 }

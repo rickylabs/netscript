@@ -135,4 +135,7 @@ export interface InstallPluginResult extends PluginRenderResult {
 
   /** Informational browser-auth preservation checks; absent for a dry run. */
   readonly browserAuthReport?: DoctorReport;
+
+  /** Diagnostic warnings emitted during frontend or DevTools contribution generation. */
+  readonly contributionWarnings?: readonly string[];
 }

@@ -68,6 +68,10 @@ import type { GeneratePluginRegistriesCommandDependencies } from '../generate/pl
 import { createInstalledRuntimeRegistryGenerator } from '../generate/plugins/installed-runtime-registry-generator.ts';
 import { createInstalledRuntimeRegistryRenderer } from '../generate/plugins/plugin-registry-renderer.ts';
 import { checkPluginRegistries } from '../generate/plugins/check-plugin-registries.ts';
+import {
+  createContributionRegistryGenerator,
+  type GenerateContributionRegistries,
+} from '../generate/replace-set/mod.ts';
 import type { GenerateRuntimeSchemasCommandDependencies } from '../generate/runtime-schemas/generate-runtime-schemas-command.ts';
 import type { InitPipelineContext } from '../../../kernel/application/scaffold/context.ts';
 import type { FileSystemPort } from '../../../kernel/ports/file-system-port.ts';
@@ -85,7 +89,7 @@ import {
   inspectFrontendHandshakes,
   prepareFrontendHandshakes,
 } from '../../../kernel/application/plugin/frontend-handshake-sync.ts';
-import { probeFrontendHandshakes } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
+import { probeFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
 import { resolveInstalledFrontendModule } from '../../../kernel/adapters/config/plugin-manifest/frontend-module-resolver.ts';
 import { ContainedFrontendHandshakeCacheStore } from '../../../kernel/adapters/config/plugin-manifest/frontend-handshake-cache-store.ts';
 import { readInstalledInstallerManifests } from '../../../kernel/adapters/plugin/installed-plugin-declarations.ts';
@@ -173,6 +177,7 @@ export interface PublicCommandDependencies {
   /** Dependencies for plugin install. */
   readonly pluginInstallDependencies: {
     readonly generateRegistries?: GeneratePluginRegistriesCommandDependencies['generate'];
+    readonly generateFrontendRegistries?: GenerateContributionRegistries;
     readonly formatter: GeneratedSourceFormatterPort;
     readonly fs: DenoFileSystem;
     readonly scaffolder: Scaffolder;
@@ -283,12 +288,13 @@ export function createPublicCommandDependencies(
     process,
   };
   const generatePluginRegistries = createInstalledRuntimeRegistryGenerator(registryDependencies);
+  const generateFrontendRegistries = createContributionRegistryGenerator({ fs, process });
   const frontendHandshakeDependencies: FrontendHandshakeDependencies = {
     cache: new ContainedFrontendHandshakeCacheStore(),
     readInstalledManifests: (projectRoot) => readInstalledInstallerManifests(projectRoot, fs),
     resolveModule: resolveInstalledFrontendModule,
     probe: (projectRoot, target, resolution) =>
-      probeFrontendHandshakes(projectRoot, target, process, { resolution }),
+      probeFrontendModule(projectRoot, target, process, { resolution }),
   };
   const renderPluginRegistries = createInstalledRuntimeRegistryRenderer(registryDependencies);
   const serviceAddDependencies = {
@@ -400,6 +406,7 @@ export function createPublicCommandDependencies(
     serviceAddDependencies,
     pluginInstallDependencies: {
       generateRegistries: generatePluginRegistries,
+      generateFrontendRegistries,
       formatter: generatedSourceFormatter,
       fs,
       scaffolder,
@@ -427,6 +434,7 @@ export function createPublicCommandDependencies(
       workspaceMutator: new PluginWorkspaceMutator(fs),
       dispatchPort: createPluginDispatchPort(process),
       processRunner: process,
+      generateFrontendRegistries,
     },
     pluginDoctorDependencies: {
       runtimeDoctor: async ({ projectRoot }) =>
@@ -490,6 +498,7 @@ export function createPublicCommandDependencies(
       emitter: new RegistryEmitter(),
       fs,
       generate: generatePluginRegistries,
+      generateFrontendRegistries,
       prepareFrontendHandshakes: (projectRoot) =>
         prepareFrontendHandshakes(projectRoot, frontendHandshakeDependencies),
       check: (projectRoot) =>
