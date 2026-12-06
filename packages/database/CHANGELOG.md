@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- **Breaking:** Tightened `PostgresDriverAdapter` so `provider` (`'postgres'`), `adapterName`
+  (`string`), and the connected `PostgresConnectedDriverAdapter` return shape of `connect()` are
+  now required to match Prisma 7's `SqlDriverAdapterFactory`. Test fakes or custom adapters written
+  against the previous loose shape must supply those fields:
+
+  ```ts
+  // Before
+  const fake: PostgresDriverAdapter = {
+    provider: 'pg',
+    connect: () => Promise.resolve({}),
+  };
+
+  // After
+  const fake: PostgresDriverAdapter = {
+    provider: 'postgres',
+    adapterName: '@prisma/adapter-pg',
+    connect: () => Promise.resolve(connectedAdapter), // satisfies PostgresConnectedDriverAdapter
+  };
+  ```
+
+- Forward `poolSize` (as `pg.PoolConfig.max`), `timeout`, `applicationName`, `schema`, and
+  `adapterName` cleanly in `PostgresAdapter`.
+- Parse `allowPublicKeyRetrieval=true|false|1|0` in `parseMysqlConnectionString` and
+  `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL` in `getMysqlConfigFromEnv` (throwing a configuration error
+  on unrecognized or empty values), and forward `allowPublicKeyRetrieval` through `MysqlAdapter` to
+  `@netscript/prisma-adapter-mysql`. **Security warning:** On an unencrypted MySQL connection,
+  fetching the server RSA public key allows a man-in-the-middle to substitute its own key and
+  capture the password. `@netscript/prisma-adapter-mysql` defaults `allowPublicKeyRetrieval` to
+  `true` (deliberately differing from `mysql2` >= 3.26, whose default is `false`) so unencrypted
+  local and dev databases such as a scaffolded Aspire MySQL container connect without extra config.
+  In production, use certificate-verifying TLS (`tls.mode: 'verify_ca'`, `tls.mode: 'verify_identity'`
+  with `caCerts`/`verifyIdentity: true`, or `rejectUnauthorized: true`, since `required`/`preferred`
+  default `rejectUnauthorized: false`), where public-key retrieval is never used, or set
+  `allowPublicKeyRetrieval: false` (`?allowPublicKeyRetrieval=false` /
+  `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=false`).
 - Refuse duplicate PostgreSQL connection-string keys, case variants and aliases, including identical
   repeated values, with credential-safe `PostgresConnectionStringError` reason `duplicate-key`.
   Accept libpq `verify-ca`/`verify-full` TLS mode spellings and canonicalize decimal ports.
