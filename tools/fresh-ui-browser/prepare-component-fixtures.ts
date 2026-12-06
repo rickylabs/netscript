@@ -3,10 +3,6 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import {
-  QUERY_RESULT_RETURN,
-  QUERY_RESULT_TEMPLATE,
-} from '../../packages/cli/src/kernel/application/ui/page/query-result-template.ts';
 
 // The owned webServer invokes this from its generated app before starting Vite.
 const app = process.cwd();
@@ -53,12 +49,36 @@ if (negative === '1') {
   writeFileSync(path, withoutMemo);
 }
 
-// Compile the shipped query-result markup, so runtime selectors cannot drift from generated pages.
+// Generate a real data-bound page with `ui:add page --island`, bound to a controllable client, so
+// the query cases and the /query-fixture route run exactly what the CLI ships.
+writeFileSync(
+  join(app, 'lib/users.ts'),
+  readFileSync(new URL('./fixtures/users-client.ts.template', import.meta.url)),
+);
+const contracts = join(app, '../../contracts/versions/v1');
+mkdirSync(contracts, { recursive: true });
+writeFileSync(
+  join(contracts, 'users.contract.ts'),
+  readFileSync(new URL('./fixtures/users-contract.ts.template', import.meta.url)),
+);
+const queryPage = spawnSync('deno', [
+  'run',
+  '-A',
+  '--frozen',
+  'packages/cli/bin/netscript-dev.ts',
+  'ui:add',
+  'page',
+  'query-fixture',
+  '--island',
+  '--no-nav',
+  '--force',
+  '--project-root',
+  app,
+], { cwd: repository, stdio: 'inherit' });
+if (queryPage.status !== 0) throw new Error('Cannot scaffold the generated query page fixture');
 writeFileSync(
   join(app, 'browser-fixtures/test-query-result.tsx'),
-  readFileSync(new URL('./fixtures/query-result.tsx.template', import.meta.url), 'utf8')
-    .replace('/* QUERY_RESULT_TEMPLATE */', QUERY_RESULT_TEMPLATE)
-    .replace('/* QUERY_RESULT_RETURN */', QUERY_RESULT_RETURN),
+  readFileSync(new URL('./fixtures/query-result.tsx.template', import.meta.url)),
 );
 
 const resourceFixture = spawnSync('deno', [

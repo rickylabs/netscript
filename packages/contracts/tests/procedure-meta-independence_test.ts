@@ -6,6 +6,16 @@ const CONTRACT_METADATA_SYMBOLS = [
   'BaseContractMeta',
 ];
 
+const MCP_METADATA_SYMBOLS = [
+  'NetScriptMcpToolAnnotations',
+  'NetScriptMcpIcon',
+  'NetScriptMcpMeta',
+  'NetScriptMcpProcedureCarrier',
+  'NetScriptMcpMetaPlugin',
+  'mcpMeta',
+  'getMcpMeta',
+];
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -51,7 +61,31 @@ Deno.test('contracts procedure metadata declarations are independent of upstream
   const procedureMeta = findNamedNode(documentation, 'NetScriptProcedureMeta');
   assert(procedureMeta !== undefined, 'deno doc --json omitted NetScriptProcedureMeta');
   const declaration = JSON.stringify(procedureMeta);
-  for (const field of ['authorization', 'scopes', 'roles']) {
+  for (const field of ['authorization', 'scopes', 'roles', 'mcp']) {
     assert(declaration.includes(field), `NetScriptProcedureMeta omits ${field}`);
+  }
+});
+
+Deno.test('contracts/mcp declarations are independent of upstream and server public types', async () => {
+  const entrypoint = new URL('../src/mcp/mod.ts', import.meta.url).href;
+  const output = await new Deno.Command(Deno.execPath(), {
+    args: ['doc', '--json', entrypoint],
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const stderr = new TextDecoder().decode(output.stderr);
+  assertEquals(output.code, 0, stderr);
+
+  const documentation: unknown = JSON.parse(new TextDecoder().decode(output.stdout));
+  for (const symbol of MCP_METADATA_SYMBOLS) {
+    const node = findNamedNode(documentation, symbol);
+    assert(node !== undefined, `deno doc --json omitted ${symbol}`);
+    const declaration = JSON.stringify(node);
+    assertFalse(declaration.includes('@orpc'), `${symbol} leaks an @orpc public type`);
+    assertFalse(
+      declaration.includes('@modelcontextprotocol'),
+      `${symbol} leaks an @modelcontextprotocol public type`,
+    );
+    assertFalse(declaration.includes('npm:'), `${symbol} leaks an npm public type`);
   }
 });

@@ -250,7 +250,10 @@ Deno.test('populated overview exposes actual capability readiness to the runtime
       /^import .* from '@app\/lib\/scaffold-projections.ts';/m,
       'const SCAFFOLD_PERIOD_DAYS = 30;',
     )
-    .replace("import.meta.env.MODE === 'development'", 'false');
+    .replace(
+      "import { developmentReferencesAvailable } from '@app/navigation.ts';",
+      'const developmentReferencesAvailable = () => false;',
+    );
   const module = await import(
     'data:text/tsx,' + encodeURIComponent(
       `/** @jsx h */

@@ -1,0 +1,9 @@
+// Read as text by `ui:add page --island`: an offset list input and minor-unit record amounts.
+export const UsersListInputSchemaV1 = z.object({
+  limit: z.number(),
+  offset: z.number(),
+});
+export const UserRecordSchemaV1 = z.object({
+  amount: z.number().int().describe('Signed integer minor units'),
+  currency: z.string().length(3),
+});

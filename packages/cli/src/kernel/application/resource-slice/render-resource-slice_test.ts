@@ -28,7 +28,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      'cebfafc0bb3ebf148f867394626b46ccf0d77f78696337354fb517e02e7ad977',
+      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
@@ -58,7 +58,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      'cebfafc0bb3ebf148f867394626b46ccf0d77f78696337354fb517e02e7ad977',
+      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
     ],
     [
       'routes/orders/(_lib)/orders-form.ts',
@@ -92,7 +92,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      'cebfafc0bb3ebf148f867394626b46ccf0d77f78696337354fb517e02e7ad977',
+      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
     ],
     [
       'routes/orders/(_shared)/orders-loaders.ts',
@@ -122,7 +122,7 @@ const GOLDEN_HASHES: Readonly<
     ],
     [
       'routes/orders/(_islands)/OrdersIsland.tsx',
-      'cebfafc0bb3ebf148f867394626b46ccf0d77f78696337354fb517e02e7ad977',
+      '7d7a807457bb5934f2c89e7295e3b92b0627541e32eae9afbb6dc34b4056c645',
     ],
     [
       'routes/orders/(_islands)/OrdersStream.tsx',
@@ -431,9 +431,14 @@ export const ordersQueries = createQueryFactories({
 `,
   );
   await Deno.mkdir(join(root, 'components', 'ui'), { recursive: true });
+  // The query result renderer is checked against the real registry primitives it renders.
+  const registry = `${repo}/packages/fresh-ui/registry/components/ui`;
   await Deno.writeTextFile(
     join(root, 'components', 'ui', 'mod.ts'),
     `export * from './components.tsx';
+export { Badge } from '${registry}/badge.tsx';
+export { EmptyState } from '${registry}/empty-state.tsx';
+export { ResponsiveTable, type ResponsiveTableColumn } from '${registry}/responsive-table.tsx';
 `,
   );
   await Deno.writeTextFile(

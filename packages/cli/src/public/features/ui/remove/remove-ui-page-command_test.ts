@@ -215,8 +215,11 @@ for (const island of [false, true]) {
       await formatApp(root);
       const formattedRouter = await Deno.readTextFile(join(root, 'router.ts'));
       const formattedPage = await Deno.readTextFile(join(root, 'routes', path, 'index.tsx'));
-      assert(formattedRouter !== originalRouter);
-      if (!island) assert(formattedPage !== originalPage);
+      // Generated output is already in the project's `deno fmt` form (#2410), so formatting the
+      // app changes nothing and the wrapped route registration comes straight from the generator.
+      assertEquals(formattedRouter, originalRouter);
+      assertEquals(formattedPage, originalPage);
+      assertStringIncludes(formattedRouter, `  '${route}':\n    createRouteReference(\n`);
       await run('ui:remove', 'page', path, '--dry-run');
       assertEquals(await Deno.readTextFile(join(root, 'router.ts')), formattedRouter);
       assertEquals(await Deno.readTextFile(join(root, 'routes', path, 'index.tsx')), formattedPage);
