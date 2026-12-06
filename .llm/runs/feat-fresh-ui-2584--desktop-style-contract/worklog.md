@@ -189,3 +189,11 @@ Commands (exit codes):
   each restore byte-identical across four carriers and passing
 - Not re-run locally: the gallery replay (`fresh-ui-browser` CI job); the round-2 CSS touches only
   Desktop Utility action padding, border roles and redundant resets, and CI runs that job on push.
+
+Before pushing, `main` had moved (#2834, #2859, #2828; no Fresh UI, registry, token or lock
+changes). Merged again; the three conflicting or stale carriers took `main`'s side and the chain
+was rebuilt in order (prose and publish assets committed). On the merged head: all five carrier
+checks, `registry:embed:check`, `tokens:check`, `tokens:embed:check`, `docs:components:check`,
+`arch:check`, `quality:scan`, fresh-ui `check` and `lint` 0; `publish-size` +
+`style-extensions` 0 (15 passed; componentCss 383,417 / 51,481 unchanged). The browser suites
+above ran on the head before this merge, which added no Fresh UI or builder change.
