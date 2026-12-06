@@ -214,9 +214,6 @@ manufactures precisely the false confidence that generator-≠-evaluator exists 
 - Do **not** add a "fall back to `result` if the text blocks are empty" convenience path. That
   re-opens the exact hole.
 
-Tooling: `.llm/tools/harness/extract-verdict.ts` implements this and exits non-zero on both failure
-modes; `extract-verdict_test.ts` pins them.
-
 ### The shape all of these share
 
 This was the **seventh** false-green in a single run — alongside a lint wrapper that swallowed a
