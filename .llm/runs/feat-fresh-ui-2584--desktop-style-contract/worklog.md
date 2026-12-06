@@ -182,3 +182,10 @@ Commands (exit codes):
 - `docs:components:check` 0 (PASS, 97 components); `deno task --cwd docs/site build` 0
 - docs browser suite (`docs.playwright.config.ts`, 4 projects) 0: 170 passed, 6 skipped
 - `arch:check` 0; `quality:scan` 0
+- gap browser suite (`gap.playwright.config.ts`, light/dark x 390/1280, now including #2837's
+  toast fixture) 0: 911 tests, 887 passed, 24 skipped by design, 0 failed
+- `css-budget-rejection-proof` 0: +720 compressible bytes -> 384,137 raw FAIL (gzip 51,529 also
+  over the 19-byte headroom); +~305 incompressible bytes -> 383,722 raw pass, 51,841 gzip FAIL;
+  each restore byte-identical across four carriers and passing
+- Not re-run locally: the gallery replay (`fresh-ui-browser` CI job); the round-2 CSS touches only
+  Desktop Utility action padding, border roles and redundant resets, and CI runs that job on push.
