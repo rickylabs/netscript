@@ -1039,6 +1039,8 @@ rfcs/0005-devtools-contribution.md	archival:rfc	archival	exempt — RFC body; da
 rfcs/0006-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0007-gpuix-native-desktop-renderer.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0013-orpc-v2-readiness.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0015-orpc-v2-tanstack-query-ssr.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0016-orpc-v2-auto-mcp.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0017-fresh3-unified-web-runtime.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0018-multi-runtime-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only

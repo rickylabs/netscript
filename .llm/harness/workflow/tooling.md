@@ -52,9 +52,10 @@ See **netscript-deno-toolchain** (canonical: command map + gotchas).
 ## Maintainer and routing-config tools
 
 NetScript keeps no local agentic orchestration suite (`#2801` §2, `#2052` Decision M). Routing data
-lives in the root `harness.config.json`, inspected through the temporary `.llm/tools/harness-config/`
-bridge (`deno task harness:config`) until `rickylabs/harness#846` ships the JSON Schema and
-validator.
+lives in the root `harness.config.json`, validated by Harness's `harness-config validate` at the
+pinned SHA in `.github/toolchain.env` (`deno task harness:config:validate`, plus CI) and inspected
+through the `.llm/tools/harness-config/` viewer shim (`deno task harness:config`) until
+`rickylabs/harness#849` ships `harness-config resolve --role/--task --json`.
 
 **Symptom: “my PR is green but should not merge yet.”** Run
 `deno task check:review-threads -- --repo rickylabs/netscript --pr <number> --pretty`. The read-only
@@ -66,14 +67,15 @@ NetScript); their Tool column gives the path from `.llm/tools/`.
 
 | Task                    | Tool                                      | Use                                                                                          |
 | ----------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `harness:config`        | `harness-config/routing-matrix.ts`        | render `harness.config.json` → `routing`; `--role`, `--task`, `--json`                       |
+| `harness:config:validate` | `harness-config/validate.ts`              | validate root `harness.config.json` with pinned Harness `harness-config validate`            |
+| `harness:config`          | `harness-config/routing-matrix.ts`        | render `harness.config.json` → `routing`; `--role`, `--task`, `--json` (shim until `#849`)   |
 | `maint:claude-hook-log` | `maint/claude/claude-hook-log.ts`         | append Claude Code hook events to the run's hook log                                         |
 | `maint:check-claude`    | `maint/claude/validate-claude-surface.ts` | validate Claude config, the single repo-skill bridge, and hooks                              |
 
 ## Tool layout
 
-`.llm/tools/` is organized into topic subfolders: `harness-config/` (temporary `harness.config.json`
-loader/viewer bridge), `maint/` (maintainer utilities: teardown, Claude surface checks),
+`.llm/tools/` is organized into topic subfolders: `harness-config/` (pinned Harness
+`harness-config validate` wrapper, viewer shim until `rickylabs/harness#849`, and rule 7 guard), `maint/` (maintainer utilities: teardown, Claude surface checks),
 `deps/` (dependency toolbelt), `docs/` (site link/caveat checks), `fitness/` (doctrine
 gates), `release/` (publish/JSR wrappers, cut, github-release), `search/`
 (find/list/compare code surfaces), `reporting/` (coverage-report
