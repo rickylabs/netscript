@@ -2,16 +2,17 @@
  * `@netscript/fresh/query` — TanStack Query hooks for Fresh islands.
  *
  * This subpath provides:
- * - `QueryIsland` — island-level provider wrapper
- * - `getIslandQueryClient()` — shared QueryClient singleton
+ * - `QueryIsland` — island-level provider wrapper (per-render on SSR, shared in browser)
+ * - `getIslandQueryClient()` — shared browser QueryClient singleton (isolated during SSR)
  * - package-owned query hooks (`useIslandQuery`, `useIslandMutation`, etc.)
  * - package-owned live query hooks (`useLiveQuery`, `useLiveSuspenseQuery`)
  * - Hydration utilities for streaming SSR
  *
  * When a hook receives `initialData`, the server snapshot is seeded into the
- * shared client once before the query observer reads it. That mount-time seed
- * wins over an older tab entry; later optimistic writes and refetches win over
- * the original snapshot.
+ * active `QueryClient` once before the query observer reads it. During SSR,
+ * that client is scoped to the render; in the browser, that mount-time seed
+ * wins over an older tab entry while later optimistic writes and refetches win
+ * over the original snapshot.
  *
  * **Import discipline:** Island code should import from `@netscript/fresh/query`,
  * NOT from `@tanstack/preact-query` directly. This centralizes the dependency

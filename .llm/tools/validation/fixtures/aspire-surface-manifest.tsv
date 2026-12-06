@@ -810,7 +810,7 @@ packages/config/src/public/mod.ts	config-schema	S4	AspireConfigSchema default �
 packages/config/tests/schema/deploy_schema_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/config/tests/schema/netscript_config_test.ts	config-schema	S4	AspireConfigSchema default → ./aspire/apphost.mts
 packages/database/adapters/mssql.adapter.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
-packages/database/adapters/mysql.adapter.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/database/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
 packages/database/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/ports/database-client.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/database/scripts/migrate.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
@@ -904,6 +904,9 @@ packages/plugin/src/templates/skeleton/src/aspire/mod.ts.template	package:other	
 packages/plugin/tests/config/plugin-composition_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/tests/diagnostics/verify-plugin_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin/tests/domain/core-types_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/prisma-adapter-mysql/CHANGELOG.md	archival:changelog	archival	exempt — dated release changelog entries are historical evidence
+packages/prisma-adapter-mysql/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/prisma-adapter-mysql/src/types.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/queue/adapters/deno-kv.adapter.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/queue/factory/create-queue.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/queue/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected

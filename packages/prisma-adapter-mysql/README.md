@@ -75,14 +75,14 @@ try {
 
 ## Public surface
 
-| Symbol                                        | What it gives you                                 |
-| --------------------------------------------- | ------------------------------------------------- |
-| `PrismaMySql`                                 | The driver-adapter factory Prisma Client consumes |
-| `PrismaMySqlConnectedAdapter`                 | The connected adapter: raw queries, transactions  |
-| `inferCapabilities`                           | Server-version capability probe (relation joins)  |
-| `MySqlConnectionConfig`, `PrismaMySqlOptions` | Connection and adapter configuration types        |
-| `PrismaMySqlQuery`, `PrismaMySqlResultSet`    | Query and result-set shapes                       |
-| `PrismaMySqlIsolationLevel`                   | Supported transaction isolation levels            |
+| Symbol                                                        | What it gives you                                 |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| `PrismaMySql`                                                 | The driver-adapter factory Prisma Client consumes |
+| `PrismaMySqlConnectedAdapter`                                 | The connected adapter: raw queries, transactions  |
+| `inferCapabilities`                                           | Server-version capability probe (relation joins)  |
+| `MySqlConnectionConfig`, `MySqlTlsConfig`, `PrismaMySqlOptions` | Connection, TLS, and adapter configuration types  |
+| `PrismaMySqlQuery`, `PrismaMySqlResultSet`                    | Query and result-set shapes                       |
+| `PrismaMySqlIsolationLevel`                                   | Supported transaction isolation levels            |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/prisma-adapter-mysql@<version>`](https://jsr.io/@netscript/prisma-adapter-mysql/doc)
@@ -104,16 +104,40 @@ database-layer rewrite. It dynamically imports npm `mysql2/promise`, so Deno dep
 resolution, Node-compatible socket APIs, and `--allow-net`. The low-level factory accepts only the
 structured `MySqlConnectionConfig` fields; it does not parse connection strings.
 
-`poolSize` maps to mysql2 `connectionLimit` and defaults to 1. `timeout` maps only to the initial
-mysql2 `connectTimeout`; it is not a query, transaction, queue, idle, or total-operation timeout.
+`poolSize` maps to mysql2 `connectionLimit` and defaults to `10` (matching mysql2's documented
+`PoolOptions.connectionLimit` default). `timeout` maps only to the initial mysql2 `connectTimeout`;
+it is not a query, transaction, queue, idle, or total-operation timeout.
 
-`tls.mode: 'verify_identity'` is deprecated and retains its legacy behavior. Without non-empty
-`caCerts`, mysql2 `ssl` is left unset, so the connection is plaintext and no TLS is requested. With
-non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`; mysql2 hostname
-identity verification is not enabled. Changing or removing this behavior requires a separately
-scoped breaking change.
+`allowPublicKeyRetrieval` defaults to `true` so unencrypted local and development databases (such as
+a scaffolded Aspire MySQL container) connect without extra configuration; this deliberately differs
+from `mysql2` >= 3.26, whose own default is `false`.
 
-Works against MySQL 8.x and MariaDB servers.
+> **Security warning:** On an unencrypted connection, the RSA public key is fetched from the server,
+> so a man-in-the-middle on the network path can substitute its own key and capture the password. In
+> production, use certificate-verifying TLS — `tls.mode: 'verify_ca'`, `tls.mode: 'verify_identity'`
+> (with `caCerts` and `verifyIdentity: true`), or `rejectUnauthorized: true` — where public-key
+> retrieval is never used, or set `allowPublicKeyRetrieval: false` (also
+> `?allowPublicKeyRetrieval=false` or `<PREFIX>_ALLOW_PUBLIC_KEY_RETRIEVAL=false` through
+> `@netscript/database/adapters/mysql`). Note that `tls.mode: 'required'` and `'preferred'` default
+> `rejectUnauthorized: false`, which encrypts traffic without authenticating the server certificate.
+
+Non-CA TLS options on `MySqlTlsConfig` (`mode: 'required' | 'preferred' | 'verify_ca'`,
+`rejectUnauthorized`, `verifyIdentity`, `cert`, `key`, `passphrase`, `pfx`, `crl`, `ciphers`,
+`minVersion`, `maxVersion`) are forwarded directly into mysql2 `ssl`. `tls.mode: 'preferred'`
+behaves like `'required'` and errors if the server lacks TLS rather than falling back to plaintext.
+`tls.mode: 'verify_identity'` remains deprecated and retains its legacy behavior when used alone
+without other TLS fields: without non-empty `caCerts`, mysql2 `ssl` is left unset; with only
+non-empty `caCerts`, only their newline-joined value is forwarded as `ssl.ca`.
+
+Result-returning queries (including `WITH ... SELECT` / `WITH RECURSIVE ... SELECT` CTEs) execute
+with mysql2 `rowsAsArray: true`, `jsonStrings: true`, `timezone: 'Z'`, `supportBigNumbers: true`,
+and `bigNumberStrings: true`, and use real `[rows, fields]` column metadata so 0-row results,
+NULL-heavy columns, duplicate column aliases, JSON columns, large `BIGINT` values, and UTC
+`DATE`/`DATETIME` values remain accurate across host timezones. With `timezone: 'Z'`, `mysql2`
+parses wire timestamps as UTC without issuing `SET time_zone`; because MySQL converts `TIMESTAMP`
+columns using the server session time zone, keep the server or session in UTC (the Docker default).
+
+Works against MySQL 8.x (including 8.4) and MariaDB servers.
 
 ## License
 
