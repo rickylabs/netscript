@@ -2,6 +2,7 @@ import type {
   BrandThemeInput,
   BrandThemeResult,
   CssTokenContrastReport,
+  ManagedTokensMergeResult,
 } from '@netscript/fresh-ui/tokens';
 import type {
   TokenEngineBuildOptions,
@@ -30,6 +31,14 @@ export class FreshUiTokenEngine implements TokenEnginePort {
   async generateBrandTheme(input: BrandThemeInput): Promise<BrandThemeResult> {
     const engine = await import('@netscript/fresh-ui/tokens');
     return engine.generateBrandTheme(input);
+  }
+
+  async mergeManagedTokens(
+    existingCss: string,
+    upstreamCss: string,
+  ): Promise<ManagedTokensMergeResult> {
+    const engine = await import('@netscript/fresh-ui/tokens');
+    return engine.mergeManagedTokensCss(existingCss, upstreamCss);
   }
 
   async outputFiles(

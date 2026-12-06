@@ -1,6 +1,6 @@
 import { Command } from '@cliffy/command';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
-import { updateUiTokensOnly } from '../../../../kernel/application/ui/theme/update-tokens-only.ts';
+import { updateUiTokensOnly } from '../../../../kernel/application/tokens/update-tokens-only.ts';
 import { updateUiRegistry } from '../../../../kernel/application/ui/v2/registry-lifecycle.ts';
 import type { UiRegistryDependencies } from '../../../../kernel/application/ui/v2/registry-client.ts';
 import { requireUiAppRoot, type UiAppRootResolver } from '../../../presentation/support.ts';
@@ -54,10 +54,31 @@ export function createUiUpdateCommand(
         const verb = result.dryRun ? '[dry-run] Would update' : 'Updated';
         print(`${verb} managed token block in ${result.target} from ${result.theme}.`);
         print(
-          `  tokens: +${result.addedTokens.length} added, ~${result.updatedTokens.length} updated, -${result.removedTokens.length} removed`,
+          `  tokens: +${result.addedTokens.length} added, ~${result.updatedTokens.length} updated, -${result.removedTokens.length} removed, ${result.keptTokens.length} kept`,
         );
-        if (result.preservedCustomCss) {
-          print('  preserved: local token edits outside the managed block were kept intact.');
+        if (result.keptTokens.length > 0) {
+          const preview = result.keptTokens.slice(0, 8).join(', ');
+          const extra = result.keptTokens.length > 8
+            ? ` (+${result.keptTokens.length - 8} more)`
+            : '';
+          print(`  kept local overrides: ${preview}${extra}`);
+        }
+        if (result.updatedTokens.length > 0) {
+          const preview = result.updatedTokens.slice(0, 8).join(', ');
+          const extra = result.updatedTokens.length > 8
+            ? ` (+${result.updatedTokens.length - 8} more)`
+            : '';
+          print(`  updated managed tokens: ${preview}${extra}`);
+        }
+        if (result.removedTokens.length > 0) {
+          const preview = result.removedTokens.slice(0, 8).join(', ');
+          const extra = result.removedTokens.length > 8
+            ? ` (+${result.removedTokens.length - 8} more)`
+            : '';
+          print(`  removed managed tokens: ${preview}${extra}`);
+        }
+        if (result.preservedCustomCss && result.keptTokens.length === 0) {
+          print('  preserved: app-owned CSS outside the managed block was kept intact.');
         }
         return;
       }

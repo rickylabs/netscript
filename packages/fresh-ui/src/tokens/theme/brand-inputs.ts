@@ -1,0 +1,125 @@
+import Color from 'npm:colorjs.io@0.5.2';
+import { toSrgb } from './color-math.ts';
+import type { BrandRadiusPreset } from './theme-contract.ts';
+
+/** Corner-radius token presets for `netscript ui:theme --radius`. */
+export const BRAND_RADIUS_KNOBS: Readonly<
+  Record<BrandRadiusPreset, Readonly<Record<string, string>>>
+> = {
+  sharp: {
+    '--ns-radius-sm': '0px',
+    '--ns-radius-md': '0px',
+    '--ns-radius-lg': '0px',
+    '--ns-radius-xl': '2px',
+    '--ns-radius-2xl': '2px',
+    '--ns-radius-control': '0px',
+    '--ns-radius-input': '0px',
+    '--ns-radius-card': '0px',
+    '--ns-radius-badge': '2px',
+    '--ns-radius-checkbox': '2px',
+    '--ns-radius-avatar': '0px',
+  },
+  default: {
+    '--ns-radius-sm': '4px',
+    '--ns-radius-md': '6px',
+    '--ns-radius-lg': '8px',
+    '--ns-radius-xl': '12px',
+    '--ns-radius-2xl': '16px',
+    '--ns-radius-control': '6px',
+    '--ns-radius-input': '6px',
+    '--ns-radius-card': '8px',
+    '--ns-radius-badge': '4px',
+    '--ns-radius-checkbox': '4px',
+    '--ns-radius-avatar': '6px',
+  },
+  soft: {
+    '--ns-radius-sm': '8px',
+    '--ns-radius-md': '10px',
+    '--ns-radius-lg': '16px',
+    '--ns-radius-xl': '20px',
+    '--ns-radius-2xl': '24px',
+    '--ns-radius-control': '10px',
+    '--ns-radius-input': '10px',
+    '--ns-radius-card': '20px',
+    '--ns-radius-badge': '9999px',
+    '--ns-radius-checkbox': '6px',
+    '--ns-radius-avatar': '9999px',
+  },
+};
+
+const GENERIC_FONT_KEYWORDS = new Set([
+  'serif',
+  'sans-serif',
+  'monospace',
+  'cursive',
+  'fantasy',
+  'system-ui',
+  'ui-sans-serif',
+  'ui-serif',
+  'ui-monospace',
+  'ui-rounded',
+  '-apple-system',
+  'blinkmacsystemfont',
+]);
+
+// deno-lint-ignore no-control-regex
+const CONTROL_CHAR_PATTERN = /[\x00-\x1f\x7f]/;
+
+/** Parse and validate an opaque concrete `--primary` CSS color into sRGB. */
+export function parseBrandPrimaryColor(raw: string): Color {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    /^(?:var\(|inherit|initial|unset|revert|currentcolor|transparent)/i.test(trimmed)
+  ) {
+    throw new Error(
+      `Invalid --primary color "${raw}": supply a concrete opaque CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
+    );
+  }
+  let parsed: Color;
+  try {
+    parsed = new Color(trimmed);
+  } catch {
+    throw new Error(
+      `Invalid --primary color "${raw}": could not parse as a CSS color (for example #2563eb or oklch(55% 0.19 260)).`,
+    );
+  }
+  if (!Number.isFinite(Number(parsed.alpha)) || Number(parsed.alpha) < 1) {
+    throw new Error(
+      `Unsafe --primary color "${raw}": primary color must be opaque (alpha = 1) so button labels and focus rings remain legible.`,
+    );
+  }
+  return toSrgb(parsed);
+}
+
+/**
+ * Validate and format a `--font` family or comma-separated font stack.
+ * Rejects backslashes, quotes, control characters, and CSS syntax tokens.
+ */
+export function normalizeBrandFontStack(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    CONTROL_CHAR_PATTERN.test(raw) ||
+    /[\\'";{}]|\/\*|\*\/|url\s*\(/i.test(trimmed)
+  ) {
+    throw new Error(
+      `Invalid --font value "${raw}": font family names must not contain backslashes, quotes, control characters, or CSS syntax characters.`,
+    );
+  }
+  const parts: string[] = [];
+  for (const segment of trimmed.split(',')) {
+    const family = segment.trim();
+    if (!family) {
+      throw new Error(`Invalid --font value "${raw}": font family entry cannot be empty.`);
+    }
+    parts.push(family);
+  }
+  const formatted = parts.map((family) =>
+    GENERIC_FONT_KEYWORDS.has(family.toLowerCase()) ? family : `'${family}'`
+  );
+  if (!parts.some((family) => GENERIC_FONT_KEYWORDS.has(family.toLowerCase()))) {
+    formatted.push('system-ui', '-apple-system', 'sans-serif');
+  }
+  return formatted.join(', ');
+}

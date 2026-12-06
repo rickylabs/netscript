@@ -6,26 +6,23 @@ import {
   assertStringIncludes,
 } from '@std/assert';
 import { join } from '@std/path';
-import { DenoFileSystem } from '../../../adapters/runtime/file-system/deno-file-system.ts';
-import { MemoryFileSystemAdapter } from '../../../adapters/scaffold/memory-fs.ts';
-import { FreshUiTokenEngine } from '../../../adapters/tokens/fresh-ui-token-engine.ts';
-import { PathContainmentError } from '../../../domain/errors/path-containment-error.ts';
-import { createUiThemeCommand } from '../../../../public/features/ui/theme/theme-ui-command.ts';
-import { checkAppTokens } from '../../tokens/check-app-tokens.ts';
+import { DenoFileSystem } from '../../adapters/runtime/file-system/deno-file-system.ts';
+import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
+import { FreshUiTokenEngine } from '../../adapters/tokens/fresh-ui-token-engine.ts';
+import { PathContainmentError } from '../../domain/errors/path-containment-error.ts';
+import { createUiThemeCommand } from '../../../public/features/ui/apply/theme-ui-command.ts';
 import { applyBrandTheme } from './apply-brand-theme.ts';
+import { checkAppTokens } from './check-app-tokens.ts';
 
-async function loadStudioCss(): Promise<string> {
+async function loadPresetCss(preset: string): Promise<string> {
   return await Deno.readTextFile(
-    new URL(
-      '../../../../../../fresh-ui/registry/theme/presets/studio-utility.css',
-      import.meta.url,
-    ),
+    new URL(`../../../../../fresh-ui/registry/theme/presets/${preset}.css`, import.meta.url),
   );
 }
 
 Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves all non-brand tokens', async () => {
   const fs = new MemoryFileSystemAdapter();
-  const baseCss = await loadStudioCss();
+  const baseCss = await loadPresetCss('studio-utility');
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
   await fs.writeFile('/app/assets/tokens.css', baseCss);
@@ -50,12 +47,10 @@ Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves
   assertEquals(await fs.readFile('/app/assets/styles.css'), '/* app styles */\n');
   assertEquals(await fs.exists('/app/fresh-ui.lock.json'), false, 'Must not add a theme item');
 
-  // Verify the updated stylesheet passes `tokens check`
   const check = await checkAppTokens({ root: '/app' }, { fs, tokenEngine });
   assertEquals(check.pass, true);
   assertEquals(check.report.failures, []);
 
-  // Re-running with identical options is idempotent
   const second = await applyBrandTheme(
     { root: '/app', primary: '#2563eb', radius: 'soft', font: 'Plus Jakarta Sans' },
     { fs, tokenEngine },
@@ -64,31 +59,34 @@ Deno.test('ui:theme rewrites only brand knobs, validates contrast, and preserves
   assertEquals(await fs.readFile('/app/assets/tokens.css'), updated);
 });
 
-Deno.test('ui:theme --dry-run validates and previews without writing, and unsafe colors fail without writes', async () => {
+Deno.test('ui:theme agrees with tokens check on terminal preset, exposes *PrimaryFg in --json, and rejects unsafe fonts', async () => {
   const fs = new MemoryFileSystemAdapter();
-  const baseCss = await loadStudioCss();
+  const terminalCss = await loadPresetCss('terminal');
   await fs.writeFile('/app/deno.json', '{}');
   await fs.createDir('/app/routes');
-  await fs.writeFile('/app/assets/tokens.css', baseCss);
+  await fs.writeFile('/app/assets/tokens.css', terminalCss);
   const tokenEngine = new FreshUiTokenEngine();
 
-  const preview = await applyBrandTheme(
-    { root: '/app', primary: '#0f766e', radius: 'sharp', dryRun: true },
-    { fs, tokenEngine },
+  // F5: terminal + --primary #2563eb passes both ui:theme and tokens check with 0 failures
+  await applyBrandTheme({ root: '/app', primary: '#2563eb' }, { fs, tokenEngine });
+  const check = await checkAppTokens({ root: '/app' }, { fs, tokenEngine });
+  assertEquals(check.pass, true);
+  assertEquals(check.report.failures, []);
+
+  // F5 refusal: a newly failing dependent pair refuses with zero writes
+  const coupled =
+    `${terminalCss}\n[data-theme='terminal'][data-scheme='dark'] {\n  --ns-terminal-key-bg: #3b4252;\n  --ns-terminal-key-fg: var(--ns-primary);\n}\n`;
+  await fs.writeFile('/app/assets/tokens.css', coupled);
+  await assertRejects(
+    () => applyBrandTheme({ root: '/app', primary: '#2563eb' }, { fs, tokenEngine }),
+    Error,
+    'terminal-key-fg',
   );
-  assertEquals(preview.dryRun, true);
-  assertEquals(preview.changed, true);
-  assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), coupled);
 
-  for (const unsafe of ['#ffff00', '#f8fafc', '#111111', 'transparent']) {
-    await assertRejects(
-      () => applyBrandTheme({ root: '/app', primary: unsafe }, { fs, tokenEngine }),
-      Error,
-    );
-    assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
-  }
-
-  // CLI command exercises --dry-run, --json, and invalid --radius refusal
+  // F12 + F8 + --dry-run on CLI command
+  const studioCss = await loadPresetCss('studio-utility');
+  await fs.writeFile('/app/assets/tokens.css', studioCss);
   const lines: string[] = [];
   const cmd = createUiThemeCommand({
     installDependencies: { fs, tokenEngine },
@@ -99,8 +97,18 @@ Deno.test('ui:theme --dry-run validates and previews without writing, and unsafe
   const payload = JSON.parse(lines.join('\n'));
   assertEquals(payload.dryRun, true);
   assertEquals(payload.changed, true);
+  assertEquals(payload.lightPrimary, '#2563eb');
+  assertEquals(typeof payload.lightPrimaryFg, 'string');
+  assertEquals(typeof payload.darkPrimaryFg, 'string');
   assertEquals(payload.contrast.failures, []);
-  assertEquals(await fs.readFile('/app/assets/tokens.css'), baseCss);
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), studioCss);
+
+  await assertRejects(
+    () => cmd.parse(['--font', 'Inter\\']),
+    Error,
+    'Invalid --font',
+  );
+  assertEquals(await fs.readFile('/app/assets/tokens.css'), studioCss);
 
   await assertRejects(
     () => cmd.parse(['--radius', 'round']),
@@ -120,7 +128,7 @@ Deno.test('#2869: ui:theme rejects symlinked assets/tokens.css before any outsid
     await Deno.writeTextFile(join(root, 'deno.json'), '{}');
 
     const secretCss = join(outside, 'secret.css');
-    const baseCss = await loadStudioCss();
+    const baseCss = await loadPresetCss('studio-utility');
     await Deno.writeTextFile(secretCss, baseCss);
     await Deno.symlink(secretCss, join(root, 'assets', 'tokens.css'));
 

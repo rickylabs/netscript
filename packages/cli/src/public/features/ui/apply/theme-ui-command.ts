@@ -2,7 +2,7 @@ import { Command } from '@cliffy/command';
 import {
   applyBrandTheme,
   parseBrandRadiusPreset,
-} from '../../../../kernel/application/ui/theme/apply-brand-theme.ts';
+} from '../../../../kernel/application/tokens/apply-brand-theme.ts';
 import type { UiRegistryDependencies } from '../../../../kernel/application/ui/v2/registry-client.ts';
 import { outputText } from '../../../../kernel/presentation/output/default-output.ts';
 import { requireUiAppRoot, type UiAppRootResolver } from '../../../presentation/support.ts';
@@ -72,7 +72,9 @@ export function createUiThemeCommand(dependencies: UiThemeCommandDependencies) {
               changed: result.changed,
               changedTokens: result.brand.changedTokens,
               lightPrimary: result.brand.lightPrimary,
+              lightPrimaryFg: result.brand.lightPrimaryFg,
               darkPrimary: result.brand.darkPrimary,
+              darkPrimaryFg: result.brand.darkPrimaryFg,
               radius: result.brand.radius,
               font: result.brand.font,
               contrast: {

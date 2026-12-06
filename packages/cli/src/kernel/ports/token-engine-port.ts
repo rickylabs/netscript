@@ -2,6 +2,7 @@ import type {
   BrandThemeInput,
   BrandThemeResult,
   CssTokenContrastReport,
+  ManagedTokensMergeResult,
 } from '@netscript/fresh-ui/tokens';
 
 /** Raw DTCG documents keep compiler implementation types outside the CLI port. */
@@ -29,6 +30,11 @@ export interface TokenEnginePort {
   checkCssContrast?(css: string): Promise<CssTokenContrastReport>;
   /** Rewrite only the brand knobs in `assets/tokens.css`, enforcing WCAG AA contrast. */
   generateBrandTheme?(input: BrandThemeInput): Promise<BrandThemeResult>;
+  /** Merge an upstream managed token block into `assets/tokens.css`, preserving app overrides. */
+  mergeManagedTokens?(
+    existingCss: string,
+    upstreamCss: string,
+  ): Promise<ManagedTokensMergeResult>;
   outputFiles(
     previews?: boolean,
     options?: { readonly guestTokens?: boolean },

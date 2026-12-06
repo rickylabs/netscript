@@ -19,7 +19,7 @@ import { createUiAddCommand } from '../ui/add/add-ui-command.ts';
 import { createUiInitCommand } from '../ui/init/init-ui-command.ts';
 import { createAgentCommand } from '../agent/agent-group.ts';
 import { createUiListCommand } from '../ui/list/list-ui-command.ts';
-import { createUiThemeCommand } from '../ui/theme/theme-ui-command.ts';
+import { createUiThemeCommand } from '../ui/apply/theme-ui-command.ts';
 import { createUiUpdateCommand } from '../ui/update/update-ui-command.ts';
 import { createUiMigrateCommand } from '../ui/migrate/migrate-ui-command.ts';
 import { createUiRemoveCommand } from '../ui/remove/remove-ui-command.ts';

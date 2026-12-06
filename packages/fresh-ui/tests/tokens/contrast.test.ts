@@ -523,3 +523,112 @@ Deno.test('CSS contrast checker rejects failing *-fg (< 4.5:1) and ring (< 3:1) 
   );
   assertThrows(() => assertTokensCssContrast(ringReport), Error, '--ns-ring');
 });
+
+Deno.test('CSS contrast checker fails closed on light-dark(), nested var(), relative rgb(), non---ns vars, and @media overrides', async () => {
+  const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+  const lightSel = ":root, [data-theme='studio'][data-flavor='utility']:not([data-scheme='dark'])";
+  const darkSel = "[data-theme='studio'][data-flavor='utility'][data-scheme='dark']";
+
+  // 1. light-dark() evaluates per scheme and fails low-contrast ~1.1:1 pair
+  const lightDark = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: light-dark(#eeeeee, #222222);\n}\n`,
+  );
+  assertEquals(
+    lightDark.failures.some((row) => row.scheme === 'light' && row.pair === 'primary-fg/primary'),
+    true,
+  );
+
+  // 2. Nested var() fallback resolves concrete fallback (~1.1:1) and fails closed when unresolvable
+  const nestedResolved = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: var(--ns-missing, var(--ns-also-missing, #eeeeee));\n}\n`,
+  );
+  assertEquals(
+    nestedResolved.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary'
+    ),
+    true,
+  );
+  const nestedUnresolved = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --ns-primary-fg: var(--ns-missing, var(--ns-also-missing));\n}\n`,
+  );
+  assertEquals(
+    nestedUnresolved.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
+      (row.reason ?? '').includes('cannot resolve') &&
+      (row.reason ?? '').includes('--ns-primary-fg')
+    ),
+    true,
+  );
+  assertThrows(() => assertTokensCssContrast(nestedUnresolved), Error, 'cannot resolve');
+
+  // 3. Relative color syntax rgb(from ...) fails closed with "cannot resolve" naming token & selector
+  const relativeRgb = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --ns-primary: #ffffff;\n  --ns-primary-fg: rgb(from #ffffff r g b / 0.9);\n}\n`,
+  );
+  assertEquals(
+    relativeRgb.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
+      (row.reason ?? '').includes('cannot resolve') &&
+      (row.reason ?? '').includes('--ns-primary-fg') &&
+      (row.reason ?? '').includes('selector')
+    ),
+    true,
+  );
+
+  // 4. Non---ns-* custom var resolves when defined (failing low contrast) and fails closed when undefined
+  const nonNsDefined = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --brand-fg: #eeeeee;\n  --ns-primary: #ffffff;\n  --ns-primary-fg: var(--brand-fg);\n}\n`,
+  );
+  assertEquals(
+    nonNsDefined.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary'
+    ),
+    true,
+  );
+  const nonNsMissing = checkTokensCssContrast(
+    `${studioCss}\n${lightSel} {\n  --ns-primary-fg: var(--brand-undefined);\n}\n`,
+  );
+  assertEquals(
+    nonNsMissing.failures.some((row) =>
+      row.scheme === 'light' && row.pair === 'primary-fg/primary' &&
+      (row.reason ?? '').includes('cannot resolve')
+    ),
+    true,
+  );
+
+  // 5. @media (prefers-color-scheme: dark) ring override is evaluated (both attributed and bare :root)
+  const mediaDarkAttr = checkTokensCssContrast(
+    `${studioCss}\n@media (prefers-color-scheme: dark) {\n  ${darkSel} {\n    --ns-ring: #18181a;\n  }\n}\n`,
+  );
+  assertEquals(
+    mediaDarkAttr.failures.some((row) => row.scheme === 'dark' && row.foregroundRole === 'ring'),
+    true,
+  );
+  const mediaDarkRoot = checkTokensCssContrast(
+    `${studioCss}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --ns-ring: #18181a;\n  }\n}\n`,
+  );
+  assertEquals(
+    mediaDarkRoot.failures.some((row) => row.scheme === 'dark' && row.foregroundRole === 'ring'),
+    true,
+  );
+
+  // 6. Other @media redefining a checked token fails closed; non-color layout tokens in @media still pass
+  const unsupportedMediaRing = checkTokensCssContrast(
+    `${studioCss}\n@media (min-width: 1px) {\n  :root {\n    --ns-ring: #ffffff;\n  }\n}\n`,
+  );
+  assertEquals(
+    unsupportedMediaRing.failures.some((row) =>
+      (row.reason ?? '').includes('cannot resolve') &&
+      (row.reason ?? '').includes('--ns-ring') &&
+      (row.reason ?? '').includes('@media (min-width: 1px)')
+    ),
+    true,
+  );
+  const harmlessMediaLayout = checkTokensCssContrast(
+    `${studioCss}\n@media (min-width: 768px) {\n  :root {\n    --ns-space-4: 20px;\n  }\n}\n`,
+  );
+  assertEquals(harmlessMediaLayout.failures, []);
+});

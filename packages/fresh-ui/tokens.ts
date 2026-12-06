@@ -58,7 +58,7 @@ export {
   type McpUiStyleVariables,
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
-export { BRAND_RADIUS_PRESETS } from './src/tokens/domain/css-contrast-contract.ts';
+export { BRAND_RADIUS_PRESETS } from './src/tokens/theme/theme-contract.ts';
 export type {
   BrandRadiusPreset,
   BrandThemeInput,
@@ -67,9 +67,11 @@ export type {
   CssContrastMeasurement,
   CssTokenContrastReport,
   CssTokenScheme,
-} from './src/tokens/domain/css-contrast-contract.ts';
+  ManagedTokensMergeResult,
+} from './src/tokens/theme/theme-contract.ts';
 export {
   assertTokensCssContrast,
   checkTokensCssContrast,
-} from './src/tokens/adapters/css-token-contrast.ts';
-export { generateBrandTheme } from './src/tokens/adapters/brand-theme.ts';
+} from './src/tokens/theme/css-contrast.ts';
+export { generateBrandTheme } from './src/tokens/theme/brand-theme.ts';
+export { mergeManagedTokensCss } from './src/tokens/theme/managed-tokens.ts';

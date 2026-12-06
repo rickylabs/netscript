@@ -2,9 +2,9 @@ import { assertEquals, assertStringIncludes, assertThrows } from '@std/assert';
 import {
   BRAND_THEME_END_MARKER,
   BRAND_THEME_START_MARKER,
-} from '../../src/tokens/domain/css-contrast-contract.ts';
-import { resolveCssSchemeTokens } from '../../src/tokens/adapters/css-token-contrast.ts';
-import { stripBrandThemeBlock } from '../../src/tokens/adapters/brand-theme.ts';
+} from '../../src/tokens/theme/theme-contract.ts';
+import { resolveCssSchemeTokens } from '../../src/tokens/theme/css-cascade.ts';
+import { stripBrandThemeBlock } from '../../src/tokens/theme/brand-theme.ts';
 import { checkTokensCssContrast, generateBrandTheme } from '../../tokens.ts';
 
 Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix derivations and preserves all other tokens', async () => {
@@ -49,7 +49,11 @@ Deno.test('generateBrandTheme rewrites only brand knobs with #2408 color-mix der
     for (
       const preserved of ['bg', 'fg', 'surface', 'card', 'destructive', 'success', 'warning']
     ) {
-      assertEquals(afterTokens[scheme][preserved], beforeTokens[scheme][preserved], preserved);
+      assertEquals(
+        afterTokens[scheme].nsTokens[preserved],
+        beforeTokens[scheme].nsTokens[preserved],
+        preserved,
+      );
     }
   }
 
@@ -126,9 +130,56 @@ Deno.test('generateBrandTheme supports sharp/default/soft radius and rejects inv
     Error,
     'Invalid --font',
   );
+  for (
+    const badFont of [
+      'Inter\\',
+      "Inter'",
+      'Inter"',
+      'Inter\x00Sans',
+      'Inter\nSans',
+      'Inter,,sans-serif',
+    ]
+  ) {
+    assertThrows(
+      () => generateBrandTheme({ existingCss: studioCss, font: badFont }),
+      Error,
+      'Invalid --font',
+      `Expected ${JSON.stringify(badFont)} to be rejected`,
+    );
+  }
   assertThrows(
     () => generateBrandTheme({ existingCss: studioCss }),
     Error,
     'Specify at least one brand option',
   );
+});
+
+Deno.test('generateBrandTheme agrees with tokens check on terminal preset and refuses any newly failing pair', async () => {
+  const terminalCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/terminal.css', import.meta.url),
+  );
+  const branded = generateBrandTheme({ existingCss: terminalCss, primary: '#2563eb' });
+  const checked = checkTokensCssContrast(branded.css);
+  assertEquals(checked.failures, []);
+  assertEquals(branded.contrast.failures, []);
+
+  // If a preset ties a secondary foreground role directly to a brand token that fails contrast
+  // against its dark background, generateBrandTheme refuses rather than writing a failing stylesheet.
+  const coupledTerminal =
+    `${terminalCss}\n[data-theme='terminal'][data-scheme='dark'] {\n  --ns-terminal-key-bg: #3b4252;\n  --ns-terminal-key-fg: var(--ns-primary);\n}\n`;
+  assertThrows(
+    () => generateBrandTheme({ existingCss: coupledTerminal, primary: '#2563eb' }),
+    Error,
+    'terminal-key-fg',
+  );
+});
+
+Deno.test('generateBrandTheme preserves CRLF line endings when input uses CRLF', async () => {
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+  const crlfCss = studioCss.replaceAll('\n', '\r\n');
+  const result = generateBrandTheme({ existingCss: crlfCss, primary: '#2563eb', radius: 'sharp' });
+  assertEquals(/(^|[^\r])\n/.test(result.css), false, 'CRLF file must contain no bare LF');
+  assertEquals(result.css.includes('\r\n'), true);
 });

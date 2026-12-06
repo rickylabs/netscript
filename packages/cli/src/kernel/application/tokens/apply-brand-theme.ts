@@ -1,11 +1,12 @@
-import type { BrandRadiusPreset, BrandThemeResult } from '@netscript/fresh-ui/tokens';
-import type { FileSystemPort } from '../../../ports/file-system-port.ts';
-import type { TokenEnginePort } from '../../../ports/token-engine-port.ts';
-import type { UiRegistryPathPort } from '../../../ports/ui-registry-port.ts';
-import { createPathContainment } from '../../paths/path-containment.ts';
-import { assertTokenApp } from '../../tokens/token-files.ts';
-import { readUiConfig } from '../v2/config-lock.ts';
-import { planUiWrites } from '../v2/ui-write-plan.ts';
+import { BRAND_RADIUS_PRESETS, type BrandRadiusPreset } from '@netscript/fresh-ui/token-config';
+import type { BrandThemeResult } from '@netscript/fresh-ui/tokens';
+import type { FileSystemPort } from '../../ports/file-system-port.ts';
+import type { TokenEnginePort } from '../../ports/token-engine-port.ts';
+import type { UiRegistryPathPort } from '../../ports/ui-registry-port.ts';
+import { createPathContainment } from '../paths/path-containment.ts';
+import { readUiConfig } from '../ui/v2/config-lock.ts';
+import { planUiWrites } from '../ui/v2/ui-write-plan.ts';
+import { assertTokenApp } from './token-files.ts';
 
 /** Collaborators for applying brand theme knobs to a Fresh application. */
 export interface ApplyBrandThemeDependencies {
@@ -31,15 +32,13 @@ export interface ApplyBrandThemeResult {
   readonly brand: BrandThemeResult;
 }
 
-const RADIUS_PRESETS: readonly BrandRadiusPreset[] = ['sharp', 'default', 'soft'];
-
-/** Validate a CLI `--radius` argument against the allowed brand radius presets. */
+/** Validate a CLI `--radius` argument against Fresh UI's canonical radius presets. */
 export function parseBrandRadiusPreset(value: string): BrandRadiusPreset {
-  if ((RADIUS_PRESETS as readonly string[]).includes(value)) {
+  if ((BRAND_RADIUS_PRESETS as readonly string[]).includes(value)) {
     return value as BrandRadiusPreset;
   }
   throw new Error(
-    `Invalid --radius "${value}": expected one of ${RADIUS_PRESETS.join(', ')}.`,
+    `Invalid --radius "${value}": expected one of ${BRAND_RADIUS_PRESETS.join(', ')}.`,
   );
 }
 
