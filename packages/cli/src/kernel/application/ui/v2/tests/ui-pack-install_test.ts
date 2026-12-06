@@ -12,11 +12,17 @@ import {
   PathContainmentError,
   type PathContainmentViolation,
 } from '../../../../domain/errors/path-containment-error.ts';
-import { UI_DEFAULT_STYLE, UiConfigSchema } from '../../../../domain/ui/ui-config.ts';
+import {
+  UI_CONFIG_FILE,
+  UI_DEFAULT_STYLE,
+  UI_LOCK_FILE,
+  UiConfigSchema,
+} from '../../../../domain/ui/ui-config.ts';
 import { readUiLock, writeUiMetadata } from '../config-lock.ts';
 import { installUiRegistry } from '../install-registry.ts';
 import type { UiRegistryDependencies } from '../registry-client.ts';
 import { removeUiRegistry, updateUiRegistry } from '../registry-lifecycle.ts';
+import { infoUiRegistry, listUiRegistry } from '../registry-queries.ts';
 
 const CHARTS: Registry = {
   items: [
@@ -274,6 +280,8 @@ const HOSTILE_TARGETS: Readonly<Record<string, readonly [string, PathContainment
   absolute: ['/etc/x', 'absolute'],
   parent: ['../../x', 'escape'],
   alias: ['@ui/../../x', 'escape'],
+  'app-root': ['~/', 'escape'],
+  'app-absolute': ['~//etc/x', 'absolute'],
 };
 
 const HOSTILE_PACK: RegistryPack = {
@@ -374,3 +382,78 @@ Deno.test('G-1: pack remove never deletes through a symlink escape', async () =>
     await app.dispose();
   }
 });
+
+/** The real filesystem, recording every path read so a test can prove a file was never read. */
+class ReadRecordingFileSystem extends DenoFileSystem {
+  readonly reads: string[] = [];
+
+  override readFile(path: string): Promise<string> {
+    this.reads.push(path);
+    return super.readFile(path);
+  }
+}
+
+type UiOperation = (root: string, deps: UiRegistryDependencies) => Promise<unknown>;
+
+const METADATA_READERS: Readonly<Record<string, Readonly<Record<string, UiOperation>>>> = {
+  [UI_CONFIG_FILE]: {
+    list: (root, deps) => listUiRegistry(root, deps),
+    info: (root, deps) => infoUiRegistry(root, deps),
+  },
+  [UI_LOCK_FILE]: {
+    list: (root, deps) => listUiRegistry(root, deps),
+    info: (root, deps) => infoUiRegistry(root, deps),
+    update: (root, deps) => updateUiRegistry(root, ['@netscript/charts/card'], deps),
+    remove: (root, deps) => removeUiRegistry(root, '@netscript/charts/card', deps),
+  },
+};
+
+for (const [file, operations] of Object.entries(METADATA_READERS)) {
+  Deno.test(`G-1: v2 registry operations never read a ${file} linked out of the app`, async (t) => {
+    const app = await linkedApp();
+    try {
+      const external = join(app.outside, file);
+      await Deno.writeTextFile(external, '{}\n');
+      await Deno.symlink(external, join(app.root, file));
+      for (const [name, run] of Object.entries(operations)) {
+        await t.step(name, async () => {
+          const fs = new ReadRecordingFileSystem();
+          const error = await assertRejects(() => run(app.root, { fs, packs: [CHARTS_PACK] }));
+          assertInstanceOf(error, PathContainmentError);
+          assertEquals(error.violation, 'link-escape');
+          assertEquals(fs.reads.filter((path) => path.endsWith(file)), []);
+          assertEquals(await Deno.readTextFile(external), '{}\n');
+        });
+      }
+    } finally {
+      await app.dispose();
+    }
+  });
+}
+
+for (const linked of ['deno.json', 'assets/styles.css']) {
+  Deno.test(`G-1: v2 install never reads or writes ${linked} linked out of the app`, async () => {
+    const app = await linkedApp();
+    try {
+      const external = join(app.outside, 'external');
+      await Deno.writeTextFile(external, '{}\n');
+      await Deno.mkdir(join(app.root, 'assets'));
+      await Deno.remove(join(app.root, 'deno.json'));
+      if (linked !== 'deno.json') await Deno.writeTextFile(join(app.root, 'deno.json'), '{}');
+      await Deno.symlink(external, join(app.root, linked));
+      const fs = new ReadRecordingFileSystem();
+      const error = await assertRejects(() =>
+        installUiRegistry({ root: app.root, names: ['@netscript/charts/card'] }, {
+          fs,
+          packs: [CHARTS_PACK],
+        })
+      );
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals(error.violation, 'link-escape');
+      assertEquals(fs.reads.filter((path) => path.endsWith(linked)), []);
+      assertEquals(await Deno.readTextFile(external), '{}\n');
+    } finally {
+      await app.dispose();
+    }
+  });
+}

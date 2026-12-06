@@ -4,6 +4,7 @@ import { dirname, fromFileUrl, isAbsolute, join, resolve, SEPARATOR } from '@std
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import { SCAFFOLD_FILES } from '../../../../kernel/constants/scaffold/scaffold-files.ts';
+import type { PathContainment } from '../../../../kernel/application/paths/path-containment.ts';
 export interface RuntimeRegistryGeneratorDeclaration {
   readonly args?: readonly string[];
   readonly command: string;
@@ -54,6 +55,57 @@ export interface InstalledRuntimeRegistryGeneratorDependencies {
   readonly fetchManifest: FetchRuntimeManifest;
   readonly fs: FileSystemPort;
   readonly process: ProcessPort;
+}
+
+/** An installed plugin with a registry generator and at least one declared registry target. */
+export interface DeclaredRuntimeRegistryPlugin {
+  readonly installed: InstalledRuntimePackage;
+  readonly resolvedManifest: ResolvedRuntimeManifest;
+  readonly manifest: RuntimeRegistryManifest;
+  readonly generator: RuntimeRegistryGeneratorDeclaration;
+  readonly targets: readonly RuntimeRegistryTarget[];
+}
+
+/**
+ * Load every installed plugin's registry declaration and prove all of them contained up front.
+ *
+ * Each declared `registryPath`, `dir` and `pluginDirs[].dir` of every plugin goes through the
+ * shared resolver before the caller removes, spawns or writes anything, so a later plugin's
+ * escaping declaration cannot follow an earlier plugin's side effects.
+ *
+ * @throws {PathContainmentError} when any declared location is not strictly inside the project.
+ */
+export async function resolveDeclaredRuntimeRegistries(
+  projectRoot: string,
+  project: PathContainment,
+  dependencies: InstalledRuntimeRegistryGeneratorDependencies,
+): Promise<readonly DeclaredRuntimeRegistryPlugin[]> {
+  const declared: DeclaredRuntimeRegistryPlugin[] = [];
+  const outputOwners = new Set<string>();
+  for (const installed of await discoverInstalledRuntimePackages(projectRoot, dependencies.fs)) {
+    const resolvedManifest = await resolveRuntimeManifest(projectRoot, installed, dependencies);
+    if (!resolvedManifest) continue;
+    const manifest = readRuntimeManifest(resolvedManifest.value, installed.name);
+    const generator = manifest.runtimeRegistryGenerator;
+    const targets = manifest.runtimeRegistries;
+    if (!generator || !targets?.length) continue;
+    for (const target of targets) {
+      const path = target.registryPath.toLowerCase();
+      if (outputOwners.has(path)) throw new Error('Plugin registry producer overlap.');
+      outputOwners.add(path);
+      for (
+        const location of [
+          target.registryPath,
+          target.dir,
+          ...(target.pluginDirs ?? []).map((directory) => directory.dir),
+        ]
+      ) {
+        await project.resolve(location);
+      }
+    }
+    declared.push({ installed, resolvedManifest, manifest, generator, targets });
+  }
+  return declared;
 }
 
 export async function resolveRuntimeManifest(

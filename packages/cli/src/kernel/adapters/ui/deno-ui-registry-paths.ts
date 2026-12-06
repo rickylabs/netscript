@@ -14,6 +14,8 @@ const physicalFileSystem = { physicalPath: resolvePhysicalPath };
 export class DenoUiRegistryPaths implements UiRegistryPathPort {
   async assertContained(root: string, path: string): Promise<void> {
     const base = resolve(root);
-    await resolveContainedPath(base, relative(base, resolve(path)), { fs: physicalFileSystem });
+    // The root itself relativizes to '' (invalid); '.' reports it as an `escape` to the root.
+    const target = relative(base, resolve(path)) || '.';
+    await resolveContainedPath(base, target, { fs: physicalFileSystem });
   }
 }

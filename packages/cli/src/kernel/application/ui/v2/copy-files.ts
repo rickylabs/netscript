@@ -49,10 +49,16 @@ export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig)
     : file.type === 'registry:theme' || file.type === 'registry:style'
     ? aliases.assets
     : aliases.ui;
-  let target = file.target ??
+  const target = file.target ??
     `${defaultDirectory}/${basename(file.path).replace(/\.template$/, '')}`;
-  if (target.startsWith('~/')) target = target.slice(2);
-  const prefixes = uiPathAliases(config);
+  // `~/` names the app root and aliases still apply after it. Expanding it inside the resolver
+  // keeps the author's target, `~/` included, in any containment error.
+  const appAliases = uiPathAliases(config);
+  const prefixes: readonly PathAlias[] = [
+    ...appAliases,
+    ...appAliases.map(([prefix, directory]) => [`~/${prefix}`, directory] as const),
+    ['~/', ''],
+  ];
   const path = resolveLexicalContainedPath(root, target, prefixes);
   const alias = matchPathAlias(target, prefixes);
   const expanded = alias ? `${alias[1]}${target.slice(alias[0].length)}` : target;

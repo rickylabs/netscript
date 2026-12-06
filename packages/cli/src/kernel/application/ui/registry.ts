@@ -8,7 +8,11 @@ import {
   type PathContainment,
 } from '../paths/path-containment.ts';
 import { importEntryForDependency, mergeDenoJsonImports } from './registry-deno-json.ts';
-import { renderUiRegistryStyles, writeStylesAggregator } from './registry-styles.ts';
+import {
+  prepareStylesAggregator,
+  renderUiRegistryStyles,
+  writeStylesAggregator,
+} from './registry-styles.ts';
 
 export type UiRegistryFile = {
   readonly source: string;
@@ -99,7 +103,6 @@ export async function installUiRegistryItems(
     fs: dependencies.fs,
     aliases: TARGET_ALIASES,
   });
-  const projectRoot = project.root.path;
   const manifest = registryRoot === undefined
     ? freshUiRegistryManifest
     : await loadRegistryManifest(registryRoot);
@@ -107,8 +110,18 @@ export async function installUiRegistryItems(
     ? (await import('@netscript/fresh-ui/registry')).FRESH_UI_REGISTRY_CONTENT
     : undefined;
   const items = resolveRegistryItems(manifest, input.names, input.theme);
-  // Every source and target is resolved before the first write, so one escaping path writes nothing.
+  // Every source and target, the stylesheet aggregator, its theme source and deno.json included, is
+  // resolved before the first write, so one escaping path writes nothing.
   const plannedFiles = await planFiles(registry, project, items);
+  const styles = await prepareStylesAggregator({
+    registry,
+    registryContent,
+    project,
+    manifest,
+    items,
+    fs: dependencies.fs,
+  });
+  const denoJson = await project.resolve('deno.json');
   const sourceToTarget = new Map(plannedFiles.map((file) => [normalize(file.source), file.target]));
   const copiedFiles: string[] = [];
 
@@ -126,15 +139,8 @@ export async function installUiRegistryItems(
     copiedFiles.push(file.target);
   }
 
-  const stylesPath = await writeStylesAggregator({
-    registryRoot,
-    registryContent,
-    projectRoot,
-    manifest,
-    items,
-    fs: dependencies.fs,
-  });
-  const mergeResult = await mergeDenoJsonImports(projectRoot, items, dependencies.fs);
+  const stylesPath = await writeStylesAggregator(styles, items, dependencies.fs);
+  const mergeResult = await mergeDenoJsonImports(denoJson, items, dependencies.fs);
 
   return {
     installedItems: items.map((item) => item.name),

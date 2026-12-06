@@ -1,5 +1,5 @@
-import { resolve } from '@std/path';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import { resolveContainedPath } from '../../paths/path-containment.ts';
 import {
   parseUiRegistryJson,
   UI_CONFIG_FILE,
@@ -9,9 +9,17 @@ import {
 } from '../../../domain/ui/ui-config.ts';
 import { uiContentHash, type UiLock, UiLockSchema } from '../../../domain/ui/ui-lock.ts';
 
+/**
+ * Resolve an app metadata file through the shared resolver before it is read or written, so a
+ * metadata file linked out of the app is a `PathContainmentError` instead of foreign input.
+ */
+async function metadataPath(root: string, file: string, fs: FileSystemPort): Promise<string> {
+  return (await resolveContainedPath(root, file, { fs })).path;
+}
+
 /** Read app settings without persisting defaults during a read-only query. */
 export async function readUiConfig(root: string, fs: FileSystemPort): Promise<UiConfig> {
-  const path = resolve(root, UI_CONFIG_FILE);
+  const path = await metadataPath(root, UI_CONFIG_FILE, fs);
   return UiConfigSchema.parse(
     await fs.exists(path) ? parseUiRegistryJson(await fs.readFile(path)) : {},
   );
@@ -19,7 +27,7 @@ export async function readUiConfig(root: string, fs: FileSystemPort): Promise<Ui
 
 /** Missing history differs from an existing empty lock, which intentionally owns no items. */
 export async function readUiLock(root: string, fs: FileSystemPort): Promise<UiLock | undefined> {
-  const path = resolve(root, UI_LOCK_FILE);
+  const path = await metadataPath(root, UI_LOCK_FILE, fs);
   if (!await fs.exists(path)) return undefined;
   const lock = UiLockSchema.parse(parseUiRegistryJson(await fs.readFile(path)));
   for (const item of Object.values(lock.items)) {
@@ -39,12 +47,8 @@ export async function writeUiMetadata(
   lock: UiLock,
   fs: FileSystemPort,
 ): Promise<void> {
-  await fs.writeFile(
-    resolve(root, UI_CONFIG_FILE),
-    JSON.stringify(UiConfigSchema.parse(config), null, 2) + '\n',
-  );
-  await fs.writeFile(
-    resolve(root, UI_LOCK_FILE),
-    JSON.stringify(UiLockSchema.parse(lock), null, 2) + '\n',
-  );
+  const configPath = await metadataPath(root, UI_CONFIG_FILE, fs);
+  const lockPath = await metadataPath(root, UI_LOCK_FILE, fs);
+  await fs.writeFile(configPath, JSON.stringify(UiConfigSchema.parse(config), null, 2) + '\n');
+  await fs.writeFile(lockPath, JSON.stringify(UiLockSchema.parse(lock), null, 2) + '\n');
 }

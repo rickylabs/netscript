@@ -1,7 +1,7 @@
-import { resolve } from '@std/path';
 import { normalize as posixNormalize } from '@std/path/posix';
 
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
+import type { ContainedPath, PathContainment } from '../paths/path-containment.ts';
 import type { UiRegistryItem, UiRegistryManifest } from './registry.ts';
 
 /** Marker after which `assets/styles.css` belongs to the app and survives every `ui:add`. */
@@ -43,32 +43,66 @@ export function renderUiRegistryStyles(
   ], previous.custom);
 }
 
-/** Write the target app's Fresh UI stylesheet aggregator. */
-export async function writeStylesAggregator(input: {
-  readonly registryRoot?: string;
+/** A stylesheet aggregator whose target and theme base are already resolved and read. */
+export interface PreparedStylesAggregator {
+  /** The app's `assets/styles.css`, proven inside the project. */
+  readonly target: ContainedPath;
+  /** The theme's base stylesheet, read from inside the registry. */
+  readonly themeStyles: string;
+}
+
+/**
+ * Resolve the aggregator target inside the project and read the theme base from inside the
+ * registry, before the first component write.
+ *
+ * The theme is the requested theme item or, failing that, the manifest's theme: an incremental
+ * `ui add` of a component restyles against the registry's theme without naming it. Either way its
+ * disk-backed source goes through the registry's containment resolver, so a theme item pointing
+ * outside the registry is refused rather than copied into the app.
+ *
+ * @throws {PathContainmentError} when `assets/styles.css` lands outside the project or the theme
+ * source lands outside the registry.
+ */
+export async function prepareStylesAggregator(input: {
+  readonly registry?: PathContainment;
   readonly registryContent?: Readonly<Record<string, string>>;
-  readonly projectRoot: string;
+  readonly project: PathContainment;
   readonly manifest: UiRegistryManifest;
   readonly items: readonly UiRegistryItem[];
   readonly fs: FileSystemPort;
-}): Promise<string> {
+}): Promise<PreparedStylesAggregator> {
   const themeItem = input.items.find((item) => item.kind === 'theme') ??
     input.manifest.items.find((item) => item.kind === 'theme');
   if (!themeItem) {
     throw new Error('Fresh UI registry manifest does not declare a theme item.');
   }
   const themeStylesSource = themeEntryStylesSource(themeItem);
-  const themeStyles = input.registryContent
-    ? readRegistryContent(input.registryContent, themeStylesSource)
-    : await input.fs.readFile(resolve(input.registryRoot ?? '', themeStylesSource));
-  const itemImports = input.items.flatMap((item) =>
+  const target = await input.project.resolve('assets/styles.css');
+  if (input.registryContent) {
+    return { target, themeStyles: readRegistryContent(input.registryContent, themeStylesSource) };
+  }
+  if (!input.registry) {
+    throw new Error('Fresh UI registry has neither a root nor embedded content.');
+  }
+  const source = await input.registry.resolve(themeStylesSource);
+  return { target, themeStyles: await input.fs.readFile(source.path) };
+}
+
+/** Write the target app's Fresh UI stylesheet aggregator from a prepared target and theme base. */
+export async function writeStylesAggregator(
+  prepared: PreparedStylesAggregator,
+  items: readonly UiRegistryItem[],
+  fs: FileSystemPort,
+): Promise<string> {
+  const { themeStyles } = prepared;
+  const itemImports = items.flatMap((item) =>
     item.css?.map((entry) => entry.content.trim()).filter((content) =>
       content.startsWith('@import ')
     ) ?? []
   );
-  const target = resolve(input.projectRoot, 'assets', 'styles.css');
-  const existing = await input.fs.exists(target)
-    ? splitAppCustomStyles(await input.fs.readFile(target))
+  const target = prepared.target.path;
+  const existing = await fs.exists(target)
+    ? splitAppCustomStyles(await fs.readFile(target))
     : { managed: '', custom: '' };
   // Preserve CSS imports registered by earlier installs so that an incremental
   // `ui:add <item|collection>` appends its imports instead of regenerating the
@@ -76,7 +110,7 @@ export async function writeStylesAggregator(input: {
   const existingImports = readExistingPerItemImports(existing.managed, themeStyles);
   const cssImports = [...new Set([...existingImports, ...itemImports])];
   const styles = composeStylesAggregator(themeStyles, cssImports, existing.custom);
-  await input.fs.writeFile(target, styles);
+  await fs.writeFile(target, styles);
   return target;
 }
 

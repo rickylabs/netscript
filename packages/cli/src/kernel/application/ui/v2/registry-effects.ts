@@ -5,6 +5,7 @@ import { uiContentHash, type UiLock } from '../../../domain/ui/ui-lock.ts';
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
 import { mergeDenoJsonImports } from '../registry-deno-json.ts';
+import { resolveContainedPath } from '../../paths/path-containment.ts';
 import { renderUiRegistryStyles } from '../registry-styles.ts';
 import type { UiCopyFile } from './copy-files.ts';
 import type { UiResolvedItem } from './registry-client.ts';
@@ -120,9 +121,11 @@ export async function applyRegistryEffects(input: {
   readonly themeBase?: string;
 }): Promise<void> {
   const { root, config, entries, fs } = input;
+  // Both effect targets are proven contained before either is read.
+  const denoJson = await resolveContainedPath(root, 'deno.json', { fs });
   await reconcileUiStyles(root, config, input.previous, input.lock, fs, input.themeBase);
   await mergeDenoJsonImports(
-    root,
+    denoJson,
     entries.map((entry) => ({
       name: entry.item.name,
       files: [],
@@ -151,7 +154,10 @@ export async function reconcileUiStyles(
   ];
   const removed = Object.values(previous?.items ?? {}).flatMap((item) => item.cssImports ?? [])
     .filter((line) => !allImports.includes(line));
-  const stylesPath = resolve(root, config.aliases.assets, 'styles.css');
+  // Resolved before it is read, so a stylesheet linked out of the app is never read or rewritten.
+  const stylesPath =
+    (await resolveContainedPath(root, `${config.aliases.assets}/styles.css`, { fs }))
+      .path;
   const existing = await fs.exists(stylesPath) ? await fs.readFile(stylesPath) : '';
   if (existing || allImports.length || themeBase !== undefined) {
     await fs.writeFile(

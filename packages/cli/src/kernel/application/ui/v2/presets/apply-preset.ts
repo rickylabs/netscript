@@ -8,6 +8,7 @@ import { prepareUiRegistryInstall } from '../install-registry.ts';
 import { createUiRegistryClient, type UiRegistryDependencies } from '../registry-client.ts';
 import { stageUiPresetTokens } from './preset-tokens.ts';
 import { planUiWrites } from '../ui-write-plan.ts';
+import { createPathContainment } from '../../../paths/path-containment.ts';
 
 const presetMetadata = z.object({ id: z.string() }).passthrough();
 
@@ -121,12 +122,14 @@ export async function applyUiPreset(
   }
   if (!only.size && preset.iconLibrary) config = { ...config, iconLibrary: preset.iconLibrary };
   const lock = await readUiLock(root, plan.fs) ?? { version: 1, items: {} };
+  // Lock baselines re-read app files, so each one is located through the shared resolver first.
+  const project = await createPathContainment(root, { fs: plan.fs });
   if (tokenOwner) {
     for (const target of files) {
       for (const [ref, item] of Object.entries(lock.items)) {
         if (ref !== tokenOwner) item.files = item.files.filter((file) => file.target !== target);
       }
-      const content = await plan.fs.readFile(resolve(root, target));
+      const content = await plan.fs.readFile((await project.resolve(target)).path);
       const owner = lock.items[tokenOwner];
       owner.files = owner.files.filter((file) => file.target !== target);
       owner.files.push({ target, content, hash: await uiContentHash(content), managed: true });
@@ -134,7 +137,7 @@ export async function applyUiPreset(
   }
   for (const item of Object.values(lock.items)) {
     for (const file of item.files.filter((file) => file.managed)) {
-      const path = resolve(root, file.target);
+      const { path } = await project.resolve(file.target);
       if (await plan.fs.exists(path)) {
         file.content = await plan.fs.readFile(path);
         file.hash = await uiContentHash(file.content);

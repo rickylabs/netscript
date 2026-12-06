@@ -7,11 +7,9 @@ import {
   type PathContainment,
 } from '../../../../kernel/application/paths/path-containment.ts';
 import {
-  discoverInstalledRuntimePackages,
   type InstalledRuntimePackage,
   type InstalledRuntimeRegistryGeneratorDependencies,
-  readRuntimeManifest,
-  resolveRuntimeManifest,
+  resolveDeclaredRuntimeRegistries,
   type RuntimeRegistryDirectory,
   type RuntimeRegistryGeneratorDeclaration,
   type RuntimeRegistryTarget,
@@ -41,28 +39,17 @@ export function createInstalledRuntimeRegistryGenerator(
   return async (input) => {
     // Every manifest-declared location below is resolved through the shared containment resolver.
     const project = await createPathContainment(input.projectRoot, { fs: dependencies.fs });
-    const packages = await discoverInstalledRuntimePackages(input.projectRoot, dependencies.fs);
+    // Every plugin's declarations are proven contained before any removal, spawn or write below.
+    const plugins = await resolveDeclaredRuntimeRegistries(
+      input.projectRoot,
+      project,
+      dependencies,
+    );
     const generated: GeneratedPluginRegistry[] = [];
 
     const rendered = [];
     const legacy = [];
-    const outputOwners = new Set<string>();
-    for (const installed of packages) {
-      const resolvedManifest = await resolveRuntimeManifest(
-        input.projectRoot,
-        installed,
-        dependencies,
-      );
-      if (!resolvedManifest) continue;
-      const manifest = readRuntimeManifest(resolvedManifest.value, installed.name);
-      const generator = manifest.runtimeRegistryGenerator;
-      const targets = manifest.runtimeRegistries;
-      if (!generator || !targets?.length) continue;
-      for (const target of targets) {
-        const path = target.registryPath.toLowerCase();
-        if (outputOwners.has(path)) throw new Error('Plugin registry producer overlap.');
-        outputOwners.add(path);
-      }
+    for (const { installed, resolvedManifest, manifest, generator, targets } of plugins) {
       if (generator.inspectionProtocol === 2) {
         const files = await renderRuntimeRegistryPlan(
           input.projectRoot,
@@ -144,7 +131,7 @@ export function createInstalledRuntimeRegistryGenerator(
       });
     }
     if (!input.dryRun) {
-      await removeInactivePluginRegistries(input.projectRoot, rendered, dependencies.fs);
+      await removeInactivePluginRegistries(project, rendered, dependencies.fs);
       for (const file of canonical) {
         await dependencies.fs.writeFile((await project.resolve(file.path)).path, file.content);
       }

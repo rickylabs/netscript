@@ -1,6 +1,5 @@
-import { resolve } from '@std/path';
-
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
+import type { ContainedPath } from '../paths/path-containment.ts';
 import type { UiRegistryItem } from './registry.ts';
 
 const PREACT_IMPORTS: Readonly<Record<string, string>> = {
@@ -13,13 +12,18 @@ export type ImportMapEntry = {
   readonly value: string;
 };
 
-/** Merge UI dependency imports into the target app's deno.json. */
+/**
+ * Merge UI dependency imports into the target app's deno.json.
+ *
+ * @param denoJson The app's `deno.json`, already resolved through the shared path-containment
+ * resolver, so a `deno.json` linked out of the app is refused before anything is read or written.
+ */
 export async function mergeDenoJsonImports(
-  projectRoot: string,
+  denoJson: ContainedPath,
   items: readonly UiRegistryItem[],
   fs: FileSystemPort,
 ): Promise<{ readonly path: string; readonly added: readonly string[] }> {
-  const path = resolve(projectRoot, 'deno.json');
+  const path = denoJson.path;
   const exists = await fs.exists(path);
   const config = exists ? JSON.parse(await fs.readFile(path)) as Record<string, unknown> : {};
   const imports = isRecord(config.imports) ? { ...config.imports } as Record<string, string> : {};

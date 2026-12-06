@@ -296,6 +296,43 @@ describe('installed runtime registry generator', () => {
     });
   }
 
+  it('G-1: proves every plugin declaration contained before the first plugin spawns or writes', async () => {
+    const fs = new MemoryFileSystem({
+      '/workspace/app/appsettings.json': JSON.stringify({
+        NetScript: {
+          Plugins: {
+            'custom-api': { Entrypoint: 'jsr:@acme/plugin-custom@1.2.3/services' },
+            'second-api': { Entrypoint: 'jsr:@acme/plugin-second@1.0.0/services' },
+          },
+        },
+      }),
+      '/workspace/app/deno.json': '{}',
+      '/workspace/app/custom/item.ts': 'export const item = {};',
+    });
+    const before = new Map(fs.files);
+    const process = new RecordingProcess(fs);
+    const generate = createInstalledRuntimeRegistryGenerator({
+      fs,
+      process,
+      fetchManifest: (url) =>
+        Promise.resolve(jsonResponse(
+          url.includes('/plugin-second/')
+            ? {
+              runtimeRegistryGenerator: { command: 'src/cli/generate-runtime-registries.ts' },
+              runtimeRegistries: [{ dir: 'custom', registryPath: '../../outside/x.ts' }],
+            }
+            : runtimeManifest('custom'),
+        )),
+    });
+
+    const error = await assertRejects(() =>
+      generate({ dryRun: false, projectRoot: '/workspace/app' })
+    );
+    assertEquals((error as Error).name, 'PathContainmentError', String(error));
+    assertEquals(process.calls, []);
+    assertEquals(fs.files, before);
+  });
+
   it('runs the declared generator and reports zero items for an empty runtime', async () => {
     const fs = new MemoryFileSystem({
       '/workspace/app/appsettings.json': appsettings(

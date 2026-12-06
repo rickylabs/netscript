@@ -3,6 +3,7 @@ import { assertEquals } from '@std/assert';
 import { MemoryFileSystemAdapter } from '../../adapters/scaffold/memory-fs.ts';
 import { importEntryForDependency, mergeDenoJsonImports } from './registry-deno-json.ts';
 import type { UiRegistryItem } from './registry.ts';
+import { resolveContainedPath } from '../paths/path-containment.ts';
 import { NETSCRIPT_RELEASE_VERSION } from '../../constants/jsr-specifiers.ts';
 
 const PRIOR_RELEASE_VERSION = ['0', '0', '1-beta', '9'].join('.');
@@ -17,7 +18,7 @@ async function mergedImports(
   items: readonly UiRegistryItem[],
 ): Promise<Record<string, string>> {
   const fs = new MemoryFileSystemAdapter();
-  await mergeDenoJsonImports('/app', items, fs);
+  await mergeDenoJsonImports(await resolveContainedPath('/app', 'deno.json'), items, fs);
   const config = JSON.parse(await fs.readFile('/app/deno.json')) as {
     imports: Record<string, string>;
   };
@@ -65,7 +66,7 @@ Deno.test('existing workspace imports are never overwritten', async () => {
     }),
   );
   await mergeDenoJsonImports(
-    '/app',
+    await resolveContainedPath('/app', 'deno.json'),
     [item('desktop-only', [`${sdkSpecifier}/desktop`])],
     fs,
   );

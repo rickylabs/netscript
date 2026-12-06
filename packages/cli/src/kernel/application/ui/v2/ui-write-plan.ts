@@ -67,12 +67,16 @@ export function planUiWrites(root: string, inner: FileSystemPort): UiWritePlan {
     removals,
     commit: async (paths) => {
       const project = await createPathContainment(root, { fs: inner });
-      for (const path of [...directories, ...writes.keys(), ...removals]) {
-        // Creating the root itself is a no-op; writing or removing it is refused by the resolver.
-        if (directories.has(path) && path === project.root.path) continue;
-        await project.resolve(relative(project.root.path, path));
+      const prove = async (path: string) => {
+        // The root itself relativizes to '' (invalid); '.' reports it as the escape it is.
+        await project.resolve(relative(project.root.path, path) || '.');
         if (paths) await paths.assertContained(root, path);
-      }
+      };
+      // Each set is proven on its own: creating the root itself is a no-op and is the only
+      // exemption, so a staged write or removal of the root is still refused by the resolver.
+      for (const path of directories) if (path !== project.root.path) await prove(path);
+      for (const path of writes.keys()) await prove(path);
+      for (const path of removals) await prove(path);
       for (const directory of directories) await inner.createDir(directory);
       for (const [path, content] of writes) await inner.writeFile(path, content);
       for (const path of removals) if (await inner.exists(path)) await inner.remove(path);
