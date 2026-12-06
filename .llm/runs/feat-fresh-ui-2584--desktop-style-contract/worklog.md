@@ -142,3 +142,43 @@ browser and style policy" job failed on two cases this branch introduced: the is
 - docs browser suite (`docs.playwright.config.ts`, all four projects) 0: 170 passed, 6 skipped
 - `deno test tools/docs-site/fresh-ui/` 0 (7 passed)
 - Gap browser suite on the final CSS 0: 891 tests, 867 passed, 24 skipped by design
+
+## Round 2 (review fixes, `main` merge)
+
+Merged `origin/main` (58925a7c6: #2837 motion/easing tokens and chart ramps, #2851, #2720, #2719).
+`gap-fixture.tsx` was resolved by hand (drift 23); the carriers were rebuilt in order.
+
+Fixes (drift 21, 22): DesktopDialog secondary uses `--ns-border` / `--ns-border-hover`; the three
+Utility action blocks reset `padding-block`; the notification action keeps `flex-basis: auto`
+below 30rem; the reference page states `slot:<name>`; the builder payload README states 38,600;
+README typo; provider comments on `contracts` (identity until a second style) and `keyboard` (not
+read by any contract test).
+
+CSS after the merge and fixes:
+
+| Budget | post-merge, pre-fix | with fixes | after reclaim | ceiling |
+| --- | --- | --- | --- | --- |
+| componentCss raw | 383,542 | 383,664 | 383,417 | 384,000 |
+| componentCss gzip | 51,483 | 51,503 (FAIL) | 51,481 | 51,500 |
+| blocksCss raw / gzip | 35,757 / 5,949 | same | same | 36,000 / 6,000 |
+| chartsCss raw / gzip | 14,502 / 2,625 | same | same | 15,000 / 2,700 |
+| builderJavaScript raw / gzip | | | 105,441 / 38,506 | 120,000 / 38,600 |
+
+Rendered Utility evidence (`.llm/tmp/2584/shots-r2/`, 16 PNG, plus `r2-measure.log`): every
+dialog, notification and update-prompt action is 28px, equal to `--ns-control-height-sm`, in
+Light/Dark at 390/1280. Dark Cancel border `oklch(0.348 0 0)` vs primary stroke
+`oklch(0.583 0 0)`; light Cancel `oklch(0.885 0 0)`. The notification action is 51px wide
+(intrinsic) at every viewport, beside the copy at 390. No colour literal added.
+
+Commands (exit codes):
+
+- `deno task --cwd packages/fresh-ui check` 0; `lint` 0; `test` 0 (1,033 passed, 0 failed)
+- `publish-size.test.ts` + `style-extensions.test.tsx` 0 (15 passed)
+- `registry:embed` 0, `registry:embed:check` 0, `tokens:embed` 0, `tokens:check` 0,
+  `tokens:embed:check` 0
+- `gen:assets-barrel` 0, `gen:agent-docs-prose` 0 (committed), `gen:mcp-export-corpus` 0
+  (unchanged), `gen:publish-assets` 0 (committed); `check:design-skill`, `check:assets-barrel`,
+  `check:agent-docs-prose`, `check:mcp-export-corpus`, `check:publish-assets` all 0
+- `docs:components:check` 0 (PASS, 97 components); `deno task --cwd docs/site build` 0
+- docs browser suite (`docs.playwright.config.ts`, 4 projects) 0: 170 passed, 6 skipped
+- `arch:check` 0; `quality:scan` 0

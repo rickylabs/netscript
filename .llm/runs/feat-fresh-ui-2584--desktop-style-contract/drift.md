@@ -70,3 +70,25 @@ branch as merged onto current `main`. Each entry states the resolution.
     DataTable parts render in the workspace preview: 38,506 gzip against 38,000. Neither chunk has
     module-load code to tree-shake, so `builderJavaScript` gzip follows the growth rule at the
     constant (next 100 bytes: 38,600, items named); raw stays 120,000 (105,441 measured).
+20. **Budget ceilings accepted for this wave (round 2).** The coordinator accepted
+    `componentCss` 51,500 gzip, `blocksCss` 6,000 gzip and `builderJavaScript` 38,600 gzip as
+    raised, with no further growth this round beyond what the review fixes and the `main` merge
+    need; any overshoot is clawed back, not raised. Payload reclaim (cn.ts tailwind-merge, Utility
+    CSS tail dedupe or pack split) is a separate follow-up and is not done here. With #2844
+    (`/create` builder, 37,875 / 38,000), whichever lands second inherits the 38,600 ceiling; the
+    combination is estimated at about 38,4xx gzip, under it.
+21. **Round-2 review fixes and byte reclaim.** DesktopDialog's secondary action used
+    `--ns-border-control`, which equals `--ns-primary-stroke` in dark; it now uses the outline
+    button roles (`--ns-border`, `--ns-border-hover`). The three Utility action blocks reset
+    `padding-block` so `min-height` resolves to the 28px small control, and the notification
+    action keeps `flex-basis: auto` below 30rem. These pushed `componentCss` to 51,503 gzip (3
+    over); removing resets of properties the base rules never set (`box-shadow`/`transform` on the
+    dialog, notification and update-prompt rest states, `box-shadow`/`transform` on the dialog
+    hover, all three on the notification hover, `opacity` on the update-prompt hover) brings it to
+    383,417 raw / 51,481 gzip, below the post-merge 51,483. The ceiling is unchanged.
+22. **Style-extension slot target.** The reference page described slots as
+    `slot:<style-item>/<name>`; the reader emits `slot:<name>` and scopes only blocks
+    (`block:<style-item>/<name>`). The page now matches the code and the registry README.
+23. **`main` merge (#2837).** `gap-fixture.tsx` keeps this branch's route chain and adds #2837's
+    standalone `?fixture=toast` branch after `foundations`; the generated carriers took `main`'s
+    side and were rebuilt in order after the merge.
