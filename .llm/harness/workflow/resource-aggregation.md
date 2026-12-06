@@ -1,5 +1,7 @@
 # Resource Aggregation
 
+> Process doc pending a Harness home, see #2801.
+
 Resource aggregation is required when a run depends on external APIs, upstream library behavior,
 public examples, or ecosystem conventions not already present in the repo.
 
