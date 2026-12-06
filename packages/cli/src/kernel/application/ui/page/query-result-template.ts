@@ -1,4 +1,34 @@
-/** App-owned view for unknown query payloads: semantic lists and fields, never a JSON dump. */
+/** Where every generated query surface imports its app-owned Fresh UI primitives from. */
+const UI_BARREL = '@app/components/ui/mod.ts';
+/** Line width of the generated workspace's `deno fmt` config. */
+export const GENERATED_LINE_WIDTH = 100;
+
+/** Primitives `QUERY_RESULT_TEMPLATE` renders with. */
+export const QUERY_RESULT_COMPONENTS: readonly string[] = [
+  'Badge',
+  'EmptyState',
+  'ResponsiveTable',
+  'type ResponsiveTableColumn',
+];
+/** Primitives `QUERY_STATE_TEMPLATE` renders with. */
+export const QUERY_STATE_COMPONENTS: readonly string[] = ['Alert', 'Button', 'Skeleton'];
+
+/**
+ * One import of the app's UI barrel, sorted by name and laid out the way the generated workspace's
+ * `deno fmt` lays it out.
+ */
+export function uiBarrelImport(names: readonly string[]): string {
+  const sorted = [...new Set(names)].sort((left, right) => {
+    const a = left.replace(/^type /, '').toLowerCase();
+    const b = right.replace(/^type /, '').toLowerCase();
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+  const line = `import { ${sorted.join(', ')} } from '${UI_BARREL}';`;
+  if (line.length <= GENERATED_LINE_WIDTH) return line;
+  return `import {\n${sorted.map((name) => `  ${name},\n`).join('')}} from '${UI_BARREL}';`;
+}
+
+/** App-owned view for unknown query payloads: Fresh UI tables, badges and fields, no JSON dump. */
 export const QUERY_RESULT_TEMPLATE: string = `
 function fieldLabel(value: string): string {
   return value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
@@ -54,6 +84,87 @@ function RichRecordValue(
   }
   return <QueryResult value={row[field]} amountUnit={amountUnit} />;
 }
+/** Status strings read as badges; failures stay destructive and cancellations stay neutral. */
+function StatusBadge({ status }: { status: string }): VNode {
+  const variant = status === 'paid' || status === 'completed'
+    ? 'success'
+    : status === 'failed'
+    ? 'destructive'
+    : status === 'awaiting_payment'
+    ? 'warning'
+    : status === 'shipped'
+    ? 'info'
+    : 'muted';
+  return (
+    <Badge variant={variant}>
+      {fieldLabel(status).replace(/^./, (letter) => letter.toUpperCase())}
+    </Badge>
+  );
+}
+/** Record lists render as a ResponsiveTable: columns on wide screens, labelled cards on phones. */
+function RecordTable(
+  { rows, amountUnit }: { rows: readonly Record<string, unknown>[]; amountUnit?: AmountUnit },
+): VNode {
+  const rich = rows.every((row) =>
+    typeof row.reference === 'string' && typeof row.ownerName === 'string' &&
+    typeof row.currency === 'string' && typeof row.amount === 'number' &&
+    (row.name === undefined || typeof row.name === 'string') &&
+    (row.ownerEmail === undefined || typeof row.ownerEmail === 'string')
+  );
+  const mappedFields = new Set([
+    'reference',
+    'name',
+    'ownerName',
+    'ownerEmail',
+    'status',
+    'amount',
+    'currency',
+    'createdAt',
+  ]);
+  const allFields = [...new Set(rows.flatMap((row) => Object.keys(row)))];
+  const extraFields = rich ? allFields.filter((field) => !mappedFields.has(field)) : [];
+  const fields = rich ? ['reference', 'ownerName', 'status', 'amount', 'createdAt'] : allFields;
+  const columns: ResponsiveTableColumn<Record<string, unknown>>[] = fields.map((field, index) => ({
+    key: field,
+    label: field === 'ownerName' ? 'Owner' : fieldLabel(field),
+    priority: index === 0 ? 'primary' : 'secondary',
+    align: rich && field === 'amount' ? 'end' : 'start',
+    cell: (row) =>
+      field === 'status' && typeof row.status === 'string'
+        ? <StatusBadge status={row.status} />
+        : rich
+        ? <RichRecordValue row={row} field={field} amountUnit={amountUnit} />
+        : <QueryResult value={row[field]} amountUnit={amountUnit} />,
+  }));
+  if (extraFields.length > 0) {
+    columns.push({
+      key: 'details',
+      label: 'Details',
+      priority: 'tertiary',
+      cell: (row) => (
+        <details>
+          <summary>More fields</summary>
+          <QueryResult
+            value={Object.fromEntries(
+              extraFields.filter((field) => Object.hasOwn(row, field)).map((
+                field,
+              ) => [field, row[field]]),
+            )}
+            amountUnit={amountUnit}
+          />
+        </details>
+      ),
+    });
+  }
+  return (
+    <ResponsiveTable
+      columns={columns}
+      rows={rows}
+      getRowKey={(row, index) =>
+        typeof row.id === 'string' || typeof row.id === 'number' ? row.id : index}
+    />
+  );
+}
 /** Tables preserve the actual payload fields; dates are values rather than empty objects. */
 function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: AmountUnit }): VNode {
   if (value === null || value === undefined) return <span class='text-ns-muted-fg'>—</span>;
@@ -72,117 +183,12 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
   if (Array.isArray(value)) {
     if (!value.length) {
       return (
-        <div class='workspace-empty' role='status'>
-          <h3>No records yet</h3>
-          <p>New records will appear here when your service returns them.</p>
-        </div>
+        <EmptyState heading='No records yet' role='status'>
+          New records will appear here when your service returns them.
+        </EmptyState>
       );
     }
-    if (value.every(isFieldRecord)) {
-      const rich = value.every((row) =>
-        typeof row.reference === 'string' && typeof row.ownerName === 'string' &&
-        typeof row.currency === 'string' && typeof row.amount === 'number' &&
-        (row.name === undefined || typeof row.name === 'string') &&
-        (row.ownerEmail === undefined || typeof row.ownerEmail === 'string')
-      );
-      const mappedFields = new Set([
-        'reference',
-        'name',
-        'ownerName',
-        'ownerEmail',
-        'status',
-        'amount',
-        'currency',
-        'createdAt',
-      ]);
-      const extraFields = rich
-        ? [...new Set(value.flatMap((row) => Object.keys(row)))].filter((field) =>
-          !mappedFields.has(field)
-        )
-        : [];
-      const fields = rich
-        ? ['reference', 'ownerName', 'status', 'amount', 'createdAt']
-        : [...new Set(value.flatMap((row) => Object.keys(row)))];
-      return (
-        <div class='workspace-query-scroll' role='region' aria-label='Service results' tabIndex={0}>
-          <table class='workspace-query-table' data-rich={rich ? 'true' : undefined}>
-            <thead>
-              <tr>
-                {fields.map((field) => (
-                  <th key={field} scope='col'>
-                    {field === 'ownerName' ? 'Owner' : fieldLabel(field)}
-                  </th>
-                ))}
-                {extraFields.length > 0 && <th scope='col'>Details</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {value.map((row, index) => (
-                <tr key={typeof row.id === 'string' || typeof row.id === 'number' ? row.id : index}>
-                  {fields.map((field) => (
-                    <td
-                      key={field}
-                      data-field={field}
-                      data-label={field === 'ownerName' ? 'Owner' : fieldLabel(field)}
-                    >
-                      {rich && field !== 'status'
-                        ? <RichRecordValue row={row} field={field} amountUnit={amountUnit} />
-                        : field === 'status' && typeof row[field] === 'string'
-                        ? (
-                          <span
-                            class='ns-badge'
-                            data-emphasis='subtle'
-                            data-scope='badge'
-                            data-part='root'
-                            data-variant={row[field] === 'paid' || row[field] === 'completed'
-                              ? 'success'
-                              : row[field] === 'failed'
-                              ? 'destructive'
-                              : row[field] === 'awaiting_payment'
-                              ? 'warning'
-                              : row[field] === 'shipped'
-                              ? 'info'
-                              : 'muted'}
-                          >
-                            <span
-                              class='ns-badge__dot'
-                              data-part='dot'
-                              data-scope='badge'
-                              aria-hidden='true'
-                            />
-                            <span data-part='label' data-scope='badge'>
-                              {fieldLabel(row[field]).replace(
-                                /^./,
-                                (letter) => letter.toUpperCase(),
-                              )}
-                            </span>
-                          </span>
-                        )
-                        : <QueryResult value={row[field]} amountUnit={amountUnit} />}
-                    </td>
-                  ))}
-                  {extraFields.length > 0 && (
-                    <td data-field='details' data-label='Details'>
-                      <details>
-                        <summary>More fields</summary>
-                        <QueryResult
-                          value={Object.fromEntries(
-                            extraFields.filter((field) => Object.hasOwn(row, field)).map((
-                              field,
-                            ) => [field, row[field]]),
-                          )}
-                          amountUnit={amountUnit}
-                        />
-                      </details>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      );
-    }
+    if (value.every(isFieldRecord)) return <RecordTable rows={value} amountUnit={amountUnit} />;
     return (
       <ul class='ns-stack ns-stack--sm'>
         {value.map((item, index) => (
@@ -251,6 +257,74 @@ function QueryResult({ value, amountUnit }: { value: unknown; amountUnit?: Amoun
 }
 `;
 
+/** Loading and failure states for a generated query surface, built from Fresh UI primitives. */
+export const QUERY_STATE_TEMPLATE: string = `
+/**
+ * Loading: the skeleton is decorative, so the visually hidden label is what gets announced. Bones
+ * take the border role for contrast, and phones get stacked cards like ResponsiveTable's.
+ */
+function QueryLoading({ label }: { label: string }): VNode {
+  return (
+    <div role='status' aria-busy='true' style='--ns-muted: var(--ns-border)'>
+      <span class='sr-only'>{label}</span>
+      <div class='max-[44rem]:hidden'>
+        <Skeleton variant='table' rows={5} />
+      </div>
+      <div class='hidden max-[44rem]:block'>
+        <Skeleton variant='stats' cards={3} style='--ns-grid-min: 100%' />
+      </div>
+    </div>
+  );
+}
+/** Failure: a destructive alert whose action refetches the same query. */
+function QueryFailure(
+  { message, retrying, onRetry }: { message: string; retrying: boolean; onRetry: () => void },
+): VNode {
+  return (
+    <Alert
+      variant='destructive'
+      title={message}
+      description='Check that the service is running, then try again.'
+      action={
+        <Button type='button' variant='outline' size='sm' loading={retrying} onClick={onRetry}>
+          Try again
+        </Button>
+      }
+    />
+  );
+}
+`;
+
+/** The query surface a generated module embeds: its UI barrel import plus state and result views. */
+export function queryResultModuleParts(): Readonly<{ uiImport: string; body: string }> {
+  return {
+    uiImport: uiBarrelImport([...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS]),
+    body: `${QUERY_STATE_TEMPLATE}${QUERY_RESULT_TEMPLATE.slice(1)}`,
+  };
+}
+
+/** Identifiers a generated query module declares or imports besides its own components. */
+export const QUERY_MODULE_IDENTIFIERS: readonly string[] = [
+  ...[...QUERY_STATE_COMPONENTS, ...QUERY_RESULT_COMPONENTS].map((name) =>
+    name.replace(/^type /, '')
+  ),
+  'AmountUnit',
+  'QueryFailure',
+  'QueryIsland',
+  'QueryLoading',
+  'QueryResult',
+  'RecordTable',
+  'RichRecordValue',
+  'StatusBadge',
+  'VNode',
+  'fieldLabel',
+  'isFieldRecord',
+  'useIslandQuery',
+];
+
+/** Amount unit a service contract declares for its records' `amount` field. */
+export type QueryAmountUnit = 'minor' | 'major';
+
 /** Shared successful result surface for page and resource-island generators. */
 export const QUERY_RESULT_SUCCESS_RETURN: string = `  return (
     <div data-query-result>
@@ -258,8 +332,51 @@ export const QUERY_RESULT_SUCCESS_RETURN: string = `  return (
     </div>
   );`;
 
-/** Query-state presentation keeps stale data visible while a background refresh runs. */
-export const QUERY_RESULT_RETURN: string =
-  `  if (query.isLoading) return <p role='status'>Loading records…</p>;
-  if (query.isError) return <p role='alert'>Unable to load records. Please try again.</p>;
-${QUERY_RESULT_SUCCESS_RETURN}`;
+/**
+ * The success return, passing the contract's declared amount unit to the formatter. `value` is the
+ * expression holding the rows (`query.data` unless the island screens them first).
+ */
+export function querySuccessReturn(amountUnit?: QueryAmountUnit, value = 'query.data'): string {
+  const props = amountUnit ? `value={${value}} amountUnit='${amountUnit}'` : `value={${value}}`;
+  return QUERY_RESULT_SUCCESS_RETURN.replace('value={query.data}', props);
+}
+
+/** Retry state of a page island whose server prefetch failed. */
+const PREFETCH_RETRY =
+  `  // After a failed prefetch, show only rows that a retry on this page fetched: rows already in
+  // the shared query cache can belong to another request.
+  const [retry, setRetry] = useState<'idle' | 'pending' | 'settled'>('idle');
+  const onRetry = () => {
+    setRetry('pending');
+    void query.refetch().finally(() => setRetry('settled'));
+  };
+  const data = props.prefetchFailed && retry !== 'settled' ? undefined : query.data;
+  const pending = query.isFetching || retry === 'pending';
+`;
+
+/**
+ * Query-state presentation. With `prefetch`, a failed server prefetch (`props.prefetchFailed`)
+ * renders the failure at once, whatever the query cache holds. A retry shows the skeleton while it
+ * is pending and then only the rows it fetched. Data already loaded stays visible unless a later
+ * fetch fails.
+ */
+export function queryResultReturn(
+  options: Readonly<{ amountUnit?: QueryAmountUnit; prefetch?: boolean }> = {},
+): string {
+  const prefetch = options.prefetch === true;
+  const data = prefetch ? 'data' : 'query.data';
+  const pending = prefetch ? 'pending' : 'query.isFetching';
+  const settled = prefetch ? '(!query.isError && !props.prefetchFailed)' : '!query.isError';
+  return `${prefetch ? PREFETCH_RETRY : ''}  const waiting = ${pending} || ${settled};
+  if (${data} === undefined && waiting) return <QueryLoading label='Loading records…' />;
+  if (query.isError || ${data} === undefined) {
+    return (
+      <QueryFailure
+        message='Unable to load records.'
+        retrying={${pending}}
+        onRetry={${prefetch ? 'onRetry' : '() => query.refetch()'}}
+      />
+    );
+  }
+${querySuccessReturn(options.amountUnit, data)}`;
+}

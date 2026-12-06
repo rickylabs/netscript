@@ -13,7 +13,7 @@ import {
   dirname as posixDirname,
   normalize as posixNormalize,
 } from '@std/path/posix';
-import type { DirEntry, FileInfo, WalkEntry } from '../../domain/core-types.ts';
+import type { DirEntry, FileInfo, LinkInfo, WalkEntry } from '../../domain/core-types.ts';
 import type { FileSystemPort } from '../../ports/file-system-port.ts';
 
 /**
@@ -147,6 +147,37 @@ export class MemoryFileSystemAdapter implements FileSystemPort {
       return Promise.resolve({ isFile: false, isDirectory: true });
     }
     return Promise.reject(new Error(`ENOENT: no such file or directory: ${normalized}`));
+  }
+
+  /**
+   * Get path metadata; the in-memory store has no symbolic links.
+   *
+   * @param path - Path to inspect
+   * @returns Metadata with `isSymlink` always `false`
+   */
+  async lstat(path: string): Promise<LinkInfo> {
+    return { ...await this.stat(path), isSymlink: false };
+  }
+
+  /**
+   * Remove one file or empty directory; a directory with children is refused.
+   *
+   * @param path - Path to remove
+   */
+  removeEntry(path: string): Promise<void> {
+    const normalized = normalizePath(path);
+    if (this.#files.delete(normalized)) return Promise.resolve();
+    if (!this.#dirs.has(normalized)) {
+      return Promise.reject(new Error(`ENOENT: no such file or directory: ${normalized}`));
+    }
+    const prefix = `${normalized}/`;
+    if (
+      [...this.#files.keys(), ...this.#dirs].some((entry) => entry.startsWith(prefix))
+    ) {
+      return Promise.reject(new Error(`ENOTEMPTY: directory not empty: ${normalized}`));
+    }
+    this.#dirs.delete(normalized);
+    return Promise.resolve();
   }
 
   /**

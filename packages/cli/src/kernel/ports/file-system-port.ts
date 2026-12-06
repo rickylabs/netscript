@@ -2,7 +2,7 @@
  * Filesystem port shared by CLI application services.
  */
 
-import type { DirEntry, FileInfo, WalkEntry } from '../domain/core-types.ts';
+import type { DirEntry, FileInfo, LinkInfo, WalkEntry } from '../domain/core-types.ts';
 
 /**
  * Abstraction over filesystem operations.
@@ -34,4 +34,10 @@ export interface FileSystemPort {
 
   /** Walk a directory tree recursively. */
   walk(dir: string): AsyncIterable<WalkEntry>;
+
+  /** Metadata for the path itself; a symbolic link is reported, not followed. */
+  lstat?(path: string): Promise<LinkInfo>;
+
+  /** Remove one file, link or empty directory. Never recursive: a non-empty directory fails. */
+  removeEntry?(path: string): Promise<void>;
 }
