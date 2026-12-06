@@ -6,6 +6,7 @@
 
 import type { CapacityRejectedDiagnosis } from './diagnosis.ts';
 import { ContributionContractError } from './errors.ts';
+import { describeValue } from './untrusted-input.ts';
 import {
   compareCodeUnits,
   type ContributionIdentity,
@@ -105,7 +106,9 @@ export function assertContributionOrder(order: number | undefined, subject: stri
   ) {
     throw new ContributionContractError(
       'order-out-of-range',
-      `${subject} declares order ${order}; order must be an integer in [${CONTRIBUTION_ORDER_MIN}, ${CONTRIBUTION_ORDER_MAX}]`,
+      `${subject} declares order ${
+        describeValue(order)
+      }; order must be an integer in [${CONTRIBUTION_ORDER_MIN}, ${CONTRIBUTION_ORDER_MAX}]`,
       subject,
     );
   }
@@ -163,7 +166,9 @@ export function orderContributions<T extends ResolvedContribution>(
     if (item.fullyQualifiedId !== derived) {
       throw new ContributionContractError(
         'invalid-contribution-id',
-        `supplied fully-qualified id "${item.fullyQualifiedId}" does not match its derivation "${derived}"`,
+        `supplied fully-qualified id ${
+          describeValue(item.fullyQualifiedId)
+        } does not match its derivation "${derived}"`,
         derived,
       );
     }
@@ -307,10 +312,10 @@ export function planZoneContributions<T extends ResolvedContribution>(
 }
 
 function assertCap(value: number, name: string, zoneId: string): void {
-  if (!Number.isInteger(value) || value < 0) {
+  if (!Number.isSafeInteger(value) || value < 0) {
     throw new ContributionContractError(
       'invalid-capacity',
-      `zone "${zoneId}" ${name} is ${value}; it must be a non-negative integer`,
+      `zone "${zoneId}" ${name} is ${describeValue(value)}; it must be a non-negative safe integer`,
       zoneId,
     );
   }

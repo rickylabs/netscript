@@ -5,6 +5,7 @@
  */
 
 import { ContributionContractError } from './errors.ts';
+import { describeValue } from './untrusted-input.ts';
 
 /**
  * Identity quartet for one plugin installation. One string cannot serve provenance, URLs, CSS
@@ -99,7 +100,8 @@ export function isContributionId(id: unknown): id is string {
  * @param contribution The contribution's slug and payload major.
  * @returns The fully-qualified contribution id.
  * @throws {ContributionContractError} When `id` breaks the slug pattern or `apiMajor` is not a
- *   positive integer.
+ *   positive integer (see {@linkcode assertContributionKey}), or with code
+ *   `invalid-contribution-id` when `mountId` is not a non-empty segment without `/`.
  *
  * @example Two installations of one package never collide
  * ```ts
@@ -115,7 +117,15 @@ export function fullyQualifiedContributionId(
   contribution: ContributionKey,
 ): FullyQualifiedContributionId {
   assertContributionKey(contribution);
-  return `${identity.mountId}/${contribution.id}/v${contribution.apiMajor}`;
+  const { mountId } = identity;
+  if (typeof mountId !== 'string' || mountId.length === 0 || mountId.includes('/')) {
+    throw new ContributionContractError(
+      'invalid-contribution-id',
+      `mount id ${describeValue(mountId)} must be a non-empty segment without "/"`,
+      contribution.id,
+    );
+  }
+  return `${mountId}/${contribution.id}/v${contribution.apiMajor}`;
 }
 
 /**
@@ -151,7 +161,9 @@ export function assertContributionKey(contribution: ContributionKey): void {
   if (!Number.isSafeInteger(contribution.apiMajor) || contribution.apiMajor < 1) {
     throw new ContributionContractError(
       'invalid-api-major',
-      `contribution "${contribution.id}" declares apiMajor ${contribution.apiMajor}; apiMajor must be a positive safe integer`,
+      `contribution "${contribution.id}" declares apiMajor ${
+        describeValue(contribution.apiMajor)
+      }; apiMajor must be a positive safe integer`,
       contribution.id,
     );
   }
@@ -283,9 +295,7 @@ export function findIdentityCollisions(
     installationCollisions.push({
       kind: 'conflicting-installation',
       installationId,
-      identities: [...identities]
-        .sort(([a], [b]) => compareCodeUnits(a, b))
-        .map(([, identity]) => identity),
+      identities: [...identities.values()].sort(compareIdentities),
     });
   }
   installationCollisions.sort((a, b) => compareCodeUnits(a.installationId, b.installationId));
@@ -321,11 +331,29 @@ export function findIdentityCollisions(
       installationIds: [...installations].sort(compareCodeUnits),
     }))
     .sort((a, b) => compareCodeUnits(a.mountId, b.mountId));
-  const idCollisions = [...duplicateIds]
-    .sort(([a], [b]) => compareCodeUnits(a, b))
-    .map(([, collision]) => collision);
+  const idCollisions = [...duplicateIds.values()].sort((a, b) =>
+    compareFields(a, b, ['installationId', 'family', 'id'])
+  );
 
   return [...installationCollisions, ...mountCollisions, ...idCollisions];
+}
+
+/** Order identities by package, then plugin kind, then mount, each by code unit. */
+function compareIdentities(a: ContributionIdentity, b: ContributionIdentity): number {
+  return compareFields(a, b, ['packageName', 'pluginKind', 'mountId']);
+}
+
+/** Compare string fields in sequence by code unit; the first difference decides. */
+function compareFields<K extends string>(
+  a: Readonly<Record<K, string>>,
+  b: Readonly<Record<K, string>>,
+  keys: readonly K[],
+): number {
+  for (const key of keys) {
+    const order = compareCodeUnits(a[key], b[key]);
+    if (order !== 0) return order;
+  }
+  return 0;
 }
 
 function identityKey(identity: ContributionIdentity): string {

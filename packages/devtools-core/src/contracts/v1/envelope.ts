@@ -7,6 +7,7 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import type { WindowMismatchDiagnosis } from './diagnosis.ts';
 import { ContributionContractError } from './errors.ts';
+import { isPlainRecord } from './untrusted-input.ts';
 
 /**
  * The handshake key: a payload family and its major version.
@@ -317,9 +318,9 @@ export function routeEnvelope(projection: EnvelopeProjection, contract: unknown)
 }
 
 /**
- * Assert that a host declares a servable window for every family: well-formed handshakes with
- * positive safe-integer majors, at most two majors per family, and consecutive when there are two
- * (a one-major deprecation window).
+ * Assert that a host declares a servable window for every family: well-formed handshakes (plain
+ * records) with positive safe-integer majors, no window declared twice, at most two majors per
+ * family, and consecutive when there are two (a one-major deprecation window).
  *
  * @param hostFamilies The `(family, major)` windows the host declares.
  * @throws {ContributionContractError} With code `invalid-family-window` when a window is not
@@ -342,6 +343,18 @@ export function assertHostFamilyWindows(hostFamilies: readonly FamilyRef[]): voi
 
 function readHostWindows(hostFamilies: readonly FamilyRef[]): readonly FamilyRef[] {
   const windows = hostFamilies.map((entry) => readFamilyRef(entry, 'invalid-family-window'));
+  const declared = new Set<string>();
+  for (const entry of windows) {
+    const key = windowKey(entry);
+    if (declared.has(key)) {
+      throw new ContributionContractError(
+        'invalid-family-window',
+        `window ${entry.family}/v${entry.major} is declared more than once`,
+        entry.family,
+      );
+    }
+    declared.add(key);
+  }
   const majorsByFamily = new Map<string, Set<number>>();
   for (const entry of windows) {
     const majors = majorsByFamily.get(entry.family) ?? new Set<number>();
@@ -397,9 +410,9 @@ function readFamilyRef(
   return Object.freeze({ family, major });
 }
 
-/** Read an own data property without invoking accessors; `undefined` for anything else. */
+/** Read an own data property of a plain record without invoking accessors; else `undefined`. */
 function readOwnData(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  if (!isPlainRecord(value)) return undefined;
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
 }

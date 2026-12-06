@@ -11,6 +11,7 @@ import type {
 } from './diagnosis.ts';
 import { assertConsecutiveWindow } from './envelope.ts';
 import { ContributionContractError } from './errors.ts';
+import { describeValue } from './untrusted-input.ts';
 
 /**
  * One zone a host mounts. Zones are host data: adding a zone is a data change, not a contract
@@ -97,8 +98,8 @@ export function assertHostZoneWindows(zones: readonly ZoneDescriptor[]): void {
     if (!parsed) {
       throw new ContributionContractError(
         'invalid-zone-window',
-        `zone "${zone.id}" must be "<zoneName>/v<major>" with a safe-integer major`,
-        zone.id,
+        `zone ${describeValue(zone.id)} must be "<zoneName>/v<major>" with a safe-integer major`,
+        typeof zone.id === 'string' ? zone.id : undefined,
       );
     }
     if (seen.has(zone.id)) {
