@@ -403,6 +403,31 @@ jobs:
         # Required on every PR, including diffs outside the classified surfaces.
         run: deno task release:preflight
 
+      - name: Read toolchain pins
+        id: toolchain
+        run: |
+          set -euo pipefail
+          source .github/toolchain.env
+          test -n "${NETSCRIPT_HARNESS_REF:-}"
+          printf 'harness-ref=%s\n' "$NETSCRIPT_HARNESS_REF" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout Harness validator
+        uses: actions/checkout@v5
+        with:
+          repository: rickylabs/harness
+          ref: ${{ steps.toolchain.outputs.harness-ref }}
+          path: .llm/tmp/harness-src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Validate harness.config.json
+        # Required on every PR (including harness.config.json and toolchain.env diffs).
+        run: >-
+          deno run --no-config --no-lock --unstable-sloppy-imports
+          --allow-read --allow-env
+          .llm/tmp/harness-src/packages/routing/src/adapters/cli/config.ts
+          validate --root .
+
       - name: Figma plugin and exported token names
         # tools/ is outside root source wrappers; run explicitly even for tools-only diffs.
         run: >-

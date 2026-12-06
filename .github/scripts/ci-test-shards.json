@@ -264,14 +264,8 @@
     {
       "path": ".llm/tools/harness-config/harness-config_test.ts",
       "durationMs": 26,
-      "tests": 22,
+      "tests": 3,
       "shard": 4
-    },
-    {
-      "path": ".llm/tools/harness-config/model-routing_test.ts",
-      "durationMs": 3,
-      "tests": 8,
-      "shard": 3
     },
     {
       "path": ".llm/tools/harness-config/no-hardcoded-volatile_test.ts",
@@ -284,6 +278,12 @@
       "durationMs": 3,
       "tests": 5,
       "shard": 4
+    },
+    {
+      "path": ".llm/tools/harness-config/validate_test.ts",
+      "durationMs": 10,
+      "tests": 8,
+      "shard": 3
     },
     {
       "path": ".llm/tools/maint/claude/claude-hook-log_test.ts",
