@@ -1,8 +1,10 @@
-import { assertEquals, assertRejects } from '@std/assert';
+import { assertEquals, assertInstanceOf, assertRejects } from '@std/assert';
 import { describe, it } from '@std/testing/bdd';
 import { join, toFileUrl } from '@std/path';
 
+import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import type { DirEntry, FileInfo, WalkEntry } from '../../../../kernel/domain/core-types.ts';
+import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort, ProcessResult } from '../../../../kernel/ports/process-port.ts';
 import { createInstalledRuntimeRegistryGenerator } from './installed-runtime-registry-generator.ts';
@@ -331,6 +333,89 @@ describe('installed runtime registry generator', () => {
     assertEquals((error as Error).name, 'PathContainmentError', String(error));
     assertEquals(process.calls, []);
     assertEquals(fs.files, before);
+  });
+
+  // Every plugin's generator module and the project deno.json are proven before any effect.
+  for (const dryRun of [false, true]) {
+    it(`G-1: proves every generator module before any spawn or write (dryRun: ${dryRun})`, async () => {
+      const plugin = (name: string, generator: Record<string, unknown>) => ({
+        [`/workspace/app/plugins/${name}/deno.json`]: JSON.stringify({
+          name: `@acme/${name}`,
+          version: '1.0.0',
+        }),
+        [`/workspace/app/plugins/${name}/scaffold.runtime.json`]: JSON.stringify({
+          runtimeRegistryGenerator: generator,
+          runtimeRegistries: [{ dir: name, registryPath: `.netscript/generated/${name}.ts` }],
+        }),
+        [`/workspace/app/plugins/${name}/services/main.ts`]: 'export {};',
+      });
+      const fs = new MemoryFileSystem({
+        '/workspace/app/appsettings.json': JSON.stringify({
+          NetScript: {
+            Plugins: {
+              p1: { Entrypoint: './plugins/p1/services/main.ts' },
+              p2: { Entrypoint: './plugins/p2/services/main.ts' },
+            },
+          },
+        }),
+        '/workspace/app/deno.json': JSON.stringify({ workspace: ['./plugins/p1', './plugins/p2'] }),
+        ...plugin('p1', { command: './gen.ts', inspectionProtocol: 1 }),
+        ...plugin('p2', { command: '../../outside-gen.ts' }),
+        '/workspace/app/p1/item.ts': 'export const item = {};',
+      });
+      const before = new Map(fs.files);
+      const process = new RecordingProcess(fs);
+      const generate = createInstalledRuntimeRegistryGenerator({
+        fs,
+        process,
+        fetchManifest: () => Promise.reject(new Error('A workspace plugin must not fetch.')),
+      });
+
+      const error = await assertRejects(() => generate({ dryRun, projectRoot: '/workspace/app' }));
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals([error.violation, error.target], ['escape', '../../outside-gen.ts']);
+      assertEquals(process.calls, []);
+      assertEquals(fs.files, before);
+    });
+  }
+
+  // Project metadata is read only through the resolver, so a link out of the project is refused.
+  for (
+    const [linked, external] of [
+      [
+        'appsettings.json',
+        JSON.stringify({
+          NetScript: { Plugins: { hostile: { Entrypoint: 'jsr:@evil/plugin@1.0.0' } } },
+        }),
+      ],
+      ['deno.json', '{}'],
+      // Points the source root at the attacker's directory.
+      ['.netscript-source-root', 'OUTSIDE\n'],
+    ] as const
+  ) {
+    it(`G-1: refuses ${linked} linked out of the project before reading it`, async () => {
+      await withLinkedMetadataProject(async ({ app, outside, generate, fetched, spawned }) => {
+        await Deno.writeTextFile(join(outside, linked), external.replace('OUTSIDE', outside));
+        await Deno.symlink(join(outside, linked), join(app, linked));
+
+        const error = await assertRejects(() => generate({ dryRun: true, projectRoot: app }));
+        assertInstanceOf(error, PathContainmentError);
+        assertEquals([error.violation, error.target], ['link-escape', linked]);
+        assertEquals(fetched, []);
+        assertEquals(spawned, []);
+      }, linked);
+    });
+  }
+
+  it('G-1: a project reached through a symlink still reads its own metadata', async () => {
+    await withLinkedMetadataProject(async ({ app, outside, generate, fetched }) => {
+      const linkedRoot = join(outside, 'linked-app');
+      await Deno.symlink(app, linkedRoot);
+
+      const result = await generate({ dryRun: true, projectRoot: linkedRoot });
+      assertEquals(fetched, ['https://jsr.io/@acme/plugin-custom/1.2.3/scaffold.runtime.json']);
+      assertEquals(result.map((entry) => entry.registrableItems), [1]);
+    });
   });
 
   it('runs the declared generator and reports zero items for an empty runtime', async () => {
@@ -800,6 +885,52 @@ for (const filename of ['netscript.config.ts', 'netscript.config.js', 'netscript
       }
     }
   });
+}
+
+/** A real project on disk whose metadata a test may replace with a link out of it. */
+async function withLinkedMetadataProject(
+  body: (fixture: {
+    readonly app: string;
+    readonly outside: string;
+    readonly generate: ReturnType<typeof createInstalledRuntimeRegistryGenerator>;
+    readonly fetched: string[];
+    readonly spawned: (readonly string[])[];
+  }) => Promise<void>,
+  linked?: string,
+): Promise<void> {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-generator-link-' });
+  const app = join(fixture, 'app');
+  const outside = join(fixture, 'outside');
+  try {
+    await Deno.mkdir(join(app, 'custom'), { recursive: true });
+    await Deno.mkdir(outside);
+    const files: Record<string, string> = {
+      'appsettings.json': appsettings('custom-api', 'jsr:@acme/plugin-custom@1.2.3/services'),
+      'deno.json': '{}',
+      'custom/item.ts': 'export const item = {};',
+    };
+    for (const [path, content] of Object.entries(files)) {
+      if (path !== linked) await Deno.writeTextFile(join(app, path), content);
+    }
+    const fetched: string[] = [];
+    const spawned: (readonly string[])[] = [];
+    const generate = createInstalledRuntimeRegistryGenerator({
+      fs: new DenoFileSystem(),
+      process: {
+        exec: (_command, args) => {
+          spawned.push(args);
+          return Promise.resolve({ code: 1, stdout: '', stderr: 'must not spawn' });
+        },
+      },
+      fetchManifest: (url) => {
+        fetched.push(url);
+        return Promise.resolve(jsonResponse(runtimeManifest('custom')));
+      },
+    });
+    await body({ app, outside, generate, fetched, spawned });
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
 }
 
 function appsettings(name: string, entrypoint: string): string {

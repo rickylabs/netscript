@@ -249,6 +249,32 @@ Deno.test('G-1: registry remove never deletes through a symlink escape', async (
   }
 });
 
+// The stylesheet and deno.json are resolved with the copies, so a refusal deletes nothing.
+for (const linked of ['assets/styles.css', 'deno.json']) {
+  Deno.test(`G-1: registry remove refuses ${linked} linked out of the app before deleting`, async () => {
+    const fixture = await Deno.makeTempDir({ prefix: 'netscript-registry-link-' });
+    const projectRoot = join(fixture, 'app');
+    const external = join(fixture, 'outside', 'external');
+    try {
+      await Deno.mkdir(join(projectRoot, 'assets'), { recursive: true });
+      await Deno.mkdir(join(projectRoot, 'lib'));
+      await Deno.mkdir(join(fixture, 'outside'));
+      await Deno.writeTextFile(join(projectRoot, 'lib', 'cn.ts'), 'installed');
+      await Deno.writeTextFile(external, '{}\n');
+      await Deno.symlink(external, join(projectRoot, linked));
+      const error = await assertRejects(() =>
+        removeUiRegistryItem(projectRoot, 'cn', new DenoFileSystem())
+      );
+      assertInstanceOf(error, PathContainmentError);
+      assertEquals(error.violation, 'link-escape');
+      assertEquals(await Deno.readTextFile(join(projectRoot, 'lib', 'cn.ts')), 'installed');
+      assertEquals(await Deno.readTextFile(external), '{}\n');
+    } finally {
+      await Deno.remove(fixture, { recursive: true });
+    }
+  });
+}
+
 // P1-1: the aggregator and deno.json are resolved with the component targets, before any write.
 for (const linked of ['assets/styles.css', 'deno.json']) {
   Deno.test(`G-1: registry install refuses ${linked} linked out of the app before writing`, async () => {

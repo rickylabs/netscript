@@ -7,11 +7,10 @@ import {
   type PathContainment,
 } from '../../../../kernel/application/paths/path-containment.ts';
 import {
-  type InstalledRuntimePackage,
+  type DeclaredRuntimeRegistryPlugin,
   type InstalledRuntimeRegistryGeneratorDependencies,
   resolveDeclaredRuntimeRegistries,
   type RuntimeRegistryDirectory,
-  type RuntimeRegistryGeneratorDeclaration,
   type RuntimeRegistryTarget,
 } from './runtime-registry-manifests.ts';
 export type {
@@ -49,7 +48,8 @@ export function createInstalledRuntimeRegistryGenerator(
 
     const rendered = [];
     const legacy = [];
-    for (const { installed, resolvedManifest, manifest, generator, targets } of plugins) {
+    for (const plugin of plugins) {
+      const { installed, resolvedManifest, manifest, generator, targets } = plugin;
       if (generator.inspectionProtocol === 2) {
         const files = await renderRuntimeRegistryPlan(
           input.projectRoot,
@@ -63,15 +63,7 @@ export function createInstalledRuntimeRegistryGenerator(
       }
 
       const selectedTargets = input.dryRun && generator.inspectionProtocolDeclared
-        ? await inspectRuntimeRegistrySources({
-          dependencies,
-          generator,
-          generatorBase: resolvedManifest.generatorBase,
-          installed,
-          project,
-          rawManifest: manifest.raw,
-          targets,
-        })
+        ? await inspectRuntimeRegistrySources({ dependencies, plugin, project })
         : await Promise.all(targets.map(async (target) => ({
           sourceFiles: await discoverRegistrableSourceFiles(project, target, dependencies.fs),
           target,
@@ -92,15 +84,7 @@ export function createInstalledRuntimeRegistryGenerator(
       if (input.dryRun) continue;
 
       legacy.push(async () => {
-        await runGenerator({
-          dependencies,
-          installed,
-          generator,
-          generatorBase: resolvedManifest.generatorBase,
-          project,
-          rawManifest: manifest.raw,
-          targets,
-        });
+        await runGenerator({ dependencies, plugin, project });
         for (const target of targets) {
           const outputPath = (await project.resolve(target.registryPath)).path;
           if (!await dependencies.fs.exists(outputPath)) {
@@ -181,27 +165,24 @@ function normalizeProjectPath(path: string): string {
 
 async function inspectRuntimeRegistrySources(options: {
   readonly dependencies: InstalledRuntimeRegistryGeneratorDependencies;
-  readonly generator: RuntimeRegistryGeneratorDeclaration;
-  readonly generatorBase: string;
-  readonly installed: InstalledRuntimePackage;
+  readonly plugin: DeclaredRuntimeRegistryPlugin;
   readonly project: PathContainment;
-  readonly rawManifest: unknown;
-  readonly targets: readonly RuntimeRegistryTarget[];
 }): Promise<
   readonly { readonly sourceFiles: readonly string[]; readonly target: RuntimeRegistryTarget }[]
 > {
   const projectRoot = options.project.root.path;
+  const { generator, generatorModule, installed, targets } = options.plugin;
   const fail = (reason: string): never => {
     throw new Error(
-      `Generator inspection protocol 1 failed for ${options.installed.name}: ${reason}`,
+      `Generator inspection protocol 1 failed for ${installed.name}: ${reason}`,
     );
   };
-  if (options.generator.inspectionProtocol !== 1) {
+  if (generator.inspectionProtocol !== 1) {
     fail('manifest inspectionProtocol must be the integer 1');
   }
 
   const declaredPaths = new Set<string>();
-  for (const target of options.targets) {
+  for (const target of targets) {
     if (!isCanonicalProjectPath(target.registryPath)) {
       fail(`manifest registry path is invalid: ${target.registryPath}`);
     }
@@ -211,31 +192,25 @@ async function inspectRuntimeRegistrySources(options: {
     declaredPaths.add(target.registryPath);
   }
 
-  const config = (await options.project.resolve('deno.json')).path;
   const permissions = await scopedGeneratorPermissions(options.project, []);
-  const generatorModule = await resolveGeneratorModule(
-    options.generatorBase,
-    options.generator.command,
-    options.dependencies.fs,
-  );
   let result: Awaited<ReturnType<ProcessPort['exec']>>;
   try {
     result = await options.dependencies.process.exec('deno', [
       'run',
       '--config',
-      config,
+      options.plugin.config,
       ...permissions,
       generatorModule,
       '--project-root',
       projectRoot,
-      ...(options.generator.args ?? []),
+      ...(generator.args ?? []),
       '--official-samples',
       'false',
       '--inspect',
       '--inspection-protocol',
       '1',
       '--manifest-json',
-      JSON.stringify(options.rawManifest),
+      JSON.stringify(options.plugin.manifest.raw),
     ], { cwd: projectRoot });
   } catch (error) {
     throw fail(
@@ -319,7 +294,7 @@ async function inspectRuntimeRegistrySources(options: {
   for (const path of declaredPaths) {
     if (!reported.has(path)) fail(`response omitted declared registry path: ${path}`);
   }
-  return options.targets.map((target) => ({
+  return targets.map((target) => ({
     sourceFiles: reported.get(target.registryPath) ?? [],
     target,
   }));
@@ -358,16 +333,6 @@ function isCanonicalProjectPath(value: string): boolean {
   return value.split('/').every((segment) =>
     segment.length > 0 && segment !== '.' && segment !== '..'
   );
-}
-
-async function resolveGeneratorModule(
-  generatorBase: string,
-  command: string,
-  fs: FileSystemPort,
-): Promise<string> {
-  if (generatorBase.startsWith('https:')) return new URL(command, generatorBase).href;
-  // A local generator must be a module of the plugin package that declares it.
-  return (await (await createPathContainment(generatorBase, { fs })).resolve(command)).path;
 }
 
 /**
@@ -415,29 +380,20 @@ function permissionList(locations: readonly ContainedPath[]): string {
 
 async function runGenerator(options: {
   readonly dependencies: InstalledRuntimeRegistryGeneratorDependencies;
-  readonly installed: InstalledRuntimePackage;
-  readonly generator: RuntimeRegistryGeneratorDeclaration;
-  readonly generatorBase: string;
+  readonly plugin: DeclaredRuntimeRegistryPlugin;
   readonly project: PathContainment;
-  readonly rawManifest: unknown;
-  readonly targets: readonly RuntimeRegistryTarget[];
 }): Promise<void> {
   const projectRoot = options.project.root.path;
+  const { config, generator, generatorModule, installed, manifest, targets } = options.plugin;
   // Resolve every grant before the first write, so an escaping declaration writes nothing.
   const permissions = await scopedGeneratorPermissions(
     options.project,
-    options.targets.map((target) => target.registryPath),
-  );
-  const config = (await options.project.resolve('deno.json')).path;
-  const generatorModule = await resolveGeneratorModule(
-    options.generatorBase,
-    options.generator.command,
-    options.dependencies.fs,
+    targets.map((target) => target.registryPath),
   );
   const manifestPath = (await options.project.resolve(
-    `.netscript/.runtime-manifests/${safeName(options.installed.packageName)}.json`,
+    `.netscript/.runtime-manifests/${safeName(installed.packageName)}.json`,
   )).path;
-  await options.dependencies.fs.writeFile(manifestPath, `${JSON.stringify(options.rawManifest)}\n`);
+  await options.dependencies.fs.writeFile(manifestPath, `${JSON.stringify(manifest.raw)}\n`);
   try {
     const result = await options.dependencies.process.exec('deno', [
       'run',
@@ -449,14 +405,14 @@ async function runGenerator(options: {
       projectRoot,
       '--manifest',
       manifestPath,
-      ...(options.generator.args ?? []),
+      ...(generator.args ?? []),
       '--official-samples',
       'false',
     ], { cwd: projectRoot });
     if (result.code !== 0) {
       const detail = result.stderr.trim() || result.stdout.trim();
       throw new Error(
-        `Runtime registry generator failed for "${options.installed.name}" (exit ${result.code})${
+        `Runtime registry generator failed for "${installed.name}" (exit ${result.code})${
           detail ? `: ${detail}` : '.'
         }`,
       );

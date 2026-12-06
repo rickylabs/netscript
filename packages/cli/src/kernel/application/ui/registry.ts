@@ -242,6 +242,9 @@ export async function removeUiRegistryItem(
   if (dependents.length) {
     throw new Error(`Registry item is still required by: ${dependents.join(', ')}`);
   }
+  // The stylesheet and deno.json are resolved with the copies, before the first delete.
+  const stylesPath = (await project.resolve('@assets/styles.css')).path;
+  const denoJsonPath = (await project.resolve('deno.json')).path;
   const removed: string[] = [];
   for (const target of located.find((entry) => entry.name === name)?.files ?? []) {
     if (await fs.exists(target)) {
@@ -250,7 +253,6 @@ export async function removeUiRegistryItem(
     }
   }
   // Drop the stylesheet imports this item registered, unless a surviving item still uses them.
-  const stylesPath = (await project.resolve('@assets/styles.css')).path;
   const imports = (entry: UiRegistryItem) =>
     entry.css?.map((css) => css.content.trim()).filter((css) => css.startsWith('@import ')) ?? [];
   if (imports(item).length && await fs.exists(stylesPath)) {
@@ -265,7 +267,6 @@ export async function removeUiRegistryItem(
       );
     }
   }
-  const denoJsonPath = (await project.resolve('deno.json')).path;
   if (await fs.exists(denoJsonPath)) {
     const config = JSON.parse(await fs.readFile(denoJsonPath)) as {
       imports?: Record<string, string>;

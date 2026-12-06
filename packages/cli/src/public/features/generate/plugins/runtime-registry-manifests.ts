@@ -4,7 +4,12 @@ import { dirname, fromFileUrl, isAbsolute, join, resolve, SEPARATOR } from '@std
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import { SCAFFOLD_FILES } from '../../../../kernel/constants/scaffold/scaffold-files.ts';
-import type { PathContainment } from '../../../../kernel/application/paths/path-containment.ts';
+import {
+  createPathContainment,
+  type PathContainment,
+  resolveContainedPath,
+} from '../../../../kernel/application/paths/path-containment.ts';
+
 export interface RuntimeRegistryGeneratorDeclaration {
   readonly args?: readonly string[];
   readonly command: string;
@@ -64,14 +69,18 @@ export interface DeclaredRuntimeRegistryPlugin {
   readonly manifest: RuntimeRegistryManifest;
   readonly generator: RuntimeRegistryGeneratorDeclaration;
   readonly targets: readonly RuntimeRegistryTarget[];
+  /** The generator module: proven inside its declaring package, or a published package URL. */
+  readonly generatorModule: string;
+  /** The project `deno.json` the generator runs under, proven inside the project. */
+  readonly config: string;
 }
 
 /**
  * Load every installed plugin's registry declaration and prove all of them contained up front.
  *
- * Each declared `registryPath`, `dir` and `pluginDirs[].dir` of every plugin goes through the
- * shared resolver before the caller removes, spawns or writes anything, so a later plugin's
- * escaping declaration cannot follow an earlier plugin's side effects.
+ * Each declared `registryPath`, `dir` and `pluginDirs[].dir`, each generator module and the
+ * project `deno.json` go through the shared resolver before the caller removes, spawns or writes
+ * anything, so a later plugin's escaping declaration cannot follow an earlier plugin's effects.
  *
  * @throws {PathContainmentError} when any declared location is not strictly inside the project.
  */
@@ -82,6 +91,7 @@ export async function resolveDeclaredRuntimeRegistries(
 ): Promise<readonly DeclaredRuntimeRegistryPlugin[]> {
   const declared: DeclaredRuntimeRegistryPlugin[] = [];
   const outputOwners = new Set<string>();
+  let config: string | undefined;
   for (const installed of await discoverInstalledRuntimePackages(projectRoot, dependencies.fs)) {
     const resolvedManifest = await resolveRuntimeManifest(projectRoot, installed, dependencies);
     if (!resolvedManifest) continue;
@@ -103,9 +113,38 @@ export async function resolveDeclaredRuntimeRegistries(
         await project.resolve(location);
       }
     }
-    declared.push({ installed, resolvedManifest, manifest, generator, targets });
+    const generatorModule = await resolveGeneratorModule(
+      resolvedManifest.generatorBase,
+      generator.command,
+      dependencies.fs,
+    );
+    config ??= (await project.resolve('deno.json')).path;
+    declared.push({
+      installed,
+      resolvedManifest,
+      manifest,
+      generator,
+      targets,
+      generatorModule,
+      config,
+    });
   }
   return declared;
+}
+
+/** A local generator must be a module of the plugin package that declares it. */
+async function resolveGeneratorModule(
+  generatorBase: string,
+  command: string,
+  fs: FileSystemPort,
+): Promise<string> {
+  if (generatorBase.startsWith('https:')) return new URL(command, generatorBase).href;
+  return (await (await createPathContainment(generatorBase, { fs })).resolve(command)).path;
+}
+
+/** A project metadata file, resolved so a link out of `root` is refused before it is read. */
+async function metadataFile(root: string, file: string, fs: FileSystemPort): Promise<string> {
+  return (await resolveContainedPath(root, file, { fs })).path;
 }
 
 export async function resolveRuntimeManifest(
@@ -165,7 +204,7 @@ async function readMarkedSourceRoot(
   projectRoot: string,
   fs: FileSystemPort,
 ): Promise<string | undefined> {
-  const markerPath = join(projectRoot, SCAFFOLD_FILES.SOURCE_ROOT_MARKER);
+  const markerPath = await metadataFile(projectRoot, SCAFFOLD_FILES.SOURCE_ROOT_MARKER, fs);
   if (!await fs.exists(markerPath)) return undefined;
   const sourceRoot = (await fs.readFile(markerPath)).trim();
   return sourceRoot.length > 0 ? sourceRoot : undefined;
@@ -176,7 +215,7 @@ async function findWorkspaceMemberRoot(
   packageName: string,
   fs: FileSystemPort,
 ): Promise<string | undefined> {
-  const configPath = join(projectRoot, 'deno.json');
+  const configPath = await metadataFile(projectRoot, 'deno.json', fs);
   if (!await fs.exists(configPath)) return undefined;
   const config = asRecord(parseJsonc(await fs.readFile(configPath)));
   const workspaceMember = await findDeclaredWorkspaceMember(
@@ -291,7 +330,7 @@ export async function discoverInstalledRuntimePackages(
   projectRoot: string,
   fs: FileSystemPort,
 ): Promise<readonly InstalledRuntimePackage[]> {
-  const path = join(projectRoot, 'appsettings.json');
+  const path = await metadataFile(projectRoot, 'appsettings.json', fs);
   if (!await fs.exists(path)) return [];
   const settings = asRecord(JSON.parse(await fs.readFile(path)));
   const plugins = asRecord(asRecord(settings.NetScript).Plugins);
