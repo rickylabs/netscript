@@ -1,30 +1,60 @@
 /**
- * Island-scoped TanStack QueryClient singleton.
+ * Island-scoped TanStack `QueryClient` lifecycle.
  *
- * All Fresh islands on a page share the same `QueryClient`, enabling:
- * - Query deduplication across islands
- * - Shared cache (one island's fetch is available to others)
- * - Cross-island mutation invalidation
+ * Fresh server-renders islands before hydrating them in the browser, so client
+ * and server lifecycles are split by `IS_BROWSER`:
  *
- * **SSR safety:** This singleton is client-only. Fresh islands hydrate on the
- * client — they do not server-render through this code path. If future work
- * introduces SSR of island internals, a per-request `QueryClient` must be used
- * to prevent cross-request data leakage.
+ * - **Browser (`IS_BROWSER === true`):** All Fresh islands on a page share one
+ *   tab-lifetime `QueryClient` singleton via {@link getIslandQueryClient},
+ *   enabling query deduplication across islands, a shared cache, and
+ *   cross-island mutation invalidation.
+ * - **Server / SSR (`IS_BROWSER === false`):** The module-level singleton is
+ *   never read or written. `<QueryIsland>` creates a fresh `QueryClient` once
+ *   per render and provides it through Preact context (`QueryClientProvider`),
+ *   so one request's seeded query data cannot leak into another request's SSR
+ *   HTML. Direct calls to {@link getIslandQueryClient} on the server also
+ *   return a fresh, isolated `QueryClient` rather than a process-wide
+ *   singleton.
  *
  * @module
  */
 
 import { QueryClient } from '@tanstack/query-core';
 import { DEFAULT_GC_TIME, DEFAULT_STALE_TIME } from '@netscript/sdk/query-client';
+import { IS_BROWSER } from 'fresh/runtime';
 import type { IslandQueryClient } from './query-types.ts';
 
 let islandQueryClient: QueryClient | undefined;
 
 /**
- * Get (or create) the shared island `QueryClient`.
+ * Create a fresh `QueryClient` configured with NetScript's island defaults.
  *
- * @throws {Error} If called during server-side rendering outside island
- *                 hydration. Use a per-request QueryClient for SSR prefetch.
+ * Used internally to isolate every SSR render and to initialize the browser
+ * tab singleton.
+ */
+export function createIslandQueryClient(): IslandQueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        // Prevents immediate refetch after server hydration
+        staleTime: DEFAULT_STALE_TIME,
+        // Matches server KV cache default TTL
+        gcTime: DEFAULT_GC_TIME,
+        // Server-first: no refetch on window focus by default
+        refetchOnWindowFocus: false,
+      },
+    },
+  });
+}
+
+/**
+ * Get (or create) the island `QueryClient`.
+ *
+ * In the browser, returns the shared tab-lifetime singleton used across all
+ * Fresh islands on the page. During server-side rendering (`!IS_BROWSER`),
+ * returns a fresh isolated `QueryClient` without reading or writing the
+ * module-level singleton; inside an island tree, prefer `useQueryClient()` so
+ * hooks share the active `<QueryIsland>` context.
  *
  * @example
  * ```ts
@@ -32,28 +62,20 @@ let islandQueryClient: QueryClient | undefined;
  * ```
  */
 export function getIslandQueryClient(): IslandQueryClient {
+  if (!IS_BROWSER) {
+    return createIslandQueryClient();
+  }
   if (!islandQueryClient) {
-    islandQueryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          // Prevents immediate refetch after server hydration
-          staleTime: DEFAULT_STALE_TIME,
-          // Matches server KV cache default TTL
-          gcTime: DEFAULT_GC_TIME,
-          // Server-first: no refetch on window focus by default
-          refetchOnWindowFocus: false,
-        },
-      },
-    });
+    islandQueryClient = createIslandQueryClient();
   }
   return islandQueryClient;
 }
 
 /**
- * Reset the island QueryClient singleton.
+ * Reset the browser island `QueryClient` singleton.
  *
  * Primarily useful for testing. In production, the singleton lives for the
- * lifetime of the browser tab.
+ * lifetime of the browser tab and is never populated during SSR.
  */
 export function resetIslandQueryClient(): void {
   if (islandQueryClient) {

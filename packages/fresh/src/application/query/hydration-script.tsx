@@ -8,7 +8,9 @@
  * @module
  */
 
-import { useEffect } from 'preact/hooks';
+import { QueryClientContext } from '@tanstack/preact-query';
+import { useContext, useEffect } from 'preact/hooks';
+import { IS_BROWSER } from 'fresh/runtime';
 import { getIslandQueryClient } from './query-client.ts';
 import { hydrateFromDehydrated } from './hydration.ts';
 import type { DehydratedState, IslandQueryClient, QueryIslandChildren } from './query-types.ts';
@@ -58,9 +60,14 @@ export function HydrationBoundary({
   state,
   queryClient,
 }: HydrationBoundaryProps): object {
-  const client = queryClient ?? getIslandQueryClient();
+  const inheritedClient = useContext(QueryClientContext);
+  const client = queryClient ?? inheritedClient ??
+    (IS_BROWSER ? getIslandQueryClient() : undefined);
 
   useEffect(() => {
+    if (!client) {
+      return;
+    }
     const dehydratedState = state ?? readDehydratedState(id);
     if (dehydratedState) {
       hydrateFromDehydrated(client, dehydratedState);
