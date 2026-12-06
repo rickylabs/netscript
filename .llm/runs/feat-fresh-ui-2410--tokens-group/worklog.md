@@ -153,3 +153,41 @@
   - `deno doc --lint packages/fresh-ui/tokens.ts packages/fresh-ui/token-config.ts`: exit 0
   - `check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
   - `check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
+
+## 2026-12-06 — Round 4 Final Bounded Design (Generated-Block Grammar + Lexical App Conflict Detector + P2-B Authoritative Preset)
+- Captured failing-first Chrome + checker evidence on `1656c4456` across `.llm/tmp/review-2870-r3/`:
+  - 14 P2-A shapes passed silently (`PASS(114)` / `PASS(102)`) while Chrome rendered below AA or broke: `R3-01-not-paren-in-value`, `R3-02-empty-attr-mask`, `R3-03-mixed-quote-mask`, `R3-04-supports-false-mask`, `R3-05-supports-and-fn-token`, `R3-06-media-light-in-explicit-dark`, `R3-07-media-dark-in-explicit-light`, `R3-12-import`, `R3-14-dup-unbalanced-paren`, `R3-16-toplevel-semicolon-prelude`, `R3-26-color-scheme-light-dark`, `R3-31-typo-brace-semicolon`, `R3-34-supports-p3-mask`, `R3-36-namespace`.
+  - P2-B decoy (`R3-22-decoy-theme-context`, `R3-33-decoy-innocent-brand-block`, `decoy-theme.ts`): active preset was hijacked by trailing app `:root, [data-theme='marketing'] { --brand-hero: #ff5500; }`, causing `tokens check` to miss Studio failures (`PASS(102)`) and `ui:theme --primary '#2563eb'` to refuse `#2563eb` while suggesting `#2563eb`.
+- Implemented the owner-decided architecture (`21e5ff4ed`):
+  - **Part A (Verify only NetScript-generated CSS, exactly)**: Deleted `css-allowlist.ts`; added `generated-grammar.ts` and `generated-blocks.ts` (plus selector grammar helpers in `css-syntax.ts`, all <= 459 lines, `theme/` at 12 files <= 12). Finds generated block boundaries strictly by NetScript markers (`MANAGED_TOKENS_START/END_MARKER`, `BRAND_THEME_START/END_MARKER`, and pre-marker generated prefix for unmarked files); validates preamble before first generated block (whitespace, comments, `@charset` only); parses generated blocks strictly against NetScript's emitted grammar (exact 3 `@supports` headers, finite known preset selectors, `--ns-[a-z0-9-]+` + `color-scheme: light|dark`, balanced values with no `!`, `\`, `light-dark(`, `var()` fallbacks, or non-`--ns-*` vars). Evaluates every checked pair under `{data-scheme: light, dark, unpinned} × {prefers-color-scheme: light, dark} × P(@supports layers)` in `css-cascade.ts` and `css-contrast.ts`.
+  - **Part B (Conservative lexical app-region conflict detector)**: Added `app-css-conflicts.ts` (`scanAppRegionConflicts`) scanning all regions outside generated blocks without CSS parsing, reporting `"cannot verify"` with token and 1-based line on checked-token occurrences (checked pairs + transitive `var()` closure inside generated blocks) outside the first argument of a valid `var(...)`, backslash escapes inside `--`-prefixed identifiers, `@import`, escaped at-keywords, body-less at-rules other than `@charset`/`@layer`, and unclosed comments/strings. Ordinary component CSS using `var(--ns-*)` and app custom properties (`--brand-hero`) is never flagged.
+  - **Part C (P2-B active preset & refusal message)**: Added `CheckTokensCssContrastOptions` (`{ preset?: string }`) exported from `@netscript/fresh-ui/tokens`, `preset?: string` on `BrandThemeInput`, and `resolveRecordedAppPreset` in `packages/cli/src/kernel/application/tokens/token-files.ts` reading `tokens.config.json` and `<assets>/theme-preset.json` through path containment (`components.json` `UiConfigSchema` is `.strict()` and has no `preset` field). Fails closed if both exist and disagree; falls back to the generated block's preset identity (never app CSS). Removed hardcoded `#2563eb` refusal suggestions in `brand-theme.ts`.
+  - **Part D (`ui:theme` behavior)**: Evaluates generated blocks (including the new brand block) identically to `tokens check`, refusing any generated-block failure or newly introduced app-region conflict with zero writes. Pre-existing app-region conflicts do not block the write; `theme-ui-command.ts` prints the exact same `cannot verify` lines as `tokens check` and warns that `netscript tokens check` will fail until moved or removed.
+  - **Part E (Docs)**: Updated `docs/site/cli-reference.md`, `docs/site/reference/cli/commands.md`, and `docs/site/reference/fresh-ui/index.md` with exact verification scope and `CheckTokensCssContrastOptions` (zero process language).
+- Spec decisions recorded in `drift.md`:
+  - Migrated legacy v0.0.8 overrides emitted by `managed-tokens.ts` remain unmarked app CSS after `MANAGED_TOKENS_END_MARKER` and are scanned under Part B.
+  - `tokens.config.json` (`preset`) + `<assets>/theme-preset.json` (`id`) are authoritative for recorded preset config because `components.json` (`UiConfigSchema`) is `.strict()` with no `preset` field.
+- Regenerated 5-step carrier chain (`80b235fb4` agent-docs prose, `2a6c1f9d0` MCP export corpus, `f4321d14d` publish assets) and verified all gates at exit 0:
+  - Adversarial & false-positive harness (post-commit): `run-new.ts` + `run-new2.ts` (36/36 caught/fail-closed, 0 `SILENT-BYPASS`), `probe-r2shapes.ts` (21/21 caught), `fp.ts` (24/24 presets passing raw & wrapped), `nosupports.ts` (0/24 failing; `studio-utility` + `#2563eb` PASS), `decoy-theme.ts` (PASS with Studio Utility selectors), `cli-decoy` `tokens check` & `ui:theme --dry-run` (exit 0), `contain.sh` (28/28 hostile containment cases refused `inside=same outside=same`, 3/3 positive controls exit 0).
+  - `deno task --cwd packages/fresh-ui tokens:embed:check`: exit 0
+  - `deno task check:assets-barrel`: exit 0
+  - `deno task check:agent-docs-prose`: exit 0
+  - `deno task check:mcp-export-corpus`: exit 0
+  - `deno task check:publish-assets`: exit 0
+  - `deno task docs:components:check`: exit 0
+  - `deno task --cwd packages/fresh-ui tokens:check` (frozen): exit 0
+  - `deno task --cwd packages/fresh-ui tokens:validate`: exit 0 (96 inputs, 48 contexts, 1,216 roles, 10,772 contrast uses, 0 exclusions)
+  - `deno task --cwd packages/fresh-ui check`: exit 0 (460 files)
+  - `deno task --cwd packages/fresh-ui lint`: exit 0 (460 files)
+  - `deno task --cwd packages/fresh-ui test`: exit 0 (1,052 passed / 0 failed)
+  - `deno task --cwd packages/cli check`: exit 0
+  - Focused CLI suites (16 test files: token, theme, update, preset, containment, ramp, command-tree): exit 0 (93 passed / 0 failed)
+  - `deno task docs:accuracy`: exit 0
+  - `deno task docs:exports-drift`: exit 0 (40/40)
+  - `deno doc --lint packages/fresh-ui/tokens.ts packages/fresh-ui/token-config.ts`: exit 0 (Checked 2 files)
+  - `.llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: exit 0 (4 passed / 0 failed)
+  - `deno task quality:cli`: exit 0
+  - `deno task arch:check`: exit 0
+  - `check-doctrine.ts --root packages/fresh-ui`: exit 0 (`FAIL=0 WARN=14 INFO=1`, 0 new warnings)
+  - `check-doctrine.ts --root packages/cli`: exit 0 (`FAIL=0 WARN=74 INFO=1`, 0 new warnings)
+  - Per-file `deno fmt --check` & `deno lint` on all changed files (with temp no-exclude `--config` for `packages/cli`): exit 0
