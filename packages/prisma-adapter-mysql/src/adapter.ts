@@ -20,11 +20,30 @@ import type {
   TransactionOptions,
 } from '@prisma/driver-adapter-utils';
 import { Debug, DriverAdapterError } from '@prisma/driver-adapter-utils';
-import type { Pool, PoolConnection, PoolOptions } from 'mysql2/promise';
+import type { QueryOptions } from 'mysql2/promise';
 
-import { mapArg, mapColumnType, mapRow, type MySqlFieldInfo } from './conversion.ts';
+import {
+  mapArg,
+  mapColumnType,
+  mapRowArray,
+  MySqlColumnType,
+  type MySqlFieldInfo,
+} from './conversion.ts';
 import { convertDriverError, isConnectionError } from './errors.ts';
+import {
+  DEFAULT_ALLOW_PUBLIC_KEY_RETRIEVAL,
+  DEFAULT_MYSQL_POOL_SIZE,
+  toMysql2PoolOptions,
+} from './pool-options.ts';
+import { isResultReturningSql } from './sql-detection.ts';
 import type { MySqlCapabilities, MySqlConnectionConfig, PrismaMySqlOptions } from './types.ts';
+
+export {
+  DEFAULT_ALLOW_PUBLIC_KEY_RETRIEVAL,
+  DEFAULT_MYSQL_POOL_SIZE,
+  isResultReturningSql,
+  toMysql2PoolOptions,
+};
 
 const PACKAGE_NAME = '@netscript/prisma-adapter-mysql';
 const debug = Debug('prisma:driver-adapter:deno-mysql');
@@ -52,8 +71,16 @@ function createConnectionErrorNotifier(
   return (error: unknown): void => notifyConnectionError(options, error);
 }
 
+/**
+ * Normalized result returned by the internal mysql2 queryable wrapper.
+ */
+export interface MysqlQueryResult {
+  rows: unknown[][];
+  fields: MySqlFieldInfo[];
+}
+
 interface MysqlQueryableClient {
-  query(sql: string, values?: readonly unknown[]): Promise<Record<string, unknown>[]>;
+  query(sql: string, values?: readonly unknown[]): Promise<MysqlQueryResult>;
   execute(
     sql: string,
     values?: readonly unknown[],
@@ -74,7 +101,7 @@ interface Mysql2ExecuteResult {
 
 interface Mysql2Queryable {
   query(
-    sql: string,
+    sqlOrOptions: string | QueryOptions,
     values?: readonly unknown[],
   ): Promise<readonly [unknown, readonly unknown[]]>;
   execute(
@@ -83,8 +110,20 @@ interface Mysql2Queryable {
   ): Promise<readonly [unknown, readonly unknown[]]>;
 }
 
-type TypedMysql2Pool = Pool & Mysql2Queryable;
-type TypedMysql2PoolConnection = PoolConnection & Mysql2Queryable;
+/**
+ * Minimal structural shape of a `mysql2/promise` pool connection.
+ */
+export interface Mysql2PoolConnectionLike extends Mysql2Queryable {
+  release(): void;
+}
+
+/**
+ * Minimal structural shape of a `mysql2/promise` pool.
+ */
+export interface Mysql2PoolLike extends Mysql2Queryable {
+  getConnection(): Promise<Mysql2PoolConnectionLike>;
+  end(): Promise<void>;
+}
 
 /**
  * Simple deferred promise for synchronization
@@ -106,7 +145,7 @@ class Deferred<T> {
  * Internal interface for query results with metadata
  */
 interface QueryResultWithMeta {
-  rows: Record<string, unknown>[];
+  rows: unknown[][];
   fields?: MySqlFieldInfo[];
   affectedRows?: number;
   lastInsertId?: number | bigint;
@@ -138,8 +177,8 @@ class MySqlQueryable<TClient extends MysqlQueryableClient> implements SqlQueryab
     const columnNames = fields.map((f) => f.name);
     const columnTypes = fields.map(mapColumnType);
 
-    // Map rows from objects to arrays in column order
-    const rows = (result.rows ?? []).map((row) => mapRow(row, fields));
+    // Map positional array rows returned by mysql2 (`rowsAsArray: true`)
+    const rows = (result.rows ?? []).map((row) => mapRowArray(row, fields));
 
     return {
       columnNames,
@@ -170,21 +209,10 @@ class MySqlQueryable<TClient extends MysqlQueryableClient> implements SqlQueryab
       // Map arguments to appropriate MySQL format
       const values = args.map((arg: unknown, i: number) => mapArg(arg, argTypes[i]));
 
-      // The normalized client uses query() for result-returning statements and
-      // execute() for statements that report affected rows.
-
-      const sqlUpper = sql.trim().toUpperCase();
-      const isSelect = sqlUpper.startsWith('SELECT') ||
-        sqlUpper.startsWith('SHOW') ||
-        sqlUpper.startsWith('DESCRIBE') ||
-        sqlUpper.startsWith('EXPLAIN');
-
-      if (isSelect) {
-        // query() returns an array of row objects
-        const rows = await this.client.query(sql, values) as Record<string, unknown>[];
-
-        // Infer field metadata from row data
-        const fields = this.inferFieldsFromRows(rows);
+      // The normalized client uses query() for result-returning statements (including
+      // WITH ... SELECT CTEs) and execute() for statements that report affected rows.
+      if (isResultReturningSql(sql)) {
+        const { rows, fields } = await this.client.query(sql, values);
 
         return {
           rows,
@@ -208,51 +236,6 @@ class MySqlQueryable<TClient extends MysqlQueryableClient> implements SqlQueryab
     } catch (e) {
       this.onError(e);
     }
-  }
-
-  /**
-   * Infer field information from row data.
-   * This fallback is used when the normalized mysql2 wrapper has only row data
-   * and no field metadata.
-   */
-  protected inferFieldsFromRows(
-    rows: Record<string, unknown>[],
-  ): MySqlFieldInfo[] {
-    if (rows.length === 0) {
-      return [];
-    }
-
-    const firstRow = rows[0];
-    return Object.keys(firstRow).map((name) => ({
-      catalog: '',
-      schema: '',
-      table: '',
-      originTable: '',
-      name,
-      originName: name,
-      encoding: 0,
-      fieldLen: 0,
-      fieldType: this.inferFieldType(firstRow[name]),
-      fieldFlag: 0,
-      decimals: 0,
-      defaultVal: '',
-    }));
-  }
-
-  /**
-   * Infer MySQL field type from JavaScript value.
-   */
-  protected inferFieldType(value: unknown): number {
-    if (value === null) return 0x06; // NULL
-    if (typeof value === 'number') {
-      return Number.isInteger(value) ? 0x03 : 0x05; // LONG or DOUBLE
-    }
-    if (typeof value === 'bigint') return 0x08; // LONGLONG
-    if (typeof value === 'boolean') return 0x01; // TINY
-    if (typeof value === 'string') return 0xfd; // VAR_STRING
-    if (value instanceof Date) return 0x0c; // DATETIME
-    if (value instanceof Uint8Array) return 0xfc; // BLOB
-    return 0xfd; // Default to VAR_STRING
   }
 
   /**
@@ -460,7 +443,12 @@ export interface PrismaMySqlQuery {
   args: unknown[];
   /** Prisma argument metadata for each argument. */
   argTypes: Array<{
-    /** Prisma scalar type name. */
+    /**
+     * Prisma scalar type name.
+     *
+     * Mirrors `@prisma/driver-adapter-utils` `ArgType['scalarType']` to avoid JSR slow-type
+     * leakage from npm types; verify on Prisma upgrades.
+     */
     scalarType:
       | 'string'
       | 'int'
@@ -487,7 +475,12 @@ export interface PrismaMySqlQuery {
 export interface PrismaMySqlResultSet {
   /** Column names in result order. */
   columnNames: string[];
-  /** Prisma 7 column types in result order. */
+  /**
+   * Prisma 7 column types in result order.
+   *
+   * Mirrors `@prisma/driver-adapter-utils` `ColumnType` (`ColumnTypeEnum`) to avoid JSR slow-type
+   * leakage from npm types; verify on Prisma upgrades.
+   */
   columnTypes: Array<
     | 0
     | 1
@@ -638,8 +631,10 @@ export class PrismaMySqlAdapterFactory {
     let client: MysqlPoolClient;
     try {
       const pool = createPool(toMysql2PoolOptions(this.#config));
-      if (!isMysql2Queryable(pool)) {
-        throw new TypeError('mysql2 promise pool does not expose query and execute methods');
+      if (!isMysql2PoolLike(pool)) {
+        throw new TypeError(
+          'mysql2 promise pool does not expose query, execute, getConnection, and end methods',
+        );
       }
       client = createMysql2Client(pool);
     } catch (error) {
@@ -665,20 +660,32 @@ export class PrismaMySqlAdapterFactory {
   }
 }
 
-function createMysql2Client(pool: TypedMysql2Pool): MysqlPoolClient {
+/**
+ * Wrap a `mysql2/promise` pool into the internal normalized pool client.
+ *
+ * Uses per-query `rowsAsArray: true` and preserves mysql2's real `[rows, fields]` metadata.
+ * This export is an internal source-level test seam and is not re-exported from the package root.
+ */
+export function createMysql2Client(pool: Mysql2PoolLike): MysqlPoolClient {
   return {
     connect(): Promise<MysqlPoolClient> {
       return Promise.resolve(this);
     },
-    async query(sql: string, values?: readonly unknown[]): Promise<Record<string, unknown>[]> {
-      const [rows] = await pool.query(sql, [...(values ?? [])]);
-      return Array.isArray(rows) ? rows.filter(isRecord) : [];
+    async query(sql: string, values?: readonly unknown[]): Promise<MysqlQueryResult> {
+      const [rows, fields] = await pool.query(
+        { sql, rowsAsArray: true },
+        [...(values ?? [])],
+      );
+      return normalizeMysql2QueryResult(rows, fields);
     },
     async execute(
       sql: string,
       values?: readonly unknown[],
     ): Promise<Mysql2ExecuteResult & { rows?: unknown[] }> {
-      const [result] = await pool.execute(sql, [...(values ?? [])]);
+      const params = [...(values ?? [])];
+      const [result] = shouldUseTextProtocolForExecute(sql)
+        ? await pool.query(sql, params)
+        : await pool.execute(sql, params);
       return {
         affectedRows: hasExecutionMetadata(result) ? result.affectedRows : undefined,
         lastInsertId: hasExecutionMetadata(result) ? result.insertId : undefined,
@@ -705,17 +712,23 @@ function createMysql2Client(pool: TypedMysql2Pool): MysqlPoolClient {
   };
 }
 
-function createMysql2Connection(connection: TypedMysql2PoolConnection): MysqlQueryableClient {
+function createMysql2Connection(connection: Mysql2PoolConnectionLike): MysqlQueryableClient {
   return {
-    async query(sql: string, values?: readonly unknown[]): Promise<Record<string, unknown>[]> {
-      const [rows] = await connection.query(sql, [...(values ?? [])]);
-      return Array.isArray(rows) ? rows.filter(isRecord) : [];
+    async query(sql: string, values?: readonly unknown[]): Promise<MysqlQueryResult> {
+      const [rows, fields] = await connection.query(
+        { sql, rowsAsArray: true },
+        [...(values ?? [])],
+      );
+      return normalizeMysql2QueryResult(rows, fields);
     },
     async execute(
       sql: string,
       values?: readonly unknown[],
     ): Promise<Mysql2ExecuteResult & { rows?: unknown[] }> {
-      const [result] = await connection.execute(sql, [...(values ?? [])]);
+      const params = [...(values ?? [])];
+      const [result] = shouldUseTextProtocolForExecute(sql)
+        ? await connection.query(sql, params)
+        : await connection.execute(sql, params);
       return {
         affectedRows: hasExecutionMetadata(result) ? result.affectedRows : undefined,
         lastInsertId: hasExecutionMetadata(result) ? result.insertId : undefined,
@@ -724,29 +737,64 @@ function createMysql2Connection(connection: TypedMysql2PoolConnection): MysqlQue
   };
 }
 
-/**
- * Translate the public structured connection config to mysql2 pool options.
- *
- * This export is an internal source-level test seam and is not re-exported from the package root.
- */
-export function toMysql2PoolOptions(config: MySqlConnectionConfig): PoolOptions {
-  const options: PoolOptions = {
-    host: config.hostname,
-    port: config.port,
-    user: config.username,
-    password: config.password,
-    database: config.db,
-    waitForConnections: true,
-    connectionLimit: config.poolSize ?? 1,
-    multipleStatements: true,
-    connectTimeout: config.timeout,
+function shouldUseTextProtocolForExecute(sql: string): boolean {
+  const upper = sql.trimStart().toUpperCase();
+  return upper.startsWith('BEGIN') ||
+    upper.startsWith('START TRANSACTION') ||
+    upper.startsWith('COMMIT') ||
+    upper.startsWith('ROLLBACK') ||
+    upper.startsWith('SET TRANSACTION') ||
+    upper.startsWith('SAVEPOINT') ||
+    upper.startsWith('RELEASE SAVEPOINT');
+}
+
+function normalizeMysql2QueryResult(
+  rawRows: unknown,
+  rawFields: readonly unknown[] | undefined,
+): MysqlQueryResult {
+  const rows: unknown[][] = Array.isArray(rawRows)
+    ? rawRows.filter((row): row is unknown[] => Array.isArray(row))
+    : [];
+  const fields: MySqlFieldInfo[] = Array.isArray(rawFields)
+    ? rawFields.filter(isRecord).map(normalizeFieldPacket)
+    : [];
+  return { rows, fields };
+}
+
+function normalizeFieldPacket(field: Record<string, unknown>): MySqlFieldInfo {
+  const name = typeof field.name === 'string' ? field.name : '';
+  const fieldType = typeof field.columnType === 'number'
+    ? field.columnType
+    : typeof field.type === 'number'
+    ? field.type
+    : MySqlColumnType.VAR_STRING;
+  const fieldFlag = typeof field.flags === 'number' ? field.flags : 0;
+  const encoding = typeof field.characterSet === 'number'
+    ? field.characterSet
+    : typeof field.charsetNr === 'number'
+    ? field.charsetNr
+    : 0;
+  const fieldLen = typeof field.columnLength === 'number'
+    ? field.columnLength
+    : typeof field.length === 'number'
+    ? field.length
+    : 0;
+  const decimals = typeof field.decimals === 'number' ? field.decimals : 0;
+
+  return {
+    catalog: '',
+    schema: '',
+    table: '',
+    originTable: '',
+    name,
+    originName: '',
+    encoding,
+    fieldLen,
+    fieldType,
+    fieldFlag,
+    decimals,
+    defaultVal: '',
   };
-
-  if (config.tls?.mode === 'verify_identity' && config.tls.caCerts?.length) {
-    options.ssl = { ca: config.tls.caCerts.join('\n') };
-  }
-
-  return options;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -756,6 +804,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isMysql2Queryable(value: unknown): value is Mysql2Queryable {
   return isRecord(value) && typeof value.query === 'function' &&
     typeof value.execute === 'function';
+}
+
+function isMysql2PoolLike(value: unknown): value is Mysql2PoolLike {
+  return isRecord(value) &&
+    typeof value.query === 'function' &&
+    typeof value.execute === 'function' &&
+    typeof value.getConnection === 'function' &&
+    typeof value.end === 'function';
 }
 
 function hasExecutionMetadata(
@@ -775,8 +831,8 @@ export async function getCapabilities(
   const tag = '[js::getCapabilities]';
 
   try {
-    const rows = await client.query('SELECT VERSION() as version');
-    const version = (rows[0] as { version: string })?.version;
+    const result = await client.query('SELECT VERSION() as version');
+    const version = result.rows[0]?.[0];
 
     debug(`${tag} MySQL version: %s`, version);
 
