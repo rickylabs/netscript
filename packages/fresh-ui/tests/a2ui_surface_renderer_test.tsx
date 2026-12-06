@@ -33,7 +33,7 @@ import { flushPreactTicks, installMinimalDom } from './_fixtures/minimal-dom.ts'
 Deno.test('AP-24 component registry keys strictly by (catalogId, componentName) and rejects prototype names', () => {
   const registry = createFreshUiA2uiRegistry();
   assertEquals(BASIC_CATALOG_COMPONENT_ENTRIES.length, 18);
-  assertEquals(FRESH_UI_CATALOG_COMPONENT_ENTRIES.length, 87);
+  assertEquals(FRESH_UI_CATALOG_COMPONENT_ENTRIES.length, 104);
   assert(registry.has(A2UI_BASIC_CATALOG_ID, 'Text'));
   assert(registry.has(A2UI_BASIC_CATALOG_ID, 'Modal'));
   assert(registry.has(FRESH_UI_A2UI_CATALOG_ID, 'Badge'));

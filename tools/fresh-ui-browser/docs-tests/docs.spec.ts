@@ -364,6 +364,131 @@ async function searchError(page: Page): Promise<void> {
   await expect(page.getByRole('button', { name: 'Reload page' })).toBeVisible();
 }
 
+const SEARCH_SCRIPT = /\/assets\/docs\/search\.js$/;
+/** Record every request for the search palette script. */
+function searchScriptRequests(page: Page): string[] {
+  const urls: string[] = [];
+  page.on('request', (r) => {
+    if (SEARCH_SCRIPT.test(r.url())) urls.push(r.url());
+  });
+  return urls;
+}
+/** Hold the search palette script until the returned function releases it. */
+async function holdSearchScript(page: Page): Promise<() => void> {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(SEARCH_SCRIPT, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+test('search loads on the first click and keeps a query typed while it loads', async ({ page }) => {
+  const requests = searchScriptRequests(page);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await visit(page, 'reference/database/');
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+  const release = await holdSearchScript(page);
+  const trigger = page.locator('[data-search-trigger]');
+  const dialog = page.locator('#search-dialog');
+  const input = page.locator('#search-query');
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect.poll(() => requests.length).toBe(1);
+  await page.keyboard.type('fresh ui tokens');
+  await expect(dialog).toHaveAttribute('data-state', 'idle');
+  release();
+  await expect(dialog).toHaveAttribute('data-state', 'ready');
+  await expect(input).toHaveValue('fresh ui tokens');
+  await input.fill('"qxvplmnoexistzz"');
+  await expect(dialog).toHaveAttribute('data-state', 'empty');
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  await trigger.click();
+  await input.fill('fresh ui tokens');
+  await expect(dialog).toHaveAttribute('data-state', 'ready');
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  expect(requests).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test('search shortcut opens before the script loads, Escape closes it and reopening reuses it', async ({ page }) => {
+  const requests = searchScriptRequests(page);
+  await visit(page, 'web-layer/fresh-ui/');
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+  const release = await holdSearchScript(page);
+  const trigger = page.locator('[data-search-trigger]');
+  const dialog = page.locator('#search-dialog');
+  const input = page.locator('#search-query');
+  await page.keyboard.press('Control+k');
+  await expect(dialog).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect.poll(() => requests.length).toBe(1);
+  await page.keyboard.type('fresh ui tokens');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  release();
+  await page.keyboard.press('Control+k');
+  await expect(dialog).toBeVisible();
+  await expect(input).toHaveValue('fresh ui tokens');
+  await expect(dialog).toHaveAttribute('data-state', 'ready');
+  await page.keyboard.press('Control+k');
+  await expect(dialog).not.toBeVisible();
+  await page.keyboard.press('Control+k');
+  await input.fill('"qxvplmnoexistzz"');
+  await expect(dialog).toHaveAttribute('data-state', 'empty');
+  expect(requests).toHaveLength(1);
+});
+
+test('search shows the unavailable state when its script cannot load and stays usable', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await visit(page, './');
+  await page.route(SEARCH_SCRIPT, (route) => route.abort());
+  const trigger = page.locator('[data-search-trigger]');
+  const dialog = page.locator('#search-dialog');
+  await page.keyboard.press('Control+k');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toHaveAttribute('data-state', 'error');
+  await expect(page.locator('[data-search-status]')).toHaveText(/^Search is unavailable\./);
+  await expect(page.getByRole('button', { name: 'Reload page' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('#search-query')).toBeFocused();
+  await expect(dialog).toHaveAttribute('data-state', 'error');
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('the builder loads the search script only on first use', async ({ page }) => {
+  const requests = searchScriptRequests(page);
+  const response = await page.goto('create/');
+  expect(response?.status()).toBe(200);
+  await expect(page.locator('html[data-builder-ready="true"]')).toBeAttached();
+  await page.waitForLoadState('networkidle');
+  expect(requests).toEqual([]);
+  await page.keyboard.press('Control+k');
+  await expect(page.locator('#search-dialog')).toBeVisible();
+  await page.locator('#search-query').fill('fresh ui tokens');
+  await expect(page.locator('#search-dialog')).toHaveAttribute('data-state', 'ready');
+  expect(requests).toHaveLength(1);
+});
+
 test('diagram twins, accessible names, two-instance IDs and fileTree compatibility', async ({ page }) => {
   await visit(page, './');
   await page.locator('.docs-contract-details > summary').click();

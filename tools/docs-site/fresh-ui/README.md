@@ -62,9 +62,10 @@ are static; publishing the built directory requires no application server.
 
 `payload-budgets.ts` keeps the component CSS ceiling and the builder ceilings together. The site
 build's `check:fresh-ui` measures the static import closure of the builder, preview bootstrap and
-default overview screen, including shared chunks. JavaScript is limited to 120,000 raw / 38,000 gzip bytes;
+default overview screen, including shared chunks. JavaScript is limited to 120,000 raw / 38,600 gzip bytes;
 compact preset metadata to 16,000 raw / 4,000 gzip bytes. Gzip is measured per response. The browser
 budget test also counts the docs shell scripts and every actual script request from the iframe.
+The docs search palette script loads on the first search, so it is never an initial request.
 The full documentation catalog, preset codec and unrelated component examples must remain absent
 from initial requests. Budget negative controls fail raw and gzip independently.
 

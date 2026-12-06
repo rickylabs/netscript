@@ -34,7 +34,7 @@ Deno.test('compileFreshUiA2uiCatalog preserves the shipped wire catalog vocabula
   assertEquals(catalog.catalogId, FRESH_UI_A2UI_CATALOG_ID);
   assertEquals(JSON.stringify(FRESH_UI_A2UI_CATALOG), JSON.stringify(catalog));
 
-  assertEquals(Object.keys(catalog.components).length, 87);
+  assertEquals(Object.keys(catalog.components).length, 104);
 
   for (const [name, schema] of Object.entries(catalog.components)) {
     assertEquals(UAX31_RE.test(name), true, `invalid component name ${name}`);
@@ -218,7 +218,7 @@ Deno.test('all colocated freshUiComponents builders produce nodes validated by A
         variant: 'hero',
         columns: '3',
         delta: 'up',
-        joined: 'true',
+        joined: true,
         label: basicComponents.text({ text: 'Latency' }),
         value: basicComponents.text({ text: dataPath('/latency') }),
       }),

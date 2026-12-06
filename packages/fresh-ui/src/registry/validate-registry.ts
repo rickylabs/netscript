@@ -1,6 +1,7 @@
 import { Ajv } from 'npm:ajv@8.20.0';
 import { itemSchema, registrySchema } from './assets/registry.generated.ts';
 import type { Registry, RegistryItem } from './registry-contract.ts';
+import { assertNoStyleExtensionPromotion, getStyleExtensions } from './style-extensions.ts';
 
 /** Upstream schema URI used by authoring registries and static catalogs. */
 export const REGISTRY_SCHEMA_URL = 'https://ui.shadcn.com/schema/registry.json';
@@ -23,7 +24,10 @@ function registryValidator() {
 
 const validators = registryValidator();
 
-/** Validate an untrusted registry against the published schema and reject duplicate names. */
+/**
+ * Validate an untrusted registry against the published schema, reject duplicate names and check
+ * every source style's extension declarations.
+ */
 export function validateRegistry(value: unknown): Registry {
   const { registry: validate, ajv } = validators;
   if (!validate(value)) throw new Error(`Invalid registry: ${ajv.errorsText(validate.errors)}`);
@@ -33,17 +37,20 @@ export function validateRegistry(value: unknown): Registry {
     assertRegistryName(item.name);
     if (seen.has(item.name)) throw new Error(`Duplicate registry item: ${item.name}`);
     seen.add(item.name);
+    getStyleExtensions(item);
   }
+  assertNoStyleExtensionPromotion(items);
   return { ...value, items };
 }
 
-/** Validate one untrusted item against the pinned published item schema. */
+/** Validate one untrusted item against the pinned item schema and its extension declarations. */
 export function validateRegistryItem(value: unknown): RegistryItem {
   const { item: validate, ajv } = validators;
   if (!validate(value)) {
     throw new Error(`Invalid registry item: ${ajv.errorsText(validate.errors)}`);
   }
   assertRegistryName(value.name);
+  getStyleExtensions(value);
   return value;
 }
 

@@ -16,31 +16,91 @@ export const layout_blocks_1: readonly ComponentContract[] = [
           'chat',
           'docs',
         ],
+        'default': 'dashboard',
       },
-      'breakpoint': {
+      'sidebar': {
         'kind': 'enum',
         'values': [
-          'desktop',
-          'tablet',
-          'mobile',
+          'expanded',
+          'collapsed',
+          'none',
         ],
+        'default': 'expanded',
       },
       'nav': {
-        'kind': 'enum',
-        'values': [
-          'false',
-          'true',
-        ],
+        'kind': 'boolean',
+        'default': true,
       },
       'rail': {
+        'kind': 'boolean',
+        'default': false,
+      },
+      'sidebarVariant': {
         'kind': 'enum',
         'values': [
-          'false',
-          'true',
+          'sidebar',
+          'floating',
+          'inset',
         ],
+        'default': 'sidebar',
+      },
+      'pathname': {
+        'kind': 'text',
+        'required': true,
+      },
+      'navigation': {
+        'kind': 'collection',
+        'required': true,
+      },
+      'brand': {
+        'kind': 'slot',
+        'required': true,
+      },
+      'brandBadge': {
+        'kind': 'slot',
+      },
+      'footer': {
+        'kind': 'slot',
+      },
+      'topbarStart': {
+        'kind': 'slot',
+      },
+      'topbarEnd': {
+        'kind': 'slot',
+      },
+      'topbarBrand': {
+        'kind': 'slot',
       },
       'children': {
         'kind': 'slot',
+        'required': true,
+      },
+      'railContent': {
+        'kind': 'slot',
+      },
+      'mobileRailContent': {
+        'kind': 'slot',
+      },
+      'session': {
+        'kind': 'slot',
+      },
+      'thread': {
+        'kind': 'slot',
+        'description': 'Replaces children in the chat thread when supplied.',
+      },
+      'composer': {
+        'kind': 'slot',
+      },
+      'contentId': {
+        'kind': 'text',
+        'default': 'main-content',
+      },
+      'navLabel': {
+        'kind': 'text',
+        'default': 'Sidebar navigation',
+      },
+      'class': {
+        'kind': 'text',
       },
     },
     'parts': [
@@ -79,7 +139,16 @@ export const layout_blocks_1: readonly ComponentContract[] = [
       },
       {
         'name': 'sidebar-backdrop',
-        'when': 'when the corresponding content or subcomponent is supplied',
+        'when':
+          'Present with navigation; the SidebarToggle island opens it with the mobile drawer.',
+      },
+      {
+        'name': 'rail',
+        'when': 'Corresponding optional content or native disclosure is present.',
+      },
+      {
+        'name': 'mobile-rail',
+        'when': 'Corresponding optional content or native disclosure is present.',
       },
     ],
     'attributes': {
@@ -88,13 +157,6 @@ export const layout_blocks_1: readonly ComponentContract[] = [
           'dashboard',
           'chat',
           'docs',
-        ],
-      },
-      'data-breakpoint': {
-        'values': [
-          'desktop',
-          'tablet',
-          'mobile',
         ],
       },
       'data-nav': {
@@ -109,6 +171,14 @@ export const layout_blocks_1: readonly ComponentContract[] = [
           'true',
         ],
       },
+      'data-sidebar-presentation': {
+        'values': [
+          'expanded',
+          'collapsed',
+          'none',
+        ],
+        'default': 'expanded',
+      },
     },
     'booleans': [
       'nav',
@@ -119,9 +189,67 @@ export const layout_blocks_1: readonly ComponentContract[] = [
         'name': 'children',
         'part': 'content',
       },
+      {
+        'name': 'brand',
+        'part': 'sidebar',
+      },
+      {
+        'name': 'brandBadge',
+        'part': 'sidebar',
+      },
+      {
+        'name': 'footer',
+        'part': 'sidebar',
+      },
+      {
+        'name': 'topbarStart',
+        'part': 'topbar',
+      },
+      {
+        'name': 'topbarEnd',
+        'part': 'topbar',
+      },
+      {
+        'name': 'topbarBrand',
+        'part': 'topbar',
+      },
+      {
+        'name': 'railContent',
+        'part': 'rail',
+      },
+      {
+        'name': 'mobileRailContent',
+        'part': 'mobile-rail',
+      },
+      {
+        'name': 'session',
+        'part': 'session',
+      },
+      {
+        'name': 'thread',
+        'part': 'thread',
+      },
+      {
+        'name': 'composer',
+        'part': 'composer',
+      },
     ],
-    'apg': 'noninteractive presentation',
-    'keyboard': [],
+    'apg': 'native layout with server-rendered navigation and an island-owned off-canvas drawer',
+    'keyboard': [
+      {
+        'key': 'Tab/Shift+Tab',
+        'action':
+          'Follow native links/controls; a closed mobile drawer is hidden and inert, an open drawer receives focus.',
+      },
+      {
+        'key': 'Enter/Space',
+        'action': 'Toggle a navigation group summary or the SidebarToggle button.',
+      },
+      {
+        'key': 'Escape',
+        'action': 'Close the open mobile drawer and return focus to the SidebarToggle.',
+      },
+    ],
     'tokenRoles': [
       'space/page/padding-x|y',
       'space/section/gap',
@@ -129,6 +257,10 @@ export const layout_blocks_1: readonly ComponentContract[] = [
     ],
     'notes': [
       'Native DOM attributes pass through where the implementation accepts them.',
+      'Audited baseline: SidebarShell is the single app-shell/sidebar/top-bar family. nav=false aliases sidebar=none; topbar derives docs/app.',
+      'SSR renders one sidebar. Below the drawer breakpoint it is an off-canvas drawer hidden from first paint; the SidebarToggle island owns open state, inert, focus, Escape and backdrop dismissal. The collapsed icon rail applies only to the desktop layout.',
+      'Whole-shell islands require serializable props/JSX slots. Navigation isActive functions must be defined inside the same island.',
+      'Chat children supply the thread unless thread is supplied; host owns messages, composer and business effects. Desktop rail is280px; mobileRailContent is its explicit mobile path.',
     ],
   },
   {
@@ -359,171 +491,135 @@ export const layout_blocks_1: readonly ComponentContract[] = [
     ],
   },
   {
-    'name': 'stats-grid',
-    'specId': 'L3',
-    'category': 'Layout & blocks',
-    'priority': 'P0',
-    'shipped': true,
-    'props': {
-      'variant': {
-        'kind': 'enum',
-        'values': [
-          'default',
-          'hero',
-        ],
+    name: 'stats-grid',
+    specId: 'L3',
+    category: 'Layout & blocks',
+    priority: 'P0',
+    shipped: true,
+    props: {
+      children: {
+        kind: 'slot',
+        description: 'StatsGrid root content; required on the grid, absent on StatsGrid.Card.',
       },
-      'delta': {
-        'kind': 'enum',
-        'values': [
-          'up',
-          'down',
-          'none',
-        ],
+      columns: {
+        kind: 'enum',
+        values: ['2', '3', '4'],
+        description:
+          'Optional maximum column count, typed as 2 | 3 | 4. Unset retains container-adaptive auto-fit.',
       },
-      'columns': {
-        'kind': 'enum',
-        'values': [
-          '2',
-          '3',
-          '4',
-        ],
+      joined: {
+        kind: 'boolean',
+        default: false,
+        description: 'Root joined strip; cards retain one-pixel dividers when wrapping.',
       },
-      'joined': {
-        'kind': 'enum',
-        'values': [
-          'false',
-          'true',
-        ],
+      variant: {
+        kind: 'enum',
+        values: ['default', 'hero'],
+        default: 'default',
+        description: 'StatsGrid.Card surface.',
       },
-      'children': {
-        'kind': 'slot',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+      delta: {
+        kind: 'enum',
+        values: ['up', 'down', 'none'],
+        default: 'none',
+        description:
+          'StatsGrid.Card decorative direction arrow; the caller conveys its meaning in detail text.',
       },
-      'label': {
-        'kind': 'slot',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+      label: { kind: 'slot', description: 'StatsGrid.Card metric label; required on each card.' },
+      value: { kind: 'slot', description: 'StatsGrid.Card metric value; required on each card.' },
+      detail: {
+        kind: 'slot',
+        description: 'Optional StatsGrid.Card supporting content, including a signed change.',
       },
-      'value': {
-        'kind': 'slot',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+      badge: {
+        kind: 'slot',
+        description:
+          'Optional StatsGrid.Card header badge; native child controls retain their behavior.',
       },
-      'detail': {
-        'kind': 'slot',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+      icon: {
+        kind: 'slot',
+        description:
+          'Optional StatsGrid.Card decorative icon, inert and hidden from assistive technology.',
       },
-      'badge': {
-        'kind': 'slot',
-        'description': 'Supported Utility public prop; native attributes pass through separately.',
+      sparkline: {
+        kind: 'slot',
+        description:
+          'Optional caller-owned decorative content, empty by default and visible only when its theme role enables it.',
       },
-      'icon': {
-        'kind': 'boolean',
+      ticks: {
+        kind: 'slot',
+        description:
+          'Optional caller-owned decorative content, empty by default and visible only when its theme role enables it.',
       },
-      'sparkline': {
-        'kind': 'boolean',
-      },
-      'ticks': {
-        'kind': 'boolean',
-      },
-      'blockbars': {
-        'kind': 'boolean',
+      blockbars: {
+        kind: 'slot',
+        description:
+          'Optional caller-owned decorative content, empty by default and visible only when its theme role enables it.',
       },
     },
-    'parts': [
-      {
-        'name': 'root',
-      },
-      {
-        'name': 'card',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'header',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'label',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'badge',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'body',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'value',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'detail',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'sparkline',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'ticks',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
-      {
-        'name': 'blockbars',
-        'when': 'when the corresponding content or subcomponent is supplied',
-      },
+    parts: [
+      { name: 'root' },
+      ...['card', 'header', 'body', 'label', 'value'].map((name) => ({
+        name,
+        when: 'StatsGrid.Card is supplied',
+      })),
+      ...['badge', 'detail', 'icon', 'sparkline', 'ticks', 'blockbars'].map((name) => ({
+        name,
+        when: 'the corresponding StatsGrid.Card slot is supplied',
+      })),
+      { name: 'delta', when: 'detail is supplied and delta is up or down' },
     ],
-    'attributes': {
-      'data-variant': {
-        'values': [
-          'default',
-          'hero',
-        ],
-      },
-      'data-delta': {
-        'values': [
-          'up',
-          'down',
-          'none',
-        ],
-      },
+    attributes: {
       'data-columns': {
-        'values': [
-          '2',
-          '3',
-          '4',
-        ],
+        values: ['2', '3', '4'],
+        description: 'Only emitted when an explicit column cap is supplied.',
       },
-      'data-joined': {
-        'values': [
-          'false',
-          'true',
-        ],
-      },
+      'data-joined': { values: ['false', 'true'], default: 'false' },
+      'data-variant': { values: ['default', 'hero'], default: 'default', parts: ['card'] },
+      'data-delta': { values: ['up', 'down', 'none'], default: 'none', parts: ['card'] },
     },
-    'booleans': [
-      'badge',
-      'icon',
-      'detail',
-      'sparkline',
-      'ticks',
-      'blockbars',
+    booleans: ['joined'],
+    slots: [
+      { name: 'children', part: 'root' },
+      ...['label', 'value', 'detail', 'badge', 'icon', 'sparkline', 'ticks', 'blockbars'].map((
+        name,
+      ) => ({ name, part: name })),
     ],
-    'slots': [],
-    'apg': 'noninteractive presentation',
-    'keyboard': [],
-    'tokenRoles': [
-      'destructive/text',
-      'primary/default',
-      'primary/fg',
+    apg: 'noninteractive presentation with native child controls',
+    keyboard: [{
+      key: 'Tab/Shift+Tab',
+      action:
+        'Move through caller-owned native controls in source order; the grid and cards add no tab stops.',
+    }],
+    tokenRoles: [
+      'kpi/bg-1|2|3|4',
+      'kpi/border',
+      'kpi/border-top',
+      'kpi/border-right',
+      'kpi/border-bottom',
+      'kpi/border-left',
+      'kpi/first-left',
+      'kpi/gap',
+      'kpi/pad-x',
       'radius/card',
       'space/card/padding',
-      'success/text',
       'text/fg',
       'text/muted',
+      'primary/default',
+      'primary/fg',
+      'success/text',
+      'destructive/text',
+      'deco/sparkline',
+      'deco/ticks',
+      'deco/blockbars',
     ],
-    'notes': [
-      'Native DOM attributes pass through where the implementation accepts them.',
+    notes: [
+      'Native DOM attributes pass through; owned contract markers take precedence.',
+      'Root columns/joined and Card variant/delta are independent axes. The default grid remains container-adaptive rather than viewport-driven.',
+      'Figma visibility booleans map to optional Renderable slots; empty slots render no part. Decorations are inert, aria-hidden and hidden without layout space when disabled by the theme.',
+      'The card retains ns-card styling compatibility but owns its native element; Card-owned state and size axes do not leak into this scope.',
+      'The category ledger wins: joined strips have an outer top/right/bottom rule, per-card left dividers and zero card radius.',
+      'Series, tone and deltaTone promotions belong to the owner-approved phase after the Utility canary.',
     ],
   },
 ];
