@@ -75,7 +75,7 @@ function rampStepKey(token: DesignToken): number {
   return trailing ? Number(trailing[1]) : Number.POSITIVE_INFINITY;
 }
 
-/** Options controlling theme-aware ramp ordering and exclusion on `/design/tokens`. */
+/** Options controlling theme-aware ramp ordering on `/design/tokens`. */
 export interface DeriveColorRampsOptions {
   /** Active preset language (for example `'studio'`, `'ns-one'`, `'terminal'`). */
   readonly language?: string;
@@ -83,32 +83,21 @@ export interface DeriveColorRampsOptions {
 
 /**
  * Derive primitive color ramps directly from the app's tokens in deterministic display order:
- * the active theme's own ramps first, then any additional or app-added ramps alphabetically.
- * Legacy NS One `copper` is excluded on Studio presets unless explicitly referenced by a semantic token.
+ * the active theme's own ramps first, then any remaining unused or app-added ramps alphabetically.
+ * Every manifest ramp is preserved so `/design/tokens` remains a complete token reference.
  */
 export function deriveColorRamps(
   tokens: readonly DesignToken[],
   options: DeriveColorRampsOptions = {},
 ): readonly ColorRamp[] {
   const groups = new Map<string, DesignToken[]>();
-  const referencedRamps = new Set<string>();
   for (const token of tokens) {
-    if (token.path[0] === 'color') {
-      const rampName = token.path[1];
-      if (!rampName) continue;
-      const entries = groups.get(rampName) ?? [];
-      entries.push(token);
-      groups.set(rampName, entries);
-      continue;
-    }
-    for (const match of token.value.matchAll(/--ns-([a-z-]+?)-\d+/g)) {
-      referencedRamps.add(match[1]);
-    }
-  }
-
-  // Studio Utility is sharp monochrome Swiss + red only in logo/errors — never feature legacy copper.
-  if (options.language === 'studio' && !referencedRamps.has('copper')) {
-    groups.delete('copper');
+    if (token.path[0] !== 'color') continue;
+    const rampName = token.path[1];
+    if (!rampName) continue;
+    const entries = groups.get(rampName) ?? [];
+    entries.push(token);
+    groups.set(rampName, entries);
   }
 
   const themePriority = THEME_RAMP_ORDER[options.language ?? ''] ?? THEME_RAMP_ORDER.default;

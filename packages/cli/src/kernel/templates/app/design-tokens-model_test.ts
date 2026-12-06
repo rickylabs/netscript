@@ -143,7 +143,7 @@ Deno.test('/design/tokens derives color ramps dynamically from app tokens with k
   }
 });
 
-Deno.test('/design/tokens orders shipped manifest ramps with active theme ramps first and omits copper on Studio Utility', async () => {
+Deno.test('/design/tokens orders active theme ramps first and places unused ramps after them', async () => {
   const shipped = JSON.parse(await Deno.readTextFile(SHIPPED_MANIFEST_PATH));
   const { dir, mod } = await loadRenderedModelModule(shipped);
   try {
@@ -152,10 +152,11 @@ Deno.test('/design/tokens orders shipped manifest ramps with active theme ramps 
       defaultModel.colorRamps.map((ramp) => ramp.name),
       ['gray', 'copper', 'teal', 'slate', 'red', 'amber'],
     );
+    assertEquals(defaultModel.colorRamps.length, shipped.ramps.length);
 
     const studioModel = mod.createDesignTokenModel('studio-utility');
     const names = studioModel.colorRamps.map((ramp) => ramp.name);
-    assertEquals(names.includes('copper'), false, 'Studio Utility must not feature legacy copper');
+    assertEquals(names.length, shipped.allRamps.length);
     assertEquals(names.slice(0, 3), ['gray', 'paper', 'swiss-red']);
     const studioOwn = [
       'gray',
@@ -170,6 +171,11 @@ Deno.test('/design/tokens orders shipped manifest ramps with active theme ramps 
     ].filter((name) => names.includes(name));
     const rest = names.slice(studioOwn.length);
     assertEquals(names.slice(0, studioOwn.length), studioOwn);
+    assertEquals(
+      rest.includes('copper'),
+      true,
+      'copper stays in the manifest reference after the active theme ramps',
+    );
     assertEquals(rest, [...rest].sort());
   } finally {
     await Deno.remove(dir, { recursive: true });
