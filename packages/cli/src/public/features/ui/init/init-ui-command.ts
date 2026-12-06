@@ -5,6 +5,7 @@ import {
   TOKEN_CONFIG_FILE,
   TOKEN_PRESET_FILE,
 } from '../../../../kernel/domain/tokens/token-config.ts';
+import { createPathContainment } from '../../../../kernel/application/paths/path-containment.ts';
 import { applyUiPreset } from '../../../../kernel/application/ui/v2/presets/apply-preset.ts';
 import { installUiRegistry } from '../../../../kernel/application/ui/v2/install-registry.ts';
 import type { UiRegistryDependencies } from '../../../../kernel/application/ui/v2/registry-client.ts';
@@ -74,11 +75,12 @@ export function createUiInitCommand(
         return;
       }
       const fs = dependencies.installDependencies.fs;
+      const project = await createPathContainment(projectRoot, { fs });
       const configured = (await Promise.all([
         UI_CONFIG_FILE,
         TOKEN_CONFIG_FILE,
         join(TOKEN_ASSET_DIR, TOKEN_PRESET_FILE),
-      ].map((path) => fs.exists(join(projectRoot, path))))).some(Boolean);
+      ].map(async (path) => fs.exists((await project.resolve(path)).path)))).some(Boolean);
       const result = await installUiRegistry({
         root: projectRoot,
         names: DEFAULT_UI_INIT_ITEMS,

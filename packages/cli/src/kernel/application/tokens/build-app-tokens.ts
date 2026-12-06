@@ -6,8 +6,8 @@ import {
 } from '../../domain/tokens/token-config.ts';
 import {
   type AppTokenDependencies,
-  appTokenPath,
   assertTokenApp,
+  createTokenContainment,
   readTokenConfig,
   readTokenOverride,
   readTokenSources,
@@ -19,7 +19,8 @@ export async function isHeadlessProject(
   root: string,
   fs: AppTokenDependencies['fs'],
 ): Promise<boolean> {
-  const denoJsonPath = join(root, 'deno.json');
+  const project = await createTokenContainment(root, fs);
+  const denoJsonPath = (await project.resolve('deno.json')).path;
   if (await fs.exists(denoJsonPath)) {
     try {
       const parsed = JSON.parse(await fs.readFile(denoJsonPath)) as {
@@ -35,7 +36,7 @@ export async function isHeadlessProject(
   return false;
 }
 
-/** Validate the entire build before replacing the declared generated application assets. */
+/** Validate the entire build and prove every path before replacing generated application assets. */
 export async function buildAppTokens(
   input: {
     readonly root: string;
@@ -56,11 +57,12 @@ export async function buildAppTokens(
   if (input.apiOnly || input.headless || await isHeadlessProject(input.root, fs)) {
     return { preset: input.preset ?? 'none', files: [], skipped: true };
   }
-  await assertTokenApp(input.root, fs);
-  const config = await readTokenConfig(input.root, fs);
+  const project = await createTokenContainment(input.root, fs);
+  await assertTokenApp(input.root, fs, project);
+  const config = await readTokenConfig(input.root, fs, project);
   const defaults = await tokenEngine.defaults();
   let preset = input.preset ?? config?.preset;
-  const presetPath = join(input.root, TOKEN_ASSET_DIR, TOKEN_PRESET_FILE);
+  const presetPath = (await project.resolve(join(TOKEN_ASSET_DIR, TOKEN_PRESET_FILE))).path;
   if (!preset && await fs.exists(presetPath)) {
     const existing = JSON.parse(await fs.readFile(presetPath));
     if (typeof existing?.id !== 'string') throw new Error('Invalid generated theme-preset.json');
@@ -68,14 +70,21 @@ export async function buildAppTokens(
   }
   preset ??= defaults.preset;
   if (!defaults.presets.includes(preset)) throw new Error(`Unknown token preset: ${preset}`);
-  const overridePath = input.override ?? config?.override ??
-    (!config && await fs.exists(join(input.root, TOKEN_OVERRIDE_FILE))
-      ? TOKEN_OVERRIDE_FILE
-      : undefined);
+  let overridePath = input.override ?? config?.override;
+  if (!overridePath && !config) {
+    const conventional = (await project.resolve(TOKEN_OVERRIDE_FILE)).path;
+    if (await fs.exists(conventional)) overridePath = TOKEN_OVERRIDE_FILE;
+  }
   const sources = config?.sourceRoot
-    ? await readTokenSources(input.root, config.sourceRoot, fs)
+    ? await readTokenSources(input.root, config.sourceRoot, fs, project)
     : undefined;
-  const override = await readTokenOverride(input.root, overridePath, fs);
+  const override = await readTokenOverride(input.root, overridePath, fs, project);
+  const outputFiles = input.guestTokens === false
+    ? await tokenEngine.outputFiles(input.previews, { guestTokens: false })
+    : await tokenEngine.outputFiles(input.previews);
+  const files = outputFiles.map(tokenOutputFile);
+  // Prove every planned output destination through the shared resolver before building or writing.
+  const resolvedOutputs = await Promise.all(files.map((file) => project.resolve(file)));
   const buildOptions = {
     preset,
     sources,
@@ -84,17 +93,12 @@ export async function buildAppTokens(
     ...(input.guestTokens === false ? { guestTokens: false } : {}),
   };
   const result = await tokenEngine.build(buildOptions);
-  const outputFiles = input.guestTokens === false
-    ? await tokenEngine.outputFiles(input.previews, { guestTokens: false })
-    : await tokenEngine.outputFiles(input.previews);
   for (const name of outputFiles) {
     if (typeof result.files[name] !== 'string') throw new Error(`Token engine omitted ${name}`);
-    appTokenPath(input.root, tokenOutputFile(name));
   }
-  const files = outputFiles.map(tokenOutputFile);
   for (let index = 0; index < files.length; index++) {
     await fs.writeFile(
-      appTokenPath(input.root, files[index]),
+      resolvedOutputs[index].path,
       result.files[outputFiles[index]],
     );
   }

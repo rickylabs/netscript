@@ -1,0 +1,101 @@
+import type { BrandRadiusPreset, BrandThemeResult } from '@netscript/fresh-ui/tokens';
+import type { FileSystemPort } from '../../../ports/file-system-port.ts';
+import type { TokenEnginePort } from '../../../ports/token-engine-port.ts';
+import type { UiRegistryPathPort } from '../../../ports/ui-registry-port.ts';
+import { createPathContainment } from '../../paths/path-containment.ts';
+import { assertTokenApp } from '../../tokens/token-files.ts';
+import { readUiConfig } from '../v2/config-lock.ts';
+import { planUiWrites } from '../v2/ui-write-plan.ts';
+
+/** Collaborators for applying brand theme knobs to a Fresh application. */
+export interface ApplyBrandThemeDependencies {
+  readonly fs: FileSystemPort;
+  readonly tokenEngine?: TokenEnginePort;
+  readonly paths?: UiRegistryPathPort;
+}
+
+/** Input for `netscript ui:theme` brand knob generation. */
+export interface ApplyBrandThemeInput {
+  readonly root: string;
+  readonly primary?: string;
+  readonly radius?: BrandRadiusPreset;
+  readonly font?: string;
+  readonly dryRun?: boolean;
+}
+
+/** Validated outcome of `applyBrandTheme`. */
+export interface ApplyBrandThemeResult {
+  readonly target: string;
+  readonly dryRun: boolean;
+  readonly changed: boolean;
+  readonly brand: BrandThemeResult;
+}
+
+const RADIUS_PRESETS: readonly BrandRadiusPreset[] = ['sharp', 'default', 'soft'];
+
+/** Validate a CLI `--radius` argument against the allowed brand radius presets. */
+export function parseBrandRadiusPreset(value: string): BrandRadiusPreset {
+  if ((RADIUS_PRESETS as readonly string[]).includes(value)) {
+    return value as BrandRadiusPreset;
+  }
+  throw new Error(
+    `Invalid --radius "${value}": expected one of ${RADIUS_PRESETS.join(', ')}.`,
+  );
+}
+
+/**
+ * Rewrite only the brand knobs (`--primary`, `--radius`, `--font`) in an application's
+ * `assets/tokens.css`, preserving every other token and validating WCAG AA contrast before any
+ * write. Never adds a theme item or mutates unrelated files.
+ */
+export async function applyBrandTheme(
+  input: ApplyBrandThemeInput,
+  dependencies: ApplyBrandThemeDependencies,
+): Promise<ApplyBrandThemeResult> {
+  if (input.primary === undefined && input.radius === undefined && input.font === undefined) {
+    throw new Error(
+      'Specify at least one brand knob: --primary <color>, --radius sharp|default|soft, or --font <family>.',
+    );
+  }
+  if (input.radius !== undefined) {
+    parseBrandRadiusPreset(input.radius);
+  }
+
+  const { fs, tokenEngine } = dependencies;
+  const project = await createPathContainment(input.root, { fs });
+  await assertTokenApp(input.root, fs, project);
+
+  const config = await readUiConfig(input.root, fs);
+  const target = `${config.aliases.assets}/tokens.css`;
+  const contained = await project.resolve(target);
+  if (!await fs.exists(contained.path)) {
+    throw new Error(
+      `Missing ${target}. Run \`netscript ui:init\` or \`netscript tokens build\` first.`,
+    );
+  }
+  const existingCss = await fs.readFile(contained.path);
+
+  const brand = tokenEngine?.generateBrandTheme
+    ? await tokenEngine.generateBrandTheme({
+      existingCss,
+      primary: input.primary,
+      radius: input.radius,
+      font: input.font,
+    })
+    : (await import('@netscript/fresh-ui/tokens')).generateBrandTheme({
+      existingCss,
+      primary: input.primary,
+      radius: input.radius,
+      font: input.font,
+    });
+
+  const changed = brand.css !== existingCss;
+  const dryRun = Boolean(input.dryRun);
+  if (!dryRun && changed) {
+    const plan = planUiWrites(input.root, fs);
+    await plan.fs.writeFile(contained.path, brand.css);
+    await plan.commit(dependencies.paths);
+  }
+
+  return { target, dryRun, changed, brand };
+}

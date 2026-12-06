@@ -329,6 +329,7 @@ Deno.test('chart and syntax coverage cannot disappear or weaken behind generic n
       ...coverage,
       pairs: [
         ...coverage.pairs,
+        { id: 'ring/card', foreground: 'ring', background: ['card'], minimum: 3 },
         { id: 'fg/code-bg', foreground: 'fg', background: ['code-bg'], minimum: 4.5 },
         { id: 'fg/card-bg', foreground: 'fg', background: ['card-bg'], minimum: 4.5 },
         ...pairs,
@@ -404,7 +405,14 @@ Deno.test('owning language chart surfaces and Studio intermediates cannot be omi
       background: [name],
       minimum: 3 as const,
     }));
-    const complete = { ...coverage, pairs: [...coverage.pairs, ...chartPairs] };
+    const complete = {
+      ...coverage,
+      pairs: [
+        ...coverage.pairs,
+        { id: 'ring/card', foreground: 'ring', background: ['card'], minimum: 3 as const },
+        ...chartPairs,
+      ],
+    };
     assertTokenContrast(evaluateTokenContrast([candidate], complete, [], tokenContrastColor));
     for (const pair of chartPairs) {
       assertThrows(
@@ -427,4 +435,91 @@ Deno.test('owning language chart surfaces and Studio intermediates cannot be omi
       'Invalid contrast pair',
     );
   }
+});
+
+Deno.test('focus ring coverage requires both bg and surface (and card) whenever declared', () => {
+  const base = context();
+  const withSurfaces: TokenContextOutput = {
+    ...base,
+    tokens: {
+      ...base.tokens,
+      surface: { ...base.tokens.bg, cssVar: '--ns-surface' },
+      card: { ...base.tokens.bg, cssVar: '--ns-card' },
+    },
+  };
+  const complete: TokenContrastCoverage = {
+    ...coverage,
+    pairs: [
+      ...coverage.pairs,
+      { id: 'ring/surface', foreground: 'ring', background: ['surface'], minimum: 3 },
+      { id: 'ring/card', foreground: 'ring', background: ['card'], minimum: 3 },
+    ],
+  };
+  assertTokenContrast(evaluateTokenContrast([withSurfaces], complete, [], tokenContrastColor));
+  for (const missing of ['ring/bg', 'ring/surface', 'ring/card']) {
+    const incomplete: TokenContrastCoverage = {
+      ...complete,
+      pairs: complete.pairs.filter((pair) => pair.id !== missing),
+    };
+    assertThrows(
+      () => evaluateTokenContrast([withSurfaces], incomplete, [], tokenContrastColor),
+      Error,
+      'Missing focus ring contrast coverage',
+    );
+  }
+});
+
+Deno.test('all 24 shipped presets pass CSS *-fg (>= 4.5:1) and focus ring (>= 3:1) contrast in Light and Dark', async () => {
+  const {
+    TOKEN_PRESETS,
+    assertTokensCssContrast,
+    checkTokensCssContrast,
+  } = await import('../../tokens.ts');
+  for (const preset of TOKEN_PRESETS) {
+    const css = await Deno.readTextFile(
+      new URL(`../../registry/theme/presets/${preset.id}.css`, import.meta.url),
+    );
+    const report = checkTokensCssContrast(css);
+    assertEquals(report.checks >= 90, true, `${preset.id} checked ${report.checks}`);
+    assertEquals(report.failures, [], `${preset.id} CSS contrast failures`);
+    assertTokensCssContrast(report);
+    for (const scheme of ['light', 'dark'] as const) {
+      for (const pair of ['primary-fg/primary', 'ring/bg', 'ring/surface', 'ring/card']) {
+        assertEquals(
+          report.results.some((row) => row.scheme === scheme && row.pair === pair && row.passed),
+          true,
+          `${preset.id}/${scheme} missing passing ${pair}`,
+        );
+      }
+    }
+  }
+});
+
+Deno.test('CSS contrast checker rejects failing *-fg (< 4.5:1) and ring (< 3:1) in Light or Dark', async () => {
+  const { assertTokensCssContrast, checkTokensCssContrast } = await import('../../tokens.ts');
+  const studioCss = await Deno.readTextFile(
+    new URL('../../registry/theme/presets/studio-utility.css', import.meta.url),
+  );
+
+  const badFgLight =
+    `${studioCss}\n:root,\n[data-theme='studio'][data-flavor='utility']:not([data-scheme='dark']) {\n  --ns-primary: #2563eb;\n  --ns-primary-fg: #3b82f6;\n}\n`;
+  const fgReport = checkTokensCssContrast(badFgLight);
+  assertEquals(
+    fgReport.failures.some((row) => row.scheme === 'light' && row.pair === 'primary-fg/primary'),
+    true,
+  );
+  assertThrows(() => assertTokensCssContrast(fgReport), Error, 'primary-fg');
+
+  const badRingDark =
+    `${studioCss}\n[data-theme='studio'][data-flavor='utility'][data-scheme='dark'] {\n  --ns-ring: #1e1e21;\n}\n`;
+  const ringReport = checkTokensCssContrast(badRingDark);
+  assertEquals(
+    ringReport.failures.some((row) => row.scheme === 'dark' && row.pair === 'ring/bg'),
+    true,
+  );
+  assertEquals(
+    ringReport.failures.some((row) => row.scheme === 'dark' && row.pair === 'ring/surface'),
+    true,
+  );
+  assertThrows(() => assertTokensCssContrast(ringReport), Error, '--ns-ring');
 });

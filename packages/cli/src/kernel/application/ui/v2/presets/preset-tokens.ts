@@ -1,6 +1,6 @@
 import { basename, relative, resolve } from '@std/path';
 import { buildAppTokens } from '../../../tokens/build-app-tokens.ts';
-import { readTokenConfig } from '../../../tokens/token-files.ts';
+import { createTokenContainment, readTokenConfig } from '../../../tokens/token-files.ts';
 import {
   TOKEN_ASSET_DIR,
   TOKEN_CONFIG_FILE,
@@ -34,6 +34,9 @@ export async function stageUiPresetTokens(input: {
       readFile: (path) => plan.fs.readFile(map(path)),
       exists: (path) => plan.fs.exists(map(path)),
       stat: (path) => plan.fs.stat(map(path)),
+      ...(plan.fs.physicalPath
+        ? { physicalPath: (path: string) => plan.fs.physicalPath!(map(path)) }
+        : {}),
       writeFile: async (path, content) => {
         const font = basename(path) === 'fonts.json';
         if (only.size && !(font ? only.has('font') : only.has('theme'))) return;
@@ -44,13 +47,16 @@ export async function stageUiPresetTokens(input: {
     },
   });
   if (!only.size || only.has('theme')) {
-    const previous = await readTokenConfig(root, plan.fs);
-    const override = previous?.override ??
-      (!previous && await plan.fs.exists(resolve(root, TOKEN_OVERRIDE_FILE))
-        ? TOKEN_OVERRIDE_FILE
-        : undefined);
+    const project = await createTokenContainment(root, plan.fs);
+    const previous = await readTokenConfig(root, plan.fs, project);
+    let override = previous?.override;
+    if (!override && !previous) {
+      const conventional = (await project.resolve(TOKEN_OVERRIDE_FILE)).path;
+      if (await plan.fs.exists(conventional)) override = TOKEN_OVERRIDE_FILE;
+    }
+    const configPath = (await project.resolve(TOKEN_CONFIG_FILE)).path;
     await plan.fs.writeFile(
-      resolve(root, TOKEN_CONFIG_FILE),
+      configPath,
       JSON.stringify(
         { ...previous, version: 1, preset: result.preset, ...(override ? { override } : {}) },
         null,

@@ -31,6 +31,15 @@ export interface SemanticIntent {
   readonly tokens: readonly DesignToken[];
 }
 
+const KNOWN_RAMP_ORDER: readonly string[] = [
+  'gray',
+  'copper',
+  'teal',
+  'slate',
+  'red',
+  'amber',
+];
+
 const INTENT_ORDER = [
   'primary',
   'secondary',
@@ -58,6 +67,51 @@ const FOUNDATION_ORDER = [
   'ring',
 ] as const;
 
+function rampStepKey(token: DesignToken): number {
+  const segment = token.path[2];
+  if (segment !== undefined) {
+    const parsed = Number(segment);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  const trailing = token.name.match(/(\d+)$/);
+  return trailing ? Number(trailing[1]) : Number.POSITIVE_INFINITY;
+}
+
+/**
+ * Derive primitive color ramps directly from the app's tokens in deterministic display order:
+ * known ramps first, then any additional or app-added ramps alphabetically.
+ */
+export function deriveColorRamps(tokens: readonly DesignToken[]): readonly ColorRamp[] {
+  const groups = new Map<string, DesignToken[]>();
+  for (const token of tokens) {
+    if (token.path[0] !== 'color') continue;
+    const rampName = token.path[1];
+    if (!rampName) continue;
+    const entries = groups.get(rampName) ?? [];
+    entries.push(token);
+    groups.set(rampName, entries);
+  }
+
+  const knownIndex = new Map(KNOWN_RAMP_ORDER.map((name, index) => [name, index]));
+  const orderedNames = [...groups.keys()].sort((left, right) => {
+    const leftKnown = knownIndex.get(left);
+    const rightKnown = knownIndex.get(right);
+    if (leftKnown !== undefined && rightKnown !== undefined) return leftKnown - rightKnown;
+    if (leftKnown !== undefined) return -1;
+    if (rightKnown !== undefined) return 1;
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
+
+  return orderedNames.map((name) => ({
+    name,
+    steps: [...groups.get(name)!].sort((left, right) => {
+      const diff = rampStepKey(left) - rampStepKey(right);
+      if (diff !== 0) return diff;
+      return left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
+    }),
+  }));
+}
+
 /** Build a request-local projection; static manifest data is never changed. */
 export function createDesignTokenModel(presetId: keyof typeof manifest.presets) {
   const preset = manifest.presets[presetId];
@@ -74,9 +128,7 @@ export function createDesignTokenModel(presetId: keyof typeof manifest.presets) 
     cssVar: token.cssVar,
     path: token.path,
   }));
-  const byName = new Map(allTokens.map((token) => [token.name, token]));
   const tokensIn = (group: string) => allTokens.filter((token) => token.path[0] === group);
-  const rampDefinitions = presetId === manifest.defaultPreset ? manifest.ramps : manifest.allRamps;
   /** Sorts spacing tokens by their resolved pixel size. */
   function spaceSize(token: DesignToken): number {
     if (token.value.endsWith('px')) return Number.parseFloat(token.value);
@@ -90,13 +142,8 @@ export function createDesignTokenModel(presetId: keyof typeof manifest.presets) 
     total: allTokens.length,
   } as const;
 
-  /** Primitive color ramps in display order. */
-  const colorRamps: readonly ColorRamp[] = rampDefinitions.map((ramp) => ({
-    name: ramp.name,
-    steps: ramp.steps.map((name) => byName.get(name)).filter((token): token is DesignToken =>
-      token !== undefined
-    ),
-  }));
+  /** Primitive color ramps derived from the app's tokens in deterministic display order. */
+  const colorRamps: readonly ColorRamp[] = deriveColorRamps(allTokens);
 
   /** Theme-independent semantic foundation tokens (surfaces, text, borders). */
   const foundationTokens: readonly DesignToken[] = FOUNDATION_ORDER.map(

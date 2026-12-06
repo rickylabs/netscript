@@ -164,6 +164,20 @@ export function assertContrastCoverage(
         )
       ) throw new Error(`Missing control/focus contrast coverage: ${context.preset.id}/${role}`);
     }
+    for (const background of ['bg', 'surface', 'card']) {
+      if (context.tokens[background]?.type !== 'color') continue;
+      if (
+        !coverage.pairs.some((pair) =>
+          applies(pair, context) && pair.foreground === 'ring' &&
+          pair.background.length === 1 && pair.background[0] === background &&
+          pair.minimum === CONTROL_CONTRAST_MINIMUM
+        )
+      ) {
+        throw new Error(
+          `Missing focus ring contrast coverage: ${context.preset.id}/${context.scheme}/ring/${background}`,
+        );
+      }
+    }
     for (
       const name of Object.keys(context.tokens).filter((name) => foregroundRole(name, context))
     ) {

@@ -1,3 +1,9 @@
+import type {
+  BrandThemeInput,
+  BrandThemeResult,
+  CssTokenContrastReport,
+} from '@netscript/fresh-ui/tokens';
+
 /** Raw DTCG documents keep compiler implementation types outside the CLI port. */
 export interface TokenEngineBuildOptions {
   readonly preset?: string;
@@ -19,6 +25,10 @@ export interface TokenEngineDefaults {
 export interface TokenEnginePort {
   /** Convert validated Figma transport with the public shared importer, without filesystem IO. */
   figmaSources?(bundle: unknown): Promise<Readonly<Record<string, string>>>;
+  /** Validate foreground/background and focus-ring contrast in compiled `assets/tokens.css`. */
+  checkCssContrast?(css: string): Promise<CssTokenContrastReport>;
+  /** Rewrite only the brand knobs in `assets/tokens.css`, enforcing WCAG AA contrast. */
+  generateBrandTheme?(input: BrandThemeInput): Promise<BrandThemeResult>;
   outputFiles(
     previews?: boolean,
     options?: { readonly guestTokens?: boolean },

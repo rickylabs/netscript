@@ -58,3 +58,47 @@ export {
   type McpUiStyleVariables,
 } from './src/tokens/guest/mcp-ui-style-keys.ts';
 export { resolveMcpUiHostStyles } from './src/tokens/guest/resolve-mcp-ui-styles.ts';
+export {
+  assertTokenContrast,
+  evaluateTokenContrast,
+} from './src/tokens/domain/check-token-contrast.ts';
+export {
+  CONTROL_CONTRAST_MINIMUM,
+  INACTIVE_COMPONENT_CONTRAST,
+  TEXT_CONTRAST_MINIMUM,
+} from './src/tokens/domain/contrast-contract.ts';
+export type {
+  TokenContrastCoverage,
+  TokenContrastExclusion,
+  TokenContrastExemptResult,
+  TokenContrastMeasurement,
+  TokenContrastPair,
+  TokenContrastPort,
+  TokenContrastReport,
+  TokenContrastResult,
+} from './src/tokens/domain/contrast-contract.ts';
+export {
+  BRAND_RADIUS_PRESETS,
+  BRAND_THEME_END_MARKER,
+  BRAND_THEME_START_MARKER,
+} from './src/tokens/domain/css-contrast-contract.ts';
+export type {
+  BrandRadiusPreset,
+  BrandThemeInput,
+  BrandThemeResult,
+  CssContrastFailure,
+  CssContrastMeasurement,
+  CssTokenContrastReport,
+  CssTokenScheme,
+} from './src/tokens/domain/css-contrast-contract.ts';
+export {
+  assertTokensCssContrast,
+  checkTokenContrast,
+  checkTokensCssContrast,
+  resolveCssSchemeTokens,
+} from './src/tokens/adapters/css-token-contrast.ts';
+export type {
+  ActiveCssPresetContext,
+  ParsedCssRule,
+} from './src/tokens/adapters/css-token-contrast.ts';
+export { generateBrandTheme, stripBrandThemeBlock } from './src/tokens/adapters/brand-theme.ts';
