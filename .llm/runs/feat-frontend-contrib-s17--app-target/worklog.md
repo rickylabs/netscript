@@ -115,5 +115,6 @@ Every required proof was verified to FAIL (`exit=1`) when the corresponding guar
   - `plugins/sagas` tests: exit `0` (`192 passed, 0 failed, 5 ignored`)
   - `packages/cli` tests: exit `1` (`3,490 passed, 4 failed, 3 ignored`; 0 non-Chrome failures — all 4 are host-missing-Chrome browser tests in `generated-browser-conformance_test.ts` [lines 56, 198, 217] and `generated-client-cache_test.ts` [line 41])
   - All 6 `check:*` carriers, `docs:accuracy` (`115/115`), `docs:exports-drift`, `docs/site check:links`, `quality:cli`, `quality:scan`, `arch:check`, doctrine ×3 (`plugin: 4`, `ai: 5`, `cli: 74`), `doclint-sweep` (`{}`), codename test, and type-checks: all exit `0`.
+- **CI Follow-Up (`release:preflight self-imports`):** Updated `scanSelfImportSource` in `.llm/tools/release/preflight-text-imports.ts` to skip `import`/`export` statements whose statement start falls inside a Babel `template` token range (fail-closed on parse errors), added failing-first + negative-control tests in `.llm/tools/release/preflight-text-imports_test.ts`, and verified `deno task release:preflight`, preflight tests, `plugin-resource-scaffold_test.ts`, and `plugins/ai check` all exit `0`.
 
 

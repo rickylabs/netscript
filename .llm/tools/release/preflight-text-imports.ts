@@ -96,8 +96,23 @@ const sourceTokenSchema = z.object({
   type: z.union([z.string(), z.object({ label: z.string() })]),
 });
 
-/** Let the upstream TypeScript tokenizer distinguish stored source from executable expressions. */
-function sourceDataRanges(source: string, path: string): SourceDataRange[] {
+const sourceDataTokenKinds: ReadonlySet<string> = new Set([
+  'string',
+  'template',
+  'regexp',
+  'jsxText',
+  'CommentLine',
+  'CommentBlock',
+]);
+
+const templateLiteralTokenKinds: ReadonlySet<string> = new Set(['template']);
+
+/** Let the upstream TypeScript tokenizer classify selected token ranges; fail closed on parse errors. */
+function sourceTokenRanges(
+  source: string,
+  path: string,
+  kinds: ReadonlySet<string>,
+): SourceDataRange[] {
   try {
     const result = parse(source, {
       sourceType: 'unambiguous',
@@ -113,15 +128,23 @@ function sourceDataRanges(source: string, path: string): SourceDataRange[] {
     const tokens = z.array(sourceTokenSchema).parse(result.tokens ?? []);
     return tokens.filter((token) => {
       const kind = typeof token.type === 'string' ? token.type : token.type.label;
-      return ['string', 'template', 'regexp', 'jsxText', 'CommentLine', 'CommentBlock'].includes(
-        kind,
-      );
+      return kinds.has(kind);
     }).map(({ start, end }) => ({ start, end }));
   } catch {
     // Unclassified syntax retains every candidate match; parser failure cannot suppress a read.
     // Deno's separate source check owns syntax validity.
     return [];
   }
+}
+
+/** Let the upstream TypeScript tokenizer distinguish stored source from executable expressions. */
+function sourceDataRanges(source: string, path: string): SourceDataRange[] {
+  return sourceTokenRanges(source, path, sourceDataTokenKinds);
+}
+
+/** Return Babel `template` token ranges so stub template literals do not trip self-import checks. */
+function templateLiteralRanges(source: string, path: string): SourceDataRange[] {
+  return sourceTokenRanges(source, path, templateLiteralTokenKinds);
 }
 
 function isSourceDataAt(ranges: readonly SourceDataRange[], index: number): boolean {
@@ -224,6 +247,7 @@ export function scanSelfImportSource(
   memberName: string,
 ): SelfImportFinding[] {
   const findings: SelfImportFinding[] = [];
+  const templateRanges = templateLiteralRanges(source, path);
   const specifier = new RegExp(
     `(?:from\\s+)?['"](${escapeRegExp(memberName)}(?:/[a-z0-9/-]+)?)['"]`,
   );
@@ -232,12 +256,21 @@ export function scanSelfImportSource(
   let inDeclaration = false;
   let inBlockComment = false;
   const lines = source.split('\n');
+  let lineOffset = 0;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? '';
+    const currentLineOffset = lineOffset;
+    lineOffset += line.length + 1;
     const scannedLine = stripLineComments(line, inBlockComment);
     inBlockComment = scannedLine.inBlockComment;
     const trimmed = scannedLine.text.trimStart();
     if (!inDeclaration && isImportExportDeclarationStart(trimmed)) {
+      if (
+        scannedLine.firstCodeIndex !== -1 &&
+        isSourceDataAt(templateRanges, currentLineOffset + scannedLine.firstCodeIndex)
+      ) {
+        continue;
+      }
       statement = scannedLine.text;
       statementLine = index + 1;
       inDeclaration = !endsImportExportDeclaration(scannedLine.text);
@@ -294,13 +327,24 @@ function endsImportExportDeclaration(line: string): boolean {
 function stripLineComments(
   line: string,
   inBlockComment: boolean,
-): { text: string; inBlockComment: boolean } {
+): { text: string; inBlockComment: boolean; firstCodeIndex: number } {
   let text = '';
   let index = 0;
+  let firstCodeIndex = -1;
+  const appendCode = (start: number, end: number): void => {
+    const chunk = line.slice(start, end);
+    if (firstCodeIndex === -1) {
+      const nonWhitespace = /\S/.exec(chunk);
+      if (nonWhitespace) {
+        firstCodeIndex = start + nonWhitespace.index;
+      }
+    }
+    text += chunk;
+  };
   while (index < line.length) {
     if (inBlockComment) {
       const end = line.indexOf('*/', index);
-      if (end === -1) return { text, inBlockComment: true };
+      if (end === -1) return { text, inBlockComment: true, firstCodeIndex };
       index = end + 2;
       inBlockComment = false;
       continue;
@@ -313,15 +357,15 @@ function stripLineComments(
       ? lineStart
       : Math.min(blockStart, lineStart);
     if (nextComment === -1) {
-      text += line.slice(index);
+      appendCode(index, line.length);
       break;
     }
-    text += line.slice(index, nextComment);
+    appendCode(index, nextComment);
     if (nextComment === lineStart) break;
     index = nextComment + 2;
     inBlockComment = true;
   }
-  return { text, inBlockComment };
+  return { text, inBlockComment, firstCodeIndex };
 }
 
 async function discoverPublishableNetscriptMembers(root: string): Promise<WorkspaceMember[]> {
