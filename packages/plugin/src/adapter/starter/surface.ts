@@ -17,11 +17,18 @@ export interface ValidateStarterProceduresOptions {
   readonly pluginKind: string;
   /** Starter resource name (for example `'chat-route'`). */
   readonly resourceName: string;
-  /** Backend procedures declared as required by the starter resource. */
+  /**
+   * Authoritative backend procedures declared as required by the starter resource.
+   *
+   * Every entry in this list must exist on `exposedProcedures` or validation fails closed.
+   */
   readonly requiredProcedures?: readonly string[];
   /** Backend procedure names actually exposed by the plugin's contract surface. */
   readonly exposedProcedures: readonly string[];
-  /** Optional emitted artifacts scanned for gateway procedure invocations. */
+  /**
+   * Optional emitted artifacts subjected to heuristic body scanning for gateway invocations
+   * (`/api/plugins/<kind>/<procedure>` and `${pluginApi(...)}/<procedure>`).
+   */
   readonly artifacts?: readonly ScaffoldArtifact[];
 }
 
@@ -44,9 +51,10 @@ const PLUGIN_API_TEMPLATE_PATTERN = /\$\{\s*pluginApi\([^)]*\)\s*\}\/([A-Za-z0-9
 /**
  * Verify that a starter resource only references backend procedures exposed by its plugin.
  *
- * Checks both declared `requiredProcedures` and any `/api/plugins/<kind>/<procedure>` or
- * `${pluginApi(...)}/<procedure>` references found in emitted artifact bodies against the plugin's
- * exposed contract procedure list.
+ * Declared `requiredProcedures` are the authoritative contract requirement: every declared name
+ * must match an exposed procedure on the plugin. The artifact body scan for literal
+ * `/api/plugins/<kind>/<procedure>` and `${pluginApi(...)}/<procedure>` references is a
+ * complementary heuristic guard against accidental fabricated calls in starter templates.
  *
  * @param options Plugin surface and starter declarations/artifacts to verify.
  * @returns `{ ok: true }` when every referenced procedure exists, or a refusal listing each

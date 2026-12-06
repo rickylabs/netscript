@@ -3,8 +3,10 @@
  *
  * Lands app-owned frontend starter files with canonical `@netscript-starter` provenance headers,
  * enforces backend-surface integrity, validates every target path through shared containment
- * before the first write, preserves drifted files without overwriting, and rolls back created
- * files on any failure so a failed add leaves the target application byte-identical.
+ * before the first write, enforces delivery-model separation on post-containment relative paths,
+ * preserves drifted files without overwriting, writes new files exclusively (`createNew: true`),
+ * and rolls back created or partially-written files on any failure so a failed add leaves the
+ * target application byte-identical.
  *
  * @module
  */
@@ -61,8 +63,9 @@ interface PlannedStarterWrite {
  * Every validation, backend-surface check, containment check, provenance stamp, and drift
  * classification completes before the first write. Existing files are never overwritten: clean
  * starters are recognised via their provenance header and skipped, while edited or unmanaged files
- * are reported as drift with their bytes preserved. Any write failure rolls back all newly
- * created files and directories so the app remains byte-identical.
+ * are reported as drift with their bytes preserved. New files are created exclusively
+ * (`createNew: true`), and any write failure rolls back all newly created files and directories so
+ * the app remains byte-identical.
  */
 export async function addPluginResource(
   input: PluginResourceAddInput,
@@ -116,17 +119,33 @@ export async function addPluginResource(
       resolvedApp.appTarget.app,
       resolvedApp.appRoot,
     );
-    assertNoBackendSurfacePath(
-      appRelativePath,
-      emission.pluginName,
-      emission.resourceName,
-    );
 
     const contained = await resolvedApp.appContainment.resolve(appRelativePath);
     if (resolvedApp.appTarget.app !== '.') {
       const workspaceCandidate = `${resolvedApp.appTarget.app}/${appRelativePath}`;
       await resolvedApp.projectContainment.resolve(workspaceCandidate);
     }
+
+    const containedAppRelativePath = relative(resolvedApp.appRoot, contained.path).replaceAll(
+      '\\',
+      '/',
+    );
+    const workspaceRelativePath = relative(
+      resolvedApp.projectContainment.root.path,
+      contained.path,
+    ).replaceAll('\\', '/');
+
+    // Enforce D7 separation on post-containment normalized paths so dot-dot segments cannot bypass.
+    assertNoBackendSurfacePath(
+      containedAppRelativePath,
+      emission.pluginName,
+      emission.resourceName,
+    );
+    assertNoBackendSurfacePath(
+      workspaceRelativePath,
+      emission.pluginName,
+      emission.resourceName,
+    );
 
     if (seenTargets.has(contained.physicalPath)) {
       throw new ScaffoldValidationError(
@@ -144,11 +163,6 @@ export async function addPluginResource(
     if (!stampedParsed) {
       throw new ScaffoldValidationError('Failed to format starter provenance header.');
     }
-
-    const workspaceRelativePath = relative(
-      resolvedApp.projectContainment.root.path,
-      contained.path,
-    ).replaceAll('\\', '/');
 
     if (await dependencies.fs.exists(contained.path)) {
       const existing = await dependencies.fs.readFile(contained.path);
@@ -199,7 +213,14 @@ export async function addPluginResource(
   };
 }
 
-function extractAppRelativeArtifactPath(
+/**
+ * Extract and strictly validate the app-relative path from a probe-emitted artifact path.
+ *
+ * Rejects empty paths, NUL bytes, absolute paths, and `.` / `..` segments before containment so
+ * a plugin emitter cannot normalize into forbidden directories such as `.netscript/` or
+ * `services/`.
+ */
+export function extractAppRelativeArtifactPath(
   artifactPath: string,
   targetApp: string,
   appRoot: string,
@@ -213,34 +234,67 @@ function extractAppRelativeArtifactPath(
     );
   }
   const normalized = artifactPath.replaceAll('\\', '/');
-  if (targetApp === '.') {
-    return normalized;
-  }
-  const prefix = `${targetApp}/`;
-  if (normalized.startsWith(prefix)) {
-    return normalized.slice(prefix.length);
-  }
-  if (normalized.startsWith('apps/')) {
+  if (normalized.startsWith('/') || /^[A-Za-z]:\//.test(normalized)) {
     throw new PathContainmentError(
-      'escape',
+      'absolute',
       appRoot,
       artifactPath,
-      `Starter artifact path "${artifactPath}" targets a path outside ${appRoot}.`,
+      `Starter artifact path "${artifactPath}" must be relative to ${appRoot}.`,
     );
   }
-  return normalized;
+
+  let candidate: string;
+  if (targetApp === '.') {
+    candidate = normalized;
+  } else {
+    const prefix = `${targetApp}/`;
+    if (normalized.startsWith(prefix)) {
+      candidate = normalized.slice(prefix.length);
+    } else if (normalized.startsWith('apps/')) {
+      throw new PathContainmentError(
+        'escape',
+        appRoot,
+        artifactPath,
+        `Starter artifact path "${artifactPath}" targets a path outside ${appRoot}.`,
+      );
+    } else {
+      candidate = normalized;
+    }
+  }
+
+  const stripped = candidate.replace(/^(?:\.\/)+/, '').replace(/\/+$/, '');
+  if (stripped.length === 0 || stripped === '.') {
+    throw new PathContainmentError(
+      'invalid',
+      appRoot,
+      artifactPath,
+      `Starter artifact path "${artifactPath}" must name a file inside ${appRoot}.`,
+    );
+  }
+  const segments = stripped.split('/');
+  for (const segment of segments) {
+    if (segment === '' || segment === '.' || segment === '..') {
+      throw new PathContainmentError(
+        'escape',
+        appRoot,
+        artifactPath,
+        `Starter artifact path "${artifactPath}" contains disallowed path segment "${segment}".`,
+      );
+    }
+  }
+  return segments.join('/');
 }
 
 function assertNoBackendSurfacePath(
-  appRelativePath: string,
+  relativePath: string,
   pluginName: string,
   resourceName: string,
 ): void {
-  const cleaned = appRelativePath.replace(/^(?:\.\/)+/, '');
+  const cleaned = relativePath.replace(/^(?:\.\/)+/, '');
   for (const prefix of FORBIDDEN_BACKEND_PREFIXES) {
     if (cleaned.startsWith(prefix)) {
       throw new ScaffoldValidationError(
-        `Frontend starter "${resourceName}" on ${pluginName} may not emit backend or generated registry path "${appRelativePath}".`,
+        `Frontend starter "${resourceName}" on ${pluginName} may not emit backend or generated registry path "${relativePath}".`,
       );
     }
   }
@@ -269,8 +323,27 @@ async function commitPlannedStartersWithRollback(
           createdDirs.push(dir);
         }
       }
-      await fs.writeFile(entry.targetPath, entry.stampedContent);
-      createdFiles.push(entry.targetPath);
+      if (fs.writeFileExclusive) {
+        try {
+          await fs.writeFileExclusive(entry.targetPath, entry.stampedContent);
+          createdFiles.push(entry.targetPath);
+        } catch (writeError) {
+          if (!(writeError instanceof Deno.errors.AlreadyExists)) {
+            // Track any partially written file for rollback cleanup without deleting a pre-existing file.
+            createdFiles.push(entry.targetPath);
+          }
+          throw writeError;
+        }
+      } else {
+        if (await fs.exists(entry.targetPath)) {
+          throw new Deno.errors.AlreadyExists(
+            `Starter file already exists and will not be overwritten: ${entry.workspaceRelativePath}`,
+          );
+        }
+        // Track before writing so a mid-write throw cleans up any partially created file.
+        createdFiles.push(entry.targetPath);
+        await fs.writeFile(entry.targetPath, entry.stampedContent);
+      }
     }
   } catch (error) {
     for (const file of [...createdFiles].reverse()) {

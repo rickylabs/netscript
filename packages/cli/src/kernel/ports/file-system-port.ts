@@ -14,6 +14,13 @@ export interface FileSystemPort {
   /** Write UTF-8 text to a file. */
   writeFile(path: string, content: string): Promise<void>;
 
+  /**
+   * Atomically create a new file (`createNew: true`) and write UTF-8 text to it, failing with
+   * `AlreadyExists` if the path already exists. Prevents check-then-write races when landing
+   * app-owned starter files that must never overwrite existing files.
+   */
+  writeFileExclusive?(path: string, content: string): Promise<void>;
+
   /** Check if a path exists. */
   exists(path: string): Promise<boolean>;
 

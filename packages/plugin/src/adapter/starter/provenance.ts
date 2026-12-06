@@ -59,17 +59,23 @@ export type StarterDriftInspection =
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/;
 const CONTROL_CHAR_PATTERN = /[\r\n\0]/;
 const PROVENANCE_HEADER_PATTERN =
-  /^\/\*\r?\n \* @netscript-starter\r?\n((?: \* [a-z0-9]+: [^\r\n]+\r?\n)+) \*\/\r?\n\r?\n/;
+  /^\/\*\n \* @netscript-starter\n((?: \* [a-z0-9]+: [^\n]+\n)+) \*\/\n\n/;
 const REQUIRED_HEADER_KEYS = ['plugin', 'resource', 'version', 'sha256'] as const;
 
+function normalizeStarterText(text: string): string {
+  const withoutBom = text.startsWith('\uFEFF') ? text.slice(1) : text;
+  return withoutBom.replace(/\r\n/g, '\n');
+}
+
 /**
- * Compute the lowercase hex SHA-256 digest of a starter body's UTF-8 bytes.
+ * Compute the lowercase hex SHA-256 digest of a starter body's UTF-8 bytes after stripping any
+ * leading UTF-8 BOM and normalizing CRLF line endings to LF.
  *
  * @param body Source text below the provenance header.
  * @returns 64-character lowercase hex SHA-256 digest.
  */
 export async function computeStarterBodySha256(body: string): Promise<string> {
-  const bytes = new TextEncoder().encode(body);
+  const bytes = new TextEncoder().encode(normalizeStarterText(body));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -78,7 +84,11 @@ export async function computeStarterBodySha256(body: string): Promise<string> {
  * Prepend the canonical `@netscript-starter` provenance header to an app-owned starter body.
  *
  * Uses a standard non-JSDoc block comment so TypeScript, TSX, JavaScript, and CSS files
- * accept it cleanly without colliding with file-level JSDoc comments.
+ * accept it cleanly without colliding with file-level JSDoc comments. Any leading BOM is stripped
+ * and CRLF line endings are normalized to LF before hashing and emitting so Windows checkouts
+ * remain drift-free. Reformatting a landed starter under a custom formatter config that differs
+ * from the scaffold default changes the body digest and reports as `local-edit` drift (false
+ * positive; the file is never overwritten).
  *
  * @param body Generated starter source body.
  * @param metadata Plugin, resource, and version provenance.
@@ -91,7 +101,8 @@ export async function formatStarterWithProvenance(
   assertHeaderValue('plugin', metadata.plugin);
   assertHeaderValue('resource', metadata.resource);
   assertHeaderValue('version', metadata.version);
-  const sha256 = await computeStarterBodySha256(body);
+  const normalizedBody = normalizeStarterText(body);
+  const sha256 = await computeStarterBodySha256(normalizedBody);
   return [
     '/*',
     ` * ${STARTER_PROVENANCE_TAG}`,
@@ -101,31 +112,34 @@ export async function formatStarterWithProvenance(
     ` * sha256: ${sha256}`,
     ' */',
     '',
-    body,
+    normalizedBody,
   ].join('\n');
 }
 
 /**
  * Parse a leading `@netscript-starter` provenance header from a starter file.
  *
- * Returns `null` when the file does not start with a well-formed provenance header carrying
- * exactly `plugin`, `resource`, `version`, and a 64-hex-character `sha256`.
+ * Strips any leading UTF-8 BOM and normalizes CRLF line endings to LF before matching so
+ * cross-platform checkouts parse identically. Returns `null` when the file does not start with a
+ * well-formed provenance header carrying exactly `plugin`, `resource`, `version`, and a
+ * 64-hex-character `sha256`, or when any value contains comment-closing tokens (`*\/`).
  *
  * @param content Full text of a candidate starter file.
- * @returns Parsed provenance and trailing body, or `null` if absent or malformed.
+ * @returns Parsed provenance and LF-normalized trailing body, or `null` if absent or malformed.
  */
 export function parseStarterProvenance(content: string): ParsedStarterFile | null {
-  const match = PROVENANCE_HEADER_PATTERN.exec(content);
+  const normalized = normalizeStarterText(content);
+  const match = PROVENANCE_HEADER_PATTERN.exec(normalized);
   if (!match) return null;
 
   const fields = new Map<string, string>();
-  const lines = match[1].split(/\r?\n/).filter((line) => line.length > 0);
+  const lines = match[1].split('\n').filter((line) => line.length > 0);
   for (const line of lines) {
-    const fieldMatch = /^ \* ([a-z0-9]+): ([^\r\n]+)$/.exec(line);
+    const fieldMatch = /^ \* ([a-z0-9]+): ([^\n]+)$/.exec(line);
     if (!fieldMatch) return null;
     const key = fieldMatch[1];
     const value = fieldMatch[2].trim();
-    if (value.length === 0 || fields.has(key)) return null;
+    if (value.length === 0 || value.includes('*/') || fields.has(key)) return null;
     fields.set(key, value);
   }
 
@@ -142,7 +156,7 @@ export function parseStarterProvenance(content: string): ParsedStarterFile | nul
 
   return {
     provenance: { plugin, resource, version, sha256 },
-    body: content.slice(match[0].length),
+    body: normalized.slice(match[0].length),
   };
 }
 
@@ -192,7 +206,7 @@ export async function inspectStarterDrift(
           actualBodySha256,
         };
       }
-    } else if (existingContent !== expectedContent) {
+    } else if (normalizeStarterText(existingContent) !== normalizeStarterText(expectedContent)) {
       return {
         status: 'drifted',
         reason: 'upstream-changed',
@@ -224,9 +238,14 @@ export function resolveAppTargetPath(target: AppTarget, appRelativePath: string)
 
 function assertHeaderValue(field: string, value: string): void {
   const trimmed = value.trim();
-  if (trimmed.length === 0 || trimmed !== value || CONTROL_CHAR_PATTERN.test(value)) {
+  if (
+    trimmed.length === 0 ||
+    trimmed !== value ||
+    CONTROL_CHAR_PATTERN.test(value) ||
+    value.includes('*/')
+  ) {
     throw new TypeError(
-      `Invalid starter provenance ${field}: expected a single-line non-empty string.`,
+      `Invalid starter provenance ${field}: expected a single-line non-empty string without comment-close markers.`,
     );
   }
 }

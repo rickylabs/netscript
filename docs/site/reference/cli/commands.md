@@ -242,11 +242,14 @@ netscript plugin resource add ai chat-route --app web
 ```
 
 Each landed starter carries a `@netscript-starter` provenance header identifying the plugin,
-resource, version, and body SHA-256 digest. Starter files are app-owned from the moment they are
-copied: re-running `plugin resource add` or `plugin update` recognises unedited starters as clean
-through their provenance header and reports local edits as drift without overwriting them. Starters
-are validated against the plugin's exposed contract procedures and target-path containment before any
-file is written.
+resource, version, and LF-normalized body SHA-256 digest (UTF-8 BOM and CRLF differences stay
+clean; reformatting under a custom project formatter configuration can report `local-edit` drift
+as a safe false positive and never overwrites the file). Starter files are app-owned from the
+moment they are copied: re-running `plugin resource add` or `plugin update` recognises unedited
+starters as clean through their provenance header and reports local edits, missing headers, or
+upstream starter changes as drift without overwriting them. Declared `requiredProcedures` are
+validated authoritatively against the plugin's exposed procedures (with body scanning as a
+heuristic guard), and every target path passes containment checks before any file is written.
 
 `plugin ai` is a **pass-through**, not a command group with its own verbs. NetScript strips
 `--project-root`, then runs the installed `@netscript/plugin-ai` package's CLI in a child `deno run`

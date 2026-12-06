@@ -123,3 +123,80 @@ for (const topology of ['authored', 'scaffold']) {
     assert(messages.some((message) => message.startsWith('Installed ')));
   });
 }
+
+Deno.test('plugin install prints starter drift when re-installing over an edited frontend starter', async () => {
+  const projectRoot = await Deno.makeTempDir();
+  const fs = new DenoFileSystem();
+  const templateAdapter = new StringTemplateAdapter(fs);
+  const scaffolder = new Scaffolder(templateAdapter, fs);
+  try {
+    await Deno.writeTextFile(
+      join(projectRoot, 'appsettings.json'),
+      JSON.stringify(
+        {
+          NetScript: {
+            Name: 'fixture-app',
+            Services: {},
+            Plugins: {},
+            BackgroundProcessors: {},
+          },
+        },
+        null,
+        2,
+      ) + '\n',
+    );
+    await Deno.writeTextFile(join(projectRoot, 'deno.json'), '{"workspace":[],"imports":{}}\n');
+    await Deno.writeTextFile(
+      join(projectRoot, 'netscript.config.ts'),
+      "export default { name: 'fixture-app', databases: { config: [] }, plugins: [] };\n",
+    );
+
+    const runAiInstall = async (force: boolean): Promise<string[]> => {
+      const out: string[] = [];
+      const args = [
+        'ai',
+        '--name',
+        'ai',
+        '--no-db',
+        '--skip-confirmation',
+        '--ci',
+        '--local-path',
+        join(REPOSITORY_ROOT, 'plugins', 'ai'),
+        '--project-root',
+        projectRoot,
+      ];
+      if (force) args.push('--force');
+      await createPluginInstallCommand({
+        resolveProjectRoot: () => Promise.resolve(projectRoot),
+        print: (message) => out.push(message),
+        installPluginDependencies: {
+          formatter: new DenoGeneratedSourceFormatter(new DenoProcess()),
+          fs,
+          scaffolder,
+          templateAdapter,
+          registry: new PluginKindRegistry(),
+          registryScaffolder: new PluginRegistryScaffolder(scaffolder),
+          workspaceMutator: new PluginWorkspaceMutator(fs),
+          processRunner: new DenoProcess(),
+          regenerateHelpers: () => Promise.resolve([]),
+          generateRegistries: () => Promise.resolve([]),
+        },
+      }).parse(args);
+      return out;
+    };
+
+    await runAiInstall(false);
+    const chatRoutePath = join(projectRoot, 'ai/routes/chat.tsx');
+    const edited = `${await fs.readFile(chatRoutePath)}\n// custom user edit\n`;
+    await fs.writeFile(chatRoutePath, edited);
+
+    const secondMessages = await runAiInstall(true);
+    const driftLine = secondMessages.find((line) =>
+      line.includes('Starter drift (preserved, not overwritten): ai/routes/chat.tsx')
+    );
+    assert(driftLine, secondMessages.join('\n'));
+    assertEquals(await fs.readFile(chatRoutePath), edited);
+  } finally {
+    await Deno.remove(projectRoot, { recursive: true });
+  }
+});

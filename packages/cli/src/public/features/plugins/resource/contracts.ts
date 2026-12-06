@@ -112,16 +112,37 @@ export type PluginResourceProbePort = (
   request: ProbePluginResourceRequest,
 ) => Promise<ProbedPluginResourceEmission>;
 
+/** Request passed to the read-only frontend starter inventory probe used by `plugin update`. */
+export interface ProbePluginFrontendStartersRequest {
+  /** Absolute workspace root. */
+  readonly projectRoot: string;
+  /** Installed plugin identifier (installation id, package name, or plugin kind). */
+  readonly plugin: string;
+  /** Target frontend application passed to each frontend starter scaffolder. */
+  readonly target: AppTarget;
+}
+
+/** Port for probing every `target: 'frontend'` starter resource declared by an installed plugin. */
+export type PluginFrontendStartersProbePort = (
+  request: ProbePluginFrontendStartersRequest,
+) => Promise<readonly ProbedPluginResourceEmission[]>;
+
 /** One discovered app-owned starter file inspected for drift during plugin updates. */
 export interface InspectedStarterDrift {
   /** Workspace-relative POSIX path of the starter file. */
   readonly path: string;
+  /** Published plugin package name owning the starter. */
+  readonly plugin: string;
+  /** Resource name of the starter. */
+  readonly resource: string;
   /** Whether the starter is unedited (`clean`) or modified (`drifted`). */
   readonly status: 'clean' | 'drifted';
   /** Specific drift reason when `status === 'drifted'`. */
   readonly reason?: StarterDriftReason;
-  /** Parsed provenance metadata from the file's header. */
-  readonly provenance: StarterProvenance;
+  /** Parsed provenance metadata from the file's header, when present. */
+  readonly provenance?: StarterProvenance;
   /** Whether `provenance.version` matches the plugin's updated version when known. */
   readonly versionMatches: boolean;
+  /** Current installed/updated plugin version when known. */
+  readonly expectedVersion?: string;
 }

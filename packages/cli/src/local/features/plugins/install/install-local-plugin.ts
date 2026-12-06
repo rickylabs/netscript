@@ -290,6 +290,7 @@ export async function installLocalPlugin(
       }
       return {
         ...rendered,
+        ...(pluginOwned ? { pluginOwnedScaffold: pluginOwned } : {}),
         provisionedCache,
         schemaCopies,
         helperFiles,

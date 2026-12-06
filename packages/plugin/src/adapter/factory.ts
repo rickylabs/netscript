@@ -1,5 +1,5 @@
 import type { PluginCliArgs } from '../cli/mod.ts';
-import type { AppTarget, ScaffolderContext } from '../protocol/mod.ts';
+import type { ScaffolderContext } from '../protocol/mod.ts';
 import type { NetScriptPlugin, PluginAdapter, PluginCommandConfig } from './contract.ts';
 import { createDenoFileSystem, DEFAULT_PLUGIN_WORKSPACE_ROOT } from './defaults.ts';
 import { createInstallScaffoldEntrypoint } from './commands/install.ts';
@@ -26,7 +26,6 @@ export function createPluginAdapter(plugin: NetScriptPlugin): PluginAdapter {
     toCli() {
       return async (args: PluginCliArgs) => {
         const fileSystem = createDenoFileSystem();
-        const target = readAppTarget(args);
         return await runPluginCliCommand({
           plugin,
           args,
@@ -36,7 +35,6 @@ export function createPluginAdapter(plugin: NetScriptPlugin): PluginAdapter {
             config: readConfig(args),
             dryRun: args.flags?.dryRun === true,
             fileSystem,
-            ...(target ? { target } : {}),
           },
         });
       };
@@ -51,16 +49,6 @@ export function createPluginAdapter(plugin: NetScriptPlugin): PluginAdapter {
 function readWorkspaceRoot(args: PluginCliArgs): string {
   const value = args.flags?.workspaceRoot;
   return typeof value === 'string' && value.length > 0 ? value : DEFAULT_PLUGIN_WORKSPACE_ROOT;
-}
-
-function readAppTarget(args: PluginCliArgs): AppTarget | undefined {
-  const app = args.flags?.app;
-  if (typeof app !== 'string' || app.trim().length === 0) return undefined;
-  const framework = args.flags?.framework;
-  if (framework !== undefined && framework !== 'fresh') {
-    throw new TypeError(`Unsupported frontend target framework: ${String(framework)}.`);
-  }
-  return { app: app.trim(), framework: 'fresh' };
 }
 
 function readConfig(args: PluginCliArgs): PluginCommandConfig {

@@ -6,6 +6,7 @@
 
 import type { PluginLogger } from '../domain/mod.ts';
 import type { AppTarget, PluginScaffoldEntrypoint, ScaffolderContext } from '../protocol/mod.ts';
+import { resolveAppTargetPath } from './starter/provenance.ts';
 
 interface ScaffoldCliContextPayload {
   readonly workspaceRoot: string;
@@ -92,9 +93,17 @@ function isScaffoldCliContextPayload(value: unknown): value is ScaffoldCliContex
 
 function isAppTarget(value: unknown): value is AppTarget {
   if (!isRecord(value)) return false;
-  return typeof value.app === 'string' &&
-    value.app.trim().length > 0 &&
-    value.framework === 'fresh';
+  if (
+    typeof value.app !== 'string' || value.app.trim().length === 0 || value.framework !== 'fresh'
+  ) {
+    return false;
+  }
+  try {
+    resolveAppTargetPath({ app: value.app, framework: 'fresh' }, 'probe.ts');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

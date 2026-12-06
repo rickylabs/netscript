@@ -43,6 +43,9 @@ Deno.test('ai install emits only userland glue under ai/', () => {
     'ai/mcp/registry.ts',
     'ai/routes/chat-stream.ts',
     'ai/routes/chat.tsx',
+    'ai/islands/ChatIsland.tsx',
+    'ai/routes/api/ai/chat-stream.ts',
+    'ai/components/ui/chat-markdown.tsx',
   ]);
   for (const artifact of artifacts) {
     assertEquals(artifact.path.startsWith('ai/'), true);
@@ -124,7 +127,13 @@ Deno.test('ai scaffold emitters have focused golden content', () => {
     byPath.get('ai/routes/chat-stream.ts') ?? '',
     "newMessages: [{ id: crypto.randomUUID(), role: 'user', content: message.text }]",
   );
-  assertStringIncludes(byPath.get('ai/routes/chat.tsx') ?? '', 'createNetScriptChatConnection');
+  assertStringIncludes(byPath.get('ai/routes/chat.tsx') ?? '', 'ChatIsland');
+  assertStringIncludes(
+    byPath.get('ai/islands/ChatIsland.tsx') ?? '',
+    'createNetScriptChatConnection',
+  );
+  assertStringIncludes(byPath.get('ai/routes/api/ai/chat-stream.ts') ?? '', '/api/plugins/ai/chat');
+  assertStringIncludes(byPath.get('ai/components/ui/chat-markdown.tsx') ?? '', 'ChatMarkdown');
 });
 
 Deno.test('ai install declares the registry-owned markdown surface', () => {
@@ -288,19 +297,36 @@ Deno.test('ai chat-route migrates onto AppTarget with one generator for install 
   assert(aiAdapterPlugin.resources?.some((resource) => resource.name === 'chat-route'));
 
   const target = { app: 'apps/web', framework: 'fresh' as const };
-  const fromInstall = collectInstallArtifacts(aiAdapterPlugin, true, target).find((artifact) =>
-    artifact.path === 'apps/web/routes/chat.tsx'
+  const expectedRelPaths = [
+    'routes/chat.tsx',
+    'islands/ChatIsland.tsx',
+    'routes/api/ai/chat-stream.ts',
+    'components/ui/chat-markdown.tsx',
+  ];
+  const fromInstall = collectInstallArtifacts(aiAdapterPlugin, true, target).filter((artifact) =>
+    artifact.path.startsWith('apps/web/')
   );
-  const [fromResource] = chatRouteResource.scaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, { target });
+  const fromResource = chatRouteResource.scaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, { target });
 
-  assert(fromInstall);
-  assertEquals(fromInstall.path, 'apps/web/routes/chat.tsx');
-  assertEquals(fromResource.path, fromInstall.path);
-  assertEquals(artifactText(fromResource), artifactText(fromInstall));
+  assertEquals(
+    fromInstall.map((artifact) => artifact.path),
+    expectedRelPaths.map((rel) => `apps/web/${rel}`),
+  );
+  assertEquals(
+    fromResource.map((artifact) => artifact.path),
+    fromInstall.map((artifact) => artifact.path),
+  );
+  assertEquals(
+    fromResource.map(artifactText),
+    fromInstall.map(artifactText),
+  );
 
-  const [rootTarget] = chatRouteScaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, {
+  const rootTarget = chatRouteScaffolder.emit(DEFAULT_CHAT_ROUTE_INPUT, {
     target: { app: '.', framework: 'fresh' },
   });
-  assertEquals(rootTarget.path, 'routes/chat.tsx');
-  assertEquals(artifactText(rootTarget), artifactText(fromInstall));
+  assertEquals(
+    rootTarget.map((artifact) => artifact.path),
+    expectedRelPaths,
+  );
+  assertEquals(rootTarget.map(artifactText), fromInstall.map(artifactText));
 });

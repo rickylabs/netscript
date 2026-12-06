@@ -2,8 +2,8 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/
 import { walk } from '@std/fs';
 import { fromFileUrl, join } from '@std/path';
 import {
-  computeStarterBodySha256,
   createPluginAdapter,
+  inspectStarterDrift,
   parseStarterProvenance,
   textArtifact,
 } from '@netscript/plugin/adapter';
@@ -106,6 +106,13 @@ async function createWorkspaceWithInstalledAi(
   };
 }
 
+const CHAT_STARTER_REL_PATHS = [
+  'routes/chat.tsx',
+  'islands/ChatIsland.tsx',
+  'routes/api/ai/chat-stream.ts',
+  'components/ui/chat-markdown.tsx',
+] as const;
+
 Deno.test('one generator, two callers: ai chat-route from plugin scaffold and plugin resource add --app are byte-identical', async () => {
   const wsScaffold = await createWorkspaceWithInstalledAi();
   const wsResourceAdd = await createWorkspaceWithInstalledAi();
@@ -130,7 +137,9 @@ Deno.test('one generator, two callers: ai chat-route from plugin scaffold and pl
       },
     });
     assertEquals(scaffoldResult.status, 'applied');
-    assert(scaffoldResult.createdFiles.includes('apps/web/routes/chat.tsx'));
+    for (const rel of CHAT_STARTER_REL_PATHS) {
+      assert(scaffoldResult.createdFiles.includes(`apps/web/${rel}`), `missing apps/web/${rel}`);
+    }
 
     // Caller 1b: plugin's existing headless scaffold path without AppTarget.
     const headlessResult = await scaffold({
@@ -145,7 +154,9 @@ Deno.test('one generator, two callers: ai chat-route from plugin scaffold and pl
       },
     });
     assertEquals(headlessResult.status, 'applied');
-    assert(headlessResult.createdFiles.includes('ai/routes/chat.tsx'));
+    for (const rel of CHAT_STARTER_REL_PATHS) {
+      assert(headlessResult.createdFiles.includes(`ai/${rel}`), `missing ai/${rel}`);
+    }
 
     // Caller 2: `netscript plugin resource add ai chat-route --app web` through the real scoped probe.
     const command = createPluginResourceCommand({
@@ -156,31 +167,43 @@ Deno.test('one generator, two callers: ai chat-route from plugin scaffold and pl
     });
     await command.parse(['add', 'ai', 'chat-route', '--app', 'web']);
 
-    const bytesFromScaffold = await Deno.readFile(
-      join(wsScaffold.root, 'apps/web/routes/chat.tsx'),
-    );
-    const bytesFromHeadless = await Deno.readFile(join(wsHeadless.root, 'ai/routes/chat.tsx'));
-    const bytesFromResourceAdd = await Deno.readFile(
-      join(wsResourceAdd.root, 'apps/web/routes/chat.tsx'),
-    );
+    for (const rel of CHAT_STARTER_REL_PATHS) {
+      const bytesFromScaffold = await Deno.readFile(join(wsScaffold.root, `apps/web/${rel}`));
+      const bytesFromHeadless = await Deno.readFile(join(wsHeadless.root, `ai/${rel}`));
+      const bytesFromResourceAdd = await Deno.readFile(
+        join(wsResourceAdd.root, `apps/web/${rel}`),
+      );
+      assertEquals(bytesFromResourceAdd, bytesFromScaffold, `scaffold mismatch on ${rel}`);
+      assertEquals(bytesFromResourceAdd, bytesFromHeadless, `headless mismatch on ${rel}`);
 
-    assertEquals(bytesFromResourceAdd, bytesFromScaffold);
-    assertEquals(bytesFromResourceAdd, bytesFromHeadless);
+      const content = new TextDecoder().decode(bytesFromResourceAdd);
+      const parsed = parseStarterProvenance(content);
+      assert(parsed !== null, `missing provenance on ${rel}`);
+      assertEquals(parsed.provenance.plugin, '@netscript/plugin-ai');
+      assertEquals(parsed.provenance.resource, 'chat-route');
+      assertEquals(parsed.provenance.version, aiMeta.version);
+      assertEquals((await inspectStarterDrift(content, content)).status, 'clean');
+    }
 
     // D7 separation: starter add does not touch live transactional registries.
     assertEquals(await fs.exists(join(wsResourceAdd.root, '.netscript')), false);
 
-    // Provenance header is present, parseable, and identifies plugin, resource, and version.
-    const content = new TextDecoder().decode(bytesFromResourceAdd);
-    const parsed = parseStarterProvenance(content);
-    assert(parsed !== null);
-    assertEquals(parsed.provenance, {
-      plugin: '@netscript/plugin-ai',
-      resource: 'chat-route',
-      version: aiMeta.version,
-      sha256: await computeStarterBodySha256(parsed.body),
-    });
-    assertStringIncludes(parsed.body, 'createNetScriptChatConnection');
+    assertStringIncludes(
+      await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/routes/chat.tsx')),
+      'ChatIsland',
+    );
+    assertStringIncludes(
+      await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/islands/ChatIsland.tsx')),
+      'createNetScriptChatConnection',
+    );
+    assertStringIncludes(
+      await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/routes/api/ai/chat-stream.ts')),
+      '/api/plugins/ai/chat',
+    );
+    assertStringIncludes(
+      await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/components/ui/chat-markdown.tsx')),
+      'ChatMarkdown',
+    );
     assertStringIncludes(messages[0] ?? '', 'Created starter: apps/web/routes/chat.tsx');
   } finally {
     await wsScaffold.cleanup();
@@ -414,27 +437,63 @@ Deno.test('rejects ../ traversal and symlink escape in --app and emitted artifac
     );
     assertEquals(await snapshotDir(ws.appDir), beforeSymlinkRun);
     assertEquals(await fs.exists(join(outside, 'evil.tsx')), false);
+
+    // 5. D7 separation cannot be bypassed via dot-dot normalization inside the app root.
+    for (
+      const forbiddenPath of [
+        'apps/web/.netscript/generated/frontend.registry.ts',
+        'apps/web/routes/../.netscript/generated/frontend.registry.ts',
+        'apps/web/routes/../services/evil.ts',
+        'apps/web/routes/../plugins/ai/mod.ts',
+      ]
+    ) {
+      await assertRejects(
+        () =>
+          addPluginResource(
+            { projectRoot: ws.root, plugin: 'demo', resource: 'sneaky', app: 'web' },
+            {
+              fs,
+              probeResource: (): Promise<ProbedPluginResourceEmission> =>
+                Promise.resolve({
+                  pluginName: '@example/plugin-demo',
+                  pluginKind: 'demo',
+                  pluginVersion: '1.0.0',
+                  resourceName: 'sneaky',
+                  resourceTarget: 'frontend',
+                  requiredProcedures: [],
+                  exposedProcedures: [],
+                  artifacts: [textArtifact(forbiddenPath, 'export const evil = 1;\n')],
+                }),
+            },
+          ),
+        Error,
+      );
+    }
+    assertEquals(await snapshotDir(ws.appDir), beforeSymlinkRun);
   } finally {
     await ws.cleanup();
     await Deno.remove(outside, { recursive: true });
   }
 });
 
-Deno.test('failed add rolls back partial writes and leaves app byte-identical', async () => {
+Deno.test('failed add rolls back partial mid-write files and createNew refuses raced overwrites', async () => {
   const ws = await createWorkspaceWithInstalledAi({ includeAiPlugin: false });
   const realFs = new DenoFileSystem();
 
   try {
     const before = await snapshotDir(ws.appDir);
     let writeCalls = 0;
-    const failingFs: FileSystemPort = {
+    const partialFailingFs: FileSystemPort = {
       readFile: (path) => realFs.readFile(path),
-      writeFile: async (path, content) => {
+      writeFile: (path, content) => realFs.writeFile(path, content),
+      writeFileExclusive: async (path, content) => {
         writeCalls += 1;
         if (writeCalls === 2) {
-          throw new Error('simulated disk full on second starter file');
+          // Simulate a partial file left behind before the write fails.
+          await realFs.writeFileExclusive(path, '// truncated partial write');
+          throw new Error('simulated mid-write disk full on second starter file');
         }
-        await realFs.writeFile(path, content);
+        await realFs.writeFileExclusive(path, content);
       },
       exists: (path) => realFs.exists(path),
       createDir: (path) => realFs.createDir(path),
@@ -451,7 +510,7 @@ Deno.test('failed add rolls back partial writes and leaves app byte-identical', 
         addPluginResource(
           { projectRoot: ws.root, plugin: 'demo', resource: 'bundle', app: 'web' },
           {
-            fs: failingFs,
+            fs: partialFailingFs,
             probeResource: (): Promise<ProbedPluginResourceEmission> =>
               Promise.resolve({
                 pluginName: '@example/plugin-demo',
@@ -469,12 +528,62 @@ Deno.test('failed add rolls back partial writes and leaves app byte-identical', 
           },
         ),
       Error,
-      'simulated disk full on second starter file',
+      'simulated mid-write disk full on second starter file',
     );
 
     assertEquals(writeCalls, 2);
     assertEquals(await snapshotDir(ws.appDir), before);
     assertEquals(await realFs.exists(join(ws.appDir, 'routes')), false);
+
+    // Concurrent race: file appears between exists() check and writeFileExclusive().
+    const racedPath = join(ws.appDir, 'routes', 'raced.tsx');
+    const preExistingBytes = 'export const userOwned = true;\n';
+    const racingFs: FileSystemPort = {
+      readFile: (path) => realFs.readFile(path),
+      writeFile: (path, content) => realFs.writeFile(path, content),
+      writeFileExclusive: async (path, content) => {
+        if (path === racedPath) {
+          await realFs.writeFile(path, preExistingBytes);
+        }
+        await realFs.writeFileExclusive(path, content);
+      },
+      exists: (path) => realFs.exists(path),
+      createDir: (path) => realFs.createDir(path),
+      readDir: (path) => realFs.readDir(path),
+      copy: (src, dest) => realFs.copy(src, dest),
+      walk: (path) => realFs.walk(path),
+      remove: (path) => realFs.remove(path),
+      stat: (path) => realFs.stat(path),
+      physicalPath: (path) => realFs.physicalPath(path),
+    };
+
+    await assertRejects(
+      () =>
+        addPluginResource(
+          { projectRoot: ws.root, plugin: 'demo', resource: 'raced', app: 'web' },
+          {
+            fs: racingFs,
+            probeResource: (): Promise<ProbedPluginResourceEmission> =>
+              Promise.resolve({
+                pluginName: '@example/plugin-demo',
+                pluginKind: 'demo',
+                pluginVersion: '1.0.0',
+                resourceName: 'raced',
+                resourceTarget: 'frontend',
+                requiredProcedures: [],
+                exposedProcedures: [],
+                artifacts: [
+                  textArtifact('apps/web/routes/first.tsx', 'export const first = 1;\n'),
+                  textArtifact('apps/web/routes/raced.tsx', 'export const overwritten = false;\n'),
+                ],
+              }),
+          },
+        ),
+      Deno.errors.AlreadyExists,
+    );
+    // Earlier created file is rolled back, while the pre-existing raced file is preserved untouched.
+    assertEquals(await realFs.exists(join(ws.appDir, 'routes', 'first.tsx')), false);
+    assertEquals(await realFs.readFile(racedPath), preExistingBytes);
   } finally {
     await ws.cleanup();
   }
@@ -552,5 +661,146 @@ Deno.test('scoped resource probe denies filesystem writes from plugin generator 
   } finally {
     await ws.cleanup();
     await Deno.remove(pluginDir, { recursive: true });
+  }
+});
+
+Deno.test('scoped resource probe prefers declared exposedProcedures and scans nested contract routers as fallback', async () => {
+  const ws = await createWorkspaceWithInstalledAi({ includeAiPlugin: false });
+  const fs = new DenoFileSystem();
+  const process = new DenoProcess();
+  const declaredDir = await Deno.realPath(
+    await Deno.makeTempDir({ prefix: 'netscript-declared-proc-' }),
+  );
+  const nestedDir = await Deno.realPath(
+    await Deno.makeTempDir({ prefix: 'netscript-nested-proc-' }),
+  );
+
+  try {
+    // Plugin A declares exposedProcedures: ['allowed'], while its ./contracts exports 'contractOnly'.
+    // Single source of truth must honor declared exposedProcedures over the contract scan.
+    await Deno.writeTextFile(
+      join(declaredDir, 'deno.json'),
+      JSON.stringify({
+        name: '@acme/plugin-declared',
+        exports: { './adapter': './adapter.ts', './contracts': './contracts.ts' },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(declaredDir, 'contracts.ts'),
+      `export const contract = { contractOnly: { '~orpc': {} } };\n`,
+    );
+    await Deno.writeTextFile(
+      join(declaredDir, 'adapter.ts'),
+      `export const plugin = {
+  name: '@acme/plugin-declared',
+  kind: 'declared',
+  displayName: 'Declared',
+  exposedProcedures: ['allowed'],
+  install: { dependencySpecifier: 'jsr:@acme/plugin-declared@1.0.0', starterResources: [] },
+  resources: [{
+    name: 'page',
+    target: 'frontend',
+    requiredProcedures: ['allowed'],
+    defaultInput: {},
+    scaffolder: {
+      name: 'page',
+      emit: () => [{ path: 'apps/web/routes/declared.tsx', body: { kind: 'text', text: 'export {};\\n' } }],
+    },
+  }],
+};
+`,
+    );
+    await Deno.mkdir(join(ws.root, 'plugins', 'declared'), { recursive: true });
+    await Deno.writeTextFile(
+      join(ws.root, 'plugins', 'declared', 'scaffold.plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        name: '@acme/plugin-declared',
+        version: '1.0.0',
+        netscriptInstall: {
+          installation: {
+            installationId: 'declared',
+            mountId: 'declared',
+            packageName: '@acme/plugin-declared',
+            version: '1.0.0',
+            source: declaredDir,
+          },
+        },
+      }),
+    );
+
+    // Plugin B omits exposedProcedures and exposes a nested oRPC contract router.
+    await Deno.writeTextFile(
+      join(nestedDir, 'deno.json'),
+      JSON.stringify({
+        name: '@acme/plugin-nested',
+        exports: { './adapter': './adapter.ts', './contracts': './contracts.ts' },
+      }),
+    );
+    await Deno.writeTextFile(
+      join(nestedDir, 'contracts.ts'),
+      `export const contract = { sessions: { list: { '~orpc': {} }, create: { '~orpc': {} } }, ping: { '~orpc': {} } };\n`,
+    );
+    await Deno.writeTextFile(
+      join(nestedDir, 'adapter.ts'),
+      `export const plugin = {
+  name: '@acme/plugin-nested',
+  kind: 'nested',
+  displayName: 'Nested',
+  install: { dependencySpecifier: 'jsr:@acme/plugin-nested@1.0.0', starterResources: [] },
+  resources: [{
+    name: 'page',
+    target: 'frontend',
+    requiredProcedures: ['sessions.list', 'ping'],
+    defaultInput: {},
+    scaffolder: {
+      name: 'page',
+      emit: () => [{ path: 'apps/web/routes/nested.tsx', body: { kind: 'text', text: 'export {};\\n' } }],
+    },
+  }],
+};
+`,
+    );
+    await Deno.mkdir(join(ws.root, 'plugins', 'nested'), { recursive: true });
+    await Deno.writeTextFile(
+      join(ws.root, 'plugins', 'nested', 'scaffold.plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        name: '@acme/plugin-nested',
+        version: '1.0.0',
+        netscriptInstall: {
+          installation: {
+            installationId: 'nested',
+            mountId: 'nested',
+            packageName: '@acme/plugin-nested',
+            version: '1.0.0',
+            source: nestedDir,
+          },
+        },
+      }),
+    );
+
+    const probe = createPluginResourceProbe({ fs, process, denoCommand: Deno.execPath() });
+    const declaredEmission = await probe({
+      projectRoot: ws.root,
+      plugin: 'declared',
+      resource: 'page',
+      target: { app: 'apps/web', framework: 'fresh' },
+      args: [],
+    });
+    assertEquals(declaredEmission.exposedProcedures, ['allowed']);
+
+    const nestedEmission = await probe({
+      projectRoot: ws.root,
+      plugin: 'nested',
+      resource: 'page',
+      target: { app: 'apps/web', framework: 'fresh' },
+      args: [],
+    });
+    assertEquals(nestedEmission.exposedProcedures, ['ping', 'sessions.create', 'sessions.list']);
+  } finally {
+    await ws.cleanup();
+    await Deno.remove(declaredDir, { recursive: true });
+    await Deno.remove(nestedDir, { recursive: true });
   }
 });

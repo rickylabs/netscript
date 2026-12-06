@@ -7,10 +7,12 @@
 export { addPluginResource, type AddPluginResourceDependencies } from './add-plugin-resource.ts';
 export type {
   InspectedStarterDrift,
+  PluginFrontendStartersProbePort,
   PluginResourceAddInput,
   PluginResourceAddResult,
   PluginResourceProbePort,
   ProbedPluginResourceEmission,
+  ProbePluginFrontendStartersRequest,
   ProbePluginResourceRequest,
   ResolvedAppTarget,
   StarterFileOutcome,
@@ -21,6 +23,7 @@ export {
   type PluginResourceCommandDependencies,
 } from './plugin-resource-command.ts';
 export {
+  createPluginFrontendStartersProbe,
   createPluginResourceProbe,
   type PluginResourceProbeDependencies,
 } from './probe-plugin-resource.ts';

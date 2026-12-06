@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import {
-  computeStarterBodySha256,
+  createPluginAdapter,
   formatStarterWithProvenance,
   inspectStarterDrift,
   type NetScriptPlugin,
@@ -8,10 +8,10 @@ import {
   resolveAppTargetPath,
   runInstallCommand,
   runPluginCliCommand,
-  STARTER_PROVENANCE_TAG,
   textArtifact,
   validateStarterProcedures,
 } from '../mod.ts';
+import { computeStarterBodySha256, STARTER_PROVENANCE_TAG } from './provenance.ts';
 import { createTestContext, MemoryFileSystem } from '../test_fixtures.ts';
 
 Deno.test('starter provenance header round-trips plugin, resource, version, and sha256', async () => {
@@ -58,6 +58,79 @@ Deno.test('inspectStarterDrift recognises unedited starter as clean and local ed
   if (unmanaged.status === 'drifted') {
     assertEquals(unmanaged.reason, 'missing-provenance');
   }
+});
+
+Deno.test('starter provenance normalizes CRLF and UTF-8 BOM and rejects comment-close tokens', async () => {
+  const body = "export default function X() {\n  return <div class='a'>hi</div>;\n}\n";
+  const stamped = await formatStarterWithProvenance(body, {
+    plugin: '@netscript/plugin-ai',
+    resource: 'chat-route',
+    version: '0.0.10',
+  });
+
+  // Whole-file CRLF and UTF-8 BOM checkouts remain clean against both self and LF expected output.
+  const crlf = stamped.replaceAll('\n', '\r\n');
+  assertEquals((await inspectStarterDrift(crlf)).status, 'clean');
+  assertEquals((await inspectStarterDrift(crlf, stamped)).status, 'clean');
+
+  const bom = `\uFEFF${stamped}`;
+  assertEquals((await inspectStarterDrift(bom)).status, 'clean');
+  assertEquals((await inspectStarterDrift(bom, stamped)).status, 'clean');
+
+  const bomCrlf = `\uFEFF${crlf}`;
+  assertEquals((await inspectStarterDrift(bomCrlf, stamped)).status, 'clean');
+
+  // Comment-close sequences in metadata are refused at format time and rejected at parse time.
+  await assertRejects(
+    () =>
+      formatStarterWithProvenance(body, {
+        plugin: '@netscript/plugin-ai',
+        resource: 'chat-route',
+        version: '1*/ alert(1) /*',
+      }),
+    TypeError,
+    'comment-close',
+  );
+  const forged = stamped.replace('version: 0.0.10', 'version: 1*/ alert(1) /*');
+  assertEquals(parseStarterProvenance(forged), null);
+});
+
+Deno.test('createPluginAdapter().toCli() ignores unhardened --app flags', async () => {
+  const seenTargets: unknown[] = [];
+  const plugin: NetScriptPlugin = {
+    name: '@example/plugin-ai',
+    kind: 'ai',
+    displayName: 'AI',
+    info: { version: '1.0.0', versionSource: 'package' },
+    exposedProcedures: ['chat'],
+    install: {
+      dependencySpecifier: 'jsr:@example/plugin-ai@1.0.0',
+      starterResources: [],
+    },
+    resources: [{
+      name: 'chat-route',
+      target: 'frontend',
+      requiredProcedures: ['chat'],
+      defaultInput: {},
+      scaffolder: {
+        name: 'chat-route',
+        emit(_input, context) {
+          seenTargets.push(context?.target);
+          return [textArtifact('ai/routes/chat.tsx', 'export default null;\n')];
+        },
+      },
+    }],
+  };
+
+  const cli = createPluginAdapter(plugin).toCli();
+  const result = await cli({
+    command: 'add',
+    values: ['chat-route'],
+    flags: { app: '../../escape', dryRun: true },
+  });
+  assertEquals(result.code, 0);
+  assert(seenTargets.length > 0);
+  assert(seenTargets.every((target) => target === undefined));
 });
 
 Deno.test('resolveAppTargetPath normalizes app targets and rejects traversal or absolute paths', () => {

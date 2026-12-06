@@ -5,15 +5,18 @@
  */
 export { workersAdapterPlugin } from './src/adapter/plugin.ts';
 export type {
+  AppTarget,
   DoctorCheck,
   DoctorCheckSpec,
   DoctorReport,
   DoctorSpec,
   FileSystemPort,
+  FrontendFramework,
   InfoSpec,
   InstallSpec,
   InstallStarterResource,
   InstallStarterSamplesPolicy,
+  ItemScaffoldContext,
   ItemScaffolder,
   NetScriptPlugin,
   PluginCliArgs,

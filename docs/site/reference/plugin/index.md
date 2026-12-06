@@ -231,20 +231,18 @@ This entrypoint also re-exports `PluginBuilder`, `ContributionInput`, `Dependenc
 | `RunPluginCliCommandOptions` | interface | Input consumed by the plugin CLI runner. |
 | `runPluginCliCommand` | function | Route a plugin CLI verb to mandatory logic or a plugin-owned handler. |
 | `runPluginScaffoldCli` | function | Run a plugin scaffold entrypoint from the host CLI subprocess protocol. |
-| `STARTER_PROVENANCE_TAG` | const | Marker tag written on the first line of every app-owned starter provenance header. |
 | `StarterProvenanceInput` | interface | Plugin, resource, and version metadata stamped into an app-owned starter header. |
 | `StarterProvenance` | interface | Parsed provenance metadata carried by a landed starter file, including body SHA-256. |
 | `ParsedStarterFile` | interface | Parsed starter provenance header and trailing source body. |
 | `StarterDriftReason` | type alias | Classification of starter drift (`'local-edit'`, `'missing-provenance'`, or `'upstream-changed'`). |
 | `StarterDriftInspection` | type alias | Clean or drifted inspection result for an existing starter file. |
-| `computeStarterBodySha256` | function | Compute the lowercase hex SHA-256 digest of a starter body. |
-| `formatStarterWithProvenance` | function | Prepend the canonical `@netscript-starter` provenance header to a starter body. |
-| `parseStarterProvenance` | function | Parse a leading `@netscript-starter` provenance header from a starter file. |
-| `inspectStarterDrift` | function | Classify an existing app-owned starter file as clean or drifted without overwriting it. |
+| `formatStarterWithProvenance` | function | Prepend the canonical `@netscript-starter` provenance header to an LF-normalized starter body. |
+| `parseStarterProvenance` | function | Parse a leading `@netscript-starter` provenance header (stripping BOM and normalizing CRLF to LF). |
+| `inspectStarterDrift` | function | Classify an existing app-owned starter file as clean or drifted without overwriting it (note: reformatting under a custom formatter config reports `local-edit` drift rather than overwriting). |
 | `resolveAppTargetPath` | function | Resolve an app-relative starter file path against an `AppTarget`. |
 | `ValidateStarterProceduresOptions` | interface | Inputs for starter backend-surface verification. |
 | `StarterProcedureValidationResult` | type alias | Validation result refusing starters that reference unexposed plugin procedures. |
-| `validateStarterProcedures` | function | Verify that a starter only references backend procedures exposed by its plugin. |
+| `validateStarterProcedures` | function | Verify that a starter only references backend procedures exposed by its plugin (`requiredProcedures` is authoritative; emitted body scanning is a heuristic guard). |
 
 This entrypoint also re-exports the root and CLI symbols `DoctorCheck`, `DoctorReport`,
 `PluginCliArgs`, `PluginCliCommand`, `PluginCliResult`, `PluginLogger`, and `FileSystemPort`; the

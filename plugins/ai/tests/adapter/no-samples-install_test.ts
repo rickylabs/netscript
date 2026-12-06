@@ -73,6 +73,9 @@ Deno.test({
           'ai/agents/assistant.ts',
           'ai/routes/chat-stream.ts',
           'ai/routes/chat.tsx',
+          'ai/islands/ChatIsland.tsx',
+          'ai/routes/api/ai/chat-stream.ts',
+          'ai/components/ui/chat-markdown.tsx',
         ]
       ) {
         assertEquals(await exists(join(projectRoot, omitted)), false, omitted);

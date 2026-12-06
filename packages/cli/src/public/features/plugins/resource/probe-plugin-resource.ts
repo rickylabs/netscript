@@ -28,12 +28,15 @@ import type { ProcessPort, ProcessResult } from '../../../../kernel/ports/proces
 import { isPlainRecord } from '../../generate/replace-set/replace-set-fs.ts';
 import { resolvePluginSubpathSpecifier } from '../../generate/replace-set/subpath-resolver.ts';
 import type {
+  PluginFrontendStartersProbePort,
   PluginResourceProbePort,
   ProbedPluginResourceEmission,
+  ProbePluginFrontendStartersRequest,
   ProbePluginResourceRequest,
 } from './contracts.ts';
 import {
   renderResourceProbeEntry,
+  type RenderResourceProbeEntryOptions,
   RESOURCE_PROBE_RESULT_PREFIX,
   RESOURCE_PROBE_SCHEMA_VERSION,
 } from './probe-entry-renderer.ts';
@@ -45,7 +48,7 @@ const MAX_MESSAGE_LENGTH = 2_000;
 const EMPTY_LOCK = '{\n  "version": "5"\n}\n';
 const CHILD_ENV = { NO_COLOR: '1' } as const;
 
-/** Dependencies for {@link createPluginResourceProbe}. */
+/** Dependencies for {@link createPluginResourceProbe} and {@link createPluginFrontendStartersProbe}. */
 export interface PluginResourceProbeDependencies {
   readonly fs: FileSystemPort;
   readonly process: ProcessPort;
@@ -58,140 +61,219 @@ interface MatchedInstalledPlugin {
   readonly manifestPath: string;
 }
 
+interface ResolvedPluginProbeContext {
+  readonly projectRoot: string;
+  readonly adapterSpecifier: string;
+  readonly contractsSpecifier?: string;
+  readonly readRoot?: string;
+  readonly configPath?: string;
+  readonly installedVersion: string;
+}
+
 /** Create the default scoped read-only plugin resource probe. */
 export function createPluginResourceProbe(
   dependencies: PluginResourceProbeDependencies,
 ): PluginResourceProbePort {
   return async (request: ProbePluginResourceRequest): Promise<ProbedPluginResourceEmission> => {
-    const project = await createPathContainment(request.projectRoot, { fs: dependencies.fs });
-    const matched = await findInstalledPlugin(
-      project.root.physicalPath,
+    const context = await resolvePluginProbeContext(
+      request.projectRoot,
       request.plugin,
       dependencies.fs,
     );
-
-    const declared = {
-      manifestPath: matched.manifestPath,
-      installationId: matched.installation.installationId,
-      packageName: matched.installation.packageName,
-      installation: matched.installation,
-      pointer: { export: './adapter', framework: 'fresh' as const },
-    };
-
-    const adapterResolution = await resolvePluginSubpathSpecifier(
-      declared,
-      './adapter',
-      dependencies.fs,
+    const parsed = await executeScopedProbe(
+      context,
+      {
+        mode: 'single',
+        adapterSpecifier: context.adapterSpecifier,
+        contractsSpecifier: context.contractsSpecifier,
+        resourceName: request.resource,
+        target: request.target,
+        args: request.args,
+        installedVersion: context.installedVersion,
+      },
+      dependencies,
+      request.plugin,
+      request.resource,
     );
-    if (!adapterResolution.ok) {
+    if (!isPlainRecord(parsed.emission)) {
       throw new ScaffoldValidationError(
-        `Plugin "${request.plugin}" (${matched.installation.packageName}) cannot resolve ./adapter: ${adapterResolution.message}`,
+        `Plugin "${request.plugin}" resource probe did not return an emission.`,
       );
     }
+    return parseProbedEmission(parsed.emission);
+  };
+}
 
-    const contractsResolution = await resolvePluginSubpathSpecifier(
-      declared,
-      './contracts',
+/** Create the scoped read-only probe listing every `target: 'frontend'` starter on a plugin. */
+export function createPluginFrontendStartersProbe(
+  dependencies: PluginResourceProbeDependencies,
+): PluginFrontendStartersProbePort {
+  return async (
+    request: ProbePluginFrontendStartersRequest,
+  ): Promise<readonly ProbedPluginResourceEmission[]> => {
+    const context = await resolvePluginProbeContext(
+      request.projectRoot,
+      request.plugin,
       dependencies.fs,
     );
-    const contractsSpecifier = contractsResolution.ok ? contractsResolution.specifier : undefined;
-
-    const source = installationSource(matched.installation);
-    if ('issue' in source) {
-      throw new ScaffoldValidationError(source.issue);
+    const parsed = await executeScopedProbe(
+      context,
+      {
+        mode: 'all-frontend',
+        adapterSpecifier: context.adapterSpecifier,
+        contractsSpecifier: context.contractsSpecifier,
+        target: request.target,
+        installedVersion: context.installedVersion,
+      },
+      dependencies,
+      request.plugin,
+      '<frontend-starters>',
+    );
+    if (!Array.isArray(parsed.emissions)) {
+      throw new ScaffoldValidationError(
+        `Plugin "${request.plugin}" starter probe did not return an emissions array.`,
+      );
     }
+    const emissions: ProbedPluginResourceEmission[] = [];
+    for (const item of parsed.emissions) {
+      if (!isPlainRecord(item)) {
+        throw new ScaffoldValidationError('Plugin starter probe returned a malformed emission.');
+      }
+      emissions.push(parseProbedEmission(item));
+    }
+    return emissions;
+  };
+}
 
-    let readRoot: string | undefined;
-    let configPath: string | undefined;
-    if (source.kind === 'local') {
-      readRoot = source.root;
-      const issue = frontendReadPermissionIssue(readRoot);
-      if (issue) throw new ScaffoldValidationError(issue);
-      for (const configName of ['deno.json', 'deno.jsonc']) {
-        const candidate = join(readRoot, configName);
-        if (await dependencies.fs.exists(candidate)) {
-          configPath = candidate;
-          break;
-        }
+async function resolvePluginProbeContext(
+  projectRoot: string,
+  requestedPlugin: string,
+  fs: FileSystemPort,
+): Promise<ResolvedPluginProbeContext> {
+  const project = await createPathContainment(projectRoot, { fs });
+  const matched = await findInstalledPlugin(project.root.physicalPath, requestedPlugin, fs);
+
+  const declared = {
+    manifestPath: matched.manifestPath,
+    installationId: matched.installation.installationId,
+    packageName: matched.installation.packageName,
+    installation: matched.installation,
+    pointer: { export: './adapter', framework: 'fresh' as const },
+  };
+
+  const adapterResolution = await resolvePluginSubpathSpecifier(declared, './adapter', fs);
+  if (!adapterResolution.ok) {
+    throw new ScaffoldValidationError(
+      `Plugin "${requestedPlugin}" (${matched.installation.packageName}) cannot resolve ./adapter: ${adapterResolution.message}`,
+    );
+  }
+
+  const contractsResolution = await resolvePluginSubpathSpecifier(declared, './contracts', fs);
+  const contractsSpecifier = contractsResolution.ok ? contractsResolution.specifier : undefined;
+
+  const source = installationSource(matched.installation);
+  if ('issue' in source) {
+    throw new ScaffoldValidationError(source.issue);
+  }
+
+  let readRoot: string | undefined;
+  let configPath: string | undefined;
+  if (source.kind === 'local') {
+    readRoot = source.root;
+    const issue = frontendReadPermissionIssue(readRoot);
+    if (issue) throw new ScaffoldValidationError(issue);
+    for (const configName of ['deno.json', 'deno.jsonc']) {
+      const candidate = join(readRoot, configName);
+      if (await fs.exists(candidate)) {
+        configPath = candidate;
+        break;
       }
     }
+  }
 
-    const deno = dependencies.denoCommand ?? Deno.execPath();
-    const lockBytes = await seedLock(project.root.physicalPath);
-    const scratch = await Deno.makeTempDir({ prefix: 'netscript-plugin-resource-' });
-    try {
-      const lockPath = join(scratch, 'deno.lock');
-      await Deno.writeFile(lockPath, lockBytes, { createNew: true });
-      const entryPath = join(scratch, 'probe-resource-entry.js');
-      await Deno.writeTextFile(
-        entryPath,
-        renderResourceProbeEntry({
-          adapterSpecifier: adapterResolution.specifier,
-          contractsSpecifier,
-          resourceName: request.resource,
-          target: request.target,
-          args: request.args,
-          installedVersion: matched.installation.version,
-        }),
-        { createNew: true },
+  return {
+    projectRoot: project.root.physicalPath,
+    adapterSpecifier: adapterResolution.specifier,
+    contractsSpecifier,
+    readRoot,
+    configPath,
+    installedVersion: matched.installation.version,
+  };
+}
+
+async function executeScopedProbe(
+  context: ResolvedPluginProbeContext,
+  entryOptions: RenderResourceProbeEntryOptions,
+  dependencies: PluginResourceProbeDependencies,
+  pluginLabel: string,
+  resourceLabel: string,
+): Promise<Readonly<Record<string, unknown>>> {
+  const deno = dependencies.denoCommand ?? Deno.execPath();
+  const lockBytes = await seedLock(context.projectRoot);
+  const scratch = await Deno.makeTempDir({ prefix: 'netscript-plugin-resource-' });
+  try {
+    const lockPath = join(scratch, 'deno.lock');
+    await Deno.writeFile(lockPath, lockBytes, { createNew: true });
+    const entryPath = join(scratch, 'probe-resource-entry.js');
+    await Deno.writeTextFile(entryPath, renderResourceProbeEntry(entryOptions), {
+      createNew: true,
+    });
+
+    const configFlags = context.configPath ? ['--config', context.configPath] : ['--no-config'];
+    const graphFlags = [
+      `--lock=${lockPath}`,
+      '--node-modules-dir=none',
+      '--vendor=false',
+      ...configFlags,
+    ];
+
+    const cached = await dependencies.process.exec(deno, ['cache', ...graphFlags, entryPath], {
+      cwd: scratch,
+      env: CHILD_ENV,
+      timeoutMs: DEFAULT_RESOLVE_TIMEOUT_MS,
+      maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
+    });
+    if (cached.timedOut) {
+      throw new ScaffoldValidationError(
+        `Resolving plugin "${pluginLabel}" adapter timed out after ${DEFAULT_RESOLVE_TIMEOUT_MS} ms.`,
       );
+    }
+    if (cached.code !== 0) {
+      throw new ScaffoldValidationError(
+        `Could not resolve plugin "${pluginLabel}" adapter: ${describeFailure(cached)}`,
+      );
+    }
 
-      const configFlags = configPath ? ['--config', configPath] : ['--no-config'];
-      const graphFlags = [
-        `--lock=${lockPath}`,
-        '--node-modules-dir=none',
-        '--vendor=false',
-        ...configFlags,
-      ];
-
-      const cached = await dependencies.process.exec(deno, ['cache', ...graphFlags, entryPath], {
+    const nonce = createNonce();
+    const timeoutMs = dependencies.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const runResult = await dependencies.process.exec(
+      deno,
+      [
+        'run',
+        '--no-check',
+        '--cached-only',
+        '--frozen',
+        ...graphFlags,
+        ...frontendProbePermissionFlags(context.readRoot),
+        entryPath,
+      ],
+      {
         cwd: scratch,
         env: CHILD_ENV,
-        timeoutMs: DEFAULT_RESOLVE_TIMEOUT_MS,
+        timeoutMs,
         maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
-      });
-      if (cached.timedOut) {
-        throw new ScaffoldValidationError(
-          `Resolving plugin "${request.plugin}" adapter timed out after ${DEFAULT_RESOLVE_TIMEOUT_MS} ms.`,
-        );
-      }
-      if (cached.code !== 0) {
-        throw new ScaffoldValidationError(
-          `Could not resolve plugin "${request.plugin}" adapter: ${describeFailure(cached)}`,
-        );
-      }
-
-      const nonce = createNonce();
-      const timeoutMs = dependencies.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-      const runResult = await dependencies.process.exec(
-        deno,
-        [
-          'run',
-          '--no-check',
-          '--cached-only',
-          '--frozen',
-          ...graphFlags,
-          ...frontendProbePermissionFlags(readRoot),
-          entryPath,
-        ],
-        {
-          cwd: scratch,
-          env: CHILD_ENV,
-          timeoutMs,
-          maxOutputBytes: DEFAULT_MAX_OUTPUT_BYTES,
-          stdin: `${nonce}\n`,
-        },
+        stdin: `${nonce}\n`,
+      },
+    );
+    if (runResult.timedOut) {
+      throw new ScaffoldValidationError(
+        `Plugin "${pluginLabel}" resource generator timed out after ${timeoutMs} ms.`,
       );
-      if (runResult.timedOut) {
-        throw new ScaffoldValidationError(
-          `Plugin "${request.plugin}" resource generator timed out after ${timeoutMs} ms.`,
-        );
-      }
-      return interpretResourceProbeResult(runResult, nonce, request.plugin, request.resource);
-    } finally {
-      await Deno.remove(scratch, { recursive: true }).catch(() => undefined);
     }
-  };
+    return parseProbeEnvelope(runResult, nonce, pluginLabel, resourceLabel);
+  } finally {
+    await Deno.remove(scratch, { recursive: true }).catch(() => undefined);
+  }
 }
 
 async function findInstalledPlugin(
@@ -253,12 +335,12 @@ async function findInstalledPlugin(
   );
 }
 
-function interpretResourceProbeResult(
+function parseProbeEnvelope(
   result: ProcessResult,
   nonce: string,
   plugin: string,
   resource: string,
-): ProbedPluginResourceEmission {
+): Readonly<Record<string, unknown>> {
   const prefix = `${RESOURCE_PROBE_RESULT_PREFIX}${nonce}=`;
   const line = result.stdout.split('\n').findLast((candidate) => candidate.startsWith(prefix));
   if (!line) {
@@ -285,13 +367,12 @@ function interpretResourceProbeResult(
       : `Plugin "${plugin}" resource "${resource}" failed.`;
     throw new ScaffoldValidationError(message);
   }
-  if (parsed.status !== 'ok' || result.code !== 0 || !isPlainRecord(parsed.emission)) {
+  if (parsed.status !== 'ok' || result.code !== 0) {
     throw new ScaffoldValidationError(
       `Plugin "${plugin}" resource probe exited unexpectedly (code ${result.code}).`,
     );
   }
-
-  return parseProbedEmission(parsed.emission);
+  return parsed;
 }
 
 function parseProbedEmission(raw: Readonly<Record<string, unknown>>): ProbedPluginResourceEmission {

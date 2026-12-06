@@ -1,4 +1,4 @@
-/** AI chat island scaffolder.
+/** AI chat-route multi-artifact frontend starter scaffolder.
  *
  * @module
  */
@@ -12,28 +12,57 @@ import {
   substituteTokens,
   textArtifact,
 } from '@netscript/plugin/adapter';
+import { chatIslandStub } from './chat-island.stub.ts';
+import { chatMarkdownStub } from './chat-markdown.stub.ts';
 import { chatRouteStub } from './chat-route.stub.ts';
+import { chatStreamRouteStub } from './chat-stream-route.stub.ts';
 
-/** Input accepted by the chat island scaffolder (fixed content). */
+/** Input accepted by the chat-route starter scaffolder (fixed content). */
 export type ChatRouteInput = Record<string, never>;
 
-/** Canonical chat island input emitted during AI install. */
+/** Canonical chat-route input emitted during AI install and `plugin resource add`. */
 export const DEFAULT_CHAT_ROUTE_INPUT: ChatRouteInput = {};
 
+function resolveStarterPath(
+  context: ItemScaffoldContext | undefined,
+  appRelativePath: string,
+): string {
+  return context?.target
+    ? resolveAppTargetPath(context.target, appRelativePath)
+    : `ai/${appRelativePath}`;
+}
+
 /**
- * Emits the app-owned TanStack-backed chat island.
+ * Emits the app-owned multi-artifact AI chat starter:
+ * - `routes/chat.tsx` — thin server-rendered Fresh route mounting `ChatIsland`
+ * - `islands/ChatIsland.tsx` — hydrated interactive chat island
+ * - `routes/api/ai/chat-stream.ts` — API stream route forwarding only to `/api/plugins/ai/chat`
+ * - `components/ui/chat-markdown.tsx` — self-contained app-owned Markdown renderer
  *
- * When invoked with an `AppTarget`, the route lands under `<target.app>/routes/chat.tsx`
- * (or `routes/chat.tsx` when `target.app === '.'`). Without a target, it preserves the
- * legacy `ai/routes/chat.tsx` workspace path.
+ * When invoked with an `AppTarget`, every artifact lands under `<target.app>/...` (or the root
+ * when `target.app === '.'`). Without a target, the same byte-identical set lands under `ai/...`.
  */
 export const chatRouteScaffolder: ItemScaffolder<ChatRouteInput> = {
   name: 'chat-route',
   emit(_input: ChatRouteInput, context?: ItemScaffoldContext): readonly ScaffoldArtifact[] {
-    const path = context?.target
-      ? resolveAppTargetPath(context.target, 'routes/chat.tsx')
-      : 'ai/routes/chat.tsx';
-    return [textArtifact(path, substituteTokens(chatRouteStub, {}))];
+    return [
+      textArtifact(
+        resolveStarterPath(context, 'routes/chat.tsx'),
+        substituteTokens(chatRouteStub, {}),
+      ),
+      textArtifact(
+        resolveStarterPath(context, 'islands/ChatIsland.tsx'),
+        substituteTokens(chatIslandStub, {}),
+      ),
+      textArtifact(
+        resolveStarterPath(context, 'routes/api/ai/chat-stream.ts'),
+        substituteTokens(chatStreamRouteStub, {}),
+      ),
+      textArtifact(
+        resolveStarterPath(context, 'components/ui/chat-markdown.tsx'),
+        substituteTokens(chatMarkdownStub, {}),
+      ),
+    ];
   },
 };
 

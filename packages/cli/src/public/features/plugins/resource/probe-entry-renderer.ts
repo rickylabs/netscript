@@ -2,8 +2,8 @@
  * Hardened child entry renderer for the read-only plugin resource probe.
  *
  * Captures builtins and consumes the per-run stdin nonce before importing any plugin code,
- * then writes one nonce-framed JSON line describing the emitted starter artifacts and
- * exposed contract procedures.
+ * then writes one nonce-framed JSON line describing either one requested resource emission
+ * or every `target: 'frontend'` starter emission declared by the plugin.
  *
  * @module
  */
@@ -17,26 +17,48 @@ export const RESOURCE_PROBE_RESULT_PREFIX = 'NETSCRIPT_PLUGIN_RESOURCE=';
 export const RESOURCE_PROBE_SCHEMA_VERSION = 1;
 
 /** Inputs used to render one hardened resource probe entry script. */
-export interface RenderResourceProbeEntryOptions {
-  /** Resolved specifier for the plugin's `./adapter` module. */
-  readonly adapterSpecifier: string;
-  /** Optional resolved specifier for the plugin's `./contracts` module. */
-  readonly contractsSpecifier?: string;
-  /** Resource name to invoke on the plugin adapter. */
-  readonly resourceName: string;
-  /** Target frontend application passed to the scaffolder. */
-  readonly target: AppTarget;
-  /** Extra positional arguments forwarded to `parseInput`. */
-  readonly args: readonly string[];
-  /** Installed version recorded by the host. */
-  readonly installedVersion: string;
-}
+export type RenderResourceProbeEntryOptions =
+  | {
+    readonly mode?: 'single';
+    /** Resolved specifier for the plugin's `./adapter` module. */
+    readonly adapterSpecifier: string;
+    /** Optional resolved specifier for the plugin's `./contracts` module. */
+    readonly contractsSpecifier?: string;
+    /** Resource name to invoke on the plugin adapter. */
+    readonly resourceName: string;
+    /** Target frontend application passed to the scaffolder. */
+    readonly target: AppTarget;
+    /** Extra positional arguments forwarded to `parseInput`. */
+    readonly args: readonly string[];
+    /** Installed version recorded by the host. */
+    readonly installedVersion: string;
+  }
+  | {
+    readonly mode: 'all-frontend';
+    /** Resolved specifier for the plugin's `./adapter` module. */
+    readonly adapterSpecifier: string;
+    /** Optional resolved specifier for the plugin's `./contracts` module. */
+    readonly contractsSpecifier?: string;
+    /** Target frontend application passed to each frontend starter scaffolder. */
+    readonly target: AppTarget;
+    /** Installed version recorded by the host. */
+    readonly installedVersion: string;
+  };
 
 /** Render the isolated probe entry executed in a zero-write child Deno process. */
 export function renderResourceProbeEntry(options: RenderResourceProbeEntryOptions): string {
   const contractsImport = options.contractsSpecifier
     ? `const contractsModule = await import(${JSON.stringify(options.contractsSpecifier)});`
     : 'const contractsModule = null;';
+
+  const invocationBody = options.mode === 'all-frontend'
+    ? renderAllFrontendBody(options.target, options.installedVersion)
+    : renderSingleResourceBody(
+      options.resourceName,
+      options.target,
+      options.args,
+      options.installedVersion,
+    );
 
   return `// Generated read-only plugin resource probe. Plugin code runs only after this preamble.
 const encoder = new TextEncoder();
@@ -72,76 +94,17 @@ try {
     };
   } else {
     const resources = Array.isArray(plugin.resources) ? plugin.resources : [];
-    const resource = resources.find((item) => item && typeof item === 'object' && item.name === ${
-    JSON.stringify(options.resourceName)
-  });
-    if (!resource) {
-      const available = resources
-        .map((item) => (item && typeof item.name === 'string' ? item.name : null))
-        .filter(Boolean);
-      payload = {
-        schemaVersion: ${RESOURCE_PROBE_SCHEMA_VERSION},
-        status: 'failed',
-        message: 'Unknown resource ' + ${JSON.stringify(options.resourceName)} +
-          ' on ' + plugin.name + '. Available resources: ' +
-          (available.length ? available.join(', ') : '(none)') + '.',
-      };
-    } else {
-      const cliArgs = {
-        command: 'add',
-        values: [${JSON.stringify(options.resourceName)}, ...${JSON.stringify(options.args)}],
-        flags: { app: ${JSON.stringify(options.target.app)}, framework: ${
-    JSON.stringify(options.target.framework)
-  } },
-      };
-      let input;
-      if (typeof resource.parseInput === 'function') {
-        input = await resource.parseInput(cliArgs);
-      } else if (resource.defaultInput !== undefined) {
-        input = resource.defaultInput;
-      } else {
-        throw new TypeError('Resource "' + resource.name + '" requires parseInput or defaultInput.');
-      }
-      const emitted = resource.scaffolder.emit(input, { target: ${
-    JSON.stringify(options.target)
-  } });
-      const artifacts = Array.isArray(emitted)
-        ? emitted.map((artifact) => ({
-          path: String(artifact.path),
-          body: { kind: 'text', text: String(artifact.body.text) },
-          ...(artifact.databaseMigration === true ? { databaseMigration: true } : {}),
-        }))
-        : [];
-      const contractProcedures = collectContractProcedures(contractsModule);
-      const declaredProcedures = Array.isArray(plugin.exposedProcedures)
-        ? plugin.exposedProcedures.filter((name) => typeof name === 'string')
-        : [];
-      const exposedProcedures = contractProcedures.length > 0
-        ? contractProcedures
-        : declaredProcedures;
-      const requiredProcedures = Array.isArray(resource.requiredProcedures)
-        ? resource.requiredProcedures.filter((name) => typeof name === 'string')
-        : [];
-      const version =
-        typeof plugin.info?.version === 'string' && plugin.info.version.trim().length > 0
-          ? plugin.info.version.trim()
-          : ${JSON.stringify(options.installedVersion)};
-      payload = {
-        schemaVersion: ${RESOURCE_PROBE_SCHEMA_VERSION},
-        status: 'ok',
-        emission: {
-          pluginName: String(plugin.name),
-          pluginKind: String(plugin.kind),
-          pluginVersion: version,
-          resourceName: String(resource.name),
-          ...(resource.target === 'frontend' ? { resourceTarget: 'frontend' } : {}),
-          requiredProcedures,
-          exposedProcedures,
-          artifacts,
-        },
-      };
-      ok = true;
-    }
+    const declaredProcedures = Array.isArray(plugin.exposedProcedures)
+      ? plugin.exposedProcedures.filter((name) => typeof name === 'string')
+      : [];
+    const exposedProcedures = declaredProcedures.length > 0
+      ? declaredProcedures
+      : collectContractProcedures(contractsModule);
+    const version =
+      typeof plugin.info?.version === 'string' && plugin.info.version.trim().length > 0
+        ? plugin.info.version.trim()
+        : ${JSON.stringify(options.installedVersion)};
+${invocationBody}
   }
 } catch (error) {
   payload = {
@@ -168,6 +131,43 @@ let offset = 0;
 while (offset < total) offset += write(new Bytes(buffer, start + offset, total - offset));
 exit(ok ? 0 : 72);
 
+async function emitResource(plugin, resource, target, args, exposedProcedures, version) {
+  const cliArgs = {
+    command: 'add',
+    values: [String(resource.name), ...args],
+    flags: { app: target.app, framework: target.framework },
+  };
+  let input;
+  if (typeof resource.parseInput === 'function') {
+    input = await resource.parseInput(cliArgs);
+  } else if (resource.defaultInput !== undefined) {
+    input = resource.defaultInput;
+  } else {
+    throw new TypeError('Resource "' + resource.name + '" requires parseInput or defaultInput.');
+  }
+  const emitted = resource.scaffolder.emit(input, { target });
+  const artifacts = Array.isArray(emitted)
+    ? emitted.map((artifact) => ({
+      path: String(artifact.path),
+      body: { kind: 'text', text: String(artifact.body.text) },
+      ...(artifact.databaseMigration === true ? { databaseMigration: true } : {}),
+    }))
+    : [];
+  const requiredProcedures = Array.isArray(resource.requiredProcedures)
+    ? resource.requiredProcedures.filter((name) => typeof name === 'string')
+    : [];
+  return {
+    pluginName: String(plugin.name),
+    pluginKind: String(plugin.kind),
+    pluginVersion: version,
+    resourceName: String(resource.name),
+    ...(resource.target === 'frontend' ? { resourceTarget: 'frontend' } : {}),
+    requiredProcedures,
+    exposedProcedures,
+    artifacts,
+  };
+}
+
 function findAdapterPlugin(mod) {
   const candidates = [];
   if (mod && typeof mod === 'object') {
@@ -189,16 +189,28 @@ function findAdapterPlugin(mod) {
 function collectContractProcedures(mod) {
   if (!mod || typeof mod !== 'object') return [];
   const names = new Set();
+  const visited = new Set();
+  const MAX_DEPTH = 8;
+
+  function walkRouter(node, prefix, depth) {
+    if (!node || typeof node !== 'object' || Array.isArray(node) || depth > MAX_DEPTH) return;
+    if (visited.has(node)) return;
+    visited.add(node);
+    for (const [key, member] of Object.entries(node)) {
+      if (!member || typeof member !== 'object' || Array.isArray(member)) continue;
+      const fullName = prefix ? prefix + '.' + key : key;
+      if ('~orpc' in member) {
+        names.add(fullName);
+      } else {
+        walkRouter(member, fullName, depth + 1);
+      }
+    }
+  }
+
   for (const value of Object.values(mod)) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
-    const entries = Object.entries(value);
-    if (entries.length === 0) continue;
-    const procedureKeys = entries.filter(([, member]) =>
-      member !== null && typeof member === 'object' && '~orpc' in member
-    );
-    if (procedureKeys.length > 0) {
-      for (const [key] of procedureKeys) names.add(key);
-    }
+    if ('~orpc' in value) continue;
+    walkRouter(value, '', 0);
   }
   return [...names].sort();
 }
@@ -223,4 +235,71 @@ function readNonce() {
   return decode(chunk.subarray(0, length)).trim();
 }
 `;
+}
+
+function renderSingleResourceBody(
+  resourceName: string,
+  target: AppTarget,
+  args: readonly string[],
+  _installedVersion: string,
+): string {
+  return `    const resource = resources.find((item) => item && typeof item === 'object' && item.name === ${
+    JSON.stringify(resourceName)
+  });
+    if (!resource) {
+      const available = resources
+        .map((item) => (item && typeof item.name === 'string' ? item.name : null))
+        .filter(Boolean);
+      payload = {
+        schemaVersion: ${RESOURCE_PROBE_SCHEMA_VERSION},
+        status: 'failed',
+        message: 'Unknown resource ' + ${JSON.stringify(resourceName)} +
+          ' on ' + plugin.name + '. Available resources: ' +
+          (available.length ? available.join(', ') : '(none)') + '.',
+      };
+    } else {
+      const emission = await emitResource(
+        plugin,
+        resource,
+        ${JSON.stringify(target)},
+        ${JSON.stringify(args)},
+        exposedProcedures,
+        version,
+      );
+      payload = {
+        schemaVersion: ${RESOURCE_PROBE_SCHEMA_VERSION},
+        status: 'ok',
+        emission,
+      };
+      ok = true;
+    }`;
+}
+
+function renderAllFrontendBody(target: AppTarget, _installedVersion: string): string {
+  return `    const frontendResources = resources.filter(
+      (item) => item && typeof item === 'object' && item.target === 'frontend',
+    );
+    const emissions = [];
+    for (const resource of frontendResources) {
+      try {
+        emissions.push(
+          await emitResource(
+            plugin,
+            resource,
+            ${JSON.stringify(target)},
+            [],
+            exposedProcedures,
+            version,
+          ),
+        );
+      } catch {
+        // Resources that require positional user arguments cannot be synthesized during update.
+      }
+    }
+    payload = {
+      schemaVersion: ${RESOURCE_PROBE_SCHEMA_VERSION},
+      status: 'ok',
+      emissions,
+    };
+    ok = true;`;
 }

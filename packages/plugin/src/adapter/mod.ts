@@ -87,12 +87,10 @@ export type {
   StarterProvenanceInput,
 } from './starter/provenance.ts';
 export {
-  computeStarterBodySha256,
   formatStarterWithProvenance,
   inspectStarterDrift,
   parseStarterProvenance,
   resolveAppTargetPath,
-  STARTER_PROVENANCE_TAG,
 } from './starter/provenance.ts';
 export type {
   StarterProcedureValidationResult,
