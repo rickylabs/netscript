@@ -1,7 +1,7 @@
 ---
 rfc: 0016
 title: oRPC v2 native MCP tool exposure for NetScript services (@orpc/mcp)
-status: Draft
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-11-29
 tracking-issue: https://github.com/rickylabs/netscript/issues/2712
