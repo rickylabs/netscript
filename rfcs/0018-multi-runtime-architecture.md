@@ -892,7 +892,7 @@ landed from Fresh 3 (verified with `deno task docs:snippets:test`, `deno task de
       `packages/cli/src/kernel/adapters/plugin/workspace-mutator.ts:77-310,447-486`, AND preserve
       any existing local `file:` or relative `./` mapping in `raw.imports[specifier]` at `:480-486`
       so `useLocalWorkspaceImports` overrides are never overwritten with unpublished
-      `jsr:@netscript/runtime@0.0.10`, update
+      `jsr:@netscript/runtime@<version>`, update
       `packages/cli/src/kernel/adapters/plugin/workspace-mutator_test.ts:950-1060,1148-1296`,
       `plugins/ai/src/cli/mcp-commands.test.ts:32`,
       `plugins/sagas/tests/runtime/generated-saga-health_test.ts`,
