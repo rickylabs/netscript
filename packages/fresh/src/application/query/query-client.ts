@@ -12,9 +12,10 @@
  *   never read or written. `<QueryIsland>` creates a fresh `QueryClient` once
  *   per render and provides it through Preact context (`QueryClientProvider`),
  *   so one request's seeded query data cannot leak into another request's SSR
- *   HTML. Direct calls to {@link getIslandQueryClient} on the server also
- *   return a fresh, isolated `QueryClient` rather than a process-wide
- *   singleton.
+ *   HTML. Direct calls to {@link getIslandQueryClient} on the server return an
+ *   isolated throwaway `QueryClient` that is not connected to `<QueryIsland>`
+ *   and must not be used to seed or hydrate render data; use `useQueryClient()`
+ *   inside the island instead.
  *
  * @module
  */
@@ -48,13 +49,16 @@ export function createIslandQueryClient(): IslandQueryClient {
 }
 
 /**
- * Get (or create) the island `QueryClient`.
+ * Get (or create) the browser island `QueryClient`.
  *
- * In the browser, returns the shared tab-lifetime singleton used across all
- * Fresh islands on the page. During server-side rendering (`!IS_BROWSER`),
- * returns a fresh isolated `QueryClient` without reading or writing the
- * module-level singleton; inside an island tree, prefer `useQueryClient()` so
- * hooks share the active `<QueryIsland>` context.
+ * In the browser (`IS_BROWSER === true`), returns the shared tab-lifetime
+ * singleton used across all Fresh islands on the page.
+ *
+ * During server-side rendering (`!IS_BROWSER`), returns an isolated throwaway
+ * `QueryClient` without reading or writing any module-level singleton. Because
+ * that client is not attached to the active `<QueryIsland>`, it **must not** be
+ * used to seed or hydrate render data during SSR; call `useQueryClient()`
+ * inside the island instead.
  *
  * @example
  * ```ts

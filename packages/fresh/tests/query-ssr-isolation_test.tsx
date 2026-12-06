@@ -1,9 +1,15 @@
 import { assert, assertEquals, assertNotStrictEquals, assertStringIncludes } from '@std/assert';
 import { fromFileUrl } from '@std/path';
+import { QueryClient } from '@tanstack/query-core';
+import { useRef } from 'preact/hooks';
 import { render as renderToString } from 'preact-render-to-string';
 import { definePage } from '../src/application/builders/mod.ts';
 import {
+  type DehydratedState,
+  dehydrateQueryClient,
   getIslandQueryClient,
+  hydrateFromDehydrated,
+  HydrationBoundary,
   type IslandQueryClient,
   QueryIsland,
   useIslandQuery,
@@ -164,6 +170,129 @@ Deno.test(
     assertEquals(seen.length, 3);
     assertEquals(seen[0] === seen[1], true, 'Nested QueryIsland should share the render client');
     assertNotStrictEquals(seen[0], seen[2]);
+  },
+);
+
+Deno.test(
+  'SSR hydrateFromDehydrated via useQueryClient paints dehydrated data, while getIslandQueryClient is not the render client',
+  () => {
+    const probeKey = ['probe-orders'] as const;
+
+    function makeDehydratedState(value: string): DehydratedState {
+      const serverClient = new QueryClient();
+      serverClient.setQueryData(probeKey, value);
+      return dehydrateQueryClient(serverClient);
+    }
+
+    function ContextHydratedInner(
+      { state }: { readonly state?: DehydratedState },
+    ): object {
+      const queryClient = useQueryClient();
+      const hydrated = useRef(false);
+      if (!hydrated.current && state) {
+        hydrateFromDehydrated(queryClient, state);
+        hydrated.current = true;
+      }
+      const { data } = useIslandQuery<string>({
+        queryKey: probeKey,
+        queryFn: () => Promise.resolve('fetched'),
+      });
+      return <p>{data ?? 'EMPTY'}</p>;
+    }
+
+    // Regression contract: on the server, getIslandQueryClient() returns an
+    // isolated throwaway client that is NOT connected to <QueryIsland>.
+    function ThrowawayClientInner(
+      { state }: { readonly state: DehydratedState },
+    ): object {
+      const hydrated = useRef(false);
+      if (!hydrated.current) {
+        hydrateFromDehydrated(getIslandQueryClient(), state);
+        hydrated.current = true;
+      }
+      const { data } = useIslandQuery<string>({
+        queryKey: probeKey,
+        queryFn: () => Promise.resolve('fetched'),
+      });
+      return <p>{data ?? 'EMPTY'}</p>;
+    }
+
+    const contextHtml1 = renderToString(
+      <QueryIsland>
+        <ContextHydratedInner state={makeDehydratedState('ROW-context')} />
+      </QueryIsland>,
+    );
+    assertStringIncludes(contextHtml1, '<p>ROW-context</p>');
+
+    // A subsequent request without dehydrated state must not observe ROW-context.
+    const contextHtml2 = renderToString(
+      <QueryIsland>
+        <ContextHydratedInner state={undefined} />
+      </QueryIsland>,
+    );
+    assertEquals(contextHtml2, '<p>EMPTY</p>');
+
+    // Hydrating into getIslandQueryClient() during SSR never reaches the active
+    // <QueryIsland> render client (proving getIslandQueryClient() is not the SSR render client).
+    const throwawayHtml = renderToString(
+      <QueryIsland>
+        <ThrowawayClientInner state={makeDehydratedState('ROW-throwaway')} />
+      </QueryIsland>,
+    );
+    assertEquals(throwawayHtml, '<p>EMPTY</p>');
+  },
+);
+
+Deno.test(
+  'SSR sibling QueryIslands in one render share no cache',
+  () => {
+    const siblingKey = ['ssr-sibling-isolation'] as const;
+
+    function Seed(): object {
+      const queryClient = useQueryClient();
+      queryClient.setQueryData(siblingKey, 'SIBLING-DATA');
+      return <i />;
+    }
+
+    function Read(): object {
+      const { data } = useIslandQuery<string>({
+        queryKey: siblingKey,
+        queryFn: () => Promise.resolve('fetched'),
+      });
+      return <b>{data ?? 'NONE'}</b>;
+    }
+
+    const html = renderToString(
+      <div>
+        <QueryIsland>
+          <Seed />
+        </QueryIsland>
+        <QueryIsland>
+          <Read />
+        </QueryIsland>
+      </div>,
+    );
+
+    assertStringIncludes(html, '<b>NONE</b>');
+    assert(!html.includes('SIBLING-DATA'));
+  },
+);
+
+Deno.test(
+  'HydrationBoundary outside QueryIsland renders cleanly during SSR without touching a singleton',
+  () => {
+    const serverClient = new QueryClient();
+    serverClient.setQueryData(['boundary-ssr'], 'boundary-secret');
+    const state = dehydrateQueryClient(serverClient);
+
+    const html = renderToString(
+      <HydrationBoundary state={state}>
+        <span>child</span>
+      </HydrationBoundary>,
+    );
+
+    assertStringIncludes(html, '<span>child</span>');
+    assertEquals(getIslandQueryClient().getQueryData(['boundary-ssr']), undefined);
   },
 );
 
