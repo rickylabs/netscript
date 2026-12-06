@@ -17617,6 +17617,87 @@
           "css": "18px var(--ns-shadow-offset-y) var(--ns-shadow-blur) var(--ns-shadow-color)"
         }
       }
+    },
+    "v1342": {
+      "$type": "duration",
+      "$value": {
+        "value": 220,
+        "unit": "ms"
+      },
+      "$description": "Enter duration of the registry toast and sheet motion."
+    },
+    "v1343": {
+      "$type": "duration",
+      "$value": {
+        "value": 200,
+        "unit": "ms"
+      },
+      "$description": "Exit duration of the registry toast motion; exits finish before enters."
+    },
+    "v1344": {
+      "$type": "duration",
+      "$value": {
+        "value": 400,
+        "unit": "ms"
+      },
+      "$description": "Duration of the critically damped settle spring (response about 300 ms)."
+    },
+    "v1345": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.16,
+        1,
+        0.3,
+        1
+      ],
+      "$description": "Decelerating enter curve of the registry toast and sheet motion."
+    },
+    "v1346": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.4,
+        0,
+        1,
+        1
+      ],
+      "$description": "Accelerating exit curve of the registry toast motion."
+    },
+    "v1347": {
+      "$type": "cubicBezier",
+      "$value": [
+        0.25,
+        0.3,
+        0.1,
+        1
+      ],
+      "$description": "Critically damped spring as CSS linear(); the cubic Bézier is its nearest fallback.",
+      "$extensions": {
+        "netscript": {
+          "linear": [
+            0,
+            0.062,
+            0.192,
+            0.338,
+            0.477,
+            0.596,
+            0.694,
+            0.771,
+            0.831,
+            0.877,
+            0.911,
+            0.937,
+            0.955,
+            0.969,
+            0.979,
+            0.986,
+            0.991,
+            0.994,
+            0.997,
+            0.999,
+            1
+          ]
+        }
+      }
     }
   }
 }

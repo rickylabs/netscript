@@ -33,8 +33,14 @@ export function formatFigmaCollection(collection: FigmaCollection): FigmaCollect
   };
 }
 
+/** A `linear()` easing exports its exact CSS string; DTCG keeps the nearest Bézier. */
+function linearEasing(token: BuiltToken): boolean {
+  return token.type === 'cubicBezier' && token.value.startsWith('linear(');
+}
+
 function figmaValue(token: BuiltToken): string | number {
   if (token.sourceStyle) return token.sourceStyle;
+  if (linearEasing(token)) return token.value;
   if (token.hex) return token.hex;
   const value: TokenValue = token.resolved;
   if (
@@ -73,11 +79,15 @@ export function formatFigmaPreset(
     variables: Object.entries(light.tokens).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(
       ([name, token]) => {
         const value = figmaValue(token);
+        const fallback = linearEasing(token) && Array.isArray(token.resolved)
+          ? `cubic-bezier(${token.resolved.join(', ')})`
+          : undefined;
         return {
           name,
           type: token.type === 'color' ? 'COLOR' : typeof value === 'number' ? 'FLOAT' : 'STRING',
           scopes: [],
           codeSyntax: `var(${token.cssVar})`,
+          ...(fallback ? { description: `CSS linear() easing; Bézier fallback ${fallback}.` } : {}),
           values: { Light: value, Dark: figmaValue(dark.tokens[name]) },
         };
       },
