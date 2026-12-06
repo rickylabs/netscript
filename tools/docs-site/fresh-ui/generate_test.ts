@@ -1,6 +1,12 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { ICON_SETS } from '@netscript/fresh-ui/primitives';
-import { documentedItems, iconSamples, presetChoices, tokenResolver } from './generate.ts';
+import {
+  documentedItems,
+  iconSamples,
+  presetChoices,
+  renderSvgNode,
+  tokenResolver,
+} from './generate.ts';
 import { assertBuilderCoverage, assertCatalogFresh } from './check.ts';
 import { implementationProps, typeText } from './read-props.ts';
 import { builderCode, supportedPreset } from './preset.ts';
@@ -171,10 +177,34 @@ Deno.test('builder icon sets mirror the Icon seam and render distinct static sam
   const samples = iconSamples();
   for (const { id } of ICON_LIBRARIES) {
     assertEquals(samples[id].length, 4);
-    for (const svg of samples[id]) assert(svg.startsWith('<svg') && svg.includes('<path'), id);
+    for (const svg of samples[id]) {
+      assert(svg.startsWith('<svg') && svg.includes('<path'), id);
+      assert(svg.includes('aria-hidden="true"'), id);
+      assert(svg.includes(`stroke-linecap="${ICON_SETS[id].strokeLinecap}"`), id);
+      assert(svg.includes(`stroke-linejoin="${ICON_SETS[id].strokeLinejoin}"`), id);
+      assert(svg.includes('vector-effect="non-scaling-stroke"'), id);
+    }
   }
   assert(samples.sharp.join('') !== samples.lucide.join(''));
   assert(samples.minimal.join('') !== samples.lucide.join(''));
+  assertEquals(
+    renderSvgNode({
+      type: 'svg',
+      props: {
+        width: 18,
+        role: undefined,
+        disabled: false,
+        title: 'A & "B"',
+        children: [null, { type: 'path', props: { d: 'M0 0', key: 'k' } }],
+      },
+    }),
+    '<svg width="18" title="A &amp; &quot;B&quot;"><path d="M0 0"></path></svg>',
+  );
+  assertThrows(
+    () => renderSvgNode({ type: () => null, props: {} }),
+    Error,
+    'Expected intrinsic SVG element',
+  );
 });
 
 Deno.test('token resolution follows aliases and rejects unresolved swatch values', () => {

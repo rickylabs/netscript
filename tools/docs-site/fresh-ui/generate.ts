@@ -1,7 +1,6 @@
 import { dirname, fromFileUrl, join, relative, toFileUrl } from '@std/path';
-import { h } from 'npm:preact@^10.29.8';
-import { renderToString } from 'npm:preact-render-to-string@^6.8.3';
 import { Icon, ICON_SETS } from '@netscript/fresh-ui/primitives';
+import { escapeHtml } from '../../../docs/site/_plugins/escape-html.ts';
 import { componentContracts } from '../../../packages/fresh-ui/contracts.ts';
 import { TOKEN_PRESETS } from '../../../packages/fresh-ui/src/tokens/domain/token-presets.ts';
 import { builderCode } from './preset.ts';
@@ -211,11 +210,30 @@ export function fontFamily(stack: string): string {
 /** Glyphs that differ visibly between the built-in icon sets. */
 const ICON_SAMPLES = ['bell', 'settings', 'file-text', 'download'] as const;
 
+/** Serialize a hook-free `Icon` primitive VNode without inline npm renderer imports. */
+export function renderSvgNode(node: unknown): string {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return escapeHtml(String(node));
+  if (Array.isArray(node)) return node.map(renderSvgNode).join('');
+  if (!record(node) || typeof node.type !== 'string') {
+    throw new Error('Expected intrinsic SVG element from Icon primitive');
+  }
+  const props = record(node.props) ? node.props : {};
+  const attrs = Object.entries(props)
+    .filter(([key, value]) =>
+      key !== 'children' && key !== 'key' && value != null && value !== false
+    )
+    .map(([key, value]) => `${key}="${escapeHtml(String(value))}"`)
+    .join(' ');
+  const children = renderSvgNode(props.children);
+  return `<${node.type}${attrs ? ' ' + attrs : ''}>${children}</${node.type}>`;
+}
+
 /** Static icon picker samples, rendered through the same `Icon` primitive as the preview. */
 export function iconSamples(): Record<string, string[]> {
   return Object.fromEntries(ICON_LIBRARIES.map(({ id }) => [
     id,
-    ICON_SAMPLES.map((name) => renderToString(h(Icon, { name, size: 18, iconSet: ICON_SETS[id] }))),
+    ICON_SAMPLES.map((name) => renderSvgNode(Icon({ name, size: 18, iconSet: ICON_SETS[id] }))),
   ]));
 }
 
