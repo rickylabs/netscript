@@ -1,0 +1,61 @@
+// A conventional query client for the real `ui:add page --island` to bind (`usersName`,
+// `usersQueries = createQueryFactories(`), backed by a controllable list instead of a service.
+const key = ['users', 'list'] as const;
+type ListInput = Readonly<{ limit: number; offset: number }>;
+
+const rows = [
+  {
+    id: 1,
+    reference: 'ORD-1042',
+    name: 'Spring restock',
+    ownerName: 'Ada Lovelace',
+    ownerEmail: 'ada@example.com',
+    status: 'paid',
+    amount: 185279,
+    currency: 'USD',
+    createdAt: '2026-11-02T09:30:00.000Z',
+  },
+  {
+    id: 2,
+    reference: 'ORD-1043',
+    name: 'Studio lamps',
+    ownerName: 'Grace Hopper',
+    ownerEmail: 'grace@example.com',
+    status: 'awaiting_payment',
+    amount: 4200,
+    currency: 'EUR',
+    createdAt: '2026-11-03T14:05:00.000Z',
+  },
+];
+
+/** The server prefetch fails after a delay; browser fetches wait on an optional gate, then load. */
+async function listUsers(): Promise<unknown> {
+  const control = globalThis as { __usersFixtureGate?: Promise<void> };
+  const delay = new Promise<void>((resolve) => setTimeout(resolve, 400));
+  if (typeof document === 'undefined') {
+    await delay;
+    throw new Error('Fixture service is unavailable');
+  }
+  await (control.__usersFixtureGate ?? delay);
+  return rows;
+}
+
+function createQueryFactories() {
+  return {
+    list: {
+      queryOptions: (_input: ListInput) => ({
+        queryKey: key,
+        queryFn: listUsers,
+        staleTime: Infinity,
+        retry: false,
+        retryOnMount: false,
+        refetchOnMount: false,
+        refetchOnWindowFocus: false,
+      }),
+      clientKey: (_input: ListInput) => key,
+    },
+  };
+}
+
+export const usersName = 'users';
+export const usersQueries = createQueryFactories();

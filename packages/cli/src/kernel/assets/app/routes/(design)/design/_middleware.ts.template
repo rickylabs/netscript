@@ -1,8 +1,9 @@
+import { developmentReferencesAvailable } from '@app/navigation.ts';
 import { define } from '@app/utils.ts';
 
+/** `/design` is a development reference; the top bar links it under the same check. */
 export const handler = define.middleware(async (ctx) => {
-  const mode = Deno.env.get('MODE') ?? Deno.env.get('NODE_ENV');
-  if (mode !== 'development') {
+  if (!developmentReferencesAvailable()) {
     return new Response('Not Found', { status: 404 });
   }
 

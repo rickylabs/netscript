@@ -326,7 +326,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - the package's `src/` matches the greenfield shape (or every deviation is documented);
 - every spine and layer-2 abstract is stub-only / R-BASE-L2 compliant;

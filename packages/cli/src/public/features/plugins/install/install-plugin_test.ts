@@ -340,6 +340,13 @@ describe('public install plugin flow', () => {
         await fs.readFile('/workspace/alpha/plugins/workers/scaffold.plugin.json'),
       );
       assertEquals(installedManifest.version, requestedVersion);
+      assertEquals(installedManifest.netscriptInstall.installation, {
+        installationId: 'workers',
+        mountId: 'workers',
+        packageName: '@netscript/plugin-workers',
+        version: requestedVersion,
+        source: `jsr:@netscript/plugin-workers@${requestedVersion}`,
+      });
     });
   }
 

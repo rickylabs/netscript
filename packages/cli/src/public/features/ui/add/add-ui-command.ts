@@ -10,6 +10,7 @@ import {
   scaffoldUiIsland,
   scaffoldUiPage,
   type UiGeneratedFileRole,
+  type UiSourceFormatter,
 } from '../../../../kernel/application/ui/page/web-scaffold.ts';
 import {
   type AgentUiRouteTarget,
@@ -42,6 +43,8 @@ export interface UiAddCommandDependencies {
   readonly resolveUiAppRoot: UiAppRootResolver;
   /** Print completion lines. */
   readonly print?: (message: string) => void;
+  /** Lays out page and island scaffolds like the generated workspace's `deno fmt`. */
+  readonly formatter?: UiSourceFormatter;
 }
 
 /** Create the public `ui:add <item|collection>` command. */
@@ -115,16 +118,20 @@ export function createUiAddCommand(
       );
       if (kind === 'page') {
         if (!name) throw new Error('ui:add page requires <path>.');
-        const result = await scaffoldUiPage({
-          projectRoot,
-          path: name,
-          route: options.route,
-          island: options.island,
-          client: options.client,
-          nav: options.nav,
-          force: options.force,
-          dryRun: options.dryRun,
-        }, dependencies.installDependencies.fs);
+        const result = await scaffoldUiPage(
+          {
+            projectRoot,
+            path: name,
+            route: options.route,
+            island: options.island,
+            client: options.client,
+            nav: options.nav,
+            force: options.force,
+            dryRun: options.dryRun,
+          },
+          dependencies.installDependencies.fs,
+          dependencies.formatter,
+        );
         reportScaffold(result, options.dryRun ?? false, print);
         return;
       }
@@ -133,14 +140,18 @@ export function createUiAddCommand(
       }
       if (kind === 'island') {
         if (!name) throw new Error('ui:add island requires <Name>.');
-        const result = await scaffoldUiIsland({
-          projectRoot,
-          name,
-          query: options.query,
-          client: options.client,
-          force: options.force,
-          dryRun: options.dryRun,
-        }, dependencies.installDependencies.fs);
+        const result = await scaffoldUiIsland(
+          {
+            projectRoot,
+            name,
+            query: options.query,
+            client: options.client,
+            force: options.force,
+            dryRun: options.dryRun,
+          },
+          dependencies.installDependencies.fs,
+          dependencies.formatter,
+        );
         reportScaffold(result, options.dryRun ?? false, print);
         return;
       }

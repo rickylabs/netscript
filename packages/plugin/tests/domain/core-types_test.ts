@@ -23,6 +23,7 @@ Deno.test('plugin domain constants expose finite vocabularies', () => {
     'telemetry',
     'migration',
     'aspire',
+    'frontend',
   ]);
   assertEquals(LIFECYCLE_HOOK_NAMES, ['setup', 'beforeGenerate', 'afterGenerate', 'teardown']);
   assertEquals(PLUGIN_MANIFEST_FILES, ['plugin.ts', 'plugin.config.ts', 'mod.ts']);

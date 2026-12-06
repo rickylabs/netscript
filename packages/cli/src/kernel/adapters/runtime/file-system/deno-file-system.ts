@@ -5,7 +5,7 @@
 import { ensureDir, walk } from '@std/fs';
 import { dirname, resolve } from '@std/path';
 
-import type { DirEntry, FileInfo, WalkEntry } from '../../../domain/core-types.ts';
+import type { DirEntry, FileInfo, LinkInfo, WalkEntry } from '../../../domain/core-types.ts';
 import type { FileSystemPort } from '../../../ports/file-system-port.ts';
 import { resolvePhysicalPath } from './physical-path.ts';
 
@@ -94,6 +94,21 @@ export class DenoFileSystem implements FileSystemPort {
   /** Remove a file or directory recursively. */
   async remove(path: string): Promise<void> {
     await Deno.remove(path, { recursive: true });
+  }
+
+  /** Report a path itself, without following a final symbolic link. */
+  async lstat(path: string): Promise<LinkInfo> {
+    const info = await Deno.lstat(path);
+    return {
+      isFile: info.isFile,
+      isDirectory: info.isDirectory,
+      isSymlink: info.isSymlink,
+    };
+  }
+
+  /** Remove one file, link or empty directory; a non-empty directory fails. */
+  async removeEntry(path: string): Promise<void> {
+    await Deno.remove(path);
   }
 
   /** Copy a file and create parent directories first. */

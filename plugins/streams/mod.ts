@@ -17,6 +17,8 @@ export {
   type DbSchemaContribution,
   defineStreamTopic,
   type E2eContribution,
+  type FrontendContributionPointer,
+  type FrontendFramework,
   type MigrationContribution,
   PLUGIN_TYPES,
   type PluginContext,

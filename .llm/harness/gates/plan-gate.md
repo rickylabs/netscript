@@ -3,16 +3,20 @@
 The Plan-Gate is the first of the two harness evaluator passes. It runs at the end of Plan & Design,
 **before any implementation slice is committed**, and is a hard stop: implementation may not begin
 until the verdict is `PASS` or the user waives it in writing. PLAN-EVAL runs in a **separate
-session** using `evaluator/plan-protocol.md`.
+session** using Harness `profiles/plan-evaluator.md` (at the commit pinned by
+`NETSCRIPT_HARNESS_REF` in `.github/toolchain.env`).
 
 ## Why this gate exists
 
-Package-quality Wave 0 skipped Plan & Design even though `run-loop.md` documented a Design
-checkpoint, because Design was an evidence section inside `worklog.md` rather than a gated
-deliverable. Decisions that should have been made before implementation were made during it,
+Package-quality Wave 0 skipped Plan & Design even though the run loop (`profiles/leaf.md` in
+Harness) documented a Design checkpoint, because Design was an evidence section inside `worklog.md`
+rather than a gated deliverable. Decisions that should have been made before implementation were made during it,
 producing avoidable drift. The Plan-Gate makes Plan & Design a deliverable with its own verdict, so
 the cheap fix (change the plan) happens before the expensive one (rewrite the code). The
 gold-standard reference is netscript-start PR #95.
+
+The Plan-Gate is triggered by the scope you end up in (not just the initial brief), and a plan is
+never written retroactively after implementation to clear a gate.
 
 ## Checklist
 

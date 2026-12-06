@@ -235,7 +235,7 @@ Deno.test('resource rerun refuses edited, unowned or mismatched initial input pr
 });
 
 /** Seed the same canonical island authority used by init, without a public currency assumption. */
-async function presentationFixture(amountUnit: 'minor' | 'major') {
+async function presentationFixture(amountUnit: 'minor' | 'major' | undefined) {
   const fs = new MemoryFileSystemAdapter();
   await fs.writeFile(`${APP_ROOT}/router.ts`, ROUTER);
   const dependencies = await createDependencies(fs);
@@ -250,7 +250,7 @@ async function presentationFixture(amountUnit: 'minor' | 'major') {
       plan,
       dependencies.templates,
       dependencies.templateRenderer,
-      { amountUnit },
+      amountUnit ? { amountUnit } : {},
     )
   ) {
     await fs.writeFile(`${APP_ROOT}/${leaf.path}`, leaf.content);
@@ -332,4 +332,35 @@ Deno.test('forcing a different client never carries the old currency interpretat
     parseOwnedResourceSliceLeaf(await fs.readFile(`${APP_ROOT}/${path}`))?.amountUnit,
     undefined,
   );
+});
+
+Deno.test('an untouched island written by v0.0.10 reconciles ready and migrates in place', async () => {
+  // Release output committed as data, so this proof does not depend on the renderer under test.
+  const released: { readonly islands: Readonly<Record<'raw' | 'minor', string>> } = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        '../../../../../tests/fixtures/released-output/resource-islands.json',
+        import.meta.url,
+      ),
+    ),
+  );
+  for (const unit of ['raw', 'minor'] as const) {
+    const { fs, dependencies, request, path } = await presentationFixture(
+      unit === 'minor' ? 'minor' : undefined,
+    );
+    const current = await fs.readFile(`${APP_ROOT}/${path}`);
+    await fs.writeFile(`${APP_ROOT}/${path}`, released.islands[unit]);
+    for (const dryRun of [true, false]) {
+      const result = await generateResource({ ...request, dryRun }, dependencies);
+      assertEquals(result.exitCode, 0, `${unit} dry-run=${dryRun}`);
+      assertEquals(result.conflicts, []);
+      assertEquals(result.report.find((entry) => entry.path === path)?.action, 'write');
+    }
+    assertEquals(await fs.readFile(`${APP_ROOT}/${path}`), current);
+    // An edited release island is still a conflict.
+    await fs.writeFile(`${APP_ROOT}/${path}`, `${released.islands[unit]}// authored edit\n`);
+    const edited = await generateResource(request, dependencies);
+    assertEquals(edited.exitCode, 1);
+    assertEquals(edited.conflicts.includes(path), true);
+  }
 });

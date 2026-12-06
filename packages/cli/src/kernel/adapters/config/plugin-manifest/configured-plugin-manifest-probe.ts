@@ -1,7 +1,7 @@
 import { join } from '@std/path';
 import type { ProcessPort } from '../../../ports/process-port.ts';
 import { resolvePluginImportSpecifier } from '../../../application/plugin/configured-plugin-specifier.ts';
-import { readConsumerInspectionLock } from '../../runtime/process/frozen-plugin-inspection.ts';
+import { requireConsumerInspectionLock } from '../../runtime/process/frozen-plugin-inspection.ts';
 import {
   CONFIGURED_PLUGIN_PROBE_SCHEMA_VERSION,
   parseResolvedConfiguredPluginManifestPayload,
@@ -36,7 +36,7 @@ export async function probeConfiguredPluginManifest(
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   let lockBytes: Uint8Array;
   try {
-    lockBytes = await readConsumerInspectionLock(projectRoot);
+    lockBytes = await requireConsumerInspectionLock(projectRoot);
   } catch (error) {
     return {
       status: 'import-failure',

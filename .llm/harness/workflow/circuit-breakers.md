@@ -1,5 +1,7 @@
 # Circuit Breakers
 
+> Process doc pending a Harness home, see #2801.
+
 Circuit breakers prevent false progress. They apply to planner, generator, and evaluator sessions.
 
 ## Stuck Rule

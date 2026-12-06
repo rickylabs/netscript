@@ -1,5 +1,115 @@
 # Architecture Debt Registry
 
+## packages/contracts — RFC 0016 `@netscript/contracts/mcp` cross-subpath type reference (`contracts-mcp-cross-subpath-type-ref-2712`)
+
+- **ID:** `contracts-mcp-cross-subpath-type-ref-2712`.
+- **Reason:** RFC 0016 (`#2712`, Slice S1 `#2852`) places all 7 browser-safe MCP metadata exports
+  (`mcpMeta`, `getMcpMeta`, `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, `NetScriptMcpIcon`,
+  `NetScriptMcpProcedureCarrier`, `NetScriptMcpMetaPlugin`) on the dedicated subpath
+  `@netscript/contracts/mcp` (`./src/mcp/mod.ts`, `7 <= 20` F-5 cap, zero F-16 folder growth on
+  `packages/contracts/` `14/14`, `packages/contracts/src/` `5 -> 6 <= 12`), while adding only the
+  optional field `readonly mcp?: NetScriptMcpMeta` on existing `NetScriptProcedureMeta`
+  (`packages/contracts/src/domain/procedure-meta.ts`) so the pre-existing over-cap root entrypoint
+  `packages/contracts/mod.ts` (76 symbols) takes `+0` export growth. In combined multi-entrypoint
+  JSR mode (`run-deno-doc-lint.ts --root packages/contracts`), `./src/mcp/mod.ts` exports
+  `NetScriptMcpMeta`, so `combinedPrivateTypeRef` introduces **0** new diagnostics (remaining at the
+  pre-existing 22 baseline from `origin/main` `e568fd45d`), standalone
+  `deno doc --lint packages/contracts/src/mcp/mod.ts` exits `0` (`0` errors), and
+  `deno publish --dry-run` passes with zero slow types. However, standalone single-entrypoint
+  `deno doc --lint` emits 1 additional `private-type-ref` on `./mod.ts` (`8 -> 9`) and on
+  `./streams.ts` (`0 -> 1`, via `NetScriptProcedureMeta['mcp']`) for `NetScriptMcpMeta` because
+  single-file `deno doc --lint` does not inspect sibling entrypoints in `packages/contracts/deno.json`
+  (the same multi-entrypoint limitation documented in `sdk-in-process-transport-type-closure-451`).
+- **Why deferred / cost:** Closing that single-file `private-type-ref` would require re-exporting
+  `NetScriptMcpMeta`, `NetScriptMcpToolAnnotations`, and `NetScriptMcpIcon` from
+  `packages/contracts/mod.ts` (and `packages/contracts/streams.ts`), growing an already-over-cap F-5
+  entrypoint (`76 -> 79` vs cap 20). The accepted cost is 1 standalone single-file `private-type-ref`
+  on `./mod.ts` and `./streams.ts` with `+0` root exports, `+0` combined multi-entrypoint
+  `private-type-ref`, `0` diagnostics on `./src/mcp/mod.ts`, and `0` slow types on
+  `deno publish --dry-run`.
+- **Owner:** `@netscript/contracts` maintainers.
+- **Target:** Next breaking `@netscript/contracts` barrel-consolidation pass (before 1.0 API
+  freeze), or when `deno doc --lint` resolves sibling `deno.json` exports in single-file mode; do
+  not re-export `./mcp` symbols from `packages/contracts/mod.ts` or introduce new combined
+  `deno doc --lint` diagnostics.
+- **Linked plan:** `rfcs/0016-orpc-v2-auto-mcp.md` §1, §3.1, §10 (S1);
+  `.llm/runs/plan-rfc-orpc-v2-auto-mcp-2712--rfc/`; issue #2712; issue #2852.
+- **Created:** 2026-12-06.
+- **Status:** open, DEBT_ACCEPTED (approved per accepted RFC 0016 §3.1 and §10 S1; mirrors
+  `sdk-in-process-transport-type-closure-451`).
+- **Gate:** `packages/contracts/tests/mcp-meta_test.ts` enforces exact `./mcp` export inventory
+  (`7 <= 20`), `+0` MCP symbol leakage onto `mod.ts`, browser-only `deno info` graph, and
+  `isolatedDeclarations` compliance; standalone `deno doc --lint packages/contracts/src/mcp/mod.ts`
+  exits `0`; `run-deno-doc-lint.ts --root packages/contracts` shows `+0` `combinedPrivateTypeRef`
+  (22 -> 22); `deno publish --dry-run` exits `0`.
+
+## packages/cli — frontend handshake probe and doctor drift check (`cli-frontend-handshake-929`)
+
+- **ID:** `cli-frontend-handshake-929`.
+- **Reason:** The frontend-contribution W1 pointer slice (issues #929 and #1474, epic #922) adds a
+  generate-time handshake derivation and a doctor drift check. Measured with
+  `.llm/tools/fitness/check-doctrine.ts --root packages/cli` against `origin/main` `e2a144a4e`,
+  `packages/cli` stays at `FAIL=0 WARN=74`, the same as `main`: no new warning, but these existing
+  ones deepen. (The probe child's entry is generated into a scratch directory at run time, so it
+  adds no source file and no A13 site.)
+  - **A8/AP-1/F-1 (deepened):** `src/public/features/plugins/doctor/doctor-plugin-use-case.ts`
+    goes from **998 to 1029** lines as counted by `check-doctrine` (dependency field, report
+    wiring, and a 17-line `diagnoseFrontendHandshakes`).
+    `src/public/features/root/public-command-dependencies.ts` goes from **575 to 595** lines
+    (composition-root wiring for the cache store, resolver, and probe).
+    `src/public/features/plugins/install/install-plugin.ts` goes from **827 to 853** lines: the
+    installer now writes `netscriptInstall.installation` (`installationId` and `mountId` from
+    `--name`, `packageName`, `version`, and the exact JSR specifier or real local package root),
+    which the frontend resolver reads instead of the project import map. The record shape and its
+    parser live in `src/kernel/application/plugin/plugin-installation-record.ts`; the installer
+    gains only the writer (21 lines with its doc comment), its import (4), and the call (1).
+  - **F-16 (deepened):** `src/public/features/plugins/doctor/` goes from **14 to 15** immediate
+    children for the `frontend-handshake/` subfolder. The subfolder holds the finding-to-check
+    mapping and its doctor tests, so `doctor-plugin-command_test.ts` stays at its `main` size.
+  New kernel files sit in directories at the cap: `src/kernel/application/plugin/` (5 to 12) and
+  `src/kernel/adapters/config/plugin-manifest/` (6 to 12). `src/kernel/adapters/plugin/` is
+  unchanged at 19.
+- **Why deferred / cost:** Splitting the doctor use case and the composition root is a separate CLI
+  restructuring. This slice adds no new responsibility to either file beyond wiring, and keeps the
+  new logic in focused kernel modules. The accepted cost is +31, +20, and +26 lines in three
+  over-cap files and one subfolder in an over-cap directory.
+- **Owner:** CLI maintainers.
+- **Target:** When the frontend registry emitters and the doctor contribution-state checks land in
+  the W2 wave, fold the handshake cache into the generated frontend registry, then split
+  `doctor-plugin-use-case.ts` by report family so the doctor directory and use case return under
+  their caps. Move the installation-record writer out of `install-plugin.ts` when the installer
+  is split.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Created:** 2026-12-05.
+- **Status:** open, DEBT_ACCEPTED.
+- **Gate:** `check-doctrine --root packages/cli` reports no A8 warning for
+  `doctor-plugin-use-case.ts` or `public-command-dependencies.ts`, `install-plugin.ts` at or below
+  its `main` size of 827 lines, no F-16 warning for
+  `src/public/features/plugins/doctor/`.
+
+## packages/plugin — frontend pointer public surface (`plugin-frontend-pointer-surface-929`)
+
+- **ID:** `plugin-frontend-pointer-surface-929`.
+- **Reason:** `PluginContributions['frontend']` makes `FrontendContributionPointer` (and its
+  `FrontendFramework` field type) reachable from every entrypoint that exposes the contribution
+  set, so `deno doc --lint` (`private-type-ref`) requires both types on each such entrypoint,
+  including the `@netscript/plugin-workers` and `@netscript/plugin-streams` roots that re-export
+  `PluginContributions`. Counted as `deno doc --json` symbols against `origin/main`:
+  `@netscript/plugin` root goes from **88 to 90** (the two pointer types; no runtime symbol), and
+  `./protocol` goes from **22 to 26** (`validateFrontendPointerAtGenerateTime`, its result type,
+  and the two pointer types). The pointer parser, failure shape, and framework list stay internal.
+- **Why deferred / cost:** Both barrels are already over the F-5 target on `main`. Hiding the
+  pointer types would break the public type closure; the only runtime addition is the one
+  generate-time validator hosts call.
+- **Owner:** Plugin SDK maintainers.
+- **Target:** The W2 frontend registry wave, when the pointer and handshake contracts move to a
+  dedicated frontend-contribution entrypoint and the root re-exports only the contribution set.
+- **Linked plan:** `rfcs/0010-frontend-contribution.md` W1 row; issues #929, #1474; epic #922.
+- **Created:** 2026-12-05.
+- **Status:** open, DEBT_ACCEPTED.
+- **Gate:** `deno doc --json packages/plugin/mod.ts` reports no more symbols than on the `main`
+  commit before this slice merged, and `plugins/*/tests/public/type-refs_test.ts` stay green.
+
 ## packages/sdk — RFC 0011 ServiceClientTransport +1 type-closure on over-cap barrels (`sdk-in-process-transport-type-closure-451`)
 
 - **ID:** `sdk-in-process-transport-type-closure-451`.
