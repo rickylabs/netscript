@@ -10,6 +10,7 @@ import { createUiCatalogCommand } from './protocol/catalog/catalog-ui-command.ts
 import { createUiInitCommand } from './init/init-ui-command.ts';
 import { createUiListCommand } from './list/list-ui-command.ts';
 import { createUiRemoveCommand } from './remove/remove-ui-command.ts';
+import { createUiThemeCommand } from './apply/theme-ui-command.ts';
 import { createUiUpdateCommand } from './update/update-ui-command.ts';
 import type { UiAddCommandInput } from './add/add-ui-input.ts';
 
@@ -84,6 +85,7 @@ Deno.test('every ui command help documents --app', () => {
       resolveUiAppRoot: dependencies.resolveUiAppRoot,
     }),
     createUiListCommand(dependencies),
+    createUiThemeCommand(dependencies),
     createUiUpdateCommand(dependencies),
     createUiRemoveCommand(dependencies),
   ];
@@ -92,7 +94,7 @@ Deno.test('every ui command help documents --app', () => {
     const help = stripAnsiCode(command.getHelp()).replace(/\s+/g, ' ');
     assertStringIncludes(help, '--app <name>');
   }
-  assertEquals(commands.length, 6);
+  assertEquals(commands.length, 7);
 });
 
 Deno.test('ambiguous ui command process exits non-zero and prints actual candidate apps', async () => {

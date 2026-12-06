@@ -1,11 +1,21 @@
-import { assertEquals, assertInstanceOf, assertRejects, assertStringIncludes } from '@std/assert';
+import {
+  assertEquals,
+  assertInstanceOf,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from '@std/assert';
 import { dirname, join } from '@std/path';
 import type { Registry } from '@netscript/fresh-ui/registry-v2';
 import { DenoFileSystem } from '../../../../adapters/runtime/file-system/deno-file-system.ts';
 import { MemoryFileSystemAdapter } from '../../../../adapters/scaffold/memory-fs.ts';
 import { PathContainmentError } from '../../../../domain/errors/path-containment-error.ts';
+import { TOKEN_CONFIG_FILE } from '../../../../domain/tokens/token-config.ts';
+import { UiConfigSchema } from '../../../../domain/ui/ui-config.ts';
 import type { TokenEnginePort } from '../../../../ports/token-engine-port.ts';
 import { encodeUiPreset } from '../../../../domain/ui/ui-preset.ts';
+import { DEFAULT_UI_INIT_ITEMS } from '../../registry.ts';
+import { uiTargetPath } from '../copy-files.ts';
 import { installUiRegistry, UiRegistryConflictError } from '../install-registry.ts';
 import { applyUiPreset } from '../presets/apply-preset.ts';
 import { removeUiRegistry, updateUiRegistry } from '../registry-lifecycle.ts';
@@ -318,5 +328,100 @@ Deno.test('G-1: re-applying a preset never reads a lock-tracked file linked out 
     assertEquals(await Deno.readTextFile(join(root, 'fresh-ui.lock.json')), lock);
   } finally {
     await Deno.remove(fixture, { recursive: true });
+  }
+});
+
+Deno.test('#2869: ui:apply --preset and ui:init --preset reject symlinked tokens/linked.json and assets/tokens.css before any outside read or write', async () => {
+  const fixture = await Deno.makeTempDir({ prefix: 'netscript-ui-preset-token-link-' });
+  const root = join(fixture, 'app');
+  const outside = join(fixture, 'outside');
+  try {
+    await Deno.mkdir(join(root, 'routes'), { recursive: true });
+    await Deno.mkdir(join(root, 'tokens'), { recursive: true });
+    await Deno.mkdir(join(root, 'assets'), { recursive: true });
+    await Deno.mkdir(outside, { recursive: true });
+    await Deno.writeTextFile(join(root, 'deno.json'), '{}');
+
+    const secretJson = join(outside, 'secret.json');
+    const secretCss = join(outside, 'secret.css');
+    await Deno.writeTextFile(secretJson, '{"semantic":{}}');
+    await Deno.writeTextFile(secretCss, '/* outside-secret */\n');
+
+    const reads: string[] = [];
+    const writes: string[] = [];
+    const fs = new DenoFileSystem();
+    const readFile = fs.readFile.bind(fs);
+    const writeFile = fs.writeFile.bind(fs);
+    fs.readFile = (path) => {
+      reads.push(path);
+      return readFile(path);
+    };
+    fs.writeFile = (path, content) => {
+      writes.push(path);
+      return writeFile(path, content);
+    };
+    const presetEnv = await presetFixture();
+    const deps = { fs, tokenEngine: presetEnv.tokenEngine };
+
+    // Case 1: tokens/linked.json symlinked outside the app
+    await Deno.symlink(secretJson, join(root, 'tokens', 'linked.json'));
+    await Deno.writeTextFile(
+      join(root, TOKEN_CONFIG_FILE),
+      JSON.stringify({ version: 1, preset: 'studio-utility', override: 'tokens/linked.json' }),
+    );
+    for (
+      const input of [
+        { root, preset: 'studio-utility' },
+        { root, preset: 'studio-utility', initializeNames: DEFAULT_UI_INIT_ITEMS },
+      ]
+    ) {
+      reads.length = 0;
+      writes.length = 0;
+      const err = await assertRejects(() => applyUiPreset(input, deps));
+      assertInstanceOf(err, PathContainmentError);
+      assertEquals(err.violation, 'link-escape');
+      assertEquals(reads.filter((p) => p.includes('linked.json') || p.includes('secret.json')), []);
+      assertEquals(writes, []);
+      assertEquals(presetEnv.calls.length, 0);
+    }
+
+    // Case 2: assets/tokens.css symlinked outside the app
+    await Deno.remove(join(root, TOKEN_CONFIG_FILE));
+    await Deno.remove(join(root, 'tokens', 'linked.json'));
+    await Deno.symlink(secretCss, join(root, 'assets', 'tokens.css'));
+    for (
+      const input of [
+        { root, preset: 'studio-utility' },
+        { root, preset: 'studio-utility', initializeNames: DEFAULT_UI_INIT_ITEMS },
+      ]
+    ) {
+      reads.length = 0;
+      writes.length = 0;
+      const err = await assertRejects(() => applyUiPreset(input, deps));
+      assertInstanceOf(err, PathContainmentError);
+      assertEquals(err.violation, 'link-escape');
+      assertEquals(reads.filter((p) => p.includes('tokens.css') || p.includes('secret.css')), []);
+      assertEquals(writes, []);
+      assertEquals(presetEnv.calls.length, 0);
+      assertEquals(await Deno.readTextFile(secretCss), '/* outside-secret */\n');
+    }
+  } finally {
+    await Deno.remove(fixture, { recursive: true });
+  }
+});
+
+Deno.test('#2869: uiTargetPath protects tokens.config.json alongside components.json and fresh-ui.lock.json', () => {
+  const config = UiConfigSchema.parse({});
+  for (const target of ['~/tokens.config.json', 'tokens.config.json', 'TOKENS.CONFIG.JSON']) {
+    assertThrows(
+      () =>
+        uiTargetPath('/app', {
+          path: 'tokens.config.json',
+          type: 'registry:file',
+          target,
+        }, config),
+      Error,
+      'replace app registry metadata',
+    );
   }
 });

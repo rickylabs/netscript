@@ -183,7 +183,6 @@
     "packages/cli/src/public/features/services/add-handler/add-service-handler_test.ts": "3f1092acf5abbd954889e351f022d6c3800cd02056294fdec0020d78e06ef0a9",
     "packages/cli/src/public/features/services/generate/generate-service-clients.ts": "a12d14508c9aedb0dba5f1f5bfc614844c43759be974630c14cb79adde6f04e3",
     "packages/cli/src/public/features/services/list/list-services-command.ts": "7d6e43536e15aa697a60e64ebf163e59d6c1fad797fb109588f3241a65584ecf",
-    "packages/cli/src/public/features/ui/ui-app-root-command_test.ts": "e693e8e59bdaec4f361984b8ece9fe05de0d6aa44e035ceda9b28e9f05189bfe",
     "packages/cli/src/public/infra/jsr/fetch-jsr-plugin-validator_test.ts": "5c5baa2fccdd8e249f3190d5e827bee9dcc4d9909b858ca5b31523f84c12a23b",
     "packages/cli/tests/support/local-workspace-imports.ts": "ec71980005b3e790e5419faeca76cd6cce7ea0cc53eb8ea37edb352f37de8234"
   }

@@ -318,7 +318,7 @@ carries the target-management and migration-history verbs:
 
 ## `tokens` — Fresh application design tokens
 
-All three commands select a Fresh app with `--app <name>` from a workspace, or an explicit
+All four commands select a Fresh app with `--app <name>` from a workspace, or an explicit
 `--project-root <path>` pointing to the app. Multiple apps require an explicit selection.
 
 | Command | Description |
@@ -326,6 +326,7 @@ All three commands select a Fresh app with `--app <name>` from a workspace, or a
 | `netscript tokens init` | Copy the editable DTCG sources, `tokens.config.json`, and an empty semantic override. Flags: `--preset <id>` (NS One by default), `--force` (replace existing token sources and settings). |
 | `netscript tokens build` | Validate and compile five core web assets plus `guest-tokens.css` and 76-key `mcp-ui-styles.json` into app `assets/`, plus 24 opt-in preset stylesheets into `static/presets/`. Flags: `--preset <id>` (override app settings), `--override <path>` (app-relative semantic alias layer applied last), `--previews` (explicitly write the 24 development preview stylesheets), `--no-guest-tokens` (omit standalone guest token outputs), `--api-only` / `--headless` (skip UI token files in API-only/headless projects). |
 | `netscript tokens clean` | Remove generated token files from `assets/` and the 24 known generated CSS files from `static/presets/`, preserving `theme-preset.json` so a non-default preset survives rebuild. Keep app CSS, settings, source documents and unrelated static files. |
+| `netscript tokens check` | Advisory best-effort static check for WCAG AA contrast across every `*-fg` foreground pairing (>= 4.5:1) and focus ring against Light and Dark backgrounds (>= 3:1) on the NetScript-generated theme blocks in `assets/tokens.css` across scheme, OS preference, and `@supports` combinations. App CSS in `assets/tokens.css` that redeclares a checked token is reported as `cannot verify`; other stylesheets and inline styles are not checked, and a pass does not guarantee rendered contrast. Flags: `--file <path>` (app-relative token stylesheet), `--json`. |
 
 Build works with bundled sources before initialization and retains the app's installed registry
 preset. Initialization creates a version 1 `tokens.config.json` with `preset`, `sourceRoot`, and
@@ -361,7 +362,7 @@ The page/island scaffold forms of `ui:add` remain available in the
 | Command                      | Description                                                                                                    |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `netscript ui:list`          | List Fresh UI registry items. Flags: `--project-root <path>`, `--json`, `--collections` (include collections). |
-| `netscript ui:update [name]` | Update unmodified Fresh UI registry files. Flag: `--project-root <path>`.                                      |
+| `netscript ui:update [name]` | Update unmodified Fresh UI registry files. Flags: `--project-root <path>`, `--app <name>`, `--tokens-only` (replace only the managed token block in `assets/tokens.css` while keeping local edits outside it), `--dry-run`, `--json`. |
 | `netscript ui:remove <name>` | Remove a copied Fresh UI registry item. Flag: `--project-root <path>`.                                         |
 
 `ui:update` compares installed copies with their lock baselines and reports local edits. The
@@ -384,6 +385,7 @@ following registry and preset commands complete the setup and discovery workflow
 | `netscript ui:preset decode <code>` | Decode a versioned preset, shared URL or plain token preset id without a network request. |
 | `netscript ui:preset url [code] --theme studio-utility` | Construct a shareable URL; optional `--style`, `--font`, and `--icon-library` set those preset fields. |
 | `netscript ui:apply --preset <code> --only theme,font` | Apply selected theme/font settings through the existing token builder; preset-JSON URLs also work with `--only`; registry theme URLs apply as a whole without `--only`. Omitting `--only` applies the preset's setup choices; font-only application preserves the selected token preset. |
+| `netscript ui:theme --primary <color> [--radius sharp\|default\|soft] [--font <family>]` | Rewrite only the brand knobs in the app's `assets/tokens.css`, deriving tints, borders, hovers, accent, and ring while running an advisory best-effort static Light and Dark WCAG AA contrast check on the generated theme blocks (a pass does not guarantee rendered contrast) and refusing detected failures. Flags: `--dry-run`, `--json`, `--app <name>`, `--project-root <path>`. |
 
 A portable Figma theme installs in one command:
 

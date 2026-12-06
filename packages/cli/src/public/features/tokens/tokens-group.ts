@@ -3,6 +3,10 @@ import {
   buildAppTokens,
   isHeadlessProject,
 } from '../../../kernel/application/tokens/build-app-tokens.ts';
+import {
+  checkAppTokens,
+  formatTokenContrastFailures,
+} from '../../../kernel/application/tokens/check-app-tokens.ts';
 import { cleanAppTokens } from '../../../kernel/application/tokens/clean-app-tokens.ts';
 import { initAppTokens } from '../../../kernel/application/tokens/init-app-tokens.ts';
 import type { AppTokenDependencies } from '../../../kernel/application/tokens/token-files.ts';
@@ -26,6 +30,8 @@ interface TokenCommandOptions {
   readonly guestTokens?: boolean;
   readonly apiOnly?: boolean;
   readonly headless?: boolean;
+  readonly file?: string;
+  readonly json?: boolean;
 }
 
 /** Create the app-owned token source, build and cleanup commands. */
@@ -48,6 +54,11 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
     .option(
       '--no-guest-tokens',
       'Skip standalone guest-tokens.css and 76-key mcp-ui-styles.json outputs',
+    )
+    .option(
+      '--force',
+      'Replace assets/tokens.css even if a brand block or app-owned markers cannot be preserved',
+      { default: false },
     )
     .option('--api-only', 'Omit UI token files for API-only projects')
     .option('--headless', 'Omit UI token files for headless projects')
@@ -74,6 +85,7 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
         print('Skipped UI token build for API-only/headless project.');
         return;
       }
+      for (const warning of result.warnings ?? []) print(warning);
       print(`Built ${result.files.length} token assets for ${result.preset}.`);
     });
   const clean = appCommand('clean', 'Remove generated token assets while retaining app sources')
@@ -89,9 +101,31 @@ export function createTokensCommand(dependencies: TokensCommandDependencies): Cl
       print(`Initialized ${result.files.length} token source files for ${result.preset}.`);
       print('Edit tokens/semantic.tokens.json, then run netscript tokens build.');
     });
+  const check = appCommand(
+    'check',
+    'Verify WCAG AA foreground (>= 4.5:1) and focus-ring (>= 3:1) token contrast',
+  )
+    .option('--file <path:string>', 'App-relative token CSS file (defaults to assets/tokens.css)')
+    .option('--json', 'Emit machine-readable contrast report JSON', { default: false })
+    .action(async (options: TokenCommandOptions) => {
+      const result = await checkAppTokens(
+        { root: await root(options), file: options.file },
+        dependencies,
+      );
+      if (options.json) {
+        print(JSON.stringify(result, null, 2));
+      } else if (result.pass) {
+        print(
+          `Token contrast check passed for ${result.target}: ${result.report.passed}/${result.report.checks} pairs passed (>= 4.5:1 text, >= 3:1 focus ring; advisory best-effort static check — a pass does not guarantee rendered contrast).`,
+        );
+      }
+      if (!result.pass) {
+        throw new Error(formatTokenContrastFailures(result.target, result.report));
+      }
+    });
   return new Command().name('tokens').description('Manage Fresh application design tokens')
     .action(function () {
       this.showHelp();
     })
-    .command('build', build).command('clean', clean).command('init', init);
+    .command('build', build).command('clean', clean).command('init', init).command('check', check);
 }
