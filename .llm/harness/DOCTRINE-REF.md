@@ -1,24 +1,24 @@
 # Doctrine Reference
 
-Harness v3 is derived from the NetScript Architecture Doctrine. The doctrine is the source of truth
-for `packages/` and `plugins/`; the harness is the run-time operating model that makes agents apply
-it.
+NetScript's framework checklists under `.llm/harness/` are derived from the NetScript Architecture
+Doctrine. The doctrine under `docs/architecture/doctrine/` is the source of truth for `packages/`
+and `plugins/`; `.llm/harness/` holds the NetScript archetypes, gates, anti-pattern catalog, and
+debt registry that enforce it. Generic multi-agent run mechanics, evaluator protocols, and run
+templates live in Harness (`rickylabs/harness`, pinned by `NETSCRIPT_HARNESS_REF` in
+`.github/toolchain.env`).
 
-## Harness Files
+## NetScript Doctrine & Gate Files
 
-| File                                               | Use                                                                                                       |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `.llm/harness/workflow/activation.md`              | Bootstrap reading list and mandatory artifacts                                                            |
-| `.llm/harness/workflow/run-loop.md`                | 9-phase run loop (Bootstrap → Research → Plan & Design → Plan-Gate → Implement → Gate → Evaluate → Release → Close) |
-| `.llm/harness/workflow/supervisor.md`              | Multi-group supervisor runs                                                                               |
-| `.llm/harness/gates/archetype-gate-matrix.md`      | Required gates per archetype                                                                              |
-| `.llm/harness/gates/plan-gate.md`                  | Plan-Gate checklist (PLAN-EVAL)                                                                           |
-| `.llm/harness/evaluator/plan-protocol.md`          | PLAN-EVAL operating instructions                                                                          |
-| `.llm/harness/evaluator/protocol.md`               | IMPL-EVAL operating instructions                                                                          |
-| `.llm/harness/evaluator/verdict-definitions.md`    | Verdict meanings (`PASS`, `FAIL_PLAN`, `FAIL_FIX`, `FAIL_RESCOPE`, `FAIL_DEBT`)                           |
-| `.llm/harness/templates/plan-eval.md`              | PLAN-EVAL verdict template                                                                                |
-| `.llm/harness/templates/research.md`               | Research artifact template                                                                                |
-| `.llm/harness/lessons/plan-gate-design-as-gate.md` | Lesson: Design must be a gate                                                                             |
+| File                                            | Use                                                                            |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `.llm/harness/archetypes/README.md`             | Package/plugin archetype selection and scope overlays                          |
+| `.llm/harness/gates/archetype-gate-matrix.md`   | Required gates per archetype                                                   |
+| `.llm/harness/gates/plan-gate.md`               | NetScript Plan-Gate checklist (PLAN-EVAL, incl. `jsr-audit` surface scan)      |
+| `.llm/harness/gates/fitness-gates.md`           | Executable doctrine fitness scripts (`check-doctrine.ts`, `audit-jsr-package.ts`) |
+| `.llm/harness/gates/release-gates.md`           | Release-gate class (`scaffold.runtime`, `e2e-cli-prod`)                        |
+| `.llm/harness/evaluator/anti-pattern-catalog.md` | NetScript `AP-1`..`AP-26` evaluator quick reference                           |
+| `.llm/harness/debt/arch-debt.md`                | Persistent architecture debt registry                                          |
+| `.llm/harness/workflow/tooling.md`              | Mandatory NetScript validation, dependency, and maintainer tooling index       |
 
 ## Doctrine Primary Files
 
@@ -59,6 +59,6 @@ package/plugin change.
 
 ## Scope Boundary
 
-The doctrine governs `packages/` and `plugins/`. Harness runs can also touch apps, services,
-background workers, and infrastructure; those use the relevant scope overlay and normal validation
-gates unless they modify a package/plugin surface.
+The doctrine governs `packages/` and `plugins/`. Work touching apps, services, background workers,
+and infrastructure uses the relevant scope overlay (`archetypes/SCOPE-*.md`) and normal validation
+gates unless it modifies a package/plugin surface.

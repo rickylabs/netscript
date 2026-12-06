@@ -65,6 +65,10 @@ import {
   resolvePluginSchemaFragments,
 } from './plugin-schema-fragments.ts';
 import { installUiRegistryItems } from '../../../../kernel/application/ui/registry.ts';
+import {
+  installedJsrSpecifier,
+  type PluginInstallationRecord,
+} from '../../../../kernel/application/plugin/plugin-installation-record.ts';
 
 export interface PluginOwnedScaffoldDependencies {
   /** Process runner used for plugin-owned scaffold and post-script dispatch. */
@@ -366,6 +370,7 @@ export async function persistPluginMetadata(
       }
       : {}),
     netscriptInstall: {
+      installation: await createInstallationRecord(plan, resolvedPlugin),
       managedFilesBefore: installState.managedFilesBefore,
       managedFilesAfter: await readManagedInstallFiles(plan.projectRoot, fs),
       rootDenoJsonBefore: installState.rootDenoJsonBefore,
@@ -389,6 +394,27 @@ export async function persistPluginMetadata(
     join(pluginDir, 'scaffold.plugin.json'),
     `${JSON.stringify(metadata, null, 2)}\n`,
   );
+}
+
+/**
+ * Host-owned installation record: the install `--name` as installation and mount id, and the exact
+ * source the host installed (a version-bound JSR specifier or the real local package root).
+ */
+async function createInstallationRecord(
+  plan: PluginInstallPlan,
+  resolvedPlugin: ResolvedPluginBeforePlanning,
+): Promise<PluginInstallationRecord> {
+  const packageName = resolvedPlugin.descriptor.package.packageSpecifier;
+  const version = resolvedPlugin.descriptor.version;
+  return {
+    installationId: plan.pluginName,
+    mountId: plan.pluginName,
+    packageName,
+    version,
+    source: resolvedPlugin.source.kind === 'jsr'
+      ? installedJsrSpecifier(packageName, version)
+      : await Deno.realPath(resolve(resolvedPlugin.source.path)),
+  };
 }
 
 async function readOptionalRootDenoJson(
@@ -492,7 +518,7 @@ async function resolveUnconfiguredPluginDescriptor(
 }
 
 function versionedJsrSpecifier(descriptor: ValidatedPluginDescriptor): string {
-  return `jsr:${descriptor.package.packageSpecifier}@${descriptor.version}`;
+  return installedJsrSpecifier(descriptor.package.packageSpecifier, descriptor.version);
 }
 
 export async function resolveLocalPluginDescriptor(

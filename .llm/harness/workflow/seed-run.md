@@ -1,5 +1,7 @@
 # Seed Run — Discovery → Roadmap → Orchestration
 
+> Process doc pending a Harness home, see #2801.
+
 Operating protocol for **seed runs** — planning-only supervisor runs that take a major feature,
 cross-cutting refactor, replan, or large triage from zero to a **fully-planned, GitHub-native,
 implementation-ready board** in one shot: empirical discovery (repo + docs + market), synthesized
@@ -20,10 +22,10 @@ issues, and the plan quality depends on evidence you do not yet hold (what the r
 what the market does, what the docs claim). Triggers: a net-new major feature, a cross-cutting
 refactor, a roadmap replan, a big triage.
 
-**Do not** use a seed run for a single slice or an already-scoped fix — that is normal
-`run-loop.md`. A seed run whose fan-width is forced to 1 topic is still legitimate (single-feature
+**Do not** use a seed run for a single slice or an already-scoped fix — use the normal Harness
+leaf run (`profiles/leaf.md`). A seed run whose fan-width is forced to 1 topic is still legitimate (single-feature
 seed); a seed run for a 30-line change is ceremony. When in doubt: if the deliverable is *issues*,
-seed; if the deliverable is *code*, run-loop.
+seed; if the deliverable is *code*, use Harness `profiles/leaf.md`.
 
 ## Run layout
 
@@ -33,7 +35,7 @@ seed; if the deliverable is *code*, run-loop.
 - **Run dir** `.llm/runs/plan-<subject>--seed/` with the standard mandatory artifacts
   (`supervisor.md` **first**, then `research.md`, `plan.md`, `worklog.md`, `context-pack.md`,
   `drift.md`; plus `phase-registry.md` only when the run spans multiple phase groups —
-  `activation.md` step 9) plus the seed-specific artifact classes below. Discovery corpus layout
+  `workflow/supervisor.md`) plus the seed-specific artifact classes below. Discovery corpus layout
   (`research/`, `matrix/`, `analysis/`, `context/` per topic in the exemplar) is free-form — what
   is fixed is each stage's contract, not its folder names.
 - **Planning-only, two mutation surfaces**: no framework code, ever. On GitHub, the run's **own
@@ -109,11 +111,11 @@ planning record stays honest; the live board stays authoritative.
 
 ## Hard invariants
 
-- Both `lane-policy.md` invariants (generator-session ≠ evaluator-session; no lane
-  self-certifies — the supervisor substantively reviews every landed stage before its sign-off
-  commit).
-- `supervisor.md` written at stage A from `templates/supervisor.md`. A run dir without it is not
-  activated (lane-policy § Supervisor identity) — enforced here because the exemplar itself
+- Both Harness evaluation invariants (`docs/DOCTRINE.md#run-invariants` I2 and `profiles/leaf.md`:
+  generator-session ≠ evaluator-session; no lane self-certifies — the supervisor substantively
+  reviews every landed stage before its sign-off commit).
+- `supervisor.md` written at stage A from Harness `packages/method/templates/supervisor.md`. A run dir without it is not
+  activated — enforced here because the exemplar itself
   skipped it and its identity had to be recovered by transcript search.
 - Drafts-only before H (board untouchable; the run's own draft PR writable); one-shot manifest
   filing; GitHub authority after H.

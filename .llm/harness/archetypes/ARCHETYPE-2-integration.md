@@ -92,7 +92,7 @@ The design section in `worklog.md` must include:
 
 ## Concept of Done
 
-Beyond the universal slice checklist in `workflow/run-loop.md`:
+Beyond the universal slice checklist in Harness (`profiles/leaf.md`):
 
 - the port belongs to the owning package, not scattered across consumers,
 - defaults live in the composition root, not hidden in constructors,
