@@ -724,6 +724,23 @@ dialog::backdrop {
 [data-docs-kind="landing"] .ns-prose {
   max-width: 1032px;
 }
+[data-docs-kind="builder"] .docs-layout,
+[data-docs-kind="builder"] .docs-content-layout {
+  display: block;
+}
+[data-docs-kind="builder"] > .docs-layout > .docs-sidebar,
+[data-docs-kind="builder"] .ns-toc {
+  display: none;
+}
+[data-docs-kind="builder"] .docs-main {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 24px 32px 64px;
+}
+[data-docs-kind="builder"] .docs-page-toolbar {
+  max-width: none;
+  margin-bottom: 28px;
+}
 
 @media (max-width: 1240px) {
   .docs-topbar {
@@ -941,4 +958,9 @@ dialog::backdrop {
 ::selection {
   background: var(--ns-selected);
   color: var(--ns-fg);
+}
+@media (max-width: 960px) {
+  [data-docs-kind="builder"] .docs-main {
+    padding: 20px 16px 48px;
+  }
 }
