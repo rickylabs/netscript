@@ -79,9 +79,8 @@ the release-gate class is `n/a`.
 
 Fitness scripts now exist: `deno task arch:check` runs `.llm/tools/fitness/check-doctrine.ts` over
 the owned package/plugin roots, and `.llm/tools/fitness/` holds the remaining gate scripts —
-`check-doctrine.ts` for anti-pattern coverage (AP-1..AP-30), `audit-jsr-package.ts` for per-package
-JSR readiness, and `check-ds-no-raw-hex.ts` / `check-ds-color-utilities.ts` for the design-system
-token gates. Where a script does not cover a required gate, evaluators report it as:
+`check-doctrine.ts` for anti-pattern coverage (AP-1..AP-30) and `audit-jsr-package.ts` for per-package
+JSR readiness. Where a script does not cover a required gate, evaluators report it as:
 
 - `PASS` with manual evidence,
 - `PENDING_SCRIPT` with manual evidence and no detected violation,

@@ -34,7 +34,7 @@ export interface XrefTarget {
 }
 
 /**
- * The 35 hand-maintained reference xref units. Navigation is independently
+ * The hand-maintained reference xref units. Navigation is independently
  * folder-derived in `_data.ts`, so keep this registry aligned with the
  * directories under `docs/site/reference/`.
  */
@@ -52,6 +52,7 @@ const REFERENCE_UNITS = [
   'directory-ldap',
   'fresh',
   'fresh-ui',
+  'fresh-ui-themes',
   'kv',
   'logger',
   'mcp',
@@ -413,7 +414,7 @@ export const xref: Record<string, XrefTarget> = {
   'cli:reference': { href: '/cli-reference/', label: 'CLI cheat sheet' },
   'glossary:': { href: '/glossary/', label: 'Glossary' },
 
-  // ─── Reference index + the 35 registered units (ref:) ──────────────────────
+  // ─── Reference index + the registered units (ref:) ─────────────────────────
   'ref:index': { href: '/reference/', label: 'Reference index' },
   ...refEntries(),
 };

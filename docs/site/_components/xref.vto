@@ -5,6 +5,10 @@
    global helper registered in `_config.ts`.
    Invoke:  {{ comp.xref({ key: "cap:durable-sagas" }) }}
             {{ comp.xref({ key: "ref:sagas", text: "saga reference" }) }}
-   `text` overrides the key's default label. Styling keys off --ns-* via .ns-xref. #}}
-{{ set target = resolveXref(key) }}
+   `text` overrides the key's default label. Styling keys off --ns-* via .ns-xref.
+   The link renders with no surrounding whitespace: a leading blank line would end
+   an enclosing HTML block (a callout body) or split a paragraph, and a trailing
+   newline would put a space before the punctuation that follows the link. #}}
+{{- set target = resolveXref(key) -}}
 <a class="ns-xref" data-variant="prose" href="{{ target.href |> url }}">{{ text || target.label }}</a>
+{{#- No trailing newline. -#}}

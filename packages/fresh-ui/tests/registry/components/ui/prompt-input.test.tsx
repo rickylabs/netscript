@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { FRESH_UI_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
+import { FRESH_UI_CORE_REGISTRY_CONTENT } from '../../../../registry.generated.ts';
 import {
   PromptInput,
   shouldSubmitPromptKey,
@@ -96,7 +96,7 @@ Deno.test('PromptInput omits the model picker when no models given', () => {
 });
 
 Deno.test('PromptInput field CSS auto-grows with the existing height bounds', () => {
-  const css = FRESH_UI_REGISTRY_CONTENT['registry/components/ui/prompt-input.css'];
+  const css = FRESH_UI_CORE_REGISTRY_CONTENT['registry/components/ui/prompt-input.css'];
   assert(css.includes('field-sizing: content;'), 'textarea uses CSS-native auto-grow');
   assert(css.includes('min-height: var(--ns-control-h);'), 'one-line minimum remains');
   assert(css.includes('max-height: 12rem;'), 'growth cap remains');

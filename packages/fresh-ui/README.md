@@ -61,6 +61,16 @@ flowchart LR
     P --> I["./interactive<br/>./primitives"]
 ```
 
+The package follows a five-layer contract: L0 state machines, L1 headless primitives and contracts,
+L2 tokens, L3 copy-owned components, and L4 crafted widgets, modular packs and the generative
+catalog. [ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
+defines each layer and its rules. Theme presets, the generated token catalog
+(`registry/theme/tokens.json`) and theme documentation ship in
+[`@netscript/fresh-ui-themes`](https://jsr.io/@netscript/fresh-ui-themes), which
+`FRESH_UI_REGISTRY_CONTENT` merges with this package's registry bytes, so each package stays under
+the JSR publish size limit. The authored token source stays here: the DTCG 2025.10 documents and
+resolver in `tokens/v2/`, embedded by `./tokens` and compiled by `deno task tokens:build`.
+
 ## Install
 
 ```bash
@@ -155,12 +165,13 @@ declare const setSelectedIds: (next: ReadonlySet<string>) => void;
 | ---------------- | ------------------------------------------------------------------------------------------------ |
 | `.`              | `cn`, `withToast` / `getToast` / `stripToastFromUrl`, `DataGrid`, `Icon`                         |
 | `./interactive`  | `ActionMenu`, `Accordion`, `Combobox`, `Dialog`, `Drawer`, `Popover`, `Sheet`, `Tabs`, `Tooltip` |
-| `./primitives`   | `Icon`, `Show`, `SrOnly`, `VisuallyHidden` — headless platform primitives                        |
+| `./primitives`   | `Icon`, `IconProvider`, `defineIconSet`, `ICON_SETS`, `Show`, `SrOnly`, `VisuallyHidden`         |
 | `./ai/render-ui` | `RenderUiSurface`, `renderUiPayload` — the safe generative-UI renderer                           |
 | `./desktop`      | `createDesktopChrome` — menus, tray, dialogs, notifications, window actions                      |
-| `./registry`     | The registry manifest and content map the CLI copies from                                        |
+| `./registry`     | The registry manifest and content map the CLI copies from (merged with `@netscript/fresh-ui-themes`) |
 | `./a2ui`         | Fresh-UI A2UI v1.0 catalog compiler (`compileFreshUiA2uiCatalog`), `composeA2uiCatalogs`, and typed `freshUiComponents` macro builders |
 | `./tokens`       | DTCG sources, preset metadata, Style Dictionary builder (including `guest-tokens.css` & 76-key `resolveMcpUiHostStyles`) |
+| `./registry-v2`  | Portable registry protocol: validation, static build, and the `RegistryPack` seam for modular packs |
 
 The always-current symbol list is
 [`deno doc jsr:@netscript/fresh-ui@<version>`](https://jsr.io/@netscript/fresh-ui/doc).
@@ -200,6 +211,8 @@ for native, pseudo-element and planned-part representations.
   [rickylabs.github.io/netscript/web-layer/](https://rickylabs.github.io/netscript/web-layer/)
 - **Reference**:
   [rickylabs.github.io/netscript/reference/fresh-ui/](https://rickylabs.github.io/netscript/reference/fresh-ui/)
+- **Architecture — the five-layer contract**:
+  [docs/design-system/ARCHITECTURE.md](https://github.com/rickylabs/netscript/blob/main/docs/design-system/ARCHITECTURE.md)
 - **How-to — customize Fresh UI**:
   [rickylabs.github.io/netscript/how-to/customize-fresh-ui/](https://rickylabs.github.io/netscript/how-to/customize-fresh-ui/)
 - **API docs on JSR**: [jsr.io/@netscript/fresh-ui/doc](https://jsr.io/@netscript/fresh-ui/doc)

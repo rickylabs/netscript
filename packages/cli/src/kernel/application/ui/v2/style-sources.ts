@@ -3,6 +3,8 @@ import { UI_DEFAULT_STYLE } from '../../../domain/ui/ui-config.ts';
 import type { UiConfig } from '../../../domain/ui/ui-config.ts';
 import type { UiLock } from '../../../domain/ui/ui-lock.ts';
 import {
+  canonicalUiRef,
+  isUiPackItem,
   uiDependencyReference,
   type UiRegistryClient,
   type UiResolvedItem,
@@ -30,7 +32,8 @@ export async function resolveUiStyleSources(input: {
   readonly config: UiConfig;
   readonly changed: boolean;
 }> {
-  const { client, previous, names, theme } = input;
+  const { client, previous, theme } = input;
+  const names = input.names.map(canonicalUiRef);
   let entries = await client.resolve(names, theme);
   const choices = entries.filter((entry) =>
     names.includes(entry.ref) && entry.item.type === 'registry:style' &&
@@ -69,10 +72,18 @@ export async function resolveUiStyleSources(input: {
   let mapped = false;
   for (const entry of entries) {
     if (isUiComponentStyle(entry) || entry.item.type === 'registry:theme') continue;
-    const compatible = styleRef !== UI_DEFAULT_STYLE || entry.source.startsWith('builtin:');
-    const source = compatible ? map[entry.ref] ?? map[entry.item.name] : undefined;
+    // A pack item keeps its own bytes unless the style names its qualified ref; its bare name may
+    // coincide with a core component (`@netscript/charts/card` is not `card`).
+    const pack = isUiPackItem(entry);
+    const compatible = !pack &&
+      (styleRef !== UI_DEFAULT_STYLE || entry.source.startsWith('builtin:'));
+    const source = pack
+      ? map[entry.ref]
+      : compatible
+      ? map[entry.ref] ?? map[entry.item.name]
+      : undefined;
     if (!source) {
-      if ((changed || compatible) && componentTypes.has(entry.item.type)) {
+      if (!pack && (changed || compatible) && componentTypes.has(entry.item.type)) {
         throw new Error(`Style has no source for installed component: ${entry.ref}`);
       }
       continue;

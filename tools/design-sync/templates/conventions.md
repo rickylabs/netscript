@@ -19,11 +19,16 @@ canvas build only swaps the JSX runtime. Treat this document plus each card's `*
 
 ## Layer ladder (shared with fresh-ui)
 
+These are the earlier layer numbers that registry items record as `meta.netscript.layer`. The
+five-layer model (`docs/design-system/ARCHITECTURE.md`) places tokens at its L2, calls L2 components
+its L3 open-code components, and calls L3 blocks its L4 crafted widgets.
+
 - **L0 tokens** — semantic `--ns-*` custom properties (`--ns-bg/fg/surface/card/border/muted`,
   intents `primary/accent/destructive/success/warning`, scales `--ns-space-*`, `--ns-radius-*`,
   `--ns-text-*`, fonts `--ns-font-sans` = DM Sans, `--ns-font-mono` = DM Mono).
 - **L2 components** — emit semantic `ns-*` classes (BEM-ish variants: `ns-btn--primary`,
-  `ns-badge--success`, …). Never import another L2 component.
+  `ns-badge--success`, …). Import another L2 component only as a declared composition seam (listed
+  in the item's `registryDependencies`), never a higher layer.
 - **L3 blocks** — page-level compositions (sidebar shells, page headers, stats grids).
 - Layout objects from `layouts.css`: `.ns-stack`, `.ns-cluster`, `.ns-grid--*`, `.ns-split`,
   `.ns-toolbar`, `.ns-switcher`, `.ns-shell`, `.ns-section`, `.ns-sidebar`, `.ns-topbar`.

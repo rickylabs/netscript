@@ -193,9 +193,13 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * other workflow -> Markdown -> code prefixes -> docs prefixes ->
  * unrecognised (which forces EVERYTHING).
  */
-/** Paths whose behaviour the `packages/fresh` Playwright lane exercises in a real browser. */
+/**
+ * Paths whose behaviour the `packages/fresh` Playwright lane exercises in a real browser.
+ * `packages/fresh-ui-themes` ships the theme bytes that fresh-ui's registry merges.
+ */
 function isFreshBrowserSurface(path: string): boolean {
-  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-ui/');
+  return path.startsWith('packages/fresh/') || path.startsWith('packages/fresh-ui/') ||
+    path.startsWith('packages/fresh-ui-themes/');
 }
 
 /** Inputs that can change the scaffold design gallery or its browser evidence. */
@@ -291,6 +295,9 @@ export function classifyPath(
         /\/package(?:-lock)?\.json$/.test(path),
     };
   }
+  if (path.startsWith('.llm/tools/css/')) {
+    return { ...NONE, freshUi: true, deno: hasExtension(path, CODE_EXTENSIONS) };
+  }
   if (path.startsWith('tools/design-sync/')) {
     return { ...NONE, deno: hasExtension(path, CODE_EXTENSIONS) };
   }
@@ -339,6 +346,9 @@ export function classifyPath(
         '.llm/tools/run-deno-test.ts',
         '.llm/tools/gates/catalog.ts',
         '.llm/tools/validation/fresh-ui-quality_test.ts',
+        // `css:test` runs the static comparator suite in the Fresh UI browser lane.
+        '.llm/tools/fitness/compare-css-parity.ts',
+        '.llm/tools/fitness/compare-css-parity_test.ts',
       ].includes(path),
       freshBrowser: path === '.llm/tools/gates/catalog.ts',
     };

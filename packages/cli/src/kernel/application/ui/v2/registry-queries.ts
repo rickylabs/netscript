@@ -10,7 +10,11 @@ import {
 import { uiContentHash } from '../../../domain/ui/ui-lock.ts';
 import { readUiConfig, readUiLock } from './config-lock.ts';
 import { uiTargetPath } from './copy-files.ts';
-import { createUiRegistryClient, type UiRegistryDependencies } from './registry-client.ts';
+import {
+  canonicalUiRef,
+  createUiRegistryClient,
+  type UiRegistryDependencies,
+} from './registry-client.ts';
 import { planUiWrites } from './ui-write-plan.ts';
 
 const collections = z.array(
@@ -28,7 +32,7 @@ export async function listUiRegistry(
   const client = await createUiRegistryClient(config, deps);
   const registry = await client.catalog(namespace);
   const items = await Promise.all(registry.items.map(async (item) => {
-    const ref = namespace ? `${namespace}/${item.name}` : item.name;
+    const ref = canonicalUiRef(namespace ? `${namespace}/${item.name}` : item.name);
     const recorded = lock?.items[ref];
     const files = (item.files ?? []).map((file) => ({
       source: file.path.replace(/^packages\/fresh-ui\//, ''),
@@ -134,7 +138,10 @@ export async function validateUiRegistrySource(
   const protocol = await import('@netscript/fresh-ui/registry-v2');
   if (reference.startsWith('@')) {
     const client = await createUiRegistryClient(await readUiConfig(root, deps.fs), deps);
-    if (reference.includes('/')) {
+    // `@scope/name` is a catalog when it names the core or a registered pack, else `@registry/item`.
+    const catalog = reference === protocol.FRESH_UI_CORE_REGISTRY_NAMESPACE ||
+      (deps.packs ?? []).some((pack) => pack.namespace === reference);
+    if (reference.includes('/') && !catalog) {
       await client.item(reference);
       return { valid: true, kind: 'item', items: 1 };
     }

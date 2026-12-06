@@ -78,11 +78,70 @@ six built Figma categories are data only; additional components and styles ship 
 `Icon` is a stroke-SVG icon primitive, re-exported at the package root with its supporting types
 from `@netscript/fresh-ui/primitives`.
 
-| Symbol                                                                                | Kind                     | Description                                                                                             |
-| ------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `Icon`                                                                                | component                | Renders a named stroke-SVG icon (`IconName`) at a given `IconSize`, forwarding standard SVG attributes. |
-| `ICON_PATHS`                                                                          | const                    | The stroke-path lookup table backing every `IconName`.                                                  |
-| `IconName` / `IconSize` / `IconProps` / `IconSvgAttributes` / `IconSvgAttributeValue` | type aliases / interface | Supporting types for the `Icon` primitive.                                                              |
+| Symbol                                                                                               | Kind                     | Description                                                                                             |
+| ---------------------------------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `Icon`                                                                                               | component                | Renders a named stroke-SVG icon (`IconName`) at a given `IconSize`, forwarding standard SVG attributes. |
+| `ICON_PATHS`                                                                                         | const                    | The Lucide stroke paths for every built-in icon name.                                                   |
+| `ICON_SETS`                                                                                          | const                    | Curated built-in icon sets: `lucide` (default), `minimal`, `geometric` and `sharp`.                     |
+| `defineIconSet`                                                                                      | function                 | Validates an icon set (SVG-number `viewBox`, glyphs, stroke defaults) and returns a frozen deep copy.   |
+| `IconProvider` / `useIconSet`                                                                        | component / hook         | Provide an icon set to descendant icons, and read the provided set.                                     |
+| `IconNameRegistry`                                                                                   | interface                | Declaration-merging seam that widens `IconName` with application glyph names.                           |
+| `IconSet` / `IconGlyph` / `IconGlyphDefinition` / `IconProviderProps`                                | types                    | Icon set, glyph and provider shapes, including per-glyph grid, cap, join, fill rule and solid fill.     |
+| `IconName` / `IconSize` / `IconProps` / `IconSvgAttributes` / `IconSvgAttributeValue`                | type aliases / interface | Supporting types for the `Icon` primitive.                                                              |
+| `BuiltInIconName` / `BuiltInIconSetId` / `IconStrokeLinecap` / `IconStrokeLinejoin` / `IconFillRule` | type aliases             | Built-in names and set identifiers, and SVG paint values accepted by icon sets.                         |
+
+Glyph paths use `vector-effect="non-scaling-stroke"`, so `--ns-icon-stroke-width` is drawn in CSS
+pixels at every icon size. An icon takes its glyphs from its `iconSet` prop, else the nearest
+`IconProvider`, else the Lucide set; a name that a custom set does not define falls back to Lucide.
+The root and glyph parts and the accessibility rule stay the same for every set: an icon is
+decorative unless it has a `title`, `aria-label` or `aria-labelledby`, which make it `role="img"`.
+
+To ship application glyphs, widen `IconName` and provide the set:
+
+```tsx
+import { defineIconSet, Icon, IconProvider } from '@netscript/fresh-ui/primitives';
+
+declare module '@netscript/fresh-ui/primitives' {
+  interface IconNameRegistry {
+    'brand-mark': true;
+  }
+}
+
+const appIcons = defineIconSet({
+  id: 'app',
+  viewBox: '0 0 16 16',
+  glyphs: { 'brand-mark': ['M2 2h12v12H2Z'] },
+});
+
+<IconProvider iconSet={appIcons}>
+  <Icon name='brand-mark' title='Brand' />
+</IconProvider>;
+```
+
+`defineIconSet` copies the glyph table and every path list before freezing them, so later changes to
+the arrays or objects you passed in never alter a registered set.
+
+`IconProvider` is Preact context, and context does not cross a Fresh 2.x server-to-island boundary.
+An island hydrates from its serialized props alone: a provider in a route or layout reaches the
+island's server-rendered markup, but icons the hydrated island renders fall back to Lucide. Provide
+the set inside the island instead, either by importing it in the island module or by passing it as
+a serializable prop (an icon set is plain data) and wrapping the island's content:
+
+```tsx
+// islands/Toolbar.tsx
+import { Icon, IconProvider, type IconSet } from '@netscript/fresh-ui/primitives';
+
+export default function Toolbar({ iconSet }: { iconSet: IconSet }) {
+  return (
+    <IconProvider iconSet={iconSet}>
+      <Icon name='brand-mark' title='Brand' />
+    </IconProvider>
+  );
+}
+
+// routes/index.tsx renders the island with the set as a prop
+<Toolbar iconSet={appIcons} />;
+```
 
 ## Status and risk tone helpers
 
@@ -520,6 +579,12 @@ Exported from `@netscript/fresh-ui/registry`. It embeds the copy-source manifest
 used by the Fresh UI installer, so consumers can inspect the manifest without reading package files
 at runtime.
 
+`FRESH_UI_REGISTRY_CONTENT` merges two generated carriers: components, islands, styles, libs and the
+core theme files from this package, and theme presets, the generated token catalog and theme
+documentation from [`@netscript/fresh-ui-themes`](/reference/fresh-ui-themes/). Keys are source
+paths relative to this package root either way. The split keeps both JSR tarballs under the 5 MB
+publish limit.
+
 | Symbol                                                                                                         | Kind              | Description                                                                              |
 | -------------------------------------------------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
 | `freshUiRegistryManifest` / `FreshUiRegistryManifest`                                                          | value / interface | Embedded registry manifest and its public contract.                                      |
@@ -543,6 +608,10 @@ manifest on `@netscript/fresh-ui/registry`.
 | `validateRegistry` | function | Validates a catalog and rejects duplicate or unsafe item names. |
 | `validateRegistryItem` | function | Validates one untrusted item before installation or publication. |
 | `buildRegistry` / `RegistryBuildInput` | function / interface | Reads contained source files and returns deterministic static catalog and item JSON bytes. |
+| `RegistryPack` / `RegistryPackSource` | interfaces | A first-party modular pack (such as `@netscript/charts`) and the catalog plus copy bytes its `load()` returns. The CLI resolves pack items as `<namespace>/<item>` beside the core registry and loads each pack once, on first use. |
+| `RegistryPackNamespace` | type | Scoped package name that prefixes a pack's item references. |
+| `isRegistryPackNamespace` | function | Whether a string is a lowercase scoped package name other than the core namespace. |
+| `FRESH_UI_CORE_REGISTRY_NAMESPACE` | const | `@netscript/fresh-ui`: lets a pack depend on a core item as `@netscript/fresh-ui/<item>`; bare pack dependencies resolve inside the pack. |
 
 ## Token build tooling
 

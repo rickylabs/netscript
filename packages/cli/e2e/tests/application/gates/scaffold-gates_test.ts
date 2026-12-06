@@ -6,7 +6,10 @@ import { createInitCommand } from '../../../../src/public/features/init/init-com
 import type { InitPipelineContext } from '../../../../src/kernel/application/scaffold/context.ts';
 
 import { createSmokeProject } from '../../../src/application/builders/workspace/smoke-project-factory.ts';
-import { createGeneratedCheckGates } from '../../../src/application/gates/scaffold/database-gates.ts';
+import {
+  createGeneratedAppCheckGates,
+  createGeneratedCheckGates,
+} from '../../../src/application/gates/scaffold/database-gates.ts';
 import { createGeneratedQualityGates } from '../../../src/application/gates/scaffold/generated-quality-gate.ts';
 import {
   ANY_PROBE_SOURCE,
@@ -303,6 +306,24 @@ Deno.test('every generated workspace check uses the scoped quality task', () => 
       ['deno', 'task', 'check', '--skip-apphost'],
     ],
   );
+});
+
+Deno.test('generated app check runs every app check task through the app-check probe', () => {
+  const context = createContext('/repo/packages/cli/bin/netscript.ts', PACKAGE_SOURCE.LOCAL);
+  const [gate] = createGeneratedAppCheckGates();
+  if (!gate || gate.kind !== 'command') {
+    throw new Error('Expected the generated app check gate to be a command gate.');
+  }
+  assertEquals(gate.id, GATE.GENERATED_APP_CHECK);
+  assertEquals(gate.command(context), [
+    'deno',
+    'run',
+    '--allow-read',
+    '--allow-run=deno',
+    join('/repo', 'packages/cli/e2e/src/application/gates/scaffold/check-generated-apps.ts'),
+    context.project.projectRoot,
+  ]);
+  assertEquals(gate.cwd(context), '/repo');
 });
 
 Deno.test('generated quality probes cover TS, TSX, plugin, background, and AppHost surfaces', () => {
