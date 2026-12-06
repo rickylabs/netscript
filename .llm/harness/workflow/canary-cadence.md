@@ -2,7 +2,7 @@
 
 The **schedule** contract of epic #1120: _when_ a release canary goes out, _what_ it contains, and
 _where_ anyone can see that in GitHub. It is one of three artifacts with a deliberate division of
-labour — the `agent-milestone-orchestrator` skill is the **role** (who decides), the
+labour — the Harness `profiles/milestone-coordinator.md` profile is the **role** (who decides), the
 [`milestone-run.md`](./milestone-run.md) profile is the **run** (what a milestone run must prove),
 and this document is the **schedule**. A paragraph that would appear in two of them lives in one and
 is referenced from the others.
@@ -165,6 +165,6 @@ whole milestone on a publish step. (What a failed canary means, and what to do a
 | `.llm/tools/release/canary-label.ts` (`deno task release:canary-label`)                                                                                              | label derivation, payload computation, note rendering, drift gate                           |
 | `.agents/skills/netscript-release`                                                                                                                                   | all publish mechanics, the green canary pair, failed-canary doctrine, rollback              |
 | [`milestone-run.md`](./milestone-run.md)                                                                                                                             | the run shape that consumes this cadence; its cut checklist reads the canary notes manually |
-| `.agents/skills/agent-milestone-orchestrator`                                                                                                                        | the role that declares wave boundaries and decides when a canary goes out                   |
+| Harness `profiles/milestone-coordinator.md`                                                                                                                          | the role that declares wave boundaries and decides when a canary goes out                   |
 | [Archived 0.0.4 cut trace](https://github.com/rickylabs/netscript/blob/d8187e5a8656de8f9443f4e33f0a91ece56a7dd2/.llm/runs/release-0.0.4--orchestration/cut-trace.md) | the observed evidence base                                                                  |
 | #1149 · #1160 · #1119                                                                                                                                                | live-canary exercise (0.0.5) · drift-scoping defect (fixed) · naming collision              |

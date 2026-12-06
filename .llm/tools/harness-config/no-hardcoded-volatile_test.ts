@@ -82,22 +82,42 @@ interface SourceFile {
   readonly abs: URL;
 }
 
-async function collectProductionCode(dir: URL, prefix: string): Promise<SourceFile[]> {
+/**
+ * Walk tracked files only (`git ls-files`), so untracked local trees such as
+ * scratch clones or unstaged generated output cannot turn the guard red.
+ */
+async function collectProductionCode(root: URL): Promise<SourceFile[]> {
+  const output = await new Deno.Command('git', {
+    args: ['ls-files', '-z'],
+    cwd: root,
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  if (!output.success) {
+    throw new Error(`git ls-files failed: ${new TextDecoder().decode(output.stderr)}`);
+  }
   const files: SourceFile[] = [];
-  for await (const entry of Deno.readDir(dir)) {
-    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-    if (entry.isDirectory) {
-      if (SKIP_DIR_NAMES.has(entry.name)) continue;
-      if (SKIP_REL_PREFIXES.some((skip) => rel === skip || rel.startsWith(`${skip}/`))) continue;
-      files.push(...await collectProductionCode(new URL(`${entry.name}/`, dir), rel));
-      continue;
-    }
-    if (!entry.isFile) continue;
-    if (!CODE_EXTENSION.test(entry.name)) continue;
-    if (TEST_OR_GENERATED_FILE.test(entry.name)) continue;
-    files.push({ rel, abs: new URL(entry.name, dir) });
+  for (const rel of new TextDecoder().decode(output.stdout).split('\0')) {
+    if (!rel) continue;
+    const segments = rel.split('/');
+    const name = segments.at(-1)!;
+    if (segments.slice(0, -1).some((segment) => SKIP_DIR_NAMES.has(segment))) continue;
+    if (SKIP_REL_PREFIXES.some((skip) => rel === skip || rel.startsWith(`${skip}/`))) continue;
+    if (!CODE_EXTENSION.test(name)) continue;
+    if (TEST_OR_GENERATED_FILE.test(name)) continue;
+    files.push({ rel, abs: new URL(rel, root) });
   }
   return files;
+}
+
+async function readTracked(file: SourceFile): Promise<string | undefined> {
+  try {
+    return await Deno.readTextFile(file.abs);
+  } catch (error) {
+    // A tracked path deleted in the working tree has nothing left to scan.
+    if (error instanceof Deno.errors.NotFound) return undefined;
+    throw error;
+  }
 }
 
 Deno.test('routing policy resolves to a non-trivial forbidden model set', () => {
@@ -108,11 +128,12 @@ Deno.test('routing policy resolves to a non-trivial forbidden model set', () => 
 });
 
 Deno.test('Layer A — no harness.config.json model literal appears in production code', async () => {
-  const files = await collectProductionCode(REPOSITORY_ROOT, '');
+  const files = await collectProductionCode(REPOSITORY_ROOT);
   assert(files.length > 100, `expected whole-repo scan, found only ${files.length} files`);
   const offenders: string[] = [];
   for (const file of files) {
-    const source = await Deno.readTextFile(file.abs);
+    const source = await readTracked(file);
+    if (source === undefined) continue;
     for (const literal of EXACT_FORBIDDEN) {
       if (!source.includes(literal)) continue;
       offenders.push(
@@ -130,13 +151,14 @@ Deno.test('Layer A — bridge README does not hardcode routing model literals', 
 });
 
 Deno.test('Layer B — no model-shaped literal in production code outside product AI/bench packages', async () => {
-  const files = (await collectProductionCode(REPOSITORY_ROOT, '')).filter((file) =>
+  const files = (await collectProductionCode(REPOSITORY_ROOT)).filter((file) =>
     !LAYER_B_PRODUCT_PREFIXES.some((prefix) => file.rel.startsWith(prefix))
   );
   assert(files.length > 100, `expected whole-repo scan, found only ${files.length} files`);
   const offenders: string[] = [];
   for (const file of files) {
-    const source = await Deno.readTextFile(file.abs);
+    const source = await readTracked(file);
+    if (source === undefined) continue;
     for (const line of source.split('\n')) {
       for (const { name, re } of STRUCTURAL_PATTERNS) {
         if (re.test(line)) {
