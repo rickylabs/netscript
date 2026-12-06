@@ -3,7 +3,7 @@
  */
 
 .ns-bench-page {
-  --bench-ns-default: var(--ns-brand);
+  --bench-ns-default: var(--ns-fg);
   --bench-ns-optin: var(--ns-chart-2);
   --bench-rust: var(--ns-chart-3);
   --bench-encore: var(--ns-code-syntax-keyword);
@@ -477,9 +477,9 @@
 }
 
 .ns-bench-pill--ns {
-  border-color: var(--ns-destructive-border);
-  color: var(--ns-destructive-text);
-  background: var(--ns-destructive-subtle);
+  border-color: var(--ns-fg);
+  color: var(--ns-bg);
+  background: var(--ns-fg);
 }
 
 .ns-bench-pill--good {
