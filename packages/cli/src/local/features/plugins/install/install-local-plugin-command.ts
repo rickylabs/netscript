@@ -90,6 +90,9 @@ export function createLocalPluginInstallCommand(
       );
       print(`Created ${result.plugin.scaffoldResult.filesCreated.length} plugin files.`);
       print(`Regenerated ${result.helperFiles.length} Aspire helper files.`);
+      for (const warning of result.contributionWarnings ?? []) {
+        print(`Warning: ${warning}`);
+      }
       renderDoctorReport(result.browserAuthReport, print);
     });
 }

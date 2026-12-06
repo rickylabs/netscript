@@ -75,6 +75,9 @@ export function createRemovePluginCommand(
       );
       print(`Removed ${result.removedSchemaDirs.length} plugin schema directories.`);
       print(`Regenerated ${result.helperFiles.length} Aspire helper files.`);
+      for (const warning of result.contributionWarnings ?? []) {
+        print(`Warning: ${warning}`);
+      }
       renderDoctorReport(result.browserAuthReport, print);
     });
 }

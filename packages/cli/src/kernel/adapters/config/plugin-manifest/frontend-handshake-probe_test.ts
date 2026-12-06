@@ -13,6 +13,7 @@ import {
   frontendProbePermissionFlags,
   interpretProbeResult,
   probeFrontendHandshakes,
+  probeFrontendModule,
 } from './frontend-handshake-probe.ts';
 import { resolveInstalledFrontendModule } from './frontend-module-resolver.ts';
 
@@ -472,6 +473,88 @@ Deno.test('a local import map that remaps probe modules cannot read the nonce', 
       }),
     );
     assertFailed(await probe(root, pkg), 'derivation replaced');
+  });
+});
+
+Deno.test('probeFrontendModule returns handshakes and sanitized envelopes in one bounded sandboxed run', async () => {
+  await withProject(
+    `export default [
+  { contract: { family: 'app', major: 1 }, contributions: [{ id: 'home', order: Number.NaN }] },
+  { contract: { family: 'devtools', major: 1 }, contributions: [{ id: 'panel', order: 1 }] },
+];
+`,
+    async (root, pkg) => {
+      const target = await resolveLocal(root, pkg);
+      const result = await probeFrontendModule(root, target, new DenoProcess());
+      assertEquals(result.status, 'derived');
+      if (result.status !== 'derived') return;
+      assertEquals(result.handshakes, [
+        { family: 'app', major: 1 },
+        { family: 'devtools', major: 1 },
+      ]);
+      assertEquals(result.rejected, []);
+      assertEquals(result.envelopes.length, 2);
+      const first = result.envelopes[0] as {
+        contributions: Array<{ order: { __nsNonFiniteNumber: string } }>;
+      };
+      assertEquals(first.contributions[0]!.order.__nsNonFiniteNumber, 'NaN');
+    },
+  );
+});
+
+Deno.test('probeFrontendModule defaults to 5 s / 1 MiB handshake-and-doctor budget and honors caller overrides', async () => {
+  await withProject(VALID, async (root, pkg) => {
+    const observed: {
+      readonly step: string;
+      readonly timeoutMs?: number;
+      readonly maxOutputBytes?: number;
+    }[] = [];
+    const mockProcess: ProcessPort = {
+      exec: (_command, args, options) => {
+        observed.push({
+          step: args[0] ?? '',
+          timeoutMs: options?.timeoutMs,
+          maxOutputBytes: options?.maxOutputBytes,
+        });
+        const nonce = options?.stdin?.trim() ?? '';
+        return Promise.resolve({
+          code: 0,
+          stdout: args[0] === 'run'
+            ? `NETSCRIPT_FRONTEND_MODULE=${nonce}=${
+              JSON.stringify({
+                schemaVersion: 1,
+                status: 'derived',
+                handshakes: [{ family: 'app', major: 1 }],
+                rejected: [],
+                envelopes: [{ contract: { family: 'app', major: 1 }, contributions: [] }],
+              })
+            }\n`
+            : '',
+          stderr: '',
+        });
+      },
+    };
+    const target = await resolveLocal(root, pkg);
+
+    // Default (handshake prep & doctor): 5 s / 1 MiB.
+    const defaultResult = await probeFrontendModule(root, target, mockProcess, {
+      resolution: 'cached-only',
+    });
+    assertEquals(defaultResult.status, 'derived');
+    assertEquals(observed, [{ step: 'run', timeoutMs: 5_000, maxOutputBytes: 1024 * 1024 }]);
+
+    // Caller override (envelope loader): 15 s / 2 MiB.
+    observed.length = 0;
+    const expandedResult = await probeFrontendModule(root, target, mockProcess, {
+      resolution: 'fetch',
+      timeoutMs: 15_000,
+      maxOutputBytes: 2 * 1024 * 1024,
+    });
+    assertEquals(expandedResult.status, 'derived');
+    assertEquals(observed, [
+      { step: 'cache', timeoutMs: 60_000, maxOutputBytes: 2 * 1024 * 1024 },
+      { step: 'run', timeoutMs: 15_000, maxOutputBytes: 2 * 1024 * 1024 },
+    ]);
   });
 });
 

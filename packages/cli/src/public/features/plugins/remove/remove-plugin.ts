@@ -17,6 +17,7 @@ import type {
 import type { PluginDispatchPort, PluginDispatchResult } from '../dispatch/plugin-dispatch-port.ts';
 import { planPluginRemoval, type PluginInstallState } from './plugin-removal-plan.ts';
 import { captureProjectPaths, restoreProjectPaths } from './project-path-snapshot.ts';
+import type { GenerateContributionRegistries } from '../../generate/replace-set/emit-all-registries.ts';
 
 /** Input for host-side plugin removal. */
 export interface RemovePluginInput {
@@ -48,6 +49,8 @@ export interface RemovePluginResult {
   readonly browserAuthReport: DoctorReport;
   /** Optional plugin CLI dispatch result. */
   readonly dispatchResult?: PluginDispatchResult;
+  /** Diagnostic warnings emitted during frontend or DevTools contribution regeneration. */
+  readonly contributionWarnings?: readonly string[];
 }
 
 /** Dependencies for removing a plugin from a project. */
@@ -68,6 +71,8 @@ export interface RemovePluginDependencies {
   readonly formatter: GeneratedSourceFormatterPort;
   /** Optional regeneration override for contract tests. */
   readonly regenerateHelpers?: typeof regenerateAspireHelpersWithDependencies;
+  /** Transactional frontend and DevTools contribution registry emitter (L12). */
+  readonly generateFrontendRegistries?: GenerateContributionRegistries;
 }
 
 /** Remove a plugin from host configuration and dispatch the plugin remove verb. */
@@ -106,6 +111,12 @@ export async function removePlugin(
       await reverseManagedInstallFiles(input.projectRoot, plan.installState, dependencies.fs);
     }
     await reconcilePluginReferences(input.projectRoot, dependencies.fs);
+    const contributions = await dependencies.generateFrontendRegistries?.({
+      projectRoot: input.projectRoot,
+      dryRun: false,
+      mode: 'lifecycle',
+    });
+    const contributionWarnings = contributions?.warnings ?? [];
     const { written: browserAuthFiles, report: browserAuthReport } = await reconcileBrowserAuth(
       input.projectRoot,
       dependencies.fs,
@@ -127,6 +138,7 @@ export async function removePlugin(
       removedNetScriptConfigPlugin,
       removedPluginDir,
       removedSchemaDirs,
+      ...(contributionWarnings.length > 0 ? { contributionWarnings } : {}),
     };
   } catch (error) {
     try {
