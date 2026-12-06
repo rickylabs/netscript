@@ -1,4 +1,3 @@
-import { resolve } from '@std/path';
 import { z } from 'zod';
 import type { RegistryFile } from '@netscript/fresh-ui/registry-v2';
 import {
@@ -8,7 +7,11 @@ import {
   TOKEN_SOURCE_DIR,
 } from '../../../../domain/tokens/token-config.ts';
 import { uiContentHash, type UiLock } from '../../../../domain/ui/ui-lock.ts';
-import { readTokenConfig, readTokenOverride } from '../../../tokens/token-files.ts';
+import {
+  createTokenContainment,
+  readTokenConfig,
+  readTokenOverride,
+} from '../../../tokens/token-files.ts';
 import type { UiRegistryDependencies, UiResolvedItem } from '../registry-client.ts';
 import type { UiWritePlan } from '../ui-write-plan.ts';
 
@@ -39,7 +42,8 @@ export async function figmaThemeFiles(
   if (!(await engine.defaults()).presets.includes(metadata.preset)) {
     throw new Error(`Unknown Figma theme preset: ${metadata.preset}`);
   }
-  const previous = await readTokenConfig(root, plan.fs);
+  const project = await createTokenContainment(root, plan.fs);
+  const previous = await readTokenConfig(root, plan.fs, project);
   if (previous?.sourceRoot) {
     const managed = previous.sourceRoot === TOKEN_SOURCE_DIR &&
       Object.values(lock?.items ?? {}).some((item) =>
@@ -54,11 +58,12 @@ export async function figmaThemeFiles(
     }
   }
   const sources = await engine.figmaSources(metadata.figma);
-  const overridePath = previous?.override ??
-    (!previous && await plan.fs.exists(resolve(root, TOKEN_OVERRIDE_FILE))
-      ? TOKEN_OVERRIDE_FILE
-      : undefined);
-  const override = await readTokenOverride(root, overridePath, plan.fs);
+  let overridePath = previous?.override;
+  if (!overridePath && !previous) {
+    const conventional = (await project.resolve(TOKEN_OVERRIDE_FILE)).path;
+    if (await plan.fs.exists(conventional)) overridePath = TOKEN_OVERRIDE_FILE;
+  }
+  const override = await readTokenOverride(root, overridePath, plan.fs, project);
   const build = await engine.build({ preset: metadata.preset, sources, override });
   const files = [...entry.files];
   for (const [name, content] of Object.entries(sources)) {

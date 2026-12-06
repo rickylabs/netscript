@@ -23,7 +23,7 @@ helpers that are safe as runtime dependencies, plus build tooling.
 | `@netscript/fresh-ui/primitives` | `./primitives.tsx` | [L0 platform-contract primitives](#l0-primitives) (`Show`, `VisuallyHidden`, `SrOnly`) and shared [status/risk tone contracts](#status-and-risk-tone-helpers). |
 | `@netscript/fresh-ui/registry` | `./registry.ts` | [Embedded copy-registry manifest and file content](#embedded-registry) (`freshUiRegistryManifest`, `FRESH_UI_REGISTRY_CONTENT`). |
 | `@netscript/fresh-ui/registry-v2` | `./registry-v2.ts` | [Portable JSON registry contracts, validation and static build](#registry-protocol). |
-| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
+| `@netscript/fresh-ui/token-config` | `./token-config.ts` | Lightweight `APP_TOKEN_FILES`, `GUEST_TOKEN_FILES`, `PREVIEW_TOKEN_FILES`, `TOKEN_PRESETS`, `BRAND_RADIUS_PRESETS`, `MCP_UI_STYLE_VARIABLE_KEYS`, and browser-safe `resolveMcpUiHostStyles` metadata, with no Style Dictionary or source corpus. |
 | `@netscript/fresh-ui/tokens` | `./tokens.ts` | [DTCG sources, language presets and the IO-free Style Dictionary token builder](#token-build-tooling) for CLI and build tooling. |
 | `@netscript/fresh-ui/contracts` | `./contracts.ts` | Shared component types, catalog and JSON serializer. |
 | `@netscript/fresh-ui/contracts.json` | `./contracts.json` | JSON module containing the same catalog. |
@@ -723,6 +723,16 @@ type mismatches, raw semantic values and reference cycles fail before output is 
 | `TokenPreset` | interface | Preset identity, language/flavor, selected Figma modes and fixed source/public density. |
 | `TokenScheme` | type alias | A supported scheme name derived from TOKEN_SCHEMES. |
 | `TokenDensity` | type alias | A supported density name derived from TOKEN_DENSITIES. |
+| `checkTokensCssContrast` | function | Advisory best-effort static check for WCAG AA contrast (`*-fg` >= 4.5:1 and focus ring >= 3:1) on the NetScript-generated theme blocks in `assets/tokens.css` across scheme, OS preference, and `@supports` combinations; app CSS in that file that redeclares a checked token is reported as `cannot verify`. Other stylesheets and inline styles are not checked, and a pass does not guarantee rendered contrast. |
+| `assertTokensCssContrast` | function | Throws a diagnostic naming every failing pair when a CSS contrast report falls below WCAG AA thresholds or reports unverifiable constructs. |
+| `CheckTokensCssContrastOptions` / `CssTokenContrastReport` / `CssContrastMeasurement` / `CssContrastFailure` / `CssTokenScheme` | interfaces / type | Optional preset override, result summary, per-pair measurement, failure detail, and scheme (`light` or `dark`) contracts for CSS token contrast checks. |
+| `generateBrandTheme` | function | Rewrites only the brand knobs (primary color, radius scale, and sans font stack) in `assets/tokens.css`, deriving tints, borders, hovers, accent, and ring while running an advisory best-effort static Light and Dark WCAG AA contrast check on the generated theme blocks (a pass does not guarantee rendered contrast). |
+| `BRAND_RADIUS_PRESETS` / `BrandRadiusPreset` | const tuple / type | Supported brand corner-radius scales: `sharp`, `default`, and `soft`. Also exported from `token-config` without the compiler. |
+| `BrandThemeInput` / `BrandThemeResult` | interfaces | Input options and validated output (rewritten CSS, changed token names, resolved Light and Dark primary colors, and contrast report) for `generateBrandTheme`. |
+| `mergeManagedTokensCss` | function | Replaces only the managed token block in `assets/tokens.css`, preserving local edits, legacy in-place overrides, brand blocks, and original line endings while reporting token-level changes. |
+| `ManagedTokensMergeResult` | interface | Outcome returned by `mergeManagedTokensCss`, listing added, updated, removed, and kept local override tokens. |
+| `preserveRebuiltTokensCss` | function | Preserves an existing `ui:theme` brand block and app-owned sections outside the managed token block across token rebuilds, returning a structured refusal reason when preservation is unsafe without `--force`. |
+| `RebuiltTokensPreserveResult` | interface | Outcome returned by `preserveRebuiltTokensCss`, carrying preserved CSS or an actionable refusal reason. |
 
 ```typescript
 import { buildTokens } from '@netscript/fresh-ui/tokens';

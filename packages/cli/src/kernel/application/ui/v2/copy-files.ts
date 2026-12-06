@@ -1,6 +1,7 @@
 import { basename, dirname, normalize, relative, resolve } from '@std/path';
 import type { RegistryFile } from '@netscript/fresh-ui/registry-v2';
 import { APP_TOKEN_FILES } from '@netscript/fresh-ui/token-config';
+import { TOKEN_CONFIG_FILE } from '../../../domain/tokens/token-config.ts';
 import {
   isUiRelativePath,
   UI_CONFIG_FILE,
@@ -66,7 +67,10 @@ export function uiTargetPath(root: string, file: RegistryFile, config: UiConfig)
     throw new Error('Invalid registry destination path');
   }
   const local = relative(resolve(root), path).replaceAll('\\', '/');
-  if (local.toLowerCase() === UI_CONFIG_FILE || local.toLowerCase() === UI_LOCK_FILE) {
+  if (
+    local.toLowerCase() === UI_CONFIG_FILE || local.toLowerCase() === UI_LOCK_FILE ||
+    local.toLowerCase() === TOKEN_CONFIG_FILE
+  ) {
     throw new Error('Registry files cannot replace app registry metadata or escape the app');
   }
   return local;

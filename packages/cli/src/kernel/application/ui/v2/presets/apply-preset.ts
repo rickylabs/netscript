@@ -18,6 +18,7 @@ export interface UiPresetApplyInput {
   readonly preset: string;
   readonly only?: string;
   readonly initializeNames?: readonly string[];
+  readonly force?: boolean;
 }
 
 /** Apply theme/font through the existing compiler; component sources change only for explicit style. */
@@ -65,6 +66,7 @@ export async function applyUiPreset(
     config = install.config;
   }
   let files: readonly string[] = [];
+  let warnings: readonly string[] = [];
   let tokenOwner: string | undefined;
   if (preset.theme && (theme || (font && !preset.font))) {
     // Compilation and docs are staged together; any bad token/docs input leaves all files intact.
@@ -75,8 +77,10 @@ export async function applyUiPreset(
       config,
       plan,
       deps,
+      force: input.force,
     });
     files = result.files;
+    warnings = result.warnings ?? [];
     if (theme) {
       const item = (await client.catalog()).items.find((item) =>
         item.type === 'registry:theme' &&
@@ -146,5 +150,10 @@ export async function applyUiPreset(
   }
   await writeUiMetadata(root, config, lock, plan.fs);
   await plan.commit(deps.paths);
-  return { preset, style: config.style, files };
+  return {
+    preset,
+    style: config.style,
+    files,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }

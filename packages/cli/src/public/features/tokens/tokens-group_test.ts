@@ -31,7 +31,10 @@ Deno.test('tokens commands expose help and route app selection and flags through
     print: (message) => messages.push(message),
   });
   command.getHelp({ colors: false });
-  assertEquals(command.getCommands().map((entry) => entry.getName()), ['build', 'clean', 'init']);
+  assertEquals(
+    command.getCommands().map((entry) => entry.getName()),
+    ['build', 'clean', 'init', 'check'],
+  );
   const build = command.getCommands()[0];
   assertStringIncludes(build.getHelp({ colors: false }), '--override');
   assertStringIncludes(command.getCommands()[2].getHelp({ colors: false }), '--force');
