@@ -110,5 +110,41 @@ Each Round 2 finding was proved failing-first on clean commit `faf8c11c6`, resto
 - `deno task arch:check`: **exit 0** (locks + zod + db + doctrine `--all-roots` PASS).
 - `deno run --allow-read --allow-run .llm/tools/fitness/check-doctrine.ts --root packages/cli`: **exit 0** (`FAIL=0 WARN=74 INFO=1`, exact baseline).
 - `deno task doc:lint --root packages/cli`: **exit 0** (`totalErrors: 0`).
-- All 6 carrier checks: `check:design-skill` (**0**), `check:assets-barrel` (**0**), `check:agent-docs-prose` (**0**), `check:mcp-export-corpus` (**0**), `check:publish-assets` (**0**), `check:aspire-version-parity` (**0**).
+- All 6 carrier checks: `check:design-skill` (**0**), `check:assets-barrel` (**0**), `check:agent-docs-prose` (**0**), `check:mcp-export-corpus` (**0**), `check:publish-assets` (**0**). *(Correction recorded in Round 3: `check:aspire-version-parity` had been run while `plugin-install-transaction.ts` was still untracked; on the committed `faf8c11c6`/`a1cb31edb` tree `git grep -il aspire` matched the newly committed file, causing `check:aspire-version-parity` to exit **1** with `manifestFresh: false` until Round 3 regenerated `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv`.)*
 - Additional repo checks: `check:emitted-samples` (**0**), `check:streams-types` (**0**), `check:netscript-jsr-specifiers` (**0**), `check:aspire-host-ports` (**0**), `docs:links` (**0**), `harness:config:validate` (**0**).
+
+## 2026-12-06 — Round 3 Review Fixes (`73ca50f09`)
+
+Addressed both blocking findings (P1, P2) and all 4 P3 items:
+
+1. **P1 (`check:aspire-version-parity` stale manifest):** Regenerated `.llm/tools/validation/fixtures/aspire-surface-manifest.tsv` via `deno run --allow-read --allow-run=git --allow-write=.llm/tools/validation/fixtures .llm/tools/validation/aspire-surface-manifest.ts` (+1 row for `packages/cli/src/public/features/plugins/host/plugin-install-transaction.ts`; `rows=1058 unmatched=0`), verified `deno task check:aspire-version-parity` exits `0` (`ok: true`, `manifestFresh: true`) on the committed tree, and corrected the Round 2 worklog line above.
+2. **P2 (Per-installation DevTools `exclude-and-diagnose` policy, RFC 0005 §6):**
+   - Added `DevToolsErrorAttribution` to `DevToolsEmissionError` (`devtools/contracts.ts`, `parse-devtools.ts`, `resolve-devtools.ts`) and `extraDiagnoses` / `extraWarnings` merging into `resolveDevToolsPlan` & `emitDevtoolsRegistry`.
+   - Added `packages/cli/src/public/features/generate/devtools/advisory-lifecycle.ts` (`emitDevtoolsAdvisoryLifecycle`) and wired it in `emit-all-registries.ts`: in `mode: 'lifecycle'`, attributes `DevToolsEmissionError` (via structured attribution) and DevTools `ReplaceSetTypeCheckError` (via per-installation `dryRun: true` checks + specifier matching) to only the offending installation(s), records each excluded installation in `devtools.diagnosis.json` using `@netscript/devtools-core`'s `LoadFailureDiagnosis` shape (`state: 'load-failure'`, `fullyQualifiedId?`, `module?`, txid-sanitized `message`, also surfaced in `devtoolsQuarantined`), emits explicit per-installation exclusion warnings (dropping the inaccurate "previous DevTools registry preserved" wording), and re-emits the valid remainder so valid siblings (`gamma`) land and removed plugins (`alpha`) leave zero orphans across all 6 DevTools files. `PathContainmentError` and `ReplaceSetSwapError` remain fatal.
+3. **P3-1 (`deno.lock` rollback):** Added `join(projectRoot, 'deno.lock')` to `collectPluginInstallSnapshotPaths` in `plugin-install-transaction.ts` and extended `frontend-lifecycle_test.ts` to assert byte-identical `deno.lock` restoration after simulated JSR-scaffold lock mutations on both public and local failed installs.
+4. **P3-2 (Inactive-family crash recovery):** Added `detectStrandedStagingFamilies` in `emit-all-registries.ts` scanning `.netscript/generated/.staging/` under containment for `<family>-*.backup` entries so stranded backups from empty-set crashes recover cleanly even when zero pointers remain and live `targetDir` is absent. Added proving test in `frontend-lifecycle_test.ts` (including symlinked backup rejection with `PathContainmentError`).
+5. **P3-3 (Restored doctor & handshake probe budgets):** Restored `probeFrontendModule` default budget in `frontend-handshake-probe.ts` to `#2834`'s `5_000 ms` / `1 MiB` (matching `probeFrontendHandshakes` for handshake prep and doctor) and moved the `15_000 ms` / `2 MiB` budget override exclusively to `envelope-loader.ts`. Added unit test in `frontend-handshake-probe_test.ts` and budget assertions in `frontend-lifecycle_test.ts`.
+6. **P3-4 (JSDoc placement & duplicate removal):** Moved the `interpretProbeResult` JSDoc back onto the exported function in `frontend-handshake-probe.ts`, exported `isPlainRecord` alongside `compareCodeUnits` in `replace-set-fs.ts`, and removed duplicate local `compareCodeUnits`/`isRecord`/`isPlainRecord` definitions in `envelope-loader.ts`, `subpath-resolver.ts`, and `parse-devtools.ts`. Updated `drift.md` entry `D-4`.
+
+## 2026-12-06 — Round 3 Failing-First Negative-Control Evidence
+
+1. **R3-NC-1 (P1 `check:aspire-version-parity`):** Ran `deno task check:aspire-version-parity` on `a1cb31edb` before regenerating `aspire-surface-manifest.tsv` -> FAILED (exit 1: `fail: 1`, `manifestFresh: false`, `"Aspire surface manifest is stale; rerun aspire-surface-manifest.ts"`).
+2. **R3-NC-2 (P2 per-installation DevTools exclusion):** Reverted `emit-all-registries.ts` to the old whole-family catch behavior -> `frontend-lifecycle_test.ts` (`--filter "devtools RFC 0005 policy"`) FAILED (exit 1 at line 625: fresh broken-only install emitted no diagnosis and printed wrong "previous DevTools registry preserved" wording).
+3. **R3-NC-3 (P3-1 `deno.lock` rollback):** Removed `join(projectRoot, 'deno.lock')` from `collectPluginInstallSnapshotPaths` in `plugin-install-transaction.ts` -> `frontend-lifecycle_test.ts` (`--filter "rolls back byte-identically"`) FAILED (exit 1 at line 313: `deno.lock` retained the mutated remote entry).
+4. **R3-NC-4 (P3-2 inactive-family crash recovery):** Removed `|| stranded.app` and `|| stranded.devtools` in `emit-all-registries.ts` -> `frontend-lifecycle_test.ts` (`--filter "recovers stranded"`) FAILED (exit 1 at line 904: `generated.app?.outcome` was `undefined`, expected `"written"`).
+5. **R3-NC-5 (P3-3 probe budget separation):** Reverted `probeFrontendModule` defaults to `15_000` / `2 * 1024 * 1024` in `frontend-handshake-probe.ts` -> `frontend-handshake-probe_test.ts` (`--filter "5 s / 1 MiB"`) FAILED (exit 1 at line 544: got `timeoutMs: 15000, maxOutputBytes: 2097152`, expected `5000 / 1048576`).
+
+## 2026-12-06 — Round 3 Verification & Gate Runs (`73ca50f09`)
+
+- `deno test --allow-all --unstable-kv packages/cli/src/public/features/generate/{replace-set,frontend,devtools,plugins}/ packages/cli/src/kernel/application/plugin/frontend-handshake* packages/cli/src/kernel/adapters/config/plugin-manifest/frontend-* packages/cli/src/public/features/plugins/doctor/frontend-handshake/`: **exit 0** (`198 passed (40 steps), 0 failed`).
+- `deno test --allow-all --unstable-kv packages/cli/src/public/features/plugins/{install,update,remove,doctor,host}/ packages/cli/src/local/features/plugins/`: **exit 0** (`400 passed (59 steps), 0 failed`).
+- `deno test --allow-all .llm/tools/fitness/check-public-jsdoc-codenames_test.ts`: **exit 0** (`4 passed, 0 failed`).
+- `deno task --cwd packages/cli check`: **exit 0**.
+- `deno task quality:cli`: **exit 0** (0 lint findings, 0 fmt findings, unchanged baselines).
+- `deno task quality:scan`: **exit 0**.
+- `deno task arch:check`: **exit 0**.
+- `deno run --allow-read --allow-run .llm/tools/fitness/check-doctrine.ts --root packages/cli`: **exit 0** (`FAIL=0 WARN=74 INFO=1` — exact baseline, zero new warnings).
+- `deno task doc:lint --root packages/cli`: **exit 0** (`totalErrors: 0`).
+- `deno task --cwd packages/cli publish:dry-run`: **exit 0** (`Success Dry run complete`).
+- All 6 carrier checks: `check:design-skill` (**0**), `check:assets-barrel` (**0**), `check:agent-docs-prose` (**0**), `check:mcp-export-corpus` (**0**), `check:publish-assets` (**0**), `check:aspire-version-parity` (**0**, `ok: true`, `manifestFresh: true`).
+- `deno task docs:links`: **exit 0** (`broken-links=0`).
