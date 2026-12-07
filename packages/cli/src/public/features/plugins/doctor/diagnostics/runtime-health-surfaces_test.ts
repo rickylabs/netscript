@@ -1,15 +1,15 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { defineConfig } from '@netscript/config';
 import { createDoctorFlow, createMcpServer, PluginDoctorFamily } from '@netscript/mcp';
-import { createGetAppStatusFlow } from '../../../../../../mcp/src/application/flows/get-app-status-flow.ts';
-import { FakeTelemetryQuery, span } from '../../../../../../mcp/tests/telemetry-fixtures.ts';
-import { MemoryFileSystemAdapter } from '../../../../kernel/adapters/scaffold/memory-fs.ts';
-import { CliProjectDoctor } from '../../agent/mcp/cli-mcp-adapters.ts';
-import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
-import { doctorPlugin } from './doctor-plugin-use-case.ts';
-import { createDoctorPluginCommand } from './doctor-plugin-command.ts';
-import { inspectPluginRuntime } from './plugin-runtime-health.ts';
-import generatedSettings from './fixtures/generated-scaffold-appsettings.json' with {
+import { createGetAppStatusFlow } from '../../../../../../../mcp/src/application/flows/get-app-status-flow.ts';
+import { FakeTelemetryQuery, span } from '../../../../../../../mcp/tests/telemetry-fixtures.ts';
+import { MemoryFileSystemAdapter } from '../../../../../kernel/adapters/scaffold/memory-fs.ts';
+import { CliProjectDoctor } from '../../../agent/mcp/cli-mcp-adapters.ts';
+import { RemoteError } from '../../../../../kernel/domain/errors/cli-exit-error.ts';
+import { doctorPlugin } from '../doctor-plugin-use-case.ts';
+import { createDoctorPluginCommand } from '../doctor-plugin-command.ts';
+import { inspectPluginRuntime } from '../plugin-runtime-health.ts';
+import generatedSettings from '../fixtures/generated-scaffold-appsettings.json' with {
   type: 'json',
 };
 

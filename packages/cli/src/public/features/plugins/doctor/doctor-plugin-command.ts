@@ -80,7 +80,7 @@ export function createDoctorPluginCommand(
         );
       }
       if (errored.length > 0) {
-        const names = errored.map((report) => report.pluginName).join(', ');
+        const names = [...new Set(errored.map((report) => report.pluginName))].join(', ');
         const summary = `Plugin doctor failed: ${names}. Follow the remediation commands above.`;
         print(summary);
         throw new RemoteError(1, summary, { context: { plugins: names } });

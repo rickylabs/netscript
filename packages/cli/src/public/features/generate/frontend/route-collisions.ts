@@ -9,7 +9,28 @@
  */
 
 import { basename } from '@std/path';
+import type { IdentityCollision } from '@netscript/plugin-frontend-core';
 import { FrontendEmissionError } from './contracts.ts';
+
+/** Format one app identity collision into a deterministic human-readable message. */
+export function formatAppIdentityCollision(collision: IdentityCollision): string {
+  if (collision.kind === 'duplicate-mount-id') {
+    return `duplicate mountId "${collision.mountId}" claimed by [${
+      collision.installationIds.join(', ')
+    }]`;
+  }
+  if (collision.kind === 'duplicate-contribution-id') {
+    return `duplicate contribution id "${collision.id}" in (${collision.installationId}, ${collision.family})`;
+  }
+  return `conflicting installation "${collision.installationId}"`;
+}
+
+/** Attributed base-path, reserved-path, or route collision across one or more mountIds. */
+export interface FrontendCollisionFinding {
+  readonly code: FrontendEmissionError['code'];
+  readonly message: string;
+  readonly mountIds: readonly string[];
+}
 
 /** One parsed segment of a normalized URL route pattern. */
 export type RouteSegment =
@@ -234,29 +255,34 @@ export function assertRouteFilenameParamParity(
   }
 }
 
-/** Validate all plugin mount bases against reserved host paths, host `basePath`, and each other. */
-export function assertNoBasePathCollisions(
+/** Collect all mount-base collisions against host `basePath`, reserved paths, and peer mounts. */
+export function findBasePathCollisions(
   claims: readonly PluginMountBaseClaim[],
   hostBasePath: string,
   reservedPaths: readonly string[],
-): void {
+): readonly FrontendCollisionFinding[] {
+  const findings: FrontendCollisionFinding[] = [];
   const normalizedReserved = expandReservedPaths(reservedPaths, hostBasePath);
   for (const claim of claims) {
     if (hostBasePath.length > 0 && claim.pluginBase === hostBasePath) {
-      throw new FrontendEmissionError(
-        'base-path-collision',
-        `Plugin "${claim.mountId}" mount base "${claim.pluginBase}" conflicts with host basePath "${hostBasePath}"; configure a distinct mount base or host basePathOverrides.`,
-      );
+      findings.push({
+        code: 'base-path-collision',
+        mountIds: [claim.mountId],
+        message:
+          `Plugin "${claim.mountId}" mount base "${claim.pluginBase}" conflicts with host basePath "${hostBasePath}"; configure a distinct mount base or host basePathOverrides.`,
+      });
     }
     for (const reserved of normalizedReserved) {
       if (
         pathMatchesReservedPrefix(claim.pluginBase, reserved) ||
         pathMatchesReservedPrefix(claim.composedBase, reserved)
       ) {
-        throw new FrontendEmissionError(
-          'reserved-path',
-          `Plugin "${claim.mountId}" mount base "${claim.pluginBase}" (composed "${claim.composedBase}") collides with reserved host path "${reserved}"; remap it via host basePathOverrides.`,
-        );
+        findings.push({
+          code: 'reserved-path',
+          mountIds: [claim.mountId],
+          message:
+            `Plugin "${claim.mountId}" mount base "${claim.pluginBase}" (composed "${claim.composedBase}") collides with reserved host path "${reserved}"; remap it via host basePathOverrides.`,
+        });
       }
     }
   }
@@ -270,21 +296,35 @@ export function assertNoBasePathCollisions(
         isSegmentPrefix(left.composedBase, right.composedBase) ||
         isSegmentPrefix(right.composedBase, left.composedBase)
       ) {
-        throw new FrontendEmissionError(
-          'base-path-collision',
-          `Mount base conflict between "${left.mountId}" ("${left.composedBase}") and "${right.mountId}" ("${right.composedBase}"); remap one installation via host basePathOverrides.`,
-        );
+        findings.push({
+          code: 'base-path-collision',
+          mountIds: [left.mountId, right.mountId],
+          message:
+            `Mount base conflict between "${left.mountId}" ("${left.composedBase}") and "${right.mountId}" ("${right.composedBase}"); remap one installation via host basePathOverrides.`,
+        });
       }
     }
   }
+  return findings;
 }
 
-/** Validate all resolved routes against reserved host paths and route-pattern collisions. */
-export function assertNoRouteCollisions(
-  claims: readonly PluginRouteClaim[],
+/** Validate all plugin mount bases against reserved host paths, host `basePath`, and each other. */
+export function assertNoBasePathCollisions(
+  claims: readonly PluginMountBaseClaim[],
   hostBasePath: string,
   reservedPaths: readonly string[],
 ): void {
+  const first = findBasePathCollisions(claims, hostBasePath, reservedPaths)[0];
+  if (first) throw new FrontendEmissionError(first.code, first.message);
+}
+
+/** Collect all route collisions against reserved host paths and peer route patterns. */
+export function findRouteCollisions(
+  claims: readonly PluginRouteClaim[],
+  hostBasePath: string,
+  reservedPaths: readonly string[],
+): readonly FrontendCollisionFinding[] {
+  const findings: FrontendCollisionFinding[] = [];
   const normalizedReserved = expandReservedPaths(reservedPaths, hostBasePath);
   for (const claim of claims) {
     for (const reserved of normalizedReserved) {
@@ -292,10 +332,12 @@ export function assertNoRouteCollisions(
         pathMatchesReservedPrefix(claim.relativePattern, reserved) ||
         pathMatchesReservedPrefix(claim.fullPath, reserved)
       ) {
-        throw new FrontendEmissionError(
-          'reserved-path',
-          `Route "${claim.mountId}/${claim.routeId}" ("${claim.fullPath}") collides with reserved host path "${reserved}"; remap plugin "${claim.mountId}" basePath.`,
-        );
+        findings.push({
+          code: 'reserved-path',
+          mountIds: [claim.mountId],
+          message:
+            `Route "${claim.mountId}/${claim.routeId}" ("${claim.fullPath}") collides with reserved host path "${reserved}"; remap plugin "${claim.mountId}" basePath.`,
+        });
       }
     }
   }
@@ -306,10 +348,12 @@ export function assertNoRouteCollisions(
       const right = claims[j]!;
       if (left.mountId === right.mountId) {
         if (routeStructuralSignature(left.fullPath) === routeStructuralSignature(right.fullPath)) {
-          throw new FrontendEmissionError(
-            'route-collision',
-            `Duplicate route pattern within plugin "${left.mountId}": "${left.routeId}" ("${left.fullPath}") collides with "${right.routeId}" ("${right.fullPath}").`,
-          );
+          findings.push({
+            code: 'route-collision',
+            mountIds: [left.mountId],
+            message:
+              `Duplicate route pattern within plugin "${left.mountId}": "${left.routeId}" ("${left.fullPath}") collides with "${right.routeId}" ("${right.fullPath}").`,
+          });
         }
         continue;
       }
@@ -317,13 +361,26 @@ export function assertNoRouteCollisions(
         routePatternsOverlap(left.fullPath, right.fullPath) ||
         routePatternsOverlap(left.relativePattern, right.relativePattern)
       ) {
-        throw new FrontendEmissionError(
-          'route-collision',
-          `Route pattern collision between "${left.mountId}/${left.routeId}" ("${left.fullPath}") and "${right.mountId}/${right.routeId}" ("${right.fullPath}"); remap one plugin via host basePathOverrides.`,
-        );
+        findings.push({
+          code: 'route-collision',
+          mountIds: [left.mountId, right.mountId],
+          message:
+            `Route pattern collision between "${left.mountId}/${left.routeId}" ("${left.fullPath}") and "${right.mountId}/${right.routeId}" ("${right.fullPath}"); remap one plugin via host basePathOverrides.`,
+        });
       }
     }
   }
+  return findings;
+}
+
+/** Validate all resolved routes against reserved host paths and route-pattern collisions. */
+export function assertNoRouteCollisions(
+  claims: readonly PluginRouteClaim[],
+  hostBasePath: string,
+  reservedPaths: readonly string[],
+): void {
+  const first = findRouteCollisions(claims, hostBasePath, reservedPaths)[0];
+  if (first) throw new FrontendEmissionError(first.code, first.message);
 }
 
 function expandReservedPaths(
