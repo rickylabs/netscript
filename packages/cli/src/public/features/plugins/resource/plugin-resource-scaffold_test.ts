@@ -2,11 +2,10 @@ import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { fromFileUrl, join } from '@std/path';
 import { parseStarterProvenance } from '@netscript/plugin/adapter';
 import { checkGeneratedFiles } from '../../../../../../../.llm/tools/testing/check-generated-files.ts';
-import { useLocalWorkspaceImports } from '../../../../../tests/support/local-workspace-imports.ts';
 
 const REPO_ROOT = fromFileUrl(new URL('../../../../../../../', import.meta.url));
+const DEV_CLI = join(REPO_ROOT, 'packages', 'cli', 'bin', 'netscript-dev.ts');
 const PUBLIC_CLI = join(REPO_ROOT, 'packages', 'cli', 'bin', 'netscript.ts');
-const AI_PLUGIN_ROOT = join(REPO_ROOT, 'plugins', 'ai');
 
 const EXPECTED_CHAT_STARTER_REL_PATHS = [
   'routes/chat.tsx',
@@ -15,9 +14,13 @@ const EXPECTED_CHAT_STARTER_REL_PATHS = [
   'components/ui/chat-markdown.tsx',
 ] as const;
 
-async function runCli(cwd: string, args: readonly string[]): Promise<string> {
+async function runCli(
+  cwd: string,
+  args: readonly string[],
+  cliEntry: string = PUBLIC_CLI,
+): Promise<string> {
   const output = await new Deno.Command(Deno.execPath(), {
-    args: ['run', '-A', PUBLIC_CLI, ...args],
+    args: ['run', '--no-lock', '-A', cliEntry, ...args],
     cwd,
     stdout: 'piped',
     stderr: 'piped',
@@ -238,8 +241,10 @@ Deno.test({
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
+    const scratchRoot = join(REPO_ROOT, '.llm', 'tmp');
+    await Deno.mkdir(scratchRoot, { recursive: true });
     const smokeRoot = await Deno.realPath(
-      await Deno.makeTempDir({ prefix: 'netscript-chat-starter-check-' }),
+      await Deno.makeTempDir({ dir: scratchRoot, prefix: 'netscript-chat-starter-check-' }),
     );
     const projectName = 'starterdemo';
     const projectRoot = join(smokeRoot, projectName);
@@ -297,38 +302,45 @@ Deno.test({
 
     let runningServer: RunningServer | undefined;
     try {
-      await runCli(REPO_ROOT, [
-        'init',
-        '--no-agent',
-        projectName,
-        '--app-name',
-        'web',
-        '--path',
-        smokeRoot,
-        '--db',
-        'none',
-        '--ci',
-        '--yes',
-        '--no-git',
-        '--force',
-      ]);
-      await useLocalWorkspaceImports(projectRoot, REPO_ROOT);
+      // Scaffold a local-source workspace under .llm/tmp via netscript-dev so
+      // Vite resolves checkout packages directly even on unpublished release-cut versions,
+      // then exercise the public CLI for plugin install + plugin resource add.
+      await runCli(
+        REPO_ROOT,
+        [
+          'init',
+          projectName,
+          '--app-name',
+          'web',
+          '--path',
+          smokeRoot,
+          '--db',
+          'none',
+          '--editor',
+          'none',
+          '--ci',
+          '--yes',
+          '--no-git',
+          '--force',
+        ],
+        DEV_CLI,
+      );
 
-      await runCli(projectRoot, [
-        'plugin',
-        'install',
-        'ai',
-        '--name',
-        'ai',
-        '--no-db',
-        '--ci',
-        '--skip-confirmation',
-        '--force',
-        '--local-path',
-        AI_PLUGIN_ROOT,
-        '--project-root',
-        projectRoot,
-      ]);
+      await runCli(
+        REPO_ROOT,
+        [
+          'plugin',
+          'install',
+          'ai',
+          '--name',
+          'ai',
+          '--no-db',
+          '--force',
+          '--project-root',
+          projectRoot,
+        ],
+        DEV_CLI,
+      );
 
       // F1: plugin install ai must compile static AI registries so ai/ai.ts loads out of the box.
       for (

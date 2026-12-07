@@ -652,9 +652,7 @@
           "jsr:@std/fs@1",
           "jsr:@std/path@1"
         ]
-      },
-      "npm:@netscript/plugin-ai-core@0.0.1-alpha.0": {},
-      "npm:@netscript/plugin-auth-core@0.0.1-alpha.0": {}
+      }
     }
   }
 }

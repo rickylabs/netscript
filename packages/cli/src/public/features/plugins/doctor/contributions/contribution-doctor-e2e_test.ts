@@ -1,7 +1,9 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { dirname, fromFileUrl, join, resolve } from '@std/path';
+import { useLocalWorkspaceImports } from '../../../../../../tests/support/local-workspace-imports.ts';
 
 const CLI_ROOT = resolve(dirname(fromFileUrl(import.meta.url)), '../../../../../..');
+const REPO_ROOT = resolve(CLI_ROOT, '../..');
 const PUBLIC_CLI_ENTRY = join(CLI_ROOT, 'bin/netscript.ts');
 const FIXTURE_ROOT = join(CLI_ROOT, 'tests/fixtures/plugin-scaffolder');
 
@@ -98,10 +100,15 @@ async function runPublicCli(
   args: readonly string[],
   cwd: string,
 ): Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }> {
+  const env = Object.fromEntries(
+    Object.entries(Deno.env.toObject()).filter(([key]) => key !== 'DOCKER_HOST'),
+  );
+  env.NO_COLOR = '1';
   const output = await new Deno.Command(Deno.execPath(), {
     args: ['run', '--allow-all', '--unstable-kv', PUBLIC_CLI_ENTRY, ...args],
     cwd,
-    env: { NO_COLOR: '1' },
+    env,
+    clearEnv: true,
     stdout: 'piped',
     stderr: 'piped',
   }).output();
@@ -171,6 +178,9 @@ Deno.test('window-mismatch e2e: real CLI plugin install + plugin doctor quaranti
       0,
       `init failed:\nSTDOUT:\n${initialized.stdout}\nSTDERR:\n${initialized.stderr}`,
     );
+    // Resolve root workspace imports from this checkout: release-cut versions
+    // intentionally do not exist on JSR before publication.
+    await useLocalWorkspaceImports(projectRoot, REPO_ROOT);
     await writeDevtoolsV2Package(pkgRoot);
 
     const installed = await runPublicCli(
