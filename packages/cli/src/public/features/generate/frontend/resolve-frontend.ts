@@ -62,6 +62,12 @@ import {
   resolveNonNavContribution,
   validateAppContributionBase,
 } from './resolve-frontend-items.ts';
+import {
+  checkAgentUiUriCollisions,
+  compareAppEntriesByOrderAndIdentity,
+  sortAppDiagnoses,
+} from './agent-ui-policy.ts';
+import { resolveAgentUiContribution } from './resolve-agent-ui-items.ts';
 
 const ALL_APP_ZONE_VOCABULARY: readonly string[] = [
   ...APP_ZONE_IDS,
@@ -127,6 +133,9 @@ export async function resolveAppFrontendPlan(
     rawNav: new Map(),
     islands: [],
     procedures: [],
+    a2uiCatalogs: [],
+    mcpAppResources: [],
+    agentUiUriClaims: [],
   };
 
   for (const plugin of sortedPlugins) {
@@ -255,12 +264,25 @@ export async function resolveAppFrontendPlan(
       }[] = [];
 
       for (const rawItem of rawEnvelope.contributions) {
+        let currentFqId: string | undefined;
         try {
           const base = validateAppContributionBase(rawItem, identity);
           const fqId = fullyQualifiedContributionId(identity, base);
+          currentFqId = fqId;
           identityClaims.push({ identity, family: APP_FAMILY.family, id: base.id });
           if (base.kind === 'nav') {
             pendingNav.push({ identity, raw: rawItem as NavContribution });
+            continue;
+          }
+          if (base.kind === 'a2ui-catalog' || base.kind === 'mcp-app-resource') {
+            await resolveAgentUiContribution({
+              acc,
+              plugin,
+              identity,
+              kind: base.kind,
+              fqId,
+              rawItem,
+            });
             continue;
           }
           await resolveNonNavContribution({
@@ -279,7 +301,7 @@ export async function resolveAppFrontendPlan(
           recordAppLoadFailure(
             acc.diagnoses,
             identity,
-            undefined,
+            currentFqId,
             error instanceof Error ? error.message : String(error),
           );
         }
@@ -306,6 +328,8 @@ export async function resolveAppFrontendPlan(
 
   const collisions = findIdentityCollisions(identityClaims);
   if (collisions.length > 0) {
+    checkAgentUiUriCollisions(acc, diagnoseMode);
+
     if (!diagnoseMode) {
       throw new FrontendEmissionError(
         'identity-collision',
@@ -330,6 +354,8 @@ export async function resolveAppFrontendPlan(
       }
     }
   }
+
+  checkAgentUiUriCollisions(acc, diagnoseMode);
 
   if (!diagnoseMode) {
     assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);
@@ -397,8 +423,10 @@ export async function resolveAppFrontendPlan(
     }
   }
 
-  acc.routes.sort(compareByOrderAndIdentity);
-  acc.islands.sort(compareByOrderAndIdentity);
+  acc.routes.sort(compareAppEntriesByOrderAndIdentity);
+  acc.islands.sort(compareAppEntriesByOrderAndIdentity);
+  acc.a2uiCatalogs.sort(compareAppEntriesByOrderAndIdentity);
+  acc.mcpAppResources.sort(compareAppEntriesByOrderAndIdentity);
   acc.procedures.sort((left, right) =>
     compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
     compareCodeUnits(left.contribution.procedureId, right.contribution.procedureId)
@@ -418,6 +446,8 @@ export async function resolveAppFrontendPlan(
     islands: acc.islands,
     nav: orderedNav,
     procedures: acc.procedures,
+    a2uiCatalogs: acc.a2uiCatalogs,
+    mcpAppResources: acc.mcpAppResources,
     cssSpecifiers: [...acc.cssSet].sort(compareCodeUnits),
     checkedModuleSpecifiers: [...acc.checkedModules].sort(compareCodeUnits),
     diagnoses: sortAppDiagnoses(acc.diagnoses),
@@ -458,38 +488,4 @@ function recordZonePlanDiagnostics<
   for (const anchor of unmatchedAnchors) {
     warnings.push(`Zone "${zoneId}" anchor "${anchor}" matched no installed contribution.`);
   }
-}
-
-function compareByOrderAndIdentity(
-  left: {
-    readonly identity: ContributionIdentity;
-    readonly contribution: {
-      readonly id: string;
-      readonly apiMajor: number;
-      readonly order?: number;
-    };
-  },
-  right: {
-    readonly identity: ContributionIdentity;
-    readonly contribution: {
-      readonly id: string;
-      readonly apiMajor: number;
-      readonly order?: number;
-    };
-  },
-): number {
-  return (left.contribution.order ?? 0) - (right.contribution.order ?? 0) ||
-    compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
-    compareCodeUnits(left.contribution.id, right.contribution.id) ||
-    left.contribution.apiMajor - right.contribution.apiMajor;
-}
-
-function sortAppDiagnoses(
-  diagnoses: readonly AttributedContributionDiagnosis[],
-): readonly AttributedContributionDiagnosis[] {
-  return [...diagnoses].sort((left, right) =>
-    compareCodeUnits(left.mountId, right.mountId) ||
-    compareCodeUnits(left.fullyQualifiedId ?? '', right.fullyQualifiedId ?? '') ||
-    compareCodeUnits(left.diagnosis.state, right.diagnosis.state)
-  );
 }

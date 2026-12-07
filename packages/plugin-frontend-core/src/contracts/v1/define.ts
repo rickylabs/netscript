@@ -11,6 +11,7 @@ import {
   ContributionContractError,
   isContributionId,
 } from '@netscript/devtools-core';
+import { normalizeAgentUiUriKey } from '../../internal/agent-ui-uris.ts';
 import {
   assertBudgets,
   assertKindFields,
@@ -32,8 +33,10 @@ import type {
   DescriptorTarget,
 } from './descriptor.ts';
 import type {
+  A2uiCatalogContribution,
   AppContributionKind,
   IslandContribution,
+  McpAppResourceContribution,
   NavContribution,
   ProcedureContribution,
   RouteContribution,
@@ -81,6 +84,10 @@ export interface FrontendDefinition {
   readonly nav?: readonly NavContribution[];
   /** Gateway procedure requests. */
   readonly procedures?: readonly ProcedureContribution[];
+  /** A2UI v1.0 catalog contributions. */
+  readonly a2uiCatalogs?: readonly A2uiCatalogContribution[];
+  /** Sandboxed `ui://` MCP App resource contributions. */
+  readonly mcpAppResources?: readonly McpAppResourceContribution[];
   /** Host capabilities the contributions request. */
   readonly requires?: FrontendRequires;
   /** `app` budgets. */
@@ -94,11 +101,14 @@ const GROUP_KINDS = [
   ['islands', 'island'],
   ['nav', 'nav'],
   ['procedures', 'procedure'],
+  ['a2uiCatalogs', 'a2ui-catalog'],
+  ['mcpAppResources', 'mcp-app-resource'],
 ] as const satisfies readonly (readonly [keyof FrontendDefinition, AppContributionKind])[];
 
 /**
  * Compile a keyed definition into one frozen `app` envelope. Contributions are emitted grouped by
- * kind (routes, zones, descriptors, islands, nav, procedures), in authored order within a group.
+ * kind (routes, zones, descriptors, islands, nav, procedures, a2uiCatalogs, mcpAppResources), in
+ * authored order within a group.
  *
  * Every authored value is read through own data properties and snapshotted into frozen plain
  * data before it is validated, so no getter runs and editing the definition afterwards never
@@ -162,6 +172,8 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
 
   const contributions: AppContributionBase[] = [];
   const ids = new Set<string>();
+  const catalogUris = new Map<string, string>();
+  const resourceUris = new Map<string, string>();
   for (const [group, kind] of GROUP_KINDS) {
     for (const contribution of readGroup(authored, group, kind, pluginKind)) {
       assertBase(contribution);
@@ -172,6 +184,29 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
           `contribution id "${contribution.id}" appears more than once in plugin "${pluginKind}"`,
           contribution.id,
         );
+      }
+      if (contribution.kind === 'a2ui-catalog') {
+        const uri = ownField(contribution, 'catalogUri') as string;
+        const uriKey = normalizeAgentUiUriKey(uri);
+        const priorId = catalogUris.get(uriKey);
+        if (priorId !== undefined) {
+          throw invalid(
+            `catalogUri "${uri}" is claimed by both "${priorId}" and "${contribution.id}" in plugin "${pluginKind}"; catalogUri values must be globally unique`,
+            contribution.id,
+          );
+        }
+        catalogUris.set(uriKey, contribution.id);
+      } else if (contribution.kind === 'mcp-app-resource') {
+        const uri = ownField(contribution, 'resourceUri') as string;
+        const uriKey = normalizeAgentUiUriKey(uri);
+        const priorId = resourceUris.get(uriKey);
+        if (priorId !== undefined) {
+          throw invalid(
+            `resourceUri "${uri}" is claimed by both "${priorId}" and "${contribution.id}" in plugin "${pluginKind}"; resourceUri values must be globally unique`,
+            contribution.id,
+          );
+        }
+        resourceUris.set(uriKey, contribution.id);
       }
       ids.add(contribution.id);
       contributions.push(contribution);

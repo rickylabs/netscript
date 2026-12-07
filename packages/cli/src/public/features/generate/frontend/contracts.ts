@@ -5,6 +5,7 @@
  */
 
 import type {
+  A2uiCatalogContribution,
   AppContributionBase,
   AppDescriptorContribution,
   AppHostDescriptor,
@@ -12,6 +13,7 @@ import type {
   ContributionIdentity,
   FrontendBudgets,
   IslandContribution,
+  McpAppResourceContribution,
   NavContribution,
   ProcedureContribution,
   RouteContribution,
@@ -175,6 +177,24 @@ export interface ResolvedAppProcedure {
   readonly granted: boolean;
 }
 
+/** One resolved `a2ui-catalog` contribution ready for emission. */
+export interface ResolvedAppA2uiCatalog {
+  readonly identity: ContributionIdentity;
+  readonly fullyQualifiedId: string;
+  readonly contribution: A2uiCatalogContribution;
+  readonly catalogSchemaSpecifier: string;
+  readonly macroSpecifier?: string;
+  readonly rendererSpecifier?: string;
+}
+
+/** One resolved `mcp-app-resource` contribution ready for emission. */
+export interface ResolvedAppMcpAppResource {
+  readonly identity: ContributionIdentity;
+  readonly fullyQualifiedId: string;
+  readonly contribution: McpAppResourceContribution;
+  readonly htmlAssetSpecifier: string;
+}
+
 /** One recorded diagnosis attributed to an installation and optional contribution. */
 export interface AttributedContributionDiagnosis {
   readonly installationId: string;
@@ -195,6 +215,8 @@ export interface ResolvedAppFrontendPlan {
   readonly islands: readonly ResolvedAppIsland[];
   readonly nav: readonly ResolvedAppNav[];
   readonly procedures: readonly ResolvedAppProcedure[];
+  readonly a2uiCatalogs: readonly ResolvedAppA2uiCatalog[];
+  readonly mcpAppResources: readonly ResolvedAppMcpAppResource[];
   readonly cssSpecifiers: readonly string[];
   readonly checkedModuleSpecifiers: readonly string[];
   readonly diagnoses: readonly AttributedContributionDiagnosis[];
@@ -223,6 +245,7 @@ export class FrontendEmissionError extends Error {
     | 'invalid-envelope'
     | 'invalid-contribution'
     | 'identity-collision'
+    | 'uri-collision'
     | 'route-collision'
     | 'base-path-collision'
     | 'reserved-path'

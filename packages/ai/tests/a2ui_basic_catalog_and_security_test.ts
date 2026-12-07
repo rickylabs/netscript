@@ -349,6 +349,52 @@ Deno.test('OriginCheckedLinkPolicy and assertNoUnredactedSecrets fail closed', (
   assert(!err.message.includes(secretToken));
   assertThrows(() => assertNoUnredactedSecrets({ password: 'hunter2' }));
   assertThrows(() => assertNoUnredactedSecrets({ __secret: true, raw: 'abc' }));
+
+  // Bridge to RFC 0010 concrete RedactedSecretHandle ({ __nsSecretHandle, sentinel, isSet })
+  const concreteSet = Object.freeze({
+    __nsSecretHandle: true,
+    sentinel: '__NS_REDACTED_SECRET__',
+    isSet: true,
+  });
+  const concreteUnset = Object.assign(Object.create(null), {
+    __nsSecretHandle: true,
+    sentinel: '__NS_REDACTED_SECRET__',
+    isSet: false,
+  });
+  assert(isRedactedSecretHandle(concreteSet));
+  assert(isRedactedSecretHandle(concreteUnset));
+  assertNoUnredactedSecrets({ apiKey: concreteSet, password: concreteUnset, ok: true });
+
+  // Smuggled extra properties (enumerable, hidden, symbol, class, accessor) on RFC 0010 handle fail closed
+  assertEquals(isRedactedSecretHandle({ ...concreteSet, digest: 'sha256:00' }), false);
+  assertThrows(() => assertNoUnredactedSecrets({ ...concreteSet, digest: 'sha256:00' }));
+  assertThrows(() => assertNoUnredactedSecrets({ apiKey: { ...concreteSet, value: secretToken } }));
+  const hiddenConcrete = { ...concreteSet };
+  Object.defineProperty(hiddenConcrete, 'fingerprint', { value: 'ab12', enumerable: false });
+  assertEquals(isRedactedSecretHandle(hiddenConcrete), false);
+  assertThrows(() => assertNoUnredactedSecrets(hiddenConcrete));
+  const symConcrete = { ...concreteSet, [Symbol('leak')]: secretToken };
+  assertEquals(isRedactedSecretHandle(symConcrete), false);
+  assertThrows(() => assertNoUnredactedSecrets(symConcrete));
+  class ConcreteClass {
+    readonly __nsSecretHandle = true;
+    readonly sentinel = '__NS_REDACTED_SECRET__';
+    readonly isSet = true;
+  }
+  assertEquals(isRedactedSecretHandle(new ConcreteClass()), false);
+  assertThrows(() => assertNoUnredactedSecrets(new ConcreteClass()));
+  let getterCalls = 0;
+  const getterConcrete = { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__' };
+  Object.defineProperty(getterConcrete, 'isSet', {
+    enumerable: true,
+    get() {
+      getterCalls += 1;
+      return true;
+    },
+  });
+  assertEquals(isRedactedSecretHandle(getterConcrete), false);
+  assertThrows(() => assertNoUnredactedSecrets(getterConcrete));
+  assertEquals(getterCalls, 0);
 });
 
 Deno.test('RendererFunctionCalls & RendererToAgentProcessor correlate functionCallId without surfaceId and enforce caller policy', async () => {

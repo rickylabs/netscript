@@ -112,6 +112,7 @@ export {
 } from './domain/json-pointer.ts';
 export {
   assertNoUnredactedSecrets,
+  type ConcreteRedactedSecretHandle,
   createOriginCheckedLinkPolicy,
   isRedactedSecretHandle,
   type LinkPolicyDecision,

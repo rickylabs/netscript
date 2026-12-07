@@ -1,13 +1,17 @@
 import { assertEquals, assertStrictEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
 import {
+  type A2uiCatalogContribution,
   APP_FAMILY,
   ContributionContractError,
   type ContributionContractErrorCode,
+  createRedactedSecretHandle,
   defineAppDescriptor,
   defineFrontend,
   type FrontendDefinition,
+  type McpAppResourceContribution,
   type NavContribution,
+  REDACTED_SECRET_SENTINEL,
   type RouteContribution,
   type ZoneContribution,
 } from '../mod.ts';
@@ -380,4 +384,392 @@ Deno.test('defineFrontend: one id at two payload majors is a duplicate; a legacy
   const current = { ...route, apiMajor: 2 };
   const envelope = defineFrontend({ pluginKind: 'workers', routes: [legacy, current] });
   assertEquals(envelope.contributions, [legacy, current]);
+});
+
+Deno.test('defineFrontend: compiles and freezes a2ui-catalog and mcp-app-resource contributions', () => {
+  const connectDomains = ['https://assets.example.com', 'wss://realtime.example.com:8443'];
+  const catalog: A2uiCatalogContribution = {
+    kind: 'a2ui-catalog',
+    id: 'workflow-cards',
+    apiMajor: 1,
+    title: 'Workflow Cards',
+    catalogUri: 'https://netscript.dev/a2ui/workers/v1.0/catalog.json',
+    catalogSchemaExport: './a2ui/catalog',
+    macroExport: './a2ui/macros',
+    rendererExport: './a2ui/renderer',
+    metadata: {
+      owner: 'workers-team',
+      apiKey: createRedactedSecretHandle(true),
+    },
+  };
+  const resource: McpAppResourceContribution = {
+    kind: 'mcp-app-resource',
+    id: 'diagram-editor',
+    apiMajor: 1,
+    title: 'Diagram Editor',
+    resourceUri: 'ui://workers/diagram-editor',
+    htmlAssetExport: './mcp-apps/editor',
+    _meta: {
+      ui: {
+        csp: {
+          connectDomains,
+          resourceDomains: ['https://cdn.example.com', 'https://*.cloudflare.com'],
+        },
+        permissions: { clipboardWrite: {}, camera: true, microphone: false },
+        prefersBorder: true,
+        domain: 'sandbox.workers.example',
+      },
+    },
+    procedureId: 'saveDiagram',
+    owningService: 'workers',
+    metadata: {
+      webhookSecret: createRedactedSecretHandle(false),
+    },
+  };
+  const envelope = defineFrontend({
+    pluginKind: 'workers',
+    routes: [route],
+    a2uiCatalogs: [catalog],
+    mcpAppResources: [resource],
+  });
+  connectDomains.push('https://evil.example.com');
+
+  assertEquals(envelope.contributions.length, 3);
+  assertEquals(
+    envelope.contributions.map((item) => (item as { readonly kind: string }).kind),
+    ['route', 'a2ui-catalog', 'mcp-app-resource'],
+  );
+  const emittedCatalog = envelope.contributions[1] as A2uiCatalogContribution;
+  const emittedResource = envelope.contributions[2] as McpAppResourceContribution;
+  assertEquals(Object.isFrozen(emittedCatalog), true);
+  assertEquals(Object.isFrozen(emittedCatalog.metadata), true);
+  assertEquals(Object.isFrozen(emittedResource), true);
+  assertEquals(Object.isFrozen(emittedResource._meta?.ui?.csp?.connectDomains), true);
+  assertEquals(emittedResource._meta?.ui?.csp?.connectDomains, [
+    'https://assets.example.com',
+    'wss://realtime.example.com:8443',
+  ]);
+});
+
+Deno.test('defineFrontend: rejects invalid a2ui-catalog URIs, metadata, and unredacted secrets', () => {
+  const validCatalog: A2uiCatalogContribution = {
+    kind: 'a2ui-catalog',
+    id: 'cards',
+    apiMajor: 1,
+    title: 'Cards',
+    catalogUri: 'a2ui://workers/cards/v1',
+    catalogSchemaExport: './a2ui/catalog',
+  };
+  for (
+    const badUri of [
+      'http://a2ui.org/catalog.json',
+      'ui://workers/cards',
+      'javascript:alert(1)',
+      'data:application/json,{}',
+      'file:///etc/passwd',
+      'a2ui://',
+      'https://',
+      'a2ui://workers/../escape',
+      'a2ui://workers/%2e%2e/escape',
+      'https://a2ui.org/a/../b',
+      'https://a2ui.org/catalog.json?x=1',
+      'https://a2ui.org/catalog.json#frag',
+      'https://user:pass@a2ui.org/catalog.json',
+      'https://*.a2ui.org/catalog.json',
+      'a2ui://workers/has space',
+      'a2ui://workers/has%20space',
+      '',
+    ]
+  ) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          a2uiCatalogs: [{ ...validCatalog, catalogUri: badUri as never }],
+        }),
+    );
+  }
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [{ ...validCatalog, metadata: ['not-a-record'] as never }],
+      }),
+  );
+
+  const secretValue = 'sk-catalogsecret1234567890abcdef';
+  const secretErr = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [{ ...validCatalog, metadata: { apiKey: secretValue } }],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(secretErr.code, 'invalid-contribution');
+  assertEquals(secretErr.message.includes(secretValue), false);
+
+  const smuggledErr = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [{
+          ...validCatalog,
+          metadata: {
+            apiKey: {
+              __nsSecretHandle: true,
+              sentinel: REDACTED_SECRET_SENTINEL,
+              isSet: true,
+              raw: secretValue,
+            },
+          },
+        }],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(smuggledErr.code, 'invalid-contribution');
+  assertEquals(smuggledErr.message.includes(secretValue), false);
+});
+
+Deno.test('defineFrontend: rejects invalid mcp-app-resource URIs, CSP, permissions, bindings, and secrets', () => {
+  const validResource: McpAppResourceContribution = {
+    kind: 'mcp-app-resource',
+    id: 'editor',
+    apiMajor: 1,
+    title: 'Editor',
+    resourceUri: 'ui://workers/editor',
+    htmlAssetExport: './mcp-apps/editor',
+  };
+
+  for (
+    const badUri of [
+      'https://workers.example/editor',
+      'a2ui://workers/editor',
+      'ui://',
+      'ui://workers/../secret',
+      'ui://workers/%2e%2e/secret',
+      'ui://workers/editor?q=1',
+      'ui://workers/editor#frag',
+      'ui://workers/bad path',
+      'ui://user@workers/editor',
+      '',
+    ]
+  ) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          mcpAppResources: [{ ...validResource, resourceUri: badUri as never }],
+        }),
+    );
+  }
+
+  for (
+    const badOrigin of [
+      '*',
+      "'self'",
+      "'unsafe-inline'",
+      'javascript:alert(1)',
+      'data:text/html,hi',
+      'ftp://files.example.com',
+      'file:///etc/passwd',
+      'https://*',
+      'https://*.com',
+      'https://*.127.0.0.1',
+      'https://api.*.example.com',
+      'https://api.example.com/path',
+      'https://api.example.com?q=1',
+      'https://api.example.com#frag',
+      'https://user:pass@api.example.com',
+      'https://a.com;script-src *',
+      'https://a.com:0',
+      'https://a.com:65536',
+    ]
+  ) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          mcpAppResources: [{
+            ...validResource,
+            _meta: { ui: { csp: { connectDomains: [badOrigin] } } },
+          }],
+        }),
+    );
+  }
+
+  // Unknown _meta, _meta.ui, csp, and permission keys or non-empty permission objects fail closed
+  const badMetas: readonly unknown[] = [
+    { extra: true },
+    { ui: { unknownKey: true } },
+    { ui: { csp: { scriptSrc: ['https://cdn.example.com'] } } },
+    { ui: { permissions: { clipboardRead: {} } } },
+    { ui: { permissions: { usb: true } } },
+    { ui: { permissions: { clipboardWrite: { extra: true } } } },
+    { ui: { prefersBorder: 'yes' } },
+    { ui: { domain: 'bad domain.example' } },
+    { ui: { domain: 'sandbox.example;script-src' } },
+  ];
+  for (const badMeta of badMetas) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          mcpAppResources: [{ ...validResource, _meta: badMeta as never }],
+        }),
+    );
+  }
+
+  // Invalid procedure bindings (including whitespace-only) and raw .html htmlAssetExport fail closed
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: '' }],
+      }),
+  );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: '   \t\n ' }],
+      }),
+  );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, owningService: 'workers' }],
+      }),
+  );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: 'save', owningService: '' }],
+      }),
+  );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: 'save', owningService: '   ' }],
+      }),
+  );
+  for (const rawHtmlRef of ['./mcp-apps/editor.html', './mcp-apps/editor.HTM'] as const) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          mcpAppResources: [{ ...validResource, htmlAssetExport: rawHtmlRef }],
+        }),
+    );
+  }
+
+  // Unredacted secret in metadata rejected without echoing value
+  const secretToken = 'ghp_0123456789abcdef0123456789abcdef';
+  const err = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, metadata: { notes: `token=${secretToken}` } }],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(err.code, 'invalid-contribution');
+  assertEquals(err.message.includes(secretToken), false);
+});
+
+Deno.test('defineFrontend: rejects duplicate catalogUri and duplicate resourceUri within one plugin', () => {
+  const baseCatalog: A2uiCatalogContribution = {
+    kind: 'a2ui-catalog',
+    id: 'cards-primary',
+    apiMajor: 1,
+    title: 'Primary Cards',
+    catalogUri: 'a2ui://workers/cards/v1',
+    catalogSchemaExport: './a2ui/cards-primary',
+  };
+  const dupCatalog = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [
+          baseCatalog,
+          {
+            ...baseCatalog,
+            id: 'cards-secondary',
+            catalogSchemaExport: './a2ui/cards-secondary',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupCatalog.code, 'invalid-contribution');
+
+  // Case-variant authority duplicates also collide per RFC 3986
+  const dupCatalogCase = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [
+          { ...baseCatalog, catalogUri: 'https://Example.COM/catalog/v1.json' },
+          {
+            ...baseCatalog,
+            id: 'cards-case',
+            catalogUri: 'https://example.com/catalog/v1.json',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupCatalogCase.code, 'invalid-contribution');
+
+  const baseResource: McpAppResourceContribution = {
+    kind: 'mcp-app-resource',
+    id: 'editor-primary',
+    apiMajor: 1,
+    title: 'Primary Editor',
+    resourceUri: 'ui://workers/editor',
+    htmlAssetExport: './mcp-apps/editor-primary',
+  };
+  const dupResource = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [
+          baseResource,
+          {
+            ...baseResource,
+            id: 'editor-secondary',
+            htmlAssetExport: './mcp-apps/editor-secondary',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupResource.code, 'invalid-contribution');
+
+  const dupResourceCase = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [
+          { ...baseResource, resourceUri: 'ui://Workers/editor' },
+          { ...baseResource, id: 'editor-case', resourceUri: 'ui://workers/editor' },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupResourceCase.code, 'invalid-contribution');
 });

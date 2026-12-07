@@ -965,3 +965,433 @@ Deno.test('containment: symlink and ../ in pointer, export, manifest, or generat
     await Deno.remove(root, { recursive: true }).catch(() => undefined);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Agent UI S9 (#2751): a2ui-catalog & mcp-app-resource 6-state doctor checks
+// ---------------------------------------------------------------------------
+
+Deno.test('agent-ui S9 doctor: reports missing exports for a2ui-catalog and mcp-app-resource', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-exports-' });
+  const projectRoot = join(root, 'project');
+  const pkgRoot = join(root, 'pkg-missing-agent-ui');
+  try {
+    await writeProjectBase(projectRoot);
+    const realPkg = await writeLocalPluginPackage(pkgRoot, {
+      packageName: '@acme/plugin-agent-ui-missing',
+      exportsMap: { './frontend': './frontend.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'agent-ui-missing',
+        contributions: [
+          {
+            kind: 'a2ui-catalog',
+            id: 'cards',
+            apiMajor: 1,
+            title: 'Cards Catalog',
+            catalogUri: 'a2ui://acme/cards/v1',
+            catalogSchemaExport: './a2ui/missing-catalog',
+            macroExport: './a2ui/missing-macros',
+            rendererExport: './a2ui/missing-renderer',
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'editor',
+            apiMajor: 1,
+            title: 'Diagram Editor',
+            resourceUri: 'ui://acme/editor',
+            htmlAssetExport: './mcp-apps/missing-editor',
+          },
+        ],
+      };\n`,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'agent-ui-mount',
+      installationId: 'agent-ui-mount',
+      mountId: 'agent-ui-mount',
+      packageName: '@acme/plugin-agent-ui-missing',
+      packageRoot: realPkg,
+    });
+
+    const result = await runDoctorOutput(projectRoot);
+    assertEquals(result.failed, true);
+    assertStringIncludes(
+      result.output,
+      'agent-ui-mount\terror\tfrontend:export-map\tmissing export map entry for mountId "agent-ui-mount" (agent-ui-mount/cards/v1) (./a2ui/missing-catalog)',
+    );
+    assertStringIncludes(
+      result.output,
+      'agent-ui-mount\terror\tfrontend:export-map\tmissing export map entry for mountId "agent-ui-mount" (agent-ui-mount/cards/v1) (./a2ui/missing-macros)',
+    );
+    assertStringIncludes(
+      result.output,
+      'agent-ui-mount\terror\tfrontend:export-map\tmissing export map entry for mountId "agent-ui-mount" (agent-ui-mount/cards/v1) (./a2ui/missing-renderer)',
+    );
+    assertStringIncludes(
+      result.output,
+      'agent-ui-mount\terror\tfrontend:export-map\tmissing export map entry for mountId "agent-ui-mount" (agent-ui-mount/editor/v1) (./mcp-apps/missing-editor)',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions, raw .html target, and unredacted secret values/keys without echoing secrets', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-invalid-' });
+  const projectRoot = join(root, 'project');
+  const pkgRoot = join(root, 'pkg-invalid-agent-ui');
+  const secretToken = 'sk-doctorsecretvalue9876543210abcd';
+  const ghpKey = 'ghp_1234567890abcdef1234567890abcdef1234';
+  try {
+    await writeProjectBase(projectRoot);
+    const realPkg = await writeLocalPluginPackage(pkgRoot, {
+      packageName: '@acme/plugin-agent-ui-invalid',
+      extraFiles: {
+        'catalog.ts': 'export const catalog = {};\n',
+        'editor.ts': 'export default "<p>ok</p>";\n',
+        'editor.html': '<!doctype html><p>raw</p>\n',
+      },
+      exportsMap: {
+        './frontend': './frontend.ts',
+        './a2ui/catalog': './catalog.ts',
+        './mcp-apps/editor': './editor.ts',
+        './mcp-apps/raw-html': './editor.html',
+      },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'agent-ui-invalid',
+        contributions: [
+          {
+            kind: 'a2ui-catalog',
+            id: 'bad-uri-catalog',
+            apiMajor: 1,
+            title: 'Bad URI Catalog',
+            catalogUri: 'http://insecure.example/catalog.json',
+            catalogSchemaExport: './a2ui/catalog',
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'bad-uri-resource',
+            apiMajor: 1,
+            title: 'Bad URI Resource',
+            resourceUri: 'https://not-ui.example/editor',
+            htmlAssetExport: './mcp-apps/editor',
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'bad-csp-resource',
+            apiMajor: 1,
+            title: 'Bad CSP Resource',
+            resourceUri: 'ui://acme/bad-csp',
+            htmlAssetExport: './mcp-apps/editor',
+            _meta: {
+              ui: {
+                csp: { connectDomains: ['javascript:alert(1)'] },
+              },
+            },
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'bad-perm-resource',
+            apiMajor: 1,
+            title: 'Bad Permission Resource',
+            resourceUri: 'ui://acme/bad-perm',
+            htmlAssetExport: './mcp-apps/editor',
+            _meta: {
+              ui: {
+                permissions: { clipboardRead: {} },
+              },
+            },
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'raw-html-resource',
+            apiMajor: 1,
+            title: 'Raw HTML Resource',
+            resourceUri: 'ui://acme/raw-html',
+            htmlAssetExport: './mcp-apps/raw-html',
+          },
+          {
+            kind: 'a2ui-catalog',
+            id: 'secret-leak-catalog',
+            apiMajor: 1,
+            title: 'Secret Leak Catalog',
+            catalogUri: 'a2ui://acme/secret-leak/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              apiKey: ${JSON.stringify(secretToken)},
+            },
+          },
+          {
+            kind: 'a2ui-catalog',
+            id: 'secret-key-catalog',
+            apiMajor: 1,
+            title: 'Secret Key Catalog',
+            catalogUri: 'a2ui://acme/secret-key/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              keys: { ${JSON.stringify(ghpKey)}: 'prod' },
+            },
+          },
+          {
+            kind: 'a2ui-catalog',
+            id: 'secret-parent-catalog',
+            apiMajor: 1,
+            title: 'Secret Parent Key Catalog',
+            catalogUri: 'a2ui://acme/secret-parent/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              ${JSON.stringify(ghpKey)}: { password: 'x' },
+            },
+          },
+        ],
+      };\n`,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'bad-agent-ui',
+      installationId: 'bad-agent-ui',
+      mountId: 'bad-agent-ui',
+      packageName: '@acme/plugin-agent-ui-invalid',
+      packageRoot: realPkg,
+    });
+
+    const beforeHash = await hashProjectTree(projectRoot);
+    const result = await runDoctorOutput(projectRoot);
+    const afterHash = await hashProjectTree(projectRoot);
+
+    assertEquals(result.failed, true);
+    assertEquals(afterHash, beforeHash);
+    assertEquals(result.output.includes(secretToken), false, result.output);
+    assertEquals(result.output.includes(ghpKey), false, result.output);
+    assertEquals(result.output.includes('ghp_1234'), false, result.output);
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/bad-uri-catalog/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/bad-uri-resource/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/bad-csp-resource/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/bad-perm-resource/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/raw-html-resource/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-leak-catalog/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-key-catalog/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-parent-catalog/v1):',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 doctor: quarantines duplicate catalogUri/resourceUri across one plugin, two plugins, and two mounts of the same package', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-dup-uri-' });
+  const projectRoot = join(root, 'project');
+  const pkgSelf = join(root, 'pkg-self');
+  const pkgAlpha = join(root, 'pkg-alpha');
+  const pkgBeta = join(root, 'pkg-beta');
+  const pkgShared = join(root, 'pkg-shared');
+  try {
+    await writeProjectBase(projectRoot);
+    const realSelf = await writeLocalPluginPackage(pkgSelf, {
+      packageName: '@acme/plugin-self-dup',
+      extraFiles: { 'catalog.ts': 'export const catalog = {};\n' },
+      exportsMap: { './frontend': './frontend.ts', './a2ui/catalog': './catalog.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'self-dup',
+        contributions: [
+          { kind: 'a2ui-catalog', id: 'cat-1', apiMajor: 1, title: 'C1', catalogUri: 'a2ui://acme/self-dup/v1', catalogSchemaExport: './a2ui/catalog' },
+          { kind: 'a2ui-catalog', id: 'cat-2', apiMajor: 1, title: 'C2', catalogUri: 'a2ui://acme/self-dup/v1', catalogSchemaExport: './a2ui/catalog' },
+        ],
+      };\n`,
+    });
+    const realAlpha = await writeLocalPluginPackage(pkgAlpha, {
+      packageName: '@acme/plugin-alpha-uri',
+      extraFiles: { 'editor.ts': 'export default "<p>A</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'alpha-uri',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'A', resourceUri: 'ui://acme/cross-dup', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+    const realBeta = await writeLocalPluginPackage(pkgBeta, {
+      packageName: '@acme/plugin-beta-uri',
+      extraFiles: { 'editor.ts': 'export default "<p>B</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'beta-uri',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'B', order: -100, resourceUri: 'ui://acme/cross-dup', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+    const realShared = await writeLocalPluginPackage(pkgShared, {
+      packageName: '@acme/plugin-shared-multi',
+      extraFiles: { 'editor.ts': 'export default "<p>Shared</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'shared-multi',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'S', resourceUri: 'ui://acme/static-shared', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+
+    await installManifestRecord(projectRoot, {
+      dirName: 'self-dup',
+      installationId: 'self-dup',
+      mountId: 'self-dup',
+      packageName: '@acme/plugin-self-dup',
+      packageRoot: realSelf,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'alpha-uri',
+      installationId: 'alpha-uri',
+      mountId: 'alpha-uri',
+      packageName: '@acme/plugin-alpha-uri',
+      packageRoot: realAlpha,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'beta-uri',
+      installationId: 'beta-uri',
+      mountId: 'beta-uri',
+      packageName: '@acme/plugin-beta-uri',
+      packageRoot: realBeta,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'shared-one',
+      installationId: 'shared-one',
+      mountId: 'shared-one',
+      packageName: '@acme/plugin-shared-multi',
+      packageRoot: realShared,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'shared-two',
+      installationId: 'shared-two',
+      mountId: 'shared-two',
+      packageName: '@acme/plugin-shared-multi',
+      packageRoot: realShared,
+    });
+
+    const result = await runDoctorOutput(projectRoot);
+    assertEquals(result.failed, true);
+    assertStringIncludes(
+      result.output,
+      'self-dup\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "self-dup" (self-dup/cat-1/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'self-dup\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "self-dup" (self-dup/cat-2/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'alpha-uri\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "alpha-uri" (alpha-uri/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'beta-uri\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "beta-uri" (beta-uri/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'shared-one\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "shared-one" (shared-one/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'shared-two\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "shared-two" (shared-two/editor/v1):',
+    );
+    assertStringIncludes(result.output, 'multiple mounts');
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 doctor: healthy a2ui-catalog and mcp-app-resource with RedactedSecretHandle report healthy and read-only', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-healthy-' });
+  const projectRoot = join(root, 'project');
+  const pkgRoot = join(root, 'pkg-healthy-agent-ui');
+  try {
+    await writeProjectBase(projectRoot);
+    const realPkg = await writeLocalPluginPackage(pkgRoot, {
+      packageName: '@acme/plugin-agent-ui-healthy',
+      extraFiles: {
+        'catalog.ts': 'export const catalog = { catalogId: "a2ui://acme/cards/v1" };\n',
+        'editor.ts': 'export default "<html><body>ok</body></html>";\n',
+      },
+      exportsMap: {
+        './frontend': './frontend.ts',
+        './a2ui/catalog': './catalog.ts',
+        './mcp-apps/editor': './editor.ts',
+      },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'agent-ui-healthy',
+        contributions: [
+          {
+            kind: 'a2ui-catalog',
+            id: 'cards',
+            apiMajor: 1,
+            title: 'Cards Catalog',
+            catalogUri: 'a2ui://acme/cards/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              apiKey: { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: true },
+            },
+          },
+          {
+            kind: 'mcp-app-resource',
+            id: 'editor',
+            apiMajor: 1,
+            title: 'Editor',
+            resourceUri: 'ui://acme/editor',
+            htmlAssetExport: './mcp-apps/editor',
+            _meta: {
+              ui: {
+                csp: { connectDomains: ['https://api.example.com'] },
+                permissions: { clipboardWrite: {} },
+              },
+            },
+          },
+        ],
+      };\n`,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'healthy-agent-ui',
+      installationId: 'healthy-agent-ui',
+      mountId: 'healthy-agent-ui',
+      packageName: '@acme/plugin-agent-ui-healthy',
+      packageRoot: realPkg,
+    });
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    await emitAppFrontendRegistry({ projectRoot }, { fs, process });
+
+    const beforeHash = await hashProjectTree(projectRoot);
+    const result = await runDoctorOutput(projectRoot);
+    const afterHash = await hashProjectTree(projectRoot);
+
+    assertEquals(result.failed, false, result.output);
+    assertEquals(afterHash, beforeHash);
+    assertStringIncludes(
+      result.output,
+      'healthy-agent-ui\thealthy\tfrontend:contributions\tmountId "healthy-agent-ui" (@acme/plugin-agent-ui-healthy): 2 contribution(s) valid; handshake app@1 accepted.',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});

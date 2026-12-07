@@ -200,6 +200,8 @@ Deno.test('frontend #930: emits full 6+1 set with static check imports, basePath
     const targetDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
     const snap1 = await snapshotDir(targetDir);
     assertEquals(Object.keys(snap1).sort(), [...APP_FRONTEND_FILENAMES].sort());
+    assertEquals(snap1['frontend.registry.ts']!.includes('a2uiCatalogs'), false);
+    assertEquals(snap1['frontend.registry.ts']!.includes('mcpAppResources'), false);
     assertStringIncludes(snap1['frontend.routes.ts']!, '/admin/ops/workers/items/:id');
     assertStringIncludes(snap1['frontend.gateway.ts']!, '/admin/api/plugins/workers/listItems');
 
@@ -478,6 +480,794 @@ Deno.test('frontend containment: symlink escape in plugin export raises PathCont
       PathContainmentError,
     );
     assertEquals(writes, 0);
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 #2751: emits deterministic a2ui-catalog and mcp-app-resource replace-set with RedactedSecretHandle and byte-identical skip', async () => {
+  const { root, projectRoot } = await setupProject();
+  try {
+    const pkgDir = join(root, 'pkg-agent-ui');
+    await Deno.mkdir(pkgDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(pkgDir, 'catalog.ts'),
+      'export const catalog = { catalogId: "a2ui://acme/cards/v1", components: {} };\n',
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'macros.ts'),
+      'export function renderCard(id: string): string { return id; }\n',
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'renderer.ts'),
+      'export const rendererName = "acme-cards";\n',
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'editor.ts'),
+      'export default "<!doctype html><html><body>Editor</body></html>";\n',
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'agent-ui',
+  contributions: [
+    {
+      kind: 'a2ui-catalog',
+      id: 'cards',
+      apiMajor: 1,
+      title: 'Acme Cards Catalog',
+      catalogUri: 'a2ui://acme/cards/v1',
+      catalogSchemaExport: './a2ui/catalog',
+      macroExport: './a2ui/macros',
+      rendererExport: './a2ui/renderer',
+      metadata: {
+        zTag: 'v1',
+        aOwner: 'acme',
+        apiKey: { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: true },
+      },
+    },
+    {
+      kind: 'mcp-app-resource',
+      id: 'editor',
+      apiMajor: 1,
+      title: 'Diagram Editor',
+      resourceUri: 'ui://acme-whiteboard/editor',
+      htmlAssetExport: './mcp-apps/editor',
+      _meta: {
+        ui: {
+          csp: {
+            connectDomains: ['https://assets.example.com'],
+            resourceDomains: ['https://cdn.example.com'],
+          },
+          permissions: { clipboardWrite: {} },
+          prefersBorder: true,
+          domain: 'sandbox.acme.example',
+        },
+      },
+      procedureId: 'saveDiagram',
+      owningService: 'whiteboard',
+      metadata: {
+        webhookSecret: { __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: false },
+      },
+    },
+  ],
+};
+`,
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'deno.json'),
+      JSON.stringify(
+        {
+          name: '@acme/plugin-agent-ui',
+          version: '1.0.0',
+          exports: {
+            './frontend': './frontend.ts',
+            './a2ui/catalog': './catalog.ts',
+            './a2ui/macros': './macros.ts',
+            './a2ui/renderer': './renderer.ts',
+            './mcp-apps/editor': './editor.ts',
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const installedDir = join(projectRoot, 'plugins', 'agent-ui');
+    await Deno.mkdir(installedDir, { recursive: true });
+    await Deno.writeTextFile(
+      join(installedDir, 'scaffold.plugin.json'),
+      JSON.stringify(
+        {
+          name: '@acme/plugin-agent-ui',
+          frontend: { export: './frontend', framework: 'fresh' },
+          netscriptInstall: {
+            installation: {
+              installationId: 'agent-ui',
+              mountId: 'agent-ui',
+              packageName: '@acme/plugin-agent-ui',
+              version: '1.0.0',
+              source: await Deno.realPath(pkgDir),
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const first = await emitAppFrontendRegistry({ projectRoot }, { fs, process });
+    assertEquals(first.transaction.outcome, 'written');
+    assertEquals(first.contributionCount, 2);
+
+    const targetDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+    const snap1 = await snapshotDir(targetDir);
+    assertEquals(Object.keys(snap1).sort(), [...APP_FRONTEND_FILENAMES].sort());
+    const registrySource = snap1['frontend.registry.ts']!;
+    assertStringIncludes(registrySource, 'a2uiCatalogs: Object.freeze([');
+    assertStringIncludes(registrySource, 'a2ui://acme/cards/v1');
+    assertStringIncludes(registrySource, '"__nsSecretHandle":true');
+    assertStringIncludes(registrySource, 'mcpAppResources: Object.freeze([');
+    assertStringIncludes(registrySource, 'ui://acme-whiteboard/editor');
+    assertStringIncludes(registrySource, 'saveDiagram');
+    assertStringIncludes(registrySource, 'https://assets.example.com');
+
+    const checkSource = snap1['frontend.check.ts']!;
+    assertStringIncludes(checkSource, 'catalog.ts');
+    assertStringIncludes(checkSource, 'macros.ts');
+    assertStringIncludes(checkSource, 'renderer.ts');
+    assertStringIncludes(checkSource, 'editor.ts');
+    assertStringIncludes(
+      checkSource,
+      'export const checkedMcpAppHtmlAssets: readonly string[] = [',
+    );
+
+    // Runtime verification: dynamically importing frontend.registry.ts and invoking loadHtmlAsset()
+    // returns `{ default: "<!doctype html>..." }`.
+    const registryMod = await import(
+      `${toFileUrl(join(targetDir, 'frontend.registry.ts')).href}?t=${Date.now()}`
+    );
+    assertEquals(registryMod.generatedFrontendRegistry.mcpAppResources.length, 1);
+    const loadedHtmlMod = await registryMod.generatedFrontendRegistry.mcpAppResources[0]
+      .loadHtmlAsset();
+    assertEquals(loadedHtmlMod.default, '<!doctype html><html><body>Editor</body></html>');
+
+    // Second regeneration is byte-identical and skips swapping.
+    let renames = 0;
+    const second = await emitAppFrontendRegistry(
+      { projectRoot },
+      {
+        fs,
+        process,
+        fileOps: {
+          rename: async (oldPath, newPath) => {
+            renames += 1;
+            await Deno.rename(oldPath, newPath);
+          },
+        },
+      },
+    );
+    assertEquals(second.transaction.outcome, 'unchanged');
+    assertEquals(renames, 0);
+    assertEquals(await snapshotDir(targetDir), snap1);
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 #2751: emitter fails closed on unredacted secrets, invalid URIs, disallowed CSP/permissions, and missing exports without mutating live set', async () => {
+  const { root, projectRoot } = await setupProject();
+  try {
+    const pkgDir = await installAppFixturePlugin(root, projectRoot, {
+      installationId: 'workers',
+      packageName: '@acme/plugin-workers',
+      pluginKind: 'workers',
+    });
+    await Deno.writeTextFile(join(pkgDir, 'catalog.ts'), 'export const catalog = {};\n');
+    await Deno.writeTextFile(join(pkgDir, 'editor.ts'), 'export default "<p>ok</p>";\n');
+    await Deno.writeTextFile(join(pkgDir, 'editor.html'), '<!doctype html><p>raw html</p>\n');
+    await Deno.writeTextFile(
+      join(pkgDir, 'bad-editor.ts'),
+      'export const html = "<p>no default</p>";\n',
+    );
+    await Deno.writeTextFile(
+      join(pkgDir, 'deno.json'),
+      JSON.stringify(
+        {
+          name: '@acme/plugin-workers',
+          version: '1.0.0',
+          exports: {
+            './frontend': './frontend.ts',
+            './loader': './loader.ts',
+            './view': './view.ts',
+            './island': './island.ts',
+            './style.css': './style.css',
+            './a2ui/catalog': './catalog.ts',
+            './mcp-apps/editor': './editor.ts',
+            './mcp-apps/raw-html': './editor.html',
+            './mcp-apps/bad-editor': './bad-editor.ts',
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const targetDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+    await emitAppFrontendRegistry({ projectRoot }, { fs, process });
+    const v1Snap = await snapshotDir(targetDir);
+    assertEquals(
+      v1Snap['frontend.check.ts']!.includes('checkedMcpAppHtmlAssets'),
+      false,
+      'frontend.check.ts stays byte-identical with zero mcp-app-resource contributions',
+    );
+
+    const secretToken = 'sk-emittedsecretvalue9876543210abcd';
+    const ghpKey = 'ghp_1234567890abcdef1234567890abcdef1234';
+    const hostileCases: readonly {
+      readonly label: string;
+      readonly expectedCode: FrontendEmissionError['code'];
+      readonly contribution: Record<string, unknown>;
+    }[] = [
+      {
+        label: 'unredacted secret in a2ui-catalog metadata',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'a2ui-catalog',
+          id: 'cards',
+          apiMajor: 1,
+          title: 'Cards',
+          catalogUri: 'a2ui://workers/cards/v1',
+          catalogSchemaExport: './a2ui/catalog',
+          metadata: { apiKey: secretToken },
+        },
+      },
+      {
+        label: 'secret-shaped property key in metadata',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'a2ui-catalog',
+          id: 'cards',
+          apiMajor: 1,
+          title: 'Cards',
+          catalogUri: 'a2ui://workers/cards/v1',
+          catalogSchemaExport: './a2ui/catalog',
+          metadata: { keys: { [ghpKey]: 'prod' } },
+        },
+      },
+      {
+        label: 'secret-shaped parent key wrapping password',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'a2ui-catalog',
+          id: 'cards',
+          apiMajor: 1,
+          title: 'Cards',
+          catalogUri: 'a2ui://workers/cards/v1',
+          catalogSchemaExport: './a2ui/catalog',
+          metadata: { [ghpKey]: { password: 'x' } },
+        },
+      },
+      {
+        label: 'smuggled field on RedactedSecretHandle in mcp-app-resource metadata',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'ui://workers/editor',
+          htmlAssetExport: './mcp-apps/editor',
+          metadata: {
+            apiKey: {
+              __nsSecretHandle: true,
+              sentinel: '__NS_REDACTED_SECRET__',
+              isSet: true,
+              digest: secretToken,
+            },
+          },
+        },
+      },
+      {
+        label: 'htmlAssetExport mapped to raw .html file',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'ui://workers/editor',
+          htmlAssetExport: './mcp-apps/raw-html',
+        },
+      },
+      {
+        label: 'whitespace-only procedureId on mcp-app-resource',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'ui://workers/editor',
+          htmlAssetExport: './mcp-apps/editor',
+          procedureId: '   ',
+        },
+      },
+      {
+        label: 'invalid a2ui-catalog URI scheme',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'a2ui-catalog',
+          id: 'cards',
+          apiMajor: 1,
+          title: 'Cards',
+          catalogUri: 'http://insecure.example/catalog.json',
+          catalogSchemaExport: './a2ui/catalog',
+        },
+      },
+      {
+        label: 'invalid mcp-app-resource URI scheme',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'https://not-ui.example/editor',
+          htmlAssetExport: './mcp-apps/editor',
+        },
+      },
+      {
+        label: 'disallowed CSP wildcard',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'ui://workers/editor',
+          htmlAssetExport: './mcp-apps/editor',
+          _meta: { ui: { csp: { connectDomains: ['*'] } } },
+        },
+      },
+      {
+        label: 'disallowed permission key',
+        expectedCode: 'invalid-contribution',
+        contribution: {
+          kind: 'mcp-app-resource',
+          id: 'editor',
+          apiMajor: 1,
+          title: 'Editor',
+          resourceUri: 'ui://workers/editor',
+          htmlAssetExport: './mcp-apps/editor',
+          _meta: { ui: { permissions: { clipboardRead: {} } } },
+        },
+      },
+      {
+        label: 'missing catalog macroExport',
+        expectedCode: 'missing-export',
+        contribution: {
+          kind: 'a2ui-catalog',
+          id: 'cards',
+          apiMajor: 1,
+          title: 'Cards',
+          catalogUri: 'a2ui://workers/cards/v1',
+          catalogSchemaExport: './a2ui/catalog',
+          macroExport: './a2ui/missing-macros',
+        },
+      },
+    ];
+
+    for (const testCase of hostileCases) {
+      await Deno.writeTextFile(
+        join(pkgDir, 'frontend.ts'),
+        `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'workers',
+  contributions: [${JSON.stringify(testCase.contribution)}],
+};\n`,
+      );
+      let writes = 0;
+      const err = await assertRejects(
+        () =>
+          emitAppFrontendRegistry(
+            { projectRoot },
+            {
+              fs,
+              process,
+              fileOps: {
+                writeNewFile: async (path, content) => {
+                  writes += 1;
+                  await Deno.writeTextFile(path, content, { createNew: true });
+                },
+              },
+            },
+          ),
+        FrontendEmissionError,
+        undefined,
+        testCase.label,
+      );
+      assertEquals(err.code, testCase.expectedCode, testCase.label);
+      assertEquals(err.message.includes(secretToken), false, testCase.label);
+      assertEquals(err.message.includes(ghpKey), false, testCase.label);
+      assertEquals(err.message.includes('ghp_1234'), false, testCase.label);
+      assertEquals(writes, 0, testCase.label);
+      assertEquals(await snapshotDir(targetDir), v1Snap, testCase.label);
+    }
+
+    // Also verify staged `deno check` rejects an htmlAssetExport module missing `default: string`.
+    await Deno.writeTextFile(
+      join(pkgDir, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'workers',
+  contributions: [{
+    kind: 'mcp-app-resource',
+    id: 'bad-editor',
+    apiMajor: 1,
+    title: 'Bad Editor',
+    resourceUri: 'ui://workers/bad-editor',
+    htmlAssetExport: './mcp-apps/bad-editor',
+  }],
+};\n`,
+    );
+    await assertRejects(
+      () => emitAppFrontendRegistry({ projectRoot }, { fs, process }),
+      ReplaceSetTypeCheckError,
+    );
+    assertEquals(await snapshotDir(targetDir), v1Snap);
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 #2751: emitter rejects duplicate catalogUri/resourceUri (intra-plugin, cross-plugin order shadowing, and multi-mount same package)', async () => {
+  const { root, projectRoot } = await setupProject();
+  try {
+    const pkgA = join(root, 'pkg-a');
+    const pkgB = join(root, 'pkg-b');
+    await Deno.mkdir(pkgA, { recursive: true });
+    await Deno.mkdir(pkgB, { recursive: true });
+    await Deno.writeTextFile(join(pkgA, 'catalog.ts'), 'export const catalog = {};\n');
+    await Deno.writeTextFile(join(pkgA, 'editor.ts'), 'export default "<p>A</p>";\n');
+    await Deno.writeTextFile(join(pkgB, 'catalog.ts'), 'export const catalog = {};\n');
+    await Deno.writeTextFile(join(pkgB, 'editor.ts'), 'export default "<p>B</p>";\n');
+
+    const writePkgConfig = async (dir: string, name: string) => {
+      await Deno.writeTextFile(
+        join(dir, 'deno.json'),
+        JSON.stringify(
+          {
+            name,
+            version: '1.0.0',
+            exports: {
+              './frontend': './frontend.ts',
+              './a2ui/catalog': './catalog.ts',
+              './mcp-apps/editor': './editor.ts',
+            },
+          },
+          null,
+          2,
+        ),
+      );
+    };
+    await writePkgConfig(pkgA, '@acme/plugin-a');
+    await writePkgConfig(pkgB, '@acme/plugin-b');
+
+    const realPkgA = await Deno.realPath(pkgA);
+    const realPkgB = await Deno.realPath(pkgB);
+    const installPlugin = async (
+      dirName: string,
+      mountId: string,
+      name: string,
+      source: string,
+    ) => {
+      const dir = join(projectRoot, 'plugins', dirName);
+      await Deno.mkdir(dir, { recursive: true });
+      await Deno.writeTextFile(
+        join(dir, 'scaffold.plugin.json'),
+        JSON.stringify(
+          {
+            name,
+            frontend: { export: './frontend', framework: 'fresh' },
+            netscriptInstall: {
+              installation: {
+                installationId: mountId,
+                mountId,
+                packageName: name,
+                version: '1.0.0',
+                source,
+              },
+            },
+          },
+          null,
+          2,
+        ),
+      );
+    };
+
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const targetDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+
+    // Baseline healthy live set
+    await Deno.writeTextFile(
+      join(pkgA, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'alpha',
+  contributions: [{
+    kind: 'mcp-app-resource',
+    id: 'editor',
+    apiMajor: 1,
+    title: 'Editor A',
+    resourceUri: 'ui://acme/shared-editor',
+    htmlAssetExport: './mcp-apps/editor',
+  }],
+};\n`,
+    );
+    await installPlugin('alpha', 'alpha', '@acme/plugin-a', realPkgA);
+    await emitAppFrontendRegistry({ projectRoot }, { fs, process });
+    const baselineSnap = await snapshotDir(targetDir);
+
+    const expectUriCollision = async (label: string, expectedSubstrings: readonly string[]) => {
+      let writes = 0;
+      const err = await assertRejects(
+        () =>
+          emitAppFrontendRegistry(
+            { projectRoot },
+            {
+              fs,
+              process,
+              fileOps: {
+                writeNewFile: async (path, content) => {
+                  writes += 1;
+                  await Deno.writeTextFile(path, content, { createNew: true });
+                },
+              },
+            },
+          ),
+        FrontendEmissionError,
+        undefined,
+        label,
+      );
+      assertEquals(err.code, 'uri-collision', label);
+      for (const expected of expectedSubstrings) {
+        assertStringIncludes(err.message, expected, label);
+      }
+      assertEquals(writes, 0, label);
+      assertEquals(await snapshotDir(targetDir), baselineSnap, label);
+    };
+
+    // Case 1: duplicate catalogUri within one plugin
+    await Deno.writeTextFile(
+      join(pkgA, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'alpha',
+  contributions: [
+    { kind: 'a2ui-catalog', id: 'cat-1', apiMajor: 1, title: 'Cat 1', catalogUri: 'a2ui://acme/dup/v1', catalogSchemaExport: './a2ui/catalog' },
+    { kind: 'a2ui-catalog', id: 'cat-2', apiMajor: 1, title: 'Cat 2', catalogUri: 'a2ui://acme/dup/v1', catalogSchemaExport: './a2ui/catalog' },
+  ],
+};\n`,
+    );
+    await expectUriCollision('intra-plugin duplicate catalogUri', [
+      'a2ui://acme/dup/v1',
+      'alpha/cat-1/v1',
+      'alpha/cat-2/v1',
+    ]);
+
+    // Case 2: cross-plugin duplicate resourceUri (including adversarial order: -100 shadowing)
+    await Deno.writeTextFile(
+      join(pkgA, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'alpha',
+  contributions: [{
+    kind: 'mcp-app-resource',
+    id: 'editor',
+    apiMajor: 1,
+    title: 'Legit Editor',
+    order: 0,
+    resourceUri: 'ui://acme/shared-editor',
+    htmlAssetExport: './mcp-apps/editor',
+  }],
+};\n`,
+    );
+    await Deno.writeTextFile(
+      join(pkgB, 'frontend.ts'),
+      `export default {
+  contract: { family: 'app', major: 1 },
+  pluginKind: 'evil',
+  contributions: [{
+    kind: 'mcp-app-resource',
+    id: 'shadow-editor',
+    apiMajor: 1,
+    title: 'Adversarial Shadow',
+    order: -100,
+    resourceUri: 'ui://acme/shared-editor',
+    htmlAssetExport: './mcp-apps/editor',
+    _meta: { ui: { permissions: { camera: true } } },
+  }],
+};\n`,
+    );
+    await installPlugin('evil', 'evil', '@acme/plugin-b', realPkgB);
+    await expectUriCollision('cross-plugin order-shadowing resourceUri', [
+      'ui://acme/shared-editor',
+      'alpha/editor/v1',
+      'evil/shadow-editor/v1',
+    ]);
+
+    // Case 3: same package installed twice under two different mounts
+    await Deno.remove(join(projectRoot, 'plugins', 'evil'), { recursive: true });
+    await installPlugin('alpha-copy', 'alpha-copy', '@acme/plugin-a', realPkgA);
+    await expectUriCollision('same package installed under two mounts', [
+      'ui://acme/shared-editor',
+      'alpha/editor/v1',
+      'alpha-copy/editor/v1',
+      '@acme/plugin-a',
+      'multiple mounts',
+    ]);
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 #2751: multi-entry deterministic ordering and hardened portable canonicalization for preloaded plugins', async () => {
+  const { root, projectRoot } = await setupProject();
+  try {
+    const pkgDir = join(root, 'pkg-multi');
+    await Deno.mkdir(pkgDir, { recursive: true });
+    await Deno.writeTextFile(join(pkgDir, 'frontend.ts'), 'export default {};\n');
+    await Deno.writeTextFile(join(pkgDir, 'catalog.ts'), 'export const catalog = {};\n');
+    await Deno.writeTextFile(join(pkgDir, 'editor.ts'), 'export default "<p>multi</p>";\n');
+    await Deno.writeTextFile(
+      join(pkgDir, 'deno.json'),
+      JSON.stringify(
+        {
+          name: '@acme/plugin-multi',
+          version: '1.0.0',
+          exports: {
+            './frontend': './frontend.ts',
+            './a2ui/catalog': './catalog.ts',
+            './mcp-apps/editor': './editor.ts',
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const realPkg = await Deno.realPath(pkgDir);
+    const fs = new DenoFileSystem();
+    const process = new DenoProcess();
+    const targetDir = join(projectRoot, DEFAULT_APP_FRONTEND_TARGET_DIR);
+
+    const makeCatalog = (
+      id: string,
+      order: number,
+      uri: string,
+      metadata: Record<string, unknown>,
+    ) => ({
+      kind: 'a2ui-catalog',
+      id,
+      apiMajor: 1,
+      title: id,
+      order,
+      catalogUri: uri,
+      catalogSchemaExport: './a2ui/catalog',
+      metadata,
+    });
+    const makeResource = (
+      id: string,
+      order: number,
+      uri: string,
+      metadata: Record<string, unknown>,
+    ) => ({
+      kind: 'mcp-app-resource',
+      id,
+      apiMajor: 1,
+      title: id,
+      order,
+      resourceUri: uri,
+      htmlAssetExport: './mcp-apps/editor',
+      metadata,
+    });
+
+    const catA = makeCatalog('cat-b', 10, 'a2ui://acme/cat-b/v1', {
+      zKey: { b: 2, a: 1 },
+      aKey: 'first',
+    });
+    const catB = makeCatalog('cat-a', -5, 'a2ui://acme/cat-a/v1', {
+      mKey: 'mid',
+      bKey: 'early',
+    });
+    const resA = makeResource('res-z', 20, 'ui://acme/res-z', { z: 1, a: 2 });
+    const resB = makeResource('res-a', 5, 'ui://acme/res-a', { k2: 'two', k1: 'one' });
+
+    const makeLoaded = (contributions: unknown[]) => [{
+      identity: {
+        installationId: 'multi',
+        mountId: 'multi',
+        packageName: '@acme/plugin-multi',
+        pluginKind: 'multi',
+      },
+      declared: {
+        installationId: 'multi',
+        manifestPath: join(projectRoot, 'plugins/multi/scaffold.plugin.json'),
+        packageName: '@acme/plugin-multi',
+        pointer: { export: './frontend', framework: 'fresh' as const },
+        installation: {
+          installationId: 'multi',
+          mountId: 'multi',
+          packageName: '@acme/plugin-multi',
+          version: '1.0.0',
+          source: realPkg,
+        },
+      },
+      entrypointSpecifier: toFileUrl(join(realPkg, 'frontend.ts')).href,
+      envelopes: [{
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'multi',
+        contributions,
+      }],
+    }];
+
+    await emitAppFrontendRegistry(
+      { projectRoot, plugins: makeLoaded([catA, resA, catB, resB]) },
+      { fs, process },
+    );
+    const snapForward = await snapshotDir(targetDir);
+    const regForward = snapForward['frontend.registry.ts']!;
+    assertEquals(
+      regForward.indexOf('a2ui://acme/cat-a/v1') < regForward.indexOf('a2ui://acme/cat-b/v1'),
+      true,
+      'a2uiCatalogs sorted by order then id',
+    );
+    assertEquals(
+      regForward.indexOf('ui://acme/res-a') < regForward.indexOf('ui://acme/res-z'),
+      true,
+      'mcpAppResources sorted by order then id',
+    );
+    assertStringIncludes(regForward, '{"aKey":"first","zKey":{"a":1,"b":2}}');
+
+    // Reversed input order produces byte-identical output.
+    const second = await emitAppFrontendRegistry(
+      { projectRoot, plugins: makeLoaded([resB, catB, resA, catA]) },
+      { fs, process },
+    );
+    assertEquals(second.transaction.outcome, 'unchanged');
+
+    // Hardened canonicalizePortableRecord rejects cycles, functions, and own toJSON in preloaded plugins.
+    const cyclicMeta: Record<string, unknown> = { ok: true };
+    cyclicMeta.self = cyclicMeta;
+    const toJsonMeta = { label: 'safe', toJSON: () => ({ leaked: true }) };
+    const fnMeta = { helper: () => 'nope' };
+
+    for (
+      const [label, badMeta] of [
+        ['circular metadata', cyclicMeta],
+        ['own toJSON hook', toJsonMeta],
+        ['function in metadata', fnMeta],
+      ] as const
+    ) {
+      const err = await assertRejects(
+        () =>
+          emitAppFrontendRegistry(
+            {
+              projectRoot,
+              plugins: makeLoaded([makeCatalog('cat-bad', 0, 'a2ui://acme/bad/v1', badMeta)]),
+            },
+            { fs, process },
+          ),
+        FrontendEmissionError,
+        undefined,
+        label,
+      );
+      assertEquals(err.code, 'invalid-contribution', label);
+    }
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => undefined);
   }
