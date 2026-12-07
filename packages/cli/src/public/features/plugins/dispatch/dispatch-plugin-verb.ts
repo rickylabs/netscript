@@ -270,6 +270,7 @@ function isScaffoldResult(value: unknown): value is ScaffoldResult {
   if (!('databaseMigrationsAdded' in value)) return false;
   const status = value.status;
   const uiRegistryItems = 'uiRegistryItems' in value ? value.uiRegistryItems : undefined;
+  const driftedFiles = 'driftedFiles' in value ? value.driftedFiles : undefined;
   return (
     (status === 'applied' || status === 'planned' || status === 'skipped' || status === 'failed') &&
     Array.isArray(value.createdFiles) &&
@@ -277,6 +278,9 @@ function isScaffoldResult(value: unknown): value is ScaffoldResult {
     typeof value.databaseMigrationsAdded === 'boolean' &&
     (uiRegistryItems === undefined ||
       (Array.isArray(uiRegistryItems) &&
-        uiRegistryItems.every((item) => typeof item === 'string')))
+        uiRegistryItems.every((item) => typeof item === 'string'))) &&
+    (driftedFiles === undefined ||
+      (Array.isArray(driftedFiles) &&
+        driftedFiles.every((item) => typeof item === 'string')))
   );
 }

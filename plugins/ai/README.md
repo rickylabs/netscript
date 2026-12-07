@@ -163,8 +163,10 @@ Regenerated 12 Aspire helper files.
 | -------------------------- | -------------------------------------------------------- |
 | `ai/ai.ts`                 | Composition root: wires `@netscript/ai` once.            |
 | `ai/models.ts`             | Provider ids + `provider:model-id` refs (edit freely).   |
-| `ai/routes/chat-stream.ts` | In-process POST route: runs the agent loop directly.     |
-| `ai/routes/chat.tsx`       | Chat island rendering streamed assistant parts.          |
+| `ai/routes/api/ai/chat-stream.ts` | In-process POST SSE route: runs the agent loop directly. |
+| `ai/routes/chat.tsx`              | Thin Fresh page route mounting `ChatIsland`.             |
+| `ai/islands/ChatIsland.tsx`       | Hydrated chat island streaming from `/api/ai/chat-stream`. |
+| `ai/components/ui/chat-markdown.tsx` | App-owned Markdown renderer for chat replies.         |
 | `ai/tools/echo.ts`         | Starter Standard-Schema tool over `@netscript/ai/tools`. |
 | `ai/agents/assistant.ts`   | Starter bounded agent loop over `@netscript/ai/agent`.   |
 | `ai/mcp/registry.ts`       | Tool registry bridging MCP client transports.            |
@@ -181,7 +183,7 @@ console.log(aiPlugin.name); // "@netscript/plugin-ai"
 
 // Paths emitted by the default (in-process) install topology.
 for (const artifact of collectInstallArtifacts(aiAdapterPlugin)) {
-  console.log(artifact.path); // e.g. "ai/ai.ts", "ai/routes/chat-stream.ts"
+  console.log(artifact.path); // e.g. "ai/ai.ts", "ai/routes/api/ai/chat-stream.ts"
 }
 
 // Add-only resources hosts can scaffold incrementally (tool, agent, thread-store).

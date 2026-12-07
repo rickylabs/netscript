@@ -16,6 +16,8 @@ import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../../../kernel/adapters/scaffold/template-adapter.ts';
 import { PluginKindRegistry } from '../../../../kernel/application/registries/plugin-kind-registry.ts';
 import { resolveLocalPluginDescriptor } from '../install/install-plugin.ts';
+import { formatStarterWithProvenance, textArtifact } from '@netscript/plugin/adapter';
+import type { PluginFrontendStartersProbePort } from '../resource/contracts.ts';
 import { createUpdatePluginCommand } from './update-plugin-command.ts';
 import type { EmitterPort } from '@netscript/plugin/sdk';
 
@@ -431,6 +433,7 @@ async function createFixture(
     root?: string;
     onScaffold?: (stageRoot: string) => Promise<void>;
     initialized?: boolean;
+    probeFrontendStarters?: PluginFrontendStartersProbePort;
   } = {},
 ) {
   const root = fixtureOptions.root ?? await Deno.makeTempDir();
@@ -485,6 +488,7 @@ async function createFixture(
     projectStage: new DenoProjectStage(),
     resolveProjectRoot: () => Promise.resolve(root),
     print: (message) => messages.push(message),
+    probeFrontendStarters: fixtureOptions.probeFrontendStarters,
     installPluginDependencies: {
       fs,
       registry,
@@ -595,3 +599,143 @@ for (const apps of [['web'], []]) {
     }
   });
 }
+
+Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-provenance, and version mismatch without overwriting or creating absent files', async () => {
+  const currentUpstreamBody = 'export default function CurrentUpstream() { return 1; }\n';
+  const cleanBody = 'export default function CleanPage() { return null; }\n';
+  const versionMismatchBody = 'export default function VersionPage() { return 2; }\n';
+  const missingBody = 'export default function UnmanagedHandwritten() { return 3; }\n';
+
+  const probeFrontendStarters: PluginFrontendStartersProbePort = ({ target }) =>
+    Promise.resolve([
+      {
+        pluginName: '@netscript/plugin-streams',
+        pluginKind: 'streams',
+        pluginVersion: '0.0.10',
+        resourceName: 'stream-view',
+        resourceTarget: 'frontend',
+        requiredProcedures: [],
+        exposedProcedures: [],
+        artifacts: [
+          textArtifact(`${target.app}/routes/clean.tsx`, cleanBody),
+          textArtifact(`${target.app}/routes/upstream.tsx`, currentUpstreamBody),
+          textArtifact(`${target.app}/routes/missing.tsx`, currentUpstreamBody),
+          textArtifact(`${target.app}/routes/version-old.tsx`, versionMismatchBody),
+          textArtifact(`${target.app}/routes/absent.tsx`, currentUpstreamBody),
+        ],
+      },
+    ]);
+
+  const fixture = await createFixture(
+    new RegistryEmitter(),
+    'streams',
+    { 'streams/plugin.ts': '// updated control module\n' },
+    { probeFrontendStarters },
+  );
+  try {
+    const settingsPath = join(fixture.root, 'appsettings.json');
+    const settings = JSON.parse(await Deno.readTextFile(settingsPath));
+    settings.NetScript.Apps = { web: { Type: 'app', Enabled: true, Workdir: 'apps/web' } };
+    await Deno.writeTextFile(settingsPath, JSON.stringify(settings, null, 2) + '\n');
+    await Deno.writeTextFile(
+      join(fixture.root, 'deno.json'),
+      JSON.stringify({ workspace: ['apps/web'], imports: {} }) + '\n',
+    );
+    await Deno.mkdir(join(fixture.root, 'apps/web/routes'), { recursive: true });
+
+    const cleanStarter = await formatStarterWithProvenance(cleanBody, {
+      plugin: '@netscript/plugin-streams',
+      resource: 'stream-view',
+      version: '0.0.10',
+    });
+    const localEditStarter = `${await formatStarterWithProvenance(
+      'export default function EditedPage() { return null; }\n',
+      {
+        plugin: '@netscript/plugin-streams',
+        resource: 'stream-feed',
+        version: '0.0.10',
+      },
+    )}// local app customization\n`;
+    const upstreamChangedStarter = await formatStarterWithProvenance(
+      'export default function OlderUpstream() { return 0; }\n',
+      {
+        plugin: '@netscript/plugin-streams',
+        resource: 'stream-view',
+        version: '0.0.9',
+      },
+    );
+    const versionMismatchStarter = await formatStarterWithProvenance(versionMismatchBody, {
+      plugin: '@netscript/plugin-streams',
+      resource: 'stream-view',
+      version: '0.0.9',
+    });
+
+    const cleanPath = join(fixture.root, 'apps/web/routes/clean.tsx');
+    const localEditPath = join(fixture.root, 'apps/web/routes/drifted.tsx');
+    const upstreamPath = join(fixture.root, 'apps/web/routes/upstream.tsx');
+    const missingPath = join(fixture.root, 'apps/web/routes/missing.tsx');
+    const versionPath = join(fixture.root, 'apps/web/routes/version-old.tsx');
+    const absentPath = join(fixture.root, 'apps/web/routes/absent.tsx');
+
+    await Deno.writeTextFile(cleanPath, cleanStarter);
+    await Deno.writeTextFile(localEditPath, localEditStarter);
+    await Deno.writeTextFile(upstreamPath, upstreamChangedStarter);
+    await Deno.writeTextFile(missingPath, missingBody);
+    await Deno.writeTextFile(versionPath, versionMismatchStarter);
+
+    await fixture.command.parse(['streams']);
+
+    const lines = fixture.messages();
+    assertEquals(
+      lines.some((line) => line.includes('Starter clean (unedited): apps/web/routes/clean.tsx')),
+      true,
+      lines.join('\n'),
+    );
+    assertEquals(
+      lines.some((line) =>
+        line.includes('Starter drift (preserved, not overwritten): apps/web/routes/drifted.tsx') &&
+        line.includes('local-edit')
+      ),
+      true,
+      lines.join('\n'),
+    );
+    assertEquals(
+      lines.some((line) =>
+        line.includes('Starter drift (preserved, not overwritten): apps/web/routes/upstream.tsx') &&
+        line.includes('upstream-changed') &&
+        line.includes('installed 0.0.10')
+      ),
+      true,
+      lines.join('\n'),
+    );
+    assertEquals(
+      lines.some((line) =>
+        line.includes('Starter drift (preserved, not overwritten): apps/web/routes/missing.tsx') &&
+        line.includes('missing-provenance')
+      ),
+      true,
+      lines.join('\n'),
+    );
+    assertEquals(
+      lines.some((line) =>
+        line.includes(
+          'Starter version mismatch (unedited, preserved): apps/web/routes/version-old.tsx',
+        ) &&
+        line.includes('stream-view@0.0.9') &&
+        line.includes('installed 0.0.10')
+      ),
+      true,
+      lines.join('\n'),
+    );
+
+    // Never overwrite any existing file and never create an absent starter.
+    assertEquals(await Deno.readTextFile(cleanPath), cleanStarter);
+    assertEquals(await Deno.readTextFile(localEditPath), localEditStarter);
+    assertEquals(await Deno.readTextFile(upstreamPath), upstreamChangedStarter);
+    assertEquals(await Deno.readTextFile(missingPath), missingBody);
+    assertEquals(await Deno.readTextFile(versionPath), versionMismatchStarter);
+    await assertRejects(() => Deno.stat(absentPath), Deno.errors.NotFound);
+  } finally {
+    await Deno.remove(fixture.root, { recursive: true });
+  }
+});

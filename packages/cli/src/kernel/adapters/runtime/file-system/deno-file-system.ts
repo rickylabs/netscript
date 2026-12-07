@@ -56,6 +56,12 @@ export class DenoFileSystem implements FileSystemPort {
     await Deno.writeTextFile(path, content);
   }
 
+  /** Atomically create and write a new UTF-8 file (`createNew: true`), refusing to overwrite. */
+  async writeFileExclusive(path: string, content: string): Promise<void> {
+    await ensureDir(dirname(path));
+    await Deno.writeTextFile(path, content, { createNew: true });
+  }
+
   /** Check whether a path exists. */
   async exists(path: string): Promise<boolean> {
     try {

@@ -101,6 +101,9 @@ export function createPluginInstallCommand(
       }
       print(`Created ${plugin.scaffoldResult.filesCreated.length} plugin files.`);
       print(`Regenerated ${result.helperFiles.length} Aspire helper files.`);
+      for (const drifted of result.pluginOwnedScaffold?.driftedFiles ?? []) {
+        print(`Starter drift (preserved, not overwritten): ${drifted}`);
+      }
       for (const warning of result.contributionWarnings ?? []) {
         print(`Warning: ${warning}`);
       }

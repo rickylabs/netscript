@@ -9,12 +9,16 @@ import { resolveWalkerEmissions } from '../host/trigger-walker.ts';
 import type { GeneratePluginRegistriesCommandDependencies } from '../../generate/plugins/generate-plugin-registries-command.ts';
 import { IoError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { ProjectStagePort } from '../../../../kernel/ports/project-stage-port.ts';
+import type { PluginFrontendStartersProbePort } from '../resource/contracts.ts';
+import { createPluginFrontendStartersProbe } from '../resource/probe-plugin-resource.ts';
+import { inspectPluginStarterDrift } from '../resource/starter-drift.ts';
 
 export interface UpdatePluginCommandDependencies {
   readonly resolveProjectRoot: ProjectRootResolver;
   readonly installPluginDependencies: InstallPluginDependencies;
   readonly registryDependencies: GeneratePluginRegistriesCommandDependencies;
   readonly projectStage: ProjectStagePort;
+  readonly probeFrontendStarters?: PluginFrontendStartersProbePort;
   readonly print?: (message: string) => void;
 }
 
@@ -90,7 +94,57 @@ export function createUpdatePluginCommand(
           print(`Warning: ${warning}`);
         }
         renderDoctorReport(result.browserAuthReport, print);
+        const packageName = result.resolvedPlugin?.package.packageSpecifier;
         const version = result.resolvedPlugin?.version ?? 'local';
+        if (packageName) {
+          const probeFrontendStarters = dependencies.probeFrontendStarters ??
+            (dependencies.installPluginDependencies.processRunner
+              ? createPluginFrontendStartersProbe({
+                fs: dependencies.installPluginDependencies.fs,
+                process: dependencies.installPluginDependencies.processRunner,
+              })
+              : undefined);
+          const starterReports = await inspectPluginStarterDrift({
+            projectRoot,
+            packageName,
+            pluginIdentifier: name,
+            expectedVersion: result.resolvedPlugin?.version,
+            pluginNamespaceDir: name,
+            probeFrontendStarters,
+            fs: dependencies.installPluginDependencies.fs,
+          });
+          for (const starter of starterReports) {
+            if (starter.status === 'drifted') {
+              const reason = starter.reason ?? 'local-edit';
+              if (starter.provenance) {
+                const versionNote = !starter.versionMatches && starter.expectedVersion
+                  ? `, installed ${starter.expectedVersion}`
+                  : '';
+                print(
+                  `Starter drift (preserved, not overwritten): ${starter.path} ` +
+                    `(${starter.plugin} ${starter.resource}@${starter.provenance.version}, ${reason}${versionNote})`,
+                );
+              } else {
+                print(
+                  `Starter drift (preserved, not overwritten): ${starter.path} ` +
+                    `(${starter.plugin} ${starter.resource}, ${reason})`,
+                );
+              }
+            } else if (!starter.versionMatches && starter.expectedVersion) {
+              const recordedVersion = starter.provenance?.version ?? 'unknown';
+              print(
+                `Starter version mismatch (unedited, preserved): ${starter.path} ` +
+                  `(${starter.plugin} ${starter.resource}@${recordedVersion}, installed ${starter.expectedVersion})`,
+              );
+            } else {
+              const recordedVersion = starter.provenance?.version ?? 'unknown';
+              print(
+                `Starter clean (unedited): ${starter.path} ` +
+                  `(${starter.plugin} ${starter.resource}@${recordedVersion})`,
+              );
+            }
+          }
+        }
         print(
           `Updated ${name} to ${version}; generated ${emissions.length} registries.`,
         );

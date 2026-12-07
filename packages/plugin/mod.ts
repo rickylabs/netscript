@@ -101,6 +101,7 @@ export {
   PluginInstallerManifestSchema,
 } from './src/protocol/mod.ts';
 export type {
+  AppTarget,
   FrontendContributionPointer,
   FrontendFramework,
   PluginInstallerManifest,

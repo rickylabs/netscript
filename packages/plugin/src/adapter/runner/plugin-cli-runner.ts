@@ -73,13 +73,21 @@ async function runResourceCommand(
   }
 
   const input = await readResourceInput(resource, options.args);
-  const artifacts = resource.scaffolder.emit(input);
+  const scaffoldContext = options.context.target ? { target: options.context.target } : undefined;
+  const artifacts = resource.scaffolder.emit(input, scaffoldContext);
   const result = await runInstallCommand({
     plugin: {
       ...options.plugin,
       install: {
         ...options.plugin.install,
-        starterResources: [{ scaffolder: resource.scaffolder, input }],
+        starterResources: [{
+          scaffolder: resource.scaffolder,
+          input,
+          ...(resource.target ? { target: resource.target } : {}),
+          ...(resource.requiredProcedures
+            ? { requiredProcedures: resource.requiredProcedures }
+            : {}),
+        }],
       },
     },
     context: options.context,
@@ -89,9 +97,14 @@ async function runResourceCommand(
     await resource.afterWrite?.(options.context);
   }
 
+  const driftSuffix = result.driftedFiles && result.driftedFiles.length > 0
+    ? ` (drift preserved: ${result.driftedFiles.join(', ')})`
+    : '';
+
   return {
     code: result.status === 'failed' ? 1 : 0,
-    message: `${options.args.command} ${resource.name}: ${artifacts.length} artifact(s).`,
+    message:
+      `${options.args.command} ${resource.name}: ${artifacts.length} artifact(s).${driftSuffix}`,
     data: result,
   };
 }

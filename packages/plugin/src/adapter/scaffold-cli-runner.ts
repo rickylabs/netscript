@@ -5,12 +5,14 @@
  */
 
 import type { PluginLogger } from '../domain/mod.ts';
-import type { PluginScaffoldEntrypoint, ScaffolderContext } from '../protocol/mod.ts';
+import type { AppTarget, PluginScaffoldEntrypoint, ScaffolderContext } from '../protocol/mod.ts';
+import { resolveAppTargetPath } from './starter/provenance.ts';
 
 interface ScaffoldCliContextPayload {
   readonly workspaceRoot: string;
   readonly options: Readonly<Record<string, unknown>>;
   readonly dryRun: boolean;
+  readonly target?: AppTarget;
 }
 
 /**
@@ -44,6 +46,7 @@ export async function runPluginScaffoldCli(
       options: payload.options,
       dryRun: payload.dryRun,
       logger: createStderrPluginLogger(),
+      ...(payload.target ? { target: payload.target } : {}),
     };
     const result = await entrypoint(context);
     console.log(JSON.stringify(result));
@@ -67,7 +70,7 @@ function parseScaffoldCliContextPayload(argv: readonly string[]): ScaffoldCliCon
   const value: unknown = JSON.parse(rawContext);
   if (!isScaffoldCliContextPayload(value)) {
     throw new TypeError(
-      'Invalid --context-json payload; expected workspaceRoot, options, and dryRun.',
+      'Invalid --context-json payload; expected workspaceRoot, options, dryRun, and optional target.',
     );
   }
   return value;
@@ -75,9 +78,32 @@ function parseScaffoldCliContextPayload(argv: readonly string[]): ScaffoldCliCon
 
 function isScaffoldCliContextPayload(value: unknown): value is ScaffoldCliContextPayload {
   if (!isRecord(value)) return false;
-  return typeof value.workspaceRoot === 'string' &&
-    isRecord(value.options) &&
-    typeof value.dryRun === 'boolean';
+  if (
+    typeof value.workspaceRoot !== 'string' ||
+    !isRecord(value.options) ||
+    typeof value.dryRun !== 'boolean'
+  ) {
+    return false;
+  }
+  if ('target' in value && value.target !== undefined) {
+    return isAppTarget(value.target);
+  }
+  return true;
+}
+
+function isAppTarget(value: unknown): value is AppTarget {
+  if (!isRecord(value)) return false;
+  if (
+    typeof value.app !== 'string' || value.app.trim().length === 0 || value.framework !== 'fresh'
+  ) {
+    return false;
+  }
+  try {
+    resolveAppTargetPath({ app: value.app, framework: 'fresh' }, 'probe.ts');
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -11,6 +11,8 @@ import {
 import { streamsAdapterPlugin } from './src/adapter/plugin.ts';
 
 export type {
+  AppTarget,
+  FrontendFramework,
   PluginLogger,
   PluginScaffoldEntrypoint,
   ScaffolderContext,

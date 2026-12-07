@@ -77,7 +77,7 @@ The connector declares:
 | `install.dependencySpecifier` / `update.targetSpecifier` | An exact `jsr:@netscript/plugin-ai@<release>` specifier derived from package metadata. |
 | `install.configParams` | `["AI_MODEL", "ANTHROPIC_API_KEY"]` (see [configuration](#configuration)). |
 | `doctor.requiredConfigKeys` | `["ANTHROPIC_API_KEY"]` (see [doctor](#doctor)). |
-| `resources` | The add-only resources `tool`, `agent`, and `thread-store`. |
+| `resources` | The add-only resources `tool`, `agent`, and `thread-store`, plus the app-targeted `chat-route` starter. |
 | `remove.strategy` / `update.strategy` | `"manifest-only"` / `"dependency"`. |
 
 ```ts
@@ -86,12 +86,12 @@ import { collectInstallArtifacts } from "@netscript/plugin/adapter";
 
 // Paths emitted by the default (in-process) install topology.
 for (const artifact of collectInstallArtifacts(aiAdapterPlugin)) {
-  console.log(artifact.path); // e.g. "ai/ai.ts", "ai/routes/chat-stream.ts"
+  console.log(artifact.path); // e.g. "ai/ai.ts", "ai/routes/api/ai/chat-stream.ts"
 }
 
-// Add-only resources you can scaffold incrementally.
+// Add-only and app-targeted resources you can scaffold incrementally.
 console.log(aiAdapterPlugin.resources?.map((resource) => resource.name));
-// ["tool", "agent", "thread-store"]
+// ["tool", "agent", "thread-store", "chat-route"]
 ```
 
 ## Contract (`@netscript/plugin-ai/contracts`)
@@ -200,25 +200,28 @@ The plugin defines three install shapes:
 > `netscript plugin install` does not forward plugin-specific install flags, so `--persist-threads`
 > is not a wired CLI flag. The scaffold protocol's `--mcp` option emits only the skill-loader tool.
 > Get the thread store from the adapter
-> resource layer (`threadStoreResource`) as described in [add-only resources](#add-only-resources).
+> resource layer (`threadStoreResource`) as described in [add-only and app-targeted resources](#add-only-and-app-targeted-resources).
 
 The thread-store scaffolder is an add-only adapter resource rather than part of the default install
 set, so an app that does not want durable threads never receives a bundled store.
 
-### Add-only resources
+### Add-only and app-targeted resources
 
-The connector exposes three resources beyond the default set; each emits one artifact:
+The connector exposes four adapter resources:
 
 | Resource | Artifact | Purpose |
 | --- | --- | --- |
 | `tool` | `ai/tools/<id>.ts` | A Standard-Schema AI tool over `@netscript/ai/tools`. |
 | `agent` | `ai/agents/<id>.ts` | A bounded agent loop over `@netscript/ai/agent`. |
 | `thread-store` | `ai/thread-store.ts` | An opt-in `Deno.Kv`-backed durable-thread store (`--persist-threads`). |
+| `chat-route` | `<app>/routes/chat.tsx`, `<app>/islands/ChatIsland.tsx`, `<app>/routes/api/ai/chat-stream.ts`, `<app>/components/ui/chat-markdown.tsx` | App-owned frontend chat starter (`chatRouteResource`, `target: 'frontend'`) landed via `netscript plugin resource add ai chat-route --app <target>`. |
 
-Each resource derives its file and exported-symbol names from a user-supplied id via the shared
+`tool` and `agent` derive their file and exported-symbol names from a user-supplied id via the shared
 `fileStem` / `exportStem` helpers, so `summarize` emits `ai/tools/summarize.ts` exporting
 `summarizeTool`, and `researcher` emits `ai/agents/researcher.ts` exporting
-`createResearcherAgent`.
+`createResearcherAgent`. `thread-store` writes the fixed `ai/thread-store.ts` module, and
+`chat-route` lands the fixed multi-file chat route, island, stream handler, and markdown renderer
+into the target frontend application.
 
 ## Configuration
 
@@ -259,8 +262,10 @@ framework source.
 | `ai/ai.ts` | `barrelScaffolder` | Composition root: wires `@netscript/ai` once and re-exports the client, model resolver, and tool registry. |
 | `ai/tools/echo.ts` | `toolResource` | Starter Standard-Schema tool over `@netscript/ai/tools`. |
 | `ai/agents/assistant.ts` | `agentResource` | Starter bounded agent loop over `@netscript/ai/agent`. |
-| `ai/routes/chat-stream.ts` | `streamProxyScaffolder` | In-process POST route: runs the agent loop directly and binds the `/v1/ai` router. |
-| `ai/routes/chat.tsx` | `chatRouteScaffolder` | TanStack-backed chat island rendering assistant parts. |
+| `ai/routes/chat.tsx` | `chatRouteScaffolder` | Thin Fresh chat page route mounting `ChatIsland`. |
+| `ai/islands/ChatIsland.tsx` | `chatRouteScaffolder` | Hydrated chat island posting `{ sessionId, message }` to `/api/ai/chat-stream` and rendering streamed SSE chunks (works without `@netscript/plugin-streams`). |
+| `ai/routes/api/ai/chat-stream.ts` | `chatRouteScaffolder` | In-process POST API route: validates `{ sessionId?, message, model? }`, runs the workspace agent loop directly (no HTTP forwarding and no streams service required), streams `AgentChunk` SSE frames, and binds the `/v1/ai` router. |
+| `ai/components/ui/chat-markdown.tsx` | `chatRouteScaffolder` | Self-contained app-owned Markdown renderer used by `ChatIsland`. |
 
 The opt-in thread store adds one more file:
 
@@ -270,16 +275,20 @@ The opt-in thread store adds one more file:
 
 ```tree
 ai/
-├── ai.ts                 # composition root: ai(), chatModel(), aiTools
-├── models.ts             # AI_PROVIDERS, AI_MODELS, DEFAULT_CHAT_MODEL
+├── ai.ts                            # composition root: ai(), chatModel(), aiTools
+├── models.ts                        # AI_PROVIDERS, AI_MODELS, DEFAULT_CHAT_MODEL
+├── components/ui/
+│   └── chat-markdown.tsx            # app-owned Markdown renderer for chat replies
+├── islands/
+│   └── ChatIsland.tsx               # hydrated chat island (posts to /api/ai/chat-stream)
 ├── routes/
-│   ├── chat-stream.ts    # in-process POST handler + createAiRouter(...) for /v1/ai
-│   └── chat.tsx          # chat island (streams from /api/ai/chat-stream)
+│   ├── chat.tsx                     # thin Fresh page route mounting ChatIsland
+│   └── api/ai/chat-stream.ts        # in-process POST SSE handler + createAiRouter(...) for /v1/ai
 ├── tools/
-│   └── echo.ts           # starter defineAiTool
+│   └── echo.ts                      # starter defineAiTool
 ├── agents/
-│   └── assistant.ts      # starter createAgentLoop factory
-└── thread-store.ts       # opt-in Deno.Kv ThreadStore (--persist-threads)
+│   └── assistant.ts                 # starter createAgentLoop factory
+└── thread-store.ts                  # opt-in Deno.Kv ThreadStore (--persist-threads)
 ```
 
 ### Runtime registries
@@ -320,29 +329,30 @@ for await (const chunk of loop.run({
 
 ### Cancellable in-process chat route
 
-The generated `ai/routes/chat-stream.ts` runs the agent loop directly inside the app server and
-hands the token stream to `@netscript/fresh/ai`'s `toNetScriptChatResponse` for durable-session
-persistence. It threads the request's `AbortSignal` into the loop and exposes `stop()` on the
-connection, so a client can cancel an in-flight generation mid-stream:
+The generated `routes/api/ai/chat-stream.ts` (landed under `<app>/routes/api/ai/chat-stream.ts` by
+`netscript plugin resource add ai chat-route --app <target>`, or `ai/routes/api/ai/chat-stream.ts`
+during headless install) runs the workspace agent loop directly inside the Fresh server with no
+HTTP gateway hop and no `@netscript/plugin-streams` requirement. It validates the shared request
+body (`{ sessionId?, message: { role: "user", text }, model? }`), defaults `model` to
+`DEFAULT_CHAT_MODEL`, ignores any extra client-supplied transcript fields, streams `AgentChunk`
+Server-Sent Events (`text/event-stream`), and threads `request.signal` into `loop.stop()` so client
+cancellation stops generation mid-stream:
 
 ```ts
-import { toNetScriptChatResponse } from "@netscript/fresh/ai";
-import { streamChat } from "./chat-stream.ts";
+import { handleChatRequest } from "./routes/api/ai/chat-stream.ts";
 
-export async function handler(request: Request): Promise<Response> {
-  const { sessionId, message } = await request.json();
-  return toNetScriptChatResponse({
-    target: { sessionId },
-    source: streamChat({ message: message.text, signal: request.signal }),
-    newMessages: [{ role: "user", text: message.text }],
-    request,
-  });
+export function handler(ctx: { req: Request }): Promise<Response> {
+  return handleChatRequest(ctx.req);
 }
 ```
 
-The generated chat island (`ai/routes/chat.tsx`) posts to `/api/ai/chat-stream`, renders assistant
-`RenderPart[]` through the app's copy-based `Markdown` component, and shows a **Stop** button while
-streaming that calls `connection.stop()`.
+The generated chat island (`islands/ChatIsland.tsx`, mounted by `routes/chat.tsx`) posts
+`{ sessionId: "default", message: { role: "user", text } }` directly to `/api/ai/chat-stream`,
+streams SSE `text`/`error`/`done` frames into `ChatMarkdown`, and shows a **Stop** button while
+streaming that aborts the in-flight request. No streams environment variables are required at
+startup. If you later want multi-tab durable replay sessions backed by `@netscript/plugin-streams`,
+upgrade the route and island with `@netscript/fresh/ai` following
+[Build a durable chat](/ai/how-to/build-a-durable-chat/).
 
 ### Define an app-owned tool
 

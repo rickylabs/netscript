@@ -20,7 +20,8 @@
  * @module
  */
 
-export type { ItemScaffolder } from '../adapter/item/item-scaffolder.ts';
+export type { AppTarget, FrontendFramework } from '../protocol/mod.ts';
+export type { ItemScaffoldContext, ItemScaffolder } from '../adapter/item/item-scaffolder.ts';
 export type { ScaffoldArtifact, ScaffoldArtifactBody } from '../adapter/item/artifact.ts';
 export { artifactText, textArtifact } from '../adapter/item/artifact.ts';
 export type { StubSource, TokenValues } from '../adapter/item/substitute.ts';

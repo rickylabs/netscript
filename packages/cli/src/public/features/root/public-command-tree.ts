@@ -43,6 +43,15 @@ export interface PublicCliCommand {
   readonly parse: (args?: string[]) => Promise<unknown> | unknown;
   /** Return the command version printed by `--version`. */
   readonly getVersion: () => string | undefined;
+  /** Look up a top-level subcommand by name. */
+  readonly getCommand?: (name: string) => {
+    readonly getCommands: (
+      includeHidden?: boolean,
+    ) => readonly {
+      readonly getName: () => string;
+      readonly getAliases: () => readonly string[];
+    }[];
+  } | undefined;
 }
 
 /** Context passed to public command factories. */

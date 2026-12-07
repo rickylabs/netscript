@@ -5,6 +5,7 @@ import { createDoctorPluginCommand } from '../../../public/features/plugins/doct
 import { createInfoPluginCommand } from '../../../public/features/plugins/info/info-plugin-command.ts';
 import { createPluginListCommand } from '../../../public/features/plugins/list/list-plugins-command.ts';
 import { createRemovePluginCommand } from '../../../public/features/plugins/remove/remove-plugin-command.ts';
+import { createPluginResourceCommand } from '../../../public/features/plugins/resource/mod.ts';
 import { createUpdatePluginCommand } from '../../../public/features/plugins/update/update-plugin-command.ts';
 import type { PublicCommandDependencies } from '../../../public/features/root/public-command-dependencies.ts';
 import { createLocalPluginInstallCommand } from './install/install-local-plugin-command.ts';
@@ -75,6 +76,10 @@ export function createLocalPluginCommand(
         removePluginDependencies: dependencies.pluginRemoveDependencies,
         resolveProjectRoot: dependencies.resolveProjectRoot,
       }),
+    )
+    .command(
+      'resource',
+      createPluginResourceCommand(dependencies.pluginResourceDependencies),
     )
     .command(
       'doctor',

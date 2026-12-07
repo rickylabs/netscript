@@ -1,7 +1,7 @@
 import type { DoctorReport } from '../cli/mod.ts';
 import type { PluginCliArgs, PluginCliResult } from '../cli/types.ts';
 import type { FileSystemPort } from '../ports/mod.ts';
-import type { ScaffolderContext, ScaffoldResult } from '../protocol/mod.ts';
+import type { AppTarget, ScaffolderContext, ScaffoldResult } from '../protocol/mod.ts';
 import type { ItemScaffolder } from './item/item-scaffolder.ts';
 
 /** Primitive value accepted in plugin command configuration. */
@@ -9,6 +9,9 @@ export type PluginCommandValue = string | number | boolean | null;
 
 /** Readonly command configuration supplied by the host. */
 export type PluginCommandConfig = Readonly<Record<string, PluginCommandValue>>;
+
+/** Optional target surface declared on a plugin resource or install starter. */
+export type PluginResourceTarget = 'frontend';
 
 /**
  * Context shared by adapter command algorithms.
@@ -34,6 +37,8 @@ export interface PluginCommandContext {
   readonly fileSystem: FileSystemPort;
   /** Optional cancellation signal for async checks. */
   readonly signal?: AbortSignal;
+  /** Optional target frontend application for app-owned starter resources. */
+  readonly target?: AppTarget;
 }
 
 /**
@@ -73,6 +78,10 @@ export interface InstallStarterResource<TInput = unknown, TAlternateInput = unkn
   readonly input: TInput;
   /** Optional behavior when the host sets `includeSamples` to `false`. */
   readonly samples?: InstallStarterSamplesPolicy<TAlternateInput>;
+  /** Optional target surface (`'frontend'` emits app-owned starters with provenance headers). */
+  readonly target?: 'frontend';
+  /** Backend procedures this starter calls on its owning plugin. */
+  readonly requiredProcedures?: readonly string[];
 }
 
 /**
@@ -211,6 +220,10 @@ export interface RemoveSpec {
 export interface PluginResource<TInput = unknown> {
   /** Resource name used by `add <resource>` and `generate <resource>`. */
   readonly name: string;
+  /** Optional target surface (`'frontend'` emits app-owned starters into an {@link AppTarget}). */
+  readonly target?: 'frontend';
+  /** Backend procedures this starter calls on its owning plugin. */
+  readonly requiredProcedures?: readonly string[];
   /** Unified item generator for this resource. */
   readonly scaffolder: ItemScaffolder<TInput>;
   /** Optional default input reused by install when listed as a starter. */
@@ -305,6 +318,12 @@ export interface NetScriptPlugin {
   readonly resources?: readonly PluginResource[];
   /** Optional extra command handlers implemented by the plugin. */
   readonly commands?: readonly PluginCommandSpec[];
+  /**
+   * Optional backend procedure names exposed by this plugin's contract surface.
+   *
+   * Used to verify that frontend starter resources only reference procedures the plugin exposes.
+   */
+  readonly exposedProcedures?: readonly string[];
 }
 
 /**

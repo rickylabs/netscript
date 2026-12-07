@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
 import { fromFileUrl } from 'jsr:@std/path@^1';
-import { scanFile, scanSource } from './preflight-text-imports.ts';
+import { scanFile, scanSelfImportSource, scanSource } from './preflight-text-imports.ts';
 
 Deno.test('preflight rejects import attributes in publishable source', () => {
   const findings = scanSource(
@@ -240,4 +240,69 @@ Deno.test('file-url check ignores embedded string data but still fails on real s
   const realFindings = scanSource(real, 'packages/cli/src/kernel/real.ts')
     .filter((finding) => finding.check === 'file-url-import-meta');
   assertEquals(realFindings.length, 1);
+});
+
+Deno.test('self-import check ignores imports inside stub template literals', () => {
+  const source = [
+    `import { defineStub } from '@netscript/plugin/adapter';`,
+    'export const routeStub = defineStub({',
+    '  source: `/**',
+    ' * Emitted app route.',
+    ' */',
+    '',
+    `import { X } from '@netscript/plugin-ai/contracts';`,
+    'export const ok = Boolean(X);',
+    '`,',
+    '  tokens: [],',
+    '});',
+  ].join('\n');
+  const findings = scanSelfImportSource(
+    source,
+    'plugins/ai/src/adapter/resources/chat-route/chat-stream-route.stub.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(findings, []);
+});
+
+Deno.test('self-import check still flags real top-level self-imports', () => {
+  const realFindings = scanSelfImportSource(
+    `import { X } from '@netscript/plugin-ai/contracts';\nexport const ok = Boolean(X);\n`,
+    'plugins/ai/src/adapter/resources/chat-route/real.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(realFindings.length, 1);
+  assertEquals(realFindings[0].line, 1);
+  assertEquals(realFindings[0].member, '@netscript/plugin-ai');
+  assertEquals(realFindings[0].specifier, '@netscript/plugin-ai/contracts');
+
+  // Fail-closed: if the tokenizer cannot parse broken syntax, real self-imports are still flagged.
+  const brokenSyntaxFindings = scanSelfImportSource(
+    [
+      'const unclosed = `template',
+      `import { X } from '@netscript/plugin-ai/contracts';`,
+    ].join('\n'),
+    'plugins/ai/src/adapter/resources/chat-route/broken.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(brokenSyntaxFindings.length, 1);
+  assertEquals(brokenSyntaxFindings[0].line, 2);
+});
+
+Deno.test('self-import check ignores multiline stub template imports while flagging real imports in the same file', () => {
+  const source = [
+    'export const stub = `',
+    'import {',
+    '  X,',
+    `} from '@netscript/plugin-ai/contracts';`,
+    '`;',
+    `/* leading comment */ import { Y } from '@netscript/plugin-ai/contracts'; // trailing`,
+  ].join('\n');
+  const findings = scanSelfImportSource(
+    source,
+    'plugins/ai/src/adapter/resources/chat-route/mixed.ts',
+    '@netscript/plugin-ai',
+  );
+  assertEquals(findings.length, 1);
+  assertEquals(findings[0].line, 6);
+  assertEquals(findings[0].specifier, '@netscript/plugin-ai/contracts');
 });

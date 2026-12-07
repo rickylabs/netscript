@@ -215,7 +215,8 @@ The common `plugin` verbs (`install`, `new`, `list`, `doctor`, `info`, `remove`)
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `netscript plugin scaffold <name>`                  | Scaffold a NetScript plugin package. Flags: `--target <path>`, `--project-root <path>`, `--force`.                                |
 | `netscript plugin sync`                             | Compatibility alias that delegates registry synchronization to `netscript generate plugins`. Flag: `--project-root <path>`.       |
-| `netscript plugin update <name>`                    | Re-pin and regenerate an installed plugin. Flag: `--project-root <path>`.                                                         |
+| `netscript plugin update <name>`                    | Re-pin and regenerate an installed plugin, reporting drift on app-owned starters without overwriting them. Flag: `--project-root <path>`. |
+| `netscript plugin resource add <plugin> <resource>` | Copy an app-owned frontend starter resource into a chosen app with a provenance header. Flags: `--app <target>`, `--dry-run`, `--project-root <path>`. |
 | `netscript plugin item-add <name> <item> [args...]` | Scaffold an item with a custom plugin. Flag: `--project-root <path>`.                                                             |
 | `netscript plugin enable <pkg> [args...]`           | Run a plugin's published `enable` command. Flag: `--project-root <path>`.                                                         |
 | `netscript plugin disable <pkg> [args...]`          | Run a plugin's published `disable` command. Flag: `--project-root <path>`.                                                        |
@@ -231,6 +232,24 @@ netscript plugin update workers
 
 The host re-pins the plugin and regenerates its registries. Package specifiers belong to the
 package-dispatch verbs (`enable`, `disable`, `setup`); `update` uses the installed name.
+
+For `plugin resource add`, pass the installed plugin name, a frontend starter resource name, and
+`--app <target>` (an enabled app name in `NetScript.Apps`, a workspace member path such as
+`apps/web`, or `.` for a single-app workspace root):
+
+```sh
+netscript plugin resource add ai chat-route --app web
+```
+
+Each landed starter carries a `@netscript-starter` provenance header identifying the plugin,
+resource, version, and LF-normalized body SHA-256 digest (UTF-8 BOM and CRLF differences stay
+clean; reformatting under a custom project formatter configuration can report `local-edit` drift
+as a safe false positive and never overwrites the file). Starter files are app-owned from the
+moment they are copied: re-running `plugin resource add` or `plugin update` recognises unedited
+starters as clean through their provenance header and reports local edits, missing headers, or
+upstream starter changes as drift without overwriting them. Declared `requiredProcedures` are
+validated authoritatively against the plugin's exposed procedures (with body scanning as a
+heuristic guard), and every target path passes containment checks before any file is written.
 
 `plugin ai` is a **pass-through**, not a command group with its own verbs. NetScript strips
 `--project-root`, then runs the installed `@netscript/plugin-ai` package's CLI in a child `deno run`

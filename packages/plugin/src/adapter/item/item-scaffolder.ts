@@ -1,4 +1,11 @@
+import type { AppTarget } from '../../protocol/mod.ts';
 import type { ScaffoldArtifact } from './artifact.ts';
+
+/** Optional host scaffold context passed to an item scaffolder during emission. */
+export interface ItemScaffoldContext {
+  /** Target frontend application when emitting app-targeted starter resources. */
+  readonly target?: AppTarget;
+}
 
 /**
  * Unified generator contract for plugin-owned userland items.
@@ -24,7 +31,8 @@ export interface ItemScaffolder<TInput> {
    * Emit deterministic artifacts for a validated input.
    *
    * @param input Validated item input.
+   * @param context Optional host scaffold context, including {@link AppTarget}.
    * @returns Artifacts to write or plan.
    */
-  emit(input: TInput): readonly ScaffoldArtifact[];
+  emit(input: TInput, context?: ItemScaffoldContext): readonly ScaffoldArtifact[];
 }

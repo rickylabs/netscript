@@ -27,8 +27,9 @@ export function %%AGENT_EXPORT%%(): AgentLoop {
   if (provider.createChatClient === undefined) {
     throw new Error('The configured AI provider does not support chat clients.');
   }
+  const createChatClient = provider.createChatClient.bind(provider);
   return createAgentLoop({
-    modelProvider: { id: provider.id, createChatClient: provider.createChatClient },
+    modelProvider: { id: provider.id, createChatClient },
     history: slidingWindowHistory({ maxMessages: 32 }),
     tools: runtime.tools,
   });
