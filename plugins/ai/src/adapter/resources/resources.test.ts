@@ -1,6 +1,6 @@
 import { checkGeneratedFiles } from '../../../../../.llm/tools/testing/check-generated-files.ts';
 import { assert, assertEquals, assertStringIncludes } from 'jsr:@std/assert@^1';
-import { fromFileUrl, join } from '@std/path';
+import { fromFileUrl, join, toFileUrl } from '@std/path';
 import { artifactText, collectInstallArtifacts, substituteTokens } from '@netscript/plugin/adapter';
 import { aiAdapterPlugin, aiStarterResources } from '../plugin.ts';
 import '@netscript/ai/anthropic';
@@ -416,4 +416,141 @@ Deno.test('ai chat-route migrates onto AppTarget with one generator for install 
     expectedRelPaths,
   );
   assertEquals(rootTarget.map(artifactText), fromInstall.map(artifactText));
+});
+
+Deno.test('ai generated agent binds provider.createChatClient so class providers with #private fields work (F2)', async () => {
+  const assistantArtifact = collectInstallArtifacts(aiAdapterPlugin).find((artifact) =>
+    artifact.path === 'ai/agents/assistant.ts'
+  );
+  assert(assistantArtifact);
+
+  const mockAiModule = `
+    class PrivateFieldModelProvider {
+      readonly id = 'private-field-provider';
+      #modelIds = new Set(['claude-sonnet-5-5']);
+
+      createChatClient(modelId) {
+        if (!this.#modelIds.has(modelId)) {
+          throw new Error(\`Unknown model \${modelId}\`);
+        }
+        return {
+          async *stream() {
+            yield { type: 'text', delta: \`bound:\${modelId}\` };
+            yield { type: 'finish' };
+          },
+        };
+      }
+    }
+
+    const provider = new PrivateFieldModelProvider();
+    export function ai() {
+      return {
+        getModelProvider() {
+          return provider;
+        },
+      };
+    }
+    export function chatModelId(ref = 'anthropic:claude-sonnet-5-5') {
+      return ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : ref;
+    }
+  `;
+  const mockAiUrl = `data:application/typescript,${encodeURIComponent(mockAiModule)}`;
+  const patchedAssistantSource = artifactText(assistantArtifact).replace(
+    "from '../ai.ts'",
+    `from ${JSON.stringify(mockAiUrl)}`,
+  );
+  const emitted: {
+    createAssistantAgent: () => {
+      run(input: {
+        readonly model: string;
+        readonly messages: readonly { readonly role: 'user'; readonly content: string }[];
+      }): AsyncIterable<
+        { readonly type: string; readonly delta?: string; readonly error?: string }
+      >;
+    };
+  } = await import(`data:application/typescript,${encodeURIComponent(patchedAssistantSource)}`);
+
+  const loop = emitted.createAssistantAgent();
+  const chunks: Array<{ readonly type: string; readonly delta?: string; readonly error?: string }> =
+    [];
+  for await (
+    const chunk of loop.run({
+      model: 'claude-sonnet-5-5',
+      messages: [{ role: 'user', content: 'ping' }],
+    })
+  ) {
+    chunks.push(chunk);
+  }
+
+  const errorChunks = chunks.filter((chunk) => chunk.type === 'error');
+  assertEquals(
+    errorChunks,
+    [],
+    `expected no error chunks from class provider with #private field, got: ${
+      JSON.stringify(errorChunks)
+    }`,
+  );
+  const textDeltas = chunks
+    .filter((chunk) => chunk.type === 'text')
+    .map((chunk) => chunk.delta ?? '');
+  assertEquals(textDeltas, ['bound:claude-sonnet-5-5']);
+});
+
+Deno.test('ai generated chat route surfaces broken ai/ module errors in SSE without fallback (F1)', async () => {
+  const artifacts = collectInstallArtifacts(aiAdapterPlugin);
+  const byPath = new Map(artifacts.map((artifact) => [artifact.path, artifactText(artifact)]));
+  const chatRouteSource = byPath.get('ai/routes/api/ai/chat-stream.ts');
+  const aiBarrelSource = byPath.get('ai/ai.ts');
+  const assistantSource = byPath.get('ai/agents/assistant.ts');
+  const modelsSource = byPath.get('ai/models.ts');
+  assert(chatRouteSource && aiBarrelSource && assistantSource && modelsSource);
+
+  const tmpRoot = await Deno.realPath(await Deno.makeTempDir({ prefix: 'netscript-ai-f1-' }));
+  try {
+    await Deno.mkdir(join(tmpRoot, 'ai', 'agents'), { recursive: true });
+    await Deno.mkdir(join(tmpRoot, 'apps', 'web', 'routes', 'api', 'ai'), { recursive: true });
+    // Intentionally omit .netscript/generated/plugin-ai/*.registry.ts so ai/ai.ts fails to load.
+    await Deno.writeTextFile(join(tmpRoot, 'ai', 'models.ts'), modelsSource);
+    await Deno.writeTextFile(join(tmpRoot, 'ai', 'ai.ts'), aiBarrelSource);
+    await Deno.writeTextFile(join(tmpRoot, 'ai', 'agents', 'assistant.ts'), assistantSource);
+    const routePath = join(tmpRoot, 'apps', 'web', 'routes', 'api', 'ai', 'chat-stream.ts');
+    await Deno.writeTextFile(routePath, chatRouteSource);
+
+    const emitted: {
+      handleChatRequest: (request: Request) => Promise<Response>;
+    } = await import(toFileUrl(routePath).href);
+
+    const response = await emitted.handleChatRequest(
+      new Request('https://app.test/api/ai/chat-stream', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: 'broken-ai',
+          message: { role: 'user', text: 'hello' },
+        }),
+      }),
+    );
+    assertEquals(response.status, 200);
+    const body = await response.text();
+    const events = body
+      .split('\n')
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => JSON.parse(line.slice('data: '.length)) as { type: string; error?: string });
+
+    const errorEvent = events.find((event) => event.type === 'error');
+    assert(errorEvent && typeof errorEvent.error === 'string', `expected SSE error chunk: ${body}`);
+    assert(events.some((event) => event.type === 'done'), `expected SSE done chunk: ${body}`);
+    assertStringIncludes(errorEvent.error, 'ai/agents/assistant.ts');
+    assertStringIncludes(errorEvent.error, 'tools.registry.ts');
+    assertStringIncludes(errorEvent.error, 'netscript plugin install ai --name ai --force');
+    assertEquals(
+      errorEvent.error.includes('No model provider registered'),
+      false,
+      `must not emit misleading fallback error: ${errorEvent.error}`,
+    );
+    assertEquals(chatRouteSource.includes('createFallbackAiRuntime'), false);
+    assertEquals(chatRouteSource.includes('ensureFallbackProviderRegistered'), false);
+  } finally {
+    await Deno.remove(tmpRoot, { recursive: true });
+  }
 });

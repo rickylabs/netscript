@@ -26,3 +26,12 @@ Append-only record of intentional divergences, scope boundaries, and discoveries
 - **Severity:** minor
 - **What:** `@netscript/fresh-ui` does not export a runtime `Markdown` component (`markdown` is a copy-based registry item that merges 9 npm packages into `deno.json` and is already copied into `ai/components/ui/markdown.tsx` by `plugin install ai`). Emitting `components/ui/markdown.tsx` from `chatRouteScaffolder` would collide with `installUiRegistryItems(..., { overwrite: true })` during `plugin install ai --force` and break byte-identity across callers.
 - **Decision:** Emit a self-contained, XSS-safe, Preact-only `components/ui/chat-markdown.tsx` as part of the `chat-route` multi-artifact starter so both `apps/web` and `ai` type-check, lint, and format cleanly with zero extra npm dependencies and zero collision with `netscript ui add markdown` (documented as an optional swap inside the starter).
+
+## D-06 — Removal of duplicate `stream-proxy` resource (`ai/routes/chat-stream.ts`)
+- **Severity:** minor
+- **What:** Round 3 removed the redundant `stream-proxy` scaffolder/resource (`plugins/ai/src/adapter/resources/stream-proxy/`) so `chat-route` (`routes/api/ai/chat-stream.ts`) is the single canonical in-process AI chat stream endpoint.
+- **Compatibility & Impact:**
+  - The old `stream-proxy` resource shipped in `0.0.10`, emitted `ai/routes/chat-stream.ts`, and was **never mounted** by the Fresh app or starter UI (`ChatIsland` posts to `/api/ai/chat-stream`).
+  - It was **not part of `@netscript/plugin-ai`'s public API** (`src/public/mod.ts` or documented `exports` surface; only an internal adapter starter resource).
+  - Existing projects that already contain a legacy `ai/routes/chat-stream.ts` are unaffected on upgrade: `netscript plugin update` only inspects and updates currently emitted artifacts, so any pre-existing `ai/routes/chat-stream.ts` **survives `plugin update` byte-identical** and is never deleted or overwritten.
+- **Decision:** Keep the removal in `#2877` so `plugin install ai` and `plugin resource add ai chat-route --app <target>` emit a single canonical stream route with zero competing handler files.

@@ -50,12 +50,17 @@ function getFreePort(): number {
   return port;
 }
 
-function buildEnvWithoutStreams(): Record<string, string> {
+function buildEnvWithoutStreams(
+  overrides: Readonly<Record<string, string>> = {},
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(Deno.env.toObject())) {
     if (
       key === 'DURABLE_STREAMS_URL' ||
       key === 'ANTHROPIC_API_KEY' ||
+      key === 'ANTHROPIC_AUTH_TOKEN' ||
+      key === 'ANTHROPIC_OAUTH_TOKEN' ||
+      key === 'ANTHROPIC_BASE_URL' ||
       key.startsWith('services__streams__') ||
       key.startsWith('VITE_services__streams__') ||
       key === 'VITE_STREAMS_URL'
@@ -64,7 +69,20 @@ function buildEnvWithoutStreams(): Record<string, string> {
     }
     env[key] = value;
   }
-  return env;
+  return { ...env, ...overrides };
+}
+
+interface SseEvent {
+  readonly type: string;
+  readonly error?: string;
+  readonly delta?: string;
+}
+
+function parseSseEvents(body: string): readonly SseEvent[] {
+  return body
+    .split('\n')
+    .filter((line) => line.startsWith('data: '))
+    .map((line) => JSON.parse(line.slice('data: '.length)) as SseEvent);
 }
 
 interface RunningServer {
@@ -73,12 +91,15 @@ interface RunningServer {
   readonly stop: () => Promise<void>;
 }
 
-async function startBuiltWebServer(appDir: string): Promise<RunningServer> {
+async function startBuiltWebServer(
+  appDir: string,
+  extraEnv: Readonly<Record<string, string>> = {},
+): Promise<RunningServer> {
   const port = getFreePort();
   const child = new Deno.Command(Deno.execPath(), {
     cwd: appDir,
     args: ['serve', '-A', '--host', '127.0.0.1', '--port', String(port), '_fresh/server.js'],
-    env: buildEnvWithoutStreams(),
+    env: buildEnvWithoutStreams(extraEnv),
     clearEnv: true,
     stdout: 'piped',
     stderr: 'piped',
@@ -234,6 +255,46 @@ Deno.test({
       },
     );
 
+    const dummyAnthropicApiKey = 'sk-ant-dummy-r4-test-key-never-echo';
+    const capturedAnthropicRequests: Array<{
+      readonly method: string;
+      readonly url: string;
+      readonly hasApiKey: boolean;
+      readonly apiKeyMatched: boolean;
+      readonly model: string | undefined;
+      readonly bodyBytes: number;
+    }> = [];
+    const anthropicCapturePort = getFreePort();
+    const anthropicCaptureServer = Deno.serve(
+      { hostname: '127.0.0.1', port: anthropicCapturePort, onListen: () => {} },
+      async (req) => {
+        const bodyText = await req.text();
+        let model: string | undefined;
+        try {
+          const parsed = JSON.parse(bodyText) as { readonly model?: unknown };
+          if (typeof parsed.model === 'string') model = parsed.model;
+        } catch {
+          // Non-JSON body recorded with undefined model.
+        }
+        const apiKeyHeader = req.headers.get('x-api-key');
+        capturedAnthropicRequests.push({
+          method: req.method,
+          url: req.url,
+          hasApiKey: apiKeyHeader !== null && apiKeyHeader.length > 0,
+          apiKeyMatched: apiKeyHeader === dummyAnthropicApiKey,
+          model,
+          bodyBytes: new TextEncoder().encode(bodyText).byteLength,
+        });
+        return new Response(
+          JSON.stringify({
+            type: 'error',
+            error: { type: 'authentication_error', message: 'invalid x-api-key' },
+          }),
+          { status: 401, headers: { 'content-type': 'application/json' } },
+        );
+      },
+    );
+
     let runningServer: RunningServer | undefined;
     try {
       await runCli(REPO_ROOT, [
@@ -268,6 +329,20 @@ Deno.test({
         '--project-root',
         projectRoot,
       ]);
+
+      // F1: plugin install ai must compile static AI registries so ai/ai.ts loads out of the box.
+      for (
+        const registryPath of [
+          '.netscript/generated/plugin-ai/tools.registry.ts',
+          '.netscript/generated/plugin-ai/agents.registry.ts',
+        ]
+      ) {
+        assertEquals(
+          await pathExists(join(projectRoot, registryPath)),
+          true,
+          `expected plugin install ai to generate ${registryPath}`,
+        );
+      }
 
       const addStdout = await runCli(projectRoot, [
         'plugin',
@@ -396,7 +471,32 @@ Deno.test({
       );
       assertEquals(defaultPostRes.status, 200);
       assertStringIncludes(defaultPostRes.headers.get('content-type') ?? '', 'text/event-stream');
-      assertStringIncludes(defaultPostBody, '"type":"done"');
+
+      // F3 (real chain, no key): assistant.ts -> ai/ai.ts -> Anthropic provider must emit the
+      // actionable missing-key error (never bare "done", never unregistered provider, never #private error).
+      const noKeyEvents = parseSseEvents(defaultPostBody);
+      const noKeyError = noKeyEvents.find((event) => event.type === 'error');
+      assert(
+        noKeyError && typeof noKeyError.error === 'string',
+        `expected SSE error chunk for missing API key, got:\n${defaultPostBody}`,
+      );
+      assert(
+        noKeyEvents.some((event) => event.type === 'done'),
+        `expected SSE done chunk after no-key error, got:\n${defaultPostBody}`,
+      );
+      assertStringIncludes(noKeyError.error, 'ANTHROPIC_API_KEY');
+      assertStringIncludes(noKeyError.error, 'not set');
+      assertEquals(
+        noKeyError.error.includes('No model provider registered'),
+        false,
+        `untouched starter hit broken fallback instead of ai/ai.ts: ${noKeyError.error}`,
+      );
+      assertEquals(
+        noKeyError.error.includes('Cannot read private member'),
+        false,
+        `unbound provider.createChatClient threw private-member error: ${noKeyError.error}`,
+      );
+      console.log(`[runtime-evidence] no-key SSE error: ${noKeyError.error}`);
 
       // Invalid body must still be rejected with 400.
       const badBodyRes = await fetch(
@@ -441,8 +541,68 @@ Deno.test({
       await runningServer.stop();
       runningServer = undefined;
 
-      // 6. Wire a deterministic stub provider into ai/agents/assistant.ts (using @netscript/ai/testing)
-      //    and verify end-to-end streaming through the already-built server without rebuilding.
+      // 6. F3 (real chain, capture server): point ANTHROPIC_BASE_URL at the local capture server
+      //    with a dummy ANTHROPIC_API_KEY and drive the untouched assistant.ts -> ai/ai.ts -> provider
+      //    chain end to end. Assert the provider request hits the capture server, the 401 surfaces
+      //    in SSE, and the dummy key is never echoed in the stream.
+      runningServer = await startBuiltWebServer(appDir, {
+        ANTHROPIC_BASE_URL: `http://127.0.0.1:${anthropicCapturePort}`,
+        ANTHROPIC_API_KEY: dummyAnthropicApiKey,
+      });
+
+      const capturePostRes = await fetch(
+        `http://127.0.0.1:${runningServer.port}/api/ai/chat-stream`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+          body: islandBody,
+        },
+      );
+      const capturePostBody = await capturePostRes.text();
+      assertEquals(capturePostRes.status, 200);
+      assertStringIncludes(capturePostRes.headers.get('content-type') ?? '', 'text/event-stream');
+
+      assert(
+        capturedAnthropicRequests.length >= 1,
+        `expected real Anthropic provider to hit capture server, got 0 requests; SSE:\n${capturePostBody}`,
+      );
+      const captureHit = capturedAnthropicRequests[0];
+      assertEquals(captureHit.method, 'POST');
+      assertStringIncludes(captureHit.url, '/v1/messages');
+      assertEquals(captureHit.hasApiKey, true);
+      assertEquals(captureHit.apiKeyMatched, true);
+      assertEquals(captureHit.model, 'claude-sonnet-5-5');
+
+      const captureEvents = parseSseEvents(capturePostBody);
+      const captureError = captureEvents.find((event) => event.type === 'error');
+      assert(
+        captureError && typeof captureError.error === 'string',
+        `expected 401 SSE error chunk from capture server, got:\n${capturePostBody}`,
+      );
+      assert(
+        captureEvents.some((event) => event.type === 'done'),
+        `expected SSE done chunk after capture-server 401, got:\n${capturePostBody}`,
+      );
+      assertStringIncludes(captureError.error, '401');
+      assertStringIncludes(captureError.error, 'invalid x-api-key');
+      assertEquals(
+        capturePostBody.includes(dummyAnthropicApiKey),
+        false,
+        `SSE stream must never echo ANTHROPIC_API_KEY: ${capturePostBody}`,
+      );
+      console.log(
+        `[runtime-evidence] capture-server hit: ${
+          JSON.stringify(captureHit)
+        } | sse-error: ${captureError.error} | key-in-stream: ${
+          capturePostBody.includes(dummyAnthropicApiKey)
+        }`,
+      );
+
+      await runningServer.stop();
+      runningServer = undefined;
+
+      // 7. Secondary streaming-token sanity check: wire a deterministic stub provider into
+      //    ai/agents/assistant.ts and verify streamed text deltas without rebuilding.
       await Deno.writeTextFile(
         join(projectRoot, 'ai', 'agents', 'assistant.ts'),
         [
@@ -475,7 +635,7 @@ Deno.test({
       assertStringIncludes(stubPostBody, '"delta":"Hello from stub agent"');
       assertStringIncludes(stubPostBody, '"type":"done"');
 
-      // 7. Headless install must not land a duplicate competing chat-stream route.
+      // 8. Headless install must not land a duplicate competing chat-stream route.
       assertEquals(
         await pathExists(join(projectRoot, 'ai', 'routes', 'chat-stream.ts')),
         false,
@@ -486,6 +646,7 @@ Deno.test({
         await runningServer.stop();
       }
       await captureServer.shutdown();
+      await anthropicCaptureServer.shutdown();
       await Deno.remove(smokeRoot, { recursive: true });
     }
   },

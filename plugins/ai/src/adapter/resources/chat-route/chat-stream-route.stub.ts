@@ -23,8 +23,8 @@ export const chatStreamRouteStub: StubSource<never> = defineStub({
  * request.signal into loop.stop() so client cancellation stops generation cleanly.
  */
 
-import { type AiRuntime, createAiRuntime } from '@netscript/ai';
-import { type AgentLoop, createAgentLoop, slidingWindowHistory } from '@netscript/ai/agent';
+import type { AiRuntime } from '@netscript/ai';
+import type { AgentLoop } from '@netscript/ai/agent';
 import type { AgentChunk } from '@netscript/ai/contracts';
 import {
   aiContractV1,
@@ -63,14 +63,14 @@ type AiRequestContext = {
   readonly request: Request;
 };
 
-interface ResolvedAiCollaborators {
+interface ResolvedChatCollaborators {
   readonly createAssistantAgent: () => AgentLoop;
-  readonly ai: () => AiRuntime;
   readonly chatModelId: (ref?: string) => string;
   readonly defaultModel: string;
 }
 
 const FALLBACK_CHAT_MODEL = 'anthropic:claude-sonnet-5-5';
+const AI_REMEDIATION_COMMAND = 'netscript plugin install ai --name ai --force';
 
 const capabilities = {
   pluginName: '@netscript/plugin-ai',
@@ -79,15 +79,10 @@ const capabilities = {
   capabilities: ['chat', 'models', 'tools', 'embeddings', 'transcription'],
 } as const;
 
-let cachedAiDirectoryUrl: URL | null | undefined;
-let fallbackRuntime: AiRuntime | undefined;
+let cachedAiDirectoryUrl: URL | undefined;
 
 function defaultChatModelId(ref: string = FALLBACK_CHAT_MODEL): string {
   return ref.includes(':') ? ref.slice(ref.indexOf(':') + 1) : ref;
-}
-
-function defaultProviderId(ref: string): string {
-  return ref.includes(':') ? ref.slice(0, ref.indexOf(':')) : 'anthropic';
 }
 
 function mutableContent<T>(content: string | readonly T[]): string | T[] {
@@ -118,7 +113,7 @@ async function urlExists(url: URL): Promise<boolean> {
 
 async function findAiDirectoryUrl(): Promise<URL | undefined> {
   if (cachedAiDirectoryUrl !== undefined) {
-    return cachedAiDirectoryUrl ?? undefined;
+    return cachedAiDirectoryUrl;
   }
   const startDirs: URL[] = [];
   try {
@@ -143,6 +138,7 @@ async function findAiDirectoryUrl(): Promise<URL | undefined> {
       const nestedAi = new URL('ai/', cursor);
       if (
         await urlExists(new URL('agents/assistant.ts', nestedAi)) ||
+        await urlExists(new URL('ai.ts', nestedAi)) ||
         await urlExists(new URL('models.ts', nestedAi))
       ) {
         cachedAiDirectoryUrl = nestedAi;
@@ -160,116 +156,105 @@ async function findAiDirectoryUrl(): Promise<URL | undefined> {
       cursor = parent;
     }
   }
-  cachedAiDirectoryUrl = null;
   return undefined;
 }
 
-async function loadOptionalAiModule<T>(
+async function loadRequiredAiModule<T>(
   aiDirUrl: URL,
   relativePath: string,
-): Promise<T | undefined> {
+): Promise<T> {
+  const moduleLabel = \`ai/\${relativePath}\`;
   const fileUrl = new URL(relativePath, aiDirUrl);
-  if (!await urlExists(fileUrl)) return undefined;
+  if (!await urlExists(fileUrl)) {
+    throw new Error(
+      \`Failed to load AI module "\${moduleLabel}": file not found. \` +
+        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add ...") to scaffold it and regenerate .netscript/generated/plugin-ai/ registries.\`,
+    );
+  }
   try {
     return await import(/* @vite-ignore */ fileUrl.href) as T;
-  } catch {
-    return undefined;
+  } catch (error) {
+    const cause = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      \`Failed to load AI module "\${moduleLabel}": \${cause}. \` +
+        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add ...") to repair the AI workspace and regenerate .netscript/generated/plugin-ai/ registries.\`,
+      { cause: error },
+    );
   }
 }
 
-function createFallbackAiRuntime(defaultModel: string): AiRuntime {
-  if (!fallbackRuntime) {
-    fallbackRuntime = createAiRuntime({
-      defaultModelProvider: defaultProviderId(defaultModel),
-    });
+async function requireAiDirectoryUrl(expectedModule: string): Promise<URL> {
+  const aiDirUrl = await findAiDirectoryUrl();
+  if (!aiDirUrl) {
+    throw new Error(
+      \`Failed to locate workspace AI module "\${expectedModule}": no "ai/" directory was found. \` +
+        \`Run "\${AI_REMEDIATION_COMMAND}" to install the AI workspace and generate .netscript/generated/plugin-ai/ registries.\`,
+    );
   }
-  return fallbackRuntime;
+  return aiDirUrl;
 }
 
-async function ensureFallbackProviderRegistered(defaultModel: string): Promise<void> {
-  const providerId = defaultProviderId(defaultModel);
-  if (
-    providerId === 'anthropic' ||
-    providerId === 'openai-compatible' ||
-    providerId === 'openrouter' ||
-    providerId === 'ollama'
-  ) {
-    const specifier = \`@netscript/ai/\${providerId}\`;
-    await import(/* @vite-ignore */ specifier);
-  }
-}
-
-async function resolveCollaborators(
+async function resolveChatCollaborators(
   overrides?: ChatStreamCollaborators,
-): Promise<ResolvedAiCollaborators> {
-  const aiDirUrl = overrides?.createAssistantAgent && overrides?.ai && overrides?.defaultModel
-    ? undefined
-    : await findAiDirectoryUrl();
+): Promise<ResolvedChatCollaborators> {
+  if (overrides?.createAssistantAgent) {
+    return {
+      createAssistantAgent: overrides.createAssistantAgent,
+      chatModelId: overrides.chatModelId ?? defaultChatModelId,
+      defaultModel: overrides.defaultModel ?? FALLBACK_CHAT_MODEL,
+    };
+  }
+
+  const aiDirUrl = await requireAiDirectoryUrl('ai/agents/assistant.ts');
+  const assistantMod = await loadRequiredAiModule<{
+    readonly createAssistantAgent?: () => AgentLoop;
+  }>(aiDirUrl, 'agents/assistant.ts');
+  if (typeof assistantMod.createAssistantAgent !== 'function') {
+    throw new Error(
+      'AI module "ai/agents/assistant.ts" does not export createAssistantAgent(). ' +
+        \`Run "\${AI_REMEDIATION_COMMAND}" (or "netscript plugin ai add agent assistant") to restore it.\`,
+    );
+  }
 
   let defaultModel = overrides?.defaultModel ?? FALLBACK_CHAT_MODEL;
   let chatModelIdFn = overrides?.chatModelId ?? defaultChatModelId;
-  let aiFn = overrides?.ai;
-  let createAgentFn = overrides?.createAssistantAgent;
 
-  if (aiDirUrl) {
-    if (!overrides?.defaultModel) {
-      const modelsMod = await loadOptionalAiModule<{ readonly DEFAULT_CHAT_MODEL?: string }>(
-        aiDirUrl,
-        'models.ts',
-      );
-      if (typeof modelsMod?.DEFAULT_CHAT_MODEL === 'string') {
-        defaultModel = modelsMod.DEFAULT_CHAT_MODEL;
-      }
+  if (!overrides?.chatModelId || !overrides?.defaultModel) {
+    const barrelMod = await loadRequiredAiModule<{
+      readonly chatModelId?: (ref?: string) => string;
+      readonly DEFAULT_CHAT_MODEL?: string;
+    }>(aiDirUrl, 'ai.ts');
+    if (!overrides?.chatModelId && typeof barrelMod.chatModelId === 'function') {
+      chatModelIdFn = barrelMod.chatModelId;
     }
-    if (!aiFn || !overrides?.chatModelId) {
-      const barrelMod = await loadOptionalAiModule<{
-        readonly ai?: () => AiRuntime;
-        readonly chatModelId?: (ref?: string) => string;
-        readonly DEFAULT_CHAT_MODEL?: string;
-      }>(aiDirUrl, 'ai.ts');
-      if (!aiFn && typeof barrelMod?.ai === 'function') {
-        aiFn = barrelMod.ai;
-      }
-      if (!overrides?.chatModelId && typeof barrelMod?.chatModelId === 'function') {
-        chatModelIdFn = barrelMod.chatModelId;
-      }
-      if (!overrides?.defaultModel && typeof barrelMod?.DEFAULT_CHAT_MODEL === 'string') {
-        defaultModel = barrelMod.DEFAULT_CHAT_MODEL;
-      }
-    }
-    if (!createAgentFn) {
-      const assistantMod = await loadOptionalAiModule<{
-        readonly createAssistantAgent?: () => AgentLoop;
-      }>(aiDirUrl, 'agents/assistant.ts');
-      if (typeof assistantMod?.createAssistantAgent === 'function') {
-        createAgentFn = assistantMod.createAssistantAgent;
-      }
+    if (!overrides?.defaultModel && typeof barrelMod.DEFAULT_CHAT_MODEL === 'string') {
+      defaultModel = barrelMod.DEFAULT_CHAT_MODEL;
     }
   }
-
-  if (!createAgentFn) {
-    await ensureFallbackProviderRegistered(defaultModel);
-  }
-  const resolvedAi = aiFn ?? (() => createFallbackAiRuntime(defaultModel));
-  const resolvedCreateAgent = createAgentFn ?? (() => {
-    const runtime = resolvedAi();
-    const provider = runtime.getModelProvider();
-    if (provider.createChatClient === undefined) {
-      throw new Error('The configured AI provider does not support chat clients.');
-    }
-    return createAgentLoop({
-      modelProvider: { id: provider.id, createChatClient: provider.createChatClient },
-      history: slidingWindowHistory({ maxMessages: 32 }),
-      tools: runtime.tools,
-    });
-  });
 
   return {
-    createAssistantAgent: resolvedCreateAgent,
-    ai: resolvedAi,
+    createAssistantAgent: assistantMod.createAssistantAgent,
     chatModelId: chatModelIdFn,
     defaultModel,
   };
+}
+
+async function resolveAiRuntime(overrides?: ChatStreamCollaborators): Promise<() => AiRuntime> {
+  if (overrides?.ai) {
+    return overrides.ai;
+  }
+  const aiDirUrl = await requireAiDirectoryUrl('ai/ai.ts');
+  const barrelMod = await loadRequiredAiModule<{ readonly ai?: () => AiRuntime }>(
+    aiDirUrl,
+    'ai.ts',
+  );
+  if (typeof barrelMod.ai !== 'function') {
+    throw new Error(
+      'AI module "ai/ai.ts" does not export ai(). ' +
+        \`Run "\${AI_REMEDIATION_COMMAND}" to restore the AI workspace and regenerate .netscript/generated/plugin-ai/ registries.\`,
+    );
+  }
+  return barrelMod.ai;
 }
 
 function parseChatTurnRequest(raw: unknown): ChatTurnRequest | null {
@@ -311,7 +296,7 @@ export async function* streamChat(input: {
   readonly signal?: AbortSignal;
   readonly collaborators?: ChatStreamCollaborators;
 }): AsyncGenerator<AgentChunk> {
-  const collaborators = await resolveCollaborators(input.collaborators);
+  const collaborators = await resolveChatCollaborators(input.collaborators);
   const loop = collaborators.createAssistantAgent();
   const onAbort = () => loop.stop();
   if (input.signal?.aborted) {
@@ -367,13 +352,13 @@ const aiRouteImplementation: AiRouterImplementation<AiRequestContext> = {
     }
   },
   models: async ({ input }) => {
-    const { ai } = await resolveCollaborators();
+    const ai = await resolveAiRuntime();
     const providerId = input?.provider ?? ai().defaultModelProvider ?? 'anthropic';
     const models = await ai().getModelProvider(providerId).listModels();
     return { models: [...models] };
   },
   invokeTool: async ({ input }) => {
-    const { ai } = await resolveCollaborators();
+    const ai = await resolveAiRuntime();
     const handlerFn = ai().tools.resolveHandler(input.name);
     if (!handlerFn) {
       return { content: \`Tool "\${input.name}" is not registered.\`, state: 'error' };
@@ -387,7 +372,7 @@ const aiRouteImplementation: AiRouterImplementation<AiRequestContext> = {
     return { ...result, content: mutableContent(result.content) };
   },
   embed: async ({ input }) => {
-    const { ai } = await resolveCollaborators();
+    const ai = await resolveAiRuntime();
     const values = Array.isArray(input.input) ? input.input : [input.input];
     const model = typeof input.model === 'string' ? input.model : input.model.model;
     const response = await ai().embeddings.embed(values, { model });
