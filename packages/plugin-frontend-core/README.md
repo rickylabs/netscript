@@ -104,8 +104,25 @@ console.log(JSON.stringify(handle));
 | `island`           | A client island module, named by a relative `moduleSpec`, with an optional size budget                              |
 | `nav`              | A navigation entry in a sidebar, top bar, or spaces zone                                                            |
 | `procedure`        | A request for a gateway procedure the plugin's views call; the host decides whether to grant it                     |
-| `a2ui-catalog`     | An A2UI v1.0 catalog URI, framework-free catalog schema export, optional macro/renderer exports, and metadata       |
-| `mcp-app-resource` | A `ui://` MCP App HTML resource, asset export, `_meta.ui` CSP/permissions, optional procedure binding, and metadata |
+| `a2ui-catalog`     | An A2UI v1.0 catalog URI (`https://` standard catalog URL or `a2ui://` custom plugin URI), framework-free catalog schema export, optional macro/renderer exports, and metadata |
+| `mcp-app-resource` | A `ui://` MCP App HTML resource, JS/TS `htmlAssetExport` (`export default "<!doctype html>..."`), `_meta.ui` CSP/permissions, optional procedure binding, and metadata          |
+
+### Agent UI (`a2ui-catalog` and `mcp-app-resource`) contracts
+
+- **Global URI uniqueness (multi-install policy):** Every `catalogUri` (across `a2ui-catalog`) and
+  every `resourceUri` (across `mcp-app-resource`) must be globally unique across all installed
+  frontend mounts. Duplicate URI claims within one plugin, across two plugins, or across multiple
+  mounts of the same plugin package fail closed in `defineFrontend` and the CLI emitter and
+  quarantine all colliding mounts in `plugin doctor`. A multi-installable plugin must parameterize
+  or assign distinct URIs per mount rather than re-claiming a static URI.
+- **HTML asset module contract:** `htmlAssetExport` must resolve to a JS/TS module
+  (`.ts`, `.mts`, `.tsx`, `.js`, `.mjs`, `.jsx`) whose `default` export is the HTML string
+  (`export default "<!doctype html>..."`). Mapping `htmlAssetExport` to a raw `.html`/`.htm` file is
+  rejected fail-closed at emit and doctor time, and generated `frontend.check.ts` statically checks
+  that the module exports `default: string`.
+- **Permissions normalization:** Author-facing boolean flags in `_meta.ui.permissions` are preserved
+  as authored in the generated registry and normalized to ext-apps wire `{}` objects (omitting
+  `false`) by the MCP Apps runtime sanitizer (`@netscript/ai/mcp-apps`).
 
 Every contribution carries `apiMajor`; the versioning and deprecation rules are the spine's,
 described in the

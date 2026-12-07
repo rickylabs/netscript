@@ -240,3 +240,39 @@ Deno.test('assertNoUnredactedMetadataSecrets: rejects raw secrets, sensitive key
   }
   assertEquals(getterCalls, 0);
 });
+
+Deno.test('assertNoUnredactedMetadataSecrets: rejects secret-shaped property keys and never echoes secret keys in errors', () => {
+  const ghpToken = 'ghp_1234567890abcdef1234567890abcdef1234';
+  const skToken = 'sk-1234567890abcdef1234567890abcdef';
+  const opaqueParentKey = 'my secret token with spaces';
+  const hexParentKey = '0123456789abcdef0123456789abcdef';
+
+  const keyCases: readonly { readonly label: string; readonly payload: unknown }[] = [
+    { label: 'nested secret-shaped key', payload: { keys: { [ghpToken]: 'prod' } } },
+    { label: 'secret-shaped key wrapping password', payload: { [ghpToken]: { password: 'x' } } },
+    { label: 'secret-shaped key inside array item', payload: { items: [{ [skToken]: 'env' }] } },
+    { label: 'top-level secret-shaped key with null', payload: { [ghpToken]: null } },
+    {
+      label: 'opaque parent key wrapping password',
+      payload: { [opaqueParentKey]: { password: 'x' } },
+    },
+    { label: 'hex parent key wrapping password', payload: { [hexParentKey]: { password: 'x' } } },
+  ];
+
+  for (const { label, payload } of keyCases) {
+    const error = assertThrows(
+      () => assertNoUnredactedMetadataSecrets(payload, 'acme/catalog/v1'),
+      ContributionContractError,
+      undefined,
+      label,
+    );
+    assertEquals(error.code, 'invalid-contribution', label);
+    assertEquals(error.message.includes(ghpToken), false, `${label}: leaked ghpToken`);
+    assertEquals(error.message.includes(skToken), false, `${label}: leaked skToken`);
+    assertEquals(error.message.includes(opaqueParentKey), false, `${label}: leaked opaque key`);
+    assertEquals(error.message.includes(hexParentKey), false, `${label}: leaked hex key`);
+    assertEquals(error.message.includes('ghp_1234'), false, `${label}: leaked token prefix`);
+    assertEquals(error.message.includes('"x"'), false, `${label}: leaked password value`);
+    assertEquals(error.message.includes('<redacted>'), true, `${label}: expected <redacted> path`);
+  }
+});

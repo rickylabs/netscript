@@ -245,6 +245,7 @@ export class FrontendEmissionError extends Error {
     | 'invalid-envelope'
     | 'invalid-contribution'
     | 'identity-collision'
+    | 'uri-collision'
     | 'route-collision'
     | 'base-path-collision'
     | 'reserved-path'

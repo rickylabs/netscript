@@ -1,5 +1,11 @@
 # Drift Log: Agent UI S9 (#2751)
 
-- **Contract / Doctrine / Debt Drift:** None (`DEBT_ACCEPTED`: none; zero changes to `scaffold.plugin.json` schema; zero runtime imports in `packages/plugin-frontend-core`; zero new F-1/F-16 warnings).
-- **Minor Plan-to-Implementation File Split:** Split the planned `packages/plugin-frontend-core/src/internal/agent-ui-checks.ts` into two single-purpose modules (`src/internal/agent-ui-uris.ts` at 342 lines and `src/internal/mcp-app-meta.ts` at 188 lines) to stay comfortably under the 500-line F-1 cap and avoid circular imports with `authoring-checks.ts`.
+- **RFC 0005 §Evolution / RFC 0010 vs. RFC 0014 & Issue `#2751` Reconciliation (Intentional, Accepted by Scope):**
+  - RFC 0005 §Evolution's original evolution table states that adding a new contribution kind implies bumping the payload family major (`app` v1 -> v2).
+  - RFC 0014 and issue `#2751` explicitly specify adding `'a2ui-catalog'` and `'mcp-app-resource'` as optional, additive contribution kinds on the existing `app` v1 family (`FrontendKindRegistry` / `APP_CONTRIBUTION_KINDS`) so existing `app` v1 plugins remain backward compatible and `scaffold.plugin.json` stays unchanged (AP-24).
+  - **Compatibility note:** Older pre-0.0.11 CLI hosts that predate `'a2ui-catalog'` and `'mcp-app-resource'` do not recognize those kinds and will reject envelopes containing them as `invalid-contribution` (`load-failure` quarantine) rather than a family-major `window-mismatch`.
+- **Architecture Debt (`DEBT_ACCEPTED`):** None (zero changes to `scaffold.plugin.json` schema; zero Fresh/Preact/DOM/Deno runtime imports in `packages/plugin-frontend-core`; zero new F-1/F-16 warnings).
+- **Plan-to-Implementation Internal Module Splits (No Contract Drift):**
+  - Split the planned `packages/plugin-frontend-core/src/internal/agent-ui-checks.ts` into `src/internal/agent-ui-uris.ts` and `src/internal/mcp-app-meta.ts` to keep every file comfortably under the 500-line F-1 cap and avoid circular imports with `authoring-checks.ts`.
+  - Split CLI Agent UI helpers into `packages/cli/src/public/features/generate/frontend/resolve-agent-ui-items.ts` and `agent-ui-policy.ts` (12/12 files in `generate/frontend/`, every source file `< 500` lines) to keep URI collision checks, HTML asset extension enforcement, and hardened portable canonicalization modular.
 - **Additional Generated Carriers Refreshed:** Updating `docs/site/reference/plugin-frontend-core/index.md` and `packages/plugin-frontend-core/README.md` also required refreshing `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts` (`deno task gen:agent-docs-prose`) and `packages/mcp/src/publish-assets.generated.ts` (`deno task gen:publish-assets`) in addition to `export-surface-corpus.generated.ts`.

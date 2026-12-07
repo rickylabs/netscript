@@ -16,14 +16,17 @@ import {
   assertValidMcpAppResourceUri,
   ContributionContractError,
   type ContributionIdentity,
-  isRedactedSecretHandle,
   type McpAppResourceContribution,
-  snapshotRedactedSecretHandle,
 } from '@netscript/plugin-frontend-core';
 import { PathContainmentError } from '../../../../kernel/domain/errors/path-containment-error.ts';
 import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
-import { compareCodeUnits, isPlainRecord } from '../replace-set/replace-set-fs.ts';
-import { type AttributedContributionDiagnosis, FrontendEmissionError } from './contracts.ts';
+import { isPlainRecord } from '../replace-set/replace-set-fs.ts';
+import { FrontendEmissionError } from './contracts.ts';
+import {
+  assertValidHtmlAssetModuleSpecifier,
+  canonicalizePortableRecord,
+  normalizeAgentUiUriKey,
+} from './agent-ui-policy.ts';
 import {
   type AppPlanAccumulator,
   recordAppLoadFailure,
@@ -61,9 +64,19 @@ async function resolveA2uiCatalog(context: {
     if (!runCheck(fn, acc, identity, fqId)) hasError = true;
   };
 
+  let validCatalogUri: string | undefined;
   check(() => {
-    assertValidA2uiCatalogUri(raw.catalogUri, fqId);
+    validCatalogUri = assertValidA2uiCatalogUri(raw.catalogUri, fqId);
   });
+  if (validCatalogUri !== undefined) {
+    acc.agentUiUriClaims.push({
+      kind: 'a2ui-catalog',
+      uri: validCatalogUri,
+      normalizedKey: normalizeAgentUiUriKey(validCatalogUri),
+      identity,
+      fullyQualifiedId: fqId,
+    });
+  }
   check(() => {
     if (raw.metadata !== undefined && !isPlainRecord(raw.metadata)) {
       throw new FrontendEmissionError(
@@ -75,6 +88,16 @@ async function resolveA2uiCatalog(context: {
   check(() => {
     assertNoUnredactedMetadataSecrets(raw, fqId);
   });
+
+  let canonicalMetadata: Readonly<Record<string, unknown>> | undefined;
+  if (!hasError && raw.metadata !== undefined && isPlainRecord(raw.metadata)) {
+    check(() => {
+      canonicalMetadata = canonicalizePortableRecord(
+        raw.metadata as Readonly<Record<string, unknown>>,
+        fqId,
+      );
+    });
+  }
 
   const catalogSchemaSpecifier = await resolveSubpathSafely(
     plugin,
@@ -107,9 +130,6 @@ async function resolveA2uiCatalog(context: {
   }
 
   const item = rawItem as A2uiCatalogContribution;
-  const canonicalMetadata = item.metadata !== undefined
-    ? canonicalizePortableRecord(item.metadata)
-    : undefined;
   acc.a2uiCatalogs.push({
     identity,
     fullyQualifiedId: fqId,
@@ -138,16 +158,26 @@ async function resolveMcpAppResource(context: {
     if (!runCheck(fn, acc, identity, fqId)) hasError = true;
   };
 
+  let validResourceUri: string | undefined;
   check(() => {
-    assertValidMcpAppResourceUri(raw.resourceUri, fqId);
+    validResourceUri = assertValidMcpAppResourceUri(raw.resourceUri, fqId);
   });
+  if (validResourceUri !== undefined) {
+    acc.agentUiUriClaims.push({
+      kind: 'mcp-app-resource',
+      uri: validResourceUri,
+      normalizedKey: normalizeAgentUiUriKey(validResourceUri),
+      identity,
+      fullyQualifiedId: fqId,
+    });
+  }
   check(() => {
     assertValidMcpAppResourceMeta(raw._meta, fqId);
   });
   check(() => {
     if (
       raw.procedureId !== undefined &&
-      (typeof raw.procedureId !== 'string' || raw.procedureId.length === 0)
+      (typeof raw.procedureId !== 'string' || raw.procedureId.trim().length === 0)
     ) {
       throw new FrontendEmissionError(
         'invalid-contribution',
@@ -155,7 +185,7 @@ async function resolveMcpAppResource(context: {
       );
     }
     if (raw.owningService !== undefined) {
-      if (typeof raw.owningService !== 'string' || raw.owningService.length === 0) {
+      if (typeof raw.owningService !== 'string' || raw.owningService.trim().length === 0) {
         throw new FrontendEmissionError(
           'invalid-contribution',
           `Contribution "${fqId}" owningService must be a non-empty string.`,
@@ -181,6 +211,25 @@ async function resolveMcpAppResource(context: {
     assertNoUnredactedMetadataSecrets(raw, fqId);
   });
 
+  let canonicalMeta: Readonly<Record<string, unknown>> | undefined;
+  let canonicalMetadata: Readonly<Record<string, unknown>> | undefined;
+  if (!hasError && raw._meta !== undefined && isPlainRecord(raw._meta)) {
+    check(() => {
+      canonicalMeta = canonicalizePortableRecord(
+        raw._meta as Readonly<Record<string, unknown>>,
+        fqId,
+      );
+    });
+  }
+  if (!hasError && raw.metadata !== undefined && isPlainRecord(raw.metadata)) {
+    check(() => {
+      canonicalMetadata = canonicalizePortableRecord(
+        raw.metadata as Readonly<Record<string, unknown>>,
+        fqId,
+      );
+    });
+  }
+
   const htmlAssetSpecifier = await resolveSubpathSafely(
     plugin,
     raw.htmlAssetExport,
@@ -188,17 +237,20 @@ async function resolveMcpAppResource(context: {
     acc,
     identity,
   );
-  if (htmlAssetSpecifier) acc.checkedModules.add(htmlAssetSpecifier);
+  if (htmlAssetSpecifier) {
+    const validHtmlModule = runCheck(
+      () => assertValidHtmlAssetModuleSpecifier(htmlAssetSpecifier, raw.htmlAssetExport, fqId),
+      acc,
+      identity,
+      fqId,
+    );
+    if (!validHtmlModule) hasError = true;
+    else acc.checkedModules.add(htmlAssetSpecifier);
+  }
 
   if (hasError || !htmlAssetSpecifier) return;
 
   const item = rawItem as McpAppResourceContribution;
-  const canonicalMeta = item._meta !== undefined
-    ? canonicalizePortableRecord(item._meta as Readonly<Record<string, unknown>>)
-    : undefined;
-  const canonicalMetadata = item.metadata !== undefined
-    ? canonicalizePortableRecord(item.metadata)
-    : undefined;
   acc.mcpAppResources.push({
     identity,
     fullyQualifiedId: fqId,
@@ -256,70 +308,4 @@ async function resolveSubpathSafely(
     );
     return undefined;
   }
-}
-
-function canonicalizePortableValue(value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  if (typeof value !== 'object') return value;
-  if (isRedactedSecretHandle(value)) return snapshotRedactedSecretHandle(value);
-  if (Array.isArray(value)) return Object.freeze(value.map(canonicalizePortableValue));
-  if (!isPlainRecord(value)) return value;
-  return canonicalizePortableRecord(value);
-}
-
-function canonicalizePortableRecord(
-  record: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(record).sort(compareCodeUnits)) {
-    const child = record[key];
-    if (child === undefined) continue;
-    Object.defineProperty(out, key, {
-      value: canonicalizePortableValue(child),
-      enumerable: true,
-      writable: true,
-      configurable: true,
-    });
-  }
-  return Object.freeze(out);
-}
-
-/** Order non-zone contributions deterministically by `order`, `mountId`, `id`, and `apiMajor`. */
-export function compareAppEntriesByOrderAndIdentity(
-  left: {
-    readonly identity: ContributionIdentity;
-    readonly contribution: {
-      readonly id: string;
-      readonly apiMajor: number;
-      readonly order?: number;
-    };
-  },
-  right: {
-    readonly identity: ContributionIdentity;
-    readonly contribution: {
-      readonly id: string;
-      readonly apiMajor: number;
-      readonly order?: number;
-    };
-  },
-): number {
-  return (left.contribution.order ?? 0) - (right.contribution.order ?? 0) ||
-    compareCodeUnits(left.identity.mountId, right.identity.mountId) ||
-    compareCodeUnits(left.contribution.id, right.contribution.id) ||
-    left.contribution.apiMajor - right.contribution.apiMajor;
-}
-
-/** Deterministically sort attributed `app` diagnoses by mount, contribution, state, and message. */
-export function sortAppDiagnoses(
-  diagnoses: readonly AttributedContributionDiagnosis[],
-): readonly AttributedContributionDiagnosis[] {
-  return [...diagnoses].sort((left, right) =>
-    compareCodeUnits(left.mountId, right.mountId) ||
-    compareCodeUnits(left.fullyQualifiedId ?? '', right.fullyQualifiedId ?? '') ||
-    compareCodeUnits(left.diagnosis.state, right.diagnosis.state) ||
-    compareCodeUnits(
-      left.diagnosis.state === 'load-failure' ? left.diagnosis.message : '',
-      right.diagnosis.state === 'load-failure' ? right.diagnosis.message : '',
-    )
-  );
 }

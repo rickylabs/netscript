@@ -146,20 +146,39 @@ const SECRET_METADATA_KEY_PATTERN =
 const SECRET_METADATA_VALUE_PATTERN =
   /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
 
+const SAFE_METADATA_SEGMENT_RE = /^[A-Za-z0-9._-]{1,40}$/;
+const HEX_SECRET_SEGMENT_RE = /^[A-Fa-f0-9]{24,}$/;
+
+function sanitizeMetadataSegment(segment: string): string {
+  if (
+    SECRET_METADATA_VALUE_PATTERN.test(segment) ||
+    !SAFE_METADATA_SEGMENT_RE.test(segment) ||
+    HEX_SECRET_SEGMENT_RE.test(segment)
+  ) {
+    return '<redacted>';
+  }
+  return segment;
+}
+
+function formatSafeMetadataPath(segments: readonly string[]): string {
+  if (segments.length === 0) return '';
+  return `/${segments.map(sanitizeMetadataSegment).join('/')}`;
+}
+
 function ownDataProperty(value: object, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(value, key);
   return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
 }
 
 /**
- * Assert fail-closed that contribution metadata contains no unredacted secret values, sensitive
- * credential fields, unredacted wrappers, or malformed secret handles.
+ * Assert fail-closed that contribution metadata contains no unredacted secret values, secret-shaped
+ * property keys, sensitive credential fields, unredacted wrappers, or malformed secret handles.
  *
  * Exact presence-only {@linkcode RedactedSecretHandle} objects (verified via
  * {@linkcode isRedactedSecretHandle}) pass cleanly. Any handle carrying smuggled extra fields
  * (enumerable, non-enumerable, or symbol), accessors, unredacted sensitive keys, or raw
- * secret-shaped strings throws {@linkcode ContributionContractError} (`'invalid-contribution'`)
- * without echoing secret values.
+ * secret-shaped keys or strings throws {@linkcode ContributionContractError} (`'invalid-contribution'`)
+ * without echoing secret values or secret-shaped key names.
  *
  * @param value Metadata value to inspect recursively (cycle-safe, getter-safe).
  * @param subject Contribution or plugin identifier named in errors.
@@ -182,11 +201,11 @@ export function assertNoUnredactedMetadataSecrets(value: unknown, subject?: stri
     throw new ContributionContractError('invalid-contribution', `${prefix}${message}`, subject);
   }
 
-  const walk = (node: unknown, path: string): void => {
+  const walk = (node: unknown, segments: readonly string[]): void => {
     if (node === null || node === undefined) return;
     if (typeof node === 'string') {
       if (SECRET_METADATA_VALUE_PATTERN.test(node)) {
-        fail(`unredacted secret-shaped value blocked at "${path}"`);
+        fail(`unredacted secret-shaped value blocked at "${formatSafeMetadataPath(segments)}"`);
       }
       return;
     }
@@ -199,14 +218,39 @@ export function assertNoUnredactedMetadataSecrets(value: unknown, subject?: stri
     if (Array.isArray(node)) {
       for (const key of Reflect.ownKeys(node)) {
         if (typeof key !== 'string') {
-          fail(`symbol metadata property blocked at "${path}"`);
+          fail(`symbol metadata property blocked at "${formatSafeMetadataPath(segments)}"`);
         }
         if (key === 'length') continue;
+        if (SECRET_METADATA_VALUE_PATTERN.test(key)) {
+          fail(
+            `unredacted secret-shaped key blocked at "${
+              formatSafeMetadataPath([...segments, '<redacted>'])
+            }"`,
+          );
+        }
         const descriptor = Object.getOwnPropertyDescriptor(node, key);
         if (descriptor === undefined || !('value' in descriptor)) {
-          fail(`accessor property "${key}" blocked at "${path}/${key}"`);
+          const safeKey = sanitizeMetadataSegment(key);
+          fail(
+            `accessor property "${safeKey}" blocked at "${
+              formatSafeMetadataPath([...segments, key])
+            }"`,
+          );
         }
-        walk(descriptor.value, `${path}/${key}`);
+        const child = descriptor.value;
+        const nextSegments = [...segments, key];
+        if (SECRET_METADATA_KEY_PATTERN.test(key)) {
+          const isSafeEmpty = child === null || child === undefined || child === '';
+          if (!isSafeEmpty && !isRedactedSecretHandle(child)) {
+            const safeKey = sanitizeMetadataSegment(key);
+            fail(
+              `unredacted secret field "${safeKey}" blocked at "${
+                formatSafeMetadataPath(nextSegments)
+              }"`,
+            );
+          }
+        }
+        walk(child, nextSegments);
       }
       return;
     }
@@ -216,36 +260,53 @@ export function assertNoUnredactedMetadataSecrets(value: unknown, subject?: stri
       ownDataProperty(node, 'sentinel') === REDACTED_SECRET_SENTINEL ||
       ownDataProperty(node, 'kind') === 'redacted-secret'
     ) {
-      fail(`malformed redacted secret handle blocked at "${path}"`);
+      fail(`malformed redacted secret handle blocked at "${formatSafeMetadataPath(segments)}"`);
     }
     if (
       ownDataProperty(node, '__secret') === true ||
       ownDataProperty(node, 'redacted') === false
     ) {
-      fail(`unredacted secret wrapper blocked at "${path}"`);
+      fail(`unredacted secret wrapper blocked at "${formatSafeMetadataPath(segments)}"`);
     }
 
     for (const key of Reflect.ownKeys(node)) {
       if (typeof key !== 'string') {
-        fail(`symbol metadata property blocked at "${path}"`);
+        fail(`symbol metadata property blocked at "${formatSafeMetadataPath(segments)}"`);
+      }
+      if (SECRET_METADATA_VALUE_PATTERN.test(key)) {
+        fail(
+          `unredacted secret-shaped key blocked at "${
+            formatSafeMetadataPath([...segments, '<redacted>'])
+          }"`,
+        );
       }
       const descriptor = Object.getOwnPropertyDescriptor(node, key);
       if (descriptor === undefined || !('value' in descriptor)) {
-        fail(`accessor property "${key}" blocked at "${path}/${key}"`);
+        const safeKey = sanitizeMetadataSegment(key);
+        fail(
+          `accessor property "${safeKey}" blocked at "${
+            formatSafeMetadataPath([...segments, key])
+          }"`,
+        );
       }
       const child = descriptor.value;
-      const childPath = `${path}/${key}`;
+      const nextSegments = [...segments, key];
       if (SECRET_METADATA_KEY_PATTERN.test(key)) {
         const isSafeEmpty = child === null || child === undefined || child === '';
         if (!isSafeEmpty && !isRedactedSecretHandle(child)) {
-          fail(`unredacted secret field "${key}" blocked at "${childPath}"`);
+          const safeKey = sanitizeMetadataSegment(key);
+          fail(
+            `unredacted secret field "${safeKey}" blocked at "${
+              formatSafeMetadataPath(nextSegments)
+            }"`,
+          );
         }
       }
-      walk(child, childPath);
+      walk(child, nextSegments);
     }
   };
 
-  walk(value, '');
+  walk(value, []);
 }
 
 /**

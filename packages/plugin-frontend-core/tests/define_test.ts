@@ -625,13 +625,21 @@ Deno.test('defineFrontend: rejects invalid mcp-app-resource URIs, CSP, permissio
     );
   }
 
-  // Invalid procedure bindings fail closed
+  // Invalid procedure bindings (including whitespace-only) and raw .html htmlAssetExport fail closed
   expectCode(
     'invalid-contribution',
     () =>
       defineFrontend({
         pluginKind: 'workers',
         mcpAppResources: [{ ...validResource, procedureId: '' }],
+      }),
+  );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: '   \t\n ' }],
       }),
   );
   expectCode(
@@ -650,6 +658,24 @@ Deno.test('defineFrontend: rejects invalid mcp-app-resource URIs, CSP, permissio
         mcpAppResources: [{ ...validResource, procedureId: 'save', owningService: '' }],
       }),
   );
+  expectCode(
+    'invalid-contribution',
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [{ ...validResource, procedureId: 'save', owningService: '   ' }],
+      }),
+  );
+  for (const rawHtmlRef of ['./mcp-apps/editor.html', './mcp-apps/editor.HTM'] as const) {
+    expectCode(
+      'invalid-contribution',
+      () =>
+        defineFrontend({
+          pluginKind: 'workers',
+          mcpAppResources: [{ ...validResource, htmlAssetExport: rawHtmlRef }],
+        }),
+    );
+  }
 
   // Unredacted secret in metadata rejected without echoing value
   const secretToken = 'ghp_0123456789abcdef0123456789abcdef';
@@ -663,4 +689,87 @@ Deno.test('defineFrontend: rejects invalid mcp-app-resource URIs, CSP, permissio
   );
   assertEquals(err.code, 'invalid-contribution');
   assertEquals(err.message.includes(secretToken), false);
+});
+
+Deno.test('defineFrontend: rejects duplicate catalogUri and duplicate resourceUri within one plugin', () => {
+  const baseCatalog: A2uiCatalogContribution = {
+    kind: 'a2ui-catalog',
+    id: 'cards-primary',
+    apiMajor: 1,
+    title: 'Primary Cards',
+    catalogUri: 'a2ui://workers/cards/v1',
+    catalogSchemaExport: './a2ui/cards-primary',
+  };
+  const dupCatalog = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [
+          baseCatalog,
+          {
+            ...baseCatalog,
+            id: 'cards-secondary',
+            catalogSchemaExport: './a2ui/cards-secondary',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupCatalog.code, 'invalid-contribution');
+
+  // Case-variant authority duplicates also collide per RFC 3986
+  const dupCatalogCase = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        a2uiCatalogs: [
+          { ...baseCatalog, catalogUri: 'https://Example.COM/catalog/v1.json' },
+          {
+            ...baseCatalog,
+            id: 'cards-case',
+            catalogUri: 'https://example.com/catalog/v1.json',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupCatalogCase.code, 'invalid-contribution');
+
+  const baseResource: McpAppResourceContribution = {
+    kind: 'mcp-app-resource',
+    id: 'editor-primary',
+    apiMajor: 1,
+    title: 'Primary Editor',
+    resourceUri: 'ui://workers/editor',
+    htmlAssetExport: './mcp-apps/editor-primary',
+  };
+  const dupResource = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [
+          baseResource,
+          {
+            ...baseResource,
+            id: 'editor-secondary',
+            htmlAssetExport: './mcp-apps/editor-secondary',
+          },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupResource.code, 'invalid-contribution');
+
+  const dupResourceCase = assertThrows(
+    () =>
+      defineFrontend({
+        pluginKind: 'workers',
+        mcpAppResources: [
+          { ...baseResource, resourceUri: 'ui://Workers/editor' },
+          { ...baseResource, id: 'editor-case', resourceUri: 'ui://workers/editor' },
+        ],
+      }),
+    ContributionContractError,
+  );
+  assertEquals(dupResourceCase.code, 'invalid-contribution');
 });

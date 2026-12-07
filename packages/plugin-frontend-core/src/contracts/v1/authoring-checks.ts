@@ -274,14 +274,21 @@ const KIND_FIELD_CHECKS: ReadonlyMap<string, KindFieldCheck> = new Map<string, K
   ['mcp-app-resource', (resource) => {
     assertValidMcpAppResourceUri(ownField(resource, 'resourceUri'), resource.id);
     assertModuleRefFields(resource, { htmlAssetExport: true });
+    const htmlAssetExport = ownField(resource, 'htmlAssetExport');
+    if (typeof htmlAssetExport === 'string' && /\.html?$/i.test(htmlAssetExport)) {
+      throw invalid(
+        `"${resource.id}" htmlAssetExport "${htmlAssetExport}" must target a JS/TS module exporting the HTML string as default, not a raw HTML file`,
+        resource.id,
+      );
+    }
     assertValidMcpAppResourceMeta(ownField(resource, '_meta'), resource.id);
     const procedureId = ownField(resource, 'procedureId');
     const owningService = ownField(resource, 'owningService');
-    if (procedureId !== undefined && !isNonEmptyString(procedureId)) {
+    if (procedureId !== undefined && !isNonBlankString(procedureId)) {
       throw invalid(`"${resource.id}" procedureId must be a non-empty string`, resource.id);
     }
     if (owningService !== undefined) {
-      if (!isNonEmptyString(owningService)) {
+      if (!isNonBlankString(owningService)) {
         throw invalid(`"${resource.id}" owningService must be a non-empty string`, resource.id);
       }
       if (procedureId === undefined) {
@@ -408,6 +415,10 @@ function assertTab(descriptorId: string, tab: unknown): string {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
+}
+
+function isNonBlankString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
 }
 
 function isBudgetNumber(value: unknown): value is number {

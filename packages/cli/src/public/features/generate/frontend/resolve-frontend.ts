@@ -63,10 +63,11 @@ import {
   validateAppContributionBase,
 } from './resolve-frontend-items.ts';
 import {
+  checkAgentUiUriCollisions,
   compareAppEntriesByOrderAndIdentity,
-  resolveAgentUiContribution,
   sortAppDiagnoses,
-} from './resolve-agent-ui-items.ts';
+} from './agent-ui-policy.ts';
+import { resolveAgentUiContribution } from './resolve-agent-ui-items.ts';
 
 const ALL_APP_ZONE_VOCABULARY: readonly string[] = [
   ...APP_ZONE_IDS,
@@ -134,6 +135,7 @@ export async function resolveAppFrontendPlan(
     procedures: [],
     a2uiCatalogs: [],
     mcpAppResources: [],
+    agentUiUriClaims: [],
   };
 
   for (const plugin of sortedPlugins) {
@@ -326,6 +328,8 @@ export async function resolveAppFrontendPlan(
 
   const collisions = findIdentityCollisions(identityClaims);
   if (collisions.length > 0) {
+    checkAgentUiUriCollisions(acc, diagnoseMode);
+
     if (!diagnoseMode) {
       throw new FrontendEmissionError(
         'identity-collision',
@@ -350,6 +354,8 @@ export async function resolveAppFrontendPlan(
       }
     }
   }
+
+  checkAgentUiUriCollisions(acc, diagnoseMode);
 
   if (!diagnoseMode) {
     assertNoBasePathCollisions(mountBaseClaims, hostBasePath, host.reservedPaths);

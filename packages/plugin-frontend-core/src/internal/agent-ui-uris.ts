@@ -22,6 +22,20 @@ export function invalidAgentUi(message: string, subject?: string): ContributionC
   return new ContributionContractError('invalid-contribution', message, subject);
 }
 
+/**
+ * Normalize a validated `a2ui://`, `https://`, or `ui://` URI for duplicate-claim detection.
+ * Scheme and authority are compared case-insensitively per RFC 3986; path segments remain
+ * case-sensitive.
+ */
+export function normalizeAgentUiUriKey(uri: string): string {
+  const schemeEnd = uri.indexOf('://');
+  if (schemeEnd === -1) return uri;
+  const authorityStart = schemeEnd + 3;
+  const pathStart = uri.indexOf('/', authorityStart);
+  if (pathStart === -1) return uri.toLowerCase();
+  return `${uri.slice(0, pathStart).toLowerCase()}${uri.slice(pathStart)}`;
+}
+
 export function describeAgentUiValue(value: unknown): string {
   switch (typeof value) {
     case 'string':
@@ -245,9 +259,10 @@ export function isValidCspOrigin(entry: unknown): entry is string {
 }
 
 /**
- * Report whether `value` is a valid A2UI v1.0 catalog URI (`a2ui://...` or `https://...`),
- * rejecting insecure schemes, credentials, queries, fragments, wildcards, whitespace/control
- * characters, invalid percent-encoding, and path traversal segments.
+ * Report whether `value` is a valid A2UI v1.0 catalog URI — either a standard `https://` A2UI 1.0
+ * catalog URL or a custom NetScript plugin `a2ui://` catalog URI — rejecting insecure schemes,
+ * credentials, queries, fragments, wildcards, whitespace/control characters, invalid
+ * percent-encoding, and path traversal segments.
  *
  * @param value Candidate catalog URI.
  * @returns `true` when `value` is a valid {@linkcode A2uiCatalogUri}.
@@ -265,7 +280,8 @@ export function isValidA2uiCatalogUri(value: unknown): value is A2uiCatalogUri {
 }
 
 /**
- * Assert that `value` is a valid A2UI v1.0 catalog URI (`a2ui://...` or `https://...`).
+ * Assert that `value` is a valid A2UI v1.0 catalog URI (`https://...` standard A2UI 1.0 catalog
+ * URL or `a2ui://...` custom plugin catalog URI).
  *
  * @param value Candidate catalog URI.
  * @param subject Contribution or plugin identifier named in errors.

@@ -11,6 +11,7 @@ import {
   ContributionContractError,
   isContributionId,
 } from '@netscript/devtools-core';
+import { normalizeAgentUiUriKey } from '../../internal/agent-ui-uris.ts';
 import {
   assertBudgets,
   assertKindFields,
@@ -171,6 +172,8 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
 
   const contributions: AppContributionBase[] = [];
   const ids = new Set<string>();
+  const catalogUris = new Map<string, string>();
+  const resourceUris = new Map<string, string>();
   for (const [group, kind] of GROUP_KINDS) {
     for (const contribution of readGroup(authored, group, kind, pluginKind)) {
       assertBase(contribution);
@@ -181,6 +184,29 @@ export function defineFrontend(definition: FrontendDefinition): AppContributionE
           `contribution id "${contribution.id}" appears more than once in plugin "${pluginKind}"`,
           contribution.id,
         );
+      }
+      if (contribution.kind === 'a2ui-catalog') {
+        const uri = ownField(contribution, 'catalogUri') as string;
+        const uriKey = normalizeAgentUiUriKey(uri);
+        const priorId = catalogUris.get(uriKey);
+        if (priorId !== undefined) {
+          throw invalid(
+            `catalogUri "${uri}" is claimed by both "${priorId}" and "${contribution.id}" in plugin "${pluginKind}"; catalogUri values must be globally unique`,
+            contribution.id,
+          );
+        }
+        catalogUris.set(uriKey, contribution.id);
+      } else if (contribution.kind === 'mcp-app-resource') {
+        const uri = ownField(contribution, 'resourceUri') as string;
+        const uriKey = normalizeAgentUiUriKey(uri);
+        const priorId = resourceUris.get(uriKey);
+        if (priorId !== undefined) {
+          throw invalid(
+            `resourceUri "${uri}" is claimed by both "${priorId}" and "${contribution.id}" in plugin "${pluginKind}"; resourceUri values must be globally unique`,
+            contribution.id,
+          );
+        }
+        resourceUris.set(uriKey, contribution.id);
       }
       ids.add(contribution.id);
       contributions.push(contribution);

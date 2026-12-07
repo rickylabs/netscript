@@ -29,6 +29,7 @@ import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.t
 import type { AttributedMissingExport, LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
 import { isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import { resolvePluginSubpathSpecifier } from '../replace-set/subpath-resolver.ts';
+import type { AgentUiUriClaim } from './agent-ui-policy.ts';
 import {
   type AttributedContributionDiagnosis,
   FRONTEND_GATEWAY_PREFIX,
@@ -78,6 +79,7 @@ export interface AppPlanAccumulator {
   readonly procedures: ResolvedAppProcedure[];
   readonly a2uiCatalogs: ResolvedAppA2uiCatalog[];
   readonly mcpAppResources: ResolvedAppMcpAppResource[];
+  readonly agentUiUriClaims: AgentUiUriClaim[];
 }
 
 /** Validate shared base fields (`kind`, `id`, `apiMajor`, `order`, `title`) of an `app` item. */

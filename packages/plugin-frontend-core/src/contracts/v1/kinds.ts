@@ -175,22 +175,31 @@ export interface ProcedureContribution extends AppContributionBase {
 }
 
 /**
- * Canonical URI identifying an A2UI v1.0 catalog (`a2ui://...` or `https://...`).
+ * Canonical URI identifying an A2UI v1.0 catalog. Supports both standard A2UI 1.0 `https://`
+ * catalog URLs and custom NetScript plugin `a2ui://` catalog URIs.
+ *
+ * Catalog URIs must be globally unique across all installed frontend mounts; duplicate claims
+ * fail closed in {@linkcode defineFrontend} and the CLI emitter, and quarantine in `plugin doctor`.
  *
  * @example Valid catalog URI
  * ```ts
  * import type { A2uiCatalogUri } from '@netscript/plugin-frontend-core';
  *
- * const uri: A2uiCatalogUri = 'a2ui://acme-workflows/cards/v1';
- * console.log(uri);
+ * const customUri: A2uiCatalogUri = 'a2ui://acme-workflows/cards/v1';
+ * const standardUri: A2uiCatalogUri = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json';
+ * console.log(customUri, standardUri);
  * ```
  */
 export type A2uiCatalogUri = `a2ui://${string}` | `https://${string}`;
 
 /**
- * An `a2ui-catalog` contribution: declares a plugin's A2UI v1.0 catalog URI, framework-free
- * catalog schema export, optional server-side macro export, optional Fresh/Preact renderer
- * export, and optional secret-checked metadata.
+ * An `a2ui-catalog` contribution: declares a plugin's A2UI v1.0 catalog URI (standard `https://`
+ * catalog URL or custom plugin `a2ui://` URI), framework-free catalog schema export, optional
+ * server-side macro export, optional Fresh/Preact renderer export, and optional secret-checked
+ * metadata.
+ *
+ * Each `catalogUri` must be globally unique across installed frontend mounts; multi-installable
+ * plugins must parameterize or assign distinct URIs per mount rather than re-claiming a static URI.
  *
  * @example Declare an A2UI v1.0 catalog contribution
  * ```ts
@@ -212,7 +221,7 @@ export type A2uiCatalogUri = `a2ui://${string}` | `https://${string}`;
 export interface A2uiCatalogContribution extends AppContributionBase {
   /** Kind discriminator. */
   readonly kind: 'a2ui-catalog';
-  /** Canonical A2UI v1.0 catalog URI (`a2ui://...` or `https://...`). */
+  /** Globally unique A2UI v1.0 catalog URI (`https://...` standard catalog URL or `a2ui://...` custom plugin URI). */
   readonly catalogUri: A2uiCatalogUri;
   /** Framework-free catalog schema export module. */
   readonly catalogSchemaExport: ModuleRef;
@@ -267,7 +276,9 @@ export interface McpAppResourceCsp {
 
 /**
  * Sandbox browser permissions declared on an MCP App resource's `_meta.ui.permissions`.
- * Each entry accepts either canonical wire `{}` or a boolean flag.
+ * Each entry accepts either canonical ext-apps wire `{}` or an author-facing boolean flag.
+ * Boolean flags are preserved as authored in the generated frontend registry and normalized
+ * to wire `{}` objects (omitting `false`) by the MCP Apps runtime sanitizer.
  */
 export interface McpAppResourcePermissions {
   /** Request `camera` Permission Policy delegation. */
@@ -284,7 +295,7 @@ export interface McpAppResourcePermissions {
 export interface McpAppResourceUiMeta {
   /** Per-resource CSP origin allowlists. */
   readonly csp?: McpAppResourceCsp;
-  /** Per-resource browser capability permissions. */
+  /** Per-resource browser capability permissions (booleans are preserved in the registry and normalized at runtime). */
   readonly permissions?: McpAppResourcePermissions;
   /** Visual preference requesting a host-drawn container border. */
   readonly prefersBorder?: boolean;
@@ -292,16 +303,26 @@ export interface McpAppResourceUiMeta {
   readonly domain?: string;
 }
 
-/** Wire-compatible `_meta` envelope carried by an {@linkcode McpAppResourceContribution}. */
+/**
+ * Author-facing `_meta` envelope carried by an {@linkcode McpAppResourceContribution}.
+ * Author-facing permission booleans are preserved verbatim in the generated frontend registry
+ * and normalized to ext-apps wire `{}` objects by the MCP Apps runtime sanitizer.
+ */
 export interface McpAppResourceMeta {
   /** Resource-level MCP Apps UI security and rendering metadata. */
   readonly ui?: McpAppResourceUiMeta;
 }
 
 /**
- * An `mcp-app-resource` contribution: declares a plugin's `ui://` MCP App HTML resource,
- * package-relative HTML asset export, resource-level `_meta.ui` CSP and permission declarations,
- * optional contract procedure binding, and optional secret-checked metadata.
+ * An `mcp-app-resource` contribution: declares a plugin's globally unique `ui://` MCP App HTML
+ * resource, package-relative JS/TS HTML asset module export (`export default "<!doctype html>..."`),
+ * resource-level `_meta.ui` CSP and permission declarations, optional contract procedure binding,
+ * and optional secret-checked metadata.
+ *
+ * Each `resourceUri` must be globally unique across installed frontend mounts; duplicate claims
+ * fail closed in {@linkcode defineFrontend} and the CLI emitter, and quarantine in `plugin doctor`.
+ * Multi-installable plugins must parameterize or assign distinct URIs per mount rather than
+ * re-claiming a static URI.
  *
  * @example Declare an MCP App resource contribution
  * ```ts
@@ -329,9 +350,13 @@ export interface McpAppResourceMeta {
 export interface McpAppResourceContribution extends AppContributionBase {
   /** Kind discriminator. */
   readonly kind: 'mcp-app-resource';
-  /** Canonical `ui://` MCP App resource URI. */
+  /** Globally unique `ui://` MCP App resource URI. */
   readonly resourceUri: McpAppResourceUri;
-  /** Package-relative export of the HTML asset module. */
+  /**
+   * Package-relative export pointing to a JS/TS module (`.ts`, `.mts`, `.tsx`, `.js`, `.mjs`, `.jsx`)
+   * whose `default` export is the HTML document string (`export default "<!doctype html>..."`).
+   * Raw `.html`/`.htm` export targets are rejected fail-closed.
+   */
   readonly htmlAssetExport: ModuleRef;
   /** Optional resource-level MCP Apps security and rendering metadata (`_meta.ui`). */
   readonly _meta?: McpAppResourceMeta;

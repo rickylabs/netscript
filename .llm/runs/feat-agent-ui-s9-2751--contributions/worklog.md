@@ -44,3 +44,45 @@
 - `deno task check:mcp-export-corpus` — exit 0 (`sha256: 8102f431...`, 40 packages, 335 subpaths, 10849 symbols)
 - `deno task check:agent-docs-prose` — exit 0 (`sha256: ca1fee8b...`)
 - `deno task check:publish-assets` — exit 0
+
+## Round 2 (IMPL-EVAL R1 Remediation)
+
+- **P2-1 (Global URI uniqueness):**
+  - Added `normalizeAgentUiUriKey` in `packages/plugin-frontend-core/src/internal/agent-ui-uris.ts` and per-envelope duplicate `catalogUri`/`resourceUri` checks in `packages/plugin-frontend-core/src/contracts/v1/define.ts`.
+  - Added cross-plugin and multi-mount URI collision pass `checkAgentUiUriCollisions` in `packages/cli/src/public/features/generate/frontend/agent-ui-policy.ts`, wired into `resolve-frontend.ts` (`FrontendEmissionError('uri-collision', ...)` with multi-mount remediation guidance in emit mode; `load-failure` quarantine on every colliding participant in diagnose/doctor mode).
+  - Documented global URI uniqueness / multi-install policy in `kinds.ts` JSDoc, `packages/plugin-frontend-core/README.md`, and `docs/site/reference/plugin-frontend-core/index.md`.
+- **P2-2 (Secret-shaped keys & path redaction):**
+  - Updated `assertNoUnredactedMetadataSecrets` in `packages/plugin-frontend-core/src/contracts/v1/secrets.ts` to test every own string key (including nested objects and arrays) against `SECRET_METADATA_VALUE_PATTERN` and sanitize all path/key segments in error messages via `sanitizeMetadataSegment` / `formatSafeMetadataPath` (`<redacted>`).
+- **P2-3 (`htmlAssetExport` contract & `.html` rejection):**
+  - Defined and documented the contract: `htmlAssetExport` must resolve to a JS/TS module (`.ts`, `.mts`, `.tsx`, `.js`, `.mjs`, `.jsx`) whose `default` export is the HTML string (`export default "<!doctype html>..."`).
+  - Rejected raw `.html`/`.htm` refs in `authoring-checks.ts` and non-JS/TS resolved targets in `agent-ui-policy.ts` (`assertValidHtmlAssetModuleSpecifier`, shared by emitter & doctor).
+  - Emitted `export const checkedMcpAppHtmlAssets: readonly string[] = [...]` in `frontend.check.ts` ONLY when `mcpAppResources.length > 0` (preserving 100% byte-identical output when absent).
+  - Updated emitter & doctor test fixtures to `export default "..."` and added runtime `await entry.loadHtmlAsset()` + `.html` rejection + missing-default `ReplaceSetTypeCheckError` tests.
+- **P3 Cleanups:**
+  - Recorded RFC 0005 §Evolution / RFC 0010 vs. RFC 0014 & `#2751` reconciliation in `drift.md`.
+  - Rejected whitespace-only `procedureId` / `owningService` in `authoring-checks.ts` and `resolve-agent-ui-items.ts`.
+  - Hardened `canonicalizePortableRecord` with `WeakSet<object>` cycle guard and fail-closed rejection of functions, symbols, bigints, non-finite numbers, sparse arrays, non-plain objects, accessors, non-enumerable properties, and own `toJSON` hooks.
+  - Added multi-entry deterministic ordering & reversed-input byte-identity test in `emit-frontend-registry_test.ts`.
+  - Refined JSDoc & docs for `_meta.ui.permissions` boolean preservation/runtime normalization and `https://` + `a2ui://` catalog URIs.
+
+### Round 2 Observed Validation Results
+
+- `deno task --cwd packages/plugin-frontend-core check && test && publish:dry-run` — exit 0 (72 passed, 0 failed; 0 slow types)
+- `run-deno-doc-lint.ts --root packages/plugin-frontend-core --pretty` — exit 0 (`totalErrors: 0`, `totalPrivateTypeRef: 0`, `totalMissingJSDoc: 0`)
+- `run-deno-lint.ts` & `run-deno-fmt.ts` on `packages/plugin-frontend-core` (29 files) and touched `packages/ai` files (3 files) — exit 0 (0 findings)
+- `deno task --cwd packages/ai check` & `a2ui_basic_catalog_and_security_test.ts` — exit 0 (3 passed, 0 failed)
+- `deno task --cwd packages/cli check` — exit 0
+- Scoped CLI tests:
+  - `emit-frontend-registry_test.ts`, `route-collisions_test.ts`, `replace-set-transaction_test.ts`, `contribution-doctor_test.ts` — exit 0 (37 passed, 0 failed)
+  - `frontend-lifecycle_test.ts`, `contribution-doctor-regressions_test.ts`, `contribution-doctor-e2e_test.ts`, `frontend-handshake-probe_test.ts`, `frontend-module-resolver_test.ts`, `frontend-handshake-cache-store_test.ts` — exit 0 (64 passed, 0 failed)
+  - `frontend-handshake-doctor_test.ts`, `frontend-handshake-install_test.ts` — exit 0 (9 passed, 0 failed)
+- `deno task quality:cli` — exit 0 (0 lint findings, 0 fmt findings)
+- `deno task quality:gate` — exit 0 (`findings: []`; `plugin-frontend-core`: `FAIL=0 WARN=0`; 0 warnings on `generate/frontend`, `doctor/contributions`, and `agent-ui`)
+- `deno task release:preflight` — exit 0 (0 findings)
+- `deno task docs:exports-drift` — exit 0 (40/40)
+- `deno task docs:links` — exit 0 (`docs=78 broken-links=0 broken-anchors=0 orphans=0`)
+- `deno task docs:jsdoc-examples` — exit 0 (`checked=786 failures=0`)
+- `deno check --unstable-kv packages/mcp/mod.ts` — exit 0
+- `deno task check:mcp-export-corpus` — exit 0 (`sha256: 90ac4261...`, 40 packages, 335 subpaths, 10849 symbols)
+- `deno task check:agent-docs-prose` — exit 0 (`sha256: ad8f688b...`)
+- `deno task check:publish-assets` — exit 0

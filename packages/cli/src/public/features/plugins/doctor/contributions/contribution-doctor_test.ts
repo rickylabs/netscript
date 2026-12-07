@@ -1035,23 +1035,26 @@ Deno.test('agent-ui S9 doctor: reports missing exports for a2ui-catalog and mcp-
   }
 });
 
-Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions, and unredacted secret metadata without echoing secrets', async () => {
+Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions, raw .html target, and unredacted secret values/keys without echoing secrets', async () => {
   const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-invalid-' });
   const projectRoot = join(root, 'project');
   const pkgRoot = join(root, 'pkg-invalid-agent-ui');
   const secretToken = 'sk-doctorsecretvalue9876543210abcd';
+  const ghpKey = 'ghp_1234567890abcdef1234567890abcdef1234';
   try {
     await writeProjectBase(projectRoot);
     const realPkg = await writeLocalPluginPackage(pkgRoot, {
       packageName: '@acme/plugin-agent-ui-invalid',
       extraFiles: {
         'catalog.ts': 'export const catalog = {};\n',
-        'editor.ts': 'export const html = "<p>ok</p>";\n',
+        'editor.ts': 'export default "<p>ok</p>";\n',
+        'editor.html': '<!doctype html><p>raw</p>\n',
       },
       exportsMap: {
         './frontend': './frontend.ts',
         './a2ui/catalog': './catalog.ts',
         './mcp-apps/editor': './editor.ts',
+        './mcp-apps/raw-html': './editor.html',
       },
       frontendSource: `export default {
         contract: { family: 'app', major: 1 },
@@ -1100,6 +1103,14 @@ Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions,
             },
           },
           {
+            kind: 'mcp-app-resource',
+            id: 'raw-html-resource',
+            apiMajor: 1,
+            title: 'Raw HTML Resource',
+            resourceUri: 'ui://acme/raw-html',
+            htmlAssetExport: './mcp-apps/raw-html',
+          },
+          {
             kind: 'a2ui-catalog',
             id: 'secret-leak-catalog',
             apiMajor: 1,
@@ -1108,6 +1119,28 @@ Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions,
             catalogSchemaExport: './a2ui/catalog',
             metadata: {
               apiKey: ${JSON.stringify(secretToken)},
+            },
+          },
+          {
+            kind: 'a2ui-catalog',
+            id: 'secret-key-catalog',
+            apiMajor: 1,
+            title: 'Secret Key Catalog',
+            catalogUri: 'a2ui://acme/secret-key/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              keys: { ${JSON.stringify(ghpKey)}: 'prod' },
+            },
+          },
+          {
+            kind: 'a2ui-catalog',
+            id: 'secret-parent-catalog',
+            apiMajor: 1,
+            title: 'Secret Parent Key Catalog',
+            catalogUri: 'a2ui://acme/secret-parent/v1',
+            catalogSchemaExport: './a2ui/catalog',
+            metadata: {
+              ${JSON.stringify(ghpKey)}: { password: 'x' },
             },
           },
         ],
@@ -1128,6 +1161,8 @@ Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions,
     assertEquals(result.failed, true);
     assertEquals(afterHash, beforeHash);
     assertEquals(result.output.includes(secretToken), false, result.output);
+    assertEquals(result.output.includes(ghpKey), false, result.output);
+    assertEquals(result.output.includes('ghp_1234'), false, result.output);
     assertStringIncludes(
       result.output,
       'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/bad-uri-catalog/v1):',
@@ -1146,8 +1181,141 @@ Deno.test('agent-ui S9 doctor: reports invalid URIs, disallowed CSP/permissions,
     );
     assertStringIncludes(
       result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/raw-html-resource/v1):',
+    );
+    assertStringIncludes(
+      result.output,
       'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-leak-catalog/v1):',
     );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-key-catalog/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'bad-agent-ui\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "bad-agent-ui" (bad-agent-ui/secret-parent-catalog/v1):',
+    );
+  } finally {
+    await Deno.remove(root, { recursive: true }).catch(() => undefined);
+  }
+});
+
+Deno.test('agent-ui S9 doctor: quarantines duplicate catalogUri/resourceUri across one plugin, two plugins, and two mounts of the same package', async () => {
+  const root = await Deno.makeTempDir({ prefix: 'ns-doc-agent-ui-dup-uri-' });
+  const projectRoot = join(root, 'project');
+  const pkgSelf = join(root, 'pkg-self');
+  const pkgAlpha = join(root, 'pkg-alpha');
+  const pkgBeta = join(root, 'pkg-beta');
+  const pkgShared = join(root, 'pkg-shared');
+  try {
+    await writeProjectBase(projectRoot);
+    const realSelf = await writeLocalPluginPackage(pkgSelf, {
+      packageName: '@acme/plugin-self-dup',
+      extraFiles: { 'catalog.ts': 'export const catalog = {};\n' },
+      exportsMap: { './frontend': './frontend.ts', './a2ui/catalog': './catalog.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'self-dup',
+        contributions: [
+          { kind: 'a2ui-catalog', id: 'cat-1', apiMajor: 1, title: 'C1', catalogUri: 'a2ui://acme/self-dup/v1', catalogSchemaExport: './a2ui/catalog' },
+          { kind: 'a2ui-catalog', id: 'cat-2', apiMajor: 1, title: 'C2', catalogUri: 'a2ui://acme/self-dup/v1', catalogSchemaExport: './a2ui/catalog' },
+        ],
+      };\n`,
+    });
+    const realAlpha = await writeLocalPluginPackage(pkgAlpha, {
+      packageName: '@acme/plugin-alpha-uri',
+      extraFiles: { 'editor.ts': 'export default "<p>A</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'alpha-uri',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'A', resourceUri: 'ui://acme/cross-dup', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+    const realBeta = await writeLocalPluginPackage(pkgBeta, {
+      packageName: '@acme/plugin-beta-uri',
+      extraFiles: { 'editor.ts': 'export default "<p>B</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'beta-uri',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'B', order: -100, resourceUri: 'ui://acme/cross-dup', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+    const realShared = await writeLocalPluginPackage(pkgShared, {
+      packageName: '@acme/plugin-shared-multi',
+      extraFiles: { 'editor.ts': 'export default "<p>Shared</p>";\n' },
+      exportsMap: { './frontend': './frontend.ts', './mcp-apps/editor': './editor.ts' },
+      frontendSource: `export default {
+        contract: { family: 'app', major: 1 },
+        pluginKind: 'shared-multi',
+        contributions: [{ kind: 'mcp-app-resource', id: 'editor', apiMajor: 1, title: 'S', resourceUri: 'ui://acme/static-shared', htmlAssetExport: './mcp-apps/editor' }],
+      };\n`,
+    });
+
+    await installManifestRecord(projectRoot, {
+      dirName: 'self-dup',
+      installationId: 'self-dup',
+      mountId: 'self-dup',
+      packageName: '@acme/plugin-self-dup',
+      packageRoot: realSelf,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'alpha-uri',
+      installationId: 'alpha-uri',
+      mountId: 'alpha-uri',
+      packageName: '@acme/plugin-alpha-uri',
+      packageRoot: realAlpha,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'beta-uri',
+      installationId: 'beta-uri',
+      mountId: 'beta-uri',
+      packageName: '@acme/plugin-beta-uri',
+      packageRoot: realBeta,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'shared-one',
+      installationId: 'shared-one',
+      mountId: 'shared-one',
+      packageName: '@acme/plugin-shared-multi',
+      packageRoot: realShared,
+    });
+    await installManifestRecord(projectRoot, {
+      dirName: 'shared-two',
+      installationId: 'shared-two',
+      mountId: 'shared-two',
+      packageName: '@acme/plugin-shared-multi',
+      packageRoot: realShared,
+    });
+
+    const result = await runDoctorOutput(projectRoot);
+    assertEquals(result.failed, true);
+    assertStringIncludes(
+      result.output,
+      'self-dup\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "self-dup" (self-dup/cat-1/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'self-dup\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "self-dup" (self-dup/cat-2/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'alpha-uri\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "alpha-uri" (alpha-uri/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'beta-uri\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "beta-uri" (beta-uri/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'shared-one\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "shared-one" (shared-one/editor/v1):',
+    );
+    assertStringIncludes(
+      result.output,
+      'shared-two\terror\tfrontend:contribution:load-failure\tload-failure quarantine: mountId "shared-two" (shared-two/editor/v1):',
+    );
+    assertStringIncludes(result.output, 'multiple mounts');
   } finally {
     await Deno.remove(root, { recursive: true }).catch(() => undefined);
   }
@@ -1163,7 +1331,7 @@ Deno.test('agent-ui S9 doctor: healthy a2ui-catalog and mcp-app-resource with Re
       packageName: '@acme/plugin-agent-ui-healthy',
       extraFiles: {
         'catalog.ts': 'export const catalog = { catalogId: "a2ui://acme/cards/v1" };\n',
-        'editor.ts': 'export const html = "<html><body>ok</body></html>";\n',
+        'editor.ts': 'export default "<html><body>ok</body></html>";\n',
       },
       exportsMap: {
         './frontend': './frontend.ts',

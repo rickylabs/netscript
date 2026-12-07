@@ -371,6 +371,7 @@ function renderFrontendCheck(plan: ResolvedAppFrontendPlan): string {
     '_generatedRoutes',
     '_generatedGateway',
   ];
+  const bindingBySpecifier = new Map<string, string>();
   for (const [index, specifier] of plan.checkedModuleSpecifiers.entries()) {
     if (specifier.endsWith('.css')) {
       lines.push(`import ${JSON.stringify(specifier)};`);
@@ -378,11 +379,21 @@ function renderFrontendCheck(plan: ResolvedAppFrontendPlan): string {
       const binding = `_contribModule${index}`;
       lines.push(`import ${binding} from ${JSON.stringify(specifier)} with { type: 'json' };`);
       refs.push(binding);
+      bindingBySpecifier.set(specifier, binding);
     } else {
       const binding = `_contribModule${index}`;
       lines.push(`import * as ${binding} from ${JSON.stringify(specifier)};`);
       refs.push(binding);
+      bindingBySpecifier.set(specifier, binding);
     }
+  }
+  if (plan.mcpAppResources.length > 0) {
+    const htmlBindings = [...new Set(plan.mcpAppResources.map((item) => item.htmlAssetSpecifier))]
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((specifier) => bindingBySpecifier.get(specifier))
+      .filter((binding): binding is string => binding !== undefined);
+    const defaultRefs = htmlBindings.map((binding) => `${binding}.default`).join(', ');
+    lines.push(`export const checkedMcpAppHtmlAssets: readonly string[] = [${defaultRefs}];`);
   }
   lines.push(`export const checkedFrontendModules = [${refs.join(', ')}] as const;`);
   return `${lines.join('\n')}\n`;
