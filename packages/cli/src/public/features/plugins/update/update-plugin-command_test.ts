@@ -540,6 +540,7 @@ async function createFixture(
   return {
     root,
     command,
+    installedVersion: resolved.descriptor.version,
     scaffoldCalls: () => scaffoldCalls,
     scaffoldRoots,
     messages: () => messages,
@@ -605,13 +606,15 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
   const cleanBody = 'export default function CleanPage() { return null; }\n';
   const versionMismatchBody = 'export default function VersionPage() { return 2; }\n';
   const missingBody = 'export default function UnmanagedHandwritten() { return 3; }\n';
+  const previousVersion = '0.0.1';
+  let installedVersion = '';
 
   const probeFrontendStarters: PluginFrontendStartersProbePort = ({ target }) =>
     Promise.resolve([
       {
         pluginName: '@netscript/plugin-streams',
         pluginKind: 'streams',
-        pluginVersion: '0.0.10',
+        pluginVersion: installedVersion,
         resourceName: 'stream-view',
         resourceTarget: 'frontend',
         requiredProcedures: [],
@@ -632,6 +635,7 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
     { 'streams/plugin.ts': '// updated control module\n' },
     { probeFrontendStarters },
   );
+  installedVersion = fixture.installedVersion;
   try {
     const settingsPath = join(fixture.root, 'appsettings.json');
     const settings = JSON.parse(await Deno.readTextFile(settingsPath));
@@ -646,14 +650,14 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
     const cleanStarter = await formatStarterWithProvenance(cleanBody, {
       plugin: '@netscript/plugin-streams',
       resource: 'stream-view',
-      version: '0.0.10',
+      version: installedVersion,
     });
     const localEditStarter = `${await formatStarterWithProvenance(
       'export default function EditedPage() { return null; }\n',
       {
         plugin: '@netscript/plugin-streams',
         resource: 'stream-feed',
-        version: '0.0.10',
+        version: installedVersion,
       },
     )}// local app customization\n`;
     const upstreamChangedStarter = await formatStarterWithProvenance(
@@ -661,13 +665,13 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
       {
         plugin: '@netscript/plugin-streams',
         resource: 'stream-view',
-        version: '0.0.9',
+        version: previousVersion,
       },
     );
     const versionMismatchStarter = await formatStarterWithProvenance(versionMismatchBody, {
       plugin: '@netscript/plugin-streams',
       resource: 'stream-view',
-      version: '0.0.9',
+      version: previousVersion,
     });
 
     const cleanPath = join(fixture.root, 'apps/web/routes/clean.tsx');
@@ -703,7 +707,7 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
       lines.some((line) =>
         line.includes('Starter drift (preserved, not overwritten): apps/web/routes/upstream.tsx') &&
         line.includes('upstream-changed') &&
-        line.includes('installed 0.0.10')
+        line.includes(`installed ${installedVersion}`)
       ),
       true,
       lines.join('\n'),
@@ -721,8 +725,8 @@ Deno.test('plugin update reports clean, local-edit, upstream-changed, missing-pr
         line.includes(
           'Starter version mismatch (unedited, preserved): apps/web/routes/version-old.tsx',
         ) &&
-        line.includes('stream-view@0.0.9') &&
-        line.includes('installed 0.0.10')
+        line.includes(`stream-view@${previousVersion}`) &&
+        line.includes(`installed ${installedVersion}`)
       ),
       true,
       lines.join('\n'),
