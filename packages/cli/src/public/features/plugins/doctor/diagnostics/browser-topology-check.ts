@@ -1,9 +1,9 @@
 import { AppEntrySchema } from '@netscript/aspire/config';
 import { join } from '@std/path';
 import { z } from 'zod';
-import { readAuthServiceName } from '../../../../kernel/adapters/service/auth-policy.ts';
-import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
-import type { PluginDoctorCheck } from './doctor-plugin-use-case.ts';
+import { readAuthServiceName } from '../../../../../kernel/adapters/service/auth-policy.ts';
+import type { FileSystemPort } from '../../../../../kernel/ports/file-system-port.ts';
+import type { PluginDoctorCheck } from '../doctor-plugin-use-case.ts';
 
 const settingsSchema = z.object({
   NetScript: z.object({ Apps: z.record(z.string(), z.unknown()).optional() }).optional(),

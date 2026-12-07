@@ -1,7 +1,7 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { join } from '@std/path';
-import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
-import { checkRuntimeRegistryDrift } from './runtime-registry-drift.ts';
+import { DenoFileSystem } from '../../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
+import { checkRuntimeRegistryDrift } from '../runtime-registry-drift.ts';
 
 Deno.test('empty registry warning is plugin-independent and does not hide orphaned sources', async () => {
   const projectRoot = await Deno.makeTempDir({ prefix: 'empty-registry-drift-' });

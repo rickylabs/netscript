@@ -16,7 +16,13 @@ import type {
   FrontendPointerProblem,
   InstalledInstallerManifest,
 } from '../../../../kernel/application/plugin/frontend-handshake.ts';
-import type { ProbedFrontendModule } from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import type {
+  FrontendModuleTarget,
+  FrontendProbeResolution,
+  ProbedFrontendModule,
+  ResolveFrontendModule,
+} from '../../../../kernel/application/plugin/frontend-handshake-sync.ts';
+import type { FrontendModuleProbeResult } from '../../../../kernel/adapters/config/plugin-manifest/frontend-handshake-probe.ts';
 
 /** One deterministic file belonging to a generated replace-set. */
 export interface TransactionalFile {
@@ -244,16 +250,34 @@ export interface LoadedPluginEnvelopes {
   readonly envelopes: readonly unknown[];
 }
 
+/** One module export missing from an installed plugin package's export map. */
+export interface AttributedMissingExport {
+  /** Host-assigned installation id. */
+  readonly installationId: string;
+  /** Host-assigned mount id. */
+  readonly mountId: string;
+  /** Published package name of the installation. */
+  readonly packageName: string;
+  /** Fully-qualified contribution or procedure id requesting the export. */
+  readonly fullyQualifiedId: string;
+  /** Requested module reference string. */
+  readonly moduleRef: string;
+  /** Human-readable explanation naming the missing export. */
+  readonly message: string;
+}
+
 /** Outcome of loading all installed plugin frontend envelopes for a project. */
 export interface DiscoveredFrontendEnvelopes {
   /** Loaded plugin envelopes, sorted deterministically by `installationId`. */
   readonly plugins: readonly LoadedPluginEnvelopes[];
   /** Manifest, pointer, or installation record problems. */
   readonly pointerProblems: readonly FrontendPointerProblem[];
-  /** Out-of-process probe failures naming the installation. */
+  /** Out-of-process probe failures naming the installation and mount id. */
   readonly probeFailures: readonly {
     readonly installationId: string;
+    readonly mountId: string;
     readonly packageName: string;
+    readonly exportPath: string;
     readonly message: string;
   }[];
 }
@@ -264,10 +288,23 @@ export interface EnvelopeDiscoveryDependencies {
   readonly fs: FileSystemPort;
   /** Process runner used for bounded out-of-process envelope probing. */
   readonly process: ProcessPort;
-  /** Optional custom manifest reader for tests. */
+  /** Optional custom manifest reader for tests or contained doctor scans. */
   readonly readInstalledManifests?: (
     projectRoot: string,
   ) => Promise<readonly InstalledInstallerManifest[]>;
+  /** Optional module resolver override for contract tests. */
+  readonly resolveModule?: ResolveFrontendModule;
+  /** Optional bounded probe override for contract tests. */
+  readonly probeModule?: (
+    projectRoot: string,
+    target: FrontendModuleTarget,
+  ) => Promise<FrontendModuleProbeResult>;
+  /** Module resolution mode: `fetch` for generation, `cached-only` for read-only diagnostics. */
+  readonly resolution?: FrontendProbeResolution;
+  /** Optional execution timeout budget override in milliseconds. */
+  readonly timeoutMs?: number;
+  /** Optional maximum output bytes budget override per probe stream. */
+  readonly maxOutputBytes?: number;
   /** Optional pre-probed frontend modules keyed by installation id to avoid probing twice. */
   readonly preloadedModules?: ReadonlyMap<string, ProbedFrontendModule>;
   /** Optional Deno executable path override. */

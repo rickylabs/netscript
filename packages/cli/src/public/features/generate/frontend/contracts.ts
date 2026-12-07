@@ -21,6 +21,7 @@ import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.t
 import type { ProcessPort } from '../../../../kernel/ports/process-port.ts';
 import type { InstalledInstallerManifest } from '../../../../kernel/application/plugin/frontend-handshake.ts';
 import type {
+  AttributedMissingExport,
   LoadedPluginEnvelopes,
   ReplaceSetCheckRunner,
   ReplaceSetFileOps,
@@ -53,7 +54,7 @@ export const DEFAULT_APP_RESERVED_PATHS: readonly string[] = Object.freeze([
   '/_ns',
 ]);
 
-/** Host configuration for generating the `app` frontend replace-set. */
+/** Host configuration for generating or diagnosing the `app` frontend replace-set. */
 export interface AppFrontendHostConfig {
   /** Optional host surface descriptor override; defaults to standard `app` v1 zones and families. */
   readonly descriptor?: Partial<AppHostDescriptor>;
@@ -63,6 +64,12 @@ export interface AppFrontendHostConfig {
   readonly basePathOverrides?: Readonly<Record<string, string>>;
   /** Optional host-approved gateway procedure grants keyed by `<mountId>/<procedureId>`. */
   readonly approvedProcedures?: ReadonlySet<string>;
+  /**
+   * Resolution posture: `'emit'` (default) enforces fail-install errors; `'diagnose'` collects
+   * every diagnosis and missing export across all installations without aborting on the first
+   * blocking issue (still propagating path containment errors).
+   */
+  readonly resolveMode?: 'emit' | 'diagnose';
 }
 
 /** Input to {@link emitAppFrontendRegistry}. */
@@ -191,6 +198,7 @@ export interface ResolvedAppFrontendPlan {
   readonly cssSpecifiers: readonly string[];
   readonly checkedModuleSpecifiers: readonly string[];
   readonly diagnoses: readonly AttributedContributionDiagnosis[];
+  readonly missingExports?: readonly AttributedMissingExport[];
   readonly warnings: readonly string[];
   readonly budgetsByMount: Readonly<Record<string, FrontendBudgets>>;
 }

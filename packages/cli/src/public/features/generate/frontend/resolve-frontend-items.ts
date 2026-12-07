@@ -6,6 +6,7 @@
 
 import {
   APP_CONTRIBUTION_KINDS,
+  APP_FAILURE_POLICY,
   APP_NAV_ZONE_IDS,
   APP_ZONE_IDS,
   type AppDescriptorContribution,
@@ -14,6 +15,7 @@ import {
   assertContributionOrder,
   ContributionContractError,
   type ContributionIdentity,
+  failsInstall,
   fullyQualifiedContributionId,
   INSPECTOR_SECTIONS_TARGET,
   type IslandContribution,
@@ -24,7 +26,7 @@ import {
   type ZoneContribution,
 } from '@netscript/plugin-frontend-core';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
-import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import type { AttributedMissingExport, LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
 import { isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import { resolvePluginSubpathSpecifier } from '../replace-set/subpath-resolver.ts';
 import {
@@ -58,6 +60,8 @@ export interface AppPlanAccumulator {
   readonly checkedModules: Set<string>;
   readonly cssSet: Set<string>;
   readonly diagnoses: AttributedContributionDiagnosis[];
+  readonly missingExports: AttributedMissingExport[];
+  readonly diagnoseMode: boolean;
   readonly onDiagnosis: (
     identity: ContributionIdentity,
     fullyQualifiedId: string,
@@ -154,16 +158,17 @@ export async function resolveNonNavContribution(
     const relativeRoute = normalizeRelativeRoutePattern(item.routePattern, fqId);
     assertNotPluginLayoutModule(item.loaderExport, fqId);
     assertRouteFilenameParamParity(relativeRoute, item.loaderExport, fqId);
-    const loaderSpecifier = await resolveRequiredSubpath(plugin, item.loaderExport, fqId, acc.fs);
-    acc.checkedModules.add(loaderSpecifier);
+    const loaderSpecifier = await resolveRequiredSubpath(plugin, item.loaderExport, fqId, acc);
+    if (loaderSpecifier) acc.checkedModules.add(loaderSpecifier);
     let viewSpecifier: string | undefined;
     if (item.viewExport !== undefined) {
       assertNotPluginLayoutModule(item.viewExport, fqId);
       assertRouteFilenameParamParity(relativeRoute, item.viewExport, fqId);
-      viewSpecifier = await resolveRequiredSubpath(plugin, item.viewExport, fqId, acc.fs);
-      acc.checkedModules.add(viewSpecifier);
+      viewSpecifier = await resolveRequiredSubpath(plugin, item.viewExport, fqId, acc);
+      if (viewSpecifier) acc.checkedModules.add(viewSpecifier);
     }
     const cssSpecifiers = await collectCss(plugin, item.cssExports, fqId, acc);
+    if (!loaderSpecifier) return;
     const relativePattern = composeUrlPaths(pluginBase, relativeRoute);
     const fullPath = composeUrlPaths(composedBase, relativeRoute);
     const resolved: ResolvedAppRoute = {
@@ -202,13 +207,14 @@ export async function resolveNonNavContribution(
       acc.onDiagnosis(identity, fqId, target.diagnosis);
       return;
     }
-    const viewSpecifier = await resolveRequiredSubpath(plugin, item.viewExport, fqId, acc.fs);
-    acc.checkedModules.add(viewSpecifier);
+    const viewSpecifier = await resolveRequiredSubpath(plugin, item.viewExport, fqId, acc);
+    if (viewSpecifier) acc.checkedModules.add(viewSpecifier);
     const loaderSpecifier = item.loaderExport !== undefined
-      ? await resolveRequiredSubpath(plugin, item.loaderExport, fqId, acc.fs)
+      ? await resolveRequiredSubpath(plugin, item.loaderExport, fqId, acc)
       : undefined;
     if (loaderSpecifier) acc.checkedModules.add(loaderSpecifier);
     const cssSpecifiers = await collectCss(plugin, item.cssExports, fqId, acc);
+    if (!viewSpecifier) return;
     const bucket = acc.rawZones.get(target.zone.id) ?? [];
     bucket.push({
       identity,
@@ -250,9 +256,10 @@ export async function resolveNonNavContribution(
 
   if (kind === 'island') {
     const item = rawItem as IslandContribution;
-    const moduleSpecifier = await resolveRequiredSubpath(plugin, item.moduleSpec, fqId, acc.fs);
-    acc.checkedModules.add(moduleSpecifier);
+    const moduleSpecifier = await resolveRequiredSubpath(plugin, item.moduleSpec, fqId, acc);
+    if (moduleSpecifier) acc.checkedModules.add(moduleSpecifier);
     const cssSpecifiers = await collectCss(plugin, item.cssExports, fqId, acc);
+    if (!moduleSpecifier) return;
     acc.islands.push({
       identity,
       fullyQualifiedId: fqId,
@@ -308,6 +315,15 @@ export function resolveNavContributions(
     if (entry.raw.target.kind === 'route') {
       const matchedRoute = declaredRoutes.get(entry.raw.target.routeId);
       if (!matchedRoute) {
+        if (acc.diagnoseMode) {
+          acc.onDiagnosis(entry.identity, fqId, {
+            state: 'load-failure',
+            fullyQualifiedId: fqId,
+            message:
+              `Nav contribution "${fqId}" references unknown routeId "${entry.raw.target.routeId}" in installation "${entry.identity.installationId}".`,
+          });
+          continue;
+        }
         throw new FrontendEmissionError(
           'unknown-nav-route',
           `Nav contribution "${fqId}" references unknown routeId "${entry.raw.target.routeId}" in installation "${entry.identity.installationId}".`,
@@ -375,16 +391,27 @@ export async function resolveRequiredSubpath(
   plugin: LoadedPluginEnvelopes,
   moduleRef: unknown,
   subject: string,
-  fs: FileSystemPort,
-): Promise<string> {
+  acc: Pick<AppPlanAccumulator, 'fs' | 'diagnoseMode' | 'missingExports'>,
+): Promise<string | undefined> {
   if (typeof moduleRef !== 'string' || moduleRef.length === 0) {
     throw new FrontendEmissionError(
       'invalid-contribution',
       `Contribution "${subject}" requires a non-empty module reference.`,
     );
   }
-  const resolved = await resolvePluginSubpathSpecifier(plugin.declared, moduleRef, fs);
+  const resolved = await resolvePluginSubpathSpecifier(plugin.declared, moduleRef, acc.fs);
   if (!resolved.ok) {
+    if (acc.diagnoseMode) {
+      acc.missingExports.push({
+        installationId: plugin.identity.installationId,
+        mountId: plugin.identity.mountId,
+        packageName: plugin.identity.packageName,
+        fullyQualifiedId: subject,
+        moduleRef,
+        message: resolved.message,
+      });
+      return undefined;
+    }
     throw new FrontendEmissionError(
       'missing-export',
       `Contribution "${subject}": ${resolved.message}`,
@@ -402,10 +429,54 @@ async function collectCss(
   if (!cssExports || cssExports.length === 0) return [];
   const specifiers: string[] = [];
   for (const ref of cssExports) {
-    const resolved = await resolveRequiredSubpath(plugin, ref, subject, acc.fs);
+    const resolved = await resolveRequiredSubpath(plugin, ref, subject, acc);
+    if (!resolved) continue;
     specifiers.push(resolved);
     acc.cssSet.add(resolved);
     acc.checkedModules.add(resolved);
   }
   return specifiers;
+}
+
+/** Record an `app` diagnosis and enforce `APP_FAILURE_POLICY` when emitting. */
+export function handleAppDiagnosis(
+  diagnoses: AttributedContributionDiagnosis[],
+  identity: ContributionIdentity,
+  fullyQualifiedId: string,
+  diagnosis: AttributedContributionDiagnosis['diagnosis'],
+  diagnoseMode: boolean,
+): void {
+  diagnoses.push({
+    installationId: identity.installationId,
+    mountId: identity.mountId,
+    packageName: identity.packageName,
+    fullyQualifiedId,
+    diagnosis,
+  });
+  if (!diagnoseMode && failsInstall(APP_FAILURE_POLICY, diagnosis.state)) {
+    throw new FrontendEmissionError(
+      'diagnosis-blocked',
+      `Contribution "${fullyQualifiedId}" failed zone resolution with state "${diagnosis.state}".`,
+    );
+  }
+}
+
+/** Append an attributed `load-failure` diagnosis in read-only diagnostic mode. */
+export function recordAppLoadFailure(
+  diagnoses: AttributedContributionDiagnosis[],
+  identity: ContributionIdentity,
+  fullyQualifiedId: string | undefined,
+  message: string,
+): void {
+  diagnoses.push({
+    installationId: identity.installationId,
+    mountId: identity.mountId,
+    packageName: identity.packageName,
+    ...(fullyQualifiedId ? { fullyQualifiedId } : {}),
+    diagnosis: {
+      state: 'load-failure',
+      ...(fullyQualifiedId ? { fullyQualifiedId } : {}),
+      message,
+    },
+  });
 }

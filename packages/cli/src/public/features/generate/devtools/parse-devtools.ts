@@ -15,7 +15,7 @@ import {
   type findIdentityCollisions,
 } from '@netscript/devtools-core';
 import type { FileSystemPort } from '../../../../kernel/ports/file-system-port.ts';
-import type { LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
+import type { AttributedMissingExport, LoadedPluginEnvelopes } from '../replace-set/contracts.ts';
 import { resolvePluginSubpathSpecifier } from '../replace-set/subpath-resolver.ts';
 import { compareCodeUnits, isPlainRecord } from '../replace-set/replace-set-fs.ts';
 import { DEFAULT_DEVTOOLS_ROUTE_BASE, DevToolsEmissionError } from './contracts.ts';
@@ -223,9 +223,21 @@ export async function resolveDevToolsSubpath(
   moduleRef: string,
   subject: string,
   fs: FileSystemPort,
-): Promise<string> {
+  missingExports?: AttributedMissingExport[],
+): Promise<string | undefined> {
   const resolved = await resolvePluginSubpathSpecifier(plugin.declared, moduleRef, fs);
   if (!resolved.ok) {
+    if (missingExports) {
+      missingExports.push({
+        installationId: plugin.identity.installationId,
+        mountId: plugin.identity.mountId,
+        packageName: plugin.identity.packageName,
+        fullyQualifiedId: subject,
+        moduleRef,
+        message: resolved.message,
+      });
+      return undefined;
+    }
     throw new DevToolsEmissionError(
       'missing-export',
       `DevTools contribution "${subject}": ${resolved.message}`,
