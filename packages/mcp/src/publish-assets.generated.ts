@@ -2,7 +2,7 @@
 // Do not edit by hand. Run `deno task gen:publish-assets`.
 
 /** Version of the published MCP package. */
-export const MCP_PACKAGE_VERSION: string = '0.0.10';
+export const MCP_PACKAGE_VERSION: string = '0.0.11';
 
 /** Published MCP README embedded as the default documentation corpus. */
 const MCP_PACKAGE_README_GZIP_BASE64: string =
@@ -348,5 +348,5 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
     ],
     sourceBytes: 3738694,
     documentCount: 325,
-    sha256: '42fb09e34216f24096fb088e6e0d31e4f4b9e076cf911997d7833fba719588fa',
+    sha256: '0ddcbdcde90a543acfc9224c709117a904200ab5470e68da1073010260e1e8e6',
   };
