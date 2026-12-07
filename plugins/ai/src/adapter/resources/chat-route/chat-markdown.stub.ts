@@ -56,43 +56,83 @@ function renderInline(text: string): ComponentChildren[] {
   });
 }
 
+function matchFenceStart(line: string): string | null {
+  const match = /^\`\`\`(.*)$/.exec(line);
+  if (!match) return null;
+  const info = match[1].trim();
+  return info.split(/\\s+/)[0] ?? '';
+}
+
+function isFenceEnd(line: string): boolean {
+  return /^\`\`\`\\s*$/.test(line);
+}
+
+function matchHeading(
+  line: string,
+): { readonly level: 1 | 2 | 3 | 4 | 5 | 6; readonly text: string } | null {
+  const match = /^(#{1,6})\\s+(.*)$/.exec(line);
+  if (!match) return null;
+  const text = match[2].trim();
+  if (text.length === 0) return null;
+  return {
+    level: match[1].length as 1 | 2 | 3 | 4 | 5 | 6,
+    text,
+  };
+}
+
+function isUnorderedListItem(line: string): boolean {
+  return /^[-*+]\\s+/.test(line);
+}
+
+function isOrderedListItem(line: string): boolean {
+  return /^\\d+\\.\\s+/.test(line);
+}
+
+function isBlockStarter(line: string): boolean {
+  return (
+    matchFenceStart(line) !== null ||
+    matchHeading(line) !== null ||
+    isUnorderedListItem(line) ||
+    isOrderedListItem(line)
+  );
+}
+
 function parseBlocks(source: string): readonly MarkdownBlock[] {
-  const lines = source.replace(/\\r\\n/g, '\\n').split('\\n');
+  const lines = source.replace(/\\r\\n?/g, '\\n').split('\\n');
   const blocks: MarkdownBlock[] = [];
   let index = 0;
 
   while (index < lines.length) {
+    const startIndex = index;
     const line = lines[index];
     if (line.trim().length === 0) {
       index += 1;
       continue;
     }
 
-    const fenceMatch = /^\`\`\`([^\\s]*)\\s*$/.exec(line);
-    if (fenceMatch) {
-      const language = fenceMatch[1] ?? '';
+    const fenceLanguage = matchFenceStart(line);
+    if (fenceLanguage !== null) {
       const codeLines: string[] = [];
       index += 1;
-      while (index < lines.length && !/^\`\`\`\\s*$/.test(lines[index])) {
+      while (index < lines.length && !isFenceEnd(lines[index])) {
         codeLines.push(lines[index]);
         index += 1;
       }
       if (index < lines.length) index += 1;
-      blocks.push({ kind: 'code', language, code: codeLines.join('\\n') });
+      blocks.push({ kind: 'code', language: fenceLanguage, code: codeLines.join('\\n') });
       continue;
     }
 
-    const headingMatch = /^(#{1,6})\\s+(.+)$/.exec(line);
-    if (headingMatch) {
-      const level = headingMatch[1].length as 1 | 2 | 3 | 4 | 5 | 6;
-      blocks.push({ kind: 'heading', level, text: headingMatch[2].trim() });
+    const heading = matchHeading(line);
+    if (heading !== null) {
+      blocks.push({ kind: 'heading', level: heading.level, text: heading.text });
       index += 1;
       continue;
     }
 
-    if (/^[-*+]\\s+/.test(line)) {
+    if (isUnorderedListItem(line)) {
       const items: string[] = [];
-      while (index < lines.length && /^[-*+]\\s+/.test(lines[index])) {
+      while (index < lines.length && isUnorderedListItem(lines[index])) {
         items.push(lines[index].replace(/^[-*+]\\s+/, '').trim());
         index += 1;
       }
@@ -100,9 +140,9 @@ function parseBlocks(source: string): readonly MarkdownBlock[] {
       continue;
     }
 
-    if (/^\\d+\\.\\s+/.test(line)) {
+    if (isOrderedListItem(line)) {
       const items: string[] = [];
-      while (index < lines.length && /^\\d+\\.\\s+/.test(lines[index])) {
+      while (index < lines.length && isOrderedListItem(lines[index])) {
         items.push(lines[index].replace(/^\\d+\\.\\s+/, '').trim());
         index += 1;
       }
@@ -114,15 +154,18 @@ function parseBlocks(source: string): readonly MarkdownBlock[] {
     while (
       index < lines.length &&
       lines[index].trim().length > 0 &&
-      !/^\`\`\`/.test(lines[index]) &&
-      !/^#{1,6}\\s+/.test(lines[index]) &&
-      !/^[-*+]\\s+/.test(lines[index]) &&
-      !/^\\d+\\.\\s+/.test(lines[index])
+      (index === startIndex || !isBlockStarter(lines[index]))
     ) {
       paragraphLines.push(lines[index].trim());
       index += 1;
     }
-    blocks.push({ kind: 'paragraph', text: paragraphLines.join(' ') });
+    // Guarantee progress on every outer iteration so no malformed line can loop.
+    if (index === startIndex) {
+      index += 1;
+    }
+    if (paragraphLines.length > 0) {
+      blocks.push({ kind: 'paragraph', text: paragraphLines.join(' ') });
+    }
   }
 
   return blocks;

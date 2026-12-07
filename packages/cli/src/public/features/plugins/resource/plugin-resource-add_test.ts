@@ -194,12 +194,14 @@ Deno.test('one generator, two callers: ai chat-route from plugin scaffold and pl
     );
     assertStringIncludes(
       await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/islands/ChatIsland.tsx')),
-      'createNetScriptChatConnection',
+      "CHAT_STREAM_ENDPOINT = '/api/ai/chat-stream'",
     );
-    assertStringIncludes(
-      await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/routes/api/ai/chat-stream.ts')),
-      '/api/plugins/ai/chat',
+    const streamRouteSource = await Deno.readTextFile(
+      join(wsResourceAdd.root, 'apps/web/routes/api/ai/chat-stream.ts'),
     );
+    assertStringIncludes(streamRouteSource, 'handleChatRequest');
+    assertStringIncludes(streamRouteSource, 'aiContractV1');
+    assertEquals(streamRouteSource.includes('/api/plugins/ai/chat'), false);
     assertStringIncludes(
       await Deno.readTextFile(join(wsResourceAdd.root, 'apps/web/components/ui/chat-markdown.tsx')),
       'ChatMarkdown',

@@ -3,7 +3,7 @@
 export const VALIDATE_AI_CHAT_ROUTE_SCRIPT = [
   'const projectRoot = Deno.args[0];',
   'if (!projectRoot) throw new Error("project root argument is required");',
-  'const route = await import(`file://${projectRoot}/ai/routes/chat-stream.ts`);',
+  'const route = await import(`file://${projectRoot}/ai/routes/api/ai/chat-stream.ts`);',
   'const composition = await import(`file://${projectRoot}/ai/ai.ts`);',
   'if (typeof route.handler !== "function") throw new Error("AI chat-stream handler is not exported");',
   'if (typeof route.aiRouter !== "object" || route.aiRouter === null) {',

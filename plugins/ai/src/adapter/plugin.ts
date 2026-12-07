@@ -20,13 +20,11 @@ import {
   DEFAULT_BARREL_INPUT,
   DEFAULT_CHAT_ROUTE_INPUT,
   DEFAULT_MODELS_INPUT,
-  DEFAULT_STREAM_PROXY_INPUT,
   DEFAULT_TOOL_INPUT,
   emitMcpRegistry,
   EMPTY_BARREL_INPUT,
   emptyBarrelScaffolder,
   modelsScaffolder,
-  streamProxyScaffolder,
   threadStoreResource,
   toolResource,
 } from './resources/mod.ts';
@@ -120,11 +118,6 @@ export const aiStarterResources: readonly InstallStarterResource[] = [
     // Structural: the empty MCP registry is imported by full sample installs and supports later adds.
     scaffolder: { name: 'mcp-registry', emit: () => [emitMcpRegistry([])] },
     input: {},
-  },
-  {
-    scaffolder: streamProxyScaffolder,
-    input: DEFAULT_STREAM_PROXY_INPUT,
-    samples: { kind: 'omit' },
   },
   {
     scaffolder: chatRouteResource.scaffolder,

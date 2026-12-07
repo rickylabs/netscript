@@ -35,8 +35,8 @@ function resolveStarterPath(
 /**
  * Emits the app-owned multi-artifact AI chat starter:
  * - `routes/chat.tsx` — thin server-rendered Fresh route mounting `ChatIsland`
- * - `islands/ChatIsland.tsx` — hydrated interactive chat island
- * - `routes/api/ai/chat-stream.ts` — API stream route forwarding only to `/api/plugins/ai/chat`
+ * - `islands/ChatIsland.tsx` — hydrated interactive chat island streaming from `/api/ai/chat-stream`
+ * - `routes/api/ai/chat-stream.ts` — in-process POST API route running the workspace agent loop
  * - `components/ui/chat-markdown.tsx` — self-contained app-owned Markdown renderer
  *
  * When invoked with an `AppTarget`, every artifact lands under `<target.app>/...` (or the root

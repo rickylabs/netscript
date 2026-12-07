@@ -71,7 +71,6 @@ Deno.test({
         const omitted of [
           'ai/tools/echo.ts',
           'ai/agents/assistant.ts',
-          'ai/routes/chat-stream.ts',
           'ai/routes/chat.tsx',
           'ai/islands/ChatIsland.tsx',
           'ai/routes/api/ai/chat-stream.ts',
