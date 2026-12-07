@@ -1,6 +1,13 @@
 import { assertEquals } from '@std/assert';
+import type {
+  NetScriptMcpUiResourceCsp,
+  NetScriptMcpUiResourceMeta,
+  NetScriptMcpUiResourcePermissions,
+} from '../../contracts/src/mcp/ui-resources.ts';
+import type { ConcreteRedactedSecretHandle } from '../../ai/src/a2ui/domain/security.ts';
 import {
-  type APP_CONTRIBUTION_KINDS,
+  type A2uiCatalogUri,
+  APP_CONTRIBUTION_KINDS,
   APP_NAV_ZONE_IDS,
   APP_ZONE_IDS,
   type AppContributionEnvelope,
@@ -10,11 +17,19 @@ import {
   type AppZoneContextMap,
   type AppZoneId,
   type ContributionEnvelope,
+  type FrontendKindRegistry,
+  type MCP_APP_CSP_KEYS,
+  type MCP_APP_PERMISSION_KEYS,
+  type McpAppResourceCsp,
+  type McpAppResourcePermissions,
+  type McpAppResourceUiMeta,
+  type McpAppResourceUri,
   type NS_UI_WIDGET_HINTS,
   type NsUiWidgetHint,
   type PLUGIN_HEALTH_STATUSES,
   type PluginHealthStatus,
   type PortableRouteDataContext,
+  type RedactedSecretHandle,
   type ZoneContribution,
   type ZoneDataLoader,
 } from '../mod.ts';
@@ -31,6 +46,21 @@ const kindMapIsDiscriminated: Equals<
 const widgetsAreClosed: Equals<(typeof NS_UI_WIDGET_HINTS)[number], NsUiWidgetHint> = true;
 const healthIsClosed: Equals<(typeof PLUGIN_HEALTH_STATUSES)[number], PluginHealthStatus> = true;
 const zoneIdIsNotWidened: Equals<AppZoneId, string> = false;
+const catalogUriIsNotWidened: Equals<A2uiCatalogUri, string> = false;
+const resourceUriIsNotWidened: Equals<McpAppResourceUri, string> = false;
+const cspKeysAreClosed: Equals<(typeof MCP_APP_CSP_KEYS)[number], keyof McpAppResourceCsp> = true;
+const permissionKeysAreClosed: Equals<
+  (typeof MCP_APP_PERMISSION_KEYS)[number],
+  keyof McpAppResourcePermissions
+> = true;
+const contractsCspCompatible: NetScriptMcpUiResourceCsp extends McpAppResourceCsp ? true : false =
+  true;
+const contractsPermissionsCompatible: NetScriptMcpUiResourcePermissions extends
+  McpAppResourcePermissions ? true : false = true;
+const contractsUiMetaCompatible: NetScriptMcpUiResourceMeta extends McpAppResourceUiMeta ? true
+  : false = true;
+const concreteSecretHandleMatchesAi: Equals<RedactedSecretHandle, ConcreteRedactedSecretHandle> =
+  true;
 const appEnvelopeIsSpineEnvelope: AppContributionEnvelope extends ContributionEnvelope ? true
   : false = true;
 // A zone loader receives exactly the context its zone declares.
@@ -53,14 +83,43 @@ Deno.test('surface: app vocabularies are const-derived, closed, and never widene
       kindMapIsDiscriminated,
       widgetsAreClosed,
       healthIsClosed,
+      cspKeysAreClosed,
+      permissionKeysAreClosed,
+      contractsCspCompatible,
+      contractsPermissionsCompatible,
+      contractsUiMetaCompatible,
+      concreteSecretHandleMatchesAi,
       appEnvelopeIsSpineEnvelope,
       loaderIsTyped,
       zoneIsNarrowed,
       loaderContextKeys,
     ],
-    Array(11).fill(true),
+    Array(17).fill(true),
   );
-  assertEquals(zoneIdIsNotWidened, false);
+  assertEquals([zoneIdIsNotWidened, catalogUriIsNotWidened, resourceUriIsNotWidened], [
+    false,
+    false,
+    false,
+  ]);
+  assertEquals([...APP_CONTRIBUTION_KINDS], [
+    'route',
+    'zone',
+    'descriptor',
+    'island',
+    'nav',
+    'procedure',
+    'a2ui-catalog',
+    'mcp-app-resource',
+  ]);
+  const renderers = new Map<string, string>();
+  const registry: FrontendKindRegistry<string> = {
+    register: (kind, renderer) => void renderers.set(kind, renderer),
+    resolve: (kind) => renderers.get(kind),
+  };
+  registry.register('a2ui-catalog', 'a2ui-renderer');
+  registry.register('mcp-app-resource', 'mcp-app-renderer');
+  assertEquals(registry.resolve('a2ui-catalog'), 'a2ui-renderer');
+  assertEquals(registry.resolve('mcp-app-resource'), 'mcp-app-renderer');
   for (const id of [...APP_ZONE_IDS, ...APP_NAV_ZONE_IDS]) {
     assertEquals(/\/v[1-9][0-9]*$/.test(id), true, id);
   }

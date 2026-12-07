@@ -7,6 +7,8 @@
  * @module
  */
 
+import { ContributionContractError } from '@netscript/devtools-core';
+
 /**
  * The sentinel every redacted secret handle carries.
  *
@@ -136,6 +138,114 @@ function readHandlePresence(value: unknown): boolean | undefined {
   if (fields.get('sentinel') !== REDACTED_SECRET_SENTINEL) return undefined;
   const isSet = fields.get('isSet');
   return typeof isSet === 'boolean' ? isSet : undefined;
+}
+
+const SECRET_METADATA_KEY_PATTERN =
+  /(?:(?:^|[_-])?(?:password|passwd|secret|api[_-]?key|api[_-]?token|private[_-]?key|access[_-]?token|refresh[_-]?token|bearer[_-]?token|auth[_-]?token|session[_-]?token|id[_-]?token|proxy[_-]?authorization)$|^authorization$|^set[_-]?cookie$|^cookie$|^token$)/i;
+
+const SECRET_METADATA_VALUE_PATTERN =
+  /(?:^|[\s=:,"'({\[])(?:sk-[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|[Bb][Ee][Aa][Rr][Ee][Rr]\s+[A-Za-z0-9._~+/=-]{16,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/;
+
+function ownDataProperty(value: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+}
+
+/**
+ * Assert fail-closed that contribution metadata contains no unredacted secret values, sensitive
+ * credential fields, unredacted wrappers, or malformed secret handles.
+ *
+ * Exact presence-only {@linkcode RedactedSecretHandle} objects (verified via
+ * {@linkcode isRedactedSecretHandle}) pass cleanly. Any handle carrying smuggled extra fields
+ * (enumerable, non-enumerable, or symbol), accessors, unredacted sensitive keys, or raw
+ * secret-shaped strings throws {@linkcode ContributionContractError} (`'invalid-contribution'`)
+ * without echoing secret values.
+ *
+ * @param value Metadata value to inspect recursively (cycle-safe, getter-safe).
+ * @param subject Contribution or plugin identifier named in errors.
+ * @throws {ContributionContractError} With code `'invalid-contribution'` on any secret violation.
+ * @example Accept exact redacted handles and reject raw secrets
+ * ```ts
+ * import {
+ *   assertNoUnredactedMetadataSecrets,
+ *   createRedactedSecretHandle,
+ * } from '@netscript/plugin-frontend-core';
+ *
+ * assertNoUnredactedMetadataSecrets({ apiKey: createRedactedSecretHandle(true) }, 'catalog');
+ * ```
+ */
+export function assertNoUnredactedMetadataSecrets(value: unknown, subject?: string): void {
+  const prefix = subject ? `"${subject}" ` : '';
+  const seen = new WeakSet<object>();
+
+  function fail(message: string): never {
+    throw new ContributionContractError('invalid-contribution', `${prefix}${message}`, subject);
+  }
+
+  const walk = (node: unknown, path: string): void => {
+    if (node === null || node === undefined) return;
+    if (typeof node === 'string') {
+      if (SECRET_METADATA_VALUE_PATTERN.test(node)) {
+        fail(`unredacted secret-shaped value blocked at "${path}"`);
+      }
+      return;
+    }
+    if (typeof node !== 'object') return;
+    if (seen.has(node)) return;
+    seen.add(node);
+
+    if (isRedactedSecretHandle(node)) return;
+
+    if (Array.isArray(node)) {
+      for (const key of Reflect.ownKeys(node)) {
+        if (typeof key !== 'string') {
+          fail(`symbol metadata property blocked at "${path}"`);
+        }
+        if (key === 'length') continue;
+        const descriptor = Object.getOwnPropertyDescriptor(node, key);
+        if (descriptor === undefined || !('value' in descriptor)) {
+          fail(`accessor property "${key}" blocked at "${path}/${key}"`);
+        }
+        walk(descriptor.value, `${path}/${key}`);
+      }
+      return;
+    }
+
+    if (
+      Object.hasOwn(node, '__nsSecretHandle') ||
+      ownDataProperty(node, 'sentinel') === REDACTED_SECRET_SENTINEL ||
+      ownDataProperty(node, 'kind') === 'redacted-secret'
+    ) {
+      fail(`malformed redacted secret handle blocked at "${path}"`);
+    }
+    if (
+      ownDataProperty(node, '__secret') === true ||
+      ownDataProperty(node, 'redacted') === false
+    ) {
+      fail(`unredacted secret wrapper blocked at "${path}"`);
+    }
+
+    for (const key of Reflect.ownKeys(node)) {
+      if (typeof key !== 'string') {
+        fail(`symbol metadata property blocked at "${path}"`);
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(node, key);
+      if (descriptor === undefined || !('value' in descriptor)) {
+        fail(`accessor property "${key}" blocked at "${path}/${key}"`);
+      }
+      const child = descriptor.value;
+      const childPath = `${path}/${key}`;
+      if (SECRET_METADATA_KEY_PATTERN.test(key)) {
+        const isSafeEmpty = child === null || child === undefined || child === '';
+        if (!isSafeEmpty && !isRedactedSecretHandle(child)) {
+          fail(`unredacted secret field "${key}" blocked at "${childPath}"`);
+        }
+      }
+      walk(child, childPath);
+    }
+  };
+
+  walk(value, '');
 }
 
 /**

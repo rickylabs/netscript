@@ -68,6 +68,22 @@ const descriptorInput = {
   schema: { type: 'object' },
 };
 const descriptor = { kind: 'descriptor', ...descriptorInput };
+const a2uiCatalog = {
+  kind: 'a2ui-catalog',
+  id: 'cards',
+  apiMajor: 1,
+  title: 'Cards',
+  catalogUri: 'a2ui://workers/cards/v1',
+  catalogSchemaExport: './a2ui/catalog',
+};
+const mcpAppResource = {
+  kind: 'mcp-app-resource',
+  id: 'editor',
+  apiMajor: 1,
+  title: 'Editor',
+  resourceUri: 'ui://workers/editor',
+  htmlAssetExport: './mcp-apps/editor',
+};
 
 /** A Standard Schema look-alike that holds a function, so it is never portable data. */
 const fakeStandard = () => ({ version: 1, vendor: 'fake', validate: () => ({ value: null }) });
@@ -142,6 +158,22 @@ Deno.test('~standard outside a schema slot is plain data: a fake schema there is
     [
       'tab',
       () => describeInput({ ...descriptorInput, tabs: [{ ...tab, '~standard': fakeStandard() }] }),
+    ],
+    [
+      'a2uiCatalog',
+      () =>
+        define({
+          pluginKind: 'workers',
+          a2uiCatalogs: [{ ...a2uiCatalog, '~standard': fakeStandard() }],
+        }),
+    ],
+    [
+      'mcpAppResource',
+      () =>
+        define({
+          pluginKind: 'workers',
+          mcpAppResources: [{ ...mcpAppResource, '~standard': fakeStandard() }],
+        }),
     ],
   ];
   for (const [label, run] of placements) expectInvalid(run, label);

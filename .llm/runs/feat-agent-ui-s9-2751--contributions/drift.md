@@ -1,0 +1,5 @@
+# Drift Log: Agent UI S9 (#2751)
+
+- **Contract / Doctrine / Debt Drift:** None (`DEBT_ACCEPTED`: none; zero changes to `scaffold.plugin.json` schema; zero runtime imports in `packages/plugin-frontend-core`; zero new F-1/F-16 warnings).
+- **Minor Plan-to-Implementation File Split:** Split the planned `packages/plugin-frontend-core/src/internal/agent-ui-checks.ts` into two single-purpose modules (`src/internal/agent-ui-uris.ts` at 342 lines and `src/internal/mcp-app-meta.ts` at 188 lines) to stay comfortably under the 500-line F-1 cap and avoid circular imports with `authoring-checks.ts`.
+- **Additional Generated Carriers Refreshed:** Updating `docs/site/reference/plugin-frontend-core/index.md` and `packages/plugin-frontend-core/README.md` also required refreshing `packages/mcp/src/infrastructure/docs/agent-docs-prose.generated.ts` (`deno task gen:agent-docs-prose`) and `packages/mcp/src/publish-assets.generated.ts` (`deno task gen:publish-assets`) in addition to `export-surface-corpus.generated.ts`.

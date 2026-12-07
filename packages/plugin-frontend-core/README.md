@@ -96,14 +96,16 @@ console.log(JSON.stringify(handle));
 
 ## Contribution kinds
 
-| Kind         | Purpose                                                                                         |
-| ------------ | ----------------------------------------------------------------------------------------------- |
-| `route`      | A page with a portable loader, an optional view, and optional size budgets                      |
-| `zone`       | A view rendered into one typed host zone                                                        |
-| `descriptor` | A schema with `x-ns-ui` hints, rendered into an app zone or the inspector sections target       |
-| `island`     | A client island module, named by a relative `moduleSpec`, with an optional size budget          |
-| `nav`        | A navigation entry in a sidebar, top bar, or spaces zone                                        |
-| `procedure`  | A request for a gateway procedure the plugin's views call; the host decides whether to grant it |
+| Kind               | Purpose                                                                                                             |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `route`            | A page with a portable loader, an optional view, and optional size budgets                                          |
+| `zone`             | A view rendered into one typed host zone                                                                            |
+| `descriptor`       | A schema with `x-ns-ui` hints, rendered into an app zone or the inspector sections target                           |
+| `island`           | A client island module, named by a relative `moduleSpec`, with an optional size budget                              |
+| `nav`              | A navigation entry in a sidebar, top bar, or spaces zone                                                            |
+| `procedure`        | A request for a gateway procedure the plugin's views call; the host decides whether to grant it                     |
+| `a2ui-catalog`     | An A2UI v1.0 catalog URI, framework-free catalog schema export, optional macro/renderer exports, and metadata       |
+| `mcp-app-resource` | A `ui://` MCP App HTML resource, asset export, `_meta.ui` CSP/permissions, optional procedure binding, and metadata |
 
 Every contribution carries `apiMajor`; the versioning and deprecation rules are the spine's,
 described in the

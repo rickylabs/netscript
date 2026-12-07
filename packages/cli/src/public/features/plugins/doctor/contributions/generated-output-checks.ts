@@ -157,7 +157,9 @@ function countContributionsForMount(
     appPlan.descriptors.filter((item) => item.identity.mountId === mountId).length +
     appPlan.islands.filter((item) => item.identity.mountId === mountId).length +
     appPlan.nav.filter((item) => item.identity.mountId === mountId).length +
-    appPlan.procedures.filter((item) => item.identity.mountId === mountId).length;
+    appPlan.procedures.filter((item) => item.identity.mountId === mountId).length +
+    appPlan.a2uiCatalogs.filter((item) => item.identity.mountId === mountId).length +
+    appPlan.mcpAppResources.filter((item) => item.identity.mountId === mountId).length;
 }
 
 /** Evaluate orphan/stale generated output and staging residue checks for both families. */

@@ -112,6 +112,21 @@ Each context-bearing zone id maps to the JSON-serializable context its views and
 | `NavContribution` | interface | A `nav` contribution: one navigation entry. |
 | `NavTarget` | type | Where a `nav` entry points. |
 | `ProcedureContribution` | interface | A `procedure` contribution: a request that the host gateway expose one procedure of the plugin's own contract to the browser. |
+| `A2uiCatalogUri` | type | Canonical URI identifying an A2UI v1.0 catalog (`a2ui://...` or `https://...`). |
+| `A2uiCatalogContribution` | interface | An `a2ui-catalog` contribution: declares a plugin's A2UI v1.0 catalog URI, schema export, optional macro/renderer exports, and secret-checked metadata. |
+| `McpAppResourceUri` | type | Canonical `ui://` URI identifying an MCP App HTML resource. |
+| `MCP_APP_CSP_KEYS` | const | Closed list of CSP directive keys accepted on an MCP App resource's `_meta.ui.csp`. |
+| `MCP_APP_PERMISSION_KEYS` | const | Closed list of browser permission keys accepted on an MCP App resource's `_meta.ui.permissions`. |
+| `McpAppResourceCsp` | interface | Content Security Policy origin allowlists declared on an MCP App resource's `_meta.ui.csp`. |
+| `McpAppResourcePermissions` | interface | Sandbox browser permissions declared on an MCP App resource's `_meta.ui.permissions`. |
+| `McpAppResourceUiMeta` | interface | Resource-level `_meta.ui` security and rendering metadata on an `McpAppResourceContribution`. |
+| `McpAppResourceMeta` | interface | Wire-compatible `_meta` envelope carried by an `McpAppResourceContribution`. |
+| `McpAppResourceContribution` | interface | An `mcp-app-resource` contribution: declares a plugin's `ui://` MCP App HTML resource, HTML asset export, `_meta.ui` CSP/permissions, optional procedure binding, and metadata. |
+| `isValidA2uiCatalogUri` | function | Report whether a value is a valid A2UI v1.0 catalog URI (`a2ui://...` or `https://...`). |
+| `assertValidA2uiCatalogUri` | function | Assert that a value is a valid A2UI v1.0 catalog URI (`a2ui://...` or `https://...`). |
+| `isValidMcpAppResourceUri` | function | Report whether a value is a valid `ui://` MCP App resource URI. |
+| `assertValidMcpAppResourceUri` | function | Assert that a value is a valid `ui://` MCP App resource URI. |
+| `assertValidMcpAppResourceMeta` | function | Validate an MCP App resource's optional `_meta` block (`_meta.ui.csp`, `_meta.ui.permissions`, `_meta.ui.prefersBorder`, `_meta.ui.domain`) fail-closed. |
 | `FrontendKindRegistry` | interface | Typed renderer registry a host populates at composition. |
 
 ## Descriptors and field hints
@@ -143,6 +158,7 @@ A secret crosses to the browser only as a presence-only handle. Edits come back 
 | `createRedactedSecretHandle` | function | Create a frozen presence-only handle. |
 | `isRedactedSecretHandle` | function | Report whether `value` is exactly a presence-only handle: a plain object whose own properties are exactly the three handle fields, each an enumerable data property with the right value. |
 | `snapshotRedactedSecretHandle` | function | Re-create a received handle as a fresh, frozen, canonical handle before serializing it. |
+| `assertNoUnredactedMetadataSecrets` | function | Assert fail-closed that contribution metadata contains no unredacted secret values, sensitive credential fields, unredacted wrappers, or malformed secret handles. |
 | `SECRET_FIELD_SUBMISSION_MODES` | const | Every `SecretFieldSubmission` mode. |
 | `SecretFieldSubmission` | type | Server-side interpretation of a write-only secret field, the union `resolveSecretFieldSubmission` from `@netscript/fresh-ui/interactive` returns. |
 

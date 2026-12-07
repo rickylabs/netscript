@@ -10,8 +10,14 @@
 import { ContributionContractError, isContributionId } from '@netscript/devtools-core';
 import type { AppContributionBase, FrontendBudgets, FrontendRequires } from './app-family.ts';
 import { type DescriptorSchema, INSPECTOR_SECTIONS_TARGET } from './descriptor.ts';
+import { assertNoUnredactedMetadataSecrets } from './secrets.ts';
 import { isPlainRecord, isPortableJson, isStandardSchema, ownField } from './snapshot.ts';
 import { APP_NAV_ZONE_IDS, APP_ZONE_IDS } from './zones.ts';
+import {
+  assertValidA2uiCatalogUri,
+  assertValidMcpAppResourceUri,
+} from '../../internal/agent-ui-uris.ts';
+import { assertValidMcpAppResourceMeta } from '../../internal/mcp-app-meta.ts';
 
 /**
  * Describe an untrusted value for an error message without converting it: strings are quoted,
@@ -255,7 +261,47 @@ const KIND_FIELD_CHECKS: ReadonlyMap<string, KindFieldCheck> = new Map<string, K
     assertNonEmptyField(procedure, 'procedureId', procedure.id);
     assertNonEmptyField(procedure, 'owningService', procedure.id);
   }],
+  ['a2ui-catalog', (catalog) => {
+    assertValidA2uiCatalogUri(ownField(catalog, 'catalogUri'), catalog.id);
+    assertModuleRefFields(catalog, {
+      catalogSchemaExport: true,
+      macroExport: false,
+      rendererExport: false,
+    });
+    assertOptionalMetadataRecord(catalog);
+    assertNoUnredactedMetadataSecrets(catalog, catalog.id);
+  }],
+  ['mcp-app-resource', (resource) => {
+    assertValidMcpAppResourceUri(ownField(resource, 'resourceUri'), resource.id);
+    assertModuleRefFields(resource, { htmlAssetExport: true });
+    assertValidMcpAppResourceMeta(ownField(resource, '_meta'), resource.id);
+    const procedureId = ownField(resource, 'procedureId');
+    const owningService = ownField(resource, 'owningService');
+    if (procedureId !== undefined && !isNonEmptyString(procedureId)) {
+      throw invalid(`"${resource.id}" procedureId must be a non-empty string`, resource.id);
+    }
+    if (owningService !== undefined) {
+      if (!isNonEmptyString(owningService)) {
+        throw invalid(`"${resource.id}" owningService must be a non-empty string`, resource.id);
+      }
+      if (procedureId === undefined) {
+        throw invalid(
+          `"${resource.id}" owningService requires procedureId to be specified`,
+          resource.id,
+        );
+      }
+    }
+    assertOptionalMetadataRecord(resource);
+    assertNoUnredactedMetadataSecrets(resource, resource.id);
+  }],
 ]);
+
+function assertOptionalMetadataRecord(contribution: AppContributionBase): void {
+  const metadata = ownField(contribution, 'metadata');
+  if (metadata !== undefined && !isPlainRecord(metadata)) {
+    throw invalid(`"${contribution.id}" metadata must be a plain object`, contribution.id);
+  }
+}
 
 function assertMember(
   contribution: AppContributionBase,

@@ -3,11 +3,11 @@
  * family on the shared contribution spine.
  *
  * A plugin describes its UI as data. {@linkcode defineFrontend} compiles routes, typed zone views,
- * schema descriptors, islands, nav entries, and procedure requests into one validated `app`
- * envelope; {@linkcode defineAppDescriptor} builds a descriptor whose schema carries canonical
- * `x-ns-ui` hints for the host to render. Data loaders are framework-free
- * ({@linkcode PortableRouteLoader}), secrets cross to the browser only as presence-only
- * {@linkcode RedactedSecretHandle}s, and the host reads installations through the
+ * schema descriptors, islands, nav entries, procedure requests, A2UI v1.0 catalogs, and MCP App
+ * resources into one validated `app` envelope; {@linkcode defineAppDescriptor} builds a descriptor
+ * whose schema carries canonical `x-ns-ui` hints for the host to render. Data loaders are
+ * framework-free ({@linkcode PortableRouteLoader}), secrets cross to the browser only as
+ * presence-only {@linkcode RedactedSecretHandle}s, and the host reads installations through the
  * {@linkcode FrontendPluginCatalog} contract.
  *
  * The spine (`ContributionEnvelope`, `ContributionIdentity`, `orderContributions`, the six-state

@@ -33,8 +33,10 @@ import {
   type AttributedContributionDiagnosis,
   FRONTEND_GATEWAY_PREFIX,
   FrontendEmissionError,
+  type ResolvedAppA2uiCatalog,
   type ResolvedAppDescriptor,
   type ResolvedAppIsland,
+  type ResolvedAppMcpAppResource,
   type ResolvedAppNav,
   type ResolvedAppProcedure,
   type ResolvedAppRoute,
@@ -74,6 +76,8 @@ export interface AppPlanAccumulator {
   readonly rawNav: Map<string, ResolvedAppNav[]>;
   readonly islands: ResolvedAppIsland[];
   readonly procedures: ResolvedAppProcedure[];
+  readonly a2uiCatalogs: ResolvedAppA2uiCatalog[];
+  readonly mcpAppResources: ResolvedAppMcpAppResource[];
 }
 
 /** Validate shared base fields (`kind`, `id`, `apiMajor`, `order`, `title`) of an `app` item. */

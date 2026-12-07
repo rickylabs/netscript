@@ -1,6 +1,7 @@
 /**
- * The `route`, `island`, `nav`, and `procedure` contribution kinds, the closed kind list, and the
- * typed renderer registry. Each kind is its own interface; there is no catch-all contribution type.
+ * The `route`, `island`, `nav`, `procedure`, `a2ui-catalog`, and `mcp-app-resource` contribution
+ * kinds, the closed kind list, and the typed renderer registry. Each kind is its own interface;
+ * there is no catch-all contribution type.
  *
  * @module
  */
@@ -174,6 +175,175 @@ export interface ProcedureContribution extends AppContributionBase {
 }
 
 /**
+ * Canonical URI identifying an A2UI v1.0 catalog (`a2ui://...` or `https://...`).
+ *
+ * @example Valid catalog URI
+ * ```ts
+ * import type { A2uiCatalogUri } from '@netscript/plugin-frontend-core';
+ *
+ * const uri: A2uiCatalogUri = 'a2ui://acme-workflows/cards/v1';
+ * console.log(uri);
+ * ```
+ */
+export type A2uiCatalogUri = `a2ui://${string}` | `https://${string}`;
+
+/**
+ * An `a2ui-catalog` contribution: declares a plugin's A2UI v1.0 catalog URI, framework-free
+ * catalog schema export, optional server-side macro export, optional Fresh/Preact renderer
+ * export, and optional secret-checked metadata.
+ *
+ * @example Declare an A2UI v1.0 catalog contribution
+ * ```ts
+ * import type { A2uiCatalogContribution } from '@netscript/plugin-frontend-core';
+ *
+ * const catalog: A2uiCatalogContribution = {
+ *   kind: 'a2ui-catalog',
+ *   id: 'workflow-cards',
+ *   apiMajor: 1,
+ *   title: 'Workflow Cards Catalog',
+ *   catalogUri: 'a2ui://acme-workflows/cards/v1',
+ *   catalogSchemaExport: './a2ui/catalog',
+ *   macroExport: './a2ui/macros',
+ *   rendererExport: './a2ui/renderer',
+ * };
+ * console.log(catalog.catalogUri);
+ * ```
+ */
+export interface A2uiCatalogContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'a2ui-catalog';
+  /** Canonical A2UI v1.0 catalog URI (`a2ui://...` or `https://...`). */
+  readonly catalogUri: A2uiCatalogUri;
+  /** Framework-free catalog schema export module. */
+  readonly catalogSchemaExport: ModuleRef;
+  /** Optional server-side macro export module. */
+  readonly macroExport?: ModuleRef;
+  /** Optional Fresh/Preact renderer export module. */
+  readonly rendererExport?: ModuleRef;
+  /** Optional portable metadata; verified fail-closed against unredacted secrets. */
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * Canonical `ui://` URI identifying an MCP App HTML resource.
+ *
+ * @example Valid MCP App resource URI
+ * ```ts
+ * import type { McpAppResourceUri } from '@netscript/plugin-frontend-core';
+ *
+ * const uri: McpAppResourceUri = 'ui://acme-whiteboard/editor';
+ * console.log(uri);
+ * ```
+ */
+export type McpAppResourceUri = `ui://${string}`;
+
+/** Closed list of CSP directive keys accepted on an MCP App resource's `_meta.ui.csp`. */
+export const MCP_APP_CSP_KEYS = [
+  'connectDomains',
+  'resourceDomains',
+  'frameDomains',
+  'baseUriDomains',
+] as const;
+
+/** Closed list of browser permission keys accepted on an MCP App resource's `_meta.ui.permissions`. */
+export const MCP_APP_PERMISSION_KEYS = [
+  'camera',
+  'microphone',
+  'geolocation',
+  'clipboardWrite',
+] as const;
+
+/** Content Security Policy origin allowlists declared on an MCP App resource's `_meta.ui.csp`. */
+export interface McpAppResourceCsp {
+  /** Origins allowed for `connect-src` (`fetch`, XHR, WebSocket). */
+  readonly connectDomains?: readonly string[];
+  /** Origins allowed for static resources (`script-src`, `style-src`, `img-src`, `font-src`, `media-src`). */
+  readonly resourceDomains?: readonly string[];
+  /** Origins allowed for nested iframes (`frame-src`). */
+  readonly frameDomains?: readonly string[];
+  /** Origins allowed for document `base-uri`. */
+  readonly baseUriDomains?: readonly string[];
+}
+
+/**
+ * Sandbox browser permissions declared on an MCP App resource's `_meta.ui.permissions`.
+ * Each entry accepts either canonical wire `{}` or a boolean flag.
+ */
+export interface McpAppResourcePermissions {
+  /** Request `camera` Permission Policy delegation. */
+  readonly camera?: boolean | Readonly<Record<string, never>>;
+  /** Request `microphone` Permission Policy delegation. */
+  readonly microphone?: boolean | Readonly<Record<string, never>>;
+  /** Request `geolocation` Permission Policy delegation. */
+  readonly geolocation?: boolean | Readonly<Record<string, never>>;
+  /** Request `clipboard-write` Permission Policy delegation. */
+  readonly clipboardWrite?: boolean | Readonly<Record<string, never>>;
+}
+
+/** Resource-level `_meta.ui` security and rendering metadata on an {@linkcode McpAppResourceContribution}. */
+export interface McpAppResourceUiMeta {
+  /** Per-resource CSP origin allowlists. */
+  readonly csp?: McpAppResourceCsp;
+  /** Per-resource browser capability permissions. */
+  readonly permissions?: McpAppResourcePermissions;
+  /** Visual preference requesting a host-drawn container border. */
+  readonly prefersBorder?: boolean;
+  /** Optional dedicated sandbox origin domain hint. */
+  readonly domain?: string;
+}
+
+/** Wire-compatible `_meta` envelope carried by an {@linkcode McpAppResourceContribution}. */
+export interface McpAppResourceMeta {
+  /** Resource-level MCP Apps UI security and rendering metadata. */
+  readonly ui?: McpAppResourceUiMeta;
+}
+
+/**
+ * An `mcp-app-resource` contribution: declares a plugin's `ui://` MCP App HTML resource,
+ * package-relative HTML asset export, resource-level `_meta.ui` CSP and permission declarations,
+ * optional contract procedure binding, and optional secret-checked metadata.
+ *
+ * @example Declare an MCP App resource contribution
+ * ```ts
+ * import type { McpAppResourceContribution } from '@netscript/plugin-frontend-core';
+ *
+ * const resource: McpAppResourceContribution = {
+ *   kind: 'mcp-app-resource',
+ *   id: 'diagram-editor',
+ *   apiMajor: 1,
+ *   title: 'Interactive Diagram Editor',
+ *   resourceUri: 'ui://acme-whiteboard/editor',
+ *   htmlAssetExport: './mcp-apps/editor',
+ *   _meta: {
+ *     ui: {
+ *       csp: { connectDomains: ['https://assets.example.com'] },
+ *       permissions: { clipboardWrite: {} },
+ *     },
+ *   },
+ *   procedureId: 'saveDiagram',
+ *   owningService: 'whiteboard',
+ * };
+ * console.log(resource.resourceUri);
+ * ```
+ */
+export interface McpAppResourceContribution extends AppContributionBase {
+  /** Kind discriminator. */
+  readonly kind: 'mcp-app-resource';
+  /** Canonical `ui://` MCP App resource URI. */
+  readonly resourceUri: McpAppResourceUri;
+  /** Package-relative export of the HTML asset module. */
+  readonly htmlAssetExport: ModuleRef;
+  /** Optional resource-level MCP Apps security and rendering metadata (`_meta.ui`). */
+  readonly _meta?: McpAppResourceMeta;
+  /** Optional contract procedure name bound to this resource. */
+  readonly procedureId?: string;
+  /** Optional service owning {@linkcode procedureId}. */
+  readonly owningService?: string;
+  /** Optional portable metadata; verified fail-closed against unredacted secrets. */
+  readonly metadata?: Readonly<Record<string, unknown>>;
+}
+
+/**
  * Maps each `app` kind to its contribution interface.
  *
  * @example Look up a kind's interface
@@ -198,16 +368,20 @@ export interface AppContributionKindMap {
   readonly nav: NavContribution;
   /** Gateway procedure requests. */
   readonly procedure: ProcedureContribution;
+  /** A2UI v1.0 component and function catalogs. */
+  readonly 'a2ui-catalog': A2uiCatalogContribution;
+  /** Sandboxed `ui://` MCP App HTML resources. */
+  readonly 'mcp-app-resource': McpAppResourceContribution;
 }
 
 /**
- * The closed list of `app` contribution kinds. A new kind is a new family major.
+ * The closed list of `app` contribution kinds.
  *
  * @example Register a renderer for every kind
  * ```ts
  * import { APP_CONTRIBUTION_KINDS } from '@netscript/plugin-frontend-core';
  *
- * console.log(APP_CONTRIBUTION_KINDS.length); // 6
+ * console.log(APP_CONTRIBUTION_KINDS.length); // 8
  * ```
  */
 export const APP_CONTRIBUTION_KINDS = [
@@ -217,6 +391,8 @@ export const APP_CONTRIBUTION_KINDS = [
   'island',
   'nav',
   'procedure',
+  'a2ui-catalog',
+  'mcp-app-resource',
 ] as const;
 
 /**

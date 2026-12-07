@@ -145,28 +145,64 @@ export interface StructuralRedactedSecretHandle {
   readonly present: boolean;
 }
 
+/** Concrete RFC 0010 presence-only secret handle shape (`@netscript/plugin-frontend-core`). */
+export interface ConcreteRedactedSecretHandle {
+  /** Brand marking the object as an RFC 0010 presence-only secret handle. */
+  readonly __nsSecretHandle: true;
+  /** Fixed redaction sentinel (`'__NS_REDACTED_SECRET__'`). */
+  readonly sentinel: '__NS_REDACTED_SECRET__';
+  /** Whether a value is stored (presence-only; never carries secret material). */
+  readonly isSet: boolean;
+}
+
+const RFC_0010_SECRET_SENTINEL = '__NS_REDACTED_SECRET__' as const;
+
+function ownData(value: object, key: string): unknown {
+  const desc = Object.getOwnPropertyDescriptor(value, key);
+  return desc !== undefined && 'value' in desc ? desc.value : undefined;
+}
+
+function hasExactDataKeys(value: object, expected: readonly string[]): boolean {
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== expected.length) return false;
+  for (const key of keys) {
+    if (typeof key !== 'string' || !expected.includes(key)) return false;
+    const desc = Object.getOwnPropertyDescriptor(value, key);
+    if (desc === undefined || !('value' in desc) || !desc.enumerable) return false;
+  }
+  return true;
+}
+
 /**
- * Check whether a value is strictly a presence-only {@link StructuralRedactedSecretHandle}
- * carrying ONLY own properties `{ kind: 'redacted-secret', present: boolean }` (no extra fields).
+ * Check whether a value is strictly a presence-only {@link StructuralRedactedSecretHandle} or
+ * RFC 0010 {@link ConcreteRedactedSecretHandle} with no extra, hidden, symbol, or accessor fields.
  *
  * @param value Candidate value to inspect.
- * @returns `true` ONLY when `value` has exact own keys `kind` and `present` with valid types.
+ * @returns `true` ONLY when `value` matches one of the exact presence-only handle shapes.
  * @example
  * ```ts
  * import { isRedactedSecretHandle } from '@netscript/ai/a2ui';
  *
  * isRedactedSecretHandle({ kind: 'redacted-secret', present: true }); // true
- * isRedactedSecretHandle({ kind: 'redacted-secret', present: true, apiKey: 'x' }); // false
+ * isRedactedSecretHandle({ __nsSecretHandle: true, sentinel: '__NS_REDACTED_SECRET__', isSet: true }); // true
  * ```
  */
-export function isRedactedSecretHandle(value: unknown): value is StructuralRedactedSecretHandle {
+export function isRedactedSecretHandle(
+  value: unknown,
+): value is StructuralRedactedSecretHandle | ConcreteRedactedSecretHandle {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
-  if (Object.getOwnPropertySymbols(value).length !== 0) return false;
-  const keys = Object.getOwnPropertyNames(value);
-  if (keys.length !== 2) return false;
-  if (!Object.hasOwn(value, 'kind') || !Object.hasOwn(value, 'present')) return false;
-  const record = value as Record<string, unknown>;
-  return record.kind === 'redacted-secret' && typeof record.present === 'boolean';
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return false;
+  if (hasExactDataKeys(value, ['kind', 'present'])) {
+    return ownData(value, 'kind') === 'redacted-secret' &&
+      typeof ownData(value, 'present') === 'boolean';
+  }
+  if (hasExactDataKeys(value, ['__nsSecretHandle', 'sentinel', 'isSet'])) {
+    return ownData(value, '__nsSecretHandle') === true &&
+      ownData(value, 'sentinel') === RFC_0010_SECRET_SENTINEL &&
+      typeof ownData(value, 'isSet') === 'boolean';
+  }
+  return false;
 }
 
 /** Options configuring {@link assertNoUnredactedSecrets}. */
@@ -228,10 +264,14 @@ export function assertNoUnredactedSecrets(value: unknown, options: SecretGuardOp
     }
 
     const record = node as Record<string, unknown>;
-    if (record.kind === 'redacted-secret') {
+    if (
+      ownData(node, 'kind') === 'redacted-secret' ||
+      Object.hasOwn(node, '__nsSecretHandle') ||
+      ownData(node, 'sentinel') === RFC_0010_SECRET_SENTINEL
+    ) {
       throw new Error(`Malformed redacted-secret handle blocked at "${path}".`);
     }
-    if (record.__secret === true || record.redacted === false) {
+    if (ownData(node, '__secret') === true || ownData(node, 'redacted') === false) {
       throw new Error(`Unredacted secret wrapper blocked at "${path}".`);
     }
 
