@@ -1,6 +1,6 @@
 {
   "name": "@netscript/service",
-  "version": "0.0.10",
+  "version": "0.0.11-canary.5",
   "description": "Service bootstrap builders, health probes, and Hono/oRPC runtime wiring for NetScript applications.",
   "license": "Apache-2.0",
   "exports": {
@@ -30,9 +30,9 @@
     "rou3": "npm:rou3@^1.0.0",
     "zod": "catalog:",
     "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
-    "@netscript/database": "jsr:@netscript/database@0.0.10",
-    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.10",
-    "@netscript/kv": "jsr:@netscript/kv@0.0.10"
+    "@netscript/database": "jsr:@netscript/database@0.0.11-canary.5",
+    "@netscript/telemetry": "jsr:@netscript/telemetry@0.0.11-canary.5",
+    "@netscript/kv": "jsr:@netscript/kv@0.0.11-canary.5"
   },
   "publish": {
     "include": [
