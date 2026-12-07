@@ -134,6 +134,13 @@ function renderFrontendRegistry(plan: ResolvedAppFrontendPlan): string {
   }`
   ).join(',\n');
 
+  const a2uiCatalogsSection = plan.a2uiCatalogs.length > 0
+    ? `\n  a2uiCatalogs: Object.freeze([\n${renderA2uiCatalogEntries(plan)}\n]),`
+    : '';
+  const mcpAppResourcesSection = plan.mcpAppResources.length > 0
+    ? `\n  mcpAppResources: Object.freeze([\n${renderMcpAppResourceEntries(plan)}\n]),`
+    : '';
+
   const quarantined = plan.diagnoses.filter((entry) =>
     entry.diagnosis.state === 'window-mismatch' ||
     entry.diagnosis.state === 'load-failure' ||
@@ -154,10 +161,79 @@ export const generatedFrontendRegistry = Object.freeze({
   descriptors: Object.freeze([${descriptorsBody ? `\n${descriptorsBody}\n` : ''}]),
   islands: Object.freeze([${islandsBody ? `\n${islandsBody}\n` : ''}]),
   nav: Object.freeze([${navBody ? `\n${navBody}\n` : ''}]),
-  procedures: Object.freeze([${proceduresBody ? `\n${proceduresBody}\n` : ''}]),
+  procedures: Object.freeze([${
+    proceduresBody ? `\n${proceduresBody}\n` : ''
+  }]),${a2uiCatalogsSection}${mcpAppResourcesSection}
   quarantined: Object.freeze(${JSON.stringify(quarantined, null, 2)}),
 });
 `;
+}
+
+function renderDynamicImport(specifier: string): string {
+  return specifier.endsWith('.json')
+    ? `() => import(${JSON.stringify(specifier)}, { with: { type: 'json' } })`
+    : `() => import(${JSON.stringify(specifier)})`;
+}
+
+function renderA2uiCatalogEntries(plan: ResolvedAppFrontendPlan): string {
+  return plan.a2uiCatalogs.map((catalog) => {
+    const macroEntry = catalog.macroSpecifier
+      ? `\n    macroSpecifier: ${JSON.stringify(catalog.macroSpecifier)},\n    loadMacro: ${
+        renderDynamicImport(catalog.macroSpecifier)
+      },`
+      : '';
+    const rendererEntry = catalog.rendererSpecifier
+      ? `\n    rendererSpecifier: ${
+        JSON.stringify(catalog.rendererSpecifier)
+      },\n    loadRenderer: ${renderDynamicImport(catalog.rendererSpecifier)},`
+      : '';
+    const metadataEntry = catalog.contribution.metadata !== undefined
+      ? `\n    metadata: Object.freeze(${JSON.stringify(catalog.contribution.metadata)}),`
+      : '';
+    return `  {
+    identity: ${JSON.stringify(catalog.identity)},
+    fullyQualifiedId: ${JSON.stringify(catalog.fullyQualifiedId)},
+    id: ${JSON.stringify(catalog.contribution.id)},
+    apiMajor: ${catalog.contribution.apiMajor},
+    title: ${JSON.stringify(catalog.contribution.title)},
+    order: ${catalog.contribution.order ?? 0},
+    catalogUri: ${JSON.stringify(catalog.contribution.catalogUri)},
+    catalogSchemaSpecifier: ${JSON.stringify(catalog.catalogSchemaSpecifier)},
+    loadCatalogSchema: ${
+      renderDynamicImport(catalog.catalogSchemaSpecifier)
+    },${macroEntry}${rendererEntry}${metadataEntry}
+  }`;
+  }).join(',\n');
+}
+
+function renderMcpAppResourceEntries(plan: ResolvedAppFrontendPlan): string {
+  return plan.mcpAppResources.map((resource) => {
+    const metaEntry = resource.contribution._meta !== undefined
+      ? `\n    _meta: Object.freeze(${JSON.stringify(resource.contribution._meta)}),`
+      : '';
+    const procEntry = resource.contribution.procedureId !== undefined
+      ? `\n    procedureId: ${JSON.stringify(resource.contribution.procedureId)},`
+      : '';
+    const svcEntry = resource.contribution.owningService !== undefined
+      ? `\n    owningService: ${JSON.stringify(resource.contribution.owningService)},`
+      : '';
+    const metadataEntry = resource.contribution.metadata !== undefined
+      ? `\n    metadata: Object.freeze(${JSON.stringify(resource.contribution.metadata)}),`
+      : '';
+    return `  {
+    identity: ${JSON.stringify(resource.identity)},
+    fullyQualifiedId: ${JSON.stringify(resource.fullyQualifiedId)},
+    id: ${JSON.stringify(resource.contribution.id)},
+    apiMajor: ${resource.contribution.apiMajor},
+    title: ${JSON.stringify(resource.contribution.title)},
+    order: ${resource.contribution.order ?? 0},
+    resourceUri: ${JSON.stringify(resource.contribution.resourceUri)},
+    htmlAssetSpecifier: ${JSON.stringify(resource.htmlAssetSpecifier)},
+    loadHtmlAsset: ${
+      renderDynamicImport(resource.htmlAssetSpecifier)
+    },${metaEntry}${procEntry}${svcEntry}${metadataEntry}
+  }`;
+  }).join(',\n');
 }
 
 function renderFrontendIslands(plan: ResolvedAppFrontendPlan): string {
@@ -295,14 +371,29 @@ function renderFrontendCheck(plan: ResolvedAppFrontendPlan): string {
     '_generatedRoutes',
     '_generatedGateway',
   ];
+  const bindingBySpecifier = new Map<string, string>();
   for (const [index, specifier] of plan.checkedModuleSpecifiers.entries()) {
     if (specifier.endsWith('.css')) {
       lines.push(`import ${JSON.stringify(specifier)};`);
+    } else if (specifier.endsWith('.json')) {
+      const binding = `_contribModule${index}`;
+      lines.push(`import ${binding} from ${JSON.stringify(specifier)} with { type: 'json' };`);
+      refs.push(binding);
+      bindingBySpecifier.set(specifier, binding);
     } else {
       const binding = `_contribModule${index}`;
       lines.push(`import * as ${binding} from ${JSON.stringify(specifier)};`);
       refs.push(binding);
+      bindingBySpecifier.set(specifier, binding);
     }
+  }
+  if (plan.mcpAppResources.length > 0) {
+    const htmlBindings = [...new Set(plan.mcpAppResources.map((item) => item.htmlAssetSpecifier))]
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((specifier) => bindingBySpecifier.get(specifier))
+      .filter((binding): binding is string => binding !== undefined);
+    const defaultRefs = htmlBindings.map((binding) => `${binding}.default`).join(', ');
+    lines.push(`export const checkedMcpAppHtmlAssets: readonly string[] = [${defaultRefs}];`);
   }
   lines.push(`export const checkedFrontendModules = [${refs.join(', ')}] as const;`);
   return `${lines.join('\n')}\n`;

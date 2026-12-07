@@ -51,7 +51,8 @@ export async function emitAppFrontendRegistry(
     },
   );
   const contributionCount = plan.routes.length + plan.zones.length + plan.descriptors.length +
-    plan.islands.length + plan.nav.length + plan.procedures.length;
+    plan.islands.length + plan.nav.length + plan.procedures.length +
+    plan.a2uiCatalogs.length + plan.mcpAppResources.length;
   return {
     transaction,
     diagnoses: plan.diagnoses,

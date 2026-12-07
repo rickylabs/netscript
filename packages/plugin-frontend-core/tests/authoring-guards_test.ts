@@ -28,6 +28,22 @@ const island = {
   title: 'Job table',
   moduleSpec: './frontend/islands/job-table',
 } as const;
+const a2uiCatalog = {
+  kind: 'a2ui-catalog',
+  id: 'cards',
+  apiMajor: 1,
+  title: 'Cards Catalog',
+  catalogUri: 'a2ui://workers/cards/v1',
+  catalogSchemaExport: './a2ui/catalog',
+} as const;
+const mcpAppResource = {
+  kind: 'mcp-app-resource',
+  id: 'editor',
+  apiMajor: 1,
+  title: 'Diagram Editor',
+  resourceUri: 'ui://workers/editor',
+  htmlAssetExport: './mcp-apps/editor',
+} as const;
 
 /** Authored module references that escape the package, are not paths, or hide an escape. */
 const UNSAFE_MODULE_REFS: readonly unknown[] = [
@@ -94,6 +110,10 @@ const MODULE_REF_FIELDS = [
   { group: 'zones', base: zone, field: 'cssExports', list: true },
   { group: 'islands', base: island, field: 'moduleSpec', list: false },
   { group: 'islands', base: island, field: 'cssExports', list: true },
+  { group: 'a2uiCatalogs', base: a2uiCatalog, field: 'catalogSchemaExport', list: false },
+  { group: 'a2uiCatalogs', base: a2uiCatalog, field: 'macroExport', list: false },
+  { group: 'a2uiCatalogs', base: a2uiCatalog, field: 'rendererExport', list: false },
+  { group: 'mcpAppResources', base: mcpAppResource, field: 'htmlAssetExport', list: false },
 ] as const;
 
 function expectInvalid(run: () => unknown, label: string): void {
@@ -177,7 +197,18 @@ Deno.test('definition: top-level accessors are never invoked', () => {
 });
 
 Deno.test('definition: contribution groups must be arrays', () => {
-  for (const group of ['routes', 'zones', 'descriptors', 'islands', 'nav', 'procedures']) {
+  for (
+    const group of [
+      'routes',
+      'zones',
+      'descriptors',
+      'islands',
+      'nav',
+      'procedures',
+      'a2uiCatalogs',
+      'mcpAppResources',
+    ]
+  ) {
     for (const value of [5, 'routes', new Set([route]), { 0: route, length: 1 }, null]) {
       expectInvalid(() => define({ pluginKind: 'workers', [group]: value }), `${group}`);
     }

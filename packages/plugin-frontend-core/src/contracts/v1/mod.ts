@@ -4,9 +4,9 @@
  *
  * The spine (envelope, identity, negotiation, zone matching, ordering, diagnosis) is re-exported
  * from `@netscript/devtools-core` unchanged. The `app` family adds typed zones, the `route`,
- * `zone`, `descriptor`, `island`, `nav`, and `procedure` kinds, canonical `x-ns-ui` field hints,
- * presence-only secret handles, the write-only secret submission union, portable route loaders,
- * and the runtime plugin catalog contract.
+ * `zone`, `descriptor`, `island`, `nav`, `procedure`, `a2ui-catalog`, and `mcp-app-resource`
+ * kinds, canonical `x-ns-ui` field hints, presence-only secret handles, the write-only secret
+ * submission union, portable route loaders, and the runtime plugin catalog contract.
  *
  * @module
  */
@@ -39,16 +39,33 @@ export {
   type ZoneDataLoader,
 } from './zones.ts';
 export {
+  type A2uiCatalogContribution,
+  type A2uiCatalogUri,
   APP_CONTRIBUTION_KINDS,
   type AppContributionKind,
   type AppContributionKindMap,
   type FrontendKindRegistry,
   type IslandContribution,
+  MCP_APP_CSP_KEYS,
+  MCP_APP_PERMISSION_KEYS,
+  type McpAppResourceContribution,
+  type McpAppResourceCsp,
+  type McpAppResourceMeta,
+  type McpAppResourcePermissions,
+  type McpAppResourceUiMeta,
+  type McpAppResourceUri,
   type NavContribution,
   type NavTarget,
   type ProcedureContribution,
   type RouteContribution,
 } from './kinds.ts';
+export {
+  assertValidA2uiCatalogUri,
+  assertValidMcpAppResourceUri,
+  isValidA2uiCatalogUri,
+  isValidMcpAppResourceUri,
+} from '../../internal/agent-ui-uris.ts';
+export { assertValidMcpAppResourceMeta } from '../../internal/mcp-app-meta.ts';
 export {
   type AppDescriptorContribution,
   type DescriptorJsonSchema,
@@ -63,6 +80,7 @@ export {
   readNsUiFieldHints,
 } from './descriptor.ts';
 export {
+  assertNoUnredactedMetadataSecrets,
   createRedactedSecretHandle,
   isRedactedSecretHandle,
   REDACTED_SECRET_SENTINEL,
