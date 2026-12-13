@@ -105,6 +105,7 @@ export function createDefaultNotificationsGateway(options: {
   readonly providers: readonly RegisteredPushProvider[];
   readonly clock: NotificationClockPort;
   readonly appOrigin: string;
+  readonly rateBudget?: NotificationRateBudgetPort;
   readonly eventPublisher?: InboxEventPublisherPort;
 }): NotificationGateway<typeof DEFAULT_NOTIFICATIONS_CONTRACT> {
   return createNotificationGateway({
@@ -114,20 +115,21 @@ export function createDefaultNotificationsGateway(options: {
     providers: options.providers,
     clock: options.clock,
     appOrigin: options.appOrigin,
+    ...(options.rateBudget ? { rateBudget: options.rateBudget } : {}),
     ...(options.eventPublisher ? { eventPublisher: options.eventPublisher } : {}),
   });
 }
 
 /**
- * Create a KV-backed rolling-window {@linkcode NotificationRateBudgetPort} enforced by default
- * on installed test-push and capability-enrollment endpoints (`Item 8`).
+ * Create a KV-backed true sliding-window {@linkcode NotificationRateBudgetPort} enforced by default
+ * on installed gateways, test-push, and capability-enrollment endpoints (`Item 8`).
  */
 export function createKvNotificationRateBudget(
   kv: KvStore,
   options: {
-    /** Maximum requests per recipient per window (default `20`). */
+    /** Maximum requests per recipient per sliding window (default `20`). */
     readonly maxPerWindow?: number;
-    /** Rolling window duration in milliseconds (default `60_000` = 1 minute). */
+    /** Sliding window duration in milliseconds (default `60_000` = 1 minute). */
     readonly windowMs?: number;
   } = {},
 ): NotificationRateBudgetPort {
@@ -137,26 +139,28 @@ export function createKvNotificationRateBudget(
   return {
     checkAndConsume: async ({ tenantKey, recipientKey, channel, now }) => {
       const nowMs = now.epochMilliseconds;
-      const bucket = Math.floor(nowMs / windowMs);
-      const key = ['ns_notif_rl', tenantKey, recipientKey, channel, bucket];
-      for (let attempt = 0; attempt < 5; attempt++) {
-        const entry = await kv.get<{ readonly count: number }>(key);
-        const current = entry?.value.count ?? 0;
-        if (current >= maxPerWindow) {
-          const retryMs = Math.max(1_000, (bucket + 1) * windowMs - nowMs);
+      const cutoffMs = nowMs - windowMs;
+      const key = ['ns_notif_rl', tenantKey, recipientKey, channel];
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const entry = await kv.get<{ readonly timestampsMs: readonly number[] }>(key);
+        const active = (entry?.value.timestampsMs ?? []).filter((ts) => ts > cutoffMs);
+        if (active.length >= maxPerWindow) {
+          const oldestActiveMs = active[0] ?? nowMs;
+          const retryMs = Math.max(1_000, oldestActiveMs + windowMs - nowMs);
           return {
             allowed: false,
             retryAfter: Temporal.Duration.from({ milliseconds: retryMs }),
           };
         }
+        const nextTimestamps = [...active, nowMs];
         if (kv.atomic) {
           const res = await kv.atomic(
             [{ key, versionstamp: entry?.versionstamp ?? null }],
-            [{ type: 'set', key, value: { count: current + 1 } }],
+            [{ type: 'set', key, value: { timestampsMs: nextTimestamps } }],
           );
           if (res.ok) return { allowed: true };
         } else {
-          await kv.set(key, { count: current + 1 });
+          await kv.set(key, { timestampsMs: nextTimestamps });
           return { allowed: true };
         }
       }
@@ -259,44 +263,73 @@ export function resolveHostAuthFromEnv(
           }
           const body = (await sessionRes.json()) as {
             readonly authenticated?: boolean;
+            readonly tenantKey?: string;
+            readonly claims?: Readonly<Record<string, unknown>>;
             readonly session?: {
               readonly id?: string;
               readonly userId?: string;
               readonly state?: string;
               readonly expiresAt?: string;
+              readonly tenantKey?: string;
               readonly tenantId?: string;
               readonly organizationId?: string;
+              readonly claims?: Readonly<Record<string, unknown>>;
             };
           };
-          // Canonical `@netscript/plugin-auth-core` SessionResponseSchema uses `session.userId` + `session.state === 'active'`!
+          // Canonical `@netscript/plugin-auth-core` SessionResponseSchema uses `session.userId`,
+          // `session.state === 'active'`, and a required non-expired ISO `session.expiresAt`!
           const session = body.session;
           if (
             body.authenticated !== true ||
             !session ||
             typeof session.userId !== 'string' ||
             session.userId.length === 0 ||
-            session.state !== 'active'
+            session.state !== 'active' ||
+            typeof session.expiresAt !== 'string' ||
+            session.expiresAt.length === 0
           ) {
             return { ok: false, reason: 'session_inactive' };
           }
-          if (
-            typeof session.expiresAt === 'string' &&
-            Temporal.Instant.compare(
-                Temporal.Instant.from(session.expiresAt),
-                Temporal.Now.instant(),
-              ) <= 0
-          ) {
+          let parsedExpiresAt: Temporal.Instant;
+          try {
+            parsedExpiresAt = Temporal.Instant.from(session.expiresAt);
+          } catch {
+            return { ok: false, reason: 'session_invalid_expiry' };
+          }
+          if (Temporal.Instant.compare(parsedExpiresAt, Temporal.Now.instant()) <= 0) {
             return { ok: false, reason: 'session_expired' };
           }
+          const rawSessionClaims = session.claims ?? {};
+          const rawBodyClaims = body.claims ?? {};
+          const pickNonEmptyString = (...values: readonly unknown[]): string | undefined => {
+            for (const v of values) {
+              if (typeof v === 'string' && v.trim().length > 0) return v.trim();
+            }
+            return undefined;
+          };
+          const resolvedTenantKey = pickNonEmptyString(
+            rawSessionClaims.tenantKey,
+            rawSessionClaims.tenantId,
+            rawSessionClaims.organizationId,
+            session.tenantKey,
+            session.tenantId,
+            session.organizationId,
+            rawBodyClaims.tenantKey,
+            rawBodyClaims.tenantId,
+            rawBodyClaims.organizationId,
+            body.tenantKey,
+          ) ?? 'default';
           const principal: Principal = {
             subject: session.userId,
             scopes: [],
             roles: ['user'],
             scheme: 'custom',
             claims: {
-              tenantKey: session.tenantId ?? session.organizationId ?? 'default',
+              ...rawBodyClaims,
+              ...rawSessionClaims,
+              tenantKey: resolvedTenantKey,
               ...(session.id ? { sessionId: session.id } : {}),
-              ...(session.expiresAt ? { sessionExpiresAt: session.expiresAt } : {}),
+              sessionExpiresAt: session.expiresAt,
             },
           };
           return { ok: true, principal };

@@ -237,13 +237,19 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
     maxBindingsPerOwner: 20,
     now,
   });
-  // Missing tenantKey MUST fail closed
+  // Missing or wildcard `*` tenantKey MUST fail closed (Item 15)
   const missingTenant = await notificationsConsoleSnapshot({
     stores,
     providers: [MOCK_PUSH_PROVIDER],
     tenantKey: '',
   });
   assertEquals(missingTenant.ok, false);
+  const wildcardTenant = await notificationsConsoleSnapshot({
+    stores,
+    providers: [MOCK_PUSH_PROVIDER],
+    tenantKey: '*',
+  });
+  assertEquals(wildcardTenant.ok, false);
 
   // Scoped snapshot whitelists safe provider health status & isolates tenant endpoint counts
   const snap = await notificationsConsoleSnapshot({
@@ -1167,4 +1173,246 @@ Deno.test('Pass-2 Recheck (Items 1, 2, 3, 8): host ctx.kv, canonical Auth sessio
     },
   );
   assertEquals(t2.status, 429);
+});
+
+Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory expiresAt, FIFO multi-frame Streams ordering, concurrent test-send dedup, dry-run/live separation & true sliding window', async () => {
+  // Item 1: resolveHostAuthFromEnv preserves session.claims.tenantKey and rejects missing expiresAt
+  let mockSessionPayload: Record<string, unknown> = {
+    authenticated: true,
+    session: {
+      id: 'sess-tb',
+      userId: 'u-tb',
+      state: 'active',
+      expiresAt: '2027-01-01T00:00:00Z',
+      claims: { tenantKey: 'tenant-b' },
+    },
+  };
+  const auth = resolveHostAuthFromEnv(
+    { NETSCRIPT_AUTH_SERVICE_URL: 'http://auth.internal' },
+    () =>
+      Promise.resolve(
+        new Response(JSON.stringify(mockSessionPayload), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      ),
+  );
+  const fakeHeaders = new Headers({ cookie: 'ns_session=ok' });
+  const fakeReq = {
+    method: 'GET',
+    path: '/api/v1/notifications/inbox',
+    header: (name: string) => fakeHeaders.get(name) ?? undefined,
+    headers: () => fakeHeaders,
+    cookie: (name: string) => (name === 'ns_session' ? 'ok' : undefined),
+  };
+  const okAuth = await auth.authenticator.authenticate(fakeReq);
+  assert(okAuth.ok);
+  assertEquals(okAuth.principal.claims?.tenantKey, 'tenant-b');
+
+  // Missing expiresAt MUST fail closed!
+  mockSessionPayload = {
+    authenticated: true,
+    session: { id: 'sess-no-exp', userId: 'u-tb', state: 'active' },
+  };
+  const noExpAuth = await auth.authenticator.authenticate(fakeReq);
+  assertEquals(noExpAuth.ok, false);
+
+  // Item 3: Multi-frame control batch (upsert frame followed by delete+counts frame) MUST emit strictly in FIFO order!
+  const { createNotificationsClient } = await import('@netscript/plugin-notifications-core/sdk');
+  const { DEFAULT_NOTIFICATIONS_CONTRACT, createKvNotificationRateBudget } = await import(
+    '../services/src/host-wiring.ts'
+  );
+  const item = {
+    id: 'ntf-order-1',
+    version: 1,
+    kind: 'notification.generic',
+    category: 'general',
+    severity: 'info',
+    title: 'Ordering probe',
+    payload: { title: 'Ordering probe' },
+    deliveredChannels: ['in_app'],
+    createdAt: '2026-06-15T10:00:00Z',
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: '2026-06-15T10:00:00Z',
+  };
+  const multiFrameSse = [
+    'event: data',
+    `data: ${
+      JSON.stringify([{
+        type: 'inbox_event',
+        key: 'ntf-order-1',
+        headers: { operation: 'upsert' },
+        value: { type: 'notification.created', item },
+      }])
+    }`,
+    '',
+    'event: data',
+    `data: ${
+      JSON.stringify([
+        {
+          type: 'inbox_event',
+          key: 'ntf-order-1',
+          headers: { operation: 'delete' },
+          value: { type: 'item.removed', notificationId: 'ntf-order-1' },
+        },
+        {
+          type: 'inbox_event',
+          key: 'counts',
+          headers: { operation: 'upsert' },
+          value: { type: 'inbox.counts', counts: { all: 0, unread: 0, snoozed: 0, archived: 0 } },
+        },
+      ])
+    }`,
+    '',
+    'event: control',
+    'data: {"streamNextOffset":"0002_0001","upToDate":true}',
+    '',
+    '',
+  ].join('\n');
+
+  const orderingClient = createNotificationsClient({
+    baseUrl: 'http://notifications.local/api/v1/notifications',
+    fetch: () =>
+      Promise.resolve(
+        new Response(multiFrameSse, {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }),
+      ),
+  });
+  const orderingSdk = createPluginInboxDataSource(orderingClient, DEFAULT_NOTIFICATIONS_CONTRACT);
+  const observedOrder: string[] = [];
+  await new Promise<void>((resolve) => {
+    const unsub = orderingSdk.subscribe((ev) => {
+      observedOrder.push(ev.type);
+      if (observedOrder.length === 3) {
+        unsub();
+        resolve();
+      }
+    });
+  });
+  assertEquals(observedOrder, ['item.upserted', 'item.removed', 'counts.updated']);
+
+  // Item 8: Concurrent test-sends with same key invoke provider ONCE, and dry-run never aliases live send!
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:59.999Z');
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  let providerCalls = 0;
+  const slowProvider = registerPushProvider({
+    provider: 'mockpush',
+    addressSchema: z.object({ endpoint: z.string().url() }),
+    validateAddress: (addr) =>
+      Promise.resolve({
+        valid: true,
+        addressDigest: `dig_${addr.endpoint}`,
+        credentialVersion: 'v1',
+      }),
+    send: async () => {
+      providerCalls++;
+      await new Promise<void>((r) => setTimeout(r, 30));
+      return {
+        status: 'accepted' as const,
+        provider: 'mockpush',
+        relayOrigin: 'https://relay.example.test',
+        httpStatus: 201,
+        acceptedAt: clock.now(),
+      };
+    },
+    health: () => Promise.resolve({ ok: true, provider: 'mockpush' }),
+  });
+  const reg = await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'default',
+    provider: 'mockpush',
+    addressDigest: 'dig-conc',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/conc' },
+    owner: { type: 'principal', principalId: 'u-1', sessionId: 's-1' },
+    deviceId: 'd-conc',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+  assert(reg.ok);
+  const app = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [slowProvider],
+    clock,
+    authenticator: TEST_AUTHENTICATOR,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+
+  // 1) Dry run with key `same-key`, then confirmed live send with SAME key -> live send MUST NOT replay dry run!
+  const dryRes = await app.request(
+    'http://notifications.local/api/v1/notifications/operator/send-test',
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        dryRun: true,
+        idempotencyKey: 'same-key',
+      }),
+    },
+  );
+  assertEquals(dryRes.status, 200);
+  const dryBody = await dryRes.json() as { status: string; reasonCode?: string };
+  assertEquals(dryBody.reasonCode, 'dry_run');
+  assertEquals(providerCalls, 0);
+
+  const [c1, c2] = await Promise.all([
+    app.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        confirmed: true,
+        idempotencyKey: 'same-key',
+      }),
+    }),
+    app.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        confirmed: true,
+        idempotencyKey: 'same-key',
+      }),
+    }),
+  ]);
+  assertEquals(c1.status, 200);
+  assertEquals(c2.status, 200);
+  assertEquals((await c1.json() as { status: string }).status, 'accepted');
+  assertEquals((await c2.json() as { status: string }).status, 'accepted');
+  assertEquals(
+    providerCalls,
+    1,
+    'Concurrent identical test-sends must invoke provider exactly once',
+  );
+
+  // Item 8: True sliding-window rate limiter rejects 2 calls 1ms apart across minute boundary!
+  const rl = createKvNotificationRateBudget(new MemoryKvAdapter(), {
+    maxPerWindow: 1,
+    windowMs: 60_000,
+  });
+  const b1 = await rl.checkAndConsume({
+    tenantKey: 'default',
+    recipientKey: 'rk-win',
+    channel: 'push',
+    now: Temporal.Instant.from('2026-06-15T10:00:59.999Z'),
+  });
+  assertEquals(b1.allowed, true);
+  const b2 = await rl.checkAndConsume({
+    tenantKey: 'default',
+    recipientKey: 'rk-win',
+    channel: 'push',
+    now: Temporal.Instant.from('2026-06-15T10:01:00.000Z'),
+  });
+  assertEquals(
+    b2.allowed,
+    false,
+    'Sliding window must reject calls 1ms apart across minute boundary',
+  );
 });

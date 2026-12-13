@@ -206,10 +206,18 @@ export function createKvCircuitBreaker(
         const entry = await kv.get<PersistedBreakerDto>(key);
         const current = entry?.value;
         const currentEpoch = current?.epoch ?? 0;
-        // Ignore stale probe failures whose epoch predates the current breaker state
-        // (e.g. an older probe failing AFTER a successor probe already recovered & closed the circuit!)
-        if (probeEpoch !== undefined && probeEpoch < currentEpoch) {
-          return current ? toSnapshot(current) : { scope, state: 'closed', failureCount: 0 };
+        // Ignore stale probe failures whose epoch predates the current breaker state,
+        // including legacy pre-epoch UUID-only tokens from older revisions after the breaker
+        // has advanced past epoch 0 (unless it is literally the active half_open lease token).
+        if (halfOpenLeaseToken !== undefined) {
+          const isActiveHalfOpenToken = current?.state === 'half_open' &&
+            current.halfOpenLeaseToken === halfOpenLeaseToken;
+          if (!isActiveHalfOpenToken) {
+            const effectiveProbeEpoch = probeEpoch ?? 0;
+            if (effectiveProbeEpoch < currentEpoch) {
+              return current ? toSnapshot(current) : { scope, state: 'closed', failureCount: 0 };
+            }
+          }
         }
         // Ignore stale non-probe failures while half_open so an unrelated in-flight request
         // cannot reopen a probe lease it does not own.

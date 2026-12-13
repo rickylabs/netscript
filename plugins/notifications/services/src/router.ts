@@ -10,6 +10,7 @@
  */
 
 import { type AnyRouter, implement } from '@orpc/server';
+import type { KvStore } from '@netscript/kv';
 import { assemblePluginContractRouter } from '@netscript/plugin/service';
 import type { PluginCapabilities } from '@netscript/plugin/contract-base';
 import { NotificationContractError } from '@netscript/plugin-notifications-core/contract';
@@ -48,6 +49,8 @@ import { resolvePrincipalIdentity } from './streams.ts';
 export interface NotificationsRouterContext {
   /** Authenticated `@netscript/service` Principal (absent only on `authentication: 'none'` routes). */
   readonly principal?: Principal;
+  /** Shared backing KV store (used for atomic test-send idempotency reservations). */
+  readonly kv?: KvStore;
   /** Shared notifications store bundle. */
   readonly stores: NotificationStores;
   /** Registered push provider adapters keyed by provider name. */
@@ -228,25 +231,118 @@ async function executeFencedTestPush(options: {
       ]),
   );
 
-  const deliveryId = await sha256Hex(`test:${tenantKey}:${binding.id}:${idempotencyKey}`);
+  const mode = dryRun ? 'dry' : 'live';
+  const deliveryId = await sha256Hex(`test:${tenantKey}:${mode}:${binding.id}:${idempotencyKey}`);
   const notificationId = `test_${deliveryId.slice(0, 16)}`;
 
-  // Item 8: Durable test-send idempotency replay — repeat requests with the same idempotencyKey
-  // replay the recorded ledger outcome without hitting the push provider again!
-  const priorAttempts = await context.stores.ledger.listAttempts({
-    tenantKey,
-    notificationId,
-    limit: 1,
-  });
-  if (priorAttempts.entries.length > 0) {
-    const prev = priorAttempts.entries[0];
-    return {
-      status: prev.outcomeStatus,
-      ...(prev.provider ? { provider: prev.provider } : {}),
-      ...(prev.httpStatus !== undefined ? { httpStatus: prev.httpStatus } : {}),
-      ...(prev.reasonCode ? { reasonCode: prev.reasonCode } : {}),
-    };
+  type TestSendWireOutcome = {
+    readonly status: string;
+    readonly provider?: string;
+    readonly httpStatus?: number;
+    readonly reasonCode?: string;
+  };
+  type TestSendIdemRecord =
+    | { readonly status: 'in_progress'; readonly claimedAtMs: number }
+    | { readonly status: 'completed'; readonly outcome: TestSendWireOutcome };
+
+  const idemKey = ['ns_notif_test_idem', tenantKey, mode, binding.id, idempotencyKey] as const;
+
+  const readLedgerReplay = async (): Promise<TestSendWireOutcome | undefined> => {
+    const priorAttempts = await context.stores.ledger.listAttempts({
+      tenantKey,
+      notificationId,
+      limit: 1,
+    });
+    if (priorAttempts.entries.length > 0) {
+      const prev = priorAttempts.entries[0];
+      return {
+        status: prev.outcomeStatus,
+        ...(prev.provider ? { provider: prev.provider } : {}),
+        ...(prev.httpStatus !== undefined ? { httpStatus: prev.httpStatus } : {}),
+        ...(prev.reasonCode ? { reasonCode: prev.reasonCode } : {}),
+      };
+    }
+    return undefined;
+  };
+
+  // Item 8: Atomic KV idempotency claim BEFORE provider dispatch so concurrent duplicates
+  // with the same (tenantKey, mode, bindingId, idempotencyKey) invoke the provider AT MOST ONCE,
+  // and dry-run vs live modes never alias each other!
+  let ownsReservation = false;
+  if (context.kv) {
+    const existing = await context.kv.get<TestSendIdemRecord>(idemKey);
+    if (existing?.value.status === 'completed') {
+      return existing.value.outcome;
+    }
+    if (context.kv.atomic) {
+      const claimRes = await context.kv.atomic(
+        [{ key: idemKey, versionstamp: null }],
+        [{
+          type: 'set',
+          key: idemKey,
+          value: {
+            status: 'in_progress',
+            claimedAtMs: now.epochMilliseconds,
+          } satisfies TestSendIdemRecord,
+        }],
+      );
+      if (claimRes.ok) {
+        ownsReservation = true;
+      } else {
+        // Another concurrent caller owns this (tenant, mode, binding, idempotencyKey) — wait for
+        // its completed outcome instead of issuing a second provider call!
+        for (let wait = 0; wait < 40; wait++) {
+          const cur = await context.kv.get<TestSendIdemRecord>(idemKey);
+          if (cur?.value.status === 'completed') {
+            return cur.value.outcome;
+          }
+          if (!cur) break;
+          await new Promise<void>((r) => setTimeout(r, 15));
+        }
+        const ledgerReplay = await readLedgerReplay();
+        if (ledgerReplay) return ledgerReplay;
+        return {
+          status: 'deferred',
+          provider: endpoint.provider,
+          reasonCode: 'idempotency_in_progress',
+        };
+      }
+    } else {
+      await context.kv.set(
+        idemKey,
+        {
+          status: 'in_progress',
+          claimedAtMs: now.epochMilliseconds,
+        } satisfies TestSendIdemRecord,
+      );
+      ownsReservation = true;
+    }
+  } else {
+    const ledgerReplay = await readLedgerReplay();
+    if (ledgerReplay) return ledgerReplay;
   }
+
+  const releaseReservation = async (): Promise<void> => {
+    if (ownsReservation && context.kv) {
+      await context.kv.delete(idemKey);
+      ownsReservation = false;
+    }
+  };
+  const completeReservation = async (
+    outcome: TestSendWireOutcome,
+  ): Promise<TestSendWireOutcome> => {
+    if (ownsReservation && context.kv) {
+      await context.kv.set(
+        idemKey,
+        {
+          status: 'completed',
+          outcome,
+        } satisfies TestSendIdemRecord,
+      );
+      ownsReservation = false;
+    }
+    return outcome;
+  };
 
   // Enforce per-tenant / recipient rate budget when configured
   if (context.rateBudget) {
@@ -257,6 +353,7 @@ async function executeFencedTestPush(options: {
       now,
     });
     if (!budget.allowed) {
+      await releaseReservation();
       throw errors.RATE_LIMITED({
         data: {
           retryAfterSeconds: budget.retryAfter
@@ -269,11 +366,11 @@ async function executeFencedTestPush(options: {
 
   const provider = context.providers.get(endpoint.provider);
   if (!provider) {
-    return {
+    return await completeReservation({
       status: 'invalid_config',
       provider: endpoint.provider,
       reasonCode: 'provider_unregistered',
-    };
+    });
   }
 
   if (dryRun) {
@@ -291,7 +388,11 @@ async function executeFencedTestPush(options: {
       attemptNumber: 1,
       recordedAt: now,
     });
-    return { status: 'suppressed', provider: endpoint.provider, reasonCode: 'dry_run' };
+    return await completeReservation({
+      status: 'suppressed',
+      provider: endpoint.provider,
+      reasonCode: 'dry_run',
+    });
   }
 
   const effectiveDeadline = authResult.effectiveExpiresAt &&
@@ -303,7 +404,11 @@ async function executeFencedTestPush(options: {
     Math.floor((effectiveDeadline.epochMilliseconds - now.epochMilliseconds) / 1000),
   );
   if (Temporal.Instant.compare(effectiveDeadline, now) <= 0) {
-    return { status: 'suppressed', provider: endpoint.provider, reasonCode: 'ttl_expired' };
+    return await completeReservation({
+      status: 'suppressed',
+      provider: endpoint.provider,
+      reasonCode: 'ttl_expired',
+    });
   }
 
   const testPayload: PushProjection = {
@@ -313,17 +418,27 @@ async function executeFencedTestPush(options: {
     tag: 'netscript-test',
   };
 
-  const outcome = await provider.sendUnknown({
-    deliveryId,
-    idempotencyKey,
-    address: endpoint.address,
-    endpointGeneration: endpoint.generation,
-    credentialVersion: endpoint.credentialVersion,
-    payload: testPayload,
-    ttlSeconds,
-    effectiveDeadline,
-    urgency: 'normal',
-  });
+  let outcome: DeliveryOutcome;
+  try {
+    outcome = await provider.sendUnknown({
+      deliveryId,
+      idempotencyKey,
+      address: endpoint.address,
+      endpointGeneration: endpoint.generation,
+      credentialVersion: endpoint.credentialVersion,
+      payload: testPayload,
+      ttlSeconds,
+      effectiveDeadline,
+      urgency: 'normal',
+    });
+  } catch (err) {
+    await completeReservation({
+      status: 'ambiguous_outcome',
+      provider: endpoint.provider,
+      reasonCode: 'transport_exception',
+    });
+    throw err;
+  }
 
   // Apply CAS endpoint outcome transitions & record redacted audit ledger entry
   const settledNow = context.clock.now();
@@ -379,7 +494,7 @@ async function executeFencedTestPush(options: {
     recordedAt: settledNow,
   });
 
-  return projectOutcomeToWire(outcome);
+  return await completeReservation(projectOutcomeToWire(outcome));
 }
 
 const notificationsHandlers = {

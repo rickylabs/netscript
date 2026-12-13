@@ -215,6 +215,7 @@ export function createNotificationsServiceApp(
     providers,
     clock,
     appOrigin: options.appOrigin ?? 'http://localhost:8094',
+    rateBudget,
   });
   const maxBindingsPerPrincipal = options.maxBindingsPerPrincipal ??
     DEFAULT_MAX_BINDINGS_PER_PRINCIPAL;
@@ -259,6 +260,7 @@ export function createNotificationsServiceApp(
       ],
       context: (c) => ({
         principal: c.get('principal'),
+        kv: options.kv,
         stores,
         providers: providerMap,
         clock,
@@ -316,6 +318,7 @@ export async function startNotificationsService(
     providers,
     clock,
     appOrigin,
+    rateBudget,
     ...(eventPublisher ? { eventPublisher } : {}),
   });
 
@@ -363,6 +366,7 @@ export async function startNotificationsService(
       ],
       context: (c) => ({
         principal: c.get('principal'),
+        kv: opened.kv,
         stores,
         providers: providerMap,
         clock,

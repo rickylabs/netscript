@@ -33,12 +33,13 @@ export async function notificationsConsoleSnapshot(
   signal?: AbortSignal,
 ): Promise<DevToolsProcedureResult<NotificationsConsoleData>> {
   const tenantKey = ctx.tenantKey?.trim();
-  if (!tenantKey) {
+  if (!tenantKey || tenantKey === '*' || /[\s\0]/.test(tenantKey)) {
     return {
       ok: false,
       error: {
         code: 'notifications_tenant_scope_required',
-        message: 'A host-derived tenantKey is required for notifications snapshot queries.',
+        message:
+          'A concrete host-derived tenantKey (non-empty, non-wildcard) is required for notifications snapshot queries.',
       },
     };
   }

@@ -154,7 +154,7 @@ export interface NotificationInboxStorePort {
       readonly notificationId: string;
       readonly actionId: string;
       readonly actionIdempotencyKey: string;
-      readonly claimToken?: string;
+      readonly claimToken: string;
       readonly state: 'completed' | 'failed';
       readonly summary?: string;
       readonly now: Temporal.Instant;

@@ -216,7 +216,7 @@ export interface NotificationsClient {
     options: {
       readonly offset?: string;
       readonly onControlOffset: (offset: string) => void;
-      readonly onData: (rawJson: string) => void;
+      readonly onData: (rawJson: string) => void | Promise<void>;
       readonly onUnauthorized: () => void;
       readonly onResyncRequired: () => void;
     },
@@ -332,7 +332,7 @@ export function createNotificationsClient(
                       pendingDataFrames = [];
                       pendingBytes = 0;
                       for (const framePayload of committed) {
-                        streamOpts.onData(framePayload);
+                        await streamOpts.onData(framePayload);
                       }
                       streamOpts.onControlOffset(parsed.streamNextOffset);
                     }
@@ -451,6 +451,7 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
     if (client.streamUrl) {
       void (async () => {
         let attempt = 0;
+        let decodeQueue: Promise<void> = Promise.resolve();
         while (!signal.aborted) {
           try {
             await client.openStream(
@@ -461,7 +462,11 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                   attempt = 0;
                 },
                 onData: (rawJson) => {
-                  void (async () => {
+                  // Item 3: Serialize frame decoding in strict FIFO order so multi-frame
+                  // control batches (e.g. upsert frame followed by delete+counts frame)
+                  // never overtake each other!
+                  const next = decodeQueue.then(async () => {
+                    if (signal.aborted) return;
                     type RawWireItem = SdkInboxNotificationItemBase & {
                       readonly payload: unknown;
                     };
@@ -531,7 +536,9 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                     } catch {
                       emit({ type: 'resync.required' });
                     }
-                  })();
+                  });
+                  decodeQueue = next.catch(() => {});
+                  return next;
                 },
                 onUnauthorized: () => {
                   // S-B3: Allow refreshing credentials and restarting the stream for existing

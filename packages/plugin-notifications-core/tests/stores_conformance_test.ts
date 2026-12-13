@@ -139,12 +139,26 @@ Deno.test('KV stores: preferences optimistic concurrency & action claim/replay/c
   });
   assertEquals(c2.status, 'in_progress');
 
+  // Item 9: Empty claimToken MUST be rejected!
+  const emptyTokenRejected = await stores.inbox.settleActionInvocation({
+    scope,
+    notificationId: 'ntf-act-1',
+    actionId: 'accept',
+    actionIdempotencyKey: 'ak-1',
+    claimToken: '',
+    state: 'failed',
+    summary: 'Must not settle with empty token',
+    now: clock.now(),
+  });
+  assertEquals(emptyTokenRejected, undefined);
+
   // Settle completed
   const settled = await stores.inbox.settleActionInvocation({
     scope,
     notificationId: 'ntf-act-1',
     actionId: 'accept',
     actionIdempotencyKey: 'ak-1',
+    claimToken: c1.status === 'claimed' ? c1.claimToken : '',
     state: 'completed',
     summary: 'Accepted!',
     now: clock.advance({ seconds: 1 }),
@@ -203,36 +217,48 @@ Deno.test('KV stores: KvAtomicCommitUnconfirmedError journals reconciling & reco
   const stores = createKvNotificationStores(flakyKv);
   const now = clock.now();
 
-  const res = await stores.unitOfWork.commitNotificationOperation({
-    opId: 'op-redis-1',
-    tenantKey: DEFAULT_TENANT_KEY,
-    namespace: 'send',
-    idempotencyKey: 'idem-redis-1',
-    requestFingerprint: 'fp-redis',
-    notificationId: 'ntf-redis-1',
-    inboxItem: {
-      id: 'ntf-redis-1',
-      version: 1,
-      tenantKey: DEFAULT_TENANT_KEY,
-      recipientKey: 'rk-r',
-      principalId: 'u-r',
-      contractVersion: 1,
-      kind: 'k',
-      category: 'c',
-      severity: 'info',
-      title: 'Recovered item',
-      payload: {},
-      deliveredChannels: ['in_app'],
-      createdAt: now,
-      seenAt: null,
-      readAt: null,
-      archivedAt: null,
-      snoozedUntil: null,
-      updatedAt: now,
-    },
-    now,
-  });
-  assertEquals(res.status, 'committed');
+  // Item 6: Unconfirmed apply MUST surface KvAtomicCommitUnconfirmedError (never claim committed while unapplied!)
+  await assertRejects(
+    () =>
+      stores.unitOfWork.commitNotificationOperation({
+        opId: 'op-redis-1',
+        tenantKey: DEFAULT_TENANT_KEY,
+        namespace: 'send',
+        idempotencyKey: 'idem-redis-1',
+        requestFingerprint: 'fp-redis',
+        notificationId: 'ntf-redis-1',
+        inboxItem: {
+          id: 'ntf-redis-1',
+          version: 1,
+          tenantKey: DEFAULT_TENANT_KEY,
+          recipientKey: 'rk-r',
+          principalId: 'u-r',
+          contractVersion: 1,
+          kind: 'k',
+          category: 'c',
+          severity: 'info',
+          title: 'Recovered item',
+          payload: {},
+          deliveredChannels: ['in_app'],
+          createdAt: now,
+          seenAt: null,
+          readAt: null,
+          archivedAt: null,
+          snoozedUntil: null,
+          updatedAt: now,
+        },
+        now,
+      }),
+    KvAtomicCommitUnconfirmedError,
+  );
+  // Item is NOT yet present before reconciliation
+  assertEquals(
+    await stores.inbox.getById(
+      { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-r', recipientKey: 'rk-r' },
+      'ntf-redis-1',
+    ),
+    undefined,
+  );
 
   // Reconciler must finish applying the journaled operation cleanly
   const rec = await stores.unitOfWork.reconcilePendingOperations(clock.advance({ seconds: 2 }), 10);
@@ -433,6 +459,7 @@ Deno.test('KV stores regression (B6/H3/H4/H8/bijective keys): concurrent cap, se
     notificationId: 'ntf-h8',
     actionId: 'approve',
     actionIdempotencyKey: 'ak-h8',
+    claimToken: claimed.status === 'claimed' ? claimed.claimToken : '',
     state: 'completed',
     summary: 'Done',
     now: clock.advance({ seconds: 1 }),
@@ -461,35 +488,40 @@ Deno.test('KV stores regression (B6/H3/H4/H8/bijective keys): concurrent cap, se
   };
   const h4Stores = createKvNotificationStores(unconfirmedKv);
   const t0 = clock.now();
-  await h4Stores.unitOfWork.commitNotificationOperation({
-    opId: 'op-h4',
-    tenantKey: DEFAULT_TENANT_KEY,
-    namespace: 'send',
-    idempotencyKey: 'idem-h4',
-    requestFingerprint: 'fp-h4',
-    notificationId: 'ntf-h4',
-    inboxItem: {
-      id: 'ntf-h4',
-      version: 1,
-      tenantKey: DEFAULT_TENANT_KEY,
-      recipientKey: 'rk-erased',
-      principalId: 'u-erased',
-      contractVersion: 1,
-      kind: 'k',
-      category: 'c',
-      severity: 'info',
-      title: 'Must not resurrect',
-      payload: {},
-      deliveredChannels: ['in_app'],
-      createdAt: t0,
-      seenAt: null,
-      readAt: null,
-      archivedAt: null,
-      snoozedUntil: null,
-      updatedAt: t0,
-    },
-    now: t0,
-  });
+  // Item 6: Unconfirmed apply MUST throw KvAtomicCommitUnconfirmedError (never falsely return committed!)
+  await assertRejects(
+    () =>
+      h4Stores.unitOfWork.commitNotificationOperation({
+        opId: 'op-h4',
+        tenantKey: DEFAULT_TENANT_KEY,
+        namespace: 'send',
+        idempotencyKey: 'idem-h4',
+        requestFingerprint: 'fp-h4',
+        notificationId: 'ntf-h4',
+        inboxItem: {
+          id: 'ntf-h4',
+          version: 1,
+          tenantKey: DEFAULT_TENANT_KEY,
+          recipientKey: 'rk-erased',
+          principalId: 'u-erased',
+          contractVersion: 1,
+          kind: 'k',
+          category: 'c',
+          severity: 'info',
+          title: 'Must not resurrect',
+          payload: {},
+          deliveredChannels: ['in_app'],
+          createdAt: t0,
+          seenAt: null,
+          readAt: null,
+          archivedAt: null,
+          snoozedUntil: null,
+          updatedAt: t0,
+        },
+        now: t0,
+      }),
+    KvAtomicCommitUnconfirmedError,
+  );
   // Erase recipient BEFORE reconciler runs
   await h4Stores.outbox.recordErasureFence(
     DEFAULT_TENANT_KEY,
@@ -1104,5 +1136,234 @@ Deno.test('Pass-2 Recheck (Items 6, 9, 13, 14): UoW CAS contention error, cross-
     afterStaleFailure.state,
     'closed',
     'Stale probe failure must not reopen closed circuit',
+  );
+  // Item 14: Legacy pre-epoch UUID-only token MUST also NOT reopen a closed circuit once epoch > 0!
+  const afterLegacyUuidFailure = await breaker.recordCredentialFailure(
+    cbScope,
+    5,
+    bClock.now(),
+    '550e8400-e29b-41d4-a716-446655440000',
+  );
+  assertEquals(
+    afterLegacyUuidFailure.state,
+    'closed',
+    'Legacy pre-epoch UUID token must not reopen closed circuit',
+  );
+});
+
+Deno.test('Sol 6.2 Final Verify (Items 6, 9, 13, 15): reservation CAS throw, empty claimToken reject, markSeen preserves snooze, legacy KV fallback, lazy global ledger & literal * tenantKey', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const now = clock.now();
+
+  // Item 6: Reservation CAS failure when reread finds no record MUST throw (never return committed!)
+  const rawKv = new MemoryKvAdapter();
+  const reserveFailKv: KvStore = {
+    get: <T = unknown>(k: Parameters<KvStore['get']>[0]) => rawKv.get<T>(k),
+    set: (k, v, o) => rawKv.set(k, v, o),
+    delete: (k) => rawKv.delete(k),
+    has: (k) => rawKv.has(k),
+    list: <T = unknown>(o: Parameters<KvStore['list']>[0]) => rawKv.list<T>(o),
+    atomic: () => Promise.resolve({ ok: false }),
+    close: () => rawKv.close(),
+    [Symbol.asyncDispose]: () => rawKv[Symbol.asyncDispose](),
+  };
+  const reserveFailStores = createKvNotificationStores(reserveFailKv);
+  await assertRejects(
+    () =>
+      reserveFailStores.unitOfWork.commitNotificationOperation({
+        opId: 'op-reserve-fail',
+        tenantKey: DEFAULT_TENANT_KEY,
+        namespace: 'send',
+        idempotencyKey: 'idem-reserve-fail',
+        requestFingerprint: 'fp-rf',
+        notificationId: 'ntf-rf',
+        now,
+      }),
+    Error,
+    'failed to reserve idempotency record',
+  );
+
+  // Item 13: markSeen / markRead MUST NOT detach a live snooze's due pointer
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-snz', recipientKey: 'rk-snz' };
+  await stores.inbox.append({
+    id: 'ntf-snz-seen',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Snoozed item',
+    payload: {},
+    deliveredChannels: ['in_app'],
+    createdAt: now,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: now.add({ seconds: 10 }),
+    updatedAt: now,
+  });
+  await stores.inbox.markSeen(scope, ['ntf-snz-seen'], now.add({ seconds: 1 }));
+  await stores.inbox.markRead(scope, ['ntf-snz-seen'], now.add({ seconds: 2 }));
+  const claimedAfterSeen = await stores.inbox.claimDueSnoozes(now.add({ seconds: 20 }), 5, 30_000);
+  assertEquals(claimedAfterSeen.length, 1);
+  assertEquals(claimedAfterSeen[0].id, 'ntf-snz-seen');
+
+  // Item 13: Legacy KV layout (missing snooze_due / outbox_due) MUST still be claimed & reaped!
+  const legacyKv = new MemoryKvAdapter();
+  const legacyStores = createKvNotificationStores(legacyKv);
+  await legacyStores.inbox.append({
+    id: 'ntf-legacy-snz',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Legacy snooze',
+    payload: {},
+    deliveredChannels: ['in_app'],
+    createdAt: now,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: now.subtract({ seconds: 5 }),
+    updatedAt: now,
+  });
+  // Delete all `snooze_due` entries to simulate prior KV layout
+  for await (const row of legacyKv.list({ prefix: ['ns_notif', 'snooze_due'] })) {
+    await legacyKv.delete(row.key);
+  }
+  const legacySnoozes = await legacyStores.inbox.claimDueSnoozes(now, 5, 30_000);
+  assertEquals(legacySnoozes.length, 1);
+  assertEquals(legacySnoozes[0].id, 'ntf-legacy-snz');
+
+  await legacyStores.outbox.enqueueIntents([{
+    deliveryId: 'dlv-legacy-due',
+    notificationId: 'ntf-l1',
+    idempotencyKey: 'idem-l1',
+    tenantKey: DEFAULT_TENANT_KEY,
+    bindingId: 'b1',
+    bindingVersion: 1,
+    endpointId: 'e1',
+    endpointGeneration: 1,
+    provider: 'webpush',
+    credentialVersion: 'v1',
+    payload: { mode: 'standard', title: 'Legacy due' },
+    urgency: 'normal',
+    expiresAt: now.add({ hours: 1 }),
+    respectQuietHours: false,
+    respectTenantSchedule: false,
+    deferOutsideWindow: false,
+    allowAmbiguousRetry: false,
+    transitSkewAllowanceSeconds: 60,
+    status: 'pending',
+    attemptCount: 0,
+    attemptVersion: 1,
+    maxAttempts: 3,
+    nextAttemptAt: now.subtract({ seconds: 1 }),
+    createdAt: now,
+    updatedAt: now,
+  }]);
+  for await (const row of legacyKv.list({ prefix: ['ns_notif', 'outbox_due'] })) {
+    await legacyKv.delete(row.key);
+  }
+  const legacyClaimed = await legacyStores.outbox.claimDueIntents(now, 5, 30_000);
+  assertEquals(legacyClaimed.length, 1);
+  assertEquals(legacyClaimed[0].deliveryId, 'dlv-legacy-due');
+  const markedSending = await legacyStores.outbox.markIntentSending(
+    legacyClaimed[0].deliveryId,
+    legacyClaimed[0].leaseToken!,
+    legacyClaimed[0].attemptVersion,
+    now,
+  );
+  assert(markedSending.ok);
+  for await (const row of legacyKv.list({ prefix: ['ns_notif', 'outbox_due'] })) {
+    await legacyKv.delete(row.key);
+  }
+  const legacyReaped = await legacyStores.outbox.reapAbandonedSendingIntents(
+    now.add({ seconds: 60 }),
+    5,
+  );
+  assertEquals(legacyReaped.length, 1);
+  assertEquals(legacyReaped[0].deliveryId, 'dlv-legacy-due');
+
+  // Item 13: Global ledger query with limit: 1 streams lazily via ledger_desc (does NOT scan all 100 rows!)
+  let scannedRows = 0;
+  const countingKv: KvStore = {
+    get: <T = unknown>(k: Parameters<KvStore['get']>[0]) => kv.get<T>(k),
+    set: (k, v, o) => kv.set(k, v, o),
+    delete: (k) => kv.delete(k),
+    has: (k) => kv.has(k),
+    list: <T = unknown>(o: Parameters<KvStore['list']>[0]) => {
+      const inner = kv.list<T>(o);
+      return (async function* () {
+        for await (const entry of inner) {
+          scannedRows++;
+          yield entry;
+        }
+      })();
+    },
+    atomic: (c, m) => kv.atomic!(c, m),
+    close: () => kv.close(),
+    [Symbol.asyncDispose]: () => kv[Symbol.asyncDispose](),
+  };
+  const countedStores = createKvNotificationStores(countingKv);
+  for (let i = 0; i < 100; i++) {
+    await countedStores.ledger.appendAttempt({
+      id: `glob-${String(i).padStart(3, '0')}`,
+      deliveryId: `d-${i}`,
+      notificationId: 'ntf-g',
+      tenantKey: i % 2 === 0 ? 'tenant-a' : 'tenant-b',
+      recipientDigest: 'dig',
+      channel: 'push',
+      provider: 'webpush',
+      outcomeStatus: 'accepted',
+      attemptNumber: 1,
+      recordedAt: now.add({ milliseconds: i }),
+    });
+  }
+  scannedRows = 0;
+  const topOne = await countedStores.ledger.listAttempts({ limit: 1 });
+  assertEquals(topOne.entries.length, 1);
+  assertEquals(topOne.entries[0].id, 'glob-099');
+  assert(scannedRows <= 3, `Expected lazy scan <= 3 rows, scanned ${scannedRows}`);
+
+  // Item 15: Literal `*` tenantKey is NEVER treated as a global wildcard!
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'tenant-a',
+    provider: 'webpush',
+    addressDigest: 'd-star-1',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/star1' },
+    owner: { type: 'principal', principalId: 'u-1' },
+    deviceId: 'dev-1',
+    maxBindingsPerOwner: 20,
+    now,
+  });
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'tenant-b',
+    provider: 'webpush',
+    addressDigest: 'd-star-2',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/star2' },
+    owner: { type: 'principal', principalId: 'u-2' },
+    deviceId: 'dev-2',
+    maxBindingsPerOwner: 20,
+    now,
+  });
+  assertEquals(
+    await stores.targets.countActiveEndpointsForCredential('webpush', 'v1', undefined, '*'),
+    0,
+  );
+  assertEquals(
+    await stores.targets.countActiveEndpointsForCredential('webpush', 'v1', undefined, 'tenant-a'),
+    1,
   );
 });

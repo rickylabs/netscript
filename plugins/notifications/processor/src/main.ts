@@ -28,6 +28,7 @@ import {
 } from '@netscript/plugin-notifications-core/server';
 import {
   createDefaultNotificationsGateway,
+  createKvNotificationRateBudget,
   resolveConfiguredProvidersFromEnv,
   resolveHostAuthorityVerifierFromEnv,
 } from '../../services/src/main.ts';
@@ -263,11 +264,13 @@ if (import.meta.main) {
   const eventPublisher = isDurableStreamsConfigured(env)
     ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
     : undefined;
+  const rateBudget = createKvNotificationRateBudget(kv);
   const gateway = createDefaultNotificationsGateway({
     stores,
     providers,
     clock,
     appOrigin,
+    rateBudget,
     ...(eventPublisher ? { eventPublisher } : {}),
   });
   const runtime = createNotificationsProcessorRuntime({

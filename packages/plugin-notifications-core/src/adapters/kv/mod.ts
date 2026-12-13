@@ -383,6 +383,12 @@ export function createKvNotificationStores(
     formatSortableTimestamp(recordedAt),
     encodeKvSegment('l', id),
   ];
+  const ledgerDescKey = (recordedAt: Temporal.Instant, id: string): KvKey => [
+    ns,
+    'ledger_desc',
+    formatReverseSortableTimestamp(recordedAt),
+    encodeKvSegment('l', id),
+  ];
   const ledgerTenantKey = (tenantKey: string, recordedAt: Temporal.Instant, id: string): KvKey => [
     ns,
     'ledger_t',
@@ -504,24 +510,9 @@ export function createKvNotificationStores(
           seenAtIso: encodeInstant(seenAt),
           updatedAtIso: encodeInstant(seenAt),
         };
-        const muts: AtomicMutation[] = [
-          { type: 'set', key, value: next },
-          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-        ];
-        if (entry.value.snoozedUntilIso) {
-          muts.push({
-            type: 'delete',
-            key: snoozeDueKey(
-              decodeInstant(entry.value.snoozedUntilIso),
-              scope.tenantKey,
-              scope.recipientKey,
-              id,
-            ),
-          });
-        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          muts,
+          [{ type: 'set', key, value: next }],
         );
         if (res.ok) updated++;
       }
@@ -541,24 +532,9 @@ export function createKvNotificationStores(
           readAtIso: encodeInstant(readAt),
           updatedAtIso: encodeInstant(readAt),
         };
-        const muts: AtomicMutation[] = [
-          { type: 'set', key, value: next },
-          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-        ];
-        if (entry.value.snoozedUntilIso) {
-          muts.push({
-            type: 'delete',
-            key: snoozeDueKey(
-              decodeInstant(entry.value.snoozedUntilIso),
-              scope.tenantKey,
-              scope.recipientKey,
-              id,
-            ),
-          });
-        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          muts,
+          [{ type: 'set', key, value: next }],
         );
         if (res.ok) updated++;
       }
@@ -577,24 +553,9 @@ export function createKvNotificationStores(
           readAtIso: null,
           updatedAtIso: encodeInstant(now),
         };
-        const muts: AtomicMutation[] = [
-          { type: 'set', key, value: next },
-          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-        ];
-        if (entry.value.snoozedUntilIso) {
-          muts.push({
-            type: 'delete',
-            key: snoozeDueKey(
-              decodeInstant(entry.value.snoozedUntilIso),
-              scope.tenantKey,
-              scope.recipientKey,
-              id,
-            ),
-          });
-        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          muts,
+          [{ type: 'set', key, value: next }],
         );
         if (res.ok) updated++;
       }
@@ -660,24 +621,9 @@ export function createKvNotificationStores(
           archivedAtIso: null,
           updatedAtIso: encodeInstant(now),
         };
-        const muts: AtomicMutation[] = [
-          { type: 'set', key, value: next },
-          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-        ];
-        if (entry.value.snoozedUntilIso) {
-          muts.push({
-            type: 'delete',
-            key: snoozeDueKey(
-              decodeInstant(entry.value.snoozedUntilIso),
-              scope.tenantKey,
-              scope.recipientKey,
-              id,
-            ),
-          });
-        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          muts,
+          [{ type: 'set', key, value: next }],
         );
         if (res.ok) updated++;
       }
@@ -768,7 +714,60 @@ export function createKvNotificationStores(
     claimDueSnoozes: async (now, limit, leaseDurationMs) => {
       // Chronologically ordered due-time index: a due snooze behind 1,000 future snoozes is ALWAYS first!
       const claims: ClaimedSnoozeRecord[] = [];
+      const claimedKeys = new Set<string>();
       const nowMs = now.epochMilliseconds;
+
+      const tryClaimSnooze = async (
+        ptr: {
+          readonly tenantKey: string;
+          readonly recipientKey: string;
+          readonly id: string;
+          readonly snoozedUntilIso?: string;
+        },
+        ptrKey: KvKey,
+        strictDueMatch: boolean,
+      ): Promise<void> => {
+        const dedupId = `${ptr.tenantKey}\0${ptr.recipientKey}\0${ptr.id}`;
+        if (claimedKeys.has(dedupId)) return;
+        const primaryKey = inboxPrimaryKey(ptr.tenantKey, ptr.recipientKey, ptr.id);
+        const row = await kv.get<PersistedInboxItemDto>(primaryKey);
+        const dto = row?.value;
+        if (
+          !row ||
+          !dto ||
+          dto.archivedAtIso !== null ||
+          dto.snoozedUntilIso === null ||
+          (strictDueMatch && ptr.snoozedUntilIso && dto.snoozedUntilIso !== ptr.snoozedUntilIso)
+        ) {
+          await kv.delete(ptrKey);
+          return;
+        }
+        const dueAt = decodeInstant(dto.snoozedUntilIso);
+        if (Temporal.Instant.compare(dueAt, now) > 0) return;
+        if (dto.snoozeLeaseUntilMs !== undefined && dto.snoozeLeaseUntilMs > nowMs) return;
+
+        const leaseToken = crypto.randomUUID();
+        const next: PersistedInboxItemDto = {
+          ...dto,
+          snoozeLeaseToken: leaseToken,
+          snoozeLeaseUntilMs: nowMs + leaseDurationMs,
+        };
+        const res = await atomicCommit(
+          [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
+          [{ type: 'set', key: primaryKey, value: next }],
+        );
+        if (res.ok) {
+          claimedKeys.add(dedupId);
+          claims.push({
+            tenantKey: dto.tenantKey,
+            recipientKey: dto.recipientKey,
+            id: dto.id,
+            expectedVersion: dto.version,
+            expectedSnoozedUntil: dueAt,
+            leaseToken,
+          });
+        }
+      };
 
       for await (
         const ptr of kv.list<{
@@ -783,48 +782,30 @@ export function createKvNotificationStores(
         if (Temporal.Instant.compare(indexedDue, now) > 0) {
           break;
         }
-        const primaryKey = inboxPrimaryKey(
-          ptr.value.tenantKey,
-          ptr.value.recipientKey,
-          ptr.value.id,
-        );
-        const row = await kv.get<PersistedInboxItemDto>(primaryKey);
-        const dto = row?.value;
-        if (
-          !row ||
-          !dto ||
-          dto.archivedAtIso !== null ||
-          dto.snoozedUntilIso === null ||
-          dto.snoozedUntilIso !== ptr.value.snoozedUntilIso
-        ) {
-          await kv.delete(ptr.key);
-          continue;
-        }
-        const dueAt = decodeInstant(dto.snoozedUntilIso);
-        if (Temporal.Instant.compare(dueAt, now) > 0) continue;
-        if (dto.snoozeLeaseUntilMs !== undefined && dto.snoozeLeaseUntilMs > nowMs) continue;
+        await tryClaimSnooze(ptr.value, ptr.key, true);
+      }
 
-        const leaseToken = crypto.randomUUID();
-        const next: PersistedInboxItemDto = {
-          ...dto,
-          snoozeLeaseToken: leaseToken,
-          snoozeLeaseUntilMs: nowMs + leaseDurationMs,
-        };
-        const res = await atomicCommit(
-          [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
-          [{ type: 'set', key: primaryKey, value: next }],
-        );
-        if (res.ok) {
-          claims.push({
-            tenantKey: dto.tenantKey,
-            recipientKey: dto.recipientKey,
-            id: dto.id,
-            expectedVersion: dto.version,
-            expectedSnoozedUntil: dueAt,
-            leaseToken,
-          });
+      // Backward-compatible fallback for records written under prior KV layout (snooze_active only)
+      if (claims.length < limit) {
+        for await (
+          const ptr of kv.list<{
+            readonly tenantKey: string;
+            readonly recipientKey: string;
+            readonly id: string;
+            readonly snoozedUntilIso?: string;
+          }>({ prefix: [ns, 'snooze_active'] })
+        ) {
+          if (claims.length >= limit) break;
+          if (
+            ptr.value.snoozedUntilIso &&
+            Temporal.Instant.compare(decodeInstant(ptr.value.snoozedUntilIso), now) > 0
+          ) {
+            continue;
+          }
+          await tryClaimSnooze(ptr.value, ptr.key, false);
         }
       }
+
       return claims;
     },
 
@@ -1006,19 +987,14 @@ export function createKvNotificationStores(
           kv.get<PersistedActionClaimDto>(claimKey),
           kv.get<PersistedActionLockDto>(lockKey),
         ]);
-        if (!claimEntry) return undefined;
-        if (
-          input.claimToken !== undefined &&
-          claimEntry.value.claimToken !== undefined &&
-          claimEntry.value.claimToken !== input.claimToken
-        ) {
+        if (!claimEntry || !input.claimToken) return undefined;
+        if (claimEntry.value.claimToken !== input.claimToken) {
           return undefined;
         }
         if (
-          input.claimToken !== undefined &&
-          (!lockEntry ||
-            lockEntry.value.claimToken !== input.claimToken ||
-            lockEntry.value.settled === true)
+          !lockEntry ||
+          lockEntry.value.claimToken !== input.claimToken ||
+          lockEntry.value.settled === true
         ) {
           return undefined;
         }
@@ -1744,9 +1720,7 @@ export function createKvNotificationStores(
     },
 
     countActiveEndpointsForCredential: async (provider, credentialVersion, _signal, tenantKey) => {
-      const prefix: KvKey = tenantKey && tenantKey !== '*'
-        ? [ns, 'ep', tSeg(tenantKey)]
-        : [ns, 'ep'];
+      const prefix: KvKey = tenantKey !== undefined ? [ns, 'ep', tSeg(tenantKey)] : [ns, 'ep'];
       let count = 0;
       for await (const row of kv.list<PersistedEndpointDto>({ prefix })) {
         if (
@@ -2036,6 +2010,23 @@ export function createKvNotificationStores(
         await tryClaimRow(primaryKey, row, ptr.key);
       }
 
+      // Backward-compatible fallback for pending/deferred/expired-lease intents written under prior KV layout
+      if (claimed.length < limit) {
+        for await (
+          const ptr of kv.list<{ readonly deliveryId: string }>({ prefix: [ns, 'outbox_active'] })
+        ) {
+          if (claimed.length >= limit) break;
+          if (seenIds.has(ptr.value.deliveryId)) continue;
+          const primaryKey = intentKey(ptr.value.deliveryId);
+          const row = await kv.get<PersistedIntentDto>(primaryKey);
+          if (!row) {
+            await kv.delete(ptr.key);
+            continue;
+          }
+          await tryClaimRow(primaryKey, row);
+        }
+      }
+
       return claimed.map(fromIntentDto);
     },
 
@@ -2127,6 +2118,54 @@ export function createKvNotificationStores(
     reapAbandonedSendingIntents: async (now, limit) => {
       // Chronologically ordered outbox_due index guarantees abandoned sending intents are never starved
       const reaped: PersistedIntentDto[] = [];
+      const seenIds = new Set<string>();
+
+      const tryReap = async (
+        primaryKey: KvKey,
+        row: KvEntry<PersistedIntentDto>,
+        duePtrKey?: KvKey,
+      ): Promise<void> => {
+        const dto = row.value;
+        if (seenIds.has(dto.deliveryId)) return;
+        if (
+          dto.status !== 'sending' ||
+          !dto.leaseExpiresAtIso ||
+          Temporal.Instant.compare(decodeInstant(dto.leaseExpiresAtIso), now) > 0
+        ) {
+          return;
+        }
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'ambiguous',
+          attemptVersion: dto.attemptVersion + 1,
+          leaseToken: undefined,
+          leaseExpiresAtIso: undefined,
+          lastOutcomeStatus: 'ambiguous_outcome',
+          updatedAtIso: encodeInstant(now),
+        };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key: primaryKey, value: next },
+          { type: 'delete', key: activeIntentIndexKey(dto.deliveryId) },
+          {
+            type: 'delete',
+            key: dueIntentIndexKey(decodeInstant(dto.nextAttemptAtIso), dto.deliveryId),
+          },
+          {
+            type: 'delete',
+            key: dueIntentIndexKey(decodeInstant(dto.leaseExpiresAtIso), dto.deliveryId),
+          },
+        ];
+        if (duePtrKey) muts.push({ type: 'delete', key: duePtrKey });
+        const res = await atomicCommit(
+          [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
+          muts,
+        );
+        if (res.ok) {
+          seenIds.add(dto.deliveryId);
+          reaped.push(next);
+        }
+      };
+
       for await (
         const ptr of kv.list<{ readonly deliveryId: string; readonly dueAtIso: string }>({
           prefix: [ns, 'outbox_due'],
@@ -2142,37 +2181,26 @@ export function createKvNotificationStores(
           await kv.delete(ptr.key);
           continue;
         }
-        const dto = row.value;
-        if (
-          dto.status !== 'sending' ||
-          !dto.leaseExpiresAtIso ||
-          Temporal.Instant.compare(decodeInstant(dto.leaseExpiresAtIso), now) > 0
-        ) {
-          continue;
-        }
-        const next: PersistedIntentDto = {
-          ...dto,
-          status: 'ambiguous',
-          attemptVersion: dto.attemptVersion + 1,
-          leaseToken: undefined,
-          leaseExpiresAtIso: undefined,
-          lastOutcomeStatus: 'ambiguous_outcome',
-          updatedAtIso: encodeInstant(now),
-        };
-        const res = await atomicCommit(
-          [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
-          [
-            { type: 'set', key: primaryKey, value: next },
-            { type: 'delete', key: activeIntentIndexKey(dto.deliveryId) },
-            { type: 'delete', key: ptr.key },
-            {
-              type: 'delete',
-              key: dueIntentIndexKey(decodeInstant(dto.nextAttemptAtIso), dto.deliveryId),
-            },
-          ],
-        );
-        if (res.ok) reaped.push(next);
+        await tryReap(primaryKey, row, ptr.key);
       }
+
+      // Backward-compatible fallback for expired sending intents written under prior KV layout
+      if (reaped.length < limit) {
+        for await (
+          const ptr of kv.list<{ readonly deliveryId: string }>({ prefix: [ns, 'outbox_active'] })
+        ) {
+          if (reaped.length >= limit) break;
+          if (seenIds.has(ptr.value.deliveryId)) continue;
+          const primaryKey = intentKey(ptr.value.deliveryId);
+          const row = await kv.get<PersistedIntentDto>(primaryKey);
+          if (!row) {
+            await kv.delete(ptr.key);
+            continue;
+          }
+          await tryReap(primaryKey, row);
+        }
+      }
+
       return reaped.map(fromIntentDto);
     },
 
@@ -2344,6 +2372,7 @@ export function createKvNotificationStores(
         [],
         [
           { type: 'set', key: ledgerKey(entry.recordedAt, entry.id), value: dto },
+          { type: 'set', key: ledgerDescKey(entry.recordedAt, entry.id), value: dto },
           {
             type: 'set',
             key: ledgerTenantKey(entry.tenantKey, entry.recordedAt, entry.id),
@@ -2354,18 +2383,16 @@ export function createKvNotificationStores(
     },
 
     listAttempts: async (filter) => {
-      // Item 13: Stream lazily past cursor until `limit + 1` matches are collected (no artificial scanCap truncation!)
+      // Item 13: Stream lazily past cursor until `limit + 1` matches are collected (both tenant-scoped and global!)
       const hasNarrowTenant = typeof filter.tenantKey === 'string' && filter.tenantKey.length > 0;
       const matches: DeliveryLedgerEntry[] = [];
       let pastCursor = !filter.cursor;
       let hasMore = false;
 
-      if (hasNarrowTenant) {
-        for await (
-          const row of kv.list<PersistedLedgerDto>({
-            prefix: [ns, 'ledger_t', tSeg(filter.tenantKey!)],
-          })
-        ) {
+      const scanPrefix = async (prefix: KvKey): Promise<number> => {
+        let scanned = 0;
+        for await (const row of kv.list<PersistedLedgerDto>({ prefix })) {
+          scanned++;
           const e = fromLedgerDto(row.value);
           if (filter.tenantKey && e.tenantKey !== filter.tenantKey) continue;
           if (filter.notificationId && e.notificationId !== filter.notificationId) continue;
@@ -2382,23 +2409,32 @@ export function createKvNotificationStores(
           }
           matches.push(e);
         }
+        return scanned;
+      };
+
+      if (hasNarrowTenant) {
+        await scanPrefix([ns, 'ledger_t', tSeg(filter.tenantKey!)]);
       } else {
-        const allRows = (await collectList<PersistedLedgerDto>(kv, [ns, 'ledger'])).reverse();
-        for (const row of allRows) {
-          const e = fromLedgerDto(row.value);
-          if (filter.notificationId && e.notificationId !== filter.notificationId) continue;
-          if (filter.channel && e.channel !== filter.channel) continue;
-          if (filter.provider && e.provider !== filter.provider) continue;
-          if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) continue;
-          if (!pastCursor) {
-            if (e.id === filter.cursor) pastCursor = true;
-            continue;
+        const scannedDesc = await scanPrefix([ns, 'ledger_desc']);
+        if (scannedDesc === 0) {
+          // Legacy fallback when reading stores populated prior to `ledger_desc`
+          const allRows = (await collectList<PersistedLedgerDto>(kv, [ns, 'ledger'])).reverse();
+          for (const row of allRows) {
+            const e = fromLedgerDto(row.value);
+            if (filter.notificationId && e.notificationId !== filter.notificationId) continue;
+            if (filter.channel && e.channel !== filter.channel) continue;
+            if (filter.provider && e.provider !== filter.provider) continue;
+            if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) continue;
+            if (!pastCursor) {
+              if (e.id === filter.cursor) pastCursor = true;
+              continue;
+            }
+            if (matches.length >= filter.limit) {
+              hasMore = true;
+              break;
+            }
+            matches.push(e);
           }
-          if (matches.length >= filter.limit) {
-            hasMore = true;
-            break;
-          }
-          matches.push(e);
         }
       }
 
@@ -2416,6 +2452,7 @@ export function createKvNotificationStores(
           break;
         }
         await kv.delete(row.key);
+        await kv.delete(ledgerDescKey(recordedAt, row.value.id));
         await kv.delete(ledgerTenantKey(row.value.tenantKey, recordedAt, row.value.id));
         deleted++;
       }
@@ -2684,68 +2721,77 @@ export function createKvNotificationStores(
       };
 
       let reserveOk = false;
-      try {
-        const reserveRes = await atomicCommit(
-          [{ key: idempKey, versionstamp: null }],
-          [
-            ...chunkMutations,
-            { type: 'set', key: journalKey, value: journal },
-            { type: 'set', key: pendingIdxKey, value: { journalKey } },
-            {
-              type: 'set',
-              key: idempKey,
-              value: {
-                _v: 1,
-                opId: input.opId,
-                notificationId: input.notificationId,
-                requestFingerprint: input.requestFingerprint,
-                status: 'journaled',
-                createdAtIso: nowIso,
-              } satisfies PersistedIdempotencyDto,
-            },
-          ],
-        );
-        reserveOk = reserveRes.ok;
-      } catch (err) {
-        if (err instanceof KvAtomicCommitUnconfirmedError) {
-          const reread = await kv.get<PersistedIdempotencyDto>(idempKey);
-          if (reread) {
-            if (reread.value.opId === input.opId) {
-              reserveOk = true;
+      for (let reserveAttempt = 0; reserveAttempt < 4 && !reserveOk; reserveAttempt++) {
+        try {
+          const reserveRes = await atomicCommit(
+            [{ key: idempKey, versionstamp: null }],
+            [
+              ...chunkMutations,
+              { type: 'set', key: journalKey, value: journal },
+              { type: 'set', key: pendingIdxKey, value: { journalKey } },
+              {
+                type: 'set',
+                key: idempKey,
+                value: {
+                  _v: 1,
+                  opId: input.opId,
+                  notificationId: input.notificationId,
+                  requestFingerprint: input.requestFingerprint,
+                  status: 'journaled',
+                  createdAtIso: nowIso,
+                } satisfies PersistedIdempotencyDto,
+              },
+            ],
+          );
+          reserveOk = reserveRes.ok;
+        } catch (err) {
+          if (err instanceof KvAtomicCommitUnconfirmedError) {
+            const reread = await kv.get<PersistedIdempotencyDto>(idempKey);
+            if (reread) {
+              if (reread.value.opId === input.opId) {
+                reserveOk = true;
+              } else {
+                return await driveExistingReservation(reread.value);
+              }
             } else {
-              return await driveExistingReservation(reread.value);
+              throw err;
             }
           } else {
             throw err;
           }
-        } else {
-          throw err;
+        }
+        if (!reserveOk) {
+          const reread = await kv.get<PersistedIdempotencyDto>(idempKey);
+          if (reread) {
+            return await driveExistingReservation(reread.value);
+          }
         }
       }
 
       if (!reserveOk) {
-        const reread = await kv.get<PersistedIdempotencyDto>(idempKey);
-        if (reread) {
-          return await driveExistingReservation(reread.value);
-        }
+        throw new Error(
+          `Notification operation "${input.opId}" failed to reserve idempotency record after CAS retries.`,
+        );
       }
 
       try {
         const applied = await applyJournaledOperation(journal, idempKey, journalKey);
         if (!applied) {
           const latest = await kv.get<PersistedOpJournalDto>(journalKey);
-          if (latest && latest.value.status !== 'completed') {
-            await atomicCommit(
-              [{ key: journalKey, versionstamp: latest.versionstamp ?? null }],
-              [{
-                type: 'set',
-                key: journalKey,
-                value: {
-                  ...latest.value,
-                  status: 'reconciling',
-                } satisfies PersistedOpJournalDto,
-              }],
-            );
+          if (!latest || latest.value.status !== 'completed') {
+            if (latest) {
+              await atomicCommit(
+                [{ key: journalKey, versionstamp: latest.versionstamp ?? null }],
+                [{
+                  type: 'set',
+                  key: journalKey,
+                  value: {
+                    ...latest.value,
+                    status: 'reconciling',
+                  } satisfies PersistedOpJournalDto,
+                }],
+              );
+            }
             throw new Error(
               `Notification operation "${input.opId}" journaled for reconciliation after apply CAS contention.`,
             );
@@ -2754,6 +2800,9 @@ export function createKvNotificationStores(
       } catch (err) {
         if (err instanceof KvAtomicCommitUnconfirmedError) {
           const latest = await kv.get<PersistedOpJournalDto>(journalKey);
+          if (latest && latest.value.status === 'completed') {
+            return { status: 'committed', notificationId: input.notificationId };
+          }
           if (latest && latest.value.status === 'journaled') {
             await atomicCommit(
               [{ key: journalKey, versionstamp: latest.versionstamp ?? null }],
@@ -2767,7 +2816,8 @@ export function createKvNotificationStores(
               }],
             );
           }
-          return { status: 'committed', notificationId: input.notificationId };
+          // Item 6: Never claim `committed` while the operation is still awaiting reconciliation!
+          throw err;
         }
         throw err;
       }
