@@ -149,7 +149,11 @@ export function inboxMachine<T extends InboxNotificationItem>(
   };
   // Serialize writes, while all pending changes remain visible immediately.
   let tail = Promise.resolve();
-  function write(change: Change<T>, send: () => Promise<T | void>, failed?: Change<T>) {
+  function write(
+    change: Change<T>,
+    send: () => Promise<T | void>,
+    onFailed?: (err: unknown) => Change<T>,
+  ) {
     if (base.peek().error === 'rollback') base.value = { ...base.peek(), error: undefined };
     pending.value = [...pending.peek(), change];
     tail = tail.then(async () => {
@@ -163,10 +167,10 @@ export function inboxMachine<T extends InboxNotificationItem>(
           if (result) receive({ type: 'item.upserted', item: result });
           else commit(change);
         });
-      } catch {
+      } catch (err) {
         batch(() => {
           remove();
-          if (failed) commit(failed);
+          if (onFailed) commit(onFailed(err));
           base.value = { ...base.peek(), error: 'rollback' };
         });
       }
@@ -217,7 +221,7 @@ export function inboxMachine<T extends InboxNotificationItem>(
       const identity = JSON.stringify([id, actionId]);
       const key = keys.get(identity) ?? crypto.randomUUID();
       keys.set(identity, key);
-      const change = (state: 'pending' | 'failed') =>
+      const change = (state: 'pending' | 'failed' | 'conflict') =>
         edit(
           [id],
           (i) => ({
@@ -225,11 +229,25 @@ export function inboxMachine<T extends InboxNotificationItem>(
             actions: i.actions?.map((a) => a.id === actionId ? { ...a, state } : a),
           }),
         );
+      const isConflictError = (err: unknown): boolean => {
+        if (!err || typeof err !== 'object') return false;
+        const record = err as { readonly status?: unknown; readonly code?: unknown };
+        return record.status === 409 ||
+          record.code === 'CONFLICT' ||
+          record.code === 'ACTION_CONFLICT' ||
+          record.code === 'IDEMPOTENCY_CONFLICT';
+      };
       return write(change('pending'), async () => {
         const result = await source.invokeAction(id, actionId, input, key);
         keys.delete(identity);
         return result;
-      }, change('failed'));
+      }, (err: unknown) => {
+        if (isConflictError(err)) {
+          keys.delete(identity);
+          return change('conflict');
+        }
+        return change('failed');
+      });
     },
   };
 }

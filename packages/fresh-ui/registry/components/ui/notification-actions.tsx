@@ -10,6 +10,7 @@ import { Button } from './button.tsx';
 export interface NotificationActionsProps {
   actions: readonly InboxNotificationAction[];
   onInvoke: (actionId: string, input?: unknown) => void;
+  onReload?: () => void;
   renderInput?: (
     id: string,
     submit: (input: unknown) => void,
@@ -18,7 +19,7 @@ export interface NotificationActionsProps {
   unavailable?: boolean;
 }
 export function NotificationActions(
-  { actions, onInvoke, unavailable, renderInput }: NotificationActionsProps,
+  { actions, onInvoke, onReload, unavailable, renderInput }: NotificationActionsProps,
 ): VNode {
   const part = notificationParts('notification-actions');
   const [selected, select] = useState<string>();
@@ -27,7 +28,8 @@ export function NotificationActions(
     ? 'expired'
     : active
     ? renderInput ? 'input-open' : 'confirming'
-    : actions.find((a) => a.state === 'pending' || a.state === 'failed')?.state ??
+    : actions.find((a) => a.state === 'pending' || a.state === 'conflict' || a.state === 'failed')
+      ?.state ??
       actions[0]?.state ?? 'idle';
   const cancel = () => select(undefined);
   const invoke = (id: string, input?: unknown) => {
@@ -59,19 +61,27 @@ export function NotificationActions(
           )
         : actions.map((action) => (
           <span key={action.id} {...part('action')} data-state={action.state}>
-            {action.state !== 'completed' && (
-              <Button
-                loading={action.state === 'pending'}
-                variant={action.style === 'secondary' ? 'ghost' : action.style}
-                onClick={() =>
-                  action.confirm || action.style === 'destructive' || renderInput
-                    ? select(action.id)
-                    : invoke(action.id)}
-              >
-                {action.state === 'failed' ? 'Retry · ' : ''}
-                {action.label}
-              </Button>
-            )}
+            {action.state === 'conflict'
+              ? (
+                onReload && (
+                  <Button variant='ghost' onClick={onReload}>
+                    Reload
+                  </Button>
+                )
+              )
+              : action.state !== 'completed' && (
+                <Button
+                  loading={action.state === 'pending'}
+                  variant={action.style === 'secondary' ? 'ghost' : action.style}
+                  onClick={() =>
+                    action.confirm || action.style === 'destructive' || renderInput
+                      ? select(action.id)
+                      : invoke(action.id)}
+                >
+                  {action.state === 'failed' ? 'Retry · ' : ''}
+                  {action.label}
+                </Button>
+              )}
             <span {...part('status')} role='status'>
               {action.resultSummary ??
                 ({
@@ -79,6 +89,7 @@ export function NotificationActions(
                   pending: 'Working…',
                   completed: 'Completed',
                   failed: 'Action failed',
+                  conflict: 'A newer update is available.',
                 }[action.state])}
             </span>
           </span>

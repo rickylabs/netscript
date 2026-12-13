@@ -7,8 +7,9 @@ import {
   notificationAnatomy,
   type NotificationInboxModel,
   notificationParts,
+  safeNotificationUrl,
 } from '@netscript/fresh-ui/interactive';
-import { Icon } from '@netscript/fresh-ui/primitives';
+import { Icon, SrOnly } from '@netscript/fresh-ui/primitives';
 import { Badge } from './badge.tsx';
 import { NotificationActions, type NotificationActionsProps } from './notification-actions.tsx';
 import { NotificationSnoozeMenu } from './notification-snooze-menu.tsx';
@@ -55,6 +56,7 @@ export function NotificationItem<T extends InboxNotificationItem>(
     urgent: 'circle-alert',
   } as const;
   const title = unknown ? 'Unrecognized notification type' : item.title;
+  const avatarSrc = !unknown ? safeNotificationUrl(item.avatarUrl) : undefined;
   return (
     <article
       {...notificationAnatomy.item(item, title, {
@@ -68,14 +70,19 @@ export function NotificationItem<T extends InboxNotificationItem>(
       data-variant={severity === 'urgent' ? 'destructive' : severity}
     >
       <span {...part('media')}>
-        {!unknown && item.avatarUrl
-          ? <img alt='' src={item.avatarUrl} referrerPolicy='no-referrer' />
+        {avatarSrc
+          ? <img alt='' src={avatarSrc} referrerPolicy='no-referrer' />
           : <Icon name={icon[severity]} size={18} />}
       </span>
       <div {...part('body')}>
         <div {...part('meta')}>
           <button type='button' {...part('title')} disabled={expired || unknown} onClick={open}>
-            {!readAt && <span aria-label='Unread' {...part('unread-dot')} />}
+            {!readAt && (
+              <>
+                <span aria-hidden='true' {...part('unread-dot')} />
+                <SrOnly>Unread</SrOnly>
+              </>
+            )}
             {title}
           </button>
           <time {...part('time')} dateTime={item.createdAt}>
@@ -109,6 +116,7 @@ export function NotificationItem<T extends InboxNotificationItem>(
               actions={item.actions}
               unavailable={expired}
               renderInput={renderInput}
+              onReload={inbox.refresh}
               onInvoke={(action, input) => inbox.invokeAction(id, action, input)}
             />
           </div>

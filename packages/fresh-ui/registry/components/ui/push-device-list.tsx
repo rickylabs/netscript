@@ -64,11 +64,14 @@ export function PushDeviceList({ model }: { model: PushSubscriptionModel }): VNo
                     : device.status === 'stale'
                     ? 'Reconnect needed'
                     : null}
-                  {device.lastActiveAt && (
-                    <small {...part('last-active')}>
-                      Active {notificationAge(device.lastActiveAt)} ago
-                    </small>
-                  )}
+                  {device.lastActiveAt && (() => {
+                    const age = notificationAge(device.lastActiveAt);
+                    return (
+                      <small {...part('last-active')}>
+                        {age === 'now' ? 'Active now' : `Active ${age} ago`}
+                      </small>
+                    );
+                  })()}
                   {device.status !== 'revoked' && (
                     <div>
                       <Button

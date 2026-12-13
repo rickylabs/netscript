@@ -25,7 +25,13 @@ export function NotificationFeed<T extends InboxNotificationItem>(
   const today = date.format(now);
   const yesterday = new Date(now);
   yesterday.setDate(yesterday.getDate() - 1);
-  const groups = Map.groupBy(items, (item) => date.format(Date.parse(item.createdAt)));
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = date.format(Date.parse(item.createdAt));
+    const bucket = groups.get(key);
+    if (bucket) bucket.push(item);
+    else groups.set(key, [item]);
+  }
   const state = offline ? 'offline' : reconnecting ? 'reconnecting' : error ??
     (loading ? items.length ? 'loading-more' : 'loading' : items.length ? 'ready' : 'empty');
   return (

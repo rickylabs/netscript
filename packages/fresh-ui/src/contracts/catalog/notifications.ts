@@ -144,9 +144,15 @@ export const notificationContracts: readonly ComponentContract[] = [
   ),
   contract(
     'notification-actions',
-    { actions: collection, onInvoke: callback, unavailable: boolean, renderInput: callback },
+    {
+      actions: collection,
+      onInvoke: callback,
+      onReload: callback,
+      unavailable: boolean,
+      renderInput: callback,
+    },
     'action confirm-bar input-form status',
-    'idle confirming input-open pending completed failed expired',
+    'idle confirming input-open pending completed failed conflict expired',
     'native buttons',
   ),
   contract(

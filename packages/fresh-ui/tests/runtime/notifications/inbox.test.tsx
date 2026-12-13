@@ -8,15 +8,18 @@ import {
   type PushSubscriptionController,
   quietHoursError,
   resolveSnoozeTime,
+  safeNotificationUrl,
   useNotificationInbox,
   useNotificationPreferences,
   usePushSubscription,
 } from '../../../interactive.ts';
 import { inboxMachine } from '../../../src/runtime/notifications/use-inbox.ts';
+import { NotificationActions } from '../../../registry/components/ui/notification-actions.tsx';
 import { NotificationInbox } from '../../../registry/components/ui/notification-inbox.tsx';
 import { NotificationFeed } from '../../../registry/components/ui/notification-feed.tsx';
 import { NotificationPreferences } from '../../../registry/components/ui/notification-preferences.tsx';
 import { NotificationSnoozeTimeField } from '../../../registry/components/ui/notification-snooze-time-field.tsx';
+import { PushDeviceList } from '../../../registry/components/ui/push-device-list.tsx';
 import { PushPermissionBanner } from '../../../registry/components/ui/push-permission-banner.tsx';
 import { controller, item, preferences } from '../../contracts/utility-notifications.tsx';
 
@@ -320,4 +323,62 @@ Deno.test('standalone inbox omits device chrome and never reads the controller, 
       );
     }
   }
+});
+
+Deno.test('Step 12 review regressions (M1, L1, L3, L7): action conflict state, Active now copy, safeNotificationUrl & SrOnly unread indicator', async () => {
+  // M1: 409 / CONFLICT action rejection transitions action to `conflict` and renders Reload button
+  const conflictSource: NotificationInboxDataSource = {
+    ...source(),
+    invokeAction: () => Promise.reject(Object.assign(new Error('Conflict'), { status: 409 })),
+  };
+  const model = inboxMachine({ dataSource: conflictSource, initialPage: { items: [item] } });
+  await model.invokeAction(item.id, 'approve');
+  const updatedAction = model.snapshot.value.items[0]?.actions?.[0];
+  assertEquals(updatedAction?.state, 'conflict');
+  const conflictHtml = render(
+    <NotificationActions
+      actions={[updatedAction!]}
+      onInvoke={noop}
+      onReload={model.refresh}
+    />,
+  );
+  assertStringIncludes(conflictHtml, 'data-state="conflict"');
+  assertStringIncludes(conflictHtml, 'A newer update is available.');
+  assertStringIncludes(conflictHtml, 'Reload');
+
+  // L1: Device active < 1 minute renders "Active now" (never "Active now ago")
+  const justNowDevice: PushSubscriptionController = {
+    ...controller,
+    devices: [{
+      ...controller.devices[0],
+      bindingId: 'b-now',
+      deviceId: 'd-now',
+      deviceLabel: 'Current laptop',
+      lastActiveAt: new Date().toISOString(),
+    }],
+  };
+  const pushModel = hook(() => usePushSubscription({ controller: justNowDevice }));
+  const devicesHtml = render(<PushDeviceList model={pushModel} />);
+  assertStringIncludes(devicesHtml, 'Active now');
+  assert(!devicesHtml.includes('Active now ago'));
+
+  // L3: safeNotificationUrl allows https & same-origin relative, rejects javascript/data/creds
+  assertEquals(safeNotificationUrl('https://cdn.example/a.png'), 'https://cdn.example/a.png');
+  assertEquals(
+    safeNotificationUrl('/reviews/42?tab=diff', 'https://app.example'),
+    'https://app.example/reviews/42?tab=diff',
+  );
+  assertEquals(safeNotificationUrl('javascript:alert(1)'), undefined);
+  assertEquals(safeNotificationUrl('data:text/html,<script>1</script>'), undefined);
+  assertEquals(safeNotificationUrl('https://user:pass@evil.example/a.png'), undefined);
+  assertEquals(safeNotificationUrl('//evil.example/a.png'), undefined);
+
+  // L7: Unread indicator uses aria-hidden dot + SrOnly text (no aria-label on generic span)
+  const feedHtml = render(<NotificationFeed inbox={model} />);
+  assert(!feedHtml.includes('aria-label="Unread"'));
+  assertStringIncludes(
+    feedHtml,
+    'aria-hidden="true" data-scope="notification-item" data-part="unread-dot"',
+  );
+  assertStringIncludes(feedHtml, '>Unread<');
 });

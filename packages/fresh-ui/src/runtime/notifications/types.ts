@@ -4,7 +4,7 @@ export interface InboxNotificationAction {
   readonly label: string;
   readonly style: 'primary' | 'secondary' | 'destructive';
   readonly confirm?: boolean;
-  readonly state: 'idle' | 'pending' | 'completed' | 'failed';
+  readonly state: 'idle' | 'pending' | 'completed' | 'failed' | 'conflict';
   readonly resultSummary?: string;
 }
 

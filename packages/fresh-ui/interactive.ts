@@ -203,6 +203,7 @@ export {
   inboxLocalMinute,
   notificationAge,
   resolveSnoozeTime,
+  safeNotificationUrl,
   type SnoozeTime,
 } from './src/runtime/notifications/time.ts';
 export {

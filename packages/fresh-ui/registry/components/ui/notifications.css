@@ -22,9 +22,9 @@
       cursor: default;
     }
   }
-  & :focus-visible {
-    outline: 2px solid var(--ns-fg);
-    outline-offset: -2px;
+  & :focus-visible:not(.ns-btn) {
+    outline: var(--ns-focus-ring-width) solid var(--ns-ring);
+    outline-offset: var(--ns-focus-ring-offset);
   }
   & .ns-btn[data-size][data-variant][data-state][data-part] {
     min-height: 44px;
@@ -374,6 +374,6 @@
   &[aria-pressed='true'] {
     background: var(--ns-primary);
     color: var(--ns-primary-fg);
-    border-color: var(--ns-fg);
+    border-color: var(--ns-ring);
   }
 }

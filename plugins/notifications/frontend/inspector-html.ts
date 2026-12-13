@@ -262,7 +262,7 @@ const inspectorHtml: string = `<!doctype html>
           const cols = [
             e.deliveryId || '',
             e.channel || '',
-            e.provider || 'inbox',
+            e.provider || '—',
             e.relayOrigin || '-',
             e.httpStatus !== undefined ? String(e.httpStatus) : '-',
             e.outcomeStatus || '',
@@ -272,8 +272,8 @@ const inspectorHtml: string = `<!doctype html>
           cols.forEach((val, idx) => {
             const td = document.createElement('td');
             if ([0, 2, 4, 6, 7].includes(idx)) td.className = 'mono';
-            if (idx === 5) td.dataset.tone = ['accepted', 'stored'].includes(val) ? 'ok'
-              : ['deferred', 'rate_limited', 'probation'].includes(val) ? 'warn' : 'fail';
+            if (idx === 5) td.dataset.tone = val === 'accepted' ? 'ok'
+              : ['suppressed', 'rate_limited', 'probation'].includes(val) ? 'warn' : 'fail';
             td.textContent = val;
             tr.appendChild(td);
           });

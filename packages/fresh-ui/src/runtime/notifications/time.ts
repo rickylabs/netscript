@@ -78,3 +78,43 @@ export function notificationAge(iso: string, now: number = Date.now()): string {
     ? Math.floor(mins / 60) + 'h'
     : Math.floor(mins / 1440) + 'd';
 }
+
+/**
+ * Defense-in-depth URL guard for browser notification links and avatars.
+ * Accepts `https:` URLs and same-origin relative/absolute URLs without embedded credentials;
+ * rejects `javascript:`, `data:`, `blob:`, `vbscript:`, and malformed URLs.
+ */
+export function safeNotificationUrl(
+  raw: string | null | undefined,
+  baseOrigin: string | undefined = typeof globalThis.location?.origin === 'string' &&
+      globalThis.location.origin !== 'null'
+    ? globalThis.location.origin
+    : undefined,
+): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.startsWith('//')) return undefined;
+  try {
+    const resolved = baseOrigin
+      ? new URL(trimmed, baseOrigin)
+      : trimmed.startsWith('/')
+      ? new URL(trimmed, 'https://notifications.local')
+      : new URL(trimmed);
+    if (resolved.username || resolved.password) return undefined;
+    if (resolved.protocol === 'https:') {
+      return trimmed.startsWith('/') && !baseOrigin
+        ? `${resolved.pathname}${resolved.search}${resolved.hash}`
+        : resolved.href;
+    }
+    if (
+      resolved.protocol === 'http:' &&
+      baseOrigin &&
+      resolved.origin === new URL(baseOrigin).origin
+    ) {
+      return resolved.href;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}

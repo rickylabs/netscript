@@ -49,11 +49,13 @@ export function NotificationLayer(
     node.addEventListener('cancel', dismiss);
     node.focus();
     return () => {
+      const active = document.activeElement;
+      const shouldRestoreFocus = !active || node.contains(active) || active === document.body;
       node.removeEventListener('toggle', toggle);
       node.removeEventListener('cancel', dismiss);
       if (node instanceof HTMLDialogElement) node.close();
       else node.hidePopover?.();
-      trigger?.focus();
+      if (shouldRestoreFocus) trigger?.focus();
     };
   }, [open, variant]);
   const content = (

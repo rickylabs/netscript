@@ -843,6 +843,8 @@ export default function Inbox({ items }: { items: InboxNotificationItem[] }) {
 }
 ```
 
-The memory source lives for the lifetime of that instance. For persistence, supply a
-`NotificationInboxDataSource` and use `mode='connected'` to expose its optional device controller.
+The memory source lives for the lifetime of that instance. A persisted, in-app-only
+`NotificationInboxDataSource` stays in `mode='standalone'`; pass `mode='connected'` only when
+exposing push enrollment and device controls alongside an optional `push` controller. For custom
+`onOpen` handlers in standalone mode, guard navigation with `safeNotificationUrl(item.href)`.
 The hooks release subscriptions on unmount. The owner calls `teardown()` at sign-out.
