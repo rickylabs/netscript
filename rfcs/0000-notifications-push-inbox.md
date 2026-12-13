@@ -1,8 +1,8 @@
 ---
 rfc: 0000
 title: First-Class Notifications, Full-Spectrum Push Delivery & Composable In-App Inbox
-status: Draft
-authors: ["@rickylabs", "Neon (Draft Author)"]
+status: Draft (v2 — Pass-1 Review Addressed)
+authors: ["@rickylabs", "Neon (Draft Author)", "Fable 5.2 (Pass-1 Review)"]
 created: 2026-12-13
 tracking-issue: https://github.com/rickylabs/netscript/issues/2890
 target-milestone: Durable Background Work
@@ -15,22 +15,22 @@ supersedes: "Issue #2398 (Push delivery primitive (FCM HTTP v1) for worker jobs)
 
 This RFC introduces a first-class, provider-neutral **Notifications, Push Delivery, and Composable In-App Inbox** capability for NetScript, following Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), Law 2 (`R-PLUGIN-SEAM`), and Corollary `R-PLUGIN-PARITY` (`docs/architecture/doctrine/11-plugin-thinness-and-base-seams.md`). It unifies four interlocking layers under one end-to-end type-safe contract:
 
-1. **`@netscript/plugin-notifications-core`** *(Archetype 2 — Integration Core)*: discriminated-union notification contracts (`defineNotificationContract`) with channel-specific projections, dual recipient authorization (**authenticated principals** and **account-free capability-bound grants**) plus **topics**, first-class `Temporal`-only `ttl` / `expiresAt` and quiet/staffed-hours clamping, standardized `DeliveryOutcome` with generation-fenced dead-target retirement, five backend-agnostic Store Ports (with `InMemory` and Drizzle v1 `RFC 0019` adapters), durable `@netscript/plugin-workers-core` outbox/retry/snooze jobs, real-time `@netscript/plugin-streams-core` (`RFC 0009`) SSE inbox fan-out, `@netscript/config` secret references, redacted `@netscript/telemetry` instrumentation, and a `./testing` conformance kit including the RFC 8291 Appendix A vector suite.
-2. **Thin, pure-Deno Push Provider Adapters** *(Archetype 2 — pure WebCrypto `crypto.subtle` + hardened `fetch`, zero third-party cloud lock-in, zero Node-only runtime bloat)*: Phase 1 ships **`@netscript/push-webpush`** (sovereign W3C Web Push RFC 8030/8291/8292 + Declarative Web Push `web_push: 8030`, zero production npm deps) and **`@netscript/push-fcm`** (FCM HTTP v1 RS256 service-account JWT → cached OAuth2 token, superseding `#2398`). The locked `PushProviderPort` and `PushTarget` union accommodate Phase 2 native adapters (**`@netscript/push-apns`**, **`@netscript/push-unifiedpush`**, and optional **`@netscript/push-mqtt`** / **`@netscript/push-appwrite`** bridges) with zero breaking changes.
-3. **`plugins/notifications`** *(Archetype 5 — Thin Delivery Plugin)*: `netscript plugin add notifications`, adapter selection & composition root over `@netscript/plugin/service`, oRPC v1 contract & SDK client contribution (`RFC 0001`, `0012`, `0013`), `netscript plugin doctor` diagnostics, and DevTools / MCP contributions (`RFC 0005`, `0010`, `0014`).
-4. **Full-Spectrum Fresh UI (`L0`–`L4`) Composable In-App Inbox & DevTools Inspector**: transport-independent, composable Inbox primitives and drop-in `<NotificationInbox />` block inspired by **Novu `<Inbox>`** and **shadcn/ui inbox templates (MIT)**, styled across all `@netscript/fresh-ui-themes` presets (Light + Dark, Desktop + Mobile) via DTCG 2025.10 `--ns-*` tokens with visual/pattern cues from **AlignUI (MIT code/patterns only)**. The Inbox works standalone with zero push configured **and** binds with full compile-time type safety to push-delivered notifications and device opt-in/revocation when paired with `plugins/notifications`, accompanied by a **NetScript DevTools Notification & Push Inspector**.
+1. **`@netscript/plugin-notifications-core`** *(Archetype 2 — Integration Core)*: browser-safe notification kind/contract definitions (`defineNotificationKind` + `defineNotificationContract`) paired with server-only channel projections (`defineNotificationProjections`), dual recipient authorization (**authenticated principals** and **account-free capability-bound grants**) plus **topics**, normalized push endpoints vs owner bindings with monotonic numeric generations, `Temporal`-only `ttl` / `expiresAt` and deterministic quiet/staffed-hours clamping, standardized `DeliveryOutcome` with generation-fenced retirement and probation, backend-agnostic Store Ports (shipping `InMemory` and `@netscript/kv` adapters in Phase 1, with multi-dialect Drizzle v1 `RFC 0019` spaces wave-gated on `defineDbSpace`), transactional outbox + durable background delivery/fanout/snooze jobs, per-recipient `@netscript/plugin-streams-core` (`RFC 0009`) SSE inbox fan-out, `@netscript/config` secret references, redacted `@netscript/telemetry` instrumentation, and a `./testing` conformance kit including the RFC 8291 Appendix A exact-byte vector suite.
+2. **Thin, pure-Deno Push Provider Adapters** *(Archetype 2 — pure WebCrypto `crypto.subtle` + hardened `fetch`, zero third-party cloud lock-in, zero Node-only runtime bloat)*: Phase 1 ships **`@netscript/push-webpush`** (sovereign W3C Web Push RFC 8030/8291/8292 + Declarative Web Push `web_push: 8030`, zero production npm deps) and **`@netscript/push-fcm`** (FCM HTTP v1 RS256 service-account JWT → cached OAuth2 token, superseding `#2398`). An open schema-validated `PushProviderPort` registry accommodates Phase 2 adapters (**`@netscript/push-apns`**, **`@netscript/push-unifiedpush`**, and optional **`@netscript/push-mqtt`** / **`@netscript/push-appwrite`** bridges) and third-party adapters with zero breaking changes.
+3. **`plugins/notifications`** *(Archetype 5 — Thin Delivery Plugin)*: `netscript plugin add notifications`, adapter selection & composition root over `@netscript/plugin/service` + `withBackgroundProcessor`, oRPC v1 contract & SDK client contribution (`RFC 0001`, `0012`, `0013`), `netscript plugin doctor` diagnostics, and read-only DevTools + interactive MCP App contributions (`RFC 0005`, `0010`, `0014`).
+4. **Full-Spectrum Fresh UI (`L0`–`L4`) Composable In-App Inbox & DevTools Inspector**: transport-independent, composable Inbox primitives and drop-in `<NotificationInbox />` block inspired by **Novu `<Inbox>`** and **shadcn/ui inbox templates (MIT)**, styled across all 24 `@netscript/fresh-ui-themes` presets (Light + Dark, Desktop + Mobile) via DTCG 2025.10 `--ns-*` tokens with visual/pattern cues from **AlignUI (MIT code/patterns only)**. The Inbox works standalone with zero push configured **and** binds with runtime-validated compile-time type safety to push-delivered notifications and device opt-in/revocation when paired with `plugins/notifications`.
 
 ---
 
 ## Motivation
 
-Under NetScript Doctrine Law 1 (`R-PLUGIN-THIN`), a capability earns a core `@netscript/*` package once consumers exceed one application or plugin. Three active NetScript adopters on `0.0.11` converge on the same missing foundation:
+Under NetScript Doctrine Law 1 (`R-PLUGIN-THIN`), a capability earns a core `@netscript/*` package once its consumers exceed one plugin — and three active NetScript adopters on `0.0.11` (spanning worker, auth, stream, and Fresh UI plugins) now converge on the exact same missing foundation:
 
 1. **Mobile Worker Push (`#2398` / Atelier Cockpit `#828`):** Requires durable worker-driven **FCM HTTP v1** delivery (RS256 service-account JWT exchanged for a cached OAuth2 access token, data-only and notification messages, Android `ttl` / `collapse_key` / `channel_id`, and `UNREGISTERED` dead-token retirement). Adopters currently maintain temporary local FCM adapters waiting for an upstream NetScript seam.
 2. **Sovereign Operational & Account-Free Web Push (Garage Booking staff & customer push):** Requires zero-Firebase W3C Web Push across Chrome, Firefox, Edge, and Safari/iOS Home Screen PWAs under two distinct authorization models:
    - **Authenticated staff targets:** principal/tenant/session-bound, zero-PII lock-screen envelopes, strict **staffed-hours `TTL` cutoff** (so offline devices do not wake after closing time), actor exclusion, visible-surface suppression, and single-device revocation.
    - **Account-free capability-bound customer targets:** bound to a revocable signed booking capability grant with no user account, requiring per-grant withdrawal without tearing down sibling grants on the same browser endpoint and zero cross-tenant leakage.
-3. **Multi-Tenant SaaS In-App Notification Inbox (Ledgerline & general NetScript web apps):** Requires a production-grade In-App Notification Inbox (bell + unread badge, *All / Unread / Snoozed / Archived* + custom typed tabs, snooze presets & custom `Temporal` picker, typed primary/secondary actions, bulk mark-all-read, per-topic × per-channel preferences, quiet hours, and live SSE sync) that works immediately **without** configuring any push relay, while unifying in-app feed items and push alerts under one typed contract when push is enabled.
+3. **Multi-Tenant SaaS In-App Notification Inbox (Ledgerline & general NetScript web apps):** Requires a production-grade In-App Notification Inbox (bell + unread badge, *All / Unread / Snoozed / Archived* + custom typed tabs, snooze presets & custom date/time picker, typed primary/secondary actions, bulk mark-all-read, per-topic × per-channel preferences, quiet hours, and live SSE sync) that works immediately **without** configuring any push relay, while unifying in-app feed items and push alerts under one typed contract when push is enabled.
 
 ### Verified Field Constraints Driving This Design
 
@@ -41,29 +41,68 @@ Controlled field testing on Deno `2.9.8` and NetScript `0.0.11` surfaced five ha
    - `vapid-helper.js` validates JWT `exp` against ambient `new Date() + 86400s` (throwing on deterministic future `Temporal.Instant` DST fixtures such as `2027-03-28` / `2027-10-31`) and treats `expiration === 0` as falsy, silently falling back to ambient `new Date() + 12h`.
    - Transitive `http_ece@1.2.1` logs encryption keys and plaintext when `ECE_KEYLOG` is set, and raw `web-push` accepts malformed 17-byte `auth` secrets instead of enforcing RFC 8291 §4's exact 16-byte length.
    - Meanwhile, `jsr:@negrel/webpush@0.5.0` reuses its ephemeral ECDH key pair across messages on a shared `ApplicationServer` instance (violating RFC 8291 §3.1), uses an ambient clock for VAPID `exp`, and uses global `fetch` with default redirect following and no `AbortSignal`.
-   - **Solution:** Implement RFC 8291 (`aes128gcm`), RFC 8292 (ES256 VAPID), and RFC 8030 directly on Deno's Rust-backed WebCrypto (`crypto.subtle`) and hardened `fetch` with **zero production npm dependencies**, strict input validation, pure `Temporal.Instant` clock injection, and byte-for-byte verification against RFC 8291 Appendix A (exact 144-byte output, SHA-256 `f976e174457c5111a0b05234e648bc012cb1e2b37949afce4d7b1e84752953c7`).
+   - **Solution:** Implement RFC 8291 (`aes128gcm`), RFC 8292 (ES256 VAPID), and RFC 8030 directly on Deno's Rust-backed WebCrypto (`crypto.subtle`) and hardened `fetch` with **zero production npm dependencies**, strict input & curve validation, pure `Temporal.Instant` clock injection, and byte-for-byte verification against RFC 8291 Appendix A (exact 144-byte wire body, SHA-256 `f976e174457c5111a0b05234e648bc012cb1e2b37949afce4d7b1e84752953c7`).
 2. **Background WebSockets/MQTT cannot wake closed Web tabs or iOS PWAs, and silent SW discard is prohibited:**
    - Browsers suspend/terminate background sockets on closed tabs and locked iOS Home Screen PWAs; W3C Web Push is the sole standards-based background web wake channel, and direct VAPID requires zero Firebase/GCP or Apple Developer accounts.
    - Apple/WebKit requires every Service Worker `push` event to promptly present a visible notification (`showNotification`) or use **Declarative Web Push** (`web_push: 8030`); silently discarding late pushes in a Service Worker risks subscription revocation and cannot enforce quiet/staffed hours. Enforcement MUST occur server-side by computing and clamping RFC 8030 `TTL` from the active delivery window immediately before each attempt and suppressing when `ttlSeconds <= 0`.
 3. **BaaS messaging layers (e.g. Appwrite `2.8.0`) are account-only and omit Web Push `TTL`:**
    - Verified runtime controls on Appwrite `2.8.0` prove that non-draft push creation requires `users`, `targets`, or `topics` (`400 message_missing_target`), target creation requires an existing user (`404 user_not_found`), `_key_identifier` enforces project-wide identifier uniqueness (`409 user_target_already_exists`), `FCM.php` omits `message.webpush.headers.TTL` (falling back to FCM's 4-week default), `Users.getTarget` can serve stale HTTP `200` reads after async session target deletion (`worker-deletes` mutates `targets` without invalidating cached `users` documents), and expired sessions remain listed in `Users.listSessions` past expiry.
-   - **Solution:** Keep NetScript's core store and push ports completely independent of any BaaS user model, support both principal and capability-bound targets natively, and treat Appwrite Messaging strictly as an optional Phase 2 bridge (`@netscript/push-appwrite`) with explicit caveats documented.
+   - **Solution:** Keep NetScript's core store and push ports independent of any BaaS user model, support both principal and capability-bound bindings natively, and treat Appwrite Messaging strictly as an optional Phase 2 bridge (`@netscript/push-appwrite`) with explicit caveats documented.
 4. **Polyglot subprocess workers are the wrong boundary for push cryptography:**
    - NetScript's polyglot tasks spawn `Deno.Command` subprocesses without Deno's fine-grained `--allow-net` / `--allow-env` sandbox; running P-256 ECDH, HKDF-SHA-256, AES-128-GCM, and ES256/RS256 in-process via WebCrypto is faster, lighter, and strictly sandboxed.
 5. **Push without a transport-independent In-App Inbox leaves half the problem unsolved:**
-   - Every adopter also needs an in-app bell, unread badge, feed, tabs, snooze, actions, preferences, and real-time sync. Decoupling the UI's state and primitives from push delivery — while sharing the exact `defineNotificationContract` type — lets teams adopt the In-App Inbox on day one and add Web Push / FCM / APNs without rewriting UI or breaking type safety.
+   - Every adopter also needs an in-app bell, unread badge, feed, tabs, snooze, actions, preferences, and real-time sync. Decoupling the UI's state and primitives from push delivery — while sharing browser-safe `defineNotificationContract` schemas — lets teams adopt the In-App Inbox on day one and add Web Push / FCM / APNs without rewriting UI or breaking type safety.
 
 ---
 
 ## Guide-Level Explanation
 
-### 1. Define One Typed Notification Contract
+### 1. Define a Browser-Safe Notification Contract & Server-Only Projections
 
-Applications declare all notification kinds once using `defineNotificationContract`. Each kind specifies its Standard Schema payload, category, default severity, typed interactive actions, and **channel-specific projections** — ensuring rich authenticated data stays inside the In-App Inbox while push relays receive only a zero-PII wake envelope.
+Kinds and payload/action schemas live in a **browser-safe** contract module (`contracts/notifications.ts`) using per-kind `defineNotificationKind` so both payload types and per-action input types are preserved soundly. Server-only channel projections (`inApp` / `push`) and action handlers live in a separate **server module** (`server/notifications.ts`) so client islands never bundle server logic.
 
 ```ts
-import { defineNotificationContract } from '@netscript/plugin-notifications-core';
+// contracts/notifications.ts (browser-safe; zero server imports)
+import {
+  defineNotificationContract,
+  defineNotificationKind,
+} from '@netscript/plugin-notifications-core';
 import { z } from 'zod';
+
+const bookingReadyKind = defineNotificationKind({
+  kind: 'booking.ready_for_pickup',
+  category: 'bookings',
+  severity: 'info',
+  payload: z.object({
+    bookingId: z.string(),
+    vehicleLabel: z.string(),
+    bayNumber: z.string().optional(),
+  }),
+  actions: {
+    confirm_pickup: {
+      label: 'Confirm pickup',
+      style: 'primary',
+      input: z.object({ etaMinutes: z.number().int().min(5).max(240).optional() }),
+    },
+    reschedule: {
+      label: 'Reschedule',
+      style: 'secondary',
+    },
+  },
+});
+
+const invoiceOverdueKind = defineNotificationKind({
+  kind: 'invoice.overdue',
+  category: 'billing',
+  severity: 'warning',
+  payload: z.object({
+    invoiceNumber: z.string(),
+    amountFormatted: z.string(),
+  }),
+  actions: {
+    open_invoice: { label: 'View invoice', style: 'primary' },
+  },
+});
 
 export const appNotifications = defineNotificationContract({
   version: 1,
@@ -71,76 +110,83 @@ export const appNotifications = defineNotificationContract({
     bookings: { label: 'Bookings', defaultChannels: ['in_app', 'push'] },
     billing: { label: 'Billing', defaultChannels: ['in_app'] },
   },
-  kinds: {
-    'booking.ready_for_pickup': {
-      category: 'bookings',
-      severity: 'info',
-      payload: z.object({
-        bookingId: z.string(),
-        vehicleLabel: z.string(),
-        bayNumber: z.string().optional(),
-      }),
-      actions: {
-        confirm_pickup: {
-          label: 'Confirm pickup',
-          style: 'primary',
-          input: z.object({ etaMinutes: z.number().int().min(5).max(240).optional() }),
-        },
-        reschedule: {
-          label: 'Reschedule',
-          style: 'secondary',
-        },
-      },
-      project: {
-        inApp: (payload) => ({
-          title: 'Vehicle ready for pickup',
-          body: `${payload.vehicleLabel} is ready${payload.bayNumber ? ` in bay ${payload.bayNumber}` : ''}.`,
-          href: `/bookings/${payload.bookingId}`,
-        }),
-        // Zero-PII lock-screen wake envelope (Declarative Web Push RFC 8030 compatible)
-        push: (_payload, ctx) => ({
-          title: 'Update available',
-          body: 'Open the app to view your latest update.',
-          navigate: `/app/inbox?lang=${encodeURIComponent(ctx.locale)}`,
-          tag: 'booking-update',
-          declarative: true,
-        }),
-      },
+  kinds: [bookingReadyKind, invoiceOverdueKind] as const,
+});
+```
+
+```ts
+// server/notifications.ts (server-only projections & action handlers)
+import {
+  createNotificationGateway,
+  defineNotificationActionHandlers,
+  defineNotificationProjections,
+} from '@netscript/plugin-notifications-core';
+import { appNotifications } from '../contracts/notifications.ts';
+
+export const appProjections = defineNotificationProjections(appNotifications, {
+  'booking.ready_for_pickup': {
+    inApp: (payload) => ({
+      title: 'Vehicle ready for pickup',
+      body: `${payload.vehicleLabel} is ready${payload.bayNumber ? ` in bay ${payload.bayNumber}` : ''}.`,
+      href: `/bookings/${payload.bookingId}`,
+    }),
+    // Zero-PII lock-screen wake envelope (Declarative Web Push web_push: 8030)
+    push: (_payload, ctx) => ({
+      mode: 'declarative',
+      title: 'Update available',
+      body: 'Open the app to view your latest update.',
+      navigate: `/app/inbox?lang=${encodeURIComponent(ctx.locale)}`,
+      tag: 'booking-update',
+      lang: ctx.locale,
+    }),
+  },
+  'invoice.overdue': {
+    inApp: (payload) => ({
+      title: `Invoice ${payload.invoiceNumber} overdue`,
+      body: `Amount due: ${payload.amountFormatted}`,
+      href: `/billing/invoices/${payload.invoiceNumber}`,
+    }),
+  },
+});
+
+export const appActionHandlers = defineNotificationActionHandlers(appNotifications, {
+  'booking.ready_for_pickup': {
+    confirm_pickup: async (ctx) => {
+      // ctx.payload.bookingId and ctx.input.etaMinutes are both strictly typed!
+      await recordPickupConfirmation(ctx.payload.bookingId, ctx.input.etaMinutes);
+      return { summary: 'Pickup confirmed' };
     },
-    'invoice.overdue': {
-      category: 'billing',
-      severity: 'warning',
-      payload: z.object({
-        invoiceNumber: z.string(),
-        amountFormatted: z.string(),
-      }),
-      actions: {
-        open_invoice: { label: 'View invoice', style: 'primary' },
-      },
-      project: {
-        inApp: (payload) => ({
-          title: `Invoice ${payload.invoiceNumber} overdue`,
-          body: `Amount due: ${payload.amountFormatted}`,
-          href: `/billing/invoices/${payload.invoiceNumber}`,
-        }),
-      },
+    reschedule: async (ctx) => {
+      return { summary: `Reschedule opened for ${ctx.payload.bookingId}` };
     },
   },
+  'invoice.overdue': {
+    open_invoice: async () => ({ summary: 'Opened' }),
+  },
+});
+
+export const gateway = createNotificationGateway({
+  contract: appNotifications,
+  projections: appProjections,
+  actionHandlers: appActionHandlers,
+  stores,
+  providers,
+  clock,
+  appOrigin: 'https://app.example.com',
 });
 ```
 
 ### 2. Send Notifications to Principals, Capability Grants, or Topics
 
 ```ts
-import { createNotificationGateway } from '@netscript/plugin-notifications-core';
-
 // Authenticated staff recipient with staffed-hours TTL enforcement
-await gateway.send(appNotifications, {
+await gateway.send({
   kind: 'booking.ready_for_pickup',
   idempotencyKey: `ready:${bookingId}:v1`,
+  locale: 'en-CH',
   recipient: {
     type: 'principal',
-    tenantId: garageId,
+    tenantKey: garageId,
     principalId: staffUserId,
     excludeActorId: actingUserId,
   },
@@ -150,16 +196,18 @@ await gateway.send(appNotifications, {
     ttl: Temporal.Duration.from({ hours: 2 }),
     urgency: 'high',
     respectQuietHours: true,
+    respectTenantSchedule: true,
   },
 });
 
-// Account-free capability-bound recipient (zero user account required)
-await gateway.send(appNotifications, {
+// Account-free capability-bound recipient (push only; zero user account required)
+await gateway.send({
   kind: 'booking.ready_for_pickup',
   idempotencyKey: `customer-ready:${grantId}:v1`,
+  locale: 'fr-CH',
   recipient: {
     type: 'capability',
-    tenantId: garageId,
+    tenantKey: garageId,
     capabilityScope: 'booking_manage',
     grantId,
   },
@@ -175,38 +223,52 @@ await gateway.send(appNotifications, {
 ### 3. Install & Verify the Plugin
 
 ```bash
-netscript plugin add notifications --adapters webpush,fcm --with-sw
+netscript plugin add notifications --adapters webpush,fcm
 netscript plugin doctor
 netscript ui:add notification-inbox
 ```
 
-`netscript plugin doctor` validates VAPID/FCM secret references (without printing keys), push-relay origin allowlists, store schema alignment, worker queue & SSE stream registration, and runs a redacted dry-run health probe.
+`netscript plugin doctor` validates VAPID/FCM secret references (without printing keys), push-relay origin allowlists, store connectivity, background processor & SSE stream registration, and runs a redacted dry-run health probe. For browser Web Push, `netscript plugin add notifications` scaffolds the scoped zero-PII Service Worker by default when `webpush` is selected (`--no-sw` opts out for mobile/in-app-only installs).
 
-### 4. Use the Composable In-App Inbox — Standalone OR Push-Connected
+### 4. Use the Composable In-App Inbox — Standalone OR Push-Connected (Fresh Island-Safe)
+
+Props passed across Fresh's server → island boundary are **strictly JSON-serializable**; the island instantiates its data source once inside `useMemo`:
 
 **Mode A — Standalone In-App Inbox (zero push plugin required):**
 
 ```tsx
+// islands/StandaloneInboxIsland.tsx
+import { useMemo } from 'preact/hooks';
 import { NotificationInbox } from '@/components/ui/notification-inbox.tsx';
-import { createInMemoryInboxDataSource } from '@netscript/fresh-ui/interactive';
+import {
+  createInMemoryInboxDataSource,
+  type InboxNotificationItem,
+} from '@netscript/fresh-ui/interactive';
 
-export function AppHeader({ initialItems }: { initialItems: readonly MyInboxItem[] }) {
-  const dataSource = createInMemoryInboxDataSource({ items: initialItems });
+export interface StandaloneInboxIslandProps {
+  readonly initialItems: readonly InboxNotificationItem[];
+}
+
+export default function StandaloneInboxIsland({ initialItems }: StandaloneInboxIslandProps) {
+  const dataSource = useMemo(
+    () => createInMemoryInboxDataSource({ items: initialItems }),
+    [initialItems],
+  );
+
   return (
     <NotificationInbox
       dataSource={dataSource}
       tabs={['all', 'unread', 'snoozed', 'archived']}
-      onAction={async (item, actionId) => {
-        await handleAction(item.id, actionId);
-      }}
     />
   );
 }
 ```
 
-**Mode B — Push-Connected & Fully Type-Safe with `plugins/notifications`:**
+**Mode B — Push-Connected & Runtime-Validated Type-Safe Island with `plugins/notifications`:**
 
 ```tsx
+// islands/StaffNotificationsIsland.tsx
+import { useMemo } from 'preact/hooks';
 import {
   NotificationBell,
   NotificationFeed,
@@ -216,21 +278,43 @@ import {
   NotificationTabs,
   PushPermissionBanner,
 } from '@/components/ui/notification-inbox.tsx';
-import { createPluginInboxDataSource } from '@netscript/plugin-notifications-core/sdk';
+import {
+  createNotificationsClient,
+  createPluginInboxDataSource,
+} from '@netscript/plugin-notifications-core/sdk';
 import { appNotifications } from '@/contracts/notifications.ts';
 
-export function StaffNotificationsIsland({ client }: { client: NotificationsClient }) {
-  const dataSource = createPluginInboxDataSource(client, appNotifications);
+export interface StaffNotificationsIslandProps {
+  readonly apiBaseUrl: string;
+  readonly streamUrl: string;
+  readonly vapidPublicKey: string;
+  readonly swUrl: string;
+  readonly swScope: string;
+}
+
+export default function StaffNotificationsIsland(props: StaffNotificationsIslandProps) {
+  const dataSource = useMemo(() => {
+    const client = createNotificationsClient({
+      baseUrl: props.apiBaseUrl,
+      streamUrl: props.streamUrl,
+    });
+    return createPluginInboxDataSource(client, appNotifications, {
+      push: {
+        vapidPublicKey: props.vapidPublicKey,
+        serviceWorkerUrl: props.swUrl,
+        serviceWorkerScope: props.swScope,
+      },
+    });
+  }, [props.apiBaseUrl, props.streamUrl, props.vapidPublicKey, props.swUrl, props.swScope]);
 
   return (
-    <NotificationInboxProvider dataSource={dataSource} push={{ vapidPublicKey }}>
+    <NotificationInboxProvider dataSource={dataSource}>
       <NotificationPopover trigger={<NotificationBell showCount />}>
         <PushPermissionBanner />
         <NotificationTabs />
         <NotificationFeed
           renderItem={(item) => {
-            // `item.kind` and `item.payload` are discriminated & strictly typed
-            // whether delivered via in_app, webpush, fcm, or apns!
+            // Runtime-validated against appNotifications; unknown kinds safely narrow to '__unknown__'
             if (item.kind === 'booking.ready_for_pickup') {
               return <BookingPickupCard item={item} />;
             }
@@ -250,51 +334,59 @@ export function StaffNotificationsIsland({ client }: { client: NotificationsClie
 
 ### 4.1 Package & Plugin Topology, Archetypes & Doctrine Compliance
 
-This RFC obeys NetScript's single-direction dependency law (`@netscript/plugin` → `-core` → adapters → thin plugin), `isolatedDeclarations: true` (zero `--allow-slow-types` carve-outs), and `R-PLUGIN-PARITY`:
+This RFC obeys NetScript's single-direction dependency law (`@netscript/plugin` → `-core` → adapters → thin plugin), `isolatedDeclarations: true` (zero `--allow-slow-types` carve-outs), `F-5` (`<= 20` exports per `mod.ts`), and `R-PLUGIN-PARITY`:
 
 | Path | Package | Archetype | Phase | Responsibility |
 | --- | --- | :---: | :---: | --- |
-| `packages/plugin-notifications-core` | `@netscript/plugin-notifications-core` | **2** (Integration) | **1** | Notification contracts, recipient/target/envelope/outcome domain, 5 Store Ports, `PushProviderPort`, quiet/staffed-hours Temporal engine, gateway & outbox orchestration, Drizzle v1 space (`./drizzle`), oRPC v1 contract (`./contracts/v1`), client SDK (`./sdk`), DevTools builders (`./devtools`), telemetry, `./testing` conformance kit. Zero provider SDK deps. |
+| `packages/plugin-notifications-core` | `@netscript/plugin-notifications-core` | **2** (Integration) | **1** | Notification kind/contract DSL, projections, action handler registry, normalized endpoint/binding/envelope/outcome domain, 6 narrow Store Ports, `PushProviderPort` open registry, `Temporal` quiet/staffed-hours engine, gateway & outbox orchestration, `@netscript/kv` store adapter (`./kv`), oRPC v1 contract (`./contracts/v1`), browser-safe client SDK (`./sdk`), DevTools read-panel builders (`./devtools`), telemetry, `./testing` conformance kit. Zero provider SDK deps; zero UI imports. |
 | `packages/push-webpush` | `@netscript/push-webpush` | **2** (Integration) | **1** | Pure-Deno WebCrypto W3C Web Push adapter (`RFC 8030` / `8291` `aes128gcm` / `8292` ES256 VAPID + Declarative `web_push: 8030`). Zero production npm deps. |
-| `packages/push-fcm` | `@netscript/push-fcm` | **2** (Integration) | **1** | Pure-Deno WebCrypto FCM HTTP v1 adapter (RS256 service-account JWT → cached OAuth2 token, Android/WebPush/APNs options, `UNREGISTERED` mapping). Supersedes `#2398`. |
-| `plugins/notifications` | `@netscript/plugin-notifications` | **5** (Plugin) | **1** | Thin delivery shell: `definePlugin`, `createPluginService`, adapter registry, Drizzle/worker/stream/SDK/DevTools/MCP contributions, scaffolder + optional SW starter, `plugin doctor`, `verify-plugin.ts`, `scaffold.runtime` E2E case. |
-| `packages/fresh-ui` | `@netscript/fresh-ui` | **4** (DSL/Builder) | **1** | L0 signal state machines (`./interactive`), L1 headless primitives & `contracts.json`, L2 DTCG `tokens/v2/` component tokens, L3 open-code `registry:ui` & `registry:island` items, L4 `<NotificationInbox />` `registry:block` & A2UI/MCP catalog entries. |
-| `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | **1** (Contract/Data) | **1** | Rebuilt DTCG preset CSS & token catalog covering all language presets (Light + Dark). |
-| `packages/devtools-core` | `@netscript/devtools-core` | **1** (Contract) | **1** | Additive host-owned `notifications.console/v1` zone & `NotificationsConsoleData` contract (strictly additive to `DEVTOOLS_ZONE_IDS` and `DevToolsZoneContextMap`). |
+| `packages/push-fcm` | `@netscript/push-fcm` | **2** (Integration) | **1** | Pure-Deno WebCrypto FCM HTTP v1 adapter (RS256 service-account JWT → cached OAuth2 token, Android/WebPush/APNs options, `errorCode`-first outcome mapping). Supersedes `#2398`. |
+| `plugins/notifications` | `@netscript/plugin-notifications` | **5** (Plugin) | **1** | Thin delivery shell: `definePlugin` (`withService`, `withBackgroundProcessor`, `withContractVersions`, `withSdkClients`, `withStreamTopics`, `withRuntimeConfigTopics`, `withFrontend`), `createPluginService`, adapter registry, scaffolder + scoped SW starter, `plugin doctor`, `verify-plugin.ts`, `scaffold.runtime` E2E case. |
+| `packages/fresh-ui` | `@netscript/fresh-ui` | **4** (DSL/Builder) | **1** | L0 signal state machines (`./interactive`, transport-agnostic), L1 headless primitives & `contracts.json`, L2 DTCG `tokens/v2/` component tokens, L3 open-code `registry:component` & island items, L4 `<NotificationInbox />` `registry:block` & A2UI/MCP catalog entries. |
+| `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | **1** (Contract/Data) | **1** | Rebuilt DTCG preset CSS & token catalog covering all **24** language presets (Light + Dark). |
+| `packages/devtools-core` | `@netscript/devtools-core` | **1** (Contract) | **1** | Host-coordinated addition of `notifications.console/v1` zone & `NotificationsConsoleData` (with simultaneous updates to exhaustive DevTools host consumers). |
+| `packages/plugin-notifications-core` *(Drizzle spaces)* | `@netscript/plugin-notifications-core/database/{postgres,mysql,mssql,sqlite}` | **2** | **Wave-gated (RFC 0019)** | Multi-dialect Drizzle v1 `defineDbSpace('ns_notifications', ...)` store adapters shipped once RFC 0019's `defineDbSpace` & `withDatabaseSpaces` wave lands. |
 | `packages/push-apns` | `@netscript/push-apns` | **2** (Integration) | **2** | Pure-Deno WebCrypto Apple APNs HTTP/2 `.p8` ES256 adapter. |
-| `packages/push-unifiedpush` | `@netscript/push-unifiedpush` | **2** (Integration) | **2** | Sovereign Android UnifiedPush adapter reusing RFC 8030/8291 transport from `@netscript/push-webpush`. |
+| `packages/push-unifiedpush` | `@netscript/push-unifiedpush` | **2** (Integration) | **2** | Sovereign Android UnifiedPush adapter reusing RFC 8030/8291 transport with mandatory connection-time IP pinning. |
 | `packages/push-mqtt` | `@netscript/push-mqtt` | **2** (Integration) | **2 (opt)** | Aspire-orchestrated self-hosted MQTT/WS broker adapter + sequence ledger. |
 | `packages/push-appwrite` | `@netscript/push-appwrite` | **2** (Integration) | **2 (opt)** | Thin bridge delegating native mobile push targets to Appwrite Messaging behind `PushProviderPort`. |
 
 **Doctrine & Gate Registration Requirements:**
 - Every new top-level `packages/*` and `plugins/*` directory with a `deno.json` MUST be registered in `docs/architecture/doctrine/10-codebase-verdict-and-handoff.md` in the exact PR/slice that adds its `deno.json`, preserving `discoverDoctrineRoots()` 1:1 parity for `deno task arch:check`.
-- Every `mod.ts` obeys `F-5` (curated root surface `<= 20` exports; detailed domains live on typed subpaths), `F-3` (strict layering `domain/` → `ports/` → `application/` → `adapters/` → `presentation/` → `testing/`), `F-6` (JSR publishability + `deno task doc:lint`), and `R-PLUGIN-PARITY` (`verify-plugin.ts`, scaffolder golden tests, `plugin doctor`, contract-soundness test, and `scaffold.runtime` E2E gate).
+- Every `mod.ts` (including subpaths) stays at `<= 20` exported symbols (`F-5`) by organizing `./domain` and `./ports` into focused subpaths where needed.
+- `R-PLUGIN-PARITY` checklist is mandatory before closing `#2890`: `verify-plugin.ts`, scaffolder golden tests, `plugin doctor`, contract-soundness test, and `scaffold.runtime` E2E gate (including background child `/health` returning HTTP 200 with `state: ready`, `registryReady: true`, `dependencyReady: true`).
 
-#### Disposition of Tracking Issue `#2890` Open Questions
+#### Disposition of Tracking Issue `#2890` Open Questions & Pass-1 Design Locks
 
-| # | Question from `#2890` | Proposed Resolution in This RFC |
-| :---: | --- | --- |
-| 1 | Package naming (`plugin-notifications-core` vs `plugin-push-core` + `plugin-inbox-core`) | **`@netscript/plugin-notifications-core` + `plugins/notifications`** as the unified notification core & thin plugin, with **`@netscript/push-*`** for transport adapters. Avoids duplicating recipients, preferences, quiet hours, ledger, and contract types across two sibling cores while leaving clean room for future `@netscript/email-*` / `@netscript/sms-*` adapters. |
-| 2 | Phase 1 store adapter priority | Ship **`InMemory`** (`./testing`) + **Drizzle v1** (`./drizzle`, `RFC 0019`) + **five narrow Store Port interfaces** (`./ports`) in Phase 1. Do not add a Prisma store adapter (consistent with RFC 0019's No-Compatibility Law); BaaS/custom-DB adopters (e.g. Appwrite TablesDB) implement the 5 narrow ports directly and verify with `verifyStorePortConformance`. |
-| 3 | Snooze scheduler mechanism | Use a **durable `@netscript/plugin-workers-core` job** backed by an indexed `snoozedUntil <= now` sweep (default 1-minute UTC tick via `@netscript/cron`, configurable) with atomic claim/update (`snoozedUntil = null`, `resurfacedAt = now`, emit `notification.unsnoozed` stream event). Survives process restarts, handles arbitrary durations (weeks/months), and avoids losing delayed in-memory timers. |
-| 4 | Multi-tenant client Inbox auth | Standardize **two explicit auth modes** on the oRPC & SSE proxy boundary: (a) authenticated principal session/bearer via `@netscript/plugin-auth-core`, and (b) revocable signed capability tokens (explicit `Authorization` / fresh POST proof — never static `subscriberHash` and never minting hidden viewer cookies). |
-| 5 | Service Worker scaffolding | Support opt-in `--with-sw` (and `netscript plugin resource add notifications sw`) emitting a minimal, **zero-PII**, scope-isolated Service Worker template (e.g. `/notifications/push-sw.js` or caller-configured scope, never silently overwriting `/sw.js`) that parses Declarative `web_push: 8030` envelopes with a constant neutral localized fallback. |
+| Topic | Ratified Decision in Draft v2 |
+| --- | --- |
+| **Package naming** | `@netscript/plugin-notifications-core` + `plugins/notifications` + `@netscript/push-*` adapters (leaves clean room for future `#2892` `@netscript/channel-email` / `@netscript/channel-sms` adapters). |
+| **Phase 1 store vs RFC 0019** | Phase 1 canary ships the 6 narrow Store Ports, **`InMemory`** (`./testing`), and **`@netscript/kv`** (`./kv`, working immediately in NetScript `0.0.11` & `scaffold.runtime` without waiting on RFC 0019 `0.1.0`). Multi-dialect Drizzle v1 store subpaths (`./database/{postgres,mysql,mssql,sqlite}`) are fully specified in §4.2.7 and wave-gated on RFC 0019's `defineDbSpace`. No Prisma adapter (obeying RFC 0019's No-Compatibility Law). |
+| **Capability Inbox in Phase 1** | **Push-only in Phase 1** (capability grants enroll/inspect/revoke push bindings via `capabilityTargets.*`; authenticated Principals receive the full In-App Inbox + per-recipient SSE stream). Capability inbox can be added cleanly later without breaking existing routes. |
+| **Snooze & outbox scheduling** | Persisted `nextAttemptAt: Temporal.Instant` on `NotificationOutboxStorePort` + `snoozedUntil: Temporal.Instant` on `NotificationInboxStorePort`, driven by `plugins/notifications`'s `withBackgroundProcessor` (and exported `defineJob().schedule()` factories for apps embedding into `@netscript/plugin-workers`, avoiding `@netscript/cron` / `CRON-SUBSYSTEM-DUP`). |
+| **404 vs 410 retirement policy (Q1)** | `410` (and FCM `UNREGISTERED`) retires endpoint immediately via CAS on `(endpointId, generation)`. Bare `404` within `60 s` of endpoint registration is treated as transient; bare `404` after `60 s` moves endpoint to **`probation`** (still eligible for delivery) and retires on a second `404` at least `10 min` later with zero accepted sends in between (configurable per relay). |
+| **Reserve `digestFrequency` now? (Q2)** | **No.** Do not ship a no-op preference field. Preferences documents carry `schemaVersion: 1` so future `#2894` digest scheduling adds a versioned category × channel schedule cleanly. |
+| **Cross-tab SSE strategy (Q3)** | Per-tab SSE inside `dataSource.subscribe()` in Phase 1 (NOT inside L0 `useNotificationInbox`), paired with a `tenantKey + recipientKey`-scoped `BroadcastChannel` transmitting **notification IDs only** (closed on sign-out). Document HTTP/2 multiplexing requirement + polling fallback on HTTP/1.1 + sizing `RFC 0009` proxy `maxActiveReaders` (default 1,000) for `tabs × devices`; Web Locks leader election is a non-breaking Phase 2 optimization. |
 
 ---
 
 ### 4.2 Core Package: `@netscript/plugin-notifications-core`
 
-#### 4.2.1 Subpath Export Map
+#### 4.2.1 Subpath Export Map (F-5 Compliant: `<= 20` Exports Per Entrypoint)
 
 ```json
 {
   "exports": {
     ".": "./mod.ts",
-    "./domain": "./src/domain/mod.ts",
-    "./ports": "./src/ports/mod.ts",
+    "./domain/contract": "./src/domain/contract/mod.ts",
+    "./domain/delivery": "./src/domain/delivery/mod.ts",
+    "./domain/target": "./src/domain/target/mod.ts",
+    "./ports/stores": "./src/ports/stores/mod.ts",
+    "./ports/providers": "./src/ports/providers/mod.ts",
+    "./ports/security": "./src/ports/security/mod.ts",
     "./contracts/v1": "./src/contracts/v1/mod.ts",
     "./application": "./src/application/mod.ts",
-    "./drizzle": "./src/adapters/drizzle/mod.ts",
+    "./kv": "./src/adapters/kv/mod.ts",
     "./sdk": "./src/sdk/mod.ts",
     "./devtools": "./src/devtools/mod.ts",
     "./testing": "./src/testing/mod.ts"
@@ -302,23 +394,97 @@ This RFC obeys NetScript's single-direction dependency law (`@netscript/plugin` 
 }
 ```
 
-Root `.` exports at most 20 curated symbols (`defineNotificationContract`, `createNotificationGateway`, `evaluateDeliveryWindow`, `computeClampedPushTtl`, `NotificationError`, and core types) so `F-5` passes cleanly.
+#### 4.2.2 Locked Contract, Projection & Action Handler Signatures (`isolatedDeclarations`-Safe)
 
-#### 4.2.2 Typed Notification Contract (`defineNotificationContract`)
+Uses the canonical `@standard-schema/spec` `StandardSchemaV1` interface (already pinned in `packages/plugin/deno.json` at `jsr:@standard-schema/spec@1.1.0`). Payload and action input schemas MUST be JSON-serializable round-trippable schemas (`StandardSchemaV1<TJson, TJson>` where input type equals output type).
 
 ```ts
+import type { StandardSchemaV1 } from '@standard-schema/spec';
+
 export type NotificationChannel = 'in_app' | 'push';
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'urgent';
 
-export interface NotificationActionDefinition<
-  TInputSchema extends StandardSchemaV1 = StandardSchemaV1<undefined, undefined>,
-> {
+export interface NotificationActionDef<TInput = undefined> {
   readonly label: string;
   readonly style: 'primary' | 'secondary' | 'destructive';
   readonly confirm?: boolean;
-  readonly input?: TInputSchema;
+  readonly input?: StandardSchemaV1<TInput, TInput>;
 }
 
+export type NotificationActionsMap = Readonly<Record<string, NotificationActionDef<unknown>>>;
+
+export interface NotificationKindDef<
+  TKind extends string = string,
+  TCategory extends string = string,
+  TPayload = unknown,
+  TActions extends NotificationActionsMap = Readonly<Record<never, never>>,
+> {
+  readonly kind: TKind;
+  readonly category: TCategory;
+  readonly severity: NotificationSeverity;
+  readonly payload: StandardSchemaV1<TPayload, TPayload>;
+  readonly actions?: TActions;
+}
+
+/** Per-kind builder preserving both TPayload and per-action input types without erasure. */
+export function defineNotificationKind<
+  const TKind extends string,
+  const TCategory extends string,
+  TPayload,
+  const TActions extends NotificationActionsMap = Readonly<Record<never, never>>,
+>(
+  def: NotificationKindDef<TKind, TCategory, TPayload, TActions>,
+): NotificationKindDef<TKind, TCategory, TPayload, TActions>;
+
+export interface NotificationCategoryDef {
+  readonly label: string;
+  readonly description?: string;
+  readonly defaultChannels: readonly NotificationChannel[];
+}
+
+export interface NotificationContract<
+  TCategories extends Readonly<Record<string, NotificationCategoryDef>> = Readonly<
+    Record<string, NotificationCategoryDef>
+  >,
+  TKinds extends readonly NotificationKindDef<string, keyof TCategories & string, unknown, NotificationActionsMap>[] =
+    readonly NotificationKindDef<string, string, unknown, NotificationActionsMap>[],
+> {
+  /** Monotonic contract schema version stamped onto persisted inbox items for evolution/migration. */
+  readonly version: number;
+  readonly categories: TCategories;
+  readonly kinds: TKinds;
+}
+
+export function defineNotificationContract<
+  const TCategories extends Readonly<Record<string, NotificationCategoryDef>>,
+  const TKinds extends readonly NotificationKindDef<
+    string,
+    keyof TCategories & string,
+    unknown,
+    NotificationActionsMap
+  >[],
+>(
+  def: NotificationContract<TCategories, TKinds>,
+): NotificationContract<TCategories, TKinds>;
+```
+
+**`isolatedDeclarations` Authoring Rule (App vs Published JSR Package):**
+- Inside application workspaces (`isolatedDeclarations` optional on user code), `export const appNotifications = defineNotificationContract(...)` infers the exact tuple type automatically.
+- Inside published JSR packages (`isolatedDeclarations: true`), exported contracts MUST carry an explicit type annotation (or export a typed accessor/const type alias), matching NetScript's workspace rule documented in RFC 0019 §3.
+- **Unknown-Kind Forward Compatibility:** On wire deserialization (`createPluginInboxDataSource`), every incoming item's `kind` and `payload` are validated at runtime against the matching `StandardSchemaV1` (supporting both sync and async `validate()`). Any unrecognized `kind` or mismatched `contractVersion` safely narrows to the explicit fallback discriminated union member:
+  ```ts
+  export interface UnknownInboxNotificationItem extends InboxNotificationItemBase {
+    readonly kind: '__unknown__';
+    readonly rawKind: string;
+    readonly contractVersion: number;
+    readonly payload: unknown;
+  }
+  ```
+  guaranteeing sound runtime + compile-time narrowing with **zero** unchecked `as` casts.
+
+**Server-Only Projections & Action Handlers (`defineNotificationProjections`, `defineNotificationActionHandlers`):**
+
+```ts
 export interface InAppProjection {
   readonly title: string;
   readonly body?: string;
@@ -329,258 +495,336 @@ export interface InAppProjection {
   readonly tags?: readonly string[];
 }
 
-export interface PushProjection {
-  /** Lock-screen visible title (must stay zero-PII when policy requires). */
-  readonly title?: string;
-  /** Lock-screen visible body (must stay zero-PII when policy requires). */
-  readonly body?: string;
-  /** Same-origin or allowlisted navigation URL (clean entry for capability grants). */
-  readonly navigate?: string;
-  /** Notification replacement tag (pending/UI tag — never an idempotency key). */
-  readonly tag?: string;
-  /** BCP-47 locale tag. */
-  readonly lang?: string;
-  /** When true (recommended default for Web Push), emits Declarative RFC 8030 `web_push: 8030` JSON. */
-  readonly declarative?: boolean;
-  /** When true, marks Declarative Web Push `mutable: true` (default omitted/false). */
-  readonly mutable?: boolean;
-  /** Explicitly allowlisted non-secret key-value data for native FCM/APNs data-only handling. */
-  readonly data?: Readonly<Record<string, string>>;
-  /** Android notification channel ID (FCM) or APNs category. */
-  readonly channelId?: string;
-  /** Numeric badge count hint. */
-  readonly badge?: number;
-  /** Data-only / background wake (disallowed on Web Push without visible presentation). */
-  readonly silent?: boolean;
-}
+/** Discriminated push projection ensuring Declarative Web Push carries required title & navigate. */
+export type PushProjection =
+  | {
+      readonly mode: 'declarative';
+      readonly title: string;
+      /** Relative path (resolved against allowlisted appOrigin) or absolute HTTPS URL on appOrigin. */
+      readonly navigate: string;
+      readonly body?: string;
+      readonly lang?: string;
+      readonly tag?: string;
+      /** Mapped to top-level `app_badge` in Declarative Web Push JSON. */
+      readonly appBadge?: number;
+      /** Omitted by default; set true only when SW mutation is explicitly required. */
+      readonly mutable?: boolean;
+      readonly channelId?: string;
+      readonly data?: Readonly<Record<string, string>>;
+    }
+  | {
+      readonly mode: 'standard';
+      readonly title?: string;
+      readonly body?: string;
+      readonly navigate?: string;
+      readonly lang?: string;
+      readonly tag?: string;
+      readonly badge?: number;
+      readonly channelId?: string;
+      readonly silent?: boolean;
+      readonly data?: Readonly<Record<string, string>>;
+    };
 
 export interface NotificationProjectionContext {
   readonly locale: string;
-  readonly tenantId?: string;
+  readonly tenantKey: string;
   readonly now: Temporal.Instant;
   readonly notificationId: string;
 }
+
+export interface NotificationActionContext<TPayload, TInput> {
+  readonly tenantKey: string;
+  readonly principalId: string;
+  readonly notificationId: string;
+  readonly actionId: string;
+  readonly actionIdempotencyKey: string;
+  readonly payload: TPayload;
+  readonly input: TInput;
+  readonly now: Temporal.Instant;
+}
+
+export interface NotificationActionResult {
+  readonly summary?: string;
+  readonly data?: Readonly<Record<string, unknown>>;
+}
+
+export type NotificationActionHandler<TPayload, TInput> = (
+  ctx: NotificationActionContext<TPayload, TInput>,
+) => Promise<NotificationActionResult> | NotificationActionResult;
 ```
 
-**Projection Safety Invariants:**
-- Every `push` projection is validated against an optional contract-level `pushRedactionPolicy` (`maxBytes`, default `3072` bytes plaintext to stay safely beneath RFC 8291's 4096-byte ciphertext ceiling after 103-byte framing/padding overhead; optional forbidden-key / PII scanner hook).
-- When `declarative: true` is set, `@netscript/push-webpush` serializes the standards-compliant Declarative Web Push JSON shape:
-  ```json
-  {
-    "web_push": 8030,
-    "notification": {
-      "title": "Update available",
-      "body": "Open the app to view your latest update.",
-      "lang": "en",
-      "tag": "booking-update",
-      "navigate": "https://app.example.com/inbox?lang=en"
-    }
-  }
-  ```
-  with top-level `mutable` omitted unless explicitly `true`.
+Action invocation at the server gateway (`invokeAction`):
+1. Verifies the authenticated principal owns `(tenantKey, notificationId)`.
+2. Checks `actionIdempotencyKey` (replaying prior completed result on duplicate submission).
+3. Validates `rawInput` asynchronously against the action's `StandardSchemaV1` (`await schema['~standard'].validate(rawInput)`).
+4. Marks action `pending` → executes registered `NotificationActionHandler` → transitions to `completed` or `failed` → publishes `notification.action_updated` on the principal's SSE stream.
 
-#### 4.2.3 Recipient, Target & Generation Fencing Model
+#### 4.2.3 Normalized Endpoint vs Owner Binding Model & State Transitions
+
+To eliminate cross-grant generation collisions and support clean browser `unsubscribe()` signaling, push delivery storage is normalized into **two** distinct entities:
 
 ```ts
-export type NotificationRecipient =
-  | {
-      readonly type: 'principal';
-      readonly tenantId?: string;
-      readonly principalId: string;
-      readonly teamId?: string;
-      readonly sessionId?: string;
-      /** Exclude the initiating actor across all devices. */
-      readonly excludeActorId?: string;
-      /** Optional preferred device/target selector (e.g. one-device-first policy). */
-      readonly preferredTargetId?: string;
-    }
-  | {
-      readonly type: 'capability';
-      readonly tenantId?: string;
-      readonly capabilityScope: string;
-      readonly grantId: string;
-      readonly expiresAt?: Temporal.Instant;
-    }
-  | {
-      readonly type: 'topic';
-      readonly tenantId?: string;
-      readonly topicKey: string;
-      readonly excludeActorId?: string;
-    };
+export const DEFAULT_TENANT_KEY = '__default__' as const;
 
-export type PushProviderKind =
-  | 'webpush'
-  | 'fcm'
-  | 'apns'
-  | 'unifiedpush'
-  | 'mqtt'
-  | 'appwrite';
+export type PushEndpointStatus = 'active' | 'probation' | 'retired';
+export type NotificationBindingStatus = 'active' | 'revoked';
 
-export type PushTargetAddress =
-  | {
-      readonly provider: 'webpush';
-      readonly endpoint: string;
-      /** Base64url-encoded 65-byte uncompressed P-256 public key (0x04 || X || Y). */
-      readonly p256dh: string;
-      /** Base64url-encoded 16-byte authentication secret. */
-      readonly auth: string;
-      /** Identifies which VAPID key pair signed/owns this subscription (for rotation overlap). */
-      readonly vapidKeyVersion: string;
-    }
-  | {
-      readonly provider: 'fcm';
-      readonly token: string;
-      /** Separates legacy FCM registration tokens from transitional Firebase Installation IDs. */
-      readonly identifierKind?: 'fcm_token' | 'fid';
-    }
-  | {
-      readonly provider: 'apns';
-      readonly deviceToken: string;
-      readonly bundleId: string;
-      readonly environment: 'production' | 'sandbox';
-    }
-  | {
-      readonly provider: 'unifiedpush';
-      readonly endpoint: string;
-      readonly p256dh?: string;
-      readonly auth?: string;
-    }
-  | {
-      readonly provider: 'mqtt';
-      readonly clientId: string;
-      readonly topic: string;
-    }
-  | {
-      readonly provider: 'appwrite';
-      readonly targetId: string;
-      readonly userId: string;
-      readonly providerId?: string;
-    };
-
-export interface NotificationTargetRecord {
+/** Transport-level push endpoint record owned by a tenant + provider + address digest. */
+export interface PushEndpointRecord<TAddress = unknown> {
   readonly id: string;
-  readonly tenantId?: string;
+  /** Non-null tenant key (DEFAULT_TENANT_KEY for single-tenant apps; prevents SQL NULL uniqueness bugs). */
+  readonly tenantKey: string;
+  readonly provider: string;
+  /** SHA-256 hex digest of canonical endpoint URL or device token. */
+  readonly addressDigest: string;
+  /** Monotonic positive integer minted by PushEndpointStore CAS on registration/rotation. */
+  readonly generation: number;
+  readonly address: TAddress;
+  readonly status: PushEndpointStatus;
+  readonly consecutive404Count: number;
+  readonly first404At?: Temporal.Instant;
+  readonly last404At?: Temporal.Instant;
+  readonly lastAcceptedAt?: Temporal.Instant;
+  readonly createdAt: Temporal.Instant;
+  readonly updatedAt: Temporal.Instant;
+}
+
+/** Authorization-level binding connecting an owner (principal or capability grant) to an endpoint. */
+export interface NotificationBindingRecord {
+  readonly id: string;
+  readonly tenantKey: string;
+  readonly endpointId: string;
   readonly owner:
-    | { readonly type: 'principal'; readonly principalId: string; readonly sessionId?: string; readonly sessionExpiresAt?: Temporal.Instant }
-    | { readonly type: 'capability'; readonly capabilityScope: string; readonly grantId: string; readonly grantExpiresAt?: Temporal.Instant };
-  /** Logical device/installation grouping (distinct from provider tokens). */
+    | {
+        readonly type: 'principal';
+        readonly principalId: string;
+        readonly sessionId?: string;
+        /** Fast-path upper bound only; live authority is verified via TargetAuthorityVerifierPort. */
+        readonly sessionExpiresAt?: Temporal.Instant;
+      }
+    | {
+        readonly type: 'capability';
+        readonly capabilityScope: string;
+        readonly grantId: string;
+        readonly grantExpiresAt?: Temporal.Instant;
+      };
   readonly deviceId: string;
   readonly deviceLabel?: string;
   readonly platform?: 'web' | 'ios_pwa' | 'android_web' | 'android_native' | 'ios_native' | 'desktop';
-  /** Monotonic generation token fencing stale 410/UNREGISTERED outcomes against rotated replacements. */
-  readonly endpointGeneration: string;
-  /** SHA-256 hex digest of normalized endpoint/token for indexed lookups without storing raw tokens in indexes. */
-  readonly addressDigest: string;
-  readonly address: PushTargetAddress;
-  readonly status: 'active' | 'quarantined' | 'retired' | 'revoked';
+  readonly status: NotificationBindingStatus;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
-  readonly lastDeliveredAt?: Temporal.Instant;
-  readonly consecutiveFailures: number;
+}
+
+export interface RevokeBindingResult {
+  readonly revoked: boolean;
+  /** When 0, browser clients may safely call pushSubscription.unsubscribe(). */
+  readonly remainingActiveBindingsOnEndpoint: number;
 }
 ```
 
-**Critical Lifecycle Invariants (derived from field proofs):**
-1. **Separated endpoint generation vs grant ownership:** Two capability grants (e.g. two bookings at the same tenant) or two roles on one browser share an underlying push endpoint digest but own distinct `NotificationTargetRecord` rows with independent `id`s and revocations. Withdrawing grant A revokes only grant A's server record and **never** calls browser `PushSubscription.unsubscribe()` while sibling grants may still use that endpoint. Conversely, a confirmed `410 Gone` on `(tenantId, addressDigest, endpointGeneration)` fences and retires all active records sharing that exact dead generation without touching a newer replacement generation `G2` or any other tenant.
-2. **Session-bound eligibility & fail-closed authority:** When a target carries `sessionExpiresAt`, `grantExpiresAt`, or a live `TargetAuthorityVerifierPort`, eligibility terminates immediately at the **earliest** verified expiry, sign-out, revocation, or membership loss. Stale cached target presence never overrides an expired `Temporal.Instant`.
-3. **Zero target ID reuse:** Re-enrolling after re-login or token rotation MUST allocate a fresh `id` and fresh `endpointGeneration`; retiring an old target never rebinds its ID to a new session or user.
+**Push Endpoint State-Transition Table:**
 
-#### 4.2.4 Temporal Clock, Quiet/Staffed Hours & Dynamic TTL Clamping
+| Current Status | Event | Next Status | Side Effects |
+| --- | --- | --- | --- |
+| *(none)* | Register new `(tenantKey, provider, addressDigest)` | `active` (`generation = 1`) | Mint fresh endpoint row + owner binding row. |
+| `active` / `probation` | Register another grant on identical live `addressDigest` | *(unchanged; same `generation`)* | Add new `NotificationBindingRecord` pointing to existing `endpointId`. |
+| `retired` | Re-register same `addressDigest` (e.g. token recycled) | `active` (`generation = prev + 1`) | Reset `consecutive404Count = 0`; old generation's delayed `410`s fail CAS. |
+| `active` | Relay returns `410` / FCM `UNREGISTERED` / APNs `Unregistered` (matching `generation`) | `retired` | Atomic CAS on `(endpointId, expectedGeneration)`; stops delivery for all bindings on that dead endpoint. |
+| `active` | Bare `404` within `60 s` of `createdAt` | `active` | Treated as transient relay propagation delay; no strike. |
+| `active` | Bare `404` after `60 s` of `createdAt` | `probation` | `consecutive404Count = 1`, `first404At = last404At = now`. **Still eligible for delivery.** |
+| `probation` | Relay accepts a delivery (`200`/`201`/`202`) | `active` | Reset `consecutive404Count = 0`, clear `first404At`/`last404At`, set `lastAcceptedAt = now`. |
+| `probation` | Second bare `404` with `now - last404At >= 10 min` and no `lastAcceptedAt > first404At` | `retired` | Atomic CAS on `(endpointId, expectedGeneration)`. |
+| `probation` | Credential-outage breaker closes (restoration sweep) | `active` | Clears probation strikes incurred during the open credential-outage window. |
+| `active` / `probation` | Owner revokes binding (`revokeBinding`) | *(endpoint unchanged)* | Binding becomes `revoked`; returns `remainingActiveBindingsOnEndpoint`. Client calls `unsubscribe()` **only** if `0`. |
 
-All timestamps, durations, expirations, retries, and schedules strictly use the native **`Temporal`** API (`Temporal.Instant`, `Temporal.Duration`, `Temporal.ZonedDateTime`, `Temporal.PlainTime`, `Temporal.PlainDate`) with an injected `NotificationClockPort`:
+**Authority & Security Ports (`./ports/security`):**
 
 ```ts
-export interface NotificationClockPort {
-  now(): Temporal.Instant;
+export interface TargetAuthorityVerifierPort {
+  /** Authoritative check executed before push dispatch; sessionExpiresAt is only a fast-path cap. */
+  verifyBindingAuthority(
+    binding: NotificationBindingRecord,
+    now: Temporal.Instant,
+  ): Promise<
+    | { readonly authorized: true; readonly effectiveExpiresAt?: Temporal.Instant }
+    | { readonly authorized: false; readonly reason: 'session_revoked' | 'session_expired' | 'membership_removed' | 'grant_revoked' }
+  >;
+}
+
+export interface CapabilityProofVerifierPort {
+  /** Verifies a fresh capability POST proof (signed grant + nonce/short expiry; replay-bounded). */
+  verifyCapabilityProof(input: {
+    readonly tenantKey: string;
+    readonly capabilityScope: string;
+    readonly proof: string;
+    readonly nonce?: string;
+    readonly now: Temporal.Instant;
+  }): Promise<
+    | { readonly valid: true; readonly grantId: string; readonly grantExpiresAt?: Temporal.Instant }
+    | { readonly valid: false; readonly reason: 'invalid_proof' | 'expired_proof' | 'replayed_proof' }
+  >;
+}
+
+export interface TenantSchedulePort {
+  /** Optional tenant-level staffed-hours schedule (distinct from individual user quiet-hours preferences). */
+  getStaffedHoursSchedule(
+    tenantKey: string,
+    category?: string,
+  ): Promise<DeliveryWindowSchedule | undefined>;
+}
+
+export interface RecipientPresencePort {
+  /** Optional presence check enabling visible_surface_suppressed before push dispatch. */
+  isSurfaceVisible(scope: {
+    readonly tenantKey: string;
+    readonly principalId: string;
+    readonly href?: string;
+    readonly now: Temporal.Instant;
+  }): Promise<boolean>;
+}
+
+export interface NotificationRateBudgetPort {
+  /** Enforces per-recipient rolling & per-tenant daily caps (aligned with RFC 0008 rolling quotas). */
+  checkAndConsume(input: {
+    readonly tenantKey: string;
+    readonly recipientKey: string;
+    readonly channel: NotificationChannel;
+    readonly now: Temporal.Instant;
+  }): Promise<{ readonly allowed: true } | { readonly allowed: false; readonly retryAfter?: Temporal.Duration }>;
 }
 ```
 
-Zero ambient `Date.now()` or `new Date()` calls are permitted in any `@netscript/plugin-notifications-core`, `@netscript/push-*`, or `plugins/notifications` production module (enforced by tests executed under two distinct `TZ` values, e.g. `UTC` and `America/New_York`, asserting byte-identical results).
+When `@netscript/plugin-auth` is installed, `plugins/notifications` subscribes to `@netscript/plugin-auth-core/streams` session-revocation events to immediately revoke matching `sessionId` bindings and exposes `refreshSessionBinding(bindingId, newExpiresAt)` for sliding-session renewals.
 
-**Delivery Window & Clamped TTL Algorithm (`evaluateDeliveryWindow` + `computeClampedPushTtl`):**
-- Inputs: `now: Temporal.Instant`, `timeZone: string` (valid IANA TZ), recurring weekly open intervals (or quiet-hours exclusion windows), explicit half-open closure/holiday intervals, optional `maxWindow` intersection (e.g. `[08:00, 19:00)`), and explicit DST policy (`'reject'` default for strict staffed-hours schedules; explicit `'earlier' | 'later' | 'compatible'` opt-in for user quiet-hours preferences).
-- Expands intervals across **yesterday, today, and tomorrow** in the target IANA `timeZone` so overnight intervals crossing midnight are evaluated accurately.
-- **Recomputed at every actual send attempt (initial and every retry):**
-  1. Let `D = min(currentOpenWindowEnd, envelope.expiresAt, target.sessionExpiresAt, target.grantExpiresAt)` (over all present bounds).
-  2. Compute `ttlSeconds = Math.floor(D.epochSeconds - now.epochSeconds - transitSkewAllowanceSeconds)` (default `transitSkewAllowanceSeconds = 0`, configurable e.g. `5–30 s` for strict cutoff policies), capped by `envelope.ttl` and provider maximum (`2_419_200 s` / 28 days).
-  3. **Fail-closed suppression:** If `ttlSeconds <= 0` (or below a provider's positive-TTL minimum, since Apple Web Push rejects non-positive `TTL`), **suppress the send** (`outcome: 'suppressed', reason: 'ttl_expired'`) or defer until the next open window if `deferOutsideWindow: true` and the notification remains fresh at reopening.
-  4. **Explicit Residual Truth:** Per RFC 8030 §§5.2–5.4, a compliant push relay stops delivery attempts when `TTL` expires, but network transit and OS presentation are outside the relay's bound. No Web Push transport can promise an absolute OS lock-screen display instant; server-side TTL clamping is the strongest standards-compliant boundary.
+#### 4.2.4 Temporal Clock, Quiet/Staffed Hours & Safe TTL Clamping
 
-#### 4.2.5 Delivery Envelope, Standardized Outcomes & Ambiguity-Safe Retry Semantics
+All server/worker code uses native `Temporal` with an injected `NotificationClockPort { now(): Temporal.Instant }` and zero ambient `Date`.
+
+**Deterministic DST Boundary Resolution & Window Evaluation (`evaluateDeliveryWindow`):**
+- Schedules are validated at **authoring/save time** (returning warnings/errors for wall times that fall in DST transitions).
+- At **runtime**, `evaluateDeliveryWindow` expands recurring weekly open intervals across yesterday, today, and tomorrow in the schedule's IANA `timeZone`, subtracts half-open closure/holiday intervals, intersects optional bounds (e.g. `[08:00, 19:00)`), and resolves DST transitions deterministically without throwing unhandled `RangeError`s:
+  - **Window start** in a spring-forward gap → `disambiguation: 'later'` (never opens early);
+  - **Window end** in a spring-forward gap or fall-back overlap → `disambiguation: 'earlier'` (strict cutoff never overruns closing time);
+  - Explicit `strictDstReject: true` opt-in catches `RangeError` and returns `{ state: 'invalid_schedule' }`, mapping cleanly to `outcome: 'suppressed', reason: 'schedule_invalid'`.
+- **Two Explicit Window States:**
+  1. **Currently outside an open window (`state === 'closed'`):** If `deferOutsideWindow: true` and `nextOpenAt` is strictly before `expiresAt`, persist outbox `nextAttemptAt = nextOpenAt` (re-evaluating schedule, preferences, and authority at release time); otherwise suppress with `reason: 'quiet_hours'`.
+  2. **Currently inside an open window (`state === 'open', windowEnd`):** Compute clamped `ttlSeconds` immediately before every attempt:
+     ```ts
+     // Safe Temporal arithmetic: Temporal.Instant has no .epochSeconds property!
+     const deadline = earliestInstant([
+       windowEnd,
+       envelope.expiresAt,
+       authority.effectiveExpiresAt,
+       envelope.ttl ? now.add(envelope.ttl) : undefined,
+     ]);
+     const remainingSeconds = deadline ? now.until(deadline).total('seconds') : DEFAULT_PUSH_TTL_SECONDS;
+     const rawTtl = Math.floor(remainingSeconds - transitSkewAllowanceSeconds);
+     const clampedTtl = Math.min(rawTtl, providerMaxTtlSeconds); // e.g. 2_419_200 s
+     if (!Number.isSafeInteger(clampedTtl) || clampedTtl <= 0) {
+       return { status: 'suppressed', reason: 'ttl_expired' };
+     }
+     ```
+  - **Locale Resolution Chain:** `send.locale ?? recipientPreferences.locale ?? tenantDefaultLocale ?? 'en'`.
+  - **Residual Relay Truth:** A clamped message that expires inside an external push relay while a device is offline is intentionally dropped by the relay and is **never** resent; per RFC 8030 §§5.2–5.4, no Web Push transport can guarantee an OS lock-screen display instant after transit begins.
+
+#### 4.2.5 Open `PushProviderPort`, Standardized Outcomes & Retry Matrix
+
+`PushProviderPort` is an **open, schema-validated registry** — core never hard-codes Phase 2 or third-party provider unions, and adapters receive only the validated `address` + `endpointGeneration` (never full owner/tenant records):
 
 ```ts
 export type PushUrgency = 'very-low' | 'low' | 'normal' | 'high';
 
-export interface PushDeliveryRequest {
+export interface PushDispatchEnvelope<TAddress = unknown> {
   readonly deliveryId: string;
   readonly idempotencyKey: string;
-  readonly target: NotificationTargetRecord;
+  readonly address: TAddress;
+  readonly endpointGeneration: number;
   readonly payload: PushProjection;
-  /** Recomputed at send time; strictly positive integer seconds. */
+  /** Guaranteed safe positive integer > 0. */
   readonly ttlSeconds: number;
   readonly urgency: PushUrgency;
-  /** Pending-message replacement key (RFC 8030 Topic / FCM collapse_key / apns-collapse-id). Never an idempotency key. */
+  /** Pending-message replacement key (RFC 8030 Topic / FCM collapse_key / apns-collapse-id). */
   readonly collapseKey?: string;
   readonly correlationId?: string;
 }
 
+export interface PushProviderHealth {
+  readonly ok: boolean;
+  readonly provider: string;
+  readonly details?: string;
+}
+
+export interface PushProviderPort<TAddress = unknown> {
+  readonly provider: string;
+  /** Validates and normalizes provider-specific target addresses at registration & dispatch. */
+  readonly addressSchema: StandardSchemaV1<TAddress, TAddress>;
+  /** Optional async cryptographic/structural validation executed at registration (e.g. trial P-256 ECDH). */
+  validateAddress?(address: TAddress): Promise<{ readonly valid: true; readonly addressDigest: string } | { readonly valid: false; readonly reason: string }>;
+  send(request: PushDispatchEnvelope<TAddress>, signal?: AbortSignal): Promise<DeliveryOutcome>;
+  health?(): Promise<PushProviderHealth>;
+}
+
 export type DeliveryOutcome =
   | {
-      readonly status: 'delivered';
-      readonly provider: PushProviderKind;
+      readonly status: 'accepted';
+      readonly provider: string;
       readonly httpStatus: number;
       readonly providerMessageId?: string;
       readonly relayOrigin: string;
-      readonly deliveredAt: Temporal.Instant;
+      readonly acceptedAt: Temporal.Instant;
     }
   | {
       readonly status: 'unregistered';
-      readonly provider: PushProviderKind;
+      readonly provider: string;
       readonly httpStatus: number;
-      readonly reasonCode: string; // e.g. 'http_410_gone' | 'fcm_unregistered' | 'apns_unregistered'
+      readonly reasonCode: string;
       readonly relayOrigin: string;
-      /** Always carries the attempted generation so retirement never clobbers a rotated replacement. */
-      readonly endpointGeneration: string;
+      readonly endpointGeneration: number;
     }
   | {
-      readonly status: 'quarantined';
-      readonly provider: PushProviderKind;
+      readonly status: 'probation';
+      readonly provider: string;
       readonly httpStatus: number;
-      readonly reasonCode: string; // e.g. 'http_404_not_found' | 'http_401_binding_refused'
+      readonly reasonCode: string;
       readonly relayOrigin: string;
-      readonly endpointGeneration: string;
+      readonly endpointGeneration: number;
     }
   | {
       readonly status: 'rate_limited';
-      readonly provider: PushProviderKind;
+      readonly provider: string;
       readonly httpStatus: 429;
-      readonly retryAfter: Temporal.Duration;
+      /** Optional: relays may omit Retry-After; worker falls back to exponential backoff. */
+      readonly retryAfter?: Temporal.Duration;
       readonly relayOrigin: string;
     }
   | {
       readonly status: 'payload_too_large';
-      readonly provider: PushProviderKind;
-      readonly httpStatus: 413;
+      readonly provider: string;
+      /** Omitted when rejected pre-network by local byte-budget validation. */
+      readonly httpStatus?: 413;
       readonly actualBytes: number;
       readonly maxBytes: number;
     }
   | {
       readonly status: 'invalid_target' | 'invalid_config';
-      readonly provider: PushProviderKind;
+      readonly provider: string;
       readonly reasonCode: string;
+      readonly attribution: 'target' | 'credential' | 'payload';
       readonly httpStatus?: number;
+      readonly relayOrigin?: string;
     }
   | {
       readonly status: 'transient_error';
-      readonly provider: PushProviderKind;
-      readonly httpStatus?: number;
+      readonly provider: string;
       readonly reasonCode: string;
+      readonly httpStatus?: number;
       readonly relayOrigin?: string;
     }
   | {
       readonly status: 'ambiguous_outcome';
-      readonly provider: PushProviderKind;
-      readonly reasonCode: 'connection_reset_after_write' | 'timeout' | 'aborted' | 'http_5xx';
+      readonly provider: string;
+      readonly reasonCode: 'connection_reset_after_write' | 'response_timeout' | 'aborted' | 'http_500' | 'http_502' | 'http_504';
       readonly httpStatus?: number;
       readonly relayOrigin?: string;
     }
@@ -589,6 +833,7 @@ export type DeliveryOutcome =
       readonly reason:
         | 'quiet_hours'
         | 'ttl_expired'
+        | 'schedule_invalid'
         | 'preference_opted_out'
         | 'actor_excluded'
         | 'visible_surface_suppressed'
@@ -598,85 +843,148 @@ export type DeliveryOutcome =
     };
 ```
 
-**Ambiguity-Safe Retry & Scoped Circuit-Breaker Rules:**
-1. **No blind resend on ambiguity:** Because push relays lack end-to-end delivery idempotency (`Topic`/`collapseKey` only replaces *pending* queued messages, never already-presented ones), a dropped response after body write (`dropped 201`), network timeout, abort, or `5xx` classifies as `ambiguous_outcome` and defaults to **zero automatic resend** (1 delivery attempt, 1 rate-budget debit) unless the caller explicitly configures `retryPolicy.allowAmbiguousRetry: true` for idempotent/collapsible alerts.
-2. **Definite `429 Retry-After` retry:** Parses both numeric delta-seconds and IMF-fixdate strings via pure `Temporal` (zero `Date.parse`), retries boundedly within the remaining `D` cutoff horizon, and suppresses cleanly if `now + retryAfter >= D`.
-3. **Relay-aware `404` vs `410`:** HTTP `410 Gone` / FCM `UNREGISTERED` / APNs `Unregistered` immediately yields `unregistered` and retires all targets matching `(tenantId, addressDigest, endpointGeneration)`. HTTP `404` (which some relays emit for transient bad paths or unpropagated subscriptions) yields `quarantined` with configurable threshold before permanent retirement (default: immediate retirement on Apple `410` / FCM `UNREGISTERED`; 2 consecutive `404`s or immediate opt-in policy for `404`).
-4. **Scoped circuit breaker `(provider, relayOrigin, keyVersion)`:** A single `401`/`403` (e.g. `VapidPkHashMismatch` on one stale subscription) quarantines **only that target binding** and never flips global `/health/ready`. The circuit breaker trips only on deterministic local config/signing failure or corroborated refusals across `N` distinct active targets (default `N = 3`) sharing the same `(provider, relayOrigin, keyVersion)`, isolating only that key/relay pair while healthy peers and in-app inbox delivery stay green.
+**Complete Failure & Retry Classification Matrix:**
 
-#### 4.2.6 Five Backend-Agnostic Store Ports
+| Transport / Relay Condition | Outcome Status | Attribution | Default Retry Policy |
+| --- | --- | --- | --- |
+| Web Push `200`/`201`/`202`; FCM `200` | `accepted` | — | Terminal success (clears probation). |
+| DNS failure, TCP connect refused, TLS handshake error (pre-write) | `transient_error` | — | **Retry** with exponential backoff within `D`. |
+| HTTP `503 Service Unavailable`; FCM `UNAVAILABLE` / `INTERNAL` | `transient_error` | — | **Retry** with exponential backoff within `D`. |
+| HTTP `429` / FCM `QUOTA_EXCEEDED` | `rate_limited` | — | **Retry** after `Retry-After` (numeric or pure-Temporal IMF-fixdate) or exponential backoff within `D`. |
+| HTTP `500`/`502`/`504`, post-write TCP reset, response timeout, abort | `ambiguous_outcome` | — | **0 automatic retries** by default (1 debit); retry only if `allowAmbiguousRetry: true`. |
+| Web Push `410`; FCM `errorCode === 'UNREGISTERED'` (even on HTTP 404); APNs `Unregistered` | `unregistered` | `target` | Terminal; CAS retire endpoint `(endpointId, generation)`. |
+| Web Push bare `404` | `probation` | `target` | Transient if `< 60 s` old; else probation → retire on 2nd `404` `>= 10 min` later with no `accepted` between. |
+| Web Push `413` or pre-network `> 4096 B` total wire body | `payload_too_large` | `payload` | Terminal; never retires endpoint. |
+| Web Push `400`; FCM `INVALID_ARGUMENT`; APNs `BadDeviceToken` | `invalid_target` | `payload` / `target` | Terminal; never retires endpoint on payload error. |
+| FCM `SENDER_ID_MISMATCH`; Web Push `401`/`403` `VapidPkHashMismatch` on old key | `invalid_target` | `target` | Marks binding/endpoint invalid without tripping global breaker. |
+| Local signing failure; FCM `THIRD_PARTY_AUTH_ERROR`; corroborated `401`/`403` on active key | `invalid_config` | `credential` | Feeds scoped `(provider, relayOrigin, keyVersion)` breaker in `@netscript/kv`. |
 
-Every store port is narrow, async, multi-tenant aware (`tenantId?: string`), cursor-paginated, and verifiable via `verifyStorePortConformance`:
+**Scoped Circuit Breaker (`@netscript/kv` Shared State):**
+- Keyed by `(provider, relayOrigin, keyVersion)` inside `@netscript/kv` so API, workers, and `/health` share state across processes.
+- Trip threshold = `Math.min(configuredThreshold /* default 3 */, Math.max(1, activeEndpointsInScope))` — ensuring small 1–2 device tenants still trip cleanly on credential outages instead of silently dying.
+- Only `credential`-attributed refusals feed the breaker; healthy sibling relays and In-App Inbox stay unaffected. When the breaker transitions `half_open → closed`, endpoints placed on probation during the open window are restored to `active`.
 
-1. **`NotificationInboxStorePort`:**
-   - `append(item)` (idempotent on `(tenantId, recipientKey, idempotencyKey)`),
-   - `list(query: { tenantId?, recipient, tab?: 'all' | 'unread' | 'snoozed' | 'archived', tags?, categories?, cursor?, limit, now })` → `{ items, nextCursor, counts: { all, unread, snoozed, archived } }`,
-   - `getById(scope, id)`,
-   - `markSeen(scope, ids, seenAt)`,
-   - `markRead(scope, ids, readAt)` / `markUnread(scope, ids)`,
-   - `markAllRead(scope, filter, readAt)`,
-   - `archive(scope, ids, archivedAt)` / `unarchive(scope, ids)` / `archiveAllRead(scope, archivedAt)`,
-   - `snooze(scope, id, snoozedUntil)` / `unsnooze(scope, id)`,
-   - `claimDueSnoozes(now, limit)` (atomic claim for worker resurface job),
-   - `recordActionState(scope, id, actionId, state: 'pending' | 'completed' | 'failed', updatedAt, resultSummary?)`,
-   - `deleteByRetention(olderThan: Temporal.Instant, limit)` & `eraseRecipient(scope)` (GDPR / nFADP erasure).
-2. **`NotificationTargetStorePort`:**
-   - `register(record)` (upserts generation cleanly, enforces scoped isolation, never reuses retired target IDs),
-   - `listActiveForRecipient(recipient, now)`,
-   - `listByDevice(scope, deviceId)`,
-   - `retireByGeneration({ tenantId?, addressDigest, endpointGeneration, reasonCode, retiredAt })`,
-   - `quarantineTarget(scope, targetId, reasonCode, at)`,
-   - `revokeTarget(scope, targetId, revokedAt)`,
-   - `recordDeliverySuccess(targetId, deliveredAt)`,
-   - `eraseRecipient(scope)`.
-3. **`NotificationTopicStorePort`:**
-   - `upsertTopic(topic)`, `deleteTopic(tenantId, topicKey)`,
-   - `subscribe(topicRef, subscriberRef)`, `unsubscribe(topicRef, subscriberRef)`,
-   - `listSubscribers(topicRef, cursor, limit)`, `listTopicsForSubscriber(subscriberRef)`.
-4. **`NotificationPreferenceStorePort`:**
-   - `getPreferences(scope)` → `{ globalMuted, channels, categories, quietHours, updatedAt }`,
-   - `updatePreferences(scope, patch, updatedAt)` (supports optimistic concurrency `expectedVersion`).
-5. **`NotificationLedgerStorePort`:**
-   - `claimIdempotency(tenantId, idempotencyKey, claimedAt, ttl)` → `'claimed' | 'duplicate'`,
-   - `appendAttempt(entry)` (immutable redacted audit record: `deliveryId`, `notificationId`, `channel`, `provider`, `relayOrigin`, `httpStatus`, `outcomeStatus`, `reasonCode`, `ttlSeconds`, `attemptNumber`, `recordedAt`, `traceId`),
-   - `listAttempts(filter: { tenantId?, notificationId?, channel?, provider?, outcomeStatus?, cursor?, limit })`,
-   - `deleteByRetention(olderThan, limit)`.
+#### 4.2.6 Six Narrow Store Ports, Unified Idempotency & Transactional Outbox
 
-#### 4.2.7 Drizzle v1 Reference Store (`@netscript/plugin-notifications-core/drizzle`)
+All store ports use non-null `tenantKey: string` (`DEFAULT_TENANT_KEY` for single-tenant apps):
 
-Aligned with **RFC 0019** (`defineDbSpace`), the Drizzle v1 adapter ships a compiled TypeScript space (`notificationsDbSpace`) with five normalized tables (`ns_notifications_inbox`, `ns_notifications_targets`, `ns_notifications_topics` + `ns_notifications_topic_subscribers`, `ns_notifications_preferences`, `ns_notifications_ledger`) supporting PostgreSQL, MySQL, MSSQL, and SQLite/Turso:
-- Composite indexes on `(tenant_id, recipient_key, archived_at, snoozed_until, created_at DESC)` for fast tabbed inbox queries, `(snoozed_until) WHERE snoozed_until IS NOT NULL` for zero-full-scan snooze resurfacing, `(tenant_id, address_digest, endpoint_generation)` for atomic `410` generation sweeps, and `(tenant_id, idempotency_key)` unique index for deduplication.
-- Optional `TargetSecretCipherPort` (`encrypt(plaintext) / decrypt(ciphertext)`) allowing applications to encrypt `p256dh`/`auth`/tokens at rest (explicitly noting that symmetric keys shared by web and worker protect against DB dumps, while write-only web custody requires asymmetric envelope encryption where only the worker holds the decryption key).
-- Strict storage-vs-DTO separation: database rows are never returned directly over RPC.
+1. **`NotificationInboxStorePort`:** `append`, `list` (with opt-in `includeCounts?: boolean`, default `false` on cursor pages so scrolling does not execute 4 counts per page!), `getCounts`, `getById`, `markSeen`, `markRead`, `markUnread`, `markAllRead`, `archive`, `unarchive`, `archiveAllRead`, `snooze`, `unsnooze`, `claimDueSnoozes(now, limit, leaseDuration)`, `recordActionState`, `deleteByRetention`, `eraseRecipient`.
+   - **Inbox State Machine (`read × archived × snoozed`):**
+     - `all` tab: `archivedAt == null && snoozedUntil == null`
+     - `unread` tab: `archivedAt == null && snoozedUntil == null && readAt == null`
+     - `snoozed` tab: `archivedAt == null && snoozedUntil != null`
+     - `archived` tab: `archivedAt != null`
+     - Archiving clears `snoozedUntil`; snoozing clears `archivedAt`; **snooze resurfacing** clears `snoozedUntil` AND resets `readAt = null` (so resurfaced items re-enter `unread` and bump unread badge counts).
+2. **`NotificationTargetStorePort`:** `registerEndpointAndBinding`, `listActiveBindingsForOwner`, `listBindingsByDevice`, `refreshSessionBinding`, `recordEndpointAccepted`, `recordEndpoint404`, `retireEndpointIfGenerationMatches(endpointId, expectedGeneration, reasonCode, at)`, `restoreProbationEndpoints(scope, since)`, `revokeBinding(scope, bindingId, at)` → `RevokeBindingResult`, `eraseRecipient`.
+3. **`NotificationTopicStorePort`:** `upsertTopic`, `deleteTopic`, `subscribe`, `unsubscribe`, `listSubscribers` (cursor-paginated), `listTopicsForSubscriber`, `eraseRecipient` (removes all topic subscriptions for a recipient).
+4. **`NotificationPreferenceStorePort`:** `getPreferences(scope)` (`schemaVersion: 1`, `locale?`, `globalMuted`, `channels`, `categories`, `quietHours?`, `version`), `updatePreferences(scope, patch, expectedVersion, updatedAt)`, `eraseRecipient`.
+5. **`NotificationOutboxStorePort`:** Unified transactional idempotency & delivery queue:
+   - `claimOperation(tenantKey, idempotencyKey, leaseUntil, now)` → `'claimed' | 'completed' | 'in_progress'` (matching `WorkerIdempotencyPort` lease semantics so a crash after claim never silently loses the notification on retry!), `completeOperation` / `failOperation`,
+   - `enqueueIntents(intents[])` (atomic with inbox append inside the same store transaction where supported, or reconciled via `reconcilePendingOperations`), where each intent carries deterministic `deliveryId = sha256(notificationId + ':' + endpointId + ':' + generation)` and persisted `nextAttemptAt: Temporal.Instant` (handling both `Retry-After` and quiet-hours deferral without requiring dynamic worker retry delays!),
+   - `enqueueFanoutExpansion({ tenantKey, topicKey, notificationInput, cursor? })` (processed by `notifications.fanout.expand` job in bounded pages so large topics never expand synchronously inside `send()`),
+   - `claimDueIntents(now, limit, leaseDuration)`, `rescheduleIntent(deliveryId, nextAttemptAt, attemptCount)`, `settleIntent(deliveryId, outcome)`.
+6. **`NotificationLedgerStorePort`:** `appendAttempt(entry)` (redacted immutable record), `listAttempts(filter)`, `deleteByRetention(olderThan, limit)` (retention pruning only; ledger rows store salted recipient digests, never raw PII, so compliance erasure drops recipient rows in ports 1–4 while preserving anonymized audit integrity).
 
-#### 4.2.8 oRPC v1 Contract (`@netscript/plugin-notifications-core/contracts/v1`)
+#### 4.2.7 Phase 1 KV Store vs Wave-Gated RFC 0019 Drizzle v1 Store
 
-Conforms strictly to **`R-PLUGIN-SEAM`** (`packages/plugin/src/contract-base/mod.ts`), **`RFC 0012`**, and **`RFC 0013`**, with explicit `--isolatedDeclarations`-safe types (mirroring `packages/plugin-auth-core/src/contracts/v1/auth.contract.ts`):
-- Spreads `BASE_PLUGIN_CONTRACT_ROUTES` (`GET /describe` returning `PluginCapabilities`).
-- **Principal Inbox & Preferences routes** (`authentication: 'required'`):
-  - `inbox.list` (`GET /v1/inbox`), `inbox.counts` (`GET /v1/inbox/counts`), `inbox.markSeen` (`POST /v1/inbox/seen`), `inbox.markRead` (`POST /v1/inbox/read`), `inbox.markUnread` (`POST /v1/inbox/unread`), `inbox.markAllRead` (`POST /v1/inbox/read-all`), `inbox.archive` (`POST /v1/inbox/archive`), `inbox.unarchive` (`POST /v1/inbox/unarchive`), `inbox.snooze` (`POST /v1/inbox/snooze`), `inbox.unsnooze` (`POST /v1/inbox/unsnooze`), `inbox.invokeAction` (`POST /v1/inbox/actions`).
-  - `preferences.get` (`GET /v1/preferences`), `preferences.update` (`PATCH /v1/preferences`).
-  - `targets.register` (`POST /v1/targets`), `targets.list` (`GET /v1/targets`), `targets.revoke` (`POST /v1/targets/revoke`), `targets.sendTest` (`POST /v1/targets/test`).
-- **Capability-Bound routes** (`authentication: 'none'` at transport layer + mandatory server-side `CapabilityProofVerifierPort` validation on every call):
-  - `capabilityTargets.status` (`POST /v1/capability/targets/status`), `capabilityTargets.register` (`POST /v1/capability/targets/register`), `capabilityTargets.revoke` (`POST /v1/capability/targets/revoke`).
-- **Internal / Service Dispatch & Topic routes** (`audience: 'internal'` / authorized scopes `notifications:send`, `notifications:topics:write`, `notifications:inspect`):
-  - `dispatch.send` (`POST /v1/dispatch`), `topics.upsert`, `topics.subscribe`, `topics.unsubscribe`, `ledger.list` (`GET /v1/ledger` — redacted).
+- **Phase 1 Canary Reference Stores (immediately shippable on NetScript `0.0.11`):**
+  1. `InMemoryNotificationStores` (`@netscript/plugin-notifications-core/testing`) — zero external dependencies, passes `verifyNotificationStoreConformance`.
+  2. `KvNotificationStores` (`@netscript/plugin-notifications-core/kv`) — backed by `@netscript/kv` (`KvStore`, supporting Deno KV, Redis, and Memory adapters with atomic CAS commits), matching `plugins/auth`'s KV-first default so `plugins/notifications` installs and passes `scaffold.runtime` cleanly in `0.0.11` with zero dependency on unshipped RFC 0019 waves.
+- **Wave-Gated Drizzle v1 SQL Store (`RFC 0019`, lands when `defineDbSpace` & `withDatabaseSpaces` ship in `0.1.0`):**
+  - Published as per-dialect subpaths (`@netscript/plugin-notifications-core/database/{postgres,mysql,mssql,sqlite}`) compatible with `netscript plugin db emit` and registered as `ns_notifications` in RFC 0019's plugin × engine matrix.
+  - Uses exclusive PostgreSQL schema `pgSchema('ns_notifications')` (`inbox`, `endpoints`, `bindings`, `topics`, `topic_subscribers`, `preferences`, `outbox`, `idempotency`, `ledger`) and `ns_notifications__*` prefixed table names on MySQL/MSSQL/SQLite.
+  - Uses portable indexes across all 4 dialects (no MySQL-incompatible partial `WHERE` clauses — uses composite `(tenant_key, recipient_key, archived_flag, snoozed_flag, created_at DESC)` and `(snoozed_flag, snoozed_until)` indexes, with engine-specific `FOR UPDATE SKIP LOCKED` on PG/MySQL, `UPDLOCK, READPAST` on MSSQL, and atomic lease CAS on SQLite for `claimDueSnoozes` & `claimDueIntents`).
+  - Cross-tenant background sweeps (`claimDueSnoozes`, `claimDueIntents`, `deleteByRetention`) explicitly acquire RFC 0019's `SystemDbCapability` under tenant RLS.
+  - Supports optional `TargetSecretCipherPort` for at-rest encryption of push endpoint keys/tokens (explicitly documenting symmetric DB-dump protection vs asymmetric write-only envelope custody).
 
-#### 4.2.9 Durable Worker & Real-Time SSE Stream Seams
+#### 4.2.8 Locked oRPC v1 Contract (`@netscript/plugin-notifications-core/contracts/v1`)
 
-- **Workers (`@netscript/plugin-workers-core`):**
-  - `notifications.outbox.deliver`: consumes enqueued push delivery intents, re-verifies recipient authority, current preferences, quiet/staffed hours, and computes clamped `ttlSeconds` immediately before invoking `PushProviderPort.send()`, persists redacted `NotificationLedgerStorePort` attempts, and executes generation-fenced retirement on `unregistered`.
-  - `notifications.snooze.resurface`: periodic sweep claiming `snoozedUntil <= now` items, clearing `snoozedUntil`, incrementing unread counts, and publishing `notification.unsnoozed` stream events.
-  - `notifications.retention.prune`: bounded batch pruning of expired ledger entries and archived inbox items per tenant retention policy.
-- **Streams (`@netscript/plugin-streams-core`, `RFC 0009`):**
-  - Defines typed stream topic `notifications.inbox` via `defineStreamSchema` with discriminated events: `notification.created`, `notification.updated`, `notification.read`, `notification.unread`, `notification.archived`, `notification.unarchived`, `notification.snoozed`, `notification.unsnoozed`, `notification.action_updated`, `notification.deleted`, `inbox.unread_count_changed`.
-  - Exposed to browsers via `bindStreamProxy` / `createNetScriptStreamProxy` (`RFC 0009`) enforcing per-principal/per-capability `authorize`, periodic `recheck`, and monotonic revocation fencing (closing the SSE stream immediately on sign-out or capability revocation).
+Conforms strictly to `R-PLUGIN-SEAM` (`@netscript/plugin/contract-base`), `RFC 0012`, `RFC 0013`, and `--isolatedDeclarations` (zero erasure casts, non-double-versioned paths because `mountPluginContract` prefixes `/${version}/${namespace}`):
 
-#### 4.2.10 Config, Secrets, Telemetry & Testing Kit
+```ts
+import { oc } from '@orpc/contract';
+import type {
+  AnySchema,
+  ContractProcedureBuilderWithInputOutput,
+  ContractProcedureBuilderWithOutput,
+  ErrorMap,
+  MergedErrorMap,
+  Schema,
+} from '@orpc/contract';
+import { implement } from '@orpc/server';
+import type { NetScriptProcedureMeta } from '@netscript/contracts';
+import {
+  BASE_PLUGIN_CONTRACT_ROUTES,
+  type BasePluginContract,
+  type BasePluginDescribeRoute,
+} from '@netscript/plugin/contract-base';
 
-- **Config & Secrets (`@netscript/config`):** Non-secret configuration lives in runtime config topics (`notifications`); private credentials (VAPID private key PEM/JWK, FCM service-account JSON, APNs `.p8` key, optional target cipher key) are loaded via `@netscript/config` secret providers or `*_FILE` paths (matching `#2664`), supporting **multiple versioned keys simultaneously** (`vapidKeys: Record<string, VapidKeyPair>` + `activeVapidKeyVersion`) for zero-downtime key rotation and immediate compromise cutoff.
-- **Telemetry (`@netscript/telemetry`):** Emits spans (`notifications.send`, `notifications.push.deliver`, `notifications.snooze.resurface`) and metrics (`notifications.dispatched.total`, `notifications.delivery.outcomes.total`, `notifications.delivery.duration_ms`, `notifications.targets.retired.total`). Mandatory attribute redaction strips all endpoints, tokens, keys, subjects, `Location` headers, raw provider bodies, and notification text — logging only `provider`, `relay.origin`, `http.status_code`, `outcome.status`, `outcome.reason_code`, `ttl.seconds`, and salted SHA-256 prefixes.
-- **Testing & Conformance Kit (`@netscript/plugin-notifications-core/testing`):** Exports `createInMemoryNotificationStores()`, `createFakePushProvider()`, `createDeterministicNotificationClock()`, `verifyNotificationStoreConformance()`, `verifyPushProviderConformance()`, and `RFC8291_APPENDIX_A_VECTOR` + pure-WebCrypto loopback `aes128gcm` decryptor & ES256 VAPID verifier.
+type Route<TIn extends AnySchema, TOut extends AnySchema> =
+  ContractProcedureBuilderWithInputOutput<TIn, TOut, BaseErrors, NetScriptProcedureMeta>;
+
+type NotificationsDescribeRoute = ContractProcedureBuilderWithOutput<
+  Schema<unknown, unknown>,
+  NonNullable<BasePluginDescribeRoute['~orpc']['outputSchema']>,
+  BasePluginDescribeRoute['~orpc']['errorMap'],
+  NetScriptProcedureMeta
+>;
+
+export interface NotificationsContractDefinitionShape extends Omit<BasePluginContract, 'describe'> {
+  readonly describe: NotificationsDescribeRoute;
+  // Principal Inbox & Preferences (authentication: 'required')
+  readonly listInbox: Route<typeof ListInboxInputSchema, typeof ListInboxOutputSchema>;
+  readonly getInboxCounts: Route<typeof InboxCountsInputSchema, typeof InboxCountsOutputSchema>;
+  readonly markSeen: Route<typeof MarkIdsInputSchema, typeof AckOutputSchema>;
+  readonly markRead: Route<typeof MarkIdsInputSchema, typeof AckOutputSchema>;
+  readonly markUnread: Route<typeof MarkIdsInputSchema, typeof AckOutputSchema>;
+  readonly markAllRead: Route<typeof MarkAllReadInputSchema, typeof AckOutputSchema>;
+  readonly archive: Route<typeof MarkIdsInputSchema, typeof AckOutputSchema>;
+  readonly unarchive: Route<typeof MarkIdsInputSchema, typeof AckOutputSchema>;
+  readonly snooze: Route<typeof SnoozeInputSchema, typeof InboxItemOutputSchema>;
+  readonly unsnooze: Route<typeof IdInputSchema, typeof InboxItemOutputSchema>;
+  readonly invokeAction: Route<typeof InvokeActionInputSchema, typeof InvokeActionOutputSchema>;
+  readonly getPreferences: Route<typeof EmptyInputSchema, typeof PreferencesOutputSchema>;
+  readonly updatePreferences: Route<typeof UpdatePreferencesInputSchema, typeof PreferencesOutputSchema>;
+  // Principal Push Bindings (authentication: 'required')
+  readonly registerTarget: Route<typeof RegisterTargetInputSchema, typeof TargetBindingOutputSchema>;
+  readonly listTargets: Route<typeof EmptyInputSchema, typeof ListTargetsOutputSchema>;
+  readonly revokeTarget: Route<typeof RevokeTargetInputSchema, typeof RevokeBindingOutputSchema>;
+  readonly sendTestTarget: Route<typeof IdInputSchema, typeof DeliveryOutcomeOutputSchema>;
+  // Capability Push Bindings (authentication: 'none' + rate-limited + mandatory CapabilityProofVerifierPort)
+  readonly capabilityTargetStatus: Route<typeof CapabilityStatusInputSchema, typeof CapabilityStatusOutputSchema>;
+  readonly capabilityTargetRegister: Route<typeof CapabilityRegisterInputSchema, typeof TargetBindingOutputSchema>;
+  readonly capabilityTargetRevoke: Route<typeof CapabilityRevokeInputSchema, typeof RevokeBindingOutputSchema>;
+  // Internal / Scoped Dispatch & Inspection (authentication: 'required', audience: 'internal' + scopes)
+  readonly dispatch: Route<typeof DispatchInputSchema, typeof DispatchOutputSchema>;
+  readonly upsertTopic: Route<typeof UpsertTopicInputSchema, typeof AckOutputSchema>;
+  readonly subscribeTopic: Route<typeof TopicMemberInputSchema, typeof AckOutputSchema>;
+  readonly unsubscribeTopic: Route<typeof TopicMemberInputSchema, typeof AckOutputSchema>;
+  readonly listLedger: Route<typeof ListLedgerInputSchema, typeof ListLedgerOutputSchema>;
+}
+
+export const notificationsContract: NotificationsContractDefinitionShape = {
+  describe: BASE_PLUGIN_CONTRACT_ROUTES.describe.meta({ access: { authentication: 'none' } }),
+  // Routes mounted at /inbox, /inbox/counts, /inbox/seen, /inbox/read, /inbox/unread,
+  // /inbox/read-all, /inbox/archive, /inbox/unarchive, /inbox/snooze, /inbox/unsnooze,
+  // /inbox/actions, /preferences, /targets, /targets/revoke, /targets/test,
+  // /capability/targets/status, /capability/targets/register, /capability/targets/revoke,
+  // /dispatch, /topics, /topics/subscribe, /topics/unsubscribe, /ledger
+  /* ... */
+};
+
+export const notificationsContractV1: ReturnType<
+  typeof implement<NotificationsContractDefinitionShape>
+> = implement(notificationsContract);
+```
+
+- **Capability Route Hardening:** All three `/capability/targets/*` routes declare `withProcedureRateLimit` (`RFC 0012`), enforce hard binding caps (default max `5` active bindings per capability grant, `20` per principal), and require fresh proof verification via `CapabilityProofVerifierPort` before any store write.
+- **Internal Routes:** `dispatch`, `upsertTopic`, `subscribeTopic`, `unsubscribeTopic`, and `listLedger` declare `authentication: 'required'` + `audience: 'internal'` + explicit authorization scopes (`notifications:send`, `notifications:topics:write`, `notifications:inspect`) — never combining `audience: 'internal'` with `authentication: 'none'`.
+
+#### 4.2.9 Per-Recipient SSE Streams (`RFC 0009`) & Background Processing
+
+- **Per-Recipient SSE Stream Paths:** Each principal's inbox events publish to an isolated Durable Streams path `notifications/inbox/{tenantKey}/{recipientKey}` (where `recipientKey = sha256(principalId)`), never a shared global stream. `createNetScriptStreamProxy` (`RFC 0009`) binds `resolvePath` strictly from the verified session/principal grant and re-checks authorization periodically, closing immediately on sign-out/revocation.
+- **Fetch-Based SSE Client (`@netscript/plugin-notifications-core/sdk`):** Because native browser `EventSource` cannot send custom `Authorization: Bearer` headers, the SDK ships a tiny `fetch`-based `ReadableStream` SSE client supporting both `credentials: 'include'` (cookie auth) and `Authorization: Bearer` headers, automatic `Last-Event-ID` reconnection with bounded jittered backoff, and graceful polling fallback on HTTP/1.1 or restricted networks.
+- **Background Processor & Worker Integration:** `plugins/notifications` uses `definePlugin(...).withBackgroundProcessor(...)` (an existing `@netscript/plugin` axis, serving `/health` with `state: ready`, `registryReady: true`, `dependencyReady: true`) to run the three loops (`outbox.deliver`, `fanout.expand`, `snooze.resurface` + `retention.prune`) out of the box, AND exports `createNotificationWorkerJobs()` (`defineJob().schedule(...)`) for applications that prefer hosting those jobs inside `@netscript/plugin-workers`.
 
 ---
 
@@ -684,88 +992,83 @@ Conforms strictly to **`R-PLUGIN-SEAM`** (`packages/plugin/src/contract-base/mod
 
 #### 4.3.1 Shared Security & Transport Hardening Contract
 
-Every `@netscript/push-*` adapter MUST enforce:
-1. **Pure WebCrypto + Hardened `fetch`:** Uses `crypto.subtle` and an injectable `fetch` port (defaulting to global `fetch`) configured with `redirect: 'error'`, explicit `AbortSignal.timeout` / caller signal composition (default `10_000 ms`), and bounded response body reads (default `64 KiB` cap).
-2. **Connection-Time Egress & SSRF Protection:** Validates target URLs at both registration and dispatch time: `https:` only (loopback HTTP allowed *exclusively* via an explicit non-production `allowLoopbackForTesting` test dialer that is physically separate from production origin allowlists), zero userinfo (`user:pass@`), zero fragments (`#`), port `443` only, strict rejection of raw IP literals / RFC 1918 / loopback / link-local / CGNAT / cloud metadata ranges, and explicit host/origin allowlist matching. *(DNS-rebinding TOCTOU boundary is documented explicitly: environments requiring strict connection-time IP pinning pair the adapter with an egress proxy or custom dialer.)*
-3. **Scoped Deno Permissions & Zero Secret Leaks:** Works cleanly under narrow `--allow-net=<allowed-hosts>` and `--allow-env=<explicit-keys>` (zero `Object.keys(process.env)` calls). Thrown errors and diagnostic records NEVER embed endpoints, tokens, private keys, JWTs, `Location` headers, or raw provider response bodies.
-4. **Injected `Temporal.Instant` Clock:** Zero `Date.now()` / `new Date()`.
+Every `@netscript/push-*` adapter enforces:
+1. **Pure WebCrypto + Hardened `fetch`:** Uses `crypto.subtle` and an injectable `fetch` port (`redirect: 'error'`, `AbortSignal` timeout default `10_000 ms`, `64 KiB` response read cap).
+2. **Egress & SSRF Validation:** `https:` only (port `443`), zero userinfo/fragments, reject raw IP literals / RFC 1918 / loopback / link-local / CGNAT / metadata ranges, explicit **DNS label-boundary suffix matching** (e.g. `*.push.apple.com` matches `api.push.apple.com` and `web.push.apple.com` on `.` label boundaries, never bare `*` and never `evilpush.apple.com`). Loopback test dialers are physically separate test-only factories and rejected by production config validators.
+3. **Scoped Deno Permissions & Zero Secret Leaks:** Runs under narrow `--allow-net=<hosts>` and `--allow-env=<keys>` with zero `Object.keys(process.env)` calls and zero raw endpoints, tokens, keys, JWTs, `Location` headers, or raw provider bodies in logs/errors/telemetry.
+4. **Injected `Temporal.Instant` Clock:** Zero ambient `Date`.
 
 #### 4.3.2 Phase 1 Adapter: `@netscript/push-webpush` (Zero Production npm Dependencies)
 
-Implements `PushProviderPort` for W3C Web Push (**RFC 8030**, **RFC 8291**, **RFC 8292**, and **Declarative Web Push**):
 - **RFC 8291 (`aes128gcm`) Payload Encryption:**
-  - Validates `p256dh` decodes to **exact 65 bytes** starting with `0x04` and validates the point lies on the NIST P-256 curve (`crypto.subtle.importKey('raw', ..., { name: 'ECDH', namedCurve: 'P-256' })`).
-  - Validates `auth` decodes to **exact 16 bytes** (rejecting 15-byte or 17-byte inputs fail-closed).
-  - Generates a **fresh ephemeral P-256 ECDH key pair** and **fresh 16-byte CSPRNG salt** per message (injectable *only* via an internal test hook for deterministic RFC 8291 Appendix A verification — never reused across messages).
-  - Derives IKM via HKDF-SHA-256 (`info = "WebPush: info\0" || ua_public || as_public`, `salt = auth_secret`, `L = 32`), CEK (`info = "Content-Encoding: aes128gcm\0"`, `L = 16`), and 12-byte nonce (`info = "Content-Encoding: nonce\0"`, `L = 12`).
-  - Frames single-record `aes128gcm` header (`salt (16) || rs (4, uint32be 4096) || idlen (1, 65) || as_public (65)` = 86 bytes) + AES-128-GCM ciphertext of `plaintext || 0x02` (+ optional uniform padding) + 16-byte auth tag.
-  - Enforces RFC 8291's 4096-byte ciphertext ceiling (returning `payload_too_large` pre-network when exceeded).
-  - **Conformance Gate:** Must reproduce RFC 8291 Appendix A's exact **144-byte** wire body (SHA-256 `f976e174457c5111a0b05234e648bc012cb1e2b37949afce4d7b1e84752953c7`).
-- **RFC 8292 (VAPID) ES256 Signing:**
-  - Builds compact JWS header `{"typ":"JWT","alg":"ES256"}` and claims `{"aud": origin, "exp": expEpochSeconds, "sub": subject}` using injected `Temporal.Instant` (capped at `<= now + 24h`, rejecting invalid `mailto:` / `https:` subjects).
-  - Signs with P-256 ECDSA SHA-256 via `crypto.subtle.sign`, emitting standard 64-byte IEEE P1363 signature (`Authorization: vapid t=<jwt>, k=<base64url-65B-pub>`).
-  - Selects the signing key pair by `target.address.vapidKeyVersion` from the configured key ring, enabling zero-downtime key rotation and immediate compromised-key cutoff.
-- **RFC 8030 Delivery Headers & Relay Allowlist:**
-  - Sends `TTL` (strictly positive integer seconds), `Urgency`, optional `Topic` (validated `<= 32` URL-safe base64 chars), `Content-Encoding: aes128gcm`, `Content-Type: application/octet-stream` (or `application/notification+json` when Declarative Web Push header mode is negotiated).
-  - Default curated allowlist: `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`, extensible via explicit config allowlist (never `*`).
-  - Outcome mapping: `201`/`200`/`202` → `delivered`; `410` → `unregistered`; `404` → `quarantined` (or configurable `unregistered`); `429` → `rate_limited` with Temporal-parsed `Retry-After`; `413` → `payload_too_large`; `401`/`403` → `quarantined` + feeds scoped `(webpush, relayOrigin, vapidKeyVersion)` breaker; `400` → `invalid_target`; `5xx`/timeout/reset → `ambiguous_outcome`.
+  - Validates `p256dh` decodes to **exact 65 bytes** starting with `0x04` AND runs a **trial `crypto.subtle.deriveBits`** against an ephemeral P-256 key at registration (`validateAddress`) to prove the point lies on the NIST P-256 curve (because WebCrypto `importKey('raw', ...)` accepts off-curve and 33-byte compressed points until `deriveBits` executes!). Send-time `deriveBits` `TypeError` maps cleanly to `invalid_target`.
+  - Validates `auth` decodes to **exact 16 bytes**.
+  - Generates a fresh ephemeral P-256 ECDH key pair and fresh 16-byte CSPRNG salt per message (injectable only in an internal test helper for RFC 8291 Appendix A verification).
+  - Derives IKM via HKDF-SHA-256 (`salt = auth_secret`, `info = "WebPush: info\0" || ua_public || as_public`, `L = 32`), then derives CEK (`salt = message_salt`, `ikm = IKM`, `info = "Content-Encoding: aes128gcm\0"`, `L = 16`) and 12-byte nonce (`salt = message_salt`, `ikm = IKM`, `info = "Content-Encoding: nonce\0"`, `L = 12`).
+  - Frames `aes128gcm` header (`salt (16) || rs (4, uint32be 4096) || idlen (1, 65) || as_public (65)` = 86 bytes) + AES-128-GCM ciphertext of `plaintext || 0x02` (+ optional padding) + 16-byte auth tag.
+  - Enforces RFC 8291's **4096-byte total wire body** limit (86-byte header + 1-byte delimiter + 16-byte tag = **3993 bytes max plaintext + padding**; default safety cap `3072` bytes plaintext), returning `payload_too_large` pre-network when exceeded.
+  - **Conformance Gate:** Reproduces RFC 8291 Appendix A's exact **144-byte** wire body (SHA-256 `f976e174457c5111a0b05234e648bc012cb1e2b37949afce4d7b1e84752953c7`).
+- **RFC 8292 (VAPID) ES256 Signing & Key Rotation:**
+  - Ships `generateVapidKeyPair()` and `importVapidKeyPair()` supporting JWK, PKCS#8 PEM, and raw 32-byte private / 65-byte uncompressed public base64url keys.
+  - Builds JWT `{"typ":"JWT","alg":"ES256"}` + `{"aud": origin, "exp": expEpochSeconds, "sub": subject}` with default `exp = now + 12h` (hard cap `<= 24h` minus skew margin via `Temporal.Instant`), caches signed JWTs in memory per `(aud, vapidKeyVersion)` with early refresh (`5 min` before expiry), and signs with P-256 ECDSA SHA-256 producing a 64-byte IEEE P1363 signature (`Authorization: vapid t=..., k=...`).
+  - **Rotation Caveat Documented:** Multi-version key rings (`vapidKeys[vapidKeyVersion]`) allow overlapping delivery to legacy subscriptions while new subscriptions enroll under the new public key — rotating the VAPID public key requires browser clients to re-subscribe with the new `applicationServerKey`, which mints a new push endpoint for that browser.
+- **RFC 8030 & Declarative Web Push (`web_push: 8030`):**
+  - Always sends `Content-Encoding: aes128gcm` and `Content-Type: application/octet-stream` (never `application/notification+json`), `TTL`, `Urgency`, and optional `Topic` (`<= 32` URL-safe base64 chars).
+  - For `mode: 'declarative'`, resolves relative `navigate` against configured allowlisted `appOrigin`, serializes `{"web_push":8030,"notification":{"title":...,"body":...,"lang":...,"tag":...,"navigate":"https://..."},"app_badge":...}` (omitting `mutable` unless `true`).
+  - Default curated relay allowlist (label-boundary suffix rules): `fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, `*.push.apple.com`, `*.notify.windows.com`.
+  - **Cross-Browser Service Worker Reality:** While Safari 18.4+ supports Declarative Web Push without invoking a Service Worker, Chromium and Firefox still require an active registered Service Worker for `PushManager.subscribe()`. Therefore the scoped zero-PII Service Worker starter is enabled by default whenever `webpush` is configured.
 
 #### 4.3.3 Phase 1 Adapter: `@netscript/push-fcm` (Supersedes `#2398`)
 
-Implements `PushProviderPort` for **Firebase Cloud Messaging HTTP v1** (`https://fcm.googleapis.com/v1/projects/{projectId}/messages:send`):
-- **Pure WebCrypto OAuth2 Token Exchange:** Parses PKCS#8 RSA private key from the configured service account (`@netscript/config` / `*_FILE`), signs RS256 assertion JWT (`scope: https://www.googleapis.com/auth/firebase.messaging`, `aud: https://oauth2.googleapis.com/token`, `iat`/`exp` from injected `Temporal.Instant`), exchanges at Google OAuth2 token endpoint, and caches the access token in memory with a configurable early-refresh skew (default `300 s`), coalescing concurrent refreshes via a single in-flight promise.
-- **Full Message Mapping:** Maps `PushDeliveryRequest` to FCM HTTP v1 `message`:
-  - `token` (supporting both `fcm_token` and transitional `fid` while tracking `identifierKind`),
-  - `notification` (omitted for `silent` / data-only messages),
-  - `data` (validated string-to-string map),
-  - `android`: `ttl: "${ttlSeconds}s"`, `collapse_key`, `priority` (`HIGH` / `NORMAL`), `notification.channel_id`, `notification.tag`,
-  - `webpush.headers`: `TTL`, `Urgency`, `Topic` (explicitly closing the Appwrite `2.8.0` omission when FCM is used for web tokens),
-  - `apns`: `headers['apns-expiration']`, `headers['apns-collapse-id']`, `headers['apns-priority']`, `payload.aps` (`badge`, `content-available`).
-- **Outcome Mapping:** Inspects structured FCM error `details[].errorCode`: `UNREGISTERED` → `unregistered`; `SENDER_ID_MISMATCH` / `THIRD_PARTY_AUTH_ERROR` → `invalid_config` / `quarantined`; `INVALID_ARGUMENT` → `invalid_target`; `QUOTA_EXCEEDED` / `429` → `rate_limited`; `UNAVAILABLE` / `INTERNAL` / `5xx` / timeout → `ambiguous_outcome`.
+- **Pure WebCrypto OAuth2 Token Exchange:** Parses PKCS#8 RSA private key from service account (`@netscript/config` / `*_FILE`), signs RS256 JWT (`iss: client_email`, `scope: https://www.googleapis.com/auth/firebase.messaging`, `aud: https://oauth2.googleapis.com/token`, `iat`/`exp` from injected `Temporal.Instant`), exchanges with `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` against `https://oauth2.googleapis.com/token` (explicitly included in FCM egress allowlist alongside `https://fcm.googleapis.com`), caches access token in memory with `300 s` early-refresh skew + single-flight coalescing, and performs **one** forced token refresh + retry on HTTP `401`.
+- **Payload & Outcome Mapping:** Maps `token` (opaque string — supporting FCM registration tokens and transitional FIDs without inventing a non-existent `fid` field), `notification` (omitted when `silent: true`), `data`, `android` (`ttl`, `collapse_key`, `priority`, `notification.channel_id`, `notification.tag`), `webpush.headers` (`TTL`, `Urgency`, `Topic`), and `apns`. Inspects `error.details[].errorCode` **before** HTTP status (`UNREGISTERED` arrives as HTTP 404 → `unregistered`; `SENDER_ID_MISMATCH` → `invalid_target` [target]; `THIRD_PARTY_AUTH_ERROR` → `invalid_config` [credential]; `INVALID_ARGUMENT` → `invalid_target` [payload, never retires target]; `QUOTA_EXCEEDED` → `rate_limited`; `UNAVAILABLE`/`INTERNAL` → `transient_error`).
 
-#### 4.3.4 Phase 2 Adapters (Contract Locked Now, Zero Breaking Changes)
+#### 4.3.4 Phase 2 Adapters (Plugged Into Open `PushProviderPort` Registry)
 
-- **`@netscript/push-apns`:** Apple APNs HTTP/2 (`https://api.push.apple.com/3/device/{token}` and sandbox) using pure WebCrypto ES256 `.p8` provider tokens cached for 50 minutes (Apple limit: 60 minutes) via injected `Temporal.Instant`, setting `apns-expiration` (`now.epochSeconds + ttlSeconds`), `apns-collapse-id`, `apns-push-type`, `apns-priority`, and mapping `Unregistered` / `BadDeviceToken` → `unregistered` and `ExpiredProviderToken` → automatic single token refresh + retry.
-- **`@netscript/push-unifiedpush`:** Sovereign native Android push without Google Play Services, reusing `@netscript/push-webpush`'s RFC 8030/8291 encryption & HTTP sender against user-chosen UnifiedPush distributor endpoints (e.g. self-hosted `ntfy`) with strict distributor allowlisting.
-- **`@netscript/push-mqtt` *(optional)*:** Aspire-orchestrated self-hosted MQTT/WS broker adapter with durable sequence ledger for foreground and sovereign Android background delivery.
-- **`@netscript/push-appwrite` *(optional bridge)*:** Thin `PushProviderPort` adapter delegating native mobile targets to Appwrite Messaging while encoding Appwrite `2.8.0`'s verified runtime rules (`Users.listTargets` over cached `Users.getTarget`, explicit `X-Appwrite-Project` header on direct `client.call`, explicit `Temporal.Instant` session expiry verification, and refusal of strict staffed-hours web push cutoffs unless upstream Appwrite ships `webpush.headers.TTL`).
+- **`@netscript/push-apns`:** Apple APNs HTTP/2 `.p8` ES256 (50-min cached provider token, `apns-expiration`, `apns-collapse-id`, `apns-push-type`, `apns-priority`; maps `Unregistered` → `unregistered`, `BadDeviceToken` → `invalid_target` [never conflating sandbox/prod environment mismatch with unregistration], `ExpiredProviderToken` → single token refresh + retry).
+- **`@netscript/push-unifiedpush`:** Reuses `@netscript/push-webpush` RFC 8030/8291 encryption over user-chosen UnifiedPush distributors with **mandatory connection-time IP pinning** (custom DNS-resolved IP verification against RFC 1918/loopback/link-local/metadata ranges before connect, closing the DNS-rebinding TOCTOU gap for untrusted user-supplied distributor hosts).
+- **`@netscript/push-mqtt` & `@netscript/push-appwrite` *(optional)*:** Plug cleanly into the exact same `PushProviderPort` registry.
 
 ---
 
 ### 4.4 Thin Delivery Plugin: `plugins/notifications` (Archetype 5)
 
-Mirroring `plugins/auth`, `plugins/notifications` stays strictly thin:
-- **`mod.ts` / `src/public/mod.ts`:** Exports `notificationsPlugin` (`definePlugin('@netscript/plugin-notifications', ...)`), declaring:
-  - `.withService({ name: 'notifications-api', entrypoint: './services/src/main.ts' })` built exclusively via `@netscript/plugin/service`'s `createPluginService`,
-  - `.withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])` re-exporting `notificationsContractV1` from `@netscript/plugin-notifications-core`,
-  - `.withSdkClients(...)` (`RFC 0001`) pointing to `@netscript/plugin-notifications-core/sdk`,
-  - `.withStreamTopics([{ name: 'notifications.inbox' }])` (`RFC 0009`),
-  - `.withRuntimeConfigTopics([{ name: 'notifications' }])`,
-  - Drizzle space contribution (`RFC 0019`), worker jobs contribution (`outbox.deliver`, `snooze.resurface`, `retention.prune`), DevTools contribution (`RFC 0005`), and CLI doctor checks (`notifications-config`, `notifications-adapters`, `notifications-store`).
-- **Scaffolding (`scaffold.ts` / `src/adapter/plugin.ts`):**
-  - `netscript plugin add notifications` emits typesafe userland glue (never raw template copies): `notifications/plugin.ts`, `notifications/contract.ts`, `notifications/client.ts`, optional `--with-sw` scoped zero-PII Service Worker (`apps/web/static/notifications/push-sw.js` or scoped Fresh route) + `PushPermissionBanner` wiring.
-  - Every scaffolder emitter is pinned by golden tests.
-- **`netscript plugin doctor` checks (zero secrets in output):**
-  1. Verifies configured provider adapters (`webpush`, `fcm`, etc.) resolve and parse valid keys (`vapidKeyVersion` ring, PKCS#8 RSA key structure, APNs `.p8` key structure) without printing key material.
-  2. Verifies push-relay origin allowlist contains no wildcards (`*`), non-HTTPS entries, or private IP ranges in production mode.
-  3. Verifies active Store Port connectivity and Drizzle schema/migration alignment.
-  4. Verifies worker queue & SSE stream proxy registration and runs a redacted dry-run health probe (`GET /health`).
-- **Full `R-PLUGIN-PARITY` Verification:** Ships `verify-plugin.ts`, contract-soundness test exercising `notificationsContractV1`, and a `scaffold.runtime` E2E case in `packages/cli/e2e/` (`install → generate → type-check → Aspire start → health/inbox/push smoke → cleanup`).
+Mirroring `plugins/auth` and `plugins/workers`:
+- Uses ONLY existing `@netscript/plugin` builder methods:
+  - `definePlugin('@netscript/plugin-notifications', VERSION)`
+  - `.withService({ name: 'notifications-api', entrypoint: './services/src/main.ts' })` (via `createPluginService`)
+  - `.withBackgroundProcessor({ name: 'notifications-processor', entrypoint: './processor/src/main.ts' })` (serving `/health` with `state: ready`, `registryReady: true`, `dependencyReady: true`)
+  - `.withContractVersions([{ version: 'v1', loader: './contracts/v1/mod.ts' }])`
+  - `.withSdkClients(...)` (`RFC 0001`)
+  - `.withStreamTopics([{ name: 'notifications.inbox' }])` (`RFC 0009`)
+  - `.withRuntimeConfigTopics([{ name: 'notifications' }])`
+  - `.withFrontend({ export: './frontend', framework: 'fresh' })` (emitting BOTH the `devtools` family read-only envelope AND the `app` family `mcp-app-resource` + descriptor envelope!)
+- **Dependency Posture:** Works standalone with `@netscript/kv` + its own `withBackgroundProcessor` (zero hard dependency on `plugins/workers` or `plugins/streams`). When `plugins/streams` is installed, real-time SSE fan-out activates automatically; when `plugins/auth` is installed, session-revocation listening wires automatically.
+- **`netscript plugin doctor`:** Validates key parsing/ring integrity (zero key output), label-boundary allowlist hygiene (rejecting `*`, non-HTTPS, private IPs), store readiness, background processor `/health`, and runs a redacted dry-run probe.
 
 ---
 
-### 4.5 Full-Spectrum Fresh UI Architecture (`L0`–`L4`)
+### 4.5 Full-Spectrum Fresh UI Architecture (`L0`–`L4`) & Theme Contract
 
-Guided by `docs/design-system/ARCHITECTURE.md` and `docs/design-system/GUIDELINES.md`, taking functional inspiration from **Novu `<Inbox>`** and **shadcn/ui inbox templates (MIT)**, and visual/pattern cues from **AlignUI (MIT code/patterns only — strictly zero AlignUI Figma Pro assets or proprietary marks)**:
+#### 4.5.1 Transport-Independent Structural Data Source Contract (Zero Inverted Imports)
 
-#### 4.5.1 Transport-Independent Data Source Contract
-
-The UI never hard-codes `plugins/notifications` or browser Push APIs. All Inbox components consume a minimal `NotificationInboxDataSource<TItem>` interface defined in `@netscript/fresh-ui/interactive`:
+`@netscript/fresh-ui/interactive` defines its own self-contained, browser-only data-source and push-controller interfaces (using ISO-8601 UTC strings + standard `Intl` rather than assuming browser `Temporal` availability across iOS Safari WebKit PWAs). `@netscript/plugin-notifications-core/sdk` implements the exact same structural shape **without importing `@netscript/fresh-ui`**, verified by a workspace cross-package type-conformance test:
 
 ```ts
-export interface InboxNotificationItem<TPayload = unknown, TKind extends string = string> {
+export type InboxTabId = 'all' | 'unread' | 'snoozed' | 'archived' | (string & {});
+
+export interface InboxNotificationAction {
   readonly id: string;
-  readonly kind: TKind;
+  readonly label: string;
+  readonly style: 'primary' | 'secondary' | 'destructive';
+  readonly confirm?: boolean;
+  readonly state: 'idle' | 'pending' | 'completed' | 'failed';
+  readonly resultSummary?: string;
+}
+
+export interface InboxNotificationItemBase {
+  readonly id: string;
+  readonly kind: string;
   readonly category?: string;
   readonly severity: 'info' | 'success' | 'warning' | 'urgent';
   readonly title: string;
@@ -773,47 +1076,153 @@ export interface InboxNotificationItem<TPayload = unknown, TKind extends string 
   readonly href?: string;
   readonly icon?: string;
   readonly avatarUrl?: string;
-  readonly createdAt: string; // ISO-8601 UTC instant parsed via Temporal.Instant
+  /** ISO-8601 UTC instant; formatted in browser via Intl.DateTimeFormat / Intl.RelativeTimeFormat. */
+  readonly createdAt: string;
   readonly seenAt?: string | null;
   readonly readAt?: string | null;
   readonly archivedAt?: string | null;
   readonly snoozedUntil?: string | null;
   readonly deliveredChannels?: readonly ('in_app' | 'push' | 'email' | 'sms')[];
   readonly actions?: readonly InboxNotificationAction[];
+}
+
+export interface InboxNotificationItem<TPayload = unknown, TKind extends string = string>
+  extends InboxNotificationItemBase {
+  readonly kind: TKind;
   readonly payload: TPayload;
+}
+
+export interface InboxCounts {
+  readonly all: number;
+  readonly unread: number;
+  readonly snoozed: number;
+  readonly archived: number;
+}
+
+export interface InboxPage<TItem extends InboxNotificationItemBase> {
+  readonly items: readonly TItem[];
+  readonly nextCursor?: string | null;
+  readonly counts?: InboxCounts;
+}
+
+export type InboxRealtimeEvent<TItem extends InboxNotificationItemBase> =
+  | { readonly type: 'item.upserted'; readonly item: TItem }
+  | { readonly type: 'item.removed'; readonly id: string }
+  | { readonly type: 'counts.updated'; readonly counts: InboxCounts }
+  | { readonly type: 'resync.required' };
+
+export type PushPermissionState =
+  | 'unsupported'
+  | 'in_app_browser'
+  | 'install_required'
+  | 'prompt'
+  | 'denied'
+  | 'reactivate_required'
+  | 'subscribed';
+
+export interface PushDeviceSummary {
+  readonly bindingId: string;
+  readonly deviceId: string;
+  readonly deviceLabel: string;
+  readonly platform: string;
+  readonly isCurrentDevice: boolean;
+  readonly lastActiveAt?: string | null;
+}
+
+export interface PushSubscriptionController {
+  readonly state: PushPermissionState;
+  readonly devices: readonly PushDeviceSummary[];
+  subscribe(): Promise<PushPermissionState>;
+  unsubscribe(bindingId?: string): Promise<void>;
+  sendTest(bindingId: string): Promise<{ readonly ok: boolean; readonly message?: string }>;
+  refreshDevices(): Promise<readonly PushDeviceSummary[]>;
+}
+
+export interface NotificationInboxDataSource<
+  TItem extends InboxNotificationItemBase = InboxNotificationItem,
+> {
+  list(query: {
+    readonly tab: InboxTabId;
+    readonly cursor?: string | null;
+    readonly limit?: number;
+    readonly includeCounts?: boolean;
+  }): Promise<InboxPage<TItem>>;
+  getCounts(): Promise<InboxCounts>;
+  markSeen(ids: readonly string[]): Promise<void>;
+  markRead(ids: readonly string[]): Promise<void>;
+  markUnread(ids: readonly string[]): Promise<void>;
+  markAllRead(tab?: InboxTabId): Promise<void>;
+  archive(ids: readonly string[]): Promise<void>;
+  unarchive(ids: readonly string[]): Promise<void>;
+  snooze(id: string, snoozedUntilIso: string): Promise<TItem>;
+  unsnooze(id: string): Promise<TItem>;
+  invokeAction(id: string, actionId: string, input?: unknown): Promise<TItem>;
+  getPreferences?(): Promise<InboxPreferencesDocument>;
+  updatePreferences?(patch: InboxPreferencesPatch): Promise<InboxPreferencesDocument>;
+  /** Transport-specific live updates (e.g. fetch-SSE + scoped BroadcastChannel ID sync) live inside the data source. */
+  subscribe?(listener: (event: InboxRealtimeEvent<TItem>) => void): () => void;
+  /** Optional push subscription controller; omitted for standalone in-app-only usage. */
+  readonly push?: PushSubscriptionController;
 }
 ```
 
-- **Standalone usage:** Apps supply `createInMemoryInboxDataSource` or a custom REST/oRPC implementation — zero push packages, zero Service Worker, zero plugin required.
-- **Push-connected usage:** `@netscript/plugin-notifications-core/sdk` exports `createPluginInboxDataSource(client, contract)` which narrows `TItem` to the exact discriminated union derived from `defineNotificationContract`, subscribes to the `RFC 0009` SSE stream for live updates, reconciles `seenAt`/`readAt` across browser tabs (and `navigator.setAppBadge?.(unreadCount)` when supported), and exposes a typed `PushSubscriptionController` for `PushPermissionBanner` and `PushDeviceList`.
+#### 4.5.2 Layer-by-Layer Fresh UI Placement (`L0`–`L4`) & Real Registry Seams
 
-#### 4.5.2 Layer-by-Layer Placement (`L0`–`L4`)
-
-| Layer | Location | Artifacts & Contracts |
-| :---: | --- | --- |
-| **L0** *(State machines — no markup, no tokens)* | `packages/fresh-ui/src/runtime/notification-inbox/` (`@netscript/fresh-ui/interactive`) | Preact-signal hooks: **`useNotificationInbox`** (tabs, cursor pagination, optimistic read/unread/archive/snooze/unsnooze/mark-all-read/action states with rollback, SSE + `BroadcastChannel` cross-tab sync, roving keyboard focus, injected `Temporal` clock), **`useNotificationPreferences`** (global mute, category × channel matrix, quiet/staffed-hours schedule + IANA timezone), **`usePushSubscription`** (capability-based feature detection, iOS standalone PWA & in-app browser detection, permission & session-reactivation state machine, subscribe/unsubscribe/revoke/test). |
-| **L1** *(Headless primitives + `contracts.json`)* | `packages/fresh-ui/src/runtime/notification-inbox/*.tsx` + `packages/fresh-ui/contracts.json` | SSR-first unstyled parts emitting `data-scope`, `data-part`, `data-state`, `data-variant`, `data-size`, `data-tone`, WAI-ARIA APG roles, and keyboard maps:<br>1. `NotificationBell` (`root`, `trigger`, `icon`, `badge`, `dot`, `live-region`)<br>2. `NotificationPopover` (composes L0 `usePopover` — native Popover API + CSS anchor positioning)<br>3. `NotificationDrawer` (composes L0 `useDrawer` — native `<dialog>` for mobile viewports)<br>4. `NotificationTabs` (`all`, `unread`, `snoozed`, `archived` + custom typed filter tabs with live count badges)<br>5. `NotificationFeed` (date-grouped sections via `Temporal`, loading skeletons, per-tab empty states, error/retry, cursor load-more)<br>6. `NotificationItem` (unread dot, avatar/icon, title, body, relative `Temporal` time, channel badge, snoozed chip, hover/focus quick actions, keyboard `j`/`k`/Arrows + `Enter`/`r`/`s`/`e`)<br>7. `NotificationSnoozeMenu` (presets *1h / Later today / Tomorrow morning / Next week* + custom `Temporal` date/time picker)<br>8. `NotificationActions` (typed primary/secondary/destructive action buttons with `idle \| pending \| completed \| failed` states)<br>9. `NotificationPreferences` (global mute, category × channel switches, quiet/staffed hours + timezone, embedded push devices when wired)<br>10. `NotificationToast` (live toast surface aligned with existing `Toast` island + action & click-through)<br>11. `PushPermissionBanner` (`prompt \| install_required \| in_app_browser \| denied \| reactivate_required` states)<br>12. `PushDeviceList` (enrolled devices, current device indicator, last-active time, per-device revoke) |
-| **L2** *(DTCG 2025.10 tokens across all themes)* | `packages/fresh-ui/tokens/v2/component.tokens.json` → `packages/fresh-ui-themes` | Component tokens under `component.notification.*` (`--ns-component-notification-bg`, `-fg`, `-border`, `-hover`, `-unread-bg`, `-unread-dot`, `-badge-bg`, `-badge-fg`, `-snooze-bg`, `-snooze-fg`, `-radius`, `-shadow`) aliasing **only** existing core semantic roles (`surface/*`, `text/*`, `border/*`, `primary/*`, `info/*`, `warning/*`, `destructive/*`, `radius/*`, `motion/*`). Zero raw color literals. Compiled across all 11 theme languages & 7 Studio flavors (Light + Dark) with zero dark-mode inversions and full WCAG 2.2 AA contrast (`>= 4.5:1` text, `>= 3:1` controls/indicators, `>= 24px` desktop / `44px` touch targets). |
-| **L3** *(Open-code copy-source registry)* | `packages/fresh-ui/registry/components/ui/notification-*.{tsx,css}` + `registry/islands/NotificationInboxIsland.tsx` | Copy-owned items registered in `registry.json` (`netscript ui:add`), declaring every composition seam explicitly in `registryDependencies` (`button`, `icon-button`, `badge`, `tabs`, `popover`, `sheet`, `switch`, `empty-state`, `skeleton`, `avatar`, `inline-notice`, `calendar`, `toast`) to pass `l2-composition-seams.test.ts`, CSS byte budgets (`componentCss`, `blocksCss`), and axe baseline checks. |
-| **L4** *(Blocks, SDK, A2UI & MCP Apps)* | `registry:block` (`notification-inbox`) + `./a2ui` + `./mcp-apps` | Drop-in responsive `<NotificationInbox />` block (`layer: 3`, Popover on desktop ↔ Drawer on mobile, view switch between Feed and Preferences, optional Push opt-in & Device List). `contracts.json` automatically feeds the A2UI 1.0 generative catalog (`RFC 0014`) and Figma Code Connect. |
+- **L0 (`packages/fresh-ui/src/runtime/notification-inbox/` → `@netscript/fresh-ui/interactive`):**
+  - Preact-signal state machines (zero markup, zero tokens, zero SSE/BroadcastChannel knowledge — consumes only `dataSource.subscribe()`):
+    - `useNotificationInbox`: tabs, cursor pagination, optimistic mutations with rollback, roving keyboard focus (`j`/`k`/Arrows, `Enter`/`r`/`s`/`e`), relative time formatting via `Intl.RelativeTimeFormat`, injected `nowIso?: () => string` clock for deterministic tests.
+    - `useNotificationPreferences`: global mute, category × channel toggles, quiet-hours schedule + IANA timezone selector, optimistic save + rollback.
+    - `usePushSubscription`: wraps optional `PushSubscriptionController`, capability-based feature detection (`'PushManager' in window && 'serviceWorker' in navigator`), iOS Home Screen standalone detection, in-app browser recovery guidance.
+- **L1 (Headless primitives + `packages/fresh-ui/contracts.json`):**
+  - 13 SSR-first headless components with `data-scope`, `data-part`, `data-state`, `data-variant`, `data-size`, `data-tone` (mapping severity `'info' | 'success' | 'warning' | 'urgent'` → Fresh UI `data-tone='info' | 'success' | 'warning' | 'danger'` to align with existing `toast` and `alert` conventions!):
+    1. `NotificationBell`
+    2. `NotificationPopover` (composes L0 `usePopover` + `floating-styles`)
+    3. `NotificationDrawer` (composes L0 `useDrawer` + `sheet-styles`)
+    4. `NotificationTabs` (composes L0 `useTabs`)
+    5. `NotificationFeed` (includes its own built-in `empty` part — avoiding any upward `layer: 2 → layer: 3` import of `empty-state`!)
+    6. `NotificationItem`
+    7. `NotificationSnoozeMenu`
+    8. `NotificationSnoozeTimeField` (lightweight native `<input type="time">` + `calendar` composition for custom snooze date/time selection)
+    9. `NotificationActions`
+    10. `NotificationPreferences`
+    11. `NotificationToast` (composes with existing `Toast` island for live in-app banners; distinct from `DesktopNotification`, which remains the RFC 0007 native desktop preview surface until `#2895`)
+    12. `PushPermissionBanner`
+    13. `PushDeviceList`
+- **L2 (`packages/fresh-ui/tokens/v2/component.tokens.json` → `packages/fresh-ui-themes`):**
+  - Adds `component.notification.*` DTCG 2025.10 tokens aliasing **only** existing core semantic roles (`surface/*`, `text/*`, `border/*`, `primary/*`, `info/*`, `warning/*`, `destructive/*`, `radius/*`, `motion/*`). Zero raw color literals.
+  - Rebuilds all **24** `@netscript/fresh-ui-themes` presets (Light + Dark) via `deno task tokens:build` + `deno task gen:assets-barrel`, verified against the 6,700-byte default token CSS budget and WCAG 2.2 AA contrast.
+- **L3 (`packages/fresh-ui/registry/` & `registry.json`):**
+  - Open-code copy-source items using exact Fresh UI registry types (`registry:component` for UI items, `registry:component` with `meta.netscript.kind: 'island'` for islands), declaring **real** `registryDependencies` (`button`, `icon-button`, `badge`, `floating-styles`, `sheet-styles`, `switch`, `skeleton`, `avatar`, `inline-notice`, `calendar`, `toast`) — verified by `l2-composition-seams.test.ts`.
+  - **Explicit CSS Budget Growth Plan:** Because current measured headroom in `tools/docs-site/fresh-ui/payload-budgets.ts` is tight (`componentCss`: ~583 raw / 19 gzip bytes; `blocksCss`: ~243 raw / 51 gzip bytes), Stage 4 will measure the exact minimal CSS added by the new notification components and raise `PAYLOAD_BUDGETS.componentCss` and `PAYLOAD_BUDGETS.blocksCss` strictly by the measured delta under Fresh UI's documented budget policy ("Budgets rise only with the components that need them"), while verifying both `@netscript/fresh-ui` and `@netscript/fresh-ui-themes` remain well under JSR's 5 MB publish limit (`publish-size.test.ts`).
+- **L4 (`registry:block` `notification-inbox` + A2UI/MCP):**
+  - Drop-in `<NotificationInbox />` block (`type: 'registry:block'`, `meta.netscript.layer: 3`) composing Popover (desktop) / Drawer (mobile), Tabs, Feed, Snooze, Actions, Preferences, and optional PushPermissionBanner + PushDeviceList.
+  - Design licensing rule: inspired functionally by Novu `<Inbox>` and shadcn/ui inbox templates (MIT), visually harmonized with AlignUI (MIT code/patterns only — **strictly zero AlignUI Figma Pro assets or proprietary marks**).
 
 ---
 
 ### 4.6 DevTools Notification & Push Inspector & MCP Contributions (`RFC 0005`, `0010`, `0014`)
 
-Follows `@netscript/devtools-core`'s closed-vocabulary architecture strictly:
-1. **DevTools Zones:**
-   - Contributes default panels to universal `plugin.detail/v1` (works immediately on any DevTools host).
-   - Adds a host-owned `notifications.console/v1` zone and `NotificationsConsoleData` contract to `@netscript/devtools-core` (`DEVTOOLS_ZONE_IDS` and `DevToolsZoneContextMap`), keeping the vocabulary closed and host-owned per RFC 0005.
-2. **Inspector Panels (rendered via closed `DevToolsUiNode` vocabulary + optional `mcp-app-resource` interactive console):**
-   - **Live Feed & Delivery Ledger:** Filterable table by channel (`in_app`, `webpush`, `fcm`, `apns`, `unifiedpush`), outcome (`delivered`, `unregistered`, `quarantined`, `rate_limited`, `suppressed`, `ambiguous_outcome`), tenant, and recipient digest, with `aspire.trace` deep links.
-   - **Redacted Envelope & Outcome Inspector:** Key-value & JSON code view showing computed `ttlSeconds`, `urgency`, `web_push: 8030` declarative flag, `relayOrigin`, `httpStatus`, and outcome reason — **strictly redacting** raw endpoint URLs, tokens, keys, and message body PII.
-   - **Interactive Test Notification & Simulated Push Trigger:** Dispatches a synthetic test item or dry-run push through the gateway and renders the exact CLI-equivalent command block (`code` node, per RFC 0005's mutation parity rule).
-   - **Dead-Target Retirement & Circuit-Breaker Status:** Live table of `(provider, relayOrigin, keyVersion)` breaker state (`closed | open | half_open`), active vs retired generation counts, and recent retirement reasons.
-   - **Quiet/Staffed-Hours & Preference Simulator:** Pure evaluation form taking a recipient/schedule, IANA timezone, and test `Temporal.Instant` (including DST spring-forward/fall-back timestamps) and displaying open/closed status, next window boundary, and resulting clamped `ttlSeconds` without transmitting anything.
-3. **Frontend & MCP Contributions:**
-   - Exposes `@netscript/plugin-frontend-core` schema descriptors with `RedactedSecretHandle` (`__NS_REDACTED_SECRET__`) for provider credentials so secrets never cross into browser DevTools.
-   - Exposes diagnostic MCP tools (`notifications_inspect_ledger`, `notifications_simulate_window`, `notifications_doctor`) gated by `@netscript/mcp`'s read-only/redacted policy.
+Respects `@netscript/devtools-core` v1's closed read-only vocabulary honestly:
+
+1. **Read-Only DevTools Panels (`DEVTOOLS_FAMILY` v1, closed `DevToolsUiNode` vocabulary, `kind: 'read'` procedures only):**
+   - Contributes panels to universal `plugin.detail/v1` and host-owned `notifications.console/v1` (with `NotificationsConsoleData` added to `@netscript/devtools-core` alongside coordinated updates to exhaustive DevTools host zone renderers):
+     ```ts
+     export interface NotificationsConsoleData {
+       readonly pluginMountId: string;
+       readonly activeAdapters: readonly string[];
+       readonly outboxPendingCount: number;
+       readonly snoozedCount: number;
+       readonly openBreakerCount: number;
+       readonly recentAttemptCount: number;
+     }
+     ```
+   - Panels render exclusively via `stack | text | keyValue | table | badge | link | code`:
+     - **Delivery Ledger Snapshot:** Read-only `table` of recent redacted attempts (`deliveryId`, `channel`, `provider`, `relayOrigin`, `httpStatus`, `outcome`, `ttlSeconds`, `aspire.trace` `link`).
+     - **Circuit Breaker & Endpoint Health:** Read-only `table` of `(provider, relayOrigin, keyVersion)` breaker state (`ok | warn | error` `badge`) and active / probation / retired endpoint counts.
+     - **CLI Mutation Parity (`code` nodes per RFC 0005):** Renders exact copyable CLI commands for sending test notifications and simulating quiet-hours windows (`netscript notifications test ...`, `netscript notifications simulate-window ...`).
+2. **Interactive Inspector & Simulator (`mcp-app-resource` + `defineFrontend` per `RFC 0010` / `0014`):**
+   - Filterable live ledger UI, interactive test-notification trigger, and interactive quiet/staffed-hours + DST simulator form live cleanly in `plugins/notifications`'s **`mcp-app-resource`** (`ui://netscript/notifications/inspector`) and `defineFrontend` descriptor surface (carrying `RedactedSecretHandle` for credentials so secrets never enter the browser).
+3. **Diagnostic MCP Tools:** Read-only/safe-simulation tools (`notifications_inspect_ledger`, `notifications_simulate_window`, `notifications_doctor`).
 
 ---
 
@@ -821,23 +1230,24 @@ Follows `@netscript/devtools-core`'s closed-vocabulary architecture strictly:
 
 | Threat / Failure Mode | Mandatory Defense in This RFC | Verification Gate |
 | --- | --- | --- |
-| **SSRF / Redirect-based exfiltration via malicious push endpoint** | Strict `https:`-only origin allowlist (default curated browser relays; no `*`), port 443, reject IP literals / private/loopback/metadata/userinfo/fragments, `fetch(..., { redirect: 'error' })`, bounded `64 KiB` reads, `AbortSignal` deadline, separate test-only loopback dialer. | Loopback `301`/`302`/`307`/`308` redirect trap test asserting `0` trap hits & `0` `Location` leakage; 25+ URL/IP rejection matrix. |
-| **Cryptographic key / plaintext leakage (`ECE_KEYLOG`, logs, errors)** | Zero `npm:web-push` / `http_ece` dependency; pure WebCrypto; strict error/telemetry redactor stripping endpoints, tokens, keys, JWTs, and raw provider bodies. | Automated sentinel redaction suite asserting `0` leaked secret sentinels across stdout, stderr, logs, spans, and thrown errors. |
-| **Lock-screen PII exposure** | Channel-specific projections (`project.inApp` vs `project.push`), optional contract-level PII/size validator, neutral Declarative Web Push default (`web_push: 8030`), clean navigation URLs with zero tokens in URLs/fragments/notification `data`. | Decrypted wire payload inspection test asserting `web_push: 8030` schema and `0` forbidden PII sentinels. |
-| **Out-of-window / post-sign-out wakeups** | Pure `Temporal` delivery window evaluation (`{ overflow: 'reject', disambiguation: 'reject', offset: 'reject' }`), recomputed `TTL = floor(D - now - skew)` at every attempt, fail-closed suppression when `ttlSeconds <= 0`, earliest-boundary session/grant expiry. | Zurich DST (`2026-03-29`, `2026-10-25`, `2027-03-28`, `2027-10-31`) tests under `TZ=UTC` and `TZ=America/New_York`; expired-session 0-send test. |
-| **Cross-grant collision & stale `410` clobbering rotated target** | Separate `NotificationTargetRecord` per grant with monotonic `endpointGeneration`; withdrawing one grant never calls client `unsubscribe()`; `410` retires only records matching `(tenantId, addressDigest, endpointGeneration)`, leaving replacement `G2` and sibling tenants intact. | Multi-grant shared-endpoint & stale-generation `410` conformance tests. |
-| **Duplicate alerts on ambiguous relay failure (`dropped 201` / timeout / `5xx`)** | Classifies ambiguous outcomes distinctly from definite `429 Retry-After`; default `0` automatic resends on ambiguity; 1 rate-budget debit. | Loopback TCP drop-after-body test asserting `ambiguous_outcome`, `attempts === 1`, `retries === 0`. |
-| **Single bad target tripping global health** | Single `401`/`403` quarantines only that binding; circuit breaker scoped to `(provider, relayOrigin, keyVersion)` requiring corroborated failures across distinct targets; `/health/ready` stays green for unaffected relays & in-app inbox. | Scoped breaker test isolating `(apns, v1)` while `(fcm, v1)` and `(apns, v2)` stay healthy. |
-| **WebKit silent-push subscription revocation** | Never performs silent SW discard; promotes Declarative Web Push (`web_push: 8030`) and requires legacy SW template to always call `showNotification()` with a constant neutral fallback even on malformed JSON. | Legacy SW unit/browser test covering valid, empty, and malformed payloads. |
-| **Shared-device dirty handoff & data retention** | Capability grants carry zero persistent cookies/tokens; principal targets require explicit session binding and reactivation after session change; every Store Port implements `eraseRecipient` and `deleteByRetention`. | Erasure & retention conformance tests across all 5 Store Ports. |
+| **SSRF / Redirect-based exfiltration via push endpoint** | `https:` port 443 only, label-boundary suffix allowlist (no `*`), reject IP literals / private / loopback / metadata / userinfo / fragments, `fetch(..., { redirect: 'error' })`, `64 KiB` cap, `AbortSignal` timeout, separate test-only loopback dialer; mandatory IP pinning for Phase 2 UnifiedPush. | Loopback `301`/`302`/`307`/`308` redirect trap (`0` hits, `0` `Location` leak) + 25+ URL/IP rejection matrix. |
+| **Off-curve P-256 `p256dh` or wrong-length `auth`** | Exact 65-byte `0x04` check + trial `deriveBits` at registration (`validateAddress`); exact 16-byte `auth` check; send-time `TypeError` mapped to `invalid_target`. | Off-curve point, 33-byte compressed point, and 15/17-byte `auth` negative tests. |
+| **Key / plaintext leakage** | Zero `npm:web-push` / `http_ece`; pure WebCrypto; strict error/telemetry redactor stripping endpoints, tokens, keys, JWTs, `Location`, raw provider bodies. | Sentinel redaction suite asserting `0` leaked sentinels across stdout, stderr, logs, spans, errors. |
+| **Lock-screen PII exposure** | Separate server-only `defineNotificationProjections`; Declarative Web Push default (`web_push: 8030`) with clean `appOrigin` navigation URLs; zero tokens in URLs/fragments/notification `data`. | Decrypted wire payload inspection asserting `web_push: 8030` schema and `0` forbidden PII sentinels. |
+| **Out-of-window / post-sign-out wakeups** | Pure `Temporal` `now.until(D).total('seconds')` clamping at every attempt (`Number.isSafeInteger(ttl) && ttl > 0`), deterministic boundary DST resolution, live `TargetAuthorityVerifierPort` + auth session-revocation stream subscription. | Zurich DST (`2026-03-29`, `2026-10-25`, `2027-03-28`, `2027-10-31`) under `TZ=UTC` and `TZ=America/New_York`; expired-session 0-send test. |
+| **Cross-grant collision & stale `410` clobbering rotation** | Normalized `PushEndpointRecord` (monotonic integer `generation`) + `NotificationBindingRecord`; revoking one grant returns `remainingActiveBindingsOnEndpoint` (`unsubscribe()` only when `0`); `410` CAS-retires only matching `(endpointId, generation)`. | Multi-grant shared-endpoint & stale-generation `410` conformance tests. |
+| **Duplicate alerts on ambiguous relay failure** | Separates retryable pre-write/`503`/`429` from ambiguous `500`/`502`/`504`/post-write reset (`ambiguous_outcome`, default `0` auto-resends, 1 debit). | Loopback TCP drop-after-body test asserting `ambiguous_outcome`, `attempts === 1`, `retries === 0`. |
+| **Small-tenant breaker deadlock** | Separates `target` vs `credential` refusals; threshold `min(N, max(1, activeEndpointsInScope))` persisted in `@netscript/kv`; probation targets restored on breaker close. | 1-device and 5-device scoped breaker tests keeping sibling relays & `/health/ready` green. |
+| **Unauthenticated capability endpoint abuse** | `withProcedureRateLimit` (`RFC 0012`), per-grant (`5`) & per-principal (`20`) binding caps, fresh replay-bounded proof verification via `CapabilityProofVerifierPort`. | Rate-limit, cap-exceeded, and replayed-proof negative tests. |
+| **Cross-recipient SSE / BroadcastChannel leak** | Per-recipient stream path `notifications/inbox/{tenantKey}/{recipientKey}` enforced by `RFC 0009` proxy; `BroadcastChannel` scoped by `tenantKey + recipientKey` carrying IDs only and closed on sign-out. | Cross-tenant / cross-principal stream isolation & sign-out teardown tests. |
 
 ---
 
 ## Drawbacks
 
-1. **In-house RFC 8291 / RFC 8292 WebCrypto maintenance:** Implementing `aes128gcm` framing and ES256 VAPID signing directly in `@netscript/push-webpush` places cryptographic correctness responsibility on NetScript. This is bounded (~150–200 LoC over Deno's audited Rust WebCrypto primitives `ECDH`, `HKDF`, `AES-GCM`, `ECDSA`), zero custom curve math is written, and correctness is mechanically pinned by RFC 8291 Appendix A's exact 144-byte vector plus randomized loopback interoperability tests.
-2. **Workspace & UI surface growth:** Adds 3 Phase 1 packages (`plugin-notifications-core`, `push-webpush`, `push-fcm`), 1 thin plugin (`plugins/notifications`), 12 Fresh UI L1 primitives/L3 components + 1 L4 block, and 1 DevTools zone. All new UI CSS must stay within `@netscript/fresh-ui`'s `componentCss` / `blocksCss` budgets and JSR's 5 MB publish limit.
-3. **Phase 2 protocol diversity:** Maintaining APNs HTTP/2, UnifiedPush, and optional MQTT/Appwrite bridges adds ongoing CI/mock maintenance; deferring them cleanly to Phase 2 while locking `PushProviderPort` now keeps Phase 1 lean and verifiable.
+1. **In-house RFC 8291 / RFC 8292 WebCrypto maintenance:** Bounded (~150–200 LoC over Deno's audited Rust WebCrypto primitives `ECDH`, `HKDF`, `AES-GCM`, `ECDSA` — zero custom curve math) and mechanically pinned by RFC 8291 Appendix A's exact 144-byte vector + randomized loopback tests.
+2. **Workspace, DevTools & CSS surface growth:** Adds 3 Phase 1 packages, 1 thin plugin, 13 Fresh UI L1/L3 items + 1 L4 block, a planned measured raise to `PAYLOAD_BUDGETS.componentCss` / `blocksCss`, and a host-coordinated `notifications.console/v1` DevTools zone addition.
+3. **Phase 1 KV vs SQL persistence:** Shipping `@netscript/kv` + `InMemory` in Phase 1 before RFC 0019's `defineDbSpace` wave lands means SQL adopters either use `@netscript/kv` (Deno KV / Redis) or implement the 6 narrow Store Ports directly until the Drizzle v1 space wave lands.
 
 ---
 
@@ -845,58 +1255,65 @@ Follows `@netscript/devtools-core`'s closed-vocabulary architecture strictly:
 
 | Alternative | Why Considered | Why Rejected (or Scoped as Optional) |
 | --- | --- | --- |
-| **Rely on Appwrite Messaging / self-hosted MQTT for Web Push** | Already present in some adopter stacks. | Disqualified for Web Push: browsers kill background sockets on closed tabs and iOS PWAs; Appwrite `2.8.0` lacks a native VAPID Web Push adapter and omits `webpush.headers.TTL`; Appwrite requires a global `userId` (blocking account-free capability grants). Kept strictly as an optional Phase 2 bridge (`@netscript/push-appwrite`) for native mobile apps. |
-| **Wrap `npm:web-push@4.0.0` or `jsr:@negrel/webpush@0.5.0`** | Avoids authoring RFC 8291/8292 glue. | `web-push@4.0.0` fails scoped `--allow-env` (via `debug@4.4.3`), breaks future `Temporal` clocks (ambient `Date` guard), pulls 17 packages (`MPL-2.0`), and carries `ECE_KEYLOG` risk; `@negrel/webpush@0.5.0` reuses ECDH keys (violating RFC 8291 §3.1) and lacks injected clock/redirect guards. Pure Deno WebCrypto eliminates all of these with 0 runtime npm deps. |
-| **Require third-party SaaS (Novu Cloud, OneSignal, Knock, Firebase Web)** | Fast initial UI/push setup. | Violates NetScript's sovereignty-first principle, forces external cloud accounts/billing/data transfers even for basic W3C Web Push, and couples the In-App Inbox to a vendor backend. |
-| **Polyglot subprocess workers (Python/Rust/.NET)** | Reuses external ecosystem push libraries. | Subprocess spawning bypasses Deno's capability sandbox (`--allow-net`/`--allow-env`), adds container size and IPC latency for primitives Deno's Rust WebCrypto executes natively in-process. |
-| **Ship push primitives only without Fresh UI Inbox** | Smaller Phase 1 surface. | Forces every NetScript adopter to hand-roll notification bells, unread feeds, tabs, snooze, preferences, and SSE reconciliation, and forfeits end-to-end compile-time typing between push and in-app notifications. |
+| **Appwrite Messaging / self-hosted MQTT for Web Push** | Already present in some adopter stacks. | Browsers kill background sockets on closed tabs/iOS PWAs; Appwrite `2.8.0` lacks VAPID Web Push & `webpush.headers.TTL` and requires global `userId` (blocking capability grants). Kept strictly as optional Phase 2 bridge (`@netscript/push-appwrite`). |
+| **Wrap `npm:web-push@4.0.0` or `jsr:@negrel/webpush@0.5.0`** | Avoids authoring RFC 8291/8292 glue. | `web-push@4.0.0` fails scoped `--allow-env` (`debug@4.4.3`), breaks future `Temporal` clocks, pulls 17 packages (`MPL-2.0`), and carries `ECE_KEYLOG` risk; `@negrel/webpush@0.5.0` reuses ECDH keys (violating RFC 8291 §3.1). Pure WebCrypto has 0 runtime npm deps. |
+| **Third-party SaaS (Novu Cloud, OneSignal, Knock, Firebase Web)** | Fast initial setup. | Violates NetScript's sovereignty-first principle, forces cloud accounts/billing for basic Web Push, and couples the In-App Inbox to a vendor backend. |
+| **Polyglot subprocess workers** | Reuses external ecosystem libraries. | Bypasses Deno's `--allow-net`/`--allow-env` capability sandbox and adds image/IPC overhead for primitives Deno's Rust WebCrypto runs in-process. |
+| **Push-only without Fresh UI Inbox** | Smaller Phase 1 surface. | Forces every adopter to rebuild bells, unread counts, tabs, snooze, actions, preferences, and SSE reconciliation without shared contract typing. |
 
 ---
 
 ## Breaking Changes and Migration
 
-- **Breaking changes:** **None.** This proposal is 100% additive across new packages, a new plugin, additive Fresh UI `L0`–`L4` items, additive DTCG component tokens (aliasing existing semantic roles), and one additive host zone in `@netscript/devtools-core`. Existing apps, plugins, and Fresh UI themes continue working unchanged.
-- **Migration for `#2398` adopters (e.g. Atelier Cockpit):** Replace local `packages/adapters/fcm-push` with `@netscript/push-fcm` behind `@netscript/plugin-notifications-core` (or invoke `createFcmPushProvider` directly from an existing `@netscript/plugin-workers` job during incremental migration).
-- **Migration for Garage Booking (`#1657` / `#1659`):** Adopt `@netscript/push-webpush` + `@netscript/plugin-notifications-core`'s `evaluateDeliveryWindow` / `computeClampedPushTtl` + custom Appwrite TablesDB implementations of the 5 narrow Store Ports, immediately unblocking both staff operational push (with strict staffed-hours `TTL`) and account-free customer booking push under one audited transport.
-- **Migration for Ledgerline & multi-tenant SaaS apps:** Adopt `<NotificationInbox />` immediately via `netscript ui:add notification-inbox` (standalone or paired with `plugins/notifications` + Drizzle v1 store + SSE stream proxy).
+- **Breaking changes for existing applications:** **None.**
+- **Coordinated host/workspace additions (explicitly called out):**
+  - `@netscript/devtools-core`: adds `notifications.console/v1` to `DEVTOOLS_ZONE_IDS` and `DevToolsZoneContextMap` — exhaustive host zone registries in this workspace are updated in the same PR.
+  - `@netscript/cli`: additive flags (`netscript plugin add notifications [--adapters ...] [--no-sw]`), new CLI commands (`netscript notifications test`, `netscript notifications simulate-window`), and official plugin catalog registration.
+  - `@netscript/fresh-ui`: planned measured budget updates to `tools/docs-site/fresh-ui/payload-budgets.ts` (`componentCss`, `blocksCss`) covering the new notification components.
+- **Migration for `#2398` adopters (Atelier Cockpit):** Swap local `packages/adapters/fcm-push` to `@netscript/push-fcm` behind `@netscript/plugin-notifications-core` (or call `createFcmPushProvider` directly from an existing worker job incrementally).
+- **Migration for Garage Booking (`#1657` / `#1659`):** Adopt `@netscript/push-webpush` + `evaluateDeliveryWindow` / `computeClampedPushTtl` + custom Appwrite TablesDB implementations of the narrow Store Ports.
+- **Migration for Ledgerline & SaaS apps:** Adopt `<NotificationInbox />` immediately via `netscript ui:add notification-inbox` (standalone or paired with `plugins/notifications`).
 
 ---
 
 ## Prior Art
 
-- **Push & Web Standards:** W3C Push API, [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030.html) (Generic Event Delivery Using HTTP Push), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291.html) (Message Encryption for Web Push, `aes128gcm`), [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html) (VAPID), Apple Declarative Web Push (`web_push: 8030`), Firebase Cloud Messaging HTTP v1, Apple APNs HTTP/2, [UnifiedPush](https://unifiedpush.org/).
-- **In-App Inbox & Design Systems:** [Novu `<Inbox>`](https://docs.novu.co/platform/inbox/overview) (composable tabs, snooze, actions, preferences, headless hooks, real-time sync), shadcn/ui inbox patterns (MIT), AlignUI notification patterns (MIT code/patterns only — zero Figma Pro assets or proprietary marks).
-- **NetScript Internal Precedents:** `#2664` (`@netscript/plugin-directory-core` + `@netscript/directory-ldap` + `./testing` conformance kit), `plugins/auth` + `@netscript/plugin-auth-core` (`R-PLUGIN-THIN` / `R-PLUGIN-SEAM` reference), `RFC 0001` (SDK contributions), `RFC 0005` (DevTools contributions), `RFC 0009` (Authorizing stream proxy), `RFC 0010` (Frontend contributions), `RFC 0012`/`0013` (oRPC v2), `RFC 0014` (A2UI & MCP Apps), `RFC 0018` (Multi-runtime), `RFC 0019` (Drizzle v1).
+- **Standards:** W3C Push API, [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030.html), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291.html) (`aes128gcm`), [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292.html) (VAPID), Declarative Web Push (`web_push: 8030`), FCM HTTP v1, Apple APNs HTTP/2, [UnifiedPush](https://unifiedpush.org/).
+- **UI & Design Systems:** [Novu `<Inbox>`](https://docs.novu.co/platform/inbox/overview), shadcn/ui inbox templates (MIT), AlignUI notification patterns (MIT code/patterns only — zero Figma Pro assets or proprietary marks).
+- **NetScript Internal Precedents:** `#2664` (`@netscript/plugin-directory-core` + `@netscript/directory-ldap`), `plugins/auth` + `@netscript/plugin-auth-core`, `RFC 0001`, `0005`, `0008`, `0009`, `0010`, `0012`, `0013`, `0014`, `0018`, `0019`.
 
 ---
 
 ## Phased Delivery & Verification Plan
 
-### Phase 0 — RFC Ratification (This Document)
-- Draft `rfcs/0000-notifications-push-inbox.md`, open draft RFC PR (`Part of #2890`), complete multi-model independent review loop, address all findings, and assign RFC number upon acceptance.
+### Phase 0 — RFC Ratification
+- Draft v2 addresses all Pass-1 (Fable 5.2) findings; proceed to Pass-2 independent review (Astra 6.3), verification recheck (Hydrogen, if needed), and RFC acceptance/numbering.
 
 ### Phase 1 — Figma Design, Core Backend, Web Push + FCM, Fresh UI `L0`–`L4`, DevTools & Canary Release
-1. **Figma Design & Audits:** Complete NetScript Figma frames for Fresh UI Inbox primitives (`L2`–`L4`), Preferences, Push Permission & Device states, and DevTools Notification & Push Inspector across Light + Dark and Desktop + Mobile, validated by independent Design and UX audits.
-2. **Core & Backend Implementation:** Implement `@netscript/plugin-notifications-core`, `@netscript/push-webpush`, `@netscript/push-fcm`, `plugins/notifications`, `@netscript/devtools-core` additive zone, CLI scaffolder + `plugin doctor`, `10-codebase-verdict-and-handoff.md` parity rows, and unit + conformance suites (including RFC 8291 Appendix A 144-byte exact vector, DST dual-TZ tests, redirect traps, and redaction sentinels). Complete dual independent backend reviews.
-3. **Fresh UI & DevTools Implementation:** Implement L0 hooks, L1 headless primitives + `contracts.json`, L2 DTCG `tokens/v2/` + `@netscript/fresh-ui-themes` rebuild, L3 copy-source registry items, L4 `<NotificationInbox />` block, client SDK, and DevTools panel matching approved Figma frames. Complete independent UI/token/style review.
-4. **End-to-End Verification & Canary Release:** Pass `deno task check`, `lint`, `fmt:check`, `doc:lint`, `arch:check`, `publish:dry-run`, `l2-composition-seams.test.ts`, `publish-size.test.ts`, real-browser E2E (standalone Inbox, push-connected Inbox, Web Push loopback, FCM mock, snooze/archive/read/quiet-hours, DevTools inspector), and `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`. Complete final pre-merge review, merge, and dispatch the coordinated **canary release cut** (`.agents/skills/netscript-release`).
+1. **Figma Design & Audits:** Complete NetScript Figma frames for Fresh UI Inbox (`L2`–`L4`), Preferences, Push Permission & Device states, and DevTools/MCP-App Inspector (Light + Dark, Desktop + Mobile), validated by independent Design and UX audits.
+2. **Core & Backend Implementation:** Implement `@netscript/plugin-notifications-core` (including `./kv` & `./testing`), `@netscript/push-webpush`, `@netscript/push-fcm`, `plugins/notifications`, `@netscript/devtools-core` zone + host update, CLI scaffolder + `plugin doctor`, `10-codebase-verdict-and-handoff.md` parity rows, and full unit/conformance suites (RFC 8291 Appendix A 144-byte vector, off-curve P-256 test, Zurich DST dual-TZ tests, redirect traps, scoped breaker, redaction sentinels). Complete dual independent reviews (Opus 5.5 + Sol 6.2).
+3. **Fresh UI & DevTools Implementation:** Implement L0 hooks, L1 headless primitives + `contracts.json`, L2 DTCG `tokens/v2/` + all 24 `@netscript/fresh-ui-themes` presets, L3 copy-source registry items, L4 `<NotificationInbox />` block, client SDK, and DevTools + MCP-App inspector conforming to approved Figma frames. Complete independent UI/token/style review (Opus 5.5).
+4. **End-to-End Verification & Canary Release:** Pass `check`, `lint`, `fmt:check`, `doc:lint`, `arch:check`, `publish:dry-run`, `l2-composition-seams.test.ts`, `publish-size.test.ts`, real-browser E2E, and `deno task e2e:cli run scaffold.runtime --cleanup --format pretty`. Complete final pre-merge review, merge, and cut the coordinated canary release (`.agents/skills/netscript-release`).
 
-### Phase 2 — Native Mobile Full Parity (Post-Canary, Zero Breaking Changes)
-- Ship `@netscript/push-apns`, `@netscript/push-unifiedpush`, and optional `@netscript/push-mqtt` / `@netscript/push-appwrite` adapters conforming to the locked `PushProviderPort` conformance kit.
+### Phase 2 — Native Mobile Full Parity & RFC 0019 Drizzle v1 Store
+- Ship `@netscript/push-apns`, `@netscript/push-unifiedpush`, optional `@netscript/push-mqtt` / `@netscript/push-appwrite`, and `@netscript/plugin-notifications-core/database/{postgres,mysql,mssql,sqlite}` once RFC 0019's `defineDbSpace` wave lands.
 
 ---
 
 ## Unresolved Questions
 
-1. **Default `404` retirement policy per Web Push relay:** Should HTTP `404` on Mozilla Autopush / Apple Web Push retire on the first occurrence or after a default quarantine threshold of 2 consecutive `404`s to guard against transient relay path errors? *(Proposed default: quarantine on first `404`, retire on second consecutive `404` or any `410`.)*
-2. **Notification Digest & Batching Hooks:** Should `NotificationPreferenceStorePort` reserve an optional `digestFrequency?: 'instant' | 'hourly' | 'daily'` field in v1 schemas now (no-op until Phase 2 digest worker lands) to avoid a future schema migration? *(Proposed: yes, optional reserved field defaulting to `'instant'`.)*
-3. **Cross-tab SSE Connection Sharing:** Should L0 `useNotificationInbox` use `BroadcastChannel` leader election in Phase 1 to share a single SSE connection across tabs on the same origin, or start with per-tab SSE + `BroadcastChannel` state mirroring? *(Proposed: per-tab SSE + `BroadcastChannel` state sync in Phase 1, with leader election as a non-breaking L0 enhancement.)*
+All Phase 1 blocking design questions (Q1 `404` probation policy, Q2 preferences versioning vs premature `digestFrequency`, Q3 cross-tab SSE inside `dataSource.subscribe()`, capability inbox scope, and Phase 1 KV vs wave-gated RFC 0019 Drizzle store) are resolved in §4.1–§4.6 above. Remaining review check for Pass-2 (Astra 6.3):
+
+1. **Cross-tab SSE leader election:** Confirm whether Phase 1 per-tab SSE + scoped `BroadcastChannel` ID sync + polling fallback is sufficient for initial canary release, leaving Web Locks leader election as a non-breaking SDK enhancement.
+2. **Default binding caps:** Confirm default limits (`5` active bindings per capability grant, `20` per principal) match multi-device SaaS and operational staff expectations.
 
 ---
 
 ## Future Possibilities
 
-- **Additional Channels on the Same Contract:** `@netscript/channel-email` (SMTP/Resend/Postmark), `@netscript/channel-sms` (Bird/Twilio), and webhook/Slack/Teams adapters consuming the same `defineNotificationContract`, preferences, quiet hours, and ledger.
-- **Stateful Multi-Step Escalation Workflows:** Integrating `@netscript/plugin-sagas-core` (e.g. *send in-app → wait 10 min → if unread, escalate to push → if unhandled, escalate to SMS*).
-- **Digest Aggregation & Smart Batching:** Collapsing high-frequency activity notifications into scheduled summaries via `@netscript/plugin-workers-core`.
-- **Native Desktop & Live Activities:** Wiring `NotificationInbox` directly into `@netscript/fresh-ui/desktop` (`RFC 0007`) and APNs Live Activity push updates.
+Tracked as dedicated follow-up issues building additively on `#2890`:
+
+- **Additional Channels on the Same Contract ([#2892](https://github.com/rickylabs/netscript/issues/2892)):** `@netscript/channel-email` (SMTP/Resend/Postmark/Bird), `@netscript/channel-sms` (Bird/Twilio), and webhook/Slack/Teams/Discord/Telegram adapters consuming the same `defineNotificationContract`, preferences, quiet hours, and ledger.
+- **Stateful Multi-Step Escalation Workflows ([#2893](https://github.com/rickylabs/netscript/issues/2893)):** Integrating `@netscript/plugin-sagas-core` (e.g. *send in-app → wait 10 min → if unread, escalate to push → if unhandled, escalate to SMS*).
+- **Digest Aggregation & Smart Batching ([#2894](https://github.com/rickylabs/netscript/issues/2894)):** Collapsing high-frequency activity notifications into scheduled summaries via `@netscript/plugin-workers-core`.
+- **Native Desktop & Live Activities ([#2895](https://github.com/rickylabs/netscript/issues/2895)):** Wiring `NotificationInbox` directly into `@netscript/fresh-ui/desktop` (`RFC 0007`) and APNs Live Activity push updates.
