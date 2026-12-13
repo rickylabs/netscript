@@ -543,3 +543,96 @@ Deno.test('Closed oRPC contract v1 & browser SDK client: verify route surface an
   assert(typeof client.request === 'function');
   assert(typeof client.openStream === 'function');
 });
+
+Deno.test('Processor regression (B5/B8/session-refresh/recipient-idempotency): start() delivers pushes, weekend quiet hours stay open', async () => {
+  // Saturday 2026-06-20 12:00 UTC (14:00 Zurich)
+  const clock = createDeterministicNotificationClock('2026-06-20T12:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const mockPush = createFakePushProvider('webpush', clock);
+  const { contract, projections } = createTestContract();
+
+  const gateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    appOrigin: 'https://app.example.test',
+  });
+
+  // B8: User sets weekday-only quiet hours [1..5] 22:00-07:00 -> Saturday MUST be open!
+  const rk = await sha256Hex(`${DEFAULT_TENANT_KEY}:principal:user-wknd`);
+  await stores.preferences.updatePreferences(
+    { tenantKey: DEFAULT_TENANT_KEY, principalId: 'user-wknd', recipientKey: rk },
+    {
+      quietHours: {
+        enabled: true,
+        timeZone: 'Europe/Zurich',
+        startTime: '22:00',
+        endTime: '07:00',
+        daysOfWeek: [1, 2, 3, 4, 5],
+      },
+    },
+    0,
+    clock.now(),
+  );
+
+  const reg = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'wknd-dig',
+    credentialVersion: 'v1',
+    address: { token: 'sub-wknd' },
+    owner: { type: 'principal', principalId: 'user-wknd' },
+    deviceId: 'dev-wknd',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+  assert(reg.ok);
+
+  // Recipient-scoped idempotency: two different recipients reusing "order-123" must NOT conflict
+  const rA = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'order-123',
+    recipient: { type: 'principal', principalId: 'user-wknd' },
+    payload: { bookingId: 'B-1', customer: 'Weekend' },
+  });
+  assertEquals(rA.status, 'committed');
+  const rB = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'order-123',
+    recipient: { type: 'principal', principalId: 'user-other' },
+    payload: { bookingId: 'B-2', customer: 'Other' },
+  });
+  assertEquals(rB.status, 'committed');
+
+  // Session refresh bumps binding version; queued push must STILL deliver (not be suppressed!)
+  await stores.targets.refreshSessionBinding(
+    DEFAULT_TENANT_KEY,
+    reg.binding.id,
+    clock.now().add({ hours: 2 }),
+    clock.now(),
+  );
+
+  // B5: processor.start() without clock.sleep MUST actually run deliverDueBatch!
+  const processor = createNotificationProcessor({
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+  processor.start(25);
+  try {
+    // Give the started background loop a short moment to deliver
+    for (let i = 0; i < 20 && mockPush.requests.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    assertEquals(
+      mockPush.requests.length,
+      1,
+      'Started processor loop must deliver push on Saturday despite weekday quiet hours & session refresh',
+    );
+  } finally {
+    await processor.stop(1_000);
+  }
+});

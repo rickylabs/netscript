@@ -82,6 +82,7 @@ Deno.test('SSRF & relay allowlist matrix: production createWebPushProvider rejec
     'file:///etc/passwd',
     'javascript:alert(1)',
     'https://fcm.googleapis.com\\@evil.com/push',
+    'https://fcm.googleapis.com./fcm/send/trailing-dot', // H7 trailing-dot host rejected
     'not-a-url-at-all',
   ];
 
@@ -227,7 +228,7 @@ Deno.test('Loopback E2E: encrypted Declarative Web Push, ES256 VAPID verificatio
       [410, 'unregistered'],
       [404, 'probation'],
       [401, 'invalid_config'],
-      [403, 'invalid_config'],
+      [403, 'invalid_target'], // H7: bare 403 attributes to subscription/target, not tenant credentials
       [413, 'payload_too_large'],
       [429, 'rate_limited'],
       [503, 'transient_error'],

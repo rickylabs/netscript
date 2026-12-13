@@ -17,7 +17,6 @@ import type {
   MergedErrorMap,
   Schema,
 } from '@orpc/contract';
-import { implement } from '@orpc/server';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import {
   BASE_PLUGIN_CONTRACT_ROUTES,
@@ -48,6 +47,7 @@ import {
   ListLedgerOutputSchema,
   ListTargetsOutputSchema,
   MarkIdsInputSchema,
+  OperatorSendTestInputSchema,
   PreferencesOutputSchema,
   RegisterTargetInputSchema,
   RevokeBindingOutputSchema,
@@ -239,7 +239,10 @@ export type NotificationsContractDefinition = {
     typeof SimulateWindowInputSchema,
     typeof SimulateWindowOutputSchema
   >;
-  readonly operatorSendTest: Route<typeof IdInputSchema, typeof DeliveryOutcomeOutputSchema>;
+  readonly operatorSendTest: Route<
+    typeof OperatorSendTestInputSchema,
+    typeof DeliveryOutcomeOutputSchema
+  >;
   readonly dispatch: Route<typeof DispatchInputSchema, typeof DispatchOutputSchema>;
   readonly upsertTopic: Route<typeof UpsertTopicInputSchema, typeof AckOutputSchema>;
   readonly subscribeTopic: Route<typeof TopicMemberInputSchema, typeof AckOutputSchema>;
@@ -362,7 +365,7 @@ export const notificationsContract: NotificationsContractDefinition = {
   operatorSendTest: baseContract
     .route({ method: 'POST', path: '/operator/send-test' })
     .meta(OPERATOR_TEST_META)
-    .input(IdInputSchema)
+    .input(OperatorSendTestInputSchema)
     .output(DeliveryOutcomeOutputSchema),
   dispatch: baseContract
     .route({ method: 'POST', path: '/dispatch' })
@@ -390,10 +393,10 @@ export const notificationsContract: NotificationsContractDefinition = {
 const _conformsToBasePluginContract: BasePluginContract = notificationsContract;
 void _conformsToBasePluginContract;
 
-/** Implemented (context-bindable) oRPC v1 notifications contract. */
-export const notificationsContractV1: ReturnType<
-  typeof implement<NotificationsContractDefinition>
-> = implement(notificationsContract);
+/** Notifications v1 oRPC contract alias (pure contract-only, zero server imports). */
+export const notificationsContractV1: NotificationsContractDefinition = notificationsContract;
+
+export * from './schemas.ts';
 
 /** Alias for the context-bindable v1 implementer type. */
 export type NotificationsContractV1 = typeof notificationsContractV1;

@@ -88,8 +88,8 @@ Deno.test('defineNotificationKind & defineNotificationContract: valid typed cont
 Deno.test('defineNotificationKind: rejects reserved __unknown__ kind at runtime', () => {
   assertThrows(
     () =>
-      // deno-lint-ignore no-explicit-any
       defineNotificationKind({
+        // deno-lint-ignore no-explicit-any
         kind: '__unknown__' as any,
         category: 'c',
         severity: 'info',

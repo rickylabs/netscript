@@ -154,8 +154,14 @@ export function createFcmAccessTokenProvider(options: {
   const fetchFn = options.fetch ?? globalThis.fetch;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FCM_TIMEOUT_MS;
 
+  const cacheKey = `${options.credentials.projectId}|${options.credentials.clientEmail}|${
+    options.credentials.privateKeyId ?? ''
+  }`;
   let signingKeyPromise: Promise<CryptoKey> | null = null;
-  let cached: { readonly accessToken: string; readonly refreshAfterMs: number } | null = null;
+  const tokenCache = new Map<
+    string,
+    { readonly accessToken: string; readonly refreshAfterMs: number }
+  >();
   let inFlight:
     | Promise<
       | { readonly ok: true; readonly accessToken: string }
@@ -233,11 +239,11 @@ export function createFcmAccessTokenProvider(options: {
       ? parsed.expires_in
       : 3600;
     const refreshLeadSec = Math.min(EARLY_REFRESH_SECONDS, Math.floor(expiresInSec / 2));
-    cached = {
+    tokenCache.set(cacheKey, {
       accessToken: parsed.access_token,
       refreshAfterMs: options.clock.now().epochMilliseconds +
         Math.max(1, expiresInSec - refreshLeadSec) * 1000,
-    };
+    });
     return { ok: true, accessToken: parsed.access_token };
   }
 
@@ -245,18 +251,35 @@ export function createFcmAccessTokenProvider(options: {
     getAccessToken: async (opts) => {
       const force = opts?.forceRefresh === true;
       const nowMs = options.clock.now().epochMilliseconds;
+      const cached = tokenCache.get(cacheKey);
       if (!force && cached && nowMs < cached.refreshAfterMs) {
         return { ok: true, accessToken: cached.accessToken };
       }
       if (force) {
-        cached = null;
+        tokenCache.delete(cacheKey);
       }
       if (!inFlight) {
-        inFlight = exchangeToken(opts?.signal).finally(() => {
+        // Detach individual caller AbortSignal from shared single-flight token fetch so one
+        // aborted caller never fails concurrent senders sharing the exchange!
+        inFlight = exchangeToken(undefined).finally(() => {
           inFlight = null;
         });
       }
-      return await inFlight;
+      const callerSignal = opts?.signal;
+      if (!callerSignal) return await inFlight;
+      if (callerSignal.aborted) {
+        return { ok: false, reason: 'oauth_caller_aborted', transient: true };
+      }
+      return await new Promise((resolve) => {
+        const onAbort = () => {
+          resolve({ ok: false, reason: 'oauth_caller_aborted', transient: true });
+        };
+        callerSignal.addEventListener('abort', onAbort, { once: true });
+        inFlight!.then((res) => {
+          callerSignal.removeEventListener('abort', onAbort);
+          resolve(res);
+        });
+      });
     },
 
     verifyKey: async () => {

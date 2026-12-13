@@ -10,14 +10,14 @@ import { decodeBase64Url, encodeBase64Url, toCryptoBuffer } from './base64url.ts
 const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder();
 
-/** Maximum allowed VAPID token lifetime per RFC 8292 §2 (24 hours). */
-export const MAX_VAPID_LIFETIME_SECONDS: number = 86_400;
+/** Maximum allowed VAPID token lifetime per RFC 8292 §2 (24 hours minus 300s skew margin). */
+export const MAX_VAPID_LIFETIME_SECONDS: number = 86_100;
 
 /** Default VAPID token lifetime (12 hours). */
 export const DEFAULT_VAPID_LIFETIME_SECONDS: number = 43_200;
 
-/** Early refresh margin for cached VAPID JWTs (120 seconds before expiry). */
-const VAPID_REFRESH_MARGIN_SECONDS = 120;
+/** Early refresh margin for cached VAPID JWTs (300 seconds / 5 minutes before expiry per RFC §4.3.2). */
+const VAPID_REFRESH_MARGIN_SECONDS = 300;
 
 /** Generated or imported VAPID key pair strings suitable for secrets management. */
 export interface VapidKeyPairMaterial {
@@ -119,6 +119,23 @@ export async function importVapidCredentials(input: {
     true,
     ['verify'],
   );
+
+  // Cryptographically prove the private scalar `d` matches the supplied public key `(x, y)`
+  const probePayload = toCryptoBuffer(TEXT_ENCODER.encode('netscript-vapid-keypair-check'));
+  const probeSig = await crypto.subtle.sign(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    privateKey,
+    probePayload,
+  );
+  const matches = await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    publicKey,
+    probeSig,
+    probePayload,
+  );
+  if (!matches) {
+    throw new TypeError('VAPID publicKey and privateKey do not form a matching P-256 key pair.');
+  }
 
   return {
     subject: input.subject,

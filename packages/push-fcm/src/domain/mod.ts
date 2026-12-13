@@ -109,10 +109,10 @@ export const FcmTargetAddressSchema: StandardSchemaV1<FcmTargetAddress, FcmTarge
   },
 };
 
-/** Check whether a key is reserved by Firebase Cloud Messaging (`from`, `message_type`, `google.*`, `gcm.*`). */
+/** Check whether a key is reserved by Firebase Cloud Messaging (`from`, `message_type`, `notification`, `google*`, `gcm*`). */
 export function isReservedFcmDataKey(key: string): boolean {
   const lower = key.toLowerCase();
   if (lower === 'from' || lower === 'message_type' || lower === 'notification') return true;
-  if (lower.startsWith('google.') || lower.startsWith('gcm.')) return true;
+  if (lower.startsWith('google') || lower.startsWith('gcm')) return true;
   return false;
 }

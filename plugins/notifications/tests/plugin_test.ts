@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { DEVTOOLS_FAMILY, DEVTOOLS_ZONE_IDS } from '@netscript/devtools-core';
 import { APP_FAMILY } from '@netscript/plugin-frontend-core';
 import { MemoryKvAdapter } from '@netscript/kv';
@@ -17,8 +17,35 @@ import {
 } from '../frontend/mod.ts';
 import inspectorHtml from '../frontend/inspector-html.ts';
 import { notificationsConsoleSnapshot } from '../frontend/procedures.ts';
-import { createNotificationsServiceHandler } from '../services/src/main.ts';
+import {
+  createNotificationsServiceHandler,
+  type NotificationsServiceAuthPort,
+} from '../services/src/main.ts';
+import { openNotificationsKvStore } from '../services/src/store.ts';
 import { createNotificationsProcessorRuntime } from '../processor/src/main.ts';
+
+const TEST_AUTHENTICATOR: NotificationsServiceAuthPort = {
+  authenticate: (request) => {
+    const token = request.headers.get('authorization');
+    if (token === 'Bearer user-token') {
+      return Promise.resolve({
+        authenticated: true,
+        principalId: 'user-1',
+        tenantKey: 'tenant-a',
+        scopes: [],
+      });
+    }
+    if (token === 'Bearer operator-token') {
+      return Promise.resolve({
+        authenticated: true,
+        principalId: 'ops-1',
+        tenantKey: 'tenant-a',
+        scopes: ['notifications:inspect', 'notifications:test:send'],
+      });
+    }
+    return Promise.resolve({ authenticated: false });
+  },
+};
 
 Deno.test('verifyNotificationsPlugin: passes official manifest verification', () => {
   const result = verifyNotificationsPlugin();
@@ -67,36 +94,92 @@ Deno.test('frontend contributions: read-only DevTools + authorized MCP App inspe
   }
 });
 
-Deno.test('services HTTP handler: health, describe, auth-guarded inbox, and DST window simulator', async () => {
-  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
-  const service = createNotificationsServiceHandler({ clock });
+Deno.test('B1 durable store factory: refuses ephemeral memory store in production', async () => {
+  await assertRejects(
+    () => openNotificationsKvStore({ env: { NODE_ENV: 'production' } }),
+    Error,
+    'refuses to start in production',
+  );
+  const devStore = await openNotificationsKvStore({ env: { NODE_ENV: 'development' } });
+  assertEquals(devStore.durable, false);
+});
 
+Deno.test('services HTTP handler (B4/H1/H2): fail-closed auth, operator scopes, DTO redaction & 400 validation', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const service = createNotificationsServiceHandler({
+    clock,
+    authenticator: TEST_AUTHENTICATOR,
+  });
+
+  // Health reports 200 when KV + authenticator configured
   const health = await service.fetch(new Request('http://notifications.local/health'));
   assertEquals(health.status, 200);
   const healthBody = await health.json() as { status: string; ready: boolean };
   assertEquals(healthBody.ready, true);
 
-  // Unauthenticated inbox request returns 401
-  const unauth = await service.fetch(
-    new Request('http://notifications.local/api/v1/notifications/inbox'),
+  // H1: Spoofed x-netscript-principal-id header without real auth MUST be rejected 401
+  const spoofed = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/inbox', {
+      headers: { 'x-netscript-principal-id': 'victim-user', 'x-netscript-tenant-key': 'other' },
+    }),
   );
-  assertEquals(unauth.status, 401);
+  assertEquals(spoofed.status, 401);
 
-  // Authenticated inbox request succeeds
+  // B4: Unauthenticated operator routes return 401; non-operator user returns 403
+  const opUnauth = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/operator/ledger'),
+  );
+  assertEquals(opUnauth.status, 401);
+
+  const opForbidden = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/operator/ledger', {
+      headers: { authorization: 'Bearer user-token' },
+    }),
+  );
+  assertEquals(opForbidden.status, 403);
+
+  // Authenticated principal inbox & preferences PATCH CAS
   const authInbox = await service.fetch(
     new Request('http://notifications.local/api/v1/notifications/inbox', {
-      headers: { 'x-netscript-principal-id': 'user-1' },
+      headers: { authorization: 'Bearer user-token' },
     }),
   );
   assertEquals(authInbox.status, 200);
   const inboxData = await authInbox.json() as { items: unknown[] };
   assertEquals(inboxData.items.length, 0);
 
-  // Operator DST window simulator
+  const patchOk = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/preferences', {
+      method: 'PATCH',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: 0, globalMuted: true }),
+    }),
+  );
+  assertEquals(patchOk.status, 200);
+  const patchConflict = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/preferences', {
+      method: 'PATCH',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedVersion: 0, globalMuted: false }),
+    }),
+  );
+  assertEquals(patchConflict.status, 409);
+
+  // Malformed JSON returns 400 VALIDATION_ERROR (never unhandled 500)
+  const badJson = await service.fetch(
+    new Request('http://notifications.local/api/v1/notifications/inbox/read', {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: '{not-valid-json',
+    }),
+  );
+  assertEquals(badJson.status, 400);
+
+  // Authenticated operator DST window simulator succeeds
   const sim = await service.fetch(
     new Request('http://notifications.local/api/v1/notifications/operator/simulate-window', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
       body: JSON.stringify({
         timeZone: 'Europe/Zurich',
         atIso: '2026-03-27T18:00:00Z',
@@ -110,16 +193,34 @@ Deno.test('services HTTP handler: health, describe, auth-guarded inbox, and DST 
   assertEquals(simBody.nextOpenAt, '2026-03-30T06:00:00Z');
 });
 
-Deno.test('background processor runtime: serves /health 503 starting -> 200 ready -> 503 draining', async () => {
+Deno.test('background processor runtime (B2/B3): refuses ready without authority verifier, probes live when configured', async () => {
   const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
-  const runtime = createNotificationsProcessorRuntime({ clock });
 
-  const beforeStart = runtime.fetchHealth(new Request('http://proc.local/health'));
+  // B2/B3: Without authorityVerifier, /health MUST stay 503 even after start()
+  const unconfigured = createNotificationsProcessorRuntime({ clock });
+  unconfigured.start(60_000);
+  try {
+    const res = await unconfigured.fetchHealth(new Request('http://proc.local/health'));
+    assertEquals(res.status, 503);
+    const body = await res.json() as { reason?: string; registryReady: boolean };
+    assertEquals(body.registryReady, false);
+    assertEquals(body.reason, 'authority_verifier_missing');
+  } finally {
+    await unconfigured.stop(1_000);
+  }
+
+  // With real authorityVerifier + healthy KV, /health transitions 503 -> 200 -> 503
+  const runtime = createNotificationsProcessorRuntime({
+    clock,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+
+  const beforeStart = await runtime.fetchHealth(new Request('http://proc.local/health'));
   assertEquals(beforeStart.status, 503);
 
   runtime.start(60_000);
   try {
-    const whileReady = runtime.fetchHealth(new Request('http://proc.local/health'));
+    const whileReady = await runtime.fetchHealth(new Request('http://proc.local/health'));
     assertEquals(whileReady.status, 200);
     const body = await whileReady.json() as {
       state: string;
@@ -133,6 +234,6 @@ Deno.test('background processor runtime: serves /health 503 starting -> 200 read
     await runtime.stop(1_000);
   }
 
-  const afterStop = runtime.fetchHealth(new Request('http://proc.local/health'));
+  const afterStop = await runtime.fetchHealth(new Request('http://proc.local/health'));
   assertEquals(afterStop.status, 503);
 });

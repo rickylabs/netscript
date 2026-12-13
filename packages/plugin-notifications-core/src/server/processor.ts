@@ -89,15 +89,57 @@ function buildQuietHoursSchedule(
     readonly daysOfWeek: readonly (1 | 2 | 3 | 4 | 5 | 6 | 7)[];
   },
 ): DeliveryWindowSchedule {
-  // User quiet hours specify when NOT to disturb (`startTime`..`endTime`), so the OPEN delivery
-  // interval is the complement (`endTime`..`startTime` spanning overnight if needed).
+  // Quiet hours suppress ONLY on the listed `daysOfWeek` during `[startTime, endTime)`.
+  // Every non-quiet day remains open 24h (`00:00`..`24:00`). Overnight quiet windows
+  // (`startTime > endTime`) suppress `[startTime, 24:00)` on day `d` and `[00:00, endTime)`
+  // on the following ISO day `next(d)`.
+  const quietDays = new Set<number>(qh.daysOfWeek);
+  const allDays: readonly (1 | 2 | 3 | 4 | 5 | 6 | 7)[] = [1, 2, 3, 4, 5, 6, 7];
+  const overnight = qh.startTime > qh.endTime;
+  const sameTime = qh.startTime === qh.endTime;
+  const openIntervals: {
+    readonly dayOfWeek: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+    readonly startTime: string;
+    readonly endTime: string;
+  }[] = [];
+
+  for (const d of allDays) {
+    const prevDay = d === 1 ? 7 : ((d - 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7);
+    const quietToday = quietDays.has(d);
+    const quietCarryoverFromPrev = overnight && quietDays.has(prevDay);
+
+    if (sameTime) {
+      if (!quietToday) {
+        openIntervals.push({ dayOfWeek: d, startTime: '00:00', endTime: '24:00' });
+      }
+      continue;
+    }
+
+    if (!overnight) {
+      // Same-day quiet window `[startTime, endTime)` on `d`
+      if (!quietToday) {
+        openIntervals.push({ dayOfWeek: d, startTime: '00:00', endTime: '24:00' });
+      } else {
+        if (qh.startTime > '00:00') {
+          openIntervals.push({ dayOfWeek: d, startTime: '00:00', endTime: qh.startTime });
+        }
+        if (qh.endTime < '24:00') {
+          openIntervals.push({ dayOfWeek: d, startTime: qh.endTime, endTime: '24:00' });
+        }
+      }
+    } else {
+      // Overnight quiet window: blocked `[00:00, endTime)` if prevDay quiet, and `[startTime, 24:00)` if today quiet
+      const openStart = quietCarryoverFromPrev ? qh.endTime : '00:00';
+      const openEnd = quietToday ? qh.startTime : '24:00';
+      if (openStart < openEnd) {
+        openIntervals.push({ dayOfWeek: d, startTime: openStart, endTime: openEnd });
+      }
+    }
+  }
+
   return {
     timeZone: qh.timeZone,
-    openIntervals: qh.daysOfWeek.map((dayOfWeek) => ({
-      dayOfWeek,
-      startTime: qh.endTime,
-      endTime: qh.startTime,
-    })),
+    openIntervals,
   };
 }
 
@@ -180,7 +222,9 @@ export function createNotificationProcessor(
       await recordLedger(outcome, ttlSeconds);
     };
 
-    // 1. Revalidate binding, version, and endpoint generation (A-B4)
+    // 1. Revalidate binding activity and endpoint generation (A-B4).
+    // Note: session-refresh bumps `binding.version` without revoking the binding; live authority
+    // verification below enforces authorization while generation pinning isolates recycled tokens.
     const binding = await stores.targets.getBindingById(intent.tenantKey, intent.bindingId, signal);
     const endpoint = await stores.targets.getEndpointById(
       intent.tenantKey,
@@ -190,7 +234,8 @@ export function createNotificationProcessor(
     if (
       !binding ||
       binding.status !== 'active' ||
-      binding.version !== intent.bindingVersion ||
+      binding.endpointId !== intent.endpointId ||
+      binding.endpointGeneration !== intent.endpointGeneration ||
       !endpoint ||
       endpoint.generation !== intent.endpointGeneration ||
       (endpoint.status !== 'active' && endpoint.status !== 'probation')
@@ -407,8 +452,9 @@ export function createNotificationProcessor(
           signal,
         );
         if (res.transitionedFromOpen) {
+          // Restore probation endpoints across all tenants sharing this credential scope ('*')
           await stores.targets.restoreProbationEndpoints(
-            intent.tenantKey,
+            '*',
             intent.provider,
             endpoint.credentialVersion,
             settledNow,
@@ -585,7 +631,7 @@ export function createNotificationProcessor(
     await recordLedger(outcome, ttlResult.ttlSeconds);
   }
 
-  return {
+  const processorApi: NotificationProcessor = {
     deliverDueBatch: async (limit = 25, signal) => {
       const now = clock.now();
       const reaped = await stores.outbox.reapAbandonedSendingIntents(now, limit, signal);
@@ -615,7 +661,13 @@ export function createNotificationProcessor(
         chunks.push(claimed.slice(i, i + maxInFlightDeliveries));
       }
       for (const chunk of chunks) {
-        await Promise.all(chunk.map((intent) => processSingleIntent(intent, signal)));
+        await Promise.all(
+          chunk.map((intent) =>
+            processSingleIntent(intent, signal).catch(() => {
+              // Isolate single-intent adapter/store errors so sibling deliveries proceed
+            })
+          ),
+        );
       }
       return { processed: claimed.length, reapedAmbiguous: reaped.length };
     },
@@ -697,20 +749,56 @@ export function createNotificationProcessor(
       if (loopController) return;
       loopController = new AbortController();
       const signal = loopController.signal;
+      let tick = 0;
+
+      const sleepWithAbort = (ms: number): Promise<void> => {
+        if (clock.sleep) return clock.sleep(ms, signal);
+        return new Promise<void>((resolve, reject) => {
+          if (signal.aborted) {
+            reject(new DOMException('Aborted', 'AbortError'));
+            return;
+          }
+          const onAbort = () => {
+            clearTimeout(timer);
+            reject(new DOMException('Aborted', 'AbortError'));
+          };
+          const timer = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+          }, ms);
+          signal.addEventListener('abort', onAbort, { once: true });
+        });
+      };
+
       const runLoop = async () => {
         while (!signal.aborted) {
+          tick++;
+          // Run all four Doctrine-08 supervised loops independently so one failure never starves others
           try {
-            await options.stores.unitOfWork.reconcilePendingOperations(clock.now(), 25, signal);
+            await processorApi.expandFanoutBatch(25, signal);
           } catch {
-            // Supervised loop continues until aborted
+            // Supervised loop continues
           }
-          if (clock.sleep) {
+          try {
+            await processorApi.deliverDueBatch(25, signal);
+          } catch {
+            // Supervised loop continues
+          }
+          try {
+            await processorApi.resurfaceDueSnoozes(50, signal);
+          } catch {
+            // Supervised loop continues
+          }
+          if (tick % 12 === 1) {
             try {
-              await clock.sleep(intervalMs, signal);
+              await processorApi.pruneRetention(100, signal);
             } catch {
-              break;
+              // Supervised loop continues
             }
-          } else {
+          }
+          try {
+            await sleepWithAbort(intervalMs);
+          } catch {
             break;
           }
         }
@@ -736,4 +824,5 @@ export function createNotificationProcessor(
       }
     },
   };
+  return processorApi;
 }

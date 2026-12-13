@@ -28,11 +28,12 @@ interface InstantRange {
   readonly end: Temporal.Instant;
 }
 
-const HH_MM_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const HH_MM_PATTERN = /^(?:([01]\d|2[0-3]):([0-5]\d)|(24):(00))$/;
 
 function parseWallTime(value: string): { readonly hour: number; readonly minute: number } | null {
   const match = HH_MM_PATTERN.exec(value);
   if (!match) return null;
+  if (match[3] === '24') return { hour: 24, minute: 0 };
   return { hour: Number(match[1]), minute: Number(match[2]) };
 }
 
@@ -86,6 +87,9 @@ export function resolveImmutableDeadline(
     fromTtl = acceptedAt.add(options.ttl);
   }
   const explicit = options?.expiresAt;
+  if (explicit && Temporal.Instant.compare(explicit, acceptedAt) <= 0) {
+    throw new RangeError('Explicit notification expiresAt must be strictly in the future.');
+  }
   const resolved = earliestInstant([fromTtl, explicit]);
   if (resolved) return resolved;
   return acceptedAt.add({ seconds: defaultTtlSeconds });
@@ -99,7 +103,9 @@ function resolveZonedWallInstant(
   boundary: 'start' | 'end',
   strictDstReject: boolean,
 ): Temporal.Instant {
-  const plain = date.toPlainDateTime({ hour, minute, second: 0, millisecond: 0 });
+  const targetDate = hour === 24 ? date.add({ days: 1 }) : date;
+  const targetHour = hour === 24 ? 0 : hour;
+  const plain = targetDate.toPlainDateTime({ hour: targetHour, minute, second: 0, millisecond: 0 });
   if (strictDstReject) {
     return plain.toZonedDateTime(timeZone, { disambiguation: 'reject' }).toInstant();
   }
@@ -118,7 +124,7 @@ function resolveZonedWallInstant(
   // In a spring-forward gap, `earlier` maps to a wall time before the requested wall time;
   // in a fall-back overlap, both `earlier` and `later` map to the exact requested wall time.
   const earlierPlain = earlier.toZonedDateTimeISO(timeZone).toPlainDateTime();
-  const isGap = earlierPlain.hour !== hour || earlierPlain.minute !== minute;
+  const isGap = earlierPlain.hour !== targetHour || earlierPlain.minute !== minute;
   return isGap ? later : earlier;
 }
 

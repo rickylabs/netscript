@@ -116,9 +116,15 @@ export interface InboxEventPublisherPort {
   ) => Promise<void>;
 }
 
+/** Default maximum active push bindings per authenticated principal (RFC §4.2.2). */
+export const DEFAULT_MAX_BINDINGS_PER_PRINCIPAL: number = 20;
+
+/** Default maximum active push bindings per account-free capability grant (RFC §4.2.2). */
+export const DEFAULT_MAX_BINDINGS_PER_CAPABILITY: number = 5;
+
 /** Options constructing a {@linkcode NotificationGateway}. */
-// deno-lint-ignore no-explicit-any
 export interface CreateNotificationGatewayOptions<
+  // deno-lint-ignore no-explicit-any
   TContract extends NotificationContract<any, any>,
 > {
   readonly contract: TContract;
@@ -148,6 +154,25 @@ export interface NotificationGateway<TContract extends NotificationContract<any,
     input: InvokeNotificationActionInput,
     signal?: AbortSignal,
   ) => Promise<InvokeNotificationActionResult>;
+  /** Orchestrate GDPR right-to-erasure across erasure fence, inbox, prefs, topics, bindings & outbox. */
+  readonly eraseOwnerData: (
+    input: {
+      readonly tenantKey?: string;
+      readonly owner:
+        | { readonly type: 'principal'; readonly principalId: string }
+        | {
+          readonly type: 'capability';
+          readonly capabilityScope: string;
+          readonly grantId: string;
+        };
+    },
+    signal?: AbortSignal,
+  ) => Promise<{
+    readonly deletedInboxItems: number;
+    readonly deletedTopicMemberships: number;
+    readonly deletedBindings: number;
+    readonly cancelledOutboxIntents: number;
+  }>;
 }
 
 /** Error thrown when an idempotency key is reused with a different normalized request payload. */
@@ -253,7 +278,7 @@ export function createNotificationGateway<TContract extends NotificationContract
                 opId,
                 tenantKey,
                 namespace: 'send',
-                idempotencyKey: input.idempotencyKey,
+                idempotencyKey: `topic:${input.recipient.topicKey}:${input.idempotencyKey}`,
                 requestFingerprint,
                 notificationId,
                 fanoutTask: {
@@ -589,7 +614,7 @@ export function createNotificationGateway<TContract extends NotificationContract
               opId,
               tenantKey,
               namespace: 'send',
-              idempotencyKey: input.idempotencyKey,
+              idempotencyKey: `${recipientKey}:${input.idempotencyKey}`,
               requestFingerprint,
               notificationId,
               ...(inboxItem ? { inboxItem } : {}),
@@ -830,6 +855,52 @@ export function createNotificationGateway<TContract extends NotificationContract
           message: 'Action handler execution failed.',
         };
       }
+    },
+
+    eraseOwnerData: async (input, signal) => {
+      const tenantKey = normalizeTenantKey(input.tenantKey);
+      const now = clock.now();
+      const recipientKey = input.owner.type === 'principal'
+        ? await sha256Hex(`${tenantKey}:principal:${input.owner.principalId}`)
+        : await sha256Hex(
+          `${tenantKey}:cap:${input.owner.capabilityScope}:${input.owner.grantId}`,
+        );
+
+      // 1. Write erasure fence first so concurrent fan-out & reconcilers cannot resurrect data
+      await stores.outbox.recordErasureFence(tenantKey, recipientKey, now, signal);
+
+      // 2. Collect active binding IDs so queued outbox intents for this owner are cancelled
+      const activeBindings = await stores.targets.listActiveBindingsForOwner(
+        tenantKey,
+        input.owner,
+        signal,
+      );
+      const bindingIds = activeBindings.map((entry) => entry.binding.id);
+      const cancelledOutboxIntents = bindingIds.length > 0
+        ? await stores.outbox.cancelPendingForOwner(tenantKey, bindingIds, signal)
+        : 0;
+
+      // 3. Delete inbox, preferences, topic memberships, and bindings/orphan endpoints
+      let deletedInboxItems = 0;
+      let deletedTopicMemberships = 0;
+      if (input.owner.type === 'principal') {
+        const scope = { tenantKey, principalId: input.owner.principalId, recipientKey };
+        deletedInboxItems = await stores.inbox.eraseRecipient(scope, signal);
+        await stores.preferences.eraseRecipient(scope, signal);
+        deletedTopicMemberships = await stores.topics.eraseSubscriber(
+          tenantKey,
+          { type: 'principal', principalId: input.owner.principalId },
+          signal,
+        );
+      }
+      const deletedBindings = await stores.targets.eraseOwner(tenantKey, input.owner, signal);
+
+      return {
+        deletedInboxItems,
+        deletedTopicMemberships,
+        deletedBindings,
+        cancelledOutboxIntents,
+      };
     },
   };
 }

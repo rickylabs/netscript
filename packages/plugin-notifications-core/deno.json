@@ -50,6 +50,7 @@
   "compilerOptions": {
     "strict": true,
     "noImplicitAny": true,
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "isolatedDeclarations": true
   }
 }

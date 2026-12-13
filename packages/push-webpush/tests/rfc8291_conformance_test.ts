@@ -238,13 +238,26 @@ Deno.test('RFC 8292 VAPID: generate, import, sign, verify, subject check, and (a
   });
   assertEquals(wrongAud.valid, false);
 
-  // Cache reuses token before refresh margin, refreshes after
+  // Cache reuses token before 300s refresh margin, refreshes inside 300s margin
   const cache = createVapidHeaderCache(600);
   const h1 = await cache.getHeader('https://fcm.googleapis.com', creds, now);
   const h2 = await cache.getHeader('https://fcm.googleapis.com', creds, now.add({ seconds: 100 }));
   assertEquals(h1, h2, 'VAPID header must be cached within lifetime');
-  const h3 = await cache.getHeader('https://fcm.googleapis.com', creds, now.add({ seconds: 500 }));
-  assert(h3 !== h1, 'VAPID header must refresh inside 120s margin');
+  const h3 = await cache.getHeader('https://fcm.googleapis.com', creds, now.add({ seconds: 350 }));
+  assert(h3 !== h1, 'VAPID header must refresh inside 300s margin');
+
+  // Mismatched VAPID public/private key pair MUST be rejected at import time
+  const otherMaterial = await generateVapidKeyPair();
+  await assertRejects(
+    () =>
+      importVapidCredentials({
+        publicKey: material.publicKey,
+        privateKey: otherMaterial.privateKey,
+        subject: 'mailto:ops@example.test',
+      }),
+    TypeError,
+    'matching P-256 key pair',
+  );
 
   // Subject validation rejects http:// and embedded credentials
   let threw = false;

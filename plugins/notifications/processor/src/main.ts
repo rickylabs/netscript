@@ -2,13 +2,15 @@
  * Notifications background processor child (`plugins/notifications/processor/src/main.ts`).
  *
  * Supervises the four Doctrine-08 loops (`outbox.deliver`, `fanout.expand`, `snooze.resurface`,
- * `retention.prune`) and exposes `/health` conforming to NetScript's background-child readiness
- * contract (`state: 'ready'`, `registryReady: true`, `dependencyReady: true`).
+ * `retention.prune`) using a shared durable KV store (`B1`), requires a real
+ * `TargetAuthorityVerifierPort` (`B2`), and actively probes KV, providers, and verifier readiness
+ * at `/health` (`B3`).
  *
  * @module
  */
 
 import { type KvStore, MemoryKvAdapter } from '@netscript/kv';
+import type { JsonObject } from '@netscript/plugin-notifications-core/contract';
 import { createKvNotificationStores } from '@netscript/plugin-notifications-core/kv';
 import type {
   NotificationClockPort,
@@ -19,28 +21,32 @@ import type { NotificationStores } from '@netscript/plugin-notifications-core/po
 import {
   createKvCircuitBreaker,
   createNotificationProcessor,
+  type NotificationGateway,
   type NotificationProcessor,
 } from '@netscript/plugin-notifications-core/server';
 import { resolveConfiguredProvidersFromEnv } from '../../services/src/main.ts';
+import { openNotificationsKvStore } from '../../services/src/store.ts';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
 
 /** Readiness payload reported at `/health` by the notifications background child. */
 export interface NotificationsProcessorHealth {
   /** Child lifecycle readiness state. */
   readonly state: 'starting' | 'ready' | 'draining';
-  /** Whether provider/store registries initialized cleanly. */
+  /** Whether provider/store registries and authority verifier initialized cleanly. */
   readonly registryReady: boolean;
-  /** Whether backing KV/store dependencies are reachable. */
+  /** Whether backing KV/store and provider dependencies responded to live probes. */
   readonly dependencyReady: boolean;
   /** Plugin version. */
   readonly version: string;
   /** Registered push provider names. */
   readonly providers: readonly string[];
+  /** Optional diagnostic reason when not ready. */
+  readonly reason?: string;
 }
 
 /** Options constructing {@linkcode createNotificationsProcessorRuntime}. */
 export interface CreateNotificationsProcessorRuntimeOptions {
-  /** Backing `@netscript/kv` store. */
+  /** Backing `@netscript/kv` store (shared durable store in production). */
   readonly kv?: KvStore;
   /** Pre-built notification stores. */
   readonly stores?: NotificationStores;
@@ -48,17 +54,20 @@ export interface CreateNotificationsProcessorRuntimeOptions {
   readonly providers?: readonly RegisteredPushProvider[];
   /** Injectable clock port. */
   readonly clock?: NotificationClockPort;
-  /** Authoritative live verifier (fail-closed by default when omitted). */
+  /** Authoritative live verifier (REQUIRED for `/health` readiness; fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  /** Optional notification gateway wired into `fanout.expand` subscriber dispatch (`H5`). */
+  // deno-lint-ignore no-explicit-any
+  readonly gateway?: NotificationGateway<any>;
 }
 
 /** Supervised notifications background child runtime handle. */
 export interface NotificationsProcessorRuntime {
   /** Underlying supervised processor with single-tick testability. */
   readonly processor: NotificationProcessor;
-  /** Health check HTTP handler serving `/health`. */
-  readonly fetchHealth: (request: Request) => Response;
-  /** Start background loops and transition `/health` to `ready`. */
+  /** Live-probing health check HTTP handler serving `/health`. */
+  readonly fetchHealth: (request: Request) => Promise<Response>;
+  /** Start background loops and transition `/health` to `ready` (when verifier is configured). */
   readonly start: (intervalMs?: number) => void;
   /** Drain and stop background loops cleanly. */
   readonly stop: (drainTimeoutMs?: number) => Promise<void>;
@@ -69,7 +78,7 @@ const FAIL_CLOSED_VERIFIER: TargetAuthorityVerifierPort = {
     Promise.resolve({ authorized: false, reason: 'authority_unavailable' }),
 };
 
-/** Create the notifications background child runtime with NetScript `/health` readiness contract. */
+/** Create the notifications background child runtime with live-probing `/health` readiness. */
 export function createNotificationsProcessorRuntime(
   options: CreateNotificationsProcessorRuntimeOptions = {},
 ): NotificationsProcessorRuntime {
@@ -81,6 +90,7 @@ export function createNotificationsProcessorRuntime(
   };
   const providers = options.providers ?? [];
   const circuitBreaker = createKvCircuitBreaker(kv);
+  const verifierConfigured = options.authorityVerifier !== undefined;
 
   const processor = createNotificationProcessor({
     stores,
@@ -88,40 +98,130 @@ export function createNotificationsProcessorRuntime(
     clock,
     authorityVerifier: options.authorityVerifier ?? FAIL_CLOSED_VERIFIER,
     circuitBreaker,
+    ...(options.gateway
+      ? {
+        onFanoutSubscriber: async (entry, signal) => {
+          const parsed = JSON.parse(entry.payloadJson) as {
+            readonly kind: string;
+            readonly locale?: string;
+            readonly channels?: readonly ('in_app' | 'push')[];
+            readonly payload: JsonObject;
+            readonly excludeActorId?: string;
+            readonly delivery?: {
+              readonly expiresAtIso?: string;
+              readonly urgency?: 'very-low' | 'low' | 'normal' | 'high';
+              readonly collapseKey?: string;
+              readonly respectQuietHours?: boolean;
+              readonly respectTenantSchedule?: boolean;
+              readonly deferOutsideWindow?: boolean;
+              readonly allowAmbiguousRetry?: boolean;
+              readonly transitSkewAllowanceSeconds?: number;
+            };
+            readonly correlationId?: string;
+          };
+          await options.gateway!.send(
+            {
+              kind: parsed.kind,
+              idempotencyKey: entry.idempotencyKey,
+              ...(parsed.locale ? { locale: parsed.locale } : {}),
+              recipient: {
+                type: 'principal',
+                tenantKey: entry.tenantKey,
+                principalId: entry.principalId,
+                ...(parsed.excludeActorId ? { excludeActorId: parsed.excludeActorId } : {}),
+              },
+              ...(parsed.channels ? { channels: parsed.channels } : {}),
+              payload: parsed.payload,
+              ...(parsed.delivery
+                ? {
+                  delivery: {
+                    ...(parsed.delivery.expiresAtIso
+                      ? { expiresAt: Temporal.Instant.from(parsed.delivery.expiresAtIso) }
+                      : {}),
+                    urgency: parsed.delivery.urgency,
+                    collapseKey: parsed.delivery.collapseKey,
+                    respectQuietHours: parsed.delivery.respectQuietHours,
+                    respectTenantSchedule: parsed.delivery.respectTenantSchedule,
+                    deferOutsideWindow: parsed.delivery.deferOutsideWindow,
+                    allowAmbiguousRetry: parsed.delivery.allowAmbiguousRetry,
+                    transitSkewAllowanceSeconds: parsed.delivery.transitSkewAllowanceSeconds,
+                  },
+                }
+                : {}),
+              ...(parsed.correlationId ? { correlationId: parsed.correlationId } : {}),
+              originatedAt: entry.originatedAt,
+            },
+            signal,
+          );
+        },
+      }
+      : {}),
   });
 
   let state: 'starting' | 'ready' | 'draining' = 'starting';
-  let registryReady = false;
-  let dependencyReady = false;
+  let started = false;
 
   return {
     processor,
 
-    fetchHealth: (request: Request): Response => {
+    fetchHealth: async (request: Request): Promise<Response> => {
       const url = new URL(request.url);
       if (url.pathname !== '/health' && url.pathname !== '/health/ready') {
         return new Response('Not Found', { status: 404 });
       }
+
+      // Actively probe KV store & registered push providers (B3)
+      let kvOk = true;
+      try {
+        await kv.get(['ns_notif_proc_health_probe']);
+      } catch {
+        kvOk = false;
+      }
+
+      const providerChecks = await Promise.all(
+        providers.map(async (p) =>
+          p.health
+            ? await p.health().catch(() => ({ ok: false, provider: p.provider }))
+            : { ok: true, provider: p.provider }
+        ),
+      );
+      const providersOk = providerChecks.every((c) => c.ok);
+      const registryReady = started && verifierConfigured;
+      const dependencyReady = kvOk && providersOk;
+      const isReady = state === 'ready' && registryReady && dependencyReady;
+
+      const reason = !started
+        ? 'not_started'
+        : !verifierConfigured
+        ? 'authority_verifier_missing'
+        : !kvOk
+        ? 'kv_unreachable'
+        : !providersOk
+        ? 'provider_unhealthy'
+        : undefined;
+
       const payload: NotificationsProcessorHealth = {
-        state,
+        state: isReady ? 'ready' : state === 'draining' ? 'draining' : 'starting',
         registryReady,
         dependencyReady,
         version: PLUGIN_PACKAGE_VERSION,
         providers: providers.map((p) => p.provider),
+        ...(reason ? { reason } : {}),
       };
-      const isReady = state === 'ready' && registryReady && dependencyReady;
       return Response.json(payload, { status: isReady ? 200 : 503 });
     },
 
     start: (intervalMs = 2_000) => {
-      registryReady = true;
-      dependencyReady = true;
-      state = 'ready';
+      started = true;
+      if (verifierConfigured) {
+        state = 'ready';
+      }
       processor.start(intervalMs);
     },
 
     stop: async (drainTimeoutMs = 5_000) => {
       state = 'draining';
+      started = false;
       await processor.stop(drainTimeoutMs);
     },
   };
@@ -135,8 +235,9 @@ if (import.meta.main) {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
+  const { kv } = await openNotificationsKvStore({ env });
   const providers = resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
-  const runtime = createNotificationsProcessorRuntime({ clock, providers });
+  const runtime = createNotificationsProcessorRuntime({ clock, kv, providers });
   runtime.start();
   Deno.serve({ port }, runtime.fetchHealth);
 }

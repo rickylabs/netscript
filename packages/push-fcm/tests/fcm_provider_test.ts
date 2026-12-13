@@ -208,7 +208,9 @@ Deno.test('FCM HTTP v1: RS256 OAuth2 exchange, token|fid parity, expiry parity, 
     // 4. Reserved data key & 4 KiB payload cap rejected pre-network
     assert(isReservedFcmDataKey('from'));
     assert(isReservedFcmDataKey('google.c.a.e'));
+    assert(isReservedFcmDataKey('googleCustom'));
     assert(isReservedFcmDataKey('gcm.notification.e'));
+    assert(isReservedFcmDataKey('gcmCustom'));
     const reservedRes = await provider.sendUnknown({
       deliveryId: 'dlv-reserved',
       idempotencyKey: 'idem-reserved',

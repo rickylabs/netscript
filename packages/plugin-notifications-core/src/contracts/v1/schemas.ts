@@ -124,13 +124,13 @@ export const MarkIdsInputSchema: z.ZodObject<{
   ids: z.array(z.string().min(1)).min(1).max(100),
 });
 
-/** Input for `snooze`. */
+/** Input for `snooze` (validates strict ISO-8601 UTC/offset instant). */
 export const SnoozeInputSchema: z.ZodObject<{
   id: z.ZodString;
   snoozedUntil: z.ZodString;
 }> = z.object({
   id: z.string().min(1),
-  snoozedUntil: z.string().min(1),
+  snoozedUntil: z.string().datetime({ offset: true }),
 });
 
 /** Single ID input (`unsnooze`, `sendTestTarget`). */
@@ -138,6 +138,15 @@ export const IdInputSchema: z.ZodObject<{
   id: z.ZodString;
 }> = z.object({
   id: z.string().min(1),
+});
+
+/** Input for `operatorSendTest` (tenant-scoped operator test push). */
+export const OperatorSendTestInputSchema: z.ZodObject<{
+  bindingId: z.ZodString;
+  dryRun: z.ZodOptional<z.ZodBoolean>;
+}> = z.object({
+  bindingId: z.string().min(1),
+  dryRun: z.boolean().optional(),
 });
 
 /** Output wrapping one inbox item. */
@@ -419,13 +428,31 @@ export const ListLedgerOutputSchema: z.ZodObject<{
 export const SimulateWindowInputSchema: z.ZodObject<{
   atIso: z.ZodString;
   timeZone: z.ZodString;
-  ttlSeconds: z.ZodNumber;
+  ttlSeconds: z.ZodOptional<z.ZodNumber>;
+  expiresAtIso: z.ZodOptional<z.ZodString>;
   transitSkewAllowanceSeconds: z.ZodOptional<z.ZodNumber>;
+  openIntervals: z.ZodOptional<
+    z.ZodArray<
+      z.ZodObject<{
+        dayOfWeek: z.ZodNumber;
+        startTime: z.ZodString;
+        endTime: z.ZodString;
+      }>
+    >
+  >;
 }> = z.object({
   atIso: z.string().min(1),
   timeZone: z.string().min(1),
-  ttlSeconds: z.number().int().positive(),
+  ttlSeconds: z.number().int().positive().optional(),
+  expiresAtIso: z.string().min(1).optional(),
   transitSkewAllowanceSeconds: z.number().int().nonnegative().optional(),
+  openIntervals: z.array(
+    z.object({
+      dayOfWeek: z.number().int().min(1).max(7),
+      startTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d|24:00$/),
+      endTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d|24:00$/),
+    }),
+  ).optional(),
 });
 
 /** Output for operator window simulation. */

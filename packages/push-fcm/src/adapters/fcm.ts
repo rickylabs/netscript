@@ -140,6 +140,7 @@ function buildFcmMessagePayload(input: {
   readonly urgency: 'very-low' | 'low' | 'normal' | 'high';
   readonly collapseKey?: string;
   readonly appOrigin: string;
+  readonly now: Temporal.Instant;
 }):
   | { readonly ok: true; readonly jsonBytes: Uint8Array }
   | {
@@ -169,7 +170,12 @@ function buildFcmMessagePayload(input: {
   }
 
   const isSilent = input.projection.mode === 'standard' && input.projection.silent === true;
-  const apnsExpiration = String(Math.floor(input.effectiveDeadline.epochMilliseconds / 1000));
+  // Cap APNs expiration to match Android/WebPush 28-day ceiling parity (ttlSeconds already clamped)
+  const cappedDeadlineMs = Math.min(
+    input.effectiveDeadline.epochMilliseconds,
+    input.now.epochMilliseconds + input.ttlSeconds * 1000,
+  );
+  const apnsExpiration = String(Math.floor(cappedDeadlineMs / 1000));
   const androidPriority = input.urgency === 'high' ? 'HIGH' : 'NORMAL';
 
   const message: Record<string, unknown> = {
@@ -403,12 +409,16 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
     }
 
     if (fcmErrorCode === 'INVALID_ARGUMENT') {
+      const lower = rawBody.toLowerCase();
+      const isBadToken = lower.includes('registration token') ||
+        lower.includes('not a valid fcm') ||
+        lower.includes('invalid registration');
       return {
         status: 'invalid_target',
         provider: 'fcm',
         httpStatus,
         reasonCode: 'INVALID_ARGUMENT',
-        attribution: 'payload',
+        attribution: isBadToken ? 'target' : 'payload',
         relayOrigin,
       };
     }
@@ -528,7 +538,8 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
       request: PushDispatchEnvelope<FcmTargetAddress>,
       signal?: AbortSignal,
     ): Promise<DeliveryOutcome> => {
-      const built = buildFcmMessagePayload({
+      // Pre-validate payload structure & size before touching OAuth
+      const precheck = buildFcmMessagePayload({
         address: request.address,
         projection: request.payload,
         ttlSeconds: request.ttlSeconds,
@@ -536,20 +547,21 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
         urgency: request.urgency,
         collapseKey: request.collapseKey,
         appOrigin: options.appOrigin,
+        now: options.clock.now(),
       });
-      if (!built.ok) {
-        if (built.kind === 'payload_too_large') {
+      if (!precheck.ok) {
+        if (precheck.kind === 'payload_too_large') {
           return {
             status: 'payload_too_large',
             provider: 'fcm',
-            actualBytes: built.actualBytes,
+            actualBytes: precheck.actualBytes,
             maxBytes: MAX_FCM_PAYLOAD_BYTES,
           };
         }
         return {
           status: 'invalid_target',
           provider: 'fcm',
-          reasonCode: built.reasonCode,
+          reasonCode: precheck.reasonCode,
           attribution: 'payload',
           relayOrigin,
         };
@@ -571,6 +583,35 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
             attribution: 'credential',
             relayOrigin,
           };
+      }
+
+      // Recompute clamped TTL AFTER OAuth token fetch (RFC §4.2.4)
+      const postAuthNow = options.clock.now();
+      const postAuthTtl = computeClampedPushTtl({
+        now: postAuthNow,
+        expiresAt: request.effectiveDeadline,
+      });
+      if (!postAuthTtl.ok) {
+        return { status: 'suppressed', reason: 'ttl_expired' };
+      }
+      const built = buildFcmMessagePayload({
+        address: request.address,
+        projection: request.payload,
+        ttlSeconds: Math.min(request.ttlSeconds, postAuthTtl.ttlSeconds),
+        effectiveDeadline: request.effectiveDeadline,
+        urgency: request.urgency,
+        collapseKey: request.collapseKey,
+        appOrigin: options.appOrigin,
+        now: postAuthNow,
+      });
+      if (!built.ok) {
+        return {
+          status: 'invalid_target',
+          provider: 'fcm',
+          reasonCode: 'payload_rebuild_failed',
+          attribution: 'payload',
+          relayOrigin,
+        };
       }
 
       const first = await executeSendAttempt(tokenRes.accessToken, built.jsonBytes, signal);
@@ -599,8 +640,9 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
           }
 
           // Recompute clamped TTL after OAuth refresh against immutable effectiveDeadline
+          const refreshNow = options.clock.now();
           const recomputed = computeClampedPushTtl({
-            now: options.clock.now(),
+            now: refreshNow,
             expiresAt: request.effectiveDeadline,
           });
           if (!recomputed.ok) {
@@ -609,11 +651,12 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
           const rebuilt = buildFcmMessagePayload({
             address: request.address,
             projection: request.payload,
-            ttlSeconds: recomputed.ttlSeconds,
+            ttlSeconds: Math.min(request.ttlSeconds, recomputed.ttlSeconds),
             effectiveDeadline: request.effectiveDeadline,
             urgency: request.urgency,
             collapseKey: request.collapseKey,
             appOrigin: options.appOrigin,
+            now: refreshNow,
           });
           if (!rebuilt.ok) {
             return {

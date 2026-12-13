@@ -14,7 +14,12 @@ export type {
   NotificationProjectionsMap,
 } from './projections.ts';
 
-export { createNotificationGateway, NotificationIdempotencyConflictError } from './gateway.ts';
+export {
+  createNotificationGateway,
+  DEFAULT_MAX_BINDINGS_PER_CAPABILITY,
+  DEFAULT_MAX_BINDINGS_PER_PRINCIPAL,
+  NotificationIdempotencyConflictError,
+} from './gateway.ts';
 export type {
   CreateNotificationGatewayOptions,
   InboxEventPublisherPort,

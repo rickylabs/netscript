@@ -18,9 +18,17 @@ import type {
 } from '../../domain/target/mod.ts';
 import type { FanoutTaskRecord } from '../../ports/stores/mod.ts';
 
-/** Encode an arbitrary string into a colon-free, non-numeric ASCII KV key segment. */
+/**
+ * Bijectively encode an arbitrary string into a colon-free, non-numeric ASCII KV key segment.
+ *
+ * Escapes `~` (`~7E`) and percent-encoded octets (`%XX` -> `~XX`) so distinct strings like
+ * `"a@b"` and `"a~40b"` or `"a_40b"` never collide.
+ */
 export function encodeKvSegment(prefix: string, raw: string): string {
-  const safe = encodeURIComponent(raw).replaceAll('%', '_').replaceAll(':', '_');
+  const safe = encodeURIComponent(raw)
+    .replaceAll('~', '~7E')
+    .replaceAll(':', '%3A')
+    .replaceAll('%', '~');
   return `${prefix}_${safe}`;
 }
 

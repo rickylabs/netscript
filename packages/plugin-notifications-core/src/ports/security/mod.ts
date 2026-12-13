@@ -238,6 +238,9 @@ export function validatePushEndpointUrl(
   }
 
   const host = parsed.hostname.toLowerCase();
+  if (host.endsWith('.')) {
+    return { valid: false, reason: 'trailing_dot_host_forbidden' };
+  }
   if (options.allowLoopbackForTesting === true) {
     if (
       (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&

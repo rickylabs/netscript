@@ -174,35 +174,51 @@ export function createKvCircuitBreaker(
     recordCredentialFailure: async (scope, activeEndpointsInScope, now, halfOpenLeaseToken) => {
       const key = keyFor(scope);
       const nowMs = now.epochMilliseconds;
-      const entry = await kv.get<PersistedBreakerDto>(key);
-      const current = entry?.value;
-      const cutoff = nowMs - observationWindowMs;
-      const recent = (current?.failureTimestampsMs ?? []).filter((ts) => ts >= cutoff);
-      recent.push(nowMs);
-
       const effectiveThreshold = Math.min(baseThreshold, Math.max(1, activeEndpointsInScope));
-      const halfOpenFailed = current?.state === 'half_open' &&
-        (!halfOpenLeaseToken || current.halfOpenLeaseToken === halfOpenLeaseToken);
-      const shouldOpen = halfOpenFailed || recent.length >= effectiveThreshold;
 
-      const next: PersistedBreakerDto = shouldOpen
-        ? {
-          _v: 1,
-          scope,
-          state: 'open',
-          failureTimestampsMs: recent,
-          openedAtMs: nowMs,
-          cooldownUntilMs: nowMs + cooldownMs,
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const entry = await kv.get<PersistedBreakerDto>(key);
+        const current = entry?.value;
+        // Ignore stale non-probe failures while half_open so an unrelated in-flight request
+        // cannot reopen a probe lease it does not own.
+        if (
+          current?.state === 'half_open' &&
+          halfOpenLeaseToken !== current.halfOpenLeaseToken
+        ) {
+          return toSnapshot(current);
         }
-        : {
-          _v: 1,
-          scope,
-          state: 'closed',
-          failureTimestampsMs: recent,
-        };
 
-      await casSet(key, entry?.versionstamp ?? null, next);
-      return toSnapshot(next);
+        const cutoff = nowMs - observationWindowMs;
+        const recent = (current?.failureTimestampsMs ?? []).filter((ts) => ts >= cutoff);
+        recent.push(nowMs);
+
+        const halfOpenFailed = current?.state === 'half_open' &&
+          current.halfOpenLeaseToken === halfOpenLeaseToken;
+        const shouldOpen = halfOpenFailed || recent.length >= effectiveThreshold;
+
+        const next: PersistedBreakerDto = shouldOpen
+          ? {
+            _v: 1,
+            scope,
+            state: 'open',
+            failureTimestampsMs: recent,
+            openedAtMs: nowMs,
+            cooldownUntilMs: nowMs + cooldownMs,
+          }
+          : {
+            _v: 1,
+            scope,
+            state: 'closed',
+            failureTimestampsMs: recent,
+          };
+
+        const committed = await casSet(key, entry?.versionstamp ?? null, next);
+        if (committed) {
+          return toSnapshot(next);
+        }
+      }
+      const fallback = await kv.get<PersistedBreakerDto>(key);
+      return fallback ? toSnapshot(fallback.value) : { scope, state: 'closed', failureCount: 0 };
     },
 
     listSnapshots: async () => {

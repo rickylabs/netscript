@@ -361,3 +361,144 @@ Deno.test('KV stores: eraseOwner deletes owner bindings, preserves shared endpoi
   const fence = await stores.outbox.getErasureFence(DEFAULT_TENANT_KEY, 'rk-u1');
   assert(fence !== undefined);
 });
+
+Deno.test('KV stores regression (B6/H3/H4/H8/bijective keys): concurrent cap, settled-intent safety, erasure-fence reconcile & action settle', async () => {
+  const { encodeKvSegment } = await import('../src/adapters/kv/mod.ts');
+  // Bijective KV key encoding: no collision between "a@b", "a_40b", and "a~40b"
+  const k1 = encodeKvSegment('u', 'a@b');
+  const k2 = encodeKvSegment('u', 'a_40b');
+  const k3 = encodeKvSegment('u', 'a~40b');
+  assert(k1 !== k2 && k1 !== k3 && k2 !== k3, 'encodeKvSegment must be bijective');
+
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+
+  // B6: 8 concurrent registrations against cap 5 -> at most 5 active bindings
+  const concurrentRegs = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      stores.targets.registerEndpointAndBinding({
+        tenantKey: DEFAULT_TENANT_KEY,
+        provider: 'webpush',
+        addressDigest: `race-dig-${i}`,
+        credentialVersion: 'v1',
+        address: { endpoint: `https://fcm.googleapis.com/fcm/send/race-${i}` },
+        owner: { type: 'capability', capabilityScope: 'booking', grantId: 'race-grant' },
+        deviceId: `race-dev-${i}`,
+        maxBindingsPerOwner: 5,
+        now: clock.now(),
+      })),
+  );
+  const succeeded = concurrentRegs.filter((r) => r.ok).length;
+  assertEquals(succeeded, 5, 'Concurrent registrations must strictly enforce cap 5');
+
+  // H8: Concurrent inbox markRead during action handler must NOT strand action in pending
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-h8', recipientKey: 'rk-h8' };
+  const now = clock.now();
+  await stores.inbox.append({
+    id: 'ntf-h8',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Concurrent read test',
+    payload: {},
+    actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }],
+    deliveredChannels: ['in_app'],
+    createdAt: now,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: now,
+  });
+  const claimed = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-h8',
+    actionId: 'approve',
+    actionIdempotencyKey: 'ak-h8',
+    requestFingerprint: 'fp-h8',
+    expectedContractVersion: 1,
+    now,
+  });
+  assertEquals(claimed.status, 'claimed');
+  // Concurrent read bumps inbox item version while action handler runs
+  await stores.inbox.markRead(scope, ['ntf-h8'], clock.advance({ seconds: 1 }));
+  const settled = await stores.inbox.settleActionInvocation({
+    scope,
+    notificationId: 'ntf-h8',
+    actionId: 'approve',
+    actionIdempotencyKey: 'ak-h8',
+    state: 'completed',
+    summary: 'Done',
+    now: clock.advance({ seconds: 1 }),
+  });
+  assert(settled !== undefined, 'Action settle must succeed despite concurrent read');
+  assertEquals(settled.actions?.[0].state, 'completed');
+
+  // H4: Erased recipient before reconcile must NOT be resurrected
+  const baseKv = new MemoryKvAdapter();
+  let atomicCount = 0;
+  const unconfirmedKv: KvStore = {
+    get: <T = unknown>(key: Parameters<KvStore['get']>[0]) => baseKv.get<T>(key),
+    set: (key, value, opts) => baseKv.set(key, value, opts),
+    delete: (key) => baseKv.delete(key),
+    has: (key) => baseKv.has(key),
+    list: <T = unknown>(opts: Parameters<KvStore['list']>[0]) => baseKv.list<T>(opts),
+    atomic: async (checks, mutations) => {
+      atomicCount++;
+      if (atomicCount === 2) {
+        throw new KvAtomicCommitUnconfirmedError('execution_unconfirmed');
+      }
+      return await baseKv.atomic(checks, mutations);
+    },
+    close: () => baseKv.close(),
+    [Symbol.asyncDispose]: () => baseKv[Symbol.asyncDispose](),
+  };
+  const h4Stores = createKvNotificationStores(unconfirmedKv);
+  const t0 = clock.now();
+  await h4Stores.unitOfWork.commitNotificationOperation({
+    opId: 'op-h4',
+    tenantKey: DEFAULT_TENANT_KEY,
+    namespace: 'send',
+    idempotencyKey: 'idem-h4',
+    requestFingerprint: 'fp-h4',
+    notificationId: 'ntf-h4',
+    inboxItem: {
+      id: 'ntf-h4',
+      version: 1,
+      tenantKey: DEFAULT_TENANT_KEY,
+      recipientKey: 'rk-erased',
+      principalId: 'u-erased',
+      contractVersion: 1,
+      kind: 'k',
+      category: 'c',
+      severity: 'info',
+      title: 'Must not resurrect',
+      payload: {},
+      deliveredChannels: ['in_app'],
+      createdAt: t0,
+      seenAt: null,
+      readAt: null,
+      archivedAt: null,
+      snoozedUntil: null,
+      updatedAt: t0,
+    },
+    now: t0,
+  });
+  // Erase recipient BEFORE reconciler runs
+  await h4Stores.outbox.recordErasureFence(
+    DEFAULT_TENANT_KEY,
+    'rk-erased',
+    clock.advance({ seconds: 1 }),
+  );
+  await h4Stores.unitOfWork.reconcilePendingOperations(clock.advance({ seconds: 1 }), 10);
+  const resurrected = await h4Stores.inbox.getById(
+    { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-erased', recipientKey: 'rk-erased' },
+    'ntf-h4',
+  );
+  assertEquals(resurrected, undefined, 'Erased recipient must NEVER be resurrected by reconcile');
+});

@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "@orpc/contract": "catalog:",
-    "@orpc/server": "catalog:"
+    "@orpc/contract": "catalog:"
   }
 }

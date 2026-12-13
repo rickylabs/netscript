@@ -25,9 +25,12 @@ const MONTHS: Readonly<Record<string, number>> = {
 const IMF_FIXDATE_RE =
   /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\d{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4}) (\d{2}):(\d{2}):(\d{2}) GMT$/;
 
+/** Maximum honored `Retry-After` duration in seconds (24 hours). */
+export const MAX_RETRY_AFTER_SECONDS: number = 86_400;
+
 /**
- * Parse an HTTP `Retry-After` header value into a non-negative `Temporal.Duration`,
- * returning `undefined` if missing or malformed.
+ * Parse an HTTP `Retry-After` header value into a bounded non-negative `Temporal.Duration`
+ * (clamped to {@linkcode MAX_RETRY_AFTER_SECONDS}), returning `undefined` if missing or malformed.
  */
 export function parseRetryAfter(
   headerValue: string | null | undefined,
@@ -40,7 +43,7 @@ export function parseRetryAfter(
   if (/^\d+$/.test(trimmed)) {
     const seconds = Number(trimmed);
     if (!Number.isSafeInteger(seconds) || seconds < 0) return undefined;
-    return Temporal.Duration.from({ seconds });
+    return Temporal.Duration.from({ seconds: Math.min(seconds, MAX_RETRY_AFTER_SECONDS) });
   }
 
   const match = IMF_FIXDATE_RE.exec(trimmed);
@@ -59,7 +62,10 @@ export function parseRetryAfter(
       { overflow: 'reject' },
     );
     const target = plain.toZonedDateTime('UTC').toInstant();
-    const diffMs = Math.max(0, Math.ceil(now.until(target).total({ unit: 'milliseconds' })));
+    const diffMs = Math.min(
+      MAX_RETRY_AFTER_SECONDS * 1000,
+      Math.max(0, Math.ceil(now.until(target).total({ unit: 'milliseconds' }))),
+    );
     return Temporal.Duration.from({ milliseconds: diffMs });
   } catch {
     return undefined;

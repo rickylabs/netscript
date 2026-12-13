@@ -5540,8 +5540,7 @@
         ],
         "packageJson": {
           "dependencies": [
-            "npm:@orpc/contract@^1.17.3",
-            "npm:@orpc/server@^1.17.3"
+            "npm:@orpc/contract@^1.17.3"
           ]
         }
       },

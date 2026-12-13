@@ -1,7 +1,7 @@
 # `@netscript/push-fcm`
 
-Firebase Cloud Messaging (FCM) HTTP v1 push provider adapter for `@netscript/plugin-notifications-core`
-(superseding `#2398`).
+Firebase Cloud Messaging (FCM) HTTP v1 push provider adapter for
+`@netscript/plugin-notifications-core` (superseding `#2398`).
 
 - **Pure WebCrypto RS256 OAuth2:** Signs Google service-account PKCS#8 private keys using
   `crypto.subtle` (`RSASSA-PKCS1-v1_5` + SHA-256), exchanges for bearer access tokens with

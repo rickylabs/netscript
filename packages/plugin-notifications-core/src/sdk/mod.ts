@@ -176,7 +176,12 @@ export interface PluginInboxDataSource<
   readonly unarchive: (ids: readonly string[]) => Promise<void>;
   readonly snooze: (id: string, snoozedUntilIso: string) => Promise<TItem>;
   readonly unsnooze: (id: string) => Promise<TItem>;
-  readonly invokeAction: (id: string, actionId: string, input?: unknown) => Promise<TItem>;
+  readonly invokeAction: (
+    id: string,
+    actionId: string,
+    input?: unknown,
+    actionIdempotencyKey?: string,
+  ) => Promise<TItem>;
   readonly getPreferences: () => Promise<SdkInboxPreferencesDocument>;
   readonly updatePreferences: (
     patch: SdkInboxPreferencesPatch,
@@ -450,6 +455,7 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                 },
                 onUnauthorized: () => {
                   streamController?.abort();
+                  streamController = null;
                 },
                 onResyncRequired: () => {
                   lastCommittedOffset = undefined;
@@ -458,6 +464,12 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
               },
               signal,
             );
+            // Clean EOF/disconnect without throw still backs off to prevent hot reconnect spin
+            if (!signal.aborted) {
+              attempt++;
+              const delay = Math.min(30_000, 1_000 * Math.pow(2, Math.min(attempt, 5)));
+              await new Promise((r) => setTimeout(r, delay));
+            }
           } catch {
             if (signal.aborted) break;
             attempt++;
@@ -546,13 +558,13 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
       return await parseContractInboxItem(contract, res.item);
     },
 
-    invokeAction: async (id, actionId, input) => {
+    invokeAction: async (id, actionId, input, actionIdempotencyKey) => {
       const res = await client.request<{
         readonly item: SdkInboxNotificationItemBase & { readonly payload: unknown };
       }>('POST', '/inbox/actions', {
         notificationId: id,
         actionId,
-        actionIdempotencyKey: `${id}:${actionId}:${crypto.randomUUID()}`,
+        actionIdempotencyKey: actionIdempotencyKey ?? `${id}:${actionId}:${crypto.randomUUID()}`,
         input,
       });
       broadcastIdHint(id);

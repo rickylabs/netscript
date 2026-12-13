@@ -35,10 +35,15 @@ export async function notificationsConsoleSnapshot(
     const providers = await Promise.all(
       ctx.providers.map(async (p) => {
         const health = p.health ? await p.health(signal) : { ok: true, provider: p.provider };
+        const activeEndpoints = await ctx.stores.targets.countActiveEndpointsForCredential(
+          p.provider,
+          'v1',
+          signal,
+        );
         return {
           provider: p.provider,
           ok: health.ok,
-          activeEndpoints: 0,
+          activeEndpoints,
           ...(health.details ? { details: health.details } : {}),
         };
       }),
@@ -88,12 +93,12 @@ export async function notificationsConsoleSnapshot(
         },
       },
     };
-  } catch (err) {
+  } catch {
     return {
       ok: false,
       error: {
         code: 'notifications_snapshot_unavailable',
-        message: err instanceof Error ? err.message : 'Unable to read notifications snapshot.',
+        message: 'Unable to read notifications snapshot.',
       },
     };
   }

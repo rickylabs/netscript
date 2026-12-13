@@ -169,7 +169,7 @@ function validateEndpointForTransport(
   endpoint: string,
   allowlist: readonly string[],
   allowTestLoopback: boolean,
-): { readonly valid: true; readonly origin: string } | {
+): { readonly valid: true; readonly origin: string; readonly normalizedUrl: string } | {
   readonly valid: false;
   readonly reason: string;
 } {
@@ -178,7 +178,7 @@ function validateEndpointForTransport(
     allowLoopbackForTesting: allowTestLoopback,
   });
   return checked.valid
-    ? { valid: true, origin: checked.origin }
+    ? { valid: true, origin: checked.origin, normalizedUrl: checked.url.href }
     : { valid: false, reason: checked.reason };
 }
 
@@ -227,9 +227,8 @@ export function buildWebPushProvider(
       if (!keyCheck.valid) {
         return { valid: false, reason: keyCheck.reason };
       }
-      const addressDigest = await sha256Hex(
-        `webpush:${address.endpoint}:${address.keys.p256dh}`,
-      );
+      // Hash normalized URL only (not p256dh) so key rotation on the same endpoint triggers gen+1
+      const addressDigest = await sha256Hex(`webpush:${urlCheck.normalizedUrl}`);
       return {
         valid: true,
         addressDigest,
@@ -357,6 +356,20 @@ export function buildWebPushProvider(
             relayOrigin,
           };
         }
+        // Pre-send DNS / connection-refused errors never transmitted bytes -> retryable transient
+        if (
+          msg.includes('connection refused') ||
+          msg.includes('dns') ||
+          msg.includes('failed to lookup') ||
+          msg.includes('name or service not known')
+        ) {
+          return {
+            status: 'transient_error',
+            provider: 'webpush',
+            reasonCode: 'connect_failed',
+            relayOrigin,
+          };
+        }
         return {
           status: 'ambiguous_outcome',
           provider: 'webpush',
@@ -412,7 +425,7 @@ export function buildWebPushProvider(
         };
       }
 
-      if (httpStatus === 401 || httpStatus === 403) {
+      if (httpStatus === 401) {
         return {
           status: 'invalid_config',
           provider: 'webpush',
@@ -421,6 +434,30 @@ export function buildWebPushProvider(
           attribution: 'credential',
           relayOrigin,
         };
+      }
+
+      if (httpStatus === 403) {
+        // H7: Relays commonly return 403 for a single mismatched subscription/applicationServerKey;
+        // attribute to target unless the relay explicitly identifies a VAPID credential error.
+        const lower403 = rawBody.toLowerCase();
+        const isVapidCredErr = lower403.includes('vapid') || lower403.includes('jwt');
+        return isVapidCredErr
+          ? {
+            status: 'invalid_config',
+            provider: 'webpush',
+            httpStatus,
+            reasonCode: 'vapid_auth_rejected',
+            attribution: 'credential',
+            relayOrigin,
+          }
+          : {
+            status: 'invalid_target',
+            provider: 'webpush',
+            httpStatus,
+            reasonCode: 'subscription_forbidden',
+            attribution: 'target',
+            relayOrigin,
+          };
       }
 
       if (httpStatus === 413) {
