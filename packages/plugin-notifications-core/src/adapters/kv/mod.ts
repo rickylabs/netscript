@@ -185,9 +185,10 @@ function extractRelayOriginFromAddress(provider: string, address: unknown): stri
 }
 
 function formatReverseSortableTimestamp(instant: Temporal.Instant): string {
-  const maxMs = 9_999_999_999_999_999;
-  const inv = Math.max(0, maxMs - instant.epochMilliseconds);
-  return `r_${String(inv).padStart(16, '0')}`;
+  const maxMs = 9_999_999_999_999_999n;
+  const epochMs = BigInt(Math.max(0, instant.epochMilliseconds));
+  const inv = epochMs >= maxMs ? 0n : maxMs - epochMs;
+  return `r_${inv.toString().padStart(16, '0')}`;
 }
 
 function itemBelongsToTab(item: InboxItemRecord, tab: InboxTabId): boolean {
@@ -959,6 +960,8 @@ export function createKvNotificationStores(
     },
 
     settleActionInvocation: async (input) => {
+      // Item 9: Reject empty/missing claimToken immediately BEFORE touching any KV keys!
+      if (!input.claimToken) return undefined;
       const itemKey = inboxPrimaryKey(
         input.scope.tenantKey,
         input.scope.recipientKey,
@@ -2659,7 +2662,33 @@ export function createKvNotificationStores(
           ];
           const existingJournal = await kv.get<PersistedOpJournalDto>(existingJournalKey);
           if (existingJournal && existingJournal.value.status !== 'completed') {
-            await applyJournaledOperation(existingJournal.value, idempKey, existingJournalKey);
+            try {
+              await applyJournaledOperation(existingJournal.value, idempKey, existingJournalKey);
+            } catch (err) {
+              if (err instanceof KvAtomicCommitUnconfirmedError) {
+                const latest = await kv.get<PersistedOpJournalDto>(existingJournalKey);
+                if (latest && latest.value.status === 'completed') {
+                  return {
+                    status: 'duplicate_replay',
+                    notificationId: existing.notificationId,
+                  };
+                }
+                if (latest && latest.value.status === 'journaled') {
+                  await atomicCommit(
+                    [{ key: existingJournalKey, versionstamp: latest.versionstamp ?? null }],
+                    [{
+                      type: 'set',
+                      key: existingJournalKey,
+                      value: {
+                        ...latest.value,
+                        status: 'reconciling',
+                      } satisfies PersistedOpJournalDto,
+                    }],
+                  );
+                }
+              }
+              throw err;
+            }
           }
           const verified = await kv.get<PersistedOpJournalDto>(existingJournalKey);
           if (!verified || verified.value.status !== 'completed') {

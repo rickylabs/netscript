@@ -153,12 +153,65 @@ function projectOutcomeToWire(outcome: DeliveryOutcome): {
   };
 }
 
+type TestSendWireOutcome = {
+  readonly status: string;
+  readonly provider?: string;
+  readonly httpStatus?: number;
+  readonly reasonCode?: string;
+};
+
+const inFlightTestSendsByStore = new WeakMap<
+  NotificationStores,
+  Map<string, Promise<TestSendWireOutcome>>
+>();
+
 /**
  * Execute a test push through the fenced delivery path: checks active status, endpoint
  * generation parity, live `TargetAuthorityVerifierPort` authorization, optional rate budget,
  * and writes a redacted ledger audit entry (`S-H4`).
  */
 async function executeFencedTestPush(options: {
+  readonly context: NotificationsRouterContext;
+  readonly tenantKey: string;
+  readonly bindingId: string;
+  readonly idempotencyKey: string;
+  readonly dryRun?: boolean;
+  readonly requiredOwnerPrincipalId?: string;
+  readonly errors: {
+    readonly NOT_FOUND: (opts: {
+      readonly message?: string;
+      readonly data: { readonly resourceType: string; readonly resourceId: string };
+    }) => Error;
+    readonly FORBIDDEN: (opts: { readonly data: { readonly reason: string } }) => Error;
+    readonly RATE_LIMITED: (
+      opts: { readonly data: { readonly retryAfterSeconds?: number } },
+    ) => Error;
+  };
+}): Promise<TestSendWireOutcome> {
+  const mode = options.dryRun ? 'dry' : 'live';
+  const singleFlightKey =
+    `${options.tenantKey}\0${mode}\0${options.bindingId}\0${options.idempotencyKey}`;
+  let storeMap = inFlightTestSendsByStore.get(options.context.stores);
+  if (!storeMap) {
+    storeMap = new Map();
+    inFlightTestSendsByStore.set(options.context.stores, storeMap);
+  }
+  const existingInFlight = storeMap.get(singleFlightKey);
+  if (existingInFlight) {
+    return await existingInFlight;
+  }
+  const runPromise = executeFencedTestPushCore(options);
+  storeMap.set(singleFlightKey, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    if (storeMap.get(singleFlightKey) === runPromise) {
+      storeMap.delete(singleFlightKey);
+    }
+  }
+}
+
+async function executeFencedTestPushCore(options: {
   readonly context: NotificationsRouterContext;
   readonly tenantKey: string;
   readonly bindingId: string;
@@ -235,12 +288,6 @@ async function executeFencedTestPush(options: {
   const deliveryId = await sha256Hex(`test:${tenantKey}:${mode}:${binding.id}:${idempotencyKey}`);
   const notificationId = `test_${deliveryId.slice(0, 16)}`;
 
-  type TestSendWireOutcome = {
-    readonly status: string;
-    readonly provider?: string;
-    readonly httpStatus?: number;
-    readonly reasonCode?: string;
-  };
   type TestSendIdemRecord =
     | { readonly status: 'in_progress'; readonly claimedAtMs: number }
     | { readonly status: 'completed'; readonly outcome: TestSendWireOutcome };
@@ -289,15 +336,14 @@ async function executeFencedTestPush(options: {
       if (claimRes.ok) {
         ownsReservation = true;
       } else {
-        // Another concurrent caller owns this (tenant, mode, binding, idempotencyKey) — wait for
-        // its completed outcome instead of issuing a second provider call!
-        for (let wait = 0; wait < 40; wait++) {
+        // Cross-process duplicate — poll KV up to 10s for the winner's completed outcome
+        for (let wait = 0; wait < 400; wait++) {
           const cur = await context.kv.get<TestSendIdemRecord>(idemKey);
           if (cur?.value.status === 'completed') {
             return cur.value.outcome;
           }
           if (!cur) break;
-          await new Promise<void>((r) => setTimeout(r, 15));
+          await new Promise<void>((r) => setTimeout(r, 25));
         }
         const ledgerReplay = await readLedgerReplay();
         if (ledgerReplay) return ledgerReplay;
@@ -308,6 +354,13 @@ async function executeFencedTestPush(options: {
         };
       }
     } else {
+      if (existing?.value.status === 'in_progress') {
+        return {
+          status: 'deferred',
+          provider: endpoint.provider,
+          reasonCode: 'idempotency_in_progress',
+        };
+      }
       await context.kv.set(
         idemKey,
         {

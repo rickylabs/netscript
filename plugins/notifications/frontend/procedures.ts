@@ -32,17 +32,29 @@ export async function notificationsConsoleSnapshot(
   ctx: NotificationsDevToolsProcedureContext,
   signal?: AbortSignal,
 ): Promise<DevToolsProcedureResult<NotificationsConsoleData>> {
-  const tenantKey = ctx.tenantKey?.trim();
-  if (!tenantKey || tenantKey === '*' || /[\s\0]/.test(tenantKey)) {
+  const rawTenantKey = ctx.tenantKey;
+  const hasControlOrWhitespace = typeof rawTenantKey === 'string' &&
+    Array.from(rawTenantKey).some((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      return code <= 0x20 || code === 0x7f || /\s/.test(ch);
+    });
+  if (
+    typeof rawTenantKey !== 'string' ||
+    rawTenantKey.length === 0 ||
+    rawTenantKey === '*' ||
+    rawTenantKey !== rawTenantKey.trim() ||
+    hasControlOrWhitespace
+  ) {
     return {
       ok: false,
       error: {
         code: 'notifications_tenant_scope_required',
         message:
-          'A concrete host-derived tenantKey (non-empty, non-wildcard) is required for notifications snapshot queries.',
+          'A concrete host-derived tenantKey (non-empty, non-wildcard, no padding or control characters) is required for notifications snapshot queries.',
       },
     };
   }
+  const tenantKey = rawTenantKey;
   try {
     const providers = await Promise.all(
       ctx.providers.map(async (p) => {

@@ -250,6 +250,14 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
     tenantKey: '*',
   });
   assertEquals(wildcardTenant.ok, false);
+  for (const badTenant of [' tenant-a ', 'tenant-a\u0001', 'tenant-a\u007f']) {
+    const res = await notificationsConsoleSnapshot({
+      stores,
+      providers: [MOCK_PUSH_PROVIDER],
+      tenantKey: badTenant,
+    });
+    assertEquals(res.ok, false, `Expected tenantKey ${JSON.stringify(badTenant)} to be rejected`);
+  }
 
   // Scoped snapshot whitelists safe provider health status & isolates tenant endpoint counts
   const snap = await notificationsConsoleSnapshot({
@@ -1415,4 +1423,83 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
     false,
     'Sliding window must reject calls 1ms apart across minute boundary',
   );
+
+  // Item 8: Non-atomic KV adapter still deduplicates concurrent identical test-sends (provider called ONCE!)
+  const memBacking = new MemoryKvAdapter();
+  const nonAtomicKv = {
+    get: <T = unknown>(k: Parameters<MemoryKvAdapter['get']>[0]) => memBacking.get<T>(k),
+    set: (k: Parameters<MemoryKvAdapter['set']>[0], v: unknown) => memBacking.set(k, v),
+    delete: (k: Parameters<MemoryKvAdapter['delete']>[0]) => memBacking.delete(k),
+    has: (k: Parameters<MemoryKvAdapter['has']>[0]) => memBacking.has(k),
+    list: <T = unknown>(o: Parameters<MemoryKvAdapter['list']>[0]) => memBacking.list<T>(o),
+    close: () => memBacking.close(),
+    [Symbol.asyncDispose]: () => memBacking[Symbol.asyncDispose](),
+  };
+  let nonAtomicCalls = 0;
+  const nonAtomicProvider = registerPushProvider({
+    provider: 'mockpush',
+    addressSchema: z.object({ endpoint: z.string().url() }),
+    validateAddress: (addr) =>
+      Promise.resolve({
+        valid: true,
+        addressDigest: `dig_${addr.endpoint}`,
+        credentialVersion: 'v1',
+      }),
+    send: async () => {
+      nonAtomicCalls++;
+      await new Promise<void>((r) => setTimeout(r, 30));
+      return {
+        status: 'accepted' as const,
+        provider: 'mockpush',
+        relayOrigin: 'https://relay.example.test',
+        httpStatus: 201,
+        acceptedAt: clock.now(),
+      };
+    },
+    health: () => Promise.resolve({ ok: true, provider: 'mockpush' }),
+  });
+  const nonAtomicStores = createKvNotificationStores(memBacking);
+  const naReg = await nonAtomicStores.targets.registerEndpointAndBinding({
+    tenantKey: 'default',
+    provider: 'mockpush',
+    addressDigest: 'dig-na',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/na' },
+    owner: { type: 'principal', principalId: 'u-na', sessionId: 's-na' },
+    deviceId: 'd-na',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+  assert(naReg.ok);
+  const nonAtomicApp = createNotificationsServiceApp({
+    kv: nonAtomicKv,
+    stores: nonAtomicStores,
+    providers: [nonAtomicProvider],
+    clock,
+    authenticator: TEST_AUTHENTICATOR,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+  const [na1, na2] = await Promise.all([
+    nonAtomicApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bindingId: naReg.binding.id,
+        confirmed: true,
+        idempotencyKey: 'na-k1',
+      }),
+    }),
+    nonAtomicApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+      method: 'POST',
+      headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        bindingId: naReg.binding.id,
+        confirmed: true,
+        idempotencyKey: 'na-k1',
+      }),
+    }),
+  ]);
+  assertEquals(na1.status, 200);
+  assertEquals(na2.status, 200);
+  assertEquals(nonAtomicCalls, 1, 'Non-atomic KV concurrent test-sends must invoke provider once');
 });

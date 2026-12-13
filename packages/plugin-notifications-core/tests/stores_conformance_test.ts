@@ -1366,4 +1366,120 @@ Deno.test('Sol 6.2 Final Verify (Items 6, 9, 13, 15): reservation CAS throw, emp
     await stores.targets.countActiveEndpointsForCredential('webpush', 'v1', undefined, 'tenant-a'),
     1,
   );
+
+  // Item 9: Empty claimToken MUST execute ZERO KV reads!
+  let kvGetsOnEmptyToken = 0;
+  const readCountingKv: KvStore = {
+    get: <T = unknown>(k: Parameters<KvStore['get']>[0]) => {
+      kvGetsOnEmptyToken++;
+      return kv.get<T>(k);
+    },
+    set: (k, v, o) => kv.set(k, v, o),
+    delete: (k) => kv.delete(k),
+    has: (k) => kv.has(k),
+    list: <T = unknown>(o: Parameters<KvStore['list']>[0]) => kv.list<T>(o),
+    atomic: (c, m) => kv.atomic!(c, m),
+    close: () => kv.close(),
+    [Symbol.asyncDispose]: () => kv[Symbol.asyncDispose](),
+  };
+  const rcStores = createKvNotificationStores(readCountingKv);
+  const emptyRes = await rcStores.inbox.settleActionInvocation({
+    scope,
+    notificationId: 'ntf-any',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-any',
+    claimToken: '',
+    state: 'failed',
+    now,
+  });
+  assertEquals(emptyRes, undefined);
+  assertEquals(kvGetsOnEmptyToken, 0, 'Empty claimToken must short-circuit before any KV reads');
+
+  // Item 13: Real DenoKvAdapter 1ms precision in reverse-sorted global ledger index!
+  const realDenoKv = await Deno.openKv(':memory:');
+  try {
+    const realStores = createKvNotificationStores(new DenoKvAdapter(realDenoKv));
+    await realStores.ledger.appendAttempt({
+      id: 'att-older',
+      deliveryId: 'd-older',
+      notificationId: 'n-1',
+      tenantKey: 'tenant-a',
+      recipientDigest: 'dig',
+      channel: 'push',
+      provider: 'webpush',
+      outcomeStatus: 'accepted',
+      attemptNumber: 1,
+      recordedAt: now,
+    });
+    await realStores.ledger.appendAttempt({
+      id: 'att-newer',
+      deliveryId: 'd-newer',
+      notificationId: 'n-2',
+      tenantKey: 'tenant-a',
+      recipientDigest: 'dig',
+      channel: 'push',
+      provider: 'webpush',
+      outcomeStatus: 'accepted',
+      attemptNumber: 1,
+      recordedAt: now.add({ milliseconds: 1 }),
+    });
+    const newest = await realStores.ledger.listAttempts({ limit: 1 });
+    assertEquals(newest.entries.length, 1);
+    assertEquals(newest.entries[0].id, 'att-newer');
+  } finally {
+    realDenoKv.close();
+  }
+
+  // Item 6: Retrying an existing `journaled` op under KvAtomicCommitUnconfirmedError marks `reconciling` and rethrows!
+  const retryBaseKv = new MemoryKvAdapter();
+  let failRetryApply = false;
+  let throwUnconfirmedOnRetry = false;
+  const retryFaultKv: KvStore = {
+    get: <T = unknown>(k: Parameters<KvStore['get']>[0]) => retryBaseKv.get<T>(k),
+    set: (k, v, o) => retryBaseKv.set(k, v, o),
+    delete: (k) => retryBaseKv.delete(k),
+    has: (k) => retryBaseKv.has(k),
+    list: <T = unknown>(o: Parameters<KvStore['list']>[0]) => retryBaseKv.list<T>(o),
+    atomic: async (c, m) => {
+      if (failRetryApply && c.some((chk) => chk.key[1] === 'op_journal')) {
+        return { ok: false };
+      }
+      if (throwUnconfirmedOnRetry && c.some((chk) => chk.key[1] === 'op_journal')) {
+        throwUnconfirmedOnRetry = false;
+        throw new KvAtomicCommitUnconfirmedError('execution_unconfirmed');
+      }
+      return await retryBaseKv.atomic(c, m);
+    },
+    close: () => retryBaseKv.close(),
+    [Symbol.asyncDispose]: () => retryBaseKv[Symbol.asyncDispose](),
+  };
+  const retryStores = createKvNotificationStores(retryFaultKv);
+  const retryOp = {
+    opId: 'op-retry-unc',
+    tenantKey: DEFAULT_TENANT_KEY,
+    namespace: 'send' as const,
+    idempotencyKey: 'idem-retry-unc',
+    requestFingerprint: 'fp-retry-unc',
+    notificationId: 'ntf-retry-unc',
+    now,
+  };
+  // Reserve op cleanly, then reset journal back to 'journaled' to simulate a retry against a journaled reservation
+  failRetryApply = true;
+  await assertRejects(() => retryStores.unitOfWork.commitNotificationOperation(retryOp), Error);
+  failRetryApply = false;
+  for await (
+    const row of retryBaseKv.list<{ status: string }>({ prefix: ['ns_notif', 'op_journal'] })
+  ) {
+    await retryBaseKv.set(row.key, { ...row.value, status: 'journaled' });
+  }
+  throwUnconfirmedOnRetry = true;
+  await assertRejects(
+    () => retryStores.unitOfWork.commitNotificationOperation(retryOp),
+    KvAtomicCommitUnconfirmedError,
+  );
+  for await (
+    const row of retryBaseKv.list<{ status: string }>({ prefix: ['ns_notif', 'op_journal'] })
+  ) {
+    assertEquals(row.value.status, 'reconciling');
+  }
 });
