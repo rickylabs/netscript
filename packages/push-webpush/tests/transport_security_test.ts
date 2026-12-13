@@ -269,3 +269,91 @@ Deno.test('Loopback E2E: encrypted Declarative Web Push, ES256 VAPID verificatio
     await server.shutdown();
   }
 });
+
+Deno.test('S-H7: custom Web Push relay allowlist requires ipPinned customOriginTransport', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const vapid = await generateVapidKeyPair();
+
+  let threw = false;
+  try {
+    createWebPushProvider({
+      publicKey: vapid.publicKey,
+      privateKey: vapid.privateKey,
+      subject: 'mailto:push@example.test',
+      appOrigin: 'https://app.example.test',
+      additionalRelayAllowlist: ['push.custom-relay.example'],
+      clock,
+    });
+  } catch (err) {
+    threw = err instanceof TypeError && err.message.includes('ipPinned');
+  }
+  assertEquals(
+    threw,
+    true,
+    'Custom relay allowlist without ipPinned transport MUST throw TypeError',
+  );
+
+  // With explicit ipPinned customOriginTransport, construction succeeds and routes through it
+  let customTransportCalled = false;
+  const provider = createWebPushProvider({
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    additionalRelayAllowlist: ['push.custom-relay.example'],
+    customOriginTransport: {
+      ipPinned: true,
+      fetch: () => {
+        customTransportCalled = true;
+        return Promise.resolve(new Response(null, { status: 201 }));
+      },
+    },
+    clock,
+  });
+  const subMat = await createSubscriberKeyMaterial();
+  const out = await provider.sendUnknown({
+    deliveryId: 'dlv-custom-1',
+    idempotencyKey: 'idem-custom-1',
+    endpointGeneration: 1,
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.custom-relay.example/sub/1', keys: subMat.keys },
+    payload: { mode: 'standard', title: 'Custom relay test' },
+    ttlSeconds: 60,
+    effectiveDeadline: clock.now().add({ seconds: 60 }),
+    urgency: 'normal',
+  });
+  assertEquals(out.status, 'accepted');
+  assertEquals(customTransportCalled, true);
+});
+
+Deno.test('S-H8: Web Push recomputes TTL right before transport and suppresses expired intent without calling fetch', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const vapid = await generateVapidKeyPair();
+  const subMat = await createSubscriberKeyMaterial();
+  let fetchCalled = false;
+  const provider = createWebPushProvider({
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    clock,
+    fetch: () => {
+      fetchCalled = true;
+      return Promise.resolve(new Response(null, { status: 201 }));
+    },
+  });
+
+  const out = await provider.sendUnknown({
+    deliveryId: 'dlv-expired-1',
+    idempotencyKey: 'idem-expired-1',
+    endpointGeneration: 1,
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ttl-recheck', keys: subMat.keys },
+    payload: { mode: 'standard', title: 'Should not send' },
+    ttlSeconds: 60,
+    effectiveDeadline: clock.now().subtract({ seconds: 1 }),
+    urgency: 'normal',
+  });
+  assertEquals(out.status, 'suppressed');
+  assertEquals(fetchCalled, false);
+});

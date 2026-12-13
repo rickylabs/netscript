@@ -2,12 +2,14 @@
  * Notifications background processor child (`plugins/notifications/processor/src/main.ts`).
  *
  * Supervises the four Doctrine-08 loops (`outbox.deliver`, `fanout.expand`, `snooze.resurface`,
- * `retention.prune`) using a shared durable KV store (`B1`), requires a real
- * `TargetAuthorityVerifierPort` (`B2`), and actively probes KV, providers, and verifier readiness
- * at `/health` (`B3`).
+ * `retention.prune`) using the shared durable KV store (`B1` / `S-B1`), keeps work acquisition
+ * strictly disabled until a real `TargetAuthorityVerifierPort` is configured (`B2` / `S-B1`),
+ * and actively probes the ACTUAL backing stores, KV, and providers at `/health` (`B3`).
  *
  * @module
  */
+
+import '@netscript/kv/redis';
 
 import { type KvStore, MemoryKvAdapter } from '@netscript/kv';
 import type { JsonObject } from '@netscript/plugin-notifications-core/contract';
@@ -24,8 +26,15 @@ import {
   type NotificationGateway,
   type NotificationProcessor,
 } from '@netscript/plugin-notifications-core/server';
-import { resolveConfiguredProvidersFromEnv } from '../../services/src/main.ts';
+import {
+  resolveConfiguredProvidersFromEnv,
+  resolveHostAuthorityVerifierFromEnv,
+} from '../../services/src/main.ts';
 import { openNotificationsKvStore } from '../../services/src/store.ts';
+import {
+  createNotificationsStreamsPublisher,
+  isDurableStreamsConfigured,
+} from '../../services/src/streams.ts';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
 
 /** Readiness payload reported at `/health` by the notifications background child. */
@@ -54,11 +63,13 @@ export interface CreateNotificationsProcessorRuntimeOptions {
   readonly providers?: readonly RegisteredPushProvider[];
   /** Injectable clock port. */
   readonly clock?: NotificationClockPort;
-  /** Authoritative live verifier (REQUIRED for `/health` readiness; fail-closed if omitted). */
+  /** Authoritative live verifier (REQUIRED for `/health` readiness & loop start; fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
   /** Optional notification gateway wired into `fanout.expand` subscriber dispatch (`H5`). */
   // deno-lint-ignore no-explicit-any
   readonly gateway?: NotificationGateway<any>;
+  /** Optional explicit Durable Streams publisher for snooze resurface events. */
+  readonly eventPublisher?: ReturnType<typeof createNotificationsStreamsPublisher>;
 }
 
 /** Supervised notifications background child runtime handle. */
@@ -67,7 +78,7 @@ export interface NotificationsProcessorRuntime {
   readonly processor: NotificationProcessor;
   /** Live-probing health check HTTP handler serving `/health`. */
   readonly fetchHealth: (request: Request) => Promise<Response>;
-  /** Start background loops and transition `/health` to `ready` (when verifier is configured). */
+  /** Start background loops ONLY when required dependencies (authorityVerifier) are ready. */
   readonly start: (intervalMs?: number) => void;
   /** Drain and stop background loops cleanly. */
   readonly stop: (drainTimeoutMs?: number) => Promise<void>;
@@ -82,6 +93,7 @@ const FAIL_CLOSED_VERIFIER: TargetAuthorityVerifierPort = {
 export function createNotificationsProcessorRuntime(
   options: CreateNotificationsProcessorRuntimeOptions = {},
 ): NotificationsProcessorRuntime {
+  const customStoresInjected = options.stores !== undefined;
   const kv = options.kv ?? new MemoryKvAdapter();
   const stores = options.stores ?? createKvNotificationStores(kv);
   const clock: NotificationClockPort = options.clock ?? {
@@ -98,6 +110,7 @@ export function createNotificationsProcessorRuntime(
     clock,
     authorityVerifier: options.authorityVerifier ?? FAIL_CLOSED_VERIFIER,
     circuitBreaker,
+    ...(options.eventPublisher ? { eventPublisher: options.eventPublisher } : {}),
     ...(options.gateway
       ? {
         onFanoutSubscriber: async (entry, signal) => {
@@ -170,12 +183,16 @@ export function createNotificationsProcessorRuntime(
         return new Response('Not Found', { status: 404 });
       }
 
-      // Actively probe KV store & registered push providers (B3)
-      let kvOk = true;
+      // B3: Actively probe the ACTUAL backing store (injected `stores` OR backing `kv`) & providers
+      let storeOk = true;
       try {
-        await kv.get(['ns_notif_proc_health_probe']);
+        if (customStoresInjected) {
+          await stores.outbox.listPendingFanoutTasks(1);
+        } else {
+          await kv.get(['ns_notif_proc_health_probe']);
+        }
       } catch {
-        kvOk = false;
+        storeOk = false;
       }
 
       const providerChecks = await Promise.all(
@@ -187,15 +204,15 @@ export function createNotificationsProcessorRuntime(
       );
       const providersOk = providerChecks.every((c) => c.ok);
       const registryReady = started && verifierConfigured;
-      const dependencyReady = kvOk && providersOk;
+      const dependencyReady = storeOk && providersOk;
       const isReady = state === 'ready' && registryReady && dependencyReady;
 
       const reason = !started
         ? 'not_started'
         : !verifierConfigured
         ? 'authority_verifier_missing'
-        : !kvOk
-        ? 'kv_unreachable'
+        : !storeOk
+        ? 'store_unreachable'
         : !providersOk
         ? 'provider_unhealthy'
         : undefined;
@@ -213,9 +230,12 @@ export function createNotificationsProcessorRuntime(
 
     start: (intervalMs = 2_000) => {
       started = true;
-      if (verifierConfigured) {
-        state = 'ready';
+      // S-B1 / B2: NEVER acquire or suppress outbox work while authorityVerifier is absent!
+      if (!verifierConfigured) {
+        state = 'starting';
+        return;
       }
+      state = 'ready';
       processor.start(intervalMs);
     },
 
@@ -237,7 +257,17 @@ if (import.meta.main) {
   };
   const { kv } = await openNotificationsKvStore({ env });
   const providers = resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
-  const runtime = createNotificationsProcessorRuntime({ clock, kv, providers });
+  const authorityVerifier = resolveHostAuthorityVerifierFromEnv(env);
+  const eventPublisher = isDurableStreamsConfigured(env)
+    ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
+    : undefined;
+  const runtime = createNotificationsProcessorRuntime({
+    clock,
+    kv,
+    providers,
+    ...(authorityVerifier ? { authorityVerifier } : {}),
+    ...(eventPublisher ? { eventPublisher } : {}),
+  });
   runtime.start();
   Deno.serve({ port }, runtime.fetchHealth);
 }

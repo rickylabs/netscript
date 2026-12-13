@@ -51,6 +51,15 @@ const notificationsManifest = definePlugin(
       loader: './contracts/v1/mod.ts',
     },
   ])
+  .withSdkClients([
+    {
+      protocol: { family: 'netscript.sdk-client', major: 1 },
+      id: '@netscript/plugin-notifications:client',
+      module: '@netscript/plugin-notifications-core/sdk',
+      export: 'createNotificationsSdkClientContribution',
+      targets: ['browser', 'server'],
+    },
+  ])
   .withRuntimeConfigTopics([
     {
       name: 'notifications',

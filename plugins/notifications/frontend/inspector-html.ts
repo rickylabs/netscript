@@ -2,7 +2,10 @@
  * Standalone HTML asset module for the authorized interactive MCP App Notification & Push
  * Inspector (`ui://netscript-notifications/inspector`).
  *
- * Zero external CDN dependencies, zero unredacted secrets, strict CSP compatible.
+ * Binds all advertised workflows (`notifications:operatorListLedger`,
+ * `notifications:operatorSimulateWindow`, `notifications:operatorSendTest`) to the host-authorized
+ * `window.parent.postMessage` JSON-RPC bridge with zero external CDN dependencies, zero unredacted
+ * secrets, explicit live-send confirmation, and strict CSP compatibility (`S-M3`).
  *
  * @module
  */
@@ -26,11 +29,14 @@ const inspectorHtml: string = `<!doctype html>
     section[hidden] { display: none; }
     table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
     th, td { text-align: left; padding: 8px; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
-    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; }
-    form { display: grid; gap: 12px; max-width: 480px; }
+    code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; }
+    form { display: grid; gap: 12px; max-width: 520px; margin-bottom: 12px; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
     label { display: grid; gap: 4px; font-size: 0.875rem; }
     input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; }
-    .notice { font-size: 0.8125rem; opacity: 0.8; margin-top: 8px; }
+    button[type="submit"], button.action { padding: 7px 14px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: color-mix(in srgb, CanvasText 8%, transparent); color: inherit; cursor: pointer; font-weight: 500; }
+    .notice { font-size: 0.8125rem; opacity: 0.85; margin-top: 8px; }
+    .checkbox-row { display: flex; align-items: center; gap: 8px; }
   </style>
 </head>
 <body>
@@ -50,21 +56,38 @@ const inspectorHtml: string = `<!doctype html>
 
   <section id="panel-ledger" role="tabpanel">
     <p class="notice">Shows redacted delivery attempts only. Raw subscription URLs, p256dh/auth keys, FCM tokens, and PII are never exposed.</p>
+    <form id="ledger-filter-form" class="filters">
+      <label>Channel
+        <select name="channel">
+          <option value="">All</option>
+          <option value="in_app">In-app</option>
+          <option value="push">Push</option>
+        </select>
+      </label>
+      <label>Provider
+        <input name="provider" placeholder="webpush / fcm" />
+      </label>
+      <label>Outcome
+        <input name="outcomeStatus" placeholder="accepted / deferred / suppressed" />
+      </label>
+      <button type="submit">Refresh Ledger</button>
+    </form>
     <table>
       <thead>
         <tr><th>Delivery</th><th>Channel</th><th>Provider</th><th>Outcome</th><th>HTTP</th><th>TTL</th></tr>
       </thead>
       <tbody id="ledger-rows">
-        <tr><td colspan="6">Connect to host procedure <code>notifications:operatorListLedger</code> to inspect attempts.</td></tr>
+        <tr><td colspan="6">Loading redacted ledger via <code>notifications:operatorListLedger</code>...</td></tr>
       </tbody>
     </table>
   </section>
 
   <section id="panel-simulator" role="tabpanel" hidden>
     <form id="sim-form">
-      <label>IANA Time Zone <input name="timeZone" value="Europe/Zurich" required /></label>
-      <label>Evaluation Instant (ISO-8601) <input name="atIso" value="2026-03-29T01:30:00Z" required /></label>
+      <label>IANA Time Zone <input name="timeZone" value="America/New_York" required /></label>
+      <label>Evaluation Instant (ISO-8601) <input name="atIso" value="2027-11-07T05:00:00Z" required /></label>
       <label>TTL Seconds <input name="ttlSeconds" type="number" min="1" value="3600" required /></label>
+      <label>Transit Skew Allowance Seconds <input name="transitSkewAllowanceSeconds" type="number" min="0" value="0" /></label>
       <button type="submit">Simulate Delivery Window</button>
     </form>
     <pre id="sim-output" class="notice"></pre>
@@ -73,10 +96,176 @@ const inspectorHtml: string = `<!doctype html>
   <section id="panel-test-send" role="tabpanel" hidden>
     <form id="test-form">
       <label>Target Binding ID <input name="bindingId" placeholder="bnd_..." required /></label>
-      <button type="submit">Request Host Confirmation &amp; Send Test</button>
+      <label class="checkbox-row">
+        <input type="checkbox" name="dryRun" /> Dry-run only (do not transmit to relay)
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" name="confirmed" /> I confirm sending a live lock-screen test push (audited to ledger)
+      </label>
+      <button type="submit">Invoke Host-Authorized Test Push</button>
     </form>
     <pre id="test-output" class="notice"></pre>
   </section>
+
+  <script>
+    (() => {
+      const pending = new Map();
+      let seq = 0;
+      const statusBadge = document.getElementById('host-status');
+
+      window.addEventListener('message', (event) => {
+        const msg = event.data;
+        if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+        const entry = pending.get(msg.id);
+        if (!entry) return;
+        pending.delete(msg.id);
+        if (msg.error) {
+          if (statusBadge) statusBadge.textContent = 'Host denied';
+          entry.reject(new Error(msg.error.message || 'Host denied procedure'));
+        } else {
+          if (statusBadge) statusBadge.textContent = 'Host authorized';
+          entry.resolve(msg.result);
+        }
+      });
+
+      function invokeHostProcedure(procedure, input) {
+        return new Promise((resolve, reject) => {
+          const id = 'ns-insp-' + (++seq);
+          const timer = setTimeout(() => {
+            pending.delete(id);
+            if (statusBadge) statusBadge.textContent = 'Disconnected';
+            reject(new Error('Host RPC bridge timed out for ' + procedure));
+          }, 15000);
+          pending.set(id, {
+            resolve: (val) => { clearTimeout(timer); resolve(val); },
+            reject: (err) => { clearTimeout(timer); reject(err); },
+          });
+          window.parent.postMessage(
+            { jsonrpc: '2.0', id, method: 'netscript.procedure.call', params: { procedure, input } },
+            '*',
+          );
+        });
+      }
+
+      document.querySelectorAll('.tabs button[data-panel]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-panel');
+          document.querySelectorAll('.tabs button[data-panel]').forEach((b) => {
+            b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
+          });
+          document.querySelectorAll('section[role="tabpanel"]').forEach((sec) => {
+            sec.hidden = sec.id !== 'panel-' + target;
+          });
+        });
+      });
+
+      function renderLedgerRows(entries) {
+        const tbody = document.getElementById('ledger-rows');
+        if (!tbody) return;
+        tbody.textContent = '';
+        if (!entries || entries.length === 0) {
+          const tr = document.createElement('tr');
+          const td = document.createElement('td');
+          td.colSpan = 6;
+          td.textContent = 'No redacted delivery attempts matched the current filters.';
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+          return;
+        }
+        for (const e of entries) {
+          const tr = document.createElement('tr');
+          const cols = [
+            e.deliveryId || '',
+            e.channel || '',
+            e.provider || 'inbox',
+            e.outcomeStatus || '',
+            e.httpStatus !== undefined ? String(e.httpStatus) : '-',
+            e.ttlSeconds !== undefined ? String(e.ttlSeconds) + 's' : '-',
+          ];
+          cols.forEach((val, idx) => {
+            const td = document.createElement('td');
+            if (idx === 0 || idx === 2) td.className = 'mono';
+            td.textContent = val;
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        }
+      }
+
+      const ledgerForm = document.getElementById('ledger-filter-form');
+      if (ledgerForm) {
+        ledgerForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const fd = new FormData(ledgerForm);
+          const input = { limit: 50 };
+          const channel = String(fd.get('channel') || '').trim();
+          const provider = String(fd.get('provider') || '').trim();
+          const outcomeStatus = String(fd.get('outcomeStatus') || '').trim();
+          if (channel) input.channel = channel;
+          if (provider) input.provider = provider;
+          if (outcomeStatus) input.outcomeStatus = outcomeStatus;
+          try {
+            const res = await invokeHostProcedure('notifications:operatorListLedger', input);
+            renderLedgerRows(res && res.entries ? res.entries : []);
+          } catch (err) {
+            renderLedgerRows([]);
+            const tbody = document.getElementById('ledger-rows');
+            if (tbody && tbody.firstChild && tbody.firstChild.firstChild) {
+              tbody.firstChild.firstChild.textContent = err instanceof Error ? err.message : 'Unable to load ledger';
+            }
+          }
+        });
+      }
+
+      const simForm = document.getElementById('sim-form');
+      const simOutput = document.getElementById('sim-output');
+      if (simForm && simOutput) {
+        simForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const fd = new FormData(simForm);
+          const input = {
+            timeZone: String(fd.get('timeZone') || '').trim(),
+            atIso: String(fd.get('atIso') || '').trim(),
+            ttlSeconds: Number(fd.get('ttlSeconds') || 3600),
+            transitSkewAllowanceSeconds: Number(fd.get('transitSkewAllowanceSeconds') || 0),
+          };
+          try {
+            const res = await invokeHostProcedure('notifications:operatorSimulateWindow', input);
+            simOutput.textContent = JSON.stringify(res, null, 2);
+          } catch (err) {
+            simOutput.textContent = err instanceof Error ? err.message : 'Simulation failed';
+          }
+        });
+      }
+
+      const testForm = document.getElementById('test-form');
+      const testOutput = document.getElementById('test-output');
+      if (testForm && testOutput) {
+        testForm.addEventListener('submit', async (ev) => {
+          ev.preventDefault();
+          const fd = new FormData(testForm);
+          const dryRun = fd.get('dryRun') === 'on';
+          const confirmed = fd.get('confirmed') === 'on';
+          if (!dryRun && !confirmed) {
+            testOutput.textContent = 'Confirm the live lock-screen audit checkbox or select Dry-run.';
+            return;
+          }
+          const input = {
+            bindingId: String(fd.get('bindingId') || '').trim(),
+            dryRun,
+            confirmed,
+            idempotencyKey: 'insp-' + Date.now(),
+          };
+          try {
+            const res = await invokeHostProcedure('notifications:operatorSendTest', input);
+            testOutput.textContent = JSON.stringify(res, null, 2);
+          } catch (err) {
+            testOutput.textContent = err instanceof Error ? err.message : 'Test send failed';
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
 `;

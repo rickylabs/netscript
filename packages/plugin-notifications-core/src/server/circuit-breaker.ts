@@ -150,25 +150,35 @@ export function createKvCircuitBreaker(
 
     recordSuccess: async (scope, _now, halfOpenLeaseToken) => {
       const key = keyFor(scope);
-      const entry = await kv.get<PersistedBreakerDto>(key);
-      const dto = entry?.value;
-      if (!dto) return { transitionedFromOpen: false };
-      if (
-        dto.state === 'half_open' &&
-        halfOpenLeaseToken &&
-        dto.halfOpenLeaseToken !== halfOpenLeaseToken
-      ) {
-        return { transitionedFromOpen: false };
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const entry = await kv.get<PersistedBreakerDto>(key);
+        const dto = entry?.value;
+        if (!dto) return { transitionedFromOpen: false };
+        // S-M2: A tokenless or mismatched in-flight success CANNOT close an open or half_open circuit!
+        if (dto.state === 'open') {
+          return { transitionedFromOpen: false };
+        }
+        if (dto.state === 'half_open') {
+          if (!halfOpenLeaseToken || dto.halfOpenLeaseToken !== halfOpenLeaseToken) {
+            return { transitionedFromOpen: false };
+          }
+        }
+        if (dto.state === 'closed' && dto.failureTimestampsMs.length === 0) {
+          return { transitionedFromOpen: false };
+        }
+        const wasHalfOpen = dto.state === 'half_open';
+        const next: PersistedBreakerDto = {
+          _v: 1,
+          scope,
+          state: 'closed',
+          failureTimestampsMs: [],
+        };
+        const committed = await casSet(key, entry?.versionstamp ?? null, next);
+        if (committed) {
+          return { transitionedFromOpen: wasHalfOpen };
+        }
       }
-      const wasNotClosed = dto.state !== 'closed';
-      const next: PersistedBreakerDto = {
-        _v: 1,
-        scope,
-        state: 'closed',
-        failureTimestampsMs: [],
-      };
-      await casSet(key, entry?.versionstamp ?? null, next);
-      return { transitionedFromOpen: wasNotClosed };
+      return { transitionedFromOpen: false };
     },
 
     recordCredentialFailure: async (scope, activeEndpointsInScope, now, halfOpenLeaseToken) => {

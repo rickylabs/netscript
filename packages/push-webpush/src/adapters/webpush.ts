@@ -43,6 +43,17 @@ import {
 const TEXT_ENCODER = new TextEncoder();
 const RFC8030_TOPIC_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
+/**
+ * Vetted connection-time IP-pinned transport required whenever custom Web Push relay origins
+ * outside {@linkcode DEFAULT_WEBPUSH_RELAY_ALLOWLIST} are configured (RFC §4.4.2).
+ */
+export interface IpPinnedRelayTransport {
+  /** Explicit attestation that the underlying dialer enforces connection-time public-IP pinning. */
+  readonly ipPinned: true;
+  /** Fetch-compatible transport performing DNS resolution + public-IP pinning at connect time. */
+  readonly fetch: typeof globalThis.fetch;
+}
+
 /** Configuration for {@linkcode createWebPushProvider}. */
 export interface CreateWebPushProviderOptions {
   /** Base64url-encoded 65-byte uncompressed P-256 VAPID public key. */
@@ -59,6 +70,11 @@ export interface CreateWebPushProviderOptions {
   readonly additionalRelayAllowlist?: readonly string[];
   /** Optional override replacing the default relay allowlist (HTTPS public hosts only). */
   readonly relayAllowlist?: readonly string[];
+  /**
+   * Required connection-time IP-pinned transport whenever `additionalRelayAllowlist` or
+   * `relayAllowlist` includes hostnames outside {@linkcode DEFAULT_WEBPUSH_RELAY_ALLOWLIST}.
+   */
+  readonly customOriginTransport?: IpPinnedRelayTransport;
   /** Injectable clock port (zero ambient `Date`). */
   readonly clock: NotificationClockPort;
   /** Optional custom `fetch` implementation. */
@@ -194,6 +210,17 @@ export function buildWebPushProvider(
     ...DEFAULT_WEBPUSH_RELAY_ALLOWLIST,
     ...(options.additionalRelayAllowlist ?? []),
   ];
+  const defaultRelaySet = new Set<string>(DEFAULT_WEBPUSH_RELAY_ALLOWLIST);
+  const customOriginsConfigured = allowlist.some((pattern) => !defaultRelaySet.has(pattern));
+  // S-H7: Custom relay hostnames outside the default vendor allowlist MUST supply a vetted
+  // connection-time IP-pinned transport so DNS rebinding cannot reach private addresses!
+  if (customOriginsConfigured && !allowTestLoopback) {
+    if (!options.customOriginTransport || options.customOriginTransport.ipPinned !== true) {
+      throw new TypeError(
+        'Custom Web Push relay allowlist entries require an explicit ipPinned customOriginTransport.',
+      );
+    }
+  }
 
   let credentialsPromise: Promise<ImportedVapidCredentials> | null = null;
   const vapidCache = createVapidHeaderCache(options.vapidLifetimeSeconds);
@@ -304,11 +331,22 @@ export function buildWebPushProvider(
       const now = options.clock.now();
       const authHeader = await vapidCache.getHeader(relayOrigin, credentials, now);
 
+      // S-H8: Recompute TTL against the skew-adjusted effectiveDeadline immediately before
+      // transport (after encryption & VAPID signing) so expired intents are NEVER transmitted!
+      const sendNow = options.clock.now();
+      const remainingSeconds = Math.floor(
+        (request.effectiveDeadline.epochMilliseconds - sendNow.epochMilliseconds) / 1000,
+      );
+      if (remainingSeconds <= 0) {
+        return { status: 'suppressed', reason: 'ttl_expired' };
+      }
+      const effectiveTtlSeconds = Math.min(request.ttlSeconds, remainingSeconds);
+
       const headers = new Headers({
         'Authorization': authHeader,
         'Content-Encoding': 'aes128gcm',
         'Content-Type': 'application/octet-stream',
-        'TTL': String(request.ttlSeconds),
+        'TTL': String(effectiveTtlSeconds),
         'Urgency': request.urgency,
       });
 
@@ -319,11 +357,19 @@ export function buildWebPushProvider(
       const timeoutSignal = AbortSignal.timeout(timeoutMs);
       const combinedSignal = signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal;
 
+      const isDefaultVendorHost = validatePushEndpointUrl(request.address.endpoint, {
+        allowedHosts: DEFAULT_WEBPUSH_RELAY_ALLOWLIST,
+        allowLoopbackForTesting: false,
+      }).valid;
+      const activeFetch = !isDefaultVendorHost && options.customOriginTransport
+        ? options.customOriginTransport.fetch
+        : fetchFn;
+
       let response: Response;
       try {
         const bodyBuffer = new Uint8Array(new ArrayBuffer(encrypted.body.byteLength));
         bodyBuffer.set(encrypted.body);
-        response = await fetchFn(request.address.endpoint, {
+        response = await activeFetch(request.address.endpoint, {
           method: 'POST',
           headers,
           body: bodyBuffer,

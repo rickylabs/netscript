@@ -502,3 +502,284 @@ Deno.test('KV stores regression (B6/H3/H4/H8/bijective keys): concurrent cap, se
   );
   assertEquals(resurrected, undefined, 'Erased recipient must NEVER be resurrected by reconcile');
 });
+
+Deno.test('S-H1: moved binding preserves active state on old endpoint rotation and >25 bindings rotate within KV check budget', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const now = clock.now();
+
+  // Register 26 distinct owners on shared endpoint A (exceeds inline batch of 20 to test bounded CAS cleanup)
+  for (let i = 0; i < 26; i++) {
+    const r = await stores.targets.registerEndpointAndBinding({
+      tenantKey: DEFAULT_TENANT_KEY,
+      provider: 'webpush',
+      addressDigest: 'ep-A',
+      credentialVersion: 'v1',
+      address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ep-a', key: 'k1' },
+      owner: { type: 'principal', principalId: `owner-${i}` },
+      deviceId: `dev-${i}`,
+      maxBindingsPerOwner: 20,
+      now,
+    });
+    assert(r.ok);
+  }
+
+  // Move owner-0's dev-0 onto endpoint B
+  const moved = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'ep-B',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ep-b', key: 'kB' },
+    owner: { type: 'principal', principalId: 'owner-0' },
+    deviceId: 'dev-0',
+    maxBindingsPerOwner: 20,
+    now: clock.advance({ seconds: 1 }),
+  });
+  assert(moved.ok);
+
+  // Rotate endpoint A (new key -> gen 2); MUST NOT invalidate owner-0's moved binding on endpoint B!
+  const rotated = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'ep-A',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ep-a', key: 'k2-rotated' },
+    owner: { type: 'principal', principalId: 'owner-new' },
+    deviceId: 'dev-new',
+    maxBindingsPerOwner: 20,
+    now: clock.advance({ seconds: 1 }),
+  });
+  assert(rotated.ok);
+  assertEquals(rotated.endpoint.generation, 2);
+
+  // owner-0's moved binding on endpoint B MUST STILL BE ACTIVE
+  const owner0Bindings = await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+    type: 'principal',
+    principalId: 'owner-0',
+  });
+  assertEquals(owner0Bindings.length, 1);
+  assertEquals(owner0Bindings[0].binding.endpointId, moved.endpoint.id);
+
+  // owner-25 (overflow >20) MUST have been invalidated in bounded CAS cleanup
+  const owner25Bindings = await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+    type: 'principal',
+    principalId: 'owner-25',
+  });
+  assertEquals(owner25Bindings.length, 0);
+});
+
+Deno.test('S-H2: chunked 20-device journal commits cleanly and push-only erasure fence blocks reconciliation', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const baseKv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(baseKv);
+  const now = clock.now();
+
+  // 20 delivery intents with non-trivial payloads chunked cleanly
+  const intents = Array.from({ length: 20 }, (_, i) => ({
+    deliveryId: `dlv-chunk-${i}`,
+    notificationId: 'ntf-chunk-1',
+    idempotencyKey: 'idem-chunk-1',
+    tenantKey: DEFAULT_TENANT_KEY,
+    bindingId: `bnd-${i}`,
+    bindingVersion: 1,
+    endpointId: `ep-${i}`,
+    endpointGeneration: 1,
+    provider: 'webpush',
+    credentialVersion: 'v1',
+    payload: {
+      mode: 'standard' as const,
+      title: 'Device fanout ' + i,
+      body: 'x'.repeat(2500),
+    },
+    urgency: 'normal' as const,
+    expiresAt: now.add({ seconds: 3600 }),
+    respectQuietHours: false,
+    respectTenantSchedule: false,
+    deferOutsideWindow: false,
+    allowAmbiguousRetry: false,
+    transitSkewAllowanceSeconds: 0,
+    status: 'pending' as const,
+    attemptVersion: 1,
+    attemptCount: 0,
+    maxAttempts: 3,
+    nextAttemptAt: now,
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  const res = await stores.unitOfWork.commitNotificationOperation({
+    opId: 'op-chunk-1',
+    tenantKey: DEFAULT_TENANT_KEY,
+    recipientKey: 'rk-chunk-1',
+    namespace: 'send',
+    idempotencyKey: 'idem-chunk-1',
+    requestFingerprint: 'fp-chunk-1',
+    notificationId: 'ntf-chunk-1',
+    deliveryIntents: intents,
+    now,
+  });
+  assertEquals(res.status, 'committed');
+  const claimed = await stores.outbox.claimDueIntents(now, 25, 30_000);
+  assertEquals(claimed.length, 20);
+
+  // Push-only operation with erasure fence recorded before reconcile MUST NOT resurrect delivery intents
+  await stores.outbox.recordErasureFence(
+    DEFAULT_TENANT_KEY,
+    'rk-erased-push',
+    now.add({ seconds: 5 }),
+  );
+  const erasedRes = await stores.unitOfWork.commitNotificationOperation({
+    opId: 'op-erased-push',
+    tenantKey: DEFAULT_TENANT_KEY,
+    recipientKey: 'rk-erased-push',
+    namespace: 'send',
+    idempotencyKey: 'idem-erased-push',
+    requestFingerprint: 'fp-erased-push',
+    notificationId: 'ntf-erased-push',
+    deliveryIntents: [{ ...intents[0], deliveryId: 'dlv-must-not-exist' }],
+    now,
+  });
+  assertEquals(erasedRes.status, 'committed');
+  const afterErasure = await stores.outbox.claimDueIntents(now, 25, 30_000);
+  assertEquals(afterErasure.some((d) => d.deliveryId === 'dlv-must-not-exist'), false);
+});
+
+Deno.test('S-H3: capability tuple escaping isolates scope/grantId pairs containing slashes', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const now = clock.now();
+
+  const r1 = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'cap-dig-1',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/cap1' },
+    owner: { type: 'capability', capabilityScope: 'a/b', grantId: 'c' },
+    deviceId: 'dev-1',
+    maxBindingsPerOwner: 5,
+    now,
+  });
+  const r2 = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'cap-dig-2',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/cap2' },
+    owner: { type: 'capability', capabilityScope: 'a', grantId: 'b/c' },
+    deviceId: 'dev-2',
+    maxBindingsPerOwner: 5,
+    now,
+  });
+  assert(r1.ok && r2.ok);
+
+  const list1 = await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+    type: 'capability',
+    capabilityScope: 'a/b',
+    grantId: 'c',
+  });
+  const list2 = await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+    type: 'capability',
+    capabilityScope: 'a',
+    grantId: 'b/c',
+  });
+  assertEquals(list1.length, 1);
+  assertEquals(list1[0].binding.id, r1.binding.id);
+  assertEquals(list2.length, 1);
+  assertEquals(list2[0].binding.id, r2.binding.id);
+});
+
+Deno.test('S-H5: action claim lease token prevents expired invocation from overwriting reclaimed successor', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const now = clock.now();
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-act', recipientKey: 'rk-act' };
+
+  await stores.inbox.append({
+    id: 'ntf-act-1',
+    version: 1,
+    tenantKey: DEFAULT_TENANT_KEY,
+    recipientKey: 'rk-act',
+    principalId: 'u-act',
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Action test',
+    payload: {},
+    deliveredChannels: ['in_app'],
+    actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }],
+    createdAt: now,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: now,
+  });
+
+  const c1 = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-act-1',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-1',
+    requestFingerprint: 'fp-1',
+    expectedContractVersion: 1,
+    now,
+  });
+  assertEquals(c1.status, 'claimed');
+
+  // Different idempotency key while lock is active MUST return in_progress (exclusivity)
+  const concurrentOtherKey = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-act-1',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-2',
+    requestFingerprint: 'fp-2',
+    expectedContractVersion: 1,
+    now: clock.advance({ seconds: 5 }),
+  });
+  assertEquals(concurrentOtherKey.status, 'in_progress');
+
+  // After 30s lease expires, successor reclaims k-1 with a NEW claimToken
+  const c2 = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-act-1',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-1',
+    requestFingerprint: 'fp-1',
+    expectedContractVersion: 1,
+    now: clock.advance({ seconds: 35 }),
+  });
+  assertEquals(c2.status, 'claimed');
+
+  if (c1.status === 'claimed' && c2.status === 'claimed') {
+    // Expired c1 trying to settle MUST be rejected by claimToken fence!
+    const staleSettle = await stores.inbox.settleActionInvocation({
+      scope,
+      notificationId: 'ntf-act-1',
+      actionId: 'approve',
+      actionIdempotencyKey: 'k-1',
+      claimToken: c1.claimToken,
+      state: 'failed',
+      summary: 'stale failure must not overwrite',
+      now: clock.now(),
+    });
+    assertEquals(staleSettle, undefined);
+
+    // Successor c2 settles cleanly
+    const okSettle = await stores.inbox.settleActionInvocation({
+      scope,
+      notificationId: 'ntf-act-1',
+      actionId: 'approve',
+      actionIdempotencyKey: 'k-1',
+      claimToken: c2.claimToken,
+      state: 'completed',
+      summary: 'Approved cleanly',
+      now: clock.now(),
+    });
+    assert(okSettle !== undefined);
+    assertEquals(okSettle.actions?.[0].state, 'completed');
+    assertEquals(okSettle.actions?.[0].resultSummary, 'Approved cleanly');
+  }
+});

@@ -389,12 +389,26 @@ export function createNotificationProcessor(
       halfOpenLeaseToken = admission.halfOpenLeaseToken;
     }
 
-    // 6. Pre-send durability barrier: leased -> sending BEFORE network dispatch (A-B2)
+    // 6. Re-sample fresh clock after authority/store/breaker I/O before crossing pre-send barrier (S-H8)
+    const sendingNow = clock.now();
+    const freshTtl = computeClampedPushTtl({
+      now: sendingNow,
+      expiresAt: intent.expiresAt,
+      windowEnd: windowEval.windowEnd,
+      authorityExpiresAt: authResult.effectiveExpiresAt,
+      transitSkewAllowanceSeconds: intent.transitSkewAllowanceSeconds,
+    });
+    if (!freshTtl.ok) {
+      await settleTerminal({ status: 'suppressed', reason: 'ttl_expired' });
+      return;
+    }
+
+    // Pre-send durability barrier: leased -> sending BEFORE network dispatch (A-B2)
     const sendingMark = await stores.outbox.markIntentSending(
       intent.deliveryId,
       leaseToken,
       intent.attemptVersion,
-      now,
+      sendingNow,
       signal,
     );
     if (!sendingMark.ok || !sendingMark.intent) {
@@ -409,7 +423,7 @@ export function createNotificationProcessor(
         provider: intent.provider,
         deliveryId: intent.deliveryId,
         attemptNumber,
-        ttlSeconds: ttlResult.ttlSeconds,
+        ttlSeconds: freshTtl.ttlSeconds,
       },
       () =>
         provider.sendUnknown(
@@ -420,8 +434,8 @@ export function createNotificationProcessor(
             endpointGeneration: endpoint.generation,
             credentialVersion: endpoint.credentialVersion,
             payload: intent.payload,
-            ttlSeconds: ttlResult.ttlSeconds,
-            effectiveDeadline: ttlResult.effectiveDeadline,
+            ttlSeconds: freshTtl.ttlSeconds,
+            effectiveDeadline: freshTtl.effectiveDeadline,
             urgency: intent.urgency,
             ...(intent.collapseKey ? { collapseKey: intent.collapseKey } : {}),
             ...(intent.correlationId ? { correlationId: intent.correlationId } : {}),
@@ -452,13 +466,14 @@ export function createNotificationProcessor(
           signal,
         );
         if (res.transitionedFromOpen) {
-          // Restore probation endpoints across all tenants sharing this credential scope ('*')
+          // S-M2: Restore probation endpoints strictly within the recovered breaker's full scope
           await stores.targets.restoreProbationEndpoints(
             '*',
             intent.provider,
             endpoint.credentialVersion,
             settledNow,
             signal,
+            relayOrigin,
           );
         }
       }
@@ -675,9 +690,53 @@ export function createNotificationProcessor(
     expandFanoutBatch: async (limit = 25, signal) => {
       const now = clock.now();
       const rec = await stores.unitOfWork.reconcilePendingOperations(now, limit, signal);
-      const tasks = await stores.outbox.listPendingFanoutTasks(limit, signal);
+      // S-H6: NEVER claim or advance fan-out tasks when no subscriber callback is configured!
+      if (!onFanoutSubscriber) {
+        return { reconciled: rec.reconciled, expandedSubscribers: 0 };
+      }
+      const tasks = stores.outbox.claimPendingFanoutTasks
+        ? await stores.outbox.claimPendingFanoutTasks(now, limit, leaseDurationMs, signal)
+        : await stores.outbox.listPendingFanoutTasks(limit, signal);
       let expandedSubscribers = 0;
       for (const task of tasks) {
+        // S-H6: Terminalize expired fan-out tasks cleanly instead of throwing & head-of-line blocking
+        let taskExpired = false;
+        if (task.expiresAt && Temporal.Instant.compare(task.expiresAt, clock.now()) <= 0) {
+          taskExpired = true;
+        } else {
+          try {
+            const parsed = JSON.parse(task.payloadJson) as {
+              readonly delivery?: { readonly expiresAtIso?: string };
+            };
+            if (
+              parsed.delivery?.expiresAtIso &&
+              Temporal.Instant.compare(
+                  Temporal.Instant.from(parsed.delivery.expiresAtIso),
+                  clock.now(),
+                ) <= 0
+            ) {
+              taskExpired = true;
+            }
+          } catch {
+            // Keep processing if payloadJson does not carry delivery.expiresAtIso
+          }
+        }
+        if (taskExpired) {
+          await stores.outbox.advanceFanoutTask(
+            task.taskId,
+            task.cursor ?? null,
+            true,
+            clock.now(),
+            signal,
+            {
+              leaseToken: task.leaseToken,
+              expectedVersion: task.version,
+              terminalStatus: 'expired',
+            },
+          );
+          continue;
+        }
+
         const page = await stores.topics.listSubscribers(
           task.tenantKey,
           task.topicKey,
@@ -686,19 +745,19 @@ export function createNotificationProcessor(
           signal,
         );
         for (const sub of page.subscribers) {
-          if (onFanoutSubscriber) {
-            await onFanoutSubscriber(
-              {
-                tenantKey: task.tenantKey,
-                principalId: sub.principalId,
-                notificationId: task.notificationId,
-                idempotencyKey: `${task.idempotencyKey}:sub:${sub.principalId}`,
-                payloadJson: task.payloadJson,
-                originatedAt: task.createdAt,
-              },
-              signal,
-            );
-          }
+          await onFanoutSubscriber(
+            {
+              tenantKey: task.tenantKey,
+              principalId: sub.principalId,
+              notificationId: task.notificationId,
+              // S-H6: Scope subscriber idempotency key to durable parent task & topic
+              idempotencyKey:
+                `${task.taskId}:${task.topicKey}:${task.idempotencyKey}:sub:${sub.principalId}`,
+              payloadJson: task.payloadJson,
+              originatedAt: task.createdAt,
+            },
+            signal,
+          );
           expandedSubscribers++;
         }
         await stores.outbox.advanceFanoutTask(
@@ -707,6 +766,10 @@ export function createNotificationProcessor(
           !page.nextCursor,
           clock.now(),
           signal,
+          {
+            leaseToken: task.leaseToken,
+            expectedVersion: task.version,
+          },
         );
       }
       return { reconciled: rec.reconciled, expandedSubscribers };

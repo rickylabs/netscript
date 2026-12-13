@@ -5767,16 +5767,25 @@
       },
       "plugins/notifications": {
         "dependencies": [
+          "jsr:@netscript/contracts@0.0.11",
           "jsr:@netscript/devtools-core@0.0.11",
           "jsr:@netscript/kv@0.0.11",
           "jsr:@netscript/plugin-frontend-core@0.0.11",
           "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@netscript/plugin-streams-core@0.0.11",
           "jsr:@netscript/plugin@0.0.11",
           "jsr:@netscript/push-fcm@0.0.11",
           "jsr:@netscript/push-webpush@0.0.11",
           "jsr:@netscript/service@0.0.11",
           "jsr:@std/assert@1"
-        ]
+        ],
+        "packageJson": {
+          "dependencies": [
+            "npm:@orpc/contract@^1.17.3",
+            "npm:@orpc/server@^1.17.3",
+            "npm:zod@^4.6.7"
+          ]
+        }
       },
       "plugins/sagas": {
         "dependencies": [

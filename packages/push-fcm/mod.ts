@@ -5,6 +5,10 @@
  * @module
  */
 
+export type {
+  NotificationClockPort,
+  RegisteredPushProvider,
+} from '@netscript/plugin-notifications-core/ports/providers';
 export { createFcmProvider, type CreateFcmProviderOptions } from './src/adapters/fcm.ts';
 export {
   createFcmAccessTokenProvider,

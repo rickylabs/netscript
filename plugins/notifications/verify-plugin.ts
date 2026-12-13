@@ -1,5 +1,5 @@
 /**
- * Manifest verification for `@netscript/plugin-notifications`.
+ * Manifest and contract-soundness verification for `@netscript/plugin-notifications` (`S-M4`).
  *
  * @module
  */
@@ -9,14 +9,23 @@ import {
   runPluginVerificationCli,
   verifyPlugin,
 } from '@netscript/plugin';
+import {
+  notificationsContract,
+  notificationsInboxStreamEndpoint,
+} from '@netscript/plugin-notifications-core/contracts/v1';
 import { notificationsPlugin } from './src/public/mod.ts';
 import { PLUGIN_PACKAGE_VERSION } from './src/package-metadata.generated.ts';
 
 export type { InspectionReport } from '@netscript/plugin';
 
-/** Verify that the notifications plugin manifest exposes all required contribution axes. */
+const EXPECTED_V1_ROUTE_COUNT = 28;
+
+/**
+ * Verify that the notifications plugin manifest exposes all required contribution axes,
+ * SDK client metadata, closed 28-procedure v1 contract, and authenticated inbox stream endpoint.
+ */
 export function verifyNotificationsPlugin(): PluginVerificationResult {
-  return verifyPlugin(notificationsPlugin, {
+  const base = verifyPlugin(notificationsPlugin, {
     name: '@netscript/plugin-notifications',
     version: PLUGIN_PACKAGE_VERSION,
     services: [{
@@ -37,6 +46,33 @@ export function verifyNotificationsPlugin(): PluginVerificationResult {
       message: 'expected the notifications runtime config topic contribution',
     }],
   });
+
+  const extraErrors: string[] = [];
+  const routeKeys = Object.keys(notificationsContract);
+  if (routeKeys.length !== EXPECTED_V1_ROUTE_COUNT) {
+    extraErrors.push(
+      `expected ${EXPECTED_V1_ROUTE_COUNT} v1 contract procedures, found ${routeKeys.length}`,
+    );
+  }
+  if (
+    notificationsInboxStreamEndpoint.path !== '/api/v1/notifications/inbox/stream' ||
+    notificationsInboxStreamEndpoint.access.authentication !== 'required'
+  ) {
+    extraErrors.push(
+      'expected authenticated notificationsInboxStreamEndpoint at /api/v1/notifications/inbox/stream',
+    );
+  }
+  const sdkClients = notificationsPlugin.contributions?.sdkClients ?? [];
+  if (!sdkClients.some((c) => c.id === '@netscript/plugin-notifications:client')) {
+    extraErrors.push('expected @netscript/plugin-notifications:client sdkClients contribution');
+  }
+
+  if (extraErrors.length === 0) return base;
+  return {
+    ...base,
+    ok: false,
+    findings: [...base.findings, ...extraErrors],
+  };
 }
 
 if (import.meta.main) {

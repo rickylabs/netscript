@@ -46,7 +46,7 @@ export interface ClaimedSnoozeRecord {
 
 /** Result of atomically claiming an inbox action invocation. */
 export type ClaimActionResult =
-  | { readonly status: 'claimed'; readonly item: InboxItemRecord }
+  | { readonly status: 'claimed'; readonly item: InboxItemRecord; readonly claimToken: string }
   | {
     readonly status: 'replay_completed';
     readonly summary?: string;
@@ -154,6 +154,7 @@ export interface NotificationInboxStorePort {
       readonly notificationId: string;
       readonly actionId: string;
       readonly actionIdempotencyKey: string;
+      readonly claimToken?: string;
       readonly state: 'completed' | 'failed';
       readonly summary?: string;
       readonly now: Temporal.Instant;
@@ -266,6 +267,7 @@ export interface NotificationTargetStorePort {
     credentialVersion: string,
     now: Temporal.Instant,
     signal?: AbortSignal,
+    relayOrigin?: string,
   ) => Promise<number>;
   readonly countActiveEndpointsForCredential: (
     provider: string,
@@ -360,7 +362,11 @@ export interface FanoutTaskRecord {
   readonly idempotencyKey: string;
   readonly payloadJson: string;
   readonly cursor?: string | null;
-  readonly status: 'pending' | 'completed';
+  readonly status: 'pending' | 'completed' | 'expired';
+  readonly version?: number;
+  readonly leaseToken?: string;
+  readonly leaseExpiresAt?: Temporal.Instant;
+  readonly expiresAt?: Temporal.Instant;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
@@ -406,12 +412,23 @@ export interface NotificationOutboxStorePort {
     limit: number,
     signal?: AbortSignal,
   ) => Promise<readonly FanoutTaskRecord[]>;
+  readonly claimPendingFanoutTasks?: (
+    now: Temporal.Instant,
+    limit: number,
+    leaseDurationMs: number,
+    signal?: AbortSignal,
+  ) => Promise<readonly FanoutTaskRecord[]>;
   readonly advanceFanoutTask: (
     taskId: string,
     nextCursor: string | null,
     completed: boolean,
     now: Temporal.Instant,
     signal?: AbortSignal,
+    options?: {
+      readonly leaseToken?: string;
+      readonly expectedVersion?: number;
+      readonly terminalStatus?: 'completed' | 'expired';
+    },
   ) => Promise<void>;
   readonly recordErasureFence: (
     tenantKey: string,
@@ -459,6 +476,7 @@ export interface NotificationLedgerStorePort {
 export interface CommitNotificationOperationInput {
   readonly opId: string;
   readonly tenantKey: string;
+  readonly recipientKey?: string;
   readonly namespace: 'send' | 'action' | 'register';
   readonly idempotencyKey: string;
   readonly requestFingerprint: string;

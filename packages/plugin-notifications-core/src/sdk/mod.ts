@@ -187,6 +187,8 @@ export interface PluginInboxDataSource<
     patch: SdkInboxPreferencesPatch,
   ) => Promise<SdkInboxPreferencesDocument>;
   readonly subscribe: (listener: (event: SdkInboxRealtimeEvent<TItem>) => void) => () => void;
+  /** Restart the realtime stream for all existing subscribers (e.g. after re-authentication). */
+  readonly reconnect: () => void;
   readonly teardown: () => void;
   readonly push?: SdkPushSubscriptionController;
 }
@@ -235,7 +237,9 @@ export function createNotificationsClient(
 ): NotificationsClient {
   const fetchFn = options.fetch ?? globalThis.fetch.bind(globalThis);
   const baseUrl = options.baseUrl.replace(/\/$/, '');
+  const resolvedStreamUrl = options.streamUrl ?? `${baseUrl}/inbox/stream`;
   const credentials = options.credentials ?? 'include';
+  const MAX_PENDING_FRAME_BYTES = 4 * 1024 * 1024;
 
   const getHeaders = async (): Promise<Record<string, string>> => {
     const auth = options.getAuthHeaders ? await options.getAuthHeaders() : {};
@@ -244,7 +248,7 @@ export function createNotificationsClient(
 
   return {
     baseUrl,
-    streamUrl: options.streamUrl,
+    streamUrl: resolvedStreamUrl,
     request: async <T>(
       method: 'GET' | 'POST' | 'PATCH',
       path: string,
@@ -270,11 +274,11 @@ export function createNotificationsClient(
     },
 
     openStream: async (streamOpts, signal) => {
-      if (!options.streamUrl) return;
+      if (!resolvedStreamUrl) return;
       const headers = await getHeaders();
       delete headers['content-type'];
       headers['accept'] = 'text/event-stream';
-      const url = new URL(options.streamUrl, globalThis.location?.origin ?? baseUrl);
+      const url = new URL(resolvedStreamUrl, globalThis.location?.origin ?? baseUrl);
       if (streamOpts.offset) {
         url.searchParams.set('offset', streamOpts.offset);
       }
@@ -301,12 +305,19 @@ export function createNotificationsClient(
       let buffer = '';
       let currentEvent = 'data';
       let dataLines: string[] = [];
+      // S-B3: Buffer data frames and commit them ONLY when their committing `control` frame arrives!
+      let pendingDataFrames: string[] = [];
+      let pendingBytes = 0;
 
       try {
         while (!signal.aborted) {
           const { value, done } = await reader.read();
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
+          if (buffer.length > MAX_PENDING_FRAME_BYTES) {
+            streamOpts.onResyncRequired();
+            break;
+          }
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() ?? '';
           for (const line of lines) {
@@ -317,13 +328,26 @@ export function createNotificationsClient(
                   try {
                     const parsed = JSON.parse(payload) as { readonly streamNextOffset?: string };
                     if (typeof parsed.streamNextOffset === 'string') {
+                      const committed = pendingDataFrames;
+                      pendingDataFrames = [];
+                      pendingBytes = 0;
+                      for (const framePayload of committed) {
+                        streamOpts.onData(framePayload);
+                      }
                       streamOpts.onControlOffset(parsed.streamNextOffset);
                     }
                   } catch {
                     // Ignore malformed control frame
                   }
-                } else {
-                  streamOpts.onData(payload);
+                } else if (currentEvent === 'data') {
+                  pendingBytes += payload.length;
+                  if (pendingBytes > MAX_PENDING_FRAME_BYTES) {
+                    pendingDataFrames = [];
+                    pendingBytes = 0;
+                    streamOpts.onResyncRequired();
+                    return;
+                  }
+                  pendingDataFrames.push(payload);
                 }
               }
               currentEvent = 'data';
@@ -376,6 +400,12 @@ export interface CreatePluginInboxDataSourceOptions {
   readonly broadcastScopeKey?: string;
   readonly push?: SdkPushSubscriptionController;
   readonly pollFallbackIntervalMs?: number;
+  /**
+   * Optional auth-refresh callback invoked when the realtime SSE stream receives `401`/`403`.
+   * Return `true` after refreshing credentials to seamlessly restart the stream for all existing
+   * subscribers; return `false` to pause until `reconnect()` is called.
+   */
+  readonly onAuthExpired?: () => Promise<boolean> | boolean;
 }
 
 /**
@@ -454,8 +484,19 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                   })();
                 },
                 onUnauthorized: () => {
+                  // S-B3: Allow refreshing credentials and restarting the stream for existing
+                  // subscribers without forcing them to re-subscribe!
                   streamController?.abort();
                   streamController = null;
+                  if (options.onAuthExpired && listeners.size > 0) {
+                    void Promise.resolve(options.onAuthExpired()).then((refreshed) => {
+                      if (refreshed && listeners.size > 0 && !streamController) {
+                        startTransport();
+                      }
+                    }).catch(() => {
+                      // Stay paused until caller invokes reconnect()
+                    });
+                  }
                 },
                 onResyncRequired: () => {
                   lastCommittedOffset = undefined;
@@ -590,7 +631,28 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
       };
     },
 
+    reconnect: () => {
+      if (listeners.size === 0) return;
+      streamController?.abort();
+      streamController = null;
+      startTransport();
+    },
+
     teardown,
     ...(options.push ? { push: options.push } : {}),
+  };
+}
+
+/** SDK client descriptor contributed by `@netscript/plugin-notifications`. */
+export interface NotificationsSdkClientContribution {
+  readonly id: string;
+  readonly createClient: (options: CreateNotificationsClientOptions) => NotificationsClient;
+}
+
+/** Factory referenced by `@netscript/plugin-notifications`'s `.withSdkClients(...)` manifest contribution. */
+export function createNotificationsSdkClientContribution(): NotificationsSdkClientContribution {
+  return {
+    id: '@netscript/plugin-notifications:client',
+    createClient: createNotificationsClient,
   };
 }

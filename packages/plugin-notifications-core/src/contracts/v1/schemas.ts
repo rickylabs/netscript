@@ -97,13 +97,16 @@ export const ListInboxInputSchema: z.ZodObject<{
     z.ZodEnum<{ all: 'all'; unread: 'unread'; snoozed: 'snoozed'; archived: 'archived' }>
   >;
   cursor: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-  limit: z.ZodOptional<z.ZodNumber>;
-  includeCounts: z.ZodOptional<z.ZodBoolean>;
+  limit: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
+  includeCounts: z.ZodOptional<z.ZodType<boolean, unknown>>;
 }> = z.object({
   tab: z.enum(['all', 'unread', 'snoozed', 'archived']).optional(),
   cursor: z.string().nullable().optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-  includeCounts: z.boolean().optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  includeCounts: z.union([
+    z.boolean(),
+    z.enum(['true', 'false']).transform((v) => v === 'true'),
+  ]).optional(),
 });
 
 /** Output for `listInbox`. */
@@ -133,20 +136,33 @@ export const SnoozeInputSchema: z.ZodObject<{
   snoozedUntil: z.string().datetime({ offset: true }),
 });
 
-/** Single ID input (`unsnooze`, `sendTestTarget`). */
+/** Single ID input (`unsnooze`, `revokeTarget`). */
 export const IdInputSchema: z.ZodObject<{
   id: z.ZodString;
 }> = z.object({
   id: z.string().min(1),
 });
 
-/** Input for `operatorSendTest` (tenant-scoped operator test push). */
+/** Input for principal `sendTestTarget` (supports caller-supplied idempotency key). */
+export const SendTestTargetInputSchema: z.ZodObject<{
+  id: z.ZodString;
+  idempotencyKey: z.ZodOptional<z.ZodString>;
+}> = z.object({
+  id: z.string().min(1),
+  idempotencyKey: z.string().min(1).optional(),
+});
+
+/** Input for `operatorSendTest` (tenant-scoped operator test push with explicit confirmation). */
 export const OperatorSendTestInputSchema: z.ZodObject<{
   bindingId: z.ZodString;
   dryRun: z.ZodOptional<z.ZodBoolean>;
+  confirmed: z.ZodOptional<z.ZodBoolean>;
+  idempotencyKey: z.ZodOptional<z.ZodString>;
 }> = z.object({
   bindingId: z.string().min(1),
   dryRun: z.boolean().optional(),
+  confirmed: z.boolean().optional(),
+  idempotencyKey: z.string().min(1).optional(),
 });
 
 /** Output wrapping one inbox item. */
@@ -371,14 +387,14 @@ export const ListLedgerInputSchema: z.ZodObject<{
   provider: z.ZodOptional<z.ZodString>;
   outcomeStatus: z.ZodOptional<z.ZodString>;
   cursor: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-  limit: z.ZodOptional<z.ZodNumber>;
+  limit: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
 }> = z.object({
   notificationId: z.string().optional(),
   channel: z.enum(['in_app', 'push']).optional(),
   provider: z.string().optional(),
   outcomeStatus: z.string().optional(),
   cursor: z.string().nullable().optional(),
-  limit: z.number().int().min(1).max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
 });
 
 /** Output for operator ledger inspection. */
@@ -470,12 +486,57 @@ export const SimulateWindowOutputSchema: z.ZodObject<{
   reason: z.string().optional(),
 });
 
+/** Strict discriminated recipient union for internal dispatch (`S-B2`). */
+export const DispatchRecipientSchema: z.ZodDiscriminatedUnion<
+  readonly [
+    z.ZodObject<{
+      type: z.ZodLiteral<'principal'>;
+      principalId: z.ZodString;
+      tenantKey: z.ZodOptional<z.ZodString>;
+      actorId: z.ZodOptional<z.ZodString>;
+      preferredBindingId: z.ZodOptional<z.ZodString>;
+    }>,
+    z.ZodObject<{
+      type: z.ZodLiteral<'capability'>;
+      capabilityScope: z.ZodString;
+      grantId: z.ZodString;
+      tenantKey: z.ZodOptional<z.ZodString>;
+    }>,
+    z.ZodObject<{
+      type: z.ZodLiteral<'topic'>;
+      topicKey: z.ZodString;
+      tenantKey: z.ZodOptional<z.ZodString>;
+      excludeActorId: z.ZodOptional<z.ZodString>;
+    }>,
+  ]
+> = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('principal'),
+    principalId: z.string().min(1),
+    tenantKey: z.string().min(1).optional(),
+    actorId: z.string().min(1).optional(),
+    preferredBindingId: z.string().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal('capability'),
+    capabilityScope: z.string().min(1),
+    grantId: z.string().min(1),
+    tenantKey: z.string().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal('topic'),
+    topicKey: z.string().min(1),
+    tenantKey: z.string().min(1).optional(),
+    excludeActorId: z.string().min(1).optional(),
+  }),
+]);
+
 /** Input for internal dispatch. */
 export const DispatchInputSchema: z.ZodObject<{
   kind: z.ZodString;
   idempotencyKey: z.ZodString;
   locale: z.ZodOptional<z.ZodString>;
-  recipient: z.ZodUnknown;
+  recipient: typeof DispatchRecipientSchema;
   channels: z.ZodOptional<z.ZodArray<z.ZodEnum<{ in_app: 'in_app'; push: 'push' }>>>;
   payload: z.ZodRecord<z.ZodString, z.ZodUnknown>;
   ttlSeconds: z.ZodOptional<z.ZodNumber>;
@@ -488,11 +549,11 @@ export const DispatchInputSchema: z.ZodObject<{
   kind: z.string().min(1),
   idempotencyKey: z.string().min(1),
   locale: z.string().optional(),
-  recipient: z.unknown(),
+  recipient: DispatchRecipientSchema,
   channels: z.array(z.enum(['in_app', 'push'])).optional(),
   payload: z.record(z.string(), z.unknown()),
   ttlSeconds: z.number().int().positive().optional(),
-  expiresAtIso: z.string().optional(),
+  expiresAtIso: z.string().datetime({ offset: true }).optional(),
   urgency: z.enum(['very-low', 'low', 'normal', 'high']).optional(),
   collapseKey: z.string().optional(),
 });

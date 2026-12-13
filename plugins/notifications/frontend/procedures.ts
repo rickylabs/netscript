@@ -19,18 +19,29 @@ export interface NotificationsDevToolsProcedureContext {
   readonly providers: readonly RegisteredPushProvider[];
   /** Optional scoped circuit breaker for snapshot reading. */
   readonly circuitBreaker?: NotificationCircuitBreakerPort;
-  /** Optional tenant scope filter. */
-  readonly tenantKey?: string;
+  /** Required host-derived tenant scope (never queries cross-tenant when absent). */
+  readonly tenantKey: string;
 }
 
 /**
  * Read-only DevTools snapshot procedure (`notifications:console-snapshot`) returning bounded
- * redacted provider health, circuit-breaker snapshots, and recent delivery ledger entries.
+ * redacted provider health, circuit-breaker snapshots, and recent delivery ledger entries
+ * strictly scoped to the host-derived `ctx.tenantKey` (`S-M3`).
  */
 export async function notificationsConsoleSnapshot(
   ctx: NotificationsDevToolsProcedureContext,
   signal?: AbortSignal,
 ): Promise<DevToolsProcedureResult<NotificationsConsoleData>> {
+  const tenantKey = ctx.tenantKey?.trim();
+  if (!tenantKey) {
+    return {
+      ok: false,
+      error: {
+        code: 'notifications_tenant_scope_required',
+        message: 'A host-derived tenantKey is required for notifications snapshot queries.',
+      },
+    };
+  }
   try {
     const providers = await Promise.all(
       ctx.providers.map(async (p) => {
@@ -40,11 +51,12 @@ export async function notificationsConsoleSnapshot(
           'v1',
           signal,
         );
+        // S-M3: Never forward arbitrary provider-supplied detail strings into DevTools
         return {
           provider: p.provider,
           ok: health.ok,
           activeEndpoints,
-          ...(health.details ? { details: health.details } : {}),
+          details: health.ok ? 'configured' : 'unhealthy',
         };
       }),
     );
@@ -63,7 +75,7 @@ export async function notificationsConsoleSnapshot(
 
     const ledgerPage = await ctx.stores.ledger.listAttempts(
       {
-        ...(ctx.tenantKey ? { tenantKey: ctx.tenantKey } : {}),
+        tenantKey,
         limit: 50,
       },
       signal,

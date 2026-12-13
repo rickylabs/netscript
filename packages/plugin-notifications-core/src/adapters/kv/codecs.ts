@@ -566,7 +566,11 @@ export interface PersistedFanoutDto {
   readonly idempotencyKey: string;
   readonly payloadJson: string;
   readonly cursor: string | null;
-  readonly status: 'pending' | 'completed';
+  readonly status: 'pending' | 'completed' | 'expired';
+  readonly version?: number;
+  readonly leaseToken?: string;
+  readonly leaseExpiresAtIso?: string;
+  readonly expiresAtIso?: string;
   readonly createdAtIso: string;
   readonly updatedAtIso: string;
 }
@@ -583,6 +587,10 @@ export function toFanoutDto(task: FanoutTaskRecord): PersistedFanoutDto {
     payloadJson: task.payloadJson,
     cursor: task.cursor ?? null,
     status: task.status,
+    version: task.version ?? 1,
+    ...(task.leaseToken ? { leaseToken: task.leaseToken } : {}),
+    ...(task.leaseExpiresAt ? { leaseExpiresAtIso: encodeInstant(task.leaseExpiresAt) } : {}),
+    ...(task.expiresAt ? { expiresAtIso: encodeInstant(task.expiresAt) } : {}),
     createdAtIso: encodeInstant(task.createdAt),
     updatedAtIso: encodeInstant(task.updatedAt),
   };
@@ -599,6 +607,10 @@ export function fromFanoutDto(dto: PersistedFanoutDto): FanoutTaskRecord {
     payloadJson: dto.payloadJson,
     cursor: dto.cursor,
     status: dto.status,
+    version: dto.version ?? 1,
+    ...(dto.leaseToken ? { leaseToken: dto.leaseToken } : {}),
+    ...(dto.leaseExpiresAtIso ? { leaseExpiresAt: decodeInstant(dto.leaseExpiresAtIso) } : {}),
+    ...(dto.expiresAtIso ? { expiresAt: decodeInstant(dto.expiresAtIso) } : {}),
     createdAt: decodeInstant(dto.createdAtIso),
     updatedAt: decodeInstant(dto.updatedAtIso),
   };

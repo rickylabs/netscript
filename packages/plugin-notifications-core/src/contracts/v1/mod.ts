@@ -18,6 +18,7 @@ import type {
   Schema,
 } from '@orpc/contract';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
+import { defineStreamEndpoint, type StreamEndpointContract } from '@netscript/contracts/streams';
 import {
   BASE_PLUGIN_CONTRACT_ROUTES,
   BASE_PLUGIN_ERRORS,
@@ -51,6 +52,7 @@ import {
   PreferencesOutputSchema,
   RegisterTargetInputSchema,
   RevokeBindingOutputSchema,
+  SendTestTargetInputSchema,
   SimulateWindowInputSchema,
   SimulateWindowOutputSchema,
   SnoozeInputSchema,
@@ -221,7 +223,10 @@ export type NotificationsContractDefinition = {
   >;
   readonly listTargets: Route<typeof EmptyInputSchema, typeof ListTargetsOutputSchema>;
   readonly revokeTarget: Route<typeof IdInputSchema, typeof RevokeBindingOutputSchema>;
-  readonly sendTestTarget: Route<typeof IdInputSchema, typeof DeliveryOutcomeOutputSchema>;
+  readonly sendTestTarget: Route<
+    typeof SendTestTargetInputSchema,
+    typeof DeliveryOutcomeOutputSchema
+  >;
   readonly capabilityTargetStatus: Route<
     typeof CapabilityStatusInputSchema,
     typeof CapabilityStatusOutputSchema
@@ -335,7 +340,7 @@ export const notificationsContract: NotificationsContractDefinition = {
   sendTestTarget: baseContract
     .route({ method: 'POST', path: '/targets/test' })
     .meta(AUTH_REQUIRED_META)
-    .input(IdInputSchema)
+    .input(SendTestTargetInputSchema)
     .output(DeliveryOutcomeOutputSchema),
   capabilityTargetStatus: baseContract
     .route({ method: 'POST', path: '/capability/targets/status' })
@@ -392,6 +397,19 @@ export const notificationsContract: NotificationsContractDefinition = {
 // Compile-time BasePluginContract conformance verification without inheriting index signature
 const _conformsToBasePluginContract: BasePluginContract = notificationsContract;
 void _conformsToBasePluginContract;
+
+/** Authenticated per-recipient SSE stream endpoint contract for the realtime inbox (`S-B3`). */
+export const notificationsInboxStreamEndpoint: StreamEndpointContract<
+  Record<never, never>,
+  Record<never, never>,
+  unknown,
+  unknown
+> = defineStreamEndpoint({
+  id: 'notifications.inbox.stream',
+  path: '/api/v1/notifications/inbox/stream',
+  clientAuth: 'bearer-or-cookie',
+  access: { authentication: 'required' },
+});
 
 /** Notifications v1 oRPC contract alias (pure contract-only, zero server imports). */
 export const notificationsContractV1: NotificationsContractDefinition = notificationsContract;

@@ -5,9 +5,14 @@
  * @module
  */
 
+export type {
+  NotificationClockPort,
+  RegisteredPushProvider,
+} from '@netscript/plugin-notifications-core/ports/providers';
 export {
   createWebPushProvider,
   type CreateWebPushProviderOptions,
+  type IpPinnedRelayTransport,
 } from './src/adapters/webpush.ts';
 export {
   AES128GCM_HEADER_BYTES,

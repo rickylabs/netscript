@@ -414,10 +414,12 @@
       },
       "jsr:@netscript/plugin-notifications@0.0.11": {
         "dependencies": [
+          "jsr:@netscript/contracts@0.0.11",
           "jsr:@netscript/devtools-core@0.0.11",
           "jsr:@netscript/kv@0.0.11",
           "jsr:@netscript/plugin-frontend-core@0.0.11",
           "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@netscript/plugin-streams-core@0.0.11",
           "jsr:@netscript/plugin@0.0.11",
           "jsr:@netscript/push-fcm@0.0.11",
           "jsr:@netscript/push-webpush@0.0.11",

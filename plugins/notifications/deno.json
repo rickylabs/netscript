@@ -17,11 +17,13 @@
     "./services": "./services/src/main.ts"
   },
   "imports": {
+    "@netscript/contracts": "jsr:@netscript/contracts@0.0.11",
     "@netscript/devtools-core": "jsr:@netscript/devtools-core@0.0.11",
     "@netscript/kv": "jsr:@netscript/kv@0.0.11",
     "@netscript/plugin": "jsr:@netscript/plugin@0.0.11",
     "@netscript/plugin-frontend-core": "jsr:@netscript/plugin-frontend-core@0.0.11",
     "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.11",
+    "@netscript/plugin-streams-core": "jsr:@netscript/plugin-streams-core@0.0.11",
     "@netscript/push-fcm": "jsr:@netscript/push-fcm@0.0.11",
     "@netscript/push-webpush": "jsr:@netscript/push-webpush@0.0.11",
     "@netscript/service": "jsr:@netscript/service@0.0.11",
@@ -37,6 +39,7 @@
     "include": [
       "README.md",
       "deno.json",
+      "package.json",
       "scaffold.plugin.json",
       "scaffold.runtime.json",
       "cli.ts",

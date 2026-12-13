@@ -5,13 +5,26 @@
  * @module
  */
 
-export { defineNotificationActionHandlers, defineNotificationProjections } from './projections.ts';
+export {
+  defineNotificationActionHandlers,
+  defineNotificationProjections,
+  projectWireInboxItem,
+  projectWireLedgerEntry,
+  projectWirePreferences,
+  projectWireTargetBinding,
+  simulateNotificationWindow,
+} from './projections.ts';
 export type {
   NotificationActionContext,
   NotificationActionHandler,
   NotificationActionHandlersMap,
   NotificationActionResult,
   NotificationProjectionsMap,
+  WireInboxItem,
+  WireLedgerEntry,
+  WirePreferencesDocument,
+  WireSimulateWindowResult,
+  WireTargetBinding,
 } from './projections.ts';
 
 export {

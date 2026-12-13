@@ -106,6 +106,9 @@ function toSafeSameOriginUrl(candidate) {
     if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') {
       return new URL(FALLBACK_URL, self.location.origin).href;
     }
+    if (resolved.username !== '' || resolved.password !== '') {
+      return new URL(FALLBACK_URL, self.location.origin).href;
+    }
     return resolved.href;
   } catch {
     return new URL(FALLBACK_URL, self.location.origin).href;
