@@ -48,11 +48,14 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/plugin-auth-core` | `@netscript/plugin-auth-core` | 2 | Keep | Preserve auth contracts, backend ports, and testing seams. |
 | `packages/plugin-directory-core` | `@netscript/plugin-directory-core` | 2 | Keep | Preserve directory contracts, `DirectoryPort`, typed errors, and conformance testing seams. |
 | `packages/plugin-frontend-core` | `@netscript/plugin-frontend-core` | 1 | Keep | Keep the `app` frontend contracts framework-free and re-export the devtools-core spine unchanged. |
+| `packages/plugin-notifications-core` | `@netscript/plugin-notifications-core` | 2 | Keep | Preserve notification contracts, push ports, Temporal schedules, KV stores, browser SDK, and conformance kit. |
 | `packages/plugin-sagas-core` | `@netscript/plugin-sagas-core` | 3 | Keep | Preserve saga state-machine/runtime ownership. |
 | `packages/plugin-streams-core` | `@netscript/plugin-streams-core` | 3 | Keep | Preserve producer, schema, telemetry, and diagnostics seams. |
 | `packages/plugin-triggers-core` | `@netscript/plugin-triggers-core` | 3 | Keep | Preserve trigger DSL/runtime ports and adapters. |
 | `packages/plugin-workers-core` | `@netscript/plugin-workers-core` | 3 | Refactor | Reduce contract/domain cardinality without moving conventions into the plugin. |
 | `packages/prisma-adapter-mysql` | `@netscript/prisma-adapter-mysql` | 2 | Keep | Keep the MySQL implementation behind the database-owned port. |
+| `packages/push-fcm` | `@netscript/push-fcm` | 2 | Keep | Keep FCM HTTP v1 RS256 OAuth2 transport behind `PushProviderAdapter` with zero npm runtime deps. |
+| `packages/push-webpush` | `@netscript/push-webpush` | 2 | Keep | Keep RFC 8030/8291/8292 Web Push crypto & transport behind `PushProviderAdapter` with zero npm runtime deps. |
 | `packages/queue` | `@netscript/queue` | 2 | Keep | Preserve the provider-neutral queue abstraction. |
 | `packages/runtime-config` | `@netscript/runtime-config` | 3 | Keep | Keep watcher lifecycle and diagnostics explicit. |
 | `packages/sdk` | `@netscript/sdk` | 2 | Keep | Preserve discovery/client/cache adapter boundaries. |
@@ -61,6 +64,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/watchers` | `@netscript/watchers` | 3 | Keep | Preserve stop semantics and signal propagation. |
 | `plugins/ai` | `@netscript/plugin-ai` | 5 | Keep | Remain thin glue over AI and Fresh primitives. |
 | `plugins/auth` | `@netscript/plugin-auth` | 5 | Keep | Remain thin glue over auth-core contracts and backends. |
+| `plugins/notifications` | `@netscript/plugin-notifications` | 5 | Keep | Remain thin delivery glue over notifications-core, push adapters, DevTools, and MCP App inspector. |
 | `plugins/sagas` | `@netscript/plugin-sagas` | 5 | Keep | Keep runtime conventions in `plugin-sagas-core`. |
 | `plugins/streams` | `@netscript/plugin-streams` | 5 | Keep | Keep stream conventions in `plugin-streams-core`. |
 | `plugins/triggers` | `@netscript/plugin-triggers` | 5 | Refactor | Complete connector thinness without relocating core conventions. |
@@ -95,7 +99,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 41 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 45 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 

@@ -1,0 +1,65 @@
+{
+  "name": "@netscript/plugin-notifications",
+  "version": "0.0.11",
+  "description": "Thin NetScript delivery plugin for full-spectrum notifications, sovereign Web Push, FCM HTTP v1, real-time in-app inbox, and operator inspector.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./adapter-cli": "./cli.ts",
+    "./contracts": "./contracts/v1/mod.ts",
+    "./devtools/procedures": "./frontend/procedures.ts",
+    "./frontend": "./frontend/mod.ts",
+    "./mcp-apps/inspector": "./frontend/inspector-html.ts",
+    "./plugin": "./src/adapter/plugin.ts",
+    "./processor": "./processor/src/main.ts",
+    "./public": "./src/public/mod.ts",
+    "./scaffold": "./scaffold.ts",
+    "./services": "./services/src/main.ts"
+  },
+  "imports": {
+    "@netscript/devtools-core": "jsr:@netscript/devtools-core@0.0.11",
+    "@netscript/kv": "jsr:@netscript/kv@0.0.11",
+    "@netscript/plugin": "jsr:@netscript/plugin@0.0.11",
+    "@netscript/plugin-frontend-core": "jsr:@netscript/plugin-frontend-core@0.0.11",
+    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.11",
+    "@netscript/push-fcm": "jsr:@netscript/push-fcm@0.0.11",
+    "@netscript/push-webpush": "jsr:@netscript/push-webpush@0.0.11",
+    "@netscript/service": "jsr:@netscript/service@0.0.11",
+    "@std/assert": "jsr:@std/assert@^1"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv mod.ts cli.ts scaffold.ts verify-plugin.ts contracts/v1/mod.ts frontend/mod.ts frontend/procedures.ts frontend/inspector-html.ts services/src/main.ts processor/src/main.ts",
+    "test": "deno test --unstable-kv --allow-all",
+    "verify": "deno run --allow-read verify-plugin.ts",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "scaffold.plugin.json",
+      "scaffold.runtime.json",
+      "cli.ts",
+      "mod.ts",
+      "scaffold.ts",
+      "verify-plugin.ts",
+      "contracts/**/*.ts",
+      "frontend/**/*.ts",
+      "processor/**/*.ts",
+      "runtime/**/*.json",
+      "services/**/*.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "**/*_test.ts",
+      "**/*.test.ts",
+      "tests/**"
+    ]
+  },
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "isolatedDeclarations": true
+  }
+}

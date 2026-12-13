@@ -7,6 +7,7 @@
 
 import type {
   DevToolsProcedureReference,
+  NotificationsConsoleData,
   PluginDetailData,
   RunDetailData,
   SagasConsoleData,
@@ -165,6 +166,7 @@ export const DEVTOOLS_ZONE_IDS = [
   'sagas.console/v1',
   'triggers.console/v1',
   'streams.console/v1',
+  'notifications.console/v1',
   'plugin.detail/v1',
   'run.detail/v1',
 ] as const;
@@ -191,6 +193,8 @@ export interface DevToolsZoneContextMap {
   readonly 'triggers.console/v1': TriggersConsoleData;
   /** Stream delivery console. */
   readonly 'streams.console/v1': StreamsConsoleData;
+  /** Notifications and push delivery console. */
+  readonly 'notifications.console/v1': NotificationsConsoleData;
   /** Entity zone scoped to the contributing plugin. */
   readonly 'plugin.detail/v1': PluginDetailData;
   /** Entity zone scoped to one run. */

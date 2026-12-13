@@ -320,6 +320,94 @@ export interface StreamsConsoleData {
 }
 
 /**
+ * Data for `'notifications.console/v1'`: registered push providers, scoped circuit-breaker health,
+ * and bounded redacted delivery ledger rows.
+ *
+ * @example Notifications console data
+ * ```ts
+ * import type { NotificationsConsoleData } from '@netscript/devtools-core';
+ *
+ * const data: NotificationsConsoleData = {
+ *   providers: [{ provider: 'webpush', ok: true, activeEndpoints: 12 }],
+ *   circuits: [{
+ *     provider: 'webpush',
+ *     credentialId: 'v1',
+ *     relayOrigin: 'https://fcm.googleapis.com',
+ *     state: 'closed',
+ *     failureCount: 0,
+ *   }],
+ *   deliveries: {
+ *     rows: [{
+ *       deliveryId: 'dlv-1',
+ *       notificationId: 'ntf-1',
+ *       channel: 'push',
+ *       provider: 'webpush',
+ *       outcomeStatus: 'accepted',
+ *       attemptNumber: 1,
+ *       recordedAt: '2026-06-15T10:00:00Z',
+ *     }],
+ *     limit: 50,
+ *     truncated: false,
+ *   },
+ * };
+ * console.log(data.providers[0].provider); // webpush
+ * ```
+ */
+export interface NotificationsConsoleData {
+  /** Registered push providers and their active endpoint counts. */
+  readonly providers: readonly {
+    /** Provider identifier (e.g. `'webpush'`, `'fcm'`). */
+    readonly provider: string;
+    /** Whether provider configuration and credentials are healthy. */
+    readonly ok: boolean;
+    /** Number of active registered endpoints for this provider. */
+    readonly activeEndpoints: number;
+    /** Optional diagnostic detail when unhealthy. */
+    readonly details?: string;
+  }[];
+  /** Scoped `(provider, credentialId, relayOrigin)` circuit-breaker snapshots. */
+  readonly circuits: readonly {
+    /** Provider identifier. */
+    readonly provider: string;
+    /** Credential version identifier. */
+    readonly credentialId: string;
+    /** Push relay origin. */
+    readonly relayOrigin: string;
+    /** Current circuit state. */
+    readonly state: 'closed' | 'open' | 'half_open';
+    /** Failure count inside the current sliding window. */
+    readonly failureCount: number;
+    /** Cooldown expiry ISO-8601 timestamp when open. */
+    readonly cooldownUntil?: string;
+  }[];
+  /** Bounded redacted delivery ledger entries (never contains raw endpoints, tokens, or PII). */
+  readonly deliveries: DevToolsWindow<{
+    /** Delivery intent identifier. */
+    readonly deliveryId: string;
+    /** Owning notification identifier. */
+    readonly notificationId: string;
+    /** Delivery channel. */
+    readonly channel: 'in_app' | 'push';
+    /** Provider identifier for push deliveries. */
+    readonly provider?: string;
+    /** Push relay origin for push deliveries. */
+    readonly relayOrigin?: string;
+    /** Standardized delivery outcome status. */
+    readonly outcomeStatus: string;
+    /** Redacted machine-readable reason code, if any. */
+    readonly reasonCode?: string;
+    /** HTTP status returned by relay, if any. */
+    readonly httpStatus?: number;
+    /** Attempt sequence number (1-based). */
+    readonly attemptNumber: number;
+    /** OpenTelemetry trace ID when available. */
+    readonly traceId?: string;
+    /** ISO-8601 UTC timestamp when recorded. */
+    readonly recordedAt: string;
+  }>;
+}
+
+/**
  * Data for `'plugin.detail/v1'`, scoped to the contributing plugin's `mountId`. A third-party
  * panel reads its own slice, never another plugin's.
  *

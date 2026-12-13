@@ -481,6 +481,31 @@
           "jsr:@std/assert@1"
         ]
       },
+      "jsr:@netscript/plugin-notifications-core@0.0.11": {
+        "dependencies": [
+          "jsr:@netscript/contracts@0.0.11",
+          "jsr:@netscript/devtools-core@0.0.11",
+          "jsr:@netscript/kv@0.0.11",
+          "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin@0.0.11",
+          "jsr:@netscript/telemetry@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
+      "jsr:@netscript/plugin-notifications@0.0.11": {
+        "dependencies": [
+          "jsr:@netscript/devtools-core@0.0.11",
+          "jsr:@netscript/kv@0.0.11",
+          "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@netscript/plugin@0.0.11",
+          "jsr:@netscript/push-fcm@0.0.11",
+          "jsr:@netscript/push-webpush@0.0.11",
+          "jsr:@netscript/service@0.0.11",
+          "jsr:@std/assert@1"
+        ]
+      },
       "jsr:@netscript/plugin-sagas-core@0.0.11": {
         "dependencies": [
           "jsr:@hono/hono@4.13.23",
@@ -598,6 +623,20 @@
         ]
       },
       "jsr:@netscript/prisma-adapter-mysql@0.0.11": {},
+      "jsr:@netscript/push-fcm@0.0.11": {
+        "dependencies": [
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
+      "jsr:@netscript/push-webpush@0.0.11": {
+        "dependencies": [
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
       "jsr:@netscript/queue@0.0.11": {
         "dependencies": [
           "jsr:@fedify/amqp@^2.4.6",

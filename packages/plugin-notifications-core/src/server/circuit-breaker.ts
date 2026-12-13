@@ -1,0 +1,216 @@
+/**
+ * Scoped `(provider, credentialId, relayOrigin)` circuit breaker backed by `@netscript/kv`,
+ * with small-tenant threshold scaling and single half-open probe leases.
+ *
+ * @module
+ */
+
+import type { KvKey, KvStore } from '@netscript/kv';
+import type {
+  CircuitBreakerScope,
+  CircuitBreakerSnapshot,
+  NotificationCircuitBreakerPort,
+} from '../ports/security/mod.ts';
+
+/** Configuration for the scoped push circuit breaker. */
+export interface CircuitBreakerConfig {
+  /** Base credential-failure threshold (scaled by `min(threshold, max(1, activeEndpoints))`). Default `3`. */
+  readonly failureThreshold?: number;
+  /** Sliding observation window in milliseconds. Default `300_000` (5 min). */
+  readonly observationWindowMs?: number;
+  /** Open-state cooldown duration in milliseconds. Default `60_000` (60 s). */
+  readonly cooldownMs?: number;
+  /** Lease duration for a single half-open probe in milliseconds. Default `15_000` (15 s). */
+  readonly halfOpenLeaseMs?: number;
+  /** KV key prefix. Default `'ns_notif_cb'`. */
+  readonly keyPrefix?: string;
+}
+
+interface PersistedBreakerDto {
+  readonly _v: 1;
+  readonly scope: CircuitBreakerScope;
+  readonly state: 'closed' | 'open' | 'half_open';
+  readonly failureTimestampsMs: readonly number[];
+  readonly openedAtMs?: number;
+  readonly cooldownUntilMs?: number;
+  readonly halfOpenLeaseToken?: string;
+  readonly halfOpenLeaseUntilMs?: number;
+}
+
+function encodeKeySegment(value: string): string {
+  return `k_${encodeURIComponent(value).replaceAll('%', '_')}`;
+}
+
+function toSnapshot(dto: PersistedBreakerDto): CircuitBreakerSnapshot {
+  return {
+    scope: dto.scope,
+    state: dto.state,
+    failureCount: dto.failureTimestampsMs.length,
+    ...(dto.openedAtMs !== undefined
+      ? { openedAt: Temporal.Instant.fromEpochMilliseconds(dto.openedAtMs) }
+      : {}),
+    ...(dto.cooldownUntilMs !== undefined
+      ? { cooldownUntil: Temporal.Instant.fromEpochMilliseconds(dto.cooldownUntilMs) }
+      : {}),
+  };
+}
+
+/** Create a KV-backed scoped circuit breaker shared across API and processor processes. */
+export function createKvCircuitBreaker(
+  kv: KvStore,
+  config: CircuitBreakerConfig = {},
+): NotificationCircuitBreakerPort {
+  const baseThreshold = Math.max(1, config.failureThreshold ?? 3);
+  const observationWindowMs = Math.max(1_000, config.observationWindowMs ?? 300_000);
+  const cooldownMs = Math.max(1_000, config.cooldownMs ?? 60_000);
+  const halfOpenLeaseMs = Math.max(1_000, config.halfOpenLeaseMs ?? 15_000);
+  const prefix = config.keyPrefix ?? 'ns_notif_cb';
+
+  function keyFor(scope: CircuitBreakerScope): KvKey {
+    return [
+      prefix,
+      encodeKeySegment(scope.provider),
+      encodeKeySegment(scope.credentialId),
+      encodeKeySegment(scope.relayOrigin),
+    ];
+  }
+
+  async function casSet(
+    key: KvKey,
+    versionstamp: string | null,
+    next: PersistedBreakerDto,
+  ): Promise<boolean> {
+    if (kv.atomic) {
+      const res = await kv.atomic(
+        [{ key, versionstamp }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok;
+    }
+    await kv.set(key, next);
+    return true;
+  }
+
+  return {
+    checkAdmission: async (scope, now) => {
+      const key = keyFor(scope);
+      const entry = await kv.get<PersistedBreakerDto>(key);
+      const dto = entry?.value;
+      if (!dto || dto.state === 'closed') {
+        return { allowed: true };
+      }
+      const nowMs = now.epochMilliseconds;
+      if (dto.state === 'open') {
+        const cooldownUntil = dto.cooldownUntilMs ?? nowMs;
+        if (nowMs < cooldownUntil) {
+          return {
+            allowed: false,
+            retryAfter: Temporal.Duration.from({ milliseconds: cooldownUntil - nowMs }),
+          };
+        }
+        const leaseToken = crypto.randomUUID();
+        const next: PersistedBreakerDto = {
+          ...dto,
+          state: 'half_open',
+          halfOpenLeaseToken: leaseToken,
+          halfOpenLeaseUntilMs: nowMs + halfOpenLeaseMs,
+        };
+        const ok = await casSet(key, entry?.versionstamp ?? null, next);
+        if (!ok) {
+          return {
+            allowed: false,
+            retryAfter: Temporal.Duration.from({ milliseconds: 1_000 }),
+          };
+        }
+        return { allowed: true, halfOpenLeaseToken: leaseToken };
+      }
+
+      const leaseUntil = dto.halfOpenLeaseUntilMs ?? 0;
+      if (nowMs < leaseUntil) {
+        return {
+          allowed: false,
+          retryAfter: Temporal.Duration.from({ milliseconds: Math.max(500, leaseUntil - nowMs) }),
+        };
+      }
+      const leaseToken = crypto.randomUUID();
+      const next: PersistedBreakerDto = {
+        ...dto,
+        halfOpenLeaseToken: leaseToken,
+        halfOpenLeaseUntilMs: nowMs + halfOpenLeaseMs,
+      };
+      const ok = await casSet(key, entry?.versionstamp ?? null, next);
+      if (!ok) {
+        return {
+          allowed: false,
+          retryAfter: Temporal.Duration.from({ milliseconds: 1_000 }),
+        };
+      }
+      return { allowed: true, halfOpenLeaseToken: leaseToken };
+    },
+
+    recordSuccess: async (scope, _now, halfOpenLeaseToken) => {
+      const key = keyFor(scope);
+      const entry = await kv.get<PersistedBreakerDto>(key);
+      const dto = entry?.value;
+      if (!dto) return { transitionedFromOpen: false };
+      if (
+        dto.state === 'half_open' &&
+        halfOpenLeaseToken &&
+        dto.halfOpenLeaseToken !== halfOpenLeaseToken
+      ) {
+        return { transitionedFromOpen: false };
+      }
+      const wasNotClosed = dto.state !== 'closed';
+      const next: PersistedBreakerDto = {
+        _v: 1,
+        scope,
+        state: 'closed',
+        failureTimestampsMs: [],
+      };
+      await casSet(key, entry?.versionstamp ?? null, next);
+      return { transitionedFromOpen: wasNotClosed };
+    },
+
+    recordCredentialFailure: async (scope, activeEndpointsInScope, now, halfOpenLeaseToken) => {
+      const key = keyFor(scope);
+      const nowMs = now.epochMilliseconds;
+      const entry = await kv.get<PersistedBreakerDto>(key);
+      const current = entry?.value;
+      const cutoff = nowMs - observationWindowMs;
+      const recent = (current?.failureTimestampsMs ?? []).filter((ts) => ts >= cutoff);
+      recent.push(nowMs);
+
+      const effectiveThreshold = Math.min(baseThreshold, Math.max(1, activeEndpointsInScope));
+      const halfOpenFailed = current?.state === 'half_open' &&
+        (!halfOpenLeaseToken || current.halfOpenLeaseToken === halfOpenLeaseToken);
+      const shouldOpen = halfOpenFailed || recent.length >= effectiveThreshold;
+
+      const next: PersistedBreakerDto = shouldOpen
+        ? {
+          _v: 1,
+          scope,
+          state: 'open',
+          failureTimestampsMs: recent,
+          openedAtMs: nowMs,
+          cooldownUntilMs: nowMs + cooldownMs,
+        }
+        : {
+          _v: 1,
+          scope,
+          state: 'closed',
+          failureTimestampsMs: recent,
+        };
+
+      await casSet(key, entry?.versionstamp ?? null, next);
+      return toSnapshot(next);
+    },
+
+    listSnapshots: async () => {
+      const out: CircuitBreakerSnapshot[] = [];
+      for await (const entry of kv.list<PersistedBreakerDto>({ prefix: [prefix] })) {
+        out.push(toSnapshot(entry.value));
+      }
+      return out;
+    },
+  };
+}

@@ -1,0 +1,35 @@
+/**
+ * Server-only notifications orchestration: projections, action handlers, gateway, supervised
+ * background processor, scoped KV circuit breaker, and redacted OpenTelemetry.
+ *
+ * @module
+ */
+
+export { defineNotificationActionHandlers, defineNotificationProjections } from './projections.ts';
+export type {
+  NotificationActionContext,
+  NotificationActionHandler,
+  NotificationActionHandlersMap,
+  NotificationActionResult,
+  NotificationProjectionsMap,
+} from './projections.ts';
+
+export { createNotificationGateway, NotificationIdempotencyConflictError } from './gateway.ts';
+export type {
+  CreateNotificationGatewayOptions,
+  InboxEventPublisherPort,
+  InvokeNotificationActionInput,
+  InvokeNotificationActionResult,
+  NotificationGateway,
+  SendNotificationInput,
+  SendNotificationReceipt,
+} from './gateway.ts';
+
+export { createNotificationProcessor } from './processor.ts';
+export type { CreateNotificationProcessorOptions, NotificationProcessor } from './processor.ts';
+
+export { createKvCircuitBreaker } from './circuit-breaker.ts';
+export type { CircuitBreakerConfig } from './circuit-breaker.ts';
+
+export { createNotificationsTelemetry } from './telemetry.ts';
+export type { NotificationsTelemetry } from './telemetry.ts';

@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "name": "@netscript/plugin-notifications",
+  "version": "0.0.11",
+  "displayName": "Notifications",
+  "description": "First-class notifications, sovereign Web Push, FCM HTTP v1, and composable in-app inbox for NetScript.",
+  "peerDependencies": {
+    "@netscript/plugin": "0.0.11"
+  },
+  "capabilities": {
+    "hasDatabaseMigrations": false,
+    "hasRoutes": true,
+    "hasBackgroundWorkers": true
+  },
+  "scaffolder": {
+    "export": "./scaffold",
+    "requiredPermissions": {
+      "net": [],
+      "read": [
+        "<workspaceRoot>"
+      ],
+      "write": [
+        "<workspaceRoot>"
+      ]
+    }
+  },
+  "provider": {
+    "kind": "notifications",
+    "displayName": "Notifications",
+    "category": "plugin",
+    "portRangeKey": "PLUGIN_API",
+    "defaultPermissions": [
+      "--unstable-kv",
+      "--allow-net",
+      "--allow-env",
+      "--allow-read"
+    ],
+    "watchFlag": "--watch",
+    "defaultEntrypoint": "services/src/main.ts",
+    "defaultServiceEntrypoint": "services/src/main.ts",
+    "defaultRequiresDb": false,
+    "defaultRequiresKv": true,
+    "pluginType": "background-processor",
+    "supportsConcurrency": false,
+    "concurrencyEnvVar": null,
+    "defaultConcurrency": null,
+    "defaultTelemetry": true,
+    "infrastructureRequires": [
+      "kv"
+    ],
+    "infrastructureOptionalDeps": [
+      "streams"
+    ]
+  },
+  "officialSource": {
+    "canonicalName": "notifications",
+    "pluginDir": "notifications",
+    "serviceEntrypoint": "services/src/main.ts",
+    "serviceConfigKey": "notifications",
+    "requiresDb": false,
+    "requiresKv": true,
+    "permissions": [
+      "--unstable-kv",
+      "--allow-net",
+      "--allow-env",
+      "--allow-read"
+    ]
+  }
+}

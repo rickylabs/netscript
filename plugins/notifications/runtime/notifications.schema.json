@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NetScript Notifications Runtime Configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "appOrigin": {
+      "type": "string",
+      "format": "uri",
+      "description": "Allowlisted application origin for validating inbox hrefs and Declarative Web Push navigate URLs."
+    },
+    "defaultLocale": {
+      "type": "string",
+      "default": "en",
+      "description": "Default BCP-47 fallback locale for notification projections."
+    },
+    "maxBindingsPerPrincipal": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "default": 20
+    },
+    "maxBindingsPerCapabilityGrant": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 25,
+      "default": 5
+    },
+    "retentionDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 90
+    },
+    "providers": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "webpush": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "subject": { "type": "string" },
+            "keyVersion": { "type": "string", "default": "v1" },
+            "additionalRelayAllowlist": {
+              "type": "array",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "fcm": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "type": "boolean", "default": false },
+            "projectId": { "type": "string" },
+            "credentialVersion": { "type": "string", "default": "v1" }
+          }
+        }
+      }
+    }
+  }
+}

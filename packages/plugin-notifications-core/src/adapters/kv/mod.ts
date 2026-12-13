@@ -1,0 +1,1712 @@
+/**
+ * Portable `@netscript/kv` store adapter implementing all six notification Store Ports plus the
+ * transactional Unit-of-Work port (`commitNotificationOperation` + `reconcilePendingOperations`).
+ *
+ * Works identically across `MemoryKvAdapter`, `DenoKvAdapter`, and `@netscript/kv/redis` using
+ * `_v: 1` versioned DTOs, colon-free non-numeric ASCII keys, atomic CAS checks, and explicit
+ * recovery for `KvAtomicCommitUnconfirmedError`.
+ *
+ * @module
+ */
+
+import {
+  type AtomicCheck,
+  type AtomicMutation,
+  KvAtomicCommitUnconfirmedError,
+  type KvEntry,
+  type KvKey,
+  type KvStore,
+} from '@netscript/kv';
+import {
+  evaluateEndpointOutcomeTransition,
+  type InboxCounts,
+  type InboxItemRecord,
+  type InboxPreferencesDocument,
+  type InboxTabId,
+  type NotificationBindingRecord,
+  type PushEndpointRecord,
+} from '../../domain/target/mod.ts';
+import { sha256Hex } from '../../ports/security/mod.ts';
+import type {
+  ActiveBindingWithEndpoint,
+  ClaimedSnoozeRecord,
+  CommitNotificationOperationInput,
+  CommitNotificationOperationResult,
+  NotificationInboxStorePort,
+  NotificationLedgerStorePort,
+  NotificationOutboxStorePort,
+  NotificationPreferenceStorePort,
+  NotificationStores,
+  NotificationTargetStorePort,
+  NotificationTopicStorePort,
+  NotificationUnitOfWorkPort,
+  PrincipalScope,
+  TopicSubscriberRef,
+} from '../../ports/stores/mod.ts';
+import {
+  decodeInstant,
+  encodeInstant,
+  encodeKvSegment,
+  formatSortableTimestamp,
+  fromBindingDto,
+  fromEndpointDto,
+  fromFanoutDto,
+  fromInboxItemDto,
+  fromIntentDto,
+  fromLedgerDto,
+  fromPreferencesDto,
+  type PersistedBindingDto,
+  type PersistedEndpointDto,
+  type PersistedFanoutDto,
+  type PersistedInboxItemDto,
+  type PersistedIntentDto,
+  type PersistedLedgerDto,
+  type PersistedPreferencesDto,
+  toBindingDto,
+  toEndpointDto,
+  toFanoutDto,
+  toInboxItemDto,
+  toIntentDto,
+  toLedgerDto,
+  toPreferencesDto,
+} from './codecs.ts';
+
+/** Options for {@linkcode createKvNotificationStores}. */
+export interface CreateKvNotificationStoresOptions {
+  /** Root key namespace prefix (default `'ns_notif'`). */
+  readonly namespace?: string;
+}
+
+interface PersistedIdempotencyDto {
+  readonly _v: 1;
+  readonly opId: string;
+  readonly notificationId: string;
+  readonly requestFingerprint: string;
+  readonly status: 'journaled' | 'reconciling' | 'completed';
+  readonly createdAtIso: string;
+}
+
+interface PersistedOpJournalDto {
+  readonly _v: 1;
+  readonly opId: string;
+  readonly tenantKey: string;
+  readonly namespace: 'send' | 'action' | 'register';
+  readonly idempotencyHash: string;
+  readonly requestFingerprint: string;
+  readonly notificationId: string;
+  readonly status: 'journaled' | 'reconciling' | 'completed';
+  readonly inboxItem?: PersistedInboxItemDto;
+  readonly deliveryIntents?: readonly PersistedIntentDto[];
+  readonly fanoutTask?: PersistedFanoutDto;
+  readonly createdAtIso: string;
+}
+
+interface PersistedActionClaimDto {
+  readonly _v: 1;
+  readonly notificationId: string;
+  readonly actionId: string;
+  readonly requestFingerprint: string;
+  readonly state: 'pending' | 'completed' | 'failed';
+  readonly summary?: string;
+  readonly updatedAtIso: string;
+}
+
+function ownerKeySegment(
+  owner:
+    | { readonly type: 'principal'; readonly principalId: string }
+    | { readonly type: 'capability'; readonly capabilityScope: string; readonly grantId: string },
+): string {
+  return owner.type === 'principal'
+    ? encodeKvSegment('op', owner.principalId)
+    : encodeKvSegment('oc', `${owner.capabilityScope}/${owner.grantId}`);
+}
+
+function itemBelongsToTab(item: InboxItemRecord, tab: InboxTabId): boolean {
+  if (tab === 'archived') return item.archivedAt !== null && item.archivedAt !== undefined;
+  if (item.archivedAt !== null && item.archivedAt !== undefined) return false;
+  if (tab === 'snoozed') return item.snoozedUntil !== null && item.snoozedUntil !== undefined;
+  if (item.snoozedUntil !== null && item.snoozedUntil !== undefined) return false;
+  if (tab === 'unread') return item.readAt === null || item.readAt === undefined;
+  return true;
+}
+
+async function collectList<T>(kv: KvStore, prefix: KvKey): Promise<KvEntry<T>[]> {
+  const out: KvEntry<T>[] = [];
+  for await (const entry of kv.list<T>({ prefix })) {
+    out.push(entry);
+  }
+  return out;
+}
+
+/**
+ * Create the complete {@linkcode NotificationStores} bundle backed by an atomic-capable
+ * `@netscript/kv` store.
+ */
+export function createKvNotificationStores(
+  kv: KvStore,
+  options: CreateKvNotificationStoresOptions = {},
+): NotificationStores {
+  if (typeof kv.atomic !== 'function') {
+    throw new TypeError(
+      'createKvNotificationStores requires an atomic-capable KvStore (kv.atomic must be a function).',
+    );
+  }
+  const atomicCommit = (
+    checks: AtomicCheck[],
+    mutations: AtomicMutation[],
+  ) => kv.atomic!(checks, mutations);
+
+  const ns = options.namespace ?? 'ns_notif';
+
+  const tSeg = (tenantKey: string) => encodeKvSegment('t', tenantKey);
+  const rSeg = (recipientKey: string) => encodeKvSegment('r', recipientKey);
+
+  const inboxPrimaryKey = (tenantKey: string, recipientKey: string, id: string): KvKey => [
+    ns,
+    'inbox',
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+    encodeKvSegment('i', id),
+  ];
+
+  const actionClaimKey = (
+    tenantKey: string,
+    recipientKey: string,
+    notificationId: string,
+    actionId: string,
+    actionIdempotencyKey: string,
+  ): KvKey => [
+    ns,
+    'act',
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+    encodeKvSegment('i', notificationId),
+    encodeKvSegment('a', actionId),
+    encodeKvSegment('k', actionIdempotencyKey),
+  ];
+
+  const endpointKey = (tenantKey: string, endpointId: string): KvKey => [
+    ns,
+    'ep',
+    tSeg(tenantKey),
+    encodeKvSegment('e', endpointId),
+  ];
+
+  const endpointByDigestKey = (
+    tenantKey: string,
+    provider: string,
+    addressDigest: string,
+  ): KvKey => [
+    ns,
+    'ep_dig',
+    tSeg(tenantKey),
+    encodeKvSegment('p', provider),
+    encodeKvSegment('h', addressDigest),
+  ];
+
+  const bindingKey = (tenantKey: string, bindingId: string): KvKey => [
+    ns,
+    'bind',
+    tSeg(tenantKey),
+    encodeKvSegment('b', bindingId),
+  ];
+
+  const bindingByOwnerKey = (
+    tenantKey: string,
+    owner:
+      | { readonly type: 'principal'; readonly principalId: string }
+      | { readonly type: 'capability'; readonly capabilityScope: string; readonly grantId: string },
+    bindingId: string,
+  ): KvKey => [
+    ns,
+    'bind_own',
+    tSeg(tenantKey),
+    ownerKeySegment(owner),
+    encodeKvSegment('b', bindingId),
+  ];
+
+  const bindingByEndpointKey = (
+    tenantKey: string,
+    endpointId: string,
+    bindingId: string,
+  ): KvKey => [
+    ns,
+    'bind_ep',
+    tSeg(tenantKey),
+    encodeKvSegment('e', endpointId),
+    encodeKvSegment('b', bindingId),
+  ];
+
+  const intentKey = (deliveryId: string): KvKey => [ns, 'outbox', encodeKvSegment('d', deliveryId)];
+  const fanoutKey = (taskId: string): KvKey => [ns, 'fanout', encodeKvSegment('f', taskId)];
+  const erasureFenceKey = (tenantKey: string, recipientKey: string): KvKey => [
+    ns,
+    'erased',
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+  ];
+  const prefsKey = (tenantKey: string, recipientKey: string): KvKey => [
+    ns,
+    'prefs',
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+  ];
+  const ledgerKey = (recordedAt: Temporal.Instant, id: string): KvKey => [
+    ns,
+    'ledger',
+    formatSortableTimestamp(recordedAt),
+    encodeKvSegment('l', id),
+  ];
+
+  async function listScopeItems(scope: PrincipalScope): Promise<InboxItemRecord[]> {
+    const rows = await collectList<PersistedInboxItemDto>(kv, [
+      ns,
+      'inbox',
+      tSeg(scope.tenantKey),
+      rSeg(scope.recipientKey),
+    ]);
+    return rows
+      .map((r) => fromInboxItemDto(r.value))
+      .sort((a, b) => {
+        const cmp = Temporal.Instant.compare(b.createdAt, a.createdAt);
+        return cmp !== 0 ? cmp : b.id.localeCompare(a.id);
+      });
+  }
+
+  function computeCounts(items: readonly InboxItemRecord[]): InboxCounts {
+    let all = 0;
+    let unread = 0;
+    let snoozed = 0;
+    let archived = 0;
+    for (const item of items) {
+      if (item.archivedAt) {
+        archived++;
+      } else if (item.snoozedUntil) {
+        snoozed++;
+      } else {
+        all++;
+        if (!item.readAt) unread++;
+      }
+    }
+    return { all, unread, snoozed, archived };
+  }
+
+  const inbox: NotificationInboxStorePort = {
+    append: async (item) => {
+      const key = inboxPrimaryKey(item.tenantKey, item.recipientKey, item.id);
+      await kv.set(key, toInboxItemDto(item));
+      return item;
+    },
+
+    list: async ({ scope, tab, cursor, limit, includeCounts }) => {
+      const allItems = await listScopeItems(scope);
+      const filtered = allItems.filter((item) => itemBelongsToTab(item, tab));
+      let startIdx = 0;
+      if (cursor) {
+        const idx = filtered.findIndex(
+          (item) => `${item.createdAt.epochMilliseconds}_${item.id}` === cursor,
+        );
+        if (idx >= 0) startIdx = idx + 1;
+      }
+      const bounded = Math.max(1, Math.min(limit, 100));
+      const slice = filtered.slice(startIdx, startIdx + bounded);
+      const last = slice[slice.length - 1];
+      const hasMore = startIdx + bounded < filtered.length;
+      const nextCursor = hasMore && last ? `${last.createdAt.epochMilliseconds}_${last.id}` : null;
+      return {
+        items: slice,
+        nextCursor,
+        ...(includeCounts ? { counts: computeCounts(allItems) } : {}),
+      };
+    },
+
+    getCounts: async (scope) => {
+      const allItems = await listScopeItems(scope);
+      return computeCounts(allItems);
+    },
+
+    getById: async (scope, id) => {
+      const entry = await kv.get<PersistedInboxItemDto>(
+        inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id),
+      );
+      return entry ? fromInboxItemDto(entry.value) : undefined;
+    },
+
+    markSeen: async (scope, ids, seenAt) => {
+      let updated = 0;
+      for (const id of ids) {
+        const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+        const entry = await kv.get<PersistedInboxItemDto>(key);
+        if (!entry || entry.value.seenAtIso !== null) continue;
+        const next: PersistedInboxItemDto = {
+          ...entry.value,
+          version: entry.value.version + 1,
+          seenAtIso: encodeInstant(seenAt),
+          updatedAtIso: encodeInstant(seenAt),
+        };
+        const res = await atomicCommit(
+          [{ key, versionstamp: entry.versionstamp ?? null }],
+          [{ type: 'set', key, value: next }],
+        );
+        if (res.ok) updated++;
+      }
+      return updated;
+    },
+
+    markRead: async (scope, ids, readAt) => {
+      let updated = 0;
+      for (const id of ids) {
+        const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+        const entry = await kv.get<PersistedInboxItemDto>(key);
+        if (!entry || entry.value.readAtIso !== null) continue;
+        const next: PersistedInboxItemDto = {
+          ...entry.value,
+          version: entry.value.version + 1,
+          seenAtIso: entry.value.seenAtIso ?? encodeInstant(readAt),
+          readAtIso: encodeInstant(readAt),
+          updatedAtIso: encodeInstant(readAt),
+        };
+        const res = await atomicCommit(
+          [{ key, versionstamp: entry.versionstamp ?? null }],
+          [{ type: 'set', key, value: next }],
+        );
+        if (res.ok) updated++;
+      }
+      return updated;
+    },
+
+    markUnread: async (scope, ids, now) => {
+      let updated = 0;
+      for (const id of ids) {
+        const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+        const entry = await kv.get<PersistedInboxItemDto>(key);
+        if (!entry || entry.value.readAtIso === null) continue;
+        const next: PersistedInboxItemDto = {
+          ...entry.value,
+          version: entry.value.version + 1,
+          readAtIso: null,
+          updatedAtIso: encodeInstant(now),
+        };
+        const res = await atomicCommit(
+          [{ key, versionstamp: entry.versionstamp ?? null }],
+          [{ type: 'set', key, value: next }],
+        );
+        if (res.ok) updated++;
+      }
+      return updated;
+    },
+
+    markAllRead: async (scope, readAt) => {
+      const items = await listScopeItems(scope);
+      const unreadIds = items
+        .filter((item) => !item.archivedAt && !item.snoozedUntil && !item.readAt)
+        .map((item) => item.id);
+      return await inbox.markRead(scope, unreadIds, readAt);
+    },
+
+    archive: async (scope, ids, archivedAt) => {
+      let updated = 0;
+      for (const id of ids) {
+        const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+        const entry = await kv.get<PersistedInboxItemDto>(key);
+        if (!entry || entry.value.archivedAtIso !== null) continue;
+        const next: PersistedInboxItemDto = {
+          ...entry.value,
+          version: entry.value.version + 1,
+          archivedAtIso: encodeInstant(archivedAt),
+          snoozedUntilIso: null,
+          snoozeLeaseToken: undefined,
+          snoozeLeaseUntilMs: undefined,
+          updatedAtIso: encodeInstant(archivedAt),
+        };
+        const res = await atomicCommit(
+          [{ key, versionstamp: entry.versionstamp ?? null }],
+          [{ type: 'set', key, value: next }],
+        );
+        if (res.ok) updated++;
+      }
+      return updated;
+    },
+
+    unarchive: async (scope, ids, now) => {
+      let updated = 0;
+      for (const id of ids) {
+        const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+        const entry = await kv.get<PersistedInboxItemDto>(key);
+        if (!entry || entry.value.archivedAtIso === null) continue;
+        const next: PersistedInboxItemDto = {
+          ...entry.value,
+          version: entry.value.version + 1,
+          archivedAtIso: null,
+          updatedAtIso: encodeInstant(now),
+        };
+        const res = await atomicCommit(
+          [{ key, versionstamp: entry.versionstamp ?? null }],
+          [{ type: 'set', key, value: next }],
+        );
+        if (res.ok) updated++;
+      }
+      return updated;
+    },
+
+    snooze: async (scope, id, snoozedUntil, now) => {
+      const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+      const entry = await kv.get<PersistedInboxItemDto>(key);
+      if (!entry) return undefined;
+      const next: PersistedInboxItemDto = {
+        ...entry.value,
+        version: entry.value.version + 1,
+        archivedAtIso: null,
+        snoozedUntilIso: encodeInstant(snoozedUntil),
+        snoozeLeaseToken: undefined,
+        snoozeLeaseUntilMs: undefined,
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok ? fromInboxItemDto(next) : undefined;
+    },
+
+    unsnooze: async (scope, id, now) => {
+      const key = inboxPrimaryKey(scope.tenantKey, scope.recipientKey, id);
+      const entry = await kv.get<PersistedInboxItemDto>(key);
+      if (!entry) return undefined;
+      const next: PersistedInboxItemDto = {
+        ...entry.value,
+        version: entry.value.version + 1,
+        snoozedUntilIso: null,
+        snoozeLeaseToken: undefined,
+        snoozeLeaseUntilMs: undefined,
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok ? fromInboxItemDto(next) : undefined;
+    },
+
+    claimDueSnoozes: async (now, limit, leaseDurationMs) => {
+      const rows = await collectList<PersistedInboxItemDto>(kv, [ns, 'inbox']);
+      const claims: ClaimedSnoozeRecord[] = [];
+      const nowMs = now.epochMilliseconds;
+
+      for (const row of rows) {
+        if (claims.length >= limit) break;
+        const dto = row.value;
+        if (dto.archivedAtIso !== null || dto.snoozedUntilIso === null) continue;
+        const dueAt = decodeInstant(dto.snoozedUntilIso);
+        if (Temporal.Instant.compare(dueAt, now) > 0) continue;
+        if (dto.snoozeLeaseUntilMs !== undefined && dto.snoozeLeaseUntilMs > nowMs) continue;
+
+        const leaseToken = crypto.randomUUID();
+        const next: PersistedInboxItemDto = {
+          ...dto,
+          snoozeLeaseToken: leaseToken,
+          snoozeLeaseUntilMs: nowMs + leaseDurationMs,
+        };
+        const res = await atomicCommit(
+          [{ key: row.key, versionstamp: row.versionstamp ?? null }],
+          [{ type: 'set', key: row.key, value: next }],
+        );
+        if (res.ok) {
+          claims.push({
+            tenantKey: dto.tenantKey,
+            recipientKey: dto.recipientKey,
+            id: dto.id,
+            expectedVersion: dto.version,
+            expectedSnoozedUntil: dueAt,
+            leaseToken,
+          });
+        }
+      }
+      return claims;
+    },
+
+    resurfaceIfDue: async (claim, now) => {
+      const key = inboxPrimaryKey(claim.tenantKey, claim.recipientKey, claim.id);
+      const entry = await kv.get<PersistedInboxItemDto>(key);
+      const dto = entry?.value;
+      if (
+        !entry ||
+        !dto ||
+        dto.version !== claim.expectedVersion ||
+        dto.archivedAtIso !== null ||
+        dto.snoozedUntilIso === null ||
+        dto.snoozeLeaseToken !== claim.leaseToken
+      ) {
+        return { resurfaced: false };
+      }
+      const currentDue = decodeInstant(dto.snoozedUntilIso);
+      if (Temporal.Instant.compare(currentDue, claim.expectedSnoozedUntil) !== 0) {
+        return { resurfaced: false };
+      }
+      const next: PersistedInboxItemDto = {
+        ...dto,
+        version: dto.version + 1,
+        snoozedUntilIso: null,
+        readAtIso: null,
+        snoozeLeaseToken: undefined,
+        snoozeLeaseUntilMs: undefined,
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok ? { resurfaced: true, item: fromInboxItemDto(next) } : { resurfaced: false };
+    },
+
+    claimActionInvocation: async (input) => {
+      const itemKey = inboxPrimaryKey(
+        input.scope.tenantKey,
+        input.scope.recipientKey,
+        input.notificationId,
+      );
+      const claimKey = actionClaimKey(
+        input.scope.tenantKey,
+        input.scope.recipientKey,
+        input.notificationId,
+        input.actionId,
+        input.actionIdempotencyKey,
+      );
+      const [itemEntry, claimEntry] = await Promise.all([
+        kv.get<PersistedInboxItemDto>(itemKey),
+        kv.get<PersistedActionClaimDto>(claimKey),
+      ]);
+      if (!itemEntry) return { status: 'not_found' };
+      if (itemEntry.value.contractVersion !== input.expectedContractVersion) {
+        return { status: 'unavailable' };
+      }
+      const actionExists = itemEntry.value.actions?.some((a) => a.id === input.actionId);
+      if (!actionExists) return { status: 'unavailable' };
+
+      if (claimEntry) {
+        if (claimEntry.value.requestFingerprint !== input.requestFingerprint) {
+          return { status: 'conflict' };
+        }
+        if (claimEntry.value.state === 'completed') {
+          return {
+            status: 'replay_completed',
+            summary: claimEntry.value.summary,
+            item: fromInboxItemDto(itemEntry.value),
+          };
+        }
+        if (claimEntry.value.state === 'pending') {
+          return { status: 'in_progress' };
+        }
+      }
+
+      const nowIso = encodeInstant(input.now);
+      const nextClaim: PersistedActionClaimDto = {
+        _v: 1,
+        notificationId: input.notificationId,
+        actionId: input.actionId,
+        requestFingerprint: input.requestFingerprint,
+        state: 'pending',
+        updatedAtIso: nowIso,
+      };
+      const nextItem: PersistedInboxItemDto = {
+        ...itemEntry.value,
+        version: itemEntry.value.version + 1,
+        actions: itemEntry.value.actions?.map((a) =>
+          a.id === input.actionId ? { ...a, state: 'pending', updatedAtIso: nowIso } : a
+        ),
+        updatedAtIso: nowIso,
+      };
+      const res = await atomicCommit(
+        [
+          { key: itemKey, versionstamp: itemEntry.versionstamp ?? null },
+          { key: claimKey, versionstamp: claimEntry?.versionstamp ?? null },
+        ],
+        [
+          { type: 'set', key: itemKey, value: nextItem },
+          { type: 'set', key: claimKey, value: nextClaim },
+        ],
+      );
+      if (!res.ok) return { status: 'in_progress' };
+      return { status: 'claimed', item: fromInboxItemDto(nextItem) };
+    },
+
+    settleActionInvocation: async (input) => {
+      const itemKey = inboxPrimaryKey(
+        input.scope.tenantKey,
+        input.scope.recipientKey,
+        input.notificationId,
+      );
+      const claimKey = actionClaimKey(
+        input.scope.tenantKey,
+        input.scope.recipientKey,
+        input.notificationId,
+        input.actionId,
+        input.actionIdempotencyKey,
+      );
+      const [itemEntry, claimEntry] = await Promise.all([
+        kv.get<PersistedInboxItemDto>(itemKey),
+        kv.get<PersistedActionClaimDto>(claimKey),
+      ]);
+      if (!itemEntry || !claimEntry) return undefined;
+      const nowIso = encodeInstant(input.now);
+      const nextClaim: PersistedActionClaimDto = {
+        ...claimEntry.value,
+        state: input.state,
+        ...(input.summary !== undefined ? { summary: input.summary } : {}),
+        updatedAtIso: nowIso,
+      };
+      const nextItem: PersistedInboxItemDto = {
+        ...itemEntry.value,
+        version: itemEntry.value.version + 1,
+        actions: itemEntry.value.actions?.map((a) =>
+          a.id === input.actionId
+            ? {
+              ...a,
+              state: input.state,
+              ...(input.summary !== undefined ? { resultSummary: input.summary } : {}),
+              updatedAtIso: nowIso,
+            }
+            : a
+        ),
+        updatedAtIso: nowIso,
+      };
+      const res = await atomicCommit(
+        [
+          { key: itemKey, versionstamp: itemEntry.versionstamp ?? null },
+          { key: claimKey, versionstamp: claimEntry.versionstamp ?? null },
+        ],
+        [
+          { type: 'set', key: itemKey, value: nextItem },
+          { type: 'set', key: claimKey, value: nextClaim },
+        ],
+      );
+      return res.ok ? fromInboxItemDto(nextItem) : undefined;
+    },
+
+    deleteByRetention: async (olderThan, limit) => {
+      const rows = await collectList<PersistedInboxItemDto>(kv, [ns, 'inbox']);
+      let deleted = 0;
+      for (const row of rows) {
+        if (deleted >= limit) break;
+        const created = decodeInstant(row.value.createdAtIso);
+        if (Temporal.Instant.compare(created, olderThan) < 0) {
+          await kv.delete(row.key);
+          deleted++;
+        }
+      }
+      return deleted;
+    },
+
+    eraseRecipient: async (scope) => {
+      const [items, actions] = await Promise.all([
+        collectList<PersistedInboxItemDto>(kv, [
+          ns,
+          'inbox',
+          tSeg(scope.tenantKey),
+          rSeg(scope.recipientKey),
+        ]),
+        collectList<PersistedActionClaimDto>(kv, [
+          ns,
+          'act',
+          tSeg(scope.tenantKey),
+          rSeg(scope.recipientKey),
+        ]),
+      ]);
+      for (const row of items) await kv.delete(row.key);
+      for (const row of actions) await kv.delete(row.key);
+      return items.length;
+    },
+  };
+
+  const targets: NotificationTargetStorePort = {
+    registerEndpointAndBinding: async (input) => {
+      const digKey = endpointByDigestKey(input.tenantKey, input.provider, input.addressDigest);
+      const digEntry = await kv.get<{ readonly endpointId: string }>(digKey);
+
+      let endpoint: PushEndpointRecord;
+      const existingEpEntry = digEntry
+        ? await kv.get<PersistedEndpointDto>(
+          endpointKey(input.tenantKey, digEntry.value.endpointId),
+        )
+        : null;
+      let generationChanged = false;
+
+      if (existingEpEntry) {
+        const prev = fromEndpointDto(existingEpEntry.value);
+        const samePayload = JSON.stringify(prev.address) === JSON.stringify(input.address) &&
+          prev.credentialVersion === input.credentialVersion;
+        if ((prev.status === 'active' || prev.status === 'probation') && samePayload) {
+          endpoint = { ...prev, updatedAt: input.now };
+        } else {
+          generationChanged = true;
+          endpoint = {
+            ...prev,
+            generation: prev.generation + 1,
+            credentialVersion: input.credentialVersion,
+            address: input.address,
+            status: 'active',
+            generationActivatedAt: input.now,
+            consecutive404Count: 0,
+            first404At: undefined,
+            last404At: undefined,
+            updatedAt: input.now,
+          };
+        }
+      } else {
+        const endpointId = `ep_${crypto.randomUUID().replaceAll('-', '')}`;
+        endpoint = {
+          id: endpointId,
+          tenantKey: input.tenantKey,
+          provider: input.provider,
+          addressDigest: input.addressDigest,
+          generation: 1,
+          credentialVersion: input.credentialVersion,
+          address: input.address,
+          status: 'active',
+          generationActivatedAt: input.now,
+          consecutive404Count: 0,
+          createdAt: input.now,
+          updatedAt: input.now,
+        };
+      }
+
+      const ownerPrefix: KvKey = [
+        ns,
+        'bind_own',
+        tSeg(input.tenantKey),
+        ownerKeySegment(input.owner),
+      ];
+      const ownerRefs = await collectList<{ readonly bindingId: string }>(kv, ownerPrefix);
+      const activeBindings: NotificationBindingRecord[] = [];
+      let matchingDeviceBinding: NotificationBindingRecord | undefined;
+
+      for (const ref of ownerRefs) {
+        const bEntry = await kv.get<PersistedBindingDto>(
+          bindingKey(input.tenantKey, ref.value.bindingId),
+        );
+        if (!bEntry) continue;
+        const b = fromBindingDto(bEntry.value);
+        if (b.status !== 'active') continue;
+        const epEntry = await kv.get<PersistedEndpointDto>(
+          endpointKey(input.tenantKey, b.endpointId),
+        );
+        if (!epEntry) continue;
+        const ep = fromEndpointDto(epEntry.value);
+        if (
+          ep.generation !== b.endpointGeneration ||
+          (ep.status !== 'active' && ep.status !== 'probation')
+        ) {
+          continue;
+        }
+        activeBindings.push(b);
+        if (b.deviceId === input.deviceId) {
+          matchingDeviceBinding = b;
+        }
+      }
+
+      if (!matchingDeviceBinding && activeBindings.length >= input.maxBindingsPerOwner) {
+        return {
+          ok: false,
+          code: 'TARGET_CAP_EXCEEDED',
+          activeCount: activeBindings.length,
+          cap: input.maxBindingsPerOwner,
+        };
+      }
+
+      const binding: NotificationBindingRecord = matchingDeviceBinding
+        ? {
+          ...matchingDeviceBinding,
+          version: matchingDeviceBinding.version + 1,
+          endpointId: endpoint.id,
+          endpointGeneration: endpoint.generation,
+          owner: input.owner,
+          ...(input.deviceLabel ? { deviceLabel: input.deviceLabel } : {}),
+          ...(input.platform ? { platform: input.platform } : {}),
+          status: 'active',
+          updatedAt: input.now,
+        }
+        : {
+          id: `bnd_${crypto.randomUUID().replaceAll('-', '')}`,
+          version: 1,
+          tenantKey: input.tenantKey,
+          endpointId: endpoint.id,
+          endpointGeneration: endpoint.generation,
+          owner: input.owner,
+          deviceId: input.deviceId,
+          ...(input.deviceLabel ? { deviceLabel: input.deviceLabel } : {}),
+          ...(input.platform ? { platform: input.platform } : {}),
+          status: 'active',
+          createdAt: input.now,
+          updatedAt: input.now,
+        };
+
+      if (generationChanged) {
+        const epRefs = await collectList<{ readonly bindingId: string }>(kv, [
+          ns,
+          'bind_ep',
+          tSeg(input.tenantKey),
+          encodeKvSegment('e', endpoint.id),
+        ]);
+        for (const ref of epRefs) {
+          if (ref.value.bindingId === binding.id) continue;
+          const oldEntry = await kv.get<PersistedBindingDto>(
+            bindingKey(input.tenantKey, ref.value.bindingId),
+          );
+          if (oldEntry && oldEntry.value.status === 'active') {
+            await kv.set(
+              bindingKey(input.tenantKey, ref.value.bindingId),
+              {
+                ...oldEntry.value,
+                version: oldEntry.value.version + 1,
+                status: 'invalidated',
+                updatedAtIso: encodeInstant(input.now),
+              } satisfies PersistedBindingDto,
+            );
+          }
+        }
+      }
+
+      const checks: AtomicCheck[] = existingEpEntry
+        ? [{
+          key: endpointKey(input.tenantKey, endpoint.id),
+          versionstamp: existingEpEntry.versionstamp ?? null,
+        }]
+        : [{ key: digKey, versionstamp: digEntry?.versionstamp ?? null }];
+
+      const mutations: AtomicMutation[] = [
+        {
+          type: 'set',
+          key: endpointKey(input.tenantKey, endpoint.id),
+          value: toEndpointDto(endpoint),
+        },
+        { type: 'set', key: digKey, value: { endpointId: endpoint.id } },
+        { type: 'set', key: bindingKey(input.tenantKey, binding.id), value: toBindingDto(binding) },
+        {
+          type: 'set',
+          key: bindingByOwnerKey(input.tenantKey, input.owner, binding.id),
+          value: { bindingId: binding.id },
+        },
+        {
+          type: 'set',
+          key: bindingByEndpointKey(input.tenantKey, endpoint.id, binding.id),
+          value: { bindingId: binding.id },
+        },
+      ];
+      await atomicCommit(checks, mutations);
+
+      return { ok: true, endpoint, binding };
+    },
+
+    getEndpointById: async (tenantKey, endpointId) => {
+      const entry = await kv.get<PersistedEndpointDto>(endpointKey(tenantKey, endpointId));
+      return entry ? fromEndpointDto(entry.value) : undefined;
+    },
+
+    getBindingById: async (tenantKey, bindingId) => {
+      const entry = await kv.get<PersistedBindingDto>(bindingKey(tenantKey, bindingId));
+      return entry ? fromBindingDto(entry.value) : undefined;
+    },
+
+    listActiveBindingsForOwner: async (tenantKey, owner) => {
+      const refs = await collectList<{ readonly bindingId: string }>(kv, [
+        ns,
+        'bind_own',
+        tSeg(tenantKey),
+        ownerKeySegment(owner),
+      ]);
+      const result: ActiveBindingWithEndpoint[] = [];
+      for (const ref of refs) {
+        const bEntry = await kv.get<PersistedBindingDto>(
+          bindingKey(tenantKey, ref.value.bindingId),
+        );
+        if (!bEntry) continue;
+        const b = fromBindingDto(bEntry.value);
+        if (b.status !== 'active') continue;
+        const epEntry = await kv.get<PersistedEndpointDto>(endpointKey(tenantKey, b.endpointId));
+        if (!epEntry) continue;
+        const ep = fromEndpointDto(epEntry.value);
+        if (
+          ep.generation === b.endpointGeneration &&
+          (ep.status === 'active' || ep.status === 'probation')
+        ) {
+          result.push({ binding: b, endpoint: ep });
+        }
+      }
+      return result;
+    },
+
+    refreshSessionBinding: async (tenantKey, bindingId, newSessionExpiresAt, now) => {
+      const key = bindingKey(tenantKey, bindingId);
+      const entry = await kv.get<PersistedBindingDto>(key);
+      if (!entry || entry.value.status !== 'active' || entry.value.owner.type !== 'principal') {
+        return undefined;
+      }
+      const next: PersistedBindingDto = {
+        ...entry.value,
+        version: entry.value.version + 1,
+        owner: {
+          ...entry.value.owner,
+          sessionExpiresAtIso: encodeInstant(newSessionExpiresAt),
+        },
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok ? fromBindingDto(next) : undefined;
+    },
+
+    revokeBinding: async (tenantKey, bindingId, now) => {
+      const key = bindingKey(tenantKey, bindingId);
+      const entry = await kv.get<PersistedBindingDto>(key);
+      if (!entry || entry.value.status !== 'active') {
+        return { revoked: false };
+      }
+      const next: PersistedBindingDto = {
+        ...entry.value,
+        version: entry.value.version + 1,
+        status: 'revoked',
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return { revoked: res.ok };
+    },
+
+    revokeBindingsBySession: async (tenantKey, sessionId, now) => {
+      const rows = await collectList<PersistedBindingDto>(kv, [ns, 'bind', tSeg(tenantKey)]);
+      let count = 0;
+      for (const row of rows) {
+        if (
+          row.value.status === 'active' &&
+          row.value.owner.type === 'principal' &&
+          row.value.owner.sessionId === sessionId
+        ) {
+          const next: PersistedBindingDto = {
+            ...row.value,
+            version: row.value.version + 1,
+            status: 'revoked',
+            updatedAtIso: encodeInstant(now),
+          };
+          const res = await atomicCommit(
+            [{ key: row.key, versionstamp: row.versionstamp ?? null }],
+            [{ type: 'set', key: row.key, value: next }],
+          );
+          if (res.ok) count++;
+        }
+      }
+      return count;
+    },
+
+    applyEndpointOutcome: async ({ tenantKey, endpointId, expectedGeneration, event, now }) => {
+      const key = endpointKey(tenantKey, endpointId);
+      const entry = await kv.get<PersistedEndpointDto>(key);
+      if (!entry) return { applied: false };
+      const ep = fromEndpointDto(entry.value);
+      if (ep.generation !== expectedGeneration) {
+        return { applied: false };
+      }
+      const transition = evaluateEndpointOutcomeTransition(
+        ep,
+        event.type === 'accepted'
+          ? { type: 'accepted', attemptStartedAt: event.attemptStartedAt, now }
+          : { type: event.type, now },
+      );
+      const nextEp: PushEndpointRecord = {
+        ...ep,
+        status: transition.nextStatus,
+        consecutive404Count: transition.consecutive404Count,
+        first404At: transition.first404At,
+        last404At: transition.last404At,
+        lastAcceptedAt: transition.lastAcceptedAt,
+        updatedAt: now,
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: toEndpointDto(nextEp) }],
+      );
+      if (!res.ok) return { applied: false };
+
+      if (transition.invalidateGenerationBindings) {
+        const refs = await collectList<{ readonly bindingId: string }>(kv, [
+          ns,
+          'bind_ep',
+          tSeg(tenantKey),
+          encodeKvSegment('e', endpointId),
+        ]);
+        for (const ref of refs) {
+          const bKey = bindingKey(tenantKey, ref.value.bindingId);
+          const bEntry = await kv.get<PersistedBindingDto>(bKey);
+          if (
+            bEntry &&
+            bEntry.value.status === 'active' &&
+            bEntry.value.endpointGeneration === expectedGeneration
+          ) {
+            await kv.set(
+              bKey,
+              {
+                ...bEntry.value,
+                version: bEntry.value.version + 1,
+                status: 'invalidated',
+                updatedAtIso: encodeInstant(now),
+              } satisfies PersistedBindingDto,
+            );
+          }
+        }
+      }
+
+      return { applied: true, endpoint: nextEp };
+    },
+
+    restoreProbationEndpoints: async (tenantKey, provider, credentialVersion, now) => {
+      const rows = await collectList<PersistedEndpointDto>(kv, [ns, 'ep', tSeg(tenantKey)]);
+      let restored = 0;
+      for (const row of rows) {
+        const dto = row.value;
+        if (
+          dto.provider === provider &&
+          dto.credentialVersion === credentialVersion &&
+          dto.status === 'probation'
+        ) {
+          const next: PersistedEndpointDto = {
+            ...dto,
+            status: 'active',
+            consecutive404Count: 0,
+            first404AtIso: undefined,
+            last404AtIso: undefined,
+            updatedAtIso: encodeInstant(now),
+          };
+          const res = await atomicCommit(
+            [{ key: row.key, versionstamp: row.versionstamp ?? null }],
+            [{ type: 'set', key: row.key, value: next }],
+          );
+          if (res.ok) restored++;
+        }
+      }
+      return restored;
+    },
+
+    countActiveEndpointsForCredential: async (provider, credentialVersion) => {
+      const rows = await collectList<PersistedEndpointDto>(kv, [ns, 'ep']);
+      let count = 0;
+      for (const row of rows) {
+        if (
+          row.value.provider === provider &&
+          row.value.credentialVersion === credentialVersion &&
+          (row.value.status === 'active' || row.value.status === 'probation')
+        ) {
+          count++;
+        }
+      }
+      return count;
+    },
+
+    eraseOwner: async (tenantKey, owner) => {
+      const refs = await collectList<{ readonly bindingId: string }>(kv, [
+        ns,
+        'bind_own',
+        tSeg(tenantKey),
+        ownerKeySegment(owner),
+      ]);
+      const touchedEndpoints = new Set<string>();
+      let erased = 0;
+      for (const ref of refs) {
+        const bKey = bindingKey(tenantKey, ref.value.bindingId);
+        const bEntry = await kv.get<PersistedBindingDto>(bKey);
+        if (bEntry) {
+          touchedEndpoints.add(bEntry.value.endpointId);
+          await kv.delete(
+            bindingByEndpointKey(tenantKey, bEntry.value.endpointId, bEntry.value.id),
+          );
+        }
+        await kv.delete(bKey);
+        await kv.delete(ref.key);
+        erased++;
+      }
+      for (const epId of touchedEndpoints) {
+        const remaining = await collectList<{ readonly bindingId: string }>(kv, [
+          ns,
+          'bind_ep',
+          tSeg(tenantKey),
+          encodeKvSegment('e', epId),
+        ]);
+        if (remaining.length === 0) {
+          const epEntry = await kv.get<PersistedEndpointDto>(endpointKey(tenantKey, epId));
+          if (epEntry) {
+            await kv.delete(
+              endpointByDigestKey(tenantKey, epEntry.value.provider, epEntry.value.addressDigest),
+            );
+          }
+          await kv.delete(endpointKey(tenantKey, epId));
+        }
+      }
+      return erased;
+    },
+  };
+
+  const topics: NotificationTopicStorePort = {
+    upsertTopic: async (topic, now) => {
+      await kv.set([ns, 'topic', tSeg(topic.tenantKey), encodeKvSegment('tp', topic.topicKey)], {
+        _v: 1,
+        ...topic,
+        updatedAtIso: encodeInstant(now),
+      });
+    },
+
+    deleteTopic: async (tenantKey, topicKey) => {
+      await kv.delete([ns, 'topic', tSeg(tenantKey), encodeKvSegment('tp', topicKey)]);
+      const subs = await collectList(kv, [
+        ns,
+        'topic_sub',
+        tSeg(tenantKey),
+        encodeKvSegment('tp', topicKey),
+      ]);
+      for (const sub of subs) await kv.delete(sub.key);
+    },
+
+    subscribe: async (tenantKey, topicKey, subscriber, now) => {
+      await kv.set(
+        [
+          ns,
+          'topic_sub',
+          tSeg(tenantKey),
+          encodeKvSegment('tp', topicKey),
+          encodeKvSegment('p', subscriber.principalId),
+        ],
+        { _v: 1, subscriber, subscribedAtIso: encodeInstant(now) },
+      );
+    },
+
+    unsubscribe: async (tenantKey, topicKey, subscriber) => {
+      await kv.delete([
+        ns,
+        'topic_sub',
+        tSeg(tenantKey),
+        encodeKvSegment('tp', topicKey),
+        encodeKvSegment('p', subscriber.principalId),
+      ]);
+    },
+
+    listSubscribers: async (tenantKey, topicKey, cursor, limit) => {
+      const rows = await collectList<{ readonly subscriber: TopicSubscriberRef }>(kv, [
+        ns,
+        'topic_sub',
+        tSeg(tenantKey),
+        encodeKvSegment('tp', topicKey),
+      ]);
+      const all = rows
+        .map((r) => r.value.subscriber)
+        .sort((a, b) => a.principalId.localeCompare(b.principalId));
+      let start = 0;
+      if (cursor) {
+        const idx = all.findIndex((s: TopicSubscriberRef) => s.principalId === cursor);
+        if (idx >= 0) start = idx + 1;
+      }
+      const slice = all.slice(start, start + limit);
+      const last = slice[slice.length - 1];
+      const nextCursor = start + limit < all.length && last ? last.principalId : null;
+      return { subscribers: slice, nextCursor };
+    },
+
+    eraseSubscriber: async (tenantKey, subscriber) => {
+      const rows = await collectList<{ readonly subscriber: TopicSubscriberRef }>(kv, [
+        ns,
+        'topic_sub',
+        tSeg(tenantKey),
+      ]);
+      let removed = 0;
+      for (const row of rows) {
+        if (row.value.subscriber.principalId === subscriber.principalId) {
+          await kv.delete(row.key);
+          removed++;
+        }
+      }
+      return removed;
+    },
+  };
+
+  const preferences: NotificationPreferenceStorePort = {
+    getPreferences: async (scope) => {
+      const entry = await kv.get<PersistedPreferencesDto>(
+        prefsKey(scope.tenantKey, scope.recipientKey),
+      );
+      return entry ? fromPreferencesDto(entry.value) : undefined;
+    },
+
+    updatePreferences: async (scope, patch, expectedVersion, now) => {
+      const key = prefsKey(scope.tenantKey, scope.recipientKey);
+      const entry = await kv.get<PersistedPreferencesDto>(key);
+      const current: InboxPreferencesDocument = entry ? fromPreferencesDto(entry.value) : {
+        schemaVersion: 1,
+        version: 0,
+        globalMuted: false,
+        channels: { in_app: true, push: true },
+        categories: {},
+        updatedAt: now,
+      };
+      if (expectedVersion !== undefined && current.version !== expectedVersion) {
+        return { ok: false, code: 'PREFERENCES_VERSION_CONFLICT', current };
+      }
+      const next: InboxPreferencesDocument = {
+        schemaVersion: 1,
+        version: current.version + 1,
+        locale: patch.locale !== undefined ? patch.locale : current.locale,
+        globalMuted: patch.globalMuted ?? current.globalMuted,
+        channels: patch.channels ? { ...current.channels, ...patch.channels } : current.channels,
+        categories: patch.categories
+          ? { ...current.categories, ...patch.categories }
+          : current.categories,
+        quietHours: patch.quietHours !== undefined ? patch.quietHours : current.quietHours,
+        updatedAt: now,
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry?.versionstamp ?? null }],
+        [{ type: 'set', key, value: toPreferencesDto(next) }],
+      );
+      if (!res.ok) {
+        const latest = await preferences.getPreferences(scope);
+        return { ok: false, code: 'PREFERENCES_VERSION_CONFLICT', current: latest ?? current };
+      }
+      return { ok: true, document: next };
+    },
+
+    eraseRecipient: async (scope) => {
+      await kv.delete(prefsKey(scope.tenantKey, scope.recipientKey));
+    },
+  };
+
+  const outbox: NotificationOutboxStorePort = {
+    enqueueIntents: async (intents) => {
+      for (const intent of intents) {
+        await kv.set(intentKey(intent.deliveryId), toIntentDto(intent));
+      }
+    },
+
+    claimDueIntents: async (now, limit, leaseDurationMs) => {
+      const rows = await collectList<PersistedIntentDto>(kv, [ns, 'outbox']);
+      const claimed: PersistedIntentDto[] = [];
+      const leaseUntil = now.add({ milliseconds: leaseDurationMs });
+
+      for (const row of rows) {
+        if (claimed.length >= limit) break;
+        const dto = row.value;
+        const isPendingOrDeferred = dto.status === 'pending' || dto.status === 'deferred';
+        const isExpiredLease = dto.status === 'leased' &&
+          dto.leaseExpiresAtIso !== undefined &&
+          Temporal.Instant.compare(decodeInstant(dto.leaseExpiresAtIso), now) <= 0;
+        if (!isPendingOrDeferred && !isExpiredLease) continue;
+        if (
+          isPendingOrDeferred &&
+          Temporal.Instant.compare(decodeInstant(dto.nextAttemptAtIso), now) > 0
+        ) {
+          continue;
+        }
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'leased',
+          attemptVersion: dto.attemptVersion + 1,
+          leaseToken: crypto.randomUUID(),
+          leaseExpiresAtIso: encodeInstant(leaseUntil),
+          updatedAtIso: encodeInstant(now),
+        };
+        const res = await atomicCommit(
+          [{ key: row.key, versionstamp: row.versionstamp ?? null }],
+          [{ type: 'set', key: row.key, value: next }],
+        );
+        if (res.ok) claimed.push(next);
+      }
+      return claimed.map(fromIntentDto);
+    },
+
+    markIntentSending: async (deliveryId, leaseToken, expectedVersion, now) => {
+      const key = intentKey(deliveryId);
+      const entry = await kv.get<PersistedIntentDto>(key);
+      const dto = entry?.value;
+      if (
+        !entry ||
+        !dto ||
+        dto.status !== 'leased' ||
+        dto.leaseToken !== leaseToken ||
+        dto.attemptVersion !== expectedVersion
+      ) {
+        return { ok: false };
+      }
+      const next: PersistedIntentDto = {
+        ...dto,
+        status: 'sending',
+        attemptVersion: dto.attemptVersion + 1,
+        attemptCount: dto.attemptCount + 1,
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return res.ok ? { ok: true, intent: fromIntentDto(next) } : { ok: false };
+    },
+
+    settleIntent: async ({
+      deliveryId,
+      leaseToken,
+      expectedVersion,
+      nextStatus,
+      nextAttemptAt,
+      outcome,
+      now,
+    }) => {
+      const key = intentKey(deliveryId);
+      const entry = await kv.get<PersistedIntentDto>(key);
+      const dto = entry?.value;
+      if (
+        !entry ||
+        !dto ||
+        dto.leaseToken !== leaseToken ||
+        dto.attemptVersion !== expectedVersion
+      ) {
+        return { ok: false };
+      }
+      const next: PersistedIntentDto = {
+        ...dto,
+        status: nextStatus,
+        attemptVersion: dto.attemptVersion + 1,
+        leaseToken: undefined,
+        leaseExpiresAtIso: undefined,
+        ...(nextAttemptAt ? { nextAttemptAtIso: encodeInstant(nextAttemptAt) } : {}),
+        lastOutcomeStatus: outcome.status,
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        [{ type: 'set', key, value: next }],
+      );
+      return { ok: res.ok };
+    },
+
+    reapAbandonedSendingIntents: async (now, limit) => {
+      const rows = await collectList<PersistedIntentDto>(kv, [ns, 'outbox']);
+      const reaped: PersistedIntentDto[] = [];
+      for (const row of rows) {
+        if (reaped.length >= limit) break;
+        const dto = row.value;
+        if (
+          dto.status !== 'sending' ||
+          !dto.leaseExpiresAtIso ||
+          Temporal.Instant.compare(decodeInstant(dto.leaseExpiresAtIso), now) > 0
+        ) {
+          continue;
+        }
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'ambiguous',
+          attemptVersion: dto.attemptVersion + 1,
+          leaseToken: undefined,
+          leaseExpiresAtIso: undefined,
+          lastOutcomeStatus: 'ambiguous_outcome',
+          updatedAtIso: encodeInstant(now),
+        };
+        const res = await atomicCommit(
+          [{ key: row.key, versionstamp: row.versionstamp ?? null }],
+          [{ type: 'set', key: row.key, value: next }],
+        );
+        if (res.ok) reaped.push(next);
+      }
+      return reaped.map(fromIntentDto);
+    },
+
+    enqueueFanoutTask: async (task) => {
+      await kv.set(fanoutKey(task.taskId), toFanoutDto(task));
+    },
+
+    listPendingFanoutTasks: async (limit) => {
+      const rows = await collectList<PersistedFanoutDto>(kv, [ns, 'fanout']);
+      return rows
+        .filter((r) => r.value.status === 'pending')
+        .slice(0, limit)
+        .map((r) => fromFanoutDto(r.value));
+    },
+
+    advanceFanoutTask: async (taskId, nextCursor, completed, now) => {
+      const key = fanoutKey(taskId);
+      const entry = await kv.get<PersistedFanoutDto>(key);
+      if (!entry) return;
+      await kv.set(
+        key,
+        {
+          ...entry.value,
+          cursor: nextCursor,
+          status: completed ? 'completed' : 'pending',
+          updatedAtIso: encodeInstant(now),
+        } satisfies PersistedFanoutDto,
+      );
+    },
+
+    recordErasureFence: async (tenantKey, recipientKey, erasedAt) => {
+      await kv.set(erasureFenceKey(tenantKey, recipientKey), {
+        _v: 1,
+        erasedAtIso: encodeInstant(erasedAt),
+      });
+    },
+
+    getErasureFence: async (tenantKey, recipientKey) => {
+      const entry = await kv.get<{ readonly erasedAtIso: string }>(
+        erasureFenceKey(tenantKey, recipientKey),
+      );
+      return entry ? decodeInstant(entry.value.erasedAtIso) : undefined;
+    },
+
+    cancelPendingForOwner: async (tenantKey, bindingIds) => {
+      const set = new Set(bindingIds);
+      const rows = await collectList<PersistedIntentDto>(kv, [ns, 'outbox']);
+      let cancelled = 0;
+      for (const row of rows) {
+        if (
+          row.value.tenantKey === tenantKey &&
+          set.has(row.value.bindingId) &&
+          (row.value.status === 'pending' || row.value.status === 'deferred')
+        ) {
+          await kv.set(
+            row.key,
+            {
+              ...row.value,
+              status: 'terminal',
+              attemptVersion: row.value.attemptVersion + 1,
+              lastOutcomeStatus: 'suppressed',
+            } satisfies PersistedIntentDto,
+          );
+          cancelled++;
+        }
+      }
+      return cancelled;
+    },
+  };
+
+  const ledger: NotificationLedgerStorePort = {
+    appendAttempt: async (entry) => {
+      await kv.set(ledgerKey(entry.recordedAt, entry.id), toLedgerDto(entry));
+    },
+
+    listAttempts: async (filter) => {
+      const rows = await collectList<PersistedLedgerDto>(kv, [ns, 'ledger']);
+      const entries = rows
+        .map((r) => fromLedgerDto(r.value))
+        .reverse()
+        .filter((e) => {
+          if (filter.tenantKey && e.tenantKey !== filter.tenantKey) return false;
+          if (filter.notificationId && e.notificationId !== filter.notificationId) return false;
+          if (filter.channel && e.channel !== filter.channel) return false;
+          if (filter.provider && e.provider !== filter.provider) return false;
+          if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) return false;
+          return true;
+        });
+      let start = 0;
+      if (filter.cursor) {
+        const idx = entries.findIndex((e) => e.id === filter.cursor);
+        if (idx >= 0) start = idx + 1;
+      }
+      const slice = entries.slice(start, start + filter.limit);
+      const last = slice[slice.length - 1];
+      const nextCursor = start + filter.limit < entries.length && last ? last.id : null;
+      return { entries: slice, nextCursor };
+    },
+
+    deleteByRetention: async (olderThan, limit) => {
+      const rows = await collectList<PersistedLedgerDto>(kv, [ns, 'ledger']);
+      let deleted = 0;
+      for (const row of rows) {
+        if (deleted >= limit) break;
+        if (Temporal.Instant.compare(decodeInstant(row.value.recordedAtIso), olderThan) < 0) {
+          await kv.delete(row.key);
+          deleted++;
+        }
+      }
+      return deleted;
+    },
+  };
+
+  async function applyJournaledOperation(
+    journal: PersistedOpJournalDto,
+    idempKey: KvKey,
+    journalKey: KvKey,
+  ): Promise<void> {
+    const mutations: AtomicMutation[] = [];
+    if (journal.inboxItem) {
+      mutations.push({
+        type: 'set',
+        key: inboxPrimaryKey(
+          journal.inboxItem.tenantKey,
+          journal.inboxItem.recipientKey,
+          journal.inboxItem.id,
+        ),
+        value: journal.inboxItem,
+      });
+    }
+    if (journal.deliveryIntents) {
+      for (const intent of journal.deliveryIntents) {
+        mutations.push({ type: 'set', key: intentKey(intent.deliveryId), value: intent });
+      }
+    }
+    if (journal.fanoutTask) {
+      mutations.push({
+        type: 'set',
+        key: fanoutKey(journal.fanoutTask.taskId),
+        value: journal.fanoutTask,
+      });
+    }
+    mutations.push({
+      type: 'set',
+      key: idempKey,
+      value: {
+        _v: 1,
+        opId: journal.opId,
+        notificationId: journal.notificationId,
+        requestFingerprint: journal.requestFingerprint,
+        status: 'completed',
+        createdAtIso: journal.createdAtIso,
+      } satisfies PersistedIdempotencyDto,
+    });
+    mutations.push({
+      type: 'set',
+      key: journalKey,
+      value: { ...journal, status: 'completed' } satisfies PersistedOpJournalDto,
+    });
+    await atomicCommit([], mutations);
+  }
+
+  const unitOfWork: NotificationUnitOfWorkPort = {
+    commitNotificationOperation: async (
+      input: CommitNotificationOperationInput,
+    ): Promise<CommitNotificationOperationResult> => {
+      const idempHash = await sha256Hex(input.idempotencyKey);
+      const idempKey: KvKey = [
+        ns,
+        'idemp',
+        tSeg(input.tenantKey),
+        encodeKvSegment('ns', input.namespace),
+        encodeKvSegment('h', idempHash),
+      ];
+      const existing = await kv.get<PersistedIdempotencyDto>(idempKey);
+      if (existing) {
+        if (existing.value.requestFingerprint !== input.requestFingerprint) {
+          return {
+            status: 'idempotency_conflict',
+            existingNotificationId: existing.value.notificationId,
+          };
+        }
+        return {
+          status: 'duplicate_replay',
+          notificationId: existing.value.notificationId,
+        };
+      }
+
+      const nowIso = encodeInstant(input.now);
+      const journalKey: KvKey = [
+        ns,
+        'op_journal',
+        tSeg(input.tenantKey),
+        encodeKvSegment('op', input.opId),
+      ];
+      const journal: PersistedOpJournalDto = {
+        _v: 1,
+        opId: input.opId,
+        tenantKey: input.tenantKey,
+        namespace: input.namespace,
+        idempotencyHash: idempHash,
+        requestFingerprint: input.requestFingerprint,
+        notificationId: input.notificationId,
+        status: 'journaled',
+        ...(input.inboxItem ? { inboxItem: toInboxItemDto(input.inboxItem) } : {}),
+        ...(input.deliveryIntents
+          ? { deliveryIntents: input.deliveryIntents.map(toIntentDto) }
+          : {}),
+        ...(input.fanoutTask ? { fanoutTask: toFanoutDto(input.fanoutTask) } : {}),
+        createdAtIso: nowIso,
+      };
+
+      const reserveRes = await atomicCommit(
+        [{ key: idempKey, versionstamp: null }],
+        [
+          { type: 'set', key: journalKey, value: journal },
+          {
+            type: 'set',
+            key: idempKey,
+            value: {
+              _v: 1,
+              opId: input.opId,
+              notificationId: input.notificationId,
+              requestFingerprint: input.requestFingerprint,
+              status: 'journaled',
+              createdAtIso: nowIso,
+            } satisfies PersistedIdempotencyDto,
+          },
+        ],
+      );
+
+      if (!reserveRes.ok) {
+        const reread = await kv.get<PersistedIdempotencyDto>(idempKey);
+        if (reread) {
+          return reread.value.requestFingerprint === input.requestFingerprint
+            ? { status: 'duplicate_replay', notificationId: reread.value.notificationId }
+            : {
+              status: 'idempotency_conflict',
+              existingNotificationId: reread.value.notificationId,
+            };
+        }
+      }
+
+      try {
+        await applyJournaledOperation(journal, idempKey, journalKey);
+      } catch (err) {
+        if (err instanceof KvAtomicCommitUnconfirmedError) {
+          await kv.set(
+            journalKey,
+            {
+              ...journal,
+              status: 'reconciling',
+            } satisfies PersistedOpJournalDto,
+          );
+          return { status: 'committed', notificationId: input.notificationId };
+        }
+        throw err;
+      }
+
+      return { status: 'committed', notificationId: input.notificationId };
+    },
+
+    reconcilePendingOperations: async (_now, limit) => {
+      const rows = await collectList<PersistedOpJournalDto>(kv, [ns, 'op_journal']);
+      let reconciled = 0;
+      let failed = 0;
+      for (const row of rows) {
+        if (reconciled + failed >= limit) break;
+        const j = row.value;
+        if (j.status === 'completed') continue;
+        const idempKey: KvKey = [
+          ns,
+          'idemp',
+          tSeg(j.tenantKey),
+          encodeKvSegment('ns', j.namespace),
+          encodeKvSegment('h', j.idempotencyHash),
+        ];
+        try {
+          await applyJournaledOperation(j, idempKey, row.key);
+          reconciled++;
+        } catch {
+          failed++;
+        }
+      }
+      return { reconciled, failed };
+    },
+  };
+
+  return { inbox, targets, topics, preferences, outbox, ledger, unitOfWork };
+}
+
+export {
+  decodeInstant,
+  encodeInstant,
+  encodeKvSegment,
+  formatSortableTimestamp,
+} from './codecs.ts';
