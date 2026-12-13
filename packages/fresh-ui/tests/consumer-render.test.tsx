@@ -17,6 +17,8 @@ import {
   Combobox,
   Dialog,
   Drawer,
+  NotificationLayer,
+  NotificationTabList,
   Popover,
   Sheet,
   Tabs,
@@ -169,6 +171,9 @@ Deno.test('runtime namespaces construct consumer-shaped JSX trees', () => {
       tabs,
       tooltip,
       primitives,
+      <NotificationLayer key='notifications' open onClose={() => {}}>
+        <NotificationTabList value='all' onChange={() => {}}>Inbox</NotificationTabList>
+      </NotificationLayer>,
     ]
   ) {
     assert(tree && typeof tree === 'object' && 'type' in tree);

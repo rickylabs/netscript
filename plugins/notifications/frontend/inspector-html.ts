@@ -18,23 +18,41 @@ const inspectorHtml: string = `<!doctype html>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>NetScript Notification &amp; Push Inspector</title>
   <style>
-    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 16px; background: Canvas; color: CanvasText; line-height: 1.5; }
-    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid color-mix(in srgb, CanvasText 14%, transparent); padding-bottom: 12px; margin-bottom: 16px; }
-    h1 { margin: 0; font-size: 1rem; font-weight: 600; }
-    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); }
+    :root { color-scheme: light dark;
+      --surface: var(--color-background-primary, Canvas);
+      --ink: var(--color-text-primary, CanvasText);
+      --line: var(--color-border-secondary, color-mix(in srgb, CanvasText 18%, transparent));
+      --muted: var(--color-background-secondary, color-mix(in srgb, CanvasText 6%, Canvas));
+      --ok: var(--color-text-success, light-dark(#225833, #a1eab2));
+      --warn: var(--color-text-warning, light-dark(#765009, #f9d882));
+      --fail: var(--color-text-danger, light-dark(#942636, #ffc5cc));
+      font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: clamp(12px, 3vw, 40px); background: var(--surface); color: var(--ink); line-height: 1.5; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: clamp(1.25rem, 3vw, 2rem); letter-spacing: -.035em; font-weight: 600; }
+    .badge { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); }
+    header, .tabs { flex-wrap: wrap; }
+    .table-scroll { overflow: auto; }
+    th { background: var(--muted); font-weight: 500; }
+    td, th { white-space: nowrap; }
+    td[data-tone], .badge { font: .8rem ui-monospace, monospace; }
+    [data-tone="ok"] { color: var(--ok); }
+    [data-tone="warn"] { color: var(--warn); }
+    [data-tone="fail"] { color: var(--fail); }
+    button, input:not([type="checkbox"]), select { min-height: 44px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
     .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-    .tabs button { padding: 6px 12px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 20%, transparent); background: transparent; color: inherit; cursor: pointer; }
-    .tabs button[aria-selected="true"] { font-weight: 600; background: color-mix(in srgb, CanvasText 10%, transparent); }
+    .tabs button { padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: inherit; cursor: pointer; }
+    .tabs button[aria-selected="true"] { font-weight: 600; border-color: currentColor; }
     section[hidden] { display: none; }
     table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    th, td { text-align: left; padding: 8px; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
     code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8125rem; }
     form { display: grid; gap: 12px; max-width: 520px; margin-bottom: 12px; }
-    .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
+    .filters { display: flex; flex-wrap: wrap; max-width: none; gap: 8px; align-items: end; }
     label { display: grid; gap: 4px; font-size: 0.875rem; }
-    input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: Canvas; color: CanvasText; }
-    button[type="submit"], button.action { padding: 7px 14px; border-radius: 6px; border: 1px solid color-mix(in srgb, CanvasText 25%, transparent); background: color-mix(in srgb, CanvasText 8%, transparent); color: inherit; cursor: pointer; font-weight: 500; }
+    input, select { padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+    button.action { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--ink); color: var(--surface); cursor: pointer; font-weight: 500; }
     .notice { font-size: 0.8125rem; opacity: 0.85; margin-top: 8px; }
     .checkbox-row { display: flex; align-items: center; gap: 8px; }
   </style>
@@ -42,10 +60,10 @@ const inspectorHtml: string = `<!doctype html>
 <body>
   <header>
     <div>
-      <h1>NetScript Notification &amp; Push Inspector</h1>
+      <h1>Notification inspector</h1>
       <div class="notice"><code>ui://netscript-notifications/inspector</code> · Redacted operator view</div>
     </div>
-    <span class="badge" id="host-status">Host-mediated RPC</span>
+    <span class="badge" role="status" id="host-status">Host-mediated RPC</span>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Inspector sections">
@@ -65,21 +83,21 @@ const inspectorHtml: string = `<!doctype html>
         </select>
       </label>
       <label>Provider
-        <input name="provider" placeholder="webpush / fcm" />
+        <input name="provider" placeholder="All providers" />
       </label>
       <label>Outcome
-        <input name="outcomeStatus" placeholder="accepted / deferred / suppressed" />
+        <input name="outcomeStatus" placeholder="All outcomes" />
       </label>
-      <button type="submit">Refresh Ledger</button>
+      <button type="button" class="action">Refresh Ledger</button>
     </form>
-    <table>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Delivery ledger"><table>
       <thead>
-        <tr><th>Delivery</th><th>Channel</th><th>Provider</th><th>Outcome</th><th>HTTP</th><th>TTL</th></tr>
+        <tr><th>Delivery</th><th>Channel</th><th class="mono">Provider</th><th>Relay origin</th><th>HTTP</th><th>Outcome</th><th>TTL</th><th>Trace</th></tr>
       </thead>
       <tbody id="ledger-rows">
-        <tr><td colspan="6">Loading redacted ledger via <code>notifications:operatorListLedger</code>...</td></tr>
+        <tr><td colspan="8">Loading redacted ledger via <code>notifications:operatorListLedger</code>...</td></tr>
       </tbody>
-    </table>
+    </table></div>
   </section>
 
   <section id="panel-simulator" role="tabpanel" hidden>
@@ -88,9 +106,9 @@ const inspectorHtml: string = `<!doctype html>
       <label>Evaluation Instant (ISO-8601) <input name="atIso" value="2027-11-07T05:00:00Z" required /></label>
       <label>TTL Seconds <input name="ttlSeconds" type="number" min="1" value="3600" required /></label>
       <label>Transit Skew Allowance Seconds <input name="transitSkewAllowanceSeconds" type="number" min="0" value="0" /></label>
-      <button type="submit">Simulate Delivery Window</button>
+      <button type="button" class="action">Simulate Delivery Window</button>
     </form>
-    <pre id="sim-output" class="notice"></pre>
+    <pre id="sim-output" role="status" class="notice"></pre>
   </section>
 
   <section id="panel-test-send" role="tabpanel" hidden>
@@ -102,35 +120,54 @@ const inspectorHtml: string = `<!doctype html>
       <label class="checkbox-row">
         <input type="checkbox" name="confirmed" /> I confirm sending a live lock-screen test push (audited to ledger)
       </label>
-      <button type="submit">Invoke Host-Authorized Test Push</button>
+      <button type="button" class="action">Invoke Host-Authorized Test Push</button>
     </form>
-    <pre id="test-output" class="notice"></pre>
+    <pre id="test-output" role="status" class="notice"></pre>
   </section>
 
   <script>
     (() => {
       const pending = new Map();
       let seq = 0;
-      let initialized = false;
+      let initialization;
       const statusBadge = document.getElementById('host-status');
 
+      // Only apply the named colors consumed here. Never load arbitrary host CSS or fonts.
+      function applyContext(context) {
+        const style = document.documentElement.style;
+        if (['dark', 'light'].includes(context?.theme)) style.colorScheme = context.theme;
+        const colors = context?.styles?.variables;
+        for (const name of ['background-primary', 'background-secondary', 'text-primary',
+          'border-secondary', 'text-success', 'text-warning', 'text-danger']) {
+          const key = '--color-' + name;
+          const value = colors?.[key];
+          if (typeof value === 'string' && CSS.supports('color', value)) style.setProperty(key, value);
+        }
+      }
+
       window.addEventListener('message', (event) => {
+        if (event.source !== window.parent || window.parent === window) return;
         const msg = event.data;
         if (!msg || typeof msg !== 'object' || msg.jsonrpc !== '2.0') return;
+        if (msg.method === 'ui/notifications/host-context-changed') {
+          applyContext(msg.params);
+          return;
+        }
         const entry = pending.get(msg.id);
-        if (!entry) return;
+        if (!entry || msg.method || (!msg.error && !('result' in msg))) return;
         pending.delete(msg.id);
         if (msg.error) {
           if (statusBadge) statusBadge.textContent = 'Host denied';
-          entry.reject(new Error(msg.error.message || 'Host denied tool call'));
+          entry.reject(new Error('Host denied tool call'));
         } else {
-          if (statusBadge) statusBadge.textContent = 'Host authorized';
+          if (statusBadge) statusBadge.textContent = 'Host connected';
           entry.resolve(msg.result);
         }
       });
 
       function sendMcpRequest(method, params) {
         return new Promise((resolve, reject) => {
+          if (window.parent === window) { reject(new Error('Open in an authorized MCP Apps host.')); return; }
           const id = 'ns-insp-' + (++seq);
           const timer = setTimeout(() => {
             pending.delete(id);
@@ -145,23 +182,24 @@ const inspectorHtml: string = `<!doctype html>
         });
       }
 
-      async function ensureInitialized() {
-        if (initialized) return;
-        await sendMcpRequest('ui/initialize', {
+      async function initialize() {
+        const result = await sendMcpRequest('ui/initialize', {
           protocolVersion: '2026-01-26',
           appInfo: { name: 'netscript-notifications-inspector', version: '0.0.11' },
           appCapabilities: {},
         });
+        if (result?.protocolVersion !== '2026-01-26') {
+          statusBadge.textContent = 'Incompatible host';
+          throw new Error('This host uses an incompatible MCP Apps version.');
+        }
+        applyContext(result.hostContext);
         window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*');
-        initialized = true;
       }
 
       function decodeMcpToolResult(result) {
         if (result && result.isError) {
-          const msg = result.content && result.content[0] && result.content[0].text
-            ? result.content[0].text
-            : 'Host tool call rejected';
-          throw new Error(msg);
+          statusBadge.textContent = 'Host denied';
+          throw new Error('The host rejected this request.');
         }
         if (result && result.structuredContent !== undefined) return result.structuredContent;
         const text = result && result.content && result.content[0] && result.content[0].text;
@@ -171,17 +209,33 @@ const inspectorHtml: string = `<!doctype html>
         return result;
       }
 
-      // Item 15: Invoke procedures through the shipped MCP Apps AppBridge tools/call method!
       async function invokeHostProcedure(procedure, input) {
-        await ensureInitialized();
+        initialization ??= initialize().catch(error => { initialization = undefined; throw error; });
+        await initialization;
         const raw = await sendMcpRequest('tools/call', { name: procedure, arguments: input });
-        return decodeMcpToolResult(raw);
+        const result = decodeMcpToolResult(raw);
+        statusBadge.textContent = 'Host authorized';
+        return result;
       }
 
-      document.querySelectorAll('.tabs button[data-panel]').forEach((btn) => {
+      const tabs = [...document.querySelectorAll('.tabs button[data-panel]')];
+      tabs.forEach((btn, index) => {
+        btn.tabIndex = index === 0 ? 0 : -1;
+        btn.id = 'tab-' + btn.dataset.panel;
+        btn.setAttribute('aria-controls', 'panel-' + btn.dataset.panel);
+        document.getElementById('panel-' + btn.dataset.panel).setAttribute('aria-labelledby', btn.id);
+        btn.addEventListener('keydown', event => {
+          const target = { ArrowLeft: (index + tabs.length - 1) % tabs.length,
+            ArrowRight: (index + 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+          if (typeof target !== 'number') return;
+          event.preventDefault();
+          tabs[target].focus();
+          tabs[target].click();
+        });
         btn.addEventListener('click', () => {
           const target = btn.getAttribute('data-panel');
           document.querySelectorAll('.tabs button[data-panel]').forEach((b) => {
+            b.tabIndex = b === btn ? 0 : -1;
             b.setAttribute('aria-selected', b === btn ? 'true' : 'false');
           });
           document.querySelectorAll('section[role="tabpanel"]').forEach((sec) => {
@@ -197,7 +251,7 @@ const inspectorHtml: string = `<!doctype html>
         if (!entries || entries.length === 0) {
           const tr = document.createElement('tr');
           const td = document.createElement('td');
-          td.colSpan = 6;
+          td.colSpan = 8;
           td.textContent = 'No redacted delivery attempts matched the current filters.';
           tr.appendChild(td);
           tbody.appendChild(tr);
@@ -209,13 +263,17 @@ const inspectorHtml: string = `<!doctype html>
             e.deliveryId || '',
             e.channel || '',
             e.provider || 'inbox',
-            e.outcomeStatus || '',
+            e.relayOrigin || '-',
             e.httpStatus !== undefined ? String(e.httpStatus) : '-',
+            e.outcomeStatus || '',
             e.ttlSeconds !== undefined ? String(e.ttlSeconds) + 's' : '-',
+            e.traceId || '-',
           ];
           cols.forEach((val, idx) => {
             const td = document.createElement('td');
-            if (idx === 0 || idx === 2) td.className = 'mono';
+            if ([0, 2, 4, 6, 7].includes(idx)) td.className = 'mono';
+            if (idx === 5) td.dataset.tone = ['accepted', 'stored'].includes(val) ? 'ok'
+              : ['deferred', 'rate_limited', 'probation'].includes(val) ? 'warn' : 'fail';
             td.textContent = val;
             tr.appendChild(td);
           });
@@ -223,10 +281,24 @@ const inspectorHtml: string = `<!doctype html>
         }
       }
 
+      // The opaque MCP Apps guest permits scripts only. No form navigation or allow-forms.
+      function bindAction(form, work) {
+        const button = form.querySelector('button.action');
+        const run = () => {
+          if (!button.disabled && form.reportValidity()) void work();
+        };
+        button.addEventListener('click', run);
+        form.addEventListener('keydown', event => {
+          if (event.key !== 'Enter' || event.target.type !== 'text' && event.target.type !== 'number') return;
+          event.preventDefault();
+          run();
+        });
+        return run;
+      }
+
       const ledgerForm = document.getElementById('ledger-filter-form');
       if (ledgerForm) {
-        ledgerForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
+        const loadLedger = bindAction(ledgerForm, async () => {
           const fd = new FormData(ledgerForm);
           const input = { limit: 50 };
           const channel = String(fd.get('channel') || '').trim();
@@ -246,13 +318,18 @@ const inspectorHtml: string = `<!doctype html>
             }
           }
         });
+        loadLedger();
+      }
+
+      function receipt(result, fields) {
+        return fields.filter(key => ['string', 'number'].includes(typeof result?.[key]))
+          .map(key => key + '  ' + result[key]).join('\\n') || 'No result available.';
       }
 
       const simForm = document.getElementById('sim-form');
       const simOutput = document.getElementById('sim-output');
       if (simForm && simOutput) {
-        simForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
+        bindAction(simForm, async () => {
           const fd = new FormData(simForm);
           const input = {
             timeZone: String(fd.get('timeZone') || '').trim(),
@@ -262,7 +339,7 @@ const inspectorHtml: string = `<!doctype html>
           };
           try {
             const res = await invokeHostProcedure('notifications:operatorSimulateWindow', input);
-            simOutput.textContent = JSON.stringify(res, null, 2);
+            simOutput.textContent = receipt(res, ['state', 'windowEndIso', 'nextOpenAtIso', 'clampedTtlSeconds', 'reason']);
           } catch (err) {
             simOutput.textContent = err instanceof Error ? err.message : 'Simulation failed';
           }
@@ -272,8 +349,10 @@ const inspectorHtml: string = `<!doctype html>
       const testForm = document.getElementById('test-form');
       const testOutput = document.getElementById('test-output');
       if (testForm && testOutput) {
-        testForm.addEventListener('submit', async (ev) => {
-          ev.preventDefault();
+        let attempt;
+        const send = testForm.querySelector('button.action');
+        bindAction(testForm, async () => {
+          if (send.disabled) return;
           const fd = new FormData(testForm);
           const dryRun = fd.get('dryRun') === 'on';
           const confirmed = fd.get('confirmed') === 'on';
@@ -285,13 +364,20 @@ const inspectorHtml: string = `<!doctype html>
             bindingId: String(fd.get('bindingId') || '').trim(),
             dryRun,
             confirmed,
-            idempotencyKey: 'insp-' + Date.now(),
           };
+          const signature = JSON.stringify(input);
+          if (attempt?.signature !== signature) attempt = { signature, key: crypto.randomUUID() };
+          input.idempotencyKey = attempt.key;
+          send.disabled = true;
           try {
             const res = await invokeHostProcedure('notifications:operatorSendTest', input);
-            testOutput.textContent = JSON.stringify(res, null, 2);
+            testOutput.textContent = receipt(res, ['status', 'provider', 'httpStatus', 'reasonCode']);
+            attempt = undefined;
+            testForm.elements.confirmed.checked = false;
           } catch (err) {
             testOutput.textContent = err instanceof Error ? err.message : 'Test send failed';
+          } finally {
+            send.disabled = false;
           }
         });
       }

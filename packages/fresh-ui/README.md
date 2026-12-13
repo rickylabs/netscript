@@ -823,3 +823,26 @@ binding.
 
 The browser tests exercise every request, outcome and restart port with real
 keypresses. They do not open native OS dialogs, notifications or installers.
+
+### Notification inbox
+
+Install `notification-inbox` with `netscript ui:add`. Inside a hydrated island, create the source
+once per signed-in recipient. Pass serializable items across the island boundary.
+
+```tsx
+import {
+  createInMemoryInboxDataSource,
+  type InboxNotificationItem,
+} from '@netscript/fresh-ui/interactive';
+import { useMemo } from 'preact/hooks';
+import { NotificationInbox } from '../components/ui/notification-inbox.tsx';
+
+export default function Inbox({ items }: { items: InboxNotificationItem[] }) {
+  const dataSource = useMemo(() => createInMemoryInboxDataSource({ items }), [items]);
+  return <NotificationInbox dataSource={dataSource} mode='standalone' />;
+}
+```
+
+The memory source lives for the lifetime of that instance. For persistence, supply a
+`NotificationInboxDataSource` and use `mode='connected'` to expose its optional device controller.
+The hooks release subscriptions on unmount. The owner calls `teardown()` at sign-out.

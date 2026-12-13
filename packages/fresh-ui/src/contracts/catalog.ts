@@ -1,3 +1,4 @@
+import { notificationContracts } from './catalog/notifications.ts';
 import type { ComponentContractCatalog } from './component-contract.ts';
 import { foundations_1 } from './catalog/foundations/1.ts';
 import { actions_1 } from './catalog/actions/1.ts';
@@ -95,5 +96,6 @@ export const componentContracts: ComponentContractCatalog = {
     ...docs_kit_2,
     ...docs_kit_3,
     ...docs_kit_4,
+    ...notificationContracts,
   ],
 };

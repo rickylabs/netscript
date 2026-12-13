@@ -1,4 +1,5 @@
 /** Provider assembly: imports real Preact sources, so registration metadata lives in styles.ts. */
+import { notificationFixtures } from './utility-notifications.tsx';
 import { desktopControlFixtures, desktopControlKeyboard } from './utility-desktop-controls.tsx';
 import {
   desktopLifecycleFixtures,
@@ -82,6 +83,7 @@ const utility: ContractStyleProvider = {
     proseFixture,
     ...registryFormFixtures,
     ...registryAgentUiFixtures,
+    ...notificationFixtures,
   ],
   // Not read by any contract test yet; keyboard behavior is exercised by the gap browser specs.
   keyboard: [

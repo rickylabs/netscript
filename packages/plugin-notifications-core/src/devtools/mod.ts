@@ -43,7 +43,7 @@ export function buildNotificationsLedgerPanel(
   const rows: (readonly DevToolsCell[])[] = entries.slice(0, 50).map((entry) => [
     { kind: 'code', text: entry.deliveryId.slice(0, 12) },
     { kind: 'text', text: entry.channel },
-    { kind: 'text', text: entry.provider ?? '—', tone: entry.provider ? 'default' : 'muted' },
+    { kind: 'code', text: entry.provider ?? '—' },
     { kind: 'text', text: entry.relayOrigin ?? '—', tone: 'muted' },
     { kind: 'text', text: entry.httpStatus !== undefined ? String(entry.httpStatus) : '—' },
     { kind: 'badge', text: entry.outcomeStatus, tone: outcomeTone(entry.outcomeStatus) },
@@ -69,7 +69,7 @@ export function buildNotificationsBreakersPanel(
   >,
 ): DevToolsUiNode {
   const breakerRows: (readonly DevToolsCell[])[] = snapshot.breakers.map((b) => [
-    { kind: 'text', text: b.scope.provider },
+    { kind: 'code', text: b.scope.provider },
     { kind: 'code', text: b.scope.credentialId },
     { kind: 'text', text: b.scope.relayOrigin },
     {

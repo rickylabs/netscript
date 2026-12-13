@@ -6508,6 +6508,514 @@
           ]
         }
       }
+    },
+    {
+      "name": "notification-styles",
+      "type": "registry:style",
+      "author": "NetScript",
+      "description": "Shared semantic styles for notification components.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notifications.css",
+          "type": "registry:file",
+          "target": "@assets/ui/notifications.css"
+        }
+      ],
+      "registryDependencies": [
+        "theme-seed"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "style",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "style"
+          ],
+          "css": [
+            {
+              "layer": "components",
+              "content": "@import './ui/notifications.css';"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "notification-actions",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification actions for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-actions.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-actions.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-bell",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification bell for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-bell.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-bell.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-drawer",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification drawer for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-drawer.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-drawer.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-feed",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification feed for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-feed.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-feed.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "notification-item",
+        "skeleton",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-inbox",
+      "type": "registry:block",
+      "author": "NetScript",
+      "description": "Responsive inbox with standalone preferences and optional browser enrollment.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-inbox.tsx",
+          "type": "registry:block",
+          "target": "@ui/notification-inbox.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "notification-bell",
+        "notification-popover",
+        "notification-drawer",
+        "notification-feed",
+        "notification-preferences",
+        "notification-tabs",
+        "push-permission-banner",
+        "push-device-list"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "block",
+          "layer": 3,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "block"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-item",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification item for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-item.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-item.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "badge",
+        "notification-actions",
+        "notification-snooze-menu"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-popover",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification popover for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-popover.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-popover.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-preferences",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification preferences for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-preferences.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-preferences.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "notification-quiet-day",
+        "switch",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-quiet-day",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification quiet day for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-quiet-day.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-quiet-day.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-snooze-menu",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification snooze menu for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-snooze-menu.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-snooze-menu.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "notification-snooze-time-field"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-snooze-time-field",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification snooze time field for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-snooze-time-field.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-snooze-time-field.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "calendar",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-tabs",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification tabs for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/notification-tabs.tsx",
+          "type": "registry:component",
+          "target": "@ui/notification-tabs.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "push-device-list",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Push device list for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/push-device-list.tsx",
+          "type": "registry:component",
+          "target": "@ui/push-device-list.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "push-permission-banner",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Push permission banner for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/components/ui/push-permission-banner.tsx",
+          "type": "registry:component",
+          "target": "@ui/push-permission-banner.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "component",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "component"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
+    },
+    {
+      "name": "notification-toast",
+      "type": "registry:component",
+      "author": "NetScript",
+      "description": "Notification toast for the notification inbox.",
+      "files": [
+        {
+          "path": "packages/fresh-ui/registry/islands/NotificationToast.tsx",
+          "type": "registry:component",
+          "target": "@islands/NotificationToast.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "notification-styles",
+        "toast",
+        "button"
+      ],
+      "meta": {
+        "netscript": {
+          "kind": "island",
+          "layer": 2,
+          "copyOwnership": "app-owned-after-copy",
+          "tags": [
+            "notifications",
+            "island"
+          ]
+        }
+      },
+      "dependencies": [
+        "jsr:@netscript/fresh-ui@0.0.11"
+      ]
     }
   ],
   "meta": {

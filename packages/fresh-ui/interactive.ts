@@ -175,3 +175,67 @@ export type {
   CommitChipTokensOptions,
   CommitChipTokensResult,
 } from './src/runtime/chips-input/chips-input.types.ts';
+
+export type {
+  InboxCounts,
+  InboxMode,
+  InboxNotificationAction,
+  InboxNotificationItem,
+  InboxPage,
+  InboxPreferencesDocument,
+  InboxPreferencesPatch,
+  InboxQuietHoursConfig,
+  InboxRealtimeEvent,
+  InboxTab,
+  NotificationInboxDataSource,
+  PushDeviceSummary,
+  PushEnrollmentState,
+  PushPermissionState,
+  PushSubscriptionController,
+} from './src/runtime/notifications/types.ts';
+export {
+  createInMemoryInboxDataSource,
+  type InMemoryInbox,
+  type InMemoryInboxOptions,
+  isNotificationExpired,
+} from './src/runtime/notifications/memory.ts';
+export {
+  inboxLocalMinute,
+  notificationAge,
+  resolveSnoozeTime,
+  type SnoozeTime,
+} from './src/runtime/notifications/time.ts';
+export {
+  type NotificationInboxModel,
+  type NotificationInboxOptions,
+  type NotificationInboxSnapshot,
+  useNotificationInbox,
+} from './src/runtime/notifications/use-inbox.ts';
+export {
+  type NotificationPreferencesModel,
+  type NotificationPreferencesOptions,
+  type PreferencesSnapshot,
+  quietHoursError,
+  useNotificationPreferences,
+} from './src/runtime/notifications/use-preferences.ts';
+export {
+  type PushSnapshot,
+  type PushSubscriptionModel,
+  type PushSubscriptionOptions,
+  usePushSubscription,
+} from './src/runtime/notifications/use-push.ts';
+export {
+  notificationFeedKey,
+  NotificationLayer,
+  type NotificationLayerProps,
+  NotificationMenu,
+  type NotificationMenuProps,
+  notificationParts,
+  NotificationTabList,
+  type NotificationTabProps,
+} from './src/runtime/notifications/parts.tsx';
+export {
+  type NotificationAnatomy,
+  notificationAnatomy,
+  type NotificationRowActions,
+} from './src/runtime/notifications/anatomy.ts';
