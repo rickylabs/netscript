@@ -1436,6 +1436,14 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
     [Symbol.asyncDispose]: () => memBacking[Symbol.asyncDispose](),
   };
   let nonAtomicCalls = 0;
+  let signalProviderEntered!: () => void;
+  const providerEntered = new Promise<void>((r) => {
+    signalProviderEntered = r;
+  });
+  let releaseProvider!: () => void;
+  const providerGate = new Promise<void>((r) => {
+    releaseProvider = r;
+  });
   const nonAtomicProvider = registerPushProvider({
     provider: 'mockpush',
     addressSchema: z.object({ endpoint: z.string().url() }),
@@ -1447,7 +1455,8 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
       }),
     send: async () => {
       nonAtomicCalls++;
-      await new Promise<void>((r) => setTimeout(r, 30));
+      signalProviderEntered();
+      await providerGate;
       return {
         status: 'accepted' as const,
         provider: 'mockpush',
@@ -1479,8 +1488,9 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
     authenticator: TEST_AUTHENTICATOR,
     authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
   });
-  const [na1, na2, unauthJoin] = await Promise.all([
-    nonAtomicApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+  const na1Promise = nonAtomicApp.request(
+    'http://notifications.local/api/v1/notifications/operator/send-test',
+    {
       method: 'POST',
       headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -1488,8 +1498,11 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
         confirmed: true,
         idempotencyKey: 'na-k1',
       }),
-    }),
-    nonAtomicApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+    },
+  );
+  const na2Promise = nonAtomicApp.request(
+    'http://notifications.local/api/v1/notifications/operator/send-test',
+    {
       method: 'POST',
       headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -1497,24 +1510,39 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
         confirmed: true,
         idempotencyKey: 'na-k1',
       }),
-    }),
-    // Item 8 security boundary: a DIFFERENT principal calling `/targets/:bindingId/test` with the
-    // same idempotencyKey while operator's test-send is in-flight MUST receive 404 (NOT join!)
-    nonAtomicApp.request(
-      `http://notifications.local/api/v1/notifications/targets/${naReg.binding.id}/test`,
-      {
-        method: 'POST',
-        headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
-        body: JSON.stringify({ idempotencyKey: 'na-k1' }),
-      },
-    ),
-  ]);
-  assertEquals(na1.status, 200);
-  assertEquals(na2.status, 200);
+    },
+  );
+  // Wait until the live provider call is actively blocked in-flight
+  await providerEntered;
+
+  // Item 8 security boundary: while provider is blocked in-flight, a DIFFERENT principal calling
+  // the registered `POST /api/v1/notifications/targets/test` with the same bindingId and
+  // idempotencyKey MUST immediately receive a binding-specific 404 NOT_FOUND (NOT join!).
+  const unauthJoin = await nonAtomicApp.request(
+    'http://notifications.local/api/v1/notifications/targets/test',
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+      body: JSON.stringify({ id: naReg.binding.id, idempotencyKey: 'na-k1' }),
+    },
+  );
   assertEquals(
     unauthJoin.status,
     404,
     'Non-owner principal must never join an in-flight test-send singleflight promise',
   );
+  const unauthBody = await unauthJoin.json() as {
+    code?: string;
+    data?: { resourceType?: string; resourceId?: string };
+  };
+  assertEquals(unauthBody.code, 'NOT_FOUND');
+  assertEquals(unauthBody.data?.resourceType, 'push_binding');
+  assertEquals(unauthBody.data?.resourceId, naReg.binding.id);
+
+  // Now release the blocked provider and verify both authorized callers coalesce to 1 provider call
+  releaseProvider();
+  const [na1, na2] = await Promise.all([na1Promise, na2Promise]);
+  assertEquals(na1.status, 200);
+  assertEquals(na2.status, 200);
   assertEquals(nonAtomicCalls, 1, 'Non-atomic KV concurrent test-sends must invoke provider once');
 });
