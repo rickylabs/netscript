@@ -46,10 +46,12 @@ export async function notificationsConsoleSnapshot(
     const providers = await Promise.all(
       ctx.providers.map(async (p) => {
         const health = p.health ? await p.health(signal) : { ok: true, provider: p.provider };
+        // Item 15: Scope active endpoint counts strictly to the host-derived tenantKey
         const activeEndpoints = await ctx.stores.targets.countActiveEndpointsForCredential(
           p.provider,
           'v1',
           signal,
+          tenantKey,
         );
         // S-M3: Never forward arbitrary provider-supplied detail strings into DevTools
         return {
@@ -61,12 +63,14 @@ export async function notificationsConsoleSnapshot(
       }),
     );
 
+    // Item 15: Breaker scopes are shared credential-level diagnostics; explicitly annotate scope
+    // and only expose non-PII provider/credential/relayOrigin status metadata.
     const breakerSnapshots = ctx.circuitBreaker
       ? await ctx.circuitBreaker.listSnapshots(signal)
       : [];
     const circuits = breakerSnapshots.map((b) => ({
       provider: b.scope.provider,
-      credentialId: b.scope.credentialId,
+      credentialId: `shared:${b.scope.credentialId}`,
       relayOrigin: b.scope.relayOrigin,
       state: b.state,
       failureCount: b.failureCount,

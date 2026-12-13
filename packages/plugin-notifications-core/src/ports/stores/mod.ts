@@ -273,6 +273,7 @@ export interface NotificationTargetStorePort {
     provider: string,
     credentialVersion: string,
     signal?: AbortSignal,
+    tenantKey?: string,
   ) => Promise<number>;
   readonly eraseOwner: (
     tenantKey: string,

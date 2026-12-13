@@ -111,6 +111,7 @@ const inspectorHtml: string = `<!doctype html>
     (() => {
       const pending = new Map();
       let seq = 0;
+      let initialized = false;
       const statusBadge = document.getElementById('host-status');
 
       window.addEventListener('message', (event) => {
@@ -121,30 +122,60 @@ const inspectorHtml: string = `<!doctype html>
         pending.delete(msg.id);
         if (msg.error) {
           if (statusBadge) statusBadge.textContent = 'Host denied';
-          entry.reject(new Error(msg.error.message || 'Host denied procedure'));
+          entry.reject(new Error(msg.error.message || 'Host denied tool call'));
         } else {
           if (statusBadge) statusBadge.textContent = 'Host authorized';
           entry.resolve(msg.result);
         }
       });
 
-      function invokeHostProcedure(procedure, input) {
+      function sendMcpRequest(method, params) {
         return new Promise((resolve, reject) => {
           const id = 'ns-insp-' + (++seq);
           const timer = setTimeout(() => {
             pending.delete(id);
             if (statusBadge) statusBadge.textContent = 'Disconnected';
-            reject(new Error('Host RPC bridge timed out for ' + procedure));
+            reject(new Error('MCP Apps host bridge timed out for ' + method));
           }, 15000);
           pending.set(id, {
             resolve: (val) => { clearTimeout(timer); resolve(val); },
             reject: (err) => { clearTimeout(timer); reject(err); },
           });
-          window.parent.postMessage(
-            { jsonrpc: '2.0', id, method: 'netscript.procedure.call', params: { procedure, input } },
-            '*',
-          );
+          window.parent.postMessage({ jsonrpc: '2.0', id, method, params }, '*');
         });
+      }
+
+      async function ensureInitialized() {
+        if (initialized) return;
+        await sendMcpRequest('ui/initialize', {
+          protocolVersion: '2026-01-26',
+          appInfo: { name: 'netscript-notifications-inspector', version: '0.0.11' },
+          appCapabilities: {},
+        });
+        window.parent.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} }, '*');
+        initialized = true;
+      }
+
+      function decodeMcpToolResult(result) {
+        if (result && result.isError) {
+          const msg = result.content && result.content[0] && result.content[0].text
+            ? result.content[0].text
+            : 'Host tool call rejected';
+          throw new Error(msg);
+        }
+        if (result && result.structuredContent !== undefined) return result.structuredContent;
+        const text = result && result.content && result.content[0] && result.content[0].text;
+        if (typeof text === 'string') {
+          try { return JSON.parse(text); } catch { return { text }; }
+        }
+        return result;
+      }
+
+      // Item 15: Invoke procedures through the shipped MCP Apps AppBridge tools/call method!
+      async function invokeHostProcedure(procedure, input) {
+        await ensureInitialized();
+        const raw = await sendMcpRequest('tools/call', { name: procedure, arguments: input });
+        return decodeMcpToolResult(raw);
       }
 
       document.querySelectorAll('.tabs button[data-panel]').forEach((btn) => {

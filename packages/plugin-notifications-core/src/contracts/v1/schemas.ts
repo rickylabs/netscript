@@ -510,20 +510,20 @@ export const DispatchRecipientSchema: z.ZodDiscriminatedUnion<
     }>,
   ]
 > = z.discriminatedUnion('type', [
-  z.object({
+  z.strictObject({
     type: z.literal('principal'),
     principalId: z.string().min(1),
     tenantKey: z.string().min(1).optional(),
     actorId: z.string().min(1).optional(),
     preferredBindingId: z.string().min(1).optional(),
   }),
-  z.object({
+  z.strictObject({
     type: z.literal('capability'),
     capabilityScope: z.string().min(1),
     grantId: z.string().min(1),
     tenantKey: z.string().min(1).optional(),
   }),
-  z.object({
+  z.strictObject({
     type: z.literal('topic'),
     topicKey: z.string().min(1),
     tenantKey: z.string().min(1).optional(),

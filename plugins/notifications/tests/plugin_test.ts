@@ -52,7 +52,12 @@ import {
 } from '../frontend/mod.ts';
 import inspectorHtml from '../frontend/inspector-html.ts';
 import { notificationsConsoleSnapshot } from '../frontend/procedures.ts';
+import { createPluginInboxDataSource } from '@netscript/plugin-notifications-core/sdk';
 import { createNotificationsServiceApp } from '../services/src/main.ts';
+import {
+  resolveHostAuthFromEnv,
+  resolveHostAuthorityVerifierFromEnv,
+} from '../services/src/host-wiring.ts';
 import { openNotificationsKvStore } from '../services/src/store.ts';
 import { createNotificationsProcessorRuntime } from '../processor/src/main.ts';
 
@@ -201,12 +206,37 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
   );
   assertEquals(notificationsInspectorResource.htmlAssetExport, './mcp-apps/inspector');
   assert(inspectorHtml.startsWith('<!doctype html>'));
-  assert(inspectorHtml.includes('netscript.procedure.call'));
+  assert(inspectorHtml.includes('ui/initialize'));
+  assert(inspectorHtml.includes('tools/call'));
   assert(inspectorHtml.includes('notifications:operatorListLedger'));
   assert(inspectorHtml.includes('notifications:operatorSimulateWindow'));
   assert(inspectorHtml.includes('notifications:operatorSendTest'));
 
   const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const now = Temporal.Instant.from('2026-06-15T10:00:00Z');
+  // Seed endpoints in two different tenants to verify Item 15 tenant-scoped counts
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'tenant-a',
+    provider: 'mockpush',
+    addressDigest: 'dig-a',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/a' },
+    owner: { type: 'principal', principalId: 'u-a', sessionId: 's-a' },
+    deviceId: 'd-a',
+    maxBindingsPerOwner: 20,
+    now,
+  });
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'tenant-b',
+    provider: 'mockpush',
+    addressDigest: 'dig-b',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/b' },
+    owner: { type: 'principal', principalId: 'u-b', sessionId: 's-b' },
+    deviceId: 'd-b',
+    maxBindingsPerOwner: 20,
+    now,
+  });
   // Missing tenantKey MUST fail closed
   const missingTenant = await notificationsConsoleSnapshot({
     stores,
@@ -215,7 +245,7 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
   });
   assertEquals(missingTenant.ok, false);
 
-  // Scoped snapshot whitelists safe provider health status (never leaks raw provider details)
+  // Scoped snapshot whitelists safe provider health status & isolates tenant endpoint counts
   const snap = await notificationsConsoleSnapshot({
     stores,
     providers: [MOCK_PUSH_PROVIDER],
@@ -225,6 +255,7 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
   if (snap.ok) {
     assertEquals(snap.value.deliveries.limit, 50);
     assertEquals(snap.value.providers[0].details, 'configured');
+    assertEquals(snap.value.providers[0].activeEndpoints, 1);
     assert(!JSON.stringify(snap.value).includes('RAW_INTERNAL_DETAIL_MUST_NOT_LEAK'));
   }
 });
@@ -782,4 +813,358 @@ Deno.test('S-B1/B2/B3 background processor runtime: keeps work disabled while un
 
   const afterStop = await runtime.fetchHealth(new Request('http://proc.local/health'));
   assertEquals(afterStop.status, 503);
+});
+
+Deno.test('Pass-2 Recheck (Items 1, 2, 3, 8): host ctx.kv, canonical Auth session, internal token, authority URL, strict recipient, canonical Streams SDK batch & test-send idempotency', async () => {
+  // Item 1a: openNotificationsKvStore uses canonical PluginServiceContext `ctx.kv`
+  const denoKv = await Deno.openKv(':memory:');
+  try {
+    const { DenoKvAdapter } = await import('@netscript/kv');
+    const prodStore = await openNotificationsKvStore({
+      env: { NODE_ENV: 'production' },
+      ctx: { kv: new DenoKvAdapter(denoKv) },
+    });
+    assertEquals(prodStore.durable, true);
+    await assertRejects(
+      () =>
+        openNotificationsKvStore({
+          env: { NODE_ENV: 'production' },
+          ctx: { kv: new MemoryKvAdapter() },
+        }),
+      Error,
+      'ephemeral host MemoryKvAdapter',
+    );
+  } finally {
+    denoKv.close();
+  }
+
+  // Item 1b: resolveHostAuthFromEnv parses canonical Auth `/api/v1/auth/session` AND accepts internal token
+  let sessionState: 'active' | 'revoked' = 'active';
+  const hostAuth = resolveHostAuthFromEnv(
+    {
+      NETSCRIPT_AUTH_SERVICE_URL: 'http://auth.internal',
+      NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN: 'installed-internal-secret',
+    },
+    (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      assert(url.endsWith('/api/v1/auth/session'), `Expected canonical session path, got ${url}`);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            authenticated: true,
+            session: {
+              id: 'sess-canonical-1',
+              userId: 'user-canonical-1',
+              state: sessionState,
+              expiresAt: '2027-01-01T00:00:00Z',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      );
+    },
+  );
+
+  // Item 1c: resolveHostAuthorityVerifierFromEnv NEVER uses `/health` and requires explicit authority URL
+  assertEquals(
+    resolveHostAuthorityVerifierFromEnv({ NETSCRIPT_AUTH_SERVICE_URL: 'http://auth.internal' }),
+    undefined,
+  );
+  let authorityDecision = true;
+  const hostVerifier = resolveHostAuthorityVerifierFromEnv(
+    { NETSCRIPT_NOTIFICATIONS_AUTHORITY_URL: 'http://authority.internal/verify' },
+    () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            authorityDecision ? { authorized: true } : { authorized: false, reason: 'revoked' },
+          ),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        ),
+      ),
+  );
+  assert(hostVerifier !== undefined);
+  const sampleBinding = {
+    id: 'b1',
+    version: 1,
+    tenantKey: 'default',
+    endpointId: 'e1',
+    endpointGeneration: 1,
+    owner: { type: 'principal' as const, principalId: 'user-canonical-1' },
+    deviceId: 'd1',
+    status: 'active' as const,
+    createdAt: Temporal.Instant.from('2026-06-15T10:00:00Z'),
+    updatedAt: Temporal.Instant.from('2026-06-15T10:00:00Z'),
+  };
+  assertEquals(
+    (await hostVerifier.verifyBindingAuthority(
+      sampleBinding,
+      Temporal.Instant.from('2026-06-15T10:00:00Z'),
+    )).authorized,
+    true,
+  );
+  authorityDecision = false;
+  assertEquals(
+    (await hostVerifier.verifyBindingAuthority(
+      sampleBinding,
+      Temporal.Instant.from('2026-06-15T10:00:00Z'),
+    )).authorized,
+    false,
+  );
+
+  // Build app WITHOUT custom gateway (verifying default gateway + hostAuth + isInternalCaller)
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  let providerSendCalls = 0;
+  const countingProvider = registerPushProvider({
+    provider: 'mock-push',
+    addressSchema: z.object({ endpoint: z.string().url() }),
+    validateAddress: (addr) =>
+      Promise.resolve({
+        valid: true,
+        addressDigest: `dig_${addr.endpoint}`,
+        credentialVersion: 'v1',
+      }),
+    send: () => {
+      providerSendCalls++;
+      return Promise.resolve({
+        status: 'accepted' as const,
+        provider: 'mock-push',
+        httpStatus: 201,
+        relayOrigin: 'https://push.example',
+        acceptedAt: clock.now(),
+      });
+    },
+    health: () => Promise.resolve({ ok: true, provider: 'mock-push', credentialId: 'vapid-count' }),
+  });
+
+  const canonicalItem = {
+    id: 'ntf-sse-1',
+    version: 1,
+    kind: 'notification.generic',
+    category: 'general',
+    severity: 'info',
+    title: 'Canonical batch event',
+    payload: { title: 'Canonical batch event' },
+    deliveredChannels: ['in_app'],
+    createdAt: '2026-06-15T10:00:00Z',
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: '2026-06-15T10:00:00Z',
+  };
+
+  const app = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [countingProvider],
+    clock,
+    authenticator: hostAuth.authenticator,
+    isInternalCaller: hostAuth.isInternalCaller,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+    streamProxy: {
+      baseUrl: 'http://streams.internal',
+      fetch: () =>
+        Promise.resolve(
+          new Response(
+            [
+              `event: data`,
+              `data: ${
+                JSON.stringify([
+                  {
+                    type: 'inbox_event',
+                    key: 'ntf-sse-1',
+                    headers: {
+                      operation: 'upsert',
+                      correlationId: 'corr-1',
+                      traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+                    },
+                    value: { type: 'notification.created', item: canonicalItem },
+                  },
+                ])
+              }`,
+              ``,
+              `event: control`,
+              `data: {"streamNextOffset":"0001_0001","upToDate":true}`,
+              ``,
+              ``,
+            ].join('\n'),
+            { status: 200, headers: { 'content-type': 'text/event-stream' } },
+          ),
+        ),
+    },
+  });
+
+  // Installed internal token succeeds with default gateway (200, NOT 403!)
+  const dispatchOk = await app.request('http://notifications.local/api/v1/notifications/dispatch', {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer installed-internal-secret',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      kind: 'notification.generic',
+      recipient: { type: 'principal', principalId: 'user-canonical-1' },
+      payload: { title: 'Default gateway works!' },
+      idempotencyKey: 'default-gw-1',
+    }),
+  });
+  assertEquals(dispatchOk.status, 200);
+
+  // Item 2: Extra cross-variant field on DispatchRecipientSchema MUST fail validation (400/422)
+  const badRecipient = await app.request(
+    'http://notifications.local/api/v1/notifications/dispatch',
+    {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer installed-internal-secret',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        kind: 'notification.generic',
+        recipient: { type: 'principal', principalId: 'user-canonical-1', topicKey: 'stray' },
+        payload: { title: 'Should fail' },
+        idempotencyKey: 'bad-recipient-1',
+      }),
+    },
+  );
+  assert(badRecipient.status === 400 || badRecipient.status === 422);
+
+  // Canonical Auth session authenticates user inbox reads
+  const userInbox = await app.request('http://notifications.local/api/v1/notifications/inbox', {
+    headers: { cookie: 'ns_session=valid' },
+  });
+  assertEquals(userInbox.status, 200);
+  const inboxBody = await userInbox.json() as { items: readonly { title: string }[] };
+  assertEquals(inboxBody.items.length, 1);
+  assertEquals(inboxBody.items[0].title, 'Default gateway works!');
+
+  // Revoked canonical Auth session is rejected (401)
+  sessionState = 'revoked';
+  const revokedInbox = await app.request('http://notifications.local/api/v1/notifications/inbox', {
+    headers: { cookie: 'ns_session=revoked' },
+  });
+  assertEquals(revokedInbox.status, 401);
+  sessionState = 'active';
+
+  // Item 3: Browser SDK decodes canonical Durable Streams batch into item.upserted (ZERO resync.required!)
+  const { createNotificationsClient } = await import('@netscript/plugin-notifications-core/sdk');
+  const { DEFAULT_NOTIFICATIONS_CONTRACT } = await import('../services/src/host-wiring.ts');
+  const sdkClient = createNotificationsClient({
+    baseUrl: 'http://notifications.local/api/v1/notifications',
+    getAuthHeaders: () => ({ cookie: 'ns_session=valid' }),
+    fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+      Promise.resolve(app.request(input instanceof Request ? input : new Request(input, init))),
+  });
+  const sdk = createPluginInboxDataSource(sdkClient, DEFAULT_NOTIFICATIONS_CONTRACT);
+  const receivedEvents: string[] = [];
+  await new Promise<void>((resolve, reject) => {
+    const unsubscribe = sdk.subscribe((ev) => {
+      receivedEvents.push(ev.type);
+      if (ev.type === 'item.upserted') {
+        assertEquals(ev.item.id, 'ntf-sse-1');
+        unsubscribe();
+        resolve();
+      } else if (ev.type === 'resync.required') {
+        unsubscribe();
+        reject(new Error('Unexpected resync.required on canonical Durable Streams batch'));
+      }
+    });
+  });
+  assert(receivedEvents.includes('item.upserted'));
+  assert(!receivedEvents.includes('resync.required'));
+
+  // Item 8: Repeat operator test-send with same idempotencyKey replays without calling provider twice
+  const reg = await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'default',
+    provider: 'mock-push',
+    addressDigest: 'test-idemp-dig',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://push.example/idemp' },
+    owner: { type: 'principal', principalId: 'user-canonical-1', sessionId: 'sess-canonical-1' },
+    deviceId: 'dev-idemp',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+  assert(reg.ok);
+  const testSendApp = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [countingProvider],
+    clock,
+    authenticator: TEST_AUTHENTICATOR,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+  const sendTestOnce = (idemKey: string) =>
+    testSendApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer operator-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        title: 'Idempotent test',
+        confirmed: true,
+        idempotencyKey: idemKey,
+      }),
+    });
+  const r1 = await sendTestOnce('op-idem-1');
+  assertEquals(r1.status, 200);
+  const r2 = await sendTestOnce('op-idem-1');
+  assertEquals(r2.status, 200);
+  assertEquals(
+    providerSendCalls,
+    1,
+    'Repeated idempotencyKey must replay without second provider send',
+  );
+
+  // Item 8: Default KV rate budget enforces 429 when operator exceeds rolling window cap
+  const { createKvNotificationRateBudget } = await import('../services/src/host-wiring.ts');
+  const rateKv = new MemoryKvAdapter();
+  const tightApp = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [countingProvider],
+    clock,
+    authenticator: TEST_AUTHENTICATOR,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+    rateBudget: createKvNotificationRateBudget(rateKv, { maxPerWindow: 1, windowMs: 60_000 }),
+  });
+  const t1 = await tightApp.request(
+    'http://notifications.local/api/v1/notifications/operator/send-test',
+    {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer operator-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        title: 'Rate limit #1',
+        confirmed: true,
+        idempotencyKey: 'op-rate-1',
+      }),
+    },
+  );
+  assertEquals(t1.status, 200);
+  const t2 = await tightApp.request(
+    'http://notifications.local/api/v1/notifications/operator/send-test',
+    {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer operator-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        bindingId: reg.binding.id,
+        title: 'Rate limit #2',
+        confirmed: true,
+        idempotencyKey: 'op-rate-2',
+      }),
+    },
+  );
+  assertEquals(t2.status, 429);
 });

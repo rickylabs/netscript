@@ -344,7 +344,12 @@ export function createNotificationGateway<TContract extends NotificationContract
           const recipientKey = input.recipient.type === 'principal'
             ? await sha256Hex(`${tenantKey}:principal:${input.recipient.principalId}`)
             : await sha256Hex(
-              `${tenantKey}:cap:${input.recipient.capabilityScope}:${input.recipient.grantId}`,
+              JSON.stringify([
+                tenantKey,
+                'cap',
+                input.recipient.capabilityScope,
+                input.recipient.grantId,
+              ]),
             );
 
           // Check erasure fence so in-flight fan-out never recreates erased recipients
@@ -869,7 +874,12 @@ export function createNotificationGateway<TContract extends NotificationContract
       const recipientKey = input.owner.type === 'principal'
         ? await sha256Hex(`${tenantKey}:principal:${input.owner.principalId}`)
         : await sha256Hex(
-          `${tenantKey}:cap:${input.owner.capabilityScope}:${input.owner.grantId}`,
+          JSON.stringify([
+            tenantKey,
+            'cap',
+            input.owner.capabilityScope,
+            input.owner.grantId,
+          ]),
         );
 
       // 1. Write erasure fence first so concurrent fan-out & reconcilers cannot resurrect data

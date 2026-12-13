@@ -28,10 +28,18 @@ console.log(notificationsPlugin.name, verification.ok);
 ## Advanced Usage (In-Process Service & Processor Wiring)
 
 ```ts
-import { createNotificationsServiceHandler } from '@netscript/plugin-notifications/services';
+import { MemoryKvAdapter } from '@netscript/kv';
+import { createKvNotificationStores } from '@netscript/plugin-notifications-core/kv';
+import { createNotificationsServiceApp } from '@netscript/plugin-notifications/services';
 import { createNotificationsProcessorRuntime } from '@netscript/plugin-notifications/processor';
 
-const service = createNotificationsServiceHandler();
-const processor = createNotificationsProcessorRuntime({ stores: service.stores });
+const kv = new MemoryKvAdapter();
+const stores = createKvNotificationStores(kv);
+const app = createNotificationsServiceApp({ kv, stores });
+const processor = createNotificationsProcessorRuntime({
+  kv,
+  stores,
+  authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+});
 processor.start();
 ```

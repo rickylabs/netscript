@@ -462,22 +462,72 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                 },
                 onData: (rawJson) => {
                   void (async () => {
-                    try {
-                      const frame = JSON.parse(rawJson) as {
-                        readonly type?: string;
-                        readonly item?: SdkInboxNotificationItemBase & {
-                          readonly payload: unknown;
-                        };
-                        readonly counts?: SdkInboxCounts;
-                      };
-                      if (frame.item) {
-                        const typed = await parseContractInboxItem(contract, frame.item);
+                    type RawWireItem = SdkInboxNotificationItemBase & {
+                      readonly payload: unknown;
+                    };
+                    type WireEventEnvelope = {
+                      readonly type?: string;
+                      readonly notificationId?: string;
+                      readonly item?: RawWireItem;
+                      readonly counts?: SdkInboxCounts;
+                    };
+                    const dispatchEnvelope = async (
+                      env: WireEventEnvelope,
+                      operation?: string,
+                      changeKey?: string,
+                    ) => {
+                      if (operation === 'delete') {
+                        const removedId = env.notificationId ?? changeKey;
+                        if (removedId) emit({ type: 'item.removed', id: removedId });
+                        else emit({ type: 'resync.required' });
+                        return;
+                      }
+                      if (env.item) {
+                        const typed = await parseContractInboxItem(contract, env.item);
                         emit({ type: 'item.upserted', item: typed });
-                      } else if (frame.counts) {
-                        emit({ type: 'counts.updated', counts: frame.counts });
+                      } else if (env.counts) {
+                        emit({ type: 'counts.updated', counts: env.counts });
+                      } else if (env.type === 'item.removed' && env.notificationId) {
+                        emit({ type: 'item.removed', id: env.notificationId });
                       } else {
                         emit({ type: 'resync.required' });
                       }
+                    };
+                    try {
+                      const parsed: unknown = JSON.parse(rawJson);
+                      // Item 3: Decode canonical Durable Streams v1 batch arrays
+                      // `[{ type, key, headers: { operation, ... }, value: { ... } }]`
+                      if (Array.isArray(parsed)) {
+                        if (parsed.length === 0) {
+                          emit({ type: 'resync.required' });
+                          return;
+                        }
+                        for (const entry of parsed) {
+                          if (typeof entry !== 'object' || entry === null) {
+                            emit({ type: 'resync.required' });
+                            continue;
+                          }
+                          const change = entry as {
+                            readonly key?: string;
+                            readonly headers?: { readonly operation?: string };
+                            readonly value?: WireEventEnvelope;
+                          };
+                          const op = change.headers?.operation;
+                          if (op === 'delete') {
+                            await dispatchEnvelope(change.value ?? {}, 'delete', change.key);
+                          } else if (change.value && typeof change.value === 'object') {
+                            await dispatchEnvelope(change.value, op, change.key);
+                          } else {
+                            emit({ type: 'resync.required' });
+                          }
+                        }
+                        return;
+                      }
+                      if (typeof parsed === 'object' && parsed !== null) {
+                        await dispatchEnvelope(parsed as WireEventEnvelope);
+                        return;
+                      }
+                      emit({ type: 'resync.required' });
                     } catch {
                       emit({ type: 'resync.required' });
                     }
@@ -509,13 +559,33 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
             if (!signal.aborted) {
               attempt++;
               const delay = Math.min(30_000, 1_000 * Math.pow(2, Math.min(attempt, 5)));
-              await new Promise((r) => setTimeout(r, delay));
+              await new Promise<void>((resolve) => {
+                const onAbort = () => {
+                  clearTimeout(timer);
+                  resolve();
+                };
+                const timer = setTimeout(() => {
+                  signal.removeEventListener('abort', onAbort);
+                  resolve();
+                }, delay);
+                signal.addEventListener('abort', onAbort, { once: true });
+              });
             }
           } catch {
             if (signal.aborted) break;
             attempt++;
             const delay = Math.min(30_000, 1_000 * Math.pow(2, Math.min(attempt, 5)));
-            await new Promise((r) => setTimeout(r, delay));
+            await new Promise<void>((resolve) => {
+              const onAbort = () => {
+                clearTimeout(timer);
+                resolve();
+              };
+              const timer = setTimeout(() => {
+                signal.removeEventListener('abort', onAbort);
+                resolve();
+              }, delay);
+              signal.addEventListener('abort', onAbort, { once: true });
+            });
           }
         }
       })();

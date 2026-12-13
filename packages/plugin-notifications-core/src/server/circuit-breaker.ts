@@ -30,11 +30,20 @@ interface PersistedBreakerDto {
   readonly _v: 1;
   readonly scope: CircuitBreakerScope;
   readonly state: 'closed' | 'open' | 'half_open';
+  readonly epoch?: number;
   readonly failureTimestampsMs: readonly number[];
   readonly openedAtMs?: number;
   readonly cooldownUntilMs?: number;
   readonly halfOpenLeaseToken?: string;
   readonly halfOpenLeaseUntilMs?: number;
+}
+
+function parseProbeEpoch(token: string | undefined): number | undefined {
+  if (!token) return undefined;
+  const idx = token.indexOf(':');
+  if (idx <= 0) return undefined;
+  const parsed = Number.parseInt(token.slice(0, idx), 10);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
 function encodeKeySegment(value: string): string {
@@ -108,10 +117,12 @@ export function createKvCircuitBreaker(
             retryAfter: Temporal.Duration.from({ milliseconds: cooldownUntil - nowMs }),
           };
         }
-        const leaseToken = crypto.randomUUID();
+        const nextEpoch = (dto.epoch ?? 0) + 1;
+        const leaseToken = `${nextEpoch}:${crypto.randomUUID()}`;
         const next: PersistedBreakerDto = {
           ...dto,
           state: 'half_open',
+          epoch: nextEpoch,
           halfOpenLeaseToken: leaseToken,
           halfOpenLeaseUntilMs: nowMs + halfOpenLeaseMs,
         };
@@ -132,9 +143,11 @@ export function createKvCircuitBreaker(
           retryAfter: Temporal.Duration.from({ milliseconds: Math.max(500, leaseUntil - nowMs) }),
         };
       }
-      const leaseToken = crypto.randomUUID();
+      const nextEpoch = (dto.epoch ?? 0) + 1;
+      const leaseToken = `${nextEpoch}:${crypto.randomUUID()}`;
       const next: PersistedBreakerDto = {
         ...dto,
+        epoch: nextEpoch,
         halfOpenLeaseToken: leaseToken,
         halfOpenLeaseUntilMs: nowMs + halfOpenLeaseMs,
       };
@@ -167,10 +180,12 @@ export function createKvCircuitBreaker(
           return { transitionedFromOpen: false };
         }
         const wasHalfOpen = dto.state === 'half_open';
+        const nextEpoch = (dto.epoch ?? 0) + 1;
         const next: PersistedBreakerDto = {
           _v: 1,
           scope,
           state: 'closed',
+          epoch: nextEpoch,
           failureTimestampsMs: [],
         };
         const committed = await casSet(key, entry?.versionstamp ?? null, next);
@@ -185,10 +200,17 @@ export function createKvCircuitBreaker(
       const key = keyFor(scope);
       const nowMs = now.epochMilliseconds;
       const effectiveThreshold = Math.min(baseThreshold, Math.max(1, activeEndpointsInScope));
+      const probeEpoch = parseProbeEpoch(halfOpenLeaseToken);
 
       for (let attempt = 0; attempt < 5; attempt++) {
         const entry = await kv.get<PersistedBreakerDto>(key);
         const current = entry?.value;
+        const currentEpoch = current?.epoch ?? 0;
+        // Ignore stale probe failures whose epoch predates the current breaker state
+        // (e.g. an older probe failing AFTER a successor probe already recovered & closed the circuit!)
+        if (probeEpoch !== undefined && probeEpoch < currentEpoch) {
+          return current ? toSnapshot(current) : { scope, state: 'closed', failureCount: 0 };
+        }
         // Ignore stale non-probe failures while half_open so an unrelated in-flight request
         // cannot reopen a probe lease it does not own.
         if (
@@ -211,6 +233,7 @@ export function createKvCircuitBreaker(
             _v: 1,
             scope,
             state: 'open',
+            epoch: currentEpoch + 1,
             failureTimestampsMs: recent,
             openedAtMs: nowMs,
             cooldownUntilMs: nowMs + cooldownMs,
@@ -219,6 +242,7 @@ export function createKvCircuitBreaker(
             _v: 1,
             scope,
             state: 'closed',
+            epoch: currentEpoch,
             failureTimestampsMs: recent,
           };
 

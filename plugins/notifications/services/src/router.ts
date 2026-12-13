@@ -220,8 +220,33 @@ async function executeFencedTestPush(options: {
   const recipientDigest = await sha256Hex(
     binding.owner.type === 'principal'
       ? `${tenantKey}:principal:${binding.owner.principalId}`
-      : `${tenantKey}:cap:${binding.owner.capabilityScope}:${binding.owner.grantId}`,
+      : JSON.stringify([
+        tenantKey,
+        'cap',
+        binding.owner.capabilityScope,
+        binding.owner.grantId,
+      ]),
   );
+
+  const deliveryId = await sha256Hex(`test:${tenantKey}:${binding.id}:${idempotencyKey}`);
+  const notificationId = `test_${deliveryId.slice(0, 16)}`;
+
+  // Item 8: Durable test-send idempotency replay — repeat requests with the same idempotencyKey
+  // replay the recorded ledger outcome without hitting the push provider again!
+  const priorAttempts = await context.stores.ledger.listAttempts({
+    tenantKey,
+    notificationId,
+    limit: 1,
+  });
+  if (priorAttempts.entries.length > 0) {
+    const prev = priorAttempts.entries[0];
+    return {
+      status: prev.outcomeStatus,
+      ...(prev.provider ? { provider: prev.provider } : {}),
+      ...(prev.httpStatus !== undefined ? { httpStatus: prev.httpStatus } : {}),
+      ...(prev.reasonCode ? { reasonCode: prev.reasonCode } : {}),
+    };
+  }
 
   // Enforce per-tenant / recipient rate budget when configured
   if (context.rateBudget) {
@@ -250,9 +275,6 @@ async function executeFencedTestPush(options: {
       reasonCode: 'provider_unregistered',
     };
   }
-
-  const deliveryId = await sha256Hex(`test:${tenantKey}:${binding.id}:${idempotencyKey}`);
-  const notificationId = `test_${deliveryId.slice(0, 16)}`;
 
   if (dryRun) {
     await context.stores.ledger.appendAttempt({
@@ -696,7 +718,7 @@ const notificationsHandlers = {
       }
       if (context.rateBudget) {
         const capKey = await sha256Hex(
-          `${verified.tenantKey}:cap:${input.capabilityScope}:${verified.grantId}`,
+          JSON.stringify([verified.tenantKey, 'cap', input.capabilityScope, verified.grantId]),
         );
         const budget = await context.rateBudget.checkAndConsume({
           tenantKey: verified.tenantKey,

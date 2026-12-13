@@ -17,7 +17,9 @@ import { DenoKvAdapter, getKv, type KvStore, MemoryKvAdapter } from '@netscript/
 export interface NotificationsKvHostContext {
   /** Host environment map. */
   readonly env?: Readonly<Record<string, string | undefined>>;
-  /** Optional host-shared KV getter. */
+  /** Host-provided shared KV handle (canonical `PluginServiceContext.kv`). */
+  readonly kv?: unknown;
+  /** Optional lazy KV getter for custom test harnesses. */
   readonly getKv?: () => Promise<KvStore> | KvStore;
 }
 
@@ -84,6 +86,19 @@ export async function openNotificationsKvStore(
       );
     }
     return { kv: options.kv, durable: !isMemory };
+  }
+
+  if (options.ctx?.kv && typeof options.ctx.kv === 'object') {
+    const candidate = options.ctx.kv as KvStore;
+    const isMemory = candidate instanceof MemoryKvAdapter;
+    if (isProd && isMemory) {
+      throw new Error(
+        'Notifications plugin refuses to use an ephemeral host MemoryKvAdapter in production.',
+      );
+    }
+    if (typeof candidate.atomic === 'function') {
+      return { kv: candidate, durable: !isMemory };
+    }
   }
 
   if (options.ctx?.getKv) {

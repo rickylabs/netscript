@@ -5,12 +5,6 @@
  * `@netscript/service/auth` (`createContractAuthorizer`), and `@netscript/plugin-streams-core/proxy`
  * (`createNotificationsStreamProxyMount`).
  *
- * Mounts:
- * - All 28 contract-validated oRPC v1 procedures under `/api/v1/notifications/*` and
- *   `/api/rpc/v1/notifications/*`
- * - Authenticated per-recipient SSE inbox proxy at `GET /api/v1/notifications/inbox/stream`
- * - Live-probing `/health` readiness endpoint
- *
  * @module
  */
 
@@ -41,10 +35,15 @@ import type { CorsOptions, RunningService, ServeOptions, ServiceApp } from '@net
 import {
   type AuthenticatorPort,
   createContractAuthorizer,
-  createStaticCredentialAuthenticator,
   type Principal,
 } from '@netscript/service/auth';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
+import {
+  createDefaultNotificationsGateway,
+  createKvNotificationRateBudget,
+  resolveHostAuthFromEnv,
+  resolveHostAuthorityVerifierFromEnv,
+} from './host-wiring.ts';
 import {
   DEFAULT_MAX_BINDINGS_PER_CAPABILITY,
   DEFAULT_MAX_BINDINGS_PER_PRINCIPAL,
@@ -52,11 +51,23 @@ import {
   type NotificationsRouterContext,
 } from './router.ts';
 import { openNotificationsKvStore } from './store.ts';
-import { createNotificationsStreamProxyMount } from './streams.ts';
+import {
+  createNotificationsStreamProxyMount,
+  createNotificationsStreamsPublisher,
+  isDurableStreamsConfigured,
+} from './streams.ts';
 
 export type { PluginServiceContext } from '@netscript/plugin/sdk';
 export type { RunningService, ServiceApp } from '@netscript/service';
 export { openNotificationsKvStore } from './store.ts';
+export {
+  createDefaultNotificationsGateway,
+  createKvNotificationRateBudget,
+  DEFAULT_NOTIFICATIONS_CONTRACT,
+  type ResolvedHostAuth,
+  resolveHostAuthFromEnv,
+  resolveHostAuthorityVerifierFromEnv,
+} from './host-wiring.ts';
 export {
   createNotificationsStreamProxyMount,
   createNotificationsStreamsPublisher,
@@ -92,11 +103,13 @@ export interface CreateNotificationsServiceAppOptions {
   readonly revocationSource?: NotificationRevocationSourcePort;
   /** Optional account-free capability proof verifier. */
   readonly capabilityVerifier?: CapabilityProofVerifierPort;
-  /** Optional rate-budget port enforced on test sends & capability enrollment. */
+  /** Optional rate-budget port (defaults to KV-backed `createKvNotificationRateBudget`). */
   readonly rateBudget?: NotificationRateBudgetPort;
-  /** Optional notification gateway wired into `dispatch` and `invokeAction`. */
+  /** Optional notification gateway (defaults to `createDefaultNotificationsGateway`). */
   // deno-lint-ignore no-explicit-any
   readonly gateway?: NotificationGateway<any>;
+  /** Application origin for default gateway URL validation (default `'http://localhost:8094'`). */
+  readonly appOrigin?: string;
   /** Maximum active bindings per principal (default `20`). */
   readonly maxBindingsPerPrincipal?: number;
   /** Maximum active bindings per capability grant (default `5`). */
@@ -179,161 +192,8 @@ export function resolveConfiguredProvidersFromEnv(
 }
 
 /**
- * Build a host authenticator from environment configuration when booted via Aspire/scaffold.
- *
- * Supports `NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN` (for service-to-service internal dispatch,
- * topic writes, and operator inspection) and/or remote session introspection against
- * `NETSCRIPT_AUTH_SERVICE_URL` (`services__auth-api__http__0`). Fails closed if neither is set.
- */
-export function resolveHostAuthenticatorFromEnv(
-  env: Readonly<Record<string, string | undefined>>,
-): AuthenticatorPort {
-  const internalToken = env.NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN?.trim();
-  const authServiceUrl = (
-    env.NETSCRIPT_AUTH_SERVICE_URL ??
-      env.services__auth_api__http__0 ??
-      env['services__auth-api__http__0']
-  )?.trim()?.replace(/\/$/, '');
-
-  const staticAuth = internalToken
-    ? createStaticCredentialAuthenticator({
-      credentials: {
-        [internalToken]: {
-          subject: 'service:notifications-internal',
-          scopes: [
-            'notifications:send',
-            'notifications:topics:write',
-            'notifications:inspect',
-            'notifications:test:send',
-          ],
-          roles: ['service', 'internal'],
-          claims: {
-            audience: 'internal',
-            tenantKey: env.NETSCRIPT_NOTIFICATIONS_DEFAULT_TENANT?.trim() || 'default',
-          },
-        },
-      },
-    })
-    : undefined;
-
-  if (!staticAuth && !authServiceUrl) {
-    return FAIL_CLOSED_AUTHENTICATOR;
-  }
-
-  return {
-    authenticate: async (req) => {
-      if (staticAuth) {
-        const res = await staticAuth.authenticate(req);
-        if (res.ok) return res;
-      }
-      if (!authServiceUrl) {
-        return { ok: false, reason: 'invalid_credential' };
-      }
-      try {
-        const headers = new Headers();
-        const incomingHeaders = req.headers();
-        const authHeader = incomingHeaders.get('authorization');
-        const cookieHeader = incomingHeaders.get('cookie');
-        if (authHeader) headers.set('authorization', authHeader);
-        if (cookieHeader) headers.set('cookie', cookieHeader);
-        if (!authHeader && !cookieHeader) {
-          return { ok: false, reason: 'missing_credential' };
-        }
-        const sessionRes = await fetch(`${authServiceUrl}/api/v1/auth/session`, {
-          method: 'GET',
-          headers,
-          redirect: 'error',
-        });
-        if (!sessionRes.ok) {
-          return { ok: false, reason: 'session_unauthenticated' };
-        }
-        const body = (await sessionRes.json()) as {
-          readonly active?: boolean;
-          readonly authenticated?: boolean;
-          readonly user?: { readonly id?: string };
-          readonly session?: {
-            readonly id?: string;
-            readonly expiresAt?: string;
-            readonly tenantId?: string;
-            readonly organizationId?: string;
-          };
-        };
-        const userId = body.user?.id;
-        if (!userId || body.active === false || body.authenticated === false) {
-          return { ok: false, reason: 'session_inactive' };
-        }
-        const principal: Principal = {
-          subject: userId,
-          scopes: [],
-          roles: ['user'],
-          scheme: 'custom',
-          claims: {
-            tenantKey: body.session?.tenantId ?? body.session?.organizationId ?? 'default',
-            ...(body.session?.id ? { sessionId: body.session.id } : {}),
-            ...(body.session?.expiresAt ? { sessionExpiresAt: body.session.expiresAt } : {}),
-          },
-        };
-        return { ok: true, principal };
-      } catch {
-        return { ok: false, reason: 'auth_service_unreachable' };
-      }
-    },
-  };
-}
-
-/**
- * Build a live `TargetAuthorityVerifierPort` backed by `NETSCRIPT_AUTH_SERVICE_URL` when
- * configured in the host environment. Returns `undefined` if no remote auth service is configured
- * so callers fail closed unless an explicit verifier is injected.
- */
-export function resolveHostAuthorityVerifierFromEnv(
-  env: Readonly<Record<string, string | undefined>>,
-): TargetAuthorityVerifierPort | undefined {
-  const authServiceUrl = (
-    env.NETSCRIPT_AUTH_SERVICE_URL ??
-      env.services__auth_api__http__0 ??
-      env['services__auth-api__http__0']
-  )?.trim()?.replace(/\/$/, '');
-  if (!authServiceUrl) return undefined;
-  return {
-    verifyBindingAuthority: async (binding, now, signal) => {
-      if (binding.owner.type === 'principal' && binding.owner.sessionExpiresAt) {
-        if (Temporal.Instant.compare(binding.owner.sessionExpiresAt, now) <= 0) {
-          return { authorized: false, reason: 'session_expired' };
-        }
-      }
-      if (binding.owner.type === 'capability' && binding.owner.grantExpiresAt) {
-        if (Temporal.Instant.compare(binding.owner.grantExpiresAt, now) <= 0) {
-          return { authorized: false, reason: 'grant_revoked' };
-        }
-      }
-      try {
-        const res = await fetch(`${authServiceUrl}/health`, {
-          method: 'GET',
-          redirect: 'error',
-          signal,
-        });
-        if (!res.ok) return { authorized: false, reason: 'authority_unavailable' };
-        return {
-          authorized: true,
-          ...(binding.owner.type === 'principal' && binding.owner.sessionExpiresAt
-            ? { effectiveExpiresAt: binding.owner.sessionExpiresAt }
-            : binding.owner.type === 'capability' && binding.owner.grantExpiresAt
-            ? { effectiveExpiresAt: binding.owner.grantExpiresAt }
-            : {}),
-        };
-      } catch {
-        return { authorized: false, reason: 'authority_unavailable' };
-      }
-    },
-  };
-}
-
-/**
  * Build the Hono/oRPC {@linkcode ServiceApp} for `plugins/notifications` backed by
  * `createPluginService`, `createContractAuthorizer`, and `bindStreamProxy`.
- *
- * Ideal for direct `app.request(...)` contract testing and host mounting.
  */
 export function createNotificationsServiceApp(
   options: CreateNotificationsServiceAppOptions,
@@ -343,11 +203,19 @@ export function createNotificationsServiceApp(
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
+  const providers = options.providers ?? [];
   const providerMap = new Map<string, RegisteredPushProvider>(
-    (options.providers ?? []).map((p) => [p.provider, p]),
+    providers.map((p) => [p.provider, p]),
   );
   const authenticator = options.authenticator ?? FAIL_CLOSED_AUTHENTICATOR;
   const authorityVerifier = options.authorityVerifier ?? FAIL_CLOSED_AUTHORITY_VERIFIER;
+  const rateBudget = options.rateBudget ?? createKvNotificationRateBudget(options.kv);
+  const gateway = options.gateway ?? createDefaultNotificationsGateway({
+    stores,
+    providers,
+    clock,
+    appOrigin: options.appOrigin ?? 'http://localhost:8094',
+  });
   const maxBindingsPerPrincipal = options.maxBindingsPerPrincipal ??
     DEFAULT_MAX_BINDINGS_PER_PRINCIPAL;
   const maxBindingsPerCapability = options.maxBindingsPerCapability ??
@@ -358,7 +226,6 @@ export function createNotificationsServiceApp(
     mountedContract,
     options.isInternalCaller ? { isInternalCaller: options.isInternalCaller } : undefined,
   );
-
   const streamProxyMount = createNotificationsStreamProxyMount({
     authorityVerifier,
     ...(options.revocationSource ? { revocationSource: options.revocationSource } : {}),
@@ -370,10 +237,7 @@ export function createNotificationsServiceApp(
     {
       name: 'notifications',
       version: PLUGIN_PACKAGE_VERSION,
-      auth: {
-        authn: { authenticator },
-        authz: { authorizer },
-      },
+      auth: { authn: { authenticator }, authz: { authorizer } },
       ...(options.cors ? { cors: options.cors } : {}),
       openApi: {
         title: 'NetScript Notifications API',
@@ -399,9 +263,9 @@ export function createNotificationsServiceApp(
         providers: providerMap,
         clock,
         authorityVerifier,
+        rateBudget,
+        gateway,
         ...(options.capabilityVerifier ? { capabilityVerifier: options.capabilityVerifier } : {}),
-        ...(options.rateBudget ? { rateBudget: options.rateBudget } : {}),
-        ...(options.gateway ? { gateway: options.gateway } : {}),
         maxBindingsPerPrincipal,
         maxBindingsPerCapability,
       }),
@@ -413,7 +277,7 @@ export function createNotificationsServiceApp(
 
 /**
  * Start the Notifications API service using host-provided {@linkcode PluginServiceContext}
- * infrastructure (`getKv()`, `env`, `dispose`).
+ * infrastructure (`ctx.kv`, `ctx.env`, `ctx.dispose`).
  */
 export async function startNotificationsService(
   ctx: PluginServiceContext,
@@ -424,7 +288,8 @@ export async function startNotificationsService(
     ...ctx.env,
   };
   const portValue = options.serve?.port ?? Number.parseInt(env.PORT ?? '8094', 10);
-  const appOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ?? `http://localhost:${portValue}`;
+  const appOrigin = options.appOrigin ?? env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
+    `http://localhost:${portValue}`;
   const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
@@ -436,16 +301,26 @@ export async function startNotificationsService(
   const providerMap = new Map<string, RegisteredPushProvider>(
     providers.map((p) => [p.provider, p]),
   );
-  const authenticator = options.authenticator ?? resolveHostAuthenticatorFromEnv(env);
+  const resolvedAuth = resolveHostAuthFromEnv(env);
+  const authenticator = options.authenticator ?? resolvedAuth.authenticator;
+  const isInternalCaller = options.isInternalCaller ?? resolvedAuth.isInternalCaller;
   const authorityVerifier = options.authorityVerifier ??
     resolveHostAuthorityVerifierFromEnv(env) ??
     FAIL_CLOSED_AUTHORITY_VERIFIER;
+  const rateBudget = options.rateBudget ?? createKvNotificationRateBudget(opened.kv);
+  const eventPublisher = isDurableStreamsConfigured(env)
+    ? createNotificationsStreamsPublisher({ producerId: 'notifications-api' })
+    : undefined;
+  const gateway = options.gateway ?? createDefaultNotificationsGateway({
+    stores,
+    providers,
+    clock,
+    appOrigin,
+    ...(eventPublisher ? { eventPublisher } : {}),
+  });
 
   const mountedContract = mountPluginContract(notificationsContract, NOTIFICATIONS_CONTRACT_MOUNT);
-  const authorizer = createContractAuthorizer(
-    mountedContract,
-    options.isInternalCaller ? { isInternalCaller: options.isInternalCaller } : undefined,
-  );
+  const authorizer = createContractAuthorizer(mountedContract, { isInternalCaller });
   const streamProxyMount = createNotificationsStreamProxyMount({
     authorityVerifier,
     ...(options.revocationSource ? { revocationSource: options.revocationSource } : {}),
@@ -462,10 +337,7 @@ export async function startNotificationsService(
       name: 'notifications',
       version: PLUGIN_PACKAGE_VERSION,
       port: portValue,
-      auth: {
-        authn: { authenticator },
-        authz: { authorizer },
-      },
+      auth: { authn: { authenticator }, authz: { authorizer } },
       logger: {
         requestLevel: options.requestLevel ?? 'debug',
         responseLevel: options.responseLevel ?? 'debug',
@@ -495,9 +367,9 @@ export async function startNotificationsService(
         providers: providerMap,
         clock,
         authorityVerifier,
+        rateBudget,
+        gateway,
         ...(options.capabilityVerifier ? { capabilityVerifier: options.capabilityVerifier } : {}),
-        ...(options.rateBudget ? { rateBudget: options.rateBudget } : {}),
-        ...(options.gateway ? { gateway: options.gateway } : {}),
         maxBindingsPerPrincipal: options.maxBindingsPerPrincipal ??
           DEFAULT_MAX_BINDINGS_PER_PRINCIPAL,
         maxBindingsPerCapability: options.maxBindingsPerCapability ??

@@ -27,6 +27,7 @@ import {
   type NotificationProcessor,
 } from '@netscript/plugin-notifications-core/server';
 import {
+  createDefaultNotificationsGateway,
   resolveConfiguredProvidersFromEnv,
   resolveHostAuthorityVerifierFromEnv,
 } from '../../services/src/main.ts';
@@ -256,15 +257,25 @@ if (import.meta.main) {
     monotonicMs: () => performance.now(),
   };
   const { kv } = await openNotificationsKvStore({ env });
+  const stores = createKvNotificationStores(kv);
   const providers = resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
   const authorityVerifier = resolveHostAuthorityVerifierFromEnv(env);
   const eventPublisher = isDurableStreamsConfigured(env)
     ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
     : undefined;
+  const gateway = createDefaultNotificationsGateway({
+    stores,
+    providers,
+    clock,
+    appOrigin,
+    ...(eventPublisher ? { eventPublisher } : {}),
+  });
   const runtime = createNotificationsProcessorRuntime({
     clock,
     kv,
+    stores,
     providers,
+    gateway,
     ...(authorityVerifier ? { authorityVerifier } : {}),
     ...(eventPublisher ? { eventPublisher } : {}),
   });

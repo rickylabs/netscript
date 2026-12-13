@@ -18,6 +18,7 @@ import {
   type KvStore,
 } from '@netscript/kv';
 import {
+  type DeliveryLedgerEntry,
   evaluateEndpointOutcomeTransition,
   type InboxCounts,
   type InboxItemRecord,
@@ -121,6 +122,7 @@ interface PersistedActionLockDto {
   readonly claimToken: string;
   readonly actionIdempotencyKey: string;
   readonly leaseExpiresAtIso: string;
+  readonly settled?: boolean;
 }
 
 function ownerKeyParts(
@@ -271,6 +273,20 @@ export function createKvNotificationStores(
     encodeKvSegment('a', actionId),
   ];
 
+  const snoozeDueKey = (
+    snoozedUntil: Temporal.Instant,
+    tenantKey: string,
+    recipientKey: string,
+    id: string,
+  ): KvKey => [
+    ns,
+    'snooze_due',
+    formatSortableTimestamp(snoozedUntil),
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+    encodeKvSegment('i', id),
+  ];
+
   const snoozeActiveKey = (tenantKey: string, recipientKey: string, id: string): KvKey => [
     ns,
     'snooze_active',
@@ -335,6 +351,12 @@ export function createKvNotificationStores(
   const activeIntentIndexKey = (deliveryId: string): KvKey => [
     ns,
     'outbox_active',
+    encodeKvSegment('d', deliveryId),
+  ];
+  const dueIntentIndexKey = (nextAttemptAt: Temporal.Instant, deliveryId: string): KvKey => [
+    ns,
+    'outbox_due',
+    formatSortableTimestamp(nextAttemptAt),
     encodeKvSegment('d', deliveryId),
   ];
   const fanoutKey = (taskId: string): KvKey => [ns, 'fanout', encodeKvSegment('f', taskId)];
@@ -414,16 +436,22 @@ export function createKvNotificationStores(
       const key = inboxPrimaryKey(item.tenantKey, item.recipientKey, item.id);
       const dto = toInboxItemDto(item);
       const muts: AtomicMutation[] = [{ type: 'set', key, value: dto }];
-      if (dto.snoozedUntilIso !== null && dto.archivedAtIso === null) {
+      if (dto.snoozedUntilIso !== null && dto.archivedAtIso === null && item.snoozedUntil) {
+        const ptr = {
+          tenantKey: item.tenantKey,
+          recipientKey: item.recipientKey,
+          id: item.id,
+          snoozedUntilIso: dto.snoozedUntilIso,
+        };
         muts.push({
           type: 'set',
           key: snoozeActiveKey(item.tenantKey, item.recipientKey, item.id),
-          value: {
-            tenantKey: item.tenantKey,
-            recipientKey: item.recipientKey,
-            id: item.id,
-            snoozedUntilIso: dto.snoozedUntilIso,
-          },
+          value: ptr,
+        });
+        muts.push({
+          type: 'set',
+          key: snoozeDueKey(item.snoozedUntil, item.tenantKey, item.recipientKey, item.id),
+          value: ptr,
         });
       }
       await atomicCommit([], muts);
@@ -476,12 +504,24 @@ export function createKvNotificationStores(
           seenAtIso: encodeInstant(seenAt),
           updatedAtIso: encodeInstant(seenAt),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key, value: next },
+          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+        ];
+        if (entry.value.snoozedUntilIso) {
+          muts.push({
+            type: 'delete',
+            key: snoozeDueKey(
+              decodeInstant(entry.value.snoozedUntilIso),
+              scope.tenantKey,
+              scope.recipientKey,
+              id,
+            ),
+          });
+        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          [
-            { type: 'set', key, value: next },
-            { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-          ],
+          muts,
         );
         if (res.ok) updated++;
       }
@@ -501,12 +541,24 @@ export function createKvNotificationStores(
           readAtIso: encodeInstant(readAt),
           updatedAtIso: encodeInstant(readAt),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key, value: next },
+          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+        ];
+        if (entry.value.snoozedUntilIso) {
+          muts.push({
+            type: 'delete',
+            key: snoozeDueKey(
+              decodeInstant(entry.value.snoozedUntilIso),
+              scope.tenantKey,
+              scope.recipientKey,
+              id,
+            ),
+          });
+        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          [
-            { type: 'set', key, value: next },
-            { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-          ],
+          muts,
         );
         if (res.ok) updated++;
       }
@@ -525,12 +577,24 @@ export function createKvNotificationStores(
           readAtIso: null,
           updatedAtIso: encodeInstant(now),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key, value: next },
+          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+        ];
+        if (entry.value.snoozedUntilIso) {
+          muts.push({
+            type: 'delete',
+            key: snoozeDueKey(
+              decodeInstant(entry.value.snoozedUntilIso),
+              scope.tenantKey,
+              scope.recipientKey,
+              id,
+            ),
+          });
+        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          [
-            { type: 'set', key, value: next },
-            { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-          ],
+          muts,
         );
         if (res.ok) updated++;
       }
@@ -560,12 +624,24 @@ export function createKvNotificationStores(
           snoozeLeaseUntilMs: undefined,
           updatedAtIso: encodeInstant(archivedAt),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key, value: next },
+          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+        ];
+        if (entry.value.snoozedUntilIso) {
+          muts.push({
+            type: 'delete',
+            key: snoozeDueKey(
+              decodeInstant(entry.value.snoozedUntilIso),
+              scope.tenantKey,
+              scope.recipientKey,
+              id,
+            ),
+          });
+        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          [
-            { type: 'set', key, value: next },
-            { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-          ],
+          muts,
         );
         if (res.ok) updated++;
       }
@@ -584,12 +660,24 @@ export function createKvNotificationStores(
           archivedAtIso: null,
           updatedAtIso: encodeInstant(now),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key, value: next },
+          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+        ];
+        if (entry.value.snoozedUntilIso) {
+          muts.push({
+            type: 'delete',
+            key: snoozeDueKey(
+              decodeInstant(entry.value.snoozedUntilIso),
+              scope.tenantKey,
+              scope.recipientKey,
+              id,
+            ),
+          });
+        }
         const res = await atomicCommit(
           [{ key, versionstamp: entry.versionstamp ?? null }],
-          [
-            { type: 'set', key, value: next },
-            { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-          ],
+          muts,
         );
         if (res.ok) updated++;
       }
@@ -610,21 +698,35 @@ export function createKvNotificationStores(
         snoozeLeaseUntilMs: undefined,
         updatedAtIso: encodeInstant(now),
       };
+      const ptr = {
+        tenantKey: scope.tenantKey,
+        recipientKey: scope.recipientKey,
+        id,
+        snoozedUntilIso,
+      };
+      const muts: AtomicMutation[] = [
+        { type: 'set', key, value: next },
+        { type: 'set', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id), value: ptr },
+        {
+          type: 'set',
+          key: snoozeDueKey(snoozedUntil, scope.tenantKey, scope.recipientKey, id),
+          value: ptr,
+        },
+      ];
+      if (entry.value.snoozedUntilIso) {
+        muts.push({
+          type: 'delete',
+          key: snoozeDueKey(
+            decodeInstant(entry.value.snoozedUntilIso),
+            scope.tenantKey,
+            scope.recipientKey,
+            id,
+          ),
+        });
+      }
       const res = await atomicCommit(
         [{ key, versionstamp: entry.versionstamp ?? null }],
-        [
-          { type: 'set', key, value: next },
-          {
-            type: 'set',
-            key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id),
-            value: {
-              tenantKey: scope.tenantKey,
-              recipientKey: scope.recipientKey,
-              id,
-              snoozedUntilIso,
-            },
-          },
-        ],
+        muts,
       );
       return res.ok ? fromInboxItemDto(next) : undefined;
     },
@@ -641,28 +743,46 @@ export function createKvNotificationStores(
         snoozeLeaseUntilMs: undefined,
         updatedAtIso: encodeInstant(now),
       };
+      const muts: AtomicMutation[] = [
+        { type: 'set', key, value: next },
+        { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
+      ];
+      if (entry.value.snoozedUntilIso) {
+        muts.push({
+          type: 'delete',
+          key: snoozeDueKey(
+            decodeInstant(entry.value.snoozedUntilIso),
+            scope.tenantKey,
+            scope.recipientKey,
+            id,
+          ),
+        });
+      }
       const res = await atomicCommit(
         [{ key, versionstamp: entry.versionstamp ?? null }],
-        [
-          { type: 'set', key, value: next },
-          { type: 'delete', key: snoozeActiveKey(scope.tenantKey, scope.recipientKey, id) },
-        ],
+        muts,
       );
       return res.ok ? fromInboxItemDto(next) : undefined;
     },
 
     claimDueSnoozes: async (now, limit, leaseDurationMs) => {
-      const ptrs = await collectList<{
-        readonly tenantKey: string;
-        readonly recipientKey: string;
-        readonly id: string;
-        readonly snoozedUntilIso: string;
-      }>(kv, [ns, 'snooze_active'], Math.max(limit * 4, 64));
+      // Chronologically ordered due-time index: a due snooze behind 1,000 future snoozes is ALWAYS first!
       const claims: ClaimedSnoozeRecord[] = [];
       const nowMs = now.epochMilliseconds;
 
-      for (const ptr of ptrs) {
+      for await (
+        const ptr of kv.list<{
+          readonly tenantKey: string;
+          readonly recipientKey: string;
+          readonly id: string;
+          readonly snoozedUntilIso: string;
+        }>({ prefix: [ns, 'snooze_due'] })
+      ) {
         if (claims.length >= limit) break;
+        const indexedDue = decodeInstant(ptr.value.snoozedUntilIso);
+        if (Temporal.Instant.compare(indexedDue, now) > 0) {
+          break;
+        }
         const primaryKey = inboxPrimaryKey(
           ptr.value.tenantKey,
           ptr.value.recipientKey,
@@ -670,7 +790,13 @@ export function createKvNotificationStores(
         );
         const row = await kv.get<PersistedInboxItemDto>(primaryKey);
         const dto = row?.value;
-        if (!row || !dto || dto.archivedAtIso !== null || dto.snoozedUntilIso === null) {
+        if (
+          !row ||
+          !dto ||
+          dto.archivedAtIso !== null ||
+          dto.snoozedUntilIso === null ||
+          dto.snoozedUntilIso !== ptr.value.snoozedUntilIso
+        ) {
           await kv.delete(ptr.key);
           continue;
         }
@@ -734,6 +860,10 @@ export function createKvNotificationStores(
         [
           { type: 'set', key, value: next },
           { type: 'delete', key: snoozeActiveKey(claim.tenantKey, claim.recipientKey, claim.id) },
+          {
+            type: 'delete',
+            key: snoozeDueKey(currentDue, claim.tenantKey, claim.recipientKey, claim.id),
+          },
         ],
       );
       return res.ok ? { resurfaced: true, item: fromInboxItemDto(next) } : { resurfaced: false };
@@ -794,7 +924,7 @@ export function createKvNotificationStores(
       }
 
       // S-H5: Enforce per-(item, action) exclusivity even across distinct idempotency keys
-      if (lockEntry) {
+      if (lockEntry && lockEntry.value.settled !== true) {
         const lockExpired = Temporal.Instant.compare(
           decodeInstant(lockEntry.value.leaseExpiresAtIso),
           input.now,
@@ -868,8 +998,8 @@ export function createKvNotificationStores(
       );
       const nowIso = encodeInstant(input.now);
 
-      // S-H5: Fence settlement with `claimToken` so an expired invocation can NEVER overwrite a
-      // reclaimed successor's claim or settlement, while retrying CAS on concurrent read/archive.
+      // S-H5: Fence settlement with BOTH claimEntry AND per-(item,action) lockEntry `claimToken`
+      // so an expired invocation under ANY idempotency key can NEVER overwrite a successor's state!
       for (let attempt = 0; attempt < 6; attempt++) {
         const [itemEntry, claimEntry, lockEntry] = await Promise.all([
           kv.get<PersistedInboxItemDto>(itemKey),
@@ -884,6 +1014,14 @@ export function createKvNotificationStores(
         ) {
           return undefined;
         }
+        if (
+          input.claimToken !== undefined &&
+          (!lockEntry ||
+            lockEntry.value.claimToken !== input.claimToken ||
+            lockEntry.value.settled === true)
+        ) {
+          return undefined;
+        }
 
         const nextClaim: PersistedActionClaimDto = {
           ...claimEntry.value,
@@ -892,19 +1030,18 @@ export function createKvNotificationStores(
           ...(input.summary !== undefined ? { summary: input.summary } : {}),
           updatedAtIso: nowIso,
         };
-        const shouldClearLock = lockEntry !== null &&
-          (input.claimToken === undefined || lockEntry.value.claimToken === input.claimToken);
+        const settledLock: PersistedActionLockDto | undefined = lockEntry
+          ? { ...lockEntry.value, settled: true, leaseExpiresAtIso: nowIso }
+          : undefined;
 
         if (!itemEntry) {
           const checks: AtomicCheck[] = [
             { key: claimKey, versionstamp: claimEntry.versionstamp ?? null },
-            ...(shouldClearLock
-              ? [{ key: lockKey, versionstamp: lockEntry.versionstamp ?? null }]
-              : []),
+            ...(lockEntry ? [{ key: lockKey, versionstamp: lockEntry.versionstamp ?? null }] : []),
           ];
           const muts: AtomicMutation[] = [
             { type: 'set', key: claimKey, value: nextClaim },
-            ...(shouldClearLock ? [{ type: 'delete' as const, key: lockKey }] : []),
+            ...(settledLock ? [{ type: 'set' as const, key: lockKey, value: settledLock }] : []),
           ];
           await atomicCommit(checks, muts);
           return undefined;
@@ -928,50 +1065,23 @@ export function createKvNotificationStores(
         const checks: AtomicCheck[] = [
           { key: itemKey, versionstamp: itemEntry.versionstamp ?? null },
           { key: claimKey, versionstamp: claimEntry.versionstamp ?? null },
-          ...(shouldClearLock
-            ? [{ key: lockKey, versionstamp: lockEntry.versionstamp ?? null }]
-            : []),
+          ...(lockEntry ? [{ key: lockKey, versionstamp: lockEntry.versionstamp ?? null }] : []),
         ];
         const muts: AtomicMutation[] = [
           { type: 'set', key: itemKey, value: nextItem },
           { type: 'set', key: claimKey, value: nextClaim },
-          ...(shouldClearLock ? [{ type: 'delete' as const, key: lockKey }] : []),
+          ...(settledLock ? [{ type: 'set' as const, key: lockKey, value: settledLock }] : []),
         ];
         const res = await atomicCommit(checks, muts);
         if (res.ok) return fromInboxItemDto(nextItem);
       }
 
-      const latestClaim = await kv.get<PersistedActionClaimDto>(claimKey);
-      if (
-        latestClaim &&
-        (input.claimToken === undefined ||
-          latestClaim.value.claimToken === undefined ||
-          latestClaim.value.claimToken === input.claimToken)
-      ) {
-        await atomicCommit(
-          [{ key: claimKey, versionstamp: latestClaim.versionstamp ?? null }],
-          [{
-            type: 'set',
-            key: claimKey,
-            value: {
-              ...latestClaim.value,
-              state: input.state,
-              leaseExpiresAtIso: undefined,
-              ...(input.summary !== undefined ? { summary: input.summary } : {}),
-              updatedAtIso: nowIso,
-            } satisfies PersistedActionClaimDto,
-          }],
-        );
-      }
-      const latestItem = await kv.get<PersistedInboxItemDto>(itemKey);
-      return latestItem ? fromInboxItemDto(latestItem.value) : undefined;
+      return undefined;
     },
 
     deleteByRetention: async (olderThan, limit) => {
-      const scanCap = Math.max(limit * 4, 64);
-      const rows = await collectList<PersistedInboxItemDto>(kv, [ns, 'inbox'], scanCap);
       let deleted = 0;
-      for (const row of rows) {
+      for await (const row of kv.list<PersistedInboxItemDto>({ prefix: [ns, 'inbox'] })) {
         if (deleted >= limit) break;
         const created = decodeInstant(row.value.createdAtIso);
         if (Temporal.Instant.compare(created, olderThan) < 0) {
@@ -979,23 +1089,29 @@ export function createKvNotificationStores(
           await kv.delete(
             snoozeActiveKey(row.value.tenantKey, row.value.recipientKey, row.value.id),
           );
+          if (row.value.snoozedUntilIso) {
+            await kv.delete(
+              snoozeDueKey(
+                decodeInstant(row.value.snoozedUntilIso),
+                row.value.tenantKey,
+                row.value.recipientKey,
+                row.value.id,
+              ),
+            );
+          }
           deleted++;
         }
       }
-      // S-M1: Bounded retention sweep for action claims, journals + chunks, terminal intents,
-      // completed/expired fanout tasks, expired idempotency rows, and orphaned binding reverse indexes
-      const actionRows = await collectList<PersistedActionClaimDto>(kv, [ns, 'act'], scanCap);
       let actDeleted = 0;
-      for (const row of actionRows) {
+      for await (const row of kv.list<PersistedActionClaimDto>({ prefix: [ns, 'act'] })) {
         if (actDeleted >= limit) break;
         if (Temporal.Instant.compare(decodeInstant(row.value.updatedAtIso), olderThan) < 0) {
           await kv.delete(row.key);
           actDeleted++;
         }
       }
-      const journalRows = await collectList<PersistedOpJournalDto>(kv, [ns, 'op_journal'], scanCap);
       let jDeleted = 0;
-      for (const row of journalRows) {
+      for await (const row of kv.list<PersistedOpJournalDto>({ prefix: [ns, 'op_journal'] })) {
         if (jDeleted >= limit) break;
         if (
           row.value.status === 'completed' &&
@@ -1009,9 +1125,8 @@ export function createKvNotificationStores(
           jDeleted++;
         }
       }
-      const idempRows = await collectList<PersistedIdempotencyDto>(kv, [ns, 'idemp'], scanCap);
       let idempDeleted = 0;
-      for (const row of idempRows) {
+      for await (const row of kv.list<PersistedIdempotencyDto>({ prefix: [ns, 'idemp'] })) {
         if (idempDeleted >= limit) break;
         if (
           row.value.status === 'completed' &&
@@ -1021,9 +1136,8 @@ export function createKvNotificationStores(
           idempDeleted++;
         }
       }
-      const intentRows = await collectList<PersistedIntentDto>(kv, [ns, 'outbox'], scanCap);
       let iDeleted = 0;
-      for (const row of intentRows) {
+      for await (const row of kv.list<PersistedIntentDto>({ prefix: [ns, 'outbox'] })) {
         if (iDeleted >= limit) break;
         if (
           (row.value.status === 'accepted' ||
@@ -1033,12 +1147,14 @@ export function createKvNotificationStores(
         ) {
           await kv.delete(row.key);
           await kv.delete(activeIntentIndexKey(row.value.deliveryId));
+          await kv.delete(
+            dueIntentIndexKey(decodeInstant(row.value.nextAttemptAtIso), row.value.deliveryId),
+          );
           iDeleted++;
         }
       }
-      const fanoutRows = await collectList<PersistedFanoutDto>(kv, [ns, 'fanout'], scanCap);
       let fDeleted = 0;
-      for (const row of fanoutRows) {
+      for await (const row of kv.list<PersistedFanoutDto>({ prefix: [ns, 'fanout'] })) {
         if (fDeleted >= limit) break;
         if (
           (row.value.status === 'completed' || row.value.status === 'expired') &&
@@ -1049,13 +1165,10 @@ export function createKvNotificationStores(
           fDeleted++;
         }
       }
-      const epRefs = await collectList<{ readonly bindingId: string }>(
-        kv,
-        [ns, 'bind_ep'],
-        scanCap,
-      );
       let epRefDeleted = 0;
-      for (const ref of epRefs) {
+      for await (
+        const ref of kv.list<{ readonly bindingId: string }>({ prefix: [ns, 'bind_ep'] })
+      ) {
         if (epRefDeleted >= limit) break;
         const tenantSeg = ref.key[2];
         const epSeg = ref.key[3];
@@ -1105,7 +1218,19 @@ export function createKvNotificationStores(
           rSeg(scope.recipientKey),
         ]),
       ]);
-      for (const row of items) await kv.delete(row.key);
+      for (const row of items) {
+        await kv.delete(row.key);
+        if (row.value.snoozedUntilIso) {
+          await kv.delete(
+            snoozeDueKey(
+              decodeInstant(row.value.snoozedUntilIso),
+              row.value.tenantKey,
+              row.value.recipientKey,
+              row.value.id,
+            ),
+          );
+        }
+      }
       for (const row of actions) await kv.delete(row.key);
       for (const row of locks) await kv.delete(row.key);
       for (const row of snoozes) await kv.delete(row.key);
@@ -1363,36 +1488,38 @@ export function createKvNotificationStores(
 
         const commitRes = await atomicCommit(checks, mutations);
         if (commitRes.ok) {
-          // Bounded CAS cleanup for any >20 overflow old-generation bindings (already fenced by endpoint.generation!)
+          // Item 5: Bounded CAS cleanup with retry for any >20 overflow old-generation bindings
           for (let i = 0; i < overflowInvalidations.length; i += 20) {
             const batch = overflowInvalidations.slice(i, i + 20);
-            const cChecks: AtomicCheck[] = [];
-            const cMuts: AtomicMutation[] = [];
-            for (const item of batch) {
-              const bKey = bindingKey(input.tenantKey, item.bindingId);
-              const oldEntry = await kv.get<PersistedBindingDto>(bKey);
-              if (
-                oldEntry &&
-                oldEntry.value.status === 'active' &&
-                oldEntry.value.endpointId === endpoint.id &&
-                oldEntry.value.endpointGeneration < endpoint.generation
-              ) {
-                cChecks.push({ key: bKey, versionstamp: oldEntry.versionstamp ?? null });
-                cMuts.push({
-                  type: 'set',
-                  key: bKey,
-                  value: {
-                    ...oldEntry.value,
-                    version: oldEntry.value.version + 1,
-                    status: 'invalidated',
-                    updatedAtIso: encodeInstant(input.now),
-                  } satisfies PersistedBindingDto,
-                });
-                cMuts.push({ type: 'delete', key: item.refKey });
+            for (let retry = 0; retry < 4; retry++) {
+              const cChecks: AtomicCheck[] = [];
+              const cMuts: AtomicMutation[] = [];
+              for (const item of batch) {
+                const bKey = bindingKey(input.tenantKey, item.bindingId);
+                const oldEntry = await kv.get<PersistedBindingDto>(bKey);
+                if (
+                  oldEntry &&
+                  oldEntry.value.status === 'active' &&
+                  oldEntry.value.endpointId === endpoint.id &&
+                  oldEntry.value.endpointGeneration < endpoint.generation
+                ) {
+                  cChecks.push({ key: bKey, versionstamp: oldEntry.versionstamp ?? null });
+                  cMuts.push({
+                    type: 'set',
+                    key: bKey,
+                    value: {
+                      ...oldEntry.value,
+                      version: oldEntry.value.version + 1,
+                      status: 'invalidated',
+                      updatedAtIso: encodeInstant(input.now),
+                    } satisfies PersistedBindingDto,
+                  });
+                  cMuts.push({ type: 'delete', key: item.refKey });
+                }
               }
-            }
-            if (cMuts.length > 0) {
-              await atomicCommit(cChecks, cMuts);
+              if (cMuts.length === 0) break;
+              const overflowRes = await atomicCommit(cChecks, cMuts);
+              if (overflowRes.ok) break;
             }
           }
           return { ok: true, endpoint, binding };
@@ -1616,10 +1743,12 @@ export function createKvNotificationStores(
       return restored;
     },
 
-    countActiveEndpointsForCredential: async (provider, credentialVersion) => {
-      const rows = await collectList<PersistedEndpointDto>(kv, [ns, 'ep']);
+    countActiveEndpointsForCredential: async (provider, credentialVersion, _signal, tenantKey) => {
+      const prefix: KvKey = tenantKey && tenantKey !== '*'
+        ? [ns, 'ep', tSeg(tenantKey)]
+        : [ns, 'ep'];
       let count = 0;
-      for (const row of rows) {
+      for await (const row of kv.list<PersistedEndpointDto>({ prefix })) {
         if (
           row.value.provider === provider &&
           row.value.credentialVersion === credentialVersion &&
@@ -1643,15 +1772,18 @@ export function createKvNotificationStores(
       for (const ref of refs) {
         const bKey = bindingKey(tenantKey, ref.value.bindingId);
         const bEntry = await kv.get<PersistedBindingDto>(bKey);
+        // Item 7: Delete binding ONLY when stored owner matches (never delete another owner's binding!)
         if (bEntry && ownersMatch(bEntry.value.owner, owner)) {
           touchedEndpoints.add(bEntry.value.endpointId);
           await kv.delete(
             bindingByEndpointKey(tenantKey, bEntry.value.endpointId, bEntry.value.id),
           );
+          await kv.delete(bKey);
+          await kv.delete(ref.key);
+          erased++;
+        } else if (!bEntry) {
+          await kv.delete(ref.key);
         }
-        await kv.delete(bKey);
-        await kv.delete(ref.key);
-        erased++;
       }
       for (const epId of touchedEndpoints) {
         const remaining = await collectList<{ readonly bindingId: string }>(kv, [
@@ -1818,43 +1950,44 @@ export function createKvNotificationStores(
               key: activeIntentIndexKey(intent.deliveryId),
               value: { deliveryId: intent.deliveryId },
             },
+            {
+              type: 'set',
+              key: dueIntentIndexKey(intent.nextAttemptAt, intent.deliveryId),
+              value: { deliveryId: intent.deliveryId, dueAtIso: dto.nextAttemptAtIso },
+            },
           ],
         );
       }
     },
 
     claimDueIntents: async (now, limit, leaseDurationMs) => {
-      const ptrs = await collectList<{ readonly deliveryId: string }>(
-        kv,
-        [ns, 'outbox_active'],
-        Math.max(limit * 4, 64),
-      );
+      // Item 13: Chronological due-time index guarantees due intents are NEVER starved behind future ones!
       const claimed: PersistedIntentDto[] = [];
+      const seenIds = new Set<string>();
       const leaseUntil = now.add({ milliseconds: leaseDurationMs });
 
-      for (const ptr of ptrs) {
-        if (claimed.length >= limit) break;
-        const primaryKey = intentKey(ptr.value.deliveryId);
-        const row = await kv.get<PersistedIntentDto>(primaryKey);
-        if (!row) {
-          await kv.delete(ptr.key);
-          continue;
-        }
+      const tryClaimRow = async (
+        primaryKey: KvKey,
+        row: KvEntry<PersistedIntentDto>,
+        staleIndexKey?: KvKey,
+      ): Promise<void> => {
         const dto = row.value;
+        if (seenIds.has(dto.deliveryId)) return;
         if (dto.status === 'accepted' || dto.status === 'terminal' || dto.status === 'ambiguous') {
-          await kv.delete(ptr.key);
-          continue;
+          if (staleIndexKey) await kv.delete(staleIndexKey);
+          await kv.delete(activeIntentIndexKey(dto.deliveryId));
+          return;
         }
         const isPendingOrDeferred = dto.status === 'pending' || dto.status === 'deferred';
         const isExpiredLease = dto.status === 'leased' &&
           dto.leaseExpiresAtIso !== undefined &&
           Temporal.Instant.compare(decodeInstant(dto.leaseExpiresAtIso), now) <= 0;
-        if (!isPendingOrDeferred && !isExpiredLease) continue;
+        if (!isPendingOrDeferred && !isExpiredLease) return;
         if (
           isPendingOrDeferred &&
           Temporal.Instant.compare(decodeInstant(dto.nextAttemptAtIso), now) > 0
         ) {
-          continue;
+          return;
         }
         const next: PersistedIntentDto = {
           ...dto,
@@ -1864,12 +1997,45 @@ export function createKvNotificationStores(
           leaseExpiresAtIso: encodeInstant(leaseUntil),
           updatedAtIso: encodeInstant(now),
         };
+        const muts: AtomicMutation[] = [
+          { type: 'set', key: primaryKey, value: next },
+          {
+            type: 'set',
+            key: dueIntentIndexKey(leaseUntil, dto.deliveryId),
+            value: { deliveryId: dto.deliveryId, dueAtIso: encodeInstant(leaseUntil) },
+          },
+        ];
+        if (staleIndexKey) {
+          muts.push({ type: 'delete', key: staleIndexKey });
+        }
         const res = await atomicCommit(
           [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
-          [{ type: 'set', key: primaryKey, value: next }],
+          muts,
         );
-        if (res.ok) claimed.push(next);
+        if (res.ok) {
+          seenIds.add(dto.deliveryId);
+          claimed.push(next);
+        }
+      };
+
+      for await (
+        const ptr of kv.list<{ readonly deliveryId: string; readonly dueAtIso: string }>({
+          prefix: [ns, 'outbox_due'],
+        })
+      ) {
+        if (claimed.length >= limit) break;
+        if (Temporal.Instant.compare(decodeInstant(ptr.value.dueAtIso), now) > 0) {
+          break;
+        }
+        const primaryKey = intentKey(ptr.value.deliveryId);
+        const row = await kv.get<PersistedIntentDto>(primaryKey);
+        if (!row) {
+          await kv.delete(ptr.key);
+          continue;
+        }
+        await tryClaimRow(primaryKey, row, ptr.key);
       }
+
       return claimed.map(fromIntentDto);
     },
 
@@ -1931,8 +2097,25 @@ export function createKvNotificationStores(
         updatedAtIso: encodeInstant(now),
       };
       const mutations: AtomicMutation[] = [{ type: 'set', key, value: next }];
+      if (dto.leaseExpiresAtIso) {
+        mutations.push({
+          type: 'delete',
+          key: dueIntentIndexKey(decodeInstant(dto.leaseExpiresAtIso), deliveryId),
+        });
+      }
       if (nextStatus === 'accepted' || nextStatus === 'terminal' || nextStatus === 'ambiguous') {
         mutations.push({ type: 'delete', key: activeIntentIndexKey(deliveryId) });
+        mutations.push({
+          type: 'delete',
+          key: dueIntentIndexKey(decodeInstant(dto.nextAttemptAtIso), deliveryId),
+        });
+      } else if (nextStatus === 'deferred') {
+        const nextDue = nextAttemptAt ?? decodeInstant(dto.nextAttemptAtIso);
+        mutations.push({
+          type: 'set',
+          key: dueIntentIndexKey(nextDue, deliveryId),
+          value: { deliveryId, dueAtIso: encodeInstant(nextDue) },
+        });
       }
       const res = await atomicCommit(
         [{ key, versionstamp: entry.versionstamp ?? null }],
@@ -1942,14 +2125,17 @@ export function createKvNotificationStores(
     },
 
     reapAbandonedSendingIntents: async (now, limit) => {
-      const ptrs = await collectList<{ readonly deliveryId: string }>(
-        kv,
-        [ns, 'outbox_active'],
-        Math.max(limit * 4, 64),
-      );
+      // Chronologically ordered outbox_due index guarantees abandoned sending intents are never starved
       const reaped: PersistedIntentDto[] = [];
-      for (const ptr of ptrs) {
+      for await (
+        const ptr of kv.list<{ readonly deliveryId: string; readonly dueAtIso: string }>({
+          prefix: [ns, 'outbox_due'],
+        })
+      ) {
         if (reaped.length >= limit) break;
+        if (Temporal.Instant.compare(decodeInstant(ptr.value.dueAtIso), now) > 0) {
+          break;
+        }
         const primaryKey = intentKey(ptr.value.deliveryId);
         const row = await kv.get<PersistedIntentDto>(primaryKey);
         if (!row) {
@@ -1978,6 +2164,11 @@ export function createKvNotificationStores(
           [
             { type: 'set', key: primaryKey, value: next },
             { type: 'delete', key: activeIntentIndexKey(dto.deliveryId) },
+            { type: 'delete', key: ptr.key },
+            {
+              type: 'delete',
+              key: dueIntentIndexKey(decodeInstant(dto.nextAttemptAtIso), dto.deliveryId),
+            },
           ],
         );
         if (res.ok) reaped.push(next);
@@ -2130,6 +2321,13 @@ export function createKvNotificationStores(
                 } satisfies PersistedIntentDto,
               },
               { type: 'delete', key: ptr.key },
+              {
+                type: 'delete',
+                key: dueIntentIndexKey(
+                  decodeInstant(row.value.nextAttemptAtIso),
+                  row.value.deliveryId,
+                ),
+              },
             ],
           );
           if (res.ok) cancelled++;
@@ -2156,52 +2354,70 @@ export function createKvNotificationStores(
     },
 
     listAttempts: async (filter) => {
-      const scanCap = Math.max(filter.limit * 8, 256);
+      // Item 13: Stream lazily past cursor until `limit + 1` matches are collected (no artificial scanCap truncation!)
       const hasNarrowTenant = typeof filter.tenantKey === 'string' && filter.tenantKey.length > 0;
-      const rows = hasNarrowTenant
-        ? await collectList<PersistedLedgerDto>(
-          kv,
-          [ns, 'ledger_t', tSeg(filter.tenantKey!)],
-          scanCap,
-        )
-        : (await collectList<PersistedLedgerDto>(kv, [ns, 'ledger'], scanCap)).reverse();
+      const matches: DeliveryLedgerEntry[] = [];
+      let pastCursor = !filter.cursor;
+      let hasMore = false;
 
-      const entries = rows
-        .map((r) => fromLedgerDto(r.value))
-        .filter((e) => {
-          if (filter.tenantKey && e.tenantKey !== filter.tenantKey) return false;
-          if (filter.notificationId && e.notificationId !== filter.notificationId) return false;
-          if (filter.channel && e.channel !== filter.channel) return false;
-          if (filter.provider && e.provider !== filter.provider) return false;
-          if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) return false;
-          return true;
-        });
-      let start = 0;
-      if (filter.cursor) {
-        const idx = entries.findIndex((e) => e.id === filter.cursor);
-        if (idx >= 0) start = idx + 1;
+      if (hasNarrowTenant) {
+        for await (
+          const row of kv.list<PersistedLedgerDto>({
+            prefix: [ns, 'ledger_t', tSeg(filter.tenantKey!)],
+          })
+        ) {
+          const e = fromLedgerDto(row.value);
+          if (filter.tenantKey && e.tenantKey !== filter.tenantKey) continue;
+          if (filter.notificationId && e.notificationId !== filter.notificationId) continue;
+          if (filter.channel && e.channel !== filter.channel) continue;
+          if (filter.provider && e.provider !== filter.provider) continue;
+          if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) continue;
+          if (!pastCursor) {
+            if (e.id === filter.cursor) pastCursor = true;
+            continue;
+          }
+          if (matches.length >= filter.limit) {
+            hasMore = true;
+            break;
+          }
+          matches.push(e);
+        }
+      } else {
+        const allRows = (await collectList<PersistedLedgerDto>(kv, [ns, 'ledger'])).reverse();
+        for (const row of allRows) {
+          const e = fromLedgerDto(row.value);
+          if (filter.notificationId && e.notificationId !== filter.notificationId) continue;
+          if (filter.channel && e.channel !== filter.channel) continue;
+          if (filter.provider && e.provider !== filter.provider) continue;
+          if (filter.outcomeStatus && e.outcomeStatus !== filter.outcomeStatus) continue;
+          if (!pastCursor) {
+            if (e.id === filter.cursor) pastCursor = true;
+            continue;
+          }
+          if (matches.length >= filter.limit) {
+            hasMore = true;
+            break;
+          }
+          matches.push(e);
+        }
       }
-      const slice = entries.slice(start, start + filter.limit);
-      const last = slice[slice.length - 1];
-      const nextCursor = start + filter.limit < entries.length && last ? last.id : null;
-      return { entries: slice, nextCursor };
+
+      const last = matches[matches.length - 1];
+      return { entries: matches, nextCursor: hasMore && last ? last.id : null };
     },
 
     deleteByRetention: async (olderThan, limit) => {
-      const rows = await collectList<PersistedLedgerDto>(
-        kv,
-        [ns, 'ledger'],
-        Math.max(limit * 4, 64),
-      );
       let deleted = 0;
-      for (const row of rows) {
+      for await (const row of kv.list<PersistedLedgerDto>({ prefix: [ns, 'ledger'] })) {
         if (deleted >= limit) break;
         const recordedAt = decodeInstant(row.value.recordedAtIso);
-        if (Temporal.Instant.compare(recordedAt, olderThan) < 0) {
-          await kv.delete(row.key);
-          await kv.delete(ledgerTenantKey(row.value.tenantKey, recordedAt, row.value.id));
-          deleted++;
+        if (Temporal.Instant.compare(recordedAt, olderThan) >= 0) {
+          // Chronologically ascending key order: every remaining entry is newer
+          break;
         }
+        await kv.delete(row.key);
+        await kv.delete(ledgerTenantKey(row.value.tenantKey, recordedAt, row.value.id));
+        deleted++;
       }
       return deleted;
     },
@@ -2283,6 +2499,12 @@ export function createKvNotificationStores(
             journal.inboxItem.snoozedUntilIso !== null &&
             journal.inboxItem.archivedAtIso === null
           ) {
+            const ptr = {
+              tenantKey: journal.inboxItem.tenantKey,
+              recipientKey: journal.inboxItem.recipientKey,
+              id: journal.inboxItem.id,
+              snoozedUntilIso: journal.inboxItem.snoozedUntilIso,
+            };
             mutations.push({
               type: 'set',
               key: snoozeActiveKey(
@@ -2290,12 +2512,17 @@ export function createKvNotificationStores(
                 journal.inboxItem.recipientKey,
                 journal.inboxItem.id,
               ),
-              value: {
-                tenantKey: journal.inboxItem.tenantKey,
-                recipientKey: journal.inboxItem.recipientKey,
-                id: journal.inboxItem.id,
-                snoozedUntilIso: journal.inboxItem.snoozedUntilIso,
-              },
+              value: ptr,
+            });
+            mutations.push({
+              type: 'set',
+              key: snoozeDueKey(
+                decodeInstant(journal.inboxItem.snoozedUntilIso),
+                journal.inboxItem.tenantKey,
+                journal.inboxItem.recipientKey,
+                journal.inboxItem.id,
+              ),
+              value: ptr,
             });
           }
         }
@@ -2311,6 +2538,11 @@ export function createKvNotificationStores(
               type: 'set',
               key: activeIntentIndexKey(intent.deliveryId),
               value: { deliveryId: intent.deliveryId },
+            });
+            mutations.push({
+              type: 'set',
+              key: dueIntentIndexKey(decodeInstant(intent.nextAttemptAtIso), intent.deliveryId),
+              value: { deliveryId: intent.deliveryId, dueAtIso: intent.nextAttemptAtIso },
             });
           }
         }
@@ -2380,8 +2612,7 @@ export function createKvNotificationStores(
             existingNotificationId: existing.notificationId,
           };
         }
-        // S-H2: If the prior reservation is still pending ('journaled' | 'reconciling'), drive
-        // its journal to completion so retries NEVER return duplicate_replay on stranded work!
+        // Item 6: NEVER report `duplicate_replay` while the reserved journal is still unapplied!
         if (existing.status !== 'completed') {
           const existingJournalKey: KvKey = [
             ns,
@@ -2392,6 +2623,12 @@ export function createKvNotificationStores(
           const existingJournal = await kv.get<PersistedOpJournalDto>(existingJournalKey);
           if (existingJournal && existingJournal.value.status !== 'completed') {
             await applyJournaledOperation(existingJournal.value, idempKey, existingJournalKey);
+          }
+          const verified = await kv.get<PersistedOpJournalDto>(existingJournalKey);
+          if (!verified || verified.value.status !== 'completed') {
+            throw new Error(
+              `Notification operation "${existing.opId}" is still pending reconciliation; retry safely.`,
+            );
           }
         }
         return {
@@ -2508,6 +2745,9 @@ export function createKvNotificationStores(
                   status: 'reconciling',
                 } satisfies PersistedOpJournalDto,
               }],
+            );
+            throw new Error(
+              `Notification operation "${input.opId}" journaled for reconciliation after apply CAS contention.`,
             );
           }
         }

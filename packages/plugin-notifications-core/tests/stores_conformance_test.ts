@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import {
   DenoKvAdapter,
   KvAtomicCommitUnconfirmedError,
@@ -7,6 +7,7 @@ import {
 } from '@netscript/kv';
 import { createKvNotificationStores } from '../src/adapters/kv/mod.ts';
 import { DEFAULT_TENANT_KEY } from '../src/domain/target/mod.ts';
+import { createKvCircuitBreaker } from '../src/server/circuit-breaker.ts';
 import {
   createDeterministicNotificationClock,
   verifyNotificationStoreConformance,
@@ -782,4 +783,326 @@ Deno.test('S-H5: action claim lease token prevents expired invocation from overw
     assertEquals(okSettle.actions?.[0].state, 'completed');
     assertEquals(okSettle.actions?.[0].resultSummary, 'Approved cleanly');
   }
+});
+
+Deno.test('Pass-2 Recheck (Items 6, 9, 13, 14): UoW CAS contention error, cross-key action fence, due-time index non-starvation, ledger pagination & breaker epoch fence', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const now = clock.now();
+
+  // Item 6: Unapplied UoW CAS exhaustion MUST throw (never report committed/duplicate_replay while absent)
+  const baseKv = new MemoryKvAdapter();
+  let failApplyCas = true;
+  const contendedKv: KvStore = {
+    get: <T = unknown>(key: Parameters<KvStore['get']>[0]) => baseKv.get<T>(key),
+    set: (key, value, opts) => baseKv.set(key, value, opts),
+    delete: (key) => baseKv.delete(key),
+    has: (key) => baseKv.has(key),
+    list: <T = unknown>(opts: Parameters<KvStore['list']>[0]) => baseKv.list<T>(opts),
+    atomic: async (checks, mutations) => {
+      // Fail the apply phase (checks journal entry) while reservation succeeds
+      if (failApplyCas && checks.some((c) => c.key[1] === 'op_journal')) {
+        return { ok: false };
+      }
+      return await baseKv.atomic(checks, mutations);
+    },
+    close: () => baseKv.close(),
+    [Symbol.asyncDispose]: () => baseKv[Symbol.asyncDispose](),
+  };
+  const uowStores = createKvNotificationStores(contendedKv);
+  const opInput = {
+    opId: 'op-cas-6',
+    tenantKey: DEFAULT_TENANT_KEY,
+    namespace: 'send' as const,
+    idempotencyKey: 'idem-cas-6',
+    requestFingerprint: 'fp-cas-6',
+    notificationId: 'ntf-cas-6',
+    inboxItem: {
+      id: 'ntf-cas-6',
+      version: 1,
+      tenantKey: DEFAULT_TENANT_KEY,
+      recipientKey: 'rk-cas-6',
+      principalId: 'u-cas-6',
+      contractVersion: 1,
+      kind: 'k',
+      category: 'c',
+      severity: 'info' as const,
+      title: 'CAS test',
+      payload: {},
+      deliveredChannels: ['in_app' as const],
+      createdAt: now,
+      seenAt: null,
+      readAt: null,
+      archivedAt: null,
+      snoozedUntil: null,
+      updatedAt: now,
+    },
+    now,
+  };
+  await assertRejects(() => uowStores.unitOfWork.commitNotificationOperation(opInput), Error);
+  // Replay while still contended must ALSO fail rather than falsely reporting duplicate_replay!
+  await assertRejects(() => uowStores.unitOfWork.commitNotificationOperation(opInput), Error);
+  assertEquals(
+    await uowStores.inbox.getById(
+      { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-cas-6', recipientKey: 'rk-cas-6' },
+      'ntf-cas-6',
+    ),
+    undefined,
+  );
+  // Once contention clears, replay drives the reservation to completion!
+  failApplyCas = false;
+  const recovered = await uowStores.unitOfWork.commitNotificationOperation(opInput);
+  assertEquals(recovered.status, 'duplicate_replay');
+  assert(
+    (await uowStores.inbox.getById(
+      { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-cas-6', recipientKey: 'rk-cas-6' },
+      'ntf-cas-6',
+    )) !== undefined,
+  );
+
+  // Item 9: Cross-key action settlement fence — expired k-1 MUST NOT overwrite successor k-2!
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-xkey', recipientKey: 'rk-xkey' };
+  await stores.inbox.append({
+    id: 'ntf-xkey',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Cross-key action fence',
+    payload: {},
+    actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }],
+    deliveredChannels: ['in_app'],
+    createdAt: now,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: now,
+  });
+  const firstClaim = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-xkey',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-old',
+    requestFingerprint: 'fp-old',
+    expectedContractVersion: 1,
+    now,
+  });
+  assertEquals(firstClaim.status, 'claimed');
+  const secondClaim = await stores.inbox.claimActionInvocation({
+    scope,
+    notificationId: 'ntf-xkey',
+    actionId: 'approve',
+    actionIdempotencyKey: 'k-new',
+    requestFingerprint: 'fp-new',
+    expectedContractVersion: 1,
+    now: clock.advance({ seconds: 40 }),
+  });
+  assertEquals(secondClaim.status, 'claimed');
+  if (firstClaim.status === 'claimed' && secondClaim.status === 'claimed') {
+    const okSecond = await stores.inbox.settleActionInvocation({
+      scope,
+      notificationId: 'ntf-xkey',
+      actionId: 'approve',
+      actionIdempotencyKey: 'k-new',
+      claimToken: secondClaim.claimToken,
+      state: 'completed',
+      summary: 'Winner k-new',
+      now: clock.now(),
+    });
+    assert(okSecond !== undefined);
+    // Expired predecessor under k-old tries to settle with its old claimToken -> MUST be rejected!
+    const staleOld = await stores.inbox.settleActionInvocation({
+      scope,
+      notificationId: 'ntf-xkey',
+      actionId: 'approve',
+      actionIdempotencyKey: 'k-old',
+      claimToken: firstClaim.claimToken,
+      state: 'failed',
+      summary: 'Stale overwrite attempt',
+      now: clock.now(),
+    });
+    assertEquals(staleOld, undefined);
+    const finalItem = await stores.inbox.getById(scope, 'ntf-xkey');
+    assertEquals(finalItem?.actions?.[0].state, 'completed');
+    assertEquals(finalItem?.actions?.[0].resultSummary, 'Winner k-new');
+  }
+
+  // Item 13a: Due snooze behind 70 future snoozes MUST be claimed on first pass!
+  const tBase = clock.now();
+  for (let i = 0; i < 70; i++) {
+    const id = `a-future-${String(i).padStart(3, '0')}`;
+    await stores.inbox.append({
+      id,
+      version: 1,
+      tenantKey: scope.tenantKey,
+      recipientKey: scope.recipientKey,
+      principalId: scope.principalId,
+      contractVersion: 1,
+      kind: 'k',
+      category: 'c',
+      severity: 'info',
+      title: id,
+      payload: {},
+      deliveredChannels: ['in_app'],
+      createdAt: tBase,
+      seenAt: null,
+      readAt: null,
+      archivedAt: null,
+      snoozedUntil: tBase.add({ hours: 24 }),
+      updatedAt: tBase,
+    });
+  }
+  await stores.inbox.append({
+    id: 'z-due-now',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'k',
+    category: 'c',
+    severity: 'info',
+    title: 'Due now',
+    payload: {},
+    deliveredChannels: ['in_app'],
+    createdAt: tBase,
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: tBase.subtract({ seconds: 5 }),
+    updatedAt: tBase,
+  });
+  const dueSnoozes = await stores.inbox.claimDueSnoozes(tBase, 5, 30_000);
+  assertEquals(dueSnoozes.length, 1);
+  assertEquals(dueSnoozes[0].id, 'z-due-now');
+
+  // Item 13b: Due intent behind 70 future deferred intents MUST be claimed on first pass!
+  for (let i = 0; i < 70; i++) {
+    await stores.outbox.enqueueIntents([{
+      deliveryId: `a-fut-dlv-${String(i).padStart(3, '0')}`,
+      notificationId: 'ntf-fut',
+      idempotencyKey: `idem-fut-${i}`,
+      tenantKey: DEFAULT_TENANT_KEY,
+      bindingId: 'b-1',
+      bindingVersion: 1,
+      endpointId: 'e-1',
+      endpointGeneration: 1,
+      provider: 'webpush',
+      credentialVersion: 'v1',
+      payload: { mode: 'standard', title: 'Future' },
+      urgency: 'normal',
+      expiresAt: tBase.add({ hours: 48 }),
+      respectQuietHours: false,
+      respectTenantSchedule: false,
+      deferOutsideWindow: false,
+      allowAmbiguousRetry: false,
+      transitSkewAllowanceSeconds: 60,
+      status: 'deferred',
+      attemptCount: 0,
+      attemptVersion: 1,
+      maxAttempts: 3,
+      nextAttemptAt: tBase.add({ hours: 24 }),
+      createdAt: tBase,
+      updatedAt: tBase,
+    }]);
+  }
+  await stores.outbox.enqueueIntents([{
+    deliveryId: 'z-due-dlv',
+    notificationId: 'ntf-due',
+    idempotencyKey: 'idem-due-now',
+    tenantKey: DEFAULT_TENANT_KEY,
+    bindingId: 'b-1',
+    bindingVersion: 1,
+    endpointId: 'e-1',
+    endpointGeneration: 1,
+    provider: 'webpush',
+    credentialVersion: 'v1',
+    payload: { mode: 'standard', title: 'Due now' },
+    urgency: 'normal',
+    expiresAt: tBase.add({ hours: 48 }),
+    respectQuietHours: false,
+    respectTenantSchedule: false,
+    deferOutsideWindow: false,
+    allowAmbiguousRetry: false,
+    transitSkewAllowanceSeconds: 60,
+    status: 'pending',
+    attemptCount: 0,
+    attemptVersion: 1,
+    maxAttempts: 3,
+    nextAttemptAt: tBase.subtract({ seconds: 1 }),
+    createdAt: tBase,
+    updatedAt: tBase,
+  }]);
+  const dueIntents = await stores.outbox.claimDueIntents(tBase, 5, 30_000);
+  assertEquals(dueIntents.length, 1);
+  assertEquals(dueIntents[0].deliveryId, 'z-due-dlv');
+
+  // Item 13c: Ledger pagination reaches past >260 entries without scanCap truncation
+  for (let i = 0; i < 270; i++) {
+    await stores.ledger.appendAttempt({
+      id: `ldg-${String(i).padStart(4, '0')}`,
+      deliveryId: `dlv-${i}`,
+      notificationId: 'ntf-ldg',
+      tenantKey: 'tenant-page',
+      recipientDigest: 'dig-page',
+      channel: 'push',
+      provider: 'webpush',
+      outcomeStatus: 'accepted',
+      attemptNumber: 1,
+      recordedAt: tBase.add({ milliseconds: i }),
+    });
+  }
+  let totalPaged = 0;
+  let cursor: string | undefined;
+  while (true) {
+    const page = await stores.ledger.listAttempts({
+      tenantKey: 'tenant-page',
+      limit: 50,
+      ...(cursor ? { cursor } : {}),
+    });
+    totalPaged += page.entries.length;
+    if (!page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
+  assertEquals(totalPaged, 270);
+
+  // Item 14: Stale breaker probe failure from old epoch MUST NOT reopen closed circuit
+  const breaker = createKvCircuitBreaker(new MemoryKvAdapter(), {
+    failureThreshold: 1,
+    cooldownMs: 1_000,
+    halfOpenLeaseMs: 1_000,
+  });
+  const cbScope = {
+    provider: 'webpush',
+    credentialId: 'cred-epoch',
+    relayOrigin: 'https://fcm.googleapis.com',
+  };
+  const bClock = createDeterministicNotificationClock('2026-06-15T12:00:00Z');
+  const openSnap = await breaker.recordCredentialFailure(cbScope, 5, bClock.now());
+  assertEquals(openSnap.state, 'open');
+  const probe1 = await breaker.checkAdmission(cbScope, bClock.advance({ milliseconds: 1_500 }));
+  assert(probe1.allowed && probe1.halfOpenLeaseToken !== undefined);
+  // Probe 1 stalls past its lease -> Probe 2 takes over and succeeds (closing circuit)
+  const probe2 = await breaker.checkAdmission(cbScope, bClock.advance({ milliseconds: 1_500 }));
+  assert(probe2.allowed && probe2.halfOpenLeaseToken !== undefined);
+  await breaker.recordSuccess(cbScope, bClock.now(), probe2.halfOpenLeaseToken);
+  const snapshotsAfterClose = await breaker.listSnapshots();
+  assertEquals(snapshotsAfterClose[0]?.state, 'closed');
+  // Late Probe 1 failure MUST be ignored!
+  const afterStaleFailure = await breaker.recordCredentialFailure(
+    cbScope,
+    5,
+    bClock.now(),
+    probe1.halfOpenLeaseToken,
+  );
+  assertEquals(
+    afterStaleFailure.state,
+    'closed',
+    'Stale probe failure must not reopen closed circuit',
+  );
 });
