@@ -250,7 +250,7 @@ Deno.test('frontend contributions (S-M3): tenant-scoped DevTools redaction + int
     tenantKey: '*',
   });
   assertEquals(wildcardTenant.ok, false);
-  for (const badTenant of [' tenant-a ', 'tenant-a\u0001', 'tenant-a\u007f']) {
+  for (const badTenant of [' tenant-a ', 'tenant-a\u0001', 'tenant-a\u007f', 'tenant-a\u0085']) {
     const res = await notificationsConsoleSnapshot({
       stores,
       providers: [MOCK_PUSH_PROVIDER],
@@ -1479,7 +1479,7 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
     authenticator: TEST_AUTHENTICATOR,
     authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
   });
-  const [na1, na2] = await Promise.all([
+  const [na1, na2, unauthJoin] = await Promise.all([
     nonAtomicApp.request('http://notifications.local/api/v1/notifications/operator/send-test', {
       method: 'POST',
       headers: { authorization: 'Bearer operator-token', 'content-type': 'application/json' },
@@ -1498,8 +1498,23 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
         idempotencyKey: 'na-k1',
       }),
     }),
+    // Item 8 security boundary: a DIFFERENT principal calling `/targets/:bindingId/test` with the
+    // same idempotencyKey while operator's test-send is in-flight MUST receive 404 (NOT join!)
+    nonAtomicApp.request(
+      `http://notifications.local/api/v1/notifications/targets/${naReg.binding.id}/test`,
+      {
+        method: 'POST',
+        headers: { authorization: 'Bearer user-token', 'content-type': 'application/json' },
+        body: JSON.stringify({ idempotencyKey: 'na-k1' }),
+      },
+    ),
   ]);
   assertEquals(na1.status, 200);
   assertEquals(na2.status, 200);
+  assertEquals(
+    unauthJoin.status,
+    404,
+    'Non-owner principal must never join an in-flight test-send singleflight promise',
+  );
   assertEquals(nonAtomicCalls, 1, 'Non-atomic KV concurrent test-sends must invoke provider once');
 });

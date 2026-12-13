@@ -33,17 +33,12 @@ export async function notificationsConsoleSnapshot(
   signal?: AbortSignal,
 ): Promise<DevToolsProcedureResult<NotificationsConsoleData>> {
   const rawTenantKey = ctx.tenantKey;
-  const hasControlOrWhitespace = typeof rawTenantKey === 'string' &&
-    Array.from(rawTenantKey).some((ch) => {
-      const code = ch.codePointAt(0) ?? 0;
-      return code <= 0x20 || code === 0x7f || /\s/.test(ch);
-    });
   if (
     typeof rawTenantKey !== 'string' ||
     rawTenantKey.length === 0 ||
     rawTenantKey === '*' ||
     rawTenantKey !== rawTenantKey.trim() ||
-    hasControlOrWhitespace
+    /[\p{White_Space}\p{Cc}\p{Cf}]/u.test(rawTenantKey)
   ) {
     return {
       ok: false,

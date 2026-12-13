@@ -191,6 +191,12 @@ function formatReverseSortableTimestamp(instant: Temporal.Instant): string {
   return `r_${inv.toString().padStart(16, '0')}`;
 }
 
+function formatLegacyReverseSortableTimestamp(instant: Temporal.Instant): string {
+  const maxMs = 9_999_999_999_999_999;
+  const inv = Math.max(0, maxMs - instant.epochMilliseconds);
+  return `r_${String(inv).padStart(16, '0')}`;
+}
+
 function itemBelongsToTab(item: InboxItemRecord, tab: InboxTabId): boolean {
   if (tab === 'archived') return item.archivedAt !== null && item.archivedAt !== undefined;
   if (item.archivedAt !== null && item.archivedAt !== undefined) return false;
@@ -2457,6 +2463,13 @@ export function createKvNotificationStores(
         await kv.delete(row.key);
         await kv.delete(ledgerDescKey(recordedAt, row.value.id));
         await kv.delete(ledgerTenantKey(row.value.tenantKey, recordedAt, row.value.id));
+        const exactRev = formatReverseSortableTimestamp(recordedAt);
+        const legacyRev = formatLegacyReverseSortableTimestamp(recordedAt);
+        if (legacyRev !== exactRev) {
+          const idSeg = encodeKvSegment('l', row.value.id);
+          await kv.delete([ns, 'ledger_desc', legacyRev, idSeg]);
+          await kv.delete([ns, 'ledger_t', tSeg(row.value.tenantKey), legacyRev, idSeg]);
+        }
         deleted++;
       }
       return deleted;

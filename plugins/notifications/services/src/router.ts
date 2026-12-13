@@ -188,52 +188,6 @@ async function executeFencedTestPush(options: {
     ) => Error;
   };
 }): Promise<TestSendWireOutcome> {
-  const mode = options.dryRun ? 'dry' : 'live';
-  const singleFlightKey =
-    `${options.tenantKey}\0${mode}\0${options.bindingId}\0${options.idempotencyKey}`;
-  let storeMap = inFlightTestSendsByStore.get(options.context.stores);
-  if (!storeMap) {
-    storeMap = new Map();
-    inFlightTestSendsByStore.set(options.context.stores, storeMap);
-  }
-  const existingInFlight = storeMap.get(singleFlightKey);
-  if (existingInFlight) {
-    return await existingInFlight;
-  }
-  const runPromise = executeFencedTestPushCore(options);
-  storeMap.set(singleFlightKey, runPromise);
-  try {
-    return await runPromise;
-  } finally {
-    if (storeMap.get(singleFlightKey) === runPromise) {
-      storeMap.delete(singleFlightKey);
-    }
-  }
-}
-
-async function executeFencedTestPushCore(options: {
-  readonly context: NotificationsRouterContext;
-  readonly tenantKey: string;
-  readonly bindingId: string;
-  readonly idempotencyKey: string;
-  readonly dryRun?: boolean;
-  readonly requiredOwnerPrincipalId?: string;
-  readonly errors: {
-    readonly NOT_FOUND: (opts: {
-      readonly message?: string;
-      readonly data: { readonly resourceType: string; readonly resourceId: string };
-    }) => Error;
-    readonly FORBIDDEN: (opts: { readonly data: { readonly reason: string } }) => Error;
-    readonly RATE_LIMITED: (
-      opts: { readonly data: { readonly retryAfterSeconds?: number } },
-    ) => Error;
-  };
-}): Promise<{
-  readonly status: string;
-  readonly provider?: string;
-  readonly httpStatus?: number;
-  readonly reasonCode?: string;
-}> {
   const {
     context,
     tenantKey,
@@ -244,6 +198,10 @@ async function executeFencedTestPushCore(options: {
     errors,
   } = options;
   const now = context.clock.now();
+
+  // Item 8 security boundary: ALWAYS enforce binding lookup, principal ownership, active
+  // endpoint generation parity, and live authority verification BEFORE joining any shared
+  // singleflight promise!
   const binding = await context.stores.targets.getBindingById(tenantKey, bindingId);
   if (!binding || binding.status !== 'active') {
     throw errors.NOT_FOUND(
@@ -272,6 +230,72 @@ async function executeFencedTestPushCore(options: {
   if (!authResult.authorized) {
     return { status: 'suppressed', reasonCode: authResult.reason };
   }
+
+  const mode = dryRun ? 'dry' : 'live';
+  const singleFlightKey = `${tenantKey}\0${mode}\0${binding.id}\0${idempotencyKey}`;
+  let storeMap = inFlightTestSendsByStore.get(context.stores);
+  if (!storeMap) {
+    storeMap = new Map();
+    inFlightTestSendsByStore.set(context.stores, storeMap);
+  }
+  const existingInFlight = storeMap.get(singleFlightKey);
+  if (existingInFlight) {
+    return await existingInFlight;
+  }
+  const runPromise = executeFencedTestPushCore({
+    context,
+    tenantKey,
+    binding,
+    endpoint,
+    authResult,
+    now,
+    idempotencyKey,
+    dryRun,
+    errors,
+  });
+  storeMap.set(singleFlightKey, runPromise);
+  try {
+    return await runPromise;
+  } finally {
+    if (storeMap.get(singleFlightKey) === runPromise) {
+      storeMap.delete(singleFlightKey);
+    }
+  }
+}
+
+async function executeFencedTestPushCore(options: {
+  readonly context: NotificationsRouterContext;
+  readonly tenantKey: string;
+  readonly binding: NonNullable<
+    Awaited<ReturnType<NotificationStores['targets']['getBindingById']>>
+  >;
+  readonly endpoint: NonNullable<
+    Awaited<ReturnType<NotificationStores['targets']['getEndpointById']>>
+  >;
+  readonly authResult: {
+    readonly authorized: true;
+    readonly effectiveExpiresAt?: Temporal.Instant;
+  };
+  readonly now: Temporal.Instant;
+  readonly idempotencyKey: string;
+  readonly dryRun?: boolean;
+  readonly errors: {
+    readonly RATE_LIMITED: (
+      opts: { readonly data: { readonly retryAfterSeconds?: number } },
+    ) => Error;
+  };
+}): Promise<TestSendWireOutcome> {
+  const {
+    context,
+    tenantKey,
+    binding,
+    endpoint,
+    authResult,
+    now,
+    idempotencyKey,
+    dryRun,
+    errors,
+  } = options;
 
   const recipientDigest = await sha256Hex(
     binding.owner.type === 'principal'

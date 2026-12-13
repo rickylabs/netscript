@@ -1426,6 +1426,39 @@ Deno.test('Sol 6.2 Final Verify (Items 6, 9, 13, 15): reservation CAS throw, emp
     const newest = await realStores.ledger.listAttempts({ limit: 1 });
     assertEquals(newest.entries.length, 1);
     assertEquals(newest.entries[0].id, 'att-newer');
+
+    // Item 13: Retention deletes BOTH exact BigInt reverse keys AND legacy rounded-Number reverse keys!
+    const legacyTs = now.add({ milliseconds: 1 });
+    const legacyInv = `r_${
+      String(9_999_999_999_999_999 - legacyTs.epochMilliseconds).padStart(16, '0')
+    }`;
+    const sampleDto = {
+      _v: 1,
+      id: 'att-legacy-rev',
+      deliveryId: 'd-leg-rev',
+      notificationId: 'n-leg',
+      tenantKey: 'tenant-a',
+      recipientDigest: 'dig',
+      channel: 'push',
+      provider: 'webpush',
+      outcomeStatus: 'accepted',
+      attemptNumber: 1,
+      recordedAtIso: legacyTs.toString(),
+    };
+    const tsSeg = `ts_${String(legacyTs.epochMilliseconds).padStart(16, '0')}`;
+    const idSeg = 'l_att-legacy-rev';
+    const tSegStr = 't_tenant-a';
+    await realDenoKv.set(['ns_notif', 'ledger', tsSeg, idSeg], sampleDto);
+    await realDenoKv.set(['ns_notif', 'ledger_desc', legacyInv, idSeg], sampleDto);
+    await realDenoKv.set(['ns_notif', 'ledger_t', tSegStr, legacyInv, idSeg], sampleDto);
+
+    const pruned = await realStores.ledger.deleteByRetention(now.add({ seconds: 1 }), 10);
+    assert(pruned >= 3);
+    assertEquals((await realStores.ledger.listAttempts({ limit: 10 })).entries.length, 0);
+    assertEquals(
+      (await realStores.ledger.listAttempts({ tenantKey: 'tenant-a', limit: 10 })).entries.length,
+      0,
+    );
   } finally {
     realDenoKv.close();
   }
