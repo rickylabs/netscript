@@ -1,7 +1,7 @@
 ---
-rfc: 0000
+rfc: 0021
 title: Provider-Neutral Email & SMS Transports and Notification Channel Bridges
-status: Discussion
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-12-14
 tracking-issue: https://github.com/rickylabs/netscript/issues/2892
@@ -14,8 +14,8 @@ target-milestone: Durable Background Work
 
 This RFC establishes a **two-layer messaging architecture** for Email and SMS in NetScript, extending RFC 0020 (`rfcs/0020-notifications-push-inbox.md`) without coupling non-notification callers to the notification subsystem:
 
-1. **Layer 1 — Standalone, Provider-Neutral Transports (`@netscript/channel-email`, `@netscript/channel-sms`, Archetype 2 — Integration):** Each package exports a standalone transport port (`EmailTransportPort`, `SmsTransportPort`) as its **primary surface** with **zero dependency** on `@netscript/plugin-notifications-core` or `plugins/notifications`. Both packages share one lossless, safety-first send outcome contract (`provider_accepted`, `transient_error`, `failed`, `invalid_config`, `ambiguous`) with explicit `preHandoff` and `rejectedBy` attribution, stable non-secret `routeIdentity`, mandatory caller-supplied `idempotencyKey`, handle-based `getMessageStatus(ref)` status readback, signed delivery-status webhook verifiers with keyed HMAC-SHA-256 recipient digests and hierarchical suppression hooks, injected `SecretResolver` / `SecretRef` credentials (zero ambient `Deno.env` inside adapters), strict PII/secret redaction (including `sensitivity: 'auth_secret'` behavior), per-tenant transport routing, and `./testing` capturing adapters and conformance suites. Slice 1 ships `@netscript/channel-email` (pure-Deno TLS SMTP, Resend HTTP v1, Bird Platform API v1); Slice 2 ships `@netscript/channel-sms` (Bird Platform API v1, Twilio REST, GSM-7 normalizer + boundary-safe segment counter/cap, alphanumeric sender ID validation, optional number-lookup hook, and WICG WebOTP `@host #code` formatting).
-2. **Layer 2 — Notification Channel Bridges (`@netscript/plugin-notifications-core` + `plugins/notifications`):** Thin additive bridges compose any `EmailTransportPort` or `SmsTransportPort` onto `NotificationContract` (`NotificationChannel` widened additively to `'in_app' | 'push' | 'email' | 'sms'`), introducing a discriminated push-vs-address-channel outbox intent model, durable `DeliveryRecoveryRecord` route/fingerprint pinning, complete KV journal & erasure fencing, tenant-bound webhook correlation, distributed provider wallet holds, per-channel quiet-hours & archive defaults, deep per-channel preference merging, and complete `DeliveryOutcome` / receipt ledger contracts — while leaving Layer 1 independent for **passwordless auth sign-in** (companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md)) and **transactional non-principal mail** (customer invoices, billing reminders, and account-free booking messages).
+1. **Layer 1 — Standalone, Provider-Neutral Transports (`@netscript/email`, `@netscript/sms`, Archetype 2 — Integration):** Each package exports a standalone transport port (`EmailTransportPort`, `SmsTransportPort`) as its **primary surface** with **zero dependency** on `@netscript/plugin-notifications-core` or `plugins/notifications`. Both packages share one lossless, safety-first send outcome contract (`provider_accepted`, `transient_error`, `failed`, `invalid_config`, `ambiguous`) with explicit `preHandoff` and `rejectedBy` attribution, stable non-secret `routeIdentity`, mandatory caller-supplied `idempotencyKey`, handle-based `getMessageStatus(ref)` status readback, signed delivery-status webhook verifiers with keyed HMAC-SHA-256 recipient digests and hierarchical suppression hooks, injected `SecretResolver` / `SecretRef` credentials (zero ambient `Deno.env` inside adapters), strict PII/secret redaction (including `sensitivity: 'auth_secret'` behavior), per-tenant transport routing, and `./testing` capturing adapters and conformance suites. Slice 1 ships `@netscript/email` (pure-Deno TLS SMTP, Resend HTTP v1, Bird Platform API v1); Slice 2 ships `@netscript/sms` (Bird Platform API v1, Twilio REST, GSM-7 normalizer + boundary-safe segment counter/cap, alphanumeric sender ID validation, optional number-lookup hook, and WICG WebOTP `@host #code` formatting).
+2. **Layer 2 — Notification Channel Bridges (`@netscript/plugin-notifications-core` + `plugins/notifications`):** Thin additive bridges compose any `EmailTransportPort` or `SmsTransportPort` onto `NotificationContract` (`NotificationChannel` widened additively to `'in_app' | 'push' | 'email' | 'sms'`), introducing a discriminated push-vs-address-channel outbox intent model, durable `DeliveryRecoveryRecord` route/fingerprint pinning, complete KV journal & erasure fencing, tenant-bound webhook correlation, distributed provider wallet holds, per-channel quiet-hours & archive defaults, deep per-channel preference merging, and complete `DeliveryOutcome` / receipt ledger contracts — while leaving Layer 1 independent for **passwordless auth sign-in** (companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md)) and **transactional non-principal mail** (customer invoices, billing reminders, and account-free booking messages).
 
 ---
 
@@ -38,7 +38,7 @@ Under NetScript Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), shared infrastruc
      - **`402` wallet-empty semantics:** HTTP `402` sends nothing and charges nothing — it MUST be held at tenant/provider scope without burning delivery retry budget, never treated as a permanent failure.
      - **Silent UCS-2 segment trap:** A single non-GSM-7 character (curly quote, `œ`, non-breaking space, `ê`) silently drops SMS capacity from 160 to 70 chars/segment and multiplies carrier billing.
      - **No automatic failover on `ambiguous`:** Switching providers or accounts after a timeout or reset risks duplicate delivery when the first provider actually accepted the message.
-4. **Passwordless Identity & Access (`@netscript/auth-better-auth`, companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md)):**
+4. **Passwordless Identity & Access (`@netscript/auth-better-auth`, companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md)):**
    - `better-auth`'s `magicLink`, `emailOTP`, and `phoneNumber` plugins take a `send*` callback; NetScript's `@netscript/fresh-ui` `InputOTP` already emits `autoComplete="one-time-code"`. Auth delivery MUST bypass notification preferences and quiet hours, expire quickly, format origin-bound SMS codes (`@host #code`), and keep tokens/OTPs completely out of notification ledgers and telemetry.
 
 ---
@@ -47,17 +47,17 @@ Under NetScript Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), shared infrastruc
 
 ### 1. Layer 1 — Standalone Transactional Email (Non-Principal Billing Mail & Per-Tenant Routing)
 
-Callers that do not target an inbox principal (such as Ledgerline invoices or Garage Booking booking contacts) import `@netscript/channel-email` directly with zero dependency on `@netscript/plugin-notifications-core`.
+Callers that do not target an inbox principal (such as Ledgerline invoices or Garage Booking booking contacts) import `@netscript/email` directly with zero dependency on `@netscript/plugin-notifications-core`.
 
 ```ts
-import type { EmailTransportPort } from '@netscript/channel-email';
+import type { EmailTransportPort } from '@netscript/email';
 import {
   createEnvSecretResolver,
   createTenantEmailRouter,
-} from '@netscript/channel-email/routing';
-import { createBirdEmailTransport } from '@netscript/channel-email/bird';
-import { createResendEmailTransport } from '@netscript/channel-email/resend';
-import { createSmtpEmailTransport } from '@netscript/channel-email/smtp';
+} from '@netscript/email/routing';
+import { createBirdEmailTransport } from '@netscript/email/bird';
+import { createResendEmailTransport } from '@netscript/email/resend';
+import { createSmtpEmailTransport } from '@netscript/email/smtp';
 
 // Wire secret resolution once at the composition root (zero ambient Deno.env inside adapters).
 const secrets = createEnvSecretResolver();
@@ -136,14 +136,14 @@ switch (outcome.status) {
 ### 2. Layer 1 — Standalone SMS (Bird Platform API v1, GSM-7 Normalization & Segment Metering)
 
 ```ts
-import { createEnvSecretResolver } from '@netscript/channel-sms/routing';
+import { createEnvSecretResolver } from '@netscript/sms/routing';
 import {
   analyzeSmsSegments,
   normalizeToGsm7,
   validateAlphanumericSenderId,
   validateE164PhoneNumber,
-} from '@netscript/channel-sms/text';
-import { createBirdSmsTransport } from '@netscript/channel-sms/bird';
+} from '@netscript/sms/text';
+import { createBirdSmsTransport } from '@netscript/sms/bird';
 
 const secrets = createEnvSecretResolver();
 
@@ -181,8 +181,8 @@ if (outcome.status === 'provider_accepted') {
 ### 3. Layer 1 — Capturing Sandbox & Signed Webhooks (`./testing`, `./webhooks`)
 
 ```ts
-import { createCapturingEmailTransport } from '@netscript/channel-email/testing';
-import { verifyResendWebhook } from '@netscript/channel-email/webhooks';
+import { createCapturingEmailTransport } from '@netscript/email/testing';
+import { verifyResendWebhook } from '@netscript/email/webhooks';
 
 const sandboxEmail = createCapturingEmailTransport({
   clock,
@@ -295,14 +295,14 @@ Both new packages follow **Archetype 2 — Integration** (`docs/architecture/doc
 
 | Package | Doctrine Archetype | Primary Purpose | Dependency Invariant |
 | --- | --- | --- | --- |
-| **`@netscript/channel-email`** (`packages/channel-email`) | Archetype 2 — Integration | Standalone `EmailTransportPort`, SMTP/Resend/Bird adapters, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / Deno TLS / `@std/*` only (zero npm runtime deps) |
-| **`@netscript/channel-sms`** (`packages/channel-sms`) | Archetype 2 — Integration | Standalone `SmsTransportPort`, Bird/Twilio adapters, GSM-7 normalizer & segment counter, WebOTP formatter, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / `@std/*` only (zero npm runtime deps) |
+| **`@netscript/email`** (`packages/email`) | Archetype 2 — Integration | Standalone `EmailTransportPort`, SMTP/Resend/Bird adapters, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / Deno TLS / `@std/*` only (zero npm runtime deps) |
+| **`@netscript/sms`** (`packages/sms`) | Archetype 2 — Integration | Standalone `SmsTransportPort`, Bird/Twilio adapters, GSM-7 normalizer & segment counter, WebOTP formatter, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / `@std/*` only (zero npm runtime deps) |
 | **`@netscript/plugin-notifications-core`** *(additive)* | Archetype 2 — Integration | Widens `NotificationChannel`, adds `email`/`sms` projections, discriminated push/address outbox intents, `./channels` structural bridges, `RecipientChannelAddressResolverPort`, `NotificationSuppressionStorePort`, `NotificationProviderHoldPort`, and updated `contracts/v1` schemas | Structural compatibility with Layer 1 ports (zero JSR package coupling to optional channel packages) |
 | **`plugins/notifications`** *(additive)* | Archetype 5 — Plugin Package | Optional host wiring for email/SMS channels, signed webhook `rawRoutes` helpers, `netscript plugin doctor` checks, and redacted DevTools channel counts | Consumes `@netscript/plugin-notifications-core`; optional peer composition with Layer 1 transports |
 
 **Strict Doctrine F-5 Root Export Budgets (`<= 20` symbols per `mod.ts`):**
 
-- **`@netscript/channel-email` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
+- **`@netscript/email` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
   `EmailTransportPort`, `EmailMessage`, `EmailAddress`, `EmailAttachment`, `EmailSendOptions`, `EmailTransportOutcome`, `EmailMessageStatusRef`, `EmailMessageStatusResult`, `EmailSuppressionCheck`, `TransportCapabilities`, `TransportHealth`, `TransportClockPort`, `MessageSensitivity`, `SecretRef`, `SecretResolver`, `DEFAULT_MAX_EMAIL_ATTACHMENT_BYTES`.
   - `./validation`: `validateEmailAddress`, `normalizeEmailAddress`, `digestEmailAddress`, `validateEmailHeaders`, `EmailValidationResult`.
   - `./routing`: `createTenantEmailRouter`, `TenantEmailRouter`, `TenantEmailRouterOptions`, `TenantEmailTransportResolver`, `planTransportRecovery`, `TransportRecoveryContext`, `TransportRecoveryDecision`, `withEmailTransportResilience`, `EmailTransportResilienceOptions`, `createEnvSecretResolver`.
@@ -312,7 +312,7 @@ Both new packages follow **Archetype 2 — Integration** (`docs/architecture/doc
   - `./webhooks`: `verifyResendWebhook`, `verifyBirdEmailWebhook`, `EmailWebhookVerifier`, `EmailWebhookVerificationResult`, `EmailDeliveryEvent`, `EmailSuppressionScope`, `EmailSuppressionRecord`, `EmailSuppressionHook`.
   - `./testing`: `createCapturingEmailTransport`, `createLoopbackSmtpEmailTransport`, `verifyEmailTransportCoreConformance`, `verifyHttpEmailTransportConformance`, `verifyEmailTransportConformance`, `CapturingEmailTransport`.
 
-- **`@netscript/channel-sms` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
+- **`@netscript/sms` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
   `SmsTransportPort`, `SmsMessage`, `SmsCategory`, `SmsSendOptions`, `SmsTransportOutcome`, `SmsMessageStatusRef`, `SmsMessageStatusResult`, `SmsSegmentAnalysis`, `SmsNumberLookupPort`, `SmsSuppressionCheck`, `TransportCapabilities`, `TransportHealth`, `TransportClockPort`, `MessageSensitivity`, `SecretRef`, `SecretResolver`.
   - `./text`: `validateE164PhoneNumber`, `normalizeE164PhoneNumber`, `digestPhoneNumber`, `validateAlphanumericSenderId`, `normalizeToGsm7`, `NormalizeGsm7Options`, `NormalizeGsm7Result`, `analyzeSmsSegments`, `formatWebOtpSms`, `FormatWebOtpSmsInput`, `FormatWebOtpSmsResult`.
   - `./routing`: `createTenantSmsRouter`, `TenantSmsRouter`, `TenantSmsRouterOptions`, `TenantSmsTransportResolver`, `planTransportRecovery`, `TransportRecoveryContext`, `TransportRecoveryDecision`, `withSmsTransportResilience`, `SmsTransportResilienceOptions`, `createEnvSecretResolver`.
@@ -531,7 +531,7 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
 
 ---
 
-### 4.3 `@netscript/channel-email` Contract & Adapters (Slice 1)
+### 4.3 `@netscript/email` Contract & Adapters (Slice 1)
 
 #### Complete Port, Status, Webhook & Suppression Declarations
 
@@ -724,9 +724,9 @@ export interface EmailSuppressionHook {
 
 #### Email Adapters
 
-1. **Pure-Deno TLS SMTP (`@netscript/channel-email/smtp`):**
+1. **Pure-Deno TLS SMTP (`@netscript/email/smtp`):**
    - Implemented directly over `Deno.connectTls` (`security: 'implicit_tls'`, e.g. port `465`) and `Deno.connect` + `Deno.startTls` (`security: 'starttls'`, e.g. ports `587`/`2525`) with **zero npm runtime dependencies** and an injectable `SmtpSocketConnector` for deterministic testing.
-   - **TLS-only default:** Production `createSmtpEmailTransport` refuses plaintext SMTP (`invalid_config / tls_required`), verifies server certificate & hostname via `Deno.startTls(conn, { hostname })` / `Deno.connectTls({ hostname, port })` with zero insecure opt-out, **strictly discards any buffered plaintext bytes prior to `220 Ready to start TLS`** (preventing STARTTLS command injection), and requires a fresh `EHLO` after TLS upgrade before `AUTH PLAIN`/`AUTH LOGIN`. Unencrypted localhost SMTP is exposed ONLY in `@netscript/channel-email/testing` (`createLoopbackSmtpEmailTransport`).
+   - **TLS-only default:** Production `createSmtpEmailTransport` refuses plaintext SMTP (`invalid_config / tls_required`), verifies server certificate & hostname via `Deno.startTls(conn, { hostname })` / `Deno.connectTls({ hostname, port })` with zero insecure opt-out, **strictly discards any buffered plaintext bytes prior to `220 Ready to start TLS`** (preventing STARTTLS command injection), and requires a fresh `EHLO` after TLS upgrade before `AUTH PLAIN`/`AUTH LOGIN`. Unencrypted localhost SMTP is exposed ONLY in `@netscript/email/testing` (`createLoopbackSmtpEmailTransport`).
    - **RFC 5321/5322 Canonicalization, Folding, Multiline Parsing & Anti-Smuggling:**
      - Every line break in `text`/`html` is normalized (`\r\n`, bare `\r`, bare `\n` → `\r\n`) BEFORE transfer-encoding and dot-stuffing, preventing `\n.\n` SMTP smuggling.
      - `text/plain` and `text/html` MIME parts use `Content-Transfer-Encoding: quoted-printable` (`<= 76` octets/line); attachments use `base64` (76-char CRLF-wrapped); non-ASCII `Subject` and display names use RFC 2047 UTF-8 B/Q encoding; long structured headers are folded cleanly per RFC 5322 §2.2.3 (`<= 78` chars per folded line).
@@ -744,7 +744,7 @@ export interface EmailSuppressionHook {
    - `getMessageStatus` returns `{ provider: 'smtp', providerMessageId, status: 'unsupported' }`.
    - `capabilities`: `{ providerIdempotencyKey: false, statusReadback: false, signedWebhooks: false }`.
 
-2. **Resend HTTP v1 (`@netscript/channel-email/resend`):**
+2. **Resend HTTP v1 (`@netscript/email/resend`):**
    - `POST https://api.resend.com/emails`, `Authorization: Bearer <secret>`, `Idempotency-Key: <message.idempotencyKey>`, `redirect: 'error'`, 64 KiB cap, injectable `fetch`.
    - **Normative Resend Idempotency Mapping (per official [Resend Idempotency Keys documentation](https://resend.com/docs/dashboard/emails/idempotency-keys)):**
      - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: Temporal.Duration.from({ hours: 24 }), statusReadback: true, signedWebhooks: true }`.
@@ -754,14 +754,14 @@ export interface EmailSuppressionHook {
    - Other statuses: `403` domain-not-verified → `invalid_config` (`misconfigured_sender`), other `401`/`403` → `invalid_config` (`auth_failed`), `429` daily/monthly quota → `transient_error` (`quota_exhausted`, `holdScope: 'tenant_provider'`), `429` rate limit → `transient_error` (`rate_limited`, parsed `Retry-After`), `5xx`/post-write abort → `ambiguous` (`same_idempotency_key_only`, `idempotencyWindow: PT24H`).
    - `getMessageStatus` queries `GET https://api.resend.com/emails/{encodeURIComponent(id)}`.
 
-3. **Bird Platform API v1 Email (`@netscript/channel-email/bird`):**
+3. **Bird Platform API v1 Email (`@netscript/email/bird`):**
    - Regional host (`region: 'eu1'` verified live → `https://eu1.platform.bird.com`; other regions via allowlisted `*.platform.bird.com` host; legacy `api.bird.com` rejected at construction).
    - `Authorization: Bearer <secret>`, `POST /v1/email/messages`, `Idempotency-Key` header; parses `id` or `data.id` on `202`.
    - **Conservative capability gating until verified against Bird v1 docs / `eu1` probe:**
      - `capabilities.signedWebhooks` defaults to `false` and `capabilities.idempotencyWindow` defaults to `undefined` until Bird's webhook signature canonicalization, key retention duration, key scope, and `409` payload-mismatch semantics are verified by deterministic fixtures (so `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'` until a verified `idempotencyWindow` is proven!).
    - Verified Bird status mapping: `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
 
-#### Email Delivery-Status Webhooks (`@netscript/channel-email/webhooks`)
+#### Email Delivery-Status Webhooks (`@netscript/email/webhooks`)
 
 - **`verifyResendWebhook`:** Verifies Svix `svix-id`, `svix-timestamp`, `svix-signature` (`whsec_...` HMAC-SHA-256 via `crypto.subtle`, constant-time compare, default `300s` replay window).
   - **Authoritative Recipient Attribution:** If the bounce/complaint payload identifies a single recipient (or `data.to.length === 1`, which is guaranteed for all Layer 2 notifications), emits `recipientAttribution: 'exact'` with the keyed HMAC-SHA-256 `recipientDigest`. If a Layer 1 multi-recipient message (`data.to.length > 1`) receives a bounce/complaint without a specific bounced-recipient field, emits `recipientAttribution: 'ambiguous_multi_recipient'` with `recipientDigest: undefined` so suppression hooks NEVER suppress innocent co-recipients!
@@ -770,7 +770,7 @@ export interface EmailSuppressionHook {
 
 ---
 
-### 4.4 `@netscript/channel-sms` Contract & Adapters (Slice 2)
+### 4.4 `@netscript/sms` Contract & Adapters (Slice 2)
 
 #### Complete Port, Text/GSM-7 & Webhook Declarations
 
@@ -899,7 +899,7 @@ export type SmsWebhookVerificationResult =
   };
 ```
 
-#### Mandatory SMS Text, GSM-7 & WebOTP Rules (`@netscript/channel-sms/text`)
+#### Mandatory SMS Text, GSM-7 & WebOTP Rules (`@netscript/sms/text`)
 
 1. **`validateE164PhoneNumber`:** Strict `^\+[1-9]\d{6,14}$` validation.
 2. **`validateAlphanumericSenderId`:** Validates `^[A-Za-z0-9]{1,11}$` containing at least one ASCII letter (`[A-Za-z]`).
@@ -915,17 +915,17 @@ export type SmsWebhookVerificationResult =
 
 #### SMS Adapters & Webhooks
 
-1. **Bird Platform API v1 SMS (`@netscript/channel-sms/bird`):**
+1. **Bird Platform API v1 SMS (`@netscript/sms/bird`):**
    - Verified `eu1` host (`https://eu1.platform.bird.com`), `Authorization: Bearer <key>`, rejects legacy `api.bird.com`.
    - `POST /v1/sms/messages` with `{ to, from, text, category }` (**strictly `text`, never `body`**) and `Idempotency-Key` header. Accepts `202` (`id` or `data.id`).
    - `GET /v1/sms/messages/{encodeURIComponent(id)}` for `getMessageStatus`.
    - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: undefined /* until Bird window verified */, statusReadback: true, signedWebhooks: false /* until Bird webhook spec verified */ }`. Until `idempotencyWindow` is verified, `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'`.
    - Verified statuses: `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
-2. **Twilio REST SMS (`@netscript/channel-sms/twilio`):**
+2. **Twilio REST SMS (`@netscript/sms/twilio`):**
    - `POST https://api.twilio.com/2010-04-01/Accounts/{accountSid}/Messages.json` (HTTP Basic via `SecretRef`, `From` or `MessagingServiceSid`, `To`, `Body`, optional `StatusCallback`).
    - Error mapping: `401`/`403` → `invalid_config/auth_failed`, `429` → `transient_error/rate_limited`, `21211` → `failed/invalid_recipient`, `21610` → `failed/suppressed_recipient`, `21408`/`21606` → `invalid_config/misconfigured_sender`, other `4xx` → `failed/provider_rejected`, `5xx`/post-write abort → `ambiguous` (`retryPolicy: 'manual_or_webhook_only'`).
    - `capabilities`: `{ providerIdempotencyKey: false, statusReadback: true, signedWebhooks: true }`.
-3. **Twilio Webhooks (`@netscript/channel-sms/webhooks` — `verifyTwilioWebhook`):**
+3. **Twilio Webhooks (`@netscript/sms/webhooks` — `verifyTwilioWebhook`):**
    - Verifies `X-Twilio-Signature` HMAC-SHA-1 over exact canonical URL + lexically sorted POST form parameters via `crypto.subtle` constant-time compare using the **account `AuthToken`** (even when REST sending uses API Key SID + Secret).
    - Per [Twilio's webhook request documentation](https://www.twilio.com/docs/messaging/guides/webhook-request), distinguishes:
      - **Outbound status callbacks** (`MessageStatus` present): subscriber is `To`, tenant sender is `From`, `eventId = status:${MessageSid}:${MessageStatus}`, `segmentCount` from `NumSegments` when present.
@@ -1427,7 +1427,7 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 ## Drawbacks
 
-1. **Two new JSR packages to provision and maintain:** `@netscript/channel-email` and `@netscript/channel-sms` require one-time JSR package creation and GitHub OIDC workflow linking before canary publication.
+1. **Two new JSR packages to provision and maintain:** `@netscript/email` and `@netscript/sms` require one-time JSR package creation and GitHub OIDC workflow linking before canary publication.
 2. **In-house pure-Deno SMTP client (~450–550 LoC):** Requires strict adherence to RFC 5321/5322/3207/4954 (STARTTLS buffer discard, canonicalization before dot-stuffing, quoted-printable/base64, multiline parsing, header folding, conservative terminator-write ambiguity). Mitigated by confining scope to outbound TLS relay submission and testing against `SmtpSocketConnector` fixtures and a real local SMTP sink.
 3. **Small shared type surface (~70 LoC) across both packages:** Verified continuously by workspace compile-time assignability tests.
 
@@ -1439,7 +1439,7 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 | --- | --- | --- |
 | **Tie Email/SMS adapters directly to `NotificationChannelAdapterPort`** | Smaller initial surface. | Rejected by all three consumers: blocks Better-Auth passwordless sign-in, Ledgerline non-principal billing mail, and Garage Booking account-free customer messages. |
 | **One package per provider (`@netscript/email-smtp`, etc.)** | Matches `@netscript/push-webpush` / `@netscript/push-fcm`. | Email/SMS HTTP adapters are thin ~180 LoC fetch clients sharing one port, validator, MIME/GSM-7 engine, and conformance kit. Two packages with tree-shakeable provider subpaths avoid 5–7 JSR packages while preserving tree-shaking. |
-| **Type-only JSR import from `plugin-notifications-core` to `@netscript/channel-*`** | Direct nominal type reuse. | Couples `plugin-notifications-core`'s JSR metadata to optional channel packages and breaks forward compatibility when Layer 1 adds a `reasonCode`. Structural `*Like` interfaces with open `reasonCode: string` + compile-time assignability tests keep `plugin-notifications-core` independent and forward-compatible. |
+| **Type-only JSR import from `plugin-notifications-core` to `@netscript/{email,sms}`** | Direct nominal type reuse. | Couples `plugin-notifications-core`'s JSR metadata to optional channel packages and breaks forward compatibility when Layer 1 adds a `reasonCode`. Structural `*Like` interfaces with open `reasonCode: string` + compile-time assignability tests keep `plugin-notifications-core` independent and forward-compatible. |
 | **Add a 3rd shared package `@netscript/messaging-core`** | Eliminates ~70 LoC of shared types. | Premature micro-package under Doctrine Archetype 2; TypeScript structural typing makes the two outcome unions interoperable directly. |
 | **Wrap `npm:nodemailer` for SMTP** | Mature Node library. | Pulls heavy Node compatibility shims, ambient `process.env`, and ambient `Date`, forcing `eis-etl` into a subprocess sandbox. Pure Deno TLS preserves `--allow-net=<relay>:<port>` and zero npm runtime deps. |
 | **Automatic live failover on `ambiguous`** | High-availability intuition. | Explicitly prohibited by Garage Booking and `eis-etl`: risks duplicate customer invoices, booking alerts, or SMS charges. |
@@ -1458,9 +1458,9 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
   - `contracts/v1` output schemas (`WireInboxItemSchema.deliveredChannels`, `ListLedgerOutputSchema.entries[].channel`) widen enum outputs; strict older clients validating closed enums should upgrade before a server enables `email`/`sms`.
   - PostgreSQL schema applies idempotent additive DDL (`ADD COLUMN IF NOT EXISTS`, `ALTER COLUMN binding_id DROP NOT NULL`, `CREATE TABLE IF NOT EXISTS`).
 - **Consumer migration paths:**
-  - **Ledgerline (`#173`):** Adopt `@netscript/channel-email` directly for customer billing mail, Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/channel-sms` provider-reported `segmentCount` for metered billing.
-  - **`eis-etl`:** Replace its subprocess-sandboxed `nodemailer` sender with `@netscript/channel-email/smtp`.
-  - **Garage Booking:** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizer, webhook verifiers, and test sinks with `@netscript/channel-email` and `@netscript/channel-sms`.
+  - **Ledgerline (`#173`):** Adopt `@netscript/email` directly for customer billing mail, Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/sms` provider-reported `segmentCount` for metered billing.
+  - **`eis-etl`:** Replace its subprocess-sandboxed `nodemailer` sender with `@netscript/email/smtp`.
+  - **Garage Booking:** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizer, webhook verifiers, and test sinks with `@netscript/email` and `@netscript/sms`.
 
 ---
 
@@ -1474,29 +1474,30 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 ## Phased Delivery & Verification Plan
 
-1. **RFC Ratification:** Review alongside companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md) (including consumer review from Ledgerline and Garage Booking) before owner acceptance and RFC numbering.
-2. **Slice 1 — Email (`@netscript/channel-email` + Layer 2 email bridge + `#2912`):**
-   - Implement `@netscript/channel-email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / `DeliveryRecoveryRecord` / atomic KV journal cleanup / byte-aware chunking / PG additive DDL / suppression & provider-hold & correlation stores / `./channels` email bridge / deep-merge preferences / `contracts/v1` schema updates, and `#2912` PG-only service fix.
+1. **RFC Ratification:** Review alongside companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) (including consumer review from Ledgerline and Garage Booking) before owner acceptance and RFC numbering.
+2. **Slice 1 — Email (`@netscript/email` + Layer 2 email bridge + `#2912`):**
+   - Implement `@netscript/email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / `DeliveryRecoveryRecord` / atomic KV journal cleanup / byte-aware chunking / PG additive DDL / suppression & provider-hold & correlation stores / `./channels` email bridge / deep-merge preferences / `contracts/v1` schema updates, and `#2912` PG-only service fix.
    - Pass all Layer 1 conformance + Layer 2 workspace verification gates (`deno task arch:check`, `deno task quality:scan`, `deno task publish:dry-run`).
-   - One-time owner JSR package provisioning + OIDC link for `@netscript/channel-email`, followed by coordinated OIDC canary cut.
-3. **Slice 2 — SMS (`@netscript/channel-sms` + Layer 2 SMS bridge):**
-   - Implement `@netscript/channel-sms` (`.`, `./text`, `./routing`, `./bird`, `./twilio`, `./webhooks`, `./testing`) and Layer 2 SMS bridge.
+   - One-time owner JSR package provisioning + OIDC link for `@netscript/email`, followed by coordinated OIDC canary cut.
+3. **Slice 2 — SMS (`@netscript/sms` + Layer 2 SMS bridge):**
+   - Implement `@netscript/sms` (`.`, `./text`, `./routing`, `./bird`, `./twilio`, `./webhooks`, `./testing`) and Layer 2 SMS bridge.
    - Pass all SMS conformance, boundary-safe GSM-7/UCS-2, Bird/Twilio wire & webhook, and Layer 2 gates.
-   - One-time owner JSR package provisioning + OIDC link for `@netscript/channel-sms`, followed by coordinated OIDC canary cut.
+   - One-time owner JSR package provisioning + OIDC link for `@netscript/sms`, followed by coordinated OIDC canary cut.
 
 ---
 
 ## Unresolved Questions
 
-1. **Exact package names before JSR provisioning:** Confirm `@netscript/channel-email` and `@netscript/channel-sms` (aligned with `#2892` and Garage Booking's request) versus shorter standalone names `@netscript/email` and `@netscript/sms`.
-2. **Bird `402` idempotency-key caching & deduplication window:** Confirm via official Bird Platform API v1 docs / `eu1` probe: (a) whether `402` caches the `Idempotency-Key`, (b) Bird's exact key-retention duration, key scope, and `409` payload-mismatch behavior (gating `capabilities.idempotencyWindow`), and (c) Bird's exact Email `POST /v1/email/messages` JSON schema, `GET /v1/email/messages/{id}` status path, `Retry-After` on `429`, non-`eu1` regional hostnames, and webhook signature canonicalization (gating `capabilities.signedWebhooks`).
-3. **Local SMTP DKIM signing (`RFC 6376`):** Proposed default is relay-side DKIM in Slice 1 (matching all three consumers), leaving optional local DKIM signing for a future additive option.
+1. **Bird `402` idempotency-key caching & deduplication window:** Confirm via official Bird Platform API v1 docs / `eu1` probe: (a) whether `402` caches the `Idempotency-Key`, (b) Bird's exact key-retention duration, key scope, and `409` payload-mismatch behavior (gating `capabilities.idempotencyWindow`), and (c) Bird's exact Email `POST /v1/email/messages` JSON schema, `GET /v1/email/messages/{id}` status path, `Retry-After` on `429`, non-`eu1` regional hostnames, and webhook signature canonicalization (gating `capabilities.signedWebhooks`).
+2. **Local SMTP DKIM signing (`RFC 6376`):** Proposed default is relay-side DKIM in Slice 1 (matching all three consumers), leaving optional local DKIM signing for a future additive option.
+
+*(Resolved at acceptance: package names are locked to `@netscript/email` and `@netscript/sms` to match NetScript's standalone capability packages such as `@netscript/kv`, `@netscript/queue`, and `@netscript/cron`, because Layer 1 serves auth, transactional billing, and account-free messaging independently of notifications.)*
 
 ---
 
 ## Future Possibilities
 
-- **Passwordless Auth Sign-In & Autofill:** Companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md) consuming Layer 1 directly for `better-auth` `magicLink`, `emailOTP`, and `phoneNumber` + Fresh UI `InputOTP` WebOTP autofill.
+- **Passwordless Auth Sign-In & Autofill:** Companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) consuming Layer 1 directly for `better-auth` `magicLink`, `emailOTP`, and `phoneNumber` + Fresh UI `InputOTP` WebOTP autofill.
 - **Additional Providers & Delivery-Time Attachment Refs:** Postmark, AWS SES (pure WebCrypto SigV4), Mailgun, Vonage, local DKIM signing, and delivery-time `attachmentRef` resolution for Layer 2 notifications.
 - **Chat & Outbound Webhook Channels (`#2892` deferred scope):** `@netscript/channel-webhook`, `@netscript/channel-slack`, `@netscript/channel-teams`, `@netscript/channel-discord`, `@netscript/channel-telegram`.
 - **Multi-Step Escalation Sagas (`#2893`) & Digest Aggregation (`#2894`):** Composing `in_app` → `push` → `email` → `sms` escalation workflows via `@netscript/plugin-sagas-core` and daily email digests via `@netscript/plugin-workers-core`.

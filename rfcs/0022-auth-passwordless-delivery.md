@@ -1,7 +1,7 @@
 ---
-rfc: 0000
+rfc: 0022
 title: Passwordless Sign-In Delivery & Autofill for @netscript/auth-better-auth (Magic Link, Email OTP, and SMS OTP)
-status: Discussion
+status: Accepted
 authors: ["@rickylabs"]
 created: 2026-12-14
 tracking-issue: https://github.com/rickylabs/netscript/issues/2913
@@ -12,7 +12,7 @@ target-milestone: Enterprise Auth
 
 ## Summary
 
-This companion RFC defines NetScript's first-class **passwordless sign-in delivery and autofill integration** on top of Layer 1 of [`0000-email-sms-transports-and-channels.md`](0000-email-sms-transports-and-channels.md) (`EmailTransportPort` and `SmsTransportPort`). It adds a thin, additive `./passwordless` subpath to **`@netscript/auth-better-auth`** wrapping `better-auth`'s built-in `magicLink`, `emailOTP`, and `phoneNumber` plugins (catalog range `^1.7.28`, `deno.lock` `1.7.28`, audited against `1.7.29` with matching runtime behavior) with security-hardened NetScript defaults:
+This companion RFC defines NetScript's first-class **passwordless sign-in delivery and autofill integration** on top of Layer 1 of [`0021-email-sms-transports-and-channels.md`](0021-email-sms-transports-and-channels.md) (`EmailTransportPort` and `SmsTransportPort`). It adds a thin, additive `./passwordless` subpath to **`@netscript/auth-better-auth`** wrapping `better-auth`'s built-in `magicLink`, `emailOTP`, and `phoneNumber` plugins (catalog range `^1.7.28`, `deno.lock` `1.7.28`, audited against `1.7.29` with matching runtime behavior) with security-hardened NetScript defaults:
 
 - **Strong at-rest token/OTP hashing:** `magicLink` defaults to `storeToken: 'hashed'`; `emailOTP` defaults to a **keyed HMAC-SHA-256 custom hasher** (improving on `better-auth`'s plain unsalted SHA-256 for 4–6 digit codes). For `phoneNumber`, where `better-auth@1.7.29` writes `${code}:0` in plaintext **before** invoking any callback, Phase 2A requires an explicit `acknowledgeUpstreamPlaintextPhoneOtp: true` opt-in (refusing silent plaintext defaults), while true hashed phone OTP storage is deferred to Phase 2B (controlling issuance + verification directly or adopting upstream `storeOTP`).
 - **Clean separation of synchronous HTTP admission from asynchronous detached delivery:** E.164/country-prefix/NANP guards and rate/quota checks run synchronously BEFORE OTP issuance and return deterministic HTTP `400`/`429` responses; actual network delivery runs detached via an explicitly required `backgroundTaskHandler` (catching all internal errors so `better-auth`'s inner background logger never prints raw exceptions and transport failures never become account-enumeration oracles).
@@ -58,9 +58,9 @@ import {
   createNetscriptMagicLinkPlugin,
   createNetscriptPhoneOtpPlugin,
 } from '@netscript/auth-better-auth/passwordless';
-import { createEnvSecretResolver } from '@netscript/channel-email/routing';
-import { createResendEmailTransport } from '@netscript/channel-email/resend';
-import { createBirdSmsTransport } from '@netscript/channel-sms/bird';
+import { createEnvSecretResolver } from '@netscript/email/routing';
+import { createResendEmailTransport } from '@netscript/email/resend';
+import { createBirdSmsTransport } from '@netscript/sms/bird';
 
 const secrets = createEnvSecretResolver();
 const digestPepper = { kind: 'env', name: 'AUTH_AUDIT_DIGEST_PEPPER' } as const;
@@ -193,8 +193,8 @@ export function VerifyCodeForm() {
 ### 4.1 Package Placement & Locked Dependency Model
 
 - **`@netscript/auth-better-auth/passwordless`** (`packages/auth-better-auth/src/passwordless/mod.ts`, additive subpath export on existing Archetype 2 package `packages/auth-better-auth`):
-  - **Locked structural dependency model:** Declares complete structural interfaces (`EmailTransportLike`, `SmsTransportLike`, `SecretRefLike`, `SecretResolverLike`, `TransportClockLike`, `EmailAddressLike`, `SmsNumberLookupLike`) matching `@netscript/channel-email` and `@netscript/channel-sms` with open `reasonCode: string` (verified by workspace `strictFunctionTypes` + `isolatedDeclarations` assignability tests with zero casts).
-  - Embeds the tiny (~45 LoC) self-contained E.164 validator, longest-prefix dial matcher, and WebOTP `@host #code` formatter locally so `@netscript/auth-better-auth` adds **zero mandatory JSR dependency** on `@netscript/channel-email` or `@netscript/channel-sms`.
+  - **Locked structural dependency model:** Declares complete structural interfaces (`EmailTransportLike`, `SmsTransportLike`, `SecretRefLike`, `SecretResolverLike`, `TransportClockLike`, `EmailAddressLike`, `SmsNumberLookupLike`) matching `@netscript/email` and `@netscript/sms` with open `reasonCode: string` (verified by workspace `strictFunctionTypes` + `isolatedDeclarations` assignability tests with zero casts).
+  - Embeds the tiny (~45 LoC) self-contained E.164 validator, longest-prefix dial matcher, and WebOTP `@host #code` formatter locally so `@netscript/auth-better-auth` adds **zero mandatory JSR dependency** on `@netscript/email` or `@netscript/sms`.
   - **ZERO dependency** on `@netscript/plugin-notifications-core` or `plugins/notifications`.
 - **`@netscript/fresh-ui/interactive`** (additive L0 hook `useWebOtpAutofill`):
   - Pure browser-only hook (`~45 LoC`, zero CSS/token/DOM-structure impact, zero Fresh UI payload-budget impact).
@@ -547,15 +547,15 @@ export interface UseWebOtpAutofillOptions {
 ## Prior Art
 
 - **Standards:** [WICG WebOTP API](https://wicg.github.io/web-otp/), [Apple Domain-Bound Codes](https://developer.apple.com/news/?id=z0i801mg) (`@host #code`), HTML `autocomplete="one-time-code"`, OWASP Authentication Cheat Sheet.
-- **NetScript Precedents:** `@netscript/auth-better-auth` (`getAuthoritativeSession` with `disableCookieCache: true`), `@netscript/fresh-ui` `<InputOTP />`, companion RFC [`0000-email-sms-transports-and-channels.md`](0000-email-sms-transports-and-channels.md).
+- **NetScript Precedents:** `@netscript/auth-better-auth` (`getAuthoritativeSession` with `disableCookieCache: true`), `@netscript/fresh-ui` `<InputOTP />`, companion RFC [`0021-email-sms-transports-and-channels.md`](0021-email-sms-transports-and-channels.md).
 
 ---
 
 ## Phased Delivery & Verification Plan
 
-1. **RFC Ratification:** Reviewed alongside companion RFC [`0000-email-sms-transports-and-channels.md`](0000-email-sms-transports-and-channels.md) before owner acceptance and RFC numbering.
-2. **Phase 1 (after Slice 1 `@netscript/channel-email`):** Ship `createNetscriptMagicLinkPlugin` and `createNetscriptEmailOtpPlugin` under `@netscript/auth-better-auth/passwordless`, with keyed-HMAC `emailOTP` tests, fragment interstitial URL + CSP tests, per-issuance nonce + captured-expiry tests, detached-dispatch non-enumeration + zero-leak exception tests, workspace structural assignability tests, and `better-auth` runtime regression tests.
-3. **Phase 2A (after Slice 2 `@netscript/channel-sms`):** Ship `createNetscriptPhoneOtpPlugin` (explicit plaintext opt-in, synchronous `phoneNumberValidator` + `hooks.before` quota/lookup admission, longest-prefix country/NANP deny, WebOTP `@host #code`, GSM-7 single-segment cap) and `useWebOtpAutofill` (`@netscript/fresh-ui/interactive`).
+1. **RFC Ratification:** Reviewed alongside companion RFC [`0021-email-sms-transports-and-channels.md`](0021-email-sms-transports-and-channels.md) before owner acceptance and RFC numbering.
+2. **Phase 1 (after Slice 1 `@netscript/email`):** Ship `createNetscriptMagicLinkPlugin` and `createNetscriptEmailOtpPlugin` under `@netscript/auth-better-auth/passwordless`, with keyed-HMAC `emailOTP` tests, fragment interstitial URL + CSP tests, per-issuance nonce + captured-expiry tests, detached-dispatch non-enumeration + zero-leak exception tests, workspace structural assignability tests, and `better-auth` runtime regression tests.
+3. **Phase 2A (after Slice 2 `@netscript/sms`):** Ship `createNetscriptPhoneOtpPlugin` (explicit plaintext opt-in, synchronous `phoneNumberValidator` + `hooks.before` quota/lookup admission, longest-prefix country/NANP deny, WebOTP `@host #code`, GSM-7 single-segment cap) and `useWebOtpAutofill` (`@netscript/fresh-ui/interactive`).
 4. **Phase 2B (Hashed Phone OTP Issuance):** Either adopt upstream `better-auth` `phoneNumber` hashed `storeOTP` once released, or ship a NetScript-owned issuance+verification `BetterAuthPlugin` storing only purpose-separated keyed HMAC digests without calling `issuePhoneNumberOTP`.
 
 ---
