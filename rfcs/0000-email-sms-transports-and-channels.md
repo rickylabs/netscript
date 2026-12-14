@@ -10,12 +10,14 @@ target-milestone: Durable Background Work
 
 # Provider-Neutral Email & SMS Transports and Notification Channel Bridges
 
+> **Process note (`rfcs/README.md`):** Issue [`#2892`](https://github.com/rickylabs/netscript/issues/2892) holds the feature request and three-consumer evidence; a dedicated `rfc`-labelled tracking issue is opened alongside the RFC PR (or `#2892` is promoted to `rfc`) before entering Discussion and acceptance.
+
 ## Summary
 
 This RFC establishes a **two-layer messaging architecture** for Email and SMS in NetScript, extending RFC 0020 (`rfcs/0020-notifications-push-inbox.md`) without coupling non-notification callers to the notification subsystem:
 
-1. **Layer 1 — Standalone, Provider-Neutral Transports (`@netscript/channel-email`, `@netscript/channel-sms`, Archetype 2 — Integration):** Each package exports a standalone transport port (`EmailTransportPort`, `SmsTransportPort`) as its **primary surface** with **zero dependency** on `@netscript/plugin-notifications-core` or `plugins/notifications`. Both packages share one lossless, safety-first send outcome contract (`provider_accepted`, `transient_error`, `failed`, `invalid_config`, `ambiguous`) with explicit `preHandoff` and `rejectedBy` attribution, mandatory caller-supplied `idempotencyKey`, handle-based `getMessageStatus(ref)` status readback, signed delivery-status webhook verifiers with keyed HMAC-SHA-256 recipient digests and scoped suppression hooks, injected `SecretResolver` / `SecretRef` credentials (zero ambient `Deno.env` inside adapters), strict PII/secret redaction (including `sensitivity: 'auth_secret'` behavior), per-tenant transport routing, and `./testing` capturing adapters and conformance suites. Slice 1 ships `@netscript/channel-email` (pure-Deno TLS SMTP, Resend HTTP v1, Bird Platform API v1); Slice 2 ships `@netscript/channel-sms` (Bird Platform API v1, Twilio REST, GSM-7 normalizer + segment counter/cap, alphanumeric sender ID validation, optional number-lookup hook, and WICG WebOTP `@host #code` formatting).
-2. **Layer 2 — Notification Channel Bridges (`@netscript/plugin-notifications-core` + `plugins/notifications`):** Thin additive bridges compose any `EmailTransportPort` or `SmsTransportPort` onto `NotificationContract` (`NotificationChannel` widened additively to `'in_app' | 'push' | 'email' | 'sms'`), introducing a discriminated push-vs-address-channel outbox intent model, recipient address resolution at delivery time, keyed suppression storage, per-channel quiet-hours defaults, and exact `DeliveryOutcome` mapping — while leaving Layer 1 independent for **passwordless auth sign-in** (companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md)) and **transactional non-principal mail** (customer invoices, billing reminders, and account-free booking messages).
+1. **Layer 1 — Standalone, Provider-Neutral Transports (`@netscript/channel-email`, `@netscript/channel-sms`, Archetype 2 — Integration):** Each package exports a standalone transport port (`EmailTransportPort`, `SmsTransportPort`) as its **primary surface** with **zero dependency** on `@netscript/plugin-notifications-core` or `plugins/notifications`. Both packages share one lossless, safety-first send outcome contract (`provider_accepted`, `transient_error`, `failed`, `invalid_config`, `ambiguous`) with explicit `preHandoff` and `rejectedBy` attribution, stable non-secret `routeIdentity`, mandatory caller-supplied `idempotencyKey`, handle-based `getMessageStatus(ref)` status readback, signed delivery-status webhook verifiers with keyed HMAC-SHA-256 recipient digests and hierarchical suppression hooks, injected `SecretResolver` / `SecretRef` credentials (zero ambient `Deno.env` inside adapters), strict PII/secret redaction (including `sensitivity: 'auth_secret'` behavior), per-tenant transport routing, and `./testing` capturing adapters and conformance suites. Slice 1 ships `@netscript/channel-email` (pure-Deno TLS SMTP, Resend HTTP v1, Bird Platform API v1); Slice 2 ships `@netscript/channel-sms` (Bird Platform API v1, Twilio REST, GSM-7 normalizer + boundary-safe segment counter/cap, alphanumeric sender ID validation, optional number-lookup hook, and WICG WebOTP `@host #code` formatting).
+2. **Layer 2 — Notification Channel Bridges (`@netscript/plugin-notifications-core` + `plugins/notifications`):** Thin additive bridges compose any `EmailTransportPort` or `SmsTransportPort` onto `NotificationContract` (`NotificationChannel` widened additively to `'in_app' | 'push' | 'email' | 'sms'`), introducing a discriminated push-vs-address-channel outbox intent model, durable `DeliveryRecoveryRecord` route/fingerprint pinning, complete KV journal & erasure fencing, tenant-bound webhook correlation, distributed provider wallet holds, per-channel quiet-hours & archive defaults, deep per-channel preference merging, and complete `DeliveryOutcome` / receipt ledger contracts — while leaving Layer 1 independent for **passwordless auth sign-in** (companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md)) and **transactional non-principal mail** (customer invoices, billing reminders, and account-free booking messages).
 
 ---
 
@@ -26,25 +28,20 @@ Under NetScript Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), shared infrastruc
 1. **Ledgerline (`rickylabs/ledgerline#173`, RFC 0006 — multi-tenant SaaS billing & operations):**
    - Needs the `email` channel on RFC 0020's `NotificationContract` for operator alerts and future daily digests (`#2894`).
    - Simultaneously sends **transactional customer mail** (invoice issued, payment reminders, receipts, checkout and portal links) to a customer's billing contact who has **no principal, no inbox, and no preferences document**.
-   - Serves multiple products/workspaces from one deployment, requiring **per-tenant sender identity and per-tenant provider resolution** (not a process-global singleton), **per-recipient language rendering** outside any HTTP request (`#2911`), **PDF attachments with a typed size limit**, **sandbox email/SMS capture** for outbox inspection, **atomic PostgreSQL outbox commit** with business writes (never blindly retrying ambiguous sends), **signed bounce/complaint/receipt webhooks** feeding a readable suppression list, and **provider-reported SMS segment counts** for metered pack billing.
+   - Serves multiple products/workspaces from one deployment, requiring **per-tenant sender identity and per-tenant provider resolution**, **per-recipient language rendering** outside any HTTP request (`#2911`), **PDF attachments with a typed size limit**, **sandbox email/SMS capture** for outbox inspection, **atomic PostgreSQL outbox commit** with business writes (never blindly retrying ambiguous sends), **signed bounce/complaint/receipt webhooks** feeding a readable suppression list, and **provider-reported SMS segment counts** for metered pack billing.
 2. **`eis-etl` (private production SMTP sender):**
    - Hand-built ~420 lines of SMTP + MIME + profile + idempotency glue around pinned `nodemailer`, forced to spawn an isolated child process with a cleared environment and scoped network permission solely to sandbox Node's ambient env/network behavior.
    - Established five concrete production outcome invariants (`sent`, `refused`, `transient`, `permanent`, `delivery-uncertain`), durable pre-handoff claims, secret references in connection profiles, zero raw SMTP server replies or recipient addresses escaping the transport boundary, and zero blind application retries.
 3. **Garage Booking (65 files / ~21,000 LoC customer-messaging subsystem probed live against Bird `eu1`):**
    - Sends account-free customer Email and SMS where recipients are booking contacts with no user ID, and consent/opt-out/erasure are bound to the booking record — making standalone transport ports a hard adoption prerequisite.
-   - Surfaced field-verified Bird `eu1` probe facts and operational invariants that a shared framework adapter must encode once:
+   - Surfaced field-verified Bird `eu1` probe facts and operational invariants:
      - **Regional Platform API v1 host** (`https://eu1.platform.bird.com`, `Authorization: Bearer <key>`, no workspace or channel IDs; legacy `api.bird.com` returns `401`, wrong region returns `421 Misdirected Request`).
      - **Verified SMS wire schema & idempotency:** `POST /v1/sms/messages` requires `{ to, from, text, category }` (`body` returns `422`), uses the `Idempotency-Key` HTTP header, returns `202` with message ID at `id` or `data.id`, and reads status via `GET /v1/sms/messages/{id}`; Email uses `POST /v1/email/messages` (and SMTP at `eu1.smtp.bird.com` on 587/2525 STARTTLS or 465 implicit TLS).
-     - **`402` wallet-empty semantics:** HTTP `402` sends nothing and charges nothing — it MUST be held at tenant/provider scope without burning delivery attempts, never treated as a permanent failure.
+     - **`402` wallet-empty semantics:** HTTP `402` sends nothing and charges nothing — it MUST be held at tenant/provider scope without burning delivery retry budget, never treated as a permanent failure.
      - **Silent UCS-2 segment trap:** A single non-GSM-7 character (curly quote, `œ`, non-breaking space, `ê`) silently drops SMS capacity from 160 to 70 chars/segment and multiplies carrier billing.
-     - **No automatic failover on `ambiguous`:** Switching providers after a timeout or reset risks duplicate delivery when the first provider actually accepted the message.
+     - **No automatic failover on `ambiguous`:** Switching providers or accounts after a timeout or reset risks duplicate delivery when the first provider actually accepted the message.
 4. **Passwordless Identity & Access (`@netscript/auth-better-auth`, companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md)):**
    - `better-auth`'s `magicLink`, `emailOTP`, and `phoneNumber` plugins take a `send*` callback; NetScript's `@netscript/fresh-ui` `InputOTP` already emits `autoComplete="one-time-code"`. Auth delivery MUST bypass notification preferences and quiet hours, expire quickly, format origin-bound SMS codes (`@host #code`), and keep tokens/OTPs completely out of notification ledgers and telemetry.
-
-### Cost of Not Building Two Layers
-
-- Coupling adapters exclusively to `NotificationChannelAdapterPort` would force Ledgerline's billing mail, Garage Booking's account-free booking messages, and `better-auth`'s magic-link/OTP callbacks to either fake phantom notification principals or build duplicate SMTP/Resend/Bird/Twilio clients outside NetScript.
-- Leaving Email and SMS out of `@netscript/plugin-notifications-core` would force adopters who *do* send user notifications over Email/SMS to duplicate quiet hours, preferences, transactional outbox leasing, and audit ledgers.
 
 ---
 
@@ -120,15 +117,15 @@ const outcome = await emailRouter.send({
 
 switch (outcome.status) {
   case 'provider_accepted':
-    await recordAccepted(invoice.id, outcome.provider, outcome.providerMessageId);
+    await recordAccepted(invoice.id, outcome.provider, outcome.routeIdentity, outcome.providerMessageId);
     break;
   case 'transient_error':
     // Safe to hold and retry under the SAME idempotencyKey (e.g. 429 or Bird 402 wallet_exhausted).
     await scheduleRetry(invoice.id, outcome.reasonCode, outcome.retryAfter);
     break;
   case 'ambiguous':
-    // NEVER fail over to another provider or mint a new idempotencyKey.
-    // Follow outcome.retryPolicy ('same_idempotency_key_only' | 'reconcile_status_first' | 'manual_or_webhook_only').
+    // NEVER fail over to another provider/route or mint a new idempotencyKey.
+    // Persist outcome.routeIdentity + outcome.retryPolicy + outcome.idempotencyWindow for safe recovery.
     await markAmbiguousForReconciliation(invoice.id, outcome);
     break;
   case 'failed':
@@ -183,12 +180,12 @@ if (outcome.status === 'provider_accepted') {
 }
 ```
 
-### 3. Layer 1 — Capturing Sandbox & Conformance Testing (`./testing`)
+### 3. Layer 1 — Capturing Sandbox & Signed Webhooks (`./testing`, `./webhooks`)
 
 ```ts
 import { createCapturingEmailTransport } from '@netscript/channel-email/testing';
+import { verifyResendWebhook } from '@netscript/channel-email/webhooks';
 
-// Sandboxes capture messages without contacting external relays and expose them to an outbox inspector.
 const sandboxEmail = createCapturingEmailTransport({
   clock,
   verifiedFromDomains: ['sandbox.acme.example'],
@@ -203,13 +200,9 @@ const refused = await sandboxEmail.send({
   text: 'Hello',
 });
 // refused -> { status: 'failed', reasonCode: 'invalid_recipient', preHandoff: true, rejectedBy: 'local', retryable: false }
-```
 
-### 4. Layer 1 — Signed Delivery-Status Webhooks & Keyed Suppression (`./webhooks`)
-
-```ts
-import { verifyResendWebhook } from '@netscript/channel-email/webhooks';
-
+// Verified webhook events are correlated against the durable message correlation record before
+// writing suppressions or appending receipt ledger entries.
 const verified = await verifyResendWebhook({
   rawBody: await req.text(),
   headers: req.headers,
@@ -219,29 +212,9 @@ const verified = await verifyResendWebhook({
   now: clock.now(),
   maxSkewSeconds: 300,
 });
-
-if (verified.ok) {
-  for (const event of verified.events) {
-    // Only permanent hard bounces and complaints feed suppression; scope defaults to 'notification' / 'marketing'.
-    if (event.type === 'bounced_hard' || event.type === 'complained') {
-      await suppressionHook.recordSuppression({
-        tenantKey,
-        channel: 'email',
-        scope: event.type === 'complained' ? 'marketing' : 'transactional',
-        addressDigest: event.recipientDigest, // Keyed HMAC-SHA-256 hex digest
-        reason: event.type,
-        provider: event.provider,
-        providerMessageId: event.providerMessageId,
-        occurredAt: event.occurredAt,
-      });
-    }
-  }
-}
 ```
 
-### 5. Layer 2 — Notification Channel Bridges on `NotificationContract`
-
-Apps using RFC 0020 notifications compose Layer 1 transports into `@netscript/plugin-notifications-core` at the host composition root. Preferences, quiet/staffed hours, atomic PostgreSQL `withTransactionClient(tx)` commits, archive cancellation, and the redacted ledger work cleanly across `in_app`, `push`, `email`, and `sms`.
+### 4. Layer 2 — Notification Channel Bridges on `NotificationContract`
 
 ```ts
 import {
@@ -268,10 +241,7 @@ const alertKind = defineNotificationKind({
 export const opsContract = defineNotificationContract({
   version: 1,
   categories: {
-    ops_alerts: {
-      label: 'Operations alerts',
-      defaultChannels: ['in_app', 'email'],
-    },
+    ops_alerts: { label: 'Operations alerts', defaultChannels: ['in_app', 'email'] },
   },
   kinds: [alertKind] as const,
 });
@@ -283,7 +253,6 @@ export const opsProjections = defineNotificationProjections(opsContract, {
       body: `Payout ${p.payoutId} (${p.amountFormatted}) needs attention.`,
       href: `/payouts/${p.payoutId}`,
     }),
-    // Rendered using ctx.locale resolved via input -> stored preferences -> address resolver -> default (#2911).
     email: (p, ctx) => ({
       subject: formatAlertSubject(ctx.locale, p.payoutId),
       text: formatAlertBody(ctx.locale, p.payoutId, p.amountFormatted),
@@ -301,12 +270,14 @@ const gateway = createNotificationGateway({
       transport: emailRouter,
       defaultFrom: { email: 'alerts@acme.example', name: 'Acme Alerts' },
       digestPepper,
+      secrets,
       suppressionStore,
     }),
     createSmsChannelAdapter({
       transport: sms,
       defaultFrom: 'AcmeAlerts',
       digestPepper,
+      secrets,
       suppressionStore,
     }),
   ],
@@ -328,7 +299,7 @@ Both new packages follow **Archetype 2 — Integration** (`docs/architecture/doc
 | --- | --- | --- | --- |
 | **`@netscript/channel-email`** (`packages/channel-email`) | Archetype 2 — Integration | Standalone `EmailTransportPort`, SMTP/Resend/Bird adapters, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / Deno TLS / `@std/*` only (zero npm runtime deps) |
 | **`@netscript/channel-sms`** (`packages/channel-sms`) | Archetype 2 — Integration | Standalone `SmsTransportPort`, Bird/Twilio adapters, GSM-7 normalizer & segment counter, WebOTP formatter, signed webhooks, capturing test adapter & conformance suite | Zero `@netscript/plugin-notifications-core` dep; Web Platform / `@std/*` only (zero npm runtime deps) |
-| **`@netscript/plugin-notifications-core`** *(additive)* | Archetype 2 — Integration | Widens `NotificationChannel`, adds `email`/`sms` projections, discriminated push/address outbox intents, `./channels` structural bridges, `RecipientChannelAddressResolverPort`, `NotificationSuppressionStorePort`, and updated `contracts/v1` schemas | Structural compatibility with Layer 1 ports (zero JSR package coupling to optional channel packages) |
+| **`@netscript/plugin-notifications-core`** *(additive)* | Archetype 2 — Integration | Widens `NotificationChannel`, adds `email`/`sms` projections, discriminated push/address outbox intents, `./channels` structural bridges, `RecipientChannelAddressResolverPort`, `NotificationSuppressionStorePort`, `NotificationProviderHoldPort`, and updated `contracts/v1` schemas | Structural compatibility with Layer 1 ports (zero JSR package coupling to optional channel packages) |
 | **`plugins/notifications`** *(additive)* | Archetype 5 — Plugin Package | Optional host wiring for email/SMS channels, signed webhook `rawRoutes` helpers, `netscript plugin doctor` checks, and redacted DevTools channel counts | Consumes `@netscript/plugin-notifications-core`; optional peer composition with Layer 1 transports |
 
 **Strict Doctrine F-5 Root Export Budgets (`<= 20` symbols per `mod.ts`):**
@@ -352,7 +323,7 @@ Both new packages follow **Archetype 2 — Integration** (`docs/architecture/doc
   - `./webhooks`: `verifyBirdSmsWebhook`, `verifyTwilioWebhook`, `SmsWebhookVerifier`, `SmsWebhookVerificationResult`, `SmsDeliveryEvent`, `SmsSuppressionScope`, `SmsSuppressionRecord`, `SmsSuppressionHook`.
   - `./testing`: `createCapturingSmsTransport`, `verifySmsTransportConformance`, `CapturingSmsTransport`.
 
-Every root and subpath export compiles under `--isolatedDeclarations`, uses readonly arrow-function properties on ports (zero method-parameter bivariance), uses zero `as unknown as` casts, and takes an injectable `TransportClockPort` (zero ambient `Date.now()` / `new Date()`).
+Every export compiles under `--isolatedDeclarations` and `strictFunctionTypes`, uses readonly arrow-function properties on ports, uses zero `as unknown as` casts, and uses injected `TransportClockPort` (zero ambient `Date.now()` / `new Date()`).
 
 ---
 
@@ -361,10 +332,9 @@ Every root and subpath export compiles under `--isolatedDeclarations`, uses read
 #### Core Shared Types (Structurally Identical Across Both Transport Packages)
 
 ```ts
-/** Sensitivity classification controlling redaction, tracking suppression, and sandbox capture. */
 export type MessageSensitivity = 'standard' | 'auth_secret';
 
-/** Serializable secret reference data (never embeds raw secret values or functions). */
+/** Serializable secret reference data (never embeds raw secret strings or functions). */
 export type SecretRef =
   | { readonly kind: 'env'; readonly name: string }
   | { readonly kind: 'file'; readonly path: string }
@@ -381,22 +351,20 @@ export interface TransportClockPort {
   readonly monotonicMs: () => number;
 }
 
-/** Optional readiness/diagnostic probe result consumed by `plugin doctor` and service health checks. */
 export interface TransportHealth {
   readonly ok: boolean;
   readonly provider: string;
   readonly details?: string;
 }
 
-/** Static provider capability flags inspected by callers and diagnostics. */
 export interface TransportCapabilities {
-  /** True when the remote API natively deduplicates retries carrying the same `Idempotency-Key` header (Resend, Bird). */
+  /** True when the remote API natively deduplicates retries carrying the same `Idempotency-Key` header. */
   readonly providerIdempotencyKey: boolean;
-  /** Maximum duration the provider retains idempotency keys (e.g. `PT24H` for Resend); callers MUST NOT key-retry past it. */
+  /** Verified provider key-retention window (e.g. `PT24H` for Resend). When `undefined`, automatic ambiguous key-retry is prohibited. */
   readonly idempotencyWindow?: Temporal.Duration;
   /** True when `getMessageStatus(ref)` queries remote provider delivery state. */
   readonly statusReadback: boolean;
-  /** True when signed delivery-status webhooks are supported for this provider. */
+  /** True when signed delivery-status webhooks are verified and enabled for this provider. */
   readonly signedWebhooks: boolean;
 }
 
@@ -411,9 +379,10 @@ export interface TransportCapabilities {
  */
 export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record<never, never>> =
   | ({
-    /** Relay accepted the handoff (HTTP 2xx with valid ID, or SMTP 250 OK). NOT proof of inbox/handset receipt. */
     readonly status: 'provider_accepted';
     readonly provider: string;
+    /** Stable non-secret route/account identity (e.g. `resend:api.resend.com:<keyHash8>`, `bird:eu1:<keyHash8>`, `smtp:host:587:<userHash8>`). */
+    readonly routeIdentity: string;
     readonly providerMessageId: string;
     readonly idempotencyKey: string;
     readonly acceptedAt: Temporal.Instant;
@@ -422,9 +391,9 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
     readonly idempotencyReplayed?: boolean;
   } & TExtra)
   | {
-    /** Temporary refusal where the provider definitively did not accept the message. */
     readonly status: 'transient_error';
     readonly provider: string;
+    readonly routeIdentity: string;
     readonly reasonCode:
       | 'rate_limited'
       | 'wallet_exhausted'
@@ -436,16 +405,15 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
     readonly preHandoff: true;
     readonly rejectedBy: 'local' | 'provider';
     readonly retryable: true;
-    /** Scope hint for callers/processors: `'tenant_provider'` (e.g. Bird `402` or daily quota) holds at tenant/provider scope without burning attempts. */
     readonly holdScope?: 'message' | 'tenant_provider';
     readonly retryAfter?: Temporal.Duration;
     readonly httpStatus?: number;
     readonly smtpCode?: number;
   }
   | {
-    /** Permanent refusal; MUST NOT be retried. */
     readonly status: 'failed';
     readonly provider: string;
+    readonly routeIdentity: string;
     readonly reasonCode:
       | 'invalid_recipient'
       | 'suppressed_recipient'
@@ -470,9 +438,9 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
     readonly maxSegments?: number;
   }
   | {
-    /** Credential, region, endpoint, sender-verification, or TLS defect; non-retryable until operator fixes config. */
     readonly status: 'invalid_config';
     readonly provider: string;
+    readonly routeIdentity: string;
     readonly reasonCode:
       | 'missing_secret'
       | 'auth_failed'
@@ -489,10 +457,11 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
   | {
     /**
      * Network/server state is unknown after request bytes may have left the process.
-     * INVARIANT: NEVER auto-fail over to another provider and NEVER retry with a new `idempotencyKey`.
+     * INVARIANT: NEVER auto-fail over to another provider or `routeIdentity` and NEVER retry with a new `idempotencyKey`.
      */
     readonly status: 'ambiguous';
     readonly provider: string;
+    readonly routeIdentity: string;
     readonly idempotencyKey: string;
     readonly reasonCode:
       | 'connection_reset_after_write'
@@ -505,17 +474,18 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
       | 'conflict_unverified';
     readonly preHandoff: false;
     /**
-     * Per-outcome recovery contract (drives retries even behind multi-tenant routers):
-     * - `'same_idempotency_key_only'`: provider supports `Idempotency-Key` (Resend, Bird); caller may retry under the exact same key while within `idempotencyWindow`.
-     * - `'reconcile_status_first'`: provider supports status readback on a known `providerMessageId`.
-     * - `'manual_or_webhook_only'`: no provider idempotency key and no `providerMessageId` (SMTP, Twilio); stays quarantined until webhook receipt or operator resolution.
+     * Per-outcome recovery contract:
+     * - `'same_idempotency_key_only'`: provider supports `Idempotency-Key` AND carries a verified `idempotencyWindow`; caller may retry under the exact same key + `routeIdentity` + destination/payload fingerprint before `firstHandoffAt + idempotencyWindow`.
+     * - `'reconcile_status_first'`: valid ONLY when `providerMessageId` is present; caller polls `getMessageStatus` before retrying.
+     * - `'manual_or_webhook_only'`: no verified idempotency window and no `providerMessageId` (SMTP, Twilio, and Bird until its deduplication window is verified); stays quarantined until webhook receipt or operator resolution.
      */
     readonly retryPolicy:
       | 'same_idempotency_key_only'
       | 'reconcile_status_first'
       | 'manual_or_webhook_only';
-    /** Optional maximum window during which `'same_idempotency_key_only'` retry is permitted. */
     readonly idempotencyWindow?: Temporal.Duration;
+    /** Present whenever known on an indeterminate response; REQUIRED when `retryPolicy === 'reconcile_status_first'`. */
+    readonly providerMessageId?: string;
     /** Optional client-generated correlation handle (e.g. deterministic RFC 5322 `Message-ID` on SMTP). */
     readonly clientMessageId?: string;
     readonly httpStatus?: number;
@@ -525,46 +495,45 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
 #### Mandatory Cross-Provider Invariants
 
 1. **Consumer Taxonomy Alignment:**
-   - `eis-etl`: `sent` → `provider_accepted`, `refused` → `failed` (`rejectedBy: 'local'`), `permanent` → `failed` (`rejectedBy: 'provider'`), `transient` → `transient_error`, `delivery-uncertain` → `ambiguous`, config error → `invalid_config`.
-   - Garage Booking: `provider_accepted`, `delivered` (exclusively on `MessageStatusResult` and webhook `*DeliveryEvent`, never fabricated by `send()`), `failed` (`preHandoff: true`, `retryable: false`), `transient_error` (`preHandoff: true`, `retryable: true`, including `402` `wallet_exhausted` with `holdScope: 'tenant_provider'`), `ambiguous` (`preHandoff: false`, zero failover, driven by per-outcome `retryPolicy`).
+   - `eis-etl`: `sent` → `provider_accepted`, `refused` → `failed` (`rejectedBy: 'local'`), `permanent` → `failed` (`rejectedBy: 'provider'`), `transient` → `transient_error`, `delivery-uncertain` → `ambiguous`, config defect → `invalid_config`.
+   - Garage Booking: `provider_accepted`, `delivered` (exclusively on `MessageStatusResult` and webhook `*DeliveryEvent`, never fabricated by `send()`), `failed` (`preHandoff: true`, `retryable: false`), `transient_error` (`preHandoff: true`, `retryable: true`, including `402` `wallet_exhausted` with `holdScope: 'tenant_provider'`), `ambiguous` (`preHandoff: false`, zero failover, driven by per-outcome `retryPolicy` + `routeIdentity`).
 2. **Idempotency & HTTP `409` Semantics:**
-   - Every `send()` REQUIRES a non-empty `idempotencyKey` (`1..255` printable ASCII chars; empty/oversized/control-char keys fail pre-handoff with `failed / policy_rejected / rejectedBy: 'local'`).
-   - HTTP `409` responses are parsed per provider into:
-     - `failed` (`idempotency_payload_mismatch`, `rejectedBy: 'provider'`) when the provider indicates the key was previously used with a different payload;
-     - `transient_error` (`idempotency_in_flight`, `rejectedBy: 'provider'`) when the provider indicates a concurrent in-flight request for the same key;
-     - `ambiguous` (`conflict_unverified`) when the `409` body cannot be classified safely.
-   - Adapters NEVER fabricate `provider_accepted` from a `409` without a verified matching provider message ID.
-3. **Default HTTP Status Classification (Applies to All HTTP Adapters):**
-   - `401` / `403` (unless provider explicitly signals unverified sender domain → `misconfigured_sender`): `invalid_config` (`auth_failed`).
+   - Every `send()` REQUIRES a non-empty `idempotencyKey` (`1..255` printable ASCII chars; invalid keys fail pre-handoff with `failed / policy_rejected / rejectedBy: 'local'`).
+   - HTTP `409` responses map explicitly to:
+     - `failed` (`idempotency_payload_mismatch`, `rejectedBy: 'provider'`) when the provider signals a reused key with different payload (e.g. Resend `invalid_idempotent_request`);
+     - `transient_error` (`idempotency_in_flight`, `rejectedBy: 'provider'`) when the provider signals a concurrent in-flight request for the same key (e.g. Resend `concurrent_idempotent_requests`);
+     - `ambiguous` (`conflict_unverified`) when the `409` body cannot be safely classified.
+3. **Default HTTP Status Classification (All HTTP Adapters):**
+   - `401` / `403` (unless provider explicitly indicates unverified sender domain → `misconfigured_sender`): `invalid_config` (`auth_failed`).
    - `402`: `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`).
    - `408`: `ambiguous` (`http_408`).
-   - `413`: `failed` (`attachment_too_large` / `policy_rejected`, `rejectedBy: 'provider'`).
+   - `413`: `failed` (`attachment_too_large`, `rejectedBy: 'provider'`, `actualBytes?` / `maxBytes?` omitted when provider does not report them).
    - `421`: `invalid_config` (`wrong_region`).
    - `429`: `transient_error` (`rate_limited` or `quota_exhausted`, parsed `Retry-After`).
    - Any other `4xx`: `failed` (`provider_rejected`, `preHandoff: true`, `rejectedBy: 'provider'`).
-   - Any `5xx` (`500`, `502`, `503`, `504`, etc.): `ambiguous` (`http_5xx`, `preHandoff: false`), because once request bytes have been written over HTTP, a `5xx` cannot guarantee non-acceptance unless the provider's contract explicitly proves pre-handoff refusal.
+   - Any `5xx` (`500`, `502`, `503`, `504`, etc.): `ambiguous` (`http_5xx`, `preHandoff: false`).
    - Pre-write DNS/TCP/TLS connect error or pre-write abort: `transient_error` (`network_pre_handoff`, `preHandoff: true`, `rejectedBy: 'local'`).
    - Post-write timeout, connection reset, abort, or `2xx` with missing/unparseable provider message ID: `ambiguous` (`preHandoff: false`).
-4. **Handle-Based Status Readback (`getMessageStatus`):**
-   - `EmailMessageStatusRef` / `SmsMessageStatusRef`: `{ readonly tenantKey?: string; readonly provider?: string; readonly providerMessageId: string }`.
-   - Allows `createTenantEmailRouter` / `createTenantSmsRouter` to route `getMessageStatus` to the correct tenant's configured transport and fail closed (`status: 'unknown'`, `reason: 'provider_mismatch'`) if `ref.provider` disagrees with the resolved transport.
-5. **Hardened HTTP Defaults & Keyed PII Redaction:**
-   - `redirect: 'error'`, bounded response reads capped at `64 KiB` (`65_536` bytes), explicit `AbortSignal` (default `10_000 ms` HTTP timeout), strict `Retry-After` parsing (delta-seconds & HTTP-date via `Temporal.Instant`), HTTPS-only default endpoint allowlists, and zero secrets, raw provider replies, recipient addresses, subjects, bodies, or attachments in errors, outcomes, or telemetry.
-   - **Keyed HMAC-SHA-256 PII Digests (replacing unsalted SHA-256):** Because phone numbers (~10¹⁰ values) and emails are enumerable under unsalted SHA-256, both packages export canonical normalizers and keyed digesters (`digestEmailAddress(email, pepper)`, `digestPhoneNumber(e164, pepper)` using WebCrypto `HMAC-SHA-256` with a host-supplied `digestPepper` `SecretRef`). Suppression stores, webhook verifiers, notification ledgers, and auth audit events all use this exact keyed digest so lookups match byte-for-byte without exposing reversible PII hashes.
+4. **Handle-Based Status Readback (`getMessageStatus`) & `routeIdentity`:**
+   - Every transport exposes a non-secret `routeIdentity` (combining provider, host/region, and a truncated SHA-256 of the account/credential ID — never the secret itself!).
+   - `getMessageStatus(ref)` takes `{ tenantKey?, provider?, routeIdentity?, providerMessageId }`, allowing multi-tenant routers to route readbacks to the exact tenant transport and fail closed (`status: 'unknown'`, `reasonCode: 'route_mismatch'`) if `ref.provider` or `ref.routeIdentity` disagrees.
+5. **Hardened HTTP Defaults & Keyed HMAC-SHA-256 PII Redaction:**
+   - `redirect: 'error'`, bounded response reads capped at `64 KiB` (`65_536` bytes), explicit `AbortSignal` (default `10_000 ms` HTTP timeout), strict `Retry-After` parsing (`Temporal.Duration` / `Temporal.Instant`), HTTPS-only default endpoint allowlists, and zero secrets, raw provider replies, recipient addresses, subjects, bodies, or attachments in errors, outcomes, or telemetry.
+   - **Canonical Keyed HMAC-SHA-256 Digests:** Both packages export canonical normalizers and keyed digesters (`normalizeEmailAddress` = `trim().toLowerCase()` over validated ASCII/punycode `local@domain`, `digestEmailAddress(email, pepperBytes)`; `normalizeE164PhoneNumber` = validated strict `^\+[1-9]\d{6,14}$`, `digestPhoneNumber(e164, pepperBytes)`) using WebCrypto `HMAC-SHA-256` with a host-owned `digestPepper` `SecretRef` (minimum 32 random bytes; rotation supported by allowing an optional `previousDigestPeppers` list during reads). Suppression stores, webhook verifiers, notification ledgers, and auth audit events all use this exact canonical normalizer + keyed HMAC so digests match byte-for-byte without enabling enumeration over ~10¹⁰ phone numbers.
 6. **`sensitivity: 'auth_secret'` Concrete Adapter Behavior:**
-   - On production HTTP adapters that expose per-message tracking flags, disables click/open tracking so providers never rewrite magic links through tracking redirects; for providers configured at domain/account level (Resend, Bird, SMTP relays), documentation and `plugin doctor` require tracking-disabled dedicated auth sender domains.
-   - On Email adapters, automatically adds `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: All` to suppress out-of-office auto-responders echoing auth links/codes.
-   - Suppresses optional metadata tags/subjects from any adapter debug hook; documents transparently that remote email/SMS providers still transiently process content under their own retention policies.
+   - Disables per-message click/open tracking flags wherever supported by a provider (and documents mandatory tracking-off dedicated auth sender domains for domain-level providers like Resend/Bird/SMTP).
+   - Adds `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: All` on Email adapters to suppress out-of-office auto-responders echoing auth links/codes.
+   - Suppresses optional metadata tags/subjects from adapter debug hooks; documents transparently that external email/SMS relays transiently process payloads under their own retention policies.
    - On `./testing` capturing adapters, redacts `text`/`html`/URLs/codes from inspection results unless constructed with explicit test-only `{ allowInspectAuthSecrets: true }`.
 7. **Routing & Standalone Resilience (`./routing`):**
-   - `createTenantEmailRouter({ resolve, cacheTtlMs? })` and `createTenantSmsRouter({ resolve, cacheTtlMs? })` resolve one transport per `tenantKey` deterministically. Neither router EVER fails over to a secondary provider on `ambiguous`.
-   - `withEmailTransportResilience` / `withSmsTransportResilience` provide optional `429` pacing (`Retry-After`) and per-`(provider, tenantKey)` circuit-breaking **for standalone Layer 1 callers only**. Layer 2 callers MUST NOT stack this wrapper inside `createNotificationProcessor`, which already owns RFC 0020's circuit breaker and rate budget.
+   - `createTenantEmailRouter({ resolve, cacheTtlMs? })` and `createTenantSmsRouter({ resolve, cacheTtlMs? })` resolve one transport per `tenantKey` deterministically and NEVER fail over on `ambiguous`.
+   - `withEmailTransportResilience` / `withSmsTransportResilience` provide optional `429` pacing and scoped circuit-breaking **for standalone Layer 1 callers only** (Layer 2 MUST NOT stack this wrapper inside `createNotificationProcessor`, which owns RFC 0020's circuit breaker, provider holds, and rate budget).
 
 ---
 
 ### 4.3 `@netscript/channel-email` Contract & Adapters (Slice 1)
 
-#### Port, Message, Status, Webhook & Suppression Contracts
+#### Complete Port, Status, Webhook & Suppression Declarations
 
 ```ts
 export interface EmailAddress {
@@ -604,8 +573,7 @@ export interface EmailMessage {
   readonly attachments?: readonly EmailAttachment[];
   readonly tags?: Readonly<Record<string, string>>;
   readonly locale?: string;
-  /** Suppression scope evaluated when an optional `suppressionCheck` is configured (default `'transactional'`). */
-  readonly suppressionScope?: EmailSuppressionScope;
+  readonly suppressionScope?: EmailSuppressionScope; // default 'transactional'
   readonly sensitivity?: MessageSensitivity; // default 'standard'
   readonly expiresAt?: Temporal.Instant;
   readonly correlationId?: string;
@@ -620,6 +588,7 @@ export type EmailTransportOutcome = TransportSendOutcome;
 export interface EmailMessageStatusRef {
   readonly tenantKey?: string;
   readonly provider?: string;
+  readonly routeIdentity?: string;
   readonly providerMessageId: string;
 }
 
@@ -643,6 +612,7 @@ export interface EmailMessageStatusResult {
 
 export interface EmailTransportPort {
   readonly provider: string;
+  readonly routeIdentity: string;
   readonly capabilities: TransportCapabilities;
   readonly send: (
     message: EmailMessage,
@@ -659,8 +629,10 @@ export interface EmailDeliveryEvent {
   readonly eventId: string;
   readonly provider: string;
   readonly providerMessageId: string;
-  /** Keyed HMAC-SHA-256 hex digest of the normalized recipient email address. */
-  readonly recipientDigest: string;
+  /** Keyed HMAC-SHA-256 hex digest of the attributed recipient email, when unambiguously attributable. */
+  readonly recipientDigest?: string;
+  /** `'exact'` when attributed to a single recipient; `'ambiguous_multi_recipient'` when a multi-recipient bounce lacks per-recipient attribution. */
+  readonly recipientAttribution: 'exact' | 'ambiguous_multi_recipient';
   readonly type:
     | 'provider_accepted'
     | 'delivered'
@@ -671,6 +643,31 @@ export interface EmailDeliveryEvent {
     | 'failed';
   readonly occurredAt: Temporal.Instant;
   readonly reasonCode?: string;
+}
+
+export type EmailWebhookVerificationResult =
+  | { readonly ok: true; readonly provider: string; readonly events: readonly EmailDeliveryEvent[] }
+  | {
+    readonly ok: false;
+    readonly reason:
+      | 'missing_signature'
+      | 'invalid_signature'
+      | 'timestamp_out_of_window'
+      | 'invalid_payload';
+  };
+
+export interface EmailWebhookVerifier {
+  readonly provider: string;
+  readonly verify: (input: {
+    readonly rawBody: string;
+    readonly headers: Headers;
+    readonly secret: SecretRef;
+    readonly digestPepper: SecretRef;
+    readonly secrets: SecretResolver;
+    readonly now: Temporal.Instant;
+    readonly maxSkewSeconds?: number;
+    readonly signal?: AbortSignal;
+  }) => Promise<EmailWebhookVerificationResult>;
 }
 
 export interface EmailSuppressionRecord {
@@ -715,58 +712,66 @@ export interface EmailSuppressionHook {
 
 1. **Header & Field Injection Defense (`validateEmailHeaders` / `validateEmailAddress`):**
    - Header names MUST match RFC 5322 `ftext` grammar (`^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$`).
+   - Case-insensitive duplicate custom headers (e.g. supplying both `X-Trace` and `x-trace`) fail pre-handoff with `header_injection`.
    - Case-insensitive forbidden override blocklist: `from`, `sender`, `to`, `cc`, `bcc`, `subject`, `date`, `mime-version`, `content-type`, `content-transfer-encoding`, `return-path`, `received`, `dkim-signature`, `reply-to`. Allowed headers include `List-Unsubscribe`, `List-Unsubscribe-Post`, `Message-ID`, `In-Reply-To`, `References`, `Auto-Submitted`, `X-*`.
    - Reject CR (`\r`), LF (`\n`), and NUL (`\0`) across `subject`, `from`/`to`/`cc`/`bcc`/`replyTo` addresses and display names, `attachment.filename`, `attachment.contentType`, `attachment.contentId`, `tags` keys/values, and all custom `headers` keys/values → `failed` (`header_injection`, `preHandoff: true`, `rejectedBy: 'local'`).
 2. **ASCII/Punycode Address Policy (Phase 1):** Local-parts MUST be printable ASCII (`SMTPUTF8` deferred); IDN domains MUST be punycode ASCII (`xn--...`). Malformed addresses or RFC 2606 `.invalid` domains fail pre-handoff with `invalid_recipient`.
 3. **Verified `fromDomain` Guard:** All adapters accept `verifiedFromDomains: readonly string[]` (required unless `allowUnverifiedFromDomain: true` is explicitly passed); mismatched `from.email` domains fail pre-handoff with `from_domain_unverified`.
 4. **Attachment Size Cap:** `DEFAULT_MAX_EMAIL_ATTACHMENT_BYTES = 10 * 1024 * 1024` (10 MiB total decoded payload across all attachments, configurable lower per adapter/tenant). Exceeding cap returns `failed` (`attachment_too_large`, `preHandoff: true`, `rejectedBy: 'local'`, `actualBytes`, `maxBytes`).
-5. **Optional Pre-Handoff Suppression Check:** When an adapter is constructed with `suppressionCheck`, it is invoked for every recipient before contacting the provider (skipped when `sensitivity === 'auth_secret'`); suppressed recipients fail pre-handoff with `failed` (`suppressed_recipient`, `preHandoff: true`, `rejectedBy: 'local'`).
+5. **Optional Pre-Handoff Suppression Check:** When constructed with `suppressionCheck`, invoked for every recipient before contacting the provider (skipped when `sensitivity === 'auth_secret'`); suppressed recipients fail pre-handoff with `failed` (`suppressed_recipient`, `preHandoff: true`, `rejectedBy: 'local'`).
 6. **Pre-Handoff Expiry:** If `expiresAt` is set and `clock.now() >= expiresAt`, fails pre-handoff with `failed` (`expired_before_handoff`, `preHandoff: true`, `rejectedBy: 'local'`).
 
 #### Email Adapters
 
 1. **Pure-Deno TLS SMTP (`@netscript/channel-email/smtp`):**
    - Implemented directly over `Deno.connectTls` (`security: 'implicit_tls'`, e.g. port `465`) and `Deno.connect` + `Deno.startTls` (`security: 'starttls'`, e.g. ports `587`/`2525`) with **zero npm runtime dependencies** and an injectable `SmtpSocketConnector` for deterministic testing.
-   - **TLS-only default:** Production `createSmtpEmailTransport` refuses plaintext SMTP (`invalid_config` / `tls_required`), verifies server certificate & hostname via `Deno.startTls(conn, { hostname })` / `Deno.connectTls({ hostname, port })` with zero insecure opt-out, **strictly discards any buffered plaintext bytes prior to `220 Ready to start TLS`** (preventing STARTTLS plaintext command injection), and requires a fresh `EHLO` after TLS upgrade before `AUTH PLAIN`/`AUTH LOGIN`. Unencrypted localhost SMTP is exposed ONLY in `@netscript/channel-email/testing` (`createLoopbackSmtpEmailTransport`).
-   - **RFC 5321/5322 Canonicalization & Anti-Smuggling:**
+   - **TLS-only default:** Production `createSmtpEmailTransport` refuses plaintext SMTP (`invalid_config / tls_required`), verifies server certificate & hostname via `Deno.startTls(conn, { hostname })` / `Deno.connectTls({ hostname, port })` with zero insecure opt-out, **strictly discards any buffered plaintext bytes prior to `220 Ready to start TLS`** (preventing STARTTLS command injection), and requires a fresh `EHLO` after TLS upgrade before `AUTH PLAIN`/`AUTH LOGIN`. Unencrypted localhost SMTP is exposed ONLY in `@netscript/channel-email/testing` (`createLoopbackSmtpEmailTransport`).
+   - **RFC 5321/5322 Canonicalization, Folding, Multiline Parsing & Anti-Smuggling:**
      - Every line break in `text`/`html` is normalized (`\r\n`, bare `\r`, bare `\n` → `\r\n`) BEFORE transfer-encoding and dot-stuffing, preventing `\n.\n` SMTP smuggling.
-     - `text/plain` and `text/html` MIME parts use `Content-Transfer-Encoding: quoted-printable` (lines strictly `<= 76` octets, well below RFC 5321's 998-octet ceiling); attachments use `base64` (76-char CRLF-wrapped lines); non-ASCII `Subject` and display names use RFC 2047 UTF-8 B/Q encoding.
+     - `text/plain` and `text/html` MIME parts use `Content-Transfer-Encoding: quoted-printable` (`<= 76` octets/line); attachments use `base64` (76-char CRLF-wrapped); non-ASCII `Subject` and display names use RFC 2047 UTF-8 B/Q encoding; long structured headers are folded cleanly per RFC 5322 §2.2.3 (`<= 78` chars per folded line).
+     - Multiline SMTP replies (`XYZ-` continuation lines terminated by `XYZ `) are parsed with strict bounds (`64 KiB` total bytes and `<= 64` continuation lines per reply).
      - **`Bcc` isolation:** `bcc` addresses appear ONLY in SMTP `RCPT TO` commands and NEVER inside RFC 5322 `DATA` headers.
-     - **Deterministic `Message-ID`:** If caller omits `Message-ID`, derives `<${sha256Hex(idempotencyKey).slice(0, 32)}@${fromDomain}>` so retries and relay logs remain correlatable (and returns it as `clientMessageId` on `ambiguous`).
-     - **All-or-nothing multi-recipient `RCPT TO`:** If any `RCPT TO` returns `4xx`/`5xx`, the adapter sends `RSET` and aborts before `DATA`, returning `transient_error` (`smtp_tempfail`) or `failed` (`provider_rejected`) with `preHandoff: true` — preventing silent partial delivery.
-   - **Per-Phase Timeouts:** `connectTimeoutMs` (default `10_000`), `commandTimeoutMs` (default `15_000`), `dataTransferTimeoutMs` (default `60_000` for up to 10 MiB attachments), and `postDataReplyTimeoutMs` (default `30_000` per RFC 5321 §4.5.3.2.6), intersected with any caller `AbortSignal`.
-   - **Exact SMTP Outcome Boundaries:**
-     - Disconnect/timeout/abort **before** writing the final `\r\n.\r\n` terminator → `transient_error` (`network_pre_handoff`, `preHandoff: true`, `rejectedBy: 'local'`).
+     - **Deterministic `Message-ID`:** If caller omits `Message-ID`, derives `<${sha256Hex(idempotencyKey).slice(0, 32)}@${fromDomain}>` and carries it as `clientMessageId` on `ambiguous`.
+     - **All-or-nothing multi-recipient `RCPT TO`:** If any `RCPT TO` returns `4xx`/`5xx`, sends `RSET` and aborts before `DATA` (`preHandoff: true`, `rejectedBy: 'provider'`).
+   - **Per-Phase Timeouts:** `connectTimeoutMs` (default `10_000`), `commandTimeoutMs` (default `15_000`), `dataTransferTimeoutMs` (default `60_000`), and `postDataReplyTimeoutMs` (default `30_000`, configurable up to `600_000` — explicitly documented as a deliberate shorter operational default than RFC 5321 §4.5.3.2.6's 10-minute recommendation so worker leases remain bounded).
+   - **Exact SMTP Outcome Boundaries (Conservative Terminator-Write Rule):**
+     - Disconnect/timeout/abort **strictly before** initiating transmission of the final `\r\n.\r\n` terminator bytes → `transient_error` (`network_pre_handoff`, `preHandoff: true`, `rejectedBy: 'local'`).
+     - Any write error, reset, timeout, or abort **during or after** initiating transmission of the final `\r\n.\r\n` terminator (where non-transmission cannot be proven) → `ambiguous` (`smtp_post_data_disconnect`, `preHandoff: false`, `retryPolicy: 'manual_or_webhook_only'`, `clientMessageId: messageId`).
      - `4xx` reply before or after `.` → `transient_error` (`smtp_tempfail`, `preHandoff: true`, `rejectedBy: 'provider'`).
      - `5xx` reply (`535` → `invalid_config/auth_failed`; `550`–`554` → `failed/provider_rejected`, `preHandoff: true`, `rejectedBy: 'provider'`).
      - `250` reply after `.` → `provider_accepted` (`providerMessageId: messageId`, `smtpCode: 250`).
-     - Disconnect/timeout/abort **after** writing `\r\n.\r\n` before receiving a complete reply → `ambiguous` (`smtp_post_data_disconnect`, `preHandoff: false`, `retryPolicy: 'manual_or_webhook_only'`, `clientMessageId: messageId`).
    - `getMessageStatus` returns `{ provider: 'smtp', providerMessageId, status: 'unsupported' }`.
    - `capabilities`: `{ providerIdempotencyKey: false, statusReadback: false, signedWebhooks: false }`.
 
 2. **Resend HTTP v1 (`@netscript/channel-email/resend`):**
    - `POST https://api.resend.com/emails`, `Authorization: Bearer <secret>`, `Idempotency-Key: <message.idempotencyKey>`, `redirect: 'error'`, 64 KiB cap, injectable `fetch`.
-   - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: Temporal.Duration.from({ hours: 24 }) /* confirm in Slice 1 */, statusReadback: true, signedWebhooks: true }`.
-   - Status mapping: `403` domain-not-verified → `invalid_config` (`misconfigured_sender`), other `401`/`403` → `invalid_config` (`auth_failed`), `429` daily/monthly quota → `transient_error` (`quota_exhausted`, `holdScope: 'tenant_provider'`), `429` rate limit → `transient_error` (`rate_limited`, parsed `Retry-After`), `409` → split into `failed` (`idempotency_payload_mismatch`) vs `transient_error` (`idempotency_in_flight`) vs `ambiguous` (`conflict_unverified`), `5xx`/post-write abort → `ambiguous` (`same_idempotency_key_only`, `idempotencyWindow: PT24H`).
-   - `getMessageStatus` queries `GET https://api.resend.com/emails/{encodeURIComponent(id)}` and normalizes `last_event`.
+   - **Normative Resend Idempotency Mapping (per official [Resend Idempotency Keys documentation](https://resend.com/docs/dashboard/emails/idempotency-keys)):**
+     - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: Temporal.Duration.from({ hours: 24 }), statusReadback: true, signedWebhooks: true }`.
+     - `409` with `name === 'invalid_idempotent_request'` → `failed` (`idempotency_payload_mismatch`, `preHandoff: true`, `rejectedBy: 'provider'`).
+     - `409` with `name === 'concurrent_idempotent_requests'` → `transient_error` (`idempotency_in_flight`, `preHandoff: true`, `rejectedBy: 'provider'`).
+     - Unclassified `409` → `ambiguous` (`conflict_unverified`, `retryPolicy: 'same_idempotency_key_only'`, `idempotencyWindow: PT24H`).
+   - Other statuses: `403` domain-not-verified → `invalid_config` (`misconfigured_sender`), other `401`/`403` → `invalid_config` (`auth_failed`), `429` daily/monthly quota → `transient_error` (`quota_exhausted`, `holdScope: 'tenant_provider'`), `429` rate limit → `transient_error` (`rate_limited`, parsed `Retry-After`), `5xx`/post-write abort → `ambiguous` (`same_idempotency_key_only`, `idempotencyWindow: PT24H`).
+   - `getMessageStatus` queries `GET https://api.resend.com/emails/{encodeURIComponent(id)}`.
 
 3. **Bird Platform API v1 Email (`@netscript/channel-email/bird`):**
-   - Regional host (`region: 'eu1'` verified live → `https://eu1.platform.bird.com`; other regions configurable via allowlisted `*.platform.bird.com` host; legacy `api.bird.com` rejected at construction).
-   - `Authorization: Bearer <secret>`, `POST /v1/email/messages`, `Idempotency-Key` header; parses `id` or `data.id` on `202` *(exact Bird Email payload schema, `200` vs `202`, `GET /v1/email/messages/{id}` status endpoint, and `429` `Retry-After` header are flagged in Unresolved Questions for confirmation against Bird v1 docs / `eu1` probe in Slice 1)*.
-   - Verified Bird status mapping: `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous` (`same_idempotency_key_only`).
-   - Bird SMTP (`eu1.smtp.bird.com`, 587/2525 STARTTLS or 465 implicit TLS) uses `@netscript/channel-email/smtp` directly.
+   - Regional host (`region: 'eu1'` verified live → `https://eu1.platform.bird.com`; other regions via allowlisted `*.platform.bird.com` host; legacy `api.bird.com` rejected at construction).
+   - `Authorization: Bearer <secret>`, `POST /v1/email/messages`, `Idempotency-Key` header; parses `id` or `data.id` on `202`.
+   - **Conservative capability gating until verified against Bird v1 docs / `eu1` probe:**
+     - `capabilities.signedWebhooks` defaults to `false` and `capabilities.idempotencyWindow` defaults to `undefined` until Bird's webhook signature canonicalization, key retention duration, key scope, and `409` payload-mismatch semantics are verified by deterministic fixtures (so `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'` until a verified `idempotencyWindow` is proven!).
+   - Verified Bird status mapping: `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
 
 #### Email Delivery-Status Webhooks (`@netscript/channel-email/webhooks`)
 
-- **`verifyResendWebhook`:** Verifies Svix `svix-id`, `svix-timestamp`, `svix-signature` (`whsec_...` HMAC-SHA-256 via `crypto.subtle`, constant-time byte compare, default `300s` replay skew tolerance). Because one Resend webhook payload carries `data.to: string[]`, emits **one `EmailDeliveryEvent` per recipient** in `events: readonly EmailDeliveryEvent[]`, each with its keyed HMAC-SHA-256 `recipientDigest` (computed via `digestPepper`) and unique `eventId` (`${svixId}:${index}`). Distinguishes Resend bounce subtype (`Permanent` → `bounced_hard` eligible for suppression vs `Transient` → `bounced_soft` NOT suppressed).
-- **`verifyBirdEmailWebhook`:** Verifies Bird HMAC-SHA-256 signature + replay timestamp skew via `crypto.subtle` constant-time compare *(exact Bird header names and payload envelope confirmed against Bird v1 webhook docs in Slice 1; see Unresolved Questions)* and emits normalized `EmailDeliveryEvent[]` with keyed `recipientDigest`.
-- **Per-Tenant Routing & Replay Dedupe:** Both verifiers accept a `SecretRef` + `SecretResolver` so hosts can resolve per-tenant webhook secrets from route parameters (`/webhooks/notifications/email/:provider/:tenantKey`) or provider account metadata, and return stable `eventId` values for idempotent replay deduplication.
+- **`verifyResendWebhook`:** Verifies Svix `svix-id`, `svix-timestamp`, `svix-signature` (`whsec_...` HMAC-SHA-256 via `crypto.subtle`, constant-time compare, default `300s` replay window).
+  - **Authoritative Recipient Attribution:** If the bounce/complaint payload identifies a single recipient (or `data.to.length === 1`, which is guaranteed for all Layer 2 notifications), emits `recipientAttribution: 'exact'` with the keyed HMAC-SHA-256 `recipientDigest`. If a Layer 1 multi-recipient message (`data.to.length > 1`) receives a bounce/complaint without a specific bounced-recipient field, emits `recipientAttribution: 'ambiguous_multi_recipient'` with `recipientDigest: undefined` so suppression hooks NEVER suppress innocent co-recipients!
+  - Distinguishes Resend bounce subtype (`Permanent` → `bounced_hard` vs `Transient` → `bounced_soft`).
+- **`verifyBirdEmailWebhook`:** Deferred/gated behind verified Bird v1 webhook signature canonicalization and deterministic fixtures (see Unresolved Questions §10).
 
 ---
 
 ### 4.4 `@netscript/channel-sms` Contract & Adapters (Slice 2)
 
-#### Port, Message, Text/GSM-7 & Webhook Contracts
+#### Complete Port, Text/GSM-7 & Webhook Declarations
 
 ```ts
 export type SmsCategory = 'transactional' | 'otp' | 'marketing';
@@ -783,15 +788,11 @@ export type SmsSuppressionCheck = (input: {
 export interface SmsMessage {
   readonly idempotencyKey: string;
   readonly tenantKey?: string;
-  /** Validated E.164 sender number, verified alphanumeric sender ID (1–11 ASCII alnum w/ >=1 letter), or provider messaging service ID. */
   readonly from: string;
-  /** Validated E.164 destination number (`+[1-9][0-9]{6,14}`). */
   readonly to: string;
   readonly text: string;
-  /** Required by Bird Platform API v1 (`transactional` | `otp` | `marketing`). */
   readonly category: SmsCategory;
   readonly maxSegments?: number;
-  /** When `false`, refuses UCS-2 messages pre-handoff with `encoding_rejected` (default `true`; OTP/strict adapters may default `false`). */
   readonly allowUcs2?: boolean;
   readonly suppressionScope?: SmsSuppressionScope;
   readonly sensitivity?: MessageSensitivity; // default 'standard'
@@ -805,15 +806,13 @@ export interface SmsSendOptions {
 
 export interface SmsSegmentAnalysis {
   readonly encoding: 'gsm7' | 'ucs2';
-  /** Number of 7-bit septets (GSM-7, counting extension-table chars as 2) or UTF-16 code units (UCS-2). */
   readonly units: number;
   readonly segments: number;
-  /** Unique offending characters when `encoding === 'ucs2'` (for authoring diagnostics; never logged with recipient PII). */
   readonly nonGsm7Chars?: readonly string[];
 }
 
 export type SmsTransportOutcome = TransportSendOutcome<{
-  /** Provisional local segment count at send time (authoritative carrier count comes from `getMessageStatus` or status webhook). */
+  /** Provisional local segment count at send time; provider-reported count from `getMessageStatus`/webhook is authoritative for billing. */
   readonly segmentCount: number;
   readonly encoding: 'gsm7' | 'ucs2';
 }>;
@@ -821,6 +820,7 @@ export type SmsTransportOutcome = TransportSendOutcome<{
 export interface SmsMessageStatusRef {
   readonly tenantKey?: string;
   readonly provider?: string;
+  readonly routeIdentity?: string;
   readonly providerMessageId: string;
 }
 
@@ -836,13 +836,11 @@ export interface SmsMessageStatusResult {
     | 'expired'
     | 'unknown'
     | 'unsupported';
-  /** Authoritative carrier/provider segment count when reported by the provider. */
   readonly segmentCount?: number;
   readonly updatedAt?: Temporal.Instant;
   readonly reasonCode?: string;
 }
 
-/** Optional host/provider number-lookup hook (requested by Garage Booking & RFC B toll-fraud guard; no built-in lookup adapter in Slice 2). */
 export interface SmsNumberLookupPort {
   readonly lookup: (
     e164Phone: string,
@@ -855,6 +853,7 @@ export interface SmsNumberLookupPort {
 
 export interface SmsTransportPort {
   readonly provider: string;
+  readonly routeIdentity: string;
   readonly capabilities: TransportCapabilities;
   readonly send: (
     message: SmsMessage,
@@ -867,76 +866,104 @@ export interface SmsTransportPort {
   readonly health?: (options?: SmsSendOptions) => Promise<TransportHealth>;
 }
 
-export interface NormalizeGsm7Options {
-  /** Transliterate non-GSM-7 Latin diacritics (`ê`/`î`/`ô`/`û`/`ç` -> `e`/`i`/`o`/`u`/`c`); default `true`. */
-  readonly transliterateDiacritics?: boolean;
-  /** Map lowercase `ç` (non-GSM-7) to `'c'` (default, readable) or `'Ç'` (GSM-7 `0x09`). */
-  readonly lowercaseCedillaPolicy?: 'c' | 'C_cedilla';
+export interface SmsDeliveryEvent {
+  readonly eventId: string;
+  readonly provider: string;
+  readonly providerMessageId: string;
+  /** Keyed HMAC-SHA-256 hex digest of the subscriber's E.164 phone number. */
+  readonly recipientDigest: string;
+  /** Keyed HMAC-SHA-256 hex digest of the tenant's sender number/ID (enables tenant correlation on inbound STOP). */
+  readonly senderDigest?: string;
+  readonly type:
+    | 'queued'
+    | 'provider_accepted'
+    | 'delivered'
+    | 'undelivered'
+    | 'failed'
+    | 'opt_out';
+  readonly segmentCount?: number;
+  readonly occurredAt: Temporal.Instant;
+  readonly reasonCode?: string;
 }
 
-export interface NormalizeGsm7Result {
-  readonly text: string;
-  readonly changed: boolean;
-  readonly analysis: SmsSegmentAnalysis;
-}
+export type SmsWebhookVerificationResult =
+  | { readonly ok: true; readonly provider: string; readonly events: readonly SmsDeliveryEvent[] }
+  | {
+    readonly ok: false;
+    readonly reason:
+      | 'missing_signature'
+      | 'invalid_signature'
+      | 'timestamp_out_of_window'
+      | 'invalid_payload';
+  };
 ```
 
 #### Mandatory SMS Text, GSM-7 & WebOTP Rules (`@netscript/channel-sms/text`)
 
-1. **`validateE164PhoneNumber`:** Strict `^\+[1-9]\d{6,14}$` validation (no spaces, dashes, or control chars).
+1. **`validateE164PhoneNumber`:** Strict `^\+[1-9]\d{6,14}$` validation.
 2. **`validateAlphanumericSenderId`:** Validates `^[A-Za-z0-9]{1,11}$` containing at least one ASCII letter (`[A-Za-z]`).
 3. **`normalizeToGsm7` & `analyzeSmsSegments`:**
-   - Exact 3GPP TS 23.038 basic table (128 code points, including `é`, `è`, `à`, `ù`, `Ç`, `ä`, `ö`, `ü`, `ß`) + 9-character extension table (`^ { } \ [ ~ ] | €`, 2 septets each).
-   - **Boundary-aware multipart counting:**
-     - GSM-7: single segment `<= 160` septets; multipart segments pack `<= 153` septets each while **never splitting a 2-septet extension char across a segment boundary** (if 152 septets used and next char costs 2, it starts the next segment).
-     - UCS-2: single segment `<= 70` UTF-16 code units; multipart segments pack `<= 67` UTF-16 code units while **never splitting a UTF-16 surrogate pair** across a 67-unit boundary (if 66 units used and next code point is a 2-unit surrogate pair, it starts the next segment).
-   - Deterministic normalization: curly quotes `‘’“”` → `'`/`"`, em/en dashes `—`/`–` → `-`, non-breaking/narrow spaces (`\u00A0`, `\u202F`) → `' '`, ellipsis `…` → `...`, ligatures `œ`/`Œ` → `oe`/`OE`; non-GSM-7 lowercase `ç` defaults to `'c'` (or `'Ç'` via `lowercaseCedillaPolicy: 'C_cedilla'`).
-   - **Billing accuracy rule:** Local `segmentCount` on `SmsTransportOutcome` is a pre-send guard and provisional estimate; carrier/provider smart-encoding can differ, so **provider-reported `segmentCount`** from `getMessageStatus` or status webhooks is authoritative for billing metering (Ledgerline).
+   - Exact 3GPP TS 23.038 basic table + 9-character extension table (`^ { } \ [ ~ ] | €`, 2 septets each).
+   - **Exact single-vs-multipart packing rule:**
+     - **GSM-7:** If total septets `<= 160` → **`1` segment**. Only when total septets `> 160` does multipart UDH packing apply (`<= 153` septets/segment, never splitting a 2-septet extension char across a 153-septet boundary). Example: `152 + 2 ('€') = 154` septets → **`1` segment**; **`152 + 2 ('€') + 152 = 306` septets** → **`3` segments** (naive `Math.ceil(306 / 153) = 2` is wrong because `'€'` cannot split across segment 1→2!).
+     - **UCS-2:** If total UTF-16 code units `<= 70` → **`1` segment**. Only when total units `> 70` does multipart UDH packing apply (`<= 67` units/segment, never splitting a 2-unit UTF-16 surrogate pair across a 67-unit boundary). Example: `66 + 2 ('😀') = 68` units → **`1` segment**; **`66 + 2 ('😀') + 66 = 134` units** → **`3` segments**!
+   - Deterministic normalization: curly quotes `‘’“”` → `'`/`"`, em/en dashes `—`/`–` → `-`, non-breaking/narrow spaces → `' '`, ellipsis `…` → `...`, ligatures `œ`/`Œ` → `oe`/`OE`; non-GSM-7 lowercase `ç` maps to `'c'` by default (`lowercaseCedillaPolicy: 'c' | 'C_cedilla'`).
+   - **Billing accuracy rule:** Local `segmentCount` is a pre-send guard/provisional estimate; **provider-reported `segmentCount`** from `getMessageStatus` or status webhooks is authoritative for billing metering.
 4. **`formatWebOtpSms({ messagePrefix, originHost, code, allowAlphanumericCode? })`:**
-   - Formats origin-bound SMS per [WICG WebOTP](https://wicg.github.io/web-otp/) and Apple Domain-Bound Codes: final line is strictly `@${originHost} #${code}` with zero trailing whitespace or punctuation.
-   - Validates `originHost` is a lowercase RFC 3986 hostname (no scheme, path, port, whitespace, or `@`) and `code` is `4..8` ASCII digits by default (matching Fresh UI `InputOTP`'s numeric input; `allowAlphanumericCode: true` allows `4..12` ASCII alphanumerics for non-`InputOTP` callers). Returns `{ text, analysis }`.
+   - Final line is strictly `@${originHost} #${code}` (zero trailing whitespace/punctuation). Validates lowercase RFC 3986 `originHost` and `4..8` ASCII digits by default (`allowAlphanumericCode: true` permits `4..12` alphanumerics for non-`InputOTP` callers).
 
 #### SMS Adapters & Webhooks
 
 1. **Bird Platform API v1 SMS (`@netscript/channel-sms/bird`):**
    - Verified `eu1` host (`https://eu1.platform.bird.com`), `Authorization: Bearer <key>`, rejects legacy `api.bird.com`.
-   - `POST /v1/sms/messages` with `{ to, from, text, category }` (**strictly `text`, never `body`**) and `Idempotency-Key` header.
-   - Accepts `202` (extracting ID from `id` or `data.id`; missing ID → `ambiguous / unparseable_success_response`).
-   - `GET /v1/sms/messages/{encodeURIComponent(id)}` for `getMessageStatus` (reading authoritative segment count when provided).
-   - `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous` (`same_idempotency_key_only`).
-   - `capabilities`: `{ providerIdempotencyKey: true, statusReadback: true, signedWebhooks: true }`.
+   - `POST /v1/sms/messages` with `{ to, from, text, category }` (**strictly `text`, never `body`**) and `Idempotency-Key` header. Accepts `202` (`id` or `data.id`).
+   - `GET /v1/sms/messages/{encodeURIComponent(id)}` for `getMessageStatus`.
+   - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: undefined /* until Bird window verified */, statusReadback: true, signedWebhooks: false /* until Bird webhook spec verified */ }`. Until `idempotencyWindow` is verified, `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'`.
+   - Verified statuses: `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
 2. **Twilio REST SMS (`@netscript/channel-sms/twilio`):**
    - `POST https://api.twilio.com/2010-04-01/Accounts/{accountSid}/Messages.json` (HTTP Basic via `SecretRef`, `From` or `MessagingServiceSid`, `To`, `Body`, optional `StatusCallback`).
-   - **Complete Twilio Error Mapping:**
-     - `401`/`403` → `invalid_config` (`auth_failed`).
-     - `429` → `transient_error` (`rate_limited`, parsed `Retry-After`).
-     - Twilio error `21211` (invalid `To` number) → `failed` (`invalid_recipient`, `preHandoff: true`, `rejectedBy: 'provider'`).
-     - Twilio error `21610` (recipient previously replied `STOP`) → `failed` (`suppressed_recipient`, `preHandoff: true`, `rejectedBy: 'provider'`).
-     - Twilio error `21408` (geo-permission disabled) or `21606` (invalid `From`) → `invalid_config` (`misconfigured_sender`, `rejectedBy: 'provider'`).
-     - Other `4xx` → `failed` (`provider_rejected`, `preHandoff: true`, `rejectedBy: 'provider'`); `5xx` / post-write abort → `ambiguous` (`retryPolicy: 'manual_or_webhook_only'` because Twilio does not honor `Idempotency-Key` and returns no SID on timeout!).
-   - `num_segments` may be unset/null on initial `201` accept; adapter returns local `analyzeSmsSegments().segments` on `send()` and reads authoritative `num_segments` on `getMessageStatus` (`GET .../Messages/{Sid}.json`) and status callback webhooks.
+   - Error mapping: `401`/`403` → `invalid_config/auth_failed`, `429` → `transient_error/rate_limited`, `21211` → `failed/invalid_recipient`, `21610` → `failed/suppressed_recipient`, `21408`/`21606` → `invalid_config/misconfigured_sender`, other `4xx` → `failed/provider_rejected`, `5xx`/post-write abort → `ambiguous` (`retryPolicy: 'manual_or_webhook_only'`).
    - `capabilities`: `{ providerIdempotencyKey: false, statusReadback: true, signedWebhooks: true }`.
-3. **SMS Webhooks (`@netscript/channel-sms/webhooks`):**
-   - **`verifyBirdSmsWebhook`:** HMAC-SHA-256 + timestamp skew window *(header/payload schema confirmed in Slice 2)*; emits `SmsDeliveryEvent[]` with keyed `recipientDigest` and optional `segmentCount`.
-   - **`verifyTwilioWebhook`:** Standard `X-Twilio-Signature` HMAC-SHA-1 over exact canonical URL + lexically sorted POST form parameters via `crypto.subtle` constant-time compare. Explicitly documents that signature verification requires the **account `AuthToken`** (even when REST sending uses an API Key SID + Secret). Handles BOTH **status callbacks** (`MessageStatus`: `queued`, `sent`→`provider_accepted`, `delivered`, `undelivered`, `failed`, with `NumSegments` when present) AND **inbound opt-out webhooks** (`OptOutType === 'STOP'` or `Body` matching standard STOP keywords → `type: 'opt_out'`, since Twilio delivers STOP opt-outs on inbound webhooks rather than status callbacks). Accepts an optional `seenEventIds` replay-dedupe hook alongside `eventId` (`${MessageSid}:${MessageStatus}`).
+3. **Twilio Webhooks (`@netscript/channel-sms/webhooks` — `verifyTwilioWebhook`):**
+   - Verifies `X-Twilio-Signature` HMAC-SHA-1 over exact canonical URL + lexically sorted POST form parameters via `crypto.subtle` constant-time compare using the **account `AuthToken`** (even when REST sending uses API Key SID + Secret).
+   - Per [Twilio's webhook request documentation](https://www.twilio.com/docs/messaging/guides/webhook-request), distinguishes:
+     - **Outbound status callbacks** (`MessageStatus` present): subscriber is `To`, tenant sender is `From`, `eventId = status:${MessageSid}:${MessageStatus}`, `segmentCount` from `NumSegments` when present.
+     - **Inbound opt-out webhooks** (`OptOutType === 'STOP'` or inbound `Body` matching standard STOP keywords with no outbound status progression): **subscriber is `From`** (hashed into `recipientDigest`), tenant receiver number is `To` (hashed into `senderDigest`), `eventId = inbound:${MessageSid}:opt_out`, `type = 'opt_out'`.
 
 ---
 
 ### 4.5 Layer 2 — Notification Channel Bridges (`@netscript/plugin-notifications-core` & `plugins/notifications`)
 
-#### 4.5.1 Discriminated Outbox Intent Model, Processor Path, KV Codec v2, PG DDL & Erasure
-
-RFC 0020's `DeliveryIntentRecord` was push-binding-centric (`bindingId`, `endpointId`, `endpointGeneration`, `payload: PushProjection`, `urgency`). To support `email` and `sms` cleanly without colliding with push binding checks in `processor.ts`:
+#### 4.5.1 Discriminated Outbox Intent Model, Durable Recovery Record & Complete Privacy/Erasure Lifecycle
 
 ```ts
-/** Common lease-fenced delivery intent fields shared by all durable outbox channels. */
+/** Durable recovery record pinned at first handoff; persisted in both KV Codec v2 and PostgreSQL `recovery_json`. */
+export interface DeliveryRecoveryRecord {
+  readonly provider: string;
+  /** Non-secret route/account identity pinned at first handoff; retries MUST match or quarantine (zero failover). */
+  readonly routeIdentity: string;
+  /** Exact derived 64-char hex idempotency key sent on attempt 1. */
+  readonly derivedIdempotencyKey: string;
+  /** Keyed HMAC-SHA-256 fingerprint over `(routeIdentity, canonicalAddress, ownershipVersion, payloadHash)`. */
+  readonly requestFingerprint: string;
+  readonly firstHandoffAt: Temporal.Instant;
+  /** Absolute deadline (`min(firstHandoffAt + idempotencyWindow, expiresAt)`). `undefined` prohibits automatic ambiguous retry. */
+  readonly idempotencyRetryDeadline?: Temporal.Instant;
+  readonly retryPolicy:
+    | 'same_idempotency_key_only'
+    | 'reconcile_status_first'
+    | 'manual_or_webhook_only';
+  /** Present ONLY when `retryPolicy === 'reconcile_status_first'`. */
+  readonly providerMessageId?: string;
+  readonly clientMessageId?: string;
+}
+
 export interface BaseDeliveryIntentRecord {
   readonly schemaVersion?: 1 | 2;
   readonly deliveryId: string;
   readonly notificationId: string;
   readonly idempotencyKey: string;
   readonly tenantKey: string;
-  readonly recipientKey: string;
   readonly provider: string;
   readonly correlationId?: string;
   readonly expiresAt: Temporal.Instant;
@@ -946,20 +973,42 @@ export interface BaseDeliveryIntentRecord {
   readonly allowAmbiguousRetry: boolean;
   readonly status: DeliveryIntentStatus;
   readonly attemptVersion: number;
+  /** Monotonic audit attempt counter recorded on ledger entries. */
   readonly attemptCount: number;
+  /** Consumed retry budget (NOT incremented by `wallet_exhausted`/`quota_exhausted` scoped holds). */
+  readonly retryBudgetUsed?: number;
   readonly maxAttempts: number;
   readonly leaseToken?: string;
   readonly leaseExpiresAt?: Temporal.Instant;
   readonly nextAttemptAt: Temporal.Instant;
   readonly lastOutcome?: DeliveryOutcome;
+  /** Persisted recovery metadata for crash-safe ambiguous quarantine/reconciliation. */
+  readonly recoveryRecord?: DeliveryRecoveryRecord;
+  /** Pre-computed keyed HMAC-SHA-256 audit digest persisted before handoff so abandoned-send crash reaping never needs raw PII or bindingId. */
+  readonly auditRecipientDigest?: string;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
 
-/** Discriminated durable delivery intent: push (binding-pinned) vs email/sms (recipient-resolved). */
+export type AddressChannelOwner =
+  | {
+    readonly type: 'principal';
+    readonly principalId: string;
+    readonly sessionId?: string;
+    readonly sessionExpiresAt?: Temporal.Instant;
+  }
+  | {
+    readonly type: 'capability';
+    readonly capabilityScope: string;
+    readonly grantId: string;
+    readonly grantExpiresAt?: Temporal.Instant;
+  };
+
 export type DeliveryIntentRecord =
   | (BaseDeliveryIntentRecord & {
     readonly channel?: 'push'; // omitted on legacy v1 rows -> defaults to 'push'
+    /** Optional on legacy v1 push rows (cannot be recovered from v1 DTO alone); populated on all new v2 push rows. */
+    readonly recipientKey?: string;
     readonly bindingId: string;
     readonly bindingVersion: number;
     readonly endpointId: string;
@@ -972,125 +1021,406 @@ export type DeliveryIntentRecord =
   })
   | (BaseDeliveryIntentRecord & {
     readonly channel: 'email';
-    readonly recipientOwner:
-      | { readonly type: 'principal'; readonly principalId: string; readonly sessionId?: string }
-      | { readonly type: 'capability'; readonly capabilityScope: string; readonly grantId: string };
-    /** Rendered text/html/subject (cleared upon terminal/accepted settlement; NO inline Uint8Array attachments in Slice 1). */
+    readonly recipientKey: string;
+    readonly recipientOwner?: AddressChannelOwner; // scrubbed to undefined on erasure/settlement
+    /** Rendered subject/text/html (NO Uint8Array attachments in Slice 1; scrubbed to undefined on settlement/erasure). */
     readonly channelPayload?: EmailProjection;
-    readonly clientMessageId?: string;
   })
   | (BaseDeliveryIntentRecord & {
     readonly channel: 'sms';
-    readonly recipientOwner:
-      | { readonly type: 'principal'; readonly principalId: string; readonly sessionId?: string }
-      | { readonly type: 'capability'; readonly capabilityScope: string; readonly grantId: string };
+    readonly recipientKey: string;
+    readonly recipientOwner?: AddressChannelOwner; // scrubbed to undefined on erasure/settlement
     readonly channelPayload?: SmsProjection;
   });
 ```
 
-- **No inline attachments in Layer 2 (Slice 1):** `EmailProjection` carries `{ subject, text, html?, replyTo?, headers?, tags? }` — NO `Uint8Array` attachments (KV caps values at 64 KiB; binary attachments belong on Layer 1 direct calls or a future delivery-time `attachmentRef`).
-- **Mandatory resolve-at-delivery PII policy:** Raw recipient email addresses and phone numbers are **NEVER** stored in `DeliveryIntentRecord` (KV or PostgreSQL). At delivery time, `createNotificationProcessor` resolves the recipient's live address via `RecipientChannelAddressResolverPort`.
-- **Payload scrubbing & erasure:** Upon settling an email/SMS intent into `accepted` or `terminal`, `channelPayload` is scrubbed (`undefined`) so subject/body PII is not retained in outbox rows beyond active delivery. On `eraseRecipient(scope)`, `NotificationOutboxStorePort.cancelPendingForRecipient(tenantKey, recipientKey)` cancels all pending/deferred push, email, and SMS intents and clears their `channelPayload` atomically.
-- **KV Codec v2 (`packages/plugin-notifications-core/src/adapters/kv/codecs.ts`):** Legacy v1 push rows deserialize with `channel: 'push'` and `recipientKey` derived if absent. Enqueueing any intent writes an additional pending recipient index key `['ns_notif', 'outbox_rcpt', tenantKey, recipientKey, deliveryId]` cleaned up on settlement and used by `cancelPendingForRecipient`.
-- **PostgreSQL Additive DDL (`packages/plugin-notifications-core/src/adapters/postgres/schema.ts`):**
-  ```sql
-  ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'push';
-  ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS recipient_key TEXT;
-  ALTER TABLE <outbox> ALTER COLUMN binding_id DROP NOT NULL;
-  CREATE INDEX IF NOT EXISTS idx_<prefix>outbox_recipient_pending
-    ON <outbox> (tenant_key, recipient_key) WHERE status IN ('pending', 'deferred');
-  CREATE TABLE IF NOT EXISTS <suppressions> (
-    tenant_key TEXT NOT NULL,
-    channel TEXT NOT NULL,
-    scope TEXT NOT NULL,
-    address_digest TEXT NOT NULL,
-    reason TEXT NOT NULL,
-    provider TEXT,
-    provider_message_id TEXT,
-    occurred_at TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (tenant_key, channel, scope, address_digest)
-  );
+**Mandatory Privacy, Payload Budget, Journal & Erasure Lifecycle:**
+1. **Hard Serialized-Byte Budget & Byte-Aware KV Journal Packing:**
+   - Every durable intent (including `channelPayload`) is validated against `MAX_DURABLE_INTENT_BYTES = 48 * 1024` (48 KiB serialized UTF-8 JSON) **before** committing the business operation; oversized projections fail pre-commit with `NotificationContractError('PROJECTION_TOO_LARGE')`.
+   - KV `commitNotificationOperation` (`kv/mod.ts:2896`) replaces the fixed `INTENTS_PER_CHUNK = 2` with **byte-aware chunk packing** (`MAX_KV_JOURNAL_CHUNK_BYTES = 52 * 1024`), guaranteeing every chunk fits safely beneath Deno KV's 64 KiB value limit.
+2. **Atomic KV Journal Payload Cleanup:** In `kv/mod.ts` `applyJournal`, the `atomicCommit` that writes `status: 'completed'` ALSO atomically **`delete`s every `journalChunkKey(tenantKey, opId, i)`** AND strips `inboxItem` body/payload from the completed `PersistedOpJournalDto` (keeping only minimal idempotency/reconciliation metadata: `opId`, `tenantKey`, `recipientKey`, `namespace`, `idempotencyHash`, `requestFingerprint`, `notificationId`, `status`, `createdAtIso`). Zero plaintext email/SMS/inbox payloads remain in KV journals after application!
+3. **Full Recipient Index Maintenance:** Maintain `['ns_notif', 'outbox_rcpt', tenantKey, recipientKey, deliveryId]` across ALL six lifecycle mutations: direct `enqueue`, `applyJournal`, `reconcilePendingOperations`, `cancel*`, `settle*`, and `retention.prune`.
+4. **Erasure Fence on `leased → sending` (`markSending`):** Both KV and PostgreSQL `markSending` check the recipient erasure fence inside the SAME CAS/SQL transaction that transitions `leased → sending`. If `erasureFence.erasedAt >= intent.createdAt`, `markSending` aborts the send, cancels the intent, scrubs `channelPayload` + `recipientOwner`, and appends a redacted `suppressed/recipient_erased` ledger entry.
+5. **Complete `eraseOwnerData` Coordination (`gateway.ts:1139`):**
+   - Step 1: Write erasure fence (`recordErasureFence`).
+   - Step 2: Run BOTH `cancelPendingForOwner(tenantKey, bindingIds)` (legacy v1 push rows lacking `recipientKey`) AND `cancelAndScrubForRecipient(tenantKey, recipientKey)` which:
+     - cancels all `pending` and `deferred` intents across all channels and scrubs `channelPayload` + `recipientOwner`;
+     - immediately scrubs `channelPayload` + `recipientOwner` on any `ambiguous` intents (retaining only redacted `deliveryId`, `channel`, `provider`, `recoveryRecord.derivedIdempotencyKey`, and `status`);
+     - documents explicitly that an in-flight `sending` handoff already transmitted to an external relay cannot be recalled; its settlement checks the erasure fence and scrubs `channelPayload` + `recipientOwner` immediately upon return.
+6. **Legacy Push Migration & Rolling Deploy:**
+   - Legacy v1 push rows have `recipientKey === undefined` (`NULL` in PG) and remain cancellable via `cancelPendingForOwner(bindingIds)`; if a binding was already deleted, `processor.ts` settles the row as `suppressed/session_or_grant_expired` on lease claim.
+   - Rolling deploy order: (1) apply idempotent PG DDL + deploy v2-capable readers/processors (still writing v1 push rows); (2) once all workers read v2, enable email/SMS adapters and v2 writes; optional resumable backfill fills `recipient_key` on legacy pending rows via `binding_id`.
+7. **PostgreSQL Additive DDL (`packages/plugin-notifications-core/src/adapters/postgres/schema.ts`):**
+   ```sql
+   ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'push';
+   ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS recipient_key TEXT;
+   ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS recovery_json JSONB;
+   ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS retry_budget_used INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE <outbox> ALTER COLUMN binding_id DROP NOT NULL;
+   CREATE INDEX IF NOT EXISTS idx_<prefix>outbox_recipient_pending
+     ON <outbox> (tenant_key, recipient_key) WHERE status IN ('pending', 'deferred', 'ambiguous');
+   CREATE TABLE IF NOT EXISTS <suppressions> (
+     tenant_key TEXT NOT NULL, channel TEXT NOT NULL, scope TEXT NOT NULL,
+     address_digest TEXT NOT NULL, reason TEXT NOT NULL, provider TEXT,
+     provider_message_id TEXT, occurred_at TIMESTAMPTZ NOT NULL,
+     PRIMARY KEY (tenant_key, channel, scope, address_digest)
+   );
+   CREATE TABLE IF NOT EXISTS <provider_holds> (
+     channel TEXT NOT NULL, provider TEXT NOT NULL, tenant_key TEXT NOT NULL,
+     route_identity TEXT NOT NULL, reason_code TEXT NOT NULL,
+     hold_until TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL,
+     PRIMARY KEY (channel, provider, tenant_key, route_identity)
+   );
+   CREATE TABLE IF NOT EXISTS <message_correlations> (
+     provider TEXT NOT NULL, provider_account_id TEXT NOT NULL, provider_message_id TEXT NOT NULL,
+     tenant_key TEXT NOT NULL, channel TEXT NOT NULL, notification_id TEXT NOT NULL,
+     delivery_id TEXT NOT NULL, recipient_digest TEXT NOT NULL, scope TEXT NOT NULL,
+     created_at TIMESTAMPTZ NOT NULL,
+     PRIMARY KEY (provider, provider_account_id, provider_message_id)
+   );
+   CREATE TABLE IF NOT EXISTS <webhook_dedupe> (
+     provider TEXT NOT NULL, event_id TEXT NOT NULL, seen_at TIMESTAMPTZ NOT NULL,
+     PRIMARY KEY (provider, event_id)
+   );
+   ```
+
+#### 4.5.2 Tenant-Scoped Authority, Versioned Address Resolution, Distributed Wallet Holds & Channel-Specific Archive Policy
+
+- **Tenant-Scoped Authority & Versioned Address Resolution:**
+  ```ts
+  export interface RecipientAuthorityInput {
+    readonly tenantKey: string;
+    readonly recipientKey: string;
+    readonly channel: 'email' | 'sms';
+    readonly owner: AddressChannelOwner;
+    readonly now: Temporal.Instant;
+  }
+
+  export interface RecipientAuthorityVerifierPort {
+    readonly verifyRecipientAuthority: (
+      input: RecipientAuthorityInput,
+      signal?: AbortSignal,
+    ) => Promise<
+      | { readonly authorized: true; readonly effectiveExpiresAt?: Temporal.Instant }
+      | {
+        readonly authorized: false;
+        readonly reason:
+          | 'session_revoked'
+          | 'session_expired'
+          | 'membership_removed'
+          | 'grant_revoked'
+          | 'authority_unavailable';
+      }
+    >;
+  }
+
+  export interface ResolvedChannelAddress {
+    readonly address: string; // canonical email or E.164 phone
+    readonly verified: boolean;
+    readonly locale?: string;
+    /** Stable version/etag or updatedAt instant proving ownership continuity across ambiguous retries. */
+    readonly ownershipVersion: string;
+  }
+
+  export interface RecipientChannelAddressResolverPort {
+    readonly resolveAddress: (
+      input: {
+        readonly tenantKey: string;
+        readonly recipientKey: string;
+        readonly owner: AddressChannelOwner;
+        readonly channel: 'email' | 'sms';
+      },
+      signal?: AbortSignal,
+    ) => Promise<ResolvedChannelAddress | undefined>;
+  }
   ```
-- **Address-Channel Processor Execution Path (`processor.ts`):**
-  When `intent.channel === 'email' || intent.channel === 'sms'`:
-  1. Check archived-notification guard (`#2908`) and `expiresAt`.
-  2. Verify live recipient authority via `RecipientAuthorityVerifierPort.verifyRecipientAuthority(intent.recipientOwner, now, signal)` (optional extension on `TargetAuthorityVerifierPort` — no push `NotificationBindingRecord` required; fails closed to `suppressed/session_or_grant_expired` or `authority_unavailable`).
-  3. Resolve recipient address via `RecipientChannelAddressResolverPort.resolveAddress(intent.tenantKey, intent.recipientOwner, intent.channel, signal)`: missing → `suppressed/address_unavailable`; unverified when `requireVerifiedAddress !== false` → `suppressed/address_unverified`.
-  4. Check `NotificationSuppressionStorePort.isSuppressed({ tenantKey, channel, scope: 'notification', addressDigest: hmacDigest })` → if suppressed, settle terminal as `suppressed/recipient_suppressed`.
-  5. Evaluate quiet hours (when `intent.recipientOwner.type === 'principal' && intent.respectQuietHours`) and tenant staffed hours (`intent.respectTenantSchedule`).
-  6. Check tenant/provider wallet hold (`holdScope: 'tenant_provider'`) and scoped circuit breaker `(channel, provider, tenantKey)`. If wallet-held, defer to hold expiry **without incrementing `attemptCount`** (if `expiresAt` passes while held, settle `suppressed/ttl_expired`).
-  7. Check `NotificationRateBudgetPort`.
-  8. Transition `leased → sending` atomically, derive a bounded 64-char ASCII idempotency key `sha256Hex(`${tenantKey}:${channel}:${recipientKey}:${intent.idempotencyKey}`)` (guarantees `<= 255` chars even for long topic fan-out keys!), invoke the registered channel adapter, map outcome, scrub `channelPayload` on settlement, and append a redacted `DeliveryLedgerEntry`.
+- **Distributed Provider Wallet Holds (`NotificationProviderHoldPort`):**
+  - Scoped to `{ channel, provider, tenantKey, routeIdentity }` (distinct from push's `CircuitBreakerScope`).
+  - Methods: `checkHold(scope, now)`, `activateHold(scope, { reasonCode, until, now })` (concurrent `402`s coalesce via `max(existing.until, until)`), `releaseHold(scope, now)` (operator release after wallet top-up). Default hold duration when provider omits `Retry-After`: `15 minutes` (`defaultWalletHoldMs`).
+  - Dedicated fenced `settleWalletHold` transition on `NotificationOutboxStorePort`: transitions `sending → deferred`, increments `attemptCount` for monotonic ledger auditing while leaving `retryBudgetUsed` unchanged, and schedules `nextAttemptAt = holdUntil` (if `expiresAt <= holdUntil`, settles `suppressed/ttl_expired` cleanly).
+- **Channel-Specific Archive Cancellation Policy (Preserving `cancelPendingPush`):**
+  - `NotificationInboxStorePort.archive(scope, ids, archivedAt, signal, options)` keeps `cancelPendingPush?: boolean` (default `true`) strictly scoped to `channel = 'push'`.
+  - Adds additive `cancelPendingChannels?: readonly ('push' | 'email' | 'sms')[]`: when omitted, equals `cancelPendingPush === false ? [] : ['push']`.
+  - Both KV and PostgreSQL `cancelPendingForNotification` filter by `channels` (never cancelling `email`/`sms` when only `cancelPendingPush` was requested!).
+  - `processor.ts`'s archive guard likewise suppresses `email`/`sms` on archived items ONLY when the deployment's `archiveSuppressesChannels` includes that channel (default `['push']`, matching existing push behavior). Unarchive never resurrects already-cancelled terminal intents.
+- **Per-Channel Quiet Hours, Topic Fanout & Non-Delivery Processor Inventory:**
+  - Defaults: `push` (`respectQuietHours: true, deferOutsideWindow: false`), `email` (`respectQuietHours: false, deferOutsideWindow: true` when opted in), `sms` (`respectQuietHours: true, deferOutsideWindow: true`).
+  - Topic fan-out DTO (`gateway.ts:403–415`) preserves `respectQuietHours?: boolean` and `deferOutsideWindow?: boolean` as **optional (unset)** so fan-out expansion resolves per-channel defaults independently for `push`, `email`, and `sms`.
+  - Abandoned-send reaper (`processor.ts:720–739`) reads `intent.channel ?? 'push'` and `intent.auditRecipientDigest` (persisted pre-handoff) instead of hardcoding `'push'` and re-hashing `bindingId`.
+  - `SendNotificationReceipt` preserves `queuedPushCount` strictly for push intents and adds `queuedByChannel?: Readonly<Partial<Record<'push' | 'email' | 'sms', number>>>`.
+  - `NotificationLedgerStorePort.list` widens `channel?: NotificationChannel`.
+- **Tenant-Bound Webhook Correlation & Hierarchical Suppression Scope:**
+  - Verified webhook events MUST correlate `(provider, providerAccountId, providerMessageId)` against `<message_correlations>` before writing suppressions or appending receipt ledger entries; uncorrelated or cross-tenant events are quarantined with zero state mutation.
+  - Suppression hierarchy:
+    - `bounced_hard` suppresses `marketing`, `notification`, and `transactional` (dead mailbox; never suppresses `auth_secret`).
+    - `complained` and `opt_out` suppress `marketing` and `notification` (leaving `transactional` legal/billing receipts unaffected unless host opts in, and never suppressing `auth_secret`).
+  - Webhook replay dedupe uses `<webhook_dedupe>` (KV/PG) + monotonic terminal-state precedence (late `queued`/`provider_accepted` never regresses `delivered`/`bounced_hard`).
 
-#### 4.5.2 Per-Channel Quiet Hours & Deferral Defaults
+#### 4.5.3 Complete `DeliveryOutcome`, Receipt Ledger & Exhaustive Mapping Table
 
-| Channel | Default `respectQuietHours` | Default `deferOutsideWindow` | Rationale |
-| --- | :---: | :---: | --- |
-| `push` | `true` | `false` | Preserves RFC 0020 behavior verbatim (clamps TTL / suppresses late wake). |
-| `email` | `false` | `true` (when opted into quiet hours) | Emails do not wake sleeping devices; opting a category/dispatch into quiet hours defers to the next open window rather than dropping silently. |
-| `sms` | `true` | `true` | SMS wakes phones like push, so default behavior defers until the next open window rather than dropping silently. |
+**Additive Deltas to `packages/plugin-notifications-core/src/domain/delivery/types.ts` & `domain/target/types.ts`:**
+- `DeliveryOutcome` `accepted`: `httpStatus?: number`, `relayOrigin?: string`, `smtpCode?: number`, `segmentCount?: number`, `encoding?: 'gsm7' | 'ucs2'`.
+- `DeliveryOutcome` `rate_limited`: `relayOrigin?: string`.
+- `DeliveryOutcome` `payload_too_large`: `actualBytes?: number`, `maxBytes?: number` (optional when HTTP `413` omits bounds).
+- `DeliveryOutcome` `transient_error`: `holdScope?: 'message' | 'tenant_provider'`, `smtpCode?: number`.
+- `DeliveryOutcome` `ambiguous_outcome`: `reasonCode` adds `'http_408' | 'http_5xx' | 'smtp_post_data_disconnect' | 'unparseable_success_response' | 'conflict_unverified' | 'unknown_transport_status' | 'unknown_ambiguous_reason'`; adds optional `retryPolicy`, `providerMessageId`, `clientMessageId`.
+- `DeliveryOutcome` `suppressed`: `reason` adds `'recipient_suppressed' | 'address_unavailable' | 'address_unverified' | 'provider_wallet_hold' | 'recipient_erased'`.
+- **Receipt Ledger Union:** `export type DeliveryReceiptStatus = 'delivered' | 'bounced_hard' | 'bounced_soft' | 'complained' | 'undelivered' | 'opt_out' | 'expired';` and `export type DeliveryLedgerOutcomeStatus = DeliveryOutcome['status'] | DeliveryReceiptStatus;`. `DeliveryLedgerEntry` widens `outcomeStatus: DeliveryLedgerOutcomeStatus` and adds optional `entryKind?: 'attempt' | 'receipt'` (default `'attempt'`), `providerMessageId?: string`, and `segmentCount?: number`.
 
-#### 4.5.3 Exact `TransportSendOutcome` → `DeliveryOutcome` Mapping & `DeliveryOutcome` Deltas
-
-Required additive deltas to `DeliveryOutcome` (`packages/plugin-notifications-core/src/domain/delivery/types.ts`):
-- On `accepted`: make `httpStatus?: number` and `relayOrigin?: string` optional; add optional `smtpCode?: number`, `segmentCount?: number`, `encoding?: 'gsm7' | 'ucs2'`.
-- On `transient_error`: add optional `holdScope?: 'message' | 'tenant_provider'` and `smtpCode?: number`.
-- On `ambiguous_outcome.reasonCode`: widen union with `'http_408' | 'http_5xx' | 'smtp_post_data_disconnect' | 'unparseable_success_response' | 'conflict_unverified' | 'unknown_transport_status'`; add optional `retryPolicy` and `clientMessageId`.
-- On `suppressed.reason`: widen union with `'recipient_suppressed' | 'address_unavailable' | 'address_unverified' | 'provider_wallet_hold'`.
-- On `DeliveryLedgerEntry`: add optional `providerMessageId?: string` and `segmentCount?: number` (ledger remains strictly append-only; delivery webhooks append correlated status events and update `NotificationSuppressionStorePort`, never mutating prior ledger rows).
-
-| Layer 1 `TransportSendOutcome` | Layer 2 `DeliveryOutcome` | Outbox Transition |
+| Layer 1 `TransportSendOutcome` (`status` / `reasonCode`) | Layer 2 `DeliveryOutcome` | Outbox Transition |
 | --- | --- | --- |
-| `provider_accepted` | `accepted` (`providerMessageId`, `httpStatus?`, `smtpCode?`, `segmentCount?`, `encoding?`) | `accepted` (scrub `channelPayload`) |
-| `transient_error` (`rate_limited`) | `rate_limited` (`httpStatus: 429`, `retryAfter?`) | Retry w/ backoff (same key) |
-| `transient_error` (`wallet_exhausted` / `quota_exhausted`) | `transient_error` (`reasonCode`, `holdScope: 'tenant_provider'`, `retryAfter?`) | Defer under scoped tenant/provider hold **without incrementing `attemptCount`** (expires cleanly at `expiresAt`) |
-| `transient_error` (`idempotency_in_flight` / `smtp_tempfail` / `network_pre_handoff` / `provider_unavailable`) | `transient_error` (`reasonCode`, `retryAfter?`, `httpStatus?`, `smtpCode?`) | Retry w/ backoff (same key) |
-| `failed` (`suppressed_recipient`) | `suppressed` (`reason: 'recipient_suppressed'`) | `terminal` |
-| `failed` (`expired_before_handoff`) | `suppressed` (`reason: 'ttl_expired'`) | `terminal` |
-| `failed` (`attachment_too_large`) | `payload_too_large` (`actualBytes`, `maxBytes`) | `terminal` |
-| `failed` (`invalid_recipient` / `provider_rejected` / `policy_rejected` / `idempotency_payload_mismatch`) | `invalid_target` (`attribution: 'target'`, `reasonCode`) | `terminal` |
-| `failed` (`segment_limit_exceeded` / `encoding_rejected` / `header_injection` / `invalid_sender_id`) | `invalid_target` (`attribution: 'payload'`, `reasonCode`) | `terminal` |
-| `failed` (`from_domain_unverified`) | `invalid_config` (`attribution: 'credential'`, `reasonCode`) | `terminal` + breaker |
-| `invalid_config` (`*`) | `invalid_config` (`attribution: 'credential'`, `reasonCode`) | `terminal` + breaker |
-| `ambiguous` (`*`) | `ambiguous_outcome` (`reasonCode`, `retryPolicy`, `clientMessageId?`) | Quarantine in `ambiguous`. Retry under same key ONLY when `outcome.retryPolicy === 'same_idempotency_key_only' && intent.allowAmbiguousRetry && now < createdAt + idempotencyWindow`. NEVER auto-fail over; `'manual_or_webhook_only'` never auto-retries. |
-| Unknown future Layer 1 status | `ambiguous_outcome` (`reasonCode: 'unknown_transport_status'`) | Quarantine in `ambiguous` |
+| `provider_accepted` | `accepted` (`providerMessageId`, `httpStatus?`, `smtpCode?`, `segmentCount?`, `encoding?`) | `accepted` + write correlation + scrub `channelPayload` |
+| `transient_error` / `rate_limited` | `rate_limited` (`httpStatus: 429`, `retryAfter?`) | Retry w/ backoff (same key) |
+| `transient_error` / `wallet_exhausted` or `quota_exhausted` | `transient_error` (`reasonCode`, `holdScope: 'tenant_provider'`, `retryAfter?`) | `settleWalletHold` + activate `NotificationProviderHoldPort` (preserves `retryBudgetUsed`) |
+| `transient_error` / `idempotency_in_flight`, `smtp_tempfail`, `network_pre_handoff`, `provider_unavailable` | `transient_error` (`reasonCode`, `retryAfter?`, `httpStatus?`, `smtpCode?`) | Retry w/ backoff (same key) |
+| `transient_error` / *(unknown future `reasonCode`)* | `transient_error` (`reasonCode: 'unknown_transient_reason'`, `holdScope: 'message'`) | Retry w/ backoff (same key) |
+| `failed` / `suppressed_recipient` | `suppressed` (`reason: 'recipient_suppressed'`) | `terminal` + scrub |
+| `failed` / `expired_before_handoff` | `suppressed` (`reason: 'ttl_expired'`) | `terminal` + scrub |
+| `failed` / `attachment_too_large` | `payload_too_large` (`actualBytes?`, `maxBytes?`) | `terminal` + scrub |
+| `failed` / `invalid_recipient`, `provider_rejected`, `policy_rejected`, `idempotency_payload_mismatch` | `invalid_target` (`attribution: 'target'`, `reasonCode`) | `terminal` + scrub |
+| `failed` / `segment_limit_exceeded`, `encoding_rejected`, `header_injection`, `invalid_sender_id` | `invalid_target` (`attribution: 'payload'`, `reasonCode`) | `terminal` + scrub |
+| `failed` / `from_domain_unverified` | `invalid_config` (`attribution: 'credential'`, `reasonCode`) | `terminal` + breaker + scrub |
+| `failed` / *(unknown future `reasonCode`)* | `invalid_target` (`attribution: 'target'`, `reasonCode: 'unknown_failed_reason'`) | `terminal` + scrub |
+| `invalid_config` / *(known or unknown `reasonCode`)* | `invalid_config` (`attribution: 'credential'`, known or `'unknown_config_reason'`) | `terminal` + breaker + scrub |
+| `ambiguous` / *(known or unknown `reasonCode`)* | `ambiguous_outcome` (known or `'unknown_ambiguous_reason'`, `retryPolicy`, `providerMessageId?`, `clientMessageId?`) | Quarantine w/ `DeliveryRecoveryRecord`. Auto-retry ONLY if `retryPolicy === 'same_idempotency_key_only' && allowAmbiguousRetry && idempotencyRetryDeadline && now < idempotencyRetryDeadline && routeIdentity/fingerprint match`. |
+| *(unknown future top-level `status`)* | `ambiguous_outcome` (`reasonCode: 'unknown_transport_status'`, `retryPolicy: 'manual_or_webhook_only'`) | Quarantine w/ `DeliveryRecoveryRecord` |
 
-#### 4.5.4 Forward-Compatible Structural Bridges (`@netscript/plugin-notifications-core/channels`)
+#### 4.5.4 Complete Structural Bridge Declarations (`@netscript/plugin-notifications-core/channels`)
 
-To prevent Layer 1 `reasonCode` additions from breaking compilation against an older `@netscript/plugin-notifications-core` under non-bivariant arrow properties:
-- `EmailTransportLike` and `SmsTransportLike` accept `reasonCode: string` (open string) and map unrecognized future statuses conservatively to `ambiguous_outcome` (`unknown_transport_status`).
-- A workspace compile-time type-test asserts `EmailTransportPort` is assignable to `EmailTransportLike` and `SmsTransportPort` is assignable to `SmsTransportLike`.
-- `channelAdapters` on `CreateNotificationGatewayOptions` and `CreateNotificationProcessorOptions` takes `readonly RegisteredChannelAdapter[]` where `type RegisteredChannelAdapter = EmailChannelAdapter | SmsChannelAdapter` (non-generic discriminated union, avoiding contravariant generic array conflicts). **At most one adapter per channel** (`'email'` / `'sms'`) is permitted; duplicate channels throw at construction (per-tenant provider selection lives inside `createTenantEmailRouter` / `createTenantSmsRouter`).
+```ts
+export interface EmailProjection {
+  readonly subject: string;
+  readonly text: string;
+  readonly html?: string;
+  readonly replyTo?: { readonly email: string; readonly name?: string };
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly tags?: Readonly<Record<string, string>>;
+}
 
-#### 4.5.5 Complete `contracts/v1` Wire Schema & Preferences Inventory
+export interface SmsProjection {
+  readonly text: string;
+  readonly category?: 'transactional' | 'marketing';
+  readonly from?: string;
+  readonly maxSegments?: number;
+  readonly allowUcs2?: boolean;
+}
 
-Every closed `['in_app', 'push']` schema in `packages/plugin-notifications-core/src/contracts/v1/schemas.ts` is updated consistently:
+/** Forward-compatible structural email transport contract (open `reasonCode: string`, contravariant-safe input). */
+export interface EmailTransportLike {
+  readonly provider: string;
+  readonly routeIdentity: string;
+  readonly capabilities: {
+    readonly providerIdempotencyKey: boolean;
+    readonly idempotencyWindow?: Temporal.Duration;
+    readonly statusReadback: boolean;
+    readonly signedWebhooks: boolean;
+  };
+  readonly send: (
+    message: {
+      readonly idempotencyKey: string;
+      readonly tenantKey?: string;
+      readonly from: { readonly email: string; readonly name?: string };
+      readonly to: readonly { readonly email: string; readonly name?: string }[];
+      readonly replyTo?: { readonly email: string; readonly name?: string };
+      readonly subject: string;
+      readonly text: string;
+      readonly html?: string;
+      readonly headers?: Readonly<Record<string, string>>;
+      readonly tags?: Readonly<Record<string, string>>;
+      readonly locale?: string;
+      readonly suppressionScope?: 'marketing' | 'notification' | 'transactional';
+      readonly sensitivity?: 'standard' | 'auth_secret';
+      readonly expiresAt?: Temporal.Instant;
+      readonly correlationId?: string;
+    },
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<StructuralTransportOutcome>;
+}
+
+/** Forward-compatible structural SMS transport contract (`category` required to guarantee contravariant assignability). */
+export interface SmsTransportLike {
+  readonly provider: string;
+  readonly routeIdentity: string;
+  readonly capabilities: {
+    readonly providerIdempotencyKey: boolean;
+    readonly idempotencyWindow?: Temporal.Duration;
+    readonly statusReadback: boolean;
+    readonly signedWebhooks: boolean;
+  };
+  readonly send: (
+    message: {
+      readonly idempotencyKey: string;
+      readonly tenantKey?: string;
+      readonly from: string;
+      readonly to: string;
+      readonly text: string;
+      readonly category: 'transactional' | 'otp' | 'marketing';
+      readonly maxSegments?: number;
+      readonly allowUcs2?: boolean;
+      readonly suppressionScope?: 'marketing' | 'notification' | 'transactional';
+      readonly sensitivity?: 'standard' | 'auth_secret';
+      readonly expiresAt?: Temporal.Instant;
+      readonly correlationId?: string;
+    },
+    options?: { readonly signal?: AbortSignal },
+  ) => Promise<StructuralTransportOutcome & { readonly segmentCount?: number; readonly encoding?: 'gsm7' | 'ucs2' }>;
+}
+
+export type StructuralTransportOutcome =
+  | {
+    readonly status: 'provider_accepted';
+    readonly provider: string;
+    readonly routeIdentity: string;
+    readonly providerMessageId: string;
+    readonly idempotencyKey: string;
+    readonly acceptedAt: Temporal.Instant;
+    readonly httpStatus?: number;
+    readonly smtpCode?: number;
+  }
+  | {
+    readonly status: 'transient_error';
+    readonly provider: string;
+    readonly routeIdentity: string;
+    readonly reasonCode: string;
+    readonly preHandoff: true;
+    readonly rejectedBy: 'local' | 'provider';
+    readonly retryable: true;
+    readonly holdScope?: 'message' | 'tenant_provider';
+    readonly retryAfter?: Temporal.Duration;
+    readonly httpStatus?: number;
+    readonly smtpCode?: number;
+  }
+  | {
+    readonly status: 'failed';
+    readonly provider: string;
+    readonly routeIdentity: string;
+    readonly reasonCode: string;
+    readonly preHandoff: true;
+    readonly rejectedBy: 'local' | 'provider';
+    readonly retryable: false;
+    readonly httpStatus?: number;
+    readonly smtpCode?: number;
+    readonly actualBytes?: number;
+    readonly maxBytes?: number;
+    readonly segmentCount?: number;
+    readonly maxSegments?: number;
+  }
+  | {
+    readonly status: 'invalid_config';
+    readonly provider: string;
+    readonly routeIdentity: string;
+    readonly reasonCode: string;
+    readonly preHandoff: true;
+    readonly rejectedBy: 'local' | 'provider';
+    readonly retryable: false;
+    readonly httpStatus?: number;
+    readonly smtpCode?: number;
+  }
+  | {
+    readonly status: 'ambiguous';
+    readonly provider: string;
+    readonly routeIdentity: string;
+    readonly idempotencyKey: string;
+    readonly reasonCode: string;
+    readonly preHandoff: false;
+    readonly retryPolicy: 'same_idempotency_key_only' | 'reconcile_status_first' | 'manual_or_webhook_only';
+    readonly idempotencyWindow?: Temporal.Duration;
+    readonly providerMessageId?: string;
+    readonly clientMessageId?: string;
+    readonly httpStatus?: number;
+  };
+
+export interface EmailChannelAdapter {
+  readonly channel: 'email';
+  readonly provider: string;
+  readonly routeIdentity: string;
+  readonly sendNotification: (
+    input: {
+      readonly tenantKey: string;
+      readonly derivedIdempotencyKey: string;
+      readonly toEmail: string;
+      readonly projection: EmailProjection;
+      readonly locale?: string;
+      readonly expiresAt: Temporal.Instant;
+      readonly correlationId?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{
+    readonly outcome: DeliveryOutcome;
+    readonly routeIdentity: string;
+    readonly idempotencyWindow?: Temporal.Duration;
+  }>;
+}
+
+export interface SmsChannelAdapter {
+  readonly channel: 'sms';
+  readonly provider: string;
+  readonly routeIdentity: string;
+  readonly sendNotification: (
+    input: {
+      readonly tenantKey: string;
+      readonly derivedIdempotencyKey: string;
+      readonly toPhoneE164: string;
+      readonly projection: SmsProjection;
+      readonly expiresAt: Temporal.Instant;
+      readonly correlationId?: string;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{
+    readonly outcome: DeliveryOutcome;
+    readonly routeIdentity: string;
+    readonly idempotencyWindow?: Temporal.Duration;
+  }>;
+}
+
+/** Non-generic discriminated union preventing contravariant array conflicts; at most one adapter per channel. */
+export type RegisteredChannelAdapter = EmailChannelAdapter | SmsChannelAdapter;
+
+export declare function createEmailChannelAdapter(options: {
+  readonly transport: EmailTransportLike;
+  readonly defaultFrom: { readonly email: string; readonly name?: string };
+  readonly digestPepper: { readonly kind: 'env'; readonly name: string } | { readonly kind: 'file'; readonly path: string } | { readonly kind: 'handle'; readonly id: string };
+  readonly secrets: { readonly resolve: (ref: { readonly kind: 'env'; readonly name: string } | { readonly kind: 'file'; readonly path: string } | { readonly kind: 'handle'; readonly id: string }, signal?: AbortSignal) => Promise<string> };
+  readonly suppressionStore?: NotificationSuppressionStorePort;
+}): EmailChannelAdapter;
+
+export declare function createSmsChannelAdapter(options: {
+  readonly transport: SmsTransportLike;
+  readonly defaultFrom: string;
+  readonly digestPepper: { readonly kind: 'env'; readonly name: string } | { readonly kind: 'file'; readonly path: string } | { readonly kind: 'handle'; readonly id: string };
+  readonly secrets: { readonly resolve: (ref: { readonly kind: 'env'; readonly name: string } | { readonly kind: 'file'; readonly path: string } | { readonly kind: 'handle'; readonly id: string }, signal?: AbortSignal) => Promise<string> };
+  readonly suppressionStore?: NotificationSuppressionStorePort;
+}): SmsChannelAdapter;
+```
+
+#### 4.5.5 Complete `contracts/v1` Wire Schemas & Deep-Merge Preference Contract
+
+Every closed `['in_app', 'push']` surface is updated together across domain (`domain/target/types.ts`), projections (`server/projections.ts`), stores (`adapters/kv/mod.ts`, `adapters/postgres/mod.ts`), SDK (`sdk/mod.ts`), and `contracts/v1/schemas.ts`:
 1. `WireInboxItemSchema.deliveredChannels` → `z.array(z.enum(['in_app', 'push', 'email', 'sms']))`.
-2. `PreferencesOutputSchema.channels` & `.categories` → `{ in_app: z.boolean(), push: z.boolean(), email: z.boolean().optional(), sms: z.boolean().optional() }` (populated for channels declared on the active contract).
-3. `UpdatePreferencesInputSchema.channels` & `.categories` → `{ in_app: z.boolean().optional(), push: z.boolean().optional(), email: z.boolean().optional(), sms: z.boolean().optional() }` so legacy clients sending `{ in_app, push }` remain valid AND new clients sending `email`/`sms` are preserved (never stripped!).
-4. `ListLedgerInputSchema.channel` & `ListLedgerOutputSchema.entries[].channel` → `z.enum(['in_app', 'push', 'email', 'sms'])` (plus optional `providerMessageId` and `segmentCount` on output entries).
-5. `DispatchInputSchema.channels` → `z.array(z.enum(['in_app', 'push', 'email', 'sms'])).optional()`.
-
-**Consistent Missing-Key Preference Semantics (matching existing `gateway.ts:531`):**
-- When a channel key (`email` or `sms`) is absent in a persisted `InboxPreferencesDocument` (e.g. a legacy v1 record containing only `{ in_app, push }`), it is treated as **no explicit opt-out** (`!== false`), preserving exact parity with `gateway.ts:531`:
-  - Default channel set still comes from `category.defaultChannels` (so existing categories with `defaultChannels: ['in_app', 'push']` never start emailing users unexpectedly).
-  - An explicit `dispatch({ channels: ['email'] })` is suppressed ONLY if `globalMuted === true`, `channels.email === false`, or `categories[cat].email === false`.
-- **Locale Resolution Precedence (preserving `gateway.ts:487`):** `input.locale ?? storedPreferences.locale ?? channelAddressResolver.locale ?? tenantDefaultLocale` (explicit dispatch locale wins, then the user's explicit notification preference, then the directory/record locale `#2911`, then tenant default).
+2. **Three distinct preference shapes (preventing legacy opt-out erasure!):**
+   - `PersistedInboxPreferencesDocument`: `channels: Partial<Record<NotificationChannel, boolean>>` (`in_app` and `push` always present; `email?`, `sms?` optional); `categories: Record<string, Partial<Record<NotificationChannel, boolean>>>`.
+   - `InboxPreferencesPatch` / `UpdatePreferencesInputSchema`: every channel key optional (`in_app?`, `push?`, `email?`, `sms?`).
+   - **Per-channel category merge in BOTH KV (`kv/mod.ts:1961`) and PostgreSQL (`postgres/mod.ts:1868`):** `mergedCategories[cat] = { ...existing.categories[cat], ...patch.categories[cat] }` — NEVER shallow-replacing the category object, so a legacy client sending `{ in_app: true, push: false }` preserves a user's `sms: false` / `email: false` opt-out!
+   - `PreferencesOutputSchema` / `projectWirePreferences`: emits `{ in_app, push, email?, sms? }` populated for channels declared by the contract.
+3. `ListLedgerInputSchema.channel` & `ListLedgerOutputSchema.entries[].channel` → `z.enum(['in_app', 'push', 'email', 'sms'])` (plus optional `entryKind`, `providerMessageId`, `segmentCount`).
+4. `DispatchInputSchema.channels` → `z.array(z.enum(['in_app', 'push', 'email', 'sms'])).optional()`.
+5. **Missing-key rule & Locale precedence:** Missing channel key in persisted preferences = no explicit opt-out (`!== false`, matching `gateway.ts:531`); default channels remain driven by `category.defaultChannels`. Locale precedence preserves `gateway.ts:487`: `input.locale ?? storedPreferences.locale ?? channelAddressResolver.locale ?? tenantDefaultLocale`.
 
 ---
 
 ### 4.6 Conformance Testing Kits (`./testing`)
 
-- **`verifyEmailTransportConformance(factory)`:** Verifies required `idempotencyKey`, RFC 5322 `ftext` + case-insensitive forbidden headers + CR/LF/NUL rejection across all fields, `.invalid` refusal (`preHandoff: true`, `rejectedBy: 'local'`), `verifiedFromDomains` enforcement, attachment size cap (`actualBytes`, `maxBytes`), `expiresAt` pre-handoff refusal, `402` (`wallet_exhausted`, `holdScope: 'tenant_provider'`), `409` payload-mismatch vs in-flight vs unverified, `421` (`wrong_region`), `429` `Retry-After`, `301`/`302`/`307`/`308` redirect trap (`0` redirected requests), 64 KiB cap, pre-write abort (`network_pre_handoff`) vs post-write abort (`ambiguous`), zero provider failover on `ambiguous`, zero raw secret/email/body leakage in errors/outcomes, and `sensitivity: 'auth_secret'` capture redaction.
-- **`verifySmsTransportConformance(factory)`:** Verifies E.164 validation, alphanumeric sender ID (1–11 ASCII alnum w/ >=1 letter), GSM-7 normalization (`ê`, `—`, `œ`, `ç` policy, nbsp) + extension-table boundary splitting (`152+2` → 2 segments) + UCS-2 surrogate-pair boundary splitting (`66+2` → 2 segments), `allowUcs2: false` (`encoding_rejected`), `maxSegments` (`segment_limit_exceeded`), WebOTP `@host #code` formatting, Bird `text` (never `body`) & `Idempotency-Key` wire contract, Twilio `21211`/`21610`/`21408` + `X-Twilio-Signature` + inbound `STOP` opt-out, `402`/`421`/`429`/redirect/64 KiB/ambiguous invariants, and keyed HMAC-SHA-256 redaction.
+- **`verifyEmailTransportConformance(factory)`:** Verifies required `idempotencyKey`, RFC 5322 `ftext` + case-insensitive duplicate & forbidden headers + CR/LF/NUL rejection, `.invalid` refusal (`preHandoff: true`, `rejectedBy: 'local'`), `verifiedFromDomains`, attachment size cap, `expiresAt` pre-handoff refusal, `402` (`wallet_exhausted`, `holdScope: 'tenant_provider'`), Resend `409` (`invalid_idempotent_request` vs `concurrent_idempotent_requests` vs unverified), `421` (`wrong_region`), `429` `Retry-After`, `301`/`302`/`307`/`308` redirect trap (`0` redirected requests), 64 KiB cap, pre-terminator vs mid/post-terminator abort, zero provider failover on `ambiguous`, keyed HMAC redaction, and `sensitivity: 'auth_secret'` capture redaction.
+- **`verifySmsTransportConformance(factory)`:** Verifies E.164, alphanumeric sender ID (1–11 ASCII alnum w/ >=1 letter), GSM-7 normalization + single-segment (`152+2=154` → 1, `66+2=68` → 1) AND genuine multipart boundary splitting (`152+2+152=306` → 3, `66+2+66=134` → 3), `allowUcs2: false` (`encoding_rejected`), `maxSegments`, WebOTP `@host #code`, Bird `text` & `Idempotency-Key` wire contract, Twilio `21211`/`21610`/`21408` + `X-Twilio-Signature` + inbound `STOP` (`From` as subscriber!), `402`/`421`/`429`/redirect/64 KiB/ambiguous invariants, and keyed HMAC redaction.
+- **Layer 2 Workspace Verification Gates:** Compile-time `strictFunctionTypes` + `isolatedDeclarations` assignability fixtures (`EmailTransportPort` → `EmailTransportLike`, `SmsTransportPort` → `SmsTransportLike`), exhaustive `DeliveryOutcome` mapping fixtures, KV & PG erasure race tests (claim → resolve → markSending → settle), atomic KV journal chunk deletion tests, legacy-client preference opt-out preservation tests, topic/direct quiet-hours parity tests, and `wallet_exhausted` hold retry-budget preservation tests.
 
 ---
 
 ## Drawbacks
 
-1. **Two new JSR packages to provision and maintain:** `@netscript/channel-email` and `@netscript/channel-sms` require one-time JSR package creation and GitHub OIDC workflow linking before canary publication, plus ongoing maintenance against Resend, Bird, and Twilio APIs.
-2. **In-house pure-Deno SMTP client (~450–550 LoC):** Requires rigorous adherence to RFC 5321/5322/3207/4954 (STARTTLS buffer discard, line canonicalization before dot-stuffing, quoted-printable/base64 MIME, multiline reply parsing, per-phase timeouts). Mitigated by scoping to outbound TLS relay submission and testing against both deterministic `SmtpSocketConnector` fixtures and a real local SMTP sink.
-3. **Small shared type surface (~70 LoC) across both transport packages:** Keeping `@netscript/channel-email` and `@netscript/channel-sms` independent avoids introducing a 3rd micro-package, at the cost of verifying structural alignment via workspace type-tests.
+1. **Two new JSR packages to provision and maintain:** `@netscript/channel-email` and `@netscript/channel-sms` require one-time JSR package creation and GitHub OIDC workflow linking before canary publication.
+2. **In-house pure-Deno SMTP client (~450–550 LoC):** Requires strict adherence to RFC 5321/5322/3207/4954 (STARTTLS buffer discard, canonicalization before dot-stuffing, quoted-printable/base64, multiline parsing, header folding, conservative terminator-write ambiguity). Mitigated by confining scope to outbound TLS relay submission and testing against `SmtpSocketConnector` fixtures and a real local SMTP sink.
+3. **Small shared type surface (~70 LoC) across both packages:** Verified continuously by workspace compile-time assignability tests.
 
 ---
 
@@ -1098,12 +1428,12 @@ Every closed `['in_app', 'push']` schema in `packages/plugin-notifications-core/
 
 | Alternative | Why Considered | Why Rejected (or Deferred) |
 | --- | --- | --- |
-| **Tie Email/SMS adapters directly to `NotificationChannelAdapterPort`** | Smaller initial API surface (`#2892`'s original sketch). | Rejected by all three consumers: blocks Better-Auth passwordless sign-in, Ledgerline non-principal billing mail, and Garage Booking account-free customer messages from adopting the transports. |
-| **One package per provider (`@netscript/email-smtp`, `@netscript/email-resend`, `@netscript/email-bird`, `@netscript/sms-bird`, `@netscript/sms-twilio`)** | Matches `@netscript/push-webpush` / `@netscript/push-fcm` per-provider split. | Push protocols are self-contained cryptographic stacks (RFC 8291 VAPID vs FCM OAuth2 RS256); email/SMS HTTP adapters are thin ~180 LoC fetch clients sharing one port, validator, MIME/GSM-7 engine, and conformance kit. Shipping 2 packages with tree-shakeable provider subpaths (`./smtp`, `./resend`, `./bird`, `./twilio`) avoids provisioning and versioning 5–7 JSR packages while preserving identical tree-shaking. |
-| **Type-only JSR import from `plugin-notifications-core` to `@netscript/channel-*` instead of structural bridges** | Direct nominal type reuse without `*Like` interfaces. | Couples `plugin-notifications-core`'s JSR dependency metadata to optional channel packages and breaks forward compatibility when Layer 1 adds a `reasonCode`. Structural `*Like` interfaces with open `reasonCode: string` + workspace assignability tests keep `plugin-notifications-core` standalone and forward-compatible. |
-| **Add a 3rd shared package `@netscript/messaging-core`** | Eliminates ~70 LoC of shared outcome/secret-ref types. | Premature micro-package under Doctrine Archetype 2; TypeScript structural typing makes the two outcome unions interoperable directly, and 2 JSR packages are simpler to provision than 3. |
-| **Wrap `npm:nodemailer` for SMTP** | Mature Node library. | Pulls heavy Node compatibility shims (`net`, `tls`, `dns`, `fs`, `child_process`), reads ambient `process.env`, uses ambient `Date`, and forced `eis-etl` into a subprocess sandbox. Pure Deno TLS preserves `--allow-net=<relay>:<port>` and zero npm runtime deps. |
-| **Automatic live failover on `ambiguous`** | High-availability intuition. | Explicitly prohibited by Garage Booking and `eis-etl`: an `ambiguous` timeout/reset may already have been accepted by Provider A; failing over duplicates customer invoices, booking alerts, or SMS charges. |
+| **Tie Email/SMS adapters directly to `NotificationChannelAdapterPort`** | Smaller initial surface. | Rejected by all three consumers: blocks Better-Auth passwordless sign-in, Ledgerline non-principal billing mail, and Garage Booking account-free customer messages. |
+| **One package per provider (`@netscript/email-smtp`, etc.)** | Matches `@netscript/push-webpush` / `@netscript/push-fcm`. | Email/SMS HTTP adapters are thin ~180 LoC fetch clients sharing one port, validator, MIME/GSM-7 engine, and conformance kit. Two packages with tree-shakeable provider subpaths avoid 5–7 JSR packages while preserving tree-shaking. |
+| **Type-only JSR import from `plugin-notifications-core` to `@netscript/channel-*`** | Direct nominal type reuse. | Couples `plugin-notifications-core`'s JSR metadata to optional channel packages and breaks forward compatibility when Layer 1 adds a `reasonCode`. Structural `*Like` interfaces with open `reasonCode: string` + compile-time assignability tests keep `plugin-notifications-core` independent and forward-compatible. |
+| **Add a 3rd shared package `@netscript/messaging-core`** | Eliminates ~70 LoC of shared types. | Premature micro-package under Doctrine Archetype 2; TypeScript structural typing makes the two outcome unions interoperable directly. |
+| **Wrap `npm:nodemailer` for SMTP** | Mature Node library. | Pulls heavy Node compatibility shims, ambient `process.env`, and ambient `Date`, forcing `eis-etl` into a subprocess sandbox. Pure Deno TLS preserves `--allow-net=<relay>:<port>` and zero npm runtime deps. |
+| **Automatic live failover on `ambiguous`** | High-availability intuition. | Explicitly prohibited by Garage Booking and `eis-etl`: risks duplicate customer invoices, booking alerts, or SMS charges. |
 | **Ship Slack / Teams / Discord / Telegram / Webhook in this RFC** | Listed in `#2892` long-term scope. | Zero immediate consumer evidence compared to Email & SMS; remains deferred. |
 
 ---
@@ -1113,21 +1443,22 @@ Every closed `['in_app', 'push']` schema in `packages/plugin-notifications-core/
 - **Breaking changes for existing runtime applications:** **None** when continuing to use `in_app` and `push` only.
 - **Additive TypeScript / Wire Union Widenings (impacting strict exhaustive consumers):**
   - `NotificationChannel` widens from `'in_app' | 'push'` to `'in_app' | 'push' | 'email' | 'sms'`.
-  - `DeliveryOutcome` widens `accepted` (`httpStatus?`, `relayOrigin?`), `ambiguous_outcome.reasonCode`, and `suppressed.reason`.
-  - `DeliveryIntentRecord` becomes a discriminated union over `channel?: 'push' | 'email' | 'sms'` (legacy v1 push rows without `channel` remain valid).
-  - `contracts/v1` output schemas (`WireInboxItemSchema.deliveredChannels`, `ListLedgerOutputSchema.entries[].channel`) widen enum outputs to include `'email'` and `'sms'`; strict older API clients validating closed response enums should upgrade before a server enables `email`/`sms` channels.
-  - PostgreSQL schema applies idempotent additive DDL (`ADD COLUMN IF NOT EXISTS`, `ALTER COLUMN binding_id DROP NOT NULL`, `CREATE TABLE IF NOT EXISTS ..._suppressions`).
+  - `DeliveryOutcome` widens `accepted` (`httpStatus?`, `relayOrigin?`), `rate_limited` (`relayOrigin?`), `payload_too_large` (`actualBytes?`, `maxBytes?`), `ambiguous_outcome.reasonCode`, and `suppressed.reason`.
+  - `DeliveryLedgerEntry.outcomeStatus` widens to `DeliveryOutcome['status'] | DeliveryReceiptStatus`.
+  - `DeliveryIntentRecord` becomes a discriminated union over `channel?: 'push' | 'email' | 'sms'`; `InboxPreferencesDocument` splits into persisted/patch/resolved shapes with optional `email`/`sms` keys.
+  - `contracts/v1` output schemas (`WireInboxItemSchema.deliveredChannels`, `ListLedgerOutputSchema.entries[].channel`) widen enum outputs; strict older clients validating closed enums should upgrade before a server enables `email`/`sms`.
+  - PostgreSQL schema applies idempotent additive DDL (`ADD COLUMN IF NOT EXISTS`, `ALTER COLUMN binding_id DROP NOT NULL`, `CREATE TABLE IF NOT EXISTS`).
 - **Consumer migration paths:**
-  - **Ledgerline (`#173`):** Adopt `@netscript/channel-email` directly for customer billing mail (`createTenantEmailRouter`, PostgreSQL outbox witness, attachment cap, `createCapturingEmailTransport`), Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/channel-sms` provider-reported `segmentCount` for metered billing.
-  - **`eis-etl`:** Replace its subprocess-sandboxed `nodemailer` sender with `@netscript/channel-email/smtp` under native Deno `--allow-net=<smtp-host>:<port>`.
-  - **Garage Booking:** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizer, webhook verifiers, and test sinks with `@netscript/channel-email` and `@netscript/channel-sms`, keeping booking-level consent, erasure, and domain quotas in application code.
+  - **Ledgerline (`#173`):** Adopt `@netscript/channel-email` directly for customer billing mail, Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/channel-sms` provider-reported `segmentCount` for metered billing.
+  - **`eis-etl`:** Replace its subprocess-sandboxed `nodemailer` sender with `@netscript/channel-email/smtp`.
+  - **Garage Booking:** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizer, webhook verifiers, and test sinks with `@netscript/channel-email` and `@netscript/channel-sms`.
 
 ---
 
 ## Prior Art
 
-- **Standards:** [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321.html) (SMTP), [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322.html) (IMF), [RFC 3207](https://www.rfc-editor.org/rfc/rfc3207.html) (STARTTLS), [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html) (SMTP AUTH), [RFC 2047](https://www.rfc-editor.org/rfc/rfc2047.html) (MIME Header Encoding), [RFC 2606](https://www.rfc-editor.org/rfc/rfc2606.html) (`.invalid`), ITU-T E.164, 3GPP TS 23.038 (GSM-7), [WICG WebOTP](https://wicg.github.io/web-otp/) & Apple Domain-Bound Codes (`@host #code`).
-- **Provider APIs:** Bird Platform API v1 (`eu1.platform.bird.com/v1/{email,sms}/messages`), Resend HTTP API v1 + Svix webhooks, Twilio Programmable Messaging REST API + `X-Twilio-Signature`.
+- **Standards:** [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321.html), [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322.html), [RFC 3207](https://www.rfc-editor.org/rfc/rfc3207.html), [RFC 4954](https://www.rfc-editor.org/rfc/rfc4954.html), [RFC 2047](https://www.rfc-editor.org/rfc/rfc2047.html), [RFC 2606](https://www.rfc-editor.org/rfc/rfc2606.html), ITU-T E.164, 3GPP TS 23.038 (GSM-7), [WICG WebOTP](https://wicg.github.io/web-otp/) & Apple Domain-Bound Codes (`@host #code`).
+- **Provider APIs:** [Resend Idempotency Keys](https://resend.com/docs/dashboard/emails/idempotency-keys) & Svix webhooks, Bird Platform API v1 (`eu1.platform.bird.com/v1/{email,sms}/messages`), [Twilio Messaging Webhooks](https://www.twilio.com/docs/messaging/guides/webhook-request) & `X-Twilio-Signature`.
 - **NetScript Precedents:** RFC 0020 (`rfcs/0020-notifications-push-inbox.md`), `@netscript/push-webpush`, `@netscript/plugin-notifications-core/postgres` (`#2902`), `#2908` (archive cancellation), `#2911` (locale outside request).
 
 ---
@@ -1136,23 +1467,21 @@ Every closed `['in_app', 'push']` schema in `packages/plugin-notifications-core/
 
 1. **RFC Ratification:** Review alongside companion RFC [`0000-auth-passwordless-delivery.md`](0000-auth-passwordless-delivery.md) (including consumer review from Ledgerline and Garage Booking) before owner acceptance and RFC numbering.
 2. **Slice 1 — Email (`@netscript/channel-email` + Layer 2 email bridge + `#2912`):**
-   - Implement `@netscript/channel-email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / KV codec v2 / PG additive DDL / suppression store / `./channels` email bridge / `contracts/v1` schema updates, and `#2912` PG-only service fix.
-   - Verify with `verifyEmailTransportConformance`, real loopback TLS SMTP test, Resend/Bird wire/402/409/421/redirect/64 KiB/ambiguous tests, PG atomic `withTransactionClient` + erasure tests, workspace structural assignability tests, `deno task arch:check`, `deno task quality:scan`, and `deno task publish:dry-run`.
+   - Implement `@netscript/channel-email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / `DeliveryRecoveryRecord` / atomic KV journal cleanup / byte-aware chunking / PG additive DDL / suppression & provider-hold & correlation stores / `./channels` email bridge / deep-merge preferences / `contracts/v1` schema updates, and `#2912` PG-only service fix.
+   - Pass all Layer 1 conformance + Layer 2 workspace verification gates (`deno task arch:check`, `deno task quality:scan`, `deno task publish:dry-run`).
    - One-time owner JSR package provisioning + OIDC link for `@netscript/channel-email`, followed by coordinated OIDC canary cut.
 3. **Slice 2 — SMS (`@netscript/channel-sms` + Layer 2 SMS bridge):**
    - Implement `@netscript/channel-sms` (`.`, `./text`, `./routing`, `./bird`, `./twilio`, `./webhooks`, `./testing`) and Layer 2 SMS bridge.
-   - Verify with `verifySmsTransportConformance`, GSM-7 extension-table & UCS-2 surrogate-pair boundary tests, WebOTP `@host #code` tests, Bird `text`/`Idempotency-Key`/`202`/`402`/`421` & Twilio `21211`/`21610`/`X-Twilio-Signature`/inbound `STOP` tests, `arch:check`, and `publish:dry-run`.
+   - Pass all SMS conformance, boundary-safe GSM-7/UCS-2, Bird/Twilio wire & webhook, and Layer 2 gates.
    - One-time owner JSR package provisioning + OIDC link for `@netscript/channel-sms`, followed by coordinated OIDC canary cut.
 
 ---
 
 ## Unresolved Questions
 
-1. **Exact package names before JSR provisioning:** Confirm `@netscript/channel-email` and `@netscript/channel-sms` (aligned with `#2892` and Garage Booking's request) versus shorter standalone names `@netscript/email` and `@netscript/sms` (since Layer 1's primary surface is standalone transport rather than a notification channel).
-2. **Bird `402` idempotency-key caching:** Confirm via live Bird `eu1` probe whether a `402` (wallet empty) response is cached by Bird against `Idempotency-Key` or leaves the key unconsumed for retry after wallet top-up.
-3. **Bird Email v1 & Webhook wire details (not yet live-probed in `#2892`):** Confirm against Bird Platform API v1 docs / `eu1` probe before freezing Slice 1/2 adapters: exact `POST /v1/email/messages` JSON body schema, `200` vs `202` response code, `GET /v1/email/messages/{id}` status path, `Retry-After` presence on Bird `429`, available non-`eu1` regional hostnames, and exact Bird webhook HMAC signature headers & payload envelope.
-4. **Resend idempotency window & `409` error codes:** Confirm Resend's exact `Idempotency-Key` TTL (documented ~24 h) and distinct `409` error codes for payload mismatch vs concurrent in-flight retry against live Resend API docs in Slice 1.
-5. **Local SMTP DKIM signing (`RFC 6376`):** Proposed default is relay-side DKIM in Slice 1 (matching all three consumers), leaving optional local DKIM signing for a future additive option.
+1. **Exact package names before JSR provisioning:** Confirm `@netscript/channel-email` and `@netscript/channel-sms` (aligned with `#2892` and Garage Booking's request) versus shorter standalone names `@netscript/email` and `@netscript/sms`.
+2. **Bird `402` idempotency-key caching & deduplication window:** Confirm via official Bird Platform API v1 docs / `eu1` probe: (a) whether `402` caches the `Idempotency-Key`, (b) Bird's exact key-retention duration, key scope, and `409` payload-mismatch behavior (gating `capabilities.idempotencyWindow`), and (c) Bird's exact Email `POST /v1/email/messages` JSON schema, `GET /v1/email/messages/{id}` status path, `Retry-After` on `429`, non-`eu1` regional hostnames, and webhook signature canonicalization (gating `capabilities.signedWebhooks`).
+3. **Local SMTP DKIM signing (`RFC 6376`):** Proposed default is relay-side DKIM in Slice 1 (matching all three consumers), leaving optional local DKIM signing for a future additive option.
 
 ---
 
