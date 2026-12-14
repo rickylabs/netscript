@@ -19,6 +19,9 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'auth-workos',
   'auth-better-auth',
   'auth-kv-oauth',
+  'plugin-notifications-core',
+  'push-webpush',
+  'push-fcm',
   'plugin-sagas-core',
   // `@netscript/cli` imports the frontend contribution contracts, which import the devtools core,
   // so local-source scaffolds copy both instead of resolving them from JSR.
@@ -44,6 +47,7 @@ export const SCAFFOLD_ENGINE_WORKSPACE_PACKAGES: Readonly<Record<string, readonl
 export const SCAFFOLD_CONNECTOR_PACKAGES = [
   'plugin-ai',
   'plugin-auth',
+  'plugin-notifications',
   'plugin-sagas',
   'plugin-streams',
   'plugin-triggers',

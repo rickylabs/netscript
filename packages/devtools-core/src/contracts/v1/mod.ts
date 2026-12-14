@@ -104,6 +104,7 @@ export type {
   DevToolsProcedureReference,
   DevToolsProcedureResult,
   DevToolsWindow,
+  NotificationsConsoleData,
   PluginDetailData,
   RunDetailData,
   SagasConsoleData,

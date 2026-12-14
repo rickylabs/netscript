@@ -1,0 +1,35 @@
+/**
+ * Target, endpoint generation, binding, inbox, preferences, outbox, and ledger domain exports.
+ *
+ * @module
+ */
+
+export { DEFAULT_TENANT_KEY, normalizeTenantKey } from './types.ts';
+export {
+  EARLY_404_GRACE_SECONDS,
+  evaluateEndpointOutcomeTransition,
+  PROBATION_404_RETIRE_WINDOW_SECONDS,
+} from './transitions.ts';
+
+export type {
+  DeliveryIntentRecord,
+  DeliveryIntentStatus,
+  DeliveryLedgerEntry,
+  InboxCounts,
+  InboxItemActionRecord,
+  InboxItemRecord,
+  InboxPreferencesDocument,
+  InboxPreferencesPatch,
+  InboxQuietHoursConfig,
+  InboxTabId,
+  NotificationBindingOwner,
+  NotificationBindingRecord,
+  NotificationBindingStatus,
+  NotificationPlatform,
+  NotificationRecipient,
+  PushEndpointRecord,
+  PushEndpointStatus,
+  RevokeBindingResult,
+} from './types.ts';
+
+export type { EndpointTransitionDecision, EndpointTransitionEvent } from './transitions.ts';

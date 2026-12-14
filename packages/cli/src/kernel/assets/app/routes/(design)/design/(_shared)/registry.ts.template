@@ -28,7 +28,7 @@ export const registryMeta = {
   'name': 'fresh-ui-foundation',
   'version': '0.1.0',
   'packageName': '@netscript/fresh-ui',
-  'total': 140,
+  'total': 156,
 } as const;
 
 export const registryCatalog: readonly RegistryCatalogItem[] = [
@@ -930,6 +930,102 @@ export const registryCatalog: readonly RegistryCatalogItem[] = [
     'layer': 2,
     'description':
       'Copy-owned declarative node-and-edge flow diagram styled with semantic Fresh UI tokens.',
+  },
+  {
+    'name': 'notification-styles',
+    'kind': 'style',
+    'layer': 2,
+    'description': 'Shared semantic styles for notification components.',
+  },
+  {
+    'name': 'notification-actions',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification actions for the notification inbox.',
+  },
+  {
+    'name': 'notification-bell',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification bell for the notification inbox.',
+  },
+  {
+    'name': 'notification-drawer',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification drawer for the notification inbox.',
+  },
+  {
+    'name': 'notification-feed',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification feed for the notification inbox.',
+  },
+  {
+    'name': 'notification-inbox',
+    'kind': 'block',
+    'layer': 3,
+    'description': 'Responsive inbox with standalone preferences and optional browser enrollment.',
+  },
+  {
+    'name': 'notification-item',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification item for the notification inbox.',
+  },
+  {
+    'name': 'notification-popover',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification popover for the notification inbox.',
+  },
+  {
+    'name': 'notification-preferences',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification preferences for the notification inbox.',
+  },
+  {
+    'name': 'notification-quiet-day',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification quiet day for the notification inbox.',
+  },
+  {
+    'name': 'notification-snooze-menu',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification snooze menu for the notification inbox.',
+  },
+  {
+    'name': 'notification-snooze-time-field',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification snooze time field for the notification inbox.',
+  },
+  {
+    'name': 'notification-tabs',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Notification tabs for the notification inbox.',
+  },
+  {
+    'name': 'push-device-list',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Push device list for the notification inbox.',
+  },
+  {
+    'name': 'push-permission-banner',
+    'kind': 'component',
+    'layer': 2,
+    'description': 'Push permission banner for the notification inbox.',
+  },
+  {
+    'name': 'notification-toast',
+    'kind': 'island',
+    'layer': 2,
+    'description': 'Notification toast for the notification inbox.',
   },
 ];
 

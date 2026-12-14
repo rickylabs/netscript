@@ -22,6 +22,16 @@ describe('resolvePluginPackageSpec', () => {
     assertEquals(resolved.jsrSpecifier, 'jsr:@netscript/plugin-ai');
   });
 
+  it('resolves the notifications bare aliases to @netscript/plugin-notifications', () => {
+    for (const alias of ['notifications', 'notification'] as const) {
+      const resolved = resolvePluginPackageSpec(alias);
+      assertEquals(resolved.source, 'bare-alias');
+      assertEquals(resolved.alias, alias);
+      assertEquals(resolved.packageSpecifier, '@netscript/plugin-notifications');
+      assertEquals(resolved.jsrSpecifier, 'jsr:@netscript/plugin-notifications');
+    }
+  });
+
   it('passes scoped package names through unchanged', () => {
     const resolved = resolvePluginPackageSpec('@acme/plugin-billing');
 

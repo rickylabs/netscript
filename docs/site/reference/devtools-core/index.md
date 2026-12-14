@@ -189,6 +189,7 @@ Each DevTools zone receives one typed, bounded data shape.
 | `SagasConsoleData` | interface | Data for `'sagas.console/v1'`: saga instances, with `compensating` first-class. |
 | `TriggersConsoleData` | interface | Data for `'triggers.console/v1'`: declared triggers and their firing history. |
 | `StreamsConsoleData` | interface | Data for `'streams.console/v1'`: streams and per-subscriber deliveries. |
+| `NotificationsConsoleData` | interface | Data for `'notifications.console/v1'`: redacted provider health, circuit breakers, and delivery ledger entries. |
 | `PluginDetailData` | interface | Data for `'plugin.detail/v1'`, scoped to the contributing plugin's `mountId`. |
 | `RunDetailData` | interface | Data for `'run.detail/v1'`, scoped to one run record. |
 | `DevToolsWindow` | interface | A bounded window of history rows. |

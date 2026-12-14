@@ -1,0 +1,40 @@
+{
+  "name": "@netscript/push-webpush",
+  "version": "0.0.11",
+  "description": "Sovereign W3C Web Push (RFC 8030 / RFC 8291 aes128gcm / RFC 8292 ES256 VAPID / Declarative Web Push) adapter for NetScript using pure Deno WebCrypto with zero npm runtime dependencies.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": "./mod.ts",
+    "./crypto": "./src/crypto/mod.ts",
+    "./testing": "./src/testing/mod.ts"
+  },
+  "imports": {
+    "@netscript/plugin-notifications-core": "jsr:@netscript/plugin-notifications-core@0.0.11",
+    "@standard-schema/spec": "jsr:@standard-schema/spec@1.1.0",
+    "@std/assert": "jsr:@std/assert@^1"
+  },
+  "tasks": {
+    "check": "deno check --unstable-kv mod.ts src/crypto/mod.ts src/testing/mod.ts",
+    "test": "deno test --unstable-kv --allow-all",
+    "publish:dry-run": "deno publish --dry-run --allow-dirty"
+  },
+  "publish": {
+    "include": [
+      "README.md",
+      "deno.json",
+      "mod.ts",
+      "src/**/*.ts"
+    ],
+    "exclude": [
+      "**/*_test.ts",
+      "**/*.test.ts",
+      "tests/**"
+    ]
+  },
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "isolatedDeclarations": true
+  }
+}

@@ -4,6 +4,7 @@ import { NETSCRIPT_CONTRIBUTION_BUILDERS as sagaBuilders } from '@netscript/plug
 import { NETSCRIPT_CONTRIBUTION_BUILDERS as streamBuilders } from '@netscript/plugin-streams-core/discovery';
 import { NETSCRIPT_CONTRIBUTION_BUILDERS as triggerBuilders } from '@netscript/plugin-triggers-core/discovery';
 import { NETSCRIPT_CONTRIBUTION_BUILDERS as frontendBuilders } from '@netscript/plugin-frontend-core/discovery';
+import { NETSCRIPT_CONTRIBUTION_BUILDERS as notificationBuilders } from '@netscript/plugin-notifications-core/discovery';
 
 /** Compose factory-owned first-party metadata with project-owned declarations. */
 export function createContributionExtractor(): AstExtractor {
@@ -14,6 +15,7 @@ export function createContributionExtractor(): AstExtractor {
       ...streamBuilders,
       ...triggerBuilders,
       ...frontendBuilders,
+      ...notificationBuilders,
     ],
   });
 }

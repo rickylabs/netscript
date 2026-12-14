@@ -4,6 +4,8 @@ import { parse } from '@std/semver';
 export const BARE_PLUGIN_PACKAGE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   ai: '@netscript/plugin-ai',
   auth: '@netscript/plugin-auth',
+  notification: '@netscript/plugin-notifications',
+  notifications: '@netscript/plugin-notifications',
   saga: '@netscript/plugin-sagas',
   sagas: '@netscript/plugin-sagas',
   stream: '@netscript/plugin-streams',

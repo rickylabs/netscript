@@ -195,6 +195,7 @@ docs/site/reference/cli/commands.md	doc:public-page	S11	prose sweep + #1000 term
 docs/site/reference/config/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/mcp/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin-ai/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
+docs/site/reference/plugin-notifications/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/plugin/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/prisma-adapter-mysql/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
 docs/site/reference/queue/index.md	doc:public-page	S11	prose sweep + #1000 terminology; doc:lint
@@ -877,6 +878,7 @@ packages/mcp/tests/telemetry-live-fixture_test.ts	compat-fixture	S3	Aspire 17.0.
 packages/mcp/tests/telemetry-snapshot-lifecycle_test.ts	mcp:fixtures	S3	17.0.0 describe/telemetry/ps fixtures and generic banner tolerance tests
 packages/plugin-auth-core/README.md	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-auth-core/src/adapters/auth-service-authenticator.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
+packages/plugin-notifications-core/src/devtools/mod.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/src/integration/publisher/publish-saga-or-throw.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/src/integration/publisher/saga-publisher-port.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
 packages/plugin-sagas-core/tests/integration/publisher/publish-saga-or-throw_test.ts	package:other	S4	mention only (service discovery/env helpers); grep-verified, no change expected
@@ -951,6 +953,7 @@ plugins/auth/src/adapter/resources/barrel/barrel.stub.ts	plugin:other	S5	contrib
 plugins/auth/src/adapter/resources/resources.test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/auth/src/constants.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/auth/tests/streams/factory-discovery_test.ts	plugin:other	S5	contribution-seam consumers; verify no literal port
+plugins/notifications/README.md	plugin:other	S5	contribution-seam consumers; verify no literal port
 plugins/sagas/deno.json	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/README.md	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
 plugins/sagas/src/adapter/resources/resources.test.ts	plugin:sagas	S5	SagaPublisherResult redesign (jsr-audit recorded in research §15)
@@ -1052,6 +1055,7 @@ rfcs/0016-orpc-v2-auto-mcp.md	archival:rfc	archival	exempt — RFC body; dated a
 rfcs/0017-fresh3-unified-web-runtime.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0018-multi-runtime-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0020-notifications-push-inbox.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 skills/aspire/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/help.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce

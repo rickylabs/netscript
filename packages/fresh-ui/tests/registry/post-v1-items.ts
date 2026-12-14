@@ -55,6 +55,22 @@ export const POST_V1_SUPPORT: readonly string[] = [
   'flow-diagram',
   'sidebar-support',
   'section-navigation',
+  'notification-actions',
+  'notification-bell',
+  'notification-drawer',
+  'notification-feed',
+  'notification-inbox',
+  'notification-item',
+  'notification-popover',
+  'notification-preferences',
+  'notification-quiet-day',
+  'notification-snooze-menu',
+  'notification-snooze-time-field',
+  'notification-styles',
+  'notification-tabs',
+  'notification-toast',
+  'push-device-list',
+  'push-permission-banner',
 ];
 
 /** Existing copies missing only their actual package runtime dependency. */

@@ -32,7 +32,9 @@ export const PAYLOAD_BUDGETS = {
   //   SidebarShell docs/chat layouts, nested navigation groups and floating/inset variants
   //   (layouts): measured 324,774 -> 383,349 raw (+58,575), 42,327 -> 51,449 gzip (+9,122);
   //   raised to the next 1,000 raw and 100 gzip bytes.
-  componentCss: { raw: 384_000, gzip: 51_500 },
+  // + #2890 notification-styles (inbox, preferences, snooze, toast and browser devices)
+  // measured 383,417 -> 393,328 raw and 51,481 -> 53,507 gzip.
+  componentCss: { raw: 394_000, gzip: 53_600 },
   // chart, chart-block, donut: 14,502 raw / 2,625 gzip when the budget was set.
   chartsCss: { raw: 15_000, gzip: 2_700 },
   // The 11 registry:block items (9 own a stylesheet): 24,445 raw / 3,919 gzip when the budget was set.

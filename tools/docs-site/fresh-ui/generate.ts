@@ -379,15 +379,28 @@ export async function generate(): Promise<ComponentCatalog> {
     const usedImports = components.flatMap((candidate, index) =>
       new RegExp(`<${candidate.symbol}(?:[.\\s/>])`).test(page.example) ? [imports[index]] : []
     );
+    const needsNotifications = /\bdemo(?:Inbox|Prefs|Push|Source|Item)\b/.test(page.example);
+    const notifImports = needsNotifications
+      ? `import { useMemo } from 'preact/hooks';
+import { createInMemoryInboxDataSource, type InboxNotificationItem, useNotificationInbox, useNotificationPreferences, usePushSubscription } from '@netscript/fresh-ui/interactive';\n`
+      : '';
+    const notifSetup = needsNotifications
+      ? `    const demoItem = useMemo((): InboxNotificationItem => ({ id: 'notif-1', kind: 'review.requested', category: 'reviews', severity: 'warning', title: 'Review requested on PR #2896', body: 'Notifications RFC 0020 is ready for sign-off.', createdAt: '2026-12-14T08:00:00Z', readAt: null, seenAt: null, archivedAt: null, snoozedUntil: null, actions: [{ id: 'approve', label: 'Approve', style: 'primary', state: 'idle' }] }), []);
+    const demoSource = useMemo(() => createInMemoryInboxDataSource({ items: [demoItem], preferences: { schemaVersion: 1, version: 1, globalMuted: false, channels: { in_app: true, push: true }, categories: { reviews: { in_app: true, push: true }, billing: { in_app: true, push: false } }, updatedAt: '2026-12-14T08:00:00Z' } }), [demoItem]);
+    const demoInbox = useNotificationInbox({ dataSource: demoSource, initialPage: { items: [demoItem] } });
+    const demoPrefs = useNotificationPreferences({ dataSource: demoSource, mode: 'standalone' });
+    const demoPush = usePushSubscription({ controller: { state: 'subscribed', devices: [{ bindingId: 'b-1', deviceId: 'dev-1', deviceLabel: 'Chrome on Linux', platform: 'web', isCurrentDevice: true, status: 'active', lastActiveAt: '2026-12-14T08:00:00Z' }], subscribe: () => Promise.resolve('subscribed' as const), revokeBinding: () => Promise.resolve(), disconnectThisBrowser: () => Promise.resolve(), sendTest: () => Promise.resolve({ ok: true, message: 'Test sent' }), refreshDevices: () => Promise.resolve([]) } });
+`
+      : '';
     await Deno.writeTextFile(
       join(examplesDir, page.name + '.tsx'),
       `${usedImports.join('\n')}
 import { useState } from 'preact/hooks';
-import type { ComponentChildren } from 'preact';
+${notifImports}import type { ComponentChildren } from 'preact';
 export const examples: Record<string, () => ComponentChildren> = {
   ${JSON.stringify(page.name)}: () => { const [value, setValue] = useState('standard');
     const [open, setOpen] = useState(false); const [notice, report] = useState('');
-    return <><div class="demo-example">${page.example}</div><p role="status">{notice}</p></>; }
+${notifSetup}    return <><div class="demo-example">${page.example}</div><p role="status">{notice}</p></>; }
 };`,
     );
   }

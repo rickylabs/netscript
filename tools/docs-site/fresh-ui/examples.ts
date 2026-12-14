@@ -148,6 +148,34 @@ const RICH_EXAMPLES: Readonly<Record<string, string>> = {
     '<C intentId="intent-42" operation="deployments.rollback" summary="Roll back checkout-api to revision 18." resourceLabel="service/checkout-api" risk="high" onApprove={(id)=>report(`Approved ${id}`)} onReject={(id)=>report(`Rejected ${id}`)} />',
   'flow-diagram':
     '<C title="Approval pipeline" nodes={[{id:"plan",label:"Plan",status:"done"},{id:"approve",label:"Approve",subtitle:"Single-use intent",status:"active"},{id:"deploy",label:"Deploy",status:"idle"}]} edges={[{from:"plan",to:"approve",label:"propose"},{from:"approve",to:"deploy",label:"execute"}]} onSelectNode={(id)=>report(`Selected ${id}`)} />',
+  'notification-actions':
+    '<C actions={[{id:"approve",label:"Approve",style:"primary",state:"idle"},{id:"changes",label:"Request changes",style:"secondary",state:"idle"}]} onInvoke={(id)=>report(`Invoked ${id}`)} onReload={()=>report("Reloaded")} />',
+  'notification-bell':
+    '<C count={3} open={open} onClick={()=>{setOpen(!open);report(open?"Closed inbox":"Opened inbox");}} />',
+  'notification-drawer':
+    '<div><Button onClick={()=>setOpen(true)}>Open notifications</Button><C open={open} header={<strong>Notifications</strong>} onClose={()=>setOpen(false)}><p>3 unread notifications</p></C></div>',
+  'notification-feed':
+    '<C inbox={demoInbox} mode="standalone" onOpen={(item)=>report(`Opened ${item.title}`)} />',
+  'notification-inbox':
+    '<C dataSource={demoSource} mode="standalone" initialPage={{items:[demoItem]}} categories={["reviews","billing"]} onOpen={(item)=>report(`Opened ${item.title}`)} />',
+  'notification-item':
+    '<C item={demoItem} inbox={demoInbox} mode="standalone" onOpen={(item)=>report(`Opened ${item.title}`)} />',
+  'notification-popover':
+    '<div><Button onClick={()=>setOpen(!open)}>Toggle popover</Button><C open={open} header={<strong>Notifications</strong>} onClose={()=>setOpen(false)}><p>Review requested on #2896</p></C></div>',
+  'notification-preferences': '<C model={demoPrefs} categories={["reviews","billing"]} />',
+  'notification-quiet-day':
+    '<C day={1} selected={open} onToggle={()=>{setOpen(!open);report(open?"Monday off":"Monday on");}} />',
+  'notification-snooze-menu':
+    '<C onSnooze={(iso)=>report(`Snoozed until ${iso}`)} timeZone="UTC" />',
+  'notification-snooze-time-field':
+    '<C date="2027-03-14" time="09:00" timeZone="America/New_York" onSnooze={(iso)=>report(`Snoozed until ${iso}`)} onCancel={()=>report("Cancelled")} />',
+  'notification-tabs':
+    '<C value={value === "unread" || value === "snoozed" || value === "archived" ? value : "all"} counts={{all:3,unread:2,snoozed:1,archived:0}} onChange={(tab)=>{setValue(tab);report(`Tab ${tab}`);}} />',
+  'notification-toast':
+    '<C title="Review requested" body="PR #2896 needs your approval." severity="info" action={{label:"Open",invoke:()=>report("Opened PR #2896")}} onDismiss={()=>report("Dismissed")} />',
+  'push-device-list': '<C model={demoPush} />',
+  'push-permission-banner':
+    '<C model={demoPush} onDismiss={()=>report("Dismissed")} onDevices={()=>report("Opened devices")} />',
 };
 
 /** New simple registry entries automatically get a real minimal component example. */

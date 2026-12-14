@@ -11,6 +11,7 @@ import {
   type DevToolsZone,
   type DevToolsZoneContextMap,
   type DevToolsZoneId,
+  resolveZoneTarget,
 } from '../mod.ts';
 import type { Equals } from './fixtures.ts';
 
@@ -91,4 +92,21 @@ Deno.test('surface: the package declares and imports no Fresh, Preact, Vite, or 
 Deno.test('negative control: the dependency scan flags a forbidden specifier', () => {
   const sample = "import { App } from 'fresh';\nimport { h } from 'npm:preact@10';";
   assertEquals(FORBIDDEN_SPECIFIERS.filter((pattern) => pattern.test(sample)).length, 2);
+});
+
+Deno.test('notifications.console/v1: present in DEVTOOLS_ZONE_IDS and diagnoses unknown-zone on older hosts', () => {
+  assertEquals(
+    (DEVTOOLS_ZONE_IDS as readonly string[]).includes('notifications.console/v1'),
+    true,
+  );
+  // Older host whose closed vocabulary predates notifications.console/v1 degrades safely
+  const legacyVocabulary = DEVTOOLS_ZONE_IDS.filter((z) => z !== 'notifications.console/v1');
+  const legacyResolution = resolveZoneTarget('notifications.console/v1', {
+    vocabulary: legacyVocabulary,
+    zones: legacyVocabulary.map((id) => ({ id })),
+  });
+  assertEquals(legacyResolution.outcome, 'diagnosed');
+  if (legacyResolution.outcome === 'diagnosed') {
+    assertEquals(legacyResolution.diagnosis.state, 'unknown-zone');
+  }
 });

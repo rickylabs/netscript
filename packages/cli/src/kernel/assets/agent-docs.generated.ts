@@ -59,6 +59,10 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-frontend-core": [".","./contracts/v1","./discovery"],
 
+  "@netscript/plugin-notifications": [".","./adapter-cli","./contracts","./devtools/procedures","./frontend","./mcp-apps/inspector","./plugin","./processor","./public","./scaffold","./services"],
+
+  "@netscript/plugin-notifications-core": [".","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./sdk","./server","./testing"],
+
   "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
 
   "@netscript/plugin-sagas-core": [".","./abstracts","./adapters","./agent","./builders","./config","./contracts/v1","./discovery","./domain","./integration/commands","./integration/publisher","./integration/workers","./middleware","./ports","./presets","./runtime","./stores","./stores/backends","./streams","./telemetry","./testing","./transports"],
@@ -76,6 +80,10 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
   "@netscript/plugin-workers-core": [".","./abstracts","./builders","./config","./contracts/v1","./discovery","./executor","./integration/commands","./presets","./registry","./runtime","./schemas","./shutdown","./state","./stores","./streams","./telemetry","./testing","./workflow"],
 
   "@netscript/prisma-adapter-mysql": ["."],
+
+  "@netscript/push-fcm": [".","./testing"],
+
+  "@netscript/push-webpush": [".","./crypto","./testing"],
 
   "@netscript/queue": [".","./adapters/amqp","./adapters/deno-kv","./adapters/kv-dead-letter-store","./adapters/kv-polling","./adapters/postgres","./adapters/postgres-dead-letter-store","./adapters/redis","./adapters/redis-dead-letter-store","./errors","./ports","./testing","./validation"],
 

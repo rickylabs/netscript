@@ -4735,6 +4735,7 @@
           "jsr:@netscript/fresh@0.0.11",
           "jsr:@netscript/mcp@0.0.11",
           "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
           "jsr:@netscript/plugin-sagas-core@0.0.11",
           "jsr:@netscript/plugin-streams-core@0.0.11",
           "jsr:@netscript/plugin-triggers-core@0.0.11",
@@ -4994,6 +4995,24 @@
           "npm:zod@^4.6.7"
         ]
       },
+      "packages/plugin-notifications-core": {
+        "dependencies": [
+          "jsr:@netscript/contracts@0.0.11",
+          "jsr:@netscript/devtools-core@0.0.11",
+          "jsr:@netscript/kv@0.0.11",
+          "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin@0.0.11",
+          "jsr:@netscript/telemetry@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1",
+          "npm:zod@^4.6.7"
+        ],
+        "packageJson": {
+          "dependencies": [
+            "npm:@orpc/contract@^1.17.3"
+          ]
+        }
+      },
       "packages/plugin-sagas-core": {
         "dependencies": [
           "jsr:@hono/hono@4.13.23",
@@ -5072,6 +5091,20 @@
             "npm:mysql2@^3.26.1"
           ]
         }
+      },
+      "packages/push-fcm": {
+        "dependencies": [
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
+      },
+      "packages/push-webpush": {
+        "dependencies": [
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@standard-schema/spec@1.1.0",
+          "jsr:@std/assert@1"
+        ]
       },
       "packages/queue": {
         "dependencies": [
@@ -5198,6 +5231,28 @@
             "npm:@orpc/server@^1.17.3",
             "npm:@orpc/zod@^1.17.3",
             "npm:@workos-inc/node@^10.4.0"
+          ]
+        }
+      },
+      "plugins/notifications": {
+        "dependencies": [
+          "jsr:@netscript/contracts@0.0.11",
+          "jsr:@netscript/devtools-core@0.0.11",
+          "jsr:@netscript/kv@0.0.11",
+          "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
+          "jsr:@netscript/plugin-streams-core@0.0.11",
+          "jsr:@netscript/plugin@0.0.11",
+          "jsr:@netscript/push-fcm@0.0.11",
+          "jsr:@netscript/push-webpush@0.0.11",
+          "jsr:@netscript/service@0.0.11",
+          "jsr:@std/assert@1"
+        ],
+        "packageJson": {
+          "dependencies": [
+            "npm:@orpc/contract@^1.17.3",
+            "npm:@orpc/server@^1.17.3",
+            "npm:zod@^4.6.7"
           ]
         }
       },

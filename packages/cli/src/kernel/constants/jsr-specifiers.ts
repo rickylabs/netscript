@@ -22,6 +22,10 @@ export type NetscriptPackage =
   | 'auth-workos'
   | 'auth-better-auth'
   | 'auth-kv-oauth'
+  | 'plugin-notifications'
+  | 'plugin-notifications-core'
+  | 'push-webpush'
+  | 'push-fcm'
   | 'plugin-sagas'
   | 'plugin-sagas-core'
   | 'plugin-triggers'
@@ -66,6 +70,10 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   'auth-workos': netscriptJsrSpecifier('auth-workos'),
   'auth-better-auth': netscriptJsrSpecifier('auth-better-auth'),
   'auth-kv-oauth': netscriptJsrSpecifier('auth-kv-oauth'),
+  'plugin-notifications': netscriptJsrSpecifier('plugin-notifications'),
+  'plugin-notifications-core': netscriptJsrSpecifier('plugin-notifications-core'),
+  'push-webpush': netscriptJsrSpecifier('push-webpush'),
+  'push-fcm': netscriptJsrSpecifier('push-fcm'),
   'plugin-sagas': netscriptJsrSpecifier('plugin-sagas'),
   'plugin-sagas-core': netscriptJsrSpecifier('plugin-sagas-core'),
   'plugin-triggers': netscriptJsrSpecifier('plugin-triggers'),

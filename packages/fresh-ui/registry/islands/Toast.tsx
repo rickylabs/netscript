@@ -6,8 +6,25 @@
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { VNode } from 'preact';
+import type { ComponentChildren, JSX, VNode } from 'preact';
 import { type RegistryToast, type RegistryToastType, stripToastFromUrl } from '../lib/toast.ts';
+
+interface ToastSurfaceProps extends JSX.HTMLAttributes<HTMLDivElement> {
+  type: RegistryToastType;
+  children: ComponentChildren;
+  class?: string;
+}
+
+/** Shared toast surface. The owning island controls its announcement and lifetime. */
+export function ToastSurface(
+  { type, children, class: className, ...props }: ToastSurfaceProps,
+): VNode {
+  return (
+    <div {...props} class={className ? 'ns-toast ' + className : 'ns-toast'} data-type={type}>
+      {children}
+    </div>
+  );
+}
 
 interface ToastIslandProps extends Partial<RegistryToast> {
   cleanUrl?: string;
@@ -191,9 +208,8 @@ export default function Toast(
       ref={wrapperRef}
       class={`ns-toast-wrapper ${exiting ? 'ns-toast-exit' : 'ns-toast-enter'}`}
     >
-      <div
-        class='ns-toast'
-        data-type={type}
+      <ToastSurface
+        type={type}
         data-part='root'
         data-scope='toast'
         data-state={exiting ? 'exiting' : 'rest'}
@@ -242,7 +258,7 @@ export default function Toast(
 
           <p class='ns-toast__message' data-part='message' data-scope='toast'>{message}</p>
         </div>
-      </div>
+      </ToastSurface>
     </div>
   );
 }

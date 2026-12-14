@@ -20,6 +20,9 @@ Deno.test('CLI discovers every recognizable first-party factory without installe
     // file that calls them and yields nothing for it.
     defineFrontend: null,
     defineAppDescriptor: null,
+    // Notification kinds and contracts are typed schema builders, not registry axes.
+    defineNotificationContract: null,
+    defineNotificationKind: null,
   };
   // Match the SDK's root and /builders recognizer across every workspace core,
   // including cores that currently export no factories and future core packages.

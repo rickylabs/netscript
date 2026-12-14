@@ -1,0 +1,77 @@
+# @netscript/plugin-notifications-core
+
+[![JSR](https://jsr.io/badges/@netscript/plugin-notifications-core)](https://jsr.io/@netscript/plugin-notifications-core)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
+
+**Provider-neutral notification contracts, push provider ports, `Temporal` quiet-hours engine, KV
+stores, browser SDK, and conformance testing kit for NetScript.**
+
+`@netscript/plugin-notifications-core` is the Archetype 2 Integration core for NetScript
+notifications, full-spectrum push delivery, and composable In-App Inbox integration. It defines
+browser-safe notification contracts (`./contract`), server-only projections and action handlers
+(`./server`), generation-fenced push endpoints and bindings (`./domain/target`), pure-`Temporal`
+quiet/staffed-hours TTL clamping (`./domain/delivery`), six backend-agnostic Store Ports +
+unit-of-work (`./ports/stores`), `@netscript/kv` reference stores (`./kv`), closed oRPC v1 contracts
+(`./contracts/v1`), browser SDK (`./sdk`), DevTools read-panel builders (`./devtools`), and a
+conformance testing kit including the RFC 8291 Appendix A vector (`./testing`).
+
+## Install
+
+```bash
+deno add jsr:@netscript/plugin-notifications-core@<version>
+```
+
+Pin `<version>` to match your workspace NetScript version.
+
+## Quick example
+
+```ts
+import {
+  defineNotificationContract,
+  defineNotificationKind,
+} from '@netscript/plugin-notifications-core/contract';
+import { z } from 'zod';
+
+const orderShipped = defineNotificationKind({
+  kind: 'order.shipped',
+  category: 'orders',
+  severity: 'info',
+  payload: z.object({ orderId: z.string(), carrier: z.string() }),
+});
+
+export const notifications = defineNotificationContract({
+  version: 1,
+  categories: {
+    orders: { label: 'Orders', defaultChannels: ['in_app', 'push'] },
+  },
+  kinds: [orderShipped] as const,
+});
+```
+
+## Public surface
+
+| Entry               | Purpose                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `.`                 | Curated root exports (`<= 20` symbols)                                                         |
+| `./contract`        | Browser-safe `defineNotificationKind` and `defineNotificationContract`                         |
+| `./server`          | Server-only projections, action handlers, gateway, supervised processor, KV breaker, telemetry |
+| `./domain/delivery` | `Temporal` schedule evaluation, immutable deadlines, clamped TTL, `Retry-After` parser         |
+| `./domain/target`   | `PushEndpointRecord`, `NotificationBindingRecord`, inbox & ledger domain types                 |
+| `./ports/stores`    | Six narrow Store Ports + transactional `NotificationUnitOfWorkPort`                            |
+| `./ports/providers` | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, `NotificationClockPort`           |
+| `./ports/security`  | Authority, revocation, capability proof, schedule, presence, URL allowlist & redaction         |
+| `./contracts/v1`    | Closed oRPC v1 notifications contract (`R-PLUGIN-SEAM`)                                        |
+| `./kv`              | Portable `@netscript/kv` store adapter (`MemoryKvAdapter`, Deno KV, Redis)                     |
+| `./sdk`             | Browser-safe client + `createPluginInboxDataSource` (fetch SSE + `BroadcastChannel`)           |
+| `./devtools`        | Read-only `DevToolsUiNode` builders (`RFC 0005`)                                               |
+| `./testing`         | Deterministic clock, in-memory stores, fake provider, conformance suite, RFC 8291 vector       |
+
+## Docs
+
+- **API docs on JSR:**
+  [jsr.io/@netscript/plugin-notifications-core/doc](https://jsr.io/@netscript/plugin-notifications-core/doc)
+
+## License
+
+Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).
