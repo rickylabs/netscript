@@ -4074,7 +4074,23 @@
           "toc": "toc",
           "anchor-nav": "anchor-nav",
           "ruled-grid": "ruled-grid",
-          "hero": "hero"
+          "hero": "hero",
+          "notification-styles": "notification-styles",
+          "notification-actions": "notification-actions",
+          "notification-bell": "notification-bell",
+          "notification-drawer": "notification-drawer",
+          "notification-feed": "notification-feed",
+          "notification-inbox": "notification-inbox",
+          "notification-item": "notification-item",
+          "notification-popover": "notification-popover",
+          "notification-preferences": "notification-preferences",
+          "notification-quiet-day": "notification-quiet-day",
+          "notification-snooze-menu": "notification-snooze-menu",
+          "notification-snooze-time-field": "notification-snooze-time-field",
+          "notification-tabs": "notification-tabs",
+          "notification-toast": "notification-toast",
+          "push-device-list": "push-device-list",
+          "push-permission-banner": "push-permission-banner"
         },
         "netscriptStyleExtensions": []
       }
