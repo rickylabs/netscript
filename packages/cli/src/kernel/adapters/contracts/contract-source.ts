@@ -139,9 +139,10 @@ export function appendContractRoute(
  * Parse route metadata from a contract source file, recursively descending into nested resource
  * groups and recognizing procedures built with any base or custom wrapper builder (`#2922`).
  */
-export function inspectContractSource(source: string): ContractProcedure[] {
+export function inspectContractSource(source: string, exportName?: string): ContractProcedure[] {
   const procedures: ContractProcedure[] = [];
-  const root = findAnyExportedContractObject(source);
+  const root = (exportName ? findContractObjectBounds(source, exportName) : undefined) ??
+    findAnyExportedContractObject(source);
   if (!root) return procedures;
 
   const localObjects = collectTopLevelObjectLiterals(source);
@@ -249,13 +250,28 @@ function findContractObjectBounds(
 function findAnyExportedContractObject(
   source: string,
 ): { readonly open: number; readonly close: number } | undefined {
-  const preferred = /export\s+const\s+[A-Za-z_$][\w$]*ContractV\d+\b(?:\s*:[^=]*)?\s*=/g;
+  // 1. Prefer the exact object passed to `implement(<ContractIdent>)` when present.
+  const implementRe = /\bimplement\s*\(\s*([A-Za-z_$][\w$]*)\s*\)/g;
+  for (const match of source.matchAll(implementRe)) {
+    const target = match[1];
+    if (!target) continue;
+    const bounds = findContractObjectBounds(source, target);
+    if (bounds) return bounds;
+  }
+  // 2. Otherwise prefer exported `*ContractV<N>` objects, deprioritizing `*CrudContractV<N>` helpers.
+  const preferred = /export\s+const\s+([A-Za-z_$][\w$]*ContractV\d+)\b(?:\s*:[^=]*)?\s*=/g;
+  let helperFallback: { readonly open: number; readonly close: number } | undefined;
   for (const match of source.matchAll(preferred)) {
+    const name = match[1] ?? '';
     const afterEq = skipTrivia(source, match.index! + match[0].length);
     if (source[afterEq] === '{') {
-      return { open: afterEq, close: findMatchingDelimiter(source, afterEq, '{', '}') };
+      const bounds = { open: afterEq, close: findMatchingDelimiter(source, afterEq, '{', '}') };
+      if (!/CrudContractV\d+$/.test(name)) return bounds;
+      helperFallback ??= bounds;
     }
   }
+  if (helperFallback) return helperFallback;
+  // 3. Fallback to any exported top-level object literal.
   const fallback = /export\s+const\s+[A-Za-z_$][\w$]*\b(?:\s*:[^=]*)?\s*=/g;
   for (const match of source.matchAll(fallback)) {
     const afterEq = skipTrivia(source, match.index! + match[0].length);
