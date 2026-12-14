@@ -168,7 +168,14 @@ export function createNotificationProcessor(
     retentionHours = 90 * 24,
   } = options;
 
-  const providerMap = new Map(providers.map((p) => [p.provider, p]));
+  const providerMap = new Map<string, RegisteredPushProvider>();
+  const versionedProviderMap = new Map<string, RegisteredPushProvider>();
+  for (const p of providers) {
+    providerMap.set(p.provider, p);
+    if (p.credentialVersion) {
+      versionedProviderMap.set(`${p.provider}:${p.credentialVersion}`, p);
+    }
+  }
   let loopController: AbortController | null = null;
   let activeLoopPromise: Promise<void> | null = null;
 
@@ -365,7 +372,8 @@ export function createNotificationProcessor(
       return;
     }
 
-    const provider = providerMap.get(intent.provider);
+    const provider = versionedProviderMap.get(`${intent.provider}:${endpoint.credentialVersion}`) ??
+      providerMap.get(intent.provider);
     if (!provider) {
       await settleTerminal({
         status: 'invalid_config',

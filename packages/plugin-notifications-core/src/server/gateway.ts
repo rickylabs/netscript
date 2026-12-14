@@ -607,9 +607,7 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                 ownerLookup,
                 signal,
               );
-              const preferredId = input.recipient.type === 'principal'
-                ? input.recipient.preferredBindingId
-                : undefined;
+              const preferredId = input.recipient.preferredBindingId;
               const selectedBindings = preferredId
                 ? bindings.filter((b) => b.binding.id === preferredId)
                 : bindings;

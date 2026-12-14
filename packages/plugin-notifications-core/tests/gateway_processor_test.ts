@@ -735,3 +735,79 @@ Deno.test('Stage 5 regressions (M2, H1 SDK offset): authority_unavailable defers
   assertEquals(seenUrls.length, 1);
   assertEquals(new URL(seenUrls[0]).searchParams.get('offset'), 'now');
 });
+
+Deno.test('G5 + G2: capability recipient honors preferredBindingId and processor routes by (provider, credentialVersion)', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const mockV1 = createFakePushProvider('webpush', clock);
+  const mockV2 = createFakePushProvider('webpush', clock);
+  const providerV1 = { ...mockV1.provider, credentialVersion: 'v1' };
+  const providerV2 = { ...mockV2.provider, credentialVersion: 'v2' };
+  const { contract, projections } = createTestContract();
+
+  // Enroll two devices under the same booking-scoped capability grant, pinned to v1 and v2
+  const regPhone = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'digest-cap-phone',
+    credentialVersion: 'v1',
+    address: { token: 'cap-phone' },
+    owner: { type: 'capability', capabilityScope: 'booking', grantId: 'bk_42' },
+    deviceId: 'dev_phone',
+    maxBindingsPerOwner: 5,
+    now: clock.now(),
+  });
+  const regTablet = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'digest-cap-tablet',
+    credentialVersion: 'v2',
+    address: { token: 'cap-tablet' },
+    owner: { type: 'capability', capabilityScope: 'booking', grantId: 'bk_42' },
+    deviceId: 'dev_tablet',
+    maxBindingsPerOwner: 5,
+    now: clock.now(),
+  });
+  assertEquals(regPhone.ok, true);
+  assertEquals(regTablet.ok, true);
+  if (!regPhone.ok || !regTablet.ok) throw new Error('expected ok');
+
+  const gateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [providerV1, providerV2],
+    clock,
+    appOrigin: 'https://app.example.test',
+  });
+
+  // Target ONLY the v1 phone binding via preferredBindingId on a capability recipient
+  const receipt = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'cap-pref-1',
+    channels: ['push'],
+    recipient: {
+      type: 'capability',
+      capabilityScope: 'booking',
+      grantId: 'bk_42',
+      preferredBindingId: regPhone.binding.id,
+    },
+    payload: { bookingId: 'bk_42', customer: 'Alice' },
+  });
+  assertEquals(receipt.status, 'committed');
+  assertEquals(receipt.queuedPushCount, 1);
+
+  const processor = createNotificationProcessor({
+    stores,
+    providers: [providerV1, providerV2],
+    clock,
+    authorityVerifier: {
+      verifyBindingAuthority: () => Promise.resolve({ authorized: true }),
+    },
+  });
+
+  await processor.deliverDueBatch(10);
+  assertEquals(mockV1.requests.length, 1);
+  assertEquals(mockV2.requests.length, 0);
+  assertEquals(mockV1.requests[0].credentialVersion, 'v1');
+});

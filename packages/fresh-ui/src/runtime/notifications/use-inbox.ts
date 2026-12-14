@@ -9,6 +9,7 @@ import type {
   NotificationInboxDataSource,
 } from './types.ts';
 import { countItems, isNotificationExpired, matches, tabs } from './memory.ts';
+import { type InboxClockFn, inboxEpochMs, inboxInstantIso, inboxNowMs } from './time.ts';
 
 /** Initial data is an SSR snapshot. The first client refresh subscribes before reading. */
 export interface NotificationInboxOptions<T extends InboxNotificationItem> {
@@ -16,7 +17,7 @@ export interface NotificationInboxOptions<T extends InboxNotificationItem> {
   readonly initialPage?: InboxPage<T>;
   readonly initialTab?: InboxTab;
   readonly pageSize?: number;
-  readonly now?: () => number;
+  readonly now?: InboxClockFn;
 }
 
 /** The cursor stays attached to the last successful page on failure. */
@@ -60,7 +61,7 @@ function revise<T extends InboxNotificationItem>(
 
 /** Authoritative snapshot plus ordered optimistic edits. A failed edit drops only its own overlay. */
 export function inboxMachine<T extends InboxNotificationItem>(
-  { dataSource: source, initialTab = 'all', initialPage, pageSize = 30, now = Date.now }:
+  { dataSource: source, initialTab = 'all', initialPage, pageSize = 30, now }:
     NotificationInboxOptions<T>,
 ): NotificationInboxModel<T> & { connect: () => () => void } {
   type Page = NotificationInboxSnapshot<T>;
@@ -142,7 +143,7 @@ export function inboxMachine<T extends InboxNotificationItem>(
             if (
               existing.updatedAt !== undefined &&
               item.updatedAt !== undefined &&
-              Date.parse(item.updatedAt) < Date.parse(existing.updatedAt)
+              inboxEpochMs(item.updatedAt) < inboxEpochMs(existing.updatedAt)
             ) {
               return p;
             }
@@ -151,7 +152,10 @@ export function inboxMachine<T extends InboxNotificationItem>(
           const items = existing
             ? p.items.map((i) => i.id === item.id ? item : i)
             : [item, ...p.items];
-          return revise(p, items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));
+          return revise(
+            p,
+            items.sort((a, b) => inboxEpochMs(b.createdAt) - inboxEpochMs(a.createdAt)),
+          );
         });
         break;
     }
@@ -193,7 +197,7 @@ export function inboxMachine<T extends InboxNotificationItem>(
     });
     return tail;
   }
-  const stamp = () => new Date(now()).toISOString();
+  const stamp = () => inboxInstantIso(inboxNowMs(now));
   const keys = new Map<string, string>();
   return {
     snapshot,
@@ -231,7 +235,8 @@ export function inboxMachine<T extends InboxNotificationItem>(
       const item = snapshot.peek().items.find((i) => i.id === id);
       const action = item?.actions?.find((a) => a.id === actionId);
       if (
-        !item || item.kind === '__unknown__' || isNotificationExpired(item, now()) || !action ||
+        !item || item.kind === '__unknown__' || isNotificationExpired(item, inboxNowMs(now)) ||
+        !action ||
         action.state === 'pending' || action.state === 'completed'
       ) return Promise.resolve();
       const identity = JSON.stringify([id, actionId]);

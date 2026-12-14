@@ -48,6 +48,7 @@ export type NotificationRecipient =
     readonly capabilityScope: string;
     readonly grantId: string;
     readonly expiresAt?: Temporal.Instant;
+    readonly preferredBindingId?: string;
   }
   | {
     readonly type: 'topic';

@@ -9,6 +9,7 @@ import {
   type InboxNotificationItem,
   type InboxPreferencesDocument,
   type NotificationInboxOptions,
+  type NotificationLabels,
   useNotificationInbox,
   useNotificationPreferences,
   usePushSubscription,
@@ -31,6 +32,9 @@ export interface NotificationInboxProps<T extends InboxNotificationItem = InboxN
   initialPreferences?: InboxPreferencesDocument;
   categories?: readonly string[];
   presentation?: 'auto' | 'popover' | 'bottom-sheet' | 'side-sheet';
+  timeZone?: string;
+  locale?: string;
+  labels?: NotificationLabels;
   onOpen?: (item: T) => void;
   onViewAll?: () => void;
   renderInput?: import('./notification-feed.tsx').NotificationFeedProps<T>['renderInput'];
@@ -101,6 +105,9 @@ export function NotificationInbox<T extends InboxNotificationItem>(
         <NotificationFeed
           renderInput={props.renderInput}
           now={props.now?.()}
+          timeZone={props.timeZone}
+          locale={props.locale}
+          labels={props.labels}
           inbox={inbox}
           mode={mode}
           onOpen={props.onOpen}
@@ -113,12 +120,14 @@ export function NotificationInbox<T extends InboxNotificationItem>(
       <NotificationTabs
         value={view}
         onChange={setView}
-        options={[{ value: 'preferences', label: 'Preferences' }, {
-          value: 'devices',
-          label: 'Devices',
-        }]}
+        options={[
+          { value: 'preferences', label: props.labels?.preferencesTab ?? 'Preferences' },
+          { value: 'devices', label: props.labels?.devicesTab ?? 'Devices' },
+        ]}
       >
-        {view === 'devices' ? <PushDeviceList model={push} /> : settings}
+        {view === 'devices'
+          ? <PushDeviceList model={push} now={props.now?.()} labels={props.labels} />
+          : settings}
       </NotificationTabs>
     )
     : settings;

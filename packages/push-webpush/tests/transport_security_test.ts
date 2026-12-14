@@ -357,3 +357,193 @@ Deno.test('S-H8: Web Push recomputes TTL right before transport and suppresses e
   assertEquals(out.status, 'suppressed');
   assertEquals(fetchCalled, false);
 });
+
+Deno.test('G3: HTTP 502 and 504 return ambiguous_outcome, while 503 stays transient_error and Apple 404 BadPath returns probation', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const vapid = await generateVapidKeyPair();
+  const subMat = await createSubscriberKeyMaterial();
+  let nextResponse: () => Response = () => new Response('Bad Gateway', { status: 502 });
+
+  const provider = createWebPushProvider({
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    clock,
+    fetch: () => Promise.resolve(nextResponse()),
+  });
+
+  const makeReq = (id: string, endpoint = 'https://fcm.googleapis.com/fcm/send/status-check') => ({
+    deliveryId: id,
+    idempotencyKey: id,
+    endpointGeneration: 1,
+    credentialVersion: 'v1',
+    address: { endpoint, keys: subMat.keys },
+    payload: { mode: 'standard' as const, title: 'Status test' },
+    ttlSeconds: 60,
+    effectiveDeadline: clock.now().add({ seconds: 60 }),
+    urgency: 'normal' as const,
+  });
+
+  const out502 = await provider.sendUnknown(makeReq('dlv-502'));
+  assertEquals(out502.status, 'ambiguous_outcome');
+  if (out502.status === 'ambiguous_outcome') {
+    assertEquals(out502.reasonCode, 'http_502');
+    assertEquals(out502.httpStatus, 502);
+    assertEquals(out502.relayOrigin, 'https://fcm.googleapis.com');
+  }
+
+  nextResponse = () => new Response('Gateway Timeout', { status: 504 });
+  const out504 = await provider.sendUnknown(makeReq('dlv-504'));
+  assertEquals(out504.status, 'ambiguous_outcome');
+  if (out504.status === 'ambiguous_outcome') {
+    assertEquals(out504.reasonCode, 'http_504');
+    assertEquals(out504.httpStatus, 504);
+    assertEquals(out504.relayOrigin, 'https://fcm.googleapis.com');
+  }
+
+  nextResponse = () =>
+    new Response('Service Unavailable', { status: 503, headers: { 'Retry-After': '45' } });
+  const out503 = await provider.sendUnknown(makeReq('dlv-503'));
+  assertEquals(out503.status, 'transient_error');
+  if (out503.status === 'transient_error') {
+    assertEquals(out503.reasonCode, 'http_503');
+    assertEquals(out503.httpStatus, 503);
+    assertEquals(out503.retryAfter?.total({ unit: 'seconds' }), 45);
+    assertEquals(out503.relayOrigin, 'https://fcm.googleapis.com');
+  }
+
+  nextResponse = () => new Response(JSON.stringify({ reason: 'BadPath' }), { status: 404 });
+  const outApple404 = await provider.sendUnknown(
+    makeReq('dlv-404', 'https://web.push.apple.com/QBS123'),
+  );
+  assertEquals(outApple404.status, 'probation');
+  if (outApple404.status === 'probation') {
+    assertEquals(outApple404.reasonCode, 'apple_bad_path');
+  }
+});
+
+Deno.test('G2: VAPID overlap keyring signs per request.credentialVersion and fails closed on revoked or unknown versions', async () => {
+  const { verifyVapidAuthorizationHeader } = await import('../mod.ts');
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const vapidV1 = await generateVapidKeyPair();
+  const vapidV2 = await generateVapidKeyPair();
+  const subMat = await createSubscriberKeyMaterial();
+  const seenAuthHeaders: string[] = [];
+
+  const provider = createWebPushProvider({
+    publicKey: vapidV2.publicKey,
+    privateKey: vapidV2.privateKey,
+    keyVersion: 'v2',
+    signingKeyRing: new Map([['v1', vapidV1]]),
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    clock,
+    fetch: (_input, init) => {
+      const h = new Headers(init?.headers).get('Authorization') ?? '';
+      seenAuthHeaders.push(h);
+      return Promise.resolve(new Response(null, { status: 201 }));
+    },
+  });
+
+  // New enrollments pin to active keyVersion ('v2')
+  const validated = await provider.validateUnknownAddress({
+    endpoint: 'https://fcm.googleapis.com/fcm/send/new-enroll',
+    keys: subMat.keys,
+  });
+  assertEquals(validated.valid, true);
+  if (validated.valid) assertEquals(validated.credentialVersion, 'v2');
+
+  const sendForVersion = (ver: string) =>
+    provider.sendUnknown({
+      deliveryId: `dlv-${ver}`,
+      idempotencyKey: `idem-${ver}`,
+      endpointGeneration: 1,
+      credentialVersion: ver,
+      address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ring-sub', keys: subMat.keys },
+      payload: { mode: 'standard', title: `Key ${ver}` },
+      ttlSeconds: 60,
+      effectiveDeadline: clock.now().add({ seconds: 60 }),
+      urgency: 'normal',
+    });
+
+  // Existing v1 endpoint signs with v1 key; new v2 endpoint signs with v2 key
+  assertEquals((await sendForVersion('v1')).status, 'accepted');
+  assertEquals((await sendForVersion('v2')).status, 'accepted');
+  assertEquals(seenAuthHeaders.length, 2);
+
+  const verifyV1 = await verifyVapidAuthorizationHeader({
+    authorizationHeader: seenAuthHeaders[0],
+    expectedAudience: 'https://fcm.googleapis.com',
+    expectedPublicKeyBase64Url: vapidV1.publicKey,
+    now: clock.now(),
+  });
+  assertEquals(verifyV1.valid, true);
+
+  const verifyV2 = await verifyVapidAuthorizationHeader({
+    authorizationHeader: seenAuthHeaders[1],
+    expectedAudience: 'https://fcm.googleapis.com',
+    expectedPublicKeyBase64Url: vapidV2.publicKey,
+    now: clock.now(),
+  });
+  assertEquals(verifyV2.valid, true);
+
+  // Unknown version fails closed without touching network
+  const unknownOut = await sendForVersion('v99');
+  assertEquals(unknownOut.status, 'invalid_config');
+  if (unknownOut.status === 'invalid_config') {
+    assertEquals(unknownOut.reasonCode, 'vapid_key_version_unknown');
+    assertEquals(unknownOut.attribution, 'credential');
+  }
+  assertEquals(seenAuthHeaders.length, 2);
+
+  // Revoking compromised v1 immediately halts v1 delivery while v2 stays healthy and active
+  let revokedFetchCalls = 0;
+  const revokedProvider = createWebPushProvider({
+    publicKey: vapidV2.publicKey,
+    privateKey: vapidV2.privateKey,
+    keyVersion: 'v2',
+    signingKeyRing: new Map([['v1', vapidV1]]),
+    revokedKeyVersions: new Set(['v1']),
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    clock,
+    fetch: () => {
+      revokedFetchCalls++;
+      return Promise.resolve(new Response(null, { status: 201 }));
+    },
+  });
+
+  assertEquals((await revokedProvider.health!()).ok, true);
+  const v1Blocked = await revokedProvider.sendUnknown({
+    deliveryId: 'dlv-revoked',
+    idempotencyKey: 'idem-revoked',
+    endpointGeneration: 1,
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ring-sub', keys: subMat.keys },
+    payload: { mode: 'standard', title: 'Blocked v1' },
+    ttlSeconds: 60,
+    effectiveDeadline: clock.now().add({ seconds: 60 }),
+    urgency: 'normal',
+  });
+  assertEquals(v1Blocked.status, 'invalid_config');
+  if (v1Blocked.status === 'invalid_config') {
+    assertEquals(v1Blocked.reasonCode, 'vapid_key_revoked');
+    assertEquals(v1Blocked.attribution, 'credential');
+  }
+  assertEquals(revokedFetchCalls, 0);
+
+  const v2StillWorks = await revokedProvider.sendUnknown({
+    deliveryId: 'dlv-v2-ok',
+    idempotencyKey: 'idem-v2-ok',
+    endpointGeneration: 1,
+    credentialVersion: 'v2',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/ring-sub', keys: subMat.keys },
+    payload: { mode: 'standard', title: 'Allowed v2' },
+    ttlSeconds: 60,
+    effectiveDeadline: clock.now().add({ seconds: 60 }),
+    urgency: 'normal',
+  });
+  assertEquals(v2StillWorks.status, 'accepted');
+  assertEquals(revokedFetchCalls, 1);
+});

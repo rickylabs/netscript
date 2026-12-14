@@ -31,6 +31,7 @@ import {
   importVapidCredentials,
   MAX_WEB_PUSH_WIRE_BYTES,
   validateWebPushSubscriptionKeys,
+  type VapidKeyPairMaterial,
 } from '../crypto/mod.ts';
 import {
   DEFAULT_WEBPUSH_RELAY_ALLOWLIST,
@@ -64,6 +65,20 @@ export interface CreateWebPushProviderOptions {
   readonly subject: string;
   /** Logical VAPID credential version for rotation and circuit-breaker scoping (default `'v1'`). */
   readonly keyVersion?: string;
+  /**
+   * Optional overlap rotation keyring mapping historical/secondary `keyVersion` tags to their
+   * VAPID key pairs so existing endpoints pinned to `'v1'` continue signing with `'v1'` while
+   * newly enrolled endpoints mint under the primary `keyVersion` (e.g. `'v2'`).
+   */
+  readonly signingKeyRing?:
+    | ReadonlyMap<string, VapidKeyPairMaterial>
+    | Readonly<Record<string, VapidKeyPairMaterial>>;
+  /**
+   * Optional set/list of revoked VAPID `keyVersion` identifiers that immediately fail closed with
+   * `invalid_config` (`reasonCode: 'vapid_key_revoked'`, `attribution: 'credential'`) without
+   * making any network request.
+   */
+  readonly revokedKeyVersions?: ReadonlySet<string> | readonly string[];
   /** Allowlisted application origin used to validate Declarative `navigate` URLs. */
   readonly appOrigin: string;
   /** Optional extra HTTPS relay hostnames appended to {@linkcode DEFAULT_WEBPUSH_RELAY_ALLOWLIST}. */
@@ -222,19 +237,42 @@ export function buildWebPushProvider(
     }
   }
 
-  let credentialsPromise: Promise<ImportedVapidCredentials> | null = null;
+  const ringEntries = new Map<string, VapidKeyPairMaterial>();
+  if (options.signingKeyRing) {
+    if (options.signingKeyRing instanceof Map) {
+      for (const [ver, material] of options.signingKeyRing.entries()) {
+        ringEntries.set(ver, material);
+      }
+    } else {
+      for (const [ver, material] of Object.entries(options.signingKeyRing)) {
+        ringEntries.set(ver, material);
+      }
+    }
+  }
+  ringEntries.set(keyVersion, {
+    publicKey: options.publicKey,
+    privateKey: options.privateKey,
+  });
+  const revokedSet = new Set<string>(options.revokedKeyVersions ?? []);
+
+  const credentialsCache = new Map<string, Promise<ImportedVapidCredentials>>();
   const vapidCache = createVapidHeaderCache(options.vapidLifetimeSeconds);
 
-  function getCredentials(): Promise<ImportedVapidCredentials> {
-    if (!credentialsPromise) {
-      credentialsPromise = importVapidCredentials({
-        publicKey: options.publicKey,
-        privateKey: options.privateKey,
-        subject: options.subject,
-        keyVersion,
-      });
+  function getCredentialsForVersion(version: string): Promise<ImportedVapidCredentials> {
+    const cached = credentialsCache.get(version);
+    if (cached) return cached;
+    const material = ringEntries.get(version);
+    if (!material) {
+      return Promise.reject(new RangeError(`Unknown VAPID key version: ${version}`));
     }
-    return credentialsPromise;
+    const promise = importVapidCredentials({
+      publicKey: material.publicKey,
+      privateKey: material.privateKey,
+      subject: options.subject,
+      keyVersion: version,
+    });
+    credentialsCache.set(version, promise);
+    return promise;
   }
 
   return registerPushProvider<WebPushAddress>({
@@ -243,6 +281,9 @@ export function buildWebPushProvider(
     addressSchema: WebPushAddressSchema,
 
     validateAddress: async (address) => {
+      if (revokedSet.has(keyVersion)) {
+        return { valid: false, reason: `Active VAPID key version "${keyVersion}" is revoked.` };
+      }
       const urlCheck = validateEndpointForTransport(
         address.endpoint,
         allowlist,
@@ -317,15 +358,36 @@ export function buildWebPushProvider(
         };
       }
 
+      const requestedVersion = request.credentialVersion || keyVersion;
+      if (revokedSet.has(requestedVersion)) {
+        return {
+          status: 'invalid_config',
+          provider: 'webpush',
+          reasonCode: 'vapid_key_revoked',
+          attribution: 'credential',
+          relayOrigin,
+        };
+      }
+      if (!ringEntries.has(requestedVersion)) {
+        return {
+          status: 'invalid_config',
+          provider: 'webpush',
+          reasonCode: 'vapid_key_version_unknown',
+          attribution: 'credential',
+          relayOrigin,
+        };
+      }
+
       let credentials: ImportedVapidCredentials;
       try {
-        credentials = await getCredentials();
+        credentials = await getCredentialsForVersion(requestedVersion);
       } catch {
         return {
           status: 'invalid_config',
           provider: 'webpush',
           reasonCode: 'vapid_credentials_invalid',
           attribution: 'credential',
+          relayOrigin,
         };
       }
 
@@ -462,11 +524,12 @@ export function buildWebPushProvider(
       }
 
       if (httpStatus === 404) {
+        const isAppleBadPath = rawBody.toLowerCase().includes('badpath');
         return {
           status: 'probation',
           provider: 'webpush',
           httpStatus,
-          reasonCode: 'bare_404',
+          reasonCode: isAppleBadPath ? 'apple_bad_path' : 'bare_404',
           relayOrigin,
           endpointGeneration: request.endpointGeneration,
         };
@@ -551,7 +614,7 @@ export function buildWebPushProvider(
         };
       }
 
-      if (httpStatus === 502 || httpStatus === 503 || httpStatus === 504) {
+      if (httpStatus === 503) {
         const retryAfter = parseRetryAfter(
           response.headers.get('retry-after'),
           options.clock.now(),
@@ -560,17 +623,23 @@ export function buildWebPushProvider(
           status: 'transient_error',
           provider: 'webpush',
           httpStatus,
-          reasonCode: `http_${httpStatus}`,
+          reasonCode: 'http_503',
+          relayOrigin,
           ...(retryAfter ? { retryAfter } : {}),
         };
       }
 
-      if (httpStatus === 500) {
+      if (httpStatus === 500 || httpStatus === 502 || httpStatus === 504) {
+        const reasonCode = httpStatus === 500
+          ? 'http_500'
+          : httpStatus === 502
+          ? 'http_502'
+          : 'http_504';
         return {
           status: 'ambiguous_outcome',
           provider: 'webpush',
           httpStatus,
-          reasonCode: 'http_500',
+          reasonCode,
           relayOrigin,
         };
       }
@@ -584,8 +653,18 @@ export function buildWebPushProvider(
     },
 
     health: async () => {
+      if (revokedSet.has(keyVersion)) {
+        return {
+          ok: false,
+          provider: 'webpush',
+          details: `Active VAPID key version "${keyVersion}" is revoked.`,
+        };
+      }
       try {
-        await getCredentials();
+        for (const ver of ringEntries.keys()) {
+          if (revokedSet.has(ver)) continue;
+          await getCredentialsForVersion(ver);
+        }
         return { ok: true, provider: 'webpush' };
       } catch (err) {
         return {

@@ -200,8 +200,18 @@ export {
   isNotificationExpired,
 } from './src/runtime/notifications/memory.ts';
 export {
+  formatInboxDateTime,
+  inboxAddDays,
+  type InboxClockFn,
+  inboxEpochMs,
+  inboxGroupDateLabel,
+  inboxInstantIso,
+  type InboxInstantLike,
+  inboxLocalDate,
   inboxLocalMinute,
+  inboxNowMs,
   notificationAge,
+  type NotificationLabels,
   resolveSnoozeTime,
   safeNotificationUrl,
   type SnoozeTime,
