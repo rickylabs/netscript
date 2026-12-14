@@ -61,6 +61,23 @@ import {
   UpdatePreferencesInputSchema,
   UpsertTopicInputSchema,
 } from './schemas.ts';
+import {
+  AbandonQuarantinedIntentInputSchema,
+  GetChannelHealthInputSchema,
+  GetChannelHealthOutputSchema,
+  ListProviderHoldsInputSchema,
+  ListProviderHoldsOutputSchema,
+  ListQuarantinedIntentsInputSchema,
+  ListQuarantinedIntentsOutputSchema,
+  ListSuppressionsInputSchema,
+  ListSuppressionsOutputSchema,
+  OperatorIntentActionOutputSchema,
+  ReleaseProviderHoldInputSchema,
+  ReleaseProviderHoldOutputSchema,
+  ReleaseQuarantinedIntentInputSchema,
+  RemoveSuppressionInputSchema,
+  RemoveSuppressionOutputSchema,
+} from './operator-schemas.ts';
 
 type ContractErrorDefinition = NonNullable<ErrorMap[keyof ErrorMap]>;
 
@@ -176,6 +193,12 @@ const OPERATOR_TEST_META = {
     authorization: { scopes: ['notifications:test:send'] },
   },
 } as const satisfies NetScriptProcedureMeta;
+const OPERATOR_MANAGE_META = {
+  access: {
+    authentication: 'required',
+    authorization: { scopes: ['notifications:manage'] },
+  },
+} as const satisfies NetScriptProcedureMeta;
 const INTERNAL_SEND_META = {
   access: {
     authentication: 'required',
@@ -247,6 +270,38 @@ export type NotificationsContractDefinition = {
   readonly operatorSendTest: Route<
     typeof OperatorSendTestInputSchema,
     typeof DeliveryOutcomeOutputSchema
+  >;
+  readonly operatorListSuppressions: Route<
+    typeof ListSuppressionsInputSchema,
+    typeof ListSuppressionsOutputSchema
+  >;
+  readonly operatorRemoveSuppression: Route<
+    typeof RemoveSuppressionInputSchema,
+    typeof RemoveSuppressionOutputSchema
+  >;
+  readonly operatorListProviderHolds: Route<
+    typeof ListProviderHoldsInputSchema,
+    typeof ListProviderHoldsOutputSchema
+  >;
+  readonly operatorReleaseProviderHold: Route<
+    typeof ReleaseProviderHoldInputSchema,
+    typeof ReleaseProviderHoldOutputSchema
+  >;
+  readonly operatorListQuarantinedIntents: Route<
+    typeof ListQuarantinedIntentsInputSchema,
+    typeof ListQuarantinedIntentsOutputSchema
+  >;
+  readonly operatorReleaseQuarantinedIntent: Route<
+    typeof ReleaseQuarantinedIntentInputSchema,
+    typeof OperatorIntentActionOutputSchema
+  >;
+  readonly operatorAbandonQuarantinedIntent: Route<
+    typeof AbandonQuarantinedIntentInputSchema,
+    typeof OperatorIntentActionOutputSchema
+  >;
+  readonly operatorGetChannelHealth: Route<
+    typeof GetChannelHealthInputSchema,
+    typeof GetChannelHealthOutputSchema
   >;
   readonly dispatch: Route<typeof DispatchInputSchema, typeof DispatchOutputSchema>;
   readonly upsertTopic: Route<typeof UpsertTopicInputSchema, typeof AckOutputSchema>;
@@ -372,6 +427,46 @@ export const notificationsContract: NotificationsContractDefinition = {
     .meta(OPERATOR_TEST_META)
     .input(OperatorSendTestInputSchema)
     .output(DeliveryOutcomeOutputSchema),
+  operatorListSuppressions: baseContract
+    .route({ method: 'GET', path: '/operator/suppressions' })
+    .meta(OPERATOR_INSPECT_META)
+    .input(ListSuppressionsInputSchema)
+    .output(ListSuppressionsOutputSchema),
+  operatorRemoveSuppression: baseContract
+    .route({ method: 'POST', path: '/operator/suppressions/remove' })
+    .meta(OPERATOR_MANAGE_META)
+    .input(RemoveSuppressionInputSchema)
+    .output(RemoveSuppressionOutputSchema),
+  operatorListProviderHolds: baseContract
+    .route({ method: 'GET', path: '/operator/holds' })
+    .meta(OPERATOR_INSPECT_META)
+    .input(ListProviderHoldsInputSchema)
+    .output(ListProviderHoldsOutputSchema),
+  operatorReleaseProviderHold: baseContract
+    .route({ method: 'POST', path: '/operator/holds/release' })
+    .meta(OPERATOR_MANAGE_META)
+    .input(ReleaseProviderHoldInputSchema)
+    .output(ReleaseProviderHoldOutputSchema),
+  operatorListQuarantinedIntents: baseContract
+    .route({ method: 'GET', path: '/operator/quarantined' })
+    .meta(OPERATOR_INSPECT_META)
+    .input(ListQuarantinedIntentsInputSchema)
+    .output(ListQuarantinedIntentsOutputSchema),
+  operatorReleaseQuarantinedIntent: baseContract
+    .route({ method: 'POST', path: '/operator/quarantined/release' })
+    .meta(OPERATOR_MANAGE_META)
+    .input(ReleaseQuarantinedIntentInputSchema)
+    .output(OperatorIntentActionOutputSchema),
+  operatorAbandonQuarantinedIntent: baseContract
+    .route({ method: 'POST', path: '/operator/quarantined/abandon' })
+    .meta(OPERATOR_MANAGE_META)
+    .input(AbandonQuarantinedIntentInputSchema)
+    .output(OperatorIntentActionOutputSchema),
+  operatorGetChannelHealth: baseContract
+    .route({ method: 'GET', path: '/operator/health' })
+    .meta(OPERATOR_INSPECT_META)
+    .input(GetChannelHealthInputSchema)
+    .output(GetChannelHealthOutputSchema),
   dispatch: baseContract
     .route({ method: 'POST', path: '/dispatch' })
     .meta(INTERNAL_SEND_META)
@@ -415,6 +510,7 @@ export const notificationsInboxStreamEndpoint: StreamEndpointContract<
 export const notificationsContractV1: NotificationsContractDefinition = notificationsContract;
 
 export * from './schemas.ts';
+export * from './operator-schemas.ts';
 
 /** Alias for the context-bindable v1 implementer type. */
 export type NotificationsContractV1 = typeof notificationsContractV1;

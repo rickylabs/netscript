@@ -77,6 +77,36 @@ export type PushProjection =
     readonly data?: Readonly<Record<string, string>>;
   };
 
+/** Email attachment passed from a notification email projection. */
+export interface EmailProjectionAttachment {
+  readonly filename: string;
+  readonly contentType: string;
+  /** Base64-encoded content (JSON-round-trippable for durable outbox intents). */
+  readonly contentBase64: string;
+  readonly disposition?: 'attachment' | 'inline';
+  readonly contentId?: string;
+}
+
+/** Server-rendered Email projection produced from a typed notification payload (RFC 0021 §4.5.1). */
+export interface EmailProjection {
+  readonly subject: string;
+  readonly text: string;
+  readonly html?: string;
+  readonly replyTo?: string;
+  readonly headers?: Readonly<Record<string, string>>;
+  readonly fromOverride?: { readonly email: string; readonly name?: string };
+  readonly tags?: readonly string[];
+  readonly locale?: string;
+  readonly attachments?: readonly EmailProjectionAttachment[];
+}
+
+/** Server-rendered SMS projection produced from a typed notification payload (RFC 0021 §4.5.1). */
+export interface SmsProjection {
+  readonly text: string;
+  readonly senderId?: string;
+  readonly maxSegments?: number;
+}
+
 /** Server-side context supplied to channel projection functions. */
 export interface NotificationProjectionContext {
   /** Resolved BCP-47 locale string. */
@@ -114,14 +144,17 @@ export interface DeliveryOptions {
 /** Attribution classifying whether a failure belongs to a target, credential, or payload. */
 export type DeliveryFailureAttribution = 'target' | 'credential' | 'payload';
 
-/** Standardized provider-neutral outcome for every push delivery attempt. */
+/** Standardized provider-neutral outcome for every notification delivery attempt (RFC 0020 + RFC 0021 §4.5.3). */
 export type DeliveryOutcome =
   | {
     readonly status: 'accepted';
     readonly provider: string;
-    readonly httpStatus: number;
+    readonly httpStatus?: number;
+    readonly smtpCode?: number;
     readonly providerMessageId?: string;
-    readonly relayOrigin: string;
+    readonly relayOrigin?: string;
+    readonly segmentCount?: number;
+    readonly encoding?: 'gsm7' | 'ucs2';
     readonly acceptedAt: Temporal.Instant;
   }
   | {
@@ -145,14 +178,14 @@ export type DeliveryOutcome =
     readonly provider: string;
     readonly httpStatus: 429;
     readonly retryAfter?: Temporal.Duration;
-    readonly relayOrigin: string;
+    readonly relayOrigin?: string;
   }
   | {
     readonly status: 'payload_too_large';
     readonly provider: string;
     readonly httpStatus?: 413;
-    readonly actualBytes: number;
-    readonly maxBytes: number;
+    readonly actualBytes?: number;
+    readonly maxBytes?: number;
   }
   | {
     readonly status: 'invalid_target' | 'invalid_config';
@@ -160,6 +193,7 @@ export type DeliveryOutcome =
     readonly reasonCode: string;
     readonly attribution: DeliveryFailureAttribution;
     readonly httpStatus?: number;
+    readonly smtpCode?: number;
     readonly relayOrigin?: string;
   }
   | {
@@ -167,7 +201,9 @@ export type DeliveryOutcome =
     readonly provider: string;
     readonly reasonCode: string;
     readonly httpStatus?: number;
+    readonly smtpCode?: number;
     readonly retryAfter?: Temporal.Duration;
+    readonly holdScope?: 'message' | 'tenant_provider';
     readonly relayOrigin?: string;
   }
   | {
@@ -179,7 +215,16 @@ export type DeliveryOutcome =
       | 'aborted'
       | 'http_500'
       | 'http_502'
-      | 'http_504';
+      | 'http_504'
+      | 'smtp_post_data_disconnect'
+      | 'unparseable_success_response'
+      | 'conflict_unverified'
+      | 'unknown_transport_status'
+      | 'abandoned_sending';
+    readonly retryPolicy?: 'same_idempotency_key_only' | 'manual_or_webhook_only';
+    readonly idempotencyWindow?: Temporal.Duration;
+    readonly providerMessageId?: string;
+    readonly clientMessageId?: string;
     readonly httpStatus?: number;
     readonly relayOrigin?: string;
   }
@@ -197,7 +242,12 @@ export type DeliveryOutcome =
       | 'circuit_open'
       | 'rate_budget_exceeded'
       | 'notification_archived'
-      | 'cancelled';
+      | 'cancelled'
+      | 'recipient_suppressed'
+      | 'address_unverified'
+      | 'address_missing'
+      | 'ownership_changed'
+      | 'provider_wallet_hold';
   };
 
 /** Recurring weekly open-interval entry (`dayOfWeek`: ISO `1` Mon .. `7` Sun). */

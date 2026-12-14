@@ -10,6 +10,7 @@ export type NetscriptPackage =
   | 'config'
   | 'contracts'
   | 'database'
+  | 'email'
   | 'fresh'
   | 'fresh-ui'
   | 'kv'
@@ -58,6 +59,7 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   config: netscriptJsrSpecifier('config'),
   contracts: netscriptJsrSpecifier('contracts'),
   database: netscriptJsrSpecifier('database'),
+  email: netscriptJsrSpecifier('email'),
   fresh: netscriptJsrSpecifier('fresh'),
   'fresh-ui': netscriptJsrSpecifier('fresh-ui'),
   kv: netscriptJsrSpecifier('kv'),

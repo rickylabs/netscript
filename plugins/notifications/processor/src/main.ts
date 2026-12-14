@@ -12,6 +12,7 @@
 import '@netscript/kv/redis';
 
 import { type KvStore, MemoryKvAdapter } from '@netscript/kv';
+import type { RegisteredChannelAdapter } from '@netscript/plugin-notifications-core/channels';
 import type { JsonObject } from '@netscript/plugin-notifications-core/contract';
 import { createKvNotificationStores } from '@netscript/plugin-notifications-core/kv';
 import type {
@@ -19,6 +20,9 @@ import type {
   RegisteredPushProvider,
 } from '@netscript/plugin-notifications-core/ports/providers';
 import type {
+  NotificationCircuitBreakerPort,
+  RecipientAuthorityVerifierPort,
+  RecipientChannelAddressResolverPort,
   TargetAuthorityVerifierPort,
   TenantSchedulePort,
 } from '@netscript/plugin-notifications-core/ports/security';
@@ -32,6 +36,7 @@ import {
 import {
   buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
+  createInMemoryNotificationRateBudget,
   createKvNotificationRateBudget,
   loadNotificationsHostHooks,
   resolveConfiguredProvidersFromEnv,
@@ -67,16 +72,30 @@ export interface NotificationsProcessorHealth {
 
 /** Options constructing {@linkcode createNotificationsProcessorRuntime}. */
 export interface CreateNotificationsProcessorRuntimeOptions {
-  /** Backing `@netscript/kv` store (shared durable store in production). */
+  /** Optional backing `@netscript/kv` store (omit on PostgreSQL-only hosts passing `stores`, `#2912`). */
   readonly kv?: KvStore;
-  /** Pre-built notification stores. */
+  /** Pre-built notification stores (e.g. `createPostgresNotificationStores`). */
   readonly stores?: NotificationStores;
   /** Registered push providers. */
   readonly providers?: readonly RegisteredPushProvider[];
+  /** Optional registered Layer 2 address-channel adapters (`email`, `sms`). */
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
   /** Injectable clock port. */
   readonly clock?: NotificationClockPort;
-  /** Authoritative live verifier (REQUIRED for `/health` readiness & loop start; fail-closed if omitted). */
+  /** Authoritative live push verifier (required for push readiness; fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  /** Optional live recipient authority verifier required for `email` / `sms` channel delivery. */
+  readonly recipientAuthorityVerifier?: RecipientAuthorityVerifierPort;
+  /** Optional verified address resolver required for `email` / `sms` channel delivery. */
+  readonly channelAddressResolver?: RecipientChannelAddressResolverPort;
+  /** Optional HMAC digest pepper matching webhook verifiers for address digests. */
+  readonly digestPepper?: string;
+  /** Optional default tenant/provider wallet-hold duration in ms (default `900_000`). */
+  readonly defaultWalletHoldMs?: number;
+  /** Channels whose pending intents are suppressed when the inbox item is archived (default `['push']`). */
+  readonly archiveSuppressesChannels?: readonly ('push' | 'email' | 'sms')[];
+  /** Optional circuit breaker override (defaults to KV-backed when `kv` is supplied, else in-memory). */
+  readonly circuitBreaker?: NotificationCircuitBreakerPort;
   /** Optional tenant staffed-hours schedule port forwarded to `createNotificationProcessor` (`#2899`). */
   readonly tenantSchedule?: TenantSchedulePort;
   /** Optional retention window in hours forwarded to `createNotificationProcessor` (`#2899`). */
@@ -113,21 +132,41 @@ export function createNotificationsProcessorRuntime(
   options: CreateNotificationsProcessorRuntimeOptions = {},
 ): NotificationsProcessorRuntime {
   const customStoresInjected = options.stores !== undefined;
-  const kv = options.kv ?? new MemoryKvAdapter();
-  const stores = options.stores ?? createKvNotificationStores(kv);
+  const kv = options.kv ?? (customStoresInjected ? undefined : new MemoryKvAdapter());
+  const stores = options.stores ?? createKvNotificationStores(kv!);
   const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
   const providers = options.providers ?? [];
-  const circuitBreaker = createKvCircuitBreaker(kv);
-  const verifierConfigured = options.authorityVerifier !== undefined;
+  const channelAdapters = options.channelAdapters ?? [];
+  const circuitBreaker = options.circuitBreaker ??
+    createKvCircuitBreaker(kv ?? new MemoryKvAdapter());
+  const addressChannelOnlyReady = providers.length === 0 &&
+    channelAdapters.length > 0 &&
+    options.recipientAuthorityVerifier !== undefined &&
+    options.channelAddressResolver !== undefined;
+  const verifierConfigured = options.authorityVerifier !== undefined || addressChannelOnlyReady;
 
   const processor = createNotificationProcessor({
     stores,
     providers,
+    ...(channelAdapters.length > 0 ? { channelAdapters } : {}),
     clock,
     authorityVerifier: options.authorityVerifier ?? FAIL_CLOSED_VERIFIER,
+    ...(options.recipientAuthorityVerifier
+      ? { recipientAuthorityVerifier: options.recipientAuthorityVerifier }
+      : {}),
+    ...(options.channelAddressResolver
+      ? { channelAddressResolver: options.channelAddressResolver }
+      : {}),
+    ...(options.digestPepper !== undefined ? { digestPepper: options.digestPepper } : {}),
+    ...(options.defaultWalletHoldMs !== undefined
+      ? { defaultWalletHoldMs: options.defaultWalletHoldMs }
+      : {}),
+    ...(options.archiveSuppressesChannels
+      ? { archiveSuppressesChannels: options.archiveSuppressesChannels }
+      : {}),
     circuitBreaker,
     ...(options.tenantSchedule ? { tenantSchedule: options.tenantSchedule } : {}),
     ...(options.retentionHours !== undefined ? { retentionHours: options.retentionHours } : {}),
@@ -139,7 +178,7 @@ export function createNotificationsProcessorRuntime(
           const parsed = JSON.parse(entry.payloadJson) as {
             readonly kind: string;
             readonly locale?: string;
-            readonly channels?: readonly ('in_app' | 'push')[];
+            readonly channels?: readonly ('in_app' | 'push' | 'email' | 'sms')[];
             readonly payload: JsonObject;
             readonly excludeActorId?: string;
             readonly delivery?: {
@@ -205,12 +244,15 @@ export function createNotificationsProcessorRuntime(
         return new Response('Not Found', { status: 404 });
       }
 
-      // B3: Actively probe the ACTUAL backing store (injected `stores` OR backing `kv`) & providers
+      // B3 / #2912: Actively probe the ACTUAL backing store (`stores.healthCheck()`, injected `stores`, or `kv`)
       let storeOk = true;
       try {
-        if (customStoresInjected) {
+        if (stores.healthCheck) {
+          const res = await stores.healthCheck();
+          storeOk = res.ok;
+        } else if (customStoresInjected) {
           await stores.outbox.listPendingFanoutTasks(1);
-        } else {
+        } else if (kv) {
           await kv.get(['ns_notif_proc_health_probe']);
         }
       } catch {
@@ -244,7 +286,10 @@ export function createNotificationsProcessorRuntime(
         registryReady,
         dependencyReady,
         version: PLUGIN_PACKAGE_VERSION,
-        providers: providers.map((p) => p.provider),
+        providers: [
+          ...providers.map((p) => p.provider),
+          ...channelAdapters.map((a) => `${a.channel}:${a.provider}`),
+        ],
         ...(reason ? { reason } : {}),
       };
       return Response.json(payload, { status: isReady ? 200 : 503 });
@@ -269,14 +314,29 @@ export function createNotificationsProcessorRuntime(
   };
 }
 
+function hasExplicitProcessorKvEnv(
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return Boolean(
+    env.NETSCRIPT_NOTIFICATIONS_KV_PATH?.trim() ||
+      env.REDIS_URI?.trim() ||
+      env.GARNET_URI?.trim() ||
+      env.KV_REDIS_URL?.trim() ||
+      env.REDIS_URL?.trim() ||
+      env.ConnectionStrings__redis?.trim() ||
+      env.ConnectionStrings__garnet?.trim(),
+  );
+}
+
 /**
  * Resolve processor configuration from environment variables, optional runtime JSON config, and
- * optional `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` hooks (`#2899`, `#2901`, `#2906`).
+ * optional `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` hooks (`#2899`, `#2901`, `#2906`, `#2912`).
  */
 export async function createNotificationsProcessorRuntimeFromEnv(
   env: Readonly<Record<string, string | undefined>>,
   options: {
     readonly kv?: KvStore;
+    readonly stores?: NotificationStores;
     readonly clock?: NotificationClockPort;
     readonly allowEphemeralMemory?: boolean;
   } = {},
@@ -291,22 +351,42 @@ export async function createNotificationsProcessorRuntimeFromEnv(
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
-  const { kv, close } = await openNotificationsKvStore({
-    env,
-    kv: options.kv,
-    allowEphemeralMemory: options.allowEphemeralMemory,
-  });
-  const initialStores = createKvNotificationStores(kv);
+
+  let kv: KvStore | undefined = options.kv;
+  let close: (() => Promise<void>) | undefined;
+  const hasHostModule = Boolean(env.NETSCRIPT_NOTIFICATIONS_HOST_MODULE?.trim());
+
+  // #2912: Skip opening KV when explicit `options.stores` is supplied or when a PG-only host module
+  // is configured without KV env.
+  if (!kv && !options.stores && (!hasHostModule || hasExplicitProcessorKvEnv(env))) {
+    const opened = await openNotificationsKvStore({
+      env,
+      allowEphemeralMemory: options.allowEphemeralMemory,
+    });
+    kv = opened.kv;
+    close = opened.close;
+  }
+
+  const initialStores = options.stores ?? (kv ? createKvNotificationStores(kv) : undefined);
   const provisionalOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
     runtimeConfig.appOrigin ?? 'https://app.local';
   const hostHooks = await loadNotificationsHostHooks({
     role: 'processor',
     env,
-    kv,
-    stores: initialStores,
+    ...(kv ? { kv } : {}),
+    ...(initialStores ? { stores: initialStores } : {}),
     clock,
     appOrigin: provisionalOrigin,
   });
+
+  if (!options.stores && !hostHooks.stores && !kv) {
+    const opened = await openNotificationsKvStore({
+      env,
+      allowEphemeralMemory: options.allowEphemeralMemory,
+    });
+    kv = opened.kv;
+    close = opened.close;
+  }
 
   const appOrigin = resolveNotificationsAppOrigin({
     env,
@@ -318,14 +398,15 @@ export async function createNotificationsProcessorRuntimeFromEnv(
     retentionHours: hostHooks.retentionHours,
     runtimeConfig,
   });
-  const stores = hostHooks.stores ?? initialStores;
+  const stores = options.stores ?? hostHooks.stores ?? createKvNotificationStores(kv!);
   const providers = hostHooks.providers ?? resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
   const authorityVerifier = hostHooks.authorityVerifier ?? resolveHostAuthorityVerifierFromEnv(env);
   const eventPublisher = hostHooks.eventPublisher ??
     (isDurableStreamsConfigured(env)
       ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
       : undefined);
-  const rateBudget = hostHooks.rateBudget ?? createKvNotificationRateBudget(kv);
+  const rateBudget = hostHooks.rateBudget ??
+    (kv ? createKvNotificationRateBudget(kv) : createInMemoryNotificationRateBudget());
   const logger = hostHooks.logger ?? {
     warn: (message, meta) => {
       console.warn(`[notifications-processor] ${message}`, meta ?? {});
@@ -343,6 +424,8 @@ export async function createNotificationsProcessorRuntimeFromEnv(
     stores,
     providers,
     ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
+    ...(hostHooks.channelAdapters ? { channelAdapters: hostHooks.channelAdapters } : {}),
+    ...(hostHooks.enabledChannels ? { enabledChannels: hostHooks.enabledChannels } : {}),
     clock,
     appOrigin,
     rateBudget,
@@ -351,12 +434,27 @@ export async function createNotificationsProcessorRuntimeFromEnv(
   });
   const runtime = createNotificationsProcessorRuntime({
     clock,
-    kv,
+    ...(kv ? { kv } : {}),
     stores,
     providers,
+    ...(hostHooks.channelAdapters ? { channelAdapters: hostHooks.channelAdapters } : {}),
     gateway,
     logger,
     ...(authorityVerifier ? { authorityVerifier } : {}),
+    ...(hostHooks.recipientAuthorityVerifier
+      ? { recipientAuthorityVerifier: hostHooks.recipientAuthorityVerifier }
+      : {}),
+    ...(hostHooks.channelAddressResolver
+      ? { channelAddressResolver: hostHooks.channelAddressResolver }
+      : {}),
+    ...(hostHooks.digestPepper !== undefined ? { digestPepper: hostHooks.digestPepper } : {}),
+    ...(hostHooks.defaultWalletHoldMs !== undefined
+      ? { defaultWalletHoldMs: hostHooks.defaultWalletHoldMs }
+      : {}),
+    ...(hostHooks.archiveSuppressesChannels
+      ? { archiveSuppressesChannels: hostHooks.archiveSuppressesChannels }
+      : {}),
+    ...(hostHooks.circuitBreaker ? { circuitBreaker: hostHooks.circuitBreaker } : {}),
     ...(hostHooks.tenantSchedule ? { tenantSchedule: hostHooks.tenantSchedule } : {}),
     ...(retentionHours !== undefined ? { retentionHours } : {}),
     ...(eventPublisher ? { eventPublisher } : {}),

@@ -115,6 +115,18 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'email',
+    packagePath: 'packages/email',
+    docPath: 'docs/site/reference/email/index.md',
+    packageName: '@netscript/email',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint for standalone email transport, SMTP/Resend/Bird adapters, signed webhooks, address verification, routing/recovery, and conformance testing; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
     name: 'plugin-notifications-core',
     packagePath: 'packages/plugin-notifications-core',
     docPath: 'docs/site/reference/plugin-notifications-core/index.md',

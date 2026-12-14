@@ -34,8 +34,10 @@ import type {
   NotificationTargetStorePort,
   NotificationTopicStorePort,
   NotificationUnitOfWorkPort,
+  QuarantinedIntentSummary,
   TopicSubscriberRef,
 } from '../../ports/stores/mod.ts';
+import { createPostgresNotificationChannelStores } from './channel-stores.ts';
 import {
   decodeInstant,
   encodeInstant,
@@ -75,7 +77,9 @@ export {
   adaptPrismaSqlClient,
   buildNotificationsPostgresSchemaSql,
   buildNotificationsPostgresSchemaStatements,
+  buildNotificationsPostgresSchemaUpgradeStatements,
   ensurePostgresNotificationSchema,
+  NOTIFICATIONS_POSTGRES_SCHEMA_VERSION,
   type NotificationsSqlClient,
   type NotificationsSqlParameter,
   type NotificationsSqlRow,
@@ -86,6 +90,10 @@ export {
   type PrismaLikeSqlClient,
   resolvePostgresNotificationTables,
 } from './schema.ts';
+export {
+  createPostgresNotificationRateBudget,
+  type PostgresNotificationRateBudgetOptions,
+} from './rate-budget.ts';
 
 /** Options for {@linkcode createPostgresNotificationStores}. */
 export type CreatePostgresNotificationStoresOptions = PostgresNotificationSchemaOptions;
@@ -281,20 +289,26 @@ async function insertOutboxIntentRow(
 
   await tx.query(
     `INSERT INTO ${tables.outboxIntents} (
-      delivery_id, tenant_key, notification_id, binding_id, status, attempt_version, attempt_count,
+      delivery_id, tenant_key, notification_id, channel, recipient_key, binding_id, status,
+      attempt_version, attempt_count, retry_budget_used, audit_recipient_digest,
       lease_token, lease_expires_at_ms, next_attempt_at_ms, updated_at_ms, dto
     ) VALUES (
       $1, $2, $3, $4, $5, $6, $7,
-      $8, $9, $10, $11, $12::jsonb
+      $8, $9, $10, $11,
+      $12, $13, $14, $15, $16::jsonb
     ) ${conflictSql}`,
     [
       dto.deliveryId,
       dto.tenantKey,
       dto.notificationId,
-      dto.bindingId,
+      dto.channel ?? 'push',
+      dto.recipientKey ?? null,
+      dto.bindingId ?? null,
       dto.status,
       dto.attemptVersion,
       dto.attemptCount,
+      dto.retryBudgetUsed ?? 0,
+      dto.auditRecipientDigest ?? null,
       dto.leaseToken ?? null,
       dto.leaseExpiresAtIso ? decodeInstant(dto.leaseExpiresAtIso).epochMilliseconds : null,
       decodeInstant(dto.nextAttemptAtIso).epochMilliseconds,
@@ -546,7 +560,9 @@ export function createPostgresNotificationStores(
 
     archive: async (scope, ids, archivedAt, _signal, options) => {
       if (ids.length === 0) return 0;
-      const cancelPendingPush = options?.cancelPendingPush !== false;
+      const cancelChannels = options?.cancelPendingChannels ??
+        (options?.cancelPendingPush !== false ? ['push'] : []);
+      const cancelChannelSet = new Set(cancelChannels);
       return await runInTx(client, async (tx) => {
         const archIso = encodeInstant(archivedAt);
         const archMs = archivedAt.epochMilliseconds;
@@ -577,7 +593,7 @@ export function createPostgresNotificationStores(
              WHERE tenant_key = $1 AND recipient_key = $2 AND id = $3`,
             [scope.tenantKey, scope.recipientKey, id, next.version, archMs, JSON.stringify(next)],
           );
-          if (cancelPendingPush) {
+          if (cancelChannelSet.size > 0) {
             const intentRows = await tx.query<{ readonly dto: unknown }>(
               `SELECT dto FROM ${tables.outboxIntents}
                WHERE tenant_key = $1 AND notification_id = $2 AND status IN ('pending', 'deferred')
@@ -586,11 +602,14 @@ export function createPostgresNotificationStores(
             );
             for (const iRow of intentRows) {
               const iDto = parseDto<PersistedIntentDto>(iRow.dto);
+              if (!cancelChannelSet.has(iDto.channel ?? 'push')) continue;
               const nextIntent: PersistedIntentDto = {
                 ...iDto,
                 status: 'terminal',
                 attemptVersion: iDto.attemptVersion + 1,
                 lastOutcomeStatus: 'suppressed',
+                lastOutcomeReasonCode: 'notification_archived',
+                channelPayload: undefined,
                 updatedAtIso: archIso,
               };
               await tx.query(
@@ -1860,15 +1879,57 @@ export function createPostgresNotificationStores(
         if (expectedVersion !== undefined && current.version !== expectedVersion) {
           return { ok: false, code: 'PREFERENCES_VERSION_CONFLICT', current };
         }
+        const mergedCategories: Record<
+          string,
+          {
+            readonly in_app: boolean;
+            readonly push: boolean;
+            readonly email?: boolean;
+            readonly sms?: boolean;
+          }
+        > = { ...current.categories };
+        if (patch.categories) {
+          for (const [catKey, catPatch] of Object.entries(patch.categories)) {
+            const prevCat = current.categories[catKey] ?? { in_app: true, push: true };
+            mergedCategories[catKey] = {
+              in_app: catPatch.in_app ?? prevCat.in_app,
+              push: catPatch.push ?? prevCat.push,
+              ...(catPatch.email !== undefined
+                ? { email: catPatch.email }
+                : prevCat.email !== undefined
+                ? { email: prevCat.email }
+                : {}),
+              ...(catPatch.sms !== undefined
+                ? { sms: catPatch.sms }
+                : prevCat.sms !== undefined
+                ? { sms: prevCat.sms }
+                : {}),
+            };
+          }
+        }
+        const nextChannels = patch.channels
+          ? {
+            in_app: patch.channels.in_app ?? current.channels.in_app,
+            push: patch.channels.push ?? current.channels.push,
+            ...(patch.channels.email !== undefined
+              ? { email: patch.channels.email }
+              : current.channels.email !== undefined
+              ? { email: current.channels.email }
+              : {}),
+            ...(patch.channels.sms !== undefined
+              ? { sms: patch.channels.sms }
+              : current.channels.sms !== undefined
+              ? { sms: current.channels.sms }
+              : {}),
+          }
+          : current.channels;
         const next: InboxPreferencesDocument = {
           schemaVersion: 1,
           version: current.version + 1,
           locale: patch.locale !== undefined ? patch.locale : current.locale,
           globalMuted: patch.globalMuted ?? current.globalMuted,
-          channels: patch.channels ? { ...current.channels, ...patch.channels } : current.channels,
-          categories: patch.categories
-            ? { ...current.categories, ...patch.categories }
-            : current.categories,
+          channels: nextChannels,
+          categories: mergedCategories,
           quietHours: patch.quietHours !== undefined ? patch.quietHours : current.quietHours,
           updatedAt: now,
         };
@@ -1967,6 +2028,20 @@ export function createPostgresNotificationStores(
         );
         if (!rows[0]) return { ok: false };
         const dto = parseDto<PersistedIntentDto>(rows[0].dto);
+        // RFC 0021 §4.5.1: Enforce erasure fence atomically inside markIntentSending transaction
+        if (dto.recipientKey) {
+          const fenceRows = await tx.query<{ readonly erased_at_ms: unknown }>(
+            `SELECT erased_at_ms FROM ${tables.erasureFences}
+             WHERE tenant_key = $1 AND recipient_key = $2`,
+            [dto.tenantKey, dto.recipientKey],
+          );
+          if (
+            fenceRows[0] &&
+            decodeInstant(dto.createdAtIso).epochMilliseconds <= toNumber(fenceRows[0].erased_at_ms)
+          ) {
+            return { ok: false };
+          }
+        }
         const next: PersistedIntentDto = {
           ...dto,
           status: 'sending',
@@ -1999,6 +2074,8 @@ export function createPostgresNotificationStores(
       nextStatus,
       nextAttemptAt,
       outcome,
+      recovery,
+      scrubPayload,
       now,
     }) => {
       return await runInTx(client, async (tx) => {
@@ -2010,14 +2087,32 @@ export function createPostgresNotificationStores(
         );
         if (!rows[0]) return { ok: false };
         const dto = parseDto<PersistedIntentDto>(rows[0].dto);
+        const shouldScrub = scrubPayload ??
+          (nextStatus === 'accepted' || nextStatus === 'terminal');
+        const reasonCode = 'reasonCode' in outcome && outcome.reasonCode
+          ? outcome.reasonCode
+          : 'reason' in outcome
+          ? outcome.reason
+          : undefined;
+        const holdScope = outcome.status === 'transient_error' ? outcome.holdScope : undefined;
+        const encodedRecovery = recovery
+          ? toIntentDto({ ...fromIntentDto(dto), recovery }).recovery
+          : dto.recovery;
+        const prevBudget = dto.retryBudgetUsed ?? Math.max(0, dto.attemptCount - 1);
+        const nextBudget = dto.status === 'sending' ? prevBudget + 1 : prevBudget;
         const next: PersistedIntentDto = {
           ...dto,
           status: nextStatus,
           attemptVersion: dto.attemptVersion + 1,
+          retryBudgetUsed: nextBudget,
           leaseToken: undefined,
           leaseExpiresAtIso: undefined,
           ...(nextAttemptAt ? { nextAttemptAtIso: encodeInstant(nextAttemptAt) } : {}),
           lastOutcomeStatus: outcome.status,
+          ...(reasonCode ? { lastOutcomeReasonCode: reasonCode } : {}),
+          ...(holdScope ? { lastOutcomeHoldScope: holdScope } : {}),
+          ...(encodedRecovery ? { recovery: encodedRecovery } : {}),
+          ...(shouldScrub ? { channelPayload: undefined } : {}),
           updatedAtIso: encodeInstant(now),
         };
         const nextAttemptMs = nextAttemptAt
@@ -2025,14 +2120,72 @@ export function createPostgresNotificationStores(
           : decodeInstant(dto.nextAttemptAtIso).epochMilliseconds;
         await tx.query(
           `UPDATE ${tables.outboxIntents}
-           SET status = $2, attempt_version = $3, lease_token = NULL, lease_expires_at_ms = NULL,
-               next_attempt_at_ms = $4, updated_at_ms = $5, dto = $6::jsonb
-           WHERE delivery_id = $1 AND attempt_version = $7`,
+           SET status = $2, attempt_version = $3, retry_budget_used = $4,
+               lease_token = NULL, lease_expires_at_ms = NULL,
+               next_attempt_at_ms = $5, updated_at_ms = $6, dto = $7::jsonb
+           WHERE delivery_id = $1 AND attempt_version = $8`,
           [
             deliveryId,
             nextStatus,
             next.attemptVersion,
+            nextBudget,
             nextAttemptMs,
+            now.epochMilliseconds,
+            JSON.stringify(next),
+            expectedVersion,
+          ],
+        );
+        return { ok: true };
+      });
+    },
+
+    settleWalletHold: async ({
+      deliveryId,
+      leaseToken,
+      expectedVersion,
+      holdUntil,
+      outcome,
+      now,
+    }) => {
+      return await runInTx(client, async (tx) => {
+        const rows = await tx.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE delivery_id = $1 AND lease_token = $2 AND attempt_version = $3
+           FOR UPDATE`,
+          [deliveryId, leaseToken, expectedVersion],
+        );
+        if (!rows[0]) return { ok: false };
+        const dto = parseDto<PersistedIntentDto>(rows[0].dto);
+        const reasonCode = 'reasonCode' in outcome && outcome.reasonCode
+          ? outcome.reasonCode
+          : 'reason' in outcome
+          ? outcome.reason
+          : 'wallet_exhausted';
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'deferred',
+          attemptVersion: dto.attemptVersion + 1,
+          retryBudgetUsed: dto.retryBudgetUsed ?? 0,
+          leaseToken: undefined,
+          leaseExpiresAtIso: undefined,
+          nextAttemptAtIso: encodeInstant(holdUntil),
+          lastOutcomeStatus: outcome.status,
+          lastOutcomeReasonCode: reasonCode,
+          ...(outcome.status === 'transient_error' && outcome.holdScope
+            ? { lastOutcomeHoldScope: outcome.holdScope }
+            : {}),
+          updatedAtIso: encodeInstant(now),
+        };
+        await tx.query(
+          `UPDATE ${tables.outboxIntents}
+           SET status = 'deferred', attempt_version = $2, lease_token = NULL,
+               lease_expires_at_ms = NULL, next_attempt_at_ms = $3,
+               updated_at_ms = $4, dto = $5::jsonb
+           WHERE delivery_id = $1 AND attempt_version = $6`,
+          [
+            deliveryId,
+            next.attemptVersion,
+            holdUntil.epochMilliseconds,
             now.epochMilliseconds,
             JSON.stringify(next),
             expectedVersion,
@@ -2225,7 +2378,8 @@ export function createPostgresNotificationStores(
       });
     },
 
-    cancelPendingForNotification: async (tenantKey, notificationId) => {
+    cancelPendingForNotification: async (tenantKey, notificationId, _signal, options) => {
+      const channelFilter = options?.channels ? new Set(options.channels) : undefined;
       return await runInTx(client, async (tx) => {
         const rows = await tx.query<{ readonly dto: unknown }>(
           `SELECT dto FROM ${tables.outboxIntents}
@@ -2236,11 +2390,14 @@ export function createPostgresNotificationStores(
         let cancelled = 0;
         for (const row of rows) {
           const dto = parseDto<PersistedIntentDto>(row.dto);
+          if (channelFilter && !channelFilter.has(dto.channel ?? 'push')) continue;
           const next: PersistedIntentDto = {
             ...dto,
             status: 'terminal',
             attemptVersion: dto.attemptVersion + 1,
             lastOutcomeStatus: 'suppressed',
+            lastOutcomeReasonCode: 'cancelled',
+            channelPayload: undefined,
           };
           await tx.query(
             `UPDATE ${tables.outboxIntents}
@@ -2251,6 +2408,188 @@ export function createPostgresNotificationStores(
           cancelled++;
         }
         return cancelled;
+      });
+    },
+
+    cancelAndScrubForRecipient: async (tenantKey, recipientKey, now) => {
+      return await runInTx(client, async (tx) => {
+        const rows = await tx.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE tenant_key = $1 AND recipient_key = $2
+             AND status IN ('pending', 'deferred', 'ambiguous')
+           FOR UPDATE`,
+          [tenantKey, recipientKey],
+        );
+        let cancelled = 0;
+        for (const row of rows) {
+          const dto = parseDto<PersistedIntentDto>(row.dto);
+          const isPendingOrDeferred = dto.status === 'pending' || dto.status === 'deferred';
+          const nextStatus = isPendingOrDeferred ? 'terminal' : dto.status;
+          const next: PersistedIntentDto = {
+            ...dto,
+            status: nextStatus,
+            attemptVersion: dto.attemptVersion + 1,
+            channelPayload: undefined,
+            recipientOwner: undefined,
+            ...(isPendingOrDeferred
+              ? { lastOutcomeStatus: 'suppressed', lastOutcomeReasonCode: 'cancelled' }
+              : {}),
+            updatedAtIso: encodeInstant(now),
+          };
+          await tx.query(
+            `UPDATE ${tables.outboxIntents}
+             SET status = $2, attempt_version = $3, updated_at_ms = $4, dto = $5::jsonb
+             WHERE delivery_id = $1`,
+            [
+              dto.deliveryId,
+              nextStatus,
+              next.attemptVersion,
+              now.epochMilliseconds,
+              JSON.stringify(next),
+            ],
+          );
+          if (isPendingOrDeferred) cancelled += 1;
+        }
+        return cancelled;
+      });
+    },
+
+    listQuarantinedIntents: async ({ tenantKey, channel, limit }) => {
+      const rows = channel
+        ? await client.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE tenant_key = $1 AND status = 'ambiguous' AND channel = $2
+           ORDER BY updated_at_ms DESC
+           LIMIT $3`,
+          [tenantKey, channel, limit],
+        )
+        : await client.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE tenant_key = $1 AND status = 'ambiguous'
+           ORDER BY updated_at_ms DESC
+           LIMIT $2`,
+          [tenantKey, limit],
+        );
+      return rows.map((r): QuarantinedIntentSummary => {
+        const dto = parseDto<PersistedIntentDto>(r.dto);
+        const rec = fromIntentDto(dto);
+        return {
+          deliveryId: rec.deliveryId,
+          notificationId: rec.notificationId,
+          tenantKey: rec.tenantKey,
+          channel: rec.channel ?? 'push',
+          provider: rec.provider,
+          auditRecipientDigest: rec.auditRecipientDigest ??
+            (rec.recipientKey ? rec.recipientKey.slice(0, 16) : ''),
+          attemptCount: rec.attemptCount,
+          ...(dto.lastOutcomeReasonCode ? { reasonCode: dto.lastOutcomeReasonCode } : {}),
+          ...(rec.recovery ? { recovery: rec.recovery } : {}),
+          expiresAt: rec.expiresAt,
+          updatedAt: rec.updatedAt,
+        };
+      });
+    },
+
+    releaseQuarantinedIntent: async ({ tenantKey, deliveryId, now, forceFreshAttempt }) => {
+      return await runInTx(client, async (tx) => {
+        const rows = await tx.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE delivery_id = $1 AND tenant_key = $2 AND status = 'ambiguous'
+           FOR UPDATE`,
+          [deliveryId, tenantKey],
+        );
+        if (!rows[0]) return { released: false };
+        const dto = parseDto<PersistedIntentDto>(rows[0].dto);
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'pending',
+          attemptVersion: dto.attemptVersion + 1,
+          nextAttemptAtIso: encodeInstant(now),
+          ...(forceFreshAttempt
+            ? {
+              recovery: undefined,
+              idempotencyKey: `${dto.idempotencyKey}:r${dto.attemptCount + 1}`,
+            }
+            : {}),
+          updatedAtIso: encodeInstant(now),
+        };
+        await tx.query(
+          `UPDATE ${tables.outboxIntents}
+           SET status = 'pending', attempt_version = $2, next_attempt_at_ms = $3,
+               updated_at_ms = $4, dto = $5::jsonb
+           WHERE delivery_id = $1`,
+          [
+            deliveryId,
+            next.attemptVersion,
+            now.epochMilliseconds,
+            now.epochMilliseconds,
+            JSON.stringify(next),
+          ],
+        );
+        const rec = fromIntentDto(next);
+        return {
+          released: true,
+          summary: {
+            deliveryId: rec.deliveryId,
+            notificationId: rec.notificationId,
+            tenantKey: rec.tenantKey,
+            channel: rec.channel ?? 'push',
+            provider: rec.provider,
+            auditRecipientDigest: rec.auditRecipientDigest ??
+              (rec.recipientKey ? rec.recipientKey.slice(0, 16) : ''),
+            attemptCount: rec.attemptCount,
+            ...(next.lastOutcomeReasonCode ? { reasonCode: next.lastOutcomeReasonCode } : {}),
+            ...(rec.recovery ? { recovery: rec.recovery } : {}),
+            expiresAt: rec.expiresAt,
+            updatedAt: rec.updatedAt,
+          },
+        };
+      });
+    },
+
+    abandonQuarantinedIntent: async ({ tenantKey, deliveryId, reason, now }) => {
+      return await runInTx(client, async (tx) => {
+        const rows = await tx.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE delivery_id = $1 AND tenant_key = $2 AND status = 'ambiguous'
+           FOR UPDATE`,
+          [deliveryId, tenantKey],
+        );
+        if (!rows[0]) return { abandoned: false };
+        const dto = parseDto<PersistedIntentDto>(rows[0].dto);
+        const next: PersistedIntentDto = {
+          ...dto,
+          status: 'terminal',
+          attemptVersion: dto.attemptVersion + 1,
+          channelPayload: undefined,
+          lastOutcomeStatus: 'suppressed',
+          lastOutcomeReasonCode: reason ?? 'operator_abandoned',
+          updatedAtIso: encodeInstant(now),
+        };
+        await tx.query(
+          `UPDATE ${tables.outboxIntents}
+           SET status = 'terminal', attempt_version = $2, updated_at_ms = $3, dto = $4::jsonb
+           WHERE delivery_id = $1`,
+          [deliveryId, next.attemptVersion, now.epochMilliseconds, JSON.stringify(next)],
+        );
+        const rec = fromIntentDto(next);
+        return {
+          abandoned: true,
+          summary: {
+            deliveryId: rec.deliveryId,
+            notificationId: rec.notificationId,
+            tenantKey: rec.tenantKey,
+            channel: rec.channel ?? 'push',
+            provider: rec.provider,
+            auditRecipientDigest: rec.auditRecipientDigest ??
+              (rec.recipientKey ? rec.recipientKey.slice(0, 16) : ''),
+            attemptCount: rec.attemptCount,
+            reasonCode: next.lastOutcomeReasonCode,
+            ...(rec.recovery ? { recovery: rec.recovery } : {}),
+            expiresAt: rec.expiresAt,
+            updatedAt: rec.updatedAt,
+          },
+        };
       });
     },
   };
@@ -2442,6 +2781,17 @@ export function createPostgresNotificationStores(
     },
   };
 
+  const channelStores = createPostgresNotificationChannelStores(client, tables);
+
+  const healthCheck = async (): Promise<{ readonly ok: boolean; readonly details?: string }> => {
+    try {
+      await client.query('SELECT 1 AS ok');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, details: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
   return {
     tables,
     inbox,
@@ -2451,6 +2801,8 @@ export function createPostgresNotificationStores(
     outbox,
     ledger,
     unitOfWork,
+    ...channelStores,
+    healthCheck,
     withTransactionClient: (txClient) => createPostgresNotificationStores(txClient, options),
   };
 }

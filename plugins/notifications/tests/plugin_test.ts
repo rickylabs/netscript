@@ -171,7 +171,7 @@ const MOCK_PUSH_PROVIDER = registerPushProvider({
     }),
 });
 
-Deno.test('verifyNotificationsPlugin: verifies manifest, 28 v1 routes, SDK client & stream endpoint', () => {
+Deno.test('verifyNotificationsPlugin: verifies manifest, 36 v1 routes, SDK client & stream endpoint', () => {
   const result = verifyNotificationsPlugin();
   assertEquals(result.ok, true, `Manifest verification failed: ${JSON.stringify(result)}`);
   assertEquals(notificationsPlugin.name, '@netscript/plugin-notifications');
@@ -778,9 +778,10 @@ Deno.test('S-B1/B2/B3 background processor runtime: keeps work disabled while un
     await unconfigured.stop(1_000);
   }
 
-  // B3: Failing custom injected `stores` MUST fail readiness probe (never probe unrelated memory KV!)
+  // B3: Failing custom injected `stores` MUST fail readiness probe (both healthCheck & outbox fallback!)
   const brokenStores = {
     ...stores,
+    healthCheck: undefined,
     outbox: {
       ...stores.outbox,
       listPendingFanoutTasks: () => Promise.reject(new Error('db_down')),

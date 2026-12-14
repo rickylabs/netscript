@@ -52,6 +52,11 @@ export type {
 
 export { createNotificationProcessor } from './processor.ts';
 export type { CreateNotificationProcessorOptions, NotificationProcessor } from './processor.ts';
+export {
+  computeCanonicalAddressDigest,
+  DEFAULT_WALLET_HOLD_MS,
+  deriveProviderAccountId,
+} from './address-channel-delivery.ts';
 
 export { createKvCircuitBreaker } from './circuit-breaker.ts';
 export type { CircuitBreakerConfig } from './circuit-breaker.ts';

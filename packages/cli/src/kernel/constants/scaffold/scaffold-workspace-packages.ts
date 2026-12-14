@@ -5,6 +5,7 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'config',
   'cron',
   'database',
+  'email',
   'fresh',
   'fresh-ui',
   // `@netscript/fresh-ui` imports its theme bytes from this package, so local-source scaffolds copy

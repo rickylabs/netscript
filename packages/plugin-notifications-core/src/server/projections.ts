@@ -10,13 +10,16 @@ import type {
   ActionsOfKind,
   AnyNotificationContract,
   KindNameOf,
+  NotificationChannel,
   PayloadOfKind,
 } from '../contract/types.ts';
 import type {
   DeliveryWindowSchedule,
+  EmailProjection,
   InAppProjection,
   NotificationProjectionContext,
   PushProjection,
+  SmsProjection,
 } from '../domain/delivery/types.ts';
 import {
   computeClampedPushTtl,
@@ -42,10 +45,18 @@ export type NotificationProjectionsMap<TContract extends AnyNotificationContract
       payload: PayloadOfKind<TContract, K>,
       ctx: NotificationProjectionContext,
     ) => PushProjection;
+    readonly email?: (
+      payload: PayloadOfKind<TContract, K>,
+      ctx: NotificationProjectionContext,
+    ) => EmailProjection;
+    readonly sms?: (
+      payload: PayloadOfKind<TContract, K>,
+      ctx: NotificationProjectionContext,
+    ) => SmsProjection;
   };
 };
 
-/** Bind server-only channel projections (`inApp`, `push`) to a browser-safe contract. */
+/** Bind server-only channel projections (`inApp`, `push`, `email`, `sms`) to a browser-safe contract. */
 export function defineNotificationProjections<TContract extends AnyNotificationContract>(
   _contract: TContract,
   projections: NotificationProjectionsMap<TContract>,
@@ -130,7 +141,7 @@ export interface WireInboxItem {
   /** Snooze expiry ISO-8601 instant or `null`. */
   readonly snoozedUntil: string | null;
   /** Channels that received or queued this notification. */
-  readonly deliveredChannels: ('in_app' | 'push')[];
+  readonly deliveredChannels: NotificationChannel[];
   /** Interactive actions declared for this item. */
   readonly actions?: {
     readonly id: string;
@@ -229,9 +240,22 @@ export interface WirePreferencesDocument {
   /** Global mute flag. */
   readonly globalMuted: boolean;
   /** Per-channel toggles. */
-  readonly channels: { readonly in_app: boolean; readonly push: boolean };
+  readonly channels: {
+    readonly in_app: boolean;
+    readonly push: boolean;
+    readonly email?: boolean;
+    readonly sms?: boolean;
+  };
   /** Per-category toggles. */
-  readonly categories: Record<string, { readonly in_app: boolean; readonly push: boolean }>;
+  readonly categories: Record<
+    string,
+    {
+      readonly in_app: boolean;
+      readonly push: boolean;
+      readonly email?: boolean;
+      readonly sms?: boolean;
+    }
+  >;
   /** Optional quiet-hours schedule. */
   readonly quietHours?: {
     readonly enabled: boolean;
@@ -259,16 +283,34 @@ export function projectWirePreferences(
       updatedAt: now.toString(),
     };
   }
-  const categories: Record<string, { readonly in_app: boolean; readonly push: boolean }> = {};
+  const categories: Record<
+    string,
+    {
+      readonly in_app: boolean;
+      readonly push: boolean;
+      readonly email?: boolean;
+      readonly sms?: boolean;
+    }
+  > = {};
   for (const [key, val] of Object.entries(doc.categories)) {
-    categories[key] = { in_app: val.in_app ?? true, push: val.push ?? true };
+    categories[key] = {
+      in_app: val.in_app ?? true,
+      push: val.push ?? true,
+      ...(val.email !== undefined ? { email: val.email } : {}),
+      ...(val.sms !== undefined ? { sms: val.sms } : {}),
+    };
   }
   return {
     schemaVersion: 1,
     version: doc.version,
     ...(doc.locale !== undefined ? { locale: doc.locale } : {}),
     globalMuted: doc.globalMuted,
-    channels: { in_app: doc.channels.in_app ?? true, push: doc.channels.push ?? true },
+    channels: {
+      in_app: doc.channels.in_app ?? true,
+      push: doc.channels.push ?? true,
+      ...(doc.channels.email !== undefined ? { email: doc.channels.email } : {}),
+      ...(doc.channels.sms !== undefined ? { sms: doc.channels.sms } : {}),
+    },
     categories,
     ...(doc.quietHours
       ? {
@@ -296,9 +338,13 @@ export interface WireLedgerEntry {
   /** Redacted SHA-256 recipient digest. */
   readonly recipientDigest: string;
   /** Delivery channel. */
-  readonly channel: 'in_app' | 'push';
-  /** Optional push provider name. */
+  readonly channel: NotificationChannel;
+  /** Optional entry discriminator (`attempt`, `receipt`, `operator_action`). */
+  readonly entryKind?: 'attempt' | 'receipt' | 'operator_action';
+  /** Optional push/channel provider name. */
   readonly provider?: string;
+  /** Optional provider message identifier. */
+  readonly providerMessageId?: string;
   /** Optional relay origin (origin only). */
   readonly relayOrigin?: string;
   /** Optional upstream HTTP status code. */
@@ -309,6 +355,8 @@ export interface WireLedgerEntry {
   readonly reasonCode?: string;
   /** Optional transmitted TTL in seconds. */
   readonly ttlSeconds?: number;
+  /** Optional SMS segment count. */
+  readonly segmentCount?: number;
   /** 1-based attempt number. */
   readonly attemptNumber: number;
   /** Optional OpenTelemetry trace ID. */
@@ -325,12 +373,17 @@ export function projectWireLedgerEntry(entry: DeliveryLedgerEntry): WireLedgerEn
     notificationId: entry.notificationId,
     recipientDigest: entry.recipientDigest,
     channel: entry.channel,
+    ...(entry.entryKind !== undefined ? { entryKind: entry.entryKind } : {}),
     ...(entry.provider !== undefined ? { provider: entry.provider } : {}),
+    ...(entry.providerMessageId !== undefined
+      ? { providerMessageId: entry.providerMessageId }
+      : {}),
     ...(entry.relayOrigin !== undefined ? { relayOrigin: entry.relayOrigin } : {}),
     ...(entry.httpStatus !== undefined ? { httpStatus: entry.httpStatus } : {}),
     outcomeStatus: entry.outcomeStatus,
     ...(entry.reasonCode !== undefined ? { reasonCode: entry.reasonCode } : {}),
     ...(entry.ttlSeconds !== undefined ? { ttlSeconds: entry.ttlSeconds } : {}),
+    ...(entry.segmentCount !== undefined ? { segmentCount: entry.segmentCount } : {}),
     attemptNumber: entry.attemptNumber,
     ...(entry.traceId !== undefined ? { traceId: entry.traceId } : {}),
     recordedAt: entry.recordedAt.toString(),

@@ -162,6 +162,9 @@ export function adaptPgPoolClient(
 
 const PG_IDENT_PATTERN = /^[a-z_][a-z0-9_]*$/i;
 
+/** Current PostgreSQL schema version for `@netscript/plugin-notifications-core/postgres` (RFC 0021 + `#2912`). */
+export const NOTIFICATIONS_POSTGRES_SCHEMA_VERSION: number = 2;
+
 /** Options configuring PostgreSQL schema and table prefix for notification stores. */
 export interface PostgresNotificationSchemaOptions {
   /** PostgreSQL schema name (default `'public'`). */
@@ -187,6 +190,11 @@ export interface PostgresNotificationTables {
   readonly erasureFences: string;
   readonly ledger: string;
   readonly operations: string;
+  readonly suppressions: string;
+  readonly providerHolds: string;
+  readonly messageCorrelations: string;
+  readonly webhookDedupe: string;
+  readonly rateLimits: string;
 }
 
 function assertPgIdent(value: string, label: string): string {
@@ -221,6 +229,11 @@ export function resolvePostgresNotificationTables(
     erasureFences: qual('erasure_fences'),
     ledger: qual('ledger'),
     operations: qual('operations'),
+    suppressions: qual('suppressions'),
+    providerHolds: qual('provider_holds'),
+    messageCorrelations: qual('message_correlations'),
+    webhookDedupe: qual('webhook_dedupe'),
+    rateLimits: qual('rate_limits'),
   };
 }
 
@@ -368,10 +381,14 @@ export function buildNotificationsPostgresSchemaStatements(
       delivery_id TEXT NOT NULL PRIMARY KEY,
       tenant_key TEXT NOT NULL,
       notification_id TEXT NOT NULL,
-      binding_id TEXT NOT NULL,
+      channel TEXT NOT NULL DEFAULT 'push',
+      recipient_key TEXT,
+      binding_id TEXT,
       status TEXT NOT NULL,
       attempt_version INTEGER NOT NULL,
       attempt_count INTEGER NOT NULL,
+      retry_budget_used INTEGER NOT NULL DEFAULT 0,
+      audit_recipient_digest TEXT,
       lease_token TEXT,
       lease_expires_at_ms BIGINT,
       next_attempt_at_ms BIGINT NOT NULL,
@@ -387,6 +404,12 @@ export function buildNotificationsPostgresSchemaStatements(
     `CREATE INDEX IF NOT EXISTS "${p}outbox_notification_idx"
       ON ${t.outboxIntents} (tenant_key, notification_id)
       WHERE status IN ('pending', 'deferred')`,
+    `CREATE INDEX IF NOT EXISTS "${p}outbox_recipient_idx"
+      ON ${t.outboxIntents} (tenant_key, recipient_key)
+      WHERE status IN ('pending', 'deferred', 'ambiguous')`,
+    `CREATE INDEX IF NOT EXISTS "${p}outbox_quarantined_idx"
+      ON ${t.outboxIntents} (tenant_key, channel, updated_at_ms DESC)
+      WHERE status = 'ambiguous'`,
 
     `CREATE TABLE IF NOT EXISTS ${t.fanoutTasks} (
       task_id TEXT NOT NULL PRIMARY KEY,
@@ -437,7 +460,155 @@ export function buildNotificationsPostgresSchemaStatements(
     )`,
     `CREATE INDEX IF NOT EXISTS "${p}operations_created_idx"
       ON ${t.operations} (created_at_ms ASC)`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.suppressions} (
+      tenant_key TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      recipient_digest TEXT NOT NULL,
+      scope_key TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      scope_json JSONB NOT NULL,
+      source_provider TEXT,
+      source_event_id TEXT,
+      created_at_ms BIGINT NOT NULL,
+      PRIMARY KEY (tenant_key, channel, recipient_digest, scope_key)
+    )`,
+    `CREATE INDEX IF NOT EXISTS "${p}suppressions_tenant_idx"
+      ON ${t.suppressions} (tenant_key, channel, created_at_ms DESC)`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.providerHolds} (
+      tenant_key TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      route_identity TEXT NOT NULL,
+      reason_code TEXT NOT NULL,
+      hold_until_ms BIGINT NOT NULL,
+      updated_at_ms BIGINT NOT NULL,
+      PRIMARY KEY (tenant_key, channel, provider, route_identity)
+    )`,
+    `CREATE INDEX IF NOT EXISTS "${p}provider_holds_until_idx"
+      ON ${t.providerHolds} (tenant_key, hold_until_ms DESC)`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.messageCorrelations} (
+      provider TEXT NOT NULL,
+      provider_account_id TEXT NOT NULL,
+      provider_message_id TEXT NOT NULL,
+      tenant_key TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      notification_id TEXT NOT NULL,
+      delivery_id TEXT NOT NULL,
+      category TEXT NOT NULL,
+      recipient_digest TEXT NOT NULL,
+      created_at_ms BIGINT NOT NULL,
+      PRIMARY KEY (provider, provider_account_id, provider_message_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.webhookDedupe} (
+      provider TEXT NOT NULL,
+      provider_account_id TEXT NOT NULL,
+      event_id TEXT NOT NULL,
+      claimed_at_ms BIGINT NOT NULL,
+      expires_at_ms BIGINT,
+      PRIMARY KEY (provider, provider_account_id, event_id)
+    )`,
+
+    `CREATE TABLE IF NOT EXISTS ${t.rateLimits} (
+      tenant_key TEXT NOT NULL,
+      recipient_key TEXT NOT NULL,
+      channel TEXT NOT NULL,
+      window_start_ms BIGINT NOT NULL,
+      count INTEGER NOT NULL,
+      PRIMARY KEY (tenant_key, recipient_key, channel, window_start_ms)
+    )`,
   ];
+}
+
+/**
+ * Build idempotent PostgreSQL upgrade statements transitioning an existing database from schema
+ * version `from` to `to` (RFC 0021 §4.5.1, `#2912`).
+ */
+export function buildNotificationsPostgresSchemaUpgradeStatements(
+  options: PostgresNotificationSchemaOptions & {
+    readonly from: number;
+    readonly to?: number;
+  },
+): readonly string[] {
+  const target = options.to ?? NOTIFICATIONS_POSTGRES_SCHEMA_VERSION;
+  if (options.from >= target) return [];
+  const t = resolvePostgresNotificationTables(options);
+  const p = t.tablePrefix;
+  const statements: string[] = [];
+  if (options.from < 2 && target >= 2) {
+    statements.push(
+      `ALTER TABLE ${t.outboxIntents} ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'push'`,
+      `ALTER TABLE ${t.outboxIntents} ADD COLUMN IF NOT EXISTS recipient_key TEXT`,
+      `ALTER TABLE ${t.outboxIntents} ALTER COLUMN binding_id DROP NOT NULL`,
+      `ALTER TABLE ${t.outboxIntents} ADD COLUMN IF NOT EXISTS retry_budget_used INTEGER NOT NULL DEFAULT 0`,
+      `ALTER TABLE ${t.outboxIntents} ADD COLUMN IF NOT EXISTS audit_recipient_digest TEXT`,
+      `CREATE INDEX IF NOT EXISTS "${p}outbox_recipient_idx"
+        ON ${t.outboxIntents} (tenant_key, recipient_key)
+        WHERE status IN ('pending', 'deferred', 'ambiguous')`,
+      `CREATE INDEX IF NOT EXISTS "${p}outbox_quarantined_idx"
+        ON ${t.outboxIntents} (tenant_key, channel, updated_at_ms DESC)
+        WHERE status = 'ambiguous'`,
+      `CREATE TABLE IF NOT EXISTS ${t.suppressions} (
+        tenant_key TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        recipient_digest TEXT NOT NULL,
+        scope_key TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        scope_json JSONB NOT NULL,
+        source_provider TEXT,
+        source_event_id TEXT,
+        created_at_ms BIGINT NOT NULL,
+        PRIMARY KEY (tenant_key, channel, recipient_digest, scope_key)
+      )`,
+      `CREATE INDEX IF NOT EXISTS "${p}suppressions_tenant_idx"
+        ON ${t.suppressions} (tenant_key, channel, created_at_ms DESC)`,
+      `CREATE TABLE IF NOT EXISTS ${t.providerHolds} (
+        tenant_key TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        route_identity TEXT NOT NULL,
+        reason_code TEXT NOT NULL,
+        hold_until_ms BIGINT NOT NULL,
+        updated_at_ms BIGINT NOT NULL,
+        PRIMARY KEY (tenant_key, channel, provider, route_identity)
+      )`,
+      `CREATE INDEX IF NOT EXISTS "${p}provider_holds_until_idx"
+        ON ${t.providerHolds} (tenant_key, hold_until_ms DESC)`,
+      `CREATE TABLE IF NOT EXISTS ${t.messageCorrelations} (
+        provider TEXT NOT NULL,
+        provider_account_id TEXT NOT NULL,
+        provider_message_id TEXT NOT NULL,
+        tenant_key TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        notification_id TEXT NOT NULL,
+        delivery_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        recipient_digest TEXT NOT NULL,
+        created_at_ms BIGINT NOT NULL,
+        PRIMARY KEY (provider, provider_account_id, provider_message_id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS ${t.webhookDedupe} (
+        provider TEXT NOT NULL,
+        provider_account_id TEXT NOT NULL,
+        event_id TEXT NOT NULL,
+        claimed_at_ms BIGINT NOT NULL,
+        expires_at_ms BIGINT,
+        PRIMARY KEY (provider, provider_account_id, event_id)
+      )`,
+      `CREATE TABLE IF NOT EXISTS ${t.rateLimits} (
+        tenant_key TEXT NOT NULL,
+        recipient_key TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        window_start_ms BIGINT NOT NULL,
+        count INTEGER NOT NULL,
+        PRIMARY KEY (tenant_key, recipient_key, channel, window_start_ms)
+      )`,
+    );
+  }
+  return statements;
 }
 
 /** Complete semicolon-joined DDL script for creating all notification tables in PostgreSQL. */

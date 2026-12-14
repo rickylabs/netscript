@@ -8,9 +8,11 @@ templateEngine: [vento, md]
 # `@netscript/plugin-notifications`
 
 Thin NetScript delivery plugin mounting `@netscript/plugin-notifications-core`,
-`@netscript/push-webpush`, and `@netscript/push-fcm` into a NetScript workspace: the 28-procedure
-oRPC v1 HTTP service + Durable Streams SSE proxy, the supervised background processor child,
-zero-PII Service Worker scaffolder, read-only DevTools console, and interactive MCP App Inspector.
+`@netscript/push-webpush`, and `@netscript/push-fcm` (and structurally compatible with
+`@netscript/email`) into a NetScript workspace: the 36-procedure oRPC v1 HTTP service (including
+operator delivery-problem controls), public signature-verified webhook ingress, Durable Streams SSE
+proxy, PostgreSQL-only or KV-backed supervised background processor child, zero-PII Service Worker
+scaffolder, read-only DevTools console, and interactive MCP App Inspector.
 
 ## Sub-path exports
 
@@ -20,7 +22,7 @@ zero-PII Service Worker scaffolder, read-only DevTools console, and interactive 
 | `@netscript/plugin-notifications/public` | `./src/public/mod.ts` | Public plugin manifest entrypoint. |
 | `@netscript/plugin-notifications/plugin` | `./src/adapter/plugin.ts` | Adapter plugin definition and starter resource scaffolders. |
 | `@netscript/plugin-notifications/contracts` | `./contracts/v1/mod.ts` | Closed oRPC v1 notifications contract contribution. |
-| `@netscript/plugin-notifications/services` | `./services/src/main.ts` | `createNotificationsServiceApp`, `startNotificationsService`, host auth/KV/rate-budget wiring, and SSE stream proxy. |
+| `@netscript/plugin-notifications/services` | `./services/src/main.ts` | `createNotificationsServiceApp`, `startNotificationsService`, `createNotificationsWebhookRoute`, `createInMemoryNotificationRateBudget`, host auth/KV/rate-budget wiring, and SSE stream proxy. |
 | `@netscript/plugin-notifications/processor` | `./processor/src/main.ts` | `createNotificationsProcessorRuntime` supervising outbox delivery, fan-out expansion, snooze resurfacing, and retention pruning. |
 | `@netscript/plugin-notifications/frontend` | `./frontend/mod.ts` | Read-only DevTools (`notifications.console/v1`) and MCP App (`ui://netscript-notifications/inspector`) contribution envelopes. |
 | `@netscript/plugin-notifications/devtools/procedures` | `./frontend/procedures.ts` | Tenant-scoped read-only DevTools snapshot procedure (`notificationsConsoleSnapshot`). |
@@ -50,6 +52,7 @@ zero-PII Service Worker scaffolder, read-only DevTools console, and interactive 
 
 ## Related packages
 
+- [`@netscript/email`](/reference/email/)
 - [`@netscript/plugin-notifications-core`](/reference/plugin-notifications-core/)
 - [`@netscript/push-webpush`](/reference/push-webpush/)
 - [`@netscript/push-fcm`](/reference/push-fcm/)

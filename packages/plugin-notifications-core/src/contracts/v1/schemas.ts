@@ -53,7 +53,9 @@ export const WireInboxItemSchema: z.ZodObject<{
   readAt: z.ZodNullable<z.ZodString>;
   archivedAt: z.ZodNullable<z.ZodString>;
   snoozedUntil: z.ZodNullable<z.ZodString>;
-  deliveredChannels: z.ZodArray<z.ZodEnum<{ in_app: 'in_app'; push: 'push' }>>;
+  deliveredChannels: z.ZodArray<
+    z.ZodEnum<{ in_app: 'in_app'; push: 'push'; email: 'email'; sms: 'sms' }>
+  >;
   actions: z.ZodOptional<z.ZodArray<typeof WireInboxActionSchema>>;
   payload: z.ZodRecord<z.ZodString, z.ZodUnknown>;
 }> = z.object({
@@ -73,7 +75,7 @@ export const WireInboxItemSchema: z.ZodObject<{
   readAt: z.string().nullable(),
   archivedAt: z.string().nullable(),
   snoozedUntil: z.string().nullable(),
-  deliveredChannels: z.array(z.enum(['in_app', 'push'])),
+  deliveredChannels: z.array(z.enum(['in_app', 'push', 'email', 'sms'])),
   actions: z.array(WireInboxActionSchema).optional(),
   payload: z.record(z.string(), z.unknown()),
 });
@@ -219,8 +221,21 @@ export const PreferencesOutputSchema: z.ZodObject<{
   version: z.ZodNumber;
   locale: z.ZodOptional<z.ZodString>;
   globalMuted: z.ZodBoolean;
-  channels: z.ZodObject<{ in_app: z.ZodBoolean; push: z.ZodBoolean }>;
-  categories: z.ZodRecord<z.ZodString, z.ZodObject<{ in_app: z.ZodBoolean; push: z.ZodBoolean }>>;
+  channels: z.ZodObject<{
+    in_app: z.ZodBoolean;
+    push: z.ZodBoolean;
+    email: z.ZodOptional<z.ZodBoolean>;
+    sms: z.ZodOptional<z.ZodBoolean>;
+  }>;
+  categories: z.ZodRecord<
+    z.ZodString,
+    z.ZodObject<{
+      in_app: z.ZodBoolean;
+      push: z.ZodBoolean;
+      email: z.ZodOptional<z.ZodBoolean>;
+      sms: z.ZodOptional<z.ZodBoolean>;
+    }>
+  >;
   quietHours: z.ZodOptional<typeof QuietHoursSchema>;
   updatedAt: z.ZodString;
 }> = z.object({
@@ -228,28 +243,69 @@ export const PreferencesOutputSchema: z.ZodObject<{
   version: z.number().int().nonnegative(),
   locale: z.string().optional(),
   globalMuted: z.boolean(),
-  channels: z.object({ in_app: z.boolean(), push: z.boolean() }),
-  categories: z.record(z.string(), z.object({ in_app: z.boolean(), push: z.boolean() })),
+  channels: z.object({
+    in_app: z.boolean(),
+    push: z.boolean(),
+    email: z.boolean().optional(),
+    sms: z.boolean().optional(),
+  }),
+  categories: z.record(
+    z.string(),
+    z.object({
+      in_app: z.boolean(),
+      push: z.boolean(),
+      email: z.boolean().optional(),
+      sms: z.boolean().optional(),
+    }),
+  ),
   quietHours: QuietHoursSchema.optional(),
   updatedAt: z.string(),
 });
 
-/** Input for `updatePreferences`. */
+/** Input for `updatePreferences` (partial channel flags deep-merged per category). */
 export const UpdatePreferencesInputSchema: z.ZodObject<{
   expectedVersion: z.ZodOptional<z.ZodNumber>;
   locale: z.ZodOptional<z.ZodString>;
   globalMuted: z.ZodOptional<z.ZodBoolean>;
-  channels: z.ZodOptional<z.ZodObject<{ in_app: z.ZodBoolean; push: z.ZodBoolean }>>;
+  channels: z.ZodOptional<
+    z.ZodObject<{
+      in_app: z.ZodOptional<z.ZodBoolean>;
+      push: z.ZodOptional<z.ZodBoolean>;
+      email: z.ZodOptional<z.ZodBoolean>;
+      sms: z.ZodOptional<z.ZodBoolean>;
+    }>
+  >;
   categories: z.ZodOptional<
-    z.ZodRecord<z.ZodString, z.ZodObject<{ in_app: z.ZodBoolean; push: z.ZodBoolean }>>
+    z.ZodRecord<
+      z.ZodString,
+      z.ZodObject<{
+        in_app: z.ZodOptional<z.ZodBoolean>;
+        push: z.ZodOptional<z.ZodBoolean>;
+        email: z.ZodOptional<z.ZodBoolean>;
+        sms: z.ZodOptional<z.ZodBoolean>;
+      }>
+    >
   >;
   quietHours: z.ZodOptional<typeof QuietHoursSchema>;
 }> = z.object({
   expectedVersion: z.number().int().nonnegative().optional(),
   locale: z.string().optional(),
   globalMuted: z.boolean().optional(),
-  channels: z.object({ in_app: z.boolean(), push: z.boolean() }).optional(),
-  categories: z.record(z.string(), z.object({ in_app: z.boolean(), push: z.boolean() })).optional(),
+  channels: z.object({
+    in_app: z.boolean().optional(),
+    push: z.boolean().optional(),
+    email: z.boolean().optional(),
+    sms: z.boolean().optional(),
+  }).optional(),
+  categories: z.record(
+    z.string(),
+    z.object({
+      in_app: z.boolean().optional(),
+      push: z.boolean().optional(),
+      email: z.boolean().optional(),
+      sms: z.boolean().optional(),
+    }),
+  ).optional(),
   quietHours: QuietHoursSchema.optional(),
 });
 
@@ -383,14 +439,14 @@ export const DeliveryOutcomeOutputSchema: z.ZodObject<{
 /** Input for operator ledger inspection. */
 export const ListLedgerInputSchema: z.ZodObject<{
   notificationId: z.ZodOptional<z.ZodString>;
-  channel: z.ZodOptional<z.ZodEnum<{ in_app: 'in_app'; push: 'push' }>>;
+  channel: z.ZodOptional<z.ZodEnum<{ in_app: 'in_app'; push: 'push'; email: 'email'; sms: 'sms' }>>;
   provider: z.ZodOptional<z.ZodString>;
   outcomeStatus: z.ZodOptional<z.ZodString>;
   cursor: z.ZodOptional<z.ZodNullable<z.ZodString>>;
   limit: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
 }> = z.object({
   notificationId: z.string().optional(),
-  channel: z.enum(['in_app', 'push']).optional(),
+  channel: z.enum(['in_app', 'push', 'email', 'sms']).optional(),
   provider: z.string().optional(),
   outcomeStatus: z.string().optional(),
   cursor: z.string().nullable().optional(),
@@ -405,13 +461,18 @@ export const ListLedgerOutputSchema: z.ZodObject<{
       deliveryId: z.ZodString;
       notificationId: z.ZodString;
       recipientDigest: z.ZodString;
-      channel: z.ZodEnum<{ in_app: 'in_app'; push: 'push' }>;
+      channel: z.ZodEnum<{ in_app: 'in_app'; push: 'push'; email: 'email'; sms: 'sms' }>;
+      entryKind: z.ZodOptional<
+        z.ZodEnum<{ attempt: 'attempt'; receipt: 'receipt'; operator_action: 'operator_action' }>
+      >;
       provider: z.ZodOptional<z.ZodString>;
+      providerMessageId: z.ZodOptional<z.ZodString>;
       relayOrigin: z.ZodOptional<z.ZodString>;
       httpStatus: z.ZodOptional<z.ZodNumber>;
       outcomeStatus: z.ZodString;
       reasonCode: z.ZodOptional<z.ZodString>;
       ttlSeconds: z.ZodOptional<z.ZodNumber>;
+      segmentCount: z.ZodOptional<z.ZodNumber>;
       attemptNumber: z.ZodNumber;
       traceId: z.ZodOptional<z.ZodString>;
       recordedAt: z.ZodString;
@@ -425,13 +486,16 @@ export const ListLedgerOutputSchema: z.ZodObject<{
       deliveryId: z.string(),
       notificationId: z.string(),
       recipientDigest: z.string(),
-      channel: z.enum(['in_app', 'push']),
+      channel: z.enum(['in_app', 'push', 'email', 'sms']),
+      entryKind: z.enum(['attempt', 'receipt', 'operator_action']).optional(),
       provider: z.string().optional(),
+      providerMessageId: z.string().optional(),
       relayOrigin: z.string().optional(),
       httpStatus: z.number().int().optional(),
       outcomeStatus: z.string(),
       reasonCode: z.string().optional(),
       ttlSeconds: z.number().int().optional(),
+      segmentCount: z.number().int().optional(),
       attemptNumber: z.number().int(),
       traceId: z.string().optional(),
       recordedAt: z.string(),
@@ -539,7 +603,9 @@ export const DispatchInputSchema: z.ZodObject<{
   idempotencyKey: z.ZodString;
   locale: z.ZodOptional<z.ZodString>;
   recipient: typeof DispatchRecipientSchema;
-  channels: z.ZodOptional<z.ZodArray<z.ZodEnum<{ in_app: 'in_app'; push: 'push' }>>>;
+  channels: z.ZodOptional<
+    z.ZodArray<z.ZodEnum<{ in_app: 'in_app'; push: 'push'; email: 'email'; sms: 'sms' }>>
+  >;
   payload: z.ZodRecord<z.ZodString, z.ZodUnknown>;
   ttlSeconds: z.ZodOptional<z.ZodNumber>;
   expiresAtIso: z.ZodOptional<z.ZodString>;
@@ -555,7 +621,7 @@ export const DispatchInputSchema: z.ZodObject<{
   idempotencyKey: z.string().min(1),
   locale: z.string().optional(),
   recipient: DispatchRecipientSchema,
-  channels: z.array(z.enum(['in_app', 'push'])).optional(),
+  channels: z.array(z.enum(['in_app', 'push', 'email', 'sms'])).optional(),
   payload: z.record(z.string(), z.unknown()),
   ttlSeconds: z.number().int().positive().optional(),
   expiresAtIso: z.string().datetime({ offset: true }).optional(),
@@ -583,6 +649,7 @@ export const DispatchOutputSchema: z.ZodObject<{
   notificationId: z.ZodString;
   inboxItemId: z.ZodOptional<z.ZodString>;
   queuedPushCount: z.ZodNumber;
+  queuedByChannel: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
   fanoutTaskId: z.ZodOptional<z.ZodString>;
   suppressedReason: z.ZodOptional<z.ZodString>;
   skippedPushBindings: z.ZodOptional<typeof SkippedPushBindingsSchema>;
@@ -591,6 +658,7 @@ export const DispatchOutputSchema: z.ZodObject<{
   notificationId: z.string(),
   inboxItemId: z.string().optional(),
   queuedPushCount: z.number().int().nonnegative(),
+  queuedByChannel: z.record(z.string(), z.number().int().nonnegative()).optional(),
   fanoutTaskId: z.string().optional(),
   suppressedReason: z.string().optional(),
   skippedPushBindings: SkippedPushBindingsSchema.optional(),

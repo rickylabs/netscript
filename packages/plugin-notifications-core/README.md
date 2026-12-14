@@ -51,23 +51,24 @@ export const notifications = defineNotificationContract({
 
 ## Public surface
 
-| Entry               | Purpose                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| `.`                 | Curated root exports (`<= 20` symbols)                                                         |
-| `./contract`        | Browser-safe `defineNotificationKind` and `defineNotificationContract`                         |
-| `./server`          | Server-only projections, action handlers, gateway, supervised processor, KV breaker, telemetry |
-| `./domain/delivery` | `Temporal` schedule evaluation, immutable deadlines, clamped TTL, `Retry-After` parser         |
-| `./domain/target`   | `PushEndpointRecord`, `NotificationBindingRecord`, inbox & ledger domain types                 |
-| `./ports/stores`    | Six narrow Store Ports + transactional `NotificationUnitOfWorkPort`                            |
-| `./ports/providers` | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, `NotificationClockPort`           |
-| `./ports/security`  | Authority, revocation, capability proof, schedule, presence, URL allowlist & redaction         |
-| `./contracts/v1`    | Closed oRPC v1 notifications contract (`R-PLUGIN-SEAM`)                                        |
-| `./kv`              | Portable `@netscript/kv` store adapter (`MemoryKvAdapter`, Deno KV, Redis)                     |
-| `./postgres`        | PostgreSQL store adapter (`createPostgresNotificationStores`) with host transaction joining    |
-| `./sdk`             | Browser-safe client + `createPluginInboxDataSource` (SSE, `pollFallbackIntervalMs`, Broadcast) |
-| `./sdk/browser-push`| Browser `PushManager` / Declarative Push controller (`createBrowserPushController` for `usePushSubscription`) |
-| `./devtools`        | Read-only `DevToolsUiNode` builders (`RFC 0005`)                                               |
-| `./testing`         | Deterministic clock, in-memory stores, fake provider, conformance suite, RFC 8291 vector       |
+| Entry                | Purpose                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `.`                  | Curated root exports (`<= 20` symbols)                                                                        |
+| `./contract`         | Browser-safe `defineNotificationKind` and `defineNotificationContract`                                        |
+| `./server`           | Server-only projections, action handlers, gateway, supervised processor, KV breaker, telemetry                |
+| `./domain/delivery`  | `Temporal` schedule evaluation, immutable deadlines, clamped TTL, `Retry-After` parser                        |
+| `./domain/target`    | `PushEndpointRecord`, `NotificationBindingRecord`, inbox & ledger domain types                                |
+| `./ports/stores`     | Six narrow Store Ports + transactional `NotificationUnitOfWorkPort`                                           |
+| `./ports/providers`  | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, `NotificationClockPort`                          |
+| `./ports/security`   | Authority, revocation, capability proof, schedule, presence, URL allowlist & redaction                        |
+| `./channels`         | Structural Layer 2 email/SMS channel bridges (`createEmailChannelAdapter`, `asEmailSuppressionHook`)          |
+| `./contracts/v1`     | Closed 36-procedure oRPC v1 notifications contract & operator delivery-problem schemas (`R-PLUGIN-SEAM`)      |
+| `./kv`               | Portable `@netscript/kv` store adapter (`MemoryKvAdapter`, Deno KV, Redis) with channel stores & `healthCheck` |
+| `./postgres`         | PostgreSQL store & rate-budget adapter (`createPostgresNotificationStores`, `createPostgresNotificationRateBudget`) |
+| `./sdk`              | Browser-safe client + `createPluginInboxDataSource` (SSE, `pollFallbackIntervalMs`, Broadcast)                |
+| `./sdk/browser-push` | Browser `PushManager` / Declarative Push controller (`createBrowserPushController` for `usePushSubscription`) |
+| `./devtools`         | Read-only `DevToolsUiNode` builders (`RFC 0005`)                                                              |
+| `./testing`          | Deterministic clock, in-memory stores, fake provider, conformance suite, RFC 8291 vector                      |
 
 ## Notes
 

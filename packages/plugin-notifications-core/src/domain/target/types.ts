@@ -5,7 +5,13 @@
  */
 
 import type { NotificationChannel, NotificationSeverity } from '../../contract/types.ts';
-import type { DeliveryOutcome, PushProjection, PushUrgency } from '../delivery/types.ts';
+import type {
+  DeliveryOutcome,
+  EmailProjection,
+  PushProjection,
+  PushUrgency,
+  SmsProjection,
+} from '../delivery/types.ts';
 
 /** Canonical non-null tenant key used for single-tenant apps (prevents SQL NULL uniqueness issues). */
 export const DEFAULT_TENANT_KEY = '__default__' as const;
@@ -172,25 +178,42 @@ export interface InboxQuietHoursConfig {
   readonly daysOfWeek: readonly (1 | 2 | 3 | 4 | 5 | 6 | 7)[];
 }
 
+/** Per-channel boolean preference toggles (push & in_app present on v1 docs; email & sms additive). */
+export interface ChannelPreferenceToggles {
+  readonly in_app: boolean;
+  readonly push: boolean;
+  readonly email?: boolean;
+  readonly sms?: boolean;
+}
+
+/** Partial per-channel preference patch allowing deep merging of individual channels. */
+export interface ChannelPreferencePatch {
+  readonly in_app?: boolean;
+  readonly push?: boolean;
+  readonly email?: boolean;
+  readonly sms?: boolean;
+}
+
 /** Versioned notification preferences document (`schemaVersion: 1`). */
 export interface InboxPreferencesDocument {
   readonly schemaVersion: 1;
   readonly version: number;
   readonly locale?: string;
   readonly globalMuted: boolean;
-  readonly channels: Readonly<Record<NotificationChannel, boolean>>;
-  readonly categories: Readonly<Record<string, Readonly<Record<NotificationChannel, boolean>>>>;
+  readonly channels: ChannelPreferenceToggles;
+  readonly categories: Readonly<Record<string, ChannelPreferenceToggles>>;
   readonly quietHours?: InboxQuietHoursConfig;
   readonly updatedAt: Temporal.Instant;
 }
 
-/** Partial patch applied to {@linkcode InboxPreferencesDocument}. */
-export type InboxPreferencesPatch = Partial<
-  Pick<
-    InboxPreferencesDocument,
-    'locale' | 'globalMuted' | 'channels' | 'categories' | 'quietHours'
-  >
->;
+/** Partial patch applied to {@linkcode InboxPreferencesDocument} (deep-merged per category channel). */
+export interface InboxPreferencesPatch {
+  readonly locale?: string;
+  readonly globalMuted?: boolean;
+  readonly channels?: ChannelPreferencePatch;
+  readonly categories?: Readonly<Record<string, ChannelPreferencePatch>>;
+  readonly quietHours?: InboxQuietHoursConfig;
+}
 
 /** Durable delivery intent states enforcing crash-safe lease fencing. */
 export type DeliveryIntentStatus =
@@ -202,19 +225,51 @@ export type DeliveryIntentStatus =
   | 'ambiguous'
   | 'deferred';
 
-/** Durable push delivery intent queued in `NotificationOutboxStorePort`. */
-export interface DeliveryIntentRecord {
+/** Recipient owner identity carried by an address-channel (`email` / `sms`) delivery intent. */
+export type AddressChannelOwner =
+  | {
+    readonly type: 'principal';
+    readonly principalId: string;
+    readonly teamId?: string;
+    readonly sessionId?: string;
+  }
+  | {
+    readonly type: 'capability';
+    readonly capabilityScope: string;
+    readonly grantId: string;
+    readonly expiresAt?: Temporal.Instant;
+  };
+
+/**
+ * Durable route, fingerprint, and idempotency-window pinning record carried on an outbox intent
+ * after an ambiguous handoff (RFC 0021 §4.5.1).
+ */
+export interface DeliveryRecoveryRecord {
+  readonly routeIdentity: string;
+  readonly provider: string;
+  /** Keyed HMAC-SHA-256 fingerprint of the canonical outbound request body. */
+  readonly requestFingerprint: string;
+  /** Optional provider ownership version pinned at first dispatch for drift detection. */
+  readonly ownershipVersion?: string;
+  readonly firstHandoffAt: Temporal.Instant;
+  readonly idempotencyRetryDeadline?: Temporal.Instant;
+  readonly retryPolicy: 'same_idempotency_key_only' | 'manual_or_webhook_only';
+  readonly providerMessageId?: string;
+  readonly clientMessageId?: string;
+}
+
+/** Shared fields across both push and address-channel durable delivery intents. */
+export interface BaseDeliveryIntentRecord {
   readonly deliveryId: string;
   readonly notificationId: string;
   readonly idempotencyKey: string;
   readonly tenantKey: string;
-  readonly bindingId: string;
-  readonly bindingVersion: number;
-  readonly endpointId: string;
-  readonly endpointGeneration: number;
+  /** Canonical recipient key (`sha256(tenantKey:principal:id)` or capability key) for erasure fencing. */
+  readonly recipientKey?: string;
+  /** Redacted non-PII recipient digest used by the abandoned-send reaper and audit ledger. */
+  readonly auditRecipientDigest?: string;
   readonly provider: string;
   readonly credentialVersion: string;
-  readonly payload: PushProjection;
   readonly urgency: PushUrgency;
   readonly collapseKey?: string;
   readonly correlationId?: string;
@@ -227,14 +282,72 @@ export interface DeliveryIntentRecord {
   readonly status: DeliveryIntentStatus;
   readonly attemptVersion: number;
   readonly attemptCount: number;
+  /** Retry budget attempts consumed (excludes distributed wallet-hold deferrals). */
+  readonly retryBudgetUsed?: number;
   readonly maxAttempts: number;
   readonly leaseToken?: string;
   readonly leaseExpiresAt?: Temporal.Instant;
   readonly nextAttemptAt: Temporal.Instant;
   readonly lastOutcome?: DeliveryOutcome;
+  readonly recovery?: DeliveryRecoveryRecord;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
+
+/** Durable push delivery intent queued in `NotificationOutboxStorePort` (v1/v2 compatible). */
+export interface PushDeliveryIntentRecord extends BaseDeliveryIntentRecord {
+  /** Discriminator (`undefined` on legacy v1 push intents, treated identically to `'push'`). */
+  readonly channel?: 'push';
+  readonly bindingId: string;
+  readonly bindingVersion: number;
+  readonly endpointId: string;
+  readonly endpointGeneration: number;
+  readonly payload: PushProjection;
+}
+
+/** Durable address-channel (`email` or `sms`) delivery intent queued in `NotificationOutboxStorePort`. */
+export interface AddressChannelDeliveryIntentRecord extends BaseDeliveryIntentRecord {
+  readonly channel: 'email' | 'sms';
+  readonly recipientKey: string;
+  readonly recipientOwner: AddressChannelOwner;
+  readonly category: string;
+  readonly locale?: string;
+  /** Address-channel projection payload (scrubbed to `undefined` once settled terminal/accepted). */
+  readonly channelPayload?: EmailProjection | SmsProjection;
+}
+
+/** Discriminated durable delivery intent queued in `NotificationOutboxStorePort`. */
+export type DeliveryIntentRecord =
+  | PushDeliveryIntentRecord
+  | AddressChannelDeliveryIntentRecord;
+
+/** Type guard distinguishing push intents (including legacy v1 push intents) from address-channel intents. */
+export function isPushDeliveryIntent(
+  intent: DeliveryIntentRecord,
+): intent is PushDeliveryIntentRecord {
+  return intent.channel === undefined || intent.channel === 'push';
+}
+
+/** Type guard distinguishing address-channel (`email` / `sms`) intents from push intents. */
+export function isAddressChannelDeliveryIntent(
+  intent: DeliveryIntentRecord,
+): intent is AddressChannelDeliveryIntentRecord {
+  return intent.channel === 'email' || intent.channel === 'sms';
+}
+
+/** Asynchronous delivery receipt statuses recorded from provider webhooks or status polling. */
+export type DeliveryReceiptStatus =
+  | 'delivered'
+  | 'bounced_hard'
+  | 'bounced_soft'
+  | 'complained'
+  | 'undelivered'
+  | 'deferred'
+  | 'operator_released'
+  | 'operator_abandoned';
+
+/** Unified ledger outcome status union covering synchronous attempts, async receipts, and operator actions. */
+export type DeliveryLedgerOutcomeStatus = DeliveryOutcome['status'] | DeliveryReceiptStatus;
 
 /** Redacted immutable delivery ledger audit entry (zero secrets or raw endpoints/PII). */
 export interface DeliveryLedgerEntry {
@@ -244,12 +357,15 @@ export interface DeliveryLedgerEntry {
   readonly tenantKey: string;
   readonly recipientDigest: string;
   readonly channel: NotificationChannel;
+  readonly entryKind?: 'attempt' | 'receipt' | 'operator_action';
   readonly provider?: string;
+  readonly providerMessageId?: string;
   readonly relayOrigin?: string;
   readonly httpStatus?: number;
-  readonly outcomeStatus: DeliveryOutcome['status'];
+  readonly outcomeStatus: DeliveryLedgerOutcomeStatus;
   readonly reasonCode?: string;
   readonly ttlSeconds?: number;
+  readonly segmentCount?: number;
   readonly attemptNumber: number;
   readonly traceId?: string;
   readonly recordedAt: Temporal.Instant;

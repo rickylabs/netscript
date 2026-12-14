@@ -386,6 +386,7 @@ Measured 2026-08-12. This table uses the same 45 top-level paths as the verdict 
 | `packages/database` | 2 — Integration |
 | `packages/devtools-core` | 1 — Small Contract |
 | `packages/directory-ldap` | 2 — Integration |
+| `packages/email` | 2 — Integration |
 | `packages/fresh` | 4 — DSL/Builder |
 | `packages/fresh-ui` | 4 — DSL/Builder |
 | `packages/fresh-ui-themes` | 1 — Small Contract |

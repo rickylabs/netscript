@@ -16,8 +16,10 @@ import type { PluginServiceContext } from '@netscript/plugin/sdk';
 import {
   type AuthorizerPort,
   createPluginService,
+  type HealthCheck,
   type PluginRawRoute,
 } from '@netscript/plugin/service';
+import type { RegisteredChannelAdapter } from '@netscript/plugin-notifications-core/channels';
 import { notificationsContract } from '@netscript/plugin-notifications-core/contracts/v1';
 import { createKvNotificationStores } from '@netscript/plugin-notifications-core/kv';
 import type {
@@ -26,6 +28,7 @@ import type {
 } from '@netscript/plugin-notifications-core/ports/providers';
 import type {
   CapabilityProofVerifierPort,
+  NotificationCircuitBreakerPort,
   NotificationRateBudgetPort,
   NotificationRevocationSourcePort,
   TargetAuthorityVerifierPort,
@@ -48,6 +51,7 @@ import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts'
 import {
   buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
+  createInMemoryNotificationRateBudget,
   createKvNotificationRateBudget,
   loadNotificationsHostHooks,
   resolveHostAuthFromEnv,
@@ -83,6 +87,7 @@ export {
 export {
   buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
+  createInMemoryNotificationRateBudget,
   createKvNotificationRateBudget,
   DEFAULT_NOTIFICATIONS_CONTRACT,
   loadNotificationsHostHooks,
@@ -93,6 +98,17 @@ export {
   resolveHostAuthFromEnv,
   resolveHostAuthorityVerifierFromEnv,
 } from './host-wiring.ts';
+export {
+  createNotificationsWebhookRoute,
+  type CreateNotificationsWebhookRouteOptions,
+  DEFAULT_NOTIFICATIONS_WEBHOOK_PATH,
+  type NotificationsWebhookProviderBinding,
+  type UncorrelatedWebhookEventContext,
+  type WebhookDeliveryEventLike,
+  type WebhookSecretRefLike,
+  type WebhookSecretResolverLike,
+  type WebhookVerifierLike,
+} from './webhooks.ts';
 export {
   createNotificationsStreamProxyMount,
   createNotificationsStreamsPublisher,
@@ -110,11 +126,14 @@ const FAIL_CLOSED_AUTHORITY_VERIFIER: TargetAuthorityVerifierPort = {
     Promise.resolve({ authorized: false, reason: 'authority_unavailable' }),
 };
 
-/** Service-constructed dependencies passed to a {@linkcode NotificationsGatewayFactory} (`#2901`). */
+/** Service-constructed dependencies passed to a {@linkcode NotificationsGatewayFactory} (`#2901`, `#2912`). */
 export interface NotificationsGatewayFactoryDeps {
-  readonly kv: KvStore;
+  /** Shared KV store when configured (`undefined` on PostgreSQL-only hosts without KV, `#2912`). */
+  readonly kv?: KvStore;
   readonly stores: NotificationStores;
   readonly providers: readonly RegisteredPushProvider[];
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
+  readonly enabledChannels?: readonly ('email' | 'sms')[];
   readonly clock: NotificationClockPort;
   readonly appOrigin: string;
   readonly rateBudget: NotificationRateBudgetPort;
@@ -126,29 +145,38 @@ export type NotificationsGatewayFactory = (
   deps: NotificationsGatewayFactoryDeps,
 ) => NotificationGatewaySurface;
 
-/** Options constructing the notifications oRPC + SSE service application. */
+/** Options constructing the notifications oRPC + SSE service application (`#2912`, `#2917`). */
 export interface CreateNotificationsServiceAppOptions {
-  /** Backing `@netscript/kv` store (required durable store in production). */
-  readonly kv: KvStore;
-  /** Pre-built notification stores (defaults to `createKvNotificationStores(kv)`). */
+  /**
+   * Optional backing `@netscript/kv` store. Required only when `stores` is omitted; PostgreSQL-only
+   * hosts passing `stores` (e.g. `createPostgresNotificationStores`) may omit `kv` (`#2912`).
+   */
+  readonly kv?: KvStore;
+  /** Pre-built notification stores (defaults to `createKvNotificationStores(kv)` when `kv` is provided). */
   readonly stores?: NotificationStores;
   /** Registered push providers (`@netscript/push-webpush`, `@netscript/push-fcm`, etc.). */
   readonly providers?: readonly RegisteredPushProvider[];
+  /** Optional registered Layer 2 address-channel adapters (`email`, `sms`). */
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
+  /** Optional address channels enabled for enqueueing when delivery runs in a separate processor. */
+  readonly enabledChannels?: readonly ('email' | 'sms')[];
   /** Injectable Temporal clock port. */
   readonly clock?: NotificationClockPort;
   /** Authoritative `@netscript/service` authenticator (fail-closed if omitted). */
   readonly authenticator?: AuthenticatorPort;
   /** Optional custom `@netscript/service` authorizer overriding `createContractAuthorizer` (`#2901`). */
   readonly authorizer?: AuthorizerPort;
-  /** Optional extra raw HTTP routes mounted beside the notifications oRPC contract (`#2901`). */
+  /** Optional extra raw HTTP routes mounted beside the notifications oRPC contract (`#2901`, `#2917`). */
   readonly rawRoutes?: readonly PluginRawRoute[];
   /** Fail-closed live binding & SSE authority verifier (fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  /** Optional scoped circuit breaker inspected by `operatorGetChannelHealth` (`#2917`). */
+  readonly circuitBreaker?: NotificationCircuitBreakerPort;
   /** Optional real-time revocation source wired into the SSE stream proxy. */
   readonly revocationSource?: NotificationRevocationSourcePort;
   /** Optional account-free capability proof verifier. */
   readonly capabilityVerifier?: CapabilityProofVerifierPort;
-  /** Optional rate-budget port (defaults to KV-backed `createKvNotificationRateBudget`). */
+  /** Optional rate-budget port (defaults to KV-backed when `kv` is provided, else in-memory). */
   readonly rateBudget?: NotificationRateBudgetPort;
   /** Optional notification gateway or factory receiving the service's shared stores/providers/budget (`#2901`). */
   readonly gateway?: NotificationGatewaySurface | NotificationsGatewayFactory;
@@ -235,14 +263,80 @@ export function resolveConfiguredProvidersFromEnv(
   return providers;
 }
 
+function buildServiceHealthChecks(
+  stores: NotificationStores,
+  kv: KvStore | undefined,
+  customStoresProvided: boolean,
+): HealthCheck[] {
+  const checks: HealthCheck[] = [];
+  if (customStoresProvided || stores.healthCheck) {
+    checks.push({
+      name: 'stores',
+      check: async () => {
+        try {
+          if (stores.healthCheck) {
+            const res = await stores.healthCheck();
+            return res.ok
+              ? { healthy: true }
+              : { healthy: false, message: res.details ?? 'stores_unhealthy' };
+          }
+          await stores.outbox.listPendingFanoutTasks(1);
+          return { healthy: true };
+        } catch {
+          return { healthy: false, message: 'stores_unreachable' };
+        }
+      },
+    });
+  }
+  if (kv) {
+    checks.push({
+      name: 'kv',
+      check: async () => {
+        try {
+          await kv.get(['ns_notif_api_health_probe']);
+          return { healthy: true };
+        } catch {
+          return { healthy: false, message: 'kv_unreachable' };
+        }
+      },
+    });
+  }
+  return checks;
+}
+
+function hasExplicitKvEnv(
+  ctx: { readonly kv?: unknown; readonly getKv?: unknown } | undefined,
+  env: Readonly<Record<string, string | undefined>>,
+): boolean {
+  return Boolean(
+    ctx?.kv ||
+      ctx?.getKv ||
+      env.NETSCRIPT_NOTIFICATIONS_KV_PATH?.trim() ||
+      env.REDIS_URI?.trim() ||
+      env.GARNET_URI?.trim() ||
+      env.KV_REDIS_URL?.trim() ||
+      env.REDIS_URL?.trim() ||
+      env.ConnectionStrings__redis?.trim() ||
+      env.ConnectionStrings__garnet?.trim(),
+  );
+}
+
 /**
  * Build the Hono/oRPC {@linkcode ServiceApp} for `plugins/notifications` backed by
  * `createPluginService`, `createContractAuthorizer`, and `bindStreamProxy`.
+ *
+ * Supports KV-backed and PostgreSQL-only hosts (`#2912`): when `stores` is provided, `kv` is
+ * optional and `/health` probes `stores.healthCheck()` without requiring Redis/KV.
  */
 export function createNotificationsServiceApp(
   options: CreateNotificationsServiceAppOptions,
 ): ServiceApp {
-  const stores = options.stores ?? createKvNotificationStores(options.kv);
+  if (!options.stores && !options.kv) {
+    throw new Error(
+      'createNotificationsServiceApp requires either `stores` (e.g. createPostgresNotificationStores) or `kv`.',
+    );
+  }
+  const stores = options.stores ?? createKvNotificationStores(options.kv!);
   const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
@@ -253,13 +347,18 @@ export function createNotificationsServiceApp(
   );
   const authenticator = options.authenticator ?? FAIL_CLOSED_AUTHENTICATOR;
   const authorityVerifier = options.authorityVerifier ?? FAIL_CLOSED_AUTHORITY_VERIFIER;
-  const rateBudget = options.rateBudget ?? createKvNotificationRateBudget(options.kv);
+  const rateBudget = options.rateBudget ??
+    (options.kv
+      ? createKvNotificationRateBudget(options.kv)
+      : createInMemoryNotificationRateBudget());
   const resolvedAppOrigin = options.appOrigin ?? 'https://app.local';
   const gateway: NotificationGatewaySurface = typeof options.gateway === 'function'
     ? options.gateway({
-      kv: options.kv,
+      ...(options.kv ? { kv: options.kv } : {}),
       stores,
       providers,
+      ...(options.channelAdapters ? { channelAdapters: options.channelAdapters } : {}),
+      ...(options.enabledChannels ? { enabledChannels: options.enabledChannels } : {}),
       clock,
       appOrigin: resolvedAppOrigin,
       rateBudget,
@@ -267,6 +366,8 @@ export function createNotificationsServiceApp(
     : options.gateway ?? createDefaultNotificationsGateway({
       stores,
       providers,
+      ...(options.channelAdapters ? { channelAdapters: options.channelAdapters } : {}),
+      ...(options.enabledChannels ? { enabledChannels: options.enabledChannels } : {}),
       clock,
       appOrigin: resolvedAppOrigin,
       rateBudget,
@@ -300,28 +401,17 @@ export function createNotificationsServiceApp(
       openApi: {
         title: 'NetScript Notifications API',
         description:
-          'First-class notifications, sovereign Web Push, FCM HTTP v1, and composable in-app inbox.',
+          'First-class notifications, sovereign Web Push, FCM HTTP v1, email transport channel, and composable in-app inbox.',
       },
-      healthChecks: [
-        {
-          name: 'kv',
-          check: async () => {
-            try {
-              await options.kv.get(['ns_notif_api_health_probe']);
-              return { healthy: true };
-            } catch {
-              return { healthy: false, message: 'kv_unreachable' };
-            }
-          },
-        },
-      ],
+      healthChecks: buildServiceHealthChecks(stores, options.kv, options.stores !== undefined),
       context: (c) => ({
         principal: c.get('principal'),
-        kv: options.kv,
+        ...(options.kv ? { kv: options.kv } : {}),
         stores,
         providers: providerMap,
         clock,
         authorityVerifier,
+        ...(options.circuitBreaker ? { circuitBreaker: options.circuitBreaker } : {}),
         rateBudget,
         gateway,
         ...(options.isInternalCaller ? { isInternalCaller: options.isInternalCaller } : {}),
@@ -338,6 +428,9 @@ export function createNotificationsServiceApp(
 /**
  * Start the Notifications API service using host-provided {@linkcode PluginServiceContext}
  * infrastructure (`ctx.kv`, `ctx.env`, `ctx.dispose`).
+ *
+ * PostgreSQL-only hosts supplying `options.stores` (or returning `stores` from
+ * `NETSCRIPT_NOTIFICATIONS_HOST_MODULE`) skip opening KV completely (`#2912`).
  */
 export async function startNotificationsService(
   ctx: PluginServiceContext,
@@ -355,27 +448,48 @@ export async function startNotificationsService(
     monotonicMs: () => performance.now(),
   };
 
-  const opened = await openNotificationsKvStore({ ctx, env, kv: options.kv });
-  const initialStores = options.stores ?? createKvNotificationStores(opened.kv);
+  let kv: KvStore | undefined = options.kv;
+  let kvClose: (() => Promise<void>) | undefined;
+  const hasHostModule = Boolean(env.NETSCRIPT_NOTIFICATIONS_HOST_MODULE?.trim());
+
+  // #2912: Do NOT open KV when explicit `options.stores` is supplied and `options.kv` is omitted.
+  // When `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` is set without KV env, let the host module supply
+  // PostgreSQL stores before falling back to opening KV.
+  if (!kv && !options.stores && (!hasHostModule || hasExplicitKvEnv(ctx, env))) {
+    const opened = await openNotificationsKvStore({ ctx, env });
+    kv = opened.kv;
+    kvClose = opened.close;
+  }
+
+  const initialStores = options.stores ?? (kv ? createKvNotificationStores(kv) : undefined);
   const provisionalOrigin = options.appOrigin ?? env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
     runtimeConfig.appOrigin ?? 'https://app.local';
   const hostHooks = await loadNotificationsHostHooks({
     role: 'service',
     env,
-    kv: opened.kv,
-    stores: initialStores,
+    ...(kv ? { kv } : {}),
+    ...(initialStores ? { stores: initialStores } : {}),
     clock,
     appOrigin: provisionalOrigin,
   });
+
+  if (!options.stores && !hostHooks.stores && !kv) {
+    const opened = await openNotificationsKvStore({ ctx, env });
+    kv = opened.kv;
+    kvClose = opened.close;
+  }
 
   const appOrigin = resolveNotificationsAppOrigin({
     env,
     appOrigin: options.appOrigin ?? hostHooks.appOrigin,
     runtimeConfig,
   });
-  const stores = options.stores ?? hostHooks.stores ?? initialStores;
+  const stores = options.stores ?? hostHooks.stores ?? createKvNotificationStores(kv!);
+  const customStoresProvided = options.stores !== undefined || hostHooks.stores !== undefined;
   const providers = options.providers ?? hostHooks.providers ??
     resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
+  const channelAdapters = options.channelAdapters ?? hostHooks.channelAdapters;
+  const enabledChannels = options.enabledChannels ?? hostHooks.enabledChannels;
   const providerMap = new Map<string, RegisteredPushProvider>(
     providers.map((p) => [p.provider, p]),
   );
@@ -388,19 +502,22 @@ export async function startNotificationsService(
     hostHooks.authorityVerifier ??
     resolveHostAuthorityVerifierFromEnv(env) ??
     FAIL_CLOSED_AUTHORITY_VERIFIER;
+  const circuitBreaker = options.circuitBreaker ?? hostHooks.circuitBreaker;
   const capabilityVerifier = options.capabilityVerifier ?? hostHooks.capabilityVerifier;
   const revocationSource = options.revocationSource ?? hostHooks.revocationSource;
   const rateBudget = options.rateBudget ?? hostHooks.rateBudget ??
-    createKvNotificationRateBudget(opened.kv);
+    (kv ? createKvNotificationRateBudget(kv) : createInMemoryNotificationRateBudget());
   const eventPublisher = hostHooks.eventPublisher ??
     (isDurableStreamsConfigured(env)
       ? createNotificationsStreamsPublisher({ producerId: 'notifications-api' })
       : undefined);
   const gateway: NotificationGatewaySurface = typeof options.gateway === 'function'
     ? options.gateway({
-      kv: opened.kv,
+      ...(kv ? { kv } : {}),
       stores,
       providers,
+      ...(channelAdapters ? { channelAdapters } : {}),
+      ...(enabledChannels ? { enabledChannels } : {}),
       clock,
       appOrigin,
       rateBudget,
@@ -420,6 +537,8 @@ export async function startNotificationsService(
         stores,
         providers,
         ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
+        ...(channelAdapters ? { channelAdapters } : {}),
+        ...(enabledChannels ? { enabledChannels } : {}),
         clock,
         appOrigin,
         rateBudget,
@@ -438,7 +557,7 @@ export async function startNotificationsService(
   });
 
   const cleanupHooks: (() => Promise<void> | void)[] = [];
-  if (opened.close) cleanupHooks.push(opened.close);
+  if (kvClose) cleanupHooks.push(kvClose);
   if (ctx.dispose) cleanupHooks.push(ctx.dispose);
 
   const builder = createPluginService<typeof notificationsRouter, NotificationsRouterContext>(
@@ -457,28 +576,17 @@ export async function startNotificationsService(
       openApi: {
         title: 'NetScript Notifications API',
         description:
-          'First-class notifications, sovereign Web Push, FCM HTTP v1, and composable in-app inbox.',
+          'First-class notifications, sovereign Web Push, FCM HTTP v1, email transport channel, and composable in-app inbox.',
       },
-      healthChecks: [
-        {
-          name: 'kv',
-          check: async () => {
-            try {
-              await opened.kv.get(['ns_notif_api_health_probe']);
-              return { healthy: true };
-            } catch {
-              return { healthy: false, message: 'kv_unreachable' };
-            }
-          },
-        },
-      ],
+      healthChecks: buildServiceHealthChecks(stores, kv, customStoresProvided),
       context: (c) => ({
         principal: c.get('principal'),
-        kv: opened.kv,
+        ...(kv ? { kv } : {}),
         stores,
         providers: providerMap,
         clock,
         authorityVerifier,
+        ...(circuitBreaker ? { circuitBreaker } : {}),
         rateBudget,
         gateway,
         isInternalCaller,

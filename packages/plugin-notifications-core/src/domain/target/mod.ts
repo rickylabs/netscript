@@ -4,7 +4,12 @@
  * @module
  */
 
-export { DEFAULT_TENANT_KEY, normalizeTenantKey } from './types.ts';
+export {
+  DEFAULT_TENANT_KEY,
+  isAddressChannelDeliveryIntent,
+  isPushDeliveryIntent,
+  normalizeTenantKey,
+} from './types.ts';
 export {
   EARLY_404_GRACE_SECONDS,
   evaluateEndpointOutcomeTransition,
@@ -12,9 +17,17 @@ export {
 } from './transitions.ts';
 
 export type {
+  AddressChannelDeliveryIntentRecord,
+  AddressChannelOwner,
+  BaseDeliveryIntentRecord,
+  ChannelPreferencePatch,
+  ChannelPreferenceToggles,
   DeliveryIntentRecord,
   DeliveryIntentStatus,
   DeliveryLedgerEntry,
+  DeliveryLedgerOutcomeStatus,
+  DeliveryReceiptStatus,
+  DeliveryRecoveryRecord,
   InboxCounts,
   InboxItemActionRecord,
   InboxItemRecord,
@@ -27,6 +40,7 @@ export type {
   NotificationBindingStatus,
   NotificationPlatform,
   NotificationRecipient,
+  PushDeliveryIntentRecord,
   PushEndpointRecord,
   PushEndpointStatus,
   RevokeBindingResult,

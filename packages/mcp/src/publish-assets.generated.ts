@@ -248,6 +248,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/reference/database/index.md',
       'pages/reference/devtools-core/index.md',
       'pages/reference/directory-ldap/index.md',
+      'pages/reference/email/index.md',
       'pages/reference/fresh-ui-themes/index.md',
       'pages/reference/fresh-ui/index.md',
       'pages/reference/fresh/index.md',
@@ -365,7 +366,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3793631,
-    documentCount: 344,
-    sha256: '75d4a93bde5b167d31f9c97b300b67f924d08d21967200b7474af6ece52c78f4',
+    sourceBytes: 3797892,
+    documentCount: 345,
+    sha256: '6cc7c1a35bc19f70db74a25f178e6af1ae68147fc3a01475697707eeb5611cb3',
   };
