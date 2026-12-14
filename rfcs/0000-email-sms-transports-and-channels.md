@@ -305,21 +305,21 @@ Both new packages follow **Archetype 2 — Integration** (`docs/architecture/doc
 - **`@netscript/channel-email` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
   `EmailTransportPort`, `EmailMessage`, `EmailAddress`, `EmailAttachment`, `EmailSendOptions`, `EmailTransportOutcome`, `EmailMessageStatusRef`, `EmailMessageStatusResult`, `EmailSuppressionCheck`, `TransportCapabilities`, `TransportHealth`, `TransportClockPort`, `MessageSensitivity`, `SecretRef`, `SecretResolver`, `DEFAULT_MAX_EMAIL_ATTACHMENT_BYTES`.
   - `./validation`: `validateEmailAddress`, `normalizeEmailAddress`, `digestEmailAddress`, `validateEmailHeaders`, `EmailValidationResult`.
-  - `./routing`: `createTenantEmailRouter`, `TenantEmailRouterOptions`, `TenantEmailTransportResolver`, `withEmailTransportResilience`, `EmailTransportResilienceOptions`, `createEnvSecretResolver`.
+  - `./routing`: `createTenantEmailRouter`, `TenantEmailRouter`, `TenantEmailRouterOptions`, `TenantEmailTransportResolver`, `planTransportRecovery`, `TransportRecoveryContext`, `TransportRecoveryDecision`, `withEmailTransportResilience`, `EmailTransportResilienceOptions`, `createEnvSecretResolver`.
   - `./smtp`: `createSmtpEmailTransport`, `SmtpEmailTransportOptions`, `SmtpSocketConnector`, `buildRfc5322MimeMessage`.
   - `./resend`: `createResendEmailTransport`, `ResendEmailTransportOptions`.
   - `./bird`: `createBirdEmailTransport`, `BirdEmailTransportOptions`, `BIRD_EMAIL_REGION_HOSTS`.
   - `./webhooks`: `verifyResendWebhook`, `verifyBirdEmailWebhook`, `EmailWebhookVerifier`, `EmailWebhookVerificationResult`, `EmailDeliveryEvent`, `EmailSuppressionScope`, `EmailSuppressionRecord`, `EmailSuppressionHook`.
-  - `./testing`: `createCapturingEmailTransport`, `createLoopbackSmtpEmailTransport`, `verifyEmailTransportConformance`, `CapturingEmailTransport`.
+  - `./testing`: `createCapturingEmailTransport`, `createLoopbackSmtpEmailTransport`, `verifyEmailTransportCoreConformance`, `verifyHttpEmailTransportConformance`, `verifyEmailTransportConformance`, `CapturingEmailTransport`.
 
 - **`@netscript/channel-sms` root `.` (`mod.ts`) — 16 exports (`<= 20`):**
   `SmsTransportPort`, `SmsMessage`, `SmsCategory`, `SmsSendOptions`, `SmsTransportOutcome`, `SmsMessageStatusRef`, `SmsMessageStatusResult`, `SmsSegmentAnalysis`, `SmsNumberLookupPort`, `SmsSuppressionCheck`, `TransportCapabilities`, `TransportHealth`, `TransportClockPort`, `MessageSensitivity`, `SecretRef`, `SecretResolver`.
   - `./text`: `validateE164PhoneNumber`, `normalizeE164PhoneNumber`, `digestPhoneNumber`, `validateAlphanumericSenderId`, `normalizeToGsm7`, `NormalizeGsm7Options`, `NormalizeGsm7Result`, `analyzeSmsSegments`, `formatWebOtpSms`, `FormatWebOtpSmsInput`, `FormatWebOtpSmsResult`.
-  - `./routing`: `createTenantSmsRouter`, `TenantSmsRouterOptions`, `TenantSmsTransportResolver`, `withSmsTransportResilience`, `SmsTransportResilienceOptions`, `createEnvSecretResolver`.
+  - `./routing`: `createTenantSmsRouter`, `TenantSmsRouter`, `TenantSmsRouterOptions`, `TenantSmsTransportResolver`, `planTransportRecovery`, `TransportRecoveryContext`, `TransportRecoveryDecision`, `withSmsTransportResilience`, `SmsTransportResilienceOptions`, `createEnvSecretResolver`.
   - `./bird`: `createBirdSmsTransport`, `BirdSmsTransportOptions`, `BIRD_SMS_REGION_HOSTS`.
   - `./twilio`: `createTwilioSmsTransport`, `TwilioSmsTransportOptions`.
   - `./webhooks`: `verifyBirdSmsWebhook`, `verifyTwilioWebhook`, `SmsWebhookVerifier`, `SmsWebhookVerificationResult`, `SmsDeliveryEvent`, `SmsSuppressionScope`, `SmsSuppressionRecord`, `SmsSuppressionHook`.
-  - `./testing`: `createCapturingSmsTransport`, `verifySmsTransportConformance`, `CapturingSmsTransport`.
+  - `./testing`: `createCapturingSmsTransport`, `verifySmsTransportCoreConformance`, `verifyHttpSmsTransportConformance`, `verifySmsTransportConformance`, `CapturingSmsTransport`.
 
 Every export compiles under `--isolatedDeclarations` and `strictFunctionTypes`, uses readonly arrow-function properties on ports, uses zero `as unknown as` casts, and uses injected `TransportClockPort` (zero ambient `Date.now()` / `new Date()`).
 
@@ -523,9 +523,11 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
    - Adds `Auto-Submitted: auto-generated` and `X-Auto-Response-Suppress: All` on Email adapters to suppress out-of-office auto-responders echoing auth links/codes.
    - Suppresses optional metadata tags/subjects from adapter debug hooks; documents transparently that external email/SMS relays transiently process payloads under their own retention policies.
    - On `./testing` capturing adapters, redacts `text`/`html`/URLs/codes from inspection results unless constructed with explicit test-only `{ allowInspectAuthSecrets: true }`.
-7. **Routing & Standalone Resilience (`./routing`):**
-   - `createTenantEmailRouter({ resolve, cacheTtlMs? })` and `createTenantSmsRouter({ resolve, cacheTtlMs? })` resolve one transport per `tenantKey` deterministically and NEVER fail over on `ambiguous`.
+7. **Routing, Pure Recovery Planner & Standalone Resilience (`./routing`):**
+   - `createTenantEmailRouter({ resolve, cacheTtlMs? })` and `createTenantSmsRouter({ resolve, cacheTtlMs? })` return a `TenantEmailRouter` / `TenantSmsRouter` (extending `EmailTransportPort` / `SmsTransportPort` with `invalidate(tenantKey: string): void` and `invalidateAll(): void` so credential rotations or verified-domain changes evict cached transports immediately without waiting for `cacheTtlMs`). Neither router EVER fails over on `ambiguous`.
+   - **Pure Layer 1 Recovery Decision Function (`planTransportRecovery(outcome, context, now)`):** Stateless, zero-storage pure function encoding the exact §4.5.3 outcome/hold/ambiguous state machine (`accepted` | `retry_after` | `hold_tenant_provider` | `reconcile_status` | `quarantine_ambiguous` | `terminal_failed` | `terminal_invalid_config`) — verifying `routeIdentity` continuity, `requestFingerprint` continuity, `idempotencyRetryDeadline`, `retryPolicy`, and `retryBudgetUsed` preservation. Non-principal Layer 1 callers (Ledgerline invoices, Garage Booking booking messages, `eis-etl`) keep full ownership of their database outbox while sharing one tested recovery decision function.
    - `withEmailTransportResilience` / `withSmsTransportResilience` provide optional `429` pacing and scoped circuit-breaking **for standalone Layer 1 callers only** (Layer 2 MUST NOT stack this wrapper inside `createNotificationProcessor`, which owns RFC 0020's circuit breaker, provider holds, and rate budget).
+   - **App-Defined Transports Supported:** Any consumer may implement `EmailTransportPort` or `SmsTransportPort` directly (for example, a durable PostgreSQL-backed sandbox capture transport running inside a deployed sandbox environment) and validate it against the provider-neutral core conformance suite (`verifyEmailTransportCoreConformance` / `verifySmsTransportCoreConformance`).
 
 ---
 
@@ -718,6 +720,7 @@ export interface EmailSuppressionHook {
 4. **Attachment Size Cap:** `DEFAULT_MAX_EMAIL_ATTACHMENT_BYTES = 10 * 1024 * 1024` (10 MiB total decoded payload across all attachments, configurable lower per adapter/tenant). Exceeding cap returns `failed` (`attachment_too_large`, `preHandoff: true`, `rejectedBy: 'local'`, `actualBytes`, `maxBytes`).
 5. **Optional Pre-Handoff Suppression Check:** When constructed with `suppressionCheck`, invoked for every recipient before contacting the provider (skipped when `sensitivity === 'auth_secret'`); suppressed recipients fail pre-handoff with `failed` (`suppressed_recipient`, `preHandoff: true`, `rejectedBy: 'local'`).
 6. **Pre-Handoff Expiry:** If `expiresAt` is set and `clock.now() >= expiresAt`, fails pre-handoff with `failed` (`expired_before_handoff`, `preHandoff: true`, `rejectedBy: 'local'`).
+7. **`EmailMessage.locale` Wire Handling:** When `message.locale` is provided, it is validated against CR/LF/NUL and basic BCP-47 syntax (`^[A-Za-z0-9-]+$`). Pure-Deno SMTP/MIME emits `Content-Language: <locale>` (RFC 3282) unless the caller already supplied `Content-Language` in `headers`; HTTP adapters forward `Content-Language` via custom headers where supported by the provider or preserve `locale` as non-failing metadata without erroring.
 
 #### Email Adapters
 
@@ -1048,7 +1051,9 @@ export type DeliveryIntentRecord =
 6. **Legacy Push Migration & Rolling Deploy:**
    - Legacy v1 push rows have `recipientKey === undefined` (`NULL` in PG) and remain cancellable via `cancelPendingForOwner(bindingIds)`; if a binding was already deleted, `processor.ts` settles the row as `suppressed/session_or_grant_expired` on lease claim.
    - Rolling deploy order: (1) apply idempotent PG DDL + deploy v2-capable readers/processors (still writing v1 push rows); (2) once all workers read v2, enable email/SMS adapters and v2 writes; optional resumable backfill fills `recipient_key` on legacy pending rows via `binding_id`.
-7. **PostgreSQL Additive DDL (`packages/plugin-notifications-core/src/adapters/postgres/schema.ts`):**
+7. **PostgreSQL Additive DDL & Versioned Upgrade Deltas (`packages/plugin-notifications-core/src/adapters/postgres/schema.ts`):**
+   - For migration-driven hosts that apply notification tables via their own schema migrations (never creating tables at service start), `@netscript/plugin-notifications-core/postgres` exports `NOTIFICATIONS_POSTGRES_SCHEMA_VERSION` (`2`, where `1` is the RFC 0020 `#2902` baseline) and `buildNotificationsPostgresSchemaUpgradeStatements({ from, to, schema?, tablePrefix? })` returning the exact ordered DDL delta between schema versions alongside the existing full `buildNotificationsPostgresSchemaStatements` / `buildNotificationsPostgresSchemaSql`.
+   - Version `1 → 2` delta statements:
    ```sql
    ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS channel TEXT NOT NULL DEFAULT 'push';
    ALTER TABLE <outbox> ADD COLUMN IF NOT EXISTS recipient_key TEXT;
@@ -1147,8 +1152,12 @@ export type DeliveryIntentRecord =
   - Abandoned-send reaper (`processor.ts:720–739`) reads `intent.channel ?? 'push'` and `intent.auditRecipientDigest` (persisted pre-handoff) instead of hardcoding `'push'` and re-hashing `bindingId`.
   - `SendNotificationReceipt` preserves `queuedPushCount` strictly for push intents and adds `queuedByChannel?: Readonly<Partial<Record<'push' | 'email' | 'sms', number>>>`.
   - `NotificationLedgerStorePort.listAttempts` widens `channel?: NotificationChannel`.
-- **Tenant-Bound Webhook Correlation & Hierarchical Suppression Scope:**
-  - Verified webhook events MUST correlate `(provider, providerAccountId, providerMessageId)` against `<message_correlations>` before writing suppressions or appending receipt ledger entries; uncorrelated or cross-tenant events are quarantined with zero state mutation.
+- **Email-Only / SMS-Only Kinds Without an Inbox Item:**
+  - A notification kind declaring `defaultChannels: ['email']` (or `['sms']`) without an `inApp` projection — or dispatched with `channels: ['email']` — commits cleanly with **`inboxItemId: undefined`** (no inbox row written), populates `queuedByChannel.email` / `queuedByChannel.sms`, and skips inbox-archive checks naturally when `inboxItemId === undefined` (matching existing push-only / capability notification behavior).
+- **Tenant-Bound Webhook Correlation, Shared-Account Hand-Off & Unified Suppression List:**
+  - Verified webhook events are deduplicated via `<webhook_dedupe>` and correlated via `(provider, providerAccountId, providerMessageId)` against `<message_correlations>` before writing Layer 2 suppressions or appending receipt ledger entries.
+  - **Shared-Account Layer 1 Hand-Off (`onUncorrelatedEvent`):** When one provider account serves both Layer 2 notifications and Layer 1 non-principal mail (e.g. customer invoices without a `notification_id`), the plugin's webhook route invokes an optional host hook `onUncorrelatedEvent(event, { provider, providerAccountId }) => Promise<{ claimed: boolean }>` on verified events that do not match `<message_correlations>` — quarantining the event with zero state mutation ONLY when no hook is registered or `claimed === false`. This avoids mounting a duplicate signature-verifying webhook endpoint in front of the plugin.
+  - **Single Shared Suppression List Per Deployment:** `NotificationSuppressionStorePort` (backed by InMemory, `@netscript/kv`, and PostgreSQL `<suppressions>`) is structurally compatible with both `EmailSuppressionHook` and `SmsSuppressionHook` (and verified by workspace compile-time assignability fixtures, with `asEmailSuppressionHook(store)` / `asSmsSuppressionHook(store)` helpers when narrowing `channel`), so a hard bounce on a Layer 1 customer invoice automatically suppresses Layer 2 operator mail to the same address and operators inspect one unified suppression table.
   - Suppression hierarchy:
     - `bounced_hard` suppresses `marketing`, `notification`, and `transactional` (dead mailbox; never suppresses `auth_secret`).
     - `complained` and `opt_out` suppress `marketing` and `notification` (leaving `transactional` legal/billing receipts unaffected unless host opts in, and never suppressing `auth_secret`).
@@ -1406,11 +1415,13 @@ Every closed `['in_app', 'push']` surface is updated together across domain (`do
 
 ---
 
-### 4.6 Conformance Testing Kits (`./testing`)
+### 4.6 Layered Conformance Testing Kits (`./testing`)
 
-- **`verifyEmailTransportConformance(factory)`:** Verifies required `idempotencyKey`, RFC 5322 `ftext` + case-insensitive duplicate & forbidden headers + CR/LF/NUL rejection, `.invalid` refusal (`preHandoff: true`, `rejectedBy: 'local'`), `verifiedFromDomains`, attachment size cap, `expiresAt` pre-handoff refusal, `402` (`wallet_exhausted`, `holdScope: 'tenant_provider'`), Resend `409` (`invalid_idempotent_request` vs `concurrent_idempotent_requests` vs unverified), `421` (`wrong_region`), `429` `Retry-After`, `301`/`302`/`307`/`308` redirect trap (`0` redirected requests), 64 KiB cap, pre-terminator vs mid/post-terminator abort, zero provider failover on `ambiguous`, keyed HMAC redaction, and `sensitivity: 'auth_secret'` capture redaction.
-- **`verifySmsTransportConformance(factory)`:** Verifies E.164, alphanumeric sender ID (1–11 ASCII alnum w/ >=1 letter), GSM-7 normalization + single-segment (`152+2=154` → 1, `66+2=68` → 1) AND genuine multipart boundary splitting (`152+2+152=306` → 3, `66+2+66=134` → 3), `allowUcs2: false` (`encoding_rejected`), `maxSegments`, WebOTP `@host #code`, Bird `text` & `Idempotency-Key` wire contract, Twilio `21211`/`21610`/`21408` + `X-Twilio-Signature` + inbound `STOP` (`From` as subscriber!), `402`/`421`/`429`/redirect/64 KiB/ambiguous invariants, and keyed HMAC redaction.
-- **Layer 2 Workspace Verification Gates:** Compile-time `strictFunctionTypes` + `isolatedDeclarations` assignability fixtures (`EmailTransportPort` → `EmailTransportLike`, `SmsTransportPort` → `SmsTransportLike`), exhaustive `DeliveryOutcome` mapping fixtures, KV & PG erasure race tests (claim → resolve → markSending → settle), atomic KV journal chunk deletion tests, legacy-client preference opt-out preservation tests, topic/direct quiet-hours parity tests, and `wallet_exhausted` hold retry-budget preservation tests.
+To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort` / `SmsTransportPort` implementations (e.g. a durable PostgreSQL sandbox capture transport), each testing kit is layered cleanly:
+
+- **Provider-Neutral Core Conformance (`verifyEmailTransportCoreConformance`, `verifySmsTransportCoreConformance`):** Runs against **any** transport implementation (including non-HTTP and app-defined transports). Verifies required `idempotencyKey`, non-empty `routeIdentity`, pre-handoff validation (Email: RFC 5322 `ftext`, case-insensitive duplicate & forbidden headers, CR/LF/NUL rejection, `.invalid` refusal, `verifiedFromDomains`, attachment size cap, `expiresAt`; SMS: E.164, alphanumeric sender ID, GSM-7 normalization, single-segment `152+2=154 → 1` / `66+2=68 → 1` and multipart boundary splitting `152+2+152=306 → 3` / `66+2+66=134 → 3`, `allowUcs2: false`, `maxSegments`, WebOTP `@host #code`), zero failover on `ambiguous`, keyed HMAC redaction (zero secret/email/phone/body leakage), and `sensitivity: 'auth_secret'` behavior.
+- **HTTP Provider Conformance (`verifyHttpEmailTransportConformance`, `verifyHttpSmsTransportConformance`):** Runs core plus injectable-`fetch` HTTP cases (`402` `wallet_exhausted` + `holdScope: 'tenant_provider'`, Resend `409` `invalid_idempotent_request` vs `concurrent_idempotent_requests` vs unverified, `421` `wrong_region`, `429` `Retry-After`, `301`/`302`/`307`/`308` redirect trap with `0` redirected requests, 64 KiB response cap, pre-write vs post-write abort, Bird `text` & `Idempotency-Key`, Twilio `21211`/`21610`/`21408` + `X-Twilio-Signature` + inbound `STOP` where `From` is the subscriber). `verifyEmailTransportConformance` / `verifySmsTransportConformance` are convenience aliases running both layers.
+- **Layer 2 Workspace Verification Gates:** Compile-time `strictFunctionTypes` + `isolatedDeclarations` assignability fixtures (`EmailTransportPort` → `EmailTransportLike`, `SmsTransportPort` → `SmsTransportLike`, `NotificationSuppressionStorePort` → `EmailSuppressionHook` / `SmsSuppressionHook`), exhaustive `DeliveryOutcome` mapping fixtures, `planTransportRecovery` parity fixtures, KV & PG erasure race tests (claim → resolve → markSending → settle), atomic KV journal chunk deletion tests, versioned PG schema upgrade delta tests (`v1 → v2`), legacy-client preference opt-out preservation tests, email-only (`inboxItemId: undefined`) dispatch tests, shared-account `onUncorrelatedEvent` webhook tests, topic/direct quiet-hours parity tests, and `wallet_exhausted` hold retry-budget preservation tests.
 
 ---
 
