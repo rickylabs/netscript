@@ -1,7 +1,7 @@
 ---
 rfc: 0000
 title: Provider-Neutral Email & SMS Transports and Notification Channel Bridges
-status: Draft
+status: Discussion
 authors: ["@rickylabs"]
 created: 2026-12-14
 tracking-issue: https://github.com/rickylabs/netscript/issues/2892
@@ -9,8 +9,6 @@ target-milestone: Durable Background Work
 ---
 
 # Provider-Neutral Email & SMS Transports and Notification Channel Bridges
-
-> **Process note (`rfcs/README.md`):** Issue [`#2892`](https://github.com/rickylabs/netscript/issues/2892) holds the feature request and three-consumer evidence; a dedicated `rfc`-labelled tracking issue is opened alongside the RFC PR (or `#2892` is promoted to `rfc`) before entering Discussion and acceptance.
 
 ## Summary
 
@@ -1148,7 +1146,7 @@ export type DeliveryIntentRecord =
   - Topic fan-out DTO (`gateway.ts:403–415`) preserves `respectQuietHours?: boolean` and `deferOutsideWindow?: boolean` as **optional (unset)** so fan-out expansion resolves per-channel defaults independently for `push`, `email`, and `sms`.
   - Abandoned-send reaper (`processor.ts:720–739`) reads `intent.channel ?? 'push'` and `intent.auditRecipientDigest` (persisted pre-handoff) instead of hardcoding `'push'` and re-hashing `bindingId`.
   - `SendNotificationReceipt` preserves `queuedPushCount` strictly for push intents and adds `queuedByChannel?: Readonly<Partial<Record<'push' | 'email' | 'sms', number>>>`.
-  - `NotificationLedgerStorePort.list` widens `channel?: NotificationChannel`.
+  - `NotificationLedgerStorePort.listAttempts` widens `channel?: NotificationChannel`.
 - **Tenant-Bound Webhook Correlation & Hierarchical Suppression Scope:**
   - Verified webhook events MUST correlate `(provider, providerAccountId, providerMessageId)` against `<message_correlations>` before writing suppressions or appending receipt ledger entries; uncorrelated or cross-tenant events are quarantined with zero state mutation.
   - Suppression hierarchy:

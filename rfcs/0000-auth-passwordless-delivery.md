@@ -1,20 +1,18 @@
 ---
 rfc: 0000
 title: Passwordless Sign-In Delivery & Autofill for @netscript/auth-better-auth (Magic Link, Email OTP, and SMS OTP)
-status: Draft
+status: Discussion
 authors: ["@rickylabs"]
 created: 2026-12-14
-tracking-issue: https://github.com/rickylabs/netscript/issues/2892
+tracking-issue: https://github.com/rickylabs/netscript/issues/2913
 target-milestone: Enterprise Auth
 ---
 
 # Passwordless Sign-In Delivery & Autofill for `@netscript/auth-better-auth` (Magic Link, Email OTP, and SMS OTP)
 
-> **Process note (`rfcs/README.md`):** Issue [`#2892`](https://github.com/rickylabs/netscript/issues/2892) holds the originating feature request and consumer evidence; a dedicated `rfc`-labelled tracking issue under `Enterprise Auth` is opened alongside this RFC PR before Discussion and acceptance.
-
 ## Summary
 
-This companion RFC defines NetScript's first-class **passwordless sign-in delivery and autofill integration** on top of Layer 1 of [`0000-email-sms-transports-and-channels.md`](0000-email-sms-transports-and-channels.md) (`EmailTransportPort` and `SmsTransportPort`). It adds a thin, additive `./passwordless` subpath to **`@netscript/auth-better-auth`** wrapping `better-auth`'s built-in `magicLink`, `emailOTP`, and `phoneNumber` plugins (audited against lock-resolved `better-auth@1.7.29`, catalog range `^1.7.28`) with security-hardened NetScript defaults:
+This companion RFC defines NetScript's first-class **passwordless sign-in delivery and autofill integration** on top of Layer 1 of [`0000-email-sms-transports-and-channels.md`](0000-email-sms-transports-and-channels.md) (`EmailTransportPort` and `SmsTransportPort`). It adds a thin, additive `./passwordless` subpath to **`@netscript/auth-better-auth`** wrapping `better-auth`'s built-in `magicLink`, `emailOTP`, and `phoneNumber` plugins (catalog range `^1.7.28`, `deno.lock` `1.7.28`, audited against `1.7.29` with matching runtime behavior) with security-hardened NetScript defaults:
 
 - **Strong at-rest token/OTP hashing:** `magicLink` defaults to `storeToken: 'hashed'`; `emailOTP` defaults to a **keyed HMAC-SHA-256 custom hasher** (improving on `better-auth`'s plain unsalted SHA-256 for 4–6 digit codes). For `phoneNumber`, where `better-auth@1.7.29` writes `${code}:0` in plaintext **before** invoking any callback, Phase 2A requires an explicit `acknowledgeUpstreamPlaintextPhoneOtp: true` opt-in (refusing silent plaintext defaults), while true hashed phone OTP storage is deferred to Phase 2B (controlling issuance + verification directly or adopting upstream `storeOTP`).
 - **Clean separation of synchronous HTTP admission from asynchronous detached delivery:** E.164/country-prefix/NANP guards and rate/quota checks run synchronously BEFORE OTP issuance and return deterministic HTTP `400`/`429` responses; actual network delivery runs detached via an explicitly required `backgroundTaskHandler` (catching all internal errors so `better-auth`'s inner background logger never prints raw exceptions and transport failures never become account-enumeration oracles).
@@ -515,7 +513,7 @@ export interface UseWebOtpAutofillOptions {
 
 - **`magicLink` and `emailOTP`:** Reuse `authVerification` (`AUTH_PRISMA_MODEL_NAMES.verification`) — zero new tables.
 - **`phoneNumber`:** Requires `phoneNumber` and `phoneNumberVerified` fields on `authUser` via consumer Prisma migration (`docs/site/identity-access/better-auth-plugins.md`).
-- **Catalog range vs audited runtime:** Root `deno.json` declares catalog range `"better-auth": "^1.7.28"`, while the audited runtime behavior in this RFC was verified against lock-resolved **`better-auth@1.7.29`**. Automated regression tests MUST execute against the lock-resolved `better-auth` version on every dependency update (asserting `magicLinkVerify` method, `emailOTP` custom hasher invocation, `runInBackgroundOrAwait` behavior, and `phoneNumber` verification writes).
+- **Catalog range vs audited runtime:** Root `deno.json` declares catalog range `"better-auth": "^1.7.28"` (`deno.lock` currently resolves `1.7.28`, while the upstream source excerpts in this RFC were audited against cached `better-auth@1.7.29` with matching runtime behavior). Automated regression tests MUST execute against the lock-resolved `better-auth` version on every dependency update (asserting `magicLinkVerify` method, `emailOTP` custom hasher invocation, `runInBackgroundOrAwait` behavior, and `phoneNumber` verification writes).
 - **`netscript plugin doctor` (for `plugins/auth`):** Warns when raw `better-auth` `magicLink`/`emailOTP`/`phoneNumber` plugins are mounted without NetScript's wrappers, when `originHost` or `confirmInterstitial.origin` diverges from `baseURL`/`trustedOrigins`, or when auth rate limits are absent.
 
 ---
