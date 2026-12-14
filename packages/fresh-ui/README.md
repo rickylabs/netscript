@@ -829,7 +829,7 @@ keypresses. They do not open native OS dialogs, notifications or installers.
 Install `notification-inbox` with `netscript ui:add`. Inside a hydrated island, create the source
 once per signed-in recipient. Pass serializable items across the island boundary.
 
-```tsx
+```tsx no-check:imports a component that ui:add copies into the app
 import {
   createInMemoryInboxDataSource,
   type InboxNotificationItem,

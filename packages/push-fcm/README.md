@@ -35,14 +35,16 @@ const fcm = createFcmProvider({
 ## Advanced Usage (Validating `token` and `fid` Addresses)
 
 ```ts
-import type { FcmTargetAddress } from '@netscript/push-fcm';
+import type { FcmTargetAddress, RegisteredPushProvider } from '@netscript/push-fcm';
 
-const fidTarget: FcmTargetAddress = {
-  kind: 'fid',
-  fid: 'cFidExample1234567890',
-};
-const validation = await fcm.validateUnknownAddress(fidTarget);
-console.log(validation.valid);
+export async function validateFidAddress(fcm: RegisteredPushProvider): Promise<boolean> {
+  const fidTarget: FcmTargetAddress = {
+    kind: 'fid',
+    fid: 'cFidExample1234567890',
+  };
+  const validation = await fcm.validateUnknownAddress(fidTarget);
+  return validation.valid;
+}
 ```
 
 ## Docs
