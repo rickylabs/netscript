@@ -1,8 +1,8 @@
 ---
-rfc: 0000
+rfc: 0020
 title: First-Class Notifications, Full-Spectrum Push Delivery & Composable In-App Inbox
-status: Draft (v3 — Pass-1 & Pass-2 Reviews Addressed)
-authors: ["@rickylabs", "Neon (Draft Author)", "Fable 5.2 (Pass-1 Review)", "Astra 6.3 (Pass-2 Review)"]
+status: Accepted
+authors: ["@rickylabs", "Neon (Draft Author)", "Fable 5.2 (Pass-1 & Stage 5 Review)", "Astra 6.3 (Pass-2 Review)"]
 created: 2026-12-13
 tracking-issue: https://github.com/rickylabs/netscript/issues/2890
 target-milestone: Durable Background Work
