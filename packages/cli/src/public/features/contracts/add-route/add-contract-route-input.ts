@@ -4,6 +4,7 @@ export interface AddContractRouteInput {
   readonly path: string;
   readonly input?: string;
   readonly output?: string;
+  readonly builder?: string;
   readonly version?: string;
   readonly projectRoot?: string;
 }

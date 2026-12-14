@@ -40,7 +40,11 @@ export function createServiceGenerateCommand(
     .description('Regenerate service clients and Aspire helpers from service configuration')
     .option('--project-root <path:string>', 'Project root directory')
     .option('--dry-run', 'Report generated-file changes without writing', { default: false })
-    .option('--force', 'Rewrite generated files even when content is unchanged', { default: false })
+    .option(
+      '--force',
+      'Overwrite generated and authored client/Aspire files even when unchanged or customized',
+      { default: false },
+    )
     .action(async (options): Promise<void> => {
       await DEFAULT_TEMPLATE_REGISTRY.hydrate();
       const projectRoot = await requireProjectRoot(
@@ -66,12 +70,21 @@ export function createServiceGenerateCommand(
       );
       const clientVerb = dryRun ? 'Would write' : 'Wrote';
       const helperVerb = dryRun ? 'Would write' : 'Wrote';
+      const skippedAuthoredClients = clients.skippedAuthored ?? [];
+      const skippedCurrentClients = clients.skipped.length - skippedAuthoredClients.length;
+      const skippedAuthoredHelpers = helpers.skippedAuthored ?? [];
       print(
         `${clientVerb} ${
           dryRun ? clients.planned.filter((file) => file.willWrite).length : clients.written.length
         } service client modules.`,
       );
-      print(`Skipped ${clients.skipped.length} current service client modules.`);
+      print(`Skipped ${skippedCurrentClients} current service client modules.`);
+      for (const path of skippedAuthoredClients) {
+        print(`Skipped ${path} (authored service client; preserved — pass --force to overwrite).`);
+      }
       print(`${helperVerb} ${helpers.helperFiles.length} Aspire helper files.`);
+      for (const path of skippedAuthoredHelpers) {
+        print(`Skipped ${path} (authored Aspire file; preserved — pass --force to overwrite).`);
+      }
     });
 }

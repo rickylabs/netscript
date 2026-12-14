@@ -160,3 +160,38 @@ Deno.test('DbWorkspaceTaskRunner refuses with the remedy when the workspace task
     assertEquals(spawner.calls, []);
   }
 });
+
+Deno.test('#2923: DbWorkspaceTaskRunner supplies placeholder DB URLs for offline validate/generate when unset', async () => {
+  const fs = await workspaceWithTasks([
+    'database/postgres',
+    ['db:validate:postgres', 'db:generate:postgres'],
+  ]);
+  const spawner = recordingSpawner();
+  const runner = new DbWorkspaceTaskRunner(fs, spawner.spawn, {
+    offline: true,
+    baseEnv: {},
+  });
+
+  await runner.execute(request({ operation: 'validate' }));
+  await runner.execute(request({ operation: 'generate' }));
+
+  assertEquals(spawner.calls.map((c) => c.task), ['db:validate:postgres', 'db:generate:postgres']);
+  assertEquals(
+    spawner.calls[0].env.POSTGRES_URI,
+    'postgresql://offline:offline@127.0.0.1:5432/offline',
+  );
+  assertEquals(
+    spawner.calls[0].env.DATABASE_URL,
+    'postgresql://offline:offline@127.0.0.1:5432/offline',
+  );
+
+  // When a URL is already set in the caller's environment, offline mode does not override it.
+  const spawnerWithEnv = recordingSpawner();
+  const runnerWithEnv = new DbWorkspaceTaskRunner(fs, spawnerWithEnv.spawn, {
+    offline: true,
+    baseEnv: { DATABASE_URL: 'postgresql://caller@localhost:5432/mydb' },
+  });
+  await runnerWithEnv.execute(request({ operation: 'validate' }));
+  assertEquals(spawnerWithEnv.calls[0].env.DATABASE_URL, undefined);
+  assertEquals(spawnerWithEnv.calls[0].env.POSTGRES_URI, undefined);
+});

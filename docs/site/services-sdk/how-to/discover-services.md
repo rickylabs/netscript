@@ -86,12 +86,14 @@ The `register-services` helper that performs this wiring is generated from `apps
 editing `ServiceReferences`, regenerate it:
 
 ```bash
-# from the workspace root — regenerates the Aspire helper files only
+# from the workspace root — regenerates generated-marked service clients and Aspire helpers
 netscript service generate
 ```
 
-`service generate` only rewrites the Aspire helper files, not your service code. The next
-`aspire start` injects `services__users__http__0` into the caller's environment.
+`service generate` only rewrites generated-marked client modules and Aspire helper files; authored
+service code, authored client wrappers, and authored Aspire entrypoints are preserved (and reported
+as skipped) unless you pass `--force`. The next `aspire start` injects `services__users__http__0`
+into the caller's environment.
 
 ## 3. Construct the typed client
 

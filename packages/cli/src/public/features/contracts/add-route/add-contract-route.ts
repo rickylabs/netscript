@@ -18,6 +18,7 @@ export interface AddContractRouteRequest {
   readonly path: string;
   readonly input?: string;
   readonly output?: string;
+  readonly builder?: string;
   readonly version: ContractVersion;
   readonly projectRoot: string;
 }
@@ -48,15 +49,19 @@ export async function addContractRoute(
     );
   }
   const source = await fs.readFile(contractPath);
-  await fs.writeFile(contractPath, appendContractRoute(
-    source,
-    request.contract,
-    request.version,
-    request.procedure,
-    method as ContractHttpMethod,
-    request.path,
-    request.input,
-    request.output,
-  ));
+  await fs.writeFile(
+    contractPath,
+    appendContractRoute(
+      source,
+      request.contract,
+      request.version,
+      request.procedure,
+      method as ContractHttpMethod,
+      request.path,
+      request.input,
+      request.output,
+      request.builder,
+    ),
+  );
   return contractPath;
 }

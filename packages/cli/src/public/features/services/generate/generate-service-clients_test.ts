@@ -4,7 +4,10 @@ import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
 import { MemoryFileSystemAdapter } from '../../../../kernel/adapters/scaffold/memory-fs.ts';
 import { StringTemplateAdapter } from '../../../../kernel/adapters/scaffold/template-adapter.ts';
-import { ServiceClientScaffolder } from '../../../../kernel/adapters/service/client-scaffolder.ts';
+import {
+  SERVICE_CLIENT_MARKER,
+  ServiceClientScaffolder,
+} from '../../../../kernel/adapters/service/client-scaffolder.ts';
 import { ServiceWorkspaceResolver } from '../../../../kernel/adapters/service/workspace-resolver.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../kernel/application/registries/template-registry.ts';
 import { ScaffoldValidationError } from '../../../../kernel/domain/errors.ts';
@@ -51,11 +54,11 @@ Deno.test('generateServiceClients isolates two service resource keys and SDK imp
   );
 });
 
-Deno.test('generateServiceClients rewrites drift, skips identical files, and force rewrites', async () => {
+Deno.test('generateServiceClients rewrites generator-owned drift, skips identical files, and force rewrites', async () => {
   const harness = await createHarness({ orders: {} });
   await writeContract(harness.fs, 'orders');
   const path = '/workspace/shop/apps/dashboard/lib/orders.ts';
-  await harness.fs.writeFile(path, '// stale\n');
+  await harness.fs.writeFile(path, `${SERVICE_CLIENT_MARKER}// stale generated client\n`);
 
   const first = await generateServiceClients({
     projectRoot: '/workspace/shop',
@@ -64,6 +67,7 @@ Deno.test('generateServiceClients rewrites drift, skips identical files, and for
   }, harness.dependencies);
   assertEquals(first.written, [path]);
   assertEquals(first.skipped, []);
+  assertEquals(first.skippedAuthored, []);
 
   const second = await generateServiceClients({
     projectRoot: '/workspace/shop',
@@ -72,6 +76,7 @@ Deno.test('generateServiceClients rewrites drift, skips identical files, and for
   }, harness.dependencies);
   assertEquals(second.written, []);
   assertEquals(second.skipped, [path]);
+  assertEquals(second.skippedAuthored, []);
 
   const forced = await generateServiceClients({
     projectRoot: '/workspace/shop',
@@ -79,6 +84,51 @@ Deno.test('generateServiceClients rewrites drift, skips identical files, and for
     force: true,
   }, harness.dependencies);
   assertEquals(forced.written, [path]);
+});
+
+Deno.test('#2923: generateServiceClients preserves authored client modules unless --force is passed', async () => {
+  const harness = await createHarness({ orders: {}, billing: {} });
+  await writeContract(harness.fs, 'orders');
+  await writeContract(harness.fs, 'billing');
+  const authoredPath = '/workspace/shop/apps/dashboard/lib/orders.ts';
+  const generatedPath = '/workspace/shop/apps/dashboard/lib/billing.ts';
+  const authoredSource =
+    "import { createServiceClient } from '@netscript/sdk/client';\nexport const customOrdersClient = createServiceClient;\n";
+  await harness.fs.writeFile(authoredPath, authoredSource);
+
+  const dryRun = await generateServiceClients({
+    projectRoot: '/workspace/shop',
+    dryRun: true,
+    force: false,
+  }, harness.dependencies);
+  assertEquals(dryRun.skippedAuthored, [authoredPath]);
+  assertEquals(dryRun.skipped, [authoredPath]);
+  assertEquals(
+    dryRun.planned.map((file) => [file.serviceName, file.willWrite, file.skipReason]),
+    [
+      ['billing', true, undefined],
+      ['orders', false, 'authored'],
+    ],
+  );
+
+  const applied = await generateServiceClients({
+    projectRoot: '/workspace/shop',
+    dryRun: false,
+    force: false,
+  }, harness.dependencies);
+  assertEquals(applied.written, [generatedPath]);
+  assertEquals(applied.skippedAuthored, [authoredPath]);
+  assertEquals(await harness.fs.readFile(authoredPath), authoredSource);
+  assertStringIncludes(await harness.fs.readFile(generatedPath), SERVICE_CLIENT_MARKER);
+
+  const forced = await generateServiceClients({
+    projectRoot: '/workspace/shop',
+    dryRun: false,
+    force: true,
+  }, harness.dependencies);
+  assertEquals(forced.written, [generatedPath, authoredPath]);
+  assertEquals(forced.skippedAuthored, []);
+  assertStringIncludes(await harness.fs.readFile(authoredPath), SERVICE_CLIENT_MARKER);
 });
 
 Deno.test('generateServiceClients dry-run reports plans without writing', async () => {
@@ -189,6 +239,51 @@ Deno.test('service generate applies dry-run and force to clients and Aspire help
     ['clients', { projectRoot: '/workspace/shop', dryRun: true, force: true }],
     ['aspire', { projectRoot: '/workspace/shop', dryRun: true, force: true }],
   ]);
+});
+
+Deno.test('#2923: service generate reports skipped authored clients and Aspire files with reasons', async () => {
+  const harness = await createHarness({ orders: {} });
+  const lines: string[] = [];
+  const command = createServiceGenerateCommand({
+    resolveProjectRoot: () => Promise.resolve('/workspace/shop'),
+    generateServiceClientsDependencies: harness.dependencies,
+    generateAspireDependencies: {
+      formatter: new DenoGeneratedSourceFormatter(new DenoProcess()),
+      fs: harness.fs,
+      scaffolder: {} as ScaffolderPort,
+      templateAdapter: {} as TemplatePort,
+    },
+    print: (line) => lines.push(line),
+    generateClients: (request) =>
+      Promise.resolve({
+        planned: [],
+        written: [],
+        skipped: ['/workspace/shop/apps/dashboard/lib/orders.ts'],
+        skippedAuthored: ['/workspace/shop/apps/dashboard/lib/orders.ts'],
+        dryRun: request.dryRun,
+      }),
+    generateHelpers: () =>
+      Promise.resolve({
+        helperFiles: [],
+        skippedAuthored: ['/workspace/shop/aspire/apphost.mts'],
+      }),
+  });
+
+  await command.parse(['--dry-run']);
+  assertEquals(
+    lines.some((line) =>
+      line.includes('/workspace/shop/apps/dashboard/lib/orders.ts') &&
+      line.includes('authored service client')
+    ),
+    true,
+  );
+  assertEquals(
+    lines.some((line) =>
+      line.includes('/workspace/shop/aspire/apphost.mts') &&
+      line.includes('authored Aspire file')
+    ),
+    true,
+  );
 });
 
 async function createHarness(

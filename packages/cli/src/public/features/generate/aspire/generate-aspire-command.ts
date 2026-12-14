@@ -54,5 +54,10 @@ export function createGenerateAspireCommand(
         formatter,
       });
       outputText(`Regenerated ${result.helperFiles.length} Aspire helper files.`);
+      for (const path of result.skippedAuthored ?? []) {
+        outputText(
+          `Skipped ${path} (authored Aspire file; preserved — pass --force to overwrite).`,
+        );
+      }
     });
 }

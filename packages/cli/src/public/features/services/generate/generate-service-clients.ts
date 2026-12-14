@@ -21,6 +21,8 @@ export interface PlannedServiceClientFile {
   readonly content: string;
   /** Whether current content requires reconciliation. */
   readonly willWrite: boolean;
+  /** Why an existing file was skipped when `willWrite` is false. */
+  readonly skipReason?: 'current' | 'authored';
 }
 
 /** Deterministic result from service-client generation. */
@@ -29,8 +31,10 @@ export interface GenerateServiceClientsResult {
   readonly planned: readonly PlannedServiceClientFile[];
   /** Paths actually written; empty for a dry run. */
   readonly written: readonly string[];
-  /** Paths already current and therefore skipped. */
+  /** All skipped paths (current and authored). */
   readonly skipped: readonly string[];
+  /** Existing authored client paths preserved without `--force`. */
+  readonly skippedAuthored?: readonly string[];
   /** Whether this invocation intentionally withheld writes. */
   readonly dryRun: boolean;
 }
@@ -52,6 +56,11 @@ export interface GenerateServiceClientsDependencies {
       projectName: string,
       serviceName: string,
     ): Promise<{ readonly serviceName: string; readonly path: string; readonly content: string }>;
+    /** Classify whether the planned module should be written, skipped as current, or preserved as authored. */
+    classifyWrite?(
+      plan: { readonly serviceName: string; readonly path: string; readonly content: string },
+      force: boolean,
+    ): Promise<'write' | 'current' | 'authored'>;
     /** Return whether the planned module needs reconciliation. */
     needsWrite(
       plan: { readonly serviceName: string; readonly path: string; readonly content: string },
@@ -77,11 +86,13 @@ export async function validateServiceClientContracts(
   const projectName = await dependencies.readProjectName(projectRoot);
   const validated: Omit<PlannedServiceClientFile, 'willWrite'>[] = [];
   for (const service of discovered) {
-    validated.push(await dependencies.clientScaffolder.plan(
-      projectRoot,
-      projectName,
-      service.name,
-    ));
+    validated.push(
+      await dependencies.clientScaffolder.plan(
+        projectRoot,
+        projectName,
+        service.name,
+      ),
+    );
   }
   return validated;
 }
@@ -96,15 +107,22 @@ export async function generateServiceClients(
 
   // Complete every contract/path/render validation before the first write.
   for (const file of validated) {
+    const decision = dependencies.clientScaffolder.classifyWrite
+      ? await dependencies.clientScaffolder.classifyWrite(file, request.force)
+      : (await dependencies.clientScaffolder.needsWrite(file, request.force) ? 'write' : 'current');
     planned.push({
       ...file,
-      willWrite: await dependencies.clientScaffolder.needsWrite(file, request.force),
+      willWrite: decision === 'write',
+      ...(decision === 'write' ? {} : { skipReason: decision }),
     });
   }
 
   const skipped = planned.filter((file) => !file.willWrite).map((file) => file.path);
+  const skippedAuthored = planned
+    .filter((file) => file.skipReason === 'authored')
+    .map((file) => file.path);
   if (request.dryRun) {
-    return { planned, written: [], skipped, dryRun: true };
+    return { planned, written: [], skipped, skippedAuthored, dryRun: true };
   }
 
   const written: string[] = [];
@@ -113,7 +131,7 @@ export async function generateServiceClients(
     await dependencies.clientScaffolder.write(file);
     written.push(file.path);
   }
-  return { planned, written, skipped, dryRun: false };
+  return { planned, written, skipped, skippedAuthored, dryRun: false };
 }
 
 function assertUniqueResourceIdentities(serviceNames: readonly string[]): void {

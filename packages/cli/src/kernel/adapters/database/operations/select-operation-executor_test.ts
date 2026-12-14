@@ -1,5 +1,6 @@
-import { assertInstanceOf } from 'jsr:@std/assert@^1';
+import { assertInstanceOf, assertRejects } from 'jsr:@std/assert@^1';
 
+import { ScaffoldValidationError } from '../../../domain/errors.ts';
 import { MemoryFileSystemAdapter } from '../../scaffold/memory-fs.ts';
 import { DbOperationRunner } from './operation-runner.ts';
 import { selectDbOperationExecutor } from './select-operation-executor.ts';
@@ -18,4 +19,24 @@ Deno.test('selectDbOperationExecutor uses the workspace tasks without an AppHost
   await fs.writeFile('/project/appsettings.json', '{}');
 
   assertInstanceOf(await selectDbOperationExecutor('/project', fs), DbWorkspaceTaskRunner);
+});
+
+// #2923: validate and generate can bypass Aspire via --offline even when an AppHost exists.
+Deno.test('#2923: selectDbOperationExecutor bypasses AppHost for offline validate and generate', async () => {
+  const fs = new MemoryFileSystemAdapter();
+  await fs.writeFile('/project/aspire/apphost.mts', '// apphost');
+
+  assertInstanceOf(
+    await selectDbOperationExecutor('/project', fs, { offline: true, operation: 'validate' }),
+    DbWorkspaceTaskRunner,
+  );
+  assertInstanceOf(
+    await selectDbOperationExecutor('/project', fs, { offline: true, operation: 'generate' }),
+    DbWorkspaceTaskRunner,
+  );
+  await assertRejects(
+    () => selectDbOperationExecutor('/project', fs, { offline: true, operation: 'migrate' }),
+    ScaffoldValidationError,
+    '--offline',
+  );
 });

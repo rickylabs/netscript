@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 /**
  * @module public/features/db/operations/db-operation-command
  */
@@ -8,7 +8,10 @@ import { Command } from '@cliffy/command';
 
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { CliCommand } from '../../../../kernel/application/abstracts/cli-command.ts';
-import { selectDbOperationExecutor } from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
+import {
+  isOfflineDbOperation,
+  selectDbOperationExecutor,
+} from '../../../../kernel/adapters/database/operations/select-operation-executor.ts';
 import { DbWorkspaceResolver } from '../../../../kernel/adapters/database/workspace-resolver.ts';
 import { RemoteError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import type { DbOperation } from '../../../../kernel/domain/db-engine.ts';
@@ -20,6 +23,9 @@ export interface DbOperationCommandOptions {
 
   /** Project root directory. */
   readonly projectRoot?: string;
+
+  /** Run directly in the database workspace without starting or contacting Aspire (`validate`/`generate` only). */
+  readonly offline?: boolean;
 }
 
 /** Host hooks required by DB operation presentation commands. */
@@ -44,15 +50,22 @@ export class DbOperationCommand extends CliCommand<CliffyCommand> {
   }
 
   define(): CliffyCommand {
-    return new Command()
+    const command = new Command()
       .name(this.operation)
       .description(this.descriptionText)
       .option('--db <target:string>', 'Database target (config key, database name, or "all")')
-      .option('--project-root <path:string>', 'Project root directory')
-      .action(async (options: DbOperationCommandOptions): Promise<void> => {
-        const code = await runDbOperation(this.operation, options, this.dependencies);
-        exitWithCode(code);
-      });
+      .option('--project-root <path:string>', 'Project root directory');
+    if (isOfflineDbOperation(this.operation)) {
+      command.option(
+        '--offline',
+        'Run directly in the database workspace without starting or contacting Aspire',
+        { default: false },
+      );
+    }
+    return command.action(async (options: DbOperationCommandOptions): Promise<void> => {
+      const code = await runDbOperation(this.operation, options, this.dependencies);
+      exitWithCode(code);
+    });
   }
 }
 
@@ -76,7 +89,10 @@ export async function runDbOperation(
   const resolver = new DbWorkspaceResolver(fs);
   const databases = await resolver.discoverDatabases(projectRoot);
   const target = resolver.resolveTarget(databases, options.db);
-  const executor = await selectDbOperationExecutor(projectRoot, fs);
+  const executor = await selectDbOperationExecutor(projectRoot, fs, {
+    offline: options.offline,
+    operation,
+  });
   return await executor.execute({
     operation,
     target,

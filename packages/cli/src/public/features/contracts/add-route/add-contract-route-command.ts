@@ -1,4 +1,4 @@
-import type { CliffyCommand } from "../../../../kernel/presentation/command-types.ts";
+import type { CliffyCommand } from '../../../../kernel/presentation/command-types.ts';
 import { Command } from '@cliffy/command';
 import { findProjectRoot } from '../../../../kernel/adapters/config/deploy-config/deploy-config.ts';
 import {
@@ -20,6 +20,10 @@ export const contractAddRouteCommand: CliffyCommand = new Command()
   .option('--path <route:string>', 'REST route path', { required: true })
   .option('--input <schema:string>', 'Input schema expression')
   .option('--output <schema:string>', 'Output schema expression')
+  .option(
+    '--builder <builder:string>',
+    'Contract builder identifier (defaults to neighbouring group or contract builder)',
+  )
   .option('--version <version:string>', 'Contract version', {
     default: DEFAULT_CONTRACT_VERSION,
   })
@@ -40,8 +44,11 @@ export const contractAddRouteCommand: CliffyCommand = new Command()
       path: flags.path,
       input: flags.input,
       output: flags.output,
+      builder: flags.builder,
       version: parseContractVersion(flags.version ?? DEFAULT_CONTRACT_VERSION),
       projectRoot,
     }, new DenoFileSystem());
-    outputText(`Added ${flags.method.toUpperCase()} ${flags.path} as ${procedure} in ${contractPath}.`);
+    outputText(
+      `Added ${flags.method.toUpperCase()} ${flags.path} as ${procedure} in ${contractPath}.`,
+    );
   });
