@@ -44,6 +44,33 @@ import {
 const TEXT_ENCODER = new TextEncoder();
 const RFC8030_TOPIC_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+/**
+ * Normalize an arbitrary contract `collapseKey` (up to 64 chars of `[A-Za-z0-9._:-]`) into an
+ * RFC 8030 §5.4 compliant Web Push `Topic` header value (`^[A-Za-z0-9_-]{1,32}$`).
+ *
+ * Compliant keys are preserved verbatim; keys containing `.` or `:` or exceeding 32 characters
+ * are mapped deterministically to a 32-character URL-safe base64url SHA-256 digest so pending
+ * push messages collapse reliably instead of being silently dropped.
+ *
+ * Note: RFC 8030 `Topic` replaces only a message still queued at the push service; it does not
+ * recall or update a notification already displayed on the device.
+ */
+export async function normalizeWebPushTopic(collapseKey: string): Promise<string> {
+  if (RFC8030_TOPIC_PATTERN.test(collapseKey)) {
+    return collapseKey;
+  }
+  const digest = await crypto.subtle.digest('SHA-256', TEXT_ENCODER.encode(collapseKey));
+  return bytesToBase64Url(new Uint8Array(digest)).slice(0, 32);
+}
+
 /**
  * Vetted connection-time IP-pinned transport required whenever custom Web Push relay origins
  * outside {@linkcode DEFAULT_WEBPUSH_RELAY_ALLOWLIST} are configured (RFC §4.4.2).
@@ -413,8 +440,8 @@ export function buildWebPushProvider(
         'Urgency': request.urgency,
       });
 
-      if (request.collapseKey && RFC8030_TOPIC_PATTERN.test(request.collapseKey)) {
-        headers.set('Topic', request.collapseKey);
+      if (request.collapseKey) {
+        headers.set('Topic', await normalizeWebPushTopic(request.collapseKey));
       }
 
       const timeoutSignal = AbortSignal.timeout(timeoutMs);

@@ -13,6 +13,7 @@ export {
   createWebPushProvider,
   type CreateWebPushProviderOptions,
   type IpPinnedRelayTransport,
+  normalizeWebPushTopic,
 } from './src/adapters/webpush.ts';
 export {
   AES128GCM_HEADER_BYTES,

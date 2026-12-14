@@ -48,6 +48,16 @@ const encrypted = await encryptWebPushPayload({
 console.log(encrypted.contentEncoding, encrypted.byteLength);
 ```
 
+## Collapse keys & RFC 8030 `Topic`
+
+- Contract `collapseKey` values up to 64 characters of `[A-Za-z0-9._:-]` are normalized via
+  `normalizeWebPushTopic(collapseKey)` before setting the RFC 8030 `Topic` header. Keys already
+  matching `^[A-Za-z0-9_-]{1,32}$` are sent verbatim; longer keys or keys containing `.` / `:` are
+  mapped deterministically to a 32-character URL-safe base64url SHA-256 digest so pending pushes
+  collapse reliably instead of being dropped.
+- Per RFC 8030 §5.4, a `Topic` only replaces a pending message still queued at the push service; it
+  does not recall or update a notification already displayed on the user's device.
+
 ## Docs
 
 - **API docs on JSR:**

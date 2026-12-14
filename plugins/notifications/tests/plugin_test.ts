@@ -1,4 +1,5 @@
-import { assert, assertEquals, assertRejects } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { DEFAULT_TENANT_KEY } from '@netscript/plugin-notifications-core/domain/target';
 import { DEVTOOLS_FAMILY, DEVTOOLS_ZONE_IDS } from '@netscript/devtools-core';
 import { MemoryKvAdapter } from '@netscript/kv';
 import { PluginCapabilitiesSchema } from '@netscript/plugin/contract-base';
@@ -30,7 +31,10 @@ import {
   defineNotificationActionHandlers,
   defineNotificationProjections,
 } from '@netscript/plugin-notifications-core/server';
-import { createDeterministicNotificationClock } from '@netscript/plugin-notifications-core/testing';
+import {
+  createDeterministicNotificationClock,
+  createFakePushProvider,
+} from '@netscript/plugin-notifications-core/testing';
 import {
   createCompositeAuthenticator,
   createInstallationSecret,
@@ -1692,4 +1696,451 @@ Deno.test('Stage 5 regressions (H2, M1, M5, DevTools credentialVersion): repeate
   });
   assert(snap.ok);
   assertEquals(snap.value.providers[0]?.activeEndpoints, 1);
+});
+
+Deno.test('#2898 & #2900: HTTP dispatch forwards quiet-hours/schedule/deferral options and supports multi-tenant internal callers while pinning regular sessions', async () => {
+  const { resolveHostAuthFromEnv } = await import('../services/src/host-wiring.ts');
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  const mockPush = createFakePushProvider('webpush', clock);
+
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: 'tenant-b',
+    provider: 'webpush',
+    addressDigest: 'mt-dig-b',
+    credentialVersion: 'v1',
+    address: { token: 'mt-tok-b' },
+    owner: { type: 'principal', principalId: 'bob' },
+    deviceId: 'dev-bob',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+
+  // Multi-tenant allowlisted internal token + per-token JSON map
+  const resolved = resolveHostAuthFromEnv({
+    NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN: 'relay-allowlist',
+    NETSCRIPT_NOTIFICATIONS_INTERNAL_TENANTS: 'tenant-a,tenant-b',
+    NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON: JSON.stringify({
+      'relay-star': '*',
+      'relay-only-a': 'tenant-a',
+    }),
+  });
+
+  const app = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    authenticator: {
+      authenticate: async (req) => {
+        if (req.headers().get('authorization') === 'Bearer user-session-a') {
+          return {
+            ok: true as const,
+            principal: {
+              subject: 'alice',
+              scopes: ['notifications:send'],
+              roles: ['user'],
+              scheme: 'bearer' as const,
+              claims: { tenantKey: 'tenant-a' },
+            },
+          };
+        }
+        return await resolved.authenticator.authenticate(req);
+      },
+    },
+    isInternalCaller: resolved.isInternalCaller,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+
+  // #2898 + #2900: Allowlisted internal relay dispatches to tenant-b with delivery flags
+  const okRes = await app.request('http://notifications.local/api/v1/notifications/dispatch', {
+    method: 'POST',
+    headers: { authorization: 'Bearer relay-allowlist', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'notification.generic',
+      idempotencyKey: 'mt-2898-1',
+      recipient: { type: 'principal', tenantKey: 'tenant-b', principalId: 'bob' },
+      payload: { title: 'Urgent alert', body: 'Bypass quiet hours' },
+      respectQuietHours: false,
+      respectTenantSchedule: true,
+      deferOutsideWindow: true,
+    }),
+  });
+  assertEquals(okRes.status, 200);
+  const okBody = await okRes.json() as { status: string; queuedPushCount: number };
+  assertEquals(okBody.status, 'committed');
+  assertEquals(okBody.queuedPushCount, 1);
+
+  const due = await stores.outbox.claimDueIntents(clock.now(), 5, 30_000);
+  assertEquals(due.length, 1);
+  assertEquals(due[0].tenantKey, 'tenant-b');
+  assertEquals(due[0].respectQuietHours, false);
+  assertEquals(due[0].respectTenantSchedule, true);
+  assertEquals(due[0].deferOutsideWindow, true);
+
+  // Allowlisted internal relay is rejected for unlisted tenant-c
+  const forbiddenRes = await app.request(
+    'http://notifications.local/api/v1/notifications/dispatch',
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer relay-allowlist', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'notification.generic',
+        idempotencyKey: 'mt-forbid-1',
+        recipient: { type: 'principal', tenantKey: 'tenant-c', principalId: 'carol' },
+        payload: { title: 'Blocked' },
+      }),
+    },
+  );
+  assertEquals(forbiddenRes.status, 403);
+
+  // Wildcard token from NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON can dispatch to tenant-c
+  const starRes = await app.request('http://notifications.local/api/v1/notifications/dispatch', {
+    method: 'POST',
+    headers: { authorization: 'Bearer relay-star', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'notification.generic',
+      idempotencyKey: 'mt-star-1',
+      recipient: { type: 'principal', tenantKey: 'tenant-c', principalId: 'carol' },
+      payload: { title: 'Wildcard ok' },
+    }),
+  });
+  assertEquals(starRes.status, 200);
+
+  // Single-tenant token from JSON map is rejected for tenant-b
+  const pinnedRes = await app.request('http://notifications.local/api/v1/notifications/dispatch', {
+    method: 'POST',
+    headers: { authorization: 'Bearer relay-only-a', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'notification.generic',
+      idempotencyKey: 'mt-pin-1',
+      recipient: { type: 'principal', tenantKey: 'tenant-b', principalId: 'bob' },
+      payload: { title: 'Pinned forbidden' },
+    }),
+  });
+  assertEquals(pinnedRes.status, 403);
+
+  // Non-internal session stays strictly pinned (cannot even pass internal route or cross tenant)
+  const userCrossRes = await app.request(
+    'http://notifications.local/api/v1/notifications/dispatch',
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer user-session-a', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'notification.generic',
+        idempotencyKey: 'mt-user-1',
+        recipient: { type: 'principal', tenantKey: 'tenant-b', principalId: 'bob' },
+        payload: { title: 'User forbidden' },
+      }),
+    },
+  );
+  assertEquals(userCrossRes.status, 403);
+});
+
+Deno.test('#2899 & #2906: Processor runtime forwards tenantSchedule and retentionHours, reads retentionDays config, and enforces production appOrigin guard', async () => {
+  const {
+    createNotificationsProcessorRuntime,
+    createNotificationsProcessorRuntimeFromEnv,
+  } = await import('../processor/src/main.ts');
+  const {
+    resolveNotificationsAppOrigin,
+    resolveNotificationsRetentionHours,
+  } = await import('../services/src/store.ts');
+
+  // #2906: Production guard rejects missing or .local origin
+  assertThrows(
+    () => resolveNotificationsAppOrigin({ env: { NODE_ENV: 'production' } }),
+    Error,
+    'NETSCRIPT_NOTIFICATIONS_APP_ORIGIN',
+  );
+  assertThrows(
+    () =>
+      resolveNotificationsAppOrigin({
+        env: {
+          NETSCRIPT_ENV: 'production',
+          NETSCRIPT_NOTIFICATIONS_APP_ORIGIN: 'https://app.local',
+        },
+      }),
+    Error,
+    '.local',
+  );
+  assertEquals(
+    resolveNotificationsAppOrigin({
+      env: {
+        NODE_ENV: 'production',
+        NETSCRIPT_NOTIFICATIONS_APP_ORIGIN: 'https://app.ledgerline.io/path',
+      },
+    }),
+    'https://app.ledgerline.io',
+  );
+  assertEquals(resolveNotificationsAppOrigin({ env: {} }), 'https://app.local');
+
+  // #2899: Retention resolution order (explicit > HOURS env > DAYS env > runtimeConfig.retentionDays)
+  assertEquals(resolveNotificationsRetentionHours({ env: {}, retentionHours: 48 }), 48);
+  assertEquals(
+    resolveNotificationsRetentionHours({
+      env: { NETSCRIPT_NOTIFICATIONS_RETENTION_HOURS: '72' },
+    }),
+    72,
+  );
+  assertEquals(
+    resolveNotificationsRetentionHours({
+      env: { NETSCRIPT_NOTIFICATIONS_RETENTION_DAYS: '14' },
+    }),
+    14 * 24,
+  );
+  assertEquals(
+    resolveNotificationsRetentionHours({
+      env: {},
+      runtimeConfig: { retentionDays: 7 },
+    }),
+    7 * 24,
+  );
+
+  // #2899: Processor runtime forwards tenantSchedule (deferring outside staffed window) and retentionHours
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z'); // Monday 10:00 UTC
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  const mockPush = createFakePushProvider('webpush', clock);
+
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'sched-dig-1',
+    credentialVersion: 'v1',
+    address: { token: 'sched-tok-1' },
+    owner: { type: 'principal', principalId: 'user-sched' },
+    deviceId: 'dev-sched',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+
+  // Seed an old inbox item (10 hours old) and a fresh one (1 hour old)
+  const scope = {
+    tenantKey: DEFAULT_TENANT_KEY,
+    principalId: 'user-sched',
+    recipientKey: 'rec-sched',
+  };
+  await stores.inbox.append({
+    id: 'old-item',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'notification.generic',
+    category: 'general',
+    severity: 'info',
+    title: 'Old',
+    payload: {},
+    deliveredChannels: ['in_app'],
+    createdAt: clock.now().subtract({ hours: 10 }),
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: clock.now().subtract({ hours: 10 }),
+  });
+
+  // Enqueue a push intent respecting tenant schedule (staffed 14:00-18:00 UTC only!)
+  await stores.outbox.enqueueIntents([
+    {
+      deliveryId: 'dlv-sched-1',
+      notificationId: 'ntf-sched-1',
+      idempotencyKey: 'k-sched-1',
+      tenantKey: DEFAULT_TENANT_KEY,
+      bindingId: (await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+        type: 'principal',
+        principalId: 'user-sched',
+      }))[0].binding.id,
+      bindingVersion: 1,
+      endpointId: (await stores.targets.listActiveBindingsForOwner(DEFAULT_TENANT_KEY, {
+        type: 'principal',
+        principalId: 'user-sched',
+      }))[0].endpoint.id,
+      endpointGeneration: 1,
+      provider: 'webpush',
+      credentialVersion: 'v1',
+      payload: { mode: 'standard', title: 'Staffed only' },
+      urgency: 'normal',
+      expiresAt: clock.now().add({ hours: 24 }),
+      respectQuietHours: false,
+      respectTenantSchedule: true,
+      deferOutsideWindow: true,
+      allowAmbiguousRetry: false,
+      transitSkewAllowanceSeconds: 0,
+      status: 'pending',
+      attemptVersion: 1,
+      attemptCount: 0,
+      maxAttempts: 3,
+      nextAttemptAt: clock.now(),
+      createdAt: clock.now(),
+      updatedAt: clock.now(),
+    },
+  ]);
+
+  let scheduleCalled = 0;
+  const runtime = createNotificationsProcessorRuntime({
+    kv,
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+    tenantSchedule: {
+      getStaffedHoursSchedule: () => {
+        scheduleCalled++;
+        return Promise.resolve({
+          timeZone: 'UTC',
+          openIntervals: [{ dayOfWeek: 1 as const, startTime: '14:00', endTime: '18:00' }],
+        });
+      },
+    },
+    retentionHours: 6,
+  });
+
+  await runtime.processor.deliverDueBatch(10);
+  assertEquals(scheduleCalled, 1, 'tenantSchedule must be consulted by processor runtime');
+  assertEquals(mockPush.requests.length, 0, 'Push outside tenant schedule must be deferred');
+
+  const pruned = await runtime.processor.pruneRetention(10);
+  assertEquals(pruned.inboxDeleted, 1, 'retentionHours=6 must prune 10-hour-old item');
+
+  // Production createNotificationsProcessorRuntimeFromEnv must fail fast without origin
+  await assertRejects(
+    () =>
+      createNotificationsProcessorRuntimeFromEnv(
+        { NODE_ENV: 'production' },
+        { kv: new MemoryKvAdapter() },
+      ),
+    Error,
+  );
+});
+
+Deno.test('#2901: NETSCRIPT_NOTIFICATIONS_HOST_MODULE injects custom contract, authenticator, verifier, tenantSchedule, and retentionHours into stock entrypoints', async () => {
+  const { createNotificationsProcessorRuntimeFromEnv } = await import('../processor/src/main.ts');
+  const { loadNotificationsHostHooks } = await import('../services/src/host-wiring.ts');
+  const { startNotificationsService } = await import('../services/src/main.ts');
+
+  const tempDir = await Deno.makeTempDir({ prefix: 'ns-notif-hooks-' });
+  const configPath = `${tempDir}/notifications.json`;
+  const hookPath = `${tempDir}/host-hooks.ts`;
+  try {
+    await Deno.writeTextFile(
+      configPath,
+      JSON.stringify({ appOrigin: 'https://host.example.test', retentionDays: 12 }),
+    );
+    await Deno.writeTextFile(
+      hookPath,
+      `
+export default function createHostHooks(ctx) {
+  return {
+    appOrigin: 'https://custom-host.example.test',
+    retentionHours: 36,
+    authorityVerifier: {
+      verifyBindingAuthority: () => Promise.resolve({ authorized: true }),
+    },
+    tenantSchedule: {
+      getStaffedHoursSchedule: () => Promise.resolve(undefined),
+    },
+    authenticator: {
+      authenticate: (req) => {
+        if (req.headers().get('authorization') === 'Bearer host-hook-token') {
+          return Promise.resolve({
+            ok: true,
+            principal: {
+              subject: 'hook-svc',
+              scopes: ['notifications:send'],
+              roles: ['service'],
+              scheme: 'bearer',
+              claims: { audience: 'internal', tenantKey: 'hook-tenant' },
+            },
+          });
+        }
+        return Promise.resolve({ ok: false, reason: 'invalid_credential' });
+      },
+    },
+    isInternalCaller: (p) => p.subject === 'hook-svc',
+    gateway: {
+      sendUnknown: (input) => Promise.resolve({
+        status: 'committed',
+        notificationId: 'ntf_from_host_hook_' + input.kind,
+        queuedPushCount: 0,
+      }),
+      invokeAction: () => Promise.resolve({ ok: false, code: 'NOT_FOUND', message: 'n/a' }),
+      eraseOwnerData: () => Promise.resolve({
+        deletedInboxItems: 0,
+        deletedTopicMemberships: 0,
+        deletedBindings: 0,
+        cancelledOutboxIntents: 0,
+      }),
+    },
+  };
+}
+`,
+    );
+
+    const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+    const kv = new MemoryKvAdapter();
+    const env = {
+      NETSCRIPT_NOTIFICATIONS_HOST_MODULE: hookPath,
+      NETSCRIPT_NOTIFICATIONS_CONFIG_PATH: configPath,
+    };
+
+    const hooks = await loadNotificationsHostHooks({
+      role: 'service',
+      env,
+      kv,
+      stores: createKvNotificationStores(kv),
+      clock,
+      appOrigin: 'https://app.local',
+    });
+    assertEquals(hooks.appOrigin, 'https://custom-host.example.test');
+    assertEquals(hooks.retentionHours, 36);
+
+    const proc = await createNotificationsProcessorRuntimeFromEnv(env, {
+      kv,
+      clock,
+      allowEphemeralMemory: true,
+    });
+    assertEquals(proc.appOrigin, 'https://custom-host.example.test');
+    assertEquals(proc.retentionHours, 36);
+    proc.runtime.start(60_000);
+    try {
+      const healthRes = await proc.runtime.fetchHealth(new Request('http://proc.local/health'));
+      assertEquals(healthRes.status, 200);
+    } finally {
+      await proc.runtime.stop();
+    }
+
+    const running = await startNotificationsService(
+      { env, kv } as never,
+      { kv, clock, serve: { port: 0 } },
+    );
+    try {
+      const dispatchRes = await fetch(
+        `http://127.0.0.1:${running.addr.port}/api/v1/notifications/dispatch`,
+        {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer host-hook-token',
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            kind: 'ledgerline.invoice_overdue',
+            idempotencyKey: 'hook-dispatch-1',
+            recipient: { type: 'principal', principalId: 'u-1' },
+            payload: { amount: 100 },
+          }),
+        },
+      );
+      assertEquals(dispatchRes.status, 200);
+      const body = await dispatchRes.json() as { notificationId: string };
+      assertEquals(body.notificationId, 'ntf_from_host_hook_ledgerline.invoice_overdue');
+    } finally {
+      await running.stop();
+    }
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+  }
 });

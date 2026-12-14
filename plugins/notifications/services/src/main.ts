@@ -39,8 +39,10 @@ import {
 } from '@netscript/service/auth';
 import { PLUGIN_PACKAGE_VERSION } from '../../src/package-metadata.generated.ts';
 import {
+  buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
   createKvNotificationRateBudget,
+  loadNotificationsHostHooks,
   resolveHostAuthFromEnv,
   resolveHostAuthorityVerifierFromEnv,
 } from './host-wiring.ts';
@@ -50,7 +52,11 @@ import {
   notificationsRouter,
   type NotificationsRouterContext,
 } from './router.ts';
-import { openNotificationsKvStore } from './store.ts';
+import {
+  loadNotificationsRuntimeConfig,
+  openNotificationsKvStore,
+  resolveNotificationsAppOrigin,
+} from './store.ts';
 import {
   createNotificationsStreamProxyMount,
   createNotificationsStreamsPublisher,
@@ -59,11 +65,23 @@ import {
 
 export type { PluginServiceContext } from '@netscript/plugin/sdk';
 export type { RunningService, ServiceApp } from '@netscript/service';
-export { openNotificationsKvStore } from './store.ts';
 export {
+  isProductionEnv,
+  loadNotificationsRuntimeConfig,
+  type NotificationsRuntimeConfig,
+  openNotificationsKvStore,
+  resolveNotificationsAppOrigin,
+  resolveNotificationsRetentionHours,
+} from './store.ts';
+export {
+  buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
   createKvNotificationRateBudget,
   DEFAULT_NOTIFICATIONS_CONTRACT,
+  loadNotificationsHostHooks,
+  type NotificationsHostHooks,
+  type NotificationsHostHooksContext,
+  type NotificationsHostHooksFactory,
   type ResolvedHostAuth,
   resolveHostAuthFromEnv,
   resolveHostAuthorityVerifierFromEnv,
@@ -266,6 +284,7 @@ export function createNotificationsServiceApp(
         authorityVerifier,
         rateBudget,
         gateway,
+        ...(options.isInternalCaller ? { isInternalCaller: options.isInternalCaller } : {}),
         ...(options.capabilityVerifier ? { capabilityVerifier: options.capabilityVerifier } : {}),
         maxBindingsPerPrincipal,
         maxBindingsPerCapability,
@@ -288,45 +307,81 @@ export async function startNotificationsService(
     ...Deno.env.toObject(),
     ...ctx.env,
   };
+  const runtimeConfig = await loadNotificationsRuntimeConfig(env);
   const rawPort = options.serve?.port ?? (env.PORT ? Number.parseInt(env.PORT, 10) : 0);
   const portValue = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
-  const appOrigin = options.appOrigin ?? env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
-    'https://app.local';
   const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
 
   const opened = await openNotificationsKvStore({ ctx, env, kv: options.kv });
-  const stores = options.stores ?? createKvNotificationStores(opened.kv);
-  const providers = options.providers ?? resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
+  const initialStores = options.stores ?? createKvNotificationStores(opened.kv);
+  const provisionalOrigin = options.appOrigin ?? env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
+    runtimeConfig.appOrigin ?? 'https://app.local';
+  const hostHooks = await loadNotificationsHostHooks({
+    role: 'service',
+    env,
+    kv: opened.kv,
+    stores: initialStores,
+    clock,
+    appOrigin: provisionalOrigin,
+  });
+
+  const appOrigin = resolveNotificationsAppOrigin({
+    env,
+    appOrigin: options.appOrigin ?? hostHooks.appOrigin,
+    runtimeConfig,
+  });
+  const stores = options.stores ?? hostHooks.stores ?? initialStores;
+  const providers = options.providers ?? hostHooks.providers ??
+    resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
   const providerMap = new Map<string, RegisteredPushProvider>(
     providers.map((p) => [p.provider, p]),
   );
   const resolvedAuth = resolveHostAuthFromEnv(env);
-  const authenticator = options.authenticator ?? resolvedAuth.authenticator;
-  const isInternalCaller = options.isInternalCaller ?? resolvedAuth.isInternalCaller;
+  const authenticator = options.authenticator ?? hostHooks.authenticator ??
+    resolvedAuth.authenticator;
+  const isInternalCaller = options.isInternalCaller ?? hostHooks.isInternalCaller ??
+    resolvedAuth.isInternalCaller;
   const authorityVerifier = options.authorityVerifier ??
+    hostHooks.authorityVerifier ??
     resolveHostAuthorityVerifierFromEnv(env) ??
     FAIL_CLOSED_AUTHORITY_VERIFIER;
-  const rateBudget = options.rateBudget ?? createKvNotificationRateBudget(opened.kv);
-  const eventPublisher = isDurableStreamsConfigured(env)
-    ? createNotificationsStreamsPublisher({ producerId: 'notifications-api' })
-    : undefined;
-  const gateway = options.gateway ?? createDefaultNotificationsGateway({
-    stores,
-    providers,
-    clock,
-    appOrigin,
-    rateBudget,
-    ...(eventPublisher ? { eventPublisher } : {}),
-  });
+  const capabilityVerifier = options.capabilityVerifier ?? hostHooks.capabilityVerifier;
+  const revocationSource = options.revocationSource ?? hostHooks.revocationSource;
+  const rateBudget = options.rateBudget ?? hostHooks.rateBudget ??
+    createKvNotificationRateBudget(opened.kv);
+  const eventPublisher = hostHooks.eventPublisher ??
+    (isDurableStreamsConfigured(env)
+      ? createNotificationsStreamsPublisher({ producerId: 'notifications-api' })
+      : undefined);
+  const gateway = options.gateway ??
+    buildGatewayFromHostHooks({
+      hooks: hostHooks,
+      stores,
+      providers,
+      clock,
+      appOrigin,
+      rateBudget,
+      eventPublisher,
+    }) ??
+    createDefaultNotificationsGateway({
+      stores,
+      providers,
+      ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
+      clock,
+      appOrigin,
+      rateBudget,
+      ...(eventPublisher ? { eventPublisher } : {}),
+      ...(hostHooks.logger ? { logger: hostHooks.logger } : {}),
+    });
 
   const mountedContract = mountPluginContract(notificationsContract, NOTIFICATIONS_CONTRACT_MOUNT);
   const authorizer = createContractAuthorizer(mountedContract, { isInternalCaller });
   const streamProxyMount = createNotificationsStreamProxyMount({
     authorityVerifier,
-    ...(options.revocationSource ? { revocationSource: options.revocationSource } : {}),
+    ...(revocationSource ? { revocationSource } : {}),
     ...(options.streamProxy ?? {}),
   });
 
@@ -373,10 +428,13 @@ export async function startNotificationsService(
         authorityVerifier,
         rateBudget,
         gateway,
-        ...(options.capabilityVerifier ? { capabilityVerifier: options.capabilityVerifier } : {}),
+        isInternalCaller,
+        ...(capabilityVerifier ? { capabilityVerifier } : {}),
         maxBindingsPerPrincipal: options.maxBindingsPerPrincipal ??
+          runtimeConfig.maxBindingsPerPrincipal ??
           DEFAULT_MAX_BINDINGS_PER_PRINCIPAL,
         maxBindingsPerCapability: options.maxBindingsPerCapability ??
+          runtimeConfig.maxBindingsPerCapabilityGrant ??
           DEFAULT_MAX_BINDINGS_PER_CAPABILITY,
       }),
     },

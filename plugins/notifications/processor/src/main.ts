@@ -18,7 +18,10 @@ import type {
   NotificationClockPort,
   RegisteredPushProvider,
 } from '@netscript/plugin-notifications-core/ports/providers';
-import type { TargetAuthorityVerifierPort } from '@netscript/plugin-notifications-core/ports/security';
+import type {
+  TargetAuthorityVerifierPort,
+  TenantSchedulePort,
+} from '@netscript/plugin-notifications-core/ports/security';
 import type { NotificationStores } from '@netscript/plugin-notifications-core/ports/stores';
 import {
   createKvCircuitBreaker,
@@ -27,12 +30,19 @@ import {
   type NotificationProcessor,
 } from '@netscript/plugin-notifications-core/server';
 import {
+  buildGatewayFromHostHooks,
   createDefaultNotificationsGateway,
   createKvNotificationRateBudget,
+  loadNotificationsHostHooks,
   resolveConfiguredProvidersFromEnv,
   resolveHostAuthorityVerifierFromEnv,
 } from '../../services/src/main.ts';
-import { openNotificationsKvStore } from '../../services/src/store.ts';
+import {
+  loadNotificationsRuntimeConfig,
+  openNotificationsKvStore,
+  resolveNotificationsAppOrigin,
+  resolveNotificationsRetentionHours,
+} from '../../services/src/store.ts';
 import {
   createNotificationsStreamsPublisher,
   isDurableStreamsConfigured,
@@ -67,6 +77,10 @@ export interface CreateNotificationsProcessorRuntimeOptions {
   readonly clock?: NotificationClockPort;
   /** Authoritative live verifier (REQUIRED for `/health` readiness & loop start; fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  /** Optional tenant staffed-hours schedule port forwarded to `createNotificationProcessor` (`#2899`). */
+  readonly tenantSchedule?: TenantSchedulePort;
+  /** Optional retention window in hours forwarded to `createNotificationProcessor` (`#2899`). */
+  readonly retentionHours?: number;
   /** Optional notification gateway wired into `fanout.expand` subscriber dispatch (`H5`). */
   readonly gateway?: NotificationGatewaySurface;
   /** Optional explicit Durable Streams publisher for snooze resurface events. */
@@ -115,6 +129,8 @@ export function createNotificationsProcessorRuntime(
     clock,
     authorityVerifier: options.authorityVerifier ?? FAIL_CLOSED_VERIFIER,
     circuitBreaker,
+    ...(options.tenantSchedule ? { tenantSchedule: options.tenantSchedule } : {}),
+    ...(options.retentionHours !== undefined ? { retentionHours: options.retentionHours } : {}),
     ...(options.eventPublisher ? { eventPublisher: options.eventPublisher } : {}),
     ...(options.logger ? { logger: options.logger } : {}),
     ...(options.gateway
@@ -253,30 +269,85 @@ export function createNotificationsProcessorRuntime(
   };
 }
 
-if (import.meta.main) {
-  const env = Deno.env.toObject();
-  const rawPort = env.PORT ? Number.parseInt(env.PORT, 10) : 0;
-  const port = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
-  const appOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ?? 'https://app.local';
-  const clock: NotificationClockPort = {
+/**
+ * Resolve processor configuration from environment variables, optional runtime JSON config, and
+ * optional `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` hooks (`#2899`, `#2901`, `#2906`).
+ */
+export async function createNotificationsProcessorRuntimeFromEnv(
+  env: Readonly<Record<string, string | undefined>>,
+  options: {
+    readonly kv?: KvStore;
+    readonly clock?: NotificationClockPort;
+    readonly allowEphemeralMemory?: boolean;
+  } = {},
+): Promise<{
+  readonly runtime: NotificationsProcessorRuntime;
+  readonly appOrigin: string;
+  readonly retentionHours?: number;
+  readonly close?: () => Promise<void>;
+}> {
+  const runtimeConfig = await loadNotificationsRuntimeConfig(env);
+  const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
-  const { kv, close } = await openNotificationsKvStore({ env });
-  const stores = createKvNotificationStores(kv);
-  const providers = resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
-  const authorityVerifier = resolveHostAuthorityVerifierFromEnv(env);
-  const eventPublisher = isDurableStreamsConfigured(env)
-    ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
-    : undefined;
-  const rateBudget = createKvNotificationRateBudget(kv);
-  const gateway = createDefaultNotificationsGateway({
+  const { kv, close } = await openNotificationsKvStore({
+    env,
+    kv: options.kv,
+    allowEphemeralMemory: options.allowEphemeralMemory,
+  });
+  const initialStores = createKvNotificationStores(kv);
+  const provisionalOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
+    runtimeConfig.appOrigin ?? 'https://app.local';
+  const hostHooks = await loadNotificationsHostHooks({
+    role: 'processor',
+    env,
+    kv,
+    stores: initialStores,
+    clock,
+    appOrigin: provisionalOrigin,
+  });
+
+  const appOrigin = resolveNotificationsAppOrigin({
+    env,
+    appOrigin: hostHooks.appOrigin,
+    runtimeConfig,
+  });
+  const retentionHours = resolveNotificationsRetentionHours({
+    env,
+    retentionHours: hostHooks.retentionHours,
+    runtimeConfig,
+  });
+  const stores = hostHooks.stores ?? initialStores;
+  const providers = hostHooks.providers ?? resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
+  const authorityVerifier = hostHooks.authorityVerifier ?? resolveHostAuthorityVerifierFromEnv(env);
+  const eventPublisher = hostHooks.eventPublisher ??
+    (isDurableStreamsConfigured(env)
+      ? createNotificationsStreamsPublisher({ producerId: 'notifications-processor' })
+      : undefined);
+  const rateBudget = hostHooks.rateBudget ?? createKvNotificationRateBudget(kv);
+  const logger = hostHooks.logger ?? {
+    warn: (message, meta) => {
+      console.warn(`[notifications-processor] ${message}`, meta ?? {});
+    },
+  };
+  const gateway = buildGatewayFromHostHooks({
+    hooks: hostHooks,
     stores,
     providers,
     clock,
     appOrigin,
     rateBudget,
+    eventPublisher,
+  }) ?? createDefaultNotificationsGateway({
+    stores,
+    providers,
+    ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
+    clock,
+    appOrigin,
+    rateBudget,
     ...(eventPublisher ? { eventPublisher } : {}),
+    logger,
   });
   const runtime = createNotificationsProcessorRuntime({
     clock,
@@ -284,14 +355,25 @@ if (import.meta.main) {
     stores,
     providers,
     gateway,
-    logger: {
-      warn: (message, meta) => {
-        console.warn(`[notifications-processor] ${message}`, meta ?? {});
-      },
-    },
+    logger,
     ...(authorityVerifier ? { authorityVerifier } : {}),
+    ...(hostHooks.tenantSchedule ? { tenantSchedule: hostHooks.tenantSchedule } : {}),
+    ...(retentionHours !== undefined ? { retentionHours } : {}),
     ...(eventPublisher ? { eventPublisher } : {}),
   });
+  return {
+    runtime,
+    appOrigin,
+    ...(retentionHours !== undefined ? { retentionHours } : {}),
+    ...(close ? { close } : {}),
+  };
+}
+
+if (import.meta.main) {
+  const env = Deno.env.toObject();
+  const rawPort = env.PORT ? Number.parseInt(env.PORT, 10) : 0;
+  const port = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
+  const { runtime, close } = await createNotificationsProcessorRuntimeFromEnv(env);
   runtime.start();
   const server = Deno.serve({ port }, runtime.fetchHealth);
 
