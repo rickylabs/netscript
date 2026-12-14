@@ -1,21 +1,21 @@
-# `@netscript/push-fcm`
+# @netscript/push-fcm
 
-Firebase Cloud Messaging (FCM) HTTP v1 push provider adapter for
-`@netscript/plugin-notifications-core` (superseding `#2398`).
+[![JSR](https://jsr.io/badges/@netscript/push-fcm)](https://jsr.io/@netscript/push-fcm)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-- **Pure WebCrypto RS256 OAuth2:** Signs Google service-account PKCS#8 private keys using
-  `crypto.subtle` (`RSASSA-PKCS1-v1_5` + SHA-256), exchanges for bearer access tokens with
-  single-flight coalescing and 300 s early refresh, and carries **zero npm runtime dependencies**.
-- **Discriminated `FcmTargetAddress`:** Supports both `{ kind: 'token', token }` and
-  `{ kind: 'fid', fid }`.
-- **Cross-Platform Expiry Parity:** Stamps `android.ttl`, `webpush.headers.TTL`, and
-  `apns.headers['apns-expiration']` from the same immutable deadline, and configures
-  `apns-priority: '5'` + `content-available: 1` for silent data-only pushes.
-- **Error-Code-First Precedence:** Evaluates `error.details[].errorCode` before HTTP status
-  (`UNREGISTERED`, `SENDER_ID_MISMATCH`, `THIRD_PARTY_AUTH_ERROR`, `INVALID_ARGUMENT`,
-  `QUOTA_EXCEEDED`, `UNAVAILABLE`, `INTERNAL`) with single forced OAuth refresh on OAuth `401`.
+**Firebase Cloud Messaging (FCM) HTTP v1 push provider adapter for NetScript with pure WebCrypto
+RS256 OAuth2 signing, `token`/`fid` targets, and cross-platform expiry parity.**
 
-## Basic Usage
+## Install
+
+```bash
+deno add jsr:@netscript/push-fcm@<version>
+```
+
+Pin `<version>` to match your workspace NetScript version.
+
+## Quick example
 
 ```ts
 import { createFcmProvider } from '@netscript/push-fcm';
@@ -44,3 +44,12 @@ const fidTarget: FcmTargetAddress = {
 const validation = await fcm.validateUnknownAddress(fidTarget);
 console.log(validation.valid);
 ```
+
+## Docs
+
+- **API docs on JSR:**
+  [jsr.io/@netscript/push-fcm/doc](https://jsr.io/@netscript/push-fcm/doc)
+
+## License
+
+Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).

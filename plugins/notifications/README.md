@@ -1,22 +1,21 @@
-# `@netscript/plugin-notifications`
+# @netscript/plugin-notifications
 
-Thin NetScript delivery plugin (Archetype 5) wiring `@netscript/plugin-notifications-core`,
-`@netscript/push-webpush`, and `@netscript/push-fcm` into a NetScript workspace:
+[![JSR](https://jsr.io/badges/@netscript/plugin-notifications)](https://jsr.io/@netscript/plugin-notifications)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-- **HTTP API (`services/src/main.ts`):** Implements the closed `notificationsContractV1` surface
-  (in-app inbox, preferences, push targets, account-free capability target proofs, topics, and
-  operator routes) with `/health` and `/health/ready`.
-- **Background Processor (`processor/src/main.ts`):** Supervises the four Doctrine-08 loops
-  (`outbox.deliver`, `fanout.expand`, `snooze.resurface`, `retention.prune`) and serves `/health`
-  with `{ state: 'ready', registryReady: true, dependencyReady: true }`.
-- **Scaffolder & CLI (`scaffold.ts`, `cli.ts`):** Emits typed starter contract, browser SDK glue,
-  and zero-PII constant-fallback Service Worker (`static/notifications-sw.js`, opt-out via
-  `includeServiceWorker: false`).
-- **DevTools & MCP App (`frontend/mod.ts`):** Contributes read-only `notifications.console/v1` and
-  `plugin.detail/v1` DevTools panels plus the authorized interactive MCP App Inspector
-  (`ui://netscript-notifications/inspector`).
+**NetScript delivery plugin wiring notifications core, Web Push, and FCM HTTP v1 into a workspace
+with a 28-route oRPC API, SSE proxy, processor child, DevTools console, and MCP App Inspector.**
 
-## Basic Usage
+## Install
+
+```bash
+deno add jsr:@netscript/plugin-notifications@<version>
+```
+
+Pin `<version>` to match your workspace NetScript version.
+
+## Quick example
 
 ```ts
 import { notificationsPlugin, verifyNotificationsPlugin } from '@netscript/plugin-notifications';
@@ -43,3 +42,12 @@ const processor = createNotificationsProcessorRuntime({
 });
 processor.start();
 ```
+
+## Docs
+
+- **API docs on JSR:**
+  [jsr.io/@netscript/plugin-notifications/doc](https://jsr.io/@netscript/plugin-notifications/doc)
+
+## License
+
+Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).

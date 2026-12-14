@@ -1,17 +1,21 @@
-# `@netscript/push-webpush`
+# @netscript/push-webpush
 
-Sovereign W3C Web Push adapter for `@netscript/plugin-notifications-core` implementing:
+[![JSR](https://jsr.io/badges/@netscript/push-webpush)](https://jsr.io/@netscript/push-webpush)
+[![CI](https://github.com/rickylabs/netscript/actions/workflows/ci.yml/badge.svg)](https://github.com/rickylabs/netscript/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-rickylabs.github.io-blue)](https://rickylabs.github.io/netscript/)
 
-- **RFC 8291** `aes128gcm` message encryption (pure WebCrypto `crypto.subtle` ECDH P-256 +
-  HKDF-SHA-256 + AES-128-GCM, verified byte-for-byte against RFC 8291 Appendix A)
-- **RFC 8292** ES256 VAPID key generation, import, signing, and `(aud, keyVersion)` JWT caching
-- **RFC 8030** hardened HTTP push relay transport (`redirect: 'error'`, relay origin allowlist,
-  `64 KiB` bounded response reads, `4096 B` encrypted wire body ceiling, `AbortSignal` deadlines)
-- **Declarative Web Push** (`web_push: 8030`) payload serialization
-- **Zero npm runtime dependencies** and full compatibility with scoped Deno `--allow-env` /
-  `--allow-net` permissions.
+**Sovereign W3C Web Push adapter for NetScript implementing RFC 8291 `aes128gcm` encryption,
+RFC 8292 ES256 VAPID signing, Declarative Web Push, and hardened RFC 8030 transport.**
 
-## Basic Usage
+## Install
+
+```bash
+deno add jsr:@netscript/push-webpush@<version>
+```
+
+Pin `<version>` to match your workspace NetScript version.
+
+## Quick example
 
 ```ts
 import { createWebPushProvider, generateVapidKeyPair } from '@netscript/push-webpush';
@@ -26,7 +30,7 @@ const webpush = createWebPushProvider({
 });
 ```
 
-## Advanced Usage (Custom Allowlist & Direct RFC 8291 Encryption)
+## Advanced Usage (Direct RFC 8291 Encryption)
 
 ```ts
 import { encryptWebPushPayload } from '@netscript/push-webpush/crypto';
@@ -43,3 +47,12 @@ const encrypted = await encryptWebPushPayload({
 });
 console.log(encrypted.contentEncoding, encrypted.byteLength);
 ```
+
+## Docs
+
+- **API docs on JSR:**
+  [jsr.io/@netscript/push-webpush/doc](https://jsr.io/@netscript/push-webpush/doc)
+
+## License
+
+Apache-2.0 — see [LICENSE](https://github.com/rickylabs/netscript/blob/main/LICENSE).

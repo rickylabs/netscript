@@ -108,7 +108,7 @@ export interface CreateNotificationsServiceAppOptions {
   /** Optional notification gateway (defaults to `createDefaultNotificationsGateway`). */
   // deno-lint-ignore no-explicit-any
   readonly gateway?: NotificationGateway<any>;
-  /** Application origin for default gateway URL validation (default `'http://localhost:8094'`). */
+  /** Application origin for default gateway URL validation (default `'https://app.local'`). */
   readonly appOrigin?: string;
   /** Maximum active bindings per principal (default `20`). */
   readonly maxBindingsPerPrincipal?: number;
@@ -214,7 +214,7 @@ export function createNotificationsServiceApp(
     stores,
     providers,
     clock,
-    appOrigin: options.appOrigin ?? 'http://localhost:8094',
+    appOrigin: options.appOrigin ?? 'https://app.local',
     rateBudget,
   });
   const maxBindingsPerPrincipal = options.maxBindingsPerPrincipal ??
@@ -289,9 +289,10 @@ export async function startNotificationsService(
     ...Deno.env.toObject(),
     ...ctx.env,
   };
-  const portValue = options.serve?.port ?? Number.parseInt(env.PORT ?? '8094', 10);
+  const rawPort = options.serve?.port ?? (env.PORT ? Number.parseInt(env.PORT, 10) : 0);
+  const portValue = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
   const appOrigin = options.appOrigin ?? env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ??
-    `http://localhost:${portValue}`;
+    'https://app.local';
   const clock: NotificationClockPort = options.clock ?? {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),

@@ -251,8 +251,9 @@ export function createNotificationsProcessorRuntime(
 
 if (import.meta.main) {
   const env = Deno.env.toObject();
-  const port = Number.parseInt(env.PORT ?? '8095', 10);
-  const appOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ?? `http://localhost:${port}`;
+  const rawPort = env.PORT ? Number.parseInt(env.PORT, 10) : 0;
+  const port = Number.isInteger(rawPort) && rawPort >= 0 ? rawPort : 0;
+  const appOrigin = env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN ?? 'https://app.local';
   const clock: NotificationClockPort = {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
