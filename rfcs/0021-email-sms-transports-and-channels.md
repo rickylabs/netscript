@@ -23,14 +23,14 @@ This RFC establishes a **two-layer messaging architecture** for Email and SMS in
 
 Under NetScript Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), shared infrastructure graduates into `@netscript/*` once multiple independent adopters converge on the same boundary. Three production-track NetScript consumers contributed empirical evidence on `#2892`, and all three converge on the exact same two-layer requirement:
 
-1. **Ledgerline (`rickylabs/ledgerline#173`, RFC 0006 — multi-tenant SaaS billing & operations):**
+1. **Multi-tenant SaaS billing & operations (e.g., Acme Billing):**
    - Needs the `email` channel on RFC 0020's `NotificationContract` for operator alerts and future daily digests (`#2894`).
    - Simultaneously sends **transactional customer mail** (invoice issued, payment reminders, receipts, checkout and portal links) to a customer's billing contact who has **no principal, no inbox, and no preferences document**.
    - Serves multiple products/workspaces from one deployment, requiring **per-tenant sender identity and per-tenant provider resolution**, **per-recipient language rendering** outside any HTTP request (`#2911`), **PDF attachments with a typed size limit**, **sandbox email/SMS capture** for outbox inspection, **atomic PostgreSQL outbox commit** with business writes (never blindly retrying ambiguous sends), **signed bounce/complaint/receipt webhooks** feeding a readable suppression list, and **provider-reported SMS segment counts** for metered pack billing.
-2. **`eis-etl` (private production SMTP sender):**
+2. **Isolated SMTP relay worker (e.g., Acme ETL):**
    - Hand-built ~420 lines of SMTP + MIME + profile + idempotency glue around pinned `nodemailer`, forced to spawn an isolated child process with a cleared environment and scoped network permission solely to sandbox Node's ambient env/network behavior.
    - Established five concrete production outcome invariants (`sent`, `refused`, `transient`, `permanent`, `delivery-uncertain`), durable pre-handoff claims, secret references in connection profiles, zero raw SMTP server replies or recipient addresses escaping the transport boundary, and zero blind application retries.
-3. **Garage Booking (65 files / ~21,000 LoC customer-messaging subsystem probed live against Bird `eu1`):**
+3. **Account-free customer booking & appointment application (e.g., Acme Booking — customer-messaging subsystem probed live against Bird `eu1`):**
    - Sends account-free customer Email and SMS where recipients are booking contacts with no user ID, and consent/opt-out/erasure are bound to the booking record — making standalone transport ports a hard adoption prerequisite.
    - Surfaced field-verified Bird `eu1` probe facts and operational invariants:
      - **Regional Platform API v1 host** (`https://eu1.platform.bird.com`, `Authorization: Bearer <key>`, no workspace or channel IDs; legacy `api.bird.com` returns `401`, wrong region returns `421 Misdirected Request`).
@@ -47,7 +47,7 @@ Under NetScript Architecture Doctrine Law 1 (`R-PLUGIN-THIN`), shared infrastruc
 
 ### 1. Layer 1 — Standalone Transactional Email (Non-Principal Billing Mail & Per-Tenant Routing)
 
-Callers that do not target an inbox principal (such as Ledgerline invoices or Garage Booking booking contacts) import `@netscript/email` directly with zero dependency on `@netscript/plugin-notifications-core`.
+Callers that do not target an inbox principal (such as Acme Billing invoices or Acme Booking customer contacts) import `@netscript/email` directly with zero dependency on `@netscript/plugin-notifications-core`.
 
 ```ts
 import type { EmailTransportPort } from '@netscript/email';
@@ -157,16 +157,16 @@ const sms = createBirdSmsTransport({
 });
 
 // Prevent silent UCS-2 downgrade ('ê' and '—' are not GSM-7 -> normalized to 'e' and '-').
-const normalized = normalizeToGsm7('Votre véhicule est prêt — Garage Léman', {
+const normalized = normalizeToGsm7('Votre véhicule est prêt — Acme Service', {
   transliterateDiacritics: true,
 });
-// normalized.text === 'Votre véhicule est pret - Garage Léman'
+// normalized.text === 'Votre véhicule est pret - Acme Service'
 const analysis = analyzeSmsSegments(normalized.text);
 // analysis: { encoding: 'gsm7', units: 38, segments: 1 }
 
 const outcome = await sms.send({
   idempotencyKey: `booking-ready:${booking.id}:v1`,
-  from: validateAlphanumericSenderId('GarageLeman'),
+  from: validateAlphanumericSenderId('AcmeService'),
   to: validateE164PhoneNumber(booking.contactPhone),
   text: normalized.text,
   category: 'transactional',
@@ -493,8 +493,8 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
 #### Mandatory Cross-Provider Invariants
 
 1. **Consumer Taxonomy Alignment:**
-   - `eis-etl`: `sent` → `provider_accepted`, `refused` → `failed` (`rejectedBy: 'local'`), `permanent` → `failed` (`rejectedBy: 'provider'`), `transient` → `transient_error`, `delivery-uncertain` → `ambiguous`, config defect → `invalid_config`.
-   - Garage Booking: `provider_accepted`, `delivered` (exclusively on `MessageStatusResult` and webhook `*DeliveryEvent`, never fabricated by `send()`), `failed` (`preHandoff: true`, `retryable: false`), `transient_error` (`preHandoff: true`, `retryable: true`, including `402` `wallet_exhausted` with `holdScope: 'tenant_provider'`), `ambiguous` (`preHandoff: false`, zero failover, driven by per-outcome `retryPolicy` + `routeIdentity`).
+   - Isolated SMTP relay profile (e.g., Acme ETL): `sent` → `provider_accepted`, `refused` → `failed` (`rejectedBy: 'local'`), `permanent` → `failed` (`rejectedBy: 'provider'`), `transient` → `transient_error`, `delivery-uncertain` → `ambiguous`, config defect → `invalid_config`.
+   - Account-free messaging profile (e.g., Acme Booking): `provider_accepted`, `delivered` (exclusively on `MessageStatusResult` and webhook `*DeliveryEvent`, never fabricated by `send()`), `failed` (`preHandoff: true`, `retryable: false`), `transient_error` (`preHandoff: true`, `retryable: true`, including `402` `wallet_exhausted` with `holdScope: 'tenant_provider'`), `ambiguous` (`preHandoff: false`, zero failover, driven by per-outcome `retryPolicy` + `routeIdentity`).
 2. **Idempotency & HTTP `409` Semantics:**
    - Every `send()` REQUIRES a non-empty `idempotencyKey` (`1..255` printable ASCII chars; invalid keys fail pre-handoff with `failed / policy_rejected / rejectedBy: 'local'`).
    - HTTP `409` responses map explicitly to:
@@ -525,7 +525,7 @@ export type TransportSendOutcome<TExtra extends Record<string, unknown> = Record
    - On `./testing` capturing adapters, redacts `text`/`html`/URLs/codes from inspection results unless constructed with explicit test-only `{ allowInspectAuthSecrets: true }`.
 7. **Routing, Pure Recovery Planner & Standalone Resilience (`./routing`):**
    - `createTenantEmailRouter({ resolve, cacheTtlMs? })` and `createTenantSmsRouter({ resolve, cacheTtlMs? })` return a `TenantEmailRouter` / `TenantSmsRouter` (extending `EmailTransportPort` / `SmsTransportPort` with `invalidate(tenantKey: string): void` and `invalidateAll(): void` so credential rotations or verified-domain changes evict cached transports immediately without waiting for `cacheTtlMs`). Neither router EVER fails over on `ambiguous`.
-   - **Pure Layer 1 Recovery Decision Function (`planTransportRecovery(outcome, context, now)`):** Stateless, zero-storage pure function encoding the exact §4.5.3 outcome/hold/ambiguous state machine (`accepted` | `retry_after` | `hold_tenant_provider` | `reconcile_status` | `quarantine_ambiguous` | `terminal_failed` | `terminal_invalid_config`) — verifying `routeIdentity` continuity, `requestFingerprint` continuity, `idempotencyRetryDeadline`, `retryPolicy`, and `retryBudgetUsed` preservation. Non-principal Layer 1 callers (Ledgerline invoices, Garage Booking booking messages, `eis-etl`) keep full ownership of their database outbox while sharing one tested recovery decision function.
+   - **Pure Layer 1 Recovery Decision Function (`planTransportRecovery(outcome, context, now)`):** Stateless, zero-storage pure function encoding the exact §4.5.3 outcome/hold/ambiguous state machine (`accepted` | `retry_after` | `hold_tenant_provider` | `reconcile_status` | `quarantine_ambiguous` | `terminal_failed` | `terminal_invalid_config`) — verifying `routeIdentity` continuity, `requestFingerprint` continuity, `idempotencyRetryDeadline`, `retryPolicy`, and `retryBudgetUsed` preservation. Non-principal Layer 1 callers (e.g. Acme Billing invoices, Acme Booking messages, Acme ETL workers) keep full ownership of their database outbox while sharing one tested recovery decision function.
    - `withEmailTransportResilience` / `withSmsTransportResilience` provide optional `429` pacing and scoped circuit-breaking **for standalone Layer 1 callers only** (Layer 2 MUST NOT stack this wrapper inside `createNotificationProcessor`, which owns RFC 0020's circuit breaker, provider holds, and rate budget).
    - **App-Defined Transports Supported:** Any consumer may implement `EmailTransportPort` or `SmsTransportPort` directly (for example, a durable PostgreSQL-backed sandbox capture transport running inside a deployed sandbox environment) and validate it against the provider-neutral core conformance suite (`verifyEmailTransportCoreConformance` / `verifySmsTransportCoreConformance`).
 
@@ -1437,12 +1437,12 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 | Alternative | Why Considered | Why Rejected (or Deferred) |
 | --- | --- | --- |
-| **Tie Email/SMS adapters directly to `NotificationChannelAdapterPort`** | Smaller initial surface. | Rejected by all three consumers: blocks Better-Auth passwordless sign-in, Ledgerline non-principal billing mail, and Garage Booking account-free customer messages. |
+| **Tie Email/SMS adapters directly to `NotificationChannelAdapterPort`** | Smaller initial surface. | Rejected by all three adopter archetypes: blocks Better-Auth passwordless sign-in, non-principal billing mail, and account-free customer messages. |
 | **One package per provider (`@netscript/email-smtp`, etc.)** | Matches `@netscript/push-webpush` / `@netscript/push-fcm`. | Email/SMS HTTP adapters are thin ~180 LoC fetch clients sharing one port, validator, MIME/GSM-7 engine, and conformance kit. Two packages with tree-shakeable provider subpaths avoid 5–7 JSR packages while preserving tree-shaking. |
 | **Type-only JSR import from `plugin-notifications-core` to `@netscript/{email,sms}`** | Direct nominal type reuse. | Couples `plugin-notifications-core`'s JSR metadata to optional channel packages and breaks forward compatibility when Layer 1 adds a `reasonCode`. Structural `*Like` interfaces with open `reasonCode: string` + compile-time assignability tests keep `plugin-notifications-core` independent and forward-compatible. |
 | **Add a 3rd shared package `@netscript/messaging-core`** | Eliminates ~70 LoC of shared types. | Premature micro-package under Doctrine Archetype 2; TypeScript structural typing makes the two outcome unions interoperable directly. |
-| **Wrap `npm:nodemailer` for SMTP** | Mature Node library. | Pulls heavy Node compatibility shims, ambient `process.env`, and ambient `Date`, forcing `eis-etl` into a subprocess sandbox. Pure Deno TLS preserves `--allow-net=<relay>:<port>` and zero npm runtime deps. |
-| **Automatic live failover on `ambiguous`** | High-availability intuition. | Explicitly prohibited by Garage Booking and `eis-etl`: risks duplicate customer invoices, booking alerts, or SMS charges. |
+| **Wrap `npm:nodemailer` for SMTP** | Mature Node library. | Pulls heavy Node compatibility shims, ambient `process.env`, and ambient `Date`, forcing isolated SMTP workers into a subprocess sandbox. Pure Deno TLS preserves `--allow-net=<relay>:<port>` and zero npm runtime deps. |
+| **Automatic live failover on `ambiguous`** | High-availability intuition. | Explicitly prohibited by production adopter evidence: risks duplicate customer invoices, booking alerts, or SMS charges. |
 | **Ship Slack / Teams / Discord / Telegram / Webhook in this RFC** | Listed in `#2892` long-term scope. | Zero immediate consumer evidence compared to Email & SMS; remains deferred. |
 
 ---
@@ -1457,10 +1457,10 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
   - `DeliveryIntentRecord` becomes a discriminated union over `channel?: 'push' | 'email' | 'sms'`; `InboxPreferencesDocument` splits into persisted/patch/resolved shapes with optional `email`/`sms` keys.
   - `contracts/v1` output schemas (`WireInboxItemSchema.deliveredChannels`, `ListLedgerOutputSchema.entries[].channel`) widen enum outputs; strict older clients validating closed enums should upgrade before a server enables `email`/`sms`.
   - PostgreSQL schema applies idempotent additive DDL (`ADD COLUMN IF NOT EXISTS`, `ALTER COLUMN binding_id DROP NOT NULL`, `CREATE TABLE IF NOT EXISTS`).
-- **Consumer migration paths:**
-  - **Ledgerline (`#173`):** Adopt `@netscript/email` directly for customer billing mail, Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/sms` provider-reported `segmentCount` for metered billing.
-  - **`eis-etl`:** Replace its subprocess-sandboxed `nodemailer` sender with `@netscript/email/smtp`.
-  - **Garage Booking:** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizer, webhook verifiers, and test sinks with `@netscript/email` and `@netscript/sms`.
+- **Adopter migration paths:**
+  - **Multi-tenant billing & operations apps (e.g., Acme Billing):** Adopt `@netscript/email` directly for customer billing mail, Layer 2 `createEmailChannelAdapter` for RFC 0020 operator alerts/digests, and `@netscript/sms` provider-reported `segmentCount` for metered billing.
+  - **Isolated SMTP relay workers (e.g., Acme ETL):** Replace subprocess-sandboxed `nodemailer` senders with `@netscript/email/smtp` under native Deno `--allow-net=<smtp-host>:<port>`.
+  - **Account-free booking & customer apps (e.g., Acme Booking):** Replace custom Bird HTTP/SMTP adapters, GSM-7 normalizers, webhook verifiers, and test sinks with `@netscript/email` and `@netscript/sms`.
 
 ---
 
@@ -1474,7 +1474,7 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 ## Phased Delivery & Verification Plan
 
-1. **RFC Ratification:** Review alongside companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) (including consumer review from Ledgerline and Garage Booking) before owner acceptance and RFC numbering.
+1. **RFC Ratification:** Review alongside companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) (including downstream adopter review) before owner acceptance and RFC numbering.
 2. **Slice 1 — Email (`@netscript/email` + Layer 2 email bridge + `#2912`):**
    - Implement `@netscript/email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / `DeliveryRecoveryRecord` / atomic KV journal cleanup / byte-aware chunking / PG additive DDL / suppression & provider-hold & correlation stores / `./channels` email bridge / deep-merge preferences / `contracts/v1` schema updates, and `#2912` PG-only service fix.
    - Pass all Layer 1 conformance + Layer 2 workspace verification gates (`deno task arch:check`, `deno task quality:scan`, `deno task publish:dry-run`).
