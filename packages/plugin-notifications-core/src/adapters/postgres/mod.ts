@@ -281,15 +281,16 @@ async function insertOutboxIntentRow(
 
   await tx.query(
     `INSERT INTO ${tables.outboxIntents} (
-      delivery_id, tenant_key, binding_id, status, attempt_version, attempt_count,
+      delivery_id, tenant_key, notification_id, binding_id, status, attempt_version, attempt_count,
       lease_token, lease_expires_at_ms, next_attempt_at_ms, updated_at_ms, dto
     ) VALUES (
-      $1, $2, $3, $4, $5, $6,
-      $7, $8, $9, $10, $11::jsonb
+      $1, $2, $3, $4, $5, $6, $7,
+      $8, $9, $10, $11, $12::jsonb
     ) ${conflictSql}`,
     [
       dto.deliveryId,
       dto.tenantKey,
+      dto.notificationId,
       dto.bindingId,
       dto.status,
       dto.attemptVersion,
@@ -543,8 +544,9 @@ export function createPostgresNotificationStores(
       return await inbox.markRead(scope, rows.map((r) => r.id), readAt);
     },
 
-    archive: async (scope, ids, archivedAt) => {
+    archive: async (scope, ids, archivedAt, _signal, options) => {
       if (ids.length === 0) return 0;
+      const cancelPendingPush = options?.cancelPendingPush !== false;
       return await runInTx(client, async (tx) => {
         const archIso = encodeInstant(archivedAt);
         const archMs = archivedAt.epochMilliseconds;
@@ -575,6 +577,30 @@ export function createPostgresNotificationStores(
              WHERE tenant_key = $1 AND recipient_key = $2 AND id = $3`,
             [scope.tenantKey, scope.recipientKey, id, next.version, archMs, JSON.stringify(next)],
           );
+          if (cancelPendingPush) {
+            const intentRows = await tx.query<{ readonly dto: unknown }>(
+              `SELECT dto FROM ${tables.outboxIntents}
+               WHERE tenant_key = $1 AND notification_id = $2 AND status IN ('pending', 'deferred')
+               FOR UPDATE`,
+              [scope.tenantKey, id],
+            );
+            for (const iRow of intentRows) {
+              const iDto = parseDto<PersistedIntentDto>(iRow.dto);
+              const nextIntent: PersistedIntentDto = {
+                ...iDto,
+                status: 'terminal',
+                attemptVersion: iDto.attemptVersion + 1,
+                lastOutcomeStatus: 'suppressed',
+                updatedAtIso: archIso,
+              };
+              await tx.query(
+                `UPDATE ${tables.outboxIntents}
+                 SET status = 'terminal', attempt_version = $2, dto = $3::jsonb
+                 WHERE delivery_id = $1`,
+                [iDto.deliveryId, nextIntent.attemptVersion, JSON.stringify(nextIntent)],
+              );
+            }
+          }
           updated++;
         }
         return updated;
@@ -2198,6 +2224,35 @@ export function createPostgresNotificationStores(
         return cancelled;
       });
     },
+
+    cancelPendingForNotification: async (tenantKey, notificationId) => {
+      return await runInTx(client, async (tx) => {
+        const rows = await tx.query<{ readonly dto: unknown }>(
+          `SELECT dto FROM ${tables.outboxIntents}
+           WHERE tenant_key = $1 AND notification_id = $2 AND status IN ('pending', 'deferred')
+           FOR UPDATE`,
+          [tenantKey, notificationId],
+        );
+        let cancelled = 0;
+        for (const row of rows) {
+          const dto = parseDto<PersistedIntentDto>(row.dto);
+          const next: PersistedIntentDto = {
+            ...dto,
+            status: 'terminal',
+            attemptVersion: dto.attemptVersion + 1,
+            lastOutcomeStatus: 'suppressed',
+          };
+          await tx.query(
+            `UPDATE ${tables.outboxIntents}
+             SET status = 'terminal', attempt_version = $2, dto = $3::jsonb
+             WHERE delivery_id = $1`,
+            [dto.deliveryId, next.attemptVersion, JSON.stringify(next)],
+          );
+          cancelled++;
+        }
+        return cancelled;
+      });
+    },
   };
 
   const ledger: NotificationLedgerStorePort = {
@@ -2364,6 +2419,26 @@ export function createPostgresNotificationStores(
       // PostgreSQL commits all operation effects in a single ACID transaction, so there are no
       // unconfirmed split-commit journal records requiring async reconciliation.
       return Promise.resolve({ reconciled: 0, failed: 0 });
+    },
+
+    lookupNotificationOperation: async (tenantKey, namespace, idempotencyKey) => {
+      const idempotencyHash = await sha256Hex(`${namespace}:${idempotencyKey}`);
+      const rows = await client.query<{
+        readonly notification_id: string;
+        readonly request_fingerprint: string;
+        readonly status: 'journaled' | 'reconciling' | 'completed';
+      }>(
+        `SELECT notification_id, request_fingerprint, status FROM ${tables.operations}
+         WHERE tenant_key = $1 AND namespace = $2 AND idempotency_hash = $3`,
+        [tenantKey, namespace, idempotencyHash],
+      );
+      const row = rows[0];
+      if (!row) return undefined;
+      return {
+        notificationId: row.notification_id,
+        requestFingerprint: row.request_fingerprint,
+        status: row.status,
+      };
     },
   };
 

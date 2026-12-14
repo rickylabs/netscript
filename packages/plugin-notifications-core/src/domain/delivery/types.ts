@@ -195,7 +195,9 @@ export type DeliveryOutcome =
       | 'session_or_grant_expired'
       | 'authority_unavailable'
       | 'circuit_open'
-      | 'rate_budget_exceeded';
+      | 'rate_budget_exceeded'
+      | 'notification_archived'
+      | 'cancelled';
   };
 
 /** Recurring weekly open-interval entry (`dayOfWeek`: ISO `1` Mon .. `7` Sun). */

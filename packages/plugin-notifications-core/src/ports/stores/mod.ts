@@ -105,6 +105,10 @@ export interface NotificationInboxStorePort {
     ids: readonly string[],
     archivedAt: Temporal.Instant,
     signal?: AbortSignal,
+    options?: {
+      /** Cancel pending and deferred push intents for archived notifications in the same commit (default `true`). */
+      readonly cancelPendingPush?: boolean;
+    },
   ) => Promise<number>;
   readonly unarchive: (
     scope: PrincipalScope,
@@ -447,6 +451,12 @@ export interface NotificationOutboxStorePort {
     bindingIds: readonly string[],
     signal?: AbortSignal,
   ) => Promise<number>;
+  /** Cancel all pending and deferred push intents belonging to one notification (`#2908`). */
+  readonly cancelPendingForNotification?: (
+    tenantKey: string,
+    notificationId: string,
+    signal?: AbortSignal,
+  ) => Promise<number>;
 }
 
 /** Store port for redacted immutable delivery attempt audit entries. */
@@ -494,6 +504,13 @@ export type CommitNotificationOperationResult =
   | { readonly status: 'duplicate_replay'; readonly notificationId: string }
   | { readonly status: 'idempotency_conflict'; readonly existingNotificationId: string };
 
+/** Read-only idempotency lookup record returned by {@linkcode NotificationUnitOfWorkPort.lookupNotificationOperation}. */
+export interface NotificationOperationLookup {
+  readonly notificationId: string;
+  readonly requestFingerprint: string;
+  readonly status: 'journaled' | 'reconciling' | 'completed';
+}
+
 /** Atomic operation journal & recovery unit-of-work port (handles unconfirmed Redis commits). */
 export interface NotificationUnitOfWorkPort {
   readonly commitNotificationOperation: (
@@ -505,6 +522,13 @@ export interface NotificationUnitOfWorkPort {
     limit: number,
     signal?: AbortSignal,
   ) => Promise<{ readonly reconciled: number; readonly failed: number }>;
+  /** Read-only lookup of a previously recorded operation by idempotency key without side effects (`#2908`). */
+  readonly lookupNotificationOperation?: (
+    tenantKey: string,
+    namespace: 'send' | 'action' | 'register',
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ) => Promise<NotificationOperationLookup | undefined>;
 }
 
 /** Complete bundle of all six notification store ports plus the unit-of-work port. */

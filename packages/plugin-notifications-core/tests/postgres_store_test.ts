@@ -139,7 +139,7 @@ function createFakePostgresHarness(): {
       return Promise.resolve([{ notification_id: params[4] }]);
     }
     if (
-      sql.startsWith('SELECT notification_id, request_fingerprint FROM') &&
+      sql.startsWith('SELECT notification_id, request_fingerprint') &&
       sql.includes('ns_notif_operations')
     ) {
       const row = state.operations.get(`${params[0]}\0${params[1]}\0${params[2]}`);
@@ -797,15 +797,16 @@ function createFakePostgresHarness(): {
         state.outboxIntents.set(key, {
           delivery_id: params[0],
           tenant_key: params[1],
-          binding_id: params[2],
-          status: params[3],
-          attempt_version: Number(params[4]),
-          attempt_count: Number(params[5]),
-          lease_token: params[6],
-          lease_expires_at_ms: params[7] === null ? null : Number(params[7]),
-          next_attempt_at_ms: Number(params[8]),
-          updated_at_ms: Number(params[9]),
-          dto: JSON.parse(String(params[10])),
+          notification_id: params[2],
+          binding_id: params[3],
+          status: params[4],
+          attempt_version: Number(params[5]),
+          attempt_count: Number(params[6]),
+          lease_token: params[7],
+          lease_expires_at_ms: params[8] === null ? null : Number(params[8]),
+          next_attempt_at_ms: Number(params[9]),
+          updated_at_ms: Number(params[10]),
+          dto: JSON.parse(String(params[11])),
         });
         return Promise.resolve([]);
       }
@@ -874,6 +875,15 @@ function createFakePostgresHarness(): {
           return Promise.resolve([{ dto: structuredClone(row.dto) }]);
         }
         return Promise.resolve([]);
+      }
+      if (sql.startsWith('SELECT dto FROM') && sql.includes('notification_id = $2')) {
+        const matches = [...state.outboxIntents.values()].filter(
+          (r) =>
+            r.tenant_key === params[0] &&
+            r.notification_id === params[1] &&
+            (r.status === 'pending' || r.status === 'deferred'),
+        );
+        return Promise.resolve(matches.map((r) => ({ dto: structuredClone(r.dto) })));
       }
       if (sql.startsWith('SELECT dto FROM') && sql.includes('binding_id = $2')) {
         const matches = [...state.outboxIntents.values()].filter(
@@ -1509,4 +1519,118 @@ Deno.test('#2902: adaptPgFastClient, adaptPrismaSqlClient, and adaptPgPoolClient
     'pool-conn:COMMIT',
     'pool-release',
   ]);
+});
+
+Deno.test('#2908: PostgreSQL archive cancels pending/deferred push intents in the same tx (with opt-out), and supports cancelPendingForNotification & lookupNotificationOperation', async () => {
+  const harness = createFakePostgresHarness();
+  const stores = createPostgresNotificationStores(harness.client);
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'u-arch', recipientKey: 'rec-arch' };
+
+  const makeIntent = (deliveryId: string, notificationId: string) => ({
+    deliveryId,
+    notificationId,
+    idempotencyKey: `k-${notificationId}`,
+    tenantKey: DEFAULT_TENANT_KEY,
+    bindingId: 'bnd-1',
+    bindingVersion: 1,
+    endpointId: 'ep-1',
+    endpointGeneration: 1,
+    provider: 'webpush',
+    credentialVersion: 'v1',
+    payload: { mode: 'standard' as const, title: 'Alert' },
+    urgency: 'normal' as const,
+    expiresAt: clock.now().add({ hours: 1 }),
+    respectQuietHours: true,
+    respectTenantSchedule: false,
+    deferOutsideWindow: false,
+    allowAmbiguousRetry: false,
+    transitSkewAllowanceSeconds: 0,
+    status: 'pending' as const,
+    attemptVersion: 1,
+    attemptCount: 0,
+    maxAttempts: 3,
+    nextAttemptAt: clock.now(),
+    createdAt: clock.now(),
+    updatedAt: clock.now(),
+  });
+
+  await stores.unitOfWork.commitNotificationOperation({
+    opId: 'op-arch-1',
+    tenantKey: DEFAULT_TENANT_KEY,
+    recipientKey: scope.recipientKey,
+    namespace: 'send',
+    idempotencyKey: `${scope.recipientKey}:pg-arch-1`,
+    requestFingerprint: 'fp-1',
+    notificationId: 'ntf-pg-1',
+    inboxItem: {
+      id: 'ntf-pg-1',
+      version: 1,
+      tenantKey: scope.tenantKey,
+      recipientKey: scope.recipientKey,
+      principalId: scope.principalId,
+      contractVersion: 1,
+      kind: 'alert',
+      category: 'general',
+      severity: 'info',
+      title: 'Archive me',
+      payload: {},
+      deliveredChannels: ['in_app', 'push'],
+      createdAt: clock.now(),
+      seenAt: null,
+      readAt: null,
+      archivedAt: null,
+      snoozedUntil: null,
+      updatedAt: clock.now(),
+    },
+    deliveryIntents: [makeIntent('dlv-pg-1', 'ntf-pg-1')],
+    now: clock.now(),
+  });
+
+  const looked = await stores.unitOfWork.lookupNotificationOperation!(
+    DEFAULT_TENANT_KEY,
+    'send',
+    `${scope.recipientKey}:pg-arch-1`,
+  );
+  assertEquals(looked, {
+    notificationId: 'ntf-pg-1',
+    requestFingerprint: 'fp-1',
+    status: 'completed',
+  });
+
+  assertEquals(await stores.inbox.archive(scope, ['ntf-pg-1'], clock.advance({ seconds: 5 })), 1);
+  assertEquals((await stores.outbox.claimDueIntents(clock.now(), 10, 30_000)).length, 0);
+
+  await stores.inbox.append({
+    id: 'ntf-pg-2',
+    version: 1,
+    tenantKey: scope.tenantKey,
+    recipientKey: scope.recipientKey,
+    principalId: scope.principalId,
+    contractVersion: 1,
+    kind: 'alert',
+    category: 'general',
+    severity: 'info',
+    title: 'Opt out',
+    payload: {},
+    deliveredChannels: ['in_app', 'push'],
+    createdAt: clock.now(),
+    seenAt: null,
+    readAt: null,
+    archivedAt: null,
+    snoozedUntil: null,
+    updatedAt: clock.now(),
+  });
+  await stores.outbox.enqueueIntents([makeIntent('dlv-pg-2', 'ntf-pg-2')]);
+  assertEquals(
+    await stores.inbox.archive(scope, ['ntf-pg-2'], clock.advance({ seconds: 1 }), undefined, {
+      cancelPendingPush: false,
+    }),
+    1,
+  );
+  assertEquals(
+    await stores.outbox.cancelPendingForNotification!(DEFAULT_TENANT_KEY, 'ntf-pg-2'),
+    1,
+  );
+  assertEquals((await stores.outbox.claimDueIntents(clock.now(), 10, 30_000)).length, 0);
 });

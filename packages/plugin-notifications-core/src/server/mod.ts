@@ -34,7 +34,11 @@ export {
   NotificationIdempotencyConflictError,
 } from './gateway.ts';
 export type {
+  CancelPendingPushInput,
+  CancelPendingPushResult,
   CreateNotificationGatewayOptions,
+  FindNotificationByIdempotencyKeyInput,
+  FindNotificationByIdempotencyKeyResult,
   InboxEventPublisherPort,
   InvokeNotificationActionInput,
   InvokeNotificationActionResult,
