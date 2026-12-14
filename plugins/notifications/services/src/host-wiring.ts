@@ -10,6 +10,7 @@
  */
 
 import type { KvStore } from '@netscript/kv';
+import type { AuthorizerPort, PluginRawRoute } from '@netscript/plugin/service';
 import {
   type AnyNotificationContract,
   defineNotificationContract,
@@ -564,6 +565,8 @@ export interface NotificationsHostHooks<
   readonly providers?: readonly RegisteredPushProvider[];
   readonly enabledProviders?: readonly string[];
   readonly authenticator?: AuthenticatorPort;
+  readonly authorizer?: AuthorizerPort;
+  readonly rawRoutes?: readonly PluginRawRoute[];
   readonly isInternalCaller?: (principal: Principal) => boolean;
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
   readonly capabilityVerifier?: CapabilityProofVerifierPort;

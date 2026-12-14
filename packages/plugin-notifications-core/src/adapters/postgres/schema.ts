@@ -367,6 +367,7 @@ export function buildNotificationsPostgresSchemaStatements(
     `CREATE TABLE IF NOT EXISTS ${t.outboxIntents} (
       delivery_id TEXT NOT NULL PRIMARY KEY,
       tenant_key TEXT NOT NULL,
+      notification_id TEXT NOT NULL,
       binding_id TEXT NOT NULL,
       status TEXT NOT NULL,
       attempt_version INTEGER NOT NULL,
@@ -382,6 +383,9 @@ export function buildNotificationsPostgresSchemaStatements(
       WHERE status IN ('pending', 'deferred', 'leased', 'sending')`,
     `CREATE INDEX IF NOT EXISTS "${p}outbox_owner_idx"
       ON ${t.outboxIntents} (tenant_key, binding_id)
+      WHERE status IN ('pending', 'deferred')`,
+    `CREATE INDEX IF NOT EXISTS "${p}outbox_notification_idx"
+      ON ${t.outboxIntents} (tenant_key, notification_id)
       WHERE status IN ('pending', 'deferred')`,
 
     `CREATE TABLE IF NOT EXISTS ${t.fanoutTasks} (

@@ -69,6 +69,15 @@ processor.start();
 | `NETSCRIPT_FCM_PRIVATE_KEY_ID` | Optional | Service-account `private_key_id` (`kid` header). |
 | `DURABLE_STREAMS_URL` | Optional | Durable Streams server URL for live SSE inbox updates (also discovered via Aspire `services__streams__*`). |
 
+## Security notes
+
+- **Internal token scoping (`#2901`):** User-facing inbox, preference, and target procedures use
+  `authentication: 'required'` without an internal-audience exclusion. When supplying a custom
+  `authenticator` that accepts both user sessions and a static internal bearer token, restrict the
+  internal token to internal routes (such as `POST /api/v1/notifications/dispatch` and `/topics/*`)
+  or enforce route-level rules via a custom `authorizer` so an internal token cannot act on user
+  inbox endpoints.
+
 ## Docs
 
 - **API docs on JSR:**

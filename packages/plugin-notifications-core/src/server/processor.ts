@@ -305,6 +305,28 @@ export function createNotificationProcessor(
       return;
     }
 
+    // 2b. Defense-in-depth (#2908): if the corresponding inbox item was archived before send
+    // (including intents already leased or deferred under a custom store), suppress immediately.
+    let principalRecipientKey: string | undefined;
+    if (binding.owner.type === 'principal') {
+      principalRecipientKey = await sha256Hex(
+        `${intent.tenantKey}:principal:${binding.owner.principalId}`,
+      );
+      const inboxItem = await stores.inbox.getById(
+        {
+          tenantKey: intent.tenantKey,
+          principalId: binding.owner.principalId,
+          recipientKey: principalRecipientKey,
+        },
+        intent.notificationId,
+        signal,
+      );
+      if (inboxItem && inboxItem.archivedAt !== null && inboxItem.archivedAt !== undefined) {
+        await settleTerminal({ status: 'suppressed', reason: 'notification_archived' });
+        return;
+      }
+    }
+
     // 3. Evaluate schedules (tenant staffed hours x recipient quiet hours)
     const schedules: DeliveryWindowSchedule[] = [];
     if (intent.respectTenantSchedule && tenantSchedule) {
@@ -312,7 +334,7 @@ export function createNotificationProcessor(
       if (ts) schedules.push(ts);
     }
     if (intent.respectQuietHours && binding.owner.type === 'principal') {
-      const recipientKey = await sha256Hex(
+      const recipientKey = principalRecipientKey ?? await sha256Hex(
         `${intent.tenantKey}:principal:${binding.owner.principalId}`,
       );
       const prefs = await stores.preferences.getPreferences(

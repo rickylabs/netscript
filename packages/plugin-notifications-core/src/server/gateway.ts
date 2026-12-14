@@ -174,6 +174,50 @@ export interface CreateNotificationGatewayOptions<
   };
 }
 
+/** Input to {@linkcode NotificationGatewaySurface.cancelPendingPush}. */
+export type CancelPendingPushInput =
+  | {
+    readonly tenantKey?: string;
+    readonly notificationId: string;
+  }
+  | {
+    readonly tenantKey?: string;
+    readonly idempotencyKey: string;
+    readonly recipient:
+      | { readonly type: 'principal'; readonly principalId: string }
+      | {
+        readonly type: 'capability';
+        readonly capabilityScope: string;
+        readonly grantId: string;
+      };
+  };
+
+/** Result of {@linkcode NotificationGatewaySurface.cancelPendingPush}. */
+export interface CancelPendingPushResult {
+  readonly notificationId?: string;
+  readonly cancelledCount: number;
+}
+
+/** Input to {@linkcode NotificationGatewaySurface.findByIdempotencyKey}. */
+export interface FindNotificationByIdempotencyKeyInput {
+  readonly tenantKey?: string;
+  readonly idempotencyKey: string;
+  readonly recipient:
+    | { readonly type: 'principal'; readonly principalId: string }
+    | {
+      readonly type: 'capability';
+      readonly capabilityScope: string;
+      readonly grantId: string;
+    };
+}
+
+/** Read-only crash-reconciliation lookup returned by {@linkcode NotificationGatewaySurface.findByIdempotencyKey}. */
+export interface FindNotificationByIdempotencyKeyResult {
+  readonly notificationId: string;
+  readonly status: 'journaled' | 'reconciling' | 'completed';
+  readonly inboxItem?: InboxItemRecord;
+}
+
 /** Contract-erased runtime notification gateway surface (zero `any`). */
 export interface NotificationGatewaySurface {
   /** Validate `kind` & `payload` at runtime against the bound contract and dispatch. */
@@ -185,6 +229,16 @@ export interface NotificationGatewaySurface {
     input: InvokeNotificationActionInput,
     signal?: AbortSignal,
   ) => Promise<InvokeNotificationActionResult>;
+  /** Cancel pending and deferred push intents for one notification by `notificationId` or `idempotencyKey` (`#2908`). */
+  readonly cancelPendingPush?: (
+    input: CancelPendingPushInput,
+    signal?: AbortSignal,
+  ) => Promise<CancelPendingPushResult>;
+  /** Read-only lookup by idempotency key for crash reconciliation without dispatching (`#2908`). */
+  readonly findByIdempotencyKey?: (
+    input: FindNotificationByIdempotencyKeyInput,
+    signal?: AbortSignal,
+  ) => Promise<FindNotificationByIdempotencyKeyResult | undefined>;
   /** Orchestrate GDPR right-to-erasure across erasure fence, inbox, prefs, topics, bindings & outbox. */
   readonly eraseOwnerData: (
     input: {
@@ -800,9 +854,79 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
     );
   };
 
+  const computeRecipientKey = async (
+    tenantKey: string,
+    recipient:
+      | { readonly type: 'principal'; readonly principalId: string }
+      | {
+        readonly type: 'capability';
+        readonly capabilityScope: string;
+        readonly grantId: string;
+      },
+  ): Promise<string> =>
+    recipient.type === 'principal'
+      ? await sha256Hex(`${tenantKey}:principal:${recipient.principalId}`)
+      : await sha256Hex(
+        JSON.stringify([tenantKey, 'cap', recipient.capabilityScope, recipient.grantId]),
+      );
+
   return {
     send: (input, signal) => sendUnknown(input, signal),
     sendUnknown,
+
+    findByIdempotencyKey: async (input, signal) => {
+      if (!stores.unitOfWork.lookupNotificationOperation) return undefined;
+      const tenantKey = normalizeTenantKey(input.tenantKey);
+      const recipientKey = await computeRecipientKey(tenantKey, input.recipient);
+      const found = await stores.unitOfWork.lookupNotificationOperation(
+        tenantKey,
+        'send',
+        `${recipientKey}:${input.idempotencyKey}`,
+        signal,
+      );
+      if (!found) return undefined;
+      const inboxItem = input.recipient.type === 'principal'
+        ? await stores.inbox.getById(
+          { tenantKey, principalId: input.recipient.principalId, recipientKey },
+          found.notificationId,
+          signal,
+        )
+        : undefined;
+      return {
+        notificationId: found.notificationId,
+        status: found.status,
+        ...(inboxItem ? { inboxItem } : {}),
+      };
+    },
+
+    cancelPendingPush: async (input, signal) => {
+      if (!stores.outbox.cancelPendingForNotification) {
+        return { cancelledCount: 0 };
+      }
+      const tenantKey = normalizeTenantKey(input.tenantKey);
+      let notificationId: string | undefined;
+      if ('notificationId' in input) {
+        notificationId = input.notificationId;
+      } else if (stores.unitOfWork.lookupNotificationOperation) {
+        const recipientKey = await computeRecipientKey(tenantKey, input.recipient);
+        const found = await stores.unitOfWork.lookupNotificationOperation(
+          tenantKey,
+          'send',
+          `${recipientKey}:${input.idempotencyKey}`,
+          signal,
+        );
+        notificationId = found?.notificationId;
+      }
+      if (!notificationId) {
+        return { cancelledCount: 0 };
+      }
+      const cancelledCount = await stores.outbox.cancelPendingForNotification(
+        tenantKey,
+        notificationId,
+        signal,
+      );
+      return { notificationId, cancelledCount };
+    },
 
     invokeAction: async (input, signal) => {
       const tenantKey = normalizeTenantKey(input.tenantKey);

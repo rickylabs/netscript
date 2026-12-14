@@ -2144,3 +2144,108 @@ export default function createHostHooks(ctx) {
     await Deno.remove(tempDir, { recursive: true });
   }
 });
+
+Deno.test('#2901 refinements: createNotificationsServiceApp supports gateway factory (reusing service stores/providers), custom authorizer, and extra rawRoutes', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const kv = new MemoryKvAdapter();
+  const mockPush = createFakePushProvider('webpush', clock);
+  let capturedStoresSame = false;
+  let capturedProviderCount = 0;
+
+  const customContract = defineNotificationContract({
+    version: 1,
+    categories: { ops: { label: 'Ops', defaultChannels: ['in_app'] as const } },
+    kinds: [
+      defineNotificationKind({
+        kind: 'ops.resolved' as const,
+        category: 'ops' as const,
+        severity: 'info',
+        payload: z.object({ ticketId: z.string() }),
+      }),
+    ],
+  });
+  const customProjections = defineNotificationProjections(customContract, {
+    'ops.resolved': {
+      inApp: (p) => ({ title: `Resolved ${p.ticketId}` }),
+    },
+  });
+
+  const app = createNotificationsServiceApp({
+    kv,
+    providers: [mockPush.provider],
+    clock,
+    authenticator: {
+      authenticate: (req) => {
+        if (req.headers().get('authorization') === 'Bearer ops-svc') {
+          return Promise.resolve({
+            ok: true as const,
+            principal: {
+              subject: 'ops-svc',
+              scopes: ['notifications:send'],
+              roles: ['service'],
+              scheme: 'bearer' as const,
+              claims: { audience: 'internal', tenantKey: 'ops-tenant' },
+            },
+          });
+        }
+        return Promise.resolve({ ok: false as const, reason: 'invalid_credential' });
+      },
+    },
+    authorizer: {
+      authorize: () => Promise.resolve({ allow: true }),
+    },
+    isInternalCaller: (p) => p.subject === 'ops-svc',
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+    gateway: (deps) => {
+      capturedStoresSame = deps.kv === kv && Boolean(deps.stores && deps.rateBudget);
+      capturedProviderCount = deps.providers.length;
+      return createNotificationGateway({
+        contract: customContract,
+        projections: customProjections,
+        stores: deps.stores,
+        providers: deps.providers,
+        clock: deps.clock,
+        appOrigin: deps.appOrigin,
+        rateBudget: deps.rateBudget,
+      });
+    },
+    rawRoutes: [
+      {
+        method: 'post',
+        path: '/internal/ops/ping',
+        handler: (c) => c.json({ pong: true }),
+      },
+    ],
+  });
+
+  assert(
+    capturedStoresSame,
+    'gateway factory must receive the service-constructed stores & rateBudget',
+  );
+  assertEquals(capturedProviderCount, 1);
+
+  const rawRes = await app.request('http://notifications.local/internal/ops/ping', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ops-svc' },
+  });
+  assertEquals(rawRes.status, 200);
+  assertEquals(await rawRes.json(), { pong: true });
+
+  const dispatchRes = await app.request(
+    'http://notifications.local/api/v1/notifications/dispatch',
+    {
+      method: 'POST',
+      headers: { authorization: 'Bearer ops-svc', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        kind: 'ops.resolved',
+        idempotencyKey: 'ops-fac-1',
+        recipient: { type: 'principal', principalId: 'u-ops' },
+        payload: { ticketId: 'T-99' },
+      }),
+    },
+  );
+  assertEquals(dispatchRes.status, 200);
+  const body = await dispatchRes.json() as { status: string; inboxItemId?: string };
+  assertEquals(body.status, 'committed');
+  assert(body.inboxItemId !== undefined);
+});

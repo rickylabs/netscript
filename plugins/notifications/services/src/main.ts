@@ -13,7 +13,11 @@ import '@netscript/kv/redis';
 import type { KvStore } from '@netscript/kv';
 import { mountPluginContract } from '@netscript/plugin/contract-base';
 import type { PluginServiceContext } from '@netscript/plugin/sdk';
-import { createPluginService } from '@netscript/plugin/service';
+import {
+  type AuthorizerPort,
+  createPluginService,
+  type PluginRawRoute,
+} from '@netscript/plugin/service';
 import { notificationsContract } from '@netscript/plugin-notifications-core/contracts/v1';
 import { createKvNotificationStores } from '@netscript/plugin-notifications-core/kv';
 import type {
@@ -27,7 +31,10 @@ import type {
   TargetAuthorityVerifierPort,
 } from '@netscript/plugin-notifications-core/ports/security';
 import type { NotificationStores } from '@netscript/plugin-notifications-core/ports/stores';
-import type { NotificationGatewaySurface } from '@netscript/plugin-notifications-core/server';
+import type {
+  InboxEventPublisherPort,
+  NotificationGatewaySurface,
+} from '@netscript/plugin-notifications-core/server';
 import { createFcmProvider } from '@netscript/push-fcm';
 import { createWebPushProvider } from '@netscript/push-webpush';
 import type { StreamProxyClockPort } from '@netscript/plugin-streams-core/proxy';
@@ -103,6 +110,22 @@ const FAIL_CLOSED_AUTHORITY_VERIFIER: TargetAuthorityVerifierPort = {
     Promise.resolve({ authorized: false, reason: 'authority_unavailable' }),
 };
 
+/** Service-constructed dependencies passed to a {@linkcode NotificationsGatewayFactory} (`#2901`). */
+export interface NotificationsGatewayFactoryDeps {
+  readonly kv: KvStore;
+  readonly stores: NotificationStores;
+  readonly providers: readonly RegisteredPushProvider[];
+  readonly clock: NotificationClockPort;
+  readonly appOrigin: string;
+  readonly rateBudget: NotificationRateBudgetPort;
+  readonly eventPublisher?: InboxEventPublisherPort;
+}
+
+/** Factory building a custom {@linkcode NotificationGatewaySurface} from the service's shared dependencies (`#2901`). */
+export type NotificationsGatewayFactory = (
+  deps: NotificationsGatewayFactoryDeps,
+) => NotificationGatewaySurface;
+
 /** Options constructing the notifications oRPC + SSE service application. */
 export interface CreateNotificationsServiceAppOptions {
   /** Backing `@netscript/kv` store (required durable store in production). */
@@ -115,6 +138,10 @@ export interface CreateNotificationsServiceAppOptions {
   readonly clock?: NotificationClockPort;
   /** Authoritative `@netscript/service` authenticator (fail-closed if omitted). */
   readonly authenticator?: AuthenticatorPort;
+  /** Optional custom `@netscript/service` authorizer overriding `createContractAuthorizer` (`#2901`). */
+  readonly authorizer?: AuthorizerPort;
+  /** Optional extra raw HTTP routes mounted beside the notifications oRPC contract (`#2901`). */
+  readonly rawRoutes?: readonly PluginRawRoute[];
   /** Fail-closed live binding & SSE authority verifier (fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
   /** Optional real-time revocation source wired into the SSE stream proxy. */
@@ -123,8 +150,8 @@ export interface CreateNotificationsServiceAppOptions {
   readonly capabilityVerifier?: CapabilityProofVerifierPort;
   /** Optional rate-budget port (defaults to KV-backed `createKvNotificationRateBudget`). */
   readonly rateBudget?: NotificationRateBudgetPort;
-  /** Optional notification gateway (defaults to `createDefaultNotificationsGateway`). */
-  readonly gateway?: NotificationGatewaySurface;
+  /** Optional notification gateway or factory receiving the service's shared stores/providers/budget (`#2901`). */
+  readonly gateway?: NotificationGatewaySurface | NotificationsGatewayFactory;
   /** Application origin for default gateway URL validation (default `'https://app.local'`). */
   readonly appOrigin?: string;
   /** Maximum active bindings per principal (default `20`). */
@@ -227,20 +254,30 @@ export function createNotificationsServiceApp(
   const authenticator = options.authenticator ?? FAIL_CLOSED_AUTHENTICATOR;
   const authorityVerifier = options.authorityVerifier ?? FAIL_CLOSED_AUTHORITY_VERIFIER;
   const rateBudget = options.rateBudget ?? createKvNotificationRateBudget(options.kv);
-  const gateway = options.gateway ?? createDefaultNotificationsGateway({
-    stores,
-    providers,
-    clock,
-    appOrigin: options.appOrigin ?? 'https://app.local',
-    rateBudget,
-  });
+  const resolvedAppOrigin = options.appOrigin ?? 'https://app.local';
+  const gateway: NotificationGatewaySurface = typeof options.gateway === 'function'
+    ? options.gateway({
+      kv: options.kv,
+      stores,
+      providers,
+      clock,
+      appOrigin: resolvedAppOrigin,
+      rateBudget,
+    })
+    : options.gateway ?? createDefaultNotificationsGateway({
+      stores,
+      providers,
+      clock,
+      appOrigin: resolvedAppOrigin,
+      rateBudget,
+    });
   const maxBindingsPerPrincipal = options.maxBindingsPerPrincipal ??
     DEFAULT_MAX_BINDINGS_PER_PRINCIPAL;
   const maxBindingsPerCapability = options.maxBindingsPerCapability ??
     DEFAULT_MAX_BINDINGS_PER_CAPABILITY;
 
   const mountedContract = mountPluginContract(notificationsContract, NOTIFICATIONS_CONTRACT_MOUNT);
-  const authorizer = createContractAuthorizer(
+  const authorizer = options.authorizer ?? createContractAuthorizer(
     mountedContract,
     options.isInternalCaller ? { isInternalCaller: options.isInternalCaller } : undefined,
   );
@@ -257,6 +294,9 @@ export function createNotificationsServiceApp(
       version: PLUGIN_PACKAGE_VERSION,
       auth: { authn: { authenticator }, authz: { authorizer } },
       ...(options.cors ? { cors: options.cors } : {}),
+      ...(options.rawRoutes && options.rawRoutes.length > 0
+        ? { rawRoutes: options.rawRoutes }
+        : {}),
       openApi: {
         title: 'NetScript Notifications API',
         description:
@@ -356,29 +396,41 @@ export async function startNotificationsService(
     (isDurableStreamsConfigured(env)
       ? createNotificationsStreamsPublisher({ producerId: 'notifications-api' })
       : undefined);
-  const gateway = options.gateway ??
-    buildGatewayFromHostHooks({
-      hooks: hostHooks,
+  const gateway: NotificationGatewaySurface = typeof options.gateway === 'function'
+    ? options.gateway({
+      kv: opened.kv,
       stores,
       providers,
-      clock,
-      appOrigin,
-      rateBudget,
-      eventPublisher,
-    }) ??
-    createDefaultNotificationsGateway({
-      stores,
-      providers,
-      ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
       clock,
       appOrigin,
       rateBudget,
       ...(eventPublisher ? { eventPublisher } : {}),
-      ...(hostHooks.logger ? { logger: hostHooks.logger } : {}),
-    });
+    })
+    : options.gateway ??
+      buildGatewayFromHostHooks({
+        hooks: hostHooks,
+        stores,
+        providers,
+        clock,
+        appOrigin,
+        rateBudget,
+        eventPublisher,
+      }) ??
+      createDefaultNotificationsGateway({
+        stores,
+        providers,
+        ...(hostHooks.enabledProviders ? { enabledProviders: hostHooks.enabledProviders } : {}),
+        clock,
+        appOrigin,
+        rateBudget,
+        ...(eventPublisher ? { eventPublisher } : {}),
+        ...(hostHooks.logger ? { logger: hostHooks.logger } : {}),
+      });
 
   const mountedContract = mountPluginContract(notificationsContract, NOTIFICATIONS_CONTRACT_MOUNT);
-  const authorizer = createContractAuthorizer(mountedContract, { isInternalCaller });
+  const authorizer = options.authorizer ?? hostHooks.authorizer ??
+    createContractAuthorizer(mountedContract, { isInternalCaller });
+  const rawRoutes = options.rawRoutes ?? hostHooks.rawRoutes;
   const streamProxyMount = createNotificationsStreamProxyMount({
     authorityVerifier,
     ...(revocationSource ? { revocationSource } : {}),
@@ -401,6 +453,7 @@ export async function startNotificationsService(
         responseLevel: options.responseLevel ?? 'debug',
       },
       ...(options.cors ? { cors: options.cors } : {}),
+      ...(rawRoutes && rawRoutes.length > 0 ? { rawRoutes } : {}),
       openApi: {
         title: 'NetScript Notifications API',
         description:

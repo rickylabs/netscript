@@ -1023,3 +1023,123 @@ Deno.test('#2905: SDK pollFallbackIntervalMs emits resync.required when SSE is a
   releaseSecondStream();
   dsWithStream.teardown();
 });
+
+Deno.test('#2908: Archiving cancels queued/deferred push intents atomically, processor suppresses leased archived intents, and gateway exposes cancelPendingPush & findByIdempotencyKey', async () => {
+  const { sha256Hex } = await import('../src/ports/security/mod.ts');
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const mockPush = createFakePushProvider('webpush', clock);
+  const { contract, projections } = createTestContract();
+
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'arch-2908-dig',
+    credentialVersion: 'v1',
+    address: { token: 'arch-2908-tok' },
+    owner: { type: 'principal', principalId: 'user-arch' },
+    deviceId: 'dev-arch',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+
+  const gateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    appOrigin: 'https://app.example.test',
+  });
+  const processor = createNotificationProcessor({
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+
+  const recipientKey = await sha256Hex(`${DEFAULT_TENANT_KEY}:principal:user-arch`);
+  const scope = { tenantKey: DEFAULT_TENANT_KEY, principalId: 'user-arch', recipientKey };
+
+  // 1. Archive cancels queued push intent atomically so processor delivers 0 pushes
+  const r1 = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'arch-cancel-1',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+    payload: { bookingId: 'B-1', customer: 'Alice' },
+  });
+  assertEquals(r1.status, 'committed');
+  assertEquals(r1.queuedPushCount, 1);
+
+  // Read-only crash reconciliation lookup by idempotencyKey without sending
+  const found = await gateway.findByIdempotencyKey!({
+    idempotencyKey: 'arch-cancel-1',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+  });
+  assertEquals(found?.notificationId, r1.notificationId);
+  assertEquals(found?.status, 'completed');
+  assertEquals(found?.inboxItem?.id, r1.notificationId);
+
+  const missing = await gateway.findByIdempotencyKey!({
+    idempotencyKey: 'never-sent',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+  });
+  assertEquals(missing, undefined);
+
+  assertEquals(
+    await stores.inbox.archive(scope, [r1.notificationId], clock.advance({ seconds: 5 })),
+    1,
+  );
+  await processor.deliverDueBatch(10);
+  assertEquals(mockPush.requests.length, 0, 'Archived notification push must not be delivered');
+
+  // 2. Explicit gateway.cancelPendingPush by idempotencyKey cancels queued push without archiving
+  const r2 = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'manual-cancel-2',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+    payload: { bookingId: 'B-2', customer: 'Alice' },
+  });
+  assertEquals(r2.queuedPushCount, 1);
+  const cancelled = await gateway.cancelPendingPush!({
+    idempotencyKey: 'manual-cancel-2',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+  });
+  assertEquals(cancelled.notificationId, r2.notificationId);
+  assertEquals(cancelled.cancelledCount, 1);
+  await processor.deliverDueBatch(10);
+  assertEquals(mockPush.requests.length, 0);
+
+  // 3. Defense-in-depth: archive with { cancelPendingPush: false } STILL suppressed by processor before send
+  const r3 = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'proc-guard-3',
+    recipient: { type: 'principal', principalId: 'user-arch' },
+    payload: { bookingId: 'B-3', customer: 'Alice' },
+  });
+  assertEquals(
+    await stores.inbox.archive(
+      scope,
+      [r3.notificationId],
+      clock.advance({ seconds: 1 }),
+      undefined,
+      {
+        cancelPendingPush: false,
+      },
+    ),
+    1,
+  );
+  await processor.deliverDueBatch(10);
+  assertEquals(
+    mockPush.requests.length,
+    0,
+    'Processor must suppress archived item even if intent stayed queued',
+  );
+  const ledger = await stores.ledger.listAttempts({
+    tenantKey: DEFAULT_TENANT_KEY,
+    notificationId: r3.notificationId,
+    limit: 5,
+  });
+  assertEquals(ledger.entries[0]?.outcomeStatus, 'suppressed');
+  assertEquals(ledger.entries[0]?.reasonCode, 'notification_archived');
+});
