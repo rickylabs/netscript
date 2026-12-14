@@ -46,8 +46,9 @@ netscript init my-app --db postgres --service --service-name users --yes
 Prisma-backed engine; `sqlite` is file-backed and runs without an Aspire container.
 
 In an existing workspace, use `netscript service add` with the `--name` and `--port` flags. The
-`service` group also has `list` and `generate`; `service generate` only regenerates Aspire helper
-files.
+`service` group also has `list` and `generate`; `service generate` regenerates generated-marked
+service client modules and Aspire helpers while preserving authored client modules and authored
+Aspire files unless `--force` is passed.
 
 ```bash
 # from the workspace root

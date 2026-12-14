@@ -1,3 +1,4 @@
+// @netscript-generated public.service.generate
 // Query client for the '{{serviceName}}' service. `netscript ui add` (data-bound pages and
 // islands) and `netscript generate resource` select this module by its `…Name` and
 // `…Queries = createQueryFactories(` exports. It can have no importers until a data-bound

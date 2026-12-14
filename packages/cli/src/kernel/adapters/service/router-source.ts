@@ -1,78 +1,115 @@
 import { toCamelCase, toPascalCase } from '@std/text';
+import {
+  findMatchingDelimiter,
+  insertIntoObjectLiteral,
+  lineIndentation,
+  parseObjectLiteralProperties,
+  parseQualifiedProcedureName,
+  skipTrivia,
+} from '../contracts/object-literal-ast.ts';
 import type { ContractVersion } from '../contracts/types.ts';
 
-/** Append a compiling handler stub to a generated service version router. */
+/**
+ * Append a compiling handler stub to a service version router, supporting both flat procedures
+ * (`createOrder`) and dot-qualified nested router groups (`customers.setDefaultBillingContact`)
+ * (`#2922`).
+ */
 export function appendServiceHandler(
   source: string,
   serviceName: string,
   procedure: string,
   version: ContractVersion,
 ): string {
-  if (!/^[A-Za-z_$][\w$]*$/.test(procedure)) {
-    throw new Error(`Invalid procedure name "${procedure}". Expected a TypeScript identifier.`);
-  }
+  const segments = parseQualifiedProcedureName(procedure);
   const suffix = version.slice(1);
-  const objectStart = routerObjectStart(source, `${toPascalCase(serviceName)}V${suffix}`);
-  const objectEnd = matchingBrace(source, objectStart);
-  if (
-    new RegExp(`\\b${escapeRegExp(procedure)}\\s*:`).test(
-      source.slice(objectStart, objectEnd),
-    )
-  ) {
-    throw new Error(`Handler "${procedure}" already exists in ${serviceName} ${version}.`);
+  const rootOpen = routerObjectStart(source, `${toPascalCase(serviceName)}V${suffix}`);
+  const rootClose = findMatchingDelimiter(source, rootOpen, '{', '}');
+
+  const groupSegments = segments.slice(0, -1);
+  const leaf = segments[segments.length - 1]!;
+  let currentOpen = rootOpen;
+  let currentClose = rootClose;
+  let missingGroups: string[] = [];
+
+  for (let i = 0; i < groupSegments.length; i++) {
+    const seg = groupSegments[i]!;
+    const props = parseObjectLiteralProperties(source, currentOpen, currentClose);
+    const existing = props.find((prop) => prop.key === seg);
+    if (!existing) {
+      missingGroups = [...groupSegments.slice(i)];
+      break;
+    }
+    if (source[existing.valueStart] !== '{') {
+      const groupPath = groupSegments.slice(0, i + 1).join('.');
+      throw new Error(
+        `Cannot insert handler "${procedure}" into router group "${groupPath}" in ${serviceName} ${version}: "${seg}" is not an inline object literal (edit the referenced group module directly).`,
+      );
+    }
+    currentOpen = existing.valueStart;
+    currentClose = findMatchingDelimiter(source, currentOpen, '{', '}');
   }
+
+  if (missingGroups.length === 0) {
+    const targetProps = parseObjectLiteralProperties(source, currentOpen, currentClose);
+    if (targetProps.some((prop) => prop.key === leaf)) {
+      throw new Error(`Handler "${procedure}" already exists in ${serviceName} ${version}.`);
+    }
+  }
+
   const camel = toCamelCase(serviceName);
   const contextual = `${camel}V${suffix}`;
   const route = new RegExp(`const\\s+${escapeRegExp(contextual)}\\s*=`).test(source)
     ? `${contextual}.${procedure}`
     : `${version}.${camel}.${procedure}`;
-  const linePrefix = source.slice(source.lastIndexOf('\n', objectEnd) + 1, objectEnd);
-  const indentation = /^\s*$/.test(linePrefix) ? linePrefix : '';
-  const handler = [
-    `${indentation}  ${procedure}: ${route}.handler(async ({ input }) => {`,
-    `${indentation}    void input;`,
-    `${indentation}    throw new Error('Not implemented: ${procedure}');`,
-    `${indentation}  }),`,
+
+  const baseIndent = computeChildIndentation(source, currentOpen, currentClose);
+  const leafIndent = `${baseIndent}${'  '.repeat(missingGroups.length)}`;
+  const handlerLines = [
+    `${leafIndent}${leaf}: ${route}.handler(async ({ input }) => {`,
+    `${leafIndent}  void input;`,
+    `${leafIndent}  throw new Error('Not implemented: ${procedure}');`,
+    `${leafIndent}}),`,
   ].join('\n');
-  const insertion = source.lastIndexOf('\n', objectEnd) + 1;
-  const insertAt = /^\s*$/.test(linePrefix) ? insertion : objectEnd;
-  return `${source.slice(0, insertAt)}${handler}\n${source.slice(insertAt)}`;
+
+  let entry = handlerLines;
+  for (let i = missingGroups.length - 1; i >= 0; i--) {
+    const indent = `${baseIndent}${'  '.repeat(i)}`;
+    entry = `${indent}${missingGroups[i]}: {\n${entry}\n${indent}},`;
+  }
+
+  return insertIntoObjectLiteral(source, currentOpen, currentClose, entry);
 }
 
 function routerObjectStart(source: string, name: string): number {
-  const declaration = `export const ${name} =`;
-  const declarationIndex = source.indexOf(declaration);
-  if (declarationIndex >= 0) {
-    return source.indexOf('{', declarationIndex + declaration.length);
+  const declRe = new RegExp(
+    `export\\s+const\\s+${escapeRegExp(name)}\\b(?:\\s*:[^=]*)?\\s*=`,
+  );
+  const declMatch = declRe.exec(source);
+  if (declMatch) {
+    const afterEq = skipTrivia(source, declMatch.index + declMatch[0].length);
+    const open = source[afterEq] === '{' ? afterEq : source.indexOf('{', afterEq);
+    if (open < 0) throw new Error('Service router opening brace was not found.');
+    return open;
   }
   const factory = new RegExp(
-    `export\\s+function\\s+create${escapeRegExp(name)}\\s*\\([^)]*\\)\\s*\\{`,
+    `export\\s+function\\s+create${escapeRegExp(name)}\\s*\\([^)]*\\)(?:\\s*:[\\s\\S]*?)?\\s*\\{`,
   )
     .exec(source);
   if (!factory) throw new Error('Service router declaration was not found.');
   const bodyStart = factory.index + factory[0].length - 1;
-  const bodyEnd = matchingBrace(source, bodyStart);
+  const bodyEnd = findMatchingDelimiter(source, bodyStart, '{', '}');
   const returnedObject = /\breturn\s*\{/.exec(source.slice(bodyStart, bodyEnd));
   if (!returnedObject) throw new Error('Service router returned object was not found.');
   return bodyStart + returnedObject.index + returnedObject[0].length - 1;
 }
 
-function matchingBrace(source: string, open: number): number {
-  if (open < 0) throw new Error('Service router opening brace was not found.');
-  let depth = 0;
-  let quote: string | undefined;
-  for (let index = open; index < source.length; index++) {
-    const char = source[index];
-    if (quote) {
-      if (char === '\\') index++;
-      else if (char === quote) quote = undefined;
-      continue;
-    }
-    if (char === "'" || char === '"' || char === '`') quote = char;
-    else if (char === '{') depth++;
-    else if (char === '}' && --depth === 0) return index;
+function computeChildIndentation(source: string, open: number, close: number): string {
+  const props = parseObjectLiteralProperties(source, open, close);
+  if (props.length > 0) {
+    const indent = lineIndentation(source, props[0]!.keyStart);
+    if (indent.length > 0) return indent;
   }
-  throw new Error('Service router closing brace was not found.');
+  return `${lineIndentation(source, open)}  `;
 }
 
 function escapeRegExp(value: string): string {

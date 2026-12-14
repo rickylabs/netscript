@@ -14,6 +14,7 @@ import {
 } from '../aspire/apphost-package-dependencies.ts';
 import { SCAFFOLD_DIRS } from '../../constants/scaffold/scaffold-dirs.ts';
 import { SCAFFOLD_FILES } from '../../constants/scaffold/scaffold-files.ts';
+import { ASPIRE_SURFACE_MARKER } from '../../domain/aspire-generated-surface.ts';
 import { outputWarning } from '../../presentation/output/default-output.ts';
 import {
   generateQualityRunner,
@@ -149,6 +150,7 @@ export async function regenerateAspireHelpers(
   options: AspireSurfaceRenderOptions & {
     readonly dryRun?: boolean;
     readonly force?: boolean;
+    readonly onSkippedAuthored?: (path: string) => void;
   },
 ): Promise<readonly string[]> {
   const aspireDir = join(projectRoot, SCAFFOLD_DIRS.ASPIRE_TS);
@@ -166,9 +168,15 @@ export async function regenerateAspireHelpers(
   const written: string[] = [];
   for (const file of files) {
     const path = join(projectRoot, file.path);
-    const changed = options.force || !await fs.exists(path) ||
-      await fs.readFile(path) !== file.content;
-    if (!changed) continue;
+    const exists = await fs.exists(path);
+    if (exists && !options.force) {
+      const existing = await fs.readFile(path);
+      if (existing === file.content) continue;
+      if (!existing.replace(/\r\n/g, '\n').startsWith(ASPIRE_SURFACE_MARKER)) {
+        options.onSkippedAuthored?.(path);
+        continue;
+      }
+    }
     written.push(path);
     if (!options.dryRun) await scaffolder.writeFile(path, file.content, true);
   }
@@ -211,6 +219,7 @@ export async function regenerateAspireHelpersWithDependencies(
   options: AspireSurfaceRenderOptions & {
     readonly dryRun?: boolean;
     readonly force?: boolean;
+    readonly onSkippedAuthored?: (path: string) => void;
   },
 ): Promise<readonly string[]> {
   // Keep the no-Aspire refusal before every write, including dependency reconciliation.

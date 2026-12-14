@@ -733,6 +733,7 @@ packages/cli/src/public/features/config/project/read-appsettings-schema.ts	cli:o
 packages/cli/src/public/features/config/project/resolve-appsettings-path.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/features/db/add/add-db-command.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/features/db/add/add-db.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
+packages/cli/src/public/features/db/operations/db-operation-command.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/features/db/remove/remove-db-command.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/features/deploy/build/build-windows-prebuild_test.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected
 packages/cli/src/public/features/deploy/build/build-windows-prebuild.ts	cli:other	S4	grep-verified in the S4 member table; no emission change expected

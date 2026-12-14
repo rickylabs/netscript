@@ -7,6 +7,29 @@ import type { FileSystemPort } from '../../ports/file-system-port.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import type { GeneratedSourceFormatterPort } from '../../ports/generated-source-formatter-port.ts';
 
+/** Producer identity stored in generated service-client modules. */
+export const SERVICE_CLIENT_GENERATOR = 'public.service.generate';
+/** Ownership marker line embedded at the top of generated service-client modules. */
+export const SERVICE_CLIENT_MARKER = `// @netscript-generated ${SERVICE_CLIENT_GENERATOR}\n`;
+
+/** Classification of how a planned service-client write should proceed. */
+export type ServiceClientWriteDecision = 'write' | 'current' | 'authored';
+
+/** Return whether an existing service-client module carries the generator ownership marker. */
+export function isGeneratedServiceClientContent(content: string): boolean {
+  const normalized = content.replace(/\r\n/g, '\n');
+  if (normalized.startsWith(SERVICE_CLIENT_MARKER)) return true;
+  // Allow formatter-injected leading comment headers directly above the ownership marker.
+  const lines = normalized.split('\n');
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === `// @netscript-generated ${SERVICE_CLIENT_GENERATOR}`) return true;
+    if (trimmed.length === 0 || trimmed.startsWith('//')) continue;
+    return false;
+  }
+  return false;
+}
+
 /** One fully validated generated service-client module. */
 export interface ServiceClientFilePlan {
   /** Manifest service name. */
@@ -85,10 +108,21 @@ export class ServiceClientScaffolder {
     return { serviceName, path, content };
   }
 
+  /** Classify whether a planned module should be written, skipped as current, or preserved as authored. */
+  async classifyWrite(
+    plan: ServiceClientFilePlan,
+    force: boolean,
+  ): Promise<ServiceClientWriteDecision> {
+    if (!await this.fs.exists(plan.path)) return 'write';
+    const existing = await this.fs.readFile(plan.path);
+    if (force) return 'write';
+    if (!isGeneratedServiceClientContent(existing)) return 'authored';
+    return existing !== plan.content ? 'write' : 'current';
+  }
+
   /** Return whether a validated module differs from its owned output. */
   async needsWrite(plan: ServiceClientFilePlan, force: boolean): Promise<boolean> {
-    if (force || !await this.fs.exists(plan.path)) return true;
-    return await this.fs.readFile(plan.path) !== plan.content;
+    return (await this.classifyWrite(plan, force)) === 'write';
   }
 
   /** Write one previously validated module. */

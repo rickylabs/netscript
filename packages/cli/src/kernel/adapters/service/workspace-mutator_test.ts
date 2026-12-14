@@ -97,13 +97,13 @@ Deno.test('Aspire helper regeneration compares and writes canonical content', as
     assertEquals(forced, first);
     assertEquals(second, []);
     assertEquals(formattedPaths.length, first.length * 4);
-    await fs.writeFile(helperPath, '// stale helper');
+    await fs.writeFile(helperPath, `${ASPIRE_SURFACE_MARKER}// stale helper\n`);
     const preview = await regenerateAspireHelpers(root, fs, scaffolder, templateAdapter, {
       dryRun: true,
       formatter,
     });
     assertEquals(preview, [helperPath]);
-    assertEquals(await fs.readFile(helperPath), '// stale helper');
+    assertEquals(await fs.readFile(helperPath), `${ASPIRE_SURFACE_MARKER}// stale helper\n`);
     assertEquals(
       await regenerateAspireHelpers(root, fs, scaffolder, templateAdapter, { formatter }),
       [helperPath],
@@ -114,6 +114,39 @@ Deno.test('Aspire helper regeneration compares and writes canonical content', as
         true,
       );
     }
+
+    // #2923: an authored (unmarked) apphost.mts is preserved without --force and reported.
+    const apphostPath = join(root, 'aspire', 'apphost.mts');
+    const authoredAppHost = '// custom project-authored AppHost entrypoint\nexport {};\n';
+    await fs.writeFile(apphostPath, authoredAppHost);
+    const skippedDryRun: string[] = [];
+    const authoredDryRun = await regenerateAspireHelpers(root, fs, scaffolder, templateAdapter, {
+      dryRun: true,
+      formatter,
+      onSkippedAuthored: (path) => skippedDryRun.push(path),
+    });
+    assertEquals(authoredDryRun, []);
+    assertEquals(skippedDryRun, [apphostPath]);
+
+    const skippedReal: string[] = [];
+    const authoredReal = await regenerateAspireHelpers(root, fs, scaffolder, templateAdapter, {
+      formatter,
+      onSkippedAuthored: (path) => skippedReal.push(path),
+    });
+    assertEquals(authoredReal, []);
+    assertEquals(skippedReal, [apphostPath]);
+    assertEquals(await fs.readFile(apphostPath), authoredAppHost);
+
+    // Explicit --force overwrites the authored file when requested.
+    const forcedOverAuthored = await regenerateAspireHelpers(
+      root,
+      fs,
+      scaffolder,
+      templateAdapter,
+      { force: true, formatter },
+    );
+    assertEquals(forcedOverAuthored.includes(apphostPath), true);
+    assertEquals((await fs.readFile(apphostPath)).startsWith(ASPIRE_SURFACE_MARKER), true);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

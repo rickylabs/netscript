@@ -47,6 +47,7 @@ export interface GenerateAspireDependencies {
       readonly dryRun?: boolean;
       readonly force?: boolean;
       readonly formatter: GeneratedSourceFormatterPort;
+      readonly onSkippedAuthored?: (path: string) => void;
     },
   ) => Promise<readonly string[]>;
 }
@@ -55,6 +56,8 @@ export interface GenerateAspireDependencies {
 export interface GenerateAspireResult {
   /** Helper files written. */
   readonly helperFiles: readonly string[];
+  /** Existing authored Aspire files preserved without `--force`. */
+  readonly skippedAuthored?: readonly string[];
 }
 
 /** Public Aspire helper generation use case. */
@@ -95,6 +98,7 @@ async function executeGenerateAspire(
   await validateComposition(request.projectRoot);
 
   const regenerateHelpers = dependencies.regenerateHelpers ?? regenerateAspireHelpers;
+  const skippedAuthored: string[] = [];
   const helperFiles = await regenerateHelpers(
     request.projectRoot,
     dependencies.fs,
@@ -104,7 +108,8 @@ async function executeGenerateAspire(
       dryRun: request.dryRun,
       force: request.force,
       formatter: dependencies.formatter,
+      onSkippedAuthored: (path) => skippedAuthored.push(path),
     },
   );
-  return { helperFiles };
+  return skippedAuthored.length > 0 ? { helperFiles, skippedAuthored } : { helperFiles };
 }

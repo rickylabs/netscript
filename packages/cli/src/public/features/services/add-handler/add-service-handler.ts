@@ -46,18 +46,39 @@ export async function addServiceHandler(
       `Service router for "${request.service}" ${request.version} was not found.`,
     );
   }
-  const procedures = inspectContractSource(await fs.readFile(contractPath));
+  const contractSource = await fs.readFile(contractPath);
+  const procedures = inspectContractSource(contractSource);
   if (!procedures.some((procedure) => procedure.name === request.procedure)) {
+    const nestedMatches = procedures
+      .map((procedure) => procedure.name)
+      .filter((name) => name.endsWith(`.${request.procedure}`));
+    if (nestedMatches.length > 0) {
+      throw new ScaffoldValidationError(
+        `Procedure "${request.procedure}" was not found at the top level of ${request.service} ${request.version}. Found nested procedure(s): ${
+          nestedMatches.join(', ')
+        }. Pass the qualified name.`,
+      );
+    }
+    const leaf = request.procedure.split('.').at(-1) ?? request.procedure;
+    const escapedLeaf = leaf.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`\\b${escapedLeaf}\\s*:`).test(contractSource)) {
+      throw new ScaffoldValidationError(
+        `Procedure "${request.procedure}" appears in ${contractPath}, but its route/builder shape could not be inspected statically (for example, an imported group or a helper without an inline .route(...) call).`,
+      );
+    }
     throw new ScaffoldValidationError(
       `Procedure "${request.procedure}" was not found in ${request.service} ${request.version}.`,
     );
   }
   const source = await fs.readFile(routerPath);
-  await fs.writeFile(routerPath, appendServiceHandler(
-    source,
-    request.service,
-    request.procedure,
-    request.version,
-  ));
+  await fs.writeFile(
+    routerPath,
+    appendServiceHandler(
+      source,
+      request.service,
+      request.procedure,
+      request.version,
+    ),
+  );
   return routerPath;
 }

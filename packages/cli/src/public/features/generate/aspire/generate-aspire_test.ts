@@ -36,13 +36,19 @@ Deno.test('generateAspire applies dry-run and force to helper regeneration', asy
       return Promise.resolve();
     },
     regenerateHelpers: (_root, _fs, _scaffolder, _template, options) => {
-      calls.push(options);
+      calls.push({
+        dryRun: options.dryRun,
+        force: options.force,
+        formatter: options.formatter,
+      });
+      options.onSkippedAuthored?.('/workspace/shop/aspire/apphost.mts');
       return Promise.resolve(['/workspace/shop/aspire/apphost.ts']);
     },
   });
 
   assertEquals(calls, [{ validated: '/workspace/shop' }, { dryRun: true, force: true, formatter }]);
   assertEquals(result.helperFiles, ['/workspace/shop/aspire/apphost.ts']);
+  assertEquals(result.skippedAuthored, ['/workspace/shop/aspire/apphost.mts']);
 });
 
 Deno.test('generateAspire rejects an invalid configured plugin composition before writing', async () => {

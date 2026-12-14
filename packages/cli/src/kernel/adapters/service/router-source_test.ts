@@ -45,3 +45,49 @@ Deno.test('service handler append rejects a factory without a returned router ob
     'returned object was not found',
   );
 });
+
+Deno.test('#2922: service handler append binds inside existing or newly created nested router groups', () => {
+  const source = `
+import { v1 } from '@app/contracts';
+const billingV1 = v1.billing.$context<BillingContext>();
+export const BillingV1 = {
+  customers: {
+    list: billingV1.customers.list.handler(async () => []),
+  },
+};
+`;
+  const withContact = appendServiceHandler(
+    source,
+    'billing',
+    'customers.setDefaultBillingContact',
+    'v1',
+  );
+  assertStringIncludes(
+    withContact,
+    'setDefaultBillingContact: billingV1.customers.setDefaultBillingContact.handler',
+  );
+
+  // Adding same leaf name in a new group creates the group without colliding with customers.list
+  const withInvoices = appendServiceHandler(withContact, 'billing', 'invoices.list', 'v1');
+  assertStringIncludes(withInvoices, 'invoices: {');
+  assertStringIncludes(withInvoices, 'list: billingV1.invoices.list.handler');
+
+  // Duplicate inside same group still throws
+  assertThrows(
+    () => appendServiceHandler(withInvoices, 'billing', 'invoices.list', 'v1'),
+    Error,
+    'already exists',
+  );
+
+  // Non-inline group reference explains why it cannot insert
+  const externalRouterSource = `
+export const BillingV1 = {
+  customers: customersRouter,
+};
+`;
+  assertThrows(
+    () => appendServiceHandler(externalRouterSource, 'billing', 'customers.archive', 'v1'),
+    Error,
+    'not an inline object literal',
+  );
+});

@@ -281,7 +281,7 @@ The common `service add`, `service list`, and `service generate` verbs are in th
 | `netscript service add`                               | Add a service workspace, v1 contract, and Aspire registration. Flags: `--name <name>` (kebab-case), `--port <port>`, `--refs <refs>` (comma-separated service references), `--project-root <path>`, `--force`, `--with-client` (scaffold app-workspace client and query helpers). |
 | `netscript service set <name>`                        | Update an existing service and regenerate Aspire helpers. Flags: `--port <port>`, `--enabled <enabled>`, `--project-root <path>`.                                                                                                                                                 |
 | `netscript service remove <name>`                     | Remove a service workspace and reverse its registrations. Flags: `--keep-contract` (retain paired contract files), `--project-root <path>`.                                                                                                                                       |
-| `netscript service add-handler <service> <procedure>` | Bind a contract procedure with a compiling service handler stub. Flags: `--version <version>` (default `v1`), `--project-root <path>`.                                                                                                                                            |
+| `netscript service add-handler <service> <procedure>` | Bind a flat or dot-qualified nested contract procedure (for example `customers.setDefaultBillingContact`) with a compiling service handler stub. Flags: `--version <version>` (default `v1`), `--project-root <path>`. |
 | `netscript service ref add <caller> <callee>`         | Add a service reference from `<caller>` to `<callee>`. Flag: `--project-root <path>`.                                                                                                                                                                                             |
 | `netscript service ref remove <caller> <callee>`      | Remove a service reference. Flag: `--project-root <path>`.                                                                                                                                                                                                                        |
 
@@ -292,7 +292,7 @@ The common `contract add` and `contract list` verbs are in the
 
 | Command                                                                                | Description                                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `netscript contract add-route <contract> <procedure> --method <method> --path <route>` | Append a typed oRPC procedure to a contract. Required flags: `--method <method>`, `--path <route>`. Optional: `--input <schema>`, `--output <schema>`, `--version <version>` (default `v1`), `--project-root <path>`. |
+| `netscript contract add-route <contract> <procedure> --method <method> --path <route>` | Append a typed oRPC procedure to a contract, including dot-qualified nested groups (for example `customers.setDefaultBillingContact`). Required flags: `--method <method>`, `--path <route>`. Optional: `--builder <name>`, `--input <schema>`, `--output <schema>`, `--version <version>` (default `v1`), `--project-root <path>`. |
 | `netscript contract inspect <name>`                                                    | Inspect contract procedures and schema expressions. Flags: `--version <version>` (default `v1`), `--json`, `--path <path>`.                                                                                           |
 | `netscript contract remove <name>`                                                     | Remove a contract and regenerate version aggregates. Flags: `--version <version>` (remove only the named version), `--path <path>`.                                                                                   |
 | `netscript contract version add <name> --from <version> --to <version>`                | Promote a contract into a new version directory. Required flags: `--from <version>`, `--to <version>`. Optional: `--path <path>`, `--force`.                                                                          |
@@ -309,12 +309,14 @@ carries the target-management and migration-history verbs:
 | `netscript db list`               | List registered database targets. Flags: `--project-root <path>`, `--json`.                                                                                                       |
 | `netscript db remove <configKey>` | Deregister a database target. Flags: `--project-root <path>`, `--purge` (delete the workspace when no target still uses it).                                                      |
 | `netscript db deploy`             | Apply pending migrations without creating one. Flags: `--db <target>` (config key, database name, or `all`), `--project-root <path>`.                                             |
-| `netscript db validate`           | Validate database schemas. Flags: `--db <target>`, `--project-root <path>`.                                                                                                       |
+| `netscript db validate`           | Validate database schemas. Flags: `--db <target>`, `--project-root <path>`, `--offline` (run Prisma validation directly in the database workspace without starting or contacting Aspire).                                                                                         |
 | `netscript db resolve`            | Resolve migration history state. Flags: `--db <target>`, `--project-root <path>`, `--applied <migration>` (mark as applied), `--rolled-back <migration>` (mark as rolled back).   |
 
 > [!IMPORTANT]
-> All `db` commands require Aspire to be running (`cd aspire && aspire start`) unless you
-> scaffolded a file-backed `sqlite` engine.
+> Database commands that connect to a live database require Aspire to be running
+> (`cd aspire && aspire start`) unless you scaffolded a file-backed `sqlite` engine. Schema-only
+> `netscript db validate --offline` and `netscript db generate --offline` bypass Aspire and run
+> Prisma directly inside each database workspace.
 
 ## `tokens` — Fresh application design tokens
 
