@@ -37,8 +37,7 @@ export type AnyNotificationActionDef = {
   readonly label: string;
   readonly style: 'primary' | 'secondary' | 'destructive';
   readonly confirm?: boolean;
-  // deno-lint-ignore no-explicit-any
-  readonly input?: StandardSchemaV1<any, any>;
+  readonly input?: StandardSchemaV1<JsonValue, JsonValue>;
 };
 
 /** Map of action identifiers to their definitions for one notification kind. */
@@ -84,15 +83,21 @@ export interface NotificationCategoryDef {
   readonly defaultChannels: readonly NotificationChannel[];
 }
 
+/** Structural supertype of any {@linkcode NotificationKindDef} with zero `any`. */
+export type AnyNotificationKindDef<TCategory extends string = string> = NotificationKindDef<
+  string,
+  TCategory,
+  JsonObject,
+  NotificationActionsMap
+>;
+
 /** Versioned collection of categories and discriminated notification kinds. */
 export interface NotificationContract<
   TCategories extends Readonly<Record<string, NotificationCategoryDef>> = Readonly<
     Record<string, NotificationCategoryDef>
   >,
-  // deno-lint-ignore no-explicit-any
-  TKinds extends readonly NotificationKindDef<string, keyof TCategories & string, any, any>[] =
-    // deno-lint-ignore no-explicit-any
-    readonly NotificationKindDef<string, keyof TCategories & string, any, any>[],
+  TKinds extends readonly AnyNotificationKindDef<keyof TCategories & string>[] =
+    readonly AnyNotificationKindDef<keyof TCategories & string>[],
 > {
   /** Positive integer schema version stamped onto persisted inbox items. */
   readonly version: number;
@@ -102,36 +107,36 @@ export interface NotificationContract<
   readonly kinds: TKinds;
 }
 
+/** Structural supertype of any {@linkcode NotificationContract} with zero `any`. */
+export type AnyNotificationContract = NotificationContract<
+  Readonly<Record<string, NotificationCategoryDef>>,
+  readonly AnyNotificationKindDef[]
+>;
+
 /** Union of all kind discriminator strings in a contract. */
-// deno-lint-ignore no-explicit-any
-export type KindNameOf<TContract extends NotificationContract<any, any>> =
+export type KindNameOf<TContract extends AnyNotificationContract> =
   TContract['kinds'][number]['kind'];
 
 /** Extract the {@linkcode NotificationKindDef} matching a specific kind name. */
 export type KindDefByName<
-  // deno-lint-ignore no-explicit-any
-  TContract extends NotificationContract<any, any>,
+  TContract extends AnyNotificationContract,
   TKind extends KindNameOf<TContract>,
 > = Extract<TContract['kinds'][number], { readonly kind: TKind }>;
 
 /** Extract the payload type for a specific kind in a contract. */
 export type PayloadOfKind<
-  // deno-lint-ignore no-explicit-any
-  TContract extends NotificationContract<any, any>,
+  TContract extends AnyNotificationContract,
   TKind extends KindNameOf<TContract>,
-> // deno-lint-ignore no-explicit-any
- = KindDefByName<TContract, TKind> extends NotificationKindDef<any, any, infer TPayload, any>
-  ? TPayload
+> = KindDefByName<TContract, TKind> extends
+  NotificationKindDef<string, string, infer TPayload, NotificationActionsMap> ? TPayload
   : never;
 
 /** Extract the action map for a specific kind in a contract. */
 export type ActionsOfKind<
-  // deno-lint-ignore no-explicit-any
-  TContract extends NotificationContract<any, any>,
+  TContract extends AnyNotificationContract,
   TKind extends KindNameOf<TContract>,
-> // deno-lint-ignore no-explicit-any
- = KindDefByName<TContract, TKind> extends NotificationKindDef<any, any, any, infer TActions>
-  ? NonNullable<TActions>
+> = KindDefByName<TContract, TKind> extends
+  NotificationKindDef<string, string, JsonObject, infer TActions> ? NonNullable<TActions>
   : Readonly<Record<never, never>>;
 
 /** Extract the input type of a single action definition (`undefined` when omitted). */

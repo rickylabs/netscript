@@ -7,10 +7,10 @@
  */
 
 import {
+  type AnyNotificationContract,
   findNotificationKind,
   type KindNameOf,
   type NotificationChannel,
-  type NotificationContract,
   NotificationContractError,
   type PayloadOfKind,
   validateJsonSchema,
@@ -35,8 +35,7 @@ import type { NotificationActionHandlersMap, NotificationProjectionsMap } from '
 import { createNotificationsTelemetry, type NotificationsTelemetry } from './telemetry.ts';
 
 /** Discriminated input to {@linkcode NotificationGateway.send}. */
-// deno-lint-ignore no-explicit-any
-export type SendNotificationInput<TContract extends NotificationContract<any, any>> = {
+export type SendNotificationInput<TContract extends AnyNotificationContract> = {
   readonly [K in KindNameOf<TContract>]: {
     readonly kind: K;
     readonly idempotencyKey: string;
@@ -50,6 +49,20 @@ export type SendNotificationInput<TContract extends NotificationContract<any, an
     readonly originatedAt?: Temporal.Instant;
   };
 }[KindNameOf<TContract>];
+
+/** Runtime-validated untyped input to {@linkcode NotificationGatewaySurface.sendUnknown}. */
+export interface SendUnknownNotificationInput {
+  readonly kind: string;
+  readonly idempotencyKey: string;
+  readonly locale?: string;
+  readonly recipient: NotificationRecipient;
+  readonly channels?: readonly NotificationChannel[];
+  readonly payload: unknown;
+  readonly delivery?: DeliveryOptions;
+  readonly correlationId?: string;
+  /** Optional origination timestamp for erasure-fence checks during async topic fan-out. */
+  readonly originatedAt?: Temporal.Instant;
+}
 
 /** Receipt returned by {@linkcode NotificationGateway.send}. */
 export interface SendNotificationReceipt {
@@ -125,8 +138,7 @@ export const DEFAULT_MAX_BINDINGS_PER_CAPABILITY: number = 5;
 
 /** Options constructing a {@linkcode NotificationGateway}. */
 export interface CreateNotificationGatewayOptions<
-  // deno-lint-ignore no-explicit-any
-  TContract extends NotificationContract<any, any>,
+  TContract extends AnyNotificationContract,
 > {
   readonly contract: TContract;
   readonly projections: NotificationProjectionsMap<TContract>;
@@ -144,11 +156,11 @@ export interface CreateNotificationGatewayOptions<
   readonly maxDeliveryAttempts?: number;
 }
 
-/** Typed notification gateway surface. */
-// deno-lint-ignore no-explicit-any
-export interface NotificationGateway<TContract extends NotificationContract<any, any>> {
-  readonly send: (
-    input: SendNotificationInput<TContract>,
+/** Contract-erased runtime notification gateway surface (zero `any`). */
+export interface NotificationGatewaySurface {
+  /** Validate `kind` & `payload` at runtime against the bound contract and dispatch. */
+  readonly sendUnknown: (
+    input: SendUnknownNotificationInput,
     signal?: AbortSignal,
   ) => Promise<SendNotificationReceipt>;
   readonly invokeAction: (
@@ -174,6 +186,15 @@ export interface NotificationGateway<TContract extends NotificationContract<any,
     readonly deletedBindings: number;
     readonly cancelledOutboxIntents: number;
   }>;
+}
+
+/** Typed notification gateway surface. */
+export interface NotificationGateway<TContract extends AnyNotificationContract>
+  extends NotificationGatewaySurface {
+  readonly send: (
+    input: SendNotificationInput<TContract>,
+    signal?: AbortSignal,
+  ) => Promise<SendNotificationReceipt>;
 }
 
 /** Error thrown when an idempotency key is reused with a different normalized request payload. */
@@ -205,8 +226,7 @@ function stableJson(value: unknown): string {
 }
 
 /** Create the server-side {@linkcode NotificationGateway} bound to one contract. */
-// deno-lint-ignore no-explicit-any
-export function createNotificationGateway<TContract extends NotificationContract<any, any>>(
+export function createNotificationGateway<TContract extends AnyNotificationContract>(
   options: CreateNotificationGatewayOptions<TContract>,
 ): NotificationGateway<TContract> {
   const {
@@ -227,470 +247,476 @@ export function createNotificationGateway<TContract extends NotificationContract
 
   const providerSet = new Set(providers.map((p) => p.provider));
 
-  return {
-    send: async (input, signal) => {
-      const tenantKey = normalizeTenantKey(input.recipient.tenantKey);
-      return await telemetry.traceSend(
-        { tenantKey, kind: input.kind, recipientType: input.recipient.type },
-        async () => {
-          const now = clock.now();
-          const kindDef = findNotificationKind(contract, input.kind);
-          if (!kindDef) {
-            throw new NotificationContractError(
-              'VALIDATION_FAILED',
-              `Unknown notification kind "${input.kind}".`,
-            );
-          }
-
-          // Validate & verify JSON round-tripping
-          const validatedPayload = await validateJsonSchema(kindDef.payload, input.payload);
-
-          // Resolve immutable deadline once at acceptance (rejects calendar Duration units)
-          const immutableExpiresAt = resolveImmutableDeadline(now, input.delivery);
-
-          const categoryDef = contract.categories[kindDef.category];
-          const requestedChannels = input.channels ?? categoryDef.defaultChannels;
-          if (input.recipient.type === 'capability' && requestedChannels.includes('in_app')) {
-            throw new NotificationContractError(
-              'VALIDATION_FAILED',
-              'Capability recipients support push delivery only in Phase 1 (in_app channel is forbidden).',
-            );
-          }
-
-          // Compute canonical fingerprint binding recipient, kind, channels, and payload
-          const requestFingerprint = await sha256Hex(
-            stableJson({
-              contractVersion: contract.version,
-              kind: input.kind,
-              recipient: input.recipient,
-              channels: [...requestedChannels].sort(),
-              payload: validatedPayload,
-            }),
+  const sendUnknown = async (
+    input: SendUnknownNotificationInput,
+    signal?: AbortSignal,
+  ): Promise<SendNotificationReceipt> => {
+    const tenantKey = normalizeTenantKey(input.recipient.tenantKey);
+    return await telemetry.traceSend(
+      { tenantKey, kind: input.kind, recipientType: input.recipient.type },
+      async () => {
+        const now = clock.now();
+        const kindDef = findNotificationKind(contract, input.kind);
+        if (!kindDef) {
+          throw new NotificationContractError(
+            'VALIDATION_FAILED',
+            `Unknown notification kind "${input.kind}".`,
           );
+        }
 
-          const notificationId = `ntf_${crypto.randomUUID().replaceAll('-', '')}`;
-          const opId = `op_${crypto.randomUUID().replaceAll('-', '')}`;
+        // Validate & verify JSON round-tripping
+        const validatedPayload = await validateJsonSchema(kindDef.payload, input.payload);
 
-          // Topic fan-out is ALWAYS expanded asynchronously via outbox fanout task
-          if (input.recipient.type === 'topic') {
-            const fanoutTaskId = `fan_${crypto.randomUUID().replaceAll('-', '')}`;
-            const commitRes = await stores.unitOfWork.commitNotificationOperation(
-              {
-                opId,
-                tenantKey,
-                namespace: 'send',
-                idempotencyKey: `topic:${input.recipient.topicKey}:${input.idempotencyKey}`,
-                requestFingerprint,
-                notificationId,
-                fanoutTask: {
-                  taskId: fanoutTaskId,
-                  tenantKey,
-                  topicKey: input.recipient.topicKey,
-                  notificationId,
-                  idempotencyKey: input.idempotencyKey,
-                  payloadJson: JSON.stringify({
-                    kind: input.kind,
-                    locale: input.locale,
-                    channels: requestedChannels,
-                    payload: validatedPayload,
-                    excludeActorId: input.recipient.excludeActorId,
-                    delivery: {
-                      expiresAtIso: immutableExpiresAt.toString(),
-                      urgency: input.delivery?.urgency ?? 'normal',
-                      collapseKey: input.delivery?.collapseKey,
-                      respectQuietHours: input.delivery?.respectQuietHours ?? true,
-                      respectTenantSchedule: input.delivery?.respectTenantSchedule ?? false,
-                      deferOutsideWindow: input.delivery?.deferOutsideWindow ?? false,
-                      allowAmbiguousRetry: input.delivery?.allowAmbiguousRetry ?? false,
-                      transitSkewAllowanceSeconds: input.delivery?.transitSkewAllowanceSeconds ?? 0,
-                    },
-                    correlationId: input.correlationId,
-                  }),
-                  cursor: null,
-                  status: 'pending',
-                  version: 1,
-                  expiresAt: immutableExpiresAt,
-                  createdAt: now,
-                  updatedAt: now,
-                },
-                now,
-              },
-              signal,
-            );
-            if (commitRes.status === 'idempotency_conflict') {
-              throw new NotificationIdempotencyConflictError(commitRes.existingNotificationId);
-            }
-            return {
-              status: commitRes.status === 'duplicate_replay' ? 'duplicate_replay' : 'committed',
-              notificationId: commitRes.notificationId,
-              queuedPushCount: 0,
-              fanoutTaskId,
-            };
-          }
+        // Resolve immutable deadline once at acceptance (rejects calendar Duration units)
+        const immutableExpiresAt = resolveImmutableDeadline(now, input.delivery);
 
-          // Actor self-exclusion check for principal recipients
-          if (
-            input.recipient.type === 'principal' &&
-            input.recipient.excludeActorId &&
-            input.recipient.excludeActorId === input.recipient.principalId
-          ) {
-            return {
-              status: 'suppressed',
-              notificationId,
-              queuedPushCount: 0,
-              suppressedReason: 'actor_excluded',
-            };
-          }
+        const categoryDef = contract.categories[kindDef.category];
+        const requestedChannels = input.channels ?? categoryDef.defaultChannels;
+        if (input.recipient.type === 'capability' && requestedChannels.includes('in_app')) {
+          throw new NotificationContractError(
+            'VALIDATION_FAILED',
+            'Capability recipients support push delivery only in Phase 1 (in_app channel is forbidden).',
+          );
+        }
 
-          const recipientKey = input.recipient.type === 'principal'
-            ? await sha256Hex(`${tenantKey}:principal:${input.recipient.principalId}`)
-            : await sha256Hex(
-              JSON.stringify([
-                tenantKey,
-                'cap',
-                input.recipient.capabilityScope,
-                input.recipient.grantId,
-              ]),
-            );
+        // Compute canonical fingerprint binding recipient, kind, channels, and payload
+        const requestFingerprint = await sha256Hex(
+          stableJson({
+            contractVersion: contract.version,
+            kind: input.kind,
+            recipient: input.recipient,
+            channels: [...requestedChannels].sort(),
+            payload: validatedPayload,
+          }),
+        );
 
-          // Check erasure fence so in-flight fan-out never recreates erased recipients
-          const erasedAt = await stores.outbox.getErasureFence(tenantKey, recipientKey, signal);
-          if (
-            erasedAt &&
-            input.originatedAt &&
-            Temporal.Instant.compare(input.originatedAt, erasedAt) <= 0
-          ) {
-            return {
-              status: 'suppressed',
-              notificationId,
-              queuedPushCount: 0,
-              suppressedReason: 'erasure_fenced',
-            };
-          }
+        const notificationId = `ntf_${crypto.randomUUID().replaceAll('-', '')}`;
+        const opId = `op_${crypto.randomUUID().replaceAll('-', '')}`;
 
-          // Resolve recipient preferences & locale chain
-          const prefs = input.recipient.type === 'principal'
-            ? await stores.preferences.getPreferences(
-              { tenantKey, principalId: input.recipient.principalId, recipientKey },
-              signal,
-            )
-            : undefined;
-          const resolvedLocale = input.locale ?? prefs?.locale ?? defaultLocale;
-
-          const projFns = (projections as Record<
-            string,
+        // Topic fan-out is ALWAYS expanded asynchronously via outbox fanout task
+        if (input.recipient.type === 'topic') {
+          const fanoutTaskId = `fan_${crypto.randomUUID().replaceAll('-', '')}`;
+          const commitRes = await stores.unitOfWork.commitNotificationOperation(
             {
-              readonly inApp?: (
-                p: unknown,
-                ctx: {
-                  readonly locale: string;
-                  readonly tenantKey: string;
-                  readonly now: Temporal.Instant;
-                  readonly notificationId: string;
-                },
-              ) => {
-                readonly title: string;
-                readonly body?: string;
-                readonly href?: string;
-                readonly icon?: string;
-                readonly avatarUrl?: string;
-                readonly groupKey?: string;
-                readonly tags?: readonly string[];
-              };
-              readonly push?: (
-                p: unknown,
-                ctx: {
-                  readonly locale: string;
-                  readonly tenantKey: string;
-                  readonly now: Temporal.Instant;
-                  readonly notificationId: string;
-                },
-              ) => import('../domain/delivery/types.ts').PushProjection;
-            }
-          >)[input.kind];
-
-          const projCtx = {
-            locale: resolvedLocale,
-            tenantKey,
-            now,
-            notificationId,
-          };
-
-          const isChannelAllowedByPrefs = (channel: NotificationChannel): boolean => {
-            if (!prefs) return true;
-            if (prefs.globalMuted) return false;
-            if (prefs.channels[channel] === false) return false;
-            const catPref = prefs.categories[kindDef.category];
-            if (catPref && catPref[channel] === false) return false;
-            return true;
-          };
-
-          let inboxItem: InboxItemRecord | undefined;
-          const deliveryIntents: DeliveryIntentRecord[] = [];
-          const deliveredChannels: NotificationChannel[] = [];
-
-          // 1. In-App Inbox projection
-          if (
-            input.recipient.type === 'principal' &&
-            requestedChannels.includes('in_app') &&
-            projFns?.inApp &&
-            isChannelAllowedByPrefs('in_app')
-          ) {
-            const inApp = projFns.inApp(validatedPayload, projCtx);
-            if (inApp.href) {
-              const safeHref = resolveSafeAppUrl(inApp.href, appOrigin);
-              if (!safeHref.valid) {
-                throw new NotificationContractError(
-                  'VALIDATION_FAILED',
-                  `Unsafe in-app href rejected: ${safeHref.reason}`,
-                );
-              }
-            }
-            const isSafeMediaUrl = (raw: string): boolean => {
-              const trimmed = raw.trim();
-              if (!trimmed || trimmed.startsWith('//')) return false;
-              const sameOrigin = resolveSafeAppUrl(trimmed, appOrigin);
-              if (sameOrigin.valid) return true;
-              try {
-                const parsed = new URL(trimmed);
-                return parsed.protocol === 'https:' &&
-                  parsed.username.length === 0 &&
-                  parsed.password.length === 0;
-              } catch {
-                return false;
-              }
-            };
-            if (inApp.avatarUrl !== undefined && !isSafeMediaUrl(inApp.avatarUrl)) {
-              throw new NotificationContractError(
-                'VALIDATION_FAILED',
-                'Unsafe in-app avatarUrl rejected: expected https: or same-origin URL without credentials.',
-              );
-            }
-            if (
-              inApp.icon !== undefined &&
-              (inApp.icon.includes(':') || inApp.icon.startsWith('/')) &&
-              !isSafeMediaUrl(inApp.icon)
-            ) {
-              throw new NotificationContractError(
-                'VALIDATION_FAILED',
-                'Unsafe in-app icon URL rejected: expected https: or same-origin URL without credentials.',
-              );
-            }
-            const actions: InboxItemActionRecord[] | undefined = kindDef.actions
-              ? Object.entries(
-                kindDef.actions as Readonly<
-                  Record<string, import('../contract/types.ts').AnyNotificationActionDef>
-                >,
-              ).map(([id, def]) => ({
-                id,
-                label: def.label,
-                style: def.style,
-                ...(def.confirm !== undefined ? { confirm: def.confirm } : {}),
-                state: 'idle' as const,
-              }))
-              : undefined;
-
-            deliveredChannels.push('in_app');
-            inboxItem = {
-              id: notificationId,
-              version: 1,
+              opId,
               tenantKey,
-              recipientKey,
-              principalId: input.recipient.principalId,
-              contractVersion: contract.version,
-              kind: input.kind,
-              category: kindDef.category,
-              severity: kindDef.severity,
-              title: inApp.title,
-              ...(inApp.body !== undefined ? { body: inApp.body } : {}),
-              ...(inApp.href !== undefined ? { href: inApp.href } : {}),
-              ...(inApp.icon !== undefined ? { icon: inApp.icon } : {}),
-              ...(inApp.avatarUrl !== undefined ? { avatarUrl: inApp.avatarUrl } : {}),
-              ...(inApp.groupKey !== undefined ? { groupKey: inApp.groupKey } : {}),
-              ...(inApp.tags !== undefined ? { tags: inApp.tags } : {}),
-              payload: validatedPayload as Readonly<Record<string, unknown>>,
-              ...(actions && actions.length > 0 ? { actions } : {}),
-              deliveredChannels,
-              createdAt: now,
-              seenAt: null,
-              readAt: null,
-              archivedAt: null,
-              snoozedUntil: null,
-              updatedAt: now,
-            };
-          }
-
-          // 2. Push channel intents
-          let pushSuppressedReason: string | undefined;
-          if (requestedChannels.includes('push') && projFns?.push) {
-            if (!isChannelAllowedByPrefs('push')) {
-              pushSuppressedReason = 'preference_opted_out';
-            } else if (
-              input.recipient.type === 'principal' &&
-              presence &&
-              await presence.isSurfaceVisible(
-                {
-                  tenantKey,
-                  principalId: input.recipient.principalId,
-                  href: inboxItem?.href,
-                  now,
-                },
-                signal,
-              )
-            ) {
-              pushSuppressedReason = 'visible_surface_suppressed';
-            } else {
-              const budget = rateBudget
-                ? await rateBudget.checkAndConsume(
-                  { tenantKey, recipientKey, channel: 'push', now },
-                  signal,
-                )
-                : { allowed: true as const };
-
-              if (!budget.allowed) {
-                pushSuppressedReason = 'rate_budget_exceeded';
-              } else {
-                const pushProj = projFns.push(validatedPayload, projCtx);
-                let normalizedPushProj = pushProj;
-                if (pushProj.mode === 'declarative') {
-                  const safeNav = resolveSafeAppUrl(pushProj.navigate, appOrigin);
-                  if (!safeNav.valid) {
-                    throw new NotificationContractError(
-                      'VALIDATION_FAILED',
-                      `Unsafe Declarative Web Push navigate URL rejected: ${safeNav.reason}`,
-                    );
-                  }
-                  normalizedPushProj = { ...pushProj, navigate: safeNav.href };
-                } else if (pushProj.navigate) {
-                  const safeNav = resolveSafeAppUrl(pushProj.navigate, appOrigin);
-                  if (!safeNav.valid) {
-                    throw new NotificationContractError(
-                      'VALIDATION_FAILED',
-                      `Unsafe push navigate URL rejected: ${safeNav.reason}`,
-                    );
-                  }
-                  normalizedPushProj = { ...pushProj, navigate: safeNav.href };
-                }
-
-                const ownerLookup = input.recipient.type === 'principal'
-                  ? { type: 'principal' as const, principalId: input.recipient.principalId }
-                  : {
-                    type: 'capability' as const,
-                    capabilityScope: input.recipient.capabilityScope,
-                    grantId: input.recipient.grantId,
-                  };
-
-                const bindings = await stores.targets.listActiveBindingsForOwner(
-                  tenantKey,
-                  ownerLookup,
-                  signal,
-                );
-                const preferredId = input.recipient.type === 'principal'
-                  ? input.recipient.preferredBindingId
-                  : undefined;
-                const selectedBindings = preferredId
-                  ? bindings.filter((b) => b.binding.id === preferredId)
-                  : bindings;
-
-                for (const { binding, endpoint } of selectedBindings) {
-                  if (!providerSet.has(endpoint.provider)) continue;
-                  const deliveryId = await sha256Hex(
-                    `${notificationId}:${endpoint.id}:${endpoint.generation}:${binding.id}`,
-                  );
-                  deliveryIntents.push({
-                    deliveryId,
-                    notificationId,
-                    idempotencyKey: input.idempotencyKey,
-                    tenantKey,
-                    bindingId: binding.id,
-                    bindingVersion: binding.version,
-                    endpointId: endpoint.id,
-                    endpointGeneration: endpoint.generation,
-                    provider: endpoint.provider,
-                    credentialVersion: endpoint.credentialVersion,
-                    payload: normalizedPushProj,
+              namespace: 'send',
+              idempotencyKey: `topic:${input.recipient.topicKey}:${input.idempotencyKey}`,
+              requestFingerprint,
+              notificationId,
+              fanoutTask: {
+                taskId: fanoutTaskId,
+                tenantKey,
+                topicKey: input.recipient.topicKey,
+                notificationId,
+                idempotencyKey: input.idempotencyKey,
+                payloadJson: JSON.stringify({
+                  kind: input.kind,
+                  locale: input.locale,
+                  channels: requestedChannels,
+                  payload: validatedPayload,
+                  excludeActorId: input.recipient.excludeActorId,
+                  delivery: {
+                    expiresAtIso: immutableExpiresAt.toString(),
                     urgency: input.delivery?.urgency ?? 'normal',
-                    ...(input.delivery?.collapseKey
-                      ? { collapseKey: input.delivery.collapseKey }
-                      : {}),
-                    ...(input.correlationId ? { correlationId: input.correlationId } : {}),
-                    expiresAt: immutableExpiresAt,
+                    collapseKey: input.delivery?.collapseKey,
                     respectQuietHours: input.delivery?.respectQuietHours ?? true,
                     respectTenantSchedule: input.delivery?.respectTenantSchedule ?? false,
                     deferOutsideWindow: input.delivery?.deferOutsideWindow ?? false,
                     allowAmbiguousRetry: input.delivery?.allowAmbiguousRetry ?? false,
                     transitSkewAllowanceSeconds: input.delivery?.transitSkewAllowanceSeconds ?? 0,
-                    status: 'pending',
-                    attemptVersion: 1,
-                    attemptCount: 0,
-                    maxAttempts: maxDeliveryAttempts,
-                    nextAttemptAt: now,
-                    createdAt: now,
-                    updatedAt: now,
-                  });
-                }
-
-                if (deliveryIntents.length > 0 && inboxItem) {
-                  deliveredChannels.push('push');
-                  inboxItem = { ...inboxItem, deliveredChannels: [...deliveredChannels] };
-                }
-              }
-            }
-          }
-
-          if (!inboxItem && deliveryIntents.length === 0) {
-            return {
-              status: 'suppressed',
-              notificationId,
-              queuedPushCount: 0,
-              suppressedReason: pushSuppressedReason ?? 'no_eligible_channels',
-            };
-          }
-
-          const commitRes = await stores.unitOfWork.commitNotificationOperation(
-            {
-              opId,
-              tenantKey,
-              recipientKey,
-              namespace: 'send',
-              idempotencyKey: `${recipientKey}:${input.idempotencyKey}`,
-              requestFingerprint,
-              notificationId,
-              ...(inboxItem ? { inboxItem } : {}),
-              ...(deliveryIntents.length > 0 ? { deliveryIntents } : {}),
+                  },
+                  correlationId: input.correlationId,
+                }),
+                cursor: null,
+                status: 'pending',
+                version: 1,
+                expiresAt: immutableExpiresAt,
+                createdAt: now,
+                updatedAt: now,
+              },
               now,
             },
             signal,
           );
-
           if (commitRes.status === 'idempotency_conflict') {
             throw new NotificationIdempotencyConflictError(commitRes.existingNotificationId);
           }
-
-          if (commitRes.status === 'committed' && inboxItem && eventPublisher) {
-            await eventPublisher.publish(
-              {
-                tenantKey,
-                recipientKey,
-                type: 'notification.created',
-                notificationId: inboxItem.id,
-                item: inboxItem,
-                recordedAt: now,
-              },
-              signal,
-            );
-          }
-
           return {
             status: commitRes.status === 'duplicate_replay' ? 'duplicate_replay' : 'committed',
             notificationId: commitRes.notificationId,
-            ...(inboxItem ? { inboxItemId: inboxItem.id } : {}),
-            queuedPushCount: deliveryIntents.length,
-            ...(pushSuppressedReason ? { pushSuppressedReason } : {}),
+            queuedPushCount: 0,
+            fanoutTaskId,
           };
-        },
-      );
-    },
+        }
+
+        // Actor self-exclusion check for principal recipients
+        if (
+          input.recipient.type === 'principal' &&
+          input.recipient.excludeActorId &&
+          input.recipient.excludeActorId === input.recipient.principalId
+        ) {
+          return {
+            status: 'suppressed',
+            notificationId,
+            queuedPushCount: 0,
+            suppressedReason: 'actor_excluded',
+          };
+        }
+
+        const recipientKey = input.recipient.type === 'principal'
+          ? await sha256Hex(`${tenantKey}:principal:${input.recipient.principalId}`)
+          : await sha256Hex(
+            JSON.stringify([
+              tenantKey,
+              'cap',
+              input.recipient.capabilityScope,
+              input.recipient.grantId,
+            ]),
+          );
+
+        // Check erasure fence so in-flight fan-out never recreates erased recipients
+        const erasedAt = await stores.outbox.getErasureFence(tenantKey, recipientKey, signal);
+        if (
+          erasedAt &&
+          input.originatedAt &&
+          Temporal.Instant.compare(input.originatedAt, erasedAt) <= 0
+        ) {
+          return {
+            status: 'suppressed',
+            notificationId,
+            queuedPushCount: 0,
+            suppressedReason: 'erasure_fenced',
+          };
+        }
+
+        // Resolve recipient preferences & locale chain
+        const prefs = input.recipient.type === 'principal'
+          ? await stores.preferences.getPreferences(
+            { tenantKey, principalId: input.recipient.principalId, recipientKey },
+            signal,
+          )
+          : undefined;
+        const resolvedLocale = input.locale ?? prefs?.locale ?? defaultLocale;
+
+        const projFns = (projections as Record<
+          string,
+          {
+            readonly inApp?: (
+              p: unknown,
+              ctx: {
+                readonly locale: string;
+                readonly tenantKey: string;
+                readonly now: Temporal.Instant;
+                readonly notificationId: string;
+              },
+            ) => {
+              readonly title: string;
+              readonly body?: string;
+              readonly href?: string;
+              readonly icon?: string;
+              readonly avatarUrl?: string;
+              readonly groupKey?: string;
+              readonly tags?: readonly string[];
+            };
+            readonly push?: (
+              p: unknown,
+              ctx: {
+                readonly locale: string;
+                readonly tenantKey: string;
+                readonly now: Temporal.Instant;
+                readonly notificationId: string;
+              },
+            ) => import('../domain/delivery/types.ts').PushProjection;
+          }
+        >)[input.kind];
+
+        const projCtx = {
+          locale: resolvedLocale,
+          tenantKey,
+          now,
+          notificationId,
+        };
+
+        const isChannelAllowedByPrefs = (channel: NotificationChannel): boolean => {
+          if (!prefs) return true;
+          if (prefs.globalMuted) return false;
+          if (prefs.channels[channel] === false) return false;
+          const catPref = prefs.categories[kindDef.category];
+          if (catPref && catPref[channel] === false) return false;
+          return true;
+        };
+
+        let inboxItem: InboxItemRecord | undefined;
+        const deliveryIntents: DeliveryIntentRecord[] = [];
+        const deliveredChannels: NotificationChannel[] = [];
+
+        // 1. In-App Inbox projection
+        if (
+          input.recipient.type === 'principal' &&
+          requestedChannels.includes('in_app') &&
+          projFns?.inApp &&
+          isChannelAllowedByPrefs('in_app')
+        ) {
+          const inApp = projFns.inApp(validatedPayload, projCtx);
+          if (inApp.href) {
+            const safeHref = resolveSafeAppUrl(inApp.href, appOrigin);
+            if (!safeHref.valid) {
+              throw new NotificationContractError(
+                'VALIDATION_FAILED',
+                `Unsafe in-app href rejected: ${safeHref.reason}`,
+              );
+            }
+          }
+          const isSafeMediaUrl = (raw: string): boolean => {
+            const trimmed = raw.trim();
+            if (!trimmed || trimmed.startsWith('//')) return false;
+            const sameOrigin = resolveSafeAppUrl(trimmed, appOrigin);
+            if (sameOrigin.valid) return true;
+            try {
+              const parsed = new URL(trimmed);
+              return parsed.protocol === 'https:' &&
+                parsed.username.length === 0 &&
+                parsed.password.length === 0;
+            } catch {
+              return false;
+            }
+          };
+          if (inApp.avatarUrl !== undefined && !isSafeMediaUrl(inApp.avatarUrl)) {
+            throw new NotificationContractError(
+              'VALIDATION_FAILED',
+              'Unsafe in-app avatarUrl rejected: expected https: or same-origin URL without credentials.',
+            );
+          }
+          if (
+            inApp.icon !== undefined &&
+            (inApp.icon.includes(':') || inApp.icon.startsWith('/')) &&
+            !isSafeMediaUrl(inApp.icon)
+          ) {
+            throw new NotificationContractError(
+              'VALIDATION_FAILED',
+              'Unsafe in-app icon URL rejected: expected https: or same-origin URL without credentials.',
+            );
+          }
+          const actions: InboxItemActionRecord[] | undefined = kindDef.actions
+            ? Object.entries(
+              kindDef.actions as Readonly<
+                Record<string, import('../contract/types.ts').AnyNotificationActionDef>
+              >,
+            ).map(([id, def]) => ({
+              id,
+              label: def.label,
+              style: def.style,
+              ...(def.confirm !== undefined ? { confirm: def.confirm } : {}),
+              state: 'idle' as const,
+            }))
+            : undefined;
+
+          deliveredChannels.push('in_app');
+          inboxItem = {
+            id: notificationId,
+            version: 1,
+            tenantKey,
+            recipientKey,
+            principalId: input.recipient.principalId,
+            contractVersion: contract.version,
+            kind: input.kind,
+            category: kindDef.category,
+            severity: kindDef.severity,
+            title: inApp.title,
+            ...(inApp.body !== undefined ? { body: inApp.body } : {}),
+            ...(inApp.href !== undefined ? { href: inApp.href } : {}),
+            ...(inApp.icon !== undefined ? { icon: inApp.icon } : {}),
+            ...(inApp.avatarUrl !== undefined ? { avatarUrl: inApp.avatarUrl } : {}),
+            ...(inApp.groupKey !== undefined ? { groupKey: inApp.groupKey } : {}),
+            ...(inApp.tags !== undefined ? { tags: inApp.tags } : {}),
+            payload: validatedPayload as Readonly<Record<string, unknown>>,
+            ...(actions && actions.length > 0 ? { actions } : {}),
+            deliveredChannels,
+            createdAt: now,
+            seenAt: null,
+            readAt: null,
+            archivedAt: null,
+            snoozedUntil: null,
+            updatedAt: now,
+          };
+        }
+
+        // 2. Push channel intents
+        let pushSuppressedReason: string | undefined;
+        if (requestedChannels.includes('push') && projFns?.push) {
+          if (!isChannelAllowedByPrefs('push')) {
+            pushSuppressedReason = 'preference_opted_out';
+          } else if (
+            input.recipient.type === 'principal' &&
+            presence &&
+            await presence.isSurfaceVisible(
+              {
+                tenantKey,
+                principalId: input.recipient.principalId,
+                href: inboxItem?.href,
+                now,
+              },
+              signal,
+            )
+          ) {
+            pushSuppressedReason = 'visible_surface_suppressed';
+          } else {
+            const budget = rateBudget
+              ? await rateBudget.checkAndConsume(
+                { tenantKey, recipientKey, channel: 'push', now },
+                signal,
+              )
+              : { allowed: true as const };
+
+            if (!budget.allowed) {
+              pushSuppressedReason = 'rate_budget_exceeded';
+            } else {
+              const pushProj = projFns.push(validatedPayload, projCtx);
+              let normalizedPushProj = pushProj;
+              if (pushProj.mode === 'declarative') {
+                const safeNav = resolveSafeAppUrl(pushProj.navigate, appOrigin);
+                if (!safeNav.valid) {
+                  throw new NotificationContractError(
+                    'VALIDATION_FAILED',
+                    `Unsafe Declarative Web Push navigate URL rejected: ${safeNav.reason}`,
+                  );
+                }
+                normalizedPushProj = { ...pushProj, navigate: safeNav.href };
+              } else if (pushProj.navigate) {
+                const safeNav = resolveSafeAppUrl(pushProj.navigate, appOrigin);
+                if (!safeNav.valid) {
+                  throw new NotificationContractError(
+                    'VALIDATION_FAILED',
+                    `Unsafe push navigate URL rejected: ${safeNav.reason}`,
+                  );
+                }
+                normalizedPushProj = { ...pushProj, navigate: safeNav.href };
+              }
+
+              const ownerLookup = input.recipient.type === 'principal'
+                ? { type: 'principal' as const, principalId: input.recipient.principalId }
+                : {
+                  type: 'capability' as const,
+                  capabilityScope: input.recipient.capabilityScope,
+                  grantId: input.recipient.grantId,
+                };
+
+              const bindings = await stores.targets.listActiveBindingsForOwner(
+                tenantKey,
+                ownerLookup,
+                signal,
+              );
+              const preferredId = input.recipient.type === 'principal'
+                ? input.recipient.preferredBindingId
+                : undefined;
+              const selectedBindings = preferredId
+                ? bindings.filter((b) => b.binding.id === preferredId)
+                : bindings;
+
+              for (const { binding, endpoint } of selectedBindings) {
+                if (!providerSet.has(endpoint.provider)) continue;
+                const deliveryId = await sha256Hex(
+                  `${notificationId}:${endpoint.id}:${endpoint.generation}:${binding.id}`,
+                );
+                deliveryIntents.push({
+                  deliveryId,
+                  notificationId,
+                  idempotencyKey: input.idempotencyKey,
+                  tenantKey,
+                  bindingId: binding.id,
+                  bindingVersion: binding.version,
+                  endpointId: endpoint.id,
+                  endpointGeneration: endpoint.generation,
+                  provider: endpoint.provider,
+                  credentialVersion: endpoint.credentialVersion,
+                  payload: normalizedPushProj,
+                  urgency: input.delivery?.urgency ?? 'normal',
+                  ...(input.delivery?.collapseKey
+                    ? { collapseKey: input.delivery.collapseKey }
+                    : {}),
+                  ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+                  expiresAt: immutableExpiresAt,
+                  respectQuietHours: input.delivery?.respectQuietHours ?? true,
+                  respectTenantSchedule: input.delivery?.respectTenantSchedule ?? false,
+                  deferOutsideWindow: input.delivery?.deferOutsideWindow ?? false,
+                  allowAmbiguousRetry: input.delivery?.allowAmbiguousRetry ?? false,
+                  transitSkewAllowanceSeconds: input.delivery?.transitSkewAllowanceSeconds ?? 0,
+                  status: 'pending',
+                  attemptVersion: 1,
+                  attemptCount: 0,
+                  maxAttempts: maxDeliveryAttempts,
+                  nextAttemptAt: now,
+                  createdAt: now,
+                  updatedAt: now,
+                });
+              }
+
+              if (deliveryIntents.length > 0 && inboxItem) {
+                deliveredChannels.push('push');
+                inboxItem = { ...inboxItem, deliveredChannels: [...deliveredChannels] };
+              }
+            }
+          }
+        }
+
+        if (!inboxItem && deliveryIntents.length === 0) {
+          return {
+            status: 'suppressed',
+            notificationId,
+            queuedPushCount: 0,
+            suppressedReason: pushSuppressedReason ?? 'no_eligible_channels',
+          };
+        }
+
+        const commitRes = await stores.unitOfWork.commitNotificationOperation(
+          {
+            opId,
+            tenantKey,
+            recipientKey,
+            namespace: 'send',
+            idempotencyKey: `${recipientKey}:${input.idempotencyKey}`,
+            requestFingerprint,
+            notificationId,
+            ...(inboxItem ? { inboxItem } : {}),
+            ...(deliveryIntents.length > 0 ? { deliveryIntents } : {}),
+            now,
+          },
+          signal,
+        );
+
+        if (commitRes.status === 'idempotency_conflict') {
+          throw new NotificationIdempotencyConflictError(commitRes.existingNotificationId);
+        }
+
+        if (commitRes.status === 'committed' && inboxItem && eventPublisher) {
+          await eventPublisher.publish(
+            {
+              tenantKey,
+              recipientKey,
+              type: 'notification.created',
+              notificationId: inboxItem.id,
+              item: inboxItem,
+              recordedAt: now,
+            },
+            signal,
+          );
+        }
+
+        return {
+          status: commitRes.status === 'duplicate_replay' ? 'duplicate_replay' : 'committed',
+          notificationId: commitRes.notificationId,
+          ...(inboxItem ? { inboxItemId: inboxItem.id } : {}),
+          queuedPushCount: deliveryIntents.length,
+          ...(pushSuppressedReason ? { pushSuppressedReason } : {}),
+        };
+      },
+    );
+  };
+
+  return {
+    send: (input, signal) => sendUnknown(input, signal),
+    sendUnknown,
 
     invokeAction: async (input, signal) => {
       const tenantKey = normalizeTenantKey(input.tenantKey);

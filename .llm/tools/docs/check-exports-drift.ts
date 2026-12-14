@@ -115,6 +115,54 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'plugin-notifications-core',
+    packagePath: 'packages/plugin-notifications-core',
+    docPath: 'docs/site/reference/plugin-notifications-core/index.md',
+    packageName: '@netscript/plugin-notifications-core',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint for contract, SDK, server, KV adapter, DevTools, and testing; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
+    name: 'push-webpush',
+    packagePath: 'packages/push-webpush',
+    docPath: 'docs/site/reference/push-webpush/index.md',
+    packageName: '@netscript/push-webpush',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint for W3C Web Push RFC 8030/8291/8292 delivery, crypto helpers, and testing; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
+    name: 'push-fcm',
+    packagePath: 'packages/push-fcm',
+    docPath: 'docs/site/reference/push-fcm/index.md',
+    packageName: '@netscript/push-fcm',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint for FCM HTTP v1 delivery, RS256 OAuth2 auth, and testing; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
+    name: 'plugin-notifications',
+    packagePath: 'plugins/notifications',
+    docPath: 'docs/site/reference/plugin-notifications/index.md',
+    packageName: '@netscript/plugin-notifications',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint and environment variable for the thin notifications plugin, service, processor, DevTools, and MCP App inspector; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
     name: 'ai',
     packagePath: 'packages/ai',
     docPath: 'docs/site/reference/ai/index.md',

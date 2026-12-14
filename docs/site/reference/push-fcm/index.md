@@ -17,8 +17,7 @@ classification with zero npm runtime dependencies.
 
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
-| `@netscript/push-fcm` | `./mod.ts` | Production `createFcmProvider`, `FcmTargetAddress`, `FcmServiceAccountCredentials`, and reserved data-key guards. |
-| `@netscript/push-fcm/domain` | `./src/domain/mod.ts` | `FcmTargetAddressSchema`, `FcmErrorCode`, and FCM wire constants. |
+| `@netscript/push-fcm` | `./mod.ts` | Production `createFcmProvider`, `FcmTargetAddress`, `FcmTargetAddressSchema`, `FcmServiceAccountCredentials`, and reserved data-key guards. |
 | `@netscript/push-fcm/testing` | `./src/testing/mod.ts` | Test-only `createTestFcmProvider` targeting local loopback OAuth2 and FCM mock servers. |
 
 ## Related packages

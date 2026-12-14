@@ -39,8 +39,10 @@ export type {
   InvokeNotificationActionInput,
   InvokeNotificationActionResult,
   NotificationGateway,
+  NotificationGatewaySurface,
   SendNotificationInput,
   SendNotificationReceipt,
+  SendUnknownNotificationInput,
 } from './gateway.ts';
 
 export { createNotificationProcessor } from './processor.ts';

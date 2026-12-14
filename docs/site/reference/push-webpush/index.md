@@ -16,9 +16,8 @@ relay transport with zero npm runtime dependencies.
 
 | Export | Entrypoint | Purpose |
 | --- | --- | --- |
-| `@netscript/push-webpush` | `./mod.ts` | Production `createWebPushProvider`, VAPID key generation/validation, relay allowlist constants, and `IpPinnedRelayTransport` contract. |
+| `@netscript/push-webpush` | `./mod.ts` | Production `createWebPushProvider`, VAPID key generation/validation, `WebPushAddressSchema`, `DEFAULT_WEBPUSH_RELAY_ALLOWLIST`, and `IpPinnedRelayTransport` contract. |
 | `@netscript/push-webpush/crypto` | `./src/crypto/mod.ts` | Pure WebCrypto RFC 8291 `encryptWebPushPayload` / `decryptWebPushPayload` and RFC 8292 VAPID signing/verification + JWT cache. |
-| `@netscript/push-webpush/domain` | `./src/domain/mod.ts` | `WebPushAddressSchema`, `DEFAULT_WEBPUSH_RELAY_ALLOWLIST`, and payload size constants. |
 | `@netscript/push-webpush/testing` | `./src/testing/mod.ts` | Test-only `createTestWebPushProvider` permitting loopback mock relays while enforcing RFC 8291 and RFC 8292. |
 
 ## Related packages

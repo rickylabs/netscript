@@ -27,7 +27,7 @@ import type {
   TargetAuthorityVerifierPort,
 } from '@netscript/plugin-notifications-core/ports/security';
 import type { NotificationStores } from '@netscript/plugin-notifications-core/ports/stores';
-import type { NotificationGateway } from '@netscript/plugin-notifications-core/server';
+import type { NotificationGatewaySurface } from '@netscript/plugin-notifications-core/server';
 import { createFcmProvider } from '@netscript/push-fcm';
 import { createWebPushProvider } from '@netscript/push-webpush';
 import type { StreamProxyClockPort } from '@netscript/plugin-streams-core/proxy';
@@ -106,8 +106,7 @@ export interface CreateNotificationsServiceAppOptions {
   /** Optional rate-budget port (defaults to KV-backed `createKvNotificationRateBudget`). */
   readonly rateBudget?: NotificationRateBudgetPort;
   /** Optional notification gateway (defaults to `createDefaultNotificationsGateway`). */
-  // deno-lint-ignore no-explicit-any
-  readonly gateway?: NotificationGateway<any>;
+  readonly gateway?: NotificationGatewaySurface;
   /** Application origin for default gateway URL validation (default `'https://app.local'`). */
   readonly appOrigin?: string;
   /** Maximum active bindings per principal (default `20`). */

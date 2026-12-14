@@ -23,7 +23,7 @@ import type { NotificationStores } from '@netscript/plugin-notifications-core/po
 import {
   createKvCircuitBreaker,
   createNotificationProcessor,
-  type NotificationGateway,
+  type NotificationGatewaySurface,
   type NotificationProcessor,
 } from '@netscript/plugin-notifications-core/server';
 import {
@@ -68,8 +68,7 @@ export interface CreateNotificationsProcessorRuntimeOptions {
   /** Authoritative live verifier (REQUIRED for `/health` readiness & loop start; fail-closed if omitted). */
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
   /** Optional notification gateway wired into `fanout.expand` subscriber dispatch (`H5`). */
-  // deno-lint-ignore no-explicit-any
-  readonly gateway?: NotificationGateway<any>;
+  readonly gateway?: NotificationGatewaySurface;
   /** Optional explicit Durable Streams publisher for snooze resurface events. */
   readonly eventPublisher?: ReturnType<typeof createNotificationsStreamsPublisher>;
   /** Optional structured logger for isolated processor loop and intent warnings. */
@@ -139,7 +138,7 @@ export function createNotificationsProcessorRuntime(
             };
             readonly correlationId?: string;
           };
-          await options.gateway!.send(
+          await options.gateway!.sendUnknown(
             {
               kind: parsed.kind,
               idempotencyKey: entry.idempotencyKey,

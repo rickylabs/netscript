@@ -146,8 +146,8 @@ export function createNotificationsStreamsPublisher(
     publish: async (event) => {
       const streamPath = buildRecipientInboxStreamPath(event.tenantKey, event.recipientKey);
       const producer = getOrCreateProducer(streamPath);
-      const wireItem = event.item
-        ? (projectWireInboxItem(event.item) as unknown as Record<string, unknown>)
+      const wireItem: Record<string, unknown> | undefined = event.item
+        ? { ...projectWireInboxItem(event.item) }
         : undefined;
       producer.upsert('inboxEvent', {
         id: `${event.type}:${

@@ -8,8 +8,8 @@
 import type {
   ActionInputOf,
   ActionsOfKind,
+  AnyNotificationContract,
   KindNameOf,
-  NotificationContract,
   PayloadOfKind,
 } from '../contract/types.ts';
 import type {
@@ -32,8 +32,7 @@ import type {
 } from '../domain/target/types.ts';
 
 /** Per-kind server-side channel projections map derived from a {@linkcode NotificationContract}. */
-// deno-lint-ignore no-explicit-any
-export type NotificationProjectionsMap<TContract extends NotificationContract<any, any>> = {
+export type NotificationProjectionsMap<TContract extends AnyNotificationContract> = {
   readonly [K in KindNameOf<TContract>]: {
     readonly inApp?: (
       payload: PayloadOfKind<TContract, K>,
@@ -47,8 +46,7 @@ export type NotificationProjectionsMap<TContract extends NotificationContract<an
 };
 
 /** Bind server-only channel projections (`inApp`, `push`) to a browser-safe contract. */
-// deno-lint-ignore no-explicit-any
-export function defineNotificationProjections<TContract extends NotificationContract<any, any>>(
+export function defineNotificationProjections<TContract extends AnyNotificationContract>(
   _contract: TContract,
   projections: NotificationProjectionsMap<TContract>,
 ): NotificationProjectionsMap<TContract> {
@@ -80,8 +78,7 @@ export type NotificationActionHandler<TPayload, TInput> = (
 ) => Promise<NotificationActionResult> | NotificationActionResult;
 
 /** Per-kind, per-action handler map derived from a {@linkcode NotificationContract}. */
-// deno-lint-ignore no-explicit-any
-export type NotificationActionHandlersMap<TContract extends NotificationContract<any, any>> = {
+export type NotificationActionHandlersMap<TContract extends AnyNotificationContract> = {
   readonly [K in KindNameOf<TContract>]: {
     readonly [A in keyof ActionsOfKind<TContract, K>]: NotificationActionHandler<
       PayloadOfKind<TContract, K>,
@@ -91,8 +88,7 @@ export type NotificationActionHandlersMap<TContract extends NotificationContract
 };
 
 /** Bind server-only action handlers to every action declared on a contract. */
-// deno-lint-ignore no-explicit-any
-export function defineNotificationActionHandlers<TContract extends NotificationContract<any, any>>(
+export function defineNotificationActionHandlers<TContract extends AnyNotificationContract>(
   _contract: TContract,
   handlers: NotificationActionHandlersMap<TContract>,
 ): NotificationActionHandlersMap<TContract> {

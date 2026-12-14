@@ -34,7 +34,7 @@ import type { NotificationStores } from '@netscript/plugin-notifications-core/po
 import {
   DEFAULT_MAX_BINDINGS_PER_CAPABILITY,
   DEFAULT_MAX_BINDINGS_PER_PRINCIPAL,
-  type NotificationGateway,
+  type NotificationGatewaySurface,
   NotificationIdempotencyConflictError,
   projectWireInboxItem,
   projectWireLedgerEntry,
@@ -64,8 +64,7 @@ export interface NotificationsRouterContext {
   /** Optional rate-budget port enforced on test sends & capability enrollment (`S-H4`). */
   readonly rateBudget?: NotificationRateBudgetPort;
   /** Optional notification gateway wired for `dispatch`, `invokeAction`, and test sends. */
-  // deno-lint-ignore no-explicit-any
-  readonly gateway?: NotificationGateway<any>;
+  readonly gateway?: NotificationGatewaySurface;
   /** Maximum bindings per principal (default `20`). */
   readonly maxBindingsPerPrincipal: number;
   /** Maximum bindings per capability grant (default `5`). */
@@ -1151,13 +1150,13 @@ const notificationsHandlers = {
     }
 
     try {
-      const receipt = await context.gateway.send({
+      const receipt = await context.gateway.sendUnknown({
         kind: input.kind,
         idempotencyKey: input.idempotencyKey,
         ...(input.locale ? { locale: input.locale } : {}),
         recipient: pinnedRecipient,
         ...(input.channels ? { channels: input.channels } : {}),
-        payload: input.payload as never,
+        payload: input.payload,
         ...(deliveryOptions ? { delivery: deliveryOptions } : {}),
       });
       return {

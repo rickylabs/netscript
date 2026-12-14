@@ -7,6 +7,8 @@
  */
 
 import {
+  type AnyNotificationContract,
+  type AnyNotificationKindDef,
   assertJsonRoundTrippable,
   type JsonObject,
   type JsonRoundTripSchema,
@@ -27,6 +29,8 @@ export type {
   ActionInputOf,
   ActionsOfKind,
   AnyNotificationActionDef,
+  AnyNotificationContract,
+  AnyNotificationKindDef,
   JsonObject,
   JsonPrimitive,
   JsonRoundTripSchema,
@@ -81,8 +85,7 @@ export function defineNotificationKind<
  */
 export function defineNotificationContract<
   const TCategories extends Readonly<Record<string, NotificationCategoryDef>>,
-  // deno-lint-ignore no-explicit-any
-  const TKinds extends readonly NotificationKindDef<string, keyof TCategories & string, any, any>[],
+  const TKinds extends readonly AnyNotificationKindDef<keyof TCategories & string>[],
 >(
   def: NotificationContract<TCategories, TKinds>,
 ): NotificationContract<TCategories, TKinds> {
@@ -118,19 +121,14 @@ export function defineNotificationContract<
   return Object.freeze({
     version: def.version,
     categories: Object.freeze({ ...def.categories }),
-    kinds: Object.freeze([...def.kinds]) as unknown as TKinds,
+    kinds: Object.freeze(def.kinds),
   });
 }
 
 /** Find a kind definition by name on a contract, returning `undefined` for unknown kinds. */
 export function findNotificationKind(
-  // deno-lint-ignore no-explicit-any
-  contract: NotificationContract<any, any>,
+  contract: AnyNotificationContract,
   kind: string,
-  // deno-lint-ignore no-explicit-any
-): NotificationKindDef<string, string, any, any> | undefined {
-  // deno-lint-ignore no-explicit-any
-  return contract.kinds.find((candidate: NotificationKindDef<string, string, any, any>) =>
-    candidate.kind === kind
-  );
+): AnyNotificationKindDef | undefined {
+  return contract.kinds.find((candidate: AnyNotificationKindDef) => candidate.kind === kind);
 }

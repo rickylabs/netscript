@@ -11,9 +11,9 @@
  */
 
 import {
+  type AnyNotificationContract,
   findNotificationKind,
   type KindNameOf,
-  type NotificationContract,
   type PayloadOfKind,
 } from '../contract/mod.ts';
 
@@ -59,8 +59,7 @@ export interface UnknownInboxNotificationItem extends SdkInboxNotificationItemBa
 }
 
 /** Discriminated union of contract-validated inbox items plus `'__unknown__'` fallback. */
-// deno-lint-ignore no-explicit-any
-export type TypedInboxItem<TContract extends NotificationContract<any, any>> =
+export type TypedInboxItem<TContract extends AnyNotificationContract> =
   | {
     readonly [K in KindNameOf<TContract>]: SdkInboxNotificationItemBase & {
       readonly kind: K;
@@ -371,8 +370,7 @@ export function createNotificationsClient(
 }
 
 /** Runtime-validate a raw wire inbox item against a contract, narrowing unknowns cleanly. */
-// deno-lint-ignore no-explicit-any
-export async function parseContractInboxItem<TContract extends NotificationContract<any, any>>(
+export async function parseContractInboxItem<TContract extends AnyNotificationContract>(
   contract: TContract,
   raw: SdkInboxNotificationItemBase & { readonly payload: unknown },
 ): Promise<TypedInboxItem<TContract>> {
@@ -414,8 +412,7 @@ export interface CreatePluginInboxDataSourceOptions {
  * Create a contract-validated, structurally Fresh-UI-compatible {@linkcode PluginInboxDataSource}
  * backed by `plugins/notifications`.
  */
-// deno-lint-ignore no-explicit-any
-export function createPluginInboxDataSource<TContract extends NotificationContract<any, any>>(
+export function createPluginInboxDataSource<TContract extends AnyNotificationContract>(
   client: NotificationsClient,
   contract: TContract,
   options: CreatePluginInboxDataSourceOptions = {},
