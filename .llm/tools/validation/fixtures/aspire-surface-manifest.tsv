@@ -1052,6 +1052,7 @@ rfcs/0016-orpc-v2-auto-mcp.md	archival:rfc	archival	exempt — RFC body; dated a
 rfcs/0017-fresh3-unified-web-runtime.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0018-multi-runtime-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 rfcs/0019-drizzle-v1-database-architecture.md	archival:rfc	archival	exempt — RFC body; dated addenda only
+rfcs/0020-notifications-push-inbox.md	archival:rfc	archival	exempt — RFC body; dated addenda only
 skills/aspire/SKILL.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/help.md	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
 skills/manifest.json	skill:shipped	S9	receipt-cited 17.0.0 text; embedded via gen:assets-barrel; parity phase 2 enforce
