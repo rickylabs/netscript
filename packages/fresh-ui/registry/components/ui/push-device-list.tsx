@@ -1,8 +1,10 @@
 import type { VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import {
+  type InboxInstantLike,
   notificationAge,
   notificationAnatomy,
+  type NotificationLabels,
   notificationParts,
   type PushDeviceSummary,
   type PushSubscriptionModel,
@@ -10,7 +12,12 @@ import {
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { Button } from './button.tsx';
 
-export function PushDeviceList({ model }: { model: PushSubscriptionModel }): VNode {
+export interface PushDeviceListProps {
+  model: PushSubscriptionModel;
+  now?: InboxInstantLike;
+  labels?: NotificationLabels;
+}
+export function PushDeviceList({ model, now, labels }: PushDeviceListProps): VNode {
   const part = notificationParts('push-device-list');
   const { devices, busy, message } = model.snapshot.value;
   const [confirm, set] = useState<PushDeviceSummary | 'browser'>();
@@ -65,10 +72,11 @@ export function PushDeviceList({ model }: { model: PushSubscriptionModel }): VNo
                     ? 'Reconnect needed'
                     : null}
                   {device.lastActiveAt && (() => {
-                    const age = notificationAge(device.lastActiveAt);
+                    const age = notificationAge(device.lastActiveAt, now, labels);
+                    const justNowLabel = labels?.justNow ?? 'now';
                     return (
                       <small {...part('last-active')}>
-                        {age === 'now' ? 'Active now' : `Active ${age} ago`}
+                        {age === justNowLabel ? 'Active now' : `Active ${age} ago`}
                       </small>
                     );
                   })()}

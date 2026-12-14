@@ -501,6 +501,7 @@ export const DispatchRecipientSchema: z.ZodDiscriminatedUnion<
       capabilityScope: z.ZodString;
       grantId: z.ZodString;
       tenantKey: z.ZodOptional<z.ZodString>;
+      preferredBindingId: z.ZodOptional<z.ZodString>;
     }>,
     z.ZodObject<{
       type: z.ZodLiteral<'topic'>;
@@ -522,6 +523,7 @@ export const DispatchRecipientSchema: z.ZodDiscriminatedUnion<
     capabilityScope: z.string().min(1),
     grantId: z.string().min(1),
     tenantKey: z.string().min(1).optional(),
+    preferredBindingId: z.string().min(1).optional(),
   }),
   z.strictObject({
     type: z.literal('topic'),

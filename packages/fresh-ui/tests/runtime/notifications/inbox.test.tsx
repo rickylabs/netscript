@@ -435,3 +435,81 @@ Deno.test('Stage 5 H1 regression: stale item.upserted replay cannot overwrite ne
     disconnect();
   }
 });
+
+Deno.test('G8: Temporal.Instant clock, explicit IANA timeZone grouping (Europe/Zurich), and localized labels', async () => {
+  const { inboxGroupDateLabel, resolveSnoozeTime, notificationAge } = await import(
+    '../../../interactive.ts'
+  );
+  // 2026-06-15T22:30:00Z is 2026-06-16 00:30 in Europe/Zurich (UTC+2), while still 2026-06-15 in UTC!
+  const nowInstant = Temporal.Instant.from('2026-06-15T23:00:00Z'); // 2026-06-16 01:00 CEST
+  const createdAfterZurichMidnight = '2026-06-15T22:30:00Z'; // 2026-06-16 00:30 CEST (Today in Zurich)
+  const createdBeforeZurichMidnight = '2026-06-15T21:30:00Z'; // 2026-06-15 23:30 CEST (Yesterday in Zurich)
+
+  const zurichToday = inboxGroupDateLabel(createdAfterZurichMidnight, {
+    now: nowInstant,
+    timeZone: 'Europe/Zurich',
+    locale: 'fr-CH',
+    labels: { today: 'Aujourd’hui', yesterday: 'Hier' },
+  });
+  const zurichYesterday = inboxGroupDateLabel(createdBeforeZurichMidnight, {
+    now: nowInstant,
+    timeZone: 'Europe/Zurich',
+    locale: 'fr-CH',
+    labels: { today: 'Aujourd’hui', yesterday: 'Hier' },
+  });
+  assertEquals(zurichToday, { key: '2026-06-16', label: 'Aujourd’hui' });
+  assertEquals(zurichYesterday, { key: '2026-06-15', label: 'Hier' });
+
+  // Same instant in UTC is STILL Today for both!
+  assertEquals(
+    inboxGroupDateLabel(createdBeforeZurichMidnight, { now: nowInstant, timeZone: 'UTC' }),
+    { key: '2026-06-15', label: 'Today' },
+  );
+
+  // Temporal DST gap & overlap in Europe/Zurich (2027-03-28 02:30 gap -> 03:30; 2027-10-31 02:30 overlap -> 02:30+02)
+  const gap = resolveSnoozeTime('2027-03-28', '02:30', 'Europe/Zurich', nowInstant);
+  assertEquals(gap.state, 'dst-gap');
+  assertEquals(gap.localTime, '2027-03-28T03:30');
+  const overlap = resolveSnoozeTime('2027-10-31', '02:30', 'Europe/Zurich', nowInstant);
+  assertEquals(overlap.state, 'dst-overlap');
+  assertEquals(overlap.iso, '2027-10-31T00:30:00.000Z');
+
+  // Localized relative age
+  assertEquals(
+    notificationAge('2026-06-15T22:55:00Z', nowInstant, {
+      minutesAgo: (m) => `il y a ${m} min`,
+    }),
+    'il y a 5 min',
+  );
+
+  // Render NotificationFeed with Temporal.Instant + Europe/Zurich + fr-CH labels
+  const frItems: InboxNotificationItem[] = [
+    { ...item, id: 'z1', title: 'Rendez-vous confirmé', createdAt: createdAfterZurichMidnight },
+    { ...item, id: 'z2', title: 'Rappel atelier', createdAt: createdBeforeZurichMidnight },
+  ];
+  const model = inboxMachine({
+    dataSource: createInMemoryInboxDataSource({ items: frItems, now: () => nowInstant }),
+    initialPage: { items: frItems },
+    now: () => nowInstant,
+  });
+  const html = render(
+    <NotificationFeed
+      inbox={model}
+      now={nowInstant}
+      timeZone='Europe/Zurich'
+      locale='fr-CH'
+      labels={{
+        today: 'Aujourd’hui',
+        yesterday: 'Hier',
+        unread: 'Non lu',
+        markRead: 'Marquer comme lu',
+        archive: 'Archiver',
+        minutesAgo: (m) => `${m} min`,
+      }}
+    />,
+  );
+  assertStringIncludes(html, 'Aujourd’hui');
+  assertStringIncludes(html, 'Hier');
+  assertStringIncludes(html, 'Non lu');
+  assertStringIncludes(html, '30 min');
+});

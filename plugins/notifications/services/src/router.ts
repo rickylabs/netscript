@@ -1113,6 +1113,9 @@ const notificationsHandlers = {
         tenantKey: identity.tenantKey,
         capabilityScope: input.recipient.capabilityScope,
         grantId: input.recipient.grantId,
+        ...(input.recipient.preferredBindingId
+          ? { preferredBindingId: input.recipient.preferredBindingId }
+          : {}),
       }
       : {
         type: 'topic' as const,

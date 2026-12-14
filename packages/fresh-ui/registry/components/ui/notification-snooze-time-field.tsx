@@ -1,7 +1,11 @@
 import type { VNode } from 'preact';
 import { useId, useState } from 'preact/hooks';
 import {
-  inboxLocalMinute,
+  inboxAddDays,
+  type InboxInstantLike,
+  inboxLocalDate,
+  inboxNowMs,
+  type NotificationLabels,
   notificationParts,
   resolveSnoozeTime,
 } from '@netscript/fresh-ui/interactive';
@@ -12,40 +16,47 @@ export interface NotificationSnoozeTimeFieldProps {
   date?: string;
   time?: string;
   timeZone?: string;
-  now?: number;
+  now?: InboxInstantLike;
+  labels?: NotificationLabels;
   onSnooze: (iso: string) => void;
   onCancel?: () => void;
 }
 export function NotificationSnoozeTimeField(props: NotificationSnoozeTimeFieldProps): VNode {
   const part = notificationParts('notification-snooze-time-field');
   const id = useId();
+  const labels = props.labels;
   const [zone, setZone] = useState(
     props.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
   );
-  const now = props.now ?? Date.now();
+  const nowMs = inboxNowMs(props.now);
   const [date, setDate] = useState(() =>
-    props.date ?? inboxLocalMinute(now + 86400000, zone).slice(0, 10)
+    props.date ?? inboxAddDays(inboxLocalDate(nowMs, zone), 1)
   );
   const [time, setTime] = useState(props.time ?? '09:00');
   const [calendar, showCalendar] = useState(false);
-  const result = resolveSnoozeTime(date, time, zone, now);
+  const result = resolveSnoozeTime(date, time, zone, nowMs);
   const disabled = result.state === 'past' || result.state === 'invalid';
+  const localClock = result.localTime?.slice(11) ?? '';
   const notice = {
     future: '',
-    past: 'Choose a time in the future.',
-    invalid: 'Choose a valid date, time and time zone.',
-    'dst-gap': 'Clocks move forward. We’ll use the later valid time, ' +
-      result.localTime?.slice(11) + '.',
-    'dst-overlap': 'Clocks move back. We’ll use the first occurrence of this time.',
+    past: labels?.snoozePastNotice ?? 'Choose a time in the future.',
+    invalid: labels?.snoozeInvalidNotice ?? 'Choose a valid date, time and time zone.',
+    'dst-gap': labels?.snoozeDstGapNotice
+      ? labels.snoozeDstGapNotice(localClock)
+      : 'Clocks move forward. We’ll use the later valid time, ' + localClock + '.',
+    'dst-overlap': labels?.snoozeDstOverlapNotice ??
+      'Clocks move back. We’ll use the first occurrence of this time.',
   }[result.state];
   return (
     <div {...part('root')} class='ns-notification-form' data-state={result.state}>
-      <strong>Snooze until</strong>
+      <strong>{labels?.snoozeTitle ?? 'Snooze until'}</strong>
       <div class='ns-notification-pair'>
         <button
           {...part('date')}
           type='button'
-          aria-label={'Choose date, ' + date}
+          aria-label={labels?.snoozeChooseDate
+            ? labels.snoozeChooseDate(date)
+            : 'Choose date, ' + date}
           aria-expanded={calendar ? 'true' : 'false'}
           onClick={() => showCalendar(!calendar)}
         >
@@ -54,7 +65,7 @@ export function NotificationSnoozeTimeField(props: NotificationSnoozeTimeFieldPr
         <input
           {...part('time')}
           type='time'
-          aria-label='Time'
+          aria-label={labels?.snoozeTimeLabel ?? 'Time'}
           value={time}
           onInput={(e) => setTime(e.currentTarget.value)}
         />
@@ -62,7 +73,7 @@ export function NotificationSnoozeTimeField(props: NotificationSnoozeTimeFieldPr
       {calendar && (
         <Calendar
           value={[date]}
-          today={inboxLocalMinute(now, zone).slice(0, 10)}
+          today={inboxLocalDate(nowMs, zone)}
           onValueChange={([next]) => {
             if (next) setDate(next);
             showCalendar(false);
@@ -71,7 +82,7 @@ export function NotificationSnoozeTimeField(props: NotificationSnoozeTimeFieldPr
       )}
       <select
         {...part('timezone')}
-        aria-label='Time zone'
+        aria-label={labels?.snoozeTimeZoneLabel ?? 'Time zone'}
         value={zone}
         onChange={(e) => setZone(e.currentTarget.value)}
       >
@@ -81,18 +92,22 @@ export function NotificationSnoozeTimeField(props: NotificationSnoozeTimeFieldPr
       </select>
       <span id={id} {...part('error')} role='status'>{notice}</span>
       <div>
-        {props.onCancel && <Button variant='ghost' onClick={props.onCancel}>Cancel</Button>}
+        {props.onCancel && (
+          <Button variant='ghost' onClick={props.onCancel}>
+            {labels?.snoozeCancel ?? 'Cancel'}
+          </Button>
+        )}
         <Button
           data-part='submit'
           aria-describedby={id}
           disabled={disabled}
           aria-disabled={disabled}
           onClick={() => {
-            const current = resolveSnoozeTime(date, time, zone, props.now ?? Date.now());
+            const current = resolveSnoozeTime(date, time, zone, inboxNowMs(props.now));
             if (current.iso && current.state !== 'past') props.onSnooze(current.iso);
           }}
         >
-          Snooze
+          {labels?.snoozeSubmit ?? 'Snooze'}
         </Button>
       </div>
     </div>

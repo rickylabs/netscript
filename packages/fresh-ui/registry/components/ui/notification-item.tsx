@@ -1,11 +1,14 @@
 import type { VNode } from 'preact';
 import {
+  formatInboxDateTime,
+  type InboxInstantLike,
   type InboxMode,
   type InboxNotificationItem,
   isNotificationExpired,
   notificationAge,
   notificationAnatomy,
   type NotificationInboxModel,
+  type NotificationLabels,
   notificationParts,
   safeNotificationUrl,
 } from '@netscript/fresh-ui/interactive';
@@ -20,10 +23,15 @@ export interface NotificationItemProps<T extends InboxNotificationItem = InboxNo
   inbox: NotificationInboxModel<T>;
   onOpen?: (item: T) => void;
   renderInput?: NotificationActionsProps['renderInput'];
-  now?: number;
+  now?: InboxInstantLike;
+  timeZone?: string;
+  locale?: string;
+  labels?: NotificationLabels;
 }
 export function NotificationItem<T extends InboxNotificationItem>(
-  { item, mode, inbox, onOpen, renderInput, now }: NotificationItemProps<T>,
+  { item, mode, inbox, onOpen, renderInput, now, timeZone, locale, labels }: NotificationItemProps<
+    T
+  >,
 ): VNode {
   const part = notificationParts('notification-item');
   const unknown = item.kind === '__unknown__';
@@ -55,7 +63,7 @@ export function NotificationItem<T extends InboxNotificationItem>(
     warning: 'alert-triangle',
     urgent: 'circle-alert',
   } as const;
-  const title = unknown ? 'Unrecognized notification type' : item.title;
+  const title = unknown ? (labels?.unknownTitle ?? 'Unrecognized notification type') : item.title;
   const avatarSrc = !unknown ? safeNotificationUrl(item.avatarUrl) : undefined;
   return (
     <article
@@ -80,33 +88,36 @@ export function NotificationItem<T extends InboxNotificationItem>(
             {!readAt && (
               <>
                 <span aria-hidden='true' {...part('unread-dot')} />
-                <SrOnly>Unread</SrOnly>
+                <SrOnly>{labels?.unread ?? 'Unread'}</SrOnly>
               </>
             )}
             {title}
           </button>
           <time {...part('time')} dateTime={item.createdAt}>
-            {notificationAge(item.createdAt, now)}
+            {notificationAge(item.createdAt, now, labels)}
           </time>
         </div>
         <div {...part('description')}>
-          {unknown ? 'Update the app to view full details' : item.body}
+          {unknown ? (labels?.unknownBody ?? 'Update the app to view full details') : item.body}
         </div>
-        {expired && <span>Expired</span>}
+        {expired && <span>{labels?.expired ?? 'Expired'}</span>}
         {mode === 'connected' &&
           item.deliveredChannels?.map((channel) => (
             <span {...part('channel-badge')} key={channel}>
               <Badge variant={channel === 'push' ? 'info' : 'muted'}>
-                {channel === 'in_app' ? 'In-app' : channel === 'push' ? 'Push' : channel}
+                {channel === 'in_app'
+                  ? (labels?.inAppChannel ?? 'In-app')
+                  : channel === 'push'
+                  ? (labels?.pushChannel ?? 'Push')
+                  : channel}
               </Badge>
             </span>
           ))}
         {snoozedUntil && (
           <span {...part('snooze-chip')}>
-            Snoozed until{' '}
+            {labels?.snoozedUntil ?? 'Snoozed until'}{' '}
             <time dateTime={snoozedUntil}>
-              {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-                .format(Date.parse(snoozedUntil))}
+              {formatInboxDateTime(snoozedUntil, { timeZone, locale })}
             </time>
           </span>
         )}
@@ -122,7 +133,13 @@ export function NotificationItem<T extends InboxNotificationItem>(
           </div>
         )}
         <div {...part('quick-actions')}>
-          <button type='button' onClick={read} aria-label={readAt ? 'Mark unread' : 'Mark read'}>
+          <button
+            type='button'
+            onClick={read}
+            aria-label={readAt
+              ? (labels?.markUnread ?? 'Mark unread')
+              : (labels?.markRead ?? 'Mark read')}
+          >
             <Icon name={readAt ? 'circle' : 'check'} />
           </button>
           {!expired && !archivedAt && (snoozedUntil
@@ -130,14 +147,27 @@ export function NotificationItem<T extends InboxNotificationItem>(
               <button
                 type='button'
                 {...part('unsnooze')}
-                aria-label='Unsnooze'
+                aria-label={labels?.unsnooze ?? 'Unsnooze'}
                 onClick={() => inbox.unsnooze(id)}
               >
-                Unsnooze
+                {labels?.unsnooze ?? 'Unsnooze'}
               </button>
             )
-            : <NotificationSnoozeMenu onSnooze={(iso) => inbox.snooze(id, iso)} />)}
-          <button type='button' onClick={archive} aria-label={archivedAt ? 'Unarchive' : 'Archive'}>
+            : (
+              <NotificationSnoozeMenu
+                timeZone={timeZone}
+                now={now}
+                labels={labels}
+                onSnooze={(iso) => inbox.snooze(id, iso)}
+              />
+            ))}
+          <button
+            type='button'
+            onClick={archive}
+            aria-label={archivedAt
+              ? (labels?.unarchive ?? 'Unarchive')
+              : (labels?.archive ?? 'Archive')}
+          >
             <Icon name={archivedAt ? 'arrow-left' : 'folder'} />
           </button>
         </div>

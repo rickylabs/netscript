@@ -1,6 +1,8 @@
 import type { ComponentChildren, VNode } from 'preact';
 import {
+  inboxGroupDateLabel,
   type InboxNotificationItem,
+  inboxNowMs,
   notificationAnatomy,
   notificationParts,
 } from '@netscript/fresh-ui/interactive';
@@ -18,19 +20,16 @@ export function NotificationFeed<T extends InboxNotificationItem>(
   { offline, reconnecting, renderRows, ...props }: NotificationFeedProps<T>,
 ): VNode {
   const part = notificationParts('notification-feed');
-  const { inbox, now = Date.now() } = props;
+  const { inbox, timeZone, locale, labels } = props;
+  const now = inboxNowMs(props.now);
   const { items, tab, loading, error, nextCursor } = inbox.snapshot.value;
-  const row = (item: T) => <NotificationItem key={item.id} item={item} {...props} />;
-  const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-  const today = date.format(now);
-  const yesterday = new Date(now);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const groups = new Map<string, T[]>();
+  const row = (item: T) => <NotificationItem key={item.id} item={item} {...props} now={now} />;
+  const groups = new Map<string, { label: string; rows: T[] }>();
   for (const item of items) {
-    const key = date.format(Date.parse(item.createdAt));
+    const { key, label } = inboxGroupDateLabel(item.createdAt, { now, timeZone, locale, labels });
     const bucket = groups.get(key);
-    if (bucket) bucket.push(item);
-    else groups.set(key, [item]);
+    if (bucket) bucket.rows.push(item);
+    else groups.set(key, { label, rows: [item] });
   }
   const state = offline ? 'offline' : reconnecting ? 'reconnecting' : error ??
     (loading ? items.length ? 'loading-more' : 'loading' : items.length ? 'ready' : 'empty');
@@ -39,27 +38,36 @@ export function NotificationFeed<T extends InboxNotificationItem>(
       {(offline || reconnecting || error === 'rollback') && (
         <div {...part('status-banner')} role='status'>
           {offline
-            ? 'Offline · Showing saved notifications'
+            ? (labels?.offline ?? 'Offline · Showing saved notifications')
             : reconnecting
-            ? 'Reconnecting…'
-            : 'Change undone. Please try again.'}
+            ? (labels?.reconnecting ?? 'Reconnecting…')
+            : (labels?.rollbackError ?? 'Change undone. Please try again.')}
         </div>
       )}
       {error === 'load' && (
         <div {...part('error')} role='alert'>
-          Could not load notifications. <Button onClick={inbox.refresh}>Retry</Button>
+          {labels?.loadError ?? 'Could not load notifications.'}{' '}
+          <Button onClick={inbox.refresh}>{labels?.retry ?? 'Retry'}</Button>
         </div>
       )}
       {loading && !items.length
         ? (
-          <div {...part('skeleton')} role='status' aria-label='Loading notifications'>
+          <div
+            {...part('skeleton')}
+            role='status'
+            aria-label={labels?.loading ?? 'Loading notifications'}
+          >
             <Skeleton variant='detail' />
           </div>
         )
         : !items.length && !error
         ? (
           <p {...part('empty')}>
-            {tab === 'all' ? 'No notifications yet' : 'No ' + tab + ' notifications'}
+            {tab === 'all'
+              ? (labels?.emptyAll ?? 'No notifications yet')
+              : labels?.emptyTab
+              ? labels.emptyTab(tab)
+              : 'No ' + tab + ' notifications'}
           </p>
         )
         : (
@@ -67,16 +75,10 @@ export function NotificationFeed<T extends InboxNotificationItem>(
             {...notificationAnatomy.feed(loading)}
           >
             {renderRows ? renderRows(items, row) : Array.from(
-              groups,
-              ([label, rows]) => (
-                <section key={label} role='group' {...part('group')}>
-                  <h3 {...part('group-label')}>
-                    {label === today
-                      ? 'Today'
-                      : label === date.format(yesterday)
-                      ? 'Yesterday'
-                      : label}
-                  </h3>
+              groups.entries(),
+              ([key, { label, rows }]) => (
+                <section key={key} role='group' {...part('group')}>
+                  <h3 {...part('group-label')}>{label}</h3>
                   {rows.map(row)}
                 </section>
               ),
@@ -84,12 +86,14 @@ export function NotificationFeed<T extends InboxNotificationItem>(
           </div>
         )}
       {error === 'page' && (
-        <div {...part('error')} role='alert'>Could not load more notifications.</div>
+        <div {...part('error')} role='alert'>
+          {labels?.loadMoreError ?? 'Could not load more notifications.'}
+        </div>
       )}
       {nextCursor && (
         <div {...part('load-more')}>
           <Button variant='ghost' loading={loading} onClick={inbox.loadMore}>
-            {error === 'page' ? 'Retry' : 'Load more'}
+            {error === 'page' ? (labels?.retry ?? 'Retry') : (labels?.loadMore ?? 'Load more')}
           </Button>
         </div>
       )}
