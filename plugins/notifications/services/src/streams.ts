@@ -60,6 +60,8 @@ export interface NotificationsStreamGrant {
   readonly recipientKey: string;
   /** Optional authenticated session ID for session-level revocation checks. */
   readonly sessionId?: string;
+  /** Optional authenticated session expiry instant carried into periodic SSE rechecks. */
+  readonly sessionExpiresAt?: Temporal.Instant;
 }
 
 /** Extract normalized tenant & session metadata from an authenticated `@netscript/service` Principal. */
@@ -108,6 +110,8 @@ export interface CreateNotificationsStreamsPublisherOptions {
  * `createServiceStreamProducer` targeting per-recipient stream paths
  * `/notifications/inbox/{tenantKey}/{recipientKey}`.
  */
+const MAX_CACHED_STREAM_PRODUCERS = 512;
+
 export function createNotificationsStreamsPublisher(
   options: CreateNotificationsStreamsPublisherOptions = {},
 ): InboxEventPublisherPort {
@@ -117,16 +121,24 @@ export function createNotificationsStreamsPublisher(
     streamPath: string,
   ): DurableStreamProducer<typeof INBOX_STREAM_SCHEMA> {
     let existing = producers.get(streamPath);
-    if (!existing) {
-      existing = createServiceStreamProducer({
-        streamPath,
-        schema: INBOX_STREAM_SCHEMA,
-        producerId: options.producerId ?? 'notifications-api',
-        ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
-        ...(options.auth ? { auth: options.auth } : {}),
-      });
+    if (existing) {
+      // Refresh LRU recency on hit
+      producers.delete(streamPath);
       producers.set(streamPath, existing);
+      return existing;
     }
+    if (producers.size >= MAX_CACHED_STREAM_PRODUCERS) {
+      const oldestKey = producers.keys().next().value;
+      if (oldestKey !== undefined) producers.delete(oldestKey);
+    }
+    existing = createServiceStreamProducer({
+      streamPath,
+      schema: INBOX_STREAM_SCHEMA,
+      producerId: options.producerId ?? 'notifications-api',
+      ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+      ...(options.auth ? { auth: options.auth } : {}),
+    });
+    producers.set(streamPath, existing);
     return existing;
   }
 
@@ -218,6 +230,7 @@ export function createNotificationsStreamProxyMount(
       : undefined;
 
   return bindStreamProxy(notificationsInboxStreamEndpoint, {
+    defaultOffset: 'now',
     authorize: async ({ principal, signal }) => {
       if (!principal) {
         return { allow: false, status: 401, reason: 'unauthenticated' };
@@ -258,6 +271,7 @@ export function createNotificationsStreamProxyMount(
           principalId: identity.principalId,
           recipientKey,
           ...(identity.sessionId ? { sessionId: identity.sessionId } : {}),
+          ...(identity.sessionExpiresAt ? { sessionExpiresAt: identity.sessionExpiresAt } : {}),
         },
         ...(authRes.effectiveExpiresAt
           ? { expiresAtMs: authRes.effectiveExpiresAt.epochMilliseconds }
@@ -278,6 +292,7 @@ export function createNotificationsStreamProxyMount(
             type: 'principal',
             principalId: grant.principalId,
             ...(grant.sessionId ? { sessionId: grant.sessionId } : {}),
+            ...(grant.sessionExpiresAt ? { sessionExpiresAt: grant.sessionExpiresAt } : {}),
           },
           deviceId: 'sse',
           status: 'active',

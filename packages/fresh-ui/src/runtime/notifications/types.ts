@@ -11,6 +11,7 @@ export interface InboxNotificationAction {
 /** Base inbox item DTO. */
 export interface InboxNotificationItem {
   readonly id: string;
+  readonly version?: number;
   readonly kind: string;
   readonly contractVersion?: number;
   readonly category?: string;
@@ -21,6 +22,7 @@ export interface InboxNotificationItem {
   readonly icon?: string;
   readonly avatarUrl?: string;
   readonly createdAt: string;
+  readonly updatedAt?: string;
   readonly expiresAt?: string | null;
   readonly payload?: unknown;
   readonly seenAt?: string | null;

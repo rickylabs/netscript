@@ -38,10 +38,14 @@ export interface CreateNotificationProcessorOptions {
   readonly telemetry?: NotificationsTelemetry;
   /** Maximum concurrent in-flight push dispatches per batch (default `10`). */
   readonly maxInFlightDeliveries?: number;
-  /** Intent lease duration in milliseconds (default `30_000`). */
+  /** Intent lease duration in milliseconds (default `60_000`, exceeding worst-case provider send). */
   readonly leaseDurationMs?: number;
   /** Base exponential backoff delay in milliseconds (default `5_000`). */
   readonly baseBackoffMs?: number;
+  /** Optional structured logger for isolated intent/loop error reporting. */
+  readonly logger?: {
+    readonly warn: (message: string, meta?: Readonly<Record<string, unknown>>) => void;
+  };
   /** Optional topic fan-out dispatcher invoked per subscriber during `fanout.expand`. */
   readonly onFanoutSubscriber?: (
     input: {
@@ -157,8 +161,9 @@ export function createNotificationProcessor(
     eventPublisher,
     telemetry = createNotificationsTelemetry(),
     maxInFlightDeliveries = 10,
-    leaseDurationMs = 30_000,
+    leaseDurationMs = 60_000,
     baseBackoffMs = 5_000,
+    logger,
     onFanoutSubscriber,
     retentionHours = 90 * 24,
   } = options;
@@ -252,9 +257,40 @@ export function createNotificationProcessor(
       authResult = { authorized: false, reason: 'authority_unavailable' };
     }
     if (!authResult.authorized) {
-      if (authResult.reason !== 'authority_unavailable') {
-        await stores.targets.revokeBinding(intent.tenantKey, binding.id, now, signal);
+      // M2: Transient authority outages defer with backoff until expiresAt (never sending
+      // unauthorized and never permanently dropping pushes as session_or_grant_expired).
+      if (authResult.reason === 'authority_unavailable') {
+        const delayMs = Math.min(300_000, baseBackoffMs * Math.pow(2, intent.attemptCount));
+        const nextAttemptAt = now.add({ milliseconds: delayMs });
+        if (
+          attemptNumber < intent.maxAttempts &&
+          Temporal.Instant.compare(nextAttemptAt, intent.expiresAt) < 0
+        ) {
+          const outcome: DeliveryOutcome = {
+            status: 'transient_error',
+            provider: intent.provider,
+            reasonCode: 'authority_unavailable',
+            retryAfter: Temporal.Duration.from({ milliseconds: delayMs }),
+          };
+          await stores.outbox.settleIntent(
+            {
+              deliveryId: intent.deliveryId,
+              leaseToken,
+              expectedVersion: intent.attemptVersion,
+              nextStatus: 'deferred',
+              nextAttemptAt,
+              outcome,
+              now: clock.now(),
+            },
+            signal,
+          );
+          await recordLedger(outcome);
+          return;
+        }
+        await settleTerminal({ status: 'suppressed', reason: 'authority_unavailable' });
+        return;
       }
+      await stores.targets.revokeBinding(intent.tenantKey, binding.id, now, signal);
       await settleTerminal({ status: 'suppressed', reason: 'session_or_grant_expired' });
       return;
     }
@@ -678,8 +714,13 @@ export function createNotificationProcessor(
       for (const chunk of chunks) {
         await Promise.all(
           chunk.map((intent) =>
-            processSingleIntent(intent, signal).catch(() => {
+            processSingleIntent(intent, signal).catch((err) => {
               // Isolate single-intent adapter/store errors so sibling deliveries proceed
+              logger?.warn('notifications.processor.intent_error', {
+                deliveryId: intent.deliveryId,
+                provider: intent.provider,
+                error: err instanceof Error ? err.message : String(err),
+              });
             })
           ),
         );
@@ -839,24 +880,44 @@ export function createNotificationProcessor(
           // Run all four Doctrine-08 supervised loops independently so one failure never starves others
           try {
             await processorApi.expandFanoutBatch(25, signal);
-          } catch {
-            // Supervised loop continues
+          } catch (err) {
+            if (!signal.aborted) {
+              logger?.warn('notifications.processor.loop_error', {
+                loop: 'fanout.expand',
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           }
           try {
             await processorApi.deliverDueBatch(25, signal);
-          } catch {
-            // Supervised loop continues
+          } catch (err) {
+            if (!signal.aborted) {
+              logger?.warn('notifications.processor.loop_error', {
+                loop: 'outbox.deliver',
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           }
           try {
             await processorApi.resurfaceDueSnoozes(50, signal);
-          } catch {
-            // Supervised loop continues
+          } catch (err) {
+            if (!signal.aborted) {
+              logger?.warn('notifications.processor.loop_error', {
+                loop: 'snooze.resurface',
+                error: err instanceof Error ? err.message : String(err),
+              });
+            }
           }
           if (tick % 12 === 1) {
             try {
               await processorApi.pruneRetention(100, signal);
-            } catch {
-              // Supervised loop continues
+            } catch (err) {
+              if (!signal.aborted) {
+                logger?.warn('notifications.processor.loop_error', {
+                  loop: 'retention.prune',
+                  error: err instanceof Error ? err.message : String(err),
+                });
+              }
             }
           }
           try {

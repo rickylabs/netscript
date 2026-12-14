@@ -258,7 +258,7 @@ if (import.meta.main) {
     now: () => Temporal.Now.instant(),
     monotonicMs: () => performance.now(),
   };
-  const { kv } = await openNotificationsKvStore({ env });
+  const { kv, close } = await openNotificationsKvStore({ env });
   const stores = createKvNotificationStores(kv);
   const providers = resolveConfiguredProvidersFromEnv(env, clock, appOrigin);
   const authorityVerifier = resolveHostAuthorityVerifierFromEnv(env);
@@ -284,5 +284,29 @@ if (import.meta.main) {
     ...(eventPublisher ? { eventPublisher } : {}),
   });
   runtime.start();
-  Deno.serve({ port }, runtime.fetchHealth);
+  const server = Deno.serve({ port }, runtime.fetchHealth);
+
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    try {
+      await runtime.stop();
+    } finally {
+      try {
+        await server.shutdown();
+      } finally {
+        await close?.();
+      }
+    }
+  };
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    try {
+      Deno.addSignalListener(sig, () => {
+        void shutdown();
+      });
+    } catch {
+      // Signal unsupported on this platform
+    }
+  }
 }

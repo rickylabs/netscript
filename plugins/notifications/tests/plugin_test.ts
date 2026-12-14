@@ -1546,3 +1546,150 @@ Deno.test('Sol 6.2 Final Verify (Items 1, 3, 8): auth tenant claims + mandatory 
   assertEquals(na2.status, 200);
   assertEquals(nonAtomicCalls, 1, 'Non-atomic KV concurrent test-sends must invoke provider once');
 });
+
+Deno.test('Stage 5 regressions (H2, M1, M5, DevTools credentialVersion): repeated test sends, HTTP actorId self-exclusion, env config alignment & custom credentialVersion count', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-21T10:00:00Z');
+  const kv = new MemoryKvAdapter();
+  const stores = createKvNotificationStores(kv);
+  let testPushCalls = 0;
+
+  const customProvider = registerPushProvider({
+    provider: 'webpush',
+    credentialVersion: 'kid-custom-2',
+    addressSchema: z.object({ endpoint: z.string() }),
+    validateAddress: (addr) =>
+      Promise.resolve({
+        valid: true as const,
+        addressDigest: `dig:${addr.endpoint}`,
+        credentialVersion: 'kid-custom-2',
+      }),
+    send: () => {
+      testPushCalls++;
+      return Promise.resolve({
+        status: 'accepted' as const,
+        provider: 'webpush',
+        httpStatus: 201,
+        relayOrigin: 'https://push.example.test',
+        acceptedAt: clock.now(),
+      });
+    },
+  });
+
+  const app = createNotificationsServiceApp({
+    kv,
+    stores,
+    providers: [customProvider],
+    clock,
+    authenticator: {
+      authenticate: (req) => {
+        const auth = req.headers().get('authorization');
+        if (auth === 'Bearer alice') {
+          return Promise.resolve({
+            ok: true as const,
+            principal: {
+              subject: 'alice',
+              scopes: ['notifications:send'],
+              roles: ['user'],
+              scheme: 'bearer' as const,
+              claims: { tenantKey: 'acme' },
+            },
+          });
+        }
+        return Promise.resolve({ ok: false as const, reason: 'invalid_credential' });
+      },
+    },
+    isInternalCaller: (p) => p.scopes.includes('notifications:send'),
+    authorityVerifier: { verifyBindingAuthority: () => Promise.resolve({ authorized: true }) },
+  });
+
+  const regRes = await app.request('http://notifications.local/api/v1/notifications/targets', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      provider: 'webpush',
+      deviceId: 'dev-h2',
+      address: { endpoint: 'https://push.example.test/h2' },
+    }),
+  });
+  assertEquals(regRes.status, 200);
+  const regBody = await regRes.json() as { bindingId: string };
+
+  // H2: Consecutive test sends WITHOUT caller idempotencyKey MUST deliver every time!
+  const t1 = await app.request('http://notifications.local/api/v1/notifications/targets/test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: regBody.bindingId }),
+  });
+  const t2 = await app.request('http://notifications.local/api/v1/notifications/targets/test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: regBody.bindingId }),
+  });
+  assertEquals(t1.status, 200);
+  assertEquals(t2.status, 200);
+  assertEquals(testPushCalls, 2, 'Omitted idempotencyKey must deliver on every test click');
+
+  // H2: Caller-supplied key deduplicates within 5m TTL, then expires and delivers again!
+  const d1 = await app.request('http://notifications.local/api/v1/notifications/targets/test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: regBody.bindingId, idempotencyKey: 'same-key' }),
+  });
+  const d2 = await app.request('http://notifications.local/api/v1/notifications/targets/test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: regBody.bindingId, idempotencyKey: 'same-key' }),
+  });
+  assertEquals(d1.status, 200);
+  assertEquals(d2.status, 200);
+  assertEquals(testPushCalls, 3, 'Duplicate caller idempotencyKey within TTL must deduplicate');
+
+  clock.advance({ minutes: 6 });
+  const d3 = await app.request('http://notifications.local/api/v1/notifications/targets/test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({ id: regBody.bindingId, idempotencyKey: 'same-key' }),
+  });
+  assertEquals(d3.status, 200);
+  assertEquals(
+    testPushCalls,
+    4,
+    'Expired test-send idempotency record must allow a fresh delivery',
+  );
+
+  // M1: HTTP dispatch self-exclusion via actorId must suppress cleanly with no inboxItemId
+  const selfDisp = await app.request('http://notifications.local/api/v1/notifications/dispatch', {
+    method: 'POST',
+    headers: { authorization: 'Bearer alice', 'content-type': 'application/json' },
+    body: JSON.stringify({
+      kind: 'notification.generic',
+      idempotencyKey: 'self-excl-1',
+      recipient: { type: 'principal', principalId: 'alice', actorId: 'alice' },
+      payload: { title: 'Self action', body: 'Should be excluded' },
+    }),
+  });
+  assertEquals(selfDisp.status, 200);
+  const selfBody = await selfDisp.json() as {
+    status: string;
+    suppressedReason?: string;
+    inboxItemId?: string;
+  };
+  assertEquals(selfBody.status, 'suppressed');
+  assertEquals(selfBody.suppressedReason, 'actor_excluded');
+  assertEquals(selfBody.inboxItemId, undefined);
+
+  // M5: Adapter configParams match runtime NETSCRIPT_WEBPUSH_VAPID_* and AUTHORITY_URL
+  const adapter = notificationsAdapterPlugin;
+  assert(adapter.install?.configParams?.includes('NETSCRIPT_WEBPUSH_VAPID_PUBLIC_KEY'));
+  assert(adapter.install?.configParams?.includes('NETSCRIPT_NOTIFICATIONS_AUTHORITY_URL'));
+  assert(!adapter.install?.configParams?.includes('NETSCRIPT_NOTIFICATIONS_VAPID_PUBLIC_KEY'));
+
+  // Low: DevTools snapshot counts endpoints using provider's configured credentialVersion
+  const snap = await notificationsConsoleSnapshot({
+    stores,
+    providers: [customProvider],
+    tenantKey: 'acme',
+  });
+  assert(snap.ok);
+  assertEquals(snap.value.providers[0]?.activeEndpoints, 1);
+});

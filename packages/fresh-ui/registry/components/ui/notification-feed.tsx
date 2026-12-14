@@ -66,10 +66,10 @@ export function NotificationFeed<T extends InboxNotificationItem>(
           <div
             {...notificationAnatomy.feed(loading)}
           >
-            {renderRows
-              ? renderRows(items, row)
-              : Array.from(groups, ([label, rows]) => (
-                <section key={label} {...part('group')}>
+            {renderRows ? renderRows(items, row) : Array.from(
+              groups,
+              ([label, rows]) => (
+                <section key={label} role='group' {...part('group')}>
                   <h3 {...part('group-label')}>
                     {label === today
                       ? 'Today'
@@ -79,7 +79,8 @@ export function NotificationFeed<T extends InboxNotificationItem>(
                   </h3>
                   {rows.map(row)}
                 </section>
-              ))}
+              ),
+            )}
           </div>
         )}
       {error === 'page' && (

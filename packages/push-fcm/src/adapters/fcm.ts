@@ -132,6 +132,8 @@ async function readBoundedText(response: Response, maxBytes: number): Promise<st
   return new TextDecoder().decode(merged);
 }
 
+const SAFE_COLLAPSE_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
+
 function buildFcmMessagePayload(input: {
   readonly address: FcmTargetAddress;
   readonly projection: PushProjection;
@@ -157,6 +159,10 @@ function buildFcmMessagePayload(input: {
       }
       dataEntries[k] = v;
     }
+  }
+
+  if (input.collapseKey !== undefined && !SAFE_COLLAPSE_KEY_PATTERN.test(input.collapseKey)) {
+    return { ok: false, kind: 'invalid_payload', reasonCode: 'invalid_collapse_key' };
   }
 
   const navigateRaw = input.projection.navigate;
@@ -522,6 +528,7 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
 
   return registerPushProvider<FcmTargetAddress>({
     provider: 'fcm',
+    credentialVersion,
     addressSchema: FcmTargetAddressSchema,
 
     validateAddress: async (address) => {
@@ -704,5 +711,14 @@ export function buildFcmProvider(options: InternalFcmTransportOptions): Register
 
 /** Create a production Firebase Cloud Messaging (FCM) HTTP v1 provider adapter. */
 export function createFcmProvider(options: CreateFcmProviderOptions): RegisteredPushProvider {
-  return buildFcmProvider(options);
+  return buildFcmProvider({
+    credentials: options.credentials,
+    appOrigin: options.appOrigin,
+    ...(options.credentialVersion !== undefined
+      ? { credentialVersion: options.credentialVersion }
+      : {}),
+    clock: options.clock,
+    ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+  });
 }

@@ -239,6 +239,7 @@ export function buildWebPushProvider(
 
   return registerPushProvider<WebPushAddress>({
     provider: 'webpush',
+    credentialVersion: keyVersion,
     addressSchema: WebPushAddressSchema,
 
     validateAddress: async (address) => {

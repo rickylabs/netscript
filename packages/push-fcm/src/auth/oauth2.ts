@@ -27,6 +27,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 /** Decode a PKCS#8 PEM RSA private key into DER bytes. */
 export function decodePkcs8Pem(pem: string): Uint8Array<ArrayBuffer> {
   const cleaned = pem
+    .replace(/\\n/g, '\n')
     .replace(/-----BEGIN PRIVATE KEY-----/g, '')
     .replace(/-----END PRIVATE KEY-----/g, '')
     .replace(/\s+/g, '');

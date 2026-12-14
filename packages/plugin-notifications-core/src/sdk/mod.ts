@@ -30,6 +30,7 @@ export interface SdkInboxNotificationAction {
 /** Base inbox item DTO mirrored structurally by `@netscript/fresh-ui/interactive`. */
 export interface SdkInboxNotificationItemBase {
   readonly id: string;
+  readonly version?: number;
   readonly kind: string;
   readonly contractVersion?: number;
   readonly category?: string;
@@ -40,6 +41,7 @@ export interface SdkInboxNotificationItemBase {
   readonly icon?: string;
   readonly avatarUrl?: string;
   readonly createdAt: string;
+  readonly updatedAt?: string;
   readonly seenAt?: string | null;
   readonly readAt?: string | null;
   readonly archivedAt?: string | null;
@@ -279,9 +281,9 @@ export function createNotificationsClient(
       delete headers['content-type'];
       headers['accept'] = 'text/event-stream';
       const url = new URL(resolvedStreamUrl, globalThis.location?.origin ?? baseUrl);
-      if (streamOpts.offset) {
-        url.searchParams.set('offset', streamOpts.offset);
-      }
+      // H1: Default fresh connections to `now` so stream history never replays over freshly listed
+      // inbox state; resume from the last committed control offset on reconnect.
+      url.searchParams.set('offset', streamOpts.offset ?? 'now');
       const res = await fetchFn(url.toString(), {
         method: 'GET',
         headers,
@@ -542,7 +544,10 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
                 },
                 onUnauthorized: () => {
                   // S-B3: Allow refreshing credentials and restarting the stream for existing
-                  // subscribers without forcing them to re-subscribe!
+                  // subscribers without forcing them to re-subscribe, and close the channel to
+                  // prevent duplicate BroadcastChannel handlers on restart.
+                  channel?.close();
+                  channel = null;
                   streamController?.abort();
                   streamController = null;
                   if (options.onAuthExpired && listeners.size > 0) {
@@ -710,6 +715,8 @@ export function createPluginInboxDataSource<TContract extends NotificationContra
 
     reconnect: () => {
       if (listeners.size === 0) return;
+      channel?.close();
+      channel = null;
       streamController?.abort();
       streamController = null;
       startTransport();

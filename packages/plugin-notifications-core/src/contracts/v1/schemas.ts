@@ -555,7 +555,7 @@ export const DispatchInputSchema: z.ZodObject<{
   ttlSeconds: z.number().int().positive().optional(),
   expiresAtIso: z.string().datetime({ offset: true }).optional(),
   urgency: z.enum(['very-low', 'low', 'normal', 'high']).optional(),
-  collapseKey: z.string().optional(),
+  collapseKey: z.string().min(1).max(64).regex(/^[A-Za-z0-9._:-]+$/).optional(),
 });
 
 /** Output for internal dispatch. */

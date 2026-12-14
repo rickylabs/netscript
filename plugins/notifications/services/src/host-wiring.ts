@@ -257,6 +257,7 @@ export function resolveHostAuthFromEnv(
             method: 'GET',
             headers,
             redirect: 'error',
+            signal: AbortSignal.timeout(5_000),
           });
           if (!sessionRes.ok) {
             return { ok: false, reason: 'session_unauthenticated' };
@@ -372,6 +373,7 @@ export function resolveHostAuthorityVerifierFromEnv(
       try {
         const headers: Record<string, string> = { 'content-type': 'application/json' };
         if (internalToken) headers['authorization'] = `Bearer ${internalToken}`;
+        const timeoutSignal = AbortSignal.timeout(5_000);
         const res = await fetchFn(authorityUrl, {
           method: 'POST',
           headers,
@@ -392,7 +394,7 @@ export function resolveHostAuthorityVerifierFromEnv(
             nowIso: now.toString(),
           }),
           redirect: 'error',
-          signal,
+          signal: signal ? AbortSignal.any([signal, timeoutSignal]) : timeoutSignal,
         });
         if (!res.ok) return { authorized: false, reason: 'authority_unavailable' };
         const data = (await res.json()) as {

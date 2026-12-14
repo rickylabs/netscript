@@ -130,9 +130,25 @@ export function inboxMachine<T extends InboxNotificationItem>(
       case 'item.upserted':
         commit((p) => {
           const { item } = event;
-          const exists = p.items.some((i) => i.id === item.id);
-          if (!exists && !matches(item, p.tab)) return p;
-          const items = exists
+          const existing = p.items.find((i) => i.id === item.id);
+          if (existing) {
+            if (
+              typeof existing.version === 'number' &&
+              typeof item.version === 'number' &&
+              item.version < existing.version
+            ) {
+              return p;
+            }
+            if (
+              existing.updatedAt !== undefined &&
+              item.updatedAt !== undefined &&
+              Date.parse(item.updatedAt) < Date.parse(existing.updatedAt)
+            ) {
+              return p;
+            }
+          }
+          if (!existing && !matches(item, p.tab)) return p;
+          const items = existing
             ? p.items.map((i) => i.id === item.id ? item : i)
             : [item, ...p.items];
           return revise(p, items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));

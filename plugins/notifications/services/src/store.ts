@@ -170,7 +170,12 @@ export async function openNotificationsKvStore(
         return Promise.resolve();
       },
     };
-  } catch {
+  } catch (err) {
+    console.warn(
+      `[notifications] Falling back to ephemeral in-memory KV (failed to open ${devDir}/notifications.kv: ${
+        err instanceof Error ? err.message : String(err)
+      })`,
+    );
     return { kv: new MemoryKvAdapter(), durable: false };
   }
 }

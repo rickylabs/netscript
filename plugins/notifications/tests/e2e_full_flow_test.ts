@@ -64,10 +64,13 @@ async function generateRsaServiceAccount() {
   );
   const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
   return {
-    projectId: 'netscript-e2e-proj',
-    clientEmail: 'e2e@netscript-e2e-proj.iam.gserviceaccount.com',
-    privateKeyPem: toPkcs8Pem(pkcs8),
-    privateKeyId: 'kid-e2e-1',
+    credentials: {
+      projectId: 'netscript-e2e-proj',
+      clientEmail: 'e2e@netscript-e2e-proj.iam.gserviceaccount.com',
+      privateKeyPem: toPkcs8Pem(pkcs8),
+      privateKeyId: 'kid-e2e-1',
+    },
+    publicKey: pair.publicKey,
   };
 }
 
@@ -130,17 +133,19 @@ Deno.test('Stage 4 Step 13 Full-Stack E2E: API + Processor + DenoKv + RFC 8291 W
   );
   const uaPublicBytes = new Uint8Array(await crypto.subtle.exportKey('raw', uaPair.publicKey));
   const uaAuthBytes = crypto.getRandomValues(new Uint8Array(16));
-  const fcmCreds = await generateRsaServiceAccount();
+  const { credentials: fcmCreds, publicKey: fcmPublicKey } = await generateRsaServiceAccount();
 
   // 2. Spin up real loopback mock Web Push relay (decrypts RFC 8291 ciphertext & verifies VAPID JWT!)
-  //    AND real loopback mock FCM HTTP v1 server!
+  //    AND real loopback mock FCM HTTP v1 server (verifies RS256 OAuth2 assertion!)
   const captured: {
     decryptedWebPush: Record<string, unknown> | null;
     webPushAuthVerified: boolean;
+    fcmAssertionVerified: boolean;
     fcmMessage: Record<string, unknown> | null;
   } = {
     decryptedWebPush: null,
     webPushAuthVerified: false,
+    fcmAssertionVerified: false,
     fcmMessage: null,
   };
 
@@ -174,6 +179,25 @@ Deno.test('Stage 4 Step 13 Full-Stack E2E: API + Processor + DenoKv + RFC 8291 W
         return new Response(null, { status: 201 });
       }
       if (url.pathname === '/fcm/token') {
+        const form = new URLSearchParams(await req.text());
+        const assertion = form.get('assertion') ?? '';
+        const parts = assertion.split('.');
+        assertEquals(parts.length, 3);
+        const decodeB64Url = (s: string) => {
+          const pad = s.length % 4 === 0 ? '' : '='.repeat(4 - (s.length % 4));
+          const bin = atob(s.replaceAll('-', '+').replaceAll('_', '/') + pad);
+          const out = new Uint8Array(new ArrayBuffer(bin.length));
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        };
+        const sigOk = await crypto.subtle.verify(
+          'RSASSA-PKCS1-v1_5',
+          fcmPublicKey,
+          decodeB64Url(parts[2]),
+          new TextEncoder().encode(`${parts[0]}.${parts[1]}`),
+        );
+        assert(sigOk, 'FCM RS256 OAuth2 JWT assertion signature verification failed');
+        captured.fcmAssertionVerified = true;
         return Response.json({
           access_token: 'ya29.e2e-access-token',
           token_type: 'Bearer',
@@ -342,6 +366,10 @@ Deno.test('Stage 4 Step 13 Full-Stack E2E: API + Processor + DenoKv + RFC 8291 W
     );
     assert(captured.decryptedWebPush !== null, 'Web Push RFC 8291 ciphertext must decrypt cleanly');
     assertEquals(captured.decryptedWebPush.title, 'Review #2896');
+    assert(
+      captured.fcmAssertionVerified,
+      'FCM RS256 OAuth2 JWT assertion signature must verify on token endpoint',
+    );
     assert(captured.fcmMessage !== null, 'FCM HTTP v1 mock must receive OAuth2-authenticated push');
     assertStringIncludes(JSON.stringify(captured.fcmMessage), 'Review #2896');
 

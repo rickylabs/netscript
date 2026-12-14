@@ -2,6 +2,8 @@ import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { render } from 'npm:preact-render-to-string@^6.8.3';
 import {
   createInMemoryInboxDataSource,
+  type InboxNotificationItem,
+  type InboxRealtimeEvent,
   isNotificationExpired,
   notificationAge,
   type NotificationInboxDataSource,
@@ -381,4 +383,55 @@ Deno.test('Step 12 review regressions (M1, L1, L3, L7): action conflict state, A
     'aria-hidden="true" data-scope="notification-item" data-part="unread-dot"',
   );
   assertStringIncludes(feedHtml, '>Unread<');
+  assertStringIncludes(feedHtml, 'role="group"');
+});
+
+Deno.test('Stage 5 H1 regression: stale item.upserted replay cannot overwrite newer read state', async () => {
+  const readItem: InboxNotificationItem = {
+    ...item,
+    id: 'n-h1',
+    version: 2,
+    readAt: '2026-04-10T10:05:00Z',
+  };
+  let emit: ((e: InboxRealtimeEvent) => void) | null = null;
+  const ds: NotificationInboxDataSource = {
+    ...source(),
+    list: () =>
+      Promise.resolve({
+        items: [readItem],
+        nextCursor: null,
+        counts: { all: 1, unread: 0, snoozed: 0, archived: 0 },
+      }),
+    subscribe: (listener) => {
+      emit = listener;
+      return () => {
+        emit = null;
+      };
+    },
+  };
+  const model = inboxMachine({ dataSource: ds });
+  const disconnect = model.connect();
+  try {
+    await model.refresh();
+    assertEquals(model.snapshot.value.items[0]?.readAt, '2026-04-10T10:05:00Z');
+    assertEquals(model.snapshot.value.counts.unread, 0);
+
+    // Replayed historical version 1 event with readAt: null MUST be ignored!
+    emit!({
+      type: 'item.upserted',
+      item: { ...item, id: 'n-h1', version: 1, readAt: null },
+    });
+    assertEquals(model.snapshot.value.items[0]?.readAt, '2026-04-10T10:05:00Z');
+    assertEquals(model.snapshot.value.counts.unread, 0);
+
+    // Legitimate newer version 3 (e.g. explicit markUnread) MUST apply cleanly!
+    emit!({
+      type: 'item.upserted',
+      item: { ...item, id: 'n-h1', version: 3, readAt: null },
+    });
+    assertEquals(model.snapshot.value.items[0]?.readAt, null);
+    assertEquals(model.snapshot.value.counts.unread, 1);
+  } finally {
+    disconnect();
+  }
 });

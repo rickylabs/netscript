@@ -105,7 +105,7 @@ export function buildNotificationsBreakersPanel(
   };
 }
 
-/** Build RFC 0005 CLI mutation-parity hints (read-only `code` nodes). */
+/** Build RFC 0005 read-only operator invocation hints (`code` nodes). */
 export function buildNotificationsCliHintsPanel(): DevToolsUiNode {
   return {
     kind: 'stack',
@@ -114,19 +114,20 @@ export function buildNotificationsCliHintsPanel(): DevToolsUiNode {
       {
         kind: 'text',
         text:
-          'Mutations stay outside DevTools v1. Run via CLI or the authorized MCP App inspector:',
+          'Mutations stay outside DevTools v1. Use the authorized MCP App inspector or authenticated operator API endpoints (CLI shorthands planned):',
         tone: 'muted',
       },
       {
         kind: 'code',
         lang: 'shell',
-        text: 'netscript notifications test --binding <bindingId> --dry-run',
+        text:
+          'POST /api/v1/notifications/operator/test-send  # { "bindingId": "<id>", "dryRun": true }',
       },
       {
         kind: 'code',
         lang: 'shell',
         text:
-          'netscript notifications simulate-window --tz Europe/Zurich --at 2026-03-29T01:30:00Z --ttl 3600',
+          'POST /api/v1/notifications/operator/simulate-window  # { "timeZone": "Europe/Zurich", "nowIso": "2026-03-29T01:30:00Z", "ttlSeconds": 3600 }',
       },
     ],
   };

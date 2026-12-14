@@ -57,7 +57,7 @@ export async function notificationsConsoleSnapshot(
         // Item 15: Scope active endpoint counts strictly to the host-derived tenantKey
         const activeEndpoints = await ctx.stores.targets.countActiveEndpointsForCredential(
           p.provider,
-          'v1',
+          p.credentialVersion ?? 'v1',
           signal,
           tenantKey,
         );

@@ -28,6 +28,24 @@ zero-PII Service Worker scaffolder, read-only DevTools console, and interactive 
 | `@netscript/plugin-notifications/scaffold` | `./scaffold.ts` | Executable plugin scaffolder emitting starter contracts and optional zero-PII Service Worker. |
 | `@netscript/plugin-notifications/adapter-cli` | `./cli.ts` | Executable plugin-adapter CLI entrypoint. |
 
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `NETSCRIPT_NOTIFICATIONS_APP_ORIGIN` | Recommended | Origin used to validate `href` and push `navigate` URLs (defaults to `https://app.local` in dev). |
+| `NETSCRIPT_NOTIFICATIONS_AUTHORITY_URL` | Required for processor | Fail-closed live authority verification endpoint; the processor stays `503` until configured. |
+| `NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN` | Optional | Bearer token authenticating internal/operator API calls and outbound authority checks. |
+| `NETSCRIPT_NOTIFICATIONS_KV_PATH` | Optional | File-backed Deno KV path when Redis/Garnet KV (`@netscript/kv`) is not attached. |
+| `NETSCRIPT_WEBPUSH_VAPID_PUBLIC_KEY` | For Web Push | Base64url uncompressed P-256 VAPID public key (`applicationServerKey`). |
+| `NETSCRIPT_WEBPUSH_VAPID_PRIVATE_KEY` | For Web Push | Base64url P-256 VAPID private scalar. |
+| `NETSCRIPT_WEBPUSH_VAPID_SUBJECT` | For Web Push | RFC 8292 `mailto:` or `https:` VAPID subject. |
+| `NETSCRIPT_WEBPUSH_VAPID_KEY_VERSION` | Optional | Active VAPID key rotation label (default `'v1'`). |
+| `NETSCRIPT_FCM_PROJECT_ID` | For FCM | Firebase / GCP project ID for FCM HTTP v1. |
+| `NETSCRIPT_FCM_CLIENT_EMAIL` | For FCM | Service-account `client_email` used for RS256 OAuth2 token assertions. |
+| `NETSCRIPT_FCM_PRIVATE_KEY` | For FCM | Service-account PKCS#8 PEM private key (literal `\n` escapes supported). |
+| `NETSCRIPT_FCM_PRIVATE_KEY_ID` | Optional | Service-account `private_key_id` (`kid` header). |
+| `DURABLE_STREAMS_URL` | Optional | Durable Streams server URL for live SSE inbox updates (also auto-discovered via Aspire `services__streams__*`). |
+
 ## Related packages
 
 - [`@netscript/plugin-notifications-core`](/reference/plugin-notifications-core/)

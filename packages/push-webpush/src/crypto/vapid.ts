@@ -264,7 +264,9 @@ export interface VapidHeaderCache {
   ) => Promise<string>;
 }
 
-/** Create an in-memory `(aud, keyVersion)` VAPID JWT cache. */
+const MAX_VAPID_CACHE_ENTRIES = 256;
+
+/** Create a bounded LRU `(aud, keyVersion)` VAPID JWT cache. */
 export function createVapidHeaderCache(lifetimeSeconds?: number): VapidHeaderCache {
   const entries = new Map<string, { readonly header: string; readonly refreshAfterMs: number }>();
 
@@ -273,7 +275,14 @@ export function createVapidHeaderCache(lifetimeSeconds?: number): VapidHeaderCac
       const cacheKey = `${audience}|${credentials.keyVersion}`;
       const existing = entries.get(cacheKey);
       if (existing && now.epochMilliseconds < existing.refreshAfterMs) {
+        entries.delete(cacheKey);
+        entries.set(cacheKey, existing);
         return existing.header;
+      }
+      if (existing) entries.delete(cacheKey);
+      if (entries.size >= MAX_VAPID_CACHE_ENTRIES) {
+        const oldestKey = entries.keys().next().value;
+        if (oldestKey !== undefined) entries.delete(oldestKey);
       }
       const signed = await signVapidAuthorizationHeader({
         audience,

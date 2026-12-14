@@ -312,11 +312,26 @@ async function executeFencedTestPushCore(options: {
   const deliveryId = await sha256Hex(`test:${tenantKey}:${mode}:${binding.id}:${idempotencyKey}`);
   const notificationId = `test_${deliveryId.slice(0, 16)}`;
 
+  const TEST_SEND_IDEM_TTL_MS = 5 * 60 * 1_000;
+  const TEST_SEND_CLAIM_STALE_MS = 60_000;
+
   type TestSendIdemRecord =
     | { readonly status: 'in_progress'; readonly claimedAtMs: number }
-    | { readonly status: 'completed'; readonly outcome: TestSendWireOutcome };
+    | {
+      readonly status: 'completed';
+      readonly completedAtMs: number;
+      readonly outcome: TestSendWireOutcome;
+    };
 
   const idemKey = ['ns_notif_test_idem', tenantKey, mode, binding.id, idempotencyKey] as const;
+
+  const isCompletedFresh = (rec: TestSendIdemRecord): boolean =>
+    rec.status === 'completed' &&
+    now.epochMilliseconds - rec.completedAtMs < TEST_SEND_IDEM_TTL_MS;
+
+  const isClaimStale = (rec: TestSendIdemRecord): boolean =>
+    rec.status === 'in_progress' &&
+    now.epochMilliseconds - rec.claimedAtMs >= TEST_SEND_CLAIM_STALE_MS;
 
   const readLedgerReplay = async (): Promise<TestSendWireOutcome | undefined> => {
     const priorAttempts = await context.stores.ledger.listAttempts({
@@ -326,6 +341,9 @@ async function executeFencedTestPushCore(options: {
     });
     if (priorAttempts.entries.length > 0) {
       const prev = priorAttempts.entries[0];
+      if (now.epochMilliseconds - prev.recordedAt.epochMilliseconds >= TEST_SEND_IDEM_TTL_MS) {
+        return undefined;
+      }
       return {
         status: prev.outcomeStatus,
         ...(prev.provider ? { provider: prev.provider } : {}),
@@ -336,18 +354,24 @@ async function executeFencedTestPushCore(options: {
     return undefined;
   };
 
-  // Item 8: Atomic KV idempotency claim BEFORE provider dispatch so concurrent duplicates
-  // with the same (tenantKey, mode, bindingId, idempotencyKey) invoke the provider AT MOST ONCE,
-  // and dry-run vs live modes never alias each other!
+  // Item 8 & H2: Atomic KV idempotency claim BEFORE provider dispatch so concurrent duplicates
+  // with the same caller-supplied (tenantKey, mode, bindingId, idempotencyKey) invoke the provider
+  // AT MOST ONCE within the short dedup TTL, while reclaiming expired records and stale in-flight
+  // claims (>60s) cleanly via CAS.
   let ownsReservation = false;
   if (context.kv) {
     const existing = await context.kv.get<TestSendIdemRecord>(idemKey);
-    if (existing?.value.status === 'completed') {
+    if (existing?.value.status === 'completed' && isCompletedFresh(existing.value)) {
       return existing.value.outcome;
     }
+    const reclaimableVersionstamp = existing &&
+        (existing.value.status === 'completed' || isClaimStale(existing.value))
+      ? existing.versionstamp
+      : null;
+
     if (context.kv.atomic) {
       const claimRes = await context.kv.atomic(
-        [{ key: idemKey, versionstamp: null }],
+        [{ key: idemKey, versionstamp: reclaimableVersionstamp }],
         [{
           type: 'set',
           key: idemKey,
@@ -363,10 +387,10 @@ async function executeFencedTestPushCore(options: {
         // Cross-process duplicate — poll KV up to 10s for the winner's completed outcome
         for (let wait = 0; wait < 400; wait++) {
           const cur = await context.kv.get<TestSendIdemRecord>(idemKey);
-          if (cur?.value.status === 'completed') {
+          if (cur?.value.status === 'completed' && isCompletedFresh(cur.value)) {
             return cur.value.outcome;
           }
-          if (!cur) break;
+          if (!cur || isClaimStale(cur.value)) break;
           await new Promise<void>((r) => setTimeout(r, 25));
         }
         const ledgerReplay = await readLedgerReplay();
@@ -378,7 +402,7 @@ async function executeFencedTestPushCore(options: {
         };
       }
     } else {
-      if (existing?.value.status === 'in_progress') {
+      if (existing?.value.status === 'in_progress' && !isClaimStale(existing.value)) {
         return {
           status: 'deferred',
           provider: endpoint.provider,
@@ -413,6 +437,7 @@ async function executeFencedTestPushCore(options: {
         idemKey,
         {
           status: 'completed',
+          completedAtMs: context.clock.now().epochMilliseconds,
           outcome,
         } satisfies TestSendIdemRecord,
       );
@@ -854,7 +879,7 @@ const notificationsHandlers = {
       context,
       tenantKey: identity.tenantKey,
       bindingId: input.id,
-      idempotencyKey: input.idempotencyKey ?? `principal-test:${identity.principalId}:${input.id}`,
+      idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
       requiredOwnerPrincipalId: identity.principalId,
       errors,
     });
@@ -1048,8 +1073,7 @@ const notificationsHandlers = {
       context,
       tenantKey: identity.tenantKey,
       bindingId: input.bindingId,
-      idempotencyKey: input.idempotencyKey ??
-        `operator-test:${identity.principalId}:${input.bindingId}`,
+      idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
       dryRun: input.dryRun,
       errors,
     });
@@ -1076,7 +1100,7 @@ const notificationsHandlers = {
         type: 'principal' as const,
         tenantKey: identity.tenantKey,
         principalId: input.recipient.principalId,
-        ...(input.recipient.actorId ? { actorId: input.recipient.actorId } : {}),
+        ...(input.recipient.actorId ? { excludeActorId: input.recipient.actorId } : {}),
         ...(input.recipient.preferredBindingId
           ? { preferredBindingId: input.recipient.preferredBindingId }
           : {}),

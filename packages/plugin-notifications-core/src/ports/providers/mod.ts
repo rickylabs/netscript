@@ -51,6 +51,8 @@ export type AddressValidationResult<TAddress = unknown> =
  */
 export interface PushProviderAdapter<TAddress> {
   readonly provider: string;
+  /** Active credential version identifier used for endpoint health and rotation diagnostics. */
+  readonly credentialVersion?: string;
   readonly addressSchema: StandardSchemaV1<TAddress, TAddress>;
   readonly validateAddress: (
     address: TAddress,
@@ -69,6 +71,8 @@ export interface PushProviderAdapter<TAddress> {
 /** Existential registered provider wrapper that validates `unknown` addresses before dispatch. */
 export interface RegisteredPushProvider {
   readonly provider: string;
+  /** Active credential version identifier used for endpoint health and rotation diagnostics. */
+  readonly credentialVersion?: string;
   readonly validateUnknownAddress: (
     rawAddress: unknown,
     signal?: AbortSignal,
@@ -89,6 +93,9 @@ export function registerPushProvider<TAddress>(
 ): RegisteredPushProvider {
   return Object.freeze({
     provider: adapter.provider,
+    ...(adapter.credentialVersion !== undefined
+      ? { credentialVersion: adapter.credentialVersion }
+      : {}),
     validateUnknownAddress: async (
       rawAddress: unknown,
       signal?: AbortSignal,

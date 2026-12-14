@@ -59,6 +59,7 @@ export interface SendNotificationReceipt {
   readonly queuedPushCount: number;
   readonly fanoutTaskId?: string;
   readonly suppressedReason?: string;
+  readonly pushSuppressedReason?: string;
 }
 
 /** Input to {@linkcode NotificationGateway.invokeAction}. */
@@ -445,6 +446,27 @@ export function createNotificationGateway<TContract extends NotificationContract
                 );
               }
             }
+            if (inApp.avatarUrl !== undefined) {
+              const safeAvatar = resolveSafeAppUrl(inApp.avatarUrl, appOrigin);
+              if (!safeAvatar.valid) {
+                throw new NotificationContractError(
+                  'VALIDATION_FAILED',
+                  `Unsafe in-app avatarUrl rejected: ${safeAvatar.reason}`,
+                );
+              }
+            }
+            if (
+              inApp.icon !== undefined &&
+              (inApp.icon.includes(':') || inApp.icon.startsWith('/'))
+            ) {
+              const safeIcon = resolveSafeAppUrl(inApp.icon, appOrigin);
+              if (!safeIcon.valid) {
+                throw new NotificationContractError(
+                  'VALIDATION_FAILED',
+                  `Unsafe in-app icon URL rejected: ${safeIcon.reason}`,
+                );
+              }
+            }
             const actions: InboxItemActionRecord[] | undefined = kindDef.actions
               ? Object.entries(
                 kindDef.actions as Readonly<
@@ -655,6 +677,7 @@ export function createNotificationGateway<TContract extends NotificationContract
             notificationId: commitRes.notificationId,
             ...(inboxItem ? { inboxItemId: inboxItem.id } : {}),
             queuedPushCount: deliveryIntents.length,
+            ...(pushSuppressedReason ? { pushSuppressedReason } : {}),
           };
         },
       );

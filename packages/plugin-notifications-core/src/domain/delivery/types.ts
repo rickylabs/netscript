@@ -193,6 +193,7 @@ export type DeliveryOutcome =
       | 'actor_excluded'
       | 'visible_surface_suppressed'
       | 'session_or_grant_expired'
+      | 'authority_unavailable'
       | 'circuit_open'
       | 'rate_budget_exceeded';
   };

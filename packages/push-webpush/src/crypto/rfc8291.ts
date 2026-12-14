@@ -168,6 +168,11 @@ export async function encryptWebPushPayload(
   if (!Number.isInteger(paddingBytes) || paddingBytes < 0) {
     throw new RangeError('paddingBytes must be a non-negative integer.');
   }
+  if (!Number.isInteger(recordSize) || recordSize < 18 || recordSize > MAX_WEB_PUSH_WIRE_BYTES) {
+    throw new RangeError(
+      `recordSize must be an integer between 18 and ${MAX_WEB_PUSH_WIRE_BYTES}.`,
+    );
+  }
 
   const expectedWireLength = AES128GCM_HEADER_BYTES + input.plaintext.byteLength + 1 +
     paddingBytes + 16;

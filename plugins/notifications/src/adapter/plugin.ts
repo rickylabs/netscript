@@ -71,8 +71,10 @@ export function createNotificationsAdapterPlugin(
       starterResources: buildNotificationsStarterResources(options),
       configParams: [
         'NETSCRIPT_NOTIFICATIONS_APP_ORIGIN',
-        'NETSCRIPT_NOTIFICATIONS_VAPID_PUBLIC_KEY',
-        'NETSCRIPT_NOTIFICATIONS_VAPID_SUBJECT',
+        'NETSCRIPT_NOTIFICATIONS_AUTHORITY_URL',
+        'NETSCRIPT_WEBPUSH_VAPID_PUBLIC_KEY',
+        'NETSCRIPT_WEBPUSH_VAPID_PRIVATE_KEY',
+        'NETSCRIPT_WEBPUSH_VAPID_SUBJECT',
       ],
       wiringEntry: '@netscript/plugin-notifications/services',
     },

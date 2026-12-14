@@ -304,7 +304,7 @@ export function resolveSafeAppUrl(
   return { valid: true, href: resolved.toString() };
 }
 
-/** Produce a salted SHA-256 hex digest prefix safe for logs, telemetry, and indexes. */
+/** Produce a full lowercase SHA-256 hex digest suitable for logs, telemetry, and indexes. */
 export async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const digest = await crypto.subtle.digest('SHA-256', bytes);

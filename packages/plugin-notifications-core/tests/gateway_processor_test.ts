@@ -636,3 +636,102 @@ Deno.test('Processor regression (B5/B8/session-refresh/recipient-idempotency): s
     await processor.stop(1_000);
   }
 });
+
+Deno.test('Stage 5 regressions (M2, H1 SDK offset): authority_unavailable defers with backoff & recovers; SDK defaults stream offset to now', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-20T12:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const mockPush = createFakePushProvider('webpush', clock);
+  const { contract, projections } = createTestContract();
+
+  const gateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    appOrigin: 'https://app.example.test',
+  });
+
+  const reg = await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'm2-dig',
+    credentialVersion: 'v1',
+    address: { token: 'sub-m2' },
+    owner: { type: 'principal', principalId: 'user-m2' },
+    deviceId: 'dev-m2',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+  assert(reg.ok);
+
+  const sent = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'm2-key-1',
+    recipient: { type: 'principal', principalId: 'user-m2' },
+    payload: { bookingId: 'B-M2', customer: 'Alice' },
+  });
+  assertEquals(sent.status, 'committed');
+
+  let authorityHealthy = false;
+  const processor = createNotificationProcessor({
+    stores,
+    providers: [mockPush.provider],
+    clock,
+    authorityVerifier: {
+      verifyBindingAuthority: () => {
+        if (!authorityHealthy) {
+          return Promise.reject(new Error('auth service transient 503'));
+        }
+        return Promise.resolve({ authorized: true });
+      },
+    },
+  });
+
+  // First pass during outage: MUST NOT send, MUST NOT revoke, MUST defer with authority_unavailable
+  await processor.deliverDueBatch(10);
+  assertEquals(mockPush.requests.length, 0);
+  const ledgerAfterOutage = await stores.ledger.listAttempts({
+    tenantKey: DEFAULT_TENANT_KEY,
+    notificationId: sent.notificationId,
+    limit: 10,
+  });
+  assertEquals(ledgerAfterOutage.entries.length, 1);
+  assertEquals(ledgerAfterOutage.entries[0].outcomeStatus, 'transient_error');
+  assertEquals(ledgerAfterOutage.entries[0].reasonCode, 'authority_unavailable');
+
+  // Binding remains active; advance past backoff and restore authority -> push delivers cleanly!
+  const bindingAfterOutage = await stores.targets.getBindingById(
+    DEFAULT_TENANT_KEY,
+    reg.binding.id,
+  );
+  assertEquals(bindingAfterOutage?.status, 'active');
+  authorityHealthy = true;
+  clock.advance({ seconds: 10 });
+  await processor.deliverDueBatch(10);
+  assertEquals(mockPush.requests.length, 1, 'Deferred push must deliver once authority recovers');
+
+  // H1 SDK half: initial openStream without saved offset must pass ?offset=now
+  const seenUrls: string[] = [];
+  const client = createNotificationsClient({
+    baseUrl: 'https://app.example.test/api/v1/notifications',
+    streamUrl: 'https://app.example.test/api/v1/notifications/inbox/stream',
+    fetch: (input) => {
+      seenUrls.push(
+        typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+      );
+      return Promise.resolve(new Response('', { status: 401 }));
+    },
+  });
+  await client.openStream(
+    {
+      onControlOffset: () => {},
+      onData: () => {},
+      onUnauthorized: () => {},
+      onResyncRequired: () => {},
+    },
+    new AbortController().signal,
+  );
+  assertEquals(seenUrls.length, 1);
+  assertEquals(new URL(seenUrls[0]).searchParams.get('offset'), 'now');
+});
