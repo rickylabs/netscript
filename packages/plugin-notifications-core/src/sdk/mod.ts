@@ -421,9 +421,34 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
   let streamController: AbortController | null = null;
   let lastCommittedOffset: string | undefined;
   let channel: BroadcastChannel | null = null;
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  const pollIntervalMs = typeof options.pollFallbackIntervalMs === 'number' &&
+      Number.isFinite(options.pollFallbackIntervalMs) &&
+      options.pollFallbackIntervalMs > 0
+    ? Math.trunc(options.pollFallbackIntervalMs)
+    : undefined;
 
   const emit = (event: SdkInboxRealtimeEvent<TypedInboxItem<TContract>>) => {
     for (const listener of listeners) listener(event);
+  };
+
+  const stopPolling = () => {
+    if (pollTimer !== null) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  };
+
+  const startPolling = () => {
+    if (pollIntervalMs === undefined || pollTimer !== null || listeners.size === 0) return;
+    pollTimer = setInterval(() => {
+      if (listeners.size === 0) {
+        stopPolling();
+        return;
+      }
+      emit({ type: 'resync.required' });
+    }, pollIntervalMs);
   };
 
   const broadcastIdHint = (id: string) => {
@@ -459,8 +484,10 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
                 onControlOffset: (offset) => {
                   lastCommittedOffset = offset;
                   attempt = 0;
+                  stopPolling();
                 },
                 onData: (rawJson) => {
+                  stopPolling();
                   // Item 3: Serialize frame decoding in strict FIFO order so multi-frame
                   // control batches (e.g. upsert frame followed by delete+counts frame)
                   // never overtake each other!
@@ -543,6 +570,7 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
                   // S-B3: Allow refreshing credentials and restarting the stream for existing
                   // subscribers without forcing them to re-subscribe, and close the channel to
                   // prevent duplicate BroadcastChannel handlers on restart.
+                  stopPolling();
                   channel?.close();
                   channel = null;
                   streamController?.abort();
@@ -566,6 +594,7 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
             );
             // Clean EOF/disconnect without throw still backs off to prevent hot reconnect spin
             if (!signal.aborted) {
+              startPolling();
               attempt++;
               const delay = Math.min(30_000, 1_000 * Math.pow(2, Math.min(attempt, 5)));
               await new Promise<void>((resolve) => {
@@ -582,6 +611,7 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
             }
           } catch {
             if (signal.aborted) break;
+            startPolling();
             attempt++;
             const delay = Math.min(30_000, 1_000 * Math.pow(2, Math.min(attempt, 5)));
             await new Promise<void>((resolve) => {
@@ -598,10 +628,13 @@ export function createPluginInboxDataSource<TContract extends AnyNotificationCon
           }
         }
       })();
+    } else {
+      startPolling();
     }
   };
 
   const teardown = () => {
+    stopPolling();
     streamController?.abort();
     streamController = null;
     channel?.close();

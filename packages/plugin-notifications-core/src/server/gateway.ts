@@ -64,6 +64,12 @@ export interface SendUnknownNotificationInput {
   readonly originatedAt?: Temporal.Instant;
 }
 
+/** Summary of active push bindings skipped because their provider is not enabled on this gateway. */
+export interface SkippedPushBindingsSummary {
+  readonly count: number;
+  readonly providers: readonly string[];
+}
+
 /** Receipt returned by {@linkcode NotificationGateway.send}. */
 export interface SendNotificationReceipt {
   readonly status: 'committed' | 'duplicate_replay' | 'suppressed';
@@ -73,6 +79,8 @@ export interface SendNotificationReceipt {
   readonly fanoutTaskId?: string;
   readonly suppressedReason?: string;
   readonly pushSuppressedReason?: string;
+  /** Present when one or more active push bindings were skipped due to an unconfigured provider. */
+  readonly skippedPushBindings?: SkippedPushBindingsSummary;
 }
 
 /** Input to {@linkcode NotificationGateway.invokeAction}. */
@@ -145,6 +153,12 @@ export interface CreateNotificationGatewayOptions<
   readonly actionHandlers?: NotificationActionHandlersMap<TContract>;
   readonly stores: NotificationStores;
   readonly providers: readonly RegisteredPushProvider[];
+  /**
+   * Optional list of push provider names this gateway is allowed to enqueue delivery intents for
+   * even when this process does not hold delivery credentials/adapters (e.g. a worker dispatching
+   * into a shared store whose background processor delivers pushes). Combined with `providers`.
+   */
+  readonly enabledProviders?: readonly string[];
   readonly clock: NotificationClockPort;
   /** Allowlisted origin used to validate relative/absolute `href` and Declarative `navigate` URLs. */
   readonly appOrigin: string;
@@ -154,6 +168,10 @@ export interface CreateNotificationGatewayOptions<
   readonly eventPublisher?: InboxEventPublisherPort;
   readonly telemetry?: NotificationsTelemetry;
   readonly maxDeliveryAttempts?: number;
+  /** Optional structured logger for diagnostic warnings (e.g. skipped bindings for missing providers). */
+  readonly logger?: {
+    readonly warn: (message: string, meta?: Readonly<Record<string, unknown>>) => void;
+  };
 }
 
 /** Contract-erased runtime notification gateway surface (zero `any`). */
@@ -235,6 +253,7 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
     actionHandlers,
     stores,
     providers,
+    enabledProviders,
     clock,
     appOrigin,
     defaultLocale = 'en',
@@ -243,9 +262,23 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
     eventPublisher,
     telemetry = createNotificationsTelemetry(),
     maxDeliveryAttempts = 5,
+    logger,
   } = options;
 
-  const providerSet = new Set(providers.map((p) => p.provider));
+  const providerSet = new Set<string>([
+    ...providers.map((p) => p.provider),
+    ...(enabledProviders ?? []),
+  ]);
+  const warnedMissingProviders = new Set<string>();
+  const publishedNotifications = new Set<string>();
+  const MAX_PUBLISHED_CACHE = 10_000;
+  const recordPublished = (id: string) => {
+    if (publishedNotifications.size >= MAX_PUBLISHED_CACHE) {
+      const oldest = publishedNotifications.values().next().value;
+      if (oldest !== undefined) publishedNotifications.delete(oldest);
+    }
+    publishedNotifications.add(id);
+  };
 
   const sendUnknown = async (
     input: SendUnknownNotificationInput,
@@ -544,6 +577,8 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
 
         // 2. Push channel intents
         let pushSuppressedReason: string | undefined;
+        let skippedPushCount = 0;
+        const skippedPushProviders = new Set<string>();
         if (requestedChannels.includes('push') && projFns?.push) {
           if (!isChannelAllowedByPrefs('push')) {
             pushSuppressedReason = 'preference_opted_out';
@@ -613,7 +648,19 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                 : bindings;
 
               for (const { binding, endpoint } of selectedBindings) {
-                if (!providerSet.has(endpoint.provider)) continue;
+                if (!providerSet.has(endpoint.provider)) {
+                  skippedPushCount += 1;
+                  skippedPushProviders.add(endpoint.provider);
+                  if (!warnedMissingProviders.has(endpoint.provider)) {
+                    warnedMissingProviders.add(endpoint.provider);
+                    const warnFn = logger?.warn ?? console.warn;
+                    warnFn(
+                      `[notifications-gateway] Skipping push binding for provider "${endpoint.provider}" because it is not registered in "providers" or "enabledProviders".`,
+                      { provider: endpoint.provider, tenantKey, kind: input.kind },
+                    );
+                  }
+                  continue;
+                }
                 const deliveryId = await sha256Hex(
                   `${notificationId}:${endpoint.id}:${endpoint.generation}:${binding.id}`,
                 );
@@ -658,12 +705,21 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
           }
         }
 
+        const skippedPushBindings: SkippedPushBindingsSummary | undefined = skippedPushCount > 0
+          ? {
+            count: skippedPushCount,
+            providers: [...skippedPushProviders].sort(),
+          }
+          : undefined;
+
         if (!inboxItem && deliveryIntents.length === 0) {
           return {
             status: 'suppressed',
             notificationId,
             queuedPushCount: 0,
-            suppressedReason: pushSuppressedReason ?? 'no_eligible_channels',
+            suppressedReason: pushSuppressedReason ??
+              (skippedPushBindings ? 'push_provider_not_enabled' : 'no_eligible_channels'),
+            ...(skippedPushBindings ? { skippedPushBindings } : {}),
           };
         }
 
@@ -687,26 +743,58 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
           throw new NotificationIdempotencyConflictError(commitRes.existingNotificationId);
         }
 
-        if (commitRes.status === 'committed' && inboxItem && eventPublisher) {
-          await eventPublisher.publish(
-            {
-              tenantKey,
-              recipientKey,
-              type: 'notification.created',
-              notificationId: inboxItem.id,
-              item: inboxItem,
-              recordedAt: now,
-            },
-            signal,
-          );
+        if (eventPublisher && inboxItem) {
+          if (commitRes.status === 'committed') {
+            await eventPublisher.publish(
+              {
+                tenantKey,
+                recipientKey,
+                type: 'notification.created',
+                notificationId: inboxItem.id,
+                item: inboxItem,
+                recordedAt: now,
+              },
+              signal,
+            );
+            recordPublished(inboxItem.id);
+          } else if (
+            commitRes.status === 'duplicate_replay' &&
+            !publishedNotifications.has(commitRes.notificationId) &&
+            input.recipient.type === 'principal'
+          ) {
+            const committedItem = await stores.inbox.getById(
+              {
+                tenantKey,
+                principalId: input.recipient.principalId,
+                recipientKey,
+              },
+              commitRes.notificationId,
+              signal,
+            );
+            if (committedItem) {
+              await eventPublisher.publish(
+                {
+                  tenantKey,
+                  recipientKey,
+                  type: 'notification.created',
+                  notificationId: committedItem.id,
+                  item: committedItem,
+                  recordedAt: now,
+                },
+                signal,
+              );
+              recordPublished(committedItem.id);
+            }
+          }
         }
 
         return {
           status: commitRes.status === 'duplicate_replay' ? 'duplicate_replay' : 'committed',
           notificationId: commitRes.notificationId,
-          ...(inboxItem ? { inboxItemId: inboxItem.id } : {}),
+          ...(inboxItem ? { inboxItemId: commitRes.notificationId } : {}),
           queuedPushCount: deliveryIntents.length,
           ...(pushSuppressedReason ? { pushSuppressedReason } : {}),
+          ...(skippedPushBindings ? { skippedPushBindings } : {}),
         };
       },
     );

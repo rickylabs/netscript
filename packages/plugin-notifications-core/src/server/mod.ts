@@ -43,6 +43,7 @@ export type {
   SendNotificationInput,
   SendNotificationReceipt,
   SendUnknownNotificationInput,
+  SkippedPushBindingsSummary,
 } from './gateway.ts';
 
 export { createNotificationProcessor } from './processor.ts';

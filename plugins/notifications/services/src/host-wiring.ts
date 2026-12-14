@@ -11,6 +11,7 @@
 
 import type { KvStore } from '@netscript/kv';
 import {
+  type AnyNotificationContract,
   defineNotificationContract,
   defineNotificationKind,
   type NotificationContract,
@@ -21,15 +22,21 @@ import type {
   RegisteredPushProvider,
 } from '@netscript/plugin-notifications-core/ports/providers';
 import type {
+  CapabilityProofVerifierPort,
   NotificationRateBudgetPort,
+  NotificationRevocationSourcePort,
   TargetAuthorityVerifierPort,
+  TenantSchedulePort,
 } from '@netscript/plugin-notifications-core/ports/security';
 import type { NotificationStores } from '@netscript/plugin-notifications-core/ports/stores';
 import {
   createNotificationGateway,
   defineNotificationProjections,
   type InboxEventPublisherPort,
+  type NotificationActionHandlersMap,
   type NotificationGateway,
+  type NotificationGatewaySurface,
+  type NotificationProjectionsMap,
 } from '@netscript/plugin-notifications-core/server';
 import {
   type AuthenticatorPort,
@@ -103,20 +110,26 @@ const DEFAULT_NOTIFICATIONS_PROJECTIONS = defineNotificationProjections(
 export function createDefaultNotificationsGateway(options: {
   readonly stores: NotificationStores;
   readonly providers: readonly RegisteredPushProvider[];
+  readonly enabledProviders?: readonly string[];
   readonly clock: NotificationClockPort;
   readonly appOrigin: string;
   readonly rateBudget?: NotificationRateBudgetPort;
   readonly eventPublisher?: InboxEventPublisherPort;
+  readonly logger?: {
+    readonly warn: (message: string, meta?: Readonly<Record<string, unknown>>) => void;
+  };
 }): NotificationGateway<typeof DEFAULT_NOTIFICATIONS_CONTRACT> {
   return createNotificationGateway({
     contract: DEFAULT_NOTIFICATIONS_CONTRACT,
     projections: DEFAULT_NOTIFICATIONS_PROJECTIONS,
     stores: options.stores,
     providers: options.providers,
+    ...(options.enabledProviders ? { enabledProviders: options.enabledProviders } : {}),
     clock: options.clock,
     appOrigin: options.appOrigin,
     ...(options.rateBudget ? { rateBudget: options.rateBudget } : {}),
     ...(options.eventPublisher ? { eventPublisher: options.eventPublisher } : {}),
+    ...(options.logger ? { logger: options.logger } : {}),
   });
 }
 
@@ -178,11 +191,59 @@ export interface ResolvedHostAuth {
 }
 
 const INTERNAL_ENV_SUBJECT = 'service:notifications-internal';
+const INTERNAL_ENV_SCOPES = [
+  'notifications:send',
+  'notifications:topics:write',
+  'notifications:inspect',
+  'notifications:test:send',
+] as const;
+
+function buildInternalTokenClaims(
+  tenantSpec: string | readonly string[],
+  defaultTenant: string,
+): Readonly<Record<string, unknown>> {
+  if (Array.isArray(tenantSpec)) {
+    const cleaned = tenantSpec.map((t) => t.trim()).filter((t) => t.length > 0);
+    if (cleaned.includes('*')) {
+      return { audience: 'internal', tenantKey: '*', defaultTenantKey: defaultTenant };
+    }
+    return {
+      audience: 'internal',
+      tenantKey: cleaned[0] ?? defaultTenant,
+      tenantKeys: cleaned,
+    };
+  }
+  const raw = (tenantSpec as string).trim();
+  if (raw === '*') {
+    return { audience: 'internal', tenantKey: '*', defaultTenantKey: defaultTenant };
+  }
+  if (raw.includes(',')) {
+    const list = raw.split(',').map((t) => t.trim()).filter((t) => t.length > 0);
+    if (list.includes('*')) {
+      return { audience: 'internal', tenantKey: '*', defaultTenantKey: defaultTenant };
+    }
+    return {
+      audience: 'internal',
+      tenantKey: list[0] ?? defaultTenant,
+      tenantKeys: list,
+    };
+  }
+  return {
+    audience: 'internal',
+    tenantKey: raw || defaultTenant,
+  };
+}
 
 /**
  * Resolve host authentication from environment variables:
  * - `NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN`: static internal service bearer recognized by
  *   `isInternalCaller` so internal `/dispatch` and `/topics/*` succeed without `403`.
+ *   Pair with `NETSCRIPT_NOTIFICATIONS_DEFAULT_TENANT` (single tenant) or
+ *   `NETSCRIPT_NOTIFICATIONS_INTERNAL_TENANTS` (`*` or comma-separated tenant allowlist) for
+ *   multi-tenant internal relays.
+ * - `NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON`: optional JSON object mapping multiple
+ *   internal bearer tokens to either a single tenant key, `'*'`, or an array of allowed tenant
+ *   keys (`{"tok-a":"tenant-a","tok-relay":["tenant-a","tenant-b"]}`).
  * - `NETSCRIPT_AUTH_SERVICE_URL` / `services__auth-api__http__0`: delegates session verification
  *   to `@netscript/plugin-auth`'s canonical `/api/v1/auth/session` contract (`authenticated: true`,
  *   `session: { id, userId, state: 'active', expiresAt, ... }`).
@@ -192,7 +253,10 @@ export function resolveHostAuthFromEnv(
   env: Readonly<Record<string, string | undefined>>,
   fetchFn: typeof fetch = globalThis.fetch,
 ): ResolvedHostAuth {
+  const defaultTenant = env.NETSCRIPT_NOTIFICATIONS_DEFAULT_TENANT?.trim() || 'default';
   const internalToken = env.NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN?.trim();
+  const internalTenantsRaw = env.NETSCRIPT_NOTIFICATIONS_INTERNAL_TENANTS?.trim();
+  const internalTokensJsonRaw = env.NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON?.trim();
   const authServiceUrl = (
     env.NETSCRIPT_AUTH_SERVICE_URL ??
       env.services__auth_api__http__0 ??
@@ -200,26 +264,68 @@ export function resolveHostAuthFromEnv(
   )?.trim()?.replace(/\/$/, '');
 
   const staticInternalPrincipals = new WeakSet<Principal>();
+  const credentials: Record<
+    string,
+    {
+      readonly subject: string;
+      readonly scopes: readonly string[];
+      readonly roles: readonly string[];
+      readonly claims: Readonly<Record<string, unknown>>;
+    }
+  > = {};
 
-  const staticAuth = internalToken
-    ? createStaticCredentialAuthenticator({
-      credentials: {
-        [internalToken]: {
+  if (internalToken) {
+    credentials[internalToken] = {
+      subject: INTERNAL_ENV_SUBJECT,
+      scopes: [...INTERNAL_ENV_SCOPES],
+      roles: ['service', 'internal'],
+      claims: buildInternalTokenClaims(internalTenantsRaw || defaultTenant, defaultTenant),
+    };
+  }
+
+  if (internalTokensJsonRaw) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(internalTokensJsonRaw);
+    } catch (err) {
+      throw new Error(
+        `Invalid NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      throw new Error(
+        'Invalid NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON: expected a JSON object mapping tokens to tenant specs.',
+      );
+    }
+    for (const [token, spec] of Object.entries(parsed as Record<string, unknown>)) {
+      const trimmedToken = token.trim();
+      if (!trimmedToken) continue;
+      if (typeof spec === 'string') {
+        credentials[trimmedToken] = {
           subject: INTERNAL_ENV_SUBJECT,
-          scopes: [
-            'notifications:send',
-            'notifications:topics:write',
-            'notifications:inspect',
-            'notifications:test:send',
-          ],
+          scopes: [...INTERNAL_ENV_SCOPES],
           roles: ['service', 'internal'],
-          claims: {
-            audience: 'internal',
-            tenantKey: env.NETSCRIPT_NOTIFICATIONS_DEFAULT_TENANT?.trim() || 'default',
-          },
-        },
-      },
-    })
+          claims: buildInternalTokenClaims(spec, defaultTenant),
+        };
+      } else if (Array.isArray(spec) && spec.every((v) => typeof v === 'string')) {
+        credentials[trimmedToken] = {
+          subject: INTERNAL_ENV_SUBJECT,
+          scopes: [...INTERNAL_ENV_SCOPES],
+          roles: ['service', 'internal'],
+          claims: buildInternalTokenClaims(spec as readonly string[], defaultTenant),
+        };
+      } else {
+        throw new Error(
+          'Invalid NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKENS_JSON: each token value must be a tenant string, "*", or string[].',
+        );
+      }
+    }
+  }
+
+  const staticAuth = Object.keys(credentials).length > 0
+    ? createStaticCredentialAuthenticator({ credentials })
     : undefined;
 
   const isInternalCaller = (principal: Principal): boolean =>
@@ -430,4 +536,121 @@ export function resolveHostAuthorityVerifierFromEnv(
       }
     },
   };
+}
+
+/** Context passed to a host hooks factory loaded via `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` (`#2901`). */
+export interface NotificationsHostHooksContext {
+  readonly role: 'service' | 'processor';
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly kv: KvStore;
+  readonly stores: NotificationStores;
+  readonly clock: NotificationClockPort;
+  readonly appOrigin: string;
+}
+
+/**
+ * Custom host composition hooks returned by a module referenced in
+ * `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` so stock service & processor entrypoints can run with
+ * product-defined contracts, authenticators, verifiers, schedules, and stores (`#2901`).
+ */
+export interface NotificationsHostHooks<
+  TContract extends AnyNotificationContract = AnyNotificationContract,
+> {
+  readonly contract?: TContract;
+  readonly projections?: NotificationProjectionsMap<TContract>;
+  readonly actionHandlers?: NotificationActionHandlersMap<TContract>;
+  readonly gateway?: NotificationGatewaySurface;
+  readonly stores?: NotificationStores;
+  readonly providers?: readonly RegisteredPushProvider[];
+  readonly enabledProviders?: readonly string[];
+  readonly authenticator?: AuthenticatorPort;
+  readonly isInternalCaller?: (principal: Principal) => boolean;
+  readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  readonly capabilityVerifier?: CapabilityProofVerifierPort;
+  readonly revocationSource?: NotificationRevocationSourcePort;
+  readonly rateBudget?: NotificationRateBudgetPort;
+  readonly tenantSchedule?: TenantSchedulePort;
+  readonly retentionHours?: number;
+  readonly appOrigin?: string;
+  readonly eventPublisher?: InboxEventPublisherPort;
+  readonly logger?: {
+    readonly warn: (message: string, meta?: Readonly<Record<string, unknown>>) => void;
+  };
+}
+
+/** Factory function exported from a `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` module. */
+export type NotificationsHostHooksFactory = (
+  context: NotificationsHostHooksContext,
+) => NotificationsHostHooks | Promise<NotificationsHostHooks>;
+
+function resolveHostModuleSpecifier(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^(?:file|https?|jsr|npm):/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    return `file://${encodeURI(trimmed)}`;
+  }
+  const cwd = Deno.cwd().replace(/\/$/, '');
+  return `file://${encodeURI(`${cwd}/${trimmed}`)}`;
+}
+
+/**
+ * Load optional host composition hooks from `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` (`#2901`).
+ *
+ * Accepts a module whose default export (or named `createNotificationsHostHooks` /
+ * `notificationsHostHooks`) is either a {@linkcode NotificationsHostHooks} object or a
+ * {@linkcode NotificationsHostHooksFactory} function.
+ */
+export async function loadNotificationsHostHooks(
+  context: NotificationsHostHooksContext,
+): Promise<NotificationsHostHooks> {
+  const rawPath = context.env.NETSCRIPT_NOTIFICATIONS_HOST_MODULE?.trim();
+  if (!rawPath) return {};
+  const specifier = resolveHostModuleSpecifier(rawPath);
+  const mod = (await import(specifier)) as Record<string, unknown>;
+  const exported = mod.default ?? mod.createNotificationsHostHooks ?? mod.notificationsHostHooks;
+  if (typeof exported === 'function') {
+    const result = await (exported as NotificationsHostHooksFactory)(context);
+    if (typeof result !== 'object' || result === null) {
+      throw new Error(
+        `NETSCRIPT_NOTIFICATIONS_HOST_MODULE "${rawPath}" factory must return a NotificationsHostHooks object.`,
+      );
+    }
+    return result;
+  }
+  if (typeof exported === 'object' && exported !== null) {
+    return exported as NotificationsHostHooks;
+  }
+  throw new Error(
+    `NETSCRIPT_NOTIFICATIONS_HOST_MODULE "${rawPath}" must export a default object/function or createNotificationsHostHooks.`,
+  );
+}
+
+/** Build a {@linkcode NotificationGatewaySurface} from host hooks when `contract` + `projections` are provided. */
+export function buildGatewayFromHostHooks(params: {
+  readonly hooks: NotificationsHostHooks;
+  readonly stores: NotificationStores;
+  readonly providers: readonly RegisteredPushProvider[];
+  readonly clock: NotificationClockPort;
+  readonly appOrigin: string;
+  readonly rateBudget?: NotificationRateBudgetPort;
+  readonly eventPublisher?: InboxEventPublisherPort;
+}): NotificationGatewaySurface | undefined {
+  const { hooks, stores, providers, clock, appOrigin, rateBudget, eventPublisher } = params;
+  if (hooks.gateway) return hooks.gateway;
+  if (!hooks.contract || !hooks.projections) return undefined;
+  return createNotificationGateway({
+    contract: hooks.contract,
+    projections: hooks.projections,
+    ...(hooks.actionHandlers ? { actionHandlers: hooks.actionHandlers } : {}),
+    stores,
+    providers,
+    ...(hooks.enabledProviders ? { enabledProviders: hooks.enabledProviders } : {}),
+    clock,
+    appOrigin,
+    ...(rateBudget ? { rateBudget } : {}),
+    ...(eventPublisher ? { eventPublisher } : {}),
+    ...(hooks.logger ? { logger: hooks.logger } : {}),
+  });
 }

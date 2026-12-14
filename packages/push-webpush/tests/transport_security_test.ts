@@ -547,3 +547,64 @@ Deno.test('G2: VAPID overlap keyring signs per request.credentialVersion and fai
   assertEquals(v2StillWorks.status, 'accepted');
   assertEquals(revokedFetchCalls, 1);
 });
+
+Deno.test('#2904: normalizeWebPushTopic preserves RFC 8030 keys verbatim and deterministically digests colon/dot/long collapseKeys into valid Topic headers', async () => {
+  const { normalizeWebPushTopic } = await import('../mod.ts');
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const vapid = await generateVapidKeyPair();
+  const subMat = await createSubscriberKeyMaterial();
+
+  // RFC 8030 compliant keys pass through verbatim
+  assertEquals(await normalizeWebPushTopic('order_42'), 'order_42');
+  assertEquals(await normalizeWebPushTopic('a-b_C9'), 'a-b_C9');
+
+  // Non-RFC8030 contract keys (colon, dot, >32 chars) map deterministically to 32-char URL-safe digests
+  const colonTopic = await normalizeWebPushTopic('invoice:1234');
+  const colonTopicAgain = await normalizeWebPushTopic('invoice:1234');
+  const dotTopic = await normalizeWebPushTopic('run.2026-12');
+  const longTopic = await normalizeWebPushTopic('a'.repeat(64));
+
+  assertEquals(colonTopic, colonTopicAgain);
+  assert(/^[A-Za-z0-9_-]{32}$/.test(colonTopic));
+  assert(/^[A-Za-z0-9_-]{32}$/.test(dotTopic));
+  assert(/^[A-Za-z0-9_-]{32}$/.test(longTopic));
+  assert(colonTopic !== dotTopic);
+
+  const sentTopics: (string | null)[] = [];
+  const provider = createWebPushProvider({
+    publicKey: vapid.publicKey,
+    privateKey: vapid.privateKey,
+    subject: 'mailto:push@example.test',
+    appOrigin: 'https://app.example.test',
+    clock,
+    fetch: (_input, init) => {
+      const headers = new Headers(init?.headers);
+      sentTopics.push(headers.get('Topic'));
+      return Promise.resolve(new Response(null, { status: 201 }));
+    },
+  });
+
+  for (const collapseKey of ['order_42', 'invoice:1234', 'run.2026-12', 'k'.repeat(64)]) {
+    const out = await provider.sendUnknown({
+      deliveryId: `dlv-${collapseKey}`,
+      idempotencyKey: `idem-${collapseKey}`,
+      endpointGeneration: 1,
+      credentialVersion: 'v1',
+      address: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/topic-sub',
+        keys: subMat.keys,
+      },
+      payload: { mode: 'standard', title: 'Topic check' },
+      ttlSeconds: 60,
+      effectiveDeadline: clock.now().add({ seconds: 60 }),
+      urgency: 'normal',
+      collapseKey,
+    });
+    assertEquals(out.status, 'accepted');
+  }
+
+  assertEquals(sentTopics[0], 'order_42');
+  assertEquals(sentTopics[1], colonTopic);
+  assertEquals(sentTopics[2], dotTopic);
+  assert(/^[A-Za-z0-9_-]{32}$/.test(sentTopics[3] ?? ''));
+});

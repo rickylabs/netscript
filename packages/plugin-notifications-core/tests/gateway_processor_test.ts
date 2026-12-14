@@ -811,3 +811,215 @@ Deno.test('G5 + G2: capability recipient honors preferredBindingId and processor
   assertEquals(mockV2.requests.length, 0);
   assertEquals(mockV1.requests[0].credentialVersion, 'v1');
 });
+
+Deno.test('#2903: Gateway reports skippedPushBindings, warns once per missing provider, and honors enabledProviders without credentials', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const { contract, projections } = createTestContract();
+  const warnings: {
+    readonly message: string;
+    readonly meta?: Readonly<Record<string, unknown>>;
+  }[] = [];
+
+  await stores.targets.registerEndpointAndBinding({
+    tenantKey: DEFAULT_TENANT_KEY,
+    provider: 'webpush',
+    addressDigest: 'worker-skip-1',
+    credentialVersion: 'v1',
+    address: { endpoint: 'https://fcm.googleapis.com/fcm/send/skip-1' },
+    owner: { type: 'principal', principalId: 'user-skip' },
+    deviceId: 'dev-skip',
+    maxBindingsPerOwner: 20,
+    now: clock.now(),
+  });
+
+  // Worker gateway without providers or enabledProviders -> skips cleanly, surfaces summary, warns once
+  const noProviderGateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [],
+    clock,
+    appOrigin: 'https://app.example.test',
+    logger: {
+      warn: (message, meta) => warnings.push({ message, meta }),
+    },
+  });
+
+  const r1 = await noProviderGateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'skip-1',
+    recipient: { type: 'principal', principalId: 'user-skip' },
+    payload: { bookingId: 'B-1', customer: 'Alice' },
+  });
+  assertEquals(r1.status, 'committed');
+  assertEquals(r1.queuedPushCount, 0);
+  assertEquals(r1.skippedPushBindings, { count: 1, providers: ['webpush'] });
+  assertEquals(warnings.length, 1);
+
+  const r2 = await noProviderGateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'skip-2',
+    recipient: { type: 'principal', principalId: 'user-skip' },
+    payload: { bookingId: 'B-2', customer: 'Alice' },
+  });
+  assertEquals(r2.skippedPushBindings, { count: 1, providers: ['webpush'] });
+  assertEquals(warnings.length, 1, 'Missing-provider warning must fire once per provider');
+
+  // Push-only send with unconfigured provider reports push_provider_not_enabled + skippedPushBindings
+  const pushOnly = await noProviderGateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'skip-push-only',
+    channels: ['push'],
+    recipient: { type: 'principal', principalId: 'user-skip' },
+    payload: { bookingId: 'B-3', customer: 'Alice' },
+  });
+  assertEquals(pushOnly.status, 'suppressed');
+  assertEquals(pushOnly.suppressedReason, 'push_provider_not_enabled');
+  assertEquals(pushOnly.skippedPushBindings, { count: 1, providers: ['webpush'] });
+
+  // Worker gateway with enabledProviders: ['webpush'] (no VAPID creds!) enqueues push intents cleanly
+  const workerGateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [],
+    enabledProviders: ['webpush'],
+    clock,
+    appOrigin: 'https://app.example.test',
+  });
+  const r3 = await workerGateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'enabled-1',
+    recipient: { type: 'principal', principalId: 'user-skip' },
+    payload: { bookingId: 'B-4', customer: 'Alice' },
+  });
+  assertEquals(r3.status, 'committed');
+  assertEquals(r3.queuedPushCount, 1);
+  assertEquals(r3.skippedPushBindings, undefined);
+});
+
+Deno.test('#2905: Gateway republishes notification.created on idempotent replay after a failed initial publish', async () => {
+  const clock = createDeterministicNotificationClock('2026-06-15T10:00:00Z');
+  const stores = createKvNotificationStores(new MemoryKvAdapter());
+  const { contract, projections } = createTestContract();
+  let shouldFail = true;
+  const publishedIds: string[] = [];
+
+  const gateway = createNotificationGateway({
+    contract,
+    projections,
+    stores,
+    providers: [],
+    clock,
+    appOrigin: 'https://app.example.test',
+    eventPublisher: {
+      publish: (event) => {
+        if (shouldFail) {
+          shouldFail = false;
+          return Promise.reject(new Error('stream_down'));
+        }
+        if (event.notificationId) publishedIds.push(event.notificationId);
+        return Promise.resolve();
+      },
+    },
+  });
+
+  // First attempt commits to store, then fails to publish SSE event
+  let threw = false;
+  try {
+    await gateway.send({
+      kind: 'booking.confirmed',
+      idempotencyKey: 'replay-pub-1',
+      recipient: { type: 'principal', principalId: 'user-rp' },
+      payload: { bookingId: 'B-RP', customer: 'Alice' },
+    });
+  } catch (err) {
+    threw = err instanceof Error && err.message === 'stream_down';
+  }
+  assert(threw);
+  assertEquals(publishedIds.length, 0);
+
+  // Replay recovers and publishes the committed notification.created event
+  const replay1 = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'replay-pub-1',
+    recipient: { type: 'principal', principalId: 'user-rp' },
+    payload: { bookingId: 'B-RP', customer: 'Alice' },
+  });
+  assertEquals(replay1.status, 'duplicate_replay');
+  assertEquals(replay1.inboxItemId, replay1.notificationId);
+  assertEquals(publishedIds, [replay1.notificationId]);
+
+  // Subsequent replay after successful publish does NOT duplicate the event
+  const replay2 = await gateway.send({
+    kind: 'booking.confirmed',
+    idempotencyKey: 'replay-pub-1',
+    recipient: { type: 'principal', principalId: 'user-rp' },
+    payload: { bookingId: 'B-RP', customer: 'Alice' },
+  });
+  assertEquals(replay2.status, 'duplicate_replay');
+  assertEquals(publishedIds.length, 1);
+});
+
+Deno.test('#2905: SDK pollFallbackIntervalMs emits resync.required when SSE is absent or disconnected, and pauses when SSE connects', async () => {
+  const { createPluginInboxDataSource } = await import('../src/sdk/mod.ts');
+  const { contract } = createTestContract();
+
+  // Case 1: No streamUrl -> polls periodically until teardown
+  const eventsNoStream: string[] = [];
+  const dsNoStream = createPluginInboxDataSource(
+    {
+      baseUrl: 'https://api.example.test/api/v1/notifications',
+      request: <T>() => Promise.resolve({} as T),
+      openStream: () => Promise.resolve(),
+    },
+    contract,
+    { pollFallbackIntervalMs: 15 },
+  );
+  const unsub1 = dsNoStream.subscribe((ev) => eventsNoStream.push(ev.type));
+  await new Promise((r) => setTimeout(r, 60));
+  unsub1();
+  dsNoStream.teardown();
+  assert(
+    eventsNoStream.filter((e) => e === 'resync.required').length >= 1,
+    'pollFallbackIntervalMs must emit resync.required when streamUrl is absent',
+  );
+
+  // Case 2: Stream fails once -> enters fallback polling, then stops polling once SSE connects
+  let streamAttempt = 0;
+  let releaseSecondStream!: () => void;
+  const secondStreamDone = new Promise<void>((resolve) => {
+    releaseSecondStream = resolve;
+  });
+  const eventsWithStream: string[] = [];
+  const dsWithStream = createPluginInboxDataSource(
+    {
+      baseUrl: 'https://api.example.test/api/v1/notifications',
+      streamUrl: 'https://api.example.test/api/v1/notifications/inbox/stream',
+      request: <T>() => Promise.resolve({} as T),
+      openStream: async (handlers, signal) => {
+        streamAttempt++;
+        if (streamAttempt === 1) {
+          throw new Error('sse_offline');
+        }
+        handlers.onControlOffset?.('off-1');
+        await Promise.race([
+          secondStreamDone,
+          new Promise<void>((resolve) => signal?.addEventListener('abort', () => resolve())),
+        ]);
+      },
+    },
+    contract,
+    { pollFallbackIntervalMs: 15 },
+  );
+  const unsub2 = dsWithStream.subscribe((ev) => eventsWithStream.push(ev.type));
+  await new Promise((r) => setTimeout(r, 70));
+  assert(
+    eventsWithStream.filter((e) => e === 'resync.required').length >= 1,
+    'Disconnected SSE must trigger pollFallbackIntervalMs resync events during backoff',
+  );
+  unsub2();
+  releaseSecondStream();
+  dsWithStream.teardown();
+});

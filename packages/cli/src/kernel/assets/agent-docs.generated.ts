@@ -61,7 +61,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/plugin-notifications": [".","./adapter-cli","./contracts","./devtools/procedures","./frontend","./mcp-apps/inspector","./plugin","./processor","./public","./scaffold","./services"],
 
-  "@netscript/plugin-notifications-core": [".","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./sdk","./sdk/browser-push","./server","./testing"],
+  "@netscript/plugin-notifications-core": [".","./contract","./contracts/v1","./devtools","./discovery","./domain/delivery","./domain/target","./kv","./ports/providers","./ports/security","./ports/stores","./postgres","./sdk","./sdk/browser-push","./server","./testing"],
 
   "@netscript/plugin-sagas": [".","./adapter-cli","./aspire","./cli","./contracts","./doctor","./e2e","./plugin","./public","./runtime","./scaffold","./services","./streams","./streams/server"],
 

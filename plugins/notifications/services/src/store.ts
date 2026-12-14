@@ -45,10 +45,152 @@ export interface OpenedNotificationsKvStore {
   readonly close?: () => Promise<void>;
 }
 
-function isProductionEnv(env: Readonly<Record<string, string | undefined>>): boolean {
+/** Return true when `NODE_ENV` or `NETSCRIPT_ENV` indicates a production runtime. */
+export function isProductionEnv(env: Readonly<Record<string, string | undefined>>): boolean {
   const nodeEnv = env.NODE_ENV?.trim().toLowerCase();
   const nsEnv = env.NETSCRIPT_ENV?.trim().toLowerCase();
   return nodeEnv === 'production' || nsEnv === 'production';
+}
+
+/** Parsed subset of `runtime/notifications.schema.json` runtime configuration. */
+export interface NotificationsRuntimeConfig {
+  readonly appOrigin?: string;
+  readonly defaultLocale?: string;
+  readonly maxBindingsPerPrincipal?: number;
+  readonly maxBindingsPerCapabilityGrant?: number;
+  readonly retentionDays?: number;
+}
+
+/**
+ * Load optional JSON runtime configuration from `NETSCRIPT_NOTIFICATIONS_CONFIG_PATH` (matching
+ * `runtime/notifications.schema.json`). Returns `{}` when the env var is unset.
+ */
+export async function loadNotificationsRuntimeConfig(
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<NotificationsRuntimeConfig> {
+  const configPath = env.NETSCRIPT_NOTIFICATIONS_CONFIG_PATH?.trim();
+  if (!configPath) return {};
+  const rawText = await Deno.readTextFile(configPath);
+  const parsed: unknown = JSON.parse(rawText);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(
+      `Invalid notifications runtime config at "${configPath}": expected a JSON object.`,
+    );
+  }
+  const obj = parsed as Record<string, unknown>;
+  return {
+    ...(typeof obj.appOrigin === 'string' && obj.appOrigin.trim().length > 0
+      ? { appOrigin: obj.appOrigin.trim() }
+      : {}),
+    ...(typeof obj.defaultLocale === 'string' && obj.defaultLocale.trim().length > 0
+      ? { defaultLocale: obj.defaultLocale.trim() }
+      : {}),
+    ...(typeof obj.maxBindingsPerPrincipal === 'number' &&
+        Number.isInteger(obj.maxBindingsPerPrincipal) &&
+        obj.maxBindingsPerPrincipal >= 1
+      ? { maxBindingsPerPrincipal: obj.maxBindingsPerPrincipal }
+      : {}),
+    ...(typeof obj.maxBindingsPerCapabilityGrant === 'number' &&
+        Number.isInteger(obj.maxBindingsPerCapabilityGrant) &&
+        obj.maxBindingsPerCapabilityGrant >= 1
+      ? { maxBindingsPerCapabilityGrant: obj.maxBindingsPerCapabilityGrant }
+      : {}),
+    ...(typeof obj.retentionDays === 'number' &&
+        Number.isInteger(obj.retentionDays) &&
+        obj.retentionDays >= 1
+      ? { retentionDays: obj.retentionDays }
+      : {}),
+  };
+}
+
+/**
+ * Resolve the allowlisted application origin used to validate inbox `href` and Declarative Web Push
+ * `navigate` URLs.
+ *
+ * In production (`NODE_ENV=production` or `NETSCRIPT_ENV=production`), fails fast at startup when
+ * `NETSCRIPT_NOTIFICATIONS_APP_ORIGIN` (or explicit `appOrigin` / `runtimeConfig.appOrigin`) is
+ * missing or points at a `.local` placeholder such as `https://app.local`.
+ */
+export function resolveNotificationsAppOrigin(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly appOrigin?: string;
+  readonly runtimeConfig?: NotificationsRuntimeConfig;
+}): string {
+  const candidate = options.appOrigin?.trim() ||
+    options.env.NETSCRIPT_NOTIFICATIONS_APP_ORIGIN?.trim() ||
+    options.runtimeConfig?.appOrigin?.trim();
+  const isProd = isProductionEnv(options.env);
+
+  if (!candidate) {
+    if (isProd) {
+      throw new Error(
+        'Notifications plugin refuses to start in production without NETSCRIPT_NOTIFICATIONS_APP_ORIGIN (or explicit appOrigin).',
+      );
+    }
+    return 'https://app.local';
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error(`Invalid notifications appOrigin "${candidate}": expected an http(s) origin.`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(
+      `Invalid notifications appOrigin "${candidate}": protocol must be http or https.`,
+    );
+  }
+  if (isProd && (parsed.hostname === 'app.local' || parsed.hostname.endsWith('.local'))) {
+    throw new Error(
+      `Notifications plugin refuses placeholder ".local" appOrigin "${candidate}" in production.`,
+    );
+  }
+  return parsed.origin;
+}
+
+/**
+ * Resolve notification retention window in hours from explicit option, environment variables
+ * (`NETSCRIPT_NOTIFICATIONS_RETENTION_HOURS` / `NETSCRIPT_NOTIFICATIONS_RETENTION_DAYS`), or
+ * runtime config (`retentionDays`). Returns `undefined` when unset so core defaults apply.
+ */
+export function resolveNotificationsRetentionHours(options: {
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly retentionHours?: number;
+  readonly runtimeConfig?: NotificationsRuntimeConfig;
+}): number | undefined {
+  if (options.retentionHours !== undefined) {
+    if (!Number.isFinite(options.retentionHours) || options.retentionHours <= 0) {
+      throw new RangeError(
+        `Notifications retentionHours must be a positive number, got ${options.retentionHours}.`,
+      );
+    }
+    return options.retentionHours;
+  }
+  const rawHours = options.env.NETSCRIPT_NOTIFICATIONS_RETENTION_HOURS?.trim();
+  if (rawHours) {
+    const parsed = Number(rawHours);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new RangeError(
+        `NETSCRIPT_NOTIFICATIONS_RETENTION_HOURS must be a positive number, got "${rawHours}".`,
+      );
+    }
+    return parsed;
+  }
+  const rawDays = options.env.NETSCRIPT_NOTIFICATIONS_RETENTION_DAYS?.trim();
+  if (rawDays) {
+    const parsed = Number(rawDays);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new RangeError(
+        `NETSCRIPT_NOTIFICATIONS_RETENTION_DAYS must be a positive number, got "${rawDays}".`,
+      );
+    }
+    return parsed * 24;
+  }
+  if (options.runtimeConfig?.retentionDays !== undefined) {
+    return options.runtimeConfig.retentionDays * 24;
+  }
+  return undefined;
 }
 
 function isEphemeralKvPath(path: string): boolean {

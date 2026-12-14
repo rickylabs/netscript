@@ -547,6 +547,9 @@ export const DispatchInputSchema: z.ZodObject<{
     z.ZodEnum<{ 'very-low': 'very-low'; low: 'low'; normal: 'normal'; high: 'high' }>
   >;
   collapseKey: z.ZodOptional<z.ZodString>;
+  respectQuietHours: z.ZodOptional<z.ZodBoolean>;
+  respectTenantSchedule: z.ZodOptional<z.ZodBoolean>;
+  deferOutsideWindow: z.ZodOptional<z.ZodBoolean>;
 }> = z.object({
   kind: z.string().min(1),
   idempotencyKey: z.string().min(1),
@@ -558,6 +561,18 @@ export const DispatchInputSchema: z.ZodObject<{
   expiresAtIso: z.string().datetime({ offset: true }).optional(),
   urgency: z.enum(['very-low', 'low', 'normal', 'high']).optional(),
   collapseKey: z.string().min(1).max(64).regex(/^[A-Za-z0-9._:-]+$/).optional(),
+  respectQuietHours: z.boolean().optional(),
+  respectTenantSchedule: z.boolean().optional(),
+  deferOutsideWindow: z.boolean().optional(),
+});
+
+/** Summary of active push bindings skipped during dispatch because their provider is not enabled. */
+export const SkippedPushBindingsSchema: z.ZodObject<{
+  count: z.ZodNumber;
+  providers: z.ZodArray<z.ZodString>;
+}> = z.object({
+  count: z.number().int().nonnegative(),
+  providers: z.array(z.string().min(1)),
 });
 
 /** Output for internal dispatch. */
@@ -570,6 +585,7 @@ export const DispatchOutputSchema: z.ZodObject<{
   queuedPushCount: z.ZodNumber;
   fanoutTaskId: z.ZodOptional<z.ZodString>;
   suppressedReason: z.ZodOptional<z.ZodString>;
+  skippedPushBindings: z.ZodOptional<typeof SkippedPushBindingsSchema>;
 }> = z.object({
   status: z.enum(['committed', 'duplicate_replay', 'suppressed']),
   notificationId: z.string(),
@@ -577,6 +593,7 @@ export const DispatchOutputSchema: z.ZodObject<{
   queuedPushCount: z.number().int().nonnegative(),
   fanoutTaskId: z.string().optional(),
   suppressedReason: z.string().optional(),
+  skippedPushBindings: SkippedPushBindingsSchema.optional(),
 });
 
 /** Input for `upsertTopic`. */

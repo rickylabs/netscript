@@ -65,6 +65,8 @@ export interface NotificationsRouterContext {
   readonly rateBudget?: NotificationRateBudgetPort;
   /** Optional notification gateway wired for `dispatch`, `invokeAction`, and test sends. */
   readonly gateway?: NotificationGatewaySurface;
+  /** Optional internal-caller predicate used for multi-tenant internal dispatch claims. */
+  readonly isInternalCaller?: (principal: Principal) => boolean;
   /** Maximum bindings per principal (default `20`). */
   readonly maxBindingsPerPrincipal: number;
   /** Maximum bindings per capability grant (default `5`). */
@@ -121,6 +123,63 @@ function requireIdentity(
     throw errors.UNAUTHORIZED({ data: { reason: 'authentication_required' } });
   }
   return resolvePrincipalIdentity(context.principal);
+}
+
+/**
+ * Resolve the effective recipient `tenantKey` for `/dispatch`:
+ * - Regular user sessions are strictly pinned to `identityTenantKey` (S-B2).
+ * - Verified internal callers carrying an explicit multi-tenant claim (`claims.tenantKey === '*'`
+ *   or `claims.tenantKeys: string[]`) may dispatch for any authorized tenant (`#2900`).
+ */
+function resolveDispatchTenantKey(params: {
+  readonly principal: Principal;
+  readonly identityTenantKey: string;
+  readonly requestedTenantKey?: string;
+  readonly isInternalCaller?: (principal: Principal) => boolean;
+  readonly errors: {
+    readonly FORBIDDEN: (opts: { readonly data: { readonly reason: string } }) => Error;
+  };
+}): string {
+  const { principal, identityTenantKey, requestedTenantKey, isInternalCaller, errors } = params;
+  const claims = principal.claims ?? {};
+  const isInternal = Boolean(isInternalCaller?.(principal)) ||
+    claims.audience === 'internal';
+  const requested = requestedTenantKey?.trim();
+
+  if (isInternal) {
+    const rawTenantClaim = claims.tenantKey;
+    if (rawTenantClaim === '*') {
+      if (requested && requested.length > 0) return requested;
+      const defaultTenant = typeof claims.defaultTenantKey === 'string' &&
+          claims.defaultTenantKey.trim().length > 0
+        ? claims.defaultTenantKey.trim()
+        : 'default';
+      return defaultTenant;
+    }
+    const rawTenantKeys = claims.tenantKeys;
+    if (Array.isArray(rawTenantKeys)) {
+      const allowed = rawTenantKeys
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim());
+      if (allowed.includes('*')) {
+        return requested && requested.length > 0
+          ? requested
+          : (allowed.find((v) => v !== '*') ?? 'default');
+      }
+      if (!requested) {
+        return allowed[0] ?? identityTenantKey;
+      }
+      if (allowed.includes(requested)) {
+        return requested;
+      }
+      throw errors.FORBIDDEN({ data: { reason: 'cross_tenant_dispatch_forbidden' } });
+    }
+  }
+
+  if (requested !== undefined && requested !== identityTenantKey) {
+    throw errors.FORBIDDEN({ data: { reason: 'cross_tenant_dispatch_forbidden' } });
+  }
+  return identityTenantKey;
 }
 
 async function resolvePrincipalScope(identity: {
@@ -1089,18 +1148,18 @@ const notificationsHandlers = {
         data: {},
       });
     }
-    // S-B2: Bind recipient tenant strictly server-side from the authenticated caller principal!
-    if (
-      input.recipient.tenantKey !== undefined &&
-      input.recipient.tenantKey !== identity.tenantKey
-    ) {
-      throw errors.FORBIDDEN({ data: { reason: 'cross_tenant_dispatch_forbidden' } });
-    }
+    const targetTenantKey = resolveDispatchTenantKey({
+      principal: context.principal!,
+      identityTenantKey: identity.tenantKey,
+      requestedTenantKey: input.recipient.tenantKey,
+      isInternalCaller: context.isInternalCaller,
+      errors,
+    });
 
     const pinnedRecipient = input.recipient.type === 'principal'
       ? {
         type: 'principal' as const,
-        tenantKey: identity.tenantKey,
+        tenantKey: targetTenantKey,
         principalId: input.recipient.principalId,
         ...(input.recipient.actorId ? { excludeActorId: input.recipient.actorId } : {}),
         ...(input.recipient.preferredBindingId
@@ -1110,7 +1169,7 @@ const notificationsHandlers = {
       : input.recipient.type === 'capability'
       ? {
         type: 'capability' as const,
-        tenantKey: identity.tenantKey,
+        tenantKey: targetTenantKey,
         capabilityScope: input.recipient.capabilityScope,
         grantId: input.recipient.grantId,
         ...(input.recipient.preferredBindingId
@@ -1119,20 +1178,23 @@ const notificationsHandlers = {
       }
       : {
         type: 'topic' as const,
-        tenantKey: identity.tenantKey,
+        tenantKey: targetTenantKey,
         topicKey: input.recipient.topicKey,
         ...(input.recipient.excludeActorId
           ? { excludeActorId: input.recipient.excludeActorId }
           : {}),
       };
 
-    // S-B4: Forward ttlSeconds, expiresAtIso, urgency, and collapseKey into gateway.send()!
+    // S-B4 / #2898: Forward delivery timing & window controls into gateway.send()!
     let deliveryOptions: Record<string, unknown> | undefined;
     if (
       input.ttlSeconds !== undefined ||
       input.expiresAtIso !== undefined ||
       input.urgency !== undefined ||
-      input.collapseKey !== undefined
+      input.collapseKey !== undefined ||
+      input.respectQuietHours !== undefined ||
+      input.respectTenantSchedule !== undefined ||
+      input.deferOutsideWindow !== undefined
     ) {
       let expiresAt: Temporal.Instant | undefined;
       if (input.expiresAtIso !== undefined) {
@@ -1149,6 +1211,15 @@ const notificationsHandlers = {
         ...(expiresAt ? { expiresAt } : {}),
         ...(input.urgency ? { urgency: input.urgency } : {}),
         ...(input.collapseKey ? { collapseKey: input.collapseKey } : {}),
+        ...(input.respectQuietHours !== undefined
+          ? { respectQuietHours: input.respectQuietHours }
+          : {}),
+        ...(input.respectTenantSchedule !== undefined
+          ? { respectTenantSchedule: input.respectTenantSchedule }
+          : {}),
+        ...(input.deferOutsideWindow !== undefined
+          ? { deferOutsideWindow: input.deferOutsideWindow }
+          : {}),
       };
     }
 
@@ -1169,6 +1240,14 @@ const notificationsHandlers = {
         queuedPushCount: receipt.queuedPushCount,
         ...(receipt.fanoutTaskId ? { fanoutTaskId: receipt.fanoutTaskId } : {}),
         ...(receipt.suppressedReason ? { suppressedReason: receipt.suppressedReason } : {}),
+        ...(receipt.skippedPushBindings
+          ? {
+            skippedPushBindings: {
+              count: receipt.skippedPushBindings.count,
+              providers: [...receipt.skippedPushBindings.providers],
+            },
+          }
+          : {}),
       };
     } catch (err) {
       if (err instanceof NotificationIdempotencyConflictError) {
