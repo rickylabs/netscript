@@ -553,7 +553,7 @@ export interface UseWebOtpAutofillOptions {
 
 ## Phased Delivery & Verification Plan
 
-1. **RFC Ratification:** Reviewed alongside companion RFC [`0021-email-sms-transports-and-channels.md`](0021-email-sms-transports-and-channels.md) before owner acceptance and RFC numbering.
+1. **RFC Ratification (Complete):** Accepted as `RFC 0022` alongside companion [`0021-email-sms-transports-and-channels.md`](0021-email-sms-transports-and-channels.md) (`RFC 0021`).
 2. **Phase 1 (after Slice 1 `@netscript/email`):** Ship `createNetscriptMagicLinkPlugin` and `createNetscriptEmailOtpPlugin` under `@netscript/auth-better-auth/passwordless`, with keyed-HMAC `emailOTP` tests, fragment interstitial URL + CSP tests, per-issuance nonce + captured-expiry tests, detached-dispatch non-enumeration + zero-leak exception tests, workspace structural assignability tests, and `better-auth` runtime regression tests.
 3. **Phase 2A (after Slice 2 `@netscript/sms`):** Ship `createNetscriptPhoneOtpPlugin` (explicit plaintext opt-in, synchronous `phoneNumberValidator` + `hooks.before` quota/lookup admission, longest-prefix country/NANP deny, WebOTP `@host #code`, GSM-7 single-segment cap) and `useWebOtpAutofill` (`@netscript/fresh-ui/interactive`).
 4. **Phase 2B (Hashed Phone OTP Issuance):** Either adopt upstream `better-auth` `phoneNumber` hashed `storeOTP` once released, or ship a NetScript-owned issuance+verification `BetterAuthPlugin` storing only purpose-separated keyed HMAC digests without calling `issuePhoneNumberOTP`.
@@ -562,9 +562,10 @@ export interface UseWebOtpAutofillOptions {
 
 ## Unresolved Questions
 
-1. **Phase 2B phone OTP strategy:** Should NetScript wait for upstream `better-auth` `phoneNumber` `storeOTP` support (shipping Phase 2A with explicit `acknowledgeUpstreamPlaintextPhoneOtp: true` in the meantime), or build a small NetScript-owned issuance+verification `BetterAuthPlugin` directly in Phase 2B?
-2. **Magic-link interstitial Fresh route helper:** Should `@netscript/auth-better-auth/passwordless` only rewrite the emailed URL to `confirmInterstitial` (plus a documented CSP-hardened Fresh route pattern), or also ship a scaffolded route in `plugins/auth`?
-3. **Optional endpoint-level DB-timing normalization middleware:** Detached dispatch eliminates transport latency from HTTP responses; should `plugins/auth` also offer an optional outer middleware normalizing DB-lookup timing across user-found vs user-missing paths?
+1. **Magic-link interstitial Fresh route helper:** Should `@netscript/auth-better-auth/passwordless` only rewrite the emailed URL to `confirmInterstitial` (plus a documented CSP-hardened Fresh route pattern), or also ship a scaffolded route in `plugins/auth`?
+2. **Optional endpoint-level DB-timing normalization middleware:** Detached dispatch eliminates transport latency from HTTP responses; should `plugins/auth` also offer an optional outer middleware normalizing DB-lookup timing across user-found vs user-missing paths?
+
+*(Resolved at acceptance: Phase 2A ships with mandatory explicit `acknowledgeUpstreamPlaintextPhoneOtp: true`, followed by Phase 2B adopting upstream `better-auth` `phoneNumber` `storeOTP` when available or shipping a NetScript-owned issuance+verification `BetterAuthPlugin`.)*
 
 ---
 

@@ -1427,7 +1427,7 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 ## Drawbacks
 
-1. **Two new JSR packages to provision and maintain:** `@netscript/email` and `@netscript/sms` require one-time JSR package creation and GitHub OIDC workflow linking before canary publication.
+1. **Two new JSR packages to maintain:** `@netscript/email` and `@netscript/sms` expand the workspace publish surface and require ongoing conformance maintenance against SMTP, Resend, Bird, and Twilio wire contracts.
 2. **In-house pure-Deno SMTP client (~450–550 LoC):** Requires strict adherence to RFC 5321/5322/3207/4954 (STARTTLS buffer discard, canonicalization before dot-stuffing, quoted-printable/base64, multiline parsing, header folding, conservative terminator-write ambiguity). Mitigated by confining scope to outbound TLS relay submission and testing against `SmtpSocketConnector` fixtures and a real local SMTP sink.
 3. **Small shared type surface (~70 LoC) across both packages:** Verified continuously by workspace compile-time assignability tests.
 
@@ -1474,15 +1474,15 @@ To support both built-in HTTP/SMTP providers and app-defined `EmailTransportPort
 
 ## Phased Delivery & Verification Plan
 
-1. **RFC Ratification:** Review alongside companion RFC [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) (including downstream adopter review) before owner acceptance and RFC numbering.
+1. **RFC Ratification (Complete):** Accepted as `RFC 0021` alongside companion [`0022-auth-passwordless-delivery.md`](0022-auth-passwordless-delivery.md) (`RFC 0022`), with standalone package names locked to `@netscript/email` and `@netscript/sms`.
 2. **Slice 1 — Email (`@netscript/email` + Layer 2 email bridge + `#2912`):**
    - Implement `@netscript/email` (`.`, `./validation`, `./routing`, `./smtp`, `./resend`, `./bird`, `./webhooks`, `./testing`), `@netscript/plugin-notifications-core` discriminated outbox intents / `DeliveryRecoveryRecord` / atomic KV journal cleanup / byte-aware chunking / PG additive DDL / suppression & provider-hold & correlation stores / `./channels` email bridge / deep-merge preferences / `contracts/v1` schema updates, and `#2912` PG-only service fix.
    - Pass all Layer 1 conformance + Layer 2 workspace verification gates (`deno task arch:check`, `deno task quality:scan`, `deno task publish:dry-run`).
-   - One-time owner JSR package provisioning + OIDC link for `@netscript/email`, followed by coordinated OIDC canary cut.
+   - Publish coordinated OIDC canary via `.github/workflows/release-canary.yml`.
 3. **Slice 2 — SMS (`@netscript/sms` + Layer 2 SMS bridge):**
    - Implement `@netscript/sms` (`.`, `./text`, `./routing`, `./bird`, `./twilio`, `./webhooks`, `./testing`) and Layer 2 SMS bridge.
    - Pass all SMS conformance, boundary-safe GSM-7/UCS-2, Bird/Twilio wire & webhook, and Layer 2 gates.
-   - One-time owner JSR package provisioning + OIDC link for `@netscript/sms`, followed by coordinated OIDC canary cut.
+   - Publish coordinated OIDC canary via `.github/workflows/release-canary.yml`.
 
 ---
 
