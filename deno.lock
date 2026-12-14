@@ -5267,6 +5267,7 @@
           "jsr:@netscript/fresh@0.0.11",
           "jsr:@netscript/mcp@0.0.11",
           "jsr:@netscript/plugin-frontend-core@0.0.11",
+          "jsr:@netscript/plugin-notifications-core@0.0.11",
           "jsr:@netscript/plugin-sagas-core@0.0.11",
           "jsr:@netscript/plugin-streams-core@0.0.11",
           "jsr:@netscript/plugin-triggers-core@0.0.11",
