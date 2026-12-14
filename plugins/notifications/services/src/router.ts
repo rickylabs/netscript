@@ -379,6 +379,7 @@ async function executeFencedTestPushCore(options: {
             status: 'in_progress',
             claimedAtMs: now.epochMilliseconds,
           } satisfies TestSendIdemRecord,
+          expireIn: TEST_SEND_CLAIM_STALE_MS,
         }],
       );
       if (claimRes.ok) {
@@ -415,6 +416,7 @@ async function executeFencedTestPushCore(options: {
           status: 'in_progress',
           claimedAtMs: now.epochMilliseconds,
         } satisfies TestSendIdemRecord,
+        { expireIn: TEST_SEND_CLAIM_STALE_MS },
       );
       ownsReservation = true;
     }
@@ -440,6 +442,7 @@ async function executeFencedTestPushCore(options: {
           completedAtMs: context.clock.now().epochMilliseconds,
           outcome,
         } satisfies TestSendIdemRecord,
+        { expireIn: TEST_SEND_IDEM_TTL_MS },
       );
       ownsReservation = false;
     }

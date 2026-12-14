@@ -27,8 +27,9 @@ Deno.test('DevTools exposes only read procedures and copyable commands, with liv
   assert(panel.kind === 'stack');
   const commands = panel.children.filter((n) => n.kind === 'code').map((n) => n.text);
   assertEquals(commands.length, 2);
-  assertStringIncludes(commands[0], '/api/v1/notifications/operator/test-send');
+  assertStringIncludes(commands[0], '/api/v1/notifications/operator/send-test');
   assertStringIncludes(commands[1], '/api/v1/notifications/operator/simulate-window');
+  assertStringIncludes(commands[1], '"atIso"');
   assertStringIncludes(inspector, 'event.source !== window.parent');
   assertStringIncludes(inspector, '<th class="mono">Provider</th>');
   assertStringIncludes(inspector, 'color-scheme: light dark');

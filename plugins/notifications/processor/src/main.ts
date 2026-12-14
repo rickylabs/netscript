@@ -72,6 +72,10 @@ export interface CreateNotificationsProcessorRuntimeOptions {
   readonly gateway?: NotificationGateway<any>;
   /** Optional explicit Durable Streams publisher for snooze resurface events. */
   readonly eventPublisher?: ReturnType<typeof createNotificationsStreamsPublisher>;
+  /** Optional structured logger for isolated processor loop and intent warnings. */
+  readonly logger?: {
+    readonly warn: (message: string, meta?: Readonly<Record<string, unknown>>) => void;
+  };
 }
 
 /** Supervised notifications background child runtime handle. */
@@ -113,6 +117,7 @@ export function createNotificationsProcessorRuntime(
     authorityVerifier: options.authorityVerifier ?? FAIL_CLOSED_VERIFIER,
     circuitBreaker,
     ...(options.eventPublisher ? { eventPublisher: options.eventPublisher } : {}),
+    ...(options.logger ? { logger: options.logger } : {}),
     ...(options.gateway
       ? {
         onFanoutSubscriber: async (entry, signal) => {
@@ -280,6 +285,11 @@ if (import.meta.main) {
     stores,
     providers,
     gateway,
+    logger: {
+      warn: (message, meta) => {
+        console.warn(`[notifications-processor] ${message}`, meta ?? {});
+      },
+    },
     ...(authorityVerifier ? { authorityVerifier } : {}),
     ...(eventPublisher ? { eventPublisher } : {}),
   });

@@ -446,26 +446,35 @@ export function createNotificationGateway<TContract extends NotificationContract
                 );
               }
             }
-            if (inApp.avatarUrl !== undefined) {
-              const safeAvatar = resolveSafeAppUrl(inApp.avatarUrl, appOrigin);
-              if (!safeAvatar.valid) {
-                throw new NotificationContractError(
-                  'VALIDATION_FAILED',
-                  `Unsafe in-app avatarUrl rejected: ${safeAvatar.reason}`,
-                );
+            const isSafeMediaUrl = (raw: string): boolean => {
+              const trimmed = raw.trim();
+              if (!trimmed || trimmed.startsWith('//')) return false;
+              const sameOrigin = resolveSafeAppUrl(trimmed, appOrigin);
+              if (sameOrigin.valid) return true;
+              try {
+                const parsed = new URL(trimmed);
+                return parsed.protocol === 'https:' &&
+                  parsed.username.length === 0 &&
+                  parsed.password.length === 0;
+              } catch {
+                return false;
               }
+            };
+            if (inApp.avatarUrl !== undefined && !isSafeMediaUrl(inApp.avatarUrl)) {
+              throw new NotificationContractError(
+                'VALIDATION_FAILED',
+                'Unsafe in-app avatarUrl rejected: expected https: or same-origin URL without credentials.',
+              );
             }
             if (
               inApp.icon !== undefined &&
-              (inApp.icon.includes(':') || inApp.icon.startsWith('/'))
+              (inApp.icon.includes(':') || inApp.icon.startsWith('/')) &&
+              !isSafeMediaUrl(inApp.icon)
             ) {
-              const safeIcon = resolveSafeAppUrl(inApp.icon, appOrigin);
-              if (!safeIcon.valid) {
-                throw new NotificationContractError(
-                  'VALIDATION_FAILED',
-                  `Unsafe in-app icon URL rejected: ${safeIcon.reason}`,
-                );
-              }
+              throw new NotificationContractError(
+                'VALIDATION_FAILED',
+                'Unsafe in-app icon URL rejected: expected https: or same-origin URL without credentials.',
+              );
             }
             const actions: InboxItemActionRecord[] | undefined = kindDef.actions
               ? Object.entries(

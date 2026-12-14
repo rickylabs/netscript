@@ -49,6 +49,8 @@ processor.start();
 | --- | --- | --- |
 | `NETSCRIPT_NOTIFICATIONS_APP_ORIGIN` | Recommended | Origin used to validate `href` / `navigate` URLs (defaults to `https://app.local` in dev). |
 | `NETSCRIPT_NOTIFICATIONS_AUTHORITY_URL` | Required for processor | Fail-closed live authority verifier URL; the processor reports `503` until configured. |
+| `NETSCRIPT_AUTH_SERVICE_URL` | For session auth | Base URL of `@netscript/plugin-auth` for `/api/v1/auth/session` delegation (also discovered via Aspire `services__auth__*`). |
+| `NETSCRIPT_NOTIFICATIONS_DEFAULT_TENANT` | Optional | Default tenant key assigned to static internal-token callers when not carried in claims. |
 | `NETSCRIPT_NOTIFICATIONS_INTERNAL_TOKEN` | Optional | Bearer token authenticating internal/operator calls and authority callbacks. |
 | `NETSCRIPT_NOTIFICATIONS_KV_PATH` | Optional | File-backed Deno KV path when Redis/Garnet KV (`@netscript/kv`) is not configured. |
 | `NETSCRIPT_WEBPUSH_VAPID_PUBLIC_KEY` | For Web Push | Base64url P-256 VAPID public key (`applicationServerKey`). |

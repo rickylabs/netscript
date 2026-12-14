@@ -121,13 +121,13 @@ export function buildNotificationsCliHintsPanel(): DevToolsUiNode {
         kind: 'code',
         lang: 'shell',
         text:
-          'POST /api/v1/notifications/operator/test-send  # { "bindingId": "<id>", "dryRun": true }',
+          'POST /api/v1/notifications/operator/send-test  # { "bindingId": "<id>", "dryRun": true }',
       },
       {
         kind: 'code',
         lang: 'shell',
         text:
-          'POST /api/v1/notifications/operator/simulate-window  # { "timeZone": "Europe/Zurich", "nowIso": "2026-03-29T01:30:00Z", "ttlSeconds": 3600 }',
+          'POST /api/v1/notifications/operator/simulate-window  # { "timeZone": "Europe/Zurich", "atIso": "2026-03-29T01:30:00Z", "ttlSeconds": 3600 }',
       },
     ],
   };

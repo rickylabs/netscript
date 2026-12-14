@@ -11,7 +11,7 @@
 
 import '@netscript/kv/redis';
 
-import { DenoKvAdapter, getKv, type KvStore, MemoryKvAdapter } from '@netscript/kv';
+import { closeKv, DenoKvAdapter, getKv, type KvStore, MemoryKvAdapter } from '@netscript/kv';
 
 /** Minimal host context shape accepted by {@linkcode openNotificationsKvStore}. */
 export interface NotificationsKvHostContext {
@@ -131,7 +131,9 @@ export async function openNotificationsKvStore(
   }
 
   const hasRedisEnv = Boolean(
-    env.KV_REDIS_URL?.trim() ||
+    env.REDIS_URI?.trim() ||
+      env.GARNET_URI?.trim() ||
+      env.KV_REDIS_URL?.trim() ||
       env.REDIS_URL?.trim() ||
       env.ConnectionStrings__redis?.trim() ||
       env.ConnectionStrings__garnet?.trim(),
@@ -144,7 +146,7 @@ export async function openNotificationsKvStore(
         'Notifications plugin expected a durable Redis/Garnet KV store in production.',
       );
     }
-    return { kv: hostKv, durable: !isMemory };
+    return { kv: hostKv, durable: !isMemory, close: closeKv };
   }
 
   if (isProd) {

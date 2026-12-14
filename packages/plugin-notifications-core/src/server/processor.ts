@@ -257,15 +257,15 @@ export function createNotificationProcessor(
       authResult = { authorized: false, reason: 'authority_unavailable' };
     }
     if (!authResult.authorized) {
-      // M2: Transient authority outages defer with backoff until expiresAt (never sending
-      // unauthorized and never permanently dropping pushes as session_or_grant_expired).
+      // M2: Transient authority outages defer with exponential backoff until expiresAt (never
+      // sending unauthorized and never permanently dropping pushes as session_or_grant_expired).
       if (authResult.reason === 'authority_unavailable') {
-        const delayMs = Math.min(300_000, baseBackoffMs * Math.pow(2, intent.attemptCount));
+        // `attemptVersion` advances on every lease+settle cycle even before `markIntentSending`,
+        // so derive the backoff step from it to guarantee genuine exponential backoff.
+        const deferralStep = Math.min(Math.max(0, Math.floor((intent.attemptVersion - 1) / 2)), 6);
+        const delayMs = Math.min(300_000, baseBackoffMs * Math.pow(2, deferralStep));
         const nextAttemptAt = now.add({ milliseconds: delayMs });
-        if (
-          attemptNumber < intent.maxAttempts &&
-          Temporal.Instant.compare(nextAttemptAt, intent.expiresAt) < 0
-        ) {
+        if (Temporal.Instant.compare(nextAttemptAt, intent.expiresAt) < 0) {
           const outcome: DeliveryOutcome = {
             status: 'transient_error',
             provider: intent.provider,
@@ -284,7 +284,10 @@ export function createNotificationProcessor(
             },
             signal,
           );
-          await recordLedger(outcome);
+          // Record the initial outage deferral in the ledger without spamming on repeat retries
+          if (deferralStep === 0) {
+            await recordLedger(outcome);
+          }
           return;
         }
         await settleTerminal({ status: 'suppressed', reason: 'authority_unavailable' });
