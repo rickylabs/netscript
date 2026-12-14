@@ -8,21 +8,25 @@
  * @module
  */
 
+import type { RegisteredChannelAdapter } from '../channels/mod.ts';
 import {
   computeClampedPushTtl,
   type DeliveryOutcome,
   type DeliveryWindowSchedule,
   evaluateDeliveryWindow,
 } from '../domain/delivery/mod.ts';
-import type { DeliveryIntentRecord } from '../domain/target/mod.ts';
+import { type DeliveryIntentRecord, isAddressChannelDeliveryIntent } from '../domain/target/mod.ts';
 import type { NotificationClockPort, RegisteredPushProvider } from '../ports/providers/mod.ts';
 import {
   type NotificationCircuitBreakerPort,
+  type RecipientAuthorityVerifierPort,
+  type RecipientChannelAddressResolverPort,
   sha256Hex,
   type TargetAuthorityVerifierPort,
   type TenantSchedulePort,
 } from '../ports/security/mod.ts';
 import type { NotificationStores } from '../ports/stores/mod.ts';
+import { DEFAULT_WALLET_HOLD_MS, processAddressChannelIntent } from './address-channel-delivery.ts';
 import type { InboxEventPublisherPort } from './gateway.ts';
 import { createNotificationsTelemetry, type NotificationsTelemetry } from './telemetry.ts';
 
@@ -30,8 +34,20 @@ import { createNotificationsTelemetry, type NotificationsTelemetry } from './tel
 export interface CreateNotificationProcessorOptions {
   readonly stores: NotificationStores;
   readonly providers: readonly RegisteredPushProvider[];
+  /** Optional registered Layer 2 address-channel adapters (`email`, `sms`, at most one per channel). */
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
   readonly clock: NotificationClockPort;
   readonly authorityVerifier: TargetAuthorityVerifierPort;
+  /** Optional live recipient authority verifier required when processing `email` / `sms` intents. */
+  readonly recipientAuthorityVerifier?: RecipientAuthorityVerifierPort;
+  /** Optional live verified address resolver required when processing `email` / `sms` intents. */
+  readonly channelAddressResolver?: RecipientChannelAddressResolverPort;
+  /** Optional HMAC digest pepper matching webhook verifiers for address suppression/correlation digests. */
+  readonly digestPepper?: string;
+  /** Default tenant/provider wallet-hold duration in ms when `Retry-After` is absent (default `900_000`). */
+  readonly defaultWalletHoldMs?: number;
+  /** Channels whose pending intents are suppressed when the inbox item is archived (default `['push']`). */
+  readonly archiveSuppressesChannels?: readonly ('push' | 'email' | 'sms')[];
   readonly circuitBreaker?: NotificationCircuitBreakerPort;
   readonly tenantSchedule?: TenantSchedulePort;
   readonly eventPublisher?: InboxEventPublisherPort;
@@ -154,8 +170,14 @@ export function createNotificationProcessor(
   const {
     stores,
     providers,
+    channelAdapters = [],
     clock,
     authorityVerifier,
+    recipientAuthorityVerifier,
+    channelAddressResolver,
+    digestPepper,
+    defaultWalletHoldMs = DEFAULT_WALLET_HOLD_MS,
+    archiveSuppressesChannels = ['push'],
     circuitBreaker,
     tenantSchedule,
     eventPublisher,
@@ -167,6 +189,16 @@ export function createNotificationProcessor(
     onFanoutSubscriber,
     retentionHours = 90 * 24,
   } = options;
+
+  const channelAdapterMap = new Map<'email' | 'sms', RegisteredChannelAdapter>();
+  for (const adapter of channelAdapters) {
+    if (channelAdapterMap.has(adapter.channel)) {
+      throw new RangeError(
+        `Duplicate channel adapter registered for "${adapter.channel}". At most one adapter per channel is allowed.`,
+      );
+    }
+    channelAdapterMap.set(adapter.channel, adapter);
+  }
 
   const providerMap = new Map<string, RegisteredPushProvider>();
   const versionedProviderMap = new Map<string, RegisteredPushProvider>();
@@ -183,6 +215,27 @@ export function createNotificationProcessor(
     intent: DeliveryIntentRecord,
     signal?: AbortSignal,
   ): Promise<void> {
+    if (isAddressChannelDeliveryIntent(intent)) {
+      await processAddressChannelIntent(
+        intent,
+        {
+          stores,
+          channelAdapterMap,
+          clock,
+          recipientAuthorityVerifier,
+          channelAddressResolver,
+          circuitBreaker,
+          tenantSchedule,
+          baseBackoffMs,
+          defaultWalletHoldMs,
+          archiveSuppressesChannels,
+          digestPepper,
+          buildQuietHoursSchedule,
+        },
+        signal,
+      );
+      return;
+    }
     const leaseToken = intent.leaseToken;
     if (!leaseToken) return;
     const now = clock.now();
@@ -720,18 +773,23 @@ export function createNotificationProcessor(
       const now = clock.now();
       const reaped = await stores.outbox.reapAbandonedSendingIntents(now, limit, signal);
       for (const abandoned of reaped) {
-        const recipientDigest = await sha256Hex(`${abandoned.tenantKey}:${abandoned.bindingId}`);
+        const channel = abandoned.channel ?? 'push';
+        const recipientDigest = abandoned.auditRecipientDigest ??
+          (isAddressChannelDeliveryIntent(abandoned)
+            ? abandoned.recipientKey.slice(0, 16)
+            : (await sha256Hex(`${abandoned.tenantKey}:${abandoned.bindingId}`)).slice(0, 16));
         await stores.ledger.appendAttempt(
           {
             id: `ldg_${crypto.randomUUID().replaceAll('-', '')}`,
             deliveryId: abandoned.deliveryId,
             notificationId: abandoned.notificationId,
             tenantKey: abandoned.tenantKey,
-            recipientDigest: recipientDigest.slice(0, 16),
-            channel: 'push',
+            recipientDigest,
+            channel,
+            entryKind: 'attempt',
             provider: abandoned.provider,
             outcomeStatus: 'ambiguous_outcome',
-            reasonCode: 'aborted',
+            reasonCode: 'abandoned_sending',
             attemptNumber: abandoned.attemptCount,
             recordedAt: now,
           },

@@ -24,9 +24,10 @@ testing kit.
 | `@netscript/plugin-notifications-core/ports/stores` | `./src/ports/stores/mod.ts` | Six narrow Store Ports (`inbox`, `targets`, `topics`, `preferences`, `outbox`, `ledger`) plus `NotificationUnitOfWorkPort`. |
 | `@netscript/plugin-notifications-core/ports/providers` | `./src/ports/providers/mod.ts` | Non-bivariant `PushProviderAdapter`, `registerPushProvider`, and `NotificationClockPort`. |
 | `@netscript/plugin-notifications-core/ports/security` | `./src/ports/security/mod.ts` | Live authority, revocation, capability proofs, presence, rate budgets, circuit breaker, URL allowlist, and redaction. |
-| `@netscript/plugin-notifications-core/contracts/v1` | `./src/contracts/v1/mod.ts` | Closed 28-procedure oRPC v1 notifications contract (`notificationsContract`) and Zod schemas. |
-| `@netscript/plugin-notifications-core/kv` | `./src/adapters/kv/mod.ts` | Portable `@netscript/kv` reference store adapter (`createKvNotificationStores`). |
-| `@netscript/plugin-notifications-core/postgres` | `./src/adapters/postgres/mod.ts` | PostgreSQL store adapter (`createPostgresNotificationStores`, `ensurePostgresNotificationSchema`, `adaptPgFastClient`, `adaptPrismaSqlClient`, `adaptPgPoolClient`) with host transaction joining (`withTransactionClient`). |
+| `@netscript/plugin-notifications-core/channels` | `./src/channels/mod.ts` | Structural Layer 2 channel bridges (`createEmailChannelAdapter`, `createSmsChannelAdapter`, `asEmailSuppressionHook`, `mapTransportOutcomeToDeliveryOutcome`) with zero static dependency on `@netscript/email` or `@netscript/sms`. |
+| `@netscript/plugin-notifications-core/contracts/v1` | `./src/contracts/v1/mod.ts` | Closed 36-procedure oRPC v1 notifications contract (`notificationsContract`), operator delivery-problem schemas, and Zod schemas. |
+| `@netscript/plugin-notifications-core/kv` | `./src/adapters/kv/mod.ts` | Portable `@netscript/kv` reference store adapter (`createKvNotificationStores`) with v2 intents, erasure fencing, channel stores, and `healthCheck`. |
+| `@netscript/plugin-notifications-core/postgres` | `./src/adapters/postgres/mod.ts` | PostgreSQL store adapter (`createPostgresNotificationStores`, `createPostgresNotificationRateBudget`, `ensurePostgresNotificationSchema`, `buildNotificationsPostgresSchemaUpgradeStatements`, `adaptPgFastClient`, `adaptPrismaSqlClient`, `adaptPgPoolClient`) with host transaction joining (`withTransactionClient`) and `healthCheck`. |
 | `@netscript/plugin-notifications-core/sdk` | `./src/sdk/mod.ts` | Browser-safe HTTP + fetch-SSE client (`createNotificationsClient`) and `createPluginInboxDataSource` (with `pollFallbackIntervalMs` fallback and `BroadcastChannel`) structurally compatible with `@netscript/fresh-ui/interactive`. |
 | `@netscript/plugin-notifications-core/sdk/browser-push` | `./src/sdk/browser-push.ts` | Browser `PushManager` / Declarative Web Push / iOS PWA detection (`detectBrowserPushSupport`, `urlBase64ToUint8Array`, `extractWebPushAddress`, `createBrowserPushController`) — supplies the complete `SdkPushSubscriptionController` expected by `@netscript/fresh-ui`'s `usePushSubscription`. |
 | `@netscript/plugin-notifications-core/devtools` | `./src/devtools/mod.ts` | Read-only `DevToolsUiNode` builders for redacted delivery ledger and circuit-breaker health. |
@@ -35,6 +36,7 @@ testing kit.
 
 ## Related packages
 
+- [`@netscript/email`](/reference/email/) — standalone Layer 1 email transport (pure-Deno SMTP, Resend, Bird Platform API v1, signed webhooks, address verification).
 - [`@netscript/plugin-notifications`](/reference/plugin-notifications/) — thin NetScript plugin mounting the HTTP API, background processor, scaffolder, DevTools panels, and MCP App Inspector.
 - [`@netscript/push-webpush`](/reference/push-webpush/) — sovereign RFC 8030 / RFC 8291 / RFC 8292 W3C Web Push adapter.
 - [`@netscript/push-fcm`](/reference/push-fcm/) — Firebase Cloud Messaging HTTP v1 adapter.

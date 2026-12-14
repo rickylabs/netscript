@@ -6,6 +6,7 @@
  * @module
  */
 
+import { MAX_DURABLE_INTENT_BYTES, type RegisteredChannelAdapter } from '../channels/mod.ts';
 import {
   type AnyNotificationContract,
   findNotificationKind,
@@ -15,8 +16,15 @@ import {
   type PayloadOfKind,
   validateJsonSchema,
 } from '../contract/mod.ts';
-import { type DeliveryOptions, resolveImmutableDeadline } from '../domain/delivery/mod.ts';
 import {
+  type DeliveryOptions,
+  type EmailProjection,
+  resolveImmutableDeadline,
+  type SmsProjection,
+} from '../domain/delivery/mod.ts';
+import {
+  type AddressChannelDeliveryIntentRecord,
+  type AddressChannelOwner,
   type DeliveryIntentRecord,
   type InboxItemActionRecord,
   type InboxItemRecord,
@@ -76,6 +84,8 @@ export interface SendNotificationReceipt {
   readonly notificationId: string;
   readonly inboxItemId?: string;
   readonly queuedPushCount: number;
+  /** Per-channel queued durable intent counts (e.g. `{ push: 2, email: 1 }`). */
+  readonly queuedByChannel?: Readonly<Partial<Record<'push' | 'email' | 'sms', number>>>;
   readonly fanoutTaskId?: string;
   readonly suppressedReason?: string;
   readonly pushSuppressedReason?: string;
@@ -159,6 +169,14 @@ export interface CreateNotificationGatewayOptions<
    * into a shared store whose background processor delivers pushes). Combined with `providers`.
    */
   readonly enabledProviders?: readonly string[];
+  /** Optional registered Layer 2 address-channel adapters (at most one per channel `'email'` / `'sms'`). */
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
+  /**
+   * Optional list of address channels (`'email'`, `'sms'`) this gateway may enqueue intents for
+   * even when this process does not hold provider credentials (e.g. API/worker enqueuing for a
+   * separate processor process). Combined with `channelAdapters`.
+   */
+  readonly enabledChannels?: readonly ('email' | 'sms')[];
   readonly clock: NotificationClockPort;
   /** Allowlisted origin used to validate relative/absolute `href` and Declarative `navigate` URLs. */
   readonly appOrigin: string;
@@ -179,6 +197,8 @@ export type CancelPendingPushInput =
   | {
     readonly tenantKey?: string;
     readonly notificationId: string;
+    /** Optional explicit channels to cancel (default `['push']`). */
+    readonly channels?: readonly NotificationChannel[];
   }
   | {
     readonly tenantKey?: string;
@@ -190,6 +210,8 @@ export type CancelPendingPushInput =
         readonly capabilityScope: string;
         readonly grantId: string;
       };
+    /** Optional explicit channels to cancel (default `['push']`). */
+    readonly channels?: readonly NotificationChannel[];
   };
 
 /** Result of {@linkcode NotificationGatewaySurface.cancelPendingPush}. */
@@ -308,6 +330,8 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
     stores,
     providers,
     enabledProviders,
+    channelAdapters = [],
+    enabledChannels,
     clock,
     appOrigin,
     defaultLocale = 'en',
@@ -318,6 +342,20 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
     maxDeliveryAttempts = 5,
     logger,
   } = options;
+
+  const channelAdapterMap = new Map<'email' | 'sms', RegisteredChannelAdapter>();
+  for (const adapter of channelAdapters) {
+    if (channelAdapterMap.has(adapter.channel)) {
+      throw new RangeError(
+        `Duplicate channel adapter registered for "${adapter.channel}". At most one adapter per channel is allowed.`,
+      );
+    }
+    channelAdapterMap.set(adapter.channel, adapter);
+  }
+  const enabledChannelSet = new Set<'email' | 'sms'>([
+    ...channelAdapterMap.keys(),
+    ...(enabledChannels ?? []),
+  ]);
 
   const providerSet = new Set<string>([
     ...providers.map((p) => p.provider),
@@ -407,9 +445,13 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                     expiresAtIso: immutableExpiresAt.toString(),
                     urgency: input.delivery?.urgency ?? 'normal',
                     collapseKey: input.delivery?.collapseKey,
-                    respectQuietHours: input.delivery?.respectQuietHours ?? true,
+                    ...(input.delivery?.respectQuietHours !== undefined
+                      ? { respectQuietHours: input.delivery.respectQuietHours }
+                      : {}),
                     respectTenantSchedule: input.delivery?.respectTenantSchedule ?? false,
-                    deferOutsideWindow: input.delivery?.deferOutsideWindow ?? false,
+                    ...(input.delivery?.deferOutsideWindow !== undefined
+                      ? { deferOutsideWindow: input.delivery.deferOutsideWindow }
+                      : {}),
                     allowAmbiguousRetry: input.delivery?.allowAmbiguousRetry ?? false,
                     transitSkewAllowanceSeconds: input.delivery?.transitSkewAllowanceSeconds ?? 0,
                   },
@@ -515,6 +557,24 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                 readonly notificationId: string;
               },
             ) => import('../domain/delivery/types.ts').PushProjection;
+            readonly email?: (
+              p: unknown,
+              ctx: {
+                readonly locale: string;
+                readonly tenantKey: string;
+                readonly now: Temporal.Instant;
+                readonly notificationId: string;
+              },
+            ) => EmailProjection;
+            readonly sms?: (
+              p: unknown,
+              ctx: {
+                readonly locale: string;
+                readonly tenantKey: string;
+                readonly now: Temporal.Instant;
+                readonly notificationId: string;
+              },
+            ) => SmsProjection;
           }
         >)[input.kind];
 
@@ -719,10 +779,16 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                   `${notificationId}:${endpoint.id}:${endpoint.generation}:${binding.id}`,
                 );
                 deliveryIntents.push({
+                  channel: 'push',
                   deliveryId,
                   notificationId,
                   idempotencyKey: input.idempotencyKey,
                   tenantKey,
+                  recipientKey,
+                  auditRecipientDigest: (await sha256Hex(`${tenantKey}:${binding.id}`)).slice(
+                    0,
+                    16,
+                  ),
                   bindingId: binding.id,
                   bindingVersion: binding.version,
                   endpointId: endpoint.id,
@@ -755,6 +821,97 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
                 deliveredChannels.push('push');
                 inboxItem = { ...inboxItem, deliveredChannels: [...deliveredChannels] };
               }
+            }
+          }
+        }
+
+        const queuedPushCount = deliveryIntents.length;
+        const queuedByChannel: Partial<Record<'push' | 'email' | 'sms', number>> = {};
+        if (queuedPushCount > 0) queuedByChannel.push = queuedPushCount;
+
+        // 3. Address-channel intents (`email`, `sms`, RFC 0021 §4.5.1–§4.5.2)
+        const addressOwner: AddressChannelOwner = input.recipient.type === 'principal'
+          ? {
+            type: 'principal',
+            principalId: input.recipient.principalId,
+            ...(input.recipient.teamId ? { teamId: input.recipient.teamId } : {}),
+            ...(input.recipient.sessionId ? { sessionId: input.recipient.sessionId } : {}),
+          }
+          : {
+            type: 'capability',
+            capabilityScope: input.recipient.capabilityScope,
+            grantId: input.recipient.grantId,
+            ...(input.recipient.expiresAt ? { expiresAt: input.recipient.expiresAt } : {}),
+          };
+
+        for (const addrChannel of ['email', 'sms'] as const) {
+          const projFn = addrChannel === 'email' ? projFns?.email : projFns?.sms;
+          if (!requestedChannels.includes(addrChannel) || !projFn) continue;
+          if (!isChannelAllowedByPrefs(addrChannel)) continue;
+          if (!enabledChannelSet.has(addrChannel)) continue;
+          const budget = rateBudget
+            ? await rateBudget.checkAndConsume(
+              { tenantKey, recipientKey, channel: addrChannel, now },
+              signal,
+            )
+            : { allowed: true as const };
+          if (!budget.allowed) continue;
+
+          const channelPayload = projFn(validatedPayload, projCtx);
+          const adapter = channelAdapterMap.get(addrChannel);
+          const deliveryId = await sha256Hex(`${notificationId}:${addrChannel}:${recipientKey}`);
+          // Per-channel quiet-hours & deferral defaults (RFC 0021 §4.5.2)
+          const respectQuietHours = input.delivery?.respectQuietHours ??
+            (addrChannel === 'email' ? false : true);
+          const deferOutsideWindow = input.delivery?.deferOutsideWindow ?? true;
+
+          const addrIntent: AddressChannelDeliveryIntentRecord = {
+            channel: addrChannel,
+            deliveryId,
+            notificationId,
+            idempotencyKey: input.idempotencyKey,
+            tenantKey,
+            recipientKey,
+            auditRecipientDigest: recipientKey.slice(0, 16),
+            recipientOwner: addressOwner,
+            category: kindDef.category,
+            locale: resolvedLocale,
+            provider: adapter?.provider ?? addrChannel,
+            credentialVersion: 'default',
+            channelPayload,
+            urgency: input.delivery?.urgency ?? 'normal',
+            ...(input.delivery?.collapseKey ? { collapseKey: input.delivery.collapseKey } : {}),
+            ...(input.correlationId ? { correlationId: input.correlationId } : {}),
+            expiresAt: immutableExpiresAt,
+            respectQuietHours,
+            respectTenantSchedule: input.delivery?.respectTenantSchedule ?? false,
+            deferOutsideWindow,
+            allowAmbiguousRetry: input.delivery?.allowAmbiguousRetry ?? false,
+            transitSkewAllowanceSeconds: input.delivery?.transitSkewAllowanceSeconds ?? 0,
+            status: 'pending',
+            attemptVersion: 1,
+            attemptCount: 0,
+            retryBudgetUsed: 0,
+            maxAttempts: maxDeliveryAttempts,
+            nextAttemptAt: now,
+            createdAt: now,
+            updatedAt: now,
+          };
+
+          const encodedBytes = new TextEncoder().encode(JSON.stringify(addrIntent)).byteLength;
+          if (encodedBytes > MAX_DURABLE_INTENT_BYTES) {
+            throw new NotificationContractError(
+              'VALIDATION_FAILED',
+              `Durable ${addrChannel} intent (${encodedBytes} bytes) exceeds ${MAX_DURABLE_INTENT_BYTES}-byte limit.`,
+            );
+          }
+
+          deliveryIntents.push(addrIntent);
+          queuedByChannel[addrChannel] = (queuedByChannel[addrChannel] ?? 0) + 1;
+          if (!deliveredChannels.includes(addrChannel)) {
+            deliveredChannels.push(addrChannel);
+            if (inboxItem) {
+              inboxItem = { ...inboxItem, deliveredChannels: [...deliveredChannels] };
             }
           }
         }
@@ -846,7 +1003,8 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
           status: commitRes.status === 'duplicate_replay' ? 'duplicate_replay' : 'committed',
           notificationId: commitRes.notificationId,
           ...(inboxItem ? { inboxItemId: commitRes.notificationId } : {}),
-          queuedPushCount: deliveryIntents.length,
+          queuedPushCount,
+          ...(Object.keys(queuedByChannel).length > 0 ? { queuedByChannel } : {}),
           ...(pushSuppressedReason ? { pushSuppressedReason } : {}),
           ...(skippedPushBindings ? { skippedPushBindings } : {}),
         };
@@ -924,6 +1082,7 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
         tenantKey,
         notificationId,
         signal,
+        { channels: input.channels ?? ['push'] },
       );
       return { notificationId, cancelledCount };
     },
@@ -1160,9 +1319,13 @@ export function createNotificationGateway<TContract extends AnyNotificationContr
         signal,
       );
       const bindingIds = activeBindings.map((entry) => entry.binding.id);
-      const cancelledOutboxIntents = bindingIds.length > 0
+      const cancelledPushIntents = bindingIds.length > 0
         ? await stores.outbox.cancelPendingForOwner(tenantKey, bindingIds, signal)
         : 0;
+      const cancelledChannelIntents = stores.outbox.cancelAndScrubForRecipient
+        ? await stores.outbox.cancelAndScrubForRecipient(tenantKey, recipientKey, now, signal)
+        : 0;
+      const cancelledOutboxIntents = cancelledPushIntents + cancelledChannelIntents;
 
       // 3. Delete inbox, preferences, topic memberships, and bindings/orphan endpoints
       let deletedInboxItems = 0;

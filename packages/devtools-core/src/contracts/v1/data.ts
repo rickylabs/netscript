@@ -387,7 +387,7 @@ export interface NotificationsConsoleData {
     /** Owning notification identifier. */
     readonly notificationId: string;
     /** Delivery channel. */
-    readonly channel: 'in_app' | 'push';
+    readonly channel: 'in_app' | 'push' | 'email' | 'sms';
     /** Provider identifier for push deliveries. */
     readonly provider?: string;
     /** Push relay origin for push deliveries. */

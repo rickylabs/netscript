@@ -19,13 +19,17 @@ import type {
   DeliveryOutcome,
   PushProjection,
 } from '@netscript/plugin-notifications-core/domain/delivery';
-import type { NotificationPlatform } from '@netscript/plugin-notifications-core/domain/target';
+import type {
+  DeliveryLedgerOutcomeStatus,
+  NotificationPlatform,
+} from '@netscript/plugin-notifications-core/domain/target';
 import type {
   NotificationClockPort,
   RegisteredPushProvider,
 } from '@netscript/plugin-notifications-core/ports/providers';
 import {
   type CapabilityProofVerifierPort,
+  type NotificationCircuitBreakerPort,
   type NotificationRateBudgetPort,
   sha256Hex,
   type TargetAuthorityVerifierPort,
@@ -43,13 +47,23 @@ import {
   simulateNotificationWindow,
 } from '@netscript/plugin-notifications-core/server';
 import type { Principal } from '@netscript/service/auth';
+import {
+  handleOperatorAbandonQuarantinedIntent,
+  handleOperatorGetChannelHealth,
+  handleOperatorListProviderHolds,
+  handleOperatorListQuarantinedIntents,
+  handleOperatorListSuppressions,
+  handleOperatorReleaseProviderHold,
+  handleOperatorReleaseQuarantinedIntent,
+  handleOperatorRemoveSuppression,
+} from './operator-handlers.ts';
 import { resolvePrincipalIdentity } from './streams.ts';
 
 /** Per-request oRPC context injected into every notifications procedure handler. */
 export interface NotificationsRouterContext {
   /** Authenticated `@netscript/service` Principal (absent only on `authentication: 'none'` routes). */
   readonly principal?: Principal;
-  /** Shared backing KV store (used for atomic test-send idempotency reservations). */
+  /** Optional backing KV store (used for atomic test-send idempotency reservations when present). */
   readonly kv?: KvStore;
   /** Shared notifications store bundle. */
   readonly stores: NotificationStores;
@@ -59,6 +73,8 @@ export interface NotificationsRouterContext {
   readonly clock: NotificationClockPort;
   /** Fail-closed live binding authority verifier (`S-H4`). */
   readonly authorityVerifier: TargetAuthorityVerifierPort;
+  /** Optional scoped circuit breaker inspected by `operatorGetChannelHealth` (`#2917`). */
+  readonly circuitBreaker?: NotificationCircuitBreakerPort;
   /** Optional account-free capability proof verifier. */
   readonly capabilityVerifier?: CapabilityProofVerifierPort;
   /** Optional rate-budget port enforced on test sends & capability enrollment (`S-H4`). */
@@ -89,6 +105,9 @@ const NOTIFICATIONS_CAPABILITIES: PluginCapabilities = Object.freeze({
     'in-app-inbox',
     'webpush-rfc8291',
     'fcm-http-v1',
+    'email-channel',
+    'signed-delivery-webhooks',
+    'operator-delivery-controls',
     'realtime-sse-proxy',
     'quiet-hours-temporal',
     'capability-targets',
@@ -1103,7 +1122,7 @@ const notificationsHandlers = {
         ...(input.channel ? { channel: input.channel } : {}),
         ...(input.provider ? { provider: input.provider } : {}),
         ...(input.outcomeStatus
-          ? { outcomeStatus: input.outcomeStatus as DeliveryOutcome['status'] }
+          ? { outcomeStatus: input.outcomeStatus as DeliveryLedgerOutcomeStatus }
           : {}),
         cursor: input.cursor ?? null,
         limit: input.limit ?? 50,
@@ -1139,6 +1158,154 @@ const notificationsHandlers = {
       errors,
     });
   }),
+
+  operatorListSuppressions: boundContract.operatorListSuppressions.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorListSuppressions(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
+
+  operatorRemoveSuppression: boundContract.operatorRemoveSuppression.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorRemoveSuppression(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
+
+  operatorListProviderHolds: boundContract.operatorListProviderHolds.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorListProviderHolds(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
+
+  operatorReleaseProviderHold: boundContract.operatorReleaseProviderHold.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorReleaseProviderHold(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
+
+  operatorListQuarantinedIntents: boundContract.operatorListQuarantinedIntents.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorListQuarantinedIntents(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
+
+  operatorReleaseQuarantinedIntent: boundContract.operatorReleaseQuarantinedIntent.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      const res = await handleOperatorReleaseQuarantinedIntent(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+      if (!res.found) {
+        throw errors.NOT_FOUND(
+          notFoundErrorData(
+            'quarantined_intent',
+            input.deliveryId,
+            'Quarantined delivery intent not found.',
+          ),
+        );
+      }
+      return { ok: true, deliveryId: res.deliveryId };
+    },
+  ),
+
+  operatorAbandonQuarantinedIntent: boundContract.operatorAbandonQuarantinedIntent.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      const res = await handleOperatorAbandonQuarantinedIntent(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+      if (!res.found) {
+        throw errors.NOT_FOUND(
+          notFoundErrorData(
+            'quarantined_intent',
+            input.deliveryId,
+            'Quarantined delivery intent not found.',
+          ),
+        );
+      }
+      return { ok: true, deliveryId: res.deliveryId };
+    },
+  ),
+
+  operatorGetChannelHealth: boundContract.operatorGetChannelHealth.handler(
+    async ({ input, context, errors }) => {
+      const identity = requireIdentity(context, errors);
+      return await handleOperatorGetChannelHealth(
+        {
+          stores: context.stores,
+          clock: context.clock,
+          ...(context.circuitBreaker ? { circuitBreaker: context.circuitBreaker } : {}),
+          pushProviderNames: new Set(context.providers.keys()),
+        },
+        identity.tenantKey,
+        input,
+      );
+    },
+  ),
 
   dispatch: boundContract.dispatch.handler(async ({ input, context, errors }) => {
     const identity = requireIdentity(context, errors);
@@ -1238,6 +1405,7 @@ const notificationsHandlers = {
         notificationId: receipt.notificationId,
         ...(receipt.inboxItemId ? { inboxItemId: receipt.inboxItemId } : {}),
         queuedPushCount: receipt.queuedPushCount,
+        ...(receipt.queuedByChannel ? { queuedByChannel: receipt.queuedByChannel } : {}),
         ...(receipt.fanoutTaskId ? { fanoutTaskId: receipt.fanoutTaskId } : {}),
         ...(receipt.suppressedReason ? { suppressedReason: receipt.suppressedReason } : {}),
         ...(receipt.skippedPushBindings

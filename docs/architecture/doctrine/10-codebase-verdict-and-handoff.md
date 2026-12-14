@@ -37,6 +37,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/database` | `@netscript/database` | 2 | Refactor | Finish the adapter/extension file splits without changing its port contract. |
 | `packages/devtools-core` | `@netscript/devtools-core` | 1 | Keep | Keep the contribution spine and DevTools vocabulary pure: types and pure functions, no IO or framework. |
 | `packages/directory-ldap` | `@netscript/directory-ldap` | 2 | Keep | Keep LDAP/AD transport, strict TLS, and `ldapts` filters behind `DirectoryPort`. |
+| `packages/email` | `@netscript/email` | 2 | Keep | Keep standalone provider-neutral email transport, SMTP/Resend/Bird adapters, signed webhooks, and address verification behind `EmailTransportPort` with zero npm runtime deps. |
 | `packages/fresh` | `@netscript/fresh` | 4 | Keep | Preserve per-concern builders and route contracts. |
 | `packages/fresh-ui` | `@netscript/fresh-ui` | 4 | Keep | Keep registry and interactive foundations explicit. |
 | `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | 1 | Keep | Keep generated theme data the only surface; sources stay in fresh-ui and docs. |

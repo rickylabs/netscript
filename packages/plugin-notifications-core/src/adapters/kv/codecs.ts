@@ -8,14 +8,20 @@
  */
 
 import type {
+  AddressChannelDeliveryIntentRecord,
+  AddressChannelOwner,
   DeliveryIntentRecord,
   DeliveryLedgerEntry,
+  DeliveryRecoveryRecord,
   InboxItemRecord,
   InboxPreferencesDocument,
   NotificationBindingOwner,
   NotificationBindingRecord,
+  PushDeliveryIntentRecord,
   PushEndpointRecord,
 } from '../../domain/target/mod.ts';
+import { isAddressChannelDeliveryIntent } from '../../domain/target/mod.ts';
+import type { EmailProjection, PushProjection, SmsProjection } from '../../domain/delivery/mod.ts';
 import type { FanoutTaskRecord } from '../../ports/stores/mod.ts';
 
 /**
@@ -386,20 +392,55 @@ export function fromPreferencesDto(dto: PersistedPreferencesDto): InboxPreferenc
   };
 }
 
-/** Persisted KV DTO for {@linkcode DeliveryIntentRecord}. */
+/** Persisted DTO for {@linkcode DeliveryRecoveryRecord}. */
+export interface PersistedRecoveryDto {
+  readonly routeIdentity: string;
+  readonly provider: string;
+  readonly requestFingerprint: string;
+  readonly ownershipVersion?: string;
+  readonly firstHandoffAtIso: string;
+  readonly idempotencyRetryDeadlineIso?: string;
+  readonly retryPolicy: 'same_idempotency_key_only' | 'manual_or_webhook_only';
+  readonly providerMessageId?: string;
+  readonly clientMessageId?: string;
+}
+
+/** Persisted DTO for {@linkcode AddressChannelOwner}. */
+export type PersistedAddressChannelOwnerDto =
+  | {
+    readonly type: 'principal';
+    readonly principalId: string;
+    readonly teamId?: string;
+    readonly sessionId?: string;
+  }
+  | {
+    readonly type: 'capability';
+    readonly capabilityScope: string;
+    readonly grantId: string;
+    readonly expiresAtIso?: string;
+  };
+
+/** Persisted KV/PostgreSQL DTO for {@linkcode DeliveryIntentRecord} (v1 push + v2 address channels). */
 export interface PersistedIntentDto {
-  readonly _v: 1;
+  readonly _v: 1 | 2;
+  readonly channel?: 'push' | 'email' | 'sms';
   readonly deliveryId: string;
   readonly notificationId: string;
   readonly idempotencyKey: string;
   readonly tenantKey: string;
-  readonly bindingId: string;
-  readonly bindingVersion: number;
-  readonly endpointId: string;
-  readonly endpointGeneration: number;
+  readonly recipientKey?: string;
+  readonly auditRecipientDigest?: string;
+  readonly bindingId?: string;
+  readonly bindingVersion?: number;
+  readonly endpointId?: string;
+  readonly endpointGeneration?: number;
+  readonly recipientOwner?: PersistedAddressChannelOwnerDto;
+  readonly category?: string;
+  readonly locale?: string;
   readonly provider: string;
   readonly credentialVersion: string;
-  readonly payload: DeliveryIntentRecord['payload'];
+  readonly payload?: PushProjection;
+  readonly channelPayload?: EmailProjection | SmsProjection;
   readonly urgency: DeliveryIntentRecord['urgency'];
   readonly collapseKey?: string;
   readonly correlationId?: string;
@@ -412,30 +453,106 @@ export interface PersistedIntentDto {
   readonly status: DeliveryIntentRecord['status'];
   readonly attemptVersion: number;
   readonly attemptCount: number;
+  readonly retryBudgetUsed?: number;
   readonly maxAttempts: number;
   readonly leaseToken?: string;
   readonly leaseExpiresAtIso?: string;
   readonly nextAttemptAtIso: string;
   readonly lastOutcomeStatus?: string;
+  readonly lastOutcomeReasonCode?: string;
+  readonly lastOutcomeHoldScope?: 'message' | 'tenant_provider';
+  readonly recovery?: PersistedRecoveryDto;
   readonly createdAtIso: string;
   readonly updatedAtIso: string;
 }
 
-/** Encode a {@linkcode DeliveryIntentRecord} for KV storage. */
-export function toIntentDto(record: DeliveryIntentRecord): PersistedIntentDto {
+function toRecoveryDto(rec: DeliveryRecoveryRecord): PersistedRecoveryDto {
   return {
-    _v: 1,
+    routeIdentity: rec.routeIdentity,
+    provider: rec.provider,
+    requestFingerprint: rec.requestFingerprint,
+    ...(rec.ownershipVersion ? { ownershipVersion: rec.ownershipVersion } : {}),
+    firstHandoffAtIso: encodeInstant(rec.firstHandoffAt),
+    ...(rec.idempotencyRetryDeadline
+      ? { idempotencyRetryDeadlineIso: encodeInstant(rec.idempotencyRetryDeadline) }
+      : {}),
+    retryPolicy: rec.retryPolicy,
+    ...(rec.providerMessageId ? { providerMessageId: rec.providerMessageId } : {}),
+    ...(rec.clientMessageId ? { clientMessageId: rec.clientMessageId } : {}),
+  };
+}
+
+function fromRecoveryDto(dto: PersistedRecoveryDto): DeliveryRecoveryRecord {
+  return {
+    routeIdentity: dto.routeIdentity,
+    provider: dto.provider,
+    requestFingerprint: dto.requestFingerprint,
+    ...(dto.ownershipVersion ? { ownershipVersion: dto.ownershipVersion } : {}),
+    firstHandoffAt: decodeInstant(dto.firstHandoffAtIso),
+    ...(dto.idempotencyRetryDeadlineIso
+      ? { idempotencyRetryDeadline: decodeInstant(dto.idempotencyRetryDeadlineIso) }
+      : {}),
+    retryPolicy: dto.retryPolicy,
+    ...(dto.providerMessageId ? { providerMessageId: dto.providerMessageId } : {}),
+    ...(dto.clientMessageId ? { clientMessageId: dto.clientMessageId } : {}),
+  };
+}
+
+function toAddressOwnerDto(owner: AddressChannelOwner): PersistedAddressChannelOwnerDto {
+  if (owner.type === 'principal') {
+    return {
+      type: 'principal',
+      principalId: owner.principalId,
+      ...(owner.teamId ? { teamId: owner.teamId } : {}),
+      ...(owner.sessionId ? { sessionId: owner.sessionId } : {}),
+    };
+  }
+  return {
+    type: 'capability',
+    capabilityScope: owner.capabilityScope,
+    grantId: owner.grantId,
+    ...(owner.expiresAt ? { expiresAtIso: encodeInstant(owner.expiresAt) } : {}),
+  };
+}
+
+function fromAddressOwnerDto(dto: PersistedAddressChannelOwnerDto): AddressChannelOwner {
+  if (dto.type === 'principal') {
+    return {
+      type: 'principal',
+      principalId: dto.principalId,
+      ...(dto.teamId ? { teamId: dto.teamId } : {}),
+      ...(dto.sessionId ? { sessionId: dto.sessionId } : {}),
+    };
+  }
+  return {
+    type: 'capability',
+    capabilityScope: dto.capabilityScope,
+    grantId: dto.grantId,
+    ...(dto.expiresAtIso ? { expiresAt: decodeInstant(dto.expiresAtIso) } : {}),
+  };
+}
+
+/** Encode a {@linkcode DeliveryIntentRecord} for KV/PostgreSQL storage (v1 push + v2 address channels). */
+export function toIntentDto(record: DeliveryIntentRecord): PersistedIntentDto {
+  const lastOutcomeReasonCode = record.lastOutcome
+    ? ('reasonCode' in record.lastOutcome
+      ? record.lastOutcome.reasonCode
+      : 'reason' in record.lastOutcome
+      ? record.lastOutcome.reason
+      : undefined)
+    : undefined;
+  const lastOutcomeHoldScope = record.lastOutcome?.status === 'transient_error'
+    ? record.lastOutcome.holdScope
+    : undefined;
+  const base = {
     deliveryId: record.deliveryId,
     notificationId: record.notificationId,
     idempotencyKey: record.idempotencyKey,
     tenantKey: record.tenantKey,
-    bindingId: record.bindingId,
-    bindingVersion: record.bindingVersion,
-    endpointId: record.endpointId,
-    endpointGeneration: record.endpointGeneration,
+    ...(record.recipientKey ? { recipientKey: record.recipientKey } : {}),
+    ...(record.auditRecipientDigest ? { auditRecipientDigest: record.auditRecipientDigest } : {}),
     provider: record.provider,
     credentialVersion: record.credentialVersion,
-    payload: record.payload,
     urgency: record.urgency,
     ...(record.collapseKey ? { collapseKey: record.collapseKey } : {}),
     ...(record.correlationId ? { correlationId: record.correlationId } : {}),
@@ -448,30 +565,55 @@ export function toIntentDto(record: DeliveryIntentRecord): PersistedIntentDto {
     status: record.status,
     attemptVersion: record.attemptVersion,
     attemptCount: record.attemptCount,
+    ...(record.retryBudgetUsed !== undefined ? { retryBudgetUsed: record.retryBudgetUsed } : {}),
     maxAttempts: record.maxAttempts,
     ...(record.leaseToken ? { leaseToken: record.leaseToken } : {}),
     ...(record.leaseExpiresAt ? { leaseExpiresAtIso: encodeInstant(record.leaseExpiresAt) } : {}),
     nextAttemptAtIso: encodeInstant(record.nextAttemptAt),
     ...(record.lastOutcome ? { lastOutcomeStatus: record.lastOutcome.status } : {}),
+    ...(lastOutcomeReasonCode ? { lastOutcomeReasonCode } : {}),
+    ...(lastOutcomeHoldScope ? { lastOutcomeHoldScope } : {}),
+    ...(record.recovery ? { recovery: toRecoveryDto(record.recovery) } : {}),
     createdAtIso: encodeInstant(record.createdAt),
     updatedAtIso: encodeInstant(record.updatedAt),
   };
+
+  if (isAddressChannelDeliveryIntent(record)) {
+    return {
+      _v: 2,
+      channel: record.channel,
+      ...base,
+      recipientKey: record.recipientKey,
+      recipientOwner: toAddressOwnerDto(record.recipientOwner),
+      category: record.category,
+      ...(record.locale ? { locale: record.locale } : {}),
+      ...(record.channelPayload !== undefined ? { channelPayload: record.channelPayload } : {}),
+    };
+  }
+
+  return {
+    _v: 2,
+    channel: 'push',
+    ...base,
+    bindingId: record.bindingId,
+    bindingVersion: record.bindingVersion,
+    endpointId: record.endpointId,
+    endpointGeneration: record.endpointGeneration,
+    payload: record.payload,
+  };
 }
 
-/** Decode a {@linkcode PersistedIntentDto} back into a domain record. */
+/** Decode a {@linkcode PersistedIntentDto} back into a domain record (backwards-compatible with v1 push DTOs). */
 export function fromIntentDto(dto: PersistedIntentDto): DeliveryIntentRecord {
-  return {
+  const base = {
     deliveryId: dto.deliveryId,
     notificationId: dto.notificationId,
     idempotencyKey: dto.idempotencyKey,
     tenantKey: dto.tenantKey,
-    bindingId: dto.bindingId,
-    bindingVersion: dto.bindingVersion,
-    endpointId: dto.endpointId,
-    endpointGeneration: dto.endpointGeneration,
+    ...(dto.recipientKey ? { recipientKey: dto.recipientKey } : {}),
+    ...(dto.auditRecipientDigest ? { auditRecipientDigest: dto.auditRecipientDigest } : {}),
     provider: dto.provider,
     credentialVersion: dto.credentialVersion,
-    payload: dto.payload,
     urgency: dto.urgency,
     ...(dto.collapseKey ? { collapseKey: dto.collapseKey } : {}),
     ...(dto.correlationId ? { correlationId: dto.correlationId } : {}),
@@ -484,13 +626,59 @@ export function fromIntentDto(dto: PersistedIntentDto): DeliveryIntentRecord {
     status: dto.status,
     attemptVersion: dto.attemptVersion,
     attemptCount: dto.attemptCount,
+    ...(dto.retryBudgetUsed !== undefined ? { retryBudgetUsed: dto.retryBudgetUsed } : {}),
     maxAttempts: dto.maxAttempts,
     ...(dto.leaseToken ? { leaseToken: dto.leaseToken } : {}),
     ...(dto.leaseExpiresAtIso ? { leaseExpiresAt: decodeInstant(dto.leaseExpiresAtIso) } : {}),
     nextAttemptAt: decodeInstant(dto.nextAttemptAtIso),
+    ...(dto.lastOutcomeStatus === 'transient_error' && dto.lastOutcomeHoldScope
+      ? {
+        lastOutcome: {
+          status: 'transient_error' as const,
+          provider: dto.provider,
+          reasonCode: dto.lastOutcomeReasonCode ?? 'transient_error',
+          holdScope: dto.lastOutcomeHoldScope,
+        },
+      }
+      : dto.lastOutcomeStatus === 'suppressed' &&
+          dto.lastOutcomeReasonCode === 'provider_wallet_hold'
+      ? {
+        lastOutcome: {
+          status: 'suppressed' as const,
+          reason: 'provider_wallet_hold' as const,
+        },
+      }
+      : {}),
+    ...(dto.recovery ? { recovery: fromRecoveryDto(dto.recovery) } : {}),
     createdAt: decodeInstant(dto.createdAtIso),
     updatedAt: decodeInstant(dto.updatedAtIso),
   };
+
+  if (dto.channel === 'email' || dto.channel === 'sms') {
+    const addrRecord: AddressChannelDeliveryIntentRecord = {
+      ...base,
+      channel: dto.channel,
+      recipientKey: dto.recipientKey ?? '',
+      recipientOwner: dto.recipientOwner
+        ? fromAddressOwnerDto(dto.recipientOwner)
+        : { type: 'principal', principalId: '' },
+      category: dto.category ?? 'default',
+      ...(dto.locale ? { locale: dto.locale } : {}),
+      ...(dto.channelPayload !== undefined ? { channelPayload: dto.channelPayload } : {}),
+    };
+    return addrRecord;
+  }
+
+  const pushRecord: PushDeliveryIntentRecord = {
+    ...base,
+    channel: 'push',
+    bindingId: dto.bindingId ?? '',
+    bindingVersion: dto.bindingVersion ?? 1,
+    endpointId: dto.endpointId ?? '',
+    endpointGeneration: dto.endpointGeneration ?? 1,
+    payload: dto.payload ?? { mode: 'standard' },
+  };
+  return pushRecord;
 }
 
 /** Persisted KV DTO for {@linkcode DeliveryLedgerEntry}. */
@@ -502,12 +690,15 @@ export interface PersistedLedgerDto {
   readonly tenantKey: string;
   readonly recipientDigest: string;
   readonly channel: DeliveryLedgerEntry['channel'];
+  readonly entryKind?: 'attempt' | 'receipt' | 'operator_action';
   readonly provider?: string;
+  readonly providerMessageId?: string;
   readonly relayOrigin?: string;
   readonly httpStatus?: number;
   readonly outcomeStatus: DeliveryLedgerEntry['outcomeStatus'];
   readonly reasonCode?: string;
   readonly ttlSeconds?: number;
+  readonly segmentCount?: number;
   readonly attemptNumber: number;
   readonly traceId?: string;
   readonly recordedAtIso: string;
@@ -523,12 +714,15 @@ export function toLedgerDto(entry: DeliveryLedgerEntry): PersistedLedgerDto {
     tenantKey: entry.tenantKey,
     recipientDigest: entry.recipientDigest,
     channel: entry.channel,
+    ...(entry.entryKind ? { entryKind: entry.entryKind } : {}),
     ...(entry.provider ? { provider: entry.provider } : {}),
+    ...(entry.providerMessageId ? { providerMessageId: entry.providerMessageId } : {}),
     ...(entry.relayOrigin ? { relayOrigin: entry.relayOrigin } : {}),
     ...(entry.httpStatus !== undefined ? { httpStatus: entry.httpStatus } : {}),
     outcomeStatus: entry.outcomeStatus,
     ...(entry.reasonCode ? { reasonCode: entry.reasonCode } : {}),
     ...(entry.ttlSeconds !== undefined ? { ttlSeconds: entry.ttlSeconds } : {}),
+    ...(entry.segmentCount !== undefined ? { segmentCount: entry.segmentCount } : {}),
     attemptNumber: entry.attemptNumber,
     ...(entry.traceId ? { traceId: entry.traceId } : {}),
     recordedAtIso: encodeInstant(entry.recordedAt),
@@ -544,12 +738,15 @@ export function fromLedgerDto(dto: PersistedLedgerDto): DeliveryLedgerEntry {
     tenantKey: dto.tenantKey,
     recipientDigest: dto.recipientDigest,
     channel: dto.channel,
+    ...(dto.entryKind ? { entryKind: dto.entryKind } : {}),
     ...(dto.provider ? { provider: dto.provider } : {}),
+    ...(dto.providerMessageId ? { providerMessageId: dto.providerMessageId } : {}),
     ...(dto.relayOrigin ? { relayOrigin: dto.relayOrigin } : {}),
     ...(dto.httpStatus !== undefined ? { httpStatus: dto.httpStatus } : {}),
     outcomeStatus: dto.outcomeStatus,
     ...(dto.reasonCode ? { reasonCode: dto.reasonCode } : {}),
     ...(dto.ttlSeconds !== undefined ? { ttlSeconds: dto.ttlSeconds } : {}),
+    ...(dto.segmentCount !== undefined ? { segmentCount: dto.segmentCount } : {}),
     attemptNumber: dto.attemptNumber,
     ...(dto.traceId ? { traceId: dto.traceId } : {}),
     recordedAt: decodeInstant(dto.recordedAtIso),

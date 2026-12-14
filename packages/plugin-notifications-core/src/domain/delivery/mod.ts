@@ -24,9 +24,12 @@ export type {
   DeliveryOutcome,
   DeliveryWindowEvaluation,
   DeliveryWindowSchedule,
+  EmailProjection,
+  EmailProjectionAttachment,
   InAppProjection,
   NotificationProjectionContext,
   PushProjection,
   PushUrgency,
+  SmsProjection,
   WeeklyWindowInterval,
 } from './types.ts';

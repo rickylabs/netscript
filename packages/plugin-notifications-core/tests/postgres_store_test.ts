@@ -798,15 +798,19 @@ function createFakePostgresHarness(): {
           delivery_id: params[0],
           tenant_key: params[1],
           notification_id: params[2],
-          binding_id: params[3],
-          status: params[4],
-          attempt_version: Number(params[5]),
-          attempt_count: Number(params[6]),
-          lease_token: params[7],
-          lease_expires_at_ms: params[8] === null ? null : Number(params[8]),
-          next_attempt_at_ms: Number(params[9]),
-          updated_at_ms: Number(params[10]),
-          dto: JSON.parse(String(params[11])),
+          channel: params[3],
+          recipient_key: params[4],
+          binding_id: params[5],
+          status: params[6],
+          attempt_version: Number(params[7]),
+          attempt_count: Number(params[8]),
+          retry_budget_used: Number(params[9]),
+          audit_recipient_digest: params[10],
+          lease_token: params[11],
+          lease_expires_at_ms: params[12] === null ? null : Number(params[12]),
+          next_attempt_at_ms: Number(params[13]),
+          updated_at_ms: Number(params[14]),
+          dto: JSON.parse(String(params[15])),
         });
         return Promise.resolve([]);
       }
@@ -921,6 +925,15 @@ function createFakePostgresHarness(): {
           row.status = 'terminal';
           row.attempt_version = Number(params[1]);
           row.dto = JSON.parse(String(params[2]));
+        } else if (sql.includes('retry_budget_used = $4')) {
+          row.status = params[1];
+          row.attempt_version = Number(params[2]);
+          row.retry_budget_used = Number(params[3]);
+          row.lease_token = null;
+          row.lease_expires_at_ms = null;
+          row.next_attempt_at_ms = Number(params[4]);
+          row.updated_at_ms = Number(params[5]);
+          row.dto = JSON.parse(String(params[6]));
         } else {
           row.status = params[1];
           row.attempt_version = Number(params[2]);

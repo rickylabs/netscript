@@ -20,8 +20,8 @@ export type JsonValue =
 /** JSON-serializable object payload for notification kinds. */
 export type JsonObject = { readonly [key: string]: JsonValue | undefined };
 
-/** Supported notification delivery channels in Phase 1. */
-export type NotificationChannel = 'in_app' | 'push';
+/** Supported notification delivery channels (RFC 0020 + RFC 0021). */
+export type NotificationChannel = 'in_app' | 'push' | 'email' | 'sms';
 
 /** Notification severity levels mapped to UI visual roles. */
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'urgent';

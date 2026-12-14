@@ -4,10 +4,13 @@
  * @module
  */
 
+import type { NotificationChannel } from '../../contract/types.ts';
 import type { DeliveryOutcome } from '../../domain/delivery/types.ts';
 import type {
   DeliveryIntentRecord,
   DeliveryLedgerEntry,
+  DeliveryLedgerOutcomeStatus,
+  DeliveryRecoveryRecord,
   InboxCounts,
   InboxItemRecord,
   InboxPreferencesDocument,
@@ -19,6 +22,25 @@ import type {
   PushEndpointRecord,
   RevokeBindingResult,
 } from '../../domain/target/types.ts';
+import type {
+  NotificationMessageCorrelationPort,
+  NotificationProviderHoldPort,
+  NotificationSuppressionStorePort,
+  QuarantinedIntentSummary,
+  WebhookEventDedupePort,
+} from './channels.ts';
+
+export type {
+  NotificationMessageCorrelationPort,
+  NotificationMessageCorrelationRecord,
+  NotificationProviderHoldPort,
+  NotificationProviderHoldRecord,
+  NotificationSuppressionRecord,
+  NotificationSuppressionScope,
+  NotificationSuppressionStorePort,
+  QuarantinedIntentSummary,
+  WebhookEventDedupePort,
+} from './channels.ts';
 
 /** Scope identifying one principal inside one tenant. */
 export interface PrincipalScope {
@@ -108,6 +130,8 @@ export interface NotificationInboxStorePort {
     options?: {
       /** Cancel pending and deferred push intents for archived notifications in the same commit (default `true`). */
       readonly cancelPendingPush?: boolean;
+      /** Optional explicit list of channels whose pending/deferred intents are cancelled on archive (default `['push']` when `cancelPendingPush !== false`). */
+      readonly cancelPendingChannels?: readonly NotificationChannel[];
     },
   ) => Promise<number>;
   readonly unarchive: (
@@ -403,6 +427,25 @@ export interface NotificationOutboxStorePort {
       readonly nextStatus: 'accepted' | 'terminal' | 'ambiguous' | 'deferred';
       readonly nextAttemptAt?: Temporal.Instant;
       readonly outcome: DeliveryOutcome;
+      readonly recovery?: DeliveryRecoveryRecord;
+      /** When `true` (default for `accepted` and `terminal`), scrub `channelPayload` on settle. */
+      readonly scrubPayload?: boolean;
+      readonly now: Temporal.Instant;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{ readonly ok: boolean }>;
+  /**
+   * Dedicated fenced transition for distributed wallet/quota holds (`RFC 0021 §4.5.2`):
+   * transitions `sending -> deferred`, increments `attemptCount` for audit monotonicity, and
+   * leaves `retryBudgetUsed` unchanged so wallet outages never exhaust retry budgets.
+   */
+  readonly settleWalletHold?: (
+    input: {
+      readonly deliveryId: string;
+      readonly leaseToken: string;
+      readonly expectedVersion: number;
+      readonly holdUntil: Temporal.Instant;
+      readonly outcome: DeliveryOutcome;
       readonly now: Temporal.Instant;
     },
     signal?: AbortSignal,
@@ -451,12 +494,53 @@ export interface NotificationOutboxStorePort {
     bindingIds: readonly string[],
     signal?: AbortSignal,
   ) => Promise<number>;
-  /** Cancel all pending and deferred push intents belonging to one notification (`#2908`). */
+  /** Cancel all pending and deferred intents belonging to one notification (`#2908`, RFC 0021 §4.5.2). */
   readonly cancelPendingForNotification?: (
     tenantKey: string,
     notificationId: string,
     signal?: AbortSignal,
+    options?: { readonly channels?: readonly NotificationChannel[] },
   ) => Promise<number>;
+  /**
+   * Cancel all `pending` and `deferred` intents across all channels for `(tenantKey, recipientKey)`
+   * and scrub `channelPayload` + `recipientOwner` for GDPR erasure (RFC 0021 §4.5.1).
+   */
+  readonly cancelAndScrubForRecipient?: (
+    tenantKey: string,
+    recipientKey: string,
+    now: Temporal.Instant,
+    signal?: AbortSignal,
+  ) => Promise<number>;
+  /** List quarantined `ambiguous` intents for operator resolution (`#2917`). */
+  readonly listQuarantinedIntents?: (
+    query: {
+      readonly tenantKey: string;
+      readonly channel?: 'push' | 'email' | 'sms';
+      readonly limit: number;
+    },
+    signal?: AbortSignal,
+  ) => Promise<readonly QuarantinedIntentSummary[]>;
+  /** Release one quarantined `ambiguous` intent back to `pending` for retry (`#2917`). */
+  readonly releaseQuarantinedIntent?: (
+    input: {
+      readonly tenantKey: string;
+      readonly deliveryId: string;
+      readonly now: Temporal.Instant;
+      /** When `true`, clears `recovery` and rotates the idempotency key for a fresh send attempt. */
+      readonly forceFreshAttempt?: boolean;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{ readonly released: boolean; readonly summary?: QuarantinedIntentSummary }>;
+  /** Permanently abandon one quarantined `ambiguous` intent (`ambiguous -> terminal` + scrub, `#2917`). */
+  readonly abandonQuarantinedIntent?: (
+    input: {
+      readonly tenantKey: string;
+      readonly deliveryId: string;
+      readonly reason?: string;
+      readonly now: Temporal.Instant;
+    },
+    signal?: AbortSignal,
+  ) => Promise<{ readonly abandoned: boolean; readonly summary?: QuarantinedIntentSummary }>;
 }
 
 /** Store port for redacted immutable delivery attempt audit entries. */
@@ -466,9 +550,9 @@ export interface NotificationLedgerStorePort {
     filter: {
       readonly tenantKey?: string;
       readonly notificationId?: string;
-      readonly channel?: 'in_app' | 'push';
+      readonly channel?: NotificationChannel;
       readonly provider?: string;
-      readonly outcomeStatus?: DeliveryOutcome['status'];
+      readonly outcomeStatus?: DeliveryLedgerOutcomeStatus;
       readonly cursor?: string | null;
       readonly limit: number;
     },
@@ -531,7 +615,7 @@ export interface NotificationUnitOfWorkPort {
   ) => Promise<NotificationOperationLookup | undefined>;
 }
 
-/** Complete bundle of all six notification store ports plus the unit-of-work port. */
+/** Complete bundle of all notification store ports plus optional channel stores and health check (`#2912`, RFC 0021). */
 export interface NotificationStores {
   readonly inbox: NotificationInboxStorePort;
   readonly targets: NotificationTargetStorePort;
@@ -540,4 +624,16 @@ export interface NotificationStores {
   readonly outbox: NotificationOutboxStorePort;
   readonly ledger: NotificationLedgerStorePort;
   readonly unitOfWork: NotificationUnitOfWorkPort;
+  /** Optional suppression store for address channels (`email`, `sms`). */
+  readonly suppressions?: NotificationSuppressionStorePort;
+  /** Optional distributed provider wallet/quota hold store. */
+  readonly providerHolds?: NotificationProviderHoldPort;
+  /** Optional tenant-bound provider message correlation store for signed webhooks. */
+  readonly messageCorrelations?: NotificationMessageCorrelationPort;
+  /** Optional idempotent webhook event deduplication store. */
+  readonly webhookDedupe?: WebhookEventDedupePort;
+  /** Optional backend health probe used by `/health` (e.g. `SELECT 1` for PostgreSQL, `#2912`). */
+  readonly healthCheck?: (
+    signal?: AbortSignal,
+  ) => Promise<{ readonly ok: boolean; readonly details?: string }>;
 }

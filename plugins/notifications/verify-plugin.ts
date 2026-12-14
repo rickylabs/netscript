@@ -18,11 +18,11 @@ import { PLUGIN_PACKAGE_VERSION } from './src/package-metadata.generated.ts';
 
 export type { InspectionReport } from '@netscript/plugin';
 
-const EXPECTED_V1_ROUTE_COUNT = 28;
+const EXPECTED_V1_ROUTE_COUNT = 36;
 
 /**
  * Verify that the notifications plugin manifest exposes all required contribution axes,
- * SDK client metadata, closed 28-procedure v1 contract, and authenticated inbox stream endpoint.
+ * SDK client metadata, closed 36-procedure v1 contract, and authenticated inbox stream endpoint.
  */
 export function verifyNotificationsPlugin(): PluginVerificationResult {
   const base = verifyPlugin(notificationsPlugin, {

@@ -11,6 +11,7 @@
 
 import type { KvStore } from '@netscript/kv';
 import type { AuthorizerPort, PluginRawRoute } from '@netscript/plugin/service';
+import type { RegisteredChannelAdapter } from '@netscript/plugin-notifications-core/channels';
 import {
   type AnyNotificationContract,
   defineNotificationContract,
@@ -24,8 +25,11 @@ import type {
 } from '@netscript/plugin-notifications-core/ports/providers';
 import type {
   CapabilityProofVerifierPort,
+  NotificationCircuitBreakerPort,
   NotificationRateBudgetPort,
   NotificationRevocationSourcePort,
+  RecipientAuthorityVerifierPort,
+  RecipientChannelAddressResolverPort,
   TargetAuthorityVerifierPort,
   TenantSchedulePort,
 } from '@netscript/plugin-notifications-core/ports/security';
@@ -112,6 +116,8 @@ export function createDefaultNotificationsGateway(options: {
   readonly stores: NotificationStores;
   readonly providers: readonly RegisteredPushProvider[];
   readonly enabledProviders?: readonly string[];
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
+  readonly enabledChannels?: readonly ('email' | 'sms')[];
   readonly clock: NotificationClockPort;
   readonly appOrigin: string;
   readonly rateBudget?: NotificationRateBudgetPort;
@@ -126,6 +132,8 @@ export function createDefaultNotificationsGateway(options: {
     stores: options.stores,
     providers: options.providers,
     ...(options.enabledProviders ? { enabledProviders: options.enabledProviders } : {}),
+    ...(options.channelAdapters ? { channelAdapters: options.channelAdapters } : {}),
+    ...(options.enabledChannels ? { enabledChannels: options.enabledChannels } : {}),
     clock: options.clock,
     appOrigin: options.appOrigin,
     ...(options.rateBudget ? { rateBudget: options.rateBudget } : {}),
@@ -183,6 +191,46 @@ export function createKvNotificationRateBudget(
   };
 }
 
+/**
+ * Create an in-memory sliding-window {@linkcode NotificationRateBudgetPort} with zero KV
+ * dependency for single-process PostgreSQL-only hosts and unit tests (`#2912`).
+ * For multi-replica PostgreSQL deployments, prefer `createPostgresNotificationRateBudget`.
+ */
+export function createInMemoryNotificationRateBudget(
+  options: {
+    /** Maximum requests per recipient per sliding window (default `20`). */
+    readonly maxPerWindow?: number;
+    /** Sliding window duration in milliseconds (default `60_000` = 1 minute). */
+    readonly windowMs?: number;
+  } = {},
+): NotificationRateBudgetPort {
+  const maxPerWindow = Math.max(1, options.maxPerWindow ?? 20);
+  const windowMs = Math.max(1_000, options.windowMs ?? 60_000);
+  const buckets = new Map<string, number[]>();
+
+  return {
+    checkAndConsume: ({ tenantKey, recipientKey, channel, now }) => {
+      const nowMs = now.epochMilliseconds;
+      const cutoffMs = nowMs - windowMs;
+      const key = `${tenantKey}\0${recipientKey}\0${channel}`;
+      const existing = buckets.get(key) ?? [];
+      const active = existing.filter((ts) => ts > cutoffMs);
+      if (active.length >= maxPerWindow) {
+        const oldestActiveMs = active[0] ?? nowMs;
+        const retryMs = Math.max(1_000, oldestActiveMs + windowMs - nowMs);
+        buckets.set(key, active);
+        return Promise.resolve({
+          allowed: false,
+          retryAfter: Temporal.Duration.from({ milliseconds: retryMs }),
+        });
+      }
+      active.push(nowMs);
+      buckets.set(key, active);
+      return Promise.resolve({ allowed: true });
+    },
+  };
+}
+
 /** Resolved host authentication bundle pairing an authenticator with its internal-caller predicate. */
 export interface ResolvedHostAuth {
   /** Authoritative request authenticator (fail-closed if unconfigured). */
@@ -197,6 +245,7 @@ const INTERNAL_ENV_SCOPES = [
   'notifications:topics:write',
   'notifications:inspect',
   'notifications:test:send',
+  'notifications:manage',
 ] as const;
 
 function buildInternalTokenClaims(
@@ -539,12 +588,14 @@ export function resolveHostAuthorityVerifierFromEnv(
   };
 }
 
-/** Context passed to a host hooks factory loaded via `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` (`#2901`). */
+/** Context passed to a host hooks factory loaded via `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` (`#2901`, `#2912`). */
 export interface NotificationsHostHooksContext {
   readonly role: 'service' | 'processor';
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly kv: KvStore;
-  readonly stores: NotificationStores;
+  /** Shared KV store when configured (`undefined` on PostgreSQL-only hosts without KV, `#2912`). */
+  readonly kv?: KvStore;
+  /** Default KV stores when KV was opened (`undefined` on PostgreSQL-only hosts that construct their own stores). */
+  readonly stores?: NotificationStores;
   readonly clock: NotificationClockPort;
   readonly appOrigin: string;
 }
@@ -552,7 +603,7 @@ export interface NotificationsHostHooksContext {
 /**
  * Custom host composition hooks returned by a module referenced in
  * `NETSCRIPT_NOTIFICATIONS_HOST_MODULE` so stock service & processor entrypoints can run with
- * product-defined contracts, authenticators, verifiers, schedules, and stores (`#2901`).
+ * product-defined contracts, authenticators, verifiers, schedules, channels, and stores (`#2901`, `#2917`).
  */
 export interface NotificationsHostHooks<
   TContract extends AnyNotificationContract = AnyNotificationContract,
@@ -564,11 +615,19 @@ export interface NotificationsHostHooks<
   readonly stores?: NotificationStores;
   readonly providers?: readonly RegisteredPushProvider[];
   readonly enabledProviders?: readonly string[];
+  readonly channelAdapters?: readonly RegisteredChannelAdapter[];
+  readonly enabledChannels?: readonly ('email' | 'sms')[];
   readonly authenticator?: AuthenticatorPort;
   readonly authorizer?: AuthorizerPort;
   readonly rawRoutes?: readonly PluginRawRoute[];
   readonly isInternalCaller?: (principal: Principal) => boolean;
   readonly authorityVerifier?: TargetAuthorityVerifierPort;
+  readonly recipientAuthorityVerifier?: RecipientAuthorityVerifierPort;
+  readonly channelAddressResolver?: RecipientChannelAddressResolverPort;
+  readonly digestPepper?: string;
+  readonly defaultWalletHoldMs?: number;
+  readonly archiveSuppressesChannels?: readonly ('push' | 'email' | 'sms')[];
+  readonly circuitBreaker?: NotificationCircuitBreakerPort;
   readonly capabilityVerifier?: CapabilityProofVerifierPort;
   readonly revocationSource?: NotificationRevocationSourcePort;
   readonly rateBudget?: NotificationRateBudgetPort;
@@ -650,6 +709,8 @@ export function buildGatewayFromHostHooks(params: {
     stores,
     providers,
     ...(hooks.enabledProviders ? { enabledProviders: hooks.enabledProviders } : {}),
+    ...(hooks.channelAdapters ? { channelAdapters: hooks.channelAdapters } : {}),
+    ...(hooks.enabledChannels ? { enabledChannels: hooks.enabledChannels } : {}),
     clock,
     appOrigin,
     ...(rateBudget ? { rateBudget } : {}),

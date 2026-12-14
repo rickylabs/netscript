@@ -7,7 +7,55 @@
 
 import type { NotificationChannel } from '../../contract/types.ts';
 import type { DeliveryWindowSchedule } from '../../domain/delivery/types.ts';
-import type { NotificationBindingRecord } from '../../domain/target/types.ts';
+import type { AddressChannelOwner, NotificationBindingRecord } from '../../domain/target/types.ts';
+
+/** Authoritative live verifier invoked before protected address-channel (`email` / `sms`) dispatch (RFC 0021 §4.5.2). */
+export interface RecipientAuthorityVerifierPort {
+  readonly verifyRecipientAuthority: (
+    input: {
+      readonly tenantKey: string;
+      readonly owner: AddressChannelOwner;
+      readonly channel: 'email' | 'sms';
+      readonly now: Temporal.Instant;
+    },
+    signal?: AbortSignal,
+  ) => Promise<
+    | { readonly authorized: true; readonly effectiveExpiresAt?: Temporal.Instant }
+    | {
+      readonly authorized: false;
+      readonly reason:
+        | 'session_revoked'
+        | 'session_expired'
+        | 'membership_removed'
+        | 'grant_revoked'
+        | 'authority_unavailable';
+    }
+  >;
+}
+
+/** Versioned, verified channel address returned by {@linkcode RecipientChannelAddressResolverPort}. */
+export interface ResolvedChannelAddress {
+  readonly address: string;
+  readonly displayName?: string;
+  readonly locale?: string;
+  /** Must be `true` for the email/SMS channel to deliver (unverified settles `address_unverified`). */
+  readonly verified: boolean;
+  /** Opaque ownership version (e.g. from `@netscript/email/verification`) used to detect drift across retries. */
+  readonly ownershipVersion?: string;
+}
+
+/** Host-supplied resolver mapping a principal or capability owner to a verified email or phone address (RFC 0021 §4.5.2). */
+export interface RecipientChannelAddressResolverPort {
+  readonly resolveRecipientChannelAddress: (
+    input: {
+      readonly tenantKey: string;
+      readonly owner: AddressChannelOwner;
+      readonly channel: 'email' | 'sms';
+      readonly now: Temporal.Instant;
+    },
+    signal?: AbortSignal,
+  ) => Promise<ResolvedChannelAddress | undefined>;
+}
 
 /** Authoritative live verifier invoked before protected push dispatch and SSE rechecks. */
 export interface TargetAuthorityVerifierPort {

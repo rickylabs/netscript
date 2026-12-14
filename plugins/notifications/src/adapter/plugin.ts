@@ -88,6 +88,8 @@ export function createNotificationsAdapterPlugin(
         'standalone & push-connected in-app inbox',
         'sovereign W3C Web Push (RFC 8030/8291/8292)',
         'FCM HTTP v1 (token & fid)',
+        'provider-neutral email channel & signed delivery webhooks',
+        'PostgreSQL-only & KV store modes with operator delivery controls',
         'Temporal quiet hours & staffed-hours scheduling',
         'DevTools delivery ledger & MCP App inspector',
       ],

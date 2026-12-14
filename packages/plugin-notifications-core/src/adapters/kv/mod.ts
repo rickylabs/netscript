@@ -43,8 +43,10 @@ import type {
   NotificationTopicStorePort,
   NotificationUnitOfWorkPort,
   PrincipalScope,
+  QuarantinedIntentSummary,
   TopicSubscriberRef,
 } from '../../ports/stores/mod.ts';
+import { createKvNotificationChannelStores } from './channel-stores.ts';
 import {
   decodeInstant,
   encodeInstant,
@@ -241,6 +243,43 @@ export function createKvNotificationStores(
 
   const tSeg = (tenantKey: string) => encodeKvSegment('t', tenantKey);
   const rSeg = (recipientKey: string) => encodeKvSegment('r', recipientKey);
+
+  const recipientIntentIndexKey = (
+    tenantKey: string,
+    recipientKey: string,
+    deliveryId: string,
+  ): KvKey => [
+    ns,
+    'outbox_rcpt',
+    tSeg(tenantKey),
+    rSeg(recipientKey),
+    encodeKvSegment('d', deliveryId),
+  ];
+
+  const quarantinedIntentIndexKey = (tenantKey: string, deliveryId: string): KvKey => [
+    ns,
+    'outbox_quarantined',
+    tSeg(tenantKey),
+    encodeKvSegment('d', deliveryId),
+  ];
+
+  const toQuarantinedSummary = (dto: PersistedIntentDto): QuarantinedIntentSummary => {
+    const rec = fromIntentDto(dto);
+    return {
+      deliveryId: rec.deliveryId,
+      notificationId: rec.notificationId,
+      tenantKey: rec.tenantKey,
+      channel: rec.channel ?? 'push',
+      provider: rec.provider,
+      auditRecipientDigest: rec.auditRecipientDigest ??
+        (rec.recipientKey ? rec.recipientKey.slice(0, 16) : ''),
+      attemptCount: rec.attemptCount,
+      ...(dto.lastOutcomeReasonCode ? { reasonCode: dto.lastOutcomeReasonCode } : {}),
+      ...(rec.recovery ? { recovery: rec.recovery } : {}),
+      expiresAt: rec.expiresAt,
+      updatedAt: rec.updatedAt,
+    };
+  };
 
   const inboxPrimaryKey = (tenantKey: string, recipientKey: string, id: string): KvKey => [
     ns,
@@ -589,7 +628,9 @@ export function createKvNotificationStores(
     },
 
     archive: async (scope, ids, archivedAt, _signal, options) => {
-      const cancelPendingPush = options?.cancelPendingPush !== false;
+      const cancelChannels = options?.cancelPendingChannels ??
+        (options?.cancelPendingPush !== false ? ['push'] : []);
+      const cancelChannelSet = new Set(cancelChannels);
       let updated = 0;
       for (const id of ids) {
         for (let attempt = 0; attempt < 5; attempt++) {
@@ -621,7 +662,7 @@ export function createKvNotificationStores(
               ),
             });
           }
-          if (cancelPendingPush) {
+          if (cancelChannelSet.size > 0) {
             const ntfPtrs = await collectList<{ readonly deliveryId: string }>(kv, [
               ns,
               'outbox_ntf',
@@ -635,7 +676,11 @@ export function createKvNotificationStores(
                 muts.push({ type: 'delete', key: ptr.key });
                 continue;
               }
-              if (iRow.value.status === 'pending' || iRow.value.status === 'deferred') {
+              const intentChannel = iRow.value.channel ?? 'push';
+              if (
+                cancelChannelSet.has(intentChannel) &&
+                (iRow.value.status === 'pending' || iRow.value.status === 'deferred')
+              ) {
                 checks.push({ key: iKey, versionstamp: iRow.versionstamp ?? null });
                 muts.push({
                   type: 'set',
@@ -645,6 +690,8 @@ export function createKvNotificationStores(
                     status: 'terminal',
                     attemptVersion: iRow.value.attemptVersion + 1,
                     lastOutcomeStatus: 'suppressed',
+                    lastOutcomeReasonCode: 'notification_archived',
+                    channelPayload: undefined,
                     updatedAtIso: encodeInstant(archivedAt),
                   } satisfies PersistedIntentDto,
                 });
@@ -657,6 +704,16 @@ export function createKvNotificationStores(
                   ),
                 });
                 muts.push({ type: 'delete', key: ptr.key });
+                if (iRow.value.recipientKey) {
+                  muts.push({
+                    type: 'delete',
+                    key: recipientIntentIndexKey(
+                      iRow.value.tenantKey,
+                      iRow.value.recipientKey,
+                      iRow.value.deliveryId,
+                    ),
+                  });
+                }
               }
             }
           }
@@ -1953,15 +2010,59 @@ export function createKvNotificationStores(
       if (expectedVersion !== undefined && current.version !== expectedVersion) {
         return { ok: false, code: 'PREFERENCES_VERSION_CONFLICT', current };
       }
+      // Deep-merge per-channel flags inside each category so updating one channel (e.g. email)
+      // never erases another channel's saved preference (RFC 0021 §4.5.5).
+      const mergedCategories: Record<
+        string,
+        {
+          readonly in_app: boolean;
+          readonly push: boolean;
+          readonly email?: boolean;
+          readonly sms?: boolean;
+        }
+      > = { ...current.categories };
+      if (patch.categories) {
+        for (const [catKey, catPatch] of Object.entries(patch.categories)) {
+          const prevCat = current.categories[catKey] ?? { in_app: true, push: true };
+          mergedCategories[catKey] = {
+            in_app: catPatch.in_app ?? prevCat.in_app,
+            push: catPatch.push ?? prevCat.push,
+            ...(catPatch.email !== undefined
+              ? { email: catPatch.email }
+              : prevCat.email !== undefined
+              ? { email: prevCat.email }
+              : {}),
+            ...(catPatch.sms !== undefined
+              ? { sms: catPatch.sms }
+              : prevCat.sms !== undefined
+              ? { sms: prevCat.sms }
+              : {}),
+          };
+        }
+      }
+      const nextChannels = patch.channels
+        ? {
+          in_app: patch.channels.in_app ?? current.channels.in_app,
+          push: patch.channels.push ?? current.channels.push,
+          ...(patch.channels.email !== undefined
+            ? { email: patch.channels.email }
+            : current.channels.email !== undefined
+            ? { email: current.channels.email }
+            : {}),
+          ...(patch.channels.sms !== undefined
+            ? { sms: patch.channels.sms }
+            : current.channels.sms !== undefined
+            ? { sms: current.channels.sms }
+            : {}),
+        }
+        : current.channels;
       const next: InboxPreferencesDocument = {
         schemaVersion: 1,
         version: current.version + 1,
         locale: patch.locale !== undefined ? patch.locale : current.locale,
         globalMuted: patch.globalMuted ?? current.globalMuted,
-        channels: patch.channels ? { ...current.channels, ...patch.channels } : current.channels,
-        categories: patch.categories
-          ? { ...current.categories, ...patch.categories }
-          : current.categories,
+        channels: nextChannels,
+        categories: mergedCategories,
         quietHours: patch.quietHours !== undefined ? patch.quietHours : current.quietHours,
         updatedAt: now,
       };
@@ -2008,6 +2109,13 @@ export function createKvNotificationStores(
               ),
               value: { deliveryId: intent.deliveryId },
             },
+            ...(dto.recipientKey
+              ? [{
+                type: 'set' as const,
+                key: recipientIntentIndexKey(intent.tenantKey, dto.recipientKey, intent.deliveryId),
+                value: { deliveryId: intent.deliveryId },
+              }]
+              : []),
           ],
         );
       }
@@ -2122,6 +2230,22 @@ export function createKvNotificationStores(
       ) {
         return { ok: false };
       }
+      const checks: AtomicCheck[] = [{ key, versionstamp: entry.versionstamp ?? null }];
+      // RFC 0021 §4.5.1: Atomic erasure fence verification inside markIntentSending CAS
+      if (dto.recipientKey) {
+        const fKey = erasureFenceKey(dto.tenantKey, dto.recipientKey);
+        const fence = await kv.get<{ readonly erasedAtIso: string }>(fKey);
+        checks.push({ key: fKey, versionstamp: fence?.versionstamp ?? null });
+        if (
+          fence &&
+          Temporal.Instant.compare(
+              decodeInstant(dto.createdAtIso),
+              decodeInstant(fence.value.erasedAtIso),
+            ) <= 0
+        ) {
+          return { ok: false };
+        }
+      }
       const next: PersistedIntentDto = {
         ...dto,
         status: 'sending',
@@ -2130,7 +2254,7 @@ export function createKvNotificationStores(
         updatedAtIso: encodeInstant(now),
       };
       const res = await atomicCommit(
-        [{ key, versionstamp: entry.versionstamp ?? null }],
+        checks,
         [{ type: 'set', key, value: next }],
       );
       return res.ok ? { ok: true, intent: fromIntentDto(next) } : { ok: false };
@@ -2143,6 +2267,8 @@ export function createKvNotificationStores(
       nextStatus,
       nextAttemptAt,
       outcome,
+      recovery,
+      scrubPayload,
       now,
     }) => {
       const key = intentKey(deliveryId);
@@ -2156,14 +2282,31 @@ export function createKvNotificationStores(
       ) {
         return { ok: false };
       }
+      const shouldScrub = scrubPayload ?? (nextStatus === 'accepted' || nextStatus === 'terminal');
+      const reasonCode = 'reasonCode' in outcome && outcome.reasonCode
+        ? outcome.reasonCode
+        : 'reason' in outcome
+        ? outcome.reason
+        : undefined;
+      const holdScope = outcome.status === 'transient_error' ? outcome.holdScope : undefined;
+      const encodedRecovery = recovery
+        ? toIntentDto({ ...fromIntentDto(dto), recovery }).recovery
+        : dto.recovery;
+      const prevBudget = dto.retryBudgetUsed ?? Math.max(0, dto.attemptCount - 1);
+      const nextBudget = dto.status === 'sending' ? prevBudget + 1 : prevBudget;
       const next: PersistedIntentDto = {
         ...dto,
         status: nextStatus,
         attemptVersion: dto.attemptVersion + 1,
+        retryBudgetUsed: nextBudget,
         leaseToken: undefined,
         leaseExpiresAtIso: undefined,
         ...(nextAttemptAt ? { nextAttemptAtIso: encodeInstant(nextAttemptAt) } : {}),
         lastOutcomeStatus: outcome.status,
+        ...(reasonCode ? { lastOutcomeReasonCode: reasonCode } : {}),
+        ...(holdScope ? { lastOutcomeHoldScope: holdScope } : {}),
+        ...(encodedRecovery ? { recovery: encodedRecovery } : {}),
+        ...(shouldScrub ? { channelPayload: undefined } : {}),
         updatedAtIso: encodeInstant(now),
       };
       const mutations: AtomicMutation[] = [{ type: 'set', key, value: next }];
@@ -2183,6 +2326,24 @@ export function createKvNotificationStores(
           type: 'delete',
           key: notificationIntentIndexKey(dto.tenantKey, dto.notificationId, deliveryId),
         });
+        if (nextStatus === 'ambiguous') {
+          mutations.push({
+            type: 'set',
+            key: quarantinedIntentIndexKey(dto.tenantKey, deliveryId),
+            value: { deliveryId },
+          });
+        } else {
+          mutations.push({
+            type: 'delete',
+            key: quarantinedIntentIndexKey(dto.tenantKey, deliveryId),
+          });
+          if (dto.recipientKey) {
+            mutations.push({
+              type: 'delete',
+              key: recipientIntentIndexKey(dto.tenantKey, dto.recipientKey, deliveryId),
+            });
+          }
+        }
       } else if (nextStatus === 'deferred') {
         const nextDue = nextAttemptAt ?? decodeInstant(dto.nextAttemptAtIso);
         mutations.push({
@@ -2191,6 +2352,65 @@ export function createKvNotificationStores(
           value: { deliveryId, dueAtIso: encodeInstant(nextDue) },
         });
       }
+      const res = await atomicCommit(
+        [{ key, versionstamp: entry.versionstamp ?? null }],
+        mutations,
+      );
+      return { ok: res.ok };
+    },
+
+    settleWalletHold: async ({
+      deliveryId,
+      leaseToken,
+      expectedVersion,
+      holdUntil,
+      outcome,
+      now,
+    }) => {
+      const key = intentKey(deliveryId);
+      const entry = await kv.get<PersistedIntentDto>(key);
+      const dto = entry?.value;
+      if (
+        !entry ||
+        !dto ||
+        dto.leaseToken !== leaseToken ||
+        dto.attemptVersion !== expectedVersion
+      ) {
+        return { ok: false };
+      }
+      const reasonCode = 'reasonCode' in outcome && outcome.reasonCode
+        ? outcome.reasonCode
+        : 'reason' in outcome
+        ? outcome.reason
+        : 'wallet_exhausted';
+      const next: PersistedIntentDto = {
+        ...dto,
+        status: 'deferred',
+        attemptVersion: dto.attemptVersion + 1,
+        // Preserve retryBudgetUsed unchanged so wallet holds never exhaust retry budget!
+        retryBudgetUsed: dto.retryBudgetUsed ?? 0,
+        leaseToken: undefined,
+        leaseExpiresAtIso: undefined,
+        nextAttemptAtIso: encodeInstant(holdUntil),
+        lastOutcomeStatus: outcome.status,
+        lastOutcomeReasonCode: reasonCode,
+        ...(outcome.status === 'transient_error' && outcome.holdScope
+          ? { lastOutcomeHoldScope: outcome.holdScope }
+          : {}),
+        updatedAtIso: encodeInstant(now),
+      };
+      const mutations: AtomicMutation[] = [{ type: 'set', key, value: next }];
+      if (dto.leaseExpiresAtIso) {
+        mutations.push({
+          type: 'delete',
+          key: dueIntentIndexKey(decodeInstant(dto.leaseExpiresAtIso), deliveryId),
+        });
+      }
+      mutations.push({
+        type: 'set',
+        key: dueIntentIndexKey(holdUntil, deliveryId),
+        value: { deliveryId, dueAtIso: encodeInstant(holdUntil) },
+      });
       const res = await atomicCommit(
         [{ key, versionstamp: entry.versionstamp ?? null }],
         mutations,
@@ -2229,6 +2449,11 @@ export function createKvNotificationStores(
         const muts: AtomicMutation[] = [
           { type: 'set', key: primaryKey, value: next },
           { type: 'delete', key: activeIntentIndexKey(dto.deliveryId) },
+          {
+            type: 'set',
+            key: quarantinedIntentIndexKey(dto.tenantKey, dto.deliveryId),
+            value: { deliveryId: dto.deliveryId },
+          },
           {
             type: 'delete',
             key: dueIntentIndexKey(decodeInstant(dto.nextAttemptAtIso), dto.deliveryId),
@@ -2419,6 +2644,7 @@ export function createKvNotificationStores(
         }
         if (
           row.value.tenantKey === tenantKey &&
+          row.value.bindingId !== undefined &&
           set.has(row.value.bindingId) &&
           (row.value.status === 'pending' || row.value.status === 'deferred')
         ) {
@@ -2459,7 +2685,8 @@ export function createKvNotificationStores(
       return cancelled;
     },
 
-    cancelPendingForNotification: async (tenantKey, notificationId) => {
+    cancelPendingForNotification: async (tenantKey, notificationId, _signal, options) => {
+      const channelFilter = options?.channels ? new Set(options.channels) : undefined;
       const ptrs = await collectList<{ readonly deliveryId: string }>(kv, [
         ns,
         'outbox_ntf',
@@ -2478,9 +2705,11 @@ export function createKvNotificationStores(
           if (ptrKey) await kv.delete(ptrKey);
           return;
         }
+        const intentChannel = row.value.channel ?? 'push';
         if (
           row.value.tenantKey === tenantKey &&
           row.value.notificationId === notificationId &&
+          (!channelFilter || channelFilter.has(intentChannel)) &&
           (row.value.status === 'pending' || row.value.status === 'deferred')
         ) {
           const muts: AtomicMutation[] = [
@@ -2492,6 +2721,8 @@ export function createKvNotificationStores(
                 status: 'terminal',
                 attemptVersion: row.value.attemptVersion + 1,
                 lastOutcomeStatus: 'suppressed',
+                lastOutcomeReasonCode: 'cancelled',
+                channelPayload: undefined,
               } satisfies PersistedIntentDto,
             },
             { type: 'delete', key: activeIntentIndexKey(deliveryId) },
@@ -2504,6 +2735,12 @@ export function createKvNotificationStores(
               key: notificationIntentIndexKey(tenantKey, notificationId, deliveryId),
             },
           ];
+          if (row.value.recipientKey) {
+            muts.push({
+              type: 'delete',
+              key: recipientIntentIndexKey(tenantKey, row.value.recipientKey, deliveryId),
+            });
+          }
           if (ptrKey) muts.push({ type: 'delete', key: ptrKey });
           const res = await atomicCommit(
             [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
@@ -2526,6 +2763,154 @@ export function createKvNotificationStores(
         }
       }
       return cancelled;
+    },
+
+    cancelAndScrubForRecipient: async (tenantKey, recipientKey, now) => {
+      const ptrs = await collectList<{ readonly deliveryId: string }>(kv, [
+        ns,
+        'outbox_rcpt',
+        tSeg(tenantKey),
+        rSeg(recipientKey),
+      ]);
+      let count = 0;
+      for (const ptr of ptrs) {
+        const primaryKey = intentKey(ptr.value.deliveryId);
+        const row = await kv.get<PersistedIntentDto>(primaryKey);
+        if (!row) {
+          await kv.delete(ptr.key);
+          continue;
+        }
+        const isPendingOrDeferred = row.value.status === 'pending' ||
+          row.value.status === 'deferred';
+        const nextStatus = isPendingOrDeferred ? 'terminal' : row.value.status;
+        const muts: AtomicMutation[] = [
+          {
+            type: 'set',
+            key: primaryKey,
+            value: {
+              ...row.value,
+              status: nextStatus,
+              attemptVersion: row.value.attemptVersion + 1,
+              channelPayload: undefined,
+              recipientOwner: undefined,
+              ...(isPendingOrDeferred
+                ? { lastOutcomeStatus: 'suppressed', lastOutcomeReasonCode: 'cancelled' }
+                : {}),
+              updatedAtIso: encodeInstant(now),
+            } satisfies PersistedIntentDto,
+          },
+          { type: 'delete', key: ptr.key },
+        ];
+        if (isPendingOrDeferred) {
+          muts.push({ type: 'delete', key: activeIntentIndexKey(ptr.value.deliveryId) });
+          muts.push({
+            type: 'delete',
+            key: dueIntentIndexKey(decodeInstant(row.value.nextAttemptAtIso), ptr.value.deliveryId),
+          });
+          muts.push({
+            type: 'delete',
+            key: notificationIntentIndexKey(
+              tenantKey,
+              row.value.notificationId,
+              ptr.value.deliveryId,
+            ),
+          });
+        }
+        const res = await atomicCommit(
+          [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
+          muts,
+        );
+        if (res.ok && isPendingOrDeferred) count += 1;
+      }
+      return count;
+    },
+
+    listQuarantinedIntents: async ({ tenantKey, channel, limit }) => {
+      const ptrs = await collectList<{ readonly deliveryId: string }>(kv, [
+        ns,
+        'outbox_quarantined',
+        tSeg(tenantKey),
+      ]);
+      const results: QuarantinedIntentSummary[] = [];
+      for (const ptr of ptrs) {
+        const row = await kv.get<PersistedIntentDto>(intentKey(ptr.value.deliveryId));
+        if (!row || row.value.status !== 'ambiguous' || row.value.tenantKey !== tenantKey) {
+          continue;
+        }
+        if (channel && (row.value.channel ?? 'push') !== channel) continue;
+        results.push(toQuarantinedSummary(row.value));
+        if (results.length >= limit) break;
+      }
+      return results;
+    },
+
+    releaseQuarantinedIntent: async ({ tenantKey, deliveryId, now, forceFreshAttempt }) => {
+      const primaryKey = intentKey(deliveryId);
+      const row = await kv.get<PersistedIntentDto>(primaryKey);
+      if (!row || row.value.tenantKey !== tenantKey || row.value.status !== 'ambiguous') {
+        return { released: false };
+      }
+      const next: PersistedIntentDto = {
+        ...row.value,
+        status: 'pending',
+        attemptVersion: row.value.attemptVersion + 1,
+        nextAttemptAtIso: encodeInstant(now),
+        ...(forceFreshAttempt
+          ? {
+            recovery: undefined,
+            idempotencyKey: `${row.value.idempotencyKey}:r${row.value.attemptCount + 1}`,
+          }
+          : {}),
+        updatedAtIso: encodeInstant(now),
+      };
+      const res = await atomicCommit(
+        [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
+        [
+          { type: 'set', key: primaryKey, value: next },
+          { type: 'set', key: activeIntentIndexKey(deliveryId), value: { deliveryId } },
+          {
+            type: 'set',
+            key: dueIntentIndexKey(now, deliveryId),
+            value: { deliveryId, dueAtIso: next.nextAttemptAtIso },
+          },
+          { type: 'delete', key: quarantinedIntentIndexKey(tenantKey, deliveryId) },
+        ],
+      );
+      return res.ok ? { released: true, summary: toQuarantinedSummary(next) } : { released: false };
+    },
+
+    abandonQuarantinedIntent: async ({ tenantKey, deliveryId, reason, now }) => {
+      const primaryKey = intentKey(deliveryId);
+      const row = await kv.get<PersistedIntentDto>(primaryKey);
+      if (!row || row.value.tenantKey !== tenantKey || row.value.status !== 'ambiguous') {
+        return { abandoned: false };
+      }
+      const next: PersistedIntentDto = {
+        ...row.value,
+        status: 'terminal',
+        attemptVersion: row.value.attemptVersion + 1,
+        channelPayload: undefined,
+        lastOutcomeStatus: 'suppressed',
+        lastOutcomeReasonCode: reason ?? 'operator_abandoned',
+        updatedAtIso: encodeInstant(now),
+      };
+      const muts: AtomicMutation[] = [
+        { type: 'set', key: primaryKey, value: next },
+        { type: 'delete', key: quarantinedIntentIndexKey(tenantKey, deliveryId) },
+      ];
+      if (row.value.recipientKey) {
+        muts.push({
+          type: 'delete',
+          key: recipientIntentIndexKey(tenantKey, row.value.recipientKey, deliveryId),
+        });
+      }
+      const res = await atomicCommit(
+        [{ key: primaryKey, versionstamp: row.versionstamp ?? null }],
+        muts,
+      );
+      return res.ok
+        ? { abandoned: true, summary: toQuarantinedSummary(next) }
+        : { abandoned: false };
     },
   };
 
@@ -2761,6 +3146,17 @@ export function createKvNotificationStores(
               ),
               value: { deliveryId: intent.deliveryId },
             });
+            if (intent.recipientKey) {
+              mutations.push({
+                type: 'set',
+                key: recipientIntentIndexKey(
+                  intent.tenantKey,
+                  intent.recipientKey,
+                  intent.deliveryId,
+                ),
+                value: { deliveryId: intent.deliveryId },
+              });
+            }
           }
         }
       }
@@ -2792,10 +3188,29 @@ export function createKvNotificationStores(
           createdAtIso: journal.createdAtIso,
         } satisfies PersistedIdempotencyDto,
       });
+      // RFC 0021 §4.5.1: Atomically strip payload copies from completed journal and delete chunk keys!
+      const chunkCount = journal.intentChunkCount ?? 0;
+      for (let i = 0; i < chunkCount; i++) {
+        mutations.push({
+          type: 'delete',
+          key: journalChunkKey(journal.tenantKey, journal.opId, i),
+        });
+      }
       mutations.push({
         type: 'set',
         key: journalKey,
-        value: { ...journal, status: 'completed' } satisfies PersistedOpJournalDto,
+        value: {
+          _v: 1,
+          opId: journal.opId,
+          tenantKey: journal.tenantKey,
+          ...(journal.recipientKey ? { recipientKey: journal.recipientKey } : {}),
+          namespace: journal.namespace,
+          idempotencyHash: journal.idempotencyHash,
+          requestFingerprint: journal.requestFingerprint,
+          notificationId: journal.notificationId,
+          status: 'completed',
+          createdAtIso: journal.createdAtIso,
+        } satisfies PersistedOpJournalDto,
       });
       mutations.push({
         type: 'delete',
@@ -2894,17 +3309,32 @@ export function createKvNotificationStores(
       ];
       const pendingIdxKey = pendingJournalIndexKey(input.tenantKey, input.opId);
       const intentDtos = input.deliveryIntents ? input.deliveryIntents.map(toIntentDto) : [];
-      const INTENTS_PER_CHUNK = 2;
-      const chunkCount = Math.ceil(intentDtos.length / INTENTS_PER_CHUNK);
+      // RFC 0021 §4.5.1: Byte-aware 52 KiB chunk packing so large email/push payloads never breach 64 KiB KV value cap!
+      const MAX_JOURNAL_CHUNK_BYTES = 52 * 1024;
+      const enc = new TextEncoder();
+      const chunks: PersistedIntentDto[][] = [];
+      let currentChunk: PersistedIntentDto[] = [];
+      let currentBytes = 2; // '[]'
+      for (const dto of intentDtos) {
+        const dtoBytes = enc.encode(JSON.stringify(dto)).byteLength + 1;
+        if (currentChunk.length > 0 && currentBytes + dtoBytes > MAX_JOURNAL_CHUNK_BYTES) {
+          chunks.push(currentChunk);
+          currentChunk = [dto];
+          currentBytes = 2 + dtoBytes;
+        } else {
+          currentChunk.push(dto);
+          currentBytes += dtoBytes;
+        }
+      }
+      if (currentChunk.length > 0) chunks.push(currentChunk);
+      const chunkCount = chunks.length;
 
-      // S-H2: Write delivery intent chunks separately so a 20-device send NEVER hits KV's 64 KiB value cap!
       const chunkMutations: AtomicMutation[] = [];
       for (let i = 0; i < chunkCount; i++) {
-        const slice = intentDtos.slice(i * INTENTS_PER_CHUNK, (i + 1) * INTENTS_PER_CHUNK);
         chunkMutations.push({
           type: 'set',
           key: journalChunkKey(input.tenantKey, input.opId, i),
-          value: slice,
+          value: chunks[i],
         });
       }
 
@@ -3083,7 +3513,28 @@ export function createKvNotificationStores(
     },
   };
 
-  return { inbox, targets, topics, preferences, outbox, ledger, unitOfWork };
+  const channelStores = createKvNotificationChannelStores(kv, [ns]);
+
+  const healthCheck = async (): Promise<{ readonly ok: boolean; readonly details?: string }> => {
+    try {
+      await kv.get([ns, '__health__']);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, details: err instanceof Error ? err.message : String(err) };
+    }
+  };
+
+  return {
+    inbox,
+    targets,
+    topics,
+    preferences,
+    outbox,
+    ledger,
+    unitOfWork,
+    ...channelStores,
+    healthCheck,
+  };
 }
 
 export {
