@@ -143,9 +143,9 @@ Deno.test('live repository census and configured task coverage stay explicit', a
   const report = await checkRootCoverage();
 
   assertEquals(report.census, {
-    workspaceMembers: 42,
-    membersInsideBoundary: 42,
-    publishableMembersInsideBoundary: 40,
+    workspaceMembers: 46,
+    membersInsideBoundary: 46,
+    publishableMembersInsideBoundary: 44,
   });
   assertEquals(report.excludedNonPublishableMembers, [
     { path: 'packages/bench', reason: 'publish:false' },

@@ -16,6 +16,7 @@
     "./kv": "./src/adapters/kv/mod.ts",
     "./sdk": "./src/sdk/mod.ts",
     "./devtools": "./src/devtools/mod.ts",
+    "./discovery": "./src/discovery.ts",
     "./testing": "./src/testing/mod.ts"
   },
   "imports": {
@@ -30,7 +31,7 @@
     "zod": "catalog:"
   },
   "tasks": {
-    "check": "deno check --unstable-kv mod.ts src/contract/mod.ts src/server/mod.ts src/domain/delivery/mod.ts src/domain/target/mod.ts src/ports/stores/mod.ts src/ports/providers/mod.ts src/ports/security/mod.ts src/contracts/v1/mod.ts src/adapters/kv/mod.ts src/sdk/mod.ts src/devtools/mod.ts src/testing/mod.ts",
+    "check": "deno check --unstable-kv mod.ts src/contract/mod.ts src/server/mod.ts src/domain/delivery/mod.ts src/domain/target/mod.ts src/ports/stores/mod.ts src/ports/providers/mod.ts src/ports/security/mod.ts src/contracts/v1/mod.ts src/adapters/kv/mod.ts src/sdk/mod.ts src/devtools/mod.ts src/discovery.ts src/testing/mod.ts",
     "test": "deno test --unstable-kv --allow-all",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },

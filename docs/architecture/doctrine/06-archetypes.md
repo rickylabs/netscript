@@ -368,7 +368,7 @@ archetypes.
 
 ## Archetype assignments for current packages
 
-Measured 2026-08-12. This table uses the same 41 top-level paths as the verdict table in
+Measured 2026-08-12. This table uses the same 45 top-level paths as the verdict table in
 [`10-codebase-verdict-and-handoff.md`](./10-codebase-verdict-and-handoff.md).
 
 | Path | Archetype |
@@ -397,11 +397,14 @@ Measured 2026-08-12. This table uses the same 41 top-level paths as the verdict 
 | `packages/plugin-auth-core` | 2 — Integration |
 | `packages/plugin-directory-core` | 2 — Integration |
 | `packages/plugin-frontend-core` | 1 — Small Contract |
+| `packages/plugin-notifications-core` | 2 — Integration |
 | `packages/plugin-sagas-core` | 3 — Runtime/Behavior (state-machine specialization) |
 | `packages/plugin-streams-core` | 3 — Runtime/Behavior |
 | `packages/plugin-triggers-core` | 3 — Runtime/Behavior |
 | `packages/plugin-workers-core` | 3 — Runtime/Behavior |
 | `packages/prisma-adapter-mysql` | 2 — Integration |
+| `packages/push-fcm` | 2 — Integration |
+| `packages/push-webpush` | 2 — Integration |
 | `packages/queue` | 2 — Integration |
 | `packages/runtime-config` | 3 — Runtime/Behavior |
 | `packages/sdk` | 2 — Integration |
@@ -410,6 +413,7 @@ Measured 2026-08-12. This table uses the same 41 top-level paths as the verdict 
 | `packages/watchers` | 3 — Runtime/Behavior |
 | `plugins/ai` | 5 — Plugin Package |
 | `plugins/auth` | 5 — Plugin Package |
+| `plugins/notifications` | 5 — Plugin Package |
 | `plugins/sagas` | 5 — Plugin Package |
 | `plugins/streams` | 5 — Plugin Package |
 | `plugins/triggers` | 5 — Plugin Package |

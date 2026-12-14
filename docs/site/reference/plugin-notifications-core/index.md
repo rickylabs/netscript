@@ -28,6 +28,7 @@ testing kit.
 | `@netscript/plugin-notifications-core/kv` | `./src/adapters/kv/mod.ts` | Portable `@netscript/kv` reference store adapter (`createKvNotificationStores`). |
 | `@netscript/plugin-notifications-core/sdk` | `./src/sdk/mod.ts` | Browser-safe HTTP + fetch-SSE client (`createNotificationsClient`) and `createPluginInboxDataSource` structurally compatible with `@netscript/fresh-ui/interactive`. |
 | `@netscript/plugin-notifications-core/devtools` | `./src/devtools/mod.ts` | Read-only `DevToolsUiNode` builders for redacted delivery ledger and circuit-breaker health. |
+| `@netscript/plugin-notifications-core/discovery` | `./src/discovery.ts` | Factory-owned discovery metadata (`NETSCRIPT_CONTRIBUTION_BUILDERS`) declaring `defineNotificationContract` and `defineNotificationKind` as axis-free schema factories. |
 | `@netscript/plugin-notifications-core/testing` | `./src/testing/mod.ts` | Deterministic clock, in-memory stores, fake push provider, store conformance suite, and RFC 8291 Appendix A vector. |
 
 ## Related packages
