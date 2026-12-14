@@ -100,7 +100,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 45 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 46 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 
