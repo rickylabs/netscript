@@ -625,7 +625,9 @@ export interface NotificationsHostHooks<
   readonly recipientAuthorityVerifier?: RecipientAuthorityVerifierPort;
   readonly channelAddressResolver?: RecipientChannelAddressResolverPort;
   readonly digestPepper?: string;
+  /** Default wallet/quota hold duration in milliseconds when `retryAfter` is absent (default `900_000` = 15 minutes). */
   readonly defaultWalletHoldMs?: number;
+  /** Channels whose queued intents are cancelled when the recipient archives a notification (default `['push']`). */
   readonly archiveSuppressesChannels?: readonly ('push' | 'email' | 'sms')[];
   readonly circuitBreaker?: NotificationCircuitBreakerPort;
   readonly capabilityVerifier?: CapabilityProofVerifierPort;

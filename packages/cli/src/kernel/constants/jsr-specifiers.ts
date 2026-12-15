@@ -35,6 +35,7 @@ export type NetscriptPackage =
   | 'runtime-config'
   | 'sdk'
   | 'service'
+  | 'sms'
   | 'telemetry'
   | 'workers'
   | 'streams';
@@ -84,6 +85,7 @@ export const JSR_SPECIFIERS: Readonly<Record<NetscriptPackage, string>> = {
   'runtime-config': netscriptJsrSpecifier('runtime-config'),
   sdk: netscriptJsrSpecifier('sdk'),
   service: netscriptJsrSpecifier('service'),
+  sms: netscriptJsrSpecifier('sms'),
   telemetry: netscriptJsrSpecifier('telemetry'),
   workers: netscriptJsrSpecifier('plugin-workers-core'),
   streams: netscriptJsrSpecifier('plugin-streams-core'),

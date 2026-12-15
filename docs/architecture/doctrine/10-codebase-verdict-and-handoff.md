@@ -38,6 +38,7 @@ not separate units. Paths, rather than remembered package names, are the executa
 | `packages/devtools-core` | `@netscript/devtools-core` | 1 | Keep | Keep the contribution spine and DevTools vocabulary pure: types and pure functions, no IO or framework. |
 | `packages/directory-ldap` | `@netscript/directory-ldap` | 2 | Keep | Keep LDAP/AD transport, strict TLS, and `ldapts` filters behind `DirectoryPort`. |
 | `packages/email` | `@netscript/email` | 2 | Keep | Keep standalone provider-neutral email transport, SMTP/Resend/Bird adapters, signed webhooks, and address verification behind `EmailTransportPort` with zero npm runtime deps. |
+| `packages/sms` | `@netscript/sms` | 2 | Keep | Keep standalone provider-neutral SMS transport, GSM-7/UCS-2 segment guards, WebOTP formatting, Bird/Twilio adapters, and signed webhooks behind `SmsTransportPort` with zero npm runtime deps. |
 | `packages/fresh` | `@netscript/fresh` | 4 | Keep | Preserve per-concern builders and route contracts. |
 | `packages/fresh-ui` | `@netscript/fresh-ui` | 4 | Keep | Keep registry and interactive foundations explicit. |
 | `packages/fresh-ui-themes` | `@netscript/fresh-ui-themes` | 1 | Keep | Keep generated theme data the only surface; sources stay in fresh-ui and docs. |
@@ -100,7 +101,7 @@ with `git rev-parse --is-shallow-repository`; when it reports `true`, use the Gi
 ## Doctrine gate coverage
 
 Both `deno task arch:check` and `deno task arch:check:repo` iterate `discoverDoctrineRoots()` and
-therefore gate exactly the 46 paths in the verdict table above. The nested `packages/cli/e2e`
+therefore gate exactly the 47 paths in the verdict table above. The nested `packages/cli/e2e`
 workspace is intentionally outside that set: it is the CLI's end-to-end harness, not a top-level
 published doctrine unit. See the corresponding [F-19 exclusion](./09-anti-patterns-and-fitness-functions.md#f-19-scoped-source-gate-runners).
 

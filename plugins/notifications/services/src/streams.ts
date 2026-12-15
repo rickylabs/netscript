@@ -24,6 +24,10 @@ import {
   type DurableStreamProducer,
   getStreamsAuth,
   getStreamsUrl,
+  type StreamProducerClockPort,
+  type StreamProducerRandomPort,
+  type StreamProducerReconnectPolicyV1,
+  type StreamProducerTransportPort,
 } from '@netscript/plugin-streams-core';
 import {
   bindStreamProxy,
@@ -97,12 +101,46 @@ export function resolvePrincipalIdentity(principal: Principal): {
 
 /** Options constructing {@linkcode createNotificationsStreamsPublisher}. */
 export interface CreateNotificationsStreamsPublisherOptions {
-  /** Optional Durable Streams base URL (defaults to `getStreamsUrl()` when env is configured). */
+  /**
+   * Reserved for future per-publisher base URL override (`#2654`).
+   *
+   * Note: `@netscript/plugin-streams-core`'s `createServiceStreamProducer` currently resolves
+   * the streams URL from `DURABLE_STREAMS_URL` / `services__streams__http__0` via `getStreamsUrl()`;
+   * passing `baseUrl` here does not override that resolver yet.
+   */
   readonly baseUrl?: string;
-  /** Optional Durable Streams auth headers provider (defaults to `getStreamsAuth()`). */
+  /**
+   * Reserved for future per-publisher auth header override (`#2654`).
+   *
+   * Note: `@netscript/plugin-streams-core`'s `createServiceStreamProducer` currently resolves
+   * auth headers from `STREAMS_SECRET` / `DURABLE_STREAMS_SECRET` via `getStreamsAuth()`;
+   * passing `auth` here does not override that resolver yet.
+   */
   readonly auth?: Readonly<Record<string, string>>;
-  /** Optional producer identifier (default `'notifications-api'`). */
+  /**
+   * Producer identifier passed to `createServiceStreamProducer`.
+   *
+   * When omitted, generates a fresh lifetime-scoped identifier
+   * (`notifications-api-<uuid>`) per publisher instance so process restarts and multi-replica
+   * hosts do not collide on `(epoch 0, seq 0)` (`#2925`). When passing a fixed `producerId`
+   * across restarts, supply a monotonically increasing `initialEpoch`.
+   */
   readonly producerId?: string;
+  /**
+   * Persisted session epoch forwarded to `createServiceStreamProducer` (`#2338`, `#2925`).
+   * Required for restart safety when reusing a stable `producerId`.
+   */
+  readonly initialEpoch?: number;
+  /** Optional custom Durable Streams protocol transport adapter (enables in-memory tests, `#2925`). */
+  readonly transport?: StreamProducerTransportPort;
+  /** Optional backoff clock adapter forwarded to `createServiceStreamProducer`. */
+  readonly clock?: StreamProducerClockPort;
+  /** Optional reconnect jitter random adapter forwarded to `createServiceStreamProducer`. */
+  readonly random?: StreamProducerRandomPort;
+  /** Optional reconnect policy overrides forwarded to `createServiceStreamProducer`. */
+  readonly reconnectPolicy?: Partial<StreamProducerReconnectPolicyV1>;
+  /** Optional lifecycle abort signal forwarded to `createServiceStreamProducer`. */
+  readonly signal?: AbortSignal;
 }
 
 /**
@@ -116,6 +154,8 @@ export function createNotificationsStreamsPublisher(
   options: CreateNotificationsStreamsPublisherOptions = {},
 ): InboxEventPublisherPort {
   const producers = new Map<string, DurableStreamProducer<typeof INBOX_STREAM_SCHEMA>>();
+  const resolvedProducerId = options.producerId?.trim() ||
+    `notifications-api-${crypto.randomUUID()}`;
 
   function getOrCreateProducer(
     streamPath: string,
@@ -134,9 +174,13 @@ export function createNotificationsStreamsPublisher(
     existing = createServiceStreamProducer({
       streamPath,
       schema: INBOX_STREAM_SCHEMA,
-      producerId: options.producerId ?? 'notifications-api',
-      ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
-      ...(options.auth ? { auth: options.auth } : {}),
+      producerId: resolvedProducerId,
+      ...(options.initialEpoch !== undefined ? { initialEpoch: options.initialEpoch } : {}),
+      ...(options.transport ? { transport: options.transport } : {}),
+      ...(options.clock ? { clock: options.clock } : {}),
+      ...(options.random ? { random: options.random } : {}),
+      ...(options.reconnectPolicy ? { reconnectPolicy: options.reconnectPolicy } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
     });
     producers.set(streamPath, existing);
     return existing;

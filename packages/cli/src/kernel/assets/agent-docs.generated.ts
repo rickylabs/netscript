@@ -13,7 +13,7 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
 
   "@netscript/aspire": [".","./adapters","./application","./config","./constants","./public","./schema","./testing","./types"],
 
-  "@netscript/auth-better-auth": ["."],
+  "@netscript/auth-better-auth": [".","./passwordless"],
 
   "@netscript/auth-kv-oauth": [".","./backend","./cookies","./crypto","./errors","./flow","./providers","./store","./subject"],
 
@@ -94,6 +94,8 @@ export const EMBEDDED_AGENT_DOCS_PACKAGE_EXPORTS: Readonly<Record<string, readon
   "@netscript/sdk": [".","./auto-update","./cache","./client","./collections","./desktop","./discovery","./in-process","./ports","./presets","./query","./query-client","./streams","./streams/collections","./streams/consumer","./streams/react","./telemetry"],
 
   "@netscript/service": [".","./auth","./commands","./commands/relay","./commands/testing","./http","./internal-credential","./rate-limit","./rpc-path"],
+
+  "@netscript/sms": [".","./bird","./routing","./testing","./text","./twilio","./webhooks"],
 
   "@netscript/telemetry": [".","./ai","./attributes","./commands","./config","./context","./hono","./instrumentation","./mcp","./orpc","./otel","./query","./registry","./testing","./tracer"],
 

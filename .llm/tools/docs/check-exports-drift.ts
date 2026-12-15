@@ -127,6 +127,18 @@ export const AUTHORITATIVE_MAPPING: readonly PackageMapping[] = [
     },
   },
   {
+    name: 'sms',
+    packagePath: 'packages/sms',
+    docPath: 'docs/site/reference/sms/index.md',
+    packageName: '@netscript/sms',
+    excludedExports: [],
+    symbolCoverage: {
+      mode: 'entrypoints-only',
+      reason:
+        'The page documents every public subpath entrypoint for standalone SMS transport, GSM-7/UCS-2 segment guards, WebOTP formatting, Bird/Twilio adapters, signed webhooks, routing/recovery, and conformance testing; full per-symbol API documentation is published on JSR.',
+    },
+  },
+  {
     name: 'plugin-notifications-core',
     packagePath: 'packages/plugin-notifications-core',
     docPath: 'docs/site/reference/plugin-notifications-core/index.md',
