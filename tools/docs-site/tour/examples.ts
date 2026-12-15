@@ -1,4 +1,5 @@
 // These examples run locally on fixed data.
+import type { AnyContractProcedure } from '@orpc/contract';
 import { jobRetryDelay } from '../../../packages/plugin-workers-core/src/domain/job-retry-policy.ts';
 import { createSingleflight } from '@netscript/kv/singleflight';
 import { toolsFor } from '../../../docs/presentation/tour/order-status.ts';
@@ -34,7 +35,7 @@ const confirm = baseContract
   .input(z.object({ id: z.string() }))
   .output(Order);
 
-export const orderConfirmation: import('npm:@orpc/contract@^1.17.3').AnyContractProcedure = confirm;
+export const orderConfirmation: AnyContractProcedure = confirm;
 const contract = { ...ordersContract, confirm };
 type OrderState = { status: 'placed' | 'awaiting-payment' | 'paid' | 'cancelled' };
 type Placed = { id: string };
@@ -92,7 +93,12 @@ Object.assign(globalThis, {
     createRedactedSecretHandle,
     createSingleflight,
     receiptDelay(retry: number) {
-      return jobRetryDelay({ maxRetries: 5, backoff: 'exponential', delayMs: 1000, maxDelayMs: 60000 }, retry);
+      return jobRetryDelay({
+        maxRetries: 5,
+        backoff: 'exponential',
+        delayMs: 1000,
+        maxDelayMs: 60000,
+      }, retry);
     },
     async lookup(customerId: string, orderId = orders[0].orderId) {
       const tools = toolsFor({ customerId }, orders);

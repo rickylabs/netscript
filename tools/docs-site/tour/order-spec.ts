@@ -1,7 +1,7 @@
 // Use the same mounted handler as a service, with an in-memory request.
 import { createOpenAPISpec } from '@netscript/service';
-import { implement } from 'npm:@orpc/server@^1.17.3';
-import { Hono } from 'jsr:@hono/hono@4.13.23';
+import { implement } from '@orpc/server';
+import { Hono } from 'hono';
 import { orderConfirmation as confirm } from './examples.ts';
 
 const api = implement({ confirm });

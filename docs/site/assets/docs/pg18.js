@@ -171,7 +171,7 @@
           [0, 1, 2, 3, 4].map((n) =>
             '<span style="left:' + n * 25 + '%">' + fmt(bound * n / 4, 3) + '</span>'
           ).join('') + '</div>';
-        const hue = active.variant === 'preview' ? '#b4abff' : 'var(--accent)';
+        const hue = active.variant === 'preview' ? 'var(--pg-preview)' : 'var(--pg-accent)';
         return '<div class="pg-pairs" style="--active:' + hue + '">' +
           '<div class="pg-label">' + escape(name(active)) + '<small>' + trialCount(active) +
           '</small></div><div class="pg-values">' + show(active, true) +
@@ -195,11 +195,13 @@
             id,
             title: preview ? 'NetScript 0.1.0 preview' : a[0].label,
             rows: budgets.map((b) => a.find((c) => c.cpu === b)),
-            color: preview
-              ? '#b4abff'
-              : id === 'netscript'
-              ? '#ff7048'
-              : ['#69d4bc', '#9bbaff', '#f2c973', '#cfabed', '#e689a1'][(j + 4) % 5],
+            color: preview ? 'var(--pg-preview)' : id === 'netscript' ? 'var(--pg-release)' : [
+              'var(--pg-peer-1)',
+              'var(--pg-peer-2)',
+              'var(--pg-peer-3)',
+              'var(--pg-peer-4)',
+              'var(--pg-peer-5)',
+            ][(j + 4) % 5],
           };
         });
         if (!series.length) return '';

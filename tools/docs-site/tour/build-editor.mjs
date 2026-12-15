@@ -93,8 +93,7 @@ function visit(url) {
   for (const dep of mod.dependencies ?? []) {
     const spec = dep.type?.specifier ?? dep.code?.specifier;
     if (!root && !files[name].includes(dep.specifier)) continue;
-    deps[dep.specifier] = visit(graph.redirects[spec] ?? spec) ??
-      external(dep.specifier.startsWith('npm:preact@') ? 'preact' : dep.specifier);
+    deps[dep.specifier] = visit(graph.redirects[spec] ?? spec) ?? external(dep.specifier);
   }
   return name;
 }

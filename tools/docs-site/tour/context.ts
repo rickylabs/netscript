@@ -1,7 +1,7 @@
 // deno-lint-ignore-file no-unused-vars no-explicit-any
 // The hover generator prepends this file to each example. The application supplies
 // the service router, model provider and UI components outside these excerpts.
-import type * as React from 'npm:preact@^10.29.8';
+import type * as React from 'preact';
 import { createCrudContract } from '@netscript/contracts/crud';
 import { createMemoryRateLimitStore } from '@netscript/service/rate-limit';
 import { type AuthBackendPort, createAuthBackendRegistry } from '@netscript/plugin-auth-core';

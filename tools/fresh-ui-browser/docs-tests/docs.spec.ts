@@ -625,6 +625,44 @@ test(
   },
 );
 
+test('benchmark charts and run details follow the manual scheme', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  await expect(matrix.locator('.pg-graph').first()).toBeVisible();
+  const paint = await matrix.evaluate((root) => {
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--ns-bg)';
+    root.append(probe);
+    const background = getComputedStyle(probe).color;
+    probe.remove();
+    return {
+      background,
+      sheet: getComputedStyle(root).backgroundColor,
+      series: [...root.querySelectorAll('.pg-graph')].map((plot) => ({
+        legend: getComputedStyle(plot.querySelector('.pg-series[aria-pressed=true]')!, '::before')
+          .backgroundColor,
+        area: getComputedStyle(plot.querySelector('stop')!).stopColor,
+      })),
+    };
+  });
+  expect(paint.sheet).toBe(paint.background);
+  for (const { legend, area } of paint.series) {
+    expect(area).toBe(legend);
+    expect(contrastRatio(legend, paint.sheet)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  }
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  const row = matrix.locator('.pg-detail').first();
+  await row.locator('summary').click();
+  const detail = row.locator('.pg-notes');
+  await expect(detail).toBeVisible();
+  const colours = await detail.evaluate((el) => ({
+    text: getComputedStyle(el.querySelector('dt')!).color,
+    surface: getComputedStyle(el).backgroundColor,
+  }));
+  expect(contrastRatio(colours.text, colours.surface)).toBeGreaterThanOrEqual(AA_TEXT_CONTRAST);
+  expect(await matrix.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 async function collectFiles(
   root: string,
   excludeProtectedDesign = false,
