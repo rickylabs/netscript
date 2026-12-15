@@ -1,0 +1,88 @@
+import { assert, assertEquals } from '@std/assert';
+import {
+  CORE_MYSQL_AND_PG_FRAMEWORKS,
+  ENTERPRISE_SLO_SERIES,
+  SUBSYSTEM_PANELS,
+} from '../../site/comparisons/_benchmarks-data.ts';
+
+const html = await Deno.readTextFile(new URL('./benchmarks.html', import.meta.url));
+const json = html.match(/<script id="report" type="application\/json">([\s\S]*?)<\/script>/);
+assert(json);
+const report = JSON.parse(json[1]);
+
+Deno.test('Capacity uses both NetScript configurations, including the one-CPU regression', () => {
+  const expected = ENTERPRISE_SLO_SERIES.filter((row) =>
+    row.variant === 'default' || row.variant === 'optin'
+  ).map(({ variant, coreSlos }) => ({ variant, rows: coreSlos }));
+  assertEquals(report.scale, expected);
+  assert(report.scale[1].rows[0].sloRps < report.scale[0].rows[0].sloRps);
+  assertEquals(report.scale[1].rows[2].sloRps, 750);
+});
+
+Deno.test('The isolated database chart keeps all five TypeScript paths', () => {
+  const expected = SUBSYSTEM_PANELS.find((s) => s.id === 's9')!.peers.filter((p) =>
+    /^(netscript|nestjs|encore)-s9 /.test(p.stack)
+  );
+  assertEquals(expected.length, 5);
+  assertEquals(report.join, expected);
+});
+
+Deno.test('Deployment measurements come from the read-only PostgreSQL builds', () => {
+  const expected = CORE_MYSQL_AND_PG_FRAMEWORKS.filter((r) => r.db === 'postgres' && r.isNetScript)
+    .map(({ id, coldStartP50Ms, coldStartP95Ms, idleRamMiB, steadyRamMiB, imageMB }) => ({
+      id,
+      coldStartP50Ms,
+      coldStartP95Ms,
+      idleRamMiB,
+      steadyRamMiB,
+      imageMB,
+    }));
+  assertEquals(report.deployment, expected);
+});
+
+Deno.test('Comparison uses actual test implementations with six named providers', () => {
+  const profiles = new Set<string>();
+  for (const app of report.apps) {
+    assert(!profiles.has(app.id));
+    profiles.add(app.id);
+    assert(['default', 'tuned'].includes(app.variant));
+    assertEquals(app.features.length, 6);
+    for (const [kind, description] of app.features) {
+      assert(['first-party', 'third-party', 'custom', 'mixed'].includes(kind));
+      assert(description.trim().length > 0);
+    }
+  }
+  for (
+    const id of [
+      'netscript',
+      'netscript-tuned',
+      'laravel-fpm',
+      'laravel-octane',
+      'nextjs',
+      'dotnet-minimal',
+      'spring',
+      'rails',
+      'fastapi',
+      'go-gin',
+      'rust-axum',
+      'phoenix',
+    ]
+  ) assert(profiles.has(id), id);
+  assert(!profiles.has('encore'));
+  assert(!/screen-priority-1|11-feature|Raw CRUD|\/home\/agent/.test(html));
+});
+
+Deno.test('The manual and both tour entry points share the same measured cells', async () => {
+  const file = (s: string) => Deno.readTextFile(new URL(s, import.meta.url));
+  const manual = JSON.parse(await file('../../site/comparisons/_pg18.json'));
+  const brand = JSON.parse(
+    (await file('../brand/results.js')).split('presentationReport=')[1].trim().slice(0, -1),
+  );
+  for (const data of [brand, report]) {
+    for (const key of ['generatedAt', 'protocol', 'cells', 'preview']) {
+      assertEquals(data[key], manual[key]);
+    }
+  }
+  assert(manual.cells.every((c: { variant: string }) => c.variant !== 'preview'));
+  assert(manual.preview.every((c: { id: string }) => c.id === 'netscript-preview'));
+});

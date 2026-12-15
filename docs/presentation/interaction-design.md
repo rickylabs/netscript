@@ -1,0 +1,53 @@
+# What can the reader change?
+
+The examples follow one order. Change a condition, predict the next step, then inspect the result and the code responsible for it. A reader should be able to do the first two steps with the explanatory paragraph covered.
+
+## Two failures worth trying
+
+**The receipt.** A picture of a closed envelope could mean the server accepted the message, the worker queued it, or the customer opened it. Keep the order confirmation in place throughout. Put the receipt on the worker side and send an envelope across the gap. Show rejection at the mail server. The moving marker below the failed attempt measures the wait until the next send.
+
+Start with the server rejecting mail. Switch it to accepting while the second delay is running. The third attempt should succeed. Run the experiment again with the server accepting from the start. The handler should run once. Both runs should show one confirmed order.
+
+The browser calls the worker package’s delay function. The transport and timer are local simulations. An explicit rejection is a different case from a timeout. A timeout may leave a worker unsure whether the provider accepted the email.
+
+**The stream.** An update that arrived before a disconnect can arrive again. Show the server log and the browser separately. Leave applied updates visible when the connection drops. Identify the saved offset independently of the latest received update.
+
+Send 43 and wait for it to arrive. Disconnect, send 44 and 45, then reconnect. The browser receives 43 twice. Repeat after saving 43 and compare the first replay and the duplicate count. Interrupting an update in flight should leave the saved position intact. The model uses short labels for opaque offsets and applies updates to one order.
+
+## Review tasks
+
+| Chapter | Change to make | What to inspect |
+| --- | --- | --- |
+| Architecture | Move Orders from the web process to HTTP. | The process boundary moves. The typed call keeps its input. |
+| SDK | Add a required region. | The client call, server query and query key need the same change. |
+| Access | Try no session, a customer and an operator. | Identify where the guest and the customer stop. Only the operator reaches the handler. |
+| Tracing | Select the risk task. | Read its start against the response marker. Bar edges must match the timestamps. |
+| Sagas | Pay, then run the expiry case separately. | Distinguish a request to release stock from the inventory service actually releasing it. |
+| Triggers | Compare valid and invalid signatures. | Only the verified event should reach the job. |
+| Cache | Change the number of unique keys without changing the number of calls. | Predict how many loaders run. The browser counts actual loader invocations. |
+| AI | Change the session, then ask for a missing order. | Compare what the model receives in both cases. Inspect which ID the session supplies. |
+| Service layers | Change a preset, middleware order or storage adapter. | Find the smallest interface that permits the change. |
+| Plugins | Inspect the service and frontend contributions. | Check what the browser learns about the signing key. |
+| Notifications | Switch between the order payload and delivery channels. | Identify which fields the sender supplies and which destinations come from configuration. |
+| Fresh UI | Choose a second theme. | Locate the same resource and form in both captures. |
+| Coding agents | Inspect the registry, then investigate a run. | Find the command and tool that would supply evidence in a real workspace. |
+
+## Reading a benchmark
+
+Start with the full application. Move the cursor from one to four vCPUs. A framework with only one measurement keeps a single point. Its value at four vCPUs remains unknown. Switch to the database routes without changing the CPU selection.
+
+| Measure | Chart | Expanded list row |
+| --- | --- | --- |
+| Traffic | Select a series and a CPU budget. The shaded area follows one implementation. | Compare p50 and p99 under the closed workload and each fixed request rate. |
+| CPU | Read application time within the total at a fixed request rate. | Separate the request window, tail and supporting services. The total comes from the run. |
+| Memory | Compare the application and whole-deployment peak on a shared axis. | Inspect idle and peak memory with each infrastructure scope. |
+| Startup | Compare cold and warm observations and their ranges. | Distinguish the load trial from a repeated-start experiment. |
+| Images | Compare footprints by square area, including shared services. | Read each scope in MiB. |
+
+## Visual rules
+
+Use the approved mark once on the opening screen. Project an object down and left at 45 degrees. Leave the supporting surface flat. A projected button moves toward its return when pressed. Timing bars and comparison points have no projected sides, since a return would shift their apparent values.
+
+The guided examples share the vector layers and times of the editable Figma Motion scenes. Readers can pause, scrub and slow them down. Reduced motion opens on a held frame. The live examples accept input while a request is in flight.
+
+This is a design and implementation review. The tasks above are a protocol for observing readers. There are no participant completion times or usability scores.

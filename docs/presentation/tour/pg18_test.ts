@@ -1,0 +1,173 @@
+import { assert, assertEquals, assertThrows } from '@std/assert';
+import {
+  embed,
+  type Matrix,
+  measurements,
+  validateStat,
+} from '../../../tools/docs-site/pg18-report.ts';
+
+function sample(): Matrix {
+  const workloads = { raw: 'crud/1.0.0', batteries: 'batteries/1.0.0' } as const;
+  const stat = { median: 110, min: 110, max: 110, trials: 1, failedTrials: 0, invalidTrials: 0 };
+  return {
+    schemaVersion: '2.2.0',
+    protocol: '2.2.0',
+    database: 'PostgreSQL 18',
+    cohorts: [{ id: 'cohort-a' }],
+    workloads,
+    targets: [{
+      language: 'TypeScript',
+      variants: [{
+        id: 'sample',
+        variant: 'default',
+        label: 'Sample',
+        runtime: 'Deno',
+        dataLayer: { name: 'Prisma' },
+        modes: {
+          raw: { status: 'unsupported', workload: workloads.raw },
+          batteries: {
+            status: 'measured',
+            workload: workloads.batteries,
+            conformance: {
+              passed: true,
+              current: true,
+              receipt: 'private/receipt',
+              sourceSha256: 'source',
+              imageId: 'image',
+            },
+            vcpu: {
+              1: {
+                status: 'measured',
+                cohort: 'cohort-a',
+                receipts: [{ path: 'private/a', status: 'complete', evidence: 'screening' }],
+                metrics: {
+                  throughput64Rps: stat,
+                  p99MsAt64Connections: stat,
+                  peakMemoryBytes: { total: stat },
+                },
+              },
+            },
+          },
+        },
+      }],
+    }],
+  };
+}
+const mode = (i: Matrix) => i.targets[0].variants[0].modes.batteries;
+
+Deno.test('Reject withdrawn protocols even when workload names have stayed the same', () => {
+  for (const bad of ['1.0.0', '2.0.0', '2.1.0', '']) {
+    assertThrows(() => measurements({ ...sample(), protocol: bad }));
+    assertThrows(() => measurements({ ...sample(), schemaVersion: bad }));
+  }
+  assertThrows(() => measurements({ ...sample(), database: 'MySQL' }));
+});
+Deno.test('Conformance, evidence, matching workload and source are all required', () => {
+  for (
+    const edit of [
+      (i: Matrix) => mode(i).conformance!.current = false,
+      (i: Matrix) => mode(i).conformance!.passed = false,
+      (i: Matrix) => mode(i).conformance!.imageId = '',
+      (i: Matrix) => mode(i).conformance!.sourceSha256 = '',
+      (i: Matrix) => mode(i).workload = 'obsolete',
+      (i: Matrix) => mode(i).vcpu![1].receipts[0].status = 'partially-invalid',
+      (i: Matrix) => mode(i).vcpu![1].status = 'accepted',
+      (i: Matrix) => mode(i).vcpu![1].receipts = [],
+      (i: Matrix) => mode(i).vcpu![1].cohort = null,
+      (i: Matrix) => mode(i).vcpu![1].cohort = 'unknown',
+      (i: Matrix) => mode(i).vcpu![1].metrics = null,
+    ]
+  ) {
+    const input = sample();
+    edit(input);
+    assertEquals(measurements(input), []);
+  }
+});
+Deno.test('Preserve screening status, nested deployment costs and range, without local paths', () => {
+  const result = measurements(sample());
+  assertEquals(result[0].stage, 'screening');
+  assertEquals(result[0].count, 1);
+  assertEquals(result[0].values['peakMemoryBytes.total'], [110, 110, 110]);
+  assert(!JSON.stringify(result).includes('private/'));
+});
+Deno.test('Exclude incomplete, non-finite or ill-ordered samples and unresolved capacity', () => {
+  for (
+    const s of [
+      { min: 10, max: 13, median: 12, trials: 1, failedTrials: 1, invalidTrials: 0 },
+      { min: 0, max: 1, median: 2, trials: 1, failedTrials: 0, invalidTrials: 0 },
+      { min: 0, max: Infinity, median: 1, trials: 1, failedTrials: 0, invalidTrials: 0 },
+      { min: 1, max: 2, median: 2, trials: 2, failedTrials: 0, invalidTrials: 0 },
+    ]
+  ) assertEquals(validateStat(s, 1), null);
+  const index = sample();
+  const values = mode(index).vcpu![1].metrics!;
+  values.capacityRps = values.throughput64Rps;
+  assert(!('capacityRps' in measurements(index)[0].values));
+});
+Deno.test('Confirmation requires an analysed plan and independent receipt paths', () => {
+  const input = sample(), cpu = mode(input).vcpu![1];
+  cpu.status = 'accepted';
+  cpu.plans = [{ blocks: 8, planSha256: 'hash' }];
+  cpu.receipts = Array.from(
+    { length: 8 },
+    (_, i) => ({ evidence: 'confirmation', status: 'complete', path: 'trial-' + i }),
+  );
+  cpu.metrics = {
+    p99MsAt50Rps: { median: 4, min: 3, max: 8, trials: 8, failedTrials: 0, invalidTrials: 0 },
+  };
+  assertEquals(measurements(input)[0].stage, 'confirmation');
+  cpu.receipts[0].path = 'trial-1';
+  assertEquals(measurements(input), []);
+});
+Deno.test('Imported strings cannot break out of the JSON element', () => {
+  const marker = '<script id="report" type="application/json">{}</script>';
+  const page = embed(marker, { value: '</script><script>alert(1)</script>' });
+  assertEquals(page.split('</script>').length, 2);
+  assert(page.includes('\\u003c'));
+});
+
+Deno.test('Preview timings stay outside the released comparison', () => {
+  const input = sample();
+  input.targets[0].variants[0].variant = 'preview';
+  assertEquals(measurements(input), []);
+});
+
+Deno.test('Only complete, in-cohort observations with a numeric median can be plotted', () => {
+  const index = sample();
+  const cell = mode(index).vcpu![1];
+  const valid = { median: 0, min: 0, max: 0, trials: 1, failedTrials: 0, invalidTrials: 0 };
+  assertEquals(validateStat(valid, 1), [0, 0, 0]);
+  assertEquals(validateStat({ ...valid, invalidTrials: 1 }, 1), null);
+  assertEquals(validateStat({ ...valid, median: null }, 1), null);
+  assertEquals(validateStat({ ...valid, median: null, min: null, max: null, trials: 0 }, 0), null);
+  cell.metrics = {
+    throughput64Rps: { ...valid, median: null, min: null, max: null, trials: 0 },
+    cpuMsPerRequestOverLatencyLimit: { total: valid },
+    cpuMsPerRequestAt200Rps: { db: valid },
+  };
+  const [result] = measurements(index);
+  assertEquals(result.cohort, 'cohort-a');
+  assertEquals(result.values, { 'cpuMsPerRequestAt200Rps.db': [0, 0, 0] });
+  index.cohorts.push({ id: 'cohort-a' });
+  assertThrows(() => measurements(index));
+});
+
+Deno.test('Preview identity and repeated start samples are checked independently', () => {
+  const data = sample();
+  const app = data.targets[0].variants[0];
+  app.variant = 'preview';
+  assertEquals(measurements(data, 'preview'), []);
+  app.id = 'netscript-preview';
+  const cpu = mode(data).vcpu![1];
+  const stat = { median: 5, min: 4, max: 9, trials: 30 };
+  cpu.repeatedStarts = { coldMs: stat, warmMs: stat, failedBlocks: 0, receipts: ['starts'] };
+  assertEquals(measurements(data), []);
+  const reads = () => measurements(data, 'preview')[0].values;
+  assertEquals(reads()['starts.coldMs'], [5, 4, 9]);
+  assertEquals(reads()['starts.warmMs'], [5, 4, 9]);
+  cpu.repeatedStarts.failedBlocks++;
+  assertEquals(reads()['starts.coldMs'], undefined);
+  cpu.repeatedStarts.failedBlocks = 0;
+  stat.trials = 29;
+  assertEquals(reads()['starts.warmMs'], undefined);
+});

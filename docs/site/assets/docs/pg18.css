@@ -1,0 +1,779 @@
+#ns-matrix {
+  --sheet: #111316;
+  --type: #f9f9f7;
+  --caption: #bfc3ca;
+  --hair: #41474d;
+  --accent: #ff7958;
+  --numeric: 'Fragment Mono',ui-monospace,monospace;
+  container-type: inline-size;
+  box-sizing: border-box;
+  color: var(--type);
+  background: var(--sheet);
+  font: 400 16px/1.45 'Host Grotesk',system-ui,sans-serif;
+  margin-block: 30px 60px;
+  padding: clamp(16px,3vw,36px);
+  color-scheme: dark;
+}
+#ns-matrix * {
+  box-sizing: border-box;
+  border-radius: 0;
+  letter-spacing: normal;
+}
+#ns-matrix :is(button,summary) {
+  color: var(--caption);
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  background: none;
+  text-transform: none;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.2;
+  font-weight: 500;
+  border: none;
+  margin: 0;
+  box-shadow: none;
+}
+#ns-matrix :is(button,summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#ns-matrix button:is([aria-pressed=true],:hover) {
+  color: var(--type);
+}
+#ns-matrix button[aria-pressed=true] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+#ns-matrix .pg-controls,
+#ns-matrix .pg-options,
+#ns-matrix .pg-sub,
+#ns-matrix .pg-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+}
+#ns-matrix .pg-controls,
+#ns-matrix .pg-sub {
+  justify-content: space-between;
+}
+#ns-matrix .pg-options {
+  border-bottom: 1px solid var(--hair);
+  gap: 0 clamp(12px,3cqw,32px);
+}
+#ns-matrix p {
+  margin: 15px 0;
+  color: var(--caption);
+  font-size: 16px;
+  line-height: 1.55;
+  max-width: 72ch;
+}
+#ns-matrix .pg-sub {
+  margin: 34px 0 22px;
+}
+#ns-matrix .pg-sub strong {
+  font-size: clamp(21px,3.5cqw,32px);
+  letter-spacing: -.035em;
+  font-weight: 530;
+}
+#ns-matrix .pg-row,
+#ns-matrix .pg-legend {
+  display: grid;
+  grid-template-columns: minmax(0,1.14fr) repeat(2,minmax(0,1fr));
+  column-gap: clamp(24px,5cqw,86px);
+  border-bottom: 1px solid var(--hair);
+  align-items: baseline;
+  padding: 20px 0;
+}
+#ns-matrix .pg-legend,
+#ns-matrix .pg-sub span,
+#ns-matrix .pg-reading span,
+#ns-matrix small,
+#ns-matrix .pg-null,
+#ns-matrix .pg-foot,
+#ns-matrix .pg-preview span {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--caption);
+  line-height: 1.35;
+  text-transform: none;
+}
+#ns-matrix .pg-legend {
+  padding: 0 0 10px;
+}
+#ns-matrix .pg-row strong {
+  font: 500 18px/1.25 'Host Grotesk',system-ui,sans-serif;
+  letter-spacing: -.015em;
+  color: var(--type);
+}
+#ns-matrix .pg-build small {
+  display: block;
+  margin-top: 4px;
+}
+#ns-matrix .pg-reading strong {
+  font: 400 clamp(18px,2.8cqw,28px)/1.2 var(--numeric);
+  letter-spacing: -.04em;
+}
+#ns-matrix .pg-reading span {
+  display: block;
+  margin-top: 10px;
+  font: 13px var(--numeric);
+}
+#ns-matrix .pg-track {
+  display: block;
+  height: 2px;
+  background: var(--hair);
+  margin: 14px 6px 5px 0;
+  position: relative;
+  --fill: var(--type);
+}
+#ns-matrix [data-build=current] .pg-track {
+  --fill: var(--accent);
+}
+#ns-matrix [data-build=preview] .pg-track {
+  --fill: var(--caption);
+}
+#ns-matrix .pg-track i,
+#ns-matrix .pg-track b {
+  position: absolute;
+  display: block;
+  inset: auto;
+  top: -4px;
+  bottom: -4px;
+  left: var(--lo);
+  width: var(--span);
+  background: var(--fill);
+}
+#ns-matrix .pg-track b {
+  left: var(--at);
+  width: 9px;
+  transform: translateX(-50%);
+  outline: 1px solid var(--sheet);
+}
+#ns-matrix .pg-track.bar b {
+  left: 0;
+  width: var(--at);
+  transform: none;
+  outline: none;
+}
+#ns-matrix .pg-track.bar i {
+  background: var(--sheet);
+  border-inline: 1px solid var(--fill);
+  top: -7px;
+  bottom: -7px;
+  opacity: .8;
+}
+#ns-matrix .pg-preview {
+  padding-block: 26px 4px;
+  font-weight: 550;
+}
+#ns-matrix .pg-foot {
+  margin-top: 20px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#ns-matrix details {
+  margin: 6px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+#ns-matrix summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+}
+#ns-matrix summary::after {
+  content: "+";
+  margin-left: auto;
+}
+#ns-matrix details[open] summary::after {
+  content: "−";
+}
+@container (max-width:650px) {
+  #ns-matrix .pg-legend,
+  #ns-matrix .pg-row {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px 24px;
+  }
+  #ns-matrix .pg-controls .pg-options {
+    flex: 1 1 100%;
+  }
+  #ns-matrix .pg-legend span:first-child {
+    display: none;
+  }
+  #ns-matrix .pg-build {
+    display: flex;
+    align-items: baseline;
+    grid-column: 1/-1;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  #ns-matrix .pg-build small {
+    flex-shrink: 0;
+  }
+  #ns-matrix .pg-reading small,
+  #ns-matrix .pg-reading span {
+    font-size: 12px;
+  }
+  #ns-matrix .pg-row strong {
+    font-size: 17px;
+  }
+  #ns-matrix .pg-reading strong {
+    font-size: clamp(16px,5cqw,20px);
+  }
+  #ns-matrix .pg-options {
+    gap: 0 15px;
+  }
+  #ns-matrix button {
+    font-size: 15px;
+  }
+  #ns-matrix .pg-row {
+    padding: 16px 0;
+  }
+}
+
+#ns-matrix[data-traffic=true] :is(.pg-legend,.pg-row) {
+  grid-template-columns: minmax(0,1.5fr) repeat(3,minmax(0,1fr));
+}
+#ns-matrix[data-traffic=true] .pg-reading small {
+  display: none;
+}
+#ns-matrix .pg-track.pin b {
+  height: 14px;
+  top: -6px;
+  width: 2px;
+}
+#ns-matrix .pg-track.pin::before {
+  content: "";
+  position: absolute;
+  background: var(--fill);
+  height: 2px;
+  left: 0;
+  width: var(--at);
+}
+@container (max-width:720px) {
+  #ns-matrix[data-traffic=true] :is(.pg-legend,.pg-row) {
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    column-gap: 14px;
+  }
+  #ns-matrix[data-traffic=true] .pg-legend span:first-child {
+    display: none;
+  }
+  #ns-matrix[data-traffic=true] .pg-build {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  #ns-matrix[data-traffic=true] .pg-reading span {
+    font-size: clamp(11px,3.15cqw,13px);
+    font-family: inherit;
+  }
+  #ns-matrix[data-traffic=true] .pg-legend {
+    font-size: clamp(12px,3.3cqw,14px);
+  }
+}
+#ns-matrix .pg-graph {
+  margin: 0 0 22px;
+  min-width: 0;
+}
+#ns-matrix .pg-graph .pg-options {
+  justify-content: flex-start;
+  gap: 22px;
+  border: none;
+}
+#ns-matrix .pg-graph .pg-options button {
+  font-size: 15px;
+}
+#ns-matrix .pg-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 25px;
+  color: var(--caption);
+  font-size: 15px;
+  line-height: 1.4;
+}
+#ns-matrix .pg-head > span {
+  text-align: right;
+  max-width: 40%;
+  font-size: 14px;
+}
+#ns-matrix .pg-head > div > span {
+  color: var(--type);
+  font-weight: 500;
+  font-size: 17px;
+}
+#ns-matrix .pg-head b {
+  font: 500 clamp(34px,6cqw,58px)/1.25 'Host Grotesk',system-ui,sans-serif;
+  color: var(--type);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.042em;
+}
+#ns-matrix .pg-chart {
+  padding: 32px 28px 49px 57px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#ns-matrix .pg-area {
+  height: clamp(190px,31cqw,308px);
+  position: relative;
+  pointer-events: none;
+}
+#ns-matrix .pg-area svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: visible;
+}
+#ns-matrix .pg-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--hair);
+}
+#ns-matrix .pg-grid span,
+#ns-matrix .pg-x {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: -9px;
+  color: var(--caption);
+  font: 13px/18px var(--numeric);
+  white-space: nowrap;
+}
+#ns-matrix .pg-x {
+  top: calc(100% + 14px);
+  right: auto;
+  transform: translateX(-50%);
+  font: 500 14px/18px 'Host Grotesk',system-ui,sans-serif;
+}
+#ns-matrix .pg-x.chosen {
+  color: var(--type);
+}
+#ns-matrix .pg-hair {
+  position: absolute;
+  inset-block: -8px 0;
+  border-left: 1px dashed var(--caption);
+}
+#ns-matrix .pg-node {
+  width: 10px;
+  height: 10px;
+  position: absolute;
+  transform: translate(-50%,-50%);
+  box-shadow: 0 0 0 2px var(--sheet);
+  background: var(--series);
+}
+#ns-matrix .pg-node.pinned {
+  outline: 1px solid var(--series);
+  outline-offset: 4px;
+  z-index: 1;
+}
+#ns-matrix .pg-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr));
+  gap: 0 36px;
+  margin-top: 6px;
+}
+#ns-matrix .pg-series {
+  border-top: 1px solid var(--hair);
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  gap: 4px 10px;
+  align-items: baseline;
+  padding: 14px 0 14px 18px;
+  text-align: left;
+  position: relative;
+  line-height: 1.3;
+  color: var(--type);
+}
+#ns-matrix .pg-series::before {
+  content: "";
+  position: absolute;
+  left: 1px;
+  top: 20px;
+  width: 9px;
+  height: 9px;
+  background: var(--series);
+}
+#ns-matrix .pg-series[aria-pressed=true] {
+  box-shadow: none;
+}
+#ns-matrix .pg-series:is(:hover,[aria-pressed=true])::before {
+  outline: 1px solid var(--series);
+  outline-offset: 2px;
+}
+#ns-matrix .pg-series span:nth-child(2),
+#ns-matrix .pg-series small:last-child {
+  text-align: right;
+  font-family: var(--numeric);
+}
+#ns-matrix .pg-series small {
+  font-size: 13px;
+}
+#ns-matrix .pg-graph .pg-series:hover span:first-child {
+  color: var(--series);
+}
+@container (max-width:440px) {
+  #ns-matrix .pg-options {
+    gap: 0 12px;
+  }
+  #ns-matrix .pg-chart {
+    padding-inline: 45px 24px;
+  }
+  #ns-matrix .pg-grid span {
+    font-size: 11px;
+    right: calc(100% + 9px);
+  }
+  #ns-matrix .pg-x {
+    font-size: 12px;
+  }
+  #ns-matrix .pg-series {
+    font-size: 15px;
+  }
+  #ns-matrix .pg-series small {
+    font-size: 12px;
+  }
+}
+#ns-matrix[data-traffic=true][data-layout=graph] [data-control=cpu] {
+  display: none;
+}
+#ns-matrix [data-control=layout] {
+  gap: 0;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  border: 0;
+  order: 2;
+}
+#ns-matrix [data-control=layout] button {
+  padding: 0 14px;
+  border: 1px solid var(--hair);
+  font-size: 14px;
+}
+#ns-matrix [data-control=layout] button[aria-pressed=true] {
+  color: var(--sheet);
+  background: var(--type);
+  box-shadow: none;
+  border-color: var(--type);
+}
+#ns-matrix [data-control=mode] {
+  flex: 0 1 auto;
+}
+#ns-matrix .pg-chart .pg-x {
+  pointer-events: auto;
+  top: calc(100% + 2px);
+  font-size: 14px;
+  box-shadow: none;
+}
+#ns-matrix .pg-graph .pg-head {
+  padding-top: 18px;
+}
+#ns-matrix .pg-graph .pg-head b {
+  color: var(--series);
+}
+#ns-matrix .pg-graph [data-control=measure] button {
+  font-size: 15px;
+  box-shadow: none;
+  color: var(--caption);
+}
+#ns-matrix .pg-graph [data-control=measure] [aria-pressed=true] {
+  color: var(--type);
+  background: #272a2e;
+  padding-inline: 10px;
+}
+#ns-matrix .pg-sub {
+  margin: 22px 0 12px;
+}
+#ns-matrix .pg-sub span {
+  font-family: var(--numeric);
+  font-size: 13px;
+}
+#ns-matrix .pg-pairs {
+  margin: 16px 0 30px;
+}
+#ns-matrix .pg-range {
+  border-top: 1px solid var(--hair);
+  padding: 20px 0;
+}
+#ns-matrix :is(.pg-scope,.pg-label,.pg-values) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+#ns-matrix .pg-label {
+  font-size: 17px;
+  font-weight: 500;
+}
+#ns-matrix .pg-label small {
+  white-space: nowrap;
+}
+#ns-matrix .pg-scope {
+  justify-content: flex-start;
+  gap: 22px;
+  color: var(--caption);
+  padding-bottom: 18px;
+}
+#ns-matrix .pg-scope span {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+#ns-matrix .pg-scope span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--type);
+}
+#ns-matrix .pg-scope span + span::before {
+  background: none;
+  outline: 1px solid var(--type);
+}
+#ns-matrix .pg-values {
+  justify-content: flex-start;
+  font: 15px var(--numeric);
+}
+#ns-matrix .pg-values small {
+  display: block;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+}
+#ns-matrix .pg-values span {
+  width: 50%;
+  max-width: 280px;
+}
+#ns-matrix .pg-values span:first-child {
+  color: var(--series);
+}
+#ns-matrix :is(.pg-between,.pg-stack) {
+  position: relative;
+  height: 2px;
+  background: #30343a;
+  margin: 20px 7px;
+}
+#ns-matrix .pg-between :is(em,b,i),
+#ns-matrix .pg-stack :is(i,b) {
+  position: absolute;
+  display: block;
+  left: 0;
+  background: var(--series);
+  height: 100%;
+  top: 0;
+}
+#ns-matrix .pg-between :is(b,i) {
+  height: 12px;
+  width: 12px;
+  top: -5px;
+  transform: translateX(-50%);
+}
+#ns-matrix .pg-between i {
+  background: var(--sheet);
+  outline: 2px solid var(--series);
+}
+#ns-matrix .pg-stack {
+  height: 18px;
+  background: transparent;
+  margin: 15px 0;
+}
+#ns-matrix .pg-stack i {
+  background: repeating-linear-gradient(-45deg,var(--series) 0px 1px,transparent 1px 5px);
+  outline: 1px solid var(--series);
+}
+#ns-matrix .sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,345px),1fr));
+  column-gap: 30px;
+}
+#ns-matrix .sizes .pg-scope {
+  grid-column: 1/-1;
+}
+#ns-matrix .pg-squares {
+  width: 120px;
+  height: 120px;
+  position: relative;
+  margin: 20px 0;
+}
+#ns-matrix .pg-squares :is(i,b) {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  aspect-ratio: 1;
+  background: var(--series);
+}
+#ns-matrix .pg-squares i {
+  background: none;
+  outline: 1px solid var(--series);
+}
+@container (max-width:500px) {
+  #ns-matrix [data-control=layout] button {
+    min-width: 44px;
+    padding: 0 7px;
+    font-size: 13px;
+  }
+  #ns-matrix [data-control=mode] {
+    gap: 14px;
+  }
+  #ns-matrix [data-control=mode] button {
+    font-size: 14px;
+  }
+  #ns-matrix .pg-controls {
+    column-gap: 6px;
+  }
+  #ns-matrix .pg-options[data-control=measure] {
+    gap: 16px;
+  }
+  #ns-matrix .pg-chart .pg-x {
+    font-size: 12px;
+  }
+  #ns-matrix .pg-values {
+    font-size: 14px;
+  }
+}
+
+#ns-matrix .pg-controls [data-control=layout],
+#ns-matrix .pg-controls [data-control=mode] {
+  flex: 0 1 auto;
+}
+#ns-matrix .pg-graph .pg-options {
+  gap: 10px;
+}
+#ns-matrix .pg-graph [data-control=measure] button {
+  padding-inline: 7px;
+}
+#ns-matrix .pg-graph [data-control=measure] button[aria-pressed=true] {
+  padding-inline: 7px;
+}
+#ns-matrix .pg-chart .pg-x {
+  min-width: 50px;
+}
+#ns-matrix .pg-chart .pg-x[aria-pressed=true] {
+  color: var(--series);
+}
+#ns-matrix .pg-controls [data-control=layout] button:focus-visible {
+  z-index: 1;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #ns-matrix .pg-between em,
+  #ns-matrix .pg-stack i,
+  #ns-matrix .pg-stack b {
+    animation: pg-spread 440ms cubic-bezier(.22,.7,.3,1) both;
+    transform-origin: left;
+  }
+  @keyframes pg-spread {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+}
+#ns-matrix .pg-detail > summary {
+  display: block;
+  position: relative;
+  color: var(--type);
+}
+#ns-matrix .pg-detail > summary::after {
+  display: none;
+}
+#ns-matrix .pg-detail .pg-build small::after {
+  content: '+';
+  color: var(--type);
+  padding-left: 12px;
+  font: 16px var(--numeric);
+}
+#ns-matrix .pg-detail[open] .pg-build small::after {
+  content: '−';
+}
+#ns-matrix .pg-detail[open] .pg-build strong,
+#ns-matrix .pg-detail summary:hover strong:first-child {
+  color: var(--accent);
+}
+#ns-matrix .pg-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,270px),1fr));
+  gap: 14px 36px;
+  padding: 18px 16px;
+  background: #1b1f23;
+}
+#ns-matrix .pg-notes h4 {
+  font-size: 16px;
+  line-height: 1.35;
+  color: var(--type);
+  font-weight: 550;
+  margin: 0;
+  padding: 0;
+}
+#ns-matrix .pg-notes dl {
+  margin: 0;
+  padding: 0;
+}
+#ns-matrix .pg-notes dl div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hair);
+}
+#ns-matrix .pg-notes dt {
+  color: var(--caption);
+  font-weight: 400;
+  font-size: 15px;
+}
+#ns-matrix .pg-notes dd {
+  margin: 0;
+  text-align: right;
+  font: 14px/1.6 var(--numeric);
+  color: var(--type);
+}
+#ns-matrix .pg-notes dd small {
+  font-size: 12px;
+  display: block;
+}
+#ns-matrix .pg-starts {
+  display: grid;
+  gap: 18px;
+  padding: 24px 9px;
+}
+#ns-matrix .pg-starts div {
+  height: 1px;
+  background: var(--hair);
+  position: relative;
+}
+#ns-matrix .pg-starts i,
+#ns-matrix .pg-starts b {
+  position: absolute;
+  top: -3px;
+  display: block;
+  height: 7px;
+  background: var(--series);
+}
+#ns-matrix .pg-starts i {
+  opacity: .4;
+}
+#ns-matrix .pg-starts b {
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  transform: translateX(-50%);
+}
+#ns-matrix .pg-starts div + div b {
+  outline: 2px solid var(--series);
+  background: var(--sheet);
+}
+#ns-matrix .pg-notes dl {
+  margin-top: 12px;
+}

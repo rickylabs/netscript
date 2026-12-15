@@ -1,0 +1,2555 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NetScript 0.0.12 Technical Presentation</title>
+<style>
+  @font-face {
+    font-family: 'Host Grotesk';
+    src: url('../site/assets/fonts/host-grotesk-latin.woff2') format('woff2');
+    font-weight: 300 800;
+    font-style: normal;
+    font-display: block;
+  }
+  @font-face {
+    font-family: 'Fragment Mono';
+    src: url('../site/assets/fonts/fragment-mono-latin.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: block;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: #111113;
+    font-family: 'Host Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+
+  .deck { display: flex; flex-direction: column; width: 1920px; }
+
+  section {
+    position: relative;
+    width: 1920px;
+    height: 1080px;
+    overflow: hidden;
+    padding: 72px 88px 60px 88px;
+    display: flex;
+    flex-direction: column;
+    page-break-after: always;
+    break-after: page;
+  }
+  @page { size: 1920px 1080px; margin: 0; }
+
+  .light { background: #ffffff; color: #202020; }
+  .dark  { background: #18181a; color: #eeeeee; }
+
+  .mono { font-family: 'Fragment Mono', ui-monospace, monospace; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  .eyebrow {
+    font-family: 'Fragment Mono', monospace;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #646464;
+  }
+  .dark .eyebrow { color: #9c9ca6; }
+
+  .display {
+    font-size: 108px;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 0.96;
+  }
+  .h1 {
+    font-size: 62px;
+    font-weight: 500;
+    letter-spacing: -0.03em;
+    line-height: 1.06;
+  }
+  .h2 {
+    font-size: 48px;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+  .lede {
+    font-size: 23px;
+    font-weight: 400;
+    line-height: 1.42;
+    color: #555555;
+    max-width: 1320px;
+  }
+  .dark .lede { color: #b4b4b4; }
+
+  .folio {
+    position: absolute;
+    right: 88px;
+    bottom: 26px;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 13px;
+    color: #8d8d8d;
+    font-variant-numeric: tabular-nums;
+  }
+  .dark .folio { color: #787882; }
+
+  .sq { display: inline-block; width: 6px; height: 6px; background: #202020; flex-shrink: 0; }
+  .dark .sq { background: #eeeeee; }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 11px;
+    border-radius: 2px;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 12.5px;
+    border: 1px solid #d9d9d9;
+    background: #f6f6f6;
+    color: #202020;
+    white-space: nowrap;
+  }
+  .dark .chip {
+    border-color: #3a3a3a;
+    background: #1e1e21;
+    color: #d9d9d9;
+  }
+  .chip-ok   { border-color: #2a7e3b; color: #2a7e3b; background: #f2fbf4; }
+  .dark .chip-ok { border-color: #3dd68c; color: #71d083; background: #13281d; }
+  .chip-info { border-color: #0d74ce; color: #0d74ce; background: #f0f7ff; }
+  .dark .chip-info { border-color: #3b9eff; color: #70b8ff; background: #112238; }
+  .chip-err  { border-color: #ce2c31; color: #ce2c31; background: #fff4f4; }
+  .dark .chip-err { border-color: #e5484d; color: #ff9592; background: #331618; }
+  .chip-accent { border-color: #6e56cf; color: #5b41c2; background: #f5f2ff; }
+  .dark .chip-accent { border-color: #8e77ea; color: #baa7ff; background: #221a3b; }
+
+  .code-box {
+    border: 1px solid #e0e0e0;
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+  .dark .code-box {
+    border-color: #313131;
+    background: #191919;
+  }
+  .code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    border-bottom: 1px solid #e0e0e0;
+    background: #f6f6f6;
+    font-family: 'Fragment Mono', monospace;
+    font-size: 13px;
+    color: #646464;
+  }
+  .dark .code-head {
+    border-bottom-color: #2c2c30;
+    background: #1e1e21;
+    color: #a6a6b0;
+  }
+  pre.code {
+    font-family: 'Fragment Mono', monospace;
+    font-size: 15px;
+    line-height: 1.62;
+    padding: 18px 20px;
+    overflow: hidden;
+    white-space: pre;
+    color: #202020;
+  }
+  .dark pre.code { color: #eeeeee; }
+
+  /* Studio syntax colors (AA >= 4.5:1 on white and dark) */
+  .kw { color: #7c3aed; }
+  .fn { color: #0d74ce; }
+  .ty { color: #007a67; }
+  .st { color: #2a7e3b; }
+  .nu { color: #c45100; }
+  .cm { color: #646464; font-style: italic; }
+
+  .dark .kw { color: #baa7ff; }
+  .dark .fn { color: #70b8ff; }
+  .dark .ty { color: #0bd8b6; }
+  .dark .st { color: #71d083; }
+  .dark .nu { color: #ffa057; }
+  .dark .cm { color: #9c9ca6; font-style: italic; }
+
+  .hl-line {
+    background: transparent;
+    box-shadow: inset 3px 0 0 #202020;
+    display: inline-block;
+    width: calc(100% + 40px);
+    margin: 0 -20px;
+    padding: 0 20px;
+  }
+  .dark .hl-line {
+    background: #232328;
+    box-shadow: inset 3px 0 0 #eeeeee;
+  }
+  .squiggle {
+    text-decoration: underline wavy #e5484d;
+    text-underline-offset: 3px;
+  }
+
+  .rule-list { border-top: 1px solid #e0e0e0; }
+  .dark .rule-list { border-top-color: #313131; }
+  .rule-row {
+    display: flex;
+    align-items: baseline;
+    gap: 24px;
+    padding: 14px 0;
+    border-bottom: 1px solid #efefef;
+  }
+  .dark .rule-row { border-bottom-color: #28282c; }
+  .rule-row:last-child { border-bottom-color: #e0e0e0; }
+  .dark .rule-row:last-child { border-bottom-color: #313131; }
+
+  .panel {
+    border: 1px solid #e0e0e0;
+    background: #f8f8f8;
+    padding: 24px 28px;
+  }
+  .dark .panel {
+    border-color: #313131;
+    background: #1e1e21;
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+
+<!-- ======================================================================= -->
+<!-- SLIDE 01: COVER (DARK)                                                  -->
+<!-- ======================================================================= -->
+<section id="s01" class="dark" style="justify-content: space-between;">
+  <div style="display:flex; align-items:center; justify-content:space-between;">
+    <svg width="52" height="52" viewBox="0 0 32 32" aria-label="NetScript">
+      <path fill="#e5332a" d="M0 0h32v32H0z"/>
+      <path fill="#eeeeee" d="M8 24V8h4l8 11V8h4v16h-4L12 13v11z"/>
+    </svg>
+    <span class="eyebrow">0.0.12</span>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap: 32px; max-width: 1320px;">
+    <h1 class="display">NetScript</h1>
+    <p style="font-size: 46px; font-weight: 400; line-height: 1.2; letter-spacing: -0.02em; color: #d8d8dc;">
+      A TypeScript framework for full-stack web apps and distributed systems.
+    </p>
+  </div>
+
+  <div style="border-top: 1px solid #2c2c30; padding-top: 20px; display:flex; justify-content:space-between; align-items:center;">
+    <span class="mono" style="font-size: 14px; color: #8c8c96;">netscript.dev</span>
+    <span class="mono tnum" style="font-size: 13px; color: #787882;">01 / 22</span>
+  </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 02: THE GAP IN TYPESCRIPT (LIGHT)                                 -->
+<!-- ======================================================================= -->
+<section id="s02" class="light" style="justify-content: space-between;">
+  <div>
+    <p class="eyebrow">THE GAP</p>
+    <h2 class="h1" style="margin-top: 12px; max-width: 1480px;">
+      Rails, Laravel, and .NET ship a complete framework.
+    </h2>
+    <p class="lede" style="margin-top: 16px;">
+      In TypeScript, teams still assemble ten libraries and maintain the glue between them.
+    </p>
+  </div>
+
+  <div style="display:grid; grid-template-columns: 1fr 1.15fr; gap: 36px; margin-top: 32px; align-items: stretch;">
+    <div style="border: 1px solid #e0e0e0; padding: 30px 32px; background: #ffffff; display:flex; flex-direction:column; gap: 18px;">
+      <span class="eyebrow">ASSEMBLED BY HAND</span>
+      <p style="font-size: 28px; font-weight: 500; letter-spacing: -0.02em;">Ten tools, ten mental models</p>
+      <div class="rule-list">
+        <div class="rule-row"><span style="font-size: 18px; color: #555555;">Separate router, ORM, auth SDK, queue runner, and cron tool</span></div>
+        <div class="rule-row"><span style="font-size: 18px; color: #555555;">Hand-written fetch wrappers and ad hoc cache invalidation</span></div>
+        <div class="rule-row"><span style="font-size: 18px; color: #555555;">Custom idempotency, outbox, streams, and retry logic per service</span></div>
+        <div class="rule-row"><span style="font-size: 18px; color: #555555;">Different telemetry, config, and upgrade cycles for each vendor</span></div>
+      </div>
+    </div>
+
+    <div style="border: 2px solid #202020; padding: 30px 32px; background: #f8f8f8; display:flex; flex-direction:column; gap: 18px;">
+      <div style="display:flex; align-items:center; justify-content:space-between;">
+        <div style="display:flex; align-items:center; gap: 10px;"><span class="sq"></span><span class="eyebrow" style="color:#202020;">NETSCRIPT 0.0.12</span></div>
+        <span class="mono tnum" style="font-size: 13px; color: #646464;">46 packages on JSR</span>
+      </div>
+      <p style="font-size: 28px; font-weight: 500; letter-spacing: -0.02em;">Integrated stack, swappable ports</p>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 14px 28px; border-top: 1px solid #d9d9d9; padding-top: 18px;">
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">Web and Owned UI</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">Fresh pages, forms, 130 UI items, 24 theme presets</p>
+        </div>
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">SDK, Caching, and OpenAPI</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">Typed clients, SWR + singleflight, Scalar docs</p>
+        </div>
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">Jobs, Tasks, Sagas, Streams</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">Workers, Python and .NET tasks, sagas, durable SSE</p>
+        </div>
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">Triggers and Notifications</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">Webhooks, cron, file watches, push, email, SMS</p>
+        </div>
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">Auth and Enterprise AD</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">Better Auth, OAuth2, WorkOS, Active Directory</p>
+        </div>
+        <div>
+          <p style="font-size: 17px; font-weight: 600;">AI, Plugins, and Aspire</p>
+          <p style="font-size: 15px; color: #555555; margin-top: 2px;">AI engine, UI plugins, 26-tool MCP, OTel traces</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="border-top: 1px solid #e0e0e0; padding-top: 18px; display:flex; justify-content:space-between; align-items:center;">
+    <span style="font-size: 17px; color: #555555;">Start with a single process. Split out services and background runners when load demands it.</span>
+    <span class="mono tnum" style="font-size: 13px; color: #8d8d8d;">02 / 22</span>
+  </div>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 03: NORTHWIND SHOWCASE (DARK)                                     -->
+<!-- ======================================================================= -->
+<section id="s03" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">SHIPPED SHOWCASE</p>
+      <h2 class="h2" style="margin-top: 10px;">Start from a working application</h2>
+    </div>
+    <span class="chip">netscript init northwind --from showcase</span>
+  </div>
+
+  <div style="display:flex; gap: 40px; margin-top: 28px; flex: 1; align-items: stretch; min-height: 0;">
+    <div style="width: 510px; flex-shrink: 0; display:flex; flex-direction:column; justify-content:space-between;">
+      <div style="display:flex; flex-direction:column; gap: 22px;">
+        <p style="font-size: 20px; color: #b4b4b4; line-height: 1.48;">
+          Northwind ships inside the CLI. Run it to scaffold a seeded commerce app with live pages, services, and background plugins ready to inspect.
+        </p>
+
+        <div class="code-box">
+          <div class="code-head">
+            <span>Terminal</span>
+            <span>verified CLI</span>
+          </div>
+          <pre class="code" style="font-size: 14.5px; padding: 14px 18px;"><span class="ty">netscript</span> init northwind --from showcase
+<span class="kw">cd</span> northwind &amp;&amp; <span class="ty">deno</span> task showcase:setup
+<span class="ty">deno</span> task aspire:start</pre>
+        </div>
+
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono tnum" style="width: 92px; font-size: 14px; color: #eeeeee;">40 orders</span>
+            <span style="font-size: 16.5px; color: #b4b4b4;">Seeded database, customers, and activity feed</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono tnum" style="width: 92px; font-size: 14px; color: #eeeeee;">6 plugins</span>
+            <span style="font-size: 16.5px; color: #b4b4b4;">Workers, sagas, triggers, streams, auth, and AI</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono tnum" style="width: 92px; font-size: 14px; color: #eeeeee;">Owned UI</span>
+            <span style="font-size: 16.5px; color: #b4b4b4;">Fresh routes, islands, and Figma-synced tokens</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono tnum" style="width: 92px; font-size: 14px; color: #eeeeee;">Telemetry</span>
+            <span style="font-size: 16.5px; color: #b4b4b4;">Aspire AppHost wiring and OpenTelemetry traces</span>
+          </div>
+        </div>
+      </div>
+
+      <p class="mono" style="font-size: 12.5px; color: #8c8c96;">Studio Utility design specimen (same Fresh UI components as Northwind)</p>
+    </div>
+
+    <div style="flex: 1; min-width: 0; display:flex; flex-direction:column; justify-content:center;">
+      <div style="border: 1px solid #3a3a3a; background: #ffffff; overflow: hidden;">
+        <div style="background: #1e1e21; border-bottom: 1px solid #313131; padding: 9px 16px; display:flex; justify-content:space-between; align-items:center;">
+          <span class="mono" style="font-size: 12.5px; color: #eeeeee;">Northwind Orders (Design Specimen)</span>
+          <span class="mono" style="font-size: 12px; color: #9c9ca6;">Fresh UI + Studio Utility</span>
+        </div>
+        <div style="overflow: hidden; aspect-ratio: 1280 / 742;">
+          <img src="./assets/northwind-hero--light.png" alt="Northwind Orders design specimen in NetScript Studio Utility" style="width:100%; height:auto; display:block;"/>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">03 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 04: FULL-STACK WITHOUT GLUE (LIGHT)                               -->
+<!-- ======================================================================= -->
+<section id="s04" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">FULL-STACK SPINE</p>
+      <h2 class="h2" style="margin-top: 10px;">Shared schemas from service to page</h2>
+    </div>
+    <span class="chip">compiled against workspace</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Frontend and backend live in the same repository and enforce the same contract and access rules.
+  </p>
+
+  <div style="display:grid; grid-template-columns: 1.02fr 0.98fr 1fr; gap: 24px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <div class="code-box">
+      <div class="code-head">
+        <span>contracts/versions/v1/orders.ts</span>
+        <span>@netscript/contracts</span>
+      </div>
+      <pre class="code" style="font-size: 14px; padding: 15px 18px; line-height: 1.56;"><span class="kw">const</span> ordersCrud = <span class="fn">createCrudContract</span>({
+  resource: <span class="st">'orders'</span>, entitySchema: Order,
+  createSchema: Order.<span class="fn">pick</span>({ total: <span class="kw">true</span> }),
+  updateSchema: Order.<span class="fn">pick</span>({ total: <span class="kw">true</span> }).<span class="fn">partial</span>(),
+  idSchema: z.<span class="fn">string</span>(),
+  filterSchema: z.<span class="fn">object</span>({
+    status: Order.shape.status.<span class="fn">optional</span>(),
+  }),
+});
+
+<span class="kw">const</span> ordersContract = {
+  ...ordersCrud,
+  confirm: baseContract
+    .<span class="fn">route</span>({ method: <span class="st">'POST'</span>, path: <span class="st">'/orders/{id}/confirm'</span> })
+<span class="hl-line">    .<span class="fn">meta</span>({ access: {</span>
+<span class="hl-line">      authentication: <span class="st">'required'</span>,</span>
+<span class="hl-line">      authorization: { roles: [<span class="st">'operator'</span>] },</span>
+<span class="hl-line">    } })</span>
+    .<span class="fn">input</span>(z.<span class="fn">object</span>({ id: z.<span class="fn">string</span>() }))
+    .<span class="fn">output</span>(Order),
+};</pre>
+      <div style="padding: 12px 18px; border-top: 1px solid #efefef; font-size: 15.5px; color: #555555; margin-top: auto;">
+        Versioned CRUD routes and per-procedure roles.
+      </div>
+    </div>
+
+    <div class="code-box">
+      <div class="code-head">
+        <span>services/orders/src/main.ts</span>
+        <span>@netscript/service</span>
+      </div>
+      <pre class="code" style="font-size: 14px; padding: 15px 18px; line-height: 1.56;"><span class="kw">const</span> service = <span class="kw">await</span> <span class="fn">createService</span>(ordersRouter, {
+  name: <span class="st">'orders'</span>,
+  version: <span class="st">'1.0.0'</span>,
+})
+  .<span class="fn">withRPC</span>()
+  .<span class="fn">withOpenAPI</span>({ title: <span class="st">'Orders API'</span> })
+  .<span class="fn">withDocs</span>()
+  .<span class="fn">withAuthn</span>({ authenticator })
+<span class="hl-line">  .<span class="fn">withAuthz</span>({</span>
+<span class="hl-line">    authorizer: <span class="fn">createContractAuthorizer</span>(ordersContract),</span>
+<span class="hl-line">  })</span>
+  .<span class="fn">withRateLimit</span>({
+    routes: [<span class="st">'/api'</span>], limit: <span class="nu">120</span>, windowMs: <span class="nu">60_000</span>,
+    store: <span class="fn">createMemoryRateLimitStore</span>(),
+  })
+  .<span class="fn">withHealth</span>()
+  .<span class="fn">serve</span>({ port: <span class="nu">3001</span> });</pre>
+      <div style="padding: 12px 18px; border-top: 1px solid #efefef; font-size: 15.5px; color: #555555; margin-top: auto;">
+        Denies undeclared procedures by default.
+      </div>
+    </div>
+
+    <div class="code-box">
+      <div class="code-head">
+        <span>apps/web/routes/orders.tsx</span>
+        <span>@netscript/fresh/builders</span>
+      </div>
+      <pre class="code" style="font-size: 14px; padding: 15px 18px; line-height: 1.56;"><span class="kw">const</span> ordersPage = <span class="fn">definePage</span>()
+  .<span class="fn">withRoute</span>(ordersRoute)
+  .<span class="fn">withTelemetry</span>({
+    enabled: <span class="kw">true</span>, spanName: <span class="st">'orders.view'</span>,
+  })
+  .<span class="fn">withResource</span>(<span class="st">'orders'</span>, () =&gt; ordersApi.<span class="fn">list</span>())
+  .<span class="fn">withForm</span>(<span class="st">'checkout'</span>, CheckoutForm, {
+    schema: checkoutSchema,
+    mutate: (input) =&gt; ordersApi.<span class="fn">create</span>(input),
+  })
+  .<span class="fn">withLayer</span>(<span class="st">'list'</span>, OrdersTable, {
+    loader: <span class="kw">async</span> (ctx) =&gt; ({
+      orders: <span class="kw">await</span> ctx.<span class="fn">resource</span>(<span class="st">'orders'</span>),
+    }),
+    partial: <span class="st">'/partials/orders'</span>,
+  })
+  .<span class="fn">withLayout</span>((s) =&gt; &lt;main&gt;{s.<span class="fn">checkout</span>()}{s.<span class="fn">list</span>()}&lt;/main&gt;)
+  .<span class="fn">build</span>();</pre>
+      <div style="padding: 12px 18px; border-top: 1px solid #efefef; font-size: 15.5px; color: #555555; margin-top: auto;">
+        Progressive HTML forms, CSRF checks, and partials.
+      </div>
+    </div>
+  </div>
+  <span class="folio">04 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 05: SDK & MULTI-TIER CACHING (NEW, DARK)                          -->
+<!-- ======================================================================= -->
+<section id="s05" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">SDK AND CACHING</p>
+      <h2 class="h2" style="margin-top: 10px;">Typed SDK clients and stampede-proof caching</h2>
+    </div>
+    <span class="chip">@netscript/sdk + @netscript/kv</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Derive typed RPC clients, KV-backed SWR server queries, and TanStack browser hooks from one contract map.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <!-- Left: Verified SDK + Partitioned Contribution + Singleflight -->
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>sdk/services.ts</span>
+          <span>partitioned cache + typed headers</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="kw">const</span> bearer = <span class="fn">defineSdkClientContribution</span>&lt;<span class="ty">AuthCtx</span>&gt;()({
+  protocol: { family: <span class="st">'netscript.sdk-client'</span>, major: <span class="nu">1</span> },
+  id: <span class="st">'app:bearer'</span>, context: { auth: <span class="st">'required'</span> },
+  headerKeys: [<span class="st">'authorization'</span>],
+<span class="hl-line">  responseCache: { mode: <span class="st">'partitioned'</span>, partition: ({ context }) =&gt; context.auth.cachePartition },</span>
+  prepare: <span class="kw">async</span> ({ context }) =&gt; ({
+    headers: { authorization: <span class="st">`Bearer ${<span class="kw">await</span> context.auth.<span class="fn">getAccessToken</span>()}`</span> },
+  }),
+});
+
+<span class="kw">const</span> { clients, queries, queryUtils } = <span class="fn">defineServices</span>({
+  orders: { contract: ordersContract, contributions: [bearer, locale] <span class="kw">as const</span> },
+});</pre>
+      </div>
+
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>cache/singleflight.ts</span>
+          <span>@netscript/kv/singleflight + WatchableKv</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="fn">setCacheProvider</span>(cacheQuery);
+
+<span class="kw">const</span> sf = <span class="fn">createSingleflight</span>({
+<span class="hl-line">  softTtlMs: <span class="nu">500</span>, staleWhileRevalidateMs: <span class="nu">2_000</span>,</span>
+});
+<span class="kw">const</span> summary = <span class="kw">await</span> sf.<span class="fn">do</span>(<span class="st">'orders:summary'</span>, () =&gt; ordersApi.<span class="fn">list</span>({ limit: <span class="nu">20</span>, offset: <span class="nu">0</span> }));
+
+<span class="cm">// Reactive KV: stream typed key updates across Redis or Deno KV</span>
+<span class="kw">const</span> kv = <span class="kw">await</span> <span class="fn">getKv</span>();
+<span class="kw">for await</span> (<span class="kw">const</span> batch <span class="kw">of</span> kv.<span class="fn">watch</span>([[<span class="st">'orders'</span>, <span class="st">'summary'</span>]], { initial: <span class="kw">true</span> })) { ... }</pre>
+      </div>
+    </div>
+
+    <!-- Right: 3-Surface SDK + Multi-Tier Cache Pipeline SVG -->
+    <div class="panel" style="flex: 0.96; padding: 24px 26px; display:flex; flex-direction:column; gap: 18px;">
+      <p class="eyebrow">ONE CONTRACT MAP TO THREE SURFACES AND MULTI-TIER CACHE</p>
+
+      <svg viewBox="0 0 720 316" style="width:100%; height:316px;" role="img" aria-label="defineServices feeding typed clients, KV-backed SWR query factories, and TanStack Query browser utilities">
+        <!-- Source box -->
+        <rect x="0" y="102" width="174" height="112" fill="#202024" stroke="#eeeeee" stroke-width="1.5"/>
+        <text x="16" y="132" font-family="Fragment Mono" font-size="11.5" fill="#9c9ca6">CONTRACT MAP</text>
+        <text x="16" y="160" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">defineServices</text>
+        <text x="16" y="186" font-family="Fragment Mono" font-size="11" fill="#70b8ff">+ contributions</text>
+        <text x="16" y="204" font-family="Fragment Mono" font-size="11" fill="#71d083">Aspire discovery</text>
+
+        <!-- Connectors -->
+        <path d="M174 158 H206 V44 H232" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+        <line x1="174" y1="158" x2="232" y2="158" stroke="#eeeeee" stroke-width="1.5"/>
+        <path d="M206 158 V272 H232" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+
+        <!-- Surface 1: Clients -->
+        <rect x="232" y="8" width="486" height="72" fill="#18181a" stroke="#3a3a42"/>
+        <text x="250" y="34" font-family="Fragment Mono" font-size="13" fill="#70b8ff">clients.orders.*</text>
+        <text x="250" y="60" font-family="Host Grotesk" font-size="16" fill="#eeeeee">oRPC HTTP, ./in-process link, or Desktop MessagePort RPC</text>
+
+        <!-- Surface 2: Server Cache Queries (Highlighted) -->
+        <rect x="232" y="104" width="486" height="108" fill="#132230" stroke="#3b9eff" stroke-width="1.4"/>
+        <text x="250" y="130" font-family="Fragment Mono" font-size="13" fill="#70b8ff">queries.orders.*  (server SWR cache tier)</text>
+        <rect x="250" y="144" width="134" height="48" fill="#18181a" stroke="#71d083"/>
+        <text x="317" y="165" font-family="Fragment Mono" font-size="11.5" fill="#71d083" text-anchor="middle">L1 Singleflight</text>
+        <text x="317" y="182" font-family="Fragment Mono" font-size="10.5" fill="#b4b4b4" text-anchor="middle">coalesce reads</text>
+        <line x1="384" y1="168" x2="404" y2="168" stroke="#9c9ca6" stroke-width="1.4"/>
+        <rect x="404" y="144" width="144" height="48" fill="#18181a" stroke="#70b8ff"/>
+        <text x="476" y="165" font-family="Fragment Mono" font-size="11.5" fill="#70b8ff" text-anchor="middle">L2 KV / Redis</text>
+        <text x="476" y="182" font-family="Fragment Mono" font-size="10.5" fill="#b4b4b4" text-anchor="middle">SWR + partition</text>
+        <line x1="548" y1="168" x2="568" y2="168" stroke="#9c9ca6" stroke-width="1.4"/>
+        <rect x="568" y="144" width="132" height="48" fill="#18181a" stroke="#46464f"/>
+        <text x="634" y="165" font-family="Fragment Mono" font-size="11.5" fill="#eeeeee" text-anchor="middle">Origin Loader</text>
+        <text x="634" y="182" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6" text-anchor="middle">on miss only</text>
+
+        <!-- Surface 3: Browser Query Utils & Collections -->
+        <rect x="232" y="236" width="486" height="72" fill="#18181a" stroke="#3a3a42"/>
+        <text x="250" y="262" font-family="Fragment Mono" font-size="13" fill="#baa7ff">queryUtils.orders.* + QueryCollection</text>
+        <text x="250" y="288" font-family="Host Grotesk" font-size="16" fill="#eeeeee">TanStack Query hooks, DB collections, invalidation bridge</text>
+      </svg>
+
+      <div class="rule-list">
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 170px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Safe partitions</span>
+          <span style="font-size: 15.5px; color: #b4b4b4;">Auth and locale partition cache keys by non-secret epoch, never raw tokens.</span>
+        </div>
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 170px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">1 span per read</span>
+          <span style="font-size: 15.5px; color: #b4b4b4;">Emits cache.read with lookup chain, inflight_joined, and backend_executed.</span>
+        </div>
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 170px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Reactive KV + kvdex</span>
+          <span style="font-size: 15.5px; color: #b4b4b4;">WatchableKv streams changes and backs typed document indexes on Deno KV or Redis.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">05 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 06: OPENAPI + SCALAR DOCS + STANDARD SCHEMA (NEW, LIGHT)          -->
+<!-- ======================================================================= -->
+<section id="s06" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">INDUSTRY STANDARDS INCLUDED</p>
+      <h2 class="h2" style="margin-top: 10px;">OpenAPI, interactive Scalar docs, and Standard Schema</h2>
+    </div>
+    <span class="chip">.withOpenAPI().withDocs()</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Every contract generates an OpenAPI 3.1 document, an interactive Scalar reference page, and works with any Standard Schema library.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <!-- Left: 3-line setup + Standard Schema + Free Standards list -->
+    <div style="width: 540px; flex-shrink: 0; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>services/orders/src/main.ts</span>
+          <span>2 methods, live UI</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 15px 18px;"><span class="kw">const</span> service = <span class="kw">await</span> <span class="fn">createService</span>(ordersRouter, config)
+  .<span class="fn">withRPC</span>()
+<span class="hl-line">  .<span class="fn">withOpenAPI</span>({ title: <span class="st">'Orders API'</span> })</span>
+<span class="hl-line">  .<span class="fn">withDocs</span>() <span class="cm">// /api/docs + /api/openapi.json</span></span>
+  .<span class="fn">withHealth</span>()
+  .<span class="fn">serve</span>({ port: <span class="nu">3001</span> });</pre>
+      </div>
+
+      <div class="panel" style="padding: 20px 22px; display:flex; flex-direction:column; gap: 12px;">
+        <span class="eyebrow" style="color:#202020;">STANDARD SCHEMA V1 (@standard-schema/spec)</span>
+        <p style="font-size: 16px; color: #404040; line-height: 1.44;">
+          Use Zod, Valibot, ArkType, or custom validators across API contracts, worker payloads, durable streams, and AI tools without vendor lock-in.
+        </p>
+        <div style="display:flex; gap: 8px; flex-wrap:wrap;">
+          <span class="chip chip-info">Zod 4</span>
+          <span class="chip">Valibot</span>
+          <span class="chip">ArkType</span>
+          <span class="chip">Custom ~standard</span>
+        </div>
+      </div>
+
+      <div class="rule-list">
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 148px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">Health probes</span>
+          <span style="font-size: 15.5px; color: #404040;">/health, /health/live, and /health/ready for Kubernetes and Aspire.</span>
+        </div>
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 148px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">W3C Trace</span>
+          <span style="font-size: 15.5px; color: #404040;">OpenTelemetry spans and traceparent headers on every hop.</span>
+        </div>
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 148px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">DTCG + RFC 8291</span>
+          <span style="font-size: 15.5px; color: #404040;">Design tokens from Figma and standards-compliant Web Push.</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Crisp Generated Scalar OpenAPI Reference Page UI -->
+    <div style="flex: 1; border: 1.5px solid #202020; background: #141417; color: #eeeeee; display:flex; flex-direction:column; overflow:hidden;">
+      <!-- Browser Chrome -->
+      <div style="background: #1d1d22; border-bottom: 1px solid #2e2e35; padding: 10px 18px; display:flex; align-items:center; justify-content:space-between;">
+        <div style="display:flex; align-items:center; gap: 10px;">
+          <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#44444d;"></span>
+          <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#44444d;"></span>
+          <span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#44444d;"></span>
+          <span class="mono" style="margin-left: 10px; font-size: 12.5px; color: #b4b4be; background: #141417; padding: 3px 12px; border: 1px solid #2e2e35;">http://localhost:3001/api/docs</span>
+        </div>
+        <div style="display:flex; gap: 8px; align-items:center;">
+          <span class="mono" style="font-size: 11.5px; color: #71d083; border: 1px solid #2a5a38; background: #13281d; padding: 2px 8px;">OpenAPI 3.1</span>
+          <span class="mono" style="font-size: 11.5px; color: #9c9ca6;">Scalar UI</span>
+        </div>
+      </div>
+
+      <!-- Scalar 3-pane Layout -->
+      <div style="flex: 1; display:grid; grid-template-columns: 230px 1fr 340px; min-height: 0;">
+        <!-- Scalar Left Nav -->
+        <div style="border-right: 1px solid #2a2a30; padding: 18px 14px; background: #16161a; display:flex; flex-direction:column; gap: 10px;">
+          <p style="font-size: 15px; font-weight: 600; color: #ffffff;">Orders API</p>
+          <p class="mono" style="font-size: 11px; color: #8c8c96; margin-bottom: 6px;">v1.0.0 /api/openapi.json</p>
+
+          <p class="mono" style="font-size: 10.5px; color: #787882; letter-spacing: 0.08em; margin-top: 4px;">ORDERS</p>
+          <div class="mono" style="font-size: 12px; color: #b4b4be; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#71d083;">GET</span><span>/orders</span></div>
+          <div class="mono" style="font-size: 12px; color: #b4b4be; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#70b8ff;">POST</span><span>/orders</span></div>
+          <div class="mono" style="font-size: 12px; color: #b4b4be; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#71d083;">GET</span><span>/orders/{id}</span></div>
+          <div class="mono" style="font-size: 12px; color: #ffffff; background: #23232b; border-left: 2px solid #70b8ff; padding: 6px 8px; display:flex; gap: 8px;"><span style="color:#70b8ff;">POST</span><span>/orders/{id}/confirm</span></div>
+          <div class="mono" style="font-size: 12px; color: #b4b4be; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#ff9592;">DEL</span><span>/orders/{id}</span></div>
+
+          <p class="mono" style="font-size: 10.5px; color: #787882; letter-spacing: 0.08em; margin-top: 12px;">SYSTEM</p>
+          <div class="mono" style="font-size: 12px; color: #8c8c96; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#71d083;">GET</span><span>/health/ready</span></div>
+          <div class="mono" style="font-size: 12px; color: #8c8c96; padding: 5px 8px; display:flex; gap: 8px;"><span style="color:#71d083;">GET</span><span>/health/live</span></div>
+        </div>
+
+        <!-- Scalar Center Spec -->
+        <div style="border-right: 1px solid #2a2a30; padding: 20px 22px; display:flex; flex-direction:column; gap: 16px;">
+          <div style="display:flex; align-items:center; gap: 10px;">
+            <span class="mono" style="font-size: 12px; font-weight: 600; color: #70b8ff; background: #112238; border: 1px solid #3b9eff; padding: 3px 8px;">POST</span>
+            <span class="mono" style="font-size: 14.5px; color: #ffffff;">/api/orders/{id}/confirm</span>
+          </div>
+
+          <p style="font-size: 15px; color: #b4b4be; line-height: 1.45;">
+            Confirm an order and commit its idempotency receipt and outbox event in one transaction.
+          </p>
+
+          <div style="border: 1px solid #2e2e35; background: #1a1a20; padding: 12px 14px;">
+            <p class="mono" style="font-size: 11px; color: #8c8c96; margin-bottom: 6px;">SECURITY (DERIVED FROM CONTRACT META)</p>
+            <div class="mono" style="font-size: 12.5px; color: #eeeeee;">bearerAuth <span style="color:#71d083; margin-left:8px;">roles: ["operator"]</span></div>
+          </div>
+
+          <div>
+            <p class="mono" style="font-size: 11px; color: #8c8c96; margin-bottom: 8px;">PATH PARAMETERS</p>
+            <div style="border-top: 1px solid #2a2a30; padding: 8px 0; display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 12.5px;">
+              <span style="color:#ffffff;">id <span style="color:#ff9592;">required</span></span>
+              <span style="color:#70b8ff;">string</span>
+            </div>
+          </div>
+
+          <div>
+            <p class="mono" style="font-size: 11px; color: #8c8c96; margin-bottom: 8px;">RESPONSES</p>
+            <div style="border-top: 1px solid #2a2a30; padding: 7px 0; font-family:'Fragment Mono'; font-size: 12px; display:flex; gap: 12px;">
+              <span style="color:#71d083;">200</span><span style="color:#d8d8dc;">Confirmed Order JSON</span>
+            </div>
+            <div style="border-top: 1px solid #24242a; padding: 7px 0; font-family:'Fragment Mono'; font-size: 12px; display:flex; gap: 12px;">
+              <span style="color:#ffa057;">400</span><span style="color:#9c9ca6;">Standard Schema validation error</span>
+            </div>
+            <div style="border-top: 1px solid #24242a; padding: 7px 0; font-family:'Fragment Mono'; font-size: 12px; display:flex; gap: 12px;">
+              <span style="color:#ff9592;">403</span><span style="color:#9c9ca6;">Missing operator role (default-deny)</span>
+            </div>
+            <div style="border-top: 1px solid #24242a; padding: 7px 0; font-family:'Fragment Mono'; font-size: 12px; display:flex; gap: 12px;">
+              <span style="color:#baa7ff;">410</span><span style="color:#9c9ca6;">Retired contract version</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scalar Right Try-It Panel -->
+        <div style="padding: 18px 18px; background: #18181d; display:flex; flex-direction:column; gap: 14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span class="mono" style="font-size: 11px; color: #8c8c96;">CLIENT REQUEST</span>
+            <span class="mono" style="font-size: 11.5px; background: #313131; border: 1px solid #7b7b7b; color: #eeeeee; padding: 4px 10px; font-weight: 500;">Test Request</span>
+          </div>
+
+          <pre class="mono" style="font-size: 11.8px; line-height: 1.55; background: #121215; border: 1px solid #2a2a30; padding: 12px; color: #d8d8dc;">curl -X POST \
+  http://localhost:3001/api \
+  /orders/SO-10480/confirm \
+  -H "Authorization: Bearer $TOKEN"</pre>
+
+          <span class="mono" style="font-size: 11px; color: #71d083; margin-top: 4px;">200 OK (application/json)</span>
+          <pre class="mono" style="font-size: 11.8px; line-height: 1.55; background: #121215; border: 1px solid #2a2a30; padding: 12px; color: #71d083;">{
+  "id": "SO-10480",
+  "status": "confirmed",
+  "total": 342.50,
+  "receiptId": "rcpt_01J9..."
+}</pre>
+          <p class="mono" style="font-size: 11px; color: #8c8c96; margin-top: auto;">Generated straight from ordersContract with zero YAML.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">06 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 07: OWNED UI & 4 DISTINCT DESIGN SYSTEMS (DARK)                   -->
+<!-- ======================================================================= -->
+<section id="s07" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">DESIGN SYSTEM</p>
+      <h2 class="h2" style="margin-top: 10px;">Four native design languages, same codebase</h2>
+    </div>
+    <span class="chip">130 registry items / 24 theme presets</span>
+  </div>
+
+  <p class="lede" style="margin-top: 8px;">
+    You own the copied component source. Figma DTCG tokens swap the entire visual language across web and desktop without forking markup.
+  </p>
+
+  <div style="display:flex; gap: 30px; margin-top: 22px; flex: 1; align-items: stretch; min-height: 0;">
+    <div style="width: 470px; flex-shrink: 0; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>Figma tokens to owned UI</span>
+          <span>verified CLI</span>
+        </div>
+        <pre class="code" style="font-size: 14px; line-height: 1.62; padding: 16px 18px;"><span class="cm"># Apply a theme and check AA contrast</span>
+<span class="ty">netscript</span> ui:apply --preset cupertino
+<span class="ty">netscript</span> tokens check
+<span class="cm"># 114 / 114 contrast pairs passed</span>
+
+<span class="cm"># Override DTCG tokens</span>
+<span class="ty">netscript</span> tokens init
+<span class="ty">netscript</span> tokens build
+
+<span class="cm"># Copy editable components into your repo</span>
+<span class="ty">netscript</span> ui:add data-table
+<span class="ty">netscript</span> ui:add toast
+
+<span class="cm"># Upgrade while keeping local edits intact</span>
+<span class="ty">netscript</span> ui:update</pre>
+        <div style="padding: 12px 18px; border-top: 1px solid #2c2c30; display:flex; flex-wrap:wrap; gap: 8px; background: #1e1e21; margin-top: auto;">
+          <span class="chip">tokens/semantic.tokens.json</span>
+          <span class="chip">fresh-ui.lock.json</span>
+        </div>
+      </div>
+
+      <div class="panel" style="padding: 16px 18px;">
+        <p class="eyebrow">ACCESSIBLE BEHAVIOR</p>
+        <p style="font-size: 15.5px; color: #b4b4b4; margin-top: 6px; line-height: 1.44;">
+          Dialog, Drawer, Combobox, Tabs, and Popover state machines stay maintained in <span class="mono" style="font-size:13.5px; color:#eeeeee;">@netscript/fresh-ui</span> while you edit the markup and CSS.
+        </p>
+      </div>
+    </div>
+
+    <div style="flex: 1; display:grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 16px; min-height: 0;">
+      <div style="border: 1px solid #3a3a3a; background: #1e1e21; display:flex; flex-direction:column; overflow:hidden; min-height:0;">
+        <div style="padding: 8px 14px; border-bottom: 1px solid #313131; display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 12.5px; color:#eeeeee; flex-shrink:0;">
+          <span>Studio Utility</span>
+          <span style="color:#9c9ca6;">Swiss default</span>
+        </div>
+        <div style="flex:1; min-height:0; overflow:hidden; background:#ffffff;">
+          <img src="./assets/studio-utility--light.png" alt="Northwind Orders in Studio Utility" style="width:100%; height:100%; object-fit:cover; object-position:top center; display:block;"/>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #3a3a3a; background: #1e1e21; display:flex; flex-direction:column; overflow:hidden; min-height:0;">
+        <div style="padding: 8px 14px; border-bottom: 1px solid #313131; display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 12.5px; color:#eeeeee; flex-shrink:0;">
+          <span>Cupertino</span>
+          <span style="color:#9c9ca6;">macOS</span>
+        </div>
+        <div style="flex:1; min-height:0; overflow:hidden; background:#f5f5f7;">
+          <img src="./assets/cupertino--light.png" alt="Northwind Orders in Cupertino macOS theme" style="width:100%; height:100%; object-fit:cover; object-position:top center; display:block;"/>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #3a3a3a; background: #1e1e21; display:flex; flex-direction:column; overflow:hidden; min-height:0;">
+        <div style="padding: 8px 14px; border-bottom: 1px solid #313131; display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 12.5px; color:#eeeeee; flex-shrink:0;">
+          <span>Fluent UI</span>
+          <span style="color:#9c9ca6;">Windows 11</span>
+        </div>
+        <div style="flex:1; min-height:0; overflow:hidden; background:#edf3fa;">
+          <img src="./assets/fluent--light.png" alt="Northwind Orders in Fluent UI Windows theme" style="width:100%; height:100%; object-fit:cover; object-position:top center; display:block;"/>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #3a3a3a; background: #1e1e21; display:flex; flex-direction:column; overflow:hidden; min-height:0;">
+        <div style="padding: 8px 14px; border-bottom: 1px solid #313131; display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 12.5px; color:#eeeeee; flex-shrink:0;">
+          <span>Tonal</span>
+          <span style="color:#9c9ca6;">Material 3</span>
+        </div>
+        <div style="flex:1; min-height:0; overflow:hidden; background:#fbf8ff;">
+          <img src="./assets/tonal--light.png" alt="Northwind Orders in Material 3 Tonal theme" style="width:100%; height:100%; object-fit:cover; object-position:top center; display:block;"/>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">07 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 08: AUTH & ENTERPRISE DIRECTORY (LIGHT)                           -->
+<!-- ======================================================================= -->
+<section id="s08" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">IDENTITY AND DIRECTORY</p>
+      <h2 class="h2" style="margin-top: 10px;">Authentication and Active Directory out of the box</h2>
+    </div>
+    <span class="chip">AuthBackendPort + DirectoryPort</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Swap sign-in providers or query corporate Active Directory behind typed ports without rewriting handlers.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>auth/config.ts</span>
+          <span>@netscript/plugin-auth-core</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 15px 18px;"><span class="kw">const</span> config = AuthConfigSchema.<span class="fn">parse</span>({
+  backend: <span class="st">'kv-oauth'</span>,
+  session: { cookieName: <span class="st">'__Host-netscript-auth'</span>, sameSite: <span class="st">'lax'</span> },
+<span class="hl-line">  rateLimit: { customRules: { <span class="st">'/sign-in/*'</span>: { window: <span class="nu">60</span>, max: <span class="nu">10</span> } } },</span>
+});
+
+<span class="kw">const</span> registry = <span class="fn">createAuthBackendRegistry</span>(
+  <span class="kw">new</span> <span class="ty">Map</span>([[config.backend, kvOAuthBackend]]),
+  config.backend,
+);</pre>
+      </div>
+
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>auth/directory.ts</span>
+          <span>@netscript/directory-ldap</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 15px 18px;"><span class="kw">const</span> directory = <span class="kw">await</span> <span class="fn">createLdapDirectoryPort</span>({
+  directoryInstance: <span class="st">'corp-eu'</span>,
+  urls: [<span class="st">'ldaps://dc1.corp.test:636'</span>, <span class="st">'ldaps://dc2.corp.test:636'</span>],
+  baseDn: <span class="st">'DC=corp,DC=test'</span>,
+  bindDn: <span class="st">'CN=svc-directory,OU=ServiceAccounts,DC=corp,DC=test'</span>,
+<span class="hl-line">  bindPasswordFile: <span class="st">'/run/secrets/ldap_bind_password'</span>,</span>
+<span class="hl-line">  tls: { caFile: <span class="st">'/etc/ssl/certs/corp-root-ca.pem'</span> },</span>
+});
+
+<span class="kw">const</span> groups = <span class="kw">await</span> directory.<span class="fn">memberOfAny</span>({
+  user: { directoryInstance: <span class="st">'corp-eu'</span>, immutableId: userGuid },
+  candidateGroupIds: [financeOpsGroupId],
+}, { timeoutMs: <span class="nu">2_000</span> });</pre>
+      </div>
+    </div>
+
+    <div style="flex: 0.96; display:flex; flex-direction:column; gap: 24px;">
+      <div class="panel" style="padding: 26px 28px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <p class="eyebrow" style="color:#202020;">UNIFIED PRINCIPAL BOUNDARY</p>
+        <svg viewBox="0 0 720 264" style="width:100%; height:290px;" role="img" aria-label="AuthBackendPort and DirectoryPort resolving into a single Principal">
+          <rect x="0" y="6" width="240" height="48" fill="#ffffff" stroke="#d9d9d9"/>
+          <text x="16" y="35" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">Better Auth</text>
+
+          <rect x="0" y="66" width="240" height="48" fill="#ffffff" stroke="#d9d9d9"/>
+          <text x="16" y="95" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">KV OAuth2 (14 presets)</text>
+
+          <rect x="0" y="126" width="240" height="48" fill="#ffffff" stroke="#d9d9d9"/>
+          <text x="16" y="155" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">WorkOS SSO</text>
+
+          <rect x="0" y="198" width="240" height="54" fill="#ffffff" stroke="#202020" stroke-width="1.2"/>
+          <text x="16" y="222" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">Active Directory / Samba AD</text>
+          <text x="16" y="242" font-family="Fragment Mono" font-size="11.5" fill="#646464">DirectoryPort</text>
+
+          <path d="M240 30 H282 V90 H322" fill="none" stroke="#202020" stroke-width="1.5"/>
+          <line x1="240" y1="90" x2="322" y2="90" stroke="#202020" stroke-width="1.5"/>
+          <path d="M240 150 H282 V90" fill="none" stroke="#202020" stroke-width="1.5"/>
+          <path d="M240 225 H282 V166 H322" fill="none" stroke="#202020" stroke-width="1.5"/>
+
+          <rect x="322" y="54" width="174" height="148" fill="#202020"/>
+          <text x="340" y="90" font-family="Fragment Mono" font-size="11.5" fill="#b4b4b4">CONTRACT SEAM</text>
+          <text x="340" y="124" font-family="Host Grotesk" font-size="24" font-weight="500" fill="#fcfcfc">Principal</text>
+          <text x="340" y="152" font-family="Fragment Mono" font-size="12" fill="#71d083">roles + scopes</text>
+          <text x="340" y="174" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">redacted spans</text>
+
+          <line x1="496" y1="128" x2="534" y2="128" stroke="#202020" stroke-width="1.5"/>
+          <path d="M534 54 V202" fill="none" stroke="#202020" stroke-width="1.5"/>
+          <line x1="534" y1="54" x2="554" y2="54" stroke="#202020" stroke-width="1.5"/>
+          <line x1="534" y1="128" x2="554" y2="128" stroke="#202020" stroke-width="1.5"/>
+          <line x1="534" y1="202" x2="554" y2="202" stroke="#202020" stroke-width="1.5"/>
+
+          <rect x="554" y="30" width="164" height="48" fill="#ffffff" stroke="#202020"/>
+          <text x="570" y="59" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">Services (RPC)</text>
+
+          <rect x="554" y="104" width="164" height="48" fill="#ffffff" stroke="#202020"/>
+          <text x="570" y="133" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">Fresh Pages</text>
+
+          <rect x="554" y="178" width="164" height="48" fill="#ffffff" stroke="#202020"/>
+          <text x="570" y="207" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020">Plugins &amp; AI</text>
+        </svg>
+      </div>
+
+      <div>
+        <p class="eyebrow" style="color:#202020; margin-bottom: 10px;">SECURITY DEFAULTS</p>
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 174px; font-size: 14px; font-weight: 600; flex-shrink:0;">Encrypted tokens</span>
+            <span style="font-size: 16.5px; color: #404040;">AES-256-GCM at rest, __Host- cookies, and session event streams.</span>
+          </div>
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 174px; font-size: 14px; font-weight: 600; flex-shrink:0;">Zero LDAP injection</span>
+            <span style="font-size: 16.5px; color: #404040;">AST-only LDAP filters, strict LDAPS/StartTLS, and file-based bind secrets.</span>
+          </div>
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 174px; font-size: 14px; font-weight: 600; flex-shrink:0;">AD account fidelity</span>
+            <span style="font-size: 16.5px; color: #404040;">Decodes binary objectGUID, primaryGroupID, and accountExpires fail-closed.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">08 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 09: WORKERS, POLYGLOT TASKS & WORKFLOWS (DARK)                    -->
+<!-- ======================================================================= -->
+<section id="s09" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">BACKGROUND WORKERS</p>
+      <h2 class="h2" style="margin-top: 10px;">Typed jobs, polyglot tasks, and workflows</h2>
+    </div>
+    <span class="chip">@netscript/plugin-workers-core</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Run TypeScript jobs alongside Python, .NET, PowerShell, shell, or compiled binaries under scoped permission presets.
+  </p>
+
+  <div style="display:flex; gap: 34px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <div style="flex: 1; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>workers/jobs/send-receipt.ts</span>
+          <span>typed payload + backoff</span>
+        </div>
+        <pre class="code" style="font-size: 16px; padding: 20px 22px; line-height: 1.66;"><span class="kw">const</span> sendReceipt = <span class="fn">defineJob</span>(<span class="st">'send-receipt'</span>)
+<span class="hl-line">  .<span class="fn">payload</span>(Receipt)</span>
+  .<span class="fn">timeout</span>(<span class="nu">30_000</span>)
+  .<span class="fn">retry</span>(<span class="nu">5</span>, {
+    backoff: <span class="st">'exponential'</span>,
+    delayMs: <span class="nu">1_000</span>,
+    maxDelayMs: <span class="nu">60_000</span>,
+  })
+  .<span class="fn">topic</span>(<span class="st">'workers.mail'</span>)
+  .<span class="fn">handler</span>(<span class="kw">async</span> (ctx) =&gt; {
+    <span class="kw">await</span> mailer.<span class="fn">send</span>(ctx.payload);
+    <span class="kw">return</span> <span class="fn">createSuccessResult</span>({ sent: <span class="kw">true</span> });
+  })
+  .<span class="fn">build</span>();</pre>
+      </div>
+
+      <div style="border: 1px solid #e5484d; padding: 16px 20px; background: #1c1617;">
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <span class="mono" style="font-size: 12.5px; color: #ff9592;">TYPESTATE COMPILE CHECK (OMIT .handler())</span>
+          <span class="chip chip-err">TS2684</span>
+        </div>
+        <p class="mono" style="font-size: 14.5px; color: #eeeeee; margin-top: 10px;">
+          <span class="fn">defineJob</span>(<span class="st">'send-receipt'</span>).<span class="fn">payload</span>(Receipt).<span class="fn">retry</span>(<span class="nu">5</span>).<span class="squiggle">build()</span>;
+        </p>
+      </div>
+    </div>
+
+    <div style="flex: 1; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>workers/tasks/score-risk.ts</span>
+          <span>polyglot task + workflow</span>
+        </div>
+        <pre class="code" style="font-size: 16px; padding: 20px 22px; line-height: 1.66;"><span class="kw">const</span> scoreRisk = <span class="fn">defineTask</span>(<span class="st">'score-risk'</span>)
+<span class="hl-line">  .<span class="fn">runtime</span>(<span class="st">'python'</span>)</span>
+  .<span class="fn">entrypoint</span>(<span class="st">'tasks/score_risk.py'</span>)
+  .<span class="fn">timeout</span>(<span class="nu">30_000</span>)
+  .<span class="fn">retry</span>(<span class="nu">3</span>)
+  .<span class="fn">build</span>();
+
+<span class="kw">const</span> fulfilWorkflow = <span class="fn">defineWorkflow</span>(<span class="st">'fulfil-order'</span>)
+  .<span class="fn">taskStep</span>(<span class="st">'risk'</span>, { taskId: scoreRisk.id })
+  .<span class="fn">jobStep</span>(<span class="st">'receipt'</span>, { jobId: sendReceipt.id })
+  .<span class="fn">build</span>();</pre>
+      </div>
+
+      <div class="panel" style="padding: 18px 22px; display:flex; flex-direction:column; gap: 12px;">
+        <span class="eyebrow">SUPPORTED TASK RUNTIMES</span>
+        <div style="display:flex; flex-wrap:wrap; gap: 10px;">
+          <span class="chip chip-info">python</span>
+          <span class="chip chip-info">dotnet</span>
+          <span class="chip chip-info">deno</span>
+          <span class="chip chip-info">powershell</span>
+          <span class="chip chip-info">shell</span>
+          <span class="chip chip-info">executable</span>
+        </div>
+        <p style="font-size: 15.5px; color: #b4b4b4; line-height: 1.4;">
+          Tasks inherit OpenTelemetry trace context, dead-letter storage, and graceful queue handback on deploy.
+        </p>
+      </div>
+    </div>
+  </div>
+  <span class="folio">09 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 10: DURABLE SAGAS (LIGHT)                                         -->
+<!-- ======================================================================= -->
+<section id="s10" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">DURABLE SAGAS</p>
+      <h2 class="h2" style="margin-top: 10px;">Long-running workflows that undo partial work</h2>
+    </div>
+    <span class="chip">@netscript/plugin-sagas-core</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Model multi-step transactions with durable timers, idempotent event handling, and compensating actions.
+  </p>
+
+  <div style="display:flex; gap: 38px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <div class="code-box" style="flex: 1.08;">
+      <div class="code-head">
+        <span>sagas/order-fulfilment-saga.ts</span>
+        <span>typed state + timers + compensation</span>
+      </div>
+      <pre class="code" style="font-size: 15px; padding: 18px 22px; line-height: 1.62;"><span class="kw">const</span> orderSaga = <span class="fn">defineSaga</span>(<span class="st">'order-fulfilment'</span>)
+  .<span class="fn">state</span>&lt;<span class="ty">OrderState</span>&gt;({ status: <span class="st">'placed'</span> })
+  .<span class="fn">on</span>&lt;<span class="st">'OrderPlaced'</span>, <span class="ty">Placed</span>&gt;(<span class="st">'OrderPlaced'</span>, (saga, event) =&gt; {
+    saga.state.status = <span class="st">'awaiting-payment'</span>;
+<span class="hl-line">    <span class="kw">return</span> [<span class="fn">schedule</span>({ type: <span class="st">'PaymentOverdue'</span>, payload: event.payload }, <span class="st">'15m'</span>)];</span>
+  })
+  .<span class="fn">on</span>&lt;<span class="st">'PaymentReceived'</span>, <span class="ty">Placed</span>&gt;(<span class="st">'PaymentReceived'</span>, (saga) =&gt; {
+    saga.state.status = <span class="st">'paid'</span>;
+    <span class="kw">return</span> [<span class="fn">sagaComplete</span>()];
+  })
+  .<span class="fn">on</span>&lt;<span class="st">'PaymentOverdue'</span>, <span class="ty">Placed</span>&gt;(<span class="st">'PaymentOverdue'</span>, (saga, event) =&gt;
+    saga.state.status === <span class="st">'paid'</span> ? [] :
+      [<span class="fn">sagaCompensate</span>({ type: <span class="st">'ReleaseStock'</span>, payload: event.payload })])
+  .<span class="fn">compensate</span>&lt;<span class="st">'ReleaseStock'</span>, <span class="ty">Placed</span>&gt;(<span class="st">'ReleaseStock'</span>, (saga) =&gt; {
+    saga.state.status = <span class="st">'cancelled'</span>;
+    <span class="kw">return</span> [];
+  })
+  .<span class="fn">build</span>();</pre>
+    </div>
+
+    <div style="flex: 0.92; display:flex; flex-direction:column; gap: 22px;">
+      <div class="panel" style="padding: 26px 28px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span class="eyebrow" style="color:#202020;">EXECUTED LOCAL RUN</span>
+          <span class="chip chip-ok">verified in memory</span>
+        </div>
+
+        <svg viewBox="0 0 680 280" style="width:100%; height:280px;" role="img" aria-label="Order fulfilment saga transitioning from placed to awaiting-payment then either paid or cancelled">
+          <rect x="10" y="106" width="136" height="52" fill="#ffffff" stroke="#202020" stroke-width="1.5"/>
+          <text x="78" y="138" font-family="Fragment Mono" font-size="15" fill="#202020" text-anchor="middle">placed</text>
+
+          <line x1="146" y1="132" x2="236" y2="132" stroke="#202020" stroke-width="1.6"/>
+          <polygon points="236,127 246,132 236,137" fill="#202020"/>
+          <text x="192" y="114" font-family="Fragment Mono" font-size="11.5" fill="#404040" text-anchor="middle">OrderPlaced</text>
+          <text x="192" y="160" font-family="Fragment Mono" font-size="11" fill="#2a7e3b" text-anchor="middle">dup ignored</text>
+
+          <rect x="246" y="106" width="194" height="52" fill="#202020"/>
+          <text x="343" y="138" font-family="Fragment Mono" font-size="15" fill="#fcfcfc" text-anchor="middle">awaiting-payment</text>
+
+          <path d="M343 106 V48 H508" fill="none" stroke="#2a7e3b" stroke-width="1.6"/>
+          <polygon points="508,43 518,48 508,53" fill="#2a7e3b"/>
+          <text x="424" y="38" font-family="Fragment Mono" font-size="11.5" fill="#2a7e3b" text-anchor="middle">PaymentReceived</text>
+          <rect x="518" y="22" width="152" height="52" fill="#f2fbf4" stroke="#2a7e3b" stroke-width="1.5"/>
+          <text x="594" y="54" font-family="Fragment Mono" font-size="15" fill="#2a7e3b" text-anchor="middle">paid</text>
+
+          <path d="M343 158 V224 H508" fill="none" stroke="#0d74ce" stroke-width="1.6" stroke-dasharray="5 3"/>
+          <polygon points="508,219 518,224 508,229" fill="#0d74ce"/>
+          <text x="424" y="212" font-family="Fragment Mono" font-size="11.5" fill="#404040" text-anchor="middle">+15m PaymentOverdue</text>
+          <text x="424" y="246" font-family="Fragment Mono" font-size="11" fill="#0d74ce" text-anchor="middle">ReleaseStock</text>
+          <rect x="518" y="198" width="152" height="52" fill="#f0f7ff" stroke="#0d74ce" stroke-width="1.5"/>
+          <text x="594" y="230" font-family="Fragment Mono" font-size="15" fill="#0d74ce" text-anchor="middle">cancelled</text>
+        </svg>
+
+        <p style="font-size: 16px; color: #555555; line-height: 1.45;">
+          Tested in memory with <span class="mono" style="font-size:14px; color:#202020;">MemoryKvAdapter</span> and <span class="mono" style="font-size:14px; color:#202020;">TestSagaClock</span>. No Docker containers or external workflow servers needed in unit tests.
+        </p>
+      </div>
+
+      <div class="rule-list">
+        <div class="rule-row" style="padding: 12px 0;">
+          <span class="mono" style="width: 170px; font-size: 14px; font-weight: 600; flex-shrink:0;">No Temporal tax</span>
+          <span style="font-size: 16px; color: #404040;">State persists in Deno KV, Redis, or Postgres.</span>
+        </div>
+        <div class="rule-row" style="padding: 12px 0;">
+          <span class="mono" style="width: 170px; font-size: 14px; font-weight: 600; flex-shrink:0;">Deterministic tests</span>
+          <span style="font-size: 16px; color: #404040;">Advance fake clocks by 15 minutes in milliseconds.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">10 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 11: DURABLE STREAMS (NEW, DARK)                                   -->
+<!-- ======================================================================= -->
+<section id="s11" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">DURABLE STREAMS</p>
+      <h2 class="h2" style="margin-top: 10px;">Real-time SSE streams with replay and authorization</h2>
+    </div>
+    <span class="chip">@netscript/plugin-streams-core</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Publish typed change events through epoch-fenced producers, authorize live subscribers, and resume from committed offsets.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <!-- Left: Verified Producer + Consumer Code -->
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>streams/orders-producer.ts</span>
+          <span>Standard Schema + epoch fencing</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="kw">const</span> schema = <span class="fn">defineStreamSchema</span>({
+  order: { schema: Order, type: <span class="st">'order'</span>, primaryKey: <span class="st">'id'</span> },
+});
+
+<span class="kw">const</span> producer = <span class="fn">createDurableStream</span>({
+  streamPath: <span class="st">'/orders/events'</span>, schema,
+<span class="hl-line">  producerId: <span class="st">'orders-service'</span>, initialEpoch: <span class="nu">1</span>,</span>
+});
+
+producer.<span class="fn">upsert</span>(<span class="st">'order'</span>, { id: <span class="st">'SO-10480'</span>, status: <span class="st">'shipped'</span>, total: <span class="nu">342.5</span> },
+  { correlationId: <span class="st">'req-42'</span>, messageId: <span class="st">'order-shipped-10480'</span> });
+<span class="kw">await</span> producer.<span class="fn">flush</span>();</pre>
+      </div>
+
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>client/orders-stream.ts</span>
+          <span>Web, Deno, and React Native consumer</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="kw">const</span> source = <span class="fn">createFetchStreamEventSourceV1</span>({
+  url: <span class="st">'https://api.northwind.test/v1/stream/orders/events?offset=-1'</span>,
+  fetch: (url, init) =&gt; <span class="fn">fetch</span>(url, init),
+  signal: abort.signal,
+<span class="hl-line">  authHeaders: () =&gt; ({ authorization: <span class="st">`Bearer ${token}`</span> }),</span>
+});
+
+<span class="kw">const</span> binding = <span class="fn">bindStreamEventSourceV1</span>({
+  source,
+  <span class="fn">onEvent</span>(e) { <span class="kw">if</span> (e.event === <span class="st">'data'</span>) <span class="fn">applyOrderUpdate</span>(e.payload); },
+});</pre>
+      </div>
+    </div>
+
+    <!-- Right: Durable Stream Architecture & Commit Protocol -->
+    <div class="panel" style="flex: 0.96; padding: 24px 26px; display:flex; flex-direction:column; gap: 18px;">
+      <p class="eyebrow">EPOCH-FENCED PRODUCER TO OFFSET-COMMITTED CONSUMER</p>
+
+      <svg viewBox="0 0 720 296" style="width:100%; height:296px;" role="img" aria-label="Durable stream producer writing to stream log, authorizing proxy streaming data and control frames, consumer resuming from committed offset">
+        <!-- Pipeline row 1 -->
+        <rect x="0" y="16" width="186" height="84" fill="#18181a" stroke="#eeeeee" stroke-width="1.4"/>
+        <text x="14" y="42" font-family="Fragment Mono" font-size="11.5" fill="#70b8ff">PRODUCER</text>
+        <text x="14" y="68" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#eeeeee">Bounded FIFO</text>
+        <text x="14" y="88" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6">256 items / 1 MiB</text>
+
+        <line x1="186" y1="58" x2="230" y2="58" stroke="#eeeeee" stroke-width="1.5"/>
+        <polygon points="230,53 238,58 230,63" fill="#eeeeee"/>
+
+        <rect x="238" y="16" width="212" height="84" fill="#18181a" stroke="#71d083" stroke-width="1.4"/>
+        <text x="252" y="42" font-family="Fragment Mono" font-size="11.5" fill="#71d083">AUTHORIZING PROXY</text>
+        <text x="252" y="68" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#eeeeee">Durable Stream Log</text>
+        <text x="252" y="88" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6">RFC 0009 bearer/cookie</text>
+
+        <line x1="450" y1="58" x2="494" y2="58" stroke="#71d083" stroke-width="1.5"/>
+        <polygon points="494,53 502,58 494,63" fill="#71d083"/>
+
+        <rect x="502" y="16" width="216" height="84" fill="#18181a" stroke="#baa7ff" stroke-width="1.4"/>
+        <text x="516" y="42" font-family="Fragment Mono" font-size="11.5" fill="#baa7ff">CONSUMER</text>
+        <text x="516" y="68" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#eeeeee">Fresh / Native / Deno</text>
+        <text x="516" y="88" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6">re-auth on reconnect</text>
+
+        <!-- Wire frames protocol box -->
+        <rect x="0" y="138" width="718" height="148" fill="#141416" stroke="#313131"/>
+        <text x="18" y="164" font-family="Fragment Mono" font-size="11.5" fill="#9c9ca6">CONTROL-COMMITTED REPLAY PROTOCOL</text>
+
+        <rect x="18" y="182" width="142" height="36" fill="#1d2b3a" stroke="#70b8ff"/>
+        <text x="89" y="205" font-family="Fragment Mono" font-size="12" fill="#70b8ff" text-anchor="middle">event: data #1</text>
+
+        <rect x="172" y="182" width="142" height="36" fill="#1d2b3a" stroke="#70b8ff"/>
+        <text x="243" y="205" font-family="Fragment Mono" font-size="12" fill="#70b8ff" text-anchor="middle">event: data #2</text>
+
+        <rect x="326" y="182" width="194" height="36" fill="#13281d" stroke="#71d083"/>
+        <text x="423" y="205" font-family="Fragment Mono" font-size="12" fill="#71d083" text-anchor="middle">event: control (offset)</text>
+
+        <line x1="520" y1="200" x2="554" y2="200" stroke="#71d083" stroke-width="1.5"/>
+        <polygon points="554,195 562,200 554,205" fill="#71d083"/>
+
+        <rect x="562" y="182" width="138" height="36" fill="#232328" stroke="#eeeeee"/>
+        <text x="631" y="205" font-family="Fragment Mono" font-size="12" fill="#eeeeee" text-anchor="middle">commit + emit</text>
+
+        <text x="18" y="252" font-family="Host Grotesk" font-size="14.5" fill="#b4b4b4">Disconnect before control? Buffered frames drop and reconnect replays from Last-Event-ID.</text>
+        <text x="18" y="274" font-family="Fragment Mono" font-size="11.5" fill="#71d083">No silent loss: producer receipts settle as delivered, rejected, cancelled, or delivery-unknown.</text>
+      </svg>
+
+      <div class="rule-list">
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 170px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Revocable proxy</span>
+          <span style="font-size: 15.5px; color: #b4b4b4;">createNetScriptStreamProxy enforces auth and terminates revoked sessions mid-stream.</span>
+        </div>
+        <div class="rule-row" style="padding: 11px 0;">
+          <span class="mono" style="width: 170px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Socket-free tests</span>
+          <span style="font-size: 15.5px; color: #b4b4b4;">MemoryStreamProducer and inspectStreamTopic test stream contracts without a broker.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">11 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 12: TRIGGERS & NOTIFICATIONS IN 0.0.12 (LIGHT)                    -->
+<!-- ======================================================================= -->
+<section id="s12" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">INGRESS AND MESSAGING</p>
+      <h2 class="h2" style="margin-top: 10px;">Webhooks, schedules, file watches, and notifications</h2>
+    </div>
+    <span class="chip chip-ok">shipped in 0.0.12</span>
+  </div>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>triggers/payments-webhook.ts</span>
+          <span>HMAC + ack before enqueue</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">const</span> paymentReceived = <span class="fn">defineWebhook</span>(
+  <span class="kw">async</span> (event) =&gt; [<span class="fn">enqueueJob</span>(sendReceipt, {
+    payload: Receipt.<span class="fn">parse</span>(event.payload.body),
+    idempotencyKey: event.idempotencyKey,
+  })],
+  { id: <span class="st">'payments'</span>, path: <span class="st">'/webhooks/payments'</span>,
+    verifier: <span class="st">'hmac-sha256'</span>, secretEnv: <span class="st">'PAYMENTS_WEBHOOK_SECRET'</span> },
+);</pre>
+      </div>
+
+      <div class="code-box">
+        <div class="code-head">
+          <span>triggers/nightly-import.ts</span>
+          <span>cron + timezone preview</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">const</span> nightlyImport = <span class="fn">defineScheduledTrigger</span>(
+  <span class="kw">async</span> () =&gt; [<span class="fn">enqueueJob</span>(importOrders, { payload: { source: <span class="st">'nightly'</span> } })],
+  { id: <span class="st">'nightly-import'</span>, cron: <span class="st">'0 2 * * *'</span>, timezone: <span class="st">'Europe/Berlin'</span> },
+);
+<span class="cm">// computeNextFireTimes(nightlyImport, 3) -&gt; 2026-12-15T01:00Z, 16T01:00Z, 17T01:00Z</span></pre>
+      </div>
+
+      <div class="code-box">
+        <div class="code-head">
+          <span>triggers/order-files.ts</span>
+          <span>stability-checked file watch</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">const</span> droppedFiles = <span class="fn">defineFileWatch</span>(
+  <span class="kw">async</span> (event) =&gt; [<span class="fn">enqueueJob</span>(importOrders, { payload: { source: event.payload.path } })],
+  { id: <span class="st">'order-files'</span>, paths: [<span class="st">'/data/inbox'</span>], patterns: [<span class="st">'*.csv'</span>], on: [<span class="st">'create'</span>] },
+);</pre>
+      </div>
+    </div>
+
+    <div style="flex: 0.96; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>notifications/contract.ts</span>
+          <span>@netscript/plugin-notifications-core</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="kw">const</span> orderShipped = <span class="fn">defineNotificationKind</span>({
+  kind: <span class="st">'order.shipped'</span>,
+  category: <span class="st">'orders'</span>,
+  severity: <span class="st">'info'</span>,
+  payload: z.<span class="fn">object</span>({ orderId: z.<span class="fn">string</span>(), carrier: z.<span class="fn">string</span>() }),
+});
+
+<span class="kw">const</span> notifications = <span class="fn">defineNotificationContract</span>({
+  version: <span class="nu">1</span>,
+  categories: {
+<span class="hl-line">    orders: { label: <span class="st">'Orders'</span>, defaultChannels: [<span class="st">'in_app'</span>, <span class="st">'push'</span>] },</span>
+  },
+  kinds: [orderShipped] <span class="kw">as const</span>,
+});</pre>
+      </div>
+
+      <div class="panel" style="flex: 1; display:flex; flex-direction:column; gap: 18px; padding: 22px 24px;">
+        <div>
+          <p class="eyebrow" style="color:#202020; margin-bottom: 12px;">DELIVERY CHANNELS AND GUARANTEES</p>
+          <div style="display:flex; flex-wrap:wrap; gap: 9px;">
+            <span class="chip chip-ok">In-App SSE Inbox</span>
+            <span class="chip chip-info">Web Push (RFC 8291)</span>
+            <span class="chip chip-info">FCM Push</span>
+            <span class="chip">TLS SMTP</span>
+            <span class="chip">Resend</span>
+            <span class="chip">Bird</span>
+            <span class="chip">Twilio SMS</span>
+          </div>
+        </div>
+
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 170px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">Temporal rules</span>
+            <span style="font-size: 16px; color: #404040;">Timezone-aware quiet hours, staffed windows, and clamped TTLs.</span>
+          </div>
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 170px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">Atomic enqueue</span>
+            <span style="font-size: 16px; color: #404040;">Join host Postgres transactions so domain writes and alerts commit together.</span>
+          </div>
+          <div class="rule-row" style="padding: 13px 0;">
+            <span class="mono" style="width: 170px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">Secret isolation</span>
+            <span style="font-size: 16px; color: #404040;">Web processes enqueue alerts without holding VAPID or SMTP credentials.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">12 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 13: MODULAR PLUGINS (BACKEND + UI, DARK)                          -->
+<!-- ======================================================================= -->
+<section id="s13" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">EXTENSIBILITY</p>
+      <h2 class="h2" style="margin-top: 10px;">Plugins that contribute backend and UI</h2>
+    </div>
+    <span class="chip">@netscript/plugin</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    A plugin exports plain data. The host reads that manifest to wire services, Aspire resources, and themed UI zones.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <div style="flex: 1.06; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>plugins/webhooks/plugin.ts</span>
+          <span>@netscript/plugin</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 14px 18px;"><span class="kw">const</span> webhooksPlugin = <span class="fn">definePlugin</span>(<span class="st">'@acme/webhooks'</span>, <span class="st">'1.0.0'</span>)
+  .<span class="fn">withDescription</span>(<span class="st">'Signed outbound webhooks and delivery log.'</span>)
+  .<span class="fn">withService</span>({ name: <span class="st">'webhooks-api'</span>, entrypoint: <span class="st">'services/api/main.ts'</span> })
+<span class="hl-line">  .<span class="fn">withFrontend</span>({ export: <span class="st">'./frontend'</span>, framework: <span class="st">'fresh'</span> })</span>
+  .<span class="fn">build</span>();</pre>
+      </div>
+
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>plugins/webhooks/frontend.ts</span>
+          <span>@netscript/plugin-frontend-core</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">const</span> endpoint = <span class="fn">defineAppDescriptor</span>({
+  id: <span class="st">'webhook-endpoint'</span>, apiMajor: <span class="nu">1</span>,
+  title: <span class="st">'Webhook Endpoint'</span>, zone: <span class="st">'pipeline.inspector.sections/v1'</span>,
+  schema: z.<span class="fn">object</span>({
+    endpointUrl: z.<span class="fn">string</span>().<span class="fn">url</span>().<span class="fn">meta</span>({
+      <span class="st">'x-ns-ui'</span>: { title: <span class="st">'Endpoint URL'</span>, editable: <span class="kw">true</span> },
+    }),
+<span class="hl-line">    apiToken: z.<span class="fn">string</span>().<span class="fn">optional</span>().<span class="fn">meta</span>({</span>
+<span class="hl-line">      <span class="st">'x-ns-ui'</span>: { title: <span class="st">'Signing Secret'</span>, secret: <span class="kw">true</span>, widget: <span class="st">'secret-field'</span> },</span>
+<span class="hl-line">    }),</span>
+  }),
+});
+
+<span class="kw">export default</span> <span class="fn">defineFrontend</span>({
+  pluginKind: <span class="st">'webhooks'</span>, base: <span class="st">'/webhooks'</span>, descriptors: [endpoint],
+  nav: [{ kind: <span class="st">'nav'</span>, id: <span class="st">'webhooks-link'</span>, apiMajor: <span class="nu">1</span>, title: <span class="st">'Webhooks'</span>,
+    zone: <span class="st">'app.nav.sidebar/v1'</span>, label: <span class="st">'Webhooks'</span>, target: { kind: <span class="st">'href'</span>, href: <span class="st">'/webhooks'</span> } }],
+});</pre>
+      </div>
+    </div>
+
+    <div class="panel" style="flex: 0.94; display:flex; flex-direction:column; justify-content:space-between; padding: 26px 28px;">
+      <p class="eyebrow">FOUR TARGETS FROM ONE MANIFEST</p>
+
+      <svg viewBox="0 0 720 400" style="width:100%; height:400px;" role="img" aria-label="Plugin manifest contributing backend, Aspire wiring, host UI zones, and AI panels">
+        <rect x="0" y="132" width="198" height="134" fill="#eeeeee"/>
+        <text x="16" y="162" font-family="Fragment Mono" font-size="11.5" fill="#555555">PLAIN DATA</text>
+        <text x="16" y="192" font-family="Host Grotesk" font-size="21" font-weight="600" fill="#18181a">PluginManifest</text>
+        <text x="16" y="216" font-family="Host Grotesk" font-size="15.5" fill="#404040">+ FrontendEnvelope</text>
+        <text x="16" y="248" font-family="Fragment Mono" font-size="11" fill="#2a7e3b">no code execution</text>
+
+        <path d="M198 199 H228 V44 H256" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+        <path d="M228 148 H256" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+        <path d="M228 250 H256" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+        <path d="M228 199 V356 H256" fill="none" stroke="#eeeeee" stroke-width="1.5"/>
+
+        <rect x="256" y="6" width="462" height="76" fill="#18181a" stroke="#3a3a42" stroke-width="1.2"/>
+        <text x="274" y="33" font-family="Fragment Mono" font-size="12" fill="#9c9ca6">01 / BACKEND AND DATA</text>
+        <text x="274" y="61" font-family="Host Grotesk" font-size="17.5" font-weight="500" fill="#eeeeee">Services, processors, streams, DB migrations</text>
+
+        <rect x="256" y="110" width="462" height="76" fill="#18181a" stroke="#3a3a42" stroke-width="1.2"/>
+        <text x="274" y="137" font-family="Fragment Mono" font-size="12" fill="#9c9ca6">02 / RUNTIME AND ASPIRE</text>
+        <text x="274" y="165" font-family="Host Grotesk" font-size="17.5" font-weight="500" fill="#eeeeee">AppHost wiring, health probes, runtime config</text>
+
+        <rect x="256" y="214" width="462" height="76" fill="#18181a" stroke="#3a3a42" stroke-width="1.2"/>
+        <text x="274" y="241" font-family="Fragment Mono" font-size="12" fill="#9c9ca6">03 / HOST-THEMED UI ZONES</text>
+        <text x="274" y="269" font-family="Host Grotesk" font-size="17.5" font-weight="500" fill="#eeeeee">Sidebar nav, routes, x-ns-ui forms, redacted secrets</text>
+
+        <rect x="256" y="318" width="462" height="76" fill="#18181a" stroke="#3a3a42" stroke-width="1.2"/>
+        <text x="274" y="345" font-family="Fragment Mono" font-size="12" fill="#9c9ca6">04 / GENERATIVE UI AND AI</text>
+        <text x="274" y="373" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#eeeeee">Chat UI, A2UI v1.0 catalogs, sandboxed MCP Apps</text>
+      </svg>
+
+      <p class="mono" style="font-size: 12.5px; color: #9c9ca6;">
+        Secrets stay server-side: browsers receive {"__nsSecretHandle":true,"sentinel":"__NS_REDACTED_SECRET__","isSet":true} instead of raw tokens.
+      </p>
+    </div>
+  </div>
+  <span class="folio">13 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 14: APPLICATION AI ENGINE & IN-PROCESS AGENTS (LIGHT)             -->
+<!-- ======================================================================= -->
+<section id="s14" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">APPLICATION AI ENGINE</p>
+      <h2 class="h2" style="margin-top: 10px;">In-process AI models, tools, and bounded agent loops</h2>
+    </div>
+    <span class="chip">@netscript/ai + @netscript/plugin-ai</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Zero-dependency core with self-registering providers, Standard Schema tool validation, and cancellable agent loops inside your server process.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <!-- Left: Verified Provider + Tool + Bounded Agent Loop -->
+    <div style="flex: 1.06; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>ai/tools/lookup-order.ts</span>
+          <span>@netscript/ai/tools</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">import</span> <span class="st">'@netscript/ai/anthropic'</span>; <span class="cm">// isolated subpath, zero unused SDKs</span>
+<span class="kw">import</span> { createToolRegistry, defineAiTool } <span class="kw">from</span> <span class="st">'@netscript/ai/tools'</span>;
+
+<span class="kw">const</span> lookupOrder = <span class="fn">defineAiTool</span>(<span class="st">'lookup-order'</span>)
+  .<span class="fn">describe</span>(<span class="st">'Find an order by id'</span>)
+  .<span class="fn">parameters</span>({ type: <span class="st">'object'</span>, properties: { orderId: { type: <span class="st">'string'</span> } }, required: [<span class="st">'orderId'</span>] })
+<span class="hl-line">  .<span class="fn">input</span>(z.<span class="fn">object</span>({ orderId: z.<span class="fn">string</span>() }))</span>
+<span class="hl-line">  .<span class="fn">server</span>(({ orderId }) =&gt; ordersApi.<span class="fn">get</span>(orderId));</span></pre>
+      </div>
+
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>ai/agents/support-loop.ts</span>
+          <span>@netscript/ai/agent</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 14px 18px;"><span class="kw">const</span> loop = <span class="fn">createAgentLoop</span>({
+  modelProvider,
+  tools: <span class="fn">createToolRegistry</span>([lookupOrder]),
+<span class="hl-line">  history: <span class="fn">slidingWindowHistory</span>({ maxMessages: <span class="nu">12</span> }),</span>
+});
+
+<span class="kw">for await</span> (<span class="kw">const</span> chunk <span class="kw">of</span> loop.<span class="fn">run</span>({ model: <span class="st">'anthropic:claude-sonnet-5-5'</span>, messages })) {
+  <span class="kw">if</span> (chunk.type === <span class="st">'text'</span>) <span class="fn">streamToClient</span>(chunk.delta);
+  <span class="kw">if</span> (chunk.type === <span class="st">'done'</span>) <span class="fn">recordUsage</span>(chunk.usage);
+}</pre>
+      </div>
+    </div>
+
+    <!-- Right: Providers + In-Process Architecture + MCP Client Pool & Skills -->
+    <div style="flex: 0.94; display:flex; flex-direction:column; gap: 18px;">
+      <div class="panel" style="padding: 22px 26px; display:flex; flex-direction:column; gap: 14px;">
+        <span class="eyebrow" style="color:#202020;">SELF-REGISTERING PROVIDER SUBPATHS</span>
+        <div style="display:flex; flex-wrap:wrap; gap: 8px;">
+          <span class="chip chip-info">@netscript/ai/anthropic</span>
+          <span class="chip chip-info">@netscript/ai/openai-compatible</span>
+          <span class="chip chip-info">@netscript/ai/openrouter</span>
+          <span class="chip chip-info">@netscript/ai/ollama</span>
+          <span class="chip">embeddings + vision</span>
+        </div>
+        <p style="font-size: 15.5px; color: #404040; line-height: 1.44;">
+          Subprocess bundle tests enforce zero cross-provider bleed. Importing <span class="mono" style="font-size:13.5px; color:#202020;">@netscript/ai</span> pulls zero provider SDKs until opted in.
+        </p>
+      </div>
+
+      <div class="panel" style="flex: 1; padding: 22px 26px; background: #ffffff; display:flex; flex-direction:column; gap: 14px;">
+        <span class="eyebrow" style="color:#202020;">SCAFFOLDED BY @NETSCRIPT/PLUGIN-AI</span>
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono" style="width: 162px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">No proxy hop</span>
+            <span style="font-size: 15.5px; color: #404040;">Chat routes, islands, and AbortSignal cancellation run in your own server process.</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono" style="width: 162px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">MCP client pool</span>
+            <span style="font-size: 15.5px; color: #404040;">Bridge internal HTTP or stdio MCP servers via Aspire discovery (<span class="mono" style="font-size:13px;">plugin ai mcp add</span>).</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono" style="width: 162px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">On-demand skills</span>
+            <span style="font-size: 15.5px; color: #404040;">@netscript/ai/skills loads validated SKILL.md playbooks by tag or embeddings.</span>
+          </div>
+          <div class="rule-row" style="padding: 12px 0;">
+            <span class="mono" style="width: 162px; font-size: 13.5px; font-weight: 600; flex-shrink:0;">KV threads</span>
+            <span style="font-size: 15.5px; color: #404040;">Opt-in Deno KV thread store plus sliding-window or token-budget history.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">14 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 15: GENERATIVE UI: A2UI V1.0 & SANDBOXED MCP APPS (NEW, DARK)     -->
+<!-- ======================================================================= -->
+<section id="s15" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">GENERATIVE UI AND SANDBOXING</p>
+      <h2 class="h2" style="margin-top: 10px;">A2UI v1.0 generative interfaces and sandboxed MCP Apps</h2>
+    </div>
+    <span class="chip chip-accent">RFC 0014 / io.modelcontextprotocol/ui</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Let models render rich interactive surfaces in your own design tokens while untrusted MCP App widgets stay locked behind separate CSP sandboxes.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <!-- Left: Verified A2UI Surface Store + Pipeline Architecture -->
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 16px;">
+      <div class="code-box">
+        <div class="code-head">
+          <span>ai/a2ui/order-surface.ts</span>
+          <span>@netscript/ai/a2ui (zero runtime deps)</span>
+        </div>
+        <pre class="code" style="font-size: 14.2px; padding: 15px 18px;"><span class="kw">const</span> store = <span class="fn">createA2uiSurfaceStore</span>();
+
+store.<span class="fn">processMessage</span>({
+  version: <span class="st">'1.0'</span>,
+  createSurface: {
+    surfaceId: <span class="st">'order-status'</span>,
+<span class="hl-line">    catalogId: A2UI_BASIC_CATALOG_ID, <span class="cm">// 18 schemas + 14 ReDoS-safe fns</span></span>
+    components: [{
+      id: <span class="st">'root'</span>, component: <span class="st">'Text'</span>,
+      text: { <span class="st">'@path'</span>: <span class="st">'/label'</span> }, variant: <span class="st">'body'</span>,
+    }],
+    dataModel: { label: <span class="st">'Order SO-10480 shipped'</span> },
+  },
+});</pre>
+      </div>
+
+      <div class="panel" style="flex: 1; padding: 20px 24px; display:flex; flex-direction:column; justify-content:space-between;">
+        <span class="eyebrow">TWO SAFE RENDERING LANES</span>
+        <svg viewBox="0 0 740 236" style="width:100%; height:236px;" role="img" aria-label="A2UI streaming parser feeding host-themed Fresh UI components, and MCP Apps isolated behind proxy and opaque guest CSP sandboxes">
+          <!-- Lane 1: A2UI -->
+          <text x="0" y="16" font-family="Fragment Mono" font-size="11.5" fill="#70b8ff">A2UI V1.0 (HOST-THEMED NATIVE RENDER)</text>
+          <rect x="0" y="28" width="166" height="62" fill="#18181a" stroke="#70b8ff"/>
+          <text x="83" y="55" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#eeeeee" text-anchor="middle">Express Parser</text>
+          <text x="83" y="76" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6" text-anchor="middle">isFinal truncation</text>
+
+          <line x1="166" y1="59" x2="196" y2="59" stroke="#70b8ff" stroke-width="1.4"/>
+          <polygon points="196,54 204,59 196,64" fill="#70b8ff"/>
+
+          <rect x="204" y="28" width="218" height="62" fill="#18181a" stroke="#70b8ff"/>
+          <text x="313" y="55" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#eeeeee" text-anchor="middle">Surface Store + Macros</text>
+          <text x="313" y="76" font-family="Fragment Mono" font-size="10.5" fill="#71d083" text-anchor="middle">host-only data isolation</text>
+
+          <line x1="422" y1="59" x2="452" y2="59" stroke="#70b8ff" stroke-width="1.4"/>
+          <polygon points="452,54 460,59 452,64" fill="#70b8ff"/>
+
+          <rect x="460" y="28" width="278" height="62" fill="#112238" stroke="#3b9eff"/>
+          <text x="599" y="55" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#ffffff" text-anchor="middle">@netscript/fresh-ui/a2ui</text>
+          <text x="599" y="76" font-family="Fragment Mono" font-size="10.5" fill="#70b8ff" text-anchor="middle">Studio / Cupertino / Fluent / Tonal</text>
+
+          <!-- Lane 2: MCP Apps -->
+          <text x="0" y="138" font-family="Fragment Mono" font-size="11.5" fill="#baa7ff">MCP APPS (2026-01-26 SANDBOXED WIDGETS)</text>
+          <rect x="0" y="150" width="196" height="62" fill="#18181a" stroke="#baa7ff"/>
+          <text x="98" y="177" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#eeeeee" text-anchor="middle">Visibility + Bridge</text>
+          <text x="98" y="198" font-family="Fragment Mono" font-size="10.5" fill="#9c9ca6" text-anchor="middle">payload size guards</text>
+
+          <line x1="196" y1="181" x2="226" y2="181" stroke="#baa7ff" stroke-width="1.4"/>
+          <polygon points="226,176 234,181 226,186" fill="#baa7ff"/>
+
+          <rect x="234" y="150" width="222" height="62" fill="#18181a" stroke="#baa7ff"/>
+          <text x="345" y="177" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#eeeeee" text-anchor="middle">Proxy vs Guest CSP</text>
+          <text x="345" y="198" font-family="Fragment Mono" font-size="10.5" fill="#ff9592" text-anchor="middle">separate strict policies</text>
+
+          <line x1="456" y1="181" x2="486" y2="181" stroke="#baa7ff" stroke-width="1.4"/>
+          <polygon points="486,176 494,181 486,186" fill="#baa7ff"/>
+
+          <rect x="494" y="150" width="244" height="62" fill="#221a3b" stroke="#8e77ea"/>
+          <text x="616" y="177" font-family="Host Grotesk" font-size="15.5" font-weight="500" fill="#ffffff" text-anchor="middle">76-Key Host Theme</text>
+          <text x="616" y="198" font-family="Fragment Mono" font-size="10.5" fill="#baa7ff" text-anchor="middle">inherits host CSS vars</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Right: Security & Protocol Guarantees -->
+    <div style="flex: 0.96; display:flex; flex-direction:column; gap: 18px;">
+      <div class="panel" style="flex: 1; padding: 24px 28px; display:flex; flex-direction:column; gap: 16px;">
+        <p class="eyebrow">SECURITY AND WIRE DISCIPLINE</p>
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 15px 0;">
+            <span class="mono" style="width: 190px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Zero secret leaks</span>
+            <span style="font-size: 16px; color: #b4b4b4;">assertNoUnredactedSecrets and origin-checked link policies fail closed before render.</span>
+          </div>
+          <div class="rule-row" style="padding: 15px 0;">
+            <span class="mono" style="width: 190px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">A2UI over MCP</span>
+            <span style="font-size: 16px; color: #b4b4b4;">application/a2ui+json resources plus pure-TS JMESPath transformData and linear-time regexCapture.</span>
+          </div>
+          <div class="rule-row" style="padding: 15px 0;">
+            <span class="mono" style="width: 190px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Caller permissions</span>
+            <span style="font-size: 16px; color: #b4b4b4;">allowedCallers, requiresUserActivation, and filterModelVisibleTools separate model tools from UI actions.</span>
+          </div>
+          <div class="rule-row" style="padding: 15px 0;">
+            <span class="mono" style="width: 190px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Dual CSP builders</span>
+            <span style="font-size: 16px; color: #b4b4b4;">buildProxyCspHeader and buildGuestCspDirectives isolate outer host proxies from opaque guest iframes.</span>
+          </div>
+          <div class="rule-row" style="padding: 15px 0;">
+            <span class="mono" style="width: 190px; font-size: 13.5px; color: #eeeeee; flex-shrink:0;">Transactional macros</span>
+            <span style="font-size: 16px; color: #b4b4b4;">@netscript/ai/a2ui/macros expands reusable UI patterns without exposing host-only state to agents.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">15 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 16: CODING AGENTS & 26-TOOL TELEMETRY MCP (LIGHT)                 -->
+<!-- ======================================================================= -->
+<section id="s16" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">CODING AGENTS AND WORKSPACE MCP</p>
+      <h2 class="h2" style="margin-top: 10px;">A framework coding agents can inspect and verify</h2>
+    </div>
+    <span class="chip chip-ok">26 token-bounded MCP tools</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Running netscript agent init --with-docs gives Claude, Codex, and Gemini version-matched offline docs and live Aspire telemetry.
+  </p>
+
+  <div style="display:flex; gap: 36px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <!-- Left: Live Agent Telemetry Debugging Transcript -->
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 18px;">
+      <div style="border: 1.5px solid #202020; background: #18181a; color: #eeeeee; padding: 24px 26px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px;">
+            <span class="mono" style="font-size: 12.5px; color: #9c9ca6;">LIVE WORKSPACE SESSION (@netscript/mcp)</span>
+            <span class="mono" style="font-size: 12px; color: #71d083; border: 1px solid #2a5a38; background: #13281d; padding: 2px 8px;">Aspire connected</span>
+          </div>
+
+          <p class="mono" style="font-size: 15px; color: #ffffff; margin-bottom: 18px;">&gt; Why did last night's order import fail, and which contract changed?</p>
+
+          <div style="border-left: 2px solid #71d083; padding-left: 16px; display:flex; flex-direction:column; gap: 12px;">
+            <p class="mono" style="font-size: 14px; color: #71d083;">1. list_runs(service: "workers", status: "failed") -&gt; 1 failed run</p>
+            <p class="mono" style="font-size: 14px; color: #70b8ff;">2. get_run(id: "run_01J9...") -&gt; job import-orders</p>
+            <p class="mono" style="font-size: 14px; color: #ff9592;">3. 3 retries exhausted, 1 payload recorded in DeadLetterStorePort</p>
+            <p class="mono" style="font-size: 14px; color: #eeeeee;">4. Correlated OTel span: CSV row 412 missing currency code</p>
+            <p class="mono" style="font-size: 14px; color: #baa7ff;">5. find_guidance("dead letter replay") -&gt; pinned 0.0.12 doc + test recipe</p>
+          </div>
+        </div>
+
+        <p class="mono" style="font-size: 12.5px; color: #9c9ca6; border-top: 1px solid #2c2c30; padding-top: 14px;">
+          Every MCP response enforces token budgets and redacts credentials before entering model context.
+        </p>
+      </div>
+
+      <div class="code-box">
+        <div class="code-head">
+          <span>One-command agent bootstrap</span>
+          <span>verified CLI</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 14px 18px;"><span class="fn">netscript</span> agent init --with-docs  <span class="cm"># installs MCP, rules, and pinned offline docs</span>
+<span class="fn">netscript</span> plugin doctor           <span class="cm"># writes structured diagnostics to .netscript/agent/</span></pre>
+      </div>
+    </div>
+
+    <!-- Right: 4 Architectural Reasons Agents Succeed on NetScript -->
+    <div class="panel" style="flex: 0.96; padding: 26px 28px; background: #ffffff; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <p class="eyebrow" style="color:#202020; margin-bottom: 14px;">WHY AGENTS STAY ACCURATE ON DAY 400</p>
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 176px; font-size: 14px; font-weight: 600; flex-shrink:0;">Pinned offline docs</span>
+            <span style="font-size: 16.5px; color: #404040;">Agents query docs bundled for the workspace's exact version instead of guessing from stale training weights.</span>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 176px; font-size: 14px; font-weight: 600; flex-shrink:0;">Contract split</span>
+            <span style="font-size: 16.5px; color: #404040;">Divide work at the contract boundary so one agent builds services while another builds Fresh screens in parallel.</span>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 176px; font-size: 14px; font-weight: 600; flex-shrink:0;">Live trace access</span>
+            <span style="font-size: 16.5px; color: #404040;">MCP telemetry tools expose real spans, logs, and health states from Aspire without copy-pasting terminal output.</span>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 176px; font-size: 14px; font-weight: 600; flex-shrink:0;">Owned vs generated</span>
+            <span style="font-size: 16.5px; color: #404040;">Manifests and lockfiles tell agents which files belong to your team and which regenerate from schemas.</span>
+          </div>
+        </div>
+      </div>
+
+      <p style="font-size: 15.5px; color: #555555; border-top: 1px solid #efefef; padding-top: 14px;">
+        Works with Claude Code, Codex, Antigravity, Cursor, and any standard MCP client.
+      </p>
+    </div>
+  </div>
+  <span class="folio">16 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 17: ASPIRE TOPOLOGY & DISTRIBUTED TRACES (DARK)                   -->
+<!-- ======================================================================= -->
+<section id="s17" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">OBSERVABILITY</p>
+      <h2 class="h2" style="margin-top: 10px;">Local stack topology and end-to-end traces</h2>
+    </div>
+    <span class="chip">deno task aspire:start</span>
+  </div>
+
+  <div style="display:flex; gap: 32px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <div style="flex: 0.96; border: 1px solid #313131; background: #191919; padding: 22px 24px; display:flex; flex-direction:column; gap: 18px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span class="eyebrow">ASPIRE APPHOST (ILLUSTRATIVE SCAFFOLD)</span>
+        <span class="chip">dynamic ports</span>
+      </div>
+
+      <svg viewBox="0 0 760 540" style="width:100%; height:576px;" role="img" aria-label="Aspire AppHost topology with web app, orders service, streams, triggers, sagas, workers, and backing stores">
+        <text x="0" y="16" font-family="Fragment Mono" font-size="11.5" fill="#8c8c96">WEB AND API RESOURCES (builder.addDenoApp)</text>
+
+        <rect x="0" y="30" width="214" height="82" fill="#1e1e21" stroke="#eeeeee" stroke-width="1.5"/>
+        <rect x="14" y="44" width="7" height="7" fill="#71d083"/>
+        <text x="30" y="52" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">northwind-web</text>
+        <text x="14" y="80" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">Fresh Web UI</text>
+        <text x="14" y="100" font-family="Fragment Mono" font-size="11" fill="#70b8ff">definePage + ui:add</text>
+
+        <line x1="214" y1="71" x2="266" y2="71" stroke="#eeeeee" stroke-width="1.5"/>
+        <polygon points="266,66 274,71 266,76" fill="#eeeeee"/>
+
+        <rect x="274" y="30" width="226" height="82" fill="#1e1e21" stroke="#eeeeee" stroke-width="1.5"/>
+        <rect x="288" y="44" width="7" height="7" fill="#71d083"/>
+        <text x="304" y="52" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">orders /health</text>
+        <text x="288" y="80" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">Orders Service</text>
+        <text x="288" y="100" font-family="Fragment Mono" font-size="11" fill="#70b8ff">RPC, OpenAPI, Outbox</text>
+
+        <line x1="500" y1="71" x2="546" y2="71" stroke="#787882" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <polygon points="546,66 554,71 546,76" fill="#787882"/>
+
+        <rect x="554" y="30" width="206" height="82" fill="#1e1e21" stroke="#3a3a42" stroke-width="1.2"/>
+        <rect x="568" y="44" width="7" height="7" fill="#71d083"/>
+        <text x="584" y="52" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">streams</text>
+        <text x="568" y="80" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">SSE Streams</text>
+        <text x="568" y="100" font-family="Fragment Mono" font-size="11" fill="#9c9ca6">/health/ready</text>
+
+        <line x1="387" y1="112" x2="387" y2="152" stroke="#9c9ca6" stroke-width="1.2" stroke-dasharray="4 3"/>
+        <line x1="120" y1="152" x2="640" y2="152" stroke="#3a3a42" stroke-width="1"/>
+        <line x1="120" y1="152" x2="120" y2="174" stroke="#9c9ca6" stroke-width="1.2"/>
+        <line x1="380" y1="152" x2="380" y2="174" stroke="#9c9ca6" stroke-width="1.2"/>
+        <line x1="640" y1="152" x2="640" y2="174" stroke="#9c9ca6" stroke-width="1.2"/>
+
+        <text x="0" y="142" font-family="Fragment Mono" font-size="11.5" fill="#8c8c96">BACKGROUND PLUGINS (.withReference)</text>
+
+        <rect x="0" y="176" width="234" height="88" fill="#1e1e21" stroke="#3a3a42" stroke-width="1.2"/>
+        <rect x="14" y="190" width="7" height="7" fill="#71d083"/>
+        <text x="30" y="198" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">triggers /health</text>
+        <text x="14" y="226" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">Triggers Ingress</text>
+        <text x="14" y="247" font-family="Fragment Mono" font-size="11" fill="#0bd8b6">webhooks, cron, watch</text>
+
+        <rect x="262" y="176" width="236" height="88" fill="#1e1e21" stroke="#3a3a42" stroke-width="1.2"/>
+        <rect x="276" y="190" width="7" height="7" fill="#71d083"/>
+        <text x="292" y="198" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">sagas /health</text>
+        <text x="276" y="226" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">Saga Orchestrator</text>
+        <text x="276" y="247" font-family="Fragment Mono" font-size="11" fill="#baa7ff">state, timers, undo</text>
+
+        <rect x="526" y="176" width="234" height="88" fill="#1e1e21" stroke="#3a3a42" stroke-width="1.2"/>
+        <rect x="540" y="190" width="7" height="7" fill="#71d083"/>
+        <text x="556" y="198" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">workers /health</text>
+        <text x="540" y="226" font-family="Host Grotesk" font-size="19" font-weight="500" fill="#eeeeee">Workers Runner</text>
+        <text x="540" y="247" font-family="Fragment Mono" font-size="11" fill="#ffa057">deno + python tasks</text>
+
+        <line x1="120" y1="264" x2="120" y2="330" stroke="#3a3a42" stroke-width="1.2"/>
+        <line x1="380" y1="264" x2="380" y2="330" stroke="#3a3a42" stroke-width="1.2"/>
+        <line x1="640" y1="264" x2="640" y2="330" stroke="#3a3a42" stroke-width="1.2"/>
+
+        <rect x="0" y="292" width="320" height="22" fill="#191919"/>
+        <text x="0" y="308" font-family="Fragment Mono" font-size="11.5" fill="#8c8c96">INFRASTRUCTURE AND DASHBOARD</text>
+
+        <rect x="0" y="332" width="234" height="76" fill="#18181a" stroke="#313131"/>
+        <text x="16" y="362" font-family="Fragment Mono" font-size="13" fill="#eeeeee">postgres (or sqlite)</text>
+        <text x="16" y="388" font-family="Host Grotesk" font-size="15" fill="#b4b4b4">Domain, receipts, outbox</text>
+
+        <rect x="262" y="332" width="236" height="76" fill="#18181a" stroke="#313131"/>
+        <text x="278" y="362" font-family="Fragment Mono" font-size="13" fill="#eeeeee">redis / queue</text>
+        <text x="278" y="388" font-family="Host Grotesk" font-size="15" fill="#b4b4b4">KV, queues, saga bus</text>
+
+        <rect x="526" y="332" width="234" height="76" fill="#18181a" stroke="#313131"/>
+        <text x="542" y="362" font-family="Fragment Mono" font-size="13" fill="#eeeeee">aspire dashboard</text>
+        <text x="542" y="388" font-family="Host Grotesk" font-size="15" fill="#b4b4b4">OTLP traces, logs, health</text>
+
+        <rect x="0" y="438" width="760" height="92" fill="#1e1e21" stroke="#313131"/>
+        <text x="18" y="466" font-family="Fragment Mono" font-size="12.5" fill="#eeeeee">aspire/apphost.mts generated from netscript.config.ts and plugin manifests</text>
+        <text x="18" y="492" font-family="Host Grotesk" font-size="14.5" fill="#b4b4b4">Service URLs and DB credentials wire via .withReference(); OTLP comes from Aspire defaults.</text>
+        <text x="18" y="516" font-family="Fragment Mono" font-size="12" fill="#71d083">Inspect runs from CLI or MCP: deno task aspire:otel</text>
+      </svg>
+    </div>
+
+    <div style="flex: 1.04; border: 1px solid #313131; background: #191919; padding: 22px 24px; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+          <span class="eyebrow">EIGHT-SPAN TRACE WATERFALL (ILLUSTRATIVE)</span>
+          <span class="chip">W3C traceparent</span>
+        </div>
+
+        <svg viewBox="0 0 820 388" style="width:100%; height:388px;" role="img" aria-label="Eight-span distributed trace from Fresh checkout to Python task and worker">
+          <line x1="324" y1="18" x2="812" y2="18" stroke="#313131" stroke-width="1"/>
+          <text x="324" y="12" font-family="Fragment Mono" font-size="11" fill="#8c8c96">0 ms</text>
+          <text x="486" y="12" font-family="Fragment Mono" font-size="11" fill="#8c8c96">50 ms</text>
+          <text x="648" y="12" font-family="Fragment Mono" font-size="11" fill="#8c8c96">100 ms</text>
+          <text x="812" y="12" font-family="Fragment Mono" font-size="11" fill="#8c8c96" text-anchor="end">150 ms</text>
+
+          <line x1="324" y1="18" x2="324" y2="380" stroke="#26262a" stroke-width="1"/>
+          <line x1="486" y1="18" x2="486" y2="380" stroke="#26262a" stroke-width="1"/>
+          <line x1="648" y1="18" x2="648" y2="380" stroke="#26262a" stroke-width="1"/>
+          <line x1="812" y1="18" x2="812" y2="380" stroke="#26262a" stroke-width="1"/>
+
+          <text x="0" y="48" font-family="Fragment Mono" font-size="13" fill="#eeeeee">web  POST /orders/SO-10480/confirm</text>
+          <rect x="324" y="34" width="166" height="18" fill="#70b8ff"/>
+          <text x="498" y="48" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">CSRF + form schema</text>
+
+          <line x1="0" y1="68" x2="812" y2="68" stroke="#232328"/>
+          <text x="14" y="92" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ orders  rpc orders.confirm</text>
+          <rect x="346" y="78" width="128" height="18" fill="#baa7ff"/>
+          <text x="482" y="92" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">withAuthz + rate limit</text>
+
+          <line x1="0" y1="112" x2="812" y2="112" stroke="#232328"/>
+          <text x="28" y="136" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ command.execute (atomic tx)</text>
+          <rect x="366" y="122" width="88" height="18" fill="#71d083"/>
+          <text x="462" y="136" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">order, receipt, outbox</text>
+
+          <line x1="0" y1="156" x2="812" y2="156" stroke="#232328"/>
+          <text x="28" y="180" font-family="Fragment Mono" font-size="13" fill="#b4b4b4">└ queue.publish  workers.orders</text>
+          <rect x="454" y="166" width="44" height="18" fill="#3a3a42" stroke="#787882"/>
+          <text x="506" y="180" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">async link, HTTP 303 sent</text>
+
+          <line x1="0" y1="200" x2="812" y2="200" stroke="#232328"/>
+          <text x="14" y="224" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ sagas  order-fulfilment</text>
+          <rect x="498" y="210" width="76" height="18" fill="#baa7ff"/>
+          <text x="582" y="224" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">OrderPlaced + 15m timer</text>
+
+          <line x1="0" y1="244" x2="812" y2="244" stroke="#232328"/>
+          <text x="14" y="268" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ workers  task score-risk [py]</text>
+          <rect x="534" y="254" width="164" height="18" fill="#ffa057"/>
+          <text x="706" y="268" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">python task</text>
+
+          <line x1="0" y1="288" x2="812" y2="288" stroke="#232328"/>
+          <text x="14" y="312" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ workers  job send-receipt</text>
+          <rect x="574" y="298" width="112" height="18" fill="#0bd8b6"/>
+          <text x="694" y="312" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">retry(5), mail</text>
+
+          <line x1="0" y1="332" x2="812" y2="332" stroke="#232328"/>
+          <text x="14" y="356" font-family="Fragment Mono" font-size="13" fill="#eeeeee">└ streams  sse /orders/SO-10480</text>
+          <rect x="686" y="342" width="74" height="18" fill="#70b8ff"/>
+          <text x="768" y="356" font-family="Fragment Mono" font-size="12" fill="#b4b4b4">UI</text>
+        </svg>
+      </div>
+
+      <div style="border-top: 1px solid #313131; padding-top: 14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+          <span class="eyebrow">FAILURE PATH TO DEAD-LETTER STORE</span>
+          <span class="chip chip-err">dlq recorded</span>
+        </div>
+        <svg viewBox="0 0 820 82" style="width:100%; height:82px;" role="img" aria-label="Failing job retries with backoff and records into DeadLetterStorePort">
+          <text x="0" y="20" font-family="Fragment Mono" font-size="12.5" fill="#eeeeee">workers  job import-orders</text>
+          <rect x="324" y="6" width="52" height="16" fill="#e5484d"/>
+          <rect x="412" y="6" width="58" height="16" fill="#e5484d"/>
+          <rect x="530" y="6" width="64" height="16" fill="#e5484d"/>
+          <text x="606" y="19" font-family="Fragment Mono" font-size="12" fill="#ff9592">3 retries + backoff</text>
+
+          <text x="14" y="58" font-family="Fragment Mono" font-size="12.5" fill="#b4b4b4">└ queue.dlq  DeadLetterStorePort</text>
+          <rect x="594" y="44" width="110" height="16" fill="#221a3b" stroke="#baa7ff"/>
+          <text x="712" y="57" font-family="Fragment Mono" font-size="12" fill="#baa7ff">replayable</text>
+        </svg>
+        <p class="mono" style="font-size: 12px; color: #8c8c96;">Drawn from real NetScript span names. Measured local execution spans appear on slide 18.</p>
+      </div>
+    </div>
+  </div>
+  <span class="folio">17 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 18: RUNTIME GUARANTEES & MEASURED REPLAY (LIGHT)                  -->
+<!-- ======================================================================= -->
+<section id="s18" class="light">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">RUNTIME GUARANTEES</p>
+      <h2 class="h2" style="margin-top: 10px;">Built-in operational guarantees</h2>
+    </div>
+    <span class="chip chip-ok">verified local execution</span>
+  </div>
+
+  <div style="display:flex; gap: 38px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <div class="panel" style="flex: 0.98; background: #ffffff; padding: 26px 28px; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <p class="eyebrow" style="color:#202020;">LOST REPLY AFTER COMMIT</p>
+        <div style="display:flex; gap: 44px; align-items: baseline; margin-top: 14px;">
+          <div style="display:flex; align-items:baseline; gap: 10px;">
+            <span class="tnum" style="font-size: 90px; font-weight: 400; line-height: 0.9;">2</span>
+            <span style="font-size: 20px; color: #555555;">attempts</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap: 10px;">
+            <span class="tnum" style="font-size: 90px; font-weight: 400; line-height: 0.9;">1</span>
+            <span style="font-size: 20px; color: #555555;">handler call</span>
+          </div>
+          <div style="display:flex; align-items:baseline; gap: 10px;">
+            <span class="tnum" style="font-size: 90px; font-weight: 400; line-height: 0.9;">0</span>
+            <span style="font-size: 20px; color: #555555;">duplicate writes</span>
+          </div>
+        </div>
+      </div>
+
+      <svg viewBox="0 0 780 186" style="width:100%; height:186px;" role="img" aria-label="First attempt commits then reply lost; retry reads receipt without re-running handler">
+        <line x1="0" y1="44" x2="540" y2="44" stroke="#202020" stroke-width="2"/>
+        <line x1="628" y1="44" x2="770" y2="44" stroke="#ce2c31" stroke-width="2" stroke-dasharray="5 4"/>
+        <rect x="0" y="39" width="10" height="10" fill="#202020"/>
+        <text x="0" y="24" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#202020">Submit</text>
+        <rect x="372" y="38" width="12" height="12" fill="#202020"/>
+        <text x="378" y="24" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#202020" text-anchor="middle">Atomic commit</text>
+        <text x="378" y="72" font-family="Fragment Mono" font-size="12" fill="#555555" text-anchor="middle">1 order, 1 receipt, 1 audit, 1 outbox</text>
+        <rect x="546" y="30" width="76" height="26" rx="2" fill="#fff4f4" stroke="#ce2c31"/>
+        <text x="584" y="47" font-family="Fragment Mono" font-size="11.5" fill="#ce2c31" text-anchor="middle">lost</text>
+
+        <path d="M0 144 H378 V84" fill="none" stroke="#202020" stroke-width="2"/>
+        <polyline points="371,92 378,84 385,92" fill="none" stroke="#202020" stroke-width="2"/>
+        <line x1="378" y1="144" x2="764" y2="144" stroke="#2a7e3b" stroke-width="2"/>
+        <polygon points="764,139 772,144 764,149" fill="#2a7e3b"/>
+        <rect x="0" y="139" width="10" height="10" fill="#202020"/>
+        <text x="0" y="126" font-family="Host Grotesk" font-size="17" font-weight="500" fill="#202020">Retry (same key)</text>
+        <text x="396" y="124" font-family="Host Grotesk" font-size="16" fill="#555555">Read receipt, skip handler</text>
+        <text x="772" y="126" font-family="Fragment Mono" font-size="12.5" fill="#2a7e3b" text-anchor="end">replayed "confirmed"</text>
+      </svg>
+
+      <div style="border-top: 1px solid #e0e0e0; padding-top: 14px; display:flex; flex-direction:column; gap: 10px;">
+        <div style="display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 13px;">
+          <span>command.execute (<span style="color:#ce2c31;">failed / claimed</span>)</span>
+          <span class="tnum" style="color:#555555;">~5 ms (committed)</span>
+        </div>
+        <div style="height: 10px; background: #f6f6f6; border: 1px solid #e0e0e0;"><div style="width: 100%; height: 100%; background: #ce2c31;"></div></div>
+
+        <div style="display:flex; justify-content:space-between; font-family:'Fragment Mono'; font-size: 13px;">
+          <span>command.execute (<span style="color:#2a7e3b;">replayed / replayed</span>)</span>
+          <span class="tnum" style="color:#555555;">~1 ms (0 new writes)</span>
+        </div>
+        <div style="height: 10px; background: #f6f6f6; border: 1px solid #e0e0e0;"><div style="width: 18%; height: 100%; background: #2a7e3b;"></div></div>
+      </div>
+    </div>
+
+    <div style="flex: 1.02; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <p class="eyebrow" style="color:#202020; margin-bottom: 14px;">INCLUDED BY DEFAULT</p>
+        <div class="rule-list">
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Fail-closed auth</span>
+            <p style="font-size: 17.5px; color: #404040;">Services refuse to boot without an auth policy or explicit public reason.</p>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Atomic outbox</span>
+            <p style="font-size: 17.5px; color: #404040;">Domain write, idempotency receipt, audit entry, and outbox commit together.</p>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Ordered shutdown</span>
+            <p style="font-size: 17.5px; color: #404040;">Drains HTTP, workers, queues, and DB in order while preserving retry counts.</p>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Hot runtime config</span>
+            <p style="font-size: 17.5px; color: #404040;">Reload job, saga, trigger, and flag overrides without rebuilding images.</p>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Contract retirement</span>
+            <p style="font-size: 17.5px; color: #404040;">Versioned contract directories return HTTP 410 Gone on retired routes.</p>
+          </div>
+          <div class="rule-row" style="padding: 16px 0;">
+            <span class="mono" style="width: 196px; font-size: 14.5px; font-weight: 600; flex-shrink:0;">Test kits included</span>
+            <p style="font-size: 17.5px; color: #404040;">22 ./testing kits and 5 adapter conformance suites with fake clocks and faults.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span class="folio">18 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 19: THREE-LAYER ARCHITECTURE (DARK)                               -->
+<!-- ======================================================================= -->
+<section id="s19" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">ARCHITECTURE DOCTRINE</p>
+      <h2 class="h2" style="margin-top: 10px;">Three layers for speed today and full control later</h2>
+    </div>
+    <span class="chip">Builders / Factories / Narrow Ports</span>
+  </div>
+  <p class="lede" style="margin-top: 10px;">
+    Start at the fluent builder layer. Drop down one layer for custom wiring or custom backing stores with zero rewrite.
+  </p>
+
+  <div style="display:flex; gap: 38px; margin-top: 26px; flex: 1; align-items: stretch;">
+    <!-- Left: Crisp 3-Layer Stack Visual -->
+    <div style="flex: 1.08; display:flex; flex-direction:column; gap: 18px;">
+      <!-- Layer 3 -->
+      <div style="border: 1.5px solid #eeeeee; background: #1e1e22; padding: 22px 26px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items:center; gap: 12px;">
+            <span class="chip chip-info">LAYER 3</span>
+            <span style="font-size: 23px; font-weight: 500; color: #ffffff;">Fluent Builders and Presets</span>
+          </div>
+          <span class="mono" style="font-size: 12.5px; color: #70b8ff;">80% of application code</span>
+        </div>
+        <p style="font-size: 16.5px; color: #b4b4b4; line-height: 1.44; margin-top: 8px;">
+          Immutable chained calls with typestate compile checks and sensible defaults. Advanced capabilities unfold one .withX() call deeper.
+        </p>
+        <div class="mono" style="font-size: 13px; color: #d8d8dc; margin-top: 10px; border-top: 1px solid #2e2e35; padding-top: 10px;">
+          defineService()  definePage()  defineJob()  defineSaga()  definePlugin()  defineServices()
+        </div>
+      </div>
+
+      <!-- Layer 2 -->
+      <div style="border: 1px solid #46464f; background: #1a1a1d; padding: 22px 26px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items:center; gap: 12px;">
+            <span class="chip chip-accent">LAYER 2</span>
+            <span style="font-size: 23px; font-weight: 500; color: #eeeeee;">Explicit Composition Factories</span>
+          </div>
+          <span class="mono" style="font-size: 12.5px; color: #baa7ff;">custom wiring, no DI magic</span>
+        </div>
+        <p style="font-size: 16.5px; color: #b4b4b4; line-height: 1.44; margin-top: 8px;">
+          Plain constructor injection for bespoke pipelines, process isolation, or selective middleware without decorators or global containers.
+        </p>
+        <div class="mono" style="font-size: 13px; color: #d8d8dc; margin-top: 10px; border-top: 1px solid #2a2a30; padding-top: 10px;">
+          createService()  createContractAuthorizer()  createAuthBackendRegistry()  createDurableStream()
+        </div>
+      </div>
+
+      <!-- Layer 1 -->
+      <div style="border: 1px solid #3a3a42; background: #161618; padding: 22px 26px; flex: 1; display:flex; flex-direction:column; justify-content:space-between;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <div style="display:flex; align-items:center; gap: 12px;">
+            <span class="chip chip-ok">LAYER 1</span>
+            <span style="font-size: 23px; font-weight: 500; color: #eeeeee;">Narrow Ports, Seams, and Conformance Suites</span>
+          </div>
+          <span class="mono" style="font-size: 12.5px; color: #71d083;">zero vendor lock-in</span>
+        </div>
+        <p style="font-size: 16.5px; color: #b4b4b4; line-height: 1.44; margin-top: 8px;">
+          Small TypeScript interfaces backed by ./testing conformance kits. Implement any port for your existing database, queue, or identity store.
+        </p>
+        <div class="mono" style="font-size: 13px; color: #d8d8dc; margin-top: 10px; border-top: 1px solid #26262a; padding-top: 10px;">
+          AuthBackendPort  DirectoryPort  WatchableKv  CacheStore  QueuePort  PushProviderAdapter
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Concrete Drop-Down Progression -->
+    <div style="flex: 0.92; display:flex; flex-direction:column; gap: 18px;">
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>Drop down one layer without rewriting callers</span>
+          <span>same contract</span>
+        </div>
+        <pre class="code" style="font-size: 14.5px; padding: 18px 20px; line-height: 1.62;"><span class="cm">// Layer 3: Full service in one preset call</span>
+<span class="kw">const</span> app = <span class="kw">await</span> <span class="fn">defineService</span>(ordersRouter, {
+  name: <span class="st">'orders'</span>, auth: authPolicy,
+});
+
+<span class="cm">// Layer 2: Step-by-step factory for custom middleware</span>
+<span class="kw">const</span> custom = <span class="kw">await</span> <span class="fn">createService</span>(ordersRouter, config)
+  .<span class="fn">withAuthn</span>({ authenticator })
+  .<span class="fn">withAuthz</span>({ authorizer: <span class="fn">createContractAuthorizer</span>(ordersContract) })
+  .<span class="fn">build</span>(); <span class="cm">// mount in-process or split later</span>
+
+<span class="cm">// Layer 1: Bring your own store behind a narrow port</span>
+<span class="kw">const</span> customStore: <span class="ty">CacheStore</span> = {
+  <span class="fn">get</span>(key) { ... },
+  <span class="fn">set</span>(key, value, ttlMs) { ... },
+  <span class="fn">invalidatePrefix</span>(prefix) { ... },
+};
+<span class="fn">setCacheProvider</span>(<span class="kw">new</span> <span class="ty">CacheQuery</span>(customStore));</pre>
+      </div>
+
+      <div class="panel" style="padding: 18px 22px;">
+        <p class="eyebrow">NO EJECT CLIFF</p>
+        <p style="font-size: 16px; color: #b4b4b4; margin-top: 8px; line-height: 1.46;">
+          You keep the same contracts, telemetry spans, health probes, and tests at every layer. Composition over inheritance across all 46 packages.
+        </p>
+      </div>
+    </div>
+  </div>
+  <span class="folio">19 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 20: WEB STANDARDS & SWAPPABLE ADAPTERS (LIGHT)                    -->
+<!-- ======================================================================= -->
+<section id="s20" class="light" style="justify-content: space-between;">
+  <div>
+    <p class="eyebrow">FOUNDATIONS</p>
+    <h2 class="h2" style="margin-top: 10px;">Web standards, swappable ports, and existing infrastructure</h2>
+    <p class="lede" style="margin-top: 10px;">
+      Handlers use standard Web Platform APIs. Databases, queues, caches, and auth sit behind tested interfaces.
+    </p>
+  </div>
+
+  <div style="display:flex; gap: 38px; margin-top: 22px; align-items: stretch;">
+    <div style="width: 470px; flex-shrink: 0; display:flex; flex-direction:column; gap: 22px;">
+      <div style="border-top: 2px solid #202020; padding-top: 12px;">
+        <p class="eyebrow" style="color:#202020;">WEB PLATFORM APIS</p>
+        <div class="rule-list" style="margin-top: 8px;">
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">Request / FormData</span>
+            <span style="font-size: 16px; color: #555555;">Services, pages, forms</span>
+          </div>
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">WebCrypto</span>
+            <span style="font-size: 16px; color: #555555;">HMAC, OAuth, Web Push</span>
+          </div>
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">Temporal</span>
+            <span style="font-size: 16px; color: #555555;">Queues, auth, quiet hours</span>
+          </div>
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">EventSource / Abort</span>
+            <span style="font-size: 16px; color: #555555;">SSE streams, cancellation</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="border-top: 2px solid #202020; padding-top: 12px;">
+        <p class="eyebrow" style="color:#202020;">OPEN SPECIFICATIONS</p>
+        <div class="rule-list" style="margin-top: 8px;">
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">OpenTelemetry</span>
+            <span style="font-size: 16px; color: #555555;">Traces and span links</span>
+          </div>
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">OpenAPI 3 + DTCG</span>
+            <span style="font-size: 16px; color: #555555;">API docs and Figma tokens</span>
+          </div>
+          <div class="rule-row" style="padding: 10px 0; gap: 14px;">
+            <span class="mono" style="width: 168px; font-size: 14px; font-weight: 600;">Standard Schema</span>
+            <span style="font-size: 16px; color: #555555;">Contracts, jobs, AI tools</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="flex: 1; display:flex; flex-direction:column; gap: 20px;">
+      <div style="border-top: 2px solid #202020; padding-top: 12px;">
+        <p class="eyebrow" style="color:#202020;">SWAPPABLE ADAPTERS</p>
+        <div class="rule-list" style="margin-top: 8px;">
+          <div class="rule-row" style="padding: 11px 0; gap: 18px;">
+            <span class="mono" style="width: 196px; font-size: 14px; font-weight: 600;">Databases</span>
+            <span style="font-size: 17px;">PostgreSQL, SQL Server, MySQL, SQLite (with <span class="mono" style="font-size:14.5px;">db introspect</span>)</span>
+          </div>
+          <div class="rule-row" style="padding: 11px 0; gap: 18px;">
+            <span class="mono" style="width: 196px; font-size: 14px; font-weight: 600;">KV and Cache</span>
+            <span style="font-size: 17px;">Deno KV, Redis, Memory (reactive watch, singleflight, kvdex)</span>
+          </div>
+          <div class="rule-row" style="padding: 11px 0; gap: 18px;">
+            <span class="mono" style="width: 196px; font-size: 14px; font-weight: 600;">Queues and DLQ</span>
+            <span style="font-size: 17px;">RabbitMQ, Redis, Deno KV, PostgreSQL</span>
+          </div>
+          <div class="rule-row" style="padding: 11px 0; gap: 18px;">
+            <span class="mono" style="width: 196px; font-size: 14px; font-weight: 600;">Identity and AD</span>
+            <span style="font-size: 17px;">Better Auth, KV OAuth2, WorkOS, Active Directory, Samba AD</span>
+          </div>
+          <div class="rule-row" style="padding: 11px 0; gap: 18px;">
+            <span class="mono" style="width: 196px; font-size: 14px; font-weight: 600;">Notifications</span>
+            <span style="font-size: 17px;">TLS SMTP, Resend, Bird, Twilio, Web Push, FCM, In-App SSE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="padding: 16px 22px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 10px;">
+          <span class="eyebrow" style="color:#202020;">TOPOLOGY CHOICE</span>
+          <span class="mono" style="font-size: 12.5px; color: #555555;">Same service code in-process or split across containers</span>
+        </div>
+        <svg viewBox="0 0 1120 96" style="width:100%; height:96px;" role="img" aria-label="Single process build() versus split process serve()">
+          <rect x="0" y="6" width="484" height="82" fill="#ffffff" stroke="#202020" stroke-width="1.5"/>
+          <text x="16" y="28" font-family="Fragment Mono" font-size="12.5" fill="#646464">SINGLE PROCESS (.build())</text>
+          <rect x="16" y="38" width="166" height="36" fill="#f6f6f6" stroke="#e0e0e0"/>
+          <text x="99" y="61" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020" text-anchor="middle">Fresh Page</text>
+          <line x1="182" y1="56" x2="262" y2="56" stroke="#202020" stroke-width="1.5"/>
+          <text x="222" y="49" font-family="Fragment Mono" font-size="11" fill="#646464" text-anchor="middle">in-proc</text>
+          <rect x="262" y="38" width="206" height="36" fill="#f6f6f6" stroke="#e0e0e0"/>
+          <text x="365" y="61" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020" text-anchor="middle">Orders ServiceApp</text>
+
+          <text x="527" y="53" font-family="Fragment Mono" font-size="15" fill="#646464" text-anchor="middle">or</text>
+
+          <rect x="570" y="6" width="214" height="82" fill="#ffffff" stroke="#202020" stroke-width="1.5"/>
+          <text x="586" y="28" font-family="Fragment Mono" font-size="12.5" fill="#646464">WEB PROCESS</text>
+          <rect x="586" y="38" width="182" height="36" fill="#f6f6f6" stroke="#e0e0e0"/>
+          <text x="677" y="61" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020" text-anchor="middle">Fresh Page</text>
+
+          <line x1="784" y1="56" x2="866" y2="56" stroke="#202020" stroke-width="1.5" stroke-dasharray="5 3"/>
+          <polygon points="866,51 874,56 866,61" fill="#202020"/>
+          <text x="826" y="48" font-family="Fragment Mono" font-size="11.5" fill="#646464" text-anchor="middle">HTTP/RPC</text>
+
+          <rect x="874" y="6" width="246" height="82" fill="#ffffff" stroke="#202020" stroke-width="1.5"/>
+          <text x="890" y="28" font-family="Fragment Mono" font-size="12.5" fill="#646464">SERVICE (.serve())</text>
+          <rect x="890" y="38" width="214" height="36" fill="#f6f6f6" stroke="#e0e0e0"/>
+          <text x="997" y="61" font-family="Host Grotesk" font-size="16" font-weight="500" fill="#202020" text-anchor="middle">Orders Service</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="padding: 16px 24px; display:grid; grid-template-columns: 1fr 1fr; gap: 36px;">
+    <div>
+      <p class="eyebrow" style="color:#202020;">NO CLOUD ACCOUNT REQUIRED</p>
+      <p style="font-size: 16px; color: #404040; margin-top: 4px;">Introspect existing SQL Server, MySQL, or Postgres databases and deploy standalone Linux or Windows services.</p>
+    </div>
+    <div style="border-left: 1px solid #d9d9d9; padding-left: 32px;">
+      <p class="eyebrow" style="color:#202020;">WEB, MOBILE, AND DESKTOP SDK</p>
+      <p style="font-size: 16px; color: #404040; margin-top: 4px;">Reuse the same typed contracts and streams from Fresh pages, React Native apps, and Deno Desktop windows.</p>
+    </div>
+  </div>
+  <span class="folio">20 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 21: VERIFIED BENCHMARKS & FOOTPRINT (DARK)                        -->
+<!-- ======================================================================= -->
+<section id="s21" class="dark">
+  <div style="display:flex; align-items:baseline; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">BENCHMARKS / POSTGRESQL 18</p>
+      <h2 class="h2" style="margin-top:10px;">Response time, throughput and deployment footprint</h2>
+    </div>
+    <span class="chip">Ryzen 7 255 / Docker</span>
+  </div>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:32px; margin:32px 0 22px; flex:1;">
+    <div class="panel" style="padding:36px; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <p class="eyebrow">Two GET routes / 1 vCPU</p>
+        <h3 style="font-size:32px; font-weight:500; margin:12px 0 4px;">p99 latency at about 500 requests per second</h3>
+        <p style="font-size:18px; color:#b4b4b4;">Read the feed or fetch one record. Shorter bars mean faster responses.</p>
+      </div>
+      <div class="tnum" style="display:grid; gap:25px;">
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>NetScript source</span><span class="mono" style="color:#70b8ff">12.25 ms</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:4.0833%; background:#70b8ff;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>NetScript compiled</span><span class="mono" style="color:#70b8ff">33.52 ms</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:11.1733%; background:#70b8ff;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>Encore.ts</span><span class="mono" style="color:#aaaab3">270.42 ms</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:90.1400%; background:#aaaab3;"></div></div>
+        </div>
+      </div>
+      <div>
+        <table class="tnum" style="border-collapse:collapse; width:100%; text-align:right; font-size:19px;">
+        <tr style="border-bottom:1px solid #38383e;">
+          <th style="padding:14px 0; text-align:left;font-weight:400; color:#b4b4b4; font-size:17px;">One vCPU</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">Peak over 10 s</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">Cold start p50</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">RAM at 50 RPS</th>
+        </tr>
+        <tr style="border-bottom:1px solid #38383e;">
+          <td style="padding:14px 0; text-align:left;">NetScript source</td>
+          <td style="padding:14px 0; ">1,071.8 RPS</td>
+          <td style="padding:14px 0; ">979 ms</td>
+          <td style="padding:14px 0; ">278.5 MiB</td>
+        </tr>
+        <tr style="border-bottom:1px solid #38383e;">
+          <td style="padding:14px 0; text-align:left;">NetScript compiled</td>
+          <td style="padding:14px 0; ">980.2 RPS</td>
+          <td style="padding:14px 0; ">379 ms</td>
+          <td style="padding:14px 0; ">143.6 MiB</td>
+        </tr>
+        <tr style="border-bottom:1px solid #38383e;">
+          <td style="padding:14px 0; text-align:left;">Encore.ts</td>
+          <td style="padding:14px 0; ">609.9 RPS</td>
+          <td style="padding:14px 0; ">170 ms</td>
+          <td style="padding:14px 0; ">61.1 MiB</td>
+        </tr>
+      </table>
+        <p style="font-size:17px; color:#b4b4b4; margin-top:20px; line-height:1.45;">
+          The busiest ten seconds of a 20-minute ramp can include queued requests.
+          The chart above compares response times at the same load.
+        </p>
+      </div>
+    </div>
+    <div class="panel" style="padding:36px; display:flex; flex-direction:column; justify-content:space-between;">
+      <div>
+        <p class="eyebrow">11 application checks / 4 vCPU</p>
+        <h3 style="font-size:32px; font-weight:500; margin:12px 0 4px;">Highest passing rate over 60 seconds</h3>
+        <p style="font-size:18px; color:#b4b4b4;">Reads, writes and rejected requests. Each run had to keep p99 below 100 ms.</p>
+      </div>
+      <div class="tnum" style="display:grid; gap:25px;">
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>NetScript tuned</span><span class="mono" style="color:#71d083">750 RPS</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:93.7500%; background:#71d083;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>NetScript default</span><span class="mono" style="color:#70b8ff">650 RPS</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:81.2500%; background:#70b8ff;"></div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:22px; margin-bottom:10px;">
+            <span>Encore.ts</span><span class="mono" style="color:#aaaab3">450 RPS</span>
+          </div>
+          <div style="height:17px; background:#2d2d33;"><div style="height:100%; width:56.2500%; background:#aaaab3;"></div></div>
+        </div>
+      </div>
+      <div>
+        <p style="font-size:17px; color:#b4b4b4; line-height:1.45; margin-bottom:16px;">
+          Tuning enables auth caching and singleflight. At one vCPU it lowered the passing
+          rate from 175 to 150 RPS. At four it raised the rate from 650 to 750 RPS.
+        </p>
+        <table class="tnum" style="border-collapse:collapse; width:100%; text-align:right; font-size:19px;">
+        <tr style="border-bottom:1px solid #38383e;">
+          <th style="padding:14px 0; text-align:left;font-weight:400; color:#b4b4b4; font-size:17px;">Deployment</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">App + sidecars</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">All images</th>
+          <th style="padding:14px 0; font-weight:400; color:#b4b4b4; font-size:17px;">Idle RAM, total</th>
+        </tr>
+        <tr style="border-bottom:1px solid #38383e;">
+          <td style="padding:14px 0; text-align:left;">NetScript default</td>
+          <td style="padding:14px 0; ">230 MB</td>
+          <td style="padding:14px 0; ">1,168 MB</td>
+          <td style="padding:14px 0; ">394 MiB</td>
+        </tr>
+        <tr style="border-bottom:1px solid #38383e;">
+          <td style="padding:14px 0; text-align:left;">Encore.ts</td>
+          <td style="padding:14px 0; ">701 MB</td>
+          <td style="padding:14px 0; ">1,639 MB</td>
+          <td style="padding:14px 0; ">544 MiB</td>
+        </tr>
+      </table>
+        <p style="font-size:17px; color:#b4b4b4; margin-top:20px; line-height:1.45;">
+          The one-vCPU footprint test counts each image once. Totals include PostgreSQL,
+          the edge proxy and the OpenTelemetry collector.
+        </p>
+      </div>
+    </div>
+  </div>
+  <p style="font-size:16px; color:#9c9ca6;">NetScript 0.0.11-canary.2 and Encore.ts 1.58.10 / Internal tests with different traffic mixes / docs/site/comparisons/_benchmarks-data.ts</p>
+  <span class="folio">21 / 22</span>
+</section>
+
+<!-- ======================================================================= -->
+<!-- SLIDE 22: CLI, DEPLOYMENT & ROADMAP (LIGHT)                             -->
+<!-- ======================================================================= -->
+<section id="s22" class="light" style="justify-content: space-between;">
+  <div style="display:flex; align-items:center; justify-content:space-between;">
+    <div>
+      <p class="eyebrow">CLI, DEPLOYMENT, AND ROADMAP</p>
+      <h2 class="h2" style="margin-top: 10px;">From first scaffold to production</h2>
+    </div>
+    <svg width="42" height="42" viewBox="0 0 32 32" aria-label="NetScript">
+      <path fill="#da291c" d="M0 0h32v32H0z"/>
+      <path fill="#ffffff" d="M8 24V8h4l8 11V8h4v16h-4L12 13v11z"/>
+    </svg>
+  </div>
+
+  <div style="display:flex; gap: 38px; margin-top: 24px; flex: 1; align-items: stretch;">
+    <div style="flex: 1.04; display:flex; flex-direction:column; gap: 20px;">
+      <div class="code-box" style="flex: 1;">
+        <div class="code-head">
+          <span>@netscript/cli (27 commands)</span>
+          <span>verified commands</span>
+        </div>
+        <pre class="code" style="font-size: 15px; padding: 18px 20px; line-height: 1.66;"><span class="cm"># 1. Scaffold the Northwind showcase</span>
+<span class="fn">netscript</span> init northwind --from showcase
+<span class="kw">cd</span> northwind &amp;&amp; <span class="fn">deno</span> task showcase:setup
+
+<span class="cm"># 2. Add a typed service, client, and Fresh page</span>
+<span class="fn">netscript</span> service add --name returns --with-client
+<span class="fn">netscript</span> ui:add page returns --island --client returns
+
+<span class="cm"># 3. Install durable plugins and validate wiring</span>
+<span class="fn">netscript</span> plugin install workers --name workers
+<span class="fn">netscript</span> plugin doctor
+
+<span class="cm"># 4. Connect agents, run Aspire, and build deploy output</span>
+<span class="fn">netscript</span> agent init --with-docs
+<span class="fn">netscript</span> deploy build</pre>
+      </div>
+
+      <div class="panel" style="padding: 18px 22px;">
+        <p class="eyebrow" style="color:#202020; margin-bottom: 12px;">10 DEPLOY TARGETS AND DESKTOP PACKAGING</p>
+        <div style="display:flex; flex-wrap:wrap; gap: 8px;">
+          <span class="chip">Docker</span>
+          <span class="chip">Docker Compose</span>
+          <span class="chip">Kubernetes</span>
+          <span class="chip">Azure ACA</span>
+          <span class="chip">Azure AKS</span>
+          <span class="chip">Azure App Service</span>
+          <span class="chip">Cloud Run</span>
+          <span class="chip">Deno Deploy</span>
+          <span class="chip">Linux systemd</span>
+          <span class="chip">Windows Servy</span>
+          <span class="chip chip-info">Desktop installer</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="flex: 0.96; display:flex; flex-direction:column; justify-content:space-between; gap: 20px;">
+      <div class="panel" style="flex: 1; padding: 28px 30px; background: #ffffff; display:flex; flex-direction:column; justify-content:space-between;">
+        <div>
+          <p class="eyebrow" style="color:#202020;">RELEASE ROADMAP</p>
+
+          <div style="display:flex; flex-direction:column; gap: 30px; margin-top: 26px;">
+            <div style="border-left: 3px solid #2a7e3b; padding-left: 20px;">
+              <div style="display:flex; align-items:center; gap: 12px;">
+                <span class="mono" style="font-size: 20px; font-weight: 600; color: #202020;">0.0.12</span>
+                <span class="chip chip-ok">shipping now</span>
+              </div>
+              <p style="font-size: 17px; color: #404040; margin-top: 8px; line-height: 1.48;">
+                46 JSR packages covering Fresh UI (130 items, 24 presets), contracts, SDK + SWR caching, OpenAPI/Scalar, workers, polyglot tasks, sagas, durable streams, triggers, auth, LDAP, notifications, AI, and 26-tool MCP.
+              </p>
+            </div>
+
+            <div style="border-left: 3px solid #0d74ce; padding-left: 20px;">
+              <div style="display:flex; align-items:center; gap: 12px;">
+                <span class="mono" style="font-size: 20px; font-weight: 600; color: #202020;">0.1.0</span>
+                <span class="chip chip-info">next milestone</span>
+              </div>
+              <p style="font-size: 17px; color: #404040; margin-top: 8px; line-height: 1.48;">
+                Drizzle ORM v1 replacing Prisma 7 (RFC 0019), oRPC v2 and TanStack Query SSR hydration (RFC 0015), and lean runtime defaults.
+              </p>
+            </div>
+
+            <div style="border-left: 3px solid #8d8d8d; padding-left: 20px;">
+              <div style="display:flex; align-items:center; gap: 12px;">
+                <span class="mono" style="font-size: 20px; font-weight: 600; color: #202020;">0.2.0</span>
+                <span class="chip">planned</span>
+              </div>
+              <p style="font-size: 17px; color: #404040; margin-top: 8px; line-height: 1.48;">
+                Full Node 24 and Bun 1.4 runtime portability across core services, workers, and SDK packages (RFC 0018). Fresh 3 (RFC 0017) tracks on its own milestone.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p style="font-size: 15px; color: #646464; border-top: 1px solid #efefef; padding-top: 14px;">
+          Apache 2.0 open source on JSR and GitHub (github.com/rickylabs/netscript).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top: 22px; background: #18181a; color: #eeeeee; padding: 18px 26px; display:flex; align-items:center; justify-content:space-between;">
+    <div style="display:flex; align-items:center; gap: 18px;">
+      <span class="eyebrow" style="color: #9c9ca6;">TRY NORTHWIND</span>
+      <span class="mono" style="font-size: 17.5px; color: #eeeeee;">deno run -A jsr:@netscript/cli@0.0.12 init northwind --from showcase</span>
+    </div>
+    <span class="mono tnum" style="font-size: 13px; color: #8c8c96;">22 / 22</span>
+  </div>
+</section>
+
+</div>
+</body>
+</html>

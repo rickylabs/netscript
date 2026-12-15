@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture and plugins | NetScript</title>
+    <meta
+      name="description"
+      content="An order service can start with the framework defaults. You can change how it handles requests without changing the contract its callers use."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Architecture and plugins</small>
+        <h1>Service configuration</h1>
+        <p>
+          An order service can start with the framework defaults. You can change
+          how it handles requests without changing the contract its callers use.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/reference/plugin/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Service defaults</h2>
+          <p>
+            The
+            <code>defineService</code>
+            preset starts a service from a router and configuration. The preset
+            suits a service that follows the standard middleware order.
+            <a
+              href="https://rickylabs.github.io/netscript/services-sdk/services/"
+            >
+              Service guide ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Middleware order</h2>
+          <p>
+            With
+            <code>createService</code>
+            , you choose which middleware runs first. A quota keyed by account
+            needs the caller’s identity before it can count the request.
+            <a href="https://rickylabs.github.io/netscript/reference/service/">
+              Service builder ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Existing infrastructure</h2>
+          <p>
+            An adapter can implement
+            <code>DirectoryPort</code>
+            against your directory. In a test, use an in-memory implementation
+            of the same interface.
+            <a
+              href="https://rickylabs.github.io/netscript/identity-access/directory/"
+            >
+              Directory adapters ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Plugins</h2>
+          <p>
+            A plugin can add an API and its administration screen to the same
+            application. The notifications plugin also runs a background
+            processor to deliver messages.
+            <a
+              href="https://rickylabs.github.io/netscript/explanation/plugin-system/"
+            >
+              Plugin architecture ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import snapshot from './_pg18.json' with { type: 'json' };
 import {
   BENCHMARK_METHODOLOGY,
   CORE_MYSQL_AND_PG_FRAMEWORKS,
@@ -14,13 +15,13 @@ import {
 } from './_benchmarks-data.ts';
 
 export const layout = 'layouts/base.vto';
-export const title = 'Production & Subsystem Benchmarks';
-export const nav_title = 'Benchmarks (v0.0.11)';
+export const title = 'NetScript benchmarks';
+export const nav_title = 'Benchmarks';
 export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'Empirical 1/2/4 vCPU PG 18 enterprise SLO scaling, 12-framework MySQL/PG baselines, and S1–S11 subsystem telemetry for NetScript v0.0.11-canary.2.';
+  'Compare NetScript, Next.js and Laravel on PostgreSQL with and without application middleware. Inspect throughput, latency, CPU, memory and startup.';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -987,8 +988,13 @@ export default function () {
   ).join('');
 
   return `<div class="ns-bench-page">
-    <h1>Production &amp; subsystem benchmarks</h1>
-    <p class="ns-lede">NetScript <code>v0.0.11-canary.2</code> reaches a <strong>650 RPS</strong> sustained 4-vCPU PostgreSQL 18 enterprise SLO by default (<strong>3.71×</strong> 1v→4v) and <strong>750 RPS</strong> with opt-in <code>AUTH_CACHE</code> + singleflight (<strong>5.00×</strong> 1v→4v) — up <strong>+62.5% / +87.5%</strong> over <code>v0.0.10</code> and <strong>+44% / +67%</strong> over Encore.ts in one-third the stack image footprint, while documenting where native Rust/Go ceilings and lighter ORMs win.</p>
+    <h1>NetScript benchmarks</h1>
+    <link rel="stylesheet" href="/assets/docs/pg18.css">
+    <div id="ns-matrix"></div>
+    <script id="pg18-data" type="application/json">${JSON.stringify(snapshot).replaceAll('<', '\\u003c')}</script>
+    <script defer src="/assets/docs/pg18.js"></script>
+    <h2>Earlier tests with 0.0.11-canary.2</h2>
+    <p class="ns-lede">This earlier workload used two replicas and a gateway. It measured the highest passing load under a latency limit. Its rates use a different method from the 64-connection test above.</p>
 
     <div class="ns-bench-meta-strip">
       <span><strong>Suite</strong> <a href="https://github.com/${
@@ -1143,7 +1149,7 @@ export default function () {
     renderScatterSvg('image')
   }</div>
       </div>
-      <div class="ns-bench-panel__foot" data-twin-ignore>Every point represents the full 1-vCPU CRUD benchmark behind Nginx + k6. Dense clusters omit overlapping static labels—hover or focus any marker for exact numbers.</div>
+      <div class="ns-bench-panel__foot" data-twin-ignore>Each point covers two GET routes on one vCPU behind Nginx. Compare points on the same database. Hover or focus a marker for exact numbers.</div>
     </div>
 
     <h2 id="leaderboard">12-framework leaderboard (MySQL 8.4 &amp; PG 18)</h2>
@@ -1432,7 +1438,7 @@ export default function () {
       </div>
       <div class="ns-bench-trade-card">
         <h3>Encore.ts v1.58.10 (MySQL &amp; Single-Trial Start)</h3>
-        <p>Encore.ts leads tested TypeScript MySQL lanes using raw <code>mysql2</code> (<code>1,475.3 RPS</code> ramp peak), boots in <code>231 ms</code> at <code>67.8 MiB</code> steady RAM, and finished first in the single-run AI starter trial (<code>317.0 s</code>)—while NetScript leads Encore by <strong>1.76×</strong> on core PG 18 CRUD, <strong>2.84×</strong> on S9 PG 18 page reads, and <strong>8.56×</strong> on S3 durable saga throughput.</p>
+        <p>Encore.ts leads tested TypeScript MySQL lanes using raw <code>mysql2</code> (<code>1,475.3 RPS</code> ramp peak), boots in <code>231 ms</code> at <code>67.8 MiB</code> steady RAM, and finished first in the single-run AI starter trial (<code>317.0 s</code>). In the separate PostgreSQL 18 read-only test at about 500 RPS, p99 was <code>12.25 ms</code> for NetScript source and <code>270.42 ms</code> for Encore.ts. The S9 page read and S3 durable saga tests measure individual subsystems.</p>
       </div>
       <div class="ns-bench-trade-card">
         <h3>.NET 9 ASP.NET Core &amp; EF Core 9</h3>

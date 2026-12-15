@@ -1,0 +1,158 @@
+# NetScript 0.0.12 Technical Presentation
+
+## Interactive tour
+
+Open [the landing page](index.html) from a local checkout. The pages share the
+fonts in `docs/site/assets/fonts` and the Northwind captures in this directory.
+The prototype runs without a server. Documentation links open the published manual.
+
+### Interactive examples
+
+[Receipt delivery](index.html#jobs) uses the worker package’s retry calculation.
+Send a receipt, let the first two attempts fail, then select **Accept mail**.
+The clock and mail transport are simulated. The browser sends no email.
+
+[Stream replay](index.html#streams) simulates a consumer with a saved offset.
+Send 43 and disconnect after it arrives. Send 44 and 45 while offline.
+Reconnect, then repeat with **Save 43** before disconnecting. Watch which
+update the browser receives first. The numbers stand in for opaque offsets.
+
+**Watch example** plays the five [Figma Motion timelines](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=51-3147).
+The browser draws the same vector layers and plays the same keyframes from
+[sequence.js](brand/sequence.js). Reduced motion starts on a paused frame.
+
+### Earlier glass prototype
+
+Open the [original walkthrough](tour/index.html) to inspect the full annotated source.
+
+Select **In process**, **HTTP**, **Background jobs** or **Event driven** under
+the N. The glass layers open as the order service splits into separate processes.
+The motion control pauses the canvas. The page respects reduced motion.
+
+Hover over `get` in [the SDK call](tour/index.html#code) to see the required
+`region` and the return type. On a phone, tap the symbol. With a keyboard, focus
+the example, step through symbols with the left and right arrows and press Escape
+to close the tooltip. Copy preserves the original line breaks.
+
+The examples are read-only. The build asks the TypeScript language service for
+Quick Info using declarations from this workspace. The [example context](../../tools/docs-site/tour/context.ts)
+supplies partial types for the application router, mailer, components and model
+provider. The browser receives the syntax ranges, signatures and descriptions.
+
+In [checkout](tour/index.html#workflow), switch between payment and expiry.
+The highlighted handler follows the selected event. The compensation in this
+example marks an order cancelled. An inventory service would have to release the
+stock. Select a row in the [trace](tour/index.html#inspect) to inspect its time
+range. The eight spans illustrate a request and the work that follows it.
+
+The [browser examples](../../tools/docs-site/tour/examples.ts) use fixed fixtures.
+The tool registry filters orders by session. The authorizer checks the caller’s
+role. The checkout buttons call saga handlers with payment or timeout messages.
+The cache starts 100 reads against a controlled loader. The page illustrates
+queueing, webhook delivery, stream replay, plugin installation and job retries.
+No external services run.
+
+The [OpenAPI document](tour/orders.openapi.json) comes from the order confirmation
+contract. The generator makes an in-memory request to the service’s spec handler.
+
+### Benchmarks
+
+[Charts](index.html#bench) opens on correct responses per second at 64 connections.
+Choose a workload, then move across the plot or select a CPU label. Each series
+uses its own measured points. A missing observation breaks the line.
+
+In **List**, expand an implementation to inspect its latency distribution,
+CPU use during and after the request window, idle and peak memory, cold and warm
+starts or image footprint. Keep the same CPU budget when switching views.
+A screening run does not establish a ranking.
+
+[Capacity](tour/benchmarks.html#tests), [joined reads](tour/benchmarks.html#join)
+and [deployment](tour/benchmarks.html#build) use separate historical workloads.
+The [comparison](tour/benchmarks.html#paired) shows the provider of each feature
+in each test implementation. Choose a row in the matrix to inspect it beside NetScript.
+
+The importer accepts only protocol 2.2.0 and the specified PostgreSQL workloads.
+It groups results by workload, cohort, CPU budget, variant and evidence stage. Screening shows medians and
+ranges without rankings. Preview builds stay out of the released comparisons.
+
+### Rebuild and verify
+
+Run from the repository root. Pass the generated benchmark index as the final
+argument to the importer. Append `--check` to any generator to verify its output without writing it.
+
+```sh
+deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
+deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json
+deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
+deno run --frozen --allow-read=docs --allow-write=NetScript-review.html tools/docs-site/tour/build-offline.ts NetScript-review.html
+```
+
+The generated browser bundle uses the same service authorizer as the server.
+Keep [the dependency notices](tour/editor-notices.txt) with the tour.
+
+### Design references
+
+The [current website](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=40-1561)
+and [interactive benchmarks](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=54-3148)
+share the NetScript brand file. See the [review tasks](interaction-design.md) for
+the intended interaction and the limits of the examples. The earlier
+[landing frame](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr?node-id=944-3027)
+supplies the foundation for the code samples.
+
+The [workflow](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr?node-id=982-2330)
+keeps the original saga, receipt job and Python task. The service tabs preserve
+the CRUD contract, rate limit, Fresh form and directory adapter. The SDK splits
+the bearer contribution and query setup across two tabs. The tool checks the
+signed-in customer and the cache uses a separate key for each account. The
+[trace](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr?node-id=968-1759)
+uses the operation order and timeline from the design.
+
+The earlier charts use a static snapshot of [the comparison data](../site/comparisons/_benchmarks-data.ts).
+For total deployment sizes, sum the unique image byte counts from the pinned
+[footprint files](https://github.com/rickylabs/laravel-framework-benchmarking-2026/tree/8956a0abea5a55dec77768ad5c40d03fbc254448/results/enterprise/footprint)
+before converting to decimal MB. Add the reported shared infrastructure idle RAM
+to the deployment idle RAM. Check the run ID and the conformance results before
+updating the chart. For current screening results, verify the workload, release track, cohort,
+CPU budget and evidence in [the importer](../../tools/docs-site/pg18-report.ts).
+
+## Keynote
+
+This directory holds the canonical 22-slide presentation for NetScript `0.0.12`:
+
+- `netscript-keynote.pdf`: Rendered 1920x1080 22-page PDF.
+- `deck.html`: Self-contained HTML/SVG source using relative paths to `../site/assets/fonts/` and `./assets/`.
+- `assets/`: Cropped PNG captures of the shipped Northwind Orders showcase across four design languages (`Studio Utility`, `Cupertino`, `Fluent UI`, and `Tonal`).
+
+## Slide order
+
+1. Cover: NetScript 0.0.12
+2. The Gap in TypeScript
+3. Northwind Showcase
+4. Shared Schemas from Service to Page
+5. Typed SDK Clients and Stampede-Proof Caching
+6. OpenAPI, Interactive Scalar Docs, and Standard Schema
+7. Four Native Design Languages, Same Codebase
+8. Authentication and Active Directory
+9. Typed Jobs, Polyglot Tasks, and Workflows
+10. Durable Sagas
+11. Real-Time SSE Streams with Replay and Authorization
+12. Webhooks, Schedules, File Watches, and Notifications (0.0.12)
+13. Plugins Contributing Backend and UI
+14. In-Process AI Models, Tools, and Bounded Agent Loops
+15. A2UI v1.0 Generative Interfaces and Sandboxed MCP Apps
+16. Workspace Tooling for Coding Agents (26-Tool MCP)
+17. Local Stack Topology and End-to-End Traces
+18. Built-in Operational Guarantees
+19. Three-Layer Architecture (Builders, Factories, Narrow Ports)
+20. Web Standards, Swappable Ports, and Existing Infrastructure
+21. Response Time, Throughput and Deployment Footprint
+22. CLI, Deployment, and Release Roadmap (`0.0.12` -> `0.1.0` -> `0.2.0`)
+
+## Sources of truth
+
+- Design language: `docs/design-system/themes/studio/DESIGN.md`
+- Architecture doctrine: `docs/architecture/doctrine/`
+- Historical benchmarks use `docs/site/comparisons/_benchmarks-data.ts`. The paired feature matrix uses the PG18 index described above.
+- Showcase UI captures: `docs/site/assets/design-system/`
+- Interactive TypeScript excerpts use the application types in `tools/docs-site/tour/context.ts`. The deck contains shorter excerpts.
