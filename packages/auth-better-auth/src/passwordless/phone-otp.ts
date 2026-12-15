@@ -1,5 +1,5 @@
 /**
- * Hardened NetScript Phase 2A wrapper around `better-auth`'s `phoneNumber` plugin
+ * Hardened NetScript wrapper around `better-auth`'s `phoneNumber` plugin
  * (RFC 0022 §4.2–§4.3).
  *
  * - Requires explicit `acknowledgeUpstreamPlaintextPhoneOtp: true` acknowledging that
@@ -35,7 +35,7 @@ import {
   validatePhoneCountryPolicy,
 } from './utils.ts';
 
-/** Create a hardened NetScript Phase 2A phone-OTP {@linkcode BetterAuthPlugin} over Layer 1 `SmsTransportLike`. */
+/** Create a hardened NetScript phone-OTP {@linkcode BetterAuthPlugin} over Layer 1 `SmsTransportLike`. */
 export function createNetscriptPhoneOtpPlugin(
   options: NetscriptPhoneOtpPluginOptions,
 ): BetterAuthPlugin {

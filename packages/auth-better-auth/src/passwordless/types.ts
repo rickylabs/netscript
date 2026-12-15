@@ -279,7 +279,7 @@ export type PhoneCountryPolicy =
     readonly deniedDialPrefixes?: readonly string[];
   };
 
-/** Options constructing {@linkcode createNetscriptPhoneOtpPlugin} (RFC 0022 Phase 2A). */
+/** Options constructing {@linkcode createNetscriptPhoneOtpPlugin} (RFC 0022). */
 export type NetscriptPhoneOtpPluginOptions =
   & PhoneCountryPolicy
   & {
@@ -293,7 +293,7 @@ export type NetscriptPhoneOtpPluginOptions =
     readonly backgroundTaskHandler?: BackgroundTaskHandler;
     readonly allowAwaitedDispatch?: boolean;
     /**
-     * Mandatory explicit acknowledgement for Phase 2A over `better-auth@1.7.28`/`1.7.29`:
+     * Mandatory explicit acknowledgement when wrapping `better-auth@1.7.28`/`1.7.29`:
      * upstream `phoneNumber` persists `${code}:0` in plaintext in `authVerification` BEFORE
      * invoking any send callback. Construction throws unless explicitly acknowledged.
      */
