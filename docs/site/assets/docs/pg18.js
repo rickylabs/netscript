@@ -91,76 +91,102 @@
       root.dataset.layout = state.layout;
       // The endpoints are observed medians, including total simultaneous memory.
       // Do not sum independent percentiles or per-container peaks.
-      function pairedChart(items) {
-        const defs = pair.slice(0, 2);
-        const points = items.map((c) => defs.map(([id, , , d]) => statFor(c, id)?.[0] / d));
-        const bound = Math.max(
-          1e-6,
-          ...items.flatMap((c) => defs.map(([id, , , d]) => statFor(c, id)?.[2] / d)).filter(
-            Number.isFinite,
+      function axisMax(n) {
+        const order = 10 ** Math.floor(Math.log10(Math.max(1e-6, n) / 4));
+        return 4 * order * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10]
+          .find((s) => 4 * s * order >= n);
+      }
+      function pairedChart(items, cohortRows) {
+        if (!items.length) return '';
+        const unit = pair[0][2];
+        const sizes = view === '4';
+        const titles = view === '3' ? ['Cold', 'Warm'] : ['Application', 'Total'];
+        // Use one origin and one scale, including the separately labelled preview.
+        // Only startup draws the observed ranges, so only it needs the maximum endpoint.
+        const max = Math.max(
+          0,
+          ...cohortRows.flatMap((c) =>
+            pair.map(([k, , , d]) => (statFor(c, k)?.[view === '3' ? 2 : 0] ?? 0) / d)
           ),
         );
+        const bound = axisMax(max);
         const scale = (n) => 100 * n / bound;
-        const unit = defs[0][2];
-        const title = view === '3' ? ['Cold', 'Warm'] : ['Application', 'Total'];
-        const rows = items.map((c, j) => {
-          const paint = c.id === 'netscript'
-            ? '#ff7853'
-            : c.variant === 'preview'
-            ? '#bbadff'
-            : '#e0e5ec';
-          const count = repeated(c) ? 30 : c.count;
-          const [a, b] = points[j];
-          const color = 'style="--series:' + paint + '"';
-          const labels = defs.map(([id, , , d, dp]) => {
-            const s = statFor(c, id);
-            return '<span>' + (s
-              ? fmt(s[0] / d, dp) + ' ' + unit + (count > 1
-                ? '<small>' + fmt(s[1] / d, dp) + ' – ' + fmt(s[2] / d, dp) + '</small>'
-                : '')
-              : 'Not measured') +
-              '</span>';
-          }).join('');
-          let art = '';
+        const active = items.find((c) => c.id === state.focus) || items[0];
+        const name = (c) => c.variant === 'preview' ? 'NetScript 0.1.0 preview' : c.label;
+        const compact = (c) =>
+          ({
+            netscript: 'NetScript',
+            nextjs: 'Next.js',
+            'netscript-preview': 'Preview',
+            'laravel-fpm': 'Laravel FPM',
+            'laravel-octane': 'Laravel Octane',
+          })[c.id] || name(c);
+        const trialCount = (c) =>
+          repeated(c) ? '30 starts each' : c.count + (c.count === 1 ? ' trial' : ' trials');
+        const show = (c, detail) =>
+          pair.map(([id, , , d, dp], i) => {
+            const stat = statFor(c, id);
+            const median = stat ? fmt(stat[0] / d, dp) + ' ' + unit : 'Not measured';
+            if (!detail) return titles[i] + ' ' + median;
+            const range = stat && (repeated(c) || c.count > 1)
+              ? fmt(stat[1] / d, dp) + ' – ' + fmt(stat[2] / d, dp)
+              : '';
+            return '<div><span>' + titles[i] + '</span><strong>' + median +
+              '</strong><small>' + range + '</small></div>';
+          }).join(detail ? '' : ', ');
+        const rows = items.map((c) => {
+          const [a, b] = pair.map(([id, , , d]) => statFor(c, id)?.[0] / d);
+          let art = '<span class="pg-null">Not measured</span>';
           if (Number.isFinite(a) && Number.isFinite(b)) {
             const w = scale(a), end = scale(b);
-            if (view === '4') {
-              art = '<div class="pg-squares"><i style="width:' + Math.sqrt(end) * 10 +
-                '%"></i><b style="width:' + Math.sqrt(w) * 10 + '%"></b></div>';
+            if (sizes) {
+              // For square glyphs, area encodes bytes. Both sides share the same denominator.
+              art = '<span class="pg-squares"><i style="width:' + Math.sqrt(end) * 10 +
+                '%"></i><b style="width:' + Math.sqrt(w) * 10 + '%"></b></span>';
             } else if (view === '3') {
-              art = '<div class="pg-starts">' + defs.map(([id], i) => {
+              art = '<span class="pg-starts">' + pair.map(([id]) => {
                 const [med, lo, hi] = statFor(c, id);
-                return '<div><i style="left:' + scale(lo) + '%;width:' + (scale(hi) - scale(lo)) +
-                  '%"></i><b style="left:' + scale(med) + '%" aria-label="' + title[i] +
-                  '"></b></div>';
-              }).join('') + '</div>';
+                return '<span><i style="left:' + scale(lo) + '%;width:' + (scale(hi) - scale(lo)) +
+                  '%"></i><b style="left:' + scale(med) + '%"></b></span>';
+              }).join('') + '</span>';
             } else if (view === '1') {
-              art = '<div class="pg-stack"><i style="width:' + end + '%"></i><b style="width:' + w +
-                '%"></b></div>';
+              art = '<span class="pg-stack"><i style="width:' + end + '%"></i><b style="width:' +
+                w +
+                '%"></b></span>';
             } else {
-              art = '<div class="pg-between"><em style="left:' + Math.min(w, end) + '%;width:' +
+              art = '<span class="pg-between"><em style="left:' + Math.min(w, end) + '%;width:' +
                 Math.abs(w - end) + '%"></em><i style="left:' + end + '%"></i><b style="left:' + w +
-                '%"></b></div>';
+                '%"></b></span>';
             }
           }
-          return '<div class="pg-range" ' + color + '><div class="pg-label">' +
-            escape(c.variant === 'preview' ? 'NetScript 0.1.0 preview' : c.label) + '<small>' +
-            count + (repeated(c) ? ' starts' : count === 1 ? ' trial' : ' trials') +
-            '</small></div>' + art + '<div class="pg-values">' + labels + '</div></div>';
+          const content = '<span class="pg-label">' + escape(compact(c)) +
+            '</span><span class="pg-instrument" aria-hidden="true">' + art + '</span>';
+          if (items.length === 1) return '<div class="pg-range">' + content + '</div>';
+          return '<button type="button" class="pg-range" data-pg="focus" value="' +
+            escape(c.id) + '" aria-pressed="' + (active === c) + '" aria-label="' +
+            escape(name(c) + ', ' + trialCount(c) + ', ' + show(c, false)) + '">' +
+            content + '</button>';
         }).join('');
-        return '<div class="pg-pairs' + (view === '4' ? ' sizes' : '') +
-          '"><div class="pg-scope"><span>' + title[0] + '</span><span>' + title[1] +
-          '</span></div>' + rows + '</div>';
+        const ruler = sizes ? '' : '<div class="pg-ruler" aria-hidden="true">' +
+          [0, 1, 2, 3, 4].map((n) =>
+            '<span style="left:' + n * 25 + '%">' + fmt(bound * n / 4, 3) + '</span>'
+          ).join('') + '</div>';
+        const hue = active.variant === 'preview' ? '#b4abff' : 'var(--accent)';
+        return '<div class="pg-pairs" style="--active:' + hue + '">' +
+          '<div class="pg-label">' + escape(name(active)) + '<small>' + trialCount(active) +
+          '</small></div><div class="pg-values">' + show(active, true) +
+          '</div><div class="pg-board' + (sizes ? ' sizes' : '') + '">' +
+          ruler + rows + '</div></div>';
       }
       let nextId = 0;
       // Use separate scales for each measure. Split a series at every missing cell.
-      function graphics(cohort, stage, track) {
+      function graphics(cohort, stage, track, cohortRows) {
         const uid = 'ns-fill-' + (++nextId);
         const preview = track === 'preview';
         const pool = (preview ? report.preview : report.cells).filter((c) =>
           c.mode === mode && c.stage === stage && c.cohort === cohort && c.variant === track
         );
-        if (view !== '0') return pairedChart(pool.filter((c) => c.cpu === cpu));
+        if (view !== '0') return pairedChart(pool.filter((c) => c.cpu === cpu), cohortRows);
         const budgets = ['1', '2', '4'];
         const ids = [...new Set(pool.map((c) => c.id))];
         const series = ids.map((id, j) => {
@@ -182,9 +208,7 @@
         const value = (c) => c && statFor(c, key)?.[0] / d;
         const valid = (x) => Number.isFinite(x);
         const cap = Math.max(1e-6, ...pool.map(value).filter(valid));
-        const order = 10 ** Math.floor(Math.log10(cap / 4));
-        const ceiling = 4 * order *
-          [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10].find((s) => 4 * s * order >= cap);
+        const ceiling = axisMax(cap);
         const x = [0, 100 / 3, 100], y = (n) => 100 - 100 * n / ceiling;
         const sel = budgets.indexOf(cpu);
         const active = series.find((s) => s.id === state.focus) || series[0];
@@ -370,10 +394,14 @@
         return '<div class="pg-sub"><strong>' + views[view][1] + '</strong><span>' +
           escape(all[0].stage === 'screening' ? 'Screening' : 'Confirmation') + ' / ' +
           escape(variant) + '</span></div>' +
-          (grid ? graphics(all[0].cohort, all[0].stage, variant) : top + rows.map(row).join('')) +
+          (grid
+            ? graphics(all[0].cohort, all[0].stage, variant, all)
+            : top + rows.map(row).join('')) +
           (upcoming.length
             ? '<div class="pg-preview">Upcoming in 0.1.0 <span>RFC 0019 + oRPC v2 + Hono spike. Unreleased.</span></div>' +
-              (grid ? graphics(all[0].cohort, all[0].stage, 'preview') : upcoming.map(row).join(''))
+              (grid
+                ? graphics(all[0].cohort, all[0].stage, 'preview', all)
+                : upcoming.map(row).join(''))
             : '') +
           '<div class="pg-foot">' + escape(key.split(' / ')[0]) + ' · ' +
           escape(report.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC</div>';

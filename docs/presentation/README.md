@@ -61,6 +61,11 @@ contract. The generator makes an in-memory request to the service’s spec handl
 Choose a workload, then move across the plot or select a CPU label. Each series
 uses its own measured points. A missing observation breaks the line.
 
+Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
+to read its values and trial ranges. Within each of these charts, the release
+and preview plots use the same scale. In **Images**, the area of a square
+represents the size in MiB. The outer square includes shared services.
+
 In **List**, expand an implementation to inspect its latency distribution,
 CPU use during and after the request window, idle and peak memory, cold and warm
 starts or image footprint. Keep the same CPU budget when switching views.
@@ -95,7 +100,10 @@ Keep [the dependency notices](tour/editor-notices.txt) with the tour.
 
 The [current website](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=40-1561)
 and [interactive benchmarks](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=54-3148)
-share the NetScript brand file. See the [review tasks](interaction-design.md) for
+share the NetScript brand file. The 1 vCPU example includes
+[application costs](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=66-3147)
+and [run details](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=58-3274).
+See the [review tasks](interaction-design.md) for
 the intended interaction and the limits of the examples. The earlier
 [landing frame](https://www.figma.com/design/pGRLnkPPRZJZy74evNcQBr?node-id=944-3027)
 supplies the foundation for the code samples.

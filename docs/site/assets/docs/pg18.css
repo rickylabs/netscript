@@ -501,82 +501,133 @@
   font-size: 13px;
 }
 #ns-matrix .pg-pairs {
-  margin: 16px 0 30px;
+  --label: clamp(106px, 23cqw, 208px);
+  margin: 22px 0 32px;
 }
-#ns-matrix .pg-range {
-  border-top: 1px solid var(--hair);
-  padding: 20px 0;
-}
-#ns-matrix :is(.pg-scope,.pg-label,.pg-values) {
+#ns-matrix .pg-pairs .pg-label {
   display: flex;
-  align-items: baseline;
   justify-content: space-between;
+  align-items: baseline;
   gap: 12px;
-}
-#ns-matrix .pg-label {
   font-size: 17px;
-  font-weight: 500;
+  font-weight: 520;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 #ns-matrix .pg-label small {
   white-space: nowrap;
 }
-#ns-matrix .pg-scope {
-  justify-content: flex-start;
-  gap: 22px;
-  color: var(--caption);
-  padding-bottom: 18px;
+#ns-matrix .pg-values {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
-#ns-matrix .pg-scope span {
+#ns-matrix .pg-values span {
   display: flex;
   gap: 9px;
   align-items: center;
+  font-size: 14px;
+  color: var(--caption);
 }
-#ns-matrix .pg-scope span::before {
+#ns-matrix .pg-values span::before {
   content: "";
-  width: 10px;
-  height: 10px;
-  background: var(--type);
+  width: 9px;
+  height: 9px;
+  background: var(--active);
 }
-#ns-matrix .pg-scope span + span::before {
+#ns-matrix .pg-values div + div span::before {
   background: none;
-  outline: 1px solid var(--type);
+  outline: 1.5px solid var(--active);
 }
-#ns-matrix .pg-values {
-  justify-content: flex-start;
-  font: 15px var(--numeric);
+#ns-matrix .pg-values strong {
+  display: block;
+  color: var(--type);
+  margin: 7px 0 5px;
+  font: 400 clamp(16px,4.25cqw,30px)/1.2 var(--numeric);
+  letter-spacing: -.04em;
 }
 #ns-matrix .pg-values small {
   display: block;
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 1.6;
+  font: 12px/1.5 var(--numeric);
+  min-height: 1.5em;
 }
-#ns-matrix .pg-values span {
-  width: 50%;
-  max-width: 280px;
+#ns-matrix .pg-board {
+  position: relative;
+  margin: 24px 10px 0 0;
 }
-#ns-matrix .pg-values span:first-child {
+#ns-matrix .pg-ruler {
+  margin-left: var(--label);
+  position: relative;
+  height: 28px;
+  color: var(--caption);
+  font: 12px var(--numeric);
+}
+#ns-matrix .pg-ruler span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+#ns-matrix .pg-ruler span:last-child {
+  transform: translateX(-78%);
+}
+#ns-matrix .pg-board .pg-range {
+  --series: #b7bec7;
+  color: var(--caption);
+  width: 100%;
+  display: grid;
+  grid-template-columns: var(--label) minmax(0,1fr);
+  align-items: stretch;
+  min-height: 62px;
+  box-shadow: none;
+  line-height: 1.25;
+}
+#ns-matrix .pg-board .pg-range .pg-label {
+  font-size: clamp(14px,2.45cqw,17px);
+  font-weight: 450;
+  padding: 10px 9px 10px 0;
+  align-self: center;
+}
+#ns-matrix .pg-range:is(:hover,:focus-visible) {
+  --series: #fff;
+  color: var(--type);
+}
+#ns-matrix .pg-board div.pg-range,
+#ns-matrix .pg-board .pg-range[aria-pressed=true] {
+  --series: var(--active);
   color: var(--series);
+}
+#ns-matrix .pg-instrument {
+  position: relative;
+  display: grid;
+  align-items: center;
+  background: linear-gradient(to right,#33383f 1px,transparent 1px) 0 0/25% 100%;
+  box-shadow: 1px 0 #33383f;
+}
+#ns-matrix .pg-board:not(.sizes) .pg-range:is(:hover,:focus-visible) {
+  background: #191c20;
+}
+#ns-matrix .pg-instrument .pg-null {
+  font-size: 13px;
+  justify-self: center;
 }
 #ns-matrix :is(.pg-between,.pg-stack) {
   position: relative;
   height: 2px;
-  background: #30343a;
-  margin: 20px 7px;
+  background: var(--hair);
 }
 #ns-matrix .pg-between :is(em,b,i),
 #ns-matrix .pg-stack :is(i,b) {
   position: absolute;
   display: block;
   left: 0;
+  top: 0;
   background: var(--series);
   height: 100%;
-  top: 0;
 }
 #ns-matrix .pg-between :is(b,i) {
-  height: 12px;
-  width: 12px;
-  top: -5px;
+  height: 10px;
+  width: 10px;
+  top: -4px;
   transform: translateX(-50%);
 }
 #ns-matrix .pg-between i {
@@ -586,25 +637,67 @@
 #ns-matrix .pg-stack {
   height: 18px;
   background: transparent;
-  margin: 15px 0;
 }
 #ns-matrix .pg-stack i {
-  background: repeating-linear-gradient(-45deg,var(--series) 0px 1px,transparent 1px 5px);
+  background: repeating-linear-gradient(-45deg,var(--series) 0 1px,transparent 1px 5px);
   outline: 1px solid var(--series);
 }
-#ns-matrix .sizes {
+#ns-matrix .pg-starts {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,345px),1fr));
-  column-gap: 30px;
+  gap: 16px;
 }
-#ns-matrix .sizes .pg-scope {
-  grid-column: 1/-1;
+#ns-matrix .pg-starts span {
+  height: 1px;
+  background: var(--hair);
+  position: relative;
+}
+#ns-matrix .pg-starts i,
+#ns-matrix .pg-starts b {
+  position: absolute;
+  top: -3px;
+  display: block;
+  height: 7px;
+  background: var(--series);
+}
+#ns-matrix .pg-starts i {
+  opacity: .45;
+}
+#ns-matrix .pg-starts b {
+  width: 10px;
+  height: 10px;
+  top: -5px;
+  transform: translateX(-50%);
+}
+#ns-matrix .pg-starts span + span b {
+  outline: 2px solid var(--series);
+  background: var(--sheet);
+}
+#ns-matrix .pg-board.sizes {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  column-gap: 16px;
+  margin-right: 0;
+}
+#ns-matrix .sizes .pg-range {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 0;
+}
+#ns-matrix .sizes .pg-range .pg-label {
+  align-self: flex-start;
+  padding-right: 0;
+}
+#ns-matrix .sizes .pg-instrument {
+  width: min(100%,160px);
+  aspect-ratio: 1;
+  background: none;
+  box-shadow: none;
 }
 #ns-matrix .pg-squares {
-  width: 120px;
-  height: 120px;
-  position: relative;
-  margin: 20px 0;
+  position: absolute;
+  inset: 0;
 }
 #ns-matrix .pg-squares :is(i,b) {
   position: absolute;
@@ -616,6 +709,16 @@
 #ns-matrix .pg-squares i {
   background: none;
   outline: 1px solid var(--series);
+  outline-offset: -1px;
+}
+@container (max-width:500px) {
+  #ns-matrix .pg-board.sizes {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 24px;
+  }
+  #ns-matrix .pg-ruler span:nth-child(even) {
+    display: none;
+  }
 }
 @container (max-width:500px) {
   #ns-matrix [data-control=layout] button {
@@ -637,9 +740,6 @@
   }
   #ns-matrix .pg-chart .pg-x {
     font-size: 12px;
-  }
-  #ns-matrix .pg-values {
-    font-size: 14px;
   }
 }
 
@@ -666,18 +766,15 @@
   z-index: 1;
 }
 @media (prefers-reduced-motion:no-preference) {
-  #ns-matrix .pg-between em,
-  #ns-matrix .pg-stack i,
-  #ns-matrix .pg-stack b {
-    animation: pg-spread 440ms cubic-bezier(.22,.7,.3,1) both;
-    transform-origin: left;
+  #ns-matrix .pg-values {
+    animation: pg-update 160ms ease-out;
   }
-  @keyframes pg-spread {
+  @keyframes pg-update {
     from {
-      transform: scaleX(0);
+      opacity: .7;
     }
     to {
-      transform: scaleX(1);
+      opacity: 1;
     }
   }
 }
@@ -742,37 +839,6 @@
 #ns-matrix .pg-notes dd small {
   font-size: 12px;
   display: block;
-}
-#ns-matrix .pg-starts {
-  display: grid;
-  gap: 18px;
-  padding: 24px 9px;
-}
-#ns-matrix .pg-starts div {
-  height: 1px;
-  background: var(--hair);
-  position: relative;
-}
-#ns-matrix .pg-starts i,
-#ns-matrix .pg-starts b {
-  position: absolute;
-  top: -3px;
-  display: block;
-  height: 7px;
-  background: var(--series);
-}
-#ns-matrix .pg-starts i {
-  opacity: .4;
-}
-#ns-matrix .pg-starts b {
-  width: 10px;
-  height: 10px;
-  top: -5px;
-  transform: translateX(-50%);
-}
-#ns-matrix .pg-starts div + div b {
-  outline: 2px solid var(--series);
-  background: var(--sheet);
 }
 #ns-matrix .pg-notes dl {
   margin-top: 12px;
