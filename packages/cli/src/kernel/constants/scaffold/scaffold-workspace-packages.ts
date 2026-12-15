@@ -32,6 +32,7 @@ export const SCAFFOLD_WORKSPACE_PACKAGES = [
   'runtime-config',
   'sdk',
   'service',
+  'sms',
   'contracts',
   'plugin-workers-core',
   'plugin-streams-core',

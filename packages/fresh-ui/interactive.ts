@@ -250,3 +250,7 @@ export {
   notificationAnatomy,
   type NotificationRowActions,
 } from './src/runtime/notifications/anatomy.ts';
+export {
+  useWebOtpAutofill,
+  type UseWebOtpAutofillOptions,
+} from './src/runtime/otp/use-web-otp-autofill.ts';

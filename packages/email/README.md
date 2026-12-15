@@ -59,12 +59,12 @@ console.log(outcome.status);
 
 ## Runtime Defaults (`#2917`)
 
-| Setting                                         | Default                                                                                                                                            | Notes                                                                                                                |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `allowAmbiguousRetry` (`planTransportRecovery`) | `false`                                                                                                                                            | Opt-in only; requires verified `idempotencyWindow`, matching `routeIdentity`, and matching keyed request fingerprint |
-| `defaultWalletHoldMs` (`planTransportRecovery`) | `900_000` (15 minutes)                                                                                                                             | Used when `402`/`429` tenant/provider hold lacks a `Retry-After` header                                              |
-| `locale` precedence                             | `message.locale` → host resolver / projection locale                                                                                               | Validated as BCP-47; invalid tags fail pre-handoff                                                                   |
-| `Content-Language` forwarding                   | **SMTP:** emitted directly from `message.locale`; **Resend / Bird:** passed via custom `headers['Content-Language']` when set on `message.headers` | SMTP builds RFC 5322 MIME locally; HTTP APIs accept custom headers                                                   |
+| Setting                                         | Default                                                  | Notes                                                                                                                      |
+| ----------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `allowAmbiguousRetry` (`planTransportRecovery`) | `false`                                                  | Opt-in only; requires verified `idempotencyWindow`, matching `routeIdentity`, and matching keyed request fingerprint       |
+| `defaultWalletHoldMs` (`planTransportRecovery`) | `900_000` (15 minutes)                                   | Used when `402`/`429` tenant/provider hold lacks a `Retry-After` header                                                    |
+| `locale` precedence                             | `message.locale` → host resolver / projection locale     | Validated as BCP-47; invalid tags fail pre-handoff                                                                         |
+| `Content-Language` forwarding                   | Automatic across all adapters (`smtp`, `resend`, `bird`) | `validateEmailMessagePreHandoff` sets `Content-Language` from `message.locale` unless already present in `message.headers` |
 
 ## Address Ownership Verification (`@netscript/email/verification`, `#2916`)
 

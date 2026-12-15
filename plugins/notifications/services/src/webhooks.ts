@@ -37,6 +37,7 @@ export interface WebhookDeliveryEventLike {
   readonly recipientDigest?: string;
   readonly recipientAttribution?: 'exact' | 'ambiguous_multi_recipient';
   readonly type:
+    | 'queued'
     | 'provider_accepted'
     | 'delivered'
     | 'deferred'
@@ -45,12 +46,13 @@ export interface WebhookDeliveryEventLike {
     | 'complained'
     | 'failed'
     | 'undelivered'
+    | 'opt_out'
     | 'carrier_stop';
   readonly occurredAt: Temporal.Instant;
   readonly reasonCode?: string;
 }
 
-/** Structural webhook verifier compatible with `birdEmailWebhookVerifier` & `resendWebhookVerifier`. */
+/** Structural webhook verifier compatible with `@netscript/email` & `@netscript/sms` verifiers. */
 export interface WebhookVerifierLike {
   readonly provider: string;
   readonly verify: (input: {
@@ -61,6 +63,8 @@ export interface WebhookVerifierLike {
     readonly secrets: WebhookSecretResolverLike;
     readonly now: Temporal.Instant;
     readonly maxSkewSeconds?: number;
+    /** Canonical request URL passed to providers requiring URL-bound signatures (e.g. Twilio). */
+    readonly requestUrl?: string;
     readonly signal?: AbortSignal;
   }) => Promise<
     | {
@@ -144,6 +148,7 @@ function mapWebhookEventToLedgerStatus(
   type: WebhookDeliveryEventLike['type'],
 ): DeliveryLedgerOutcomeStatus {
   switch (type) {
+    case 'queued':
     case 'provider_accepted':
       return 'accepted';
     case 'delivered':
@@ -156,6 +161,7 @@ function mapWebhookEventToLedgerStatus(
       return 'bounced_hard';
     case 'complained':
       return 'complained';
+    case 'opt_out':
     case 'carrier_stop':
       return 'suppressed';
     case 'failed':
@@ -234,6 +240,7 @@ export function createNotificationsWebhookRoute(
         digestPepper: options.digestPepper,
         secrets: options.secrets,
         now,
+        requestUrl: c.req.url,
         ...(binding.maxSkewSeconds !== undefined ? { maxSkewSeconds: binding.maxSkewSeconds } : {}),
         signal,
       });
@@ -356,7 +363,7 @@ export function createNotificationsWebhookRoute(
                 signal,
               );
             }
-          } else if (event.type === 'carrier_stop') {
+          } else if (event.type === 'carrier_stop' || event.type === 'opt_out') {
             await options.stores.suppressions.recordSuppression(
               {
                 tenantKey: correlation.tenantKey,

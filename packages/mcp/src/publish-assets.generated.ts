@@ -277,6 +277,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/reference/sagas/index.md',
       'pages/reference/sdk/index.md',
       'pages/reference/service/index.md',
+      'pages/reference/sms/index.md',
       'pages/reference/streams/index.md',
       'pages/reference/telemetry/convention/index.md',
       'pages/reference/telemetry/index.md',
@@ -366,7 +367,7 @@ export const MCP_EMBEDDED_DOCS_PROVENANCE:
       'pages/web-layer/vite/index.md',
       'pages/why/index.md',
     ],
-    sourceBytes: 3798686,
-    documentCount: 345,
-    sha256: 'e9e9087e9b8bf248aad5642ef8348b5067ac6ac4bcf1ad29f88be2186960fe15',
+    sourceBytes: 3802284,
+    documentCount: 346,
+    sha256: '4745665fc547cc3912d597574945fd05bf86783fb53e3c6cd77034e32d54f45d',
   };

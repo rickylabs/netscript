@@ -198,6 +198,13 @@ export interface EmailMessage {
   readonly headers?: Readonly<Record<string, string>>;
   readonly attachments?: readonly EmailAttachment[];
   readonly tags?: Readonly<Record<string, string>>;
+  /**
+   * Optional BCP-47 language tag (for example `'en-US'` or `'fr-CH'`).
+   *
+   * Validated pre-handoff and forwarded automatically as the `Content-Language` header across all
+   * adapters (`smtp`, `resend`, and `bird`) via `validateEmailMessagePreHandoff` unless the caller
+   * explicitly sets `headers['Content-Language']`.
+   */
   readonly locale?: string;
   readonly suppressionScope?: EmailSuppressionScope;
   readonly sensitivity?: MessageSensitivity;

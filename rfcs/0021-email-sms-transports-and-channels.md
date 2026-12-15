@@ -757,8 +757,8 @@ export interface EmailSuppressionHook {
 3. **Bird Platform API v1 Email (`@netscript/email/bird`):**
    - Regional host (`region: 'eu1'` verified live → `https://eu1.platform.bird.com`; other regions via allowlisted `*.platform.bird.com` host; legacy `api.bird.com` rejected at construction).
    - `Authorization: Bearer <secret>`, `POST /v1/email/messages`, `Idempotency-Key` header; parses `id` or `data.id` on `202`.
-   - **Conservative capability gating until verified against Bird v1 docs / `eu1` probe:**
-     - `capabilities.signedWebhooks` defaults to `false` and `capabilities.idempotencyWindow` defaults to `undefined` until Bird's webhook signature canonicalization, key retention duration, key scope, and `409` payload-mismatch semantics are verified by deterministic fixtures (so `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'` until a verified `idempotencyWindow` is proven!).
+   - **Verified Bird Platform API v1 capabilities (`#2915`, verified 2026-12-14):**
+     - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: Temporal.Duration.from({ hours: 3 }), statusReadback: true, signedWebhooks: true }` (`BIRD_IDEMPOTENCY_WINDOW = PT3H`, Standard Webhooks `webhook-*` verified by `verifyBirdEmailWebhook`, `409 E01004`/`E01005` + `503 E01033` mapped cleanly).
    - Verified Bird status mapping: `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
 
 #### Email Delivery-Status Webhooks (`@netscript/email/webhooks`)
@@ -766,7 +766,7 @@ export interface EmailSuppressionHook {
 - **`verifyResendWebhook`:** Verifies Svix `svix-id`, `svix-timestamp`, `svix-signature` (`whsec_...` HMAC-SHA-256 via `crypto.subtle`, constant-time compare, default `300s` replay window).
   - **Authoritative Recipient Attribution:** If the bounce/complaint payload identifies a single recipient (or `data.to.length === 1`, which is guaranteed for all Layer 2 notifications), emits `recipientAttribution: 'exact'` with the keyed HMAC-SHA-256 `recipientDigest`. If a Layer 1 multi-recipient message (`data.to.length > 1`) receives a bounce/complaint without a specific bounced-recipient field, emits `recipientAttribution: 'ambiguous_multi_recipient'` with `recipientDigest: undefined` so suppression hooks NEVER suppress innocent co-recipients!
   - Distinguishes Resend bounce subtype (`Permanent` → `bounced_hard` vs `Transient` → `bounced_soft`).
-- **`verifyBirdEmailWebhook`:** Deferred/gated behind verified Bird v1 webhook signature canonicalization and deterministic fixtures (see Unresolved Questions §10).
+- **`verifyBirdEmailWebhook`:** Verifies Bird Platform API v1 Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature` `v1,<base64>` HMAC-SHA-256 over `{id}.{timestamp}.{rawBody}` with base64-decoded `whsec_...` secret, 5-minute replay window, secret rotation support). Only `bounce_type: 'hard'` (`bounce_class` `10`/`30`) emits `bounced_hard`.
 
 ---
 
@@ -919,7 +919,7 @@ export type SmsWebhookVerificationResult =
    - Verified `eu1` host (`https://eu1.platform.bird.com`), `Authorization: Bearer <key>`, rejects legacy `api.bird.com`.
    - `POST /v1/sms/messages` with `{ to, from, text, category }` (**strictly `text`, never `body`**) and `Idempotency-Key` header. Accepts `202` (`id` or `data.id`).
    - `GET /v1/sms/messages/{encodeURIComponent(id)}` for `getMessageStatus`.
-   - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: undefined /* until Bird window verified */, statusReadback: true, signedWebhooks: false /* until Bird webhook spec verified */ }`. Until `idempotencyWindow` is verified, `ambiguous` emits `retryPolicy: 'manual_or_webhook_only'`.
+   - `capabilities`: `{ providerIdempotencyKey: true, idempotencyWindow: Temporal.Duration.from({ hours: 3 }), statusReadback: true, signedWebhooks: true }` (`BIRD_IDEMPOTENCY_WINDOW = PT3H`; Standard Webhooks verified by `verifyBirdSmsWebhook`).
    - Verified statuses: `402` → `transient_error` (`wallet_exhausted`, `holdScope: 'tenant_provider'`, `preHandoff: true`), `421` → `invalid_config` (`wrong_region`), `401`/`403` → `invalid_config` (`auth_failed`), `429` → `transient_error` (`rate_limited`), `400`/`422` → `failed` (`provider_rejected`), `5xx`/post-write abort → `ambiguous`.
 2. **Twilio REST SMS (`@netscript/sms/twilio`):**
    - `POST https://api.twilio.com/2010-04-01/Accounts/{accountSid}/Messages.json` (HTTP Basic via `SecretRef`, `From` or `MessagingServiceSid`, `To`, `Body`, optional `StatusCallback`).
@@ -941,10 +941,8 @@ export type SmsWebhookVerificationResult =
 /** Durable recovery record pinned at first handoff; persisted in both KV Codec v2 and PostgreSQL `recovery_json`. */
 export interface DeliveryRecoveryRecord {
   readonly provider: string;
-  /** Non-secret route/account identity pinned at first handoff; retries MUST match or quarantine (zero failover). */
+  /** Published recovery record pins `routeIdentity`, `requestFingerprint`, `firstHandoffAt`, `idempotencyRetryDeadline`, `retryPolicy`, and optional `providerMessageId`; the outbound idempotency key is derived deterministically from `(tenantKey, deliveryId, channel, routeIdentity)` without storing a redundant `derivedIdempotencyKey` field. */
   readonly routeIdentity: string;
-  /** Exact derived 64-char hex idempotency key sent on attempt 1. */
-  readonly derivedIdempotencyKey: string;
   /** Keyed HMAC-SHA-256 fingerprint over `(routeIdentity, canonicalAddress, ownershipVersion, payloadHash)`. */
   readonly requestFingerprint: string;
   readonly firstHandoffAt: Temporal.Instant;
@@ -1041,12 +1039,12 @@ export type DeliveryIntentRecord =
    - KV `commitNotificationOperation` (`kv/mod.ts:2896`) replaces the fixed `INTENTS_PER_CHUNK = 2` with **byte-aware chunk packing** (`MAX_KV_JOURNAL_CHUNK_BYTES = 52 * 1024`), guaranteeing every chunk fits safely beneath Deno KV's 64 KiB value limit.
 2. **Atomic KV Journal Payload Cleanup:** In `kv/mod.ts` `applyJournal`, the `atomicCommit` that writes `status: 'completed'` ALSO atomically **`delete`s every `journalChunkKey(tenantKey, opId, i)`** AND strips `inboxItem` body/payload from the completed `PersistedOpJournalDto` (keeping only minimal idempotency/reconciliation metadata: `opId`, `tenantKey`, `recipientKey`, `namespace`, `idempotencyHash`, `requestFingerprint`, `notificationId`, `status`, `createdAtIso`). Zero plaintext email/SMS/inbox payloads remain in KV journals after application!
 3. **Full Recipient Index Maintenance:** Maintain `['ns_notif', 'outbox_rcpt', tenantKey, recipientKey, deliveryId]` across ALL six lifecycle mutations: direct `enqueue`, `applyJournal`, `reconcilePendingOperations`, `cancel*`, `settle*`, and `retention.prune`.
-4. **Erasure Fence on `leased → sending` (`markSending`):** Both KV and PostgreSQL `markSending` check the recipient erasure fence inside the SAME CAS/SQL transaction that transitions `leased → sending`. If `erasureFence.erasedAt >= intent.createdAt`, `markSending` aborts the send, cancels the intent, scrubs `channelPayload` + `recipientOwner`, and appends a redacted `suppressed/recipient_erased` ledger entry.
+4. **Erasure Fence on `leased → sending` (`markIntentSending`):** Both KV and PostgreSQL `markIntentSending` check the recipient erasure fence inside the SAME CAS/SQL transaction that transitions `leased → sending`. If `erasureFence.erasedAt >= intent.createdAt`, `markIntentSending` aborts the send, cancels the intent, scrubs `channelPayload` + `recipientOwner`, and appends a redacted `suppressed/recipient_erased` ledger entry.
 5. **Complete `eraseOwnerData` Coordination (`gateway.ts:1139`):**
    - Step 1: Write erasure fence (`recordErasureFence`).
    - Step 2: Run BOTH `cancelPendingForOwner(tenantKey, bindingIds)` (legacy v1 push rows lacking `recipientKey`) AND `cancelAndScrubForRecipient(tenantKey, recipientKey)` which:
      - cancels all `pending` and `deferred` intents across all channels and scrubs `channelPayload` + `recipientOwner`;
-     - immediately scrubs `channelPayload` + `recipientOwner` on any `ambiguous` intents (retaining only redacted `deliveryId`, `channel`, `provider`, `recoveryRecord.derivedIdempotencyKey`, and `status`);
+     - immediately scrubs `channelPayload` + `recipientOwner` on any `ambiguous` intents (retaining only redacted `deliveryId`, `channel`, `provider`, `recoveryRecord.routeIdentity`, and `status`);
      - documents explicitly that an in-flight `sending` handoff already transmitted to an external relay cannot be recalled; its settlement checks the erasure fence and scrubs `channelPayload` + `recipientOwner` immediately upon return.
 6. **Legacy Push Migration & Rolling Deploy:**
    - Legacy v1 push rows have `recipientKey === undefined` (`NULL` in PG) and remain cancellable via `cancelPendingForOwner(bindingIds)`; if a binding was already deleted, `processor.ts` settles the row as `suppressed/session_or_grant_expired` on lease claim.
