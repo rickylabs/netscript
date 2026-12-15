@@ -1,26 +1,7 @@
 // Keep live browser examples distinct from test results captured at build time.
 let revision = 0;
-function evidence(k, i) {
+function evidence(k) {
   switch (k) {
-    case 'start':
-      return [
-        [
-          'Local call',
-          'The in-process adapter sends a Web Request through the mounted service. There is no network hop.',
-        ],
-        [
-          'HTTP call',
-          'The parity tests exercise both transports. They check 401, 403, body limits, rate limits and trace propagation. They say nothing about network latency.',
-        ],
-        [
-          'Worker',
-          'A retry can repeat a side effect. The mail provider or your handler must recognize a duplicate.',
-        ],
-        [
-          'Saga',
-          'An application handler must implement ReleaseStock. The sample compensation handler only updates the saga state.',
-        ],
-      ][i];
     case 'sdk':
       return [
         'Type check',
@@ -54,7 +35,7 @@ function evidence(k, i) {
     case 'auth':
       return [
         'Policy',
-        'The session is an example. Signed-in roles run through the contract authorizer in this page. The server maps an absent identity to 401 and insufficient permissions to 403.',
+        'The browser runs the contract authorizer for each signed-in role. The HTTP status codes illustrate the server response. The schema below comes from the generated OpenAPI document.',
       ];
     case 'saga':
       return [
@@ -74,12 +55,15 @@ function evidence(k, i) {
     case 'plugin':
       return [
         'Secret handling',
-        'The application supplies a boolean to the frontend helper. Sending the original secret to the browser would defeat the boundary.',
+        'The frontend helper wraps a boolean. Only the service needs the key itself.',
       ];
     case 'notify':
       return ['Delivery', 'This example shows channel configuration. It sends no notification.'];
     case 'ui':
-      return ['Preview', 'Select the orders screen to download the full capture.'];
+      return [
+        'Preview',
+        'Select the screen to inspect it at full size. All four captures use the same order data.',
+      ];
     case 'agents':
       return [
         'Run history',
@@ -90,9 +74,9 @@ function evidence(k, i) {
 globalThis.exercise = async function () {
   const r = ++revision, k = chapter[0], i = state, ex = globalThis.orderExamples;
   const dest = $('#live');
-  if (!dest) return;
+  if (!dest && k !== 'ai') return;
   const output = (s) => {
-    if (r === revision) dest.textContent = s;
+    if (r === revision && dest) dest.textContent = s;
   };
   try {
     if (k === 'cache') {
@@ -107,46 +91,29 @@ globalThis.exercise = async function () {
             return j % n;
           })),
       );
-      if (r === revision) {
+      if (r === revision && dest.isConnected) {
         $('.visual').innerHTML = hundred(count);
         output('100 calls / ' + count + ' loader ' + (count === 1 ? 'start' : 'starts'));
       }
     } else if (k === 'ai') {
-      const data = await ex.lookup(i === 1 ? 'C-42' : 'C-17', i === 2 ? 'SO-99999' : 'SO-10480');
-      if (r === revision) {
-        $('.answer').textContent = JSON.stringify(data, null, 2);
-        output('Local tool result');
-      }
+      await callLookup($('.lookup'), i);
     } else if (k === 'auth') {
       if (!i) return output('No session');
       const allow = await ex.access(i === 1 ? 'customer' : 'operator');
       output(allow ? 'Authorizer allowed the call' : 'Authorizer denied the call');
-    } else if (k === 'saga') {
-      const def = ex.checkout,
-        saga = { state: structuredClone(def.initialState) },
-        placed = { type: 'OrderPlaced', payload: { id: 'SO-10480' } };
-      const [timer] = def.handlers.get(placed.type)(saga, placed);
-      if (i) {
-        const event = i === 1
-          ? { type: 'PaymentReceived', payload: placed.payload }
-          : timer.message;
-        const [effect] = def.handlers.get(event.type)(saga, event);
-        if (effect.kind === 'compensate') {
-          def.compensations.get(effect.message.type)(saga, effect.message);
-        }
-      }
-      output('Saga state / ' + saga.state.status);
     }
   } catch (err) {
     output('Example unavailable');
-    if (r === revision) $('.visual').replaceChildren();
+    if (r === revision && chapter[0] === k && $('.visual')) {
+      $('.visual').textContent = 'Example unavailable';
+    }
     console.error(err);
   }
 };
 globalThis.boundary = function () {
-  const k = chapter[0], item = evidence(k, state);
+  const k = chapter[0], item = evidence(k);
   if (!item) return '';
-  const live = ['auth', 'saga', 'cache', 'ai'].includes(k);
+  const live = ['auth', 'cache'].includes(k);
   return (live ? '<div id="live" role="status"></div>' : '') +
     '<details class="evidence"><summary>' + item[0] + '</summary><p>' + item[1] + '</p></details>';
 };

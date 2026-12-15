@@ -25,37 +25,48 @@ const btn = (n, i, sel, attr = 'set') =>
   '<button aria-pressed="' + (i === sel) + '" data-' + attr + '="' + i + '">' + esc(n) +
   '</button>';
 const files = () => chapter[5] ? chapter[5].split('|') : [];
-function renderSource() {
-  const names = files();
-  if (!names.length) return;
-  const name = names[file], src = assets.files[name], tokens = assets.symbols[name]?.tokens || [];
+function codeBlock(names, selected, single) {
+  const name = names[selected],
+    src = assets.files[name],
+    tokens = assets.symbols[name]?.tokens || [];
   let s = '', last = 0;
   tokens.forEach(([start, len, k, ti], i) => {
     s += esc(src.slice(last, start)) + '<span class="' + k + '"' +
-      (ti ? ' data-token="' + i + '" tabindex="0"' : '') + '>' +
+      (ti ? ' data-token="' + i + '"' : '') + '>' +
       esc(src.slice(start, start + len)) + '</span>';
     last = start + len;
   });
   s += esc(src.slice(last));
-  $('#code').innerHTML = '<div class="tabs files" role="group" aria-label="Source files">' +
+  return '<div class="files"><div class="tabs fileNames" role="group" aria-label="Source files">' +
     names.map((v, j) =>
-      j === file && (names.length === 1 || index === 0)
+      j === selected && (names.length === 1 || single)
         ? '<span class="filename">' + esc(v) + '</span>'
-        : index === 0
+        : single
         ? ''
-        : btn(v, j, file, 'file')
-    ).join('') + '<button id="copy">Copy</button></div><pre tabindex="0" aria-label="' + esc(name) +
-    '"><code>' + s + '</code></pre>';
+        : btn(v, j, selected, 'file')
+    ).join('') +
+    '</div><button data-copy>Copy</button></div><pre tabindex="0" aria-keyshortcuts="ArrowRight ArrowLeft Escape" aria-description="Use left and right arrows to inspect types. Escape closes the tooltip." aria-label="' +
+    esc(name) +
+    '"><code data-source="' + esc(name) + '">' + s + '</code></pre>';
+}
+function renderSource() {
+  if (!files().length) return;
+  $('#code').innerHTML = codeBlock(files(), file, !index);
+  const current = $('#code [aria-pressed=true]');
+  if (current) current.parentElement.scrollLeft = Math.max(0, current.offsetLeft - 12);
 }
 function hide() {
   clearTimeout(delay);
   tip.hidden = true;
-  if (active) active.removeAttribute('aria-describedby');
+  if (active) {
+    active.removeAttribute('aria-describedby');
+    active.closest('pre')?.removeAttribute('aria-describedby');
+  }
   active = null;
 }
 function reveal(t) {
   hide();
-  const tok = assets.symbols[files()[file]].tokens[t.dataset.token];
+  const tok = assets.symbols[t.closest('code').dataset.source].tokens[t.dataset.token];
   tip.innerHTML = '<div>TypeScript</div><code>' + esc(tok[3]) + '</code>' +
     (tok[4] ? '<p>' + esc(tok[4]) + '</p>' : '');
   active = t;
@@ -77,7 +88,9 @@ document.addEventListener('pointerover', (e) => {
   if (e.target.matches('[data-token]') && e.pointerType === 'mouse') reveal(e.target);
 });
 document.addEventListener('pointerout', (e) => {
-  if (e.target.matches('[data-token]') || tip.contains(e.target)) delay = setTimeout(hide, 230);
+  if (e.pointerType === 'mouse' && (e.target.matches('[data-token]') || tip.contains(e.target))) {
+    delay = setTimeout(hide, 230);
+  }
 });
 document.addEventListener(
   'focusin',
@@ -88,8 +101,34 @@ document.addEventListener('pointerdown', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') hide();
+  if (
+    !e.target.matches('pre') || e.altKey || e.ctrlKey || e.metaKey ||
+    !['ArrowLeft', 'ArrowRight'].includes(e.key)
+  ) return;
+  const tokens = [...e.target.querySelectorAll('[data-token]')];
+  if (!tokens.length) return;
+  e.preventDefault();
+  const step = e.key === 'ArrowRight' ? 1 : -1;
+  const i = tokens.indexOf(active);
+  const next = tokens[((i < 0 && step < 0 ? 0 : i) + step + tokens.length) % tokens.length];
+  next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  reveal(next);
+  e.target.setAttribute('aria-describedby', 'info');
 });
-addEventListener('scroll', hide);
+document.addEventListener('scroll', (e) => {
+  if (!active || tip.contains(e.target)) return;
+  if (active.closest('pre') === document.activeElement) {
+    const symbol = active;
+    const pre = symbol.closest('pre');
+    const box = symbol.getBoundingClientRect(), area = pre.getBoundingClientRect();
+    if (box.top >= Math.max(area.top, 0) && box.bottom <= Math.min(area.bottom, innerHeight)) {
+      reveal(symbol);
+      pre.setAttribute('aria-describedby', 'info');
+      return;
+    }
+  }
+  hide();
+}, true);
 addEventListener('resize', hide);
 function intro() {
   const [, title, q, lead] = chapter;
@@ -102,13 +141,17 @@ function stage() {
     return '<div class="matter">' + player(k) +
       '</div><div class="outcome" aria-live="polite"></div>';
   }
-  const description = k === 'trace' ? assets.spans[state][4] : out.split('|')[state];
+  if (k === 'saga') return '<div class="matter">' + holdView() + '</div>';
+  if (k === 'trace') {
+    return '<div class="matter">' + traceView(state) +
+      '</div><div class="outcome" aria-live="polite">' + esc(assets.spans[state][4]) + '</div>';
+  }
+  const description = out.split('|')[state];
   const c = controls
     ? '<div class="tabs choices" role="group" aria-label="' + title + '">' +
       controls.split('|').map((v, i) => btn(v, i, state)).join('') + '</div>'
     : '';
-  const note = k === 'start' ? 'Orders' : k === 'trace' ? 'Example trace' : 'Example';
-  const tag = k === 'start' ? '0.0.12' : 'SO-10480';
+  const [note, tag] = demoLabels[k];
   return '<div class="matter"><div class="meta"><span>' + note + '</span><span>' + tag +
     '</span></div>' + c + '<div class="visual">' + testView(k, state) +
     '</div></div><div class="outcome" aria-live="polite">' + esc(description) + '</div>';
@@ -143,7 +186,8 @@ function turn() {
     return;
   }
   main.innerHTML = '<article><div class="spread">' + intro() + '<div class="example">' + stage() +
-    '<section id="proof">' + boundary() + '</section></div>' +
+    '<section id="proof">' + boundary() + '</section>' + (k === 'auth' ? apiReference() : '') +
+    manualLink(k) + '</div>' +
     (files().length
       ? '<section class="source"><h2>Source</h2><div id="code"></div></section>'
       : '') +
@@ -155,6 +199,8 @@ function turn() {
     '<a class="next" href="#' + next[0] + '">' + next[1] + arrow + '</a></footer></article>';
   renderSource();
   exercise();
+  if (k === 'trace') mountTrace($('.waterfall'));
+  if (k === 'saga') mountHold($('.reservation'));
   mountMovie(k);
   globalThis.scrollTo(0, 0);
 }
@@ -168,16 +214,28 @@ function route() {
 main.onclick = async (e) => {
   const b = e.target.closest('button');
   if (!b) {
-    if (e.target.matches('[data-token]')) reveal(e.target);
+    if (e.target.matches('[data-token]') && getSelection().isCollapsed) reveal(e.target);
     return;
   }
-  if (b.id === 'copy') {
+  if (b.hasAttribute('data-signing')) {
+    const next = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(next));
+    b.nextElementSibling.textContent = secretJSON(next);
+    return;
+  }
+  if (b.hasAttribute('data-zoom')) {
+    const dialog = $('#capture-view');
+    dialog.showModal();
+    return;
+  }
+  if (b.hasAttribute('data-copy')) {
+    const selected = b.closest('.files').nextElementSibling.querySelector('code');
     try {
-      await navigator.clipboard.writeText(assets.files[files()[file]]);
+      await navigator.clipboard.writeText(selected.textContent);
       b.textContent = 'Copied';
     } catch {
       const range = document.createRange();
-      range.selectNodeContents($('pre code'));
+      range.selectNodeContents(selected);
       getSelection().removeAllRanges();
       getSelection().addRange(range);
       b.textContent = document.execCommand('copy') ? 'Copied' : 'Selected';
@@ -195,12 +253,13 @@ main.onclick = async (e) => {
     state = +b.dataset.set;
     hide();
     const lookup = {
-      start: [0, 1, 2, 3],
-      sdk: [0, 1],
-      trace: [0, 0, 0, 2, 2, 0, 1, 2],
+      sdk: [0, 3],
+      trace: [3, 3, 3, 2, 2, 0, 1, 4],
       service: [0, 1, 2],
       plugin: [0, 1],
-      agents: [0, 0, 2],
+      agents: [0, 1, 2],
+      triggers: [0, 0],
+      ai: [0, 0, 0],
     };
     const change = lookup[k]?.[state];
     if (change !== undefined && change !== file && change < files().length) {
@@ -208,10 +267,7 @@ main.onclick = async (e) => {
       renderSource();
     }
     if (k === 'trace') {
-      const scroll = scrollY;
-      $('.example').innerHTML = stage() + '<section id="proof">' + boundary() + '</section>';
-      $('[data-set="' + state + '"]').focus({ preventScroll: true });
-      scrollTo(0, scroll);
+      $('.outcome').textContent = assets.spans[state][4];
     } else {
       const wrap = $('.example');
       wrap.querySelectorAll('[data-set]').forEach((el) =>

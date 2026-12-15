@@ -3,6 +3,7 @@ import type { AnyContractProcedure } from '@orpc/contract';
 import { jobRetryDelay } from '../../../packages/plugin-workers-core/src/domain/job-retry-policy.ts';
 import { createSingleflight } from '@netscript/kv/singleflight';
 import { toolsFor } from '../../../docs/presentation/tour/order-status.ts';
+import { ToolInputValidationError } from '@netscript/ai/tools';
 const orders = [{ orderId: 'SO-10480', customerId: 'C-17', status: 'Confirmed' }];
 // Import the implementation directly so the offline tour avoids the service runtime.
 import { createContractAuthorizer } from '../../../packages/service/src/auth/contract/contract-authorizer.ts';
@@ -103,6 +104,16 @@ Object.assign(globalThis, {
     async lookup(customerId: string, orderId = orders[0].orderId) {
       const tools = toolsFor({ customerId }, orders);
       return (await tools.dispatch('order-status', { orderId })).output;
+    },
+    async checkExtraArgument(customerId: string, orderId: string) {
+      const tools = toolsFor({ customerId }, orders);
+      try {
+        await tools.dispatch('order-status', { orderId, customerId: orders[0].customerId });
+        return 'Accepted';
+      } catch (error) {
+        if (error instanceof ToolInputValidationError) return 'ToolInputValidationError';
+        throw error;
+      }
     },
   },
 });

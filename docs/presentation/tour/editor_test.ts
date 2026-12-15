@@ -69,6 +69,54 @@ Deno.test('The restored service includes rate limiting, a Fresh form and the sch
   assertStringIncludes(samples.get('schedule.ts')!, "cron: '0 2 * * *'");
   assertStringIncludes(samples.get('directory.ts')!, 'ldaps://');
 });
+
+Deno.test('The tour uses the generated confirmation schema and the published trace fixture', async () => {
+  const data = JSON.parse(
+    (await read('../brand/samples.js')).split('globalThis.presentationSamples=')[1].trim().slice(
+      0,
+      -1,
+    ),
+  );
+  assertEquals(data.openapi, JSON.parse(await read('orders.openapi.json')));
+  assertEquals(data.spans, JSON.parse(await read('../brand/spans.json')));
+  assertEquals(data.spans[5][2] - data.spans[0][3], 25);
+});
+
+Deno.test('The reservation has one terminal state and the tool validates extra arguments', async () => {
+  const worker = workerFrom(
+    (await read('examples.js')) + '\n' + (await read('../brand/processes.js')) + `
+self.onmessage = async () => {
+  const { checkout, checkExtraArgument } = globalThis.orderExamples;
+  const reserve = () => globalThis.reserveOrder(checkout, 'SO-10480');
+  const early = reserve(), deadline = reserve(), expired = reserve();
+  early.pay(899);
+  early.expire();
+  deadline.pay(900);
+  deadline.expire();
+  expired.expire();
+  expired.pay(0);
+  self.postMessage([early.status, deadline.status, expired.status, reserve().status,
+    await checkExtraArgument('C-42','SO-10480')]);
+};`,
+  );
+  try {
+    const result = await new Promise<unknown>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = (e) => reject(new Error(e.message));
+      worker.postMessage({});
+    });
+    assertEquals(result, [
+      'paid',
+      'cancelled',
+      'cancelled',
+      'awaiting-payment',
+      'ToolInputValidationError',
+    ]);
+  } finally {
+    worker.terminate();
+  }
+});
+
 Deno.test('The offline browser bundle exercises contracts, session-scoped tools and the installed plugin', async () => {
   const worker = workerFrom(
     (await read('examples.js')) + `

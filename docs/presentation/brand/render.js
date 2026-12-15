@@ -11,98 +11,61 @@ function table(rows) {
 }
 globalThis.testView = function (k, i) {
   switch (k) {
-    case 'start':
-      return architecture(i) + '<div class="call"><code>' +
-        [
-          'sdk.clients.orders.get({ id, region })',
-          'sdk.clients.orders.get({ id, region })',
-          'send-receipt',
-          'OrderPlaced',
-        ][i] + '</code></div>';
     case 'sdk':
       return contractChange(i);
     case 'auth':
-      return gates(i, ['Identity', 'Role', 'Handler']) +
-        table([['Session', ['None', 'Customer', 'Operator'][i]], [
-          'Result',
-          ['401', '403', 'Allowed'][i],
-        ]]);
-
-    case 'trace':
-      return trace(i);
-    case 'saga':
-      return fork(
-        i,
-        'Stock held',
-        'Paid',
-        'Release stock',
-        ['Awaiting payment', 'PaymentReceived', 'PaymentOverdue'][i],
-      );
+      return routeChecks('auth', i);
     case 'triggers':
-      return gates(i === 0 ? 0 : 2, ['Signature', 'Parse', 'Queue']) +
-        table([['Job', i ? 'send-receipt' : 'None']]);
+      return routeChecks('triggers', i ? 2 : 0);
     case 'cache':
       return hundred([1, 4, 100][i]);
     case 'ai':
-      return '<div class="log"><div class="small">Tool call</div><code>order-status</code>' +
-        table([['orderId', i === 2 ? 'SO-99999' : 'SO-10480'], [
-          'Session',
-          i === 1 ? 'C-42' : 'C-17',
-        ]]) + '<div class="small">Returned to model</div><code class="answer">' + ('…') +
-        '</code></div>';
+      return toolView(i);
     case 'service':
-      return table([['Entry point', ['defineService', 'createService', 'CacheStore'][i]], [
-        'Change',
-        ['Config', 'Middleware order', 'Storage adapter'][i],
-      ], ['Order contract', 'Unchanged']]);
-    case 'plugin':
-      return fork(
-        i + 1,
-        '@acme/webhooks',
-        'Service',
-        'Frontend',
-        i ? 'Key configured?' : 'webhooks-api',
-      );
+      return layerView(i);
+    case 'plugin': {
+      const { services, frontend } = orderExamples.hooks.contributions;
+      if (!i) {
+        return table([
+          ['Service', services[0].name],
+          ['Entrypoint', services[0].entrypoint],
+          ['Frontend', frontend.export],
+        ]);
+      }
+      return '<div class="settings"><button data-signing aria-pressed="true"><i></i>Signing key configured</button>' +
+        '<div class="secretResponse" role="status">' + esc(secretJSON(true)) + '</div></div>';
+    }
     case 'notify':
-      return i
-        ? fork(0, 'Orders', 'In-app', 'Push', 'Default channels')
-        : table([['Kind', 'order.shipped'], ['orderId', 'SO-10480'], [
-          'carrier',
-          'Northwind Express',
-        ]]);
-    case 'ui':
-      return '<a class="capture" href="' + assets.themes[i] +
-        '" download="Orders.png"><img alt="Orders in ' + chapter[4].split('|')[i] +
-        '. Download full-size capture" src="' + assets.themes[i] + '"></a>';
+      return i ? channels() : table([['Kind', 'order.shipped'], ['orderId', 'SO-10480'], [
+        'carrier',
+        'Northwind Express',
+      ]]);
+    case 'ui': {
+      const name = chapter[4].split('|')[i], url = assets.themes[i];
+      return '<button class="capture" data-zoom aria-haspopup="dialog"><img alt="Enlarge the ' +
+        name +
+        ' orders screen" src="' + url +
+        '"></button><dialog id="capture-view" aria-label="Orders in ' + name +
+        '"><form method="dialog"><span>' + name + '</span><a href="' + url +
+        '" download="Orders-' + name + '.png">Download</a><button>Close ×</button></form>' +
+        '<div tabindex="0"><img alt="Orders in ' + name + '" src="' + url + '"></div></dialog>';
+    }
     case 'agents':
-      return '<div class="log"><div class="small">' +
-        ['Initialize', 'Check the registry', 'Inspect the run'][i] + '</div><code>' +
-        ['netscript agent init --with-docs', 'netscript plugin doctor', 'list_runs → get_run'][i] +
-        '</code></div>';
+      return table(
+        [
+          [['Workspace', 'Agent instructions'], ['Documentation', 'Local copy'], [
+            'Plugin registry',
+            'Doctor checks',
+          ]],
+          [['Launch', 'Aspire'], ['Inspect', 'Service health'], ['Follow', 'Request trace']],
+          [['list_runs', 'Find the run ID'], ['get_run', 'Inspect the failure'], [
+            'find_guidance',
+            'Locate the relevant guide',
+          ]],
+        ][i],
+      );
   }
 };
-function trace(i) {
-  const [type, name, start, ms] = assets.spans[i], dur = start + ms;
-  const note = type === 'task'
-    ? 'No. It started 25 ms after the response.'
-    : start >= 45
-    ? 'Started ' + (start - 45) + ' ms after the response.'
-    : dur === 45
-    ? 'Finished with the response.'
-    : 'Finished ' + (45 - dur) + ' ms before the response.';
-  return '<section class="waterfall" aria-label="Example trace for SO-10480"><div class="readout"><div><code>' +
-    name + '</code><div class="when">' + start + '–' + dur + ' ms</div></div><div class="num">' +
-    ms + '<small> ms</small></div></div><p class="verdict">' + note +
-    '</p><div class="axis"><span>Span</span><div class="scale"><span>0</span><span>45 ms</span><span>150</span></div><span>ms</span></div>' +
-    assets.spans.map(([, t, a, b], j) =>
-      '<button data-set="' + j + '" class="lane" aria-label="' + esc(t) + ' from ' + a + ' to ' +
-      (a + b) + ' milliseconds" aria-pressed="' + (j === i) + '"><span>' +
-      ['Web', 'RPC', 'Command', 'Queue', 'Saga', 'Risk task', 'Receipt', 'Stream'][j] +
-      '</span><span class="track"><span class="spanbar" style="left:' + a / 1.5 + '%;width:' +
-      b / 1.5 + '%"></span></span><span>' + b + '</span></button>'
-    ).join('') +
-    '<div class="legend"><i></i>Response at 45 ms</div></section>';
-}
 const provider = {
   'first-party': 'Framework',
   'third-party': 'Package',

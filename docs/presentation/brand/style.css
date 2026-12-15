@@ -323,7 +323,8 @@ pre {
   height: 1px;
   overflow: hidden;
 }
-#code {
+#code,
+.source-panel {
   background: var(--base);
   border: 1px solid var(--wire);
 }
@@ -343,7 +344,7 @@ pre {
   min-height: 47px;
   color: var(--fg);
 }
-.files #copy {
+.files [data-copy] {
   margin-left: auto;
   font: 500 14px 'Host Grotesk';
 }
@@ -490,7 +491,7 @@ pre code {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 30%;
+  left: var(--response,30%);
   width: 1px;
   background: var(--s);
 }
@@ -504,7 +505,7 @@ pre code {
   transform: translateX(-50%);
 }
 .scale span:nth-child(2) {
-  left: 30%;
+  left: var(--response,30%);
   color: var(--hot);
 }
 .scale span:last-child {
@@ -1151,9 +1152,6 @@ pre code {
   overflow-wrap: anywhere;
   width: auto;
 }
-.tabs.files {
-  gap: 0 14px;
-}
 .filename {
   flex: 1;
 }
@@ -1348,10 +1346,7 @@ pre span.string {
   overflow-wrap: anywhere;
   vertical-align: top;
 }
-.tabs.files {
-  padding-inline: 12px;
-  column-gap: 10px;
-}
+
 @media (min-width:941px) {
   .opening {
     grid-template-columns: 1fr 1fr;
@@ -1368,9 +1363,7 @@ pre span.string {
   }
 }
 @media (max-width:370px) {
-  .tabs.files {
-    padding-inline: 9px;
-    column-gap: 7px;
+  .files {
     font-size: 12.5px;
   }
   .files button {

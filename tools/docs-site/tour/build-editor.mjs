@@ -173,6 +173,7 @@ const data = {
   logo: read(brand + 'netscript-carbon.svg'),
   signature: read(brand + 'netscript-carbon-signature.svg'),
   spans: JSON.parse(read(brand + 'spans.json')),
+  openapi: JSON.parse(read(dest + 'orders.openapi.json')),
   files: samples,
   supplement,
 };

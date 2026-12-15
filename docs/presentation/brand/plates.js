@@ -53,99 +53,66 @@ function plate(name, height, d) {
     '" viewBox="0 0 480 ' + height + '">' + d + '</svg>';
 }
 const pin = (x, y, k = orange) => rect(x - 4, y - 4, 8, 8, k);
-function chip(x, y, w, h, s, accent = false) {
-  return g(
-    x,
-    y,
-    slab(0, 0, w, h, 9, accent ? white : mid, accent ? white : rim) +
-      label(w / 2, h / 2 + 7, s, accent ? carbon : white, 20),
-    'Node ' + s,
-  );
-}
-function flow(d, x, y) {
-  return line(d, orange, 2) + pin(x, y);
-}
-globalThis.architecture = function (i, open = i) {
+globalThis.processHosts = function (open) {
   const shell = (x, y, w, h) => slab(x, y, w, h, 11, '#1e2124', rim, black, 3);
+
+  const cut = Math.round(116 * open);
+  return cut < 2 ? shell(26, 31, 448, 148) : shell(26, 31, 224 - cut / 2, 148) +
+    g(
+      250 + cut / 2,
+      31,
+      slab(
+        0,
+        0,
+        224 - cut / 2,
+        148,
+        Math.min(11, Math.max(0, cut - 4)),
+        '#1e2124',
+        rim,
+        black,
+        Math.min(3, cut / 3),
+      ),
+    );
+};
+globalThis.architecture = function (i) {
   const caption = (x, y, s) => label(x, y, s, ash, 19);
   const face = (x, y, t) => label(x, y, t, white, 27);
-  if (i < 2) {
-    const cut = Math.round(116 * open);
-    const hosts = cut < 2 ? shell(26, 31, 448, 148) : shell(26, 31, 224 - cut / 2, 148) +
+  const names = face(109, 115, 'Web') + face(391, 115, 'Orders');
+  const wire = line('M161 95H323m-8 -8 8 8 -8 8', orange, 2) + g(0, 0, pin(240, 95), 'Outbound') +
+    line('M323 117H161m8 -8 -8 8 8 8', ash, 1.6) + g(0, 0, pin(240, 117, white), 'Inbound');
+  const note = i
+    ? caption(109, 236, 'Process 1') + caption(391, 236, 'Process 2')
+    : caption(250, 236, 'One process');
+  const protocol = i ? label(246, 74, 'HTTP', white, 18, 'middle', true) : '';
+  return plate(
+    i ? 'Web calls Orders over HTTP in a separate process' : 'Web and Orders run in one process',
+    258,
+    g(0, 0, processHosts(i), 'Hosts') + names + g(0, 0, wire, 'Request') +
+      g(0, 0, note + protocol, 'Caption'),
+  );
+};
+// Destination glyphs show two configured channels. They do not imply a successful send.
+globalThis.channels = function () {
+  return plate(
+    'The orders category defaults to in-app and push notifications',
+    266,
+    label(240, 28, 'orders', white, 21, 'middle', true) +
+      line('M240 45V59L225 74H129L110 93V115M240 59L255 74H351L370 93V115', rim, 1.5) +
+      pin(110, 115) + pin(370, 115) +
       g(
-        250 + cut / 2,
-        31,
-        slab(
-          0,
-          0,
-          224 - cut / 2,
-          148,
-          Math.min(11, Math.max(0, cut - 4)),
-          '#1e2124',
-          rim,
-          black,
-          Math.min(3, cut / 3),
-        ),
-      );
-    const names = face(109, 115, 'Web') + face(391, 115, 'Orders');
-    const wire = line('M161 95H323m-8 -8 8 8 -8 8', orange, 2) + pin(240, 95) +
-      line('M323 117H161m8 -8 -8 8 8 8', ash, 1.6);
-    const note = i
-      ? caption(109, 236, 'Process 1') + caption(391, 236, 'Process 2')
-      : caption(250, 236, 'One process');
-    const protocol = open > .77 ? label(246, 74, 'HTTP', white, 18, 'middle', true) : '';
-    return plate(
-      i ? 'Web calls Orders over HTTP in a separate process' : 'Web and Orders run in one process',
-      258,
-      g(0, 0, hosts, 'Hosts') + names + g(0, 0, wire, 'Request') +
-        g(0, 0, (open === i ? note : '') + protocol, 'Caption'),
-    );
-  }
-  return plate(
-    'The saga completes on payment and requests a stock release on expiry',
-    304,
-    shell(130, 76, 240, 86) + face(250, 128, 'Payment saga') +
-      label(250, 20, 'OrderPlaced', white, 19, 'middle', true) +
-      line('M250 32V76m-8 -8 8 8 8 -8', orange, 2) + pin(250, 52) +
-      line('M250 176V207H124V251m-8 -8 8 8 8 -8M250 207H378V251m-8 -8 8 8 8 -8', ash, 1.5) +
-      caption(124, 196, 'Paid') + caption(378, 196, '15 min unpaid') +
-      label(124, 283, 'Complete', white, 22) + label(378, 283, 'Release stock', white, 22),
-  );
-};
-globalThis.fork = function (i, root, a, b, foot) {
-  return plate(
-    root,
-    260,
-    chip(140, 8, 218, 52, root, true) + line('M249 72V110H125V144M249 110H374V144', rim, 1.5) +
-      (i
-        ? flow('M249 72V110H' + (i === 1 ? 125 : 374) + 'V144', i === 1 ? 125 : 374, 126)
-        : pin(249, 110)) +
-      chip(30, 144, 190, 50, a, i === 1) + chip(277, 144, 190, 50, b, i === 2) +
-      label(245, 246, foot, ash, 18),
-  );
-};
-globalThis.gates = function (i, strings) {
-  return plate(
-    strings.join(' then '),
-    220,
-    repeat(3, (j) => {
-      const active = j === i, live = j <= i;
-      return g(
-        26 + j * 161,
-        32,
-        (j < 2 ? line('M120 48H152', j < i ? orange : rule, 2) : '') +
-          slab(0, 0, 120, 96, 10, active ? white : mid, active ? white : rim) +
-          (active ? rect(15, 16, 12, 12, orange) : rect(15, 16, 12, 12, j < i ? white : rim)) +
-          label(
-            60,
-            69,
-            live ? (active && i < 2 ? 'Stop' : 'Pass') : 'Idle',
-            active ? black : ash,
-            21,
-          ) + label(56, 158, strings[j], live ? white : ash, 18),
-        'Gate ' + j,
-      );
-    }),
+        70,
+        136,
+        slab(0, 0, 80, 55, 7, mid, rim) + line('M0 16H80M14 30H66M14 40H42', white, 2) +
+          rect(5, 5, 6, 6, orange),
+      ) +
+      g(
+        348,
+        126,
+        slab(0, 0, 44, 78, 7, mid, rim) + line('M16 7H28M14 70H30', white, 2) +
+          rect(5, 24, 34, 20, white) + rect(9, 28, 6, 6, orange) +
+          line('M18 31H34M9 38H28', carbon, 2),
+      ) +
+      label(110, 248, 'In-app', white, 20) + label(370, 248, 'Push', white, 20),
   );
 };
 globalThis.hundred = function (n) {

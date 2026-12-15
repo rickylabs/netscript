@@ -8,6 +8,29 @@ The prototype runs without a server. Documentation links open the published manu
 
 ### Interactive examples
 
+On the landing page, switch from **In process** to **HTTP** and compare the last
+four lines of the client call. Hover over a symbol or tap it for its TypeScript
+signature. With a keyboard, focus a code block and use the left and right arrow
+keys. Escape closes the tooltip. Copy acts on the displayed file.
+
+[Stock reservation](index.html#saga) runs the saga handlers locally. Play
+compresses the 15-minute deadline into 15 seconds. Pay before expiry, then
+reset and let the timer run out. The demo records the cancellation and requests
+a stock release. It has no connection to an inventory system.
+
+[Tracing](index.html#trace) replays an illustrative trace at a slower speed.
+Pause at the response marker and select the risk task. The timestamps come
+from [the example spans](brand/spans.json). They are independent of the
+benchmark measurements.
+
+[AI tools](index.html#ai) calls the local tool registry with a fixture session.
+Compare another customer's order with a missing order. Try passing a customer
+ID in the arguments to see the strict schema reject it. No model call is needed.
+
+[Access control](index.html#auth) runs the contract authorizer for signed-in
+roles. Expand OpenAPI to inspect the response fields and download the
+[generated document](tour/orders.openapi.json).
+
 [Receipt delivery](index.html#jobs) uses the worker package’s retry calculation.
 Send a receipt, let the first two attempts fail, then select **Accept mail**.
 The clock and mail transport are simulated. The browser sends no email.
@@ -17,9 +40,16 @@ Send 43 and disconnect after it arrives. Send 44 and 45 while offline.
 Reconnect, then repeat with **Save 43** before disconnecting. Watch which
 update the browser receives first. The numbers stand in for opaque offsets.
 
-**Watch example** plays the five [Figma Motion timelines](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=51-3147).
+For receipt delivery and stream replay, **Watch example** plays the five
+[Figma Motion timelines](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=51-3147).
 The browser draws the same vector layers and plays the same keyframes from
 [sequence.js](brand/sequence.js). Reduced motion starts on a paused frame.
+
+The design file also includes editable studies for
+[tracing](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=69-3147),
+[the tool call](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=70-3147)
+and [payment expiry](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=71-3147).
+Figma shows payment at six minutes. In the browser you choose when to pay.
 
 ### Earlier glass prototype
 

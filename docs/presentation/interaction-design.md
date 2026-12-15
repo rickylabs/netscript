@@ -14,20 +14,28 @@ The browser calls the worker package’s delay function. The transport and timer
 
 Send 43 and wait for it to arrive. Disconnect, send 44 and 45, then reconnect. The browser receives 43 twice. Repeat after saving 43 and compare the first replay and the duplicate count. Interrupting an update in flight should leave the saved position intact. The model uses short labels for opaque offsets and applies updates to one order.
 
+## Follow the same order
+
+In **Events**, start the clock. Pay while the order still has time left, then reset and let the deadline pass. In both runs the first event stays on screen. The second line changes from a scheduled timeout to the event the saga handled. The reservation slip disappears when the handler records cancellation. The inventory service would still have to act on the release request.
+
+In **Tracing**, pause at 45 ms. The request has finished and the risk task has yet to start. Select the task and compare its start with the response line. Changing the selected span must keep the clock in place. The bars use fixed example timestamps.
+
+In **AI tools**, switch customers. Only the session input should change. Now try supplying an extra customer ID. An unknown order returns `null` after the lookup. The extra argument fails validation before the lookup runs.
+
 ## Review tasks
 
 | Chapter | Change to make | What to inspect |
 | --- | --- | --- |
 | Architecture | Move Orders from the web process to HTTP. | The process boundary moves. The typed call keeps its input. |
 | SDK | Add a required region. | The client call, server query and query key need the same change. |
-| Access | Try no session, a customer and an operator. | Identify where the guest and the customer stop. Only the operator reaches the handler. |
+| Access | Try no session, a customer and an operator. | Identify where the guest and the customer stop. Expand OpenAPI to inspect the response schema. |
 | Tracing | Select the risk task. | Read its start against the response marker. Bar edges must match the timestamps. |
 | Sagas | Pay, then run the expiry case separately. | Distinguish a request to release stock from the inventory service actually releasing it. |
 | Triggers | Compare valid and invalid signatures. | Only the verified event should reach the job. |
 | Cache | Change the number of unique keys without changing the number of calls. | Predict how many loaders run. The browser counts actual loader invocations. |
 | AI | Change the session, then ask for a missing order. | Compare what the model receives in both cases. Inspect which ID the session supplies. |
 | Service layers | Change a preset, middleware order or storage adapter. | Find the smallest interface that permits the change. |
-| Plugins | Inspect the service and frontend contributions. | Check what the browser learns about the signing key. |
+| Plugins | Toggle the signing key in Frontend. | Only `isSet` should change in the redacted handle. |
 | Notifications | Switch between the order payload and delivery channels. | Identify which fields the sender supplies and which destinations come from configuration. |
 | Fresh UI | Choose a second theme. | Locate the same resource and form in both captures. |
 | Coding agents | Inspect the registry, then investigate a run. | Find the command and tool that would supply evidence in a real workspace. |
