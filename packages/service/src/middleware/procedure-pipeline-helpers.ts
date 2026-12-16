@@ -17,6 +17,7 @@ import type { AuthnSideEffects, Principal } from '../auth/types.ts';
 import type { PreparedProcedureRateLimitStage } from '../rate-limit/middleware/procedure-rate-limit.ts';
 import type { ServiceLifecycleTracker } from '../runtime/started-service.ts';
 import type { ServiceEnvironment } from '../types.ts';
+import { CORRELATION_REQUEST_ID_SYMBOL } from './command-ingress.ts';
 import type { ProcedureAuthConfig } from './procedure-auth.ts';
 
 /** Machine-readable configuration error codes emitted by NetScript's oRPC procedure pipeline. */
@@ -71,7 +72,7 @@ export const PROCEDURE_RESPONSE_HEADERS_SYMBOL: unique symbol = Symbol(
 );
 
 /** Shared correlation symbol aligned with `@netscript/logger/orpc`. */
-export const CORRELATION_REQUEST_ID_SYMBOL: symbol = Symbol.for('netscript.request-id');
+export { CORRELATION_REQUEST_ID_SYMBOL };
 
 /** Per-request HTTP edge metadata forwarded privately on oRPC initial context. */
 export interface HttpRequestMetadata {

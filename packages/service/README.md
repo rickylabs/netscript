@@ -647,6 +647,34 @@ to bounded service failures without reading driver text. Successful values and o
 telemetry completion are reported only after commit. `CommandTelemetryPort` is an extension seam;
 this package supplies no OpenTelemetry implementation or production fault controls.
 
+### Bind a command to an authenticated procedure
+
+Pass the existing executor and definition to `bindCommand` from `@netscript/service/commands`.
+The route declares the three command conflicts. The service verifies identity before any projection.
+Direct local calls are a trusted boundary and supply the authenticated principal, request ID and key.
+
+```ts
+import { bindCommand, type CommandDefinition, type CommandExecutor } from '@netscript/service/commands';
+import { throwCommandContractError } from '@netscript/contracts/commands';
+
+type Change = { id: number; text: string };
+declare const executor: CommandExecutor<object>;
+declare const change: CommandDefinition<'note.edit', Change, Change, object>;
+const edit = bindCommand(executor, change, {
+  mapConflict: throwCommandContractError,
+  keyMode: 'sha256-hex',
+});
+```
+
+Use `actor` for tenant-local subjects and include the tenant in receipt scope and fingerprint.
+The default literal mode requires 16–256 UTF-8 bytes. SHA-256 mode digests every supplied key
+(1–256 bytes) to lowercase hex before the executor hashes it for storage. Never switch modes on
+a live receipt namespace. HTTP accepts one visible ASCII token without commas. Missing optional
+keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTimeoutMs` and
+every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
+commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
+
+
 ## Command store testing
 
 `@netscript/service/commands/testing` exports `createMemoryCommandStore()` for semantic unit tests.

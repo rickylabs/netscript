@@ -403,6 +403,8 @@ export class ServiceBuilderImpl<
     traceContext: boolean,
   ): ServiceHandlerContext<TCustom> {
     return buildServiceRpcContext(c, traceContext, {
+      serviceId: this.serviceId,
+      serviceName: this.config.name,
       contextFactory: this.contextFactory,
       database: this.database,
       needsHttpMeta: this.procedureRateLimitStages.length > 0 ||
