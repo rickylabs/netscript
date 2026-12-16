@@ -9,6 +9,16 @@ const url = Deno.env.get('NETSCRIPT_TEST_REDIS_URL');
 const windowMs = Date.now() % 3_600_000 < 3_540_000 ? 3_600_000 : 3_600_001;
 const key = ['a:b', 'c'];
 
+Deno.test('Redis quotas reject unbounded or invalid command timers before connecting', async () => {
+  for (const commandTimeout of [0, -1, 0.1, Infinity, 2 ** 31, '1000']) {
+    await assertRejects(
+      () => RedisKvAdapter.openFixedWindow({ options: { commandTimeout } }),
+      RangeError,
+      'commandTimeout',
+    );
+  }
+});
+
 Deno.test({
   name: 'Redis checks exact expiry, preserves usage through limit changes and isolates typed keys',
   ignore: !url,
@@ -123,12 +133,19 @@ Deno.test({
     await using kv = await RedisKvAdapter.openFixedWindow({
       url,
       namespace,
-      options: { autoResendUnfulfilledCommands: true, reconnectOnError: () => 2 },
+      options: {
+        lazyConnect: true,
+        commandTimeout: undefined,
+        autoResendUnfulfilledCommands: true,
+        reconnectOnError: () => 2,
+      },
     });
     const original = Redis.prototype.eval;
     {
       using lost = stub(Redis.prototype, 'eval', async function (...args) {
         assertEquals(this.options.autoResendUnfulfilledCommands, false);
+        assertEquals(this.options.lazyConnect, false);
+        assertEquals(this.options.commandTimeout, 1000);
         assertEquals(this.options.maxRetriesPerRequest, 0);
         assert(!this.options.reconnectOnError);
         await original.apply(this, args);

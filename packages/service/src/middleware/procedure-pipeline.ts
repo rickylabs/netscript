@@ -347,6 +347,9 @@ function createProcedurePipelineMiddleware(
               resHeaders,
               logger: httpMeta?.logger,
               isRateLimitedDefined,
+              isUnauthorizedDefined: stage.variable && hasContractError(procedure, 'UNAUTHORIZED'),
+              isServiceUnavailableDefined: stage.variable &&
+                hasContractError(procedure, 'SERVICE_UNAVAILABLE'),
             });
           }
         }

@@ -15,7 +15,11 @@ import type { Principal } from '../../auth/types.ts';
 import type { ServiceEnvironment } from '../../types.ts';
 import { validateRateLimitBounds } from '../domain/rate-limit.ts';
 import type { RateLimitStore, VariableWindowStore } from '../ports/rate-limit-store.ts';
-import { rateLimitAddressKey, resolveServiceClientAddress } from './client-address.ts';
+import {
+  normalizeClientAddress,
+  rateLimitAddressKey,
+  resolveServiceClientAddress,
+} from './client-address.ts';
 import { prepareVariableStage } from './variable-procedure-rate-limit.ts';
 import type { ServiceProcedureRateLimitOptions, VariableOptions } from './options.ts';
 
@@ -43,6 +47,10 @@ export interface ProcedureRateLimitInvocation {
   readonly logger?: Logger;
   /** Whether the target procedure contract declares `RATE_LIMITED` in its error map. */
   readonly isRateLimitedDefined: boolean;
+  /** Whether an anonymous denial is a declared procedure error. */
+  readonly isUnauthorizedDefined?: boolean;
+  /** Whether a quota store failure is a declared procedure error. */
+  readonly isServiceUnavailableDefined?: boolean;
 }
 
 /** Validated procedure rate-limit stage attached to a service pipeline. */
@@ -132,12 +140,6 @@ export function prepareProcedureRateLimitStage(
       }
     },
   };
-}
-
-function normalizeClientAddress(value: string | undefined): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
 }
 
 function isVariable(

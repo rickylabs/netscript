@@ -952,13 +952,16 @@ void app;
 The synchronous resolver runs after authentication and authorization, before input validation.
 Invalid or unavailable policy returns 500 without reserving. A protected procedure always
 requires authentication. Public procedures can instead use a positive `anonymous` address
-budget. HTTP uses socket metadata and explicit proxy trust. Missing addresses share one bucket.
+budget. HTTP uses socket metadata and explicit proxy trust. On local calls, the service
+trims the address before deriving the key. Blank and missing addresses share one bucket.
 A custom key adds a partition within the verified tenant and subject or address. Use nonempty,
 well-formed UTF-8 fields of at most 256 bytes. Changing a limit keeps usage in the current
 window. GCRA remains static and uses its existing policy-specific namespace.
 
 Only exhaustion returns 429 with a store-derived `Retry-After`. Contention, capacity, storage
 failure and unconfirmed results return 503. An unconfirmed write might have consumed a slot.
+On `baseContract` procedures, SDK clients can distinguish `UNAUTHORIZED`, `RATE_LIMITED`
+and `SERVICE_UNAVAILABLE` with `isDefinedError` over HTTP and in process.
 Drain callers and switch all replicas at a window boundary when moving from static counters
 or changing the namespace or duration. Close the adapter after the service drains.
 

@@ -299,7 +299,8 @@ function supportsReservations(kv: KvStore): kv is WindowKv {
 function variableStore(kv: KvStore, options: VariableKvRateLimitStoreOptions): VariableWindowStore {
   if (
     !supportsReservations(kv) ||
-    normalizeRateLimitPolicy(options.policy).kind !== 'fixed-window' || 'maxAttempts' in options
+    normalizeRateLimitPolicy(options.policy).kind !== 'fixed-window' ||
+    options.maxAttempts !== undefined
   ) {
     throw new TypeError('Variable quotas require fixed-window reservation support');
   }

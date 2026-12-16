@@ -117,11 +117,20 @@ export class RedisKvAdapter implements WatchableKv {
   static async openFixedWindow(
     config: import('./redis/types.ts').RedisKvOptions = {},
   ): Promise<RedisKvAdapter & WindowKv> {
+    const commandTimeout = config.options?.commandTimeout ?? 1000;
+    if (
+      typeof commandTimeout !== 'number' || !Number.isInteger(commandTimeout) ||
+      commandTimeout < 1 || commandTimeout > 2_147_483_647
+    ) {
+      throw new RangeError('Redis quota commandTimeout must be a positive timer duration');
+    }
     const kv = new RedisKvAdapter({
       ...config,
       options: {
-        commandTimeout: 1000,
         ...config.options,
+        // The capability probe waits for ready before it can issue the first command.
+        lazyConnect: false,
+        commandTimeout,
         autoResendUnfulfilledCommands: false,
         maxRetriesPerRequest: 0,
         reconnectOnError: null,

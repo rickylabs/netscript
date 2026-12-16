@@ -86,7 +86,14 @@ Deno.test('variable options reject unsupported clocks, bounds, stores and polici
       Reflect.apply(createKvRateLimitStore, null, [capable, { ...opts, ...extra }])
     );
   }
-  const store = createKvRateLimitStore(capable, opts);
+  const store = createKvRateLimitStore(capable, { ...opts, maxAttempts: undefined });
+  prepareProcedureRateLimitStage({
+    store,
+    anonymous: 1,
+    limit: () => 2,
+    windowMs: 1,
+    now: undefined,
+  });
   for (
     const extra of [
       { limit: 10 },
@@ -236,6 +243,28 @@ Deno.test('tenant, subject and address boundaries survive custom partitions and 
   assertEquals(new Set(seen).size, 9);
   await stage.enforce({ ...invocation, principal: undefined, clientAddress: '192.0.2.1' });
   assertEquals(seen[8], seen[9]);
+});
+
+Deno.test('local variable quotas normalize blank and padded addresses before custom keys', async () => {
+  const keys: string[] = [];
+  const addresses: (string | undefined)[] = [];
+  const stage = prepare(({ key }) => {
+    keys.push(key);
+    return allow();
+  }, {
+    anonymous: 1,
+    key: ({ clientAddress }) => {
+      addresses.push(clientAddress);
+      return 'local';
+    },
+  });
+  for (const clientAddress of [undefined, '', '  ', ' 192.0.2.1 ', '192.0.2.1']) {
+    await stage.enforce({ ...invocation, principal: undefined, clientAddress });
+  }
+  assertEquals(addresses, [undefined, undefined, undefined, '192.0.2.1', '192.0.2.1']);
+  assertEquals(new Set(keys).size, 2);
+  assertEquals(keys[0], keys[2]);
+  assertEquals(keys[3], keys[4]);
 });
 
 Deno.test('delayed reservations from skewed callers select the new store minute exactly once', async () => {
