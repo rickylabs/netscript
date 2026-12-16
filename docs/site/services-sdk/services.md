@@ -24,6 +24,9 @@ a typed oRPC endpoint (`/api/rpc/*`).
   caption: "Request lifecycle: browser → service router → middleware → contract handler → database → typed response."
 }) }}
 
+For listener sharing, database pool sizing, container builds and tracing checks, see
+[Tune a service for production](/services-sdk/how-to/run-a-service-in-production/).
+
 ## When to use a service
 
 A service is the synchronous request/response boundary. Other work has its own runtime:
