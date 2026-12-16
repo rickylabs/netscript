@@ -1,5 +1,7 @@
 /** Render only this slice into an isolated consumer workspace using existing dependency pins. */
 import { dirname, fromFileUrl, join, resolve, toFileUrl } from '@std/path';
+import { SCAFFOLD_APP_IMPORTS } from '../../src/kernel/constants/scaffold/scaffold-app-catalog.ts';
+import { generatePackageJson } from '../../src/kernel/templates/workspace/package-json.ts';
 
 export const repository = fromFileUrl(new URL('../../../../', import.meta.url));
 export const assets = join(repository, 'packages/cli/src/kernel/assets/showcase/ai');
@@ -100,6 +102,14 @@ export async function createFixture(): Promise<
       if (parsed) imports[parsed[1]] = dependency;
     }
   }
+  // This fixture flattens member import maps. Let the app own its toolchain and
+  // let Deno expand Preact subpaths from that same root, independent of readDir order.
+  await write('package.json', generatePackageJson('local'));
+  imports.vite = SCAFFOLD_APP_IMPORTS.vite;
+  imports.preact = SCAFFOLD_APP_IMPORTS.preact;
+  for (const name of Object.keys(imports)) {
+    if (name.startsWith('preact/')) delete imports[name];
+  }
   // Consumer probes reuse the repository's resolved pins rather than resolving open ranges anew.
   const pins = JSON.parse(await Deno.readTextFile(join(repository, 'deno.lock'))).specifiers;
   for (const [name, specifier] of Object.entries(imports)) {
@@ -134,6 +144,7 @@ export async function createFixture(): Promise<
     JSON.stringify({
       imports,
       catalog: rootConfig.catalog,
+      nodeModulesDir: 'none',
       fmt: { lineWidth: 100, indentWidth: 2, semiColons: true, singleQuote: true },
       compilerOptions: {
         strict: true,
