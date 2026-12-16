@@ -36,6 +36,8 @@ the Nitro preset ships.
 | S1c | `dist/build/vite-plugin.js` | Resolve client package self-references with Vite from Deno’s selected entry. Preserve the server branch and reject server-only client imports. See `rou3-graph_test.ts`. |
 | S1c | `dist/build/{vite-plugin,codegen,fs-routes,island-transform,types,tsconfig}.js` | Compile file routes into the existing App. Resolve managed npm paths, generate typed companions, bind SSR island names to Vite assets and wrap Nitro's Deno and Node presets. Exercise both outputs in `rou3-graph_test.ts`. |
 | S1c | `dist/client/{islands,events,serializable,signals}.js` | Split marker boot, bounded Preact mounting, DOM property and event bindings, signal subscriptions and factory metadata across browser-safe modules. Retain the server's signal brand and the Preact notice. Initial render remains subject to S2 hydration tests. |
+| S2 | `dist/server/render.js`, `dist/client/head-dedupe.js` | Render metadata under its original providers in a single Preact pass. Deliver deferred metadata in templates, reconcile it at boot and relay request aborts to the stream producer. Exercise both shells, overlapping Suspense and srvx disconnects. |
+| S2 | `dist/client/{markers,islands,partials}.js` | Hydrate each initial root, reconcile retained keyed roots with updated props, isolate region requests by returned names, fence stale submissions and support direct-only intent prefetch. The Chromium controls cover the original input reset and a shared-parent cancellation failure. |
 
 ## Compare the port
 

@@ -72,6 +72,9 @@ export const guard = define.middleware((ctx) => {
 | [Root](./mod.ts) | Register an `App`, call `createDefine` or `defineConfig`, and render `Head` and `Partial`. |
 | [Types](./src/entrypoints/types.ts) | Describe route configuration, request context and page data. |
 | [Errors](./src/entrypoints/errors.ts) | Throw an HTTP error with a status and an optional message. |
+| [Vite](./src/entrypoints/vite.ts) and [Nitro](./src/entrypoints/nitro.ts) | Build file routes and islands with `fresh()` or configure a standalone Nitro preset. |
+| [Runtime](./src/entrypoints/runtime.ts) | Import browser-safe components for pages and islands. |
+| [Signals](./src/entrypoints/signals.ts), [events](./src/entrypoints/events.ts) and [serializable](./src/entrypoints/serializable.ts) | Bind reactive values and reconstruct exported factories. |
 
 ## Lifecycle and permissions
 
@@ -81,9 +84,14 @@ mutable state on the request context and use `ctx.req.signal` for cancellable wo
 can return a response immediately or await `ctx.next()`.
 
 `app.fetch` and `app.handler()` are bound Fetch handlers. Use `ctx.waitUntil(promise)` when
-the host supports extending a request's lifetime. The host owns startup and shutdown. Client
-boot, browser navigation and standalone output generation are separate work. The server
-implementation of `navigating().value` is always false.
+the host supports extending a request's lifetime. The host owns startup and shutdown. The
+generated client uses the internal client and server entries to hydrate islands and enable
+opted-in partial navigation. The server implementation of `navigating().value` is always false.
+
+Hydration preserves edits made before JavaScript arrives. A controlled input still takes its
+value from component state on later renders. If pre-boot text must survive a subsequent update,
+initialize the component's state from the input ref in a mount layout effect. The runtime does
+not dispatch synthetic input events.
 
 ## Docs
 

@@ -1,6 +1,6 @@
 # Fresh runtime
 
-Archetype #3 owns the web runtime. The public surface consists of seven root values, sixteen
+Archetype #3 owns the web runtime. Eleven concrete entrypoints include seven root values, sixteen
 contracts in `./types` and three HTTP error classes in `./errors`. The package has no dependency
 on the upstream Fresh npm package. Its comparison point and license obligations live in the
 [upstream ledger](../UPSTREAM.md).
@@ -42,14 +42,36 @@ The renderer installs chained Preact hooks once. Each hook reads its render cont
 Unrelated Preact renders have no active context. The server imports Preact's compatibility
 renderer through the package's scoped Preact 11 graph. Existing Fresh 2 peers remain separate.
 
-The default renderer buffers the document. With `stream: true`, Preact streams full documents
-through a transform that holds the opening head and closing body for metadata and boot state.
-Use a document shell with a head to flush early. Late Suspense head reconciliation and
-host-specific stream cancellation still require the subsequent kernel work.
+The default renderer buffers the document. Preact serializes head contributions during the same
+render as the page. With `stream: true`, the first full shell includes synchronous metadata.
+The renderer holds the closing tags until `allReady`, then emits late Suspense metadata as
+`data-fresh-head` templates and one boot trailer. The host signal and downstream reader
+cancellation reach the Preact producer. Deno hosts use `--unstable-no-legacy-abort`.
 
 A same-origin partial fetch receives a head delta and outermost named regions. Each region
 keeps its nested markers. Only bindings inside those regions enter the partial payload. If the
 page has no regions, the original document and full bindings are reused. A marked export must
 resolve through the configured asset map. The serializer accepts explicit island props, event
 factories and signals. It never automatically includes request state or handler data. The build
-transform, generated asset map and client hydration belong to the build and client slices.
+transform generates the asset map at startup. Only a same-origin fetch with explicit browser
+fetch metadata can use the query flag alone.
+
+## Browser ownership
+
+The initial boot hydrates bounded marker ranges. A matching island key and component identity
+within a replacement region preserve the root and receive the new props. Removal unmounts the
+component and releases signal and event subscriptions. Boot returns an idempotent disposer.
+A non-persisted page exit releases its navigation listeners and active reads.
+
+Links inside `f-client-nav` use the Navigation API when available. The fetched URL can differ
+from the history URL through `f-partial`. Returned boundary names determine request conflicts.
+A region or `f-no-scroll` preserves both scroll coordinates. A page swap resets them and
+traversal restores the saved entry. One same-origin `f-intent="prefetch"` response can be
+claimed by the matching navigation during a 750 ms window. Reduced-data preferences disable
+speculation. Unclaimed reads drain without populating a response cache.
+
+Managed forms keep the submission identifier and current history entry. A newer navigation
+invalidates an outstanding command result. The browser consumes stale responses without
+applying them. Validation responses can replace the region while preserving editable values.
+An interrupted command sets `data-fresh-state="uncertain"` and is never automatically retried.
+Server-side idempotency remains the application's responsibility.
