@@ -2,7 +2,8 @@ import { type Prisma, PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from 'jsr:@std/assert@1';
 import { createPostgresCommandStore } from '../../../commands-postgres.ts';
-import { transactionClient } from './command-store.ts';
+import { prismaTransactions } from '@netscript/database/commands/prisma';
+import { type CommandTransactionClient, transactionClient } from './command-store.ts';
 import { CommandStoreError } from '../../../commands.ts';
 import type { ReceiptClaim } from '../../../commands.ts';
 
@@ -147,6 +148,64 @@ Deno.test('generated bridge returns expired handles without rejecting a commit',
   assert(error instanceof Error && 'code' in error && error.code === 'P2028');
   assertEquals(await root.project.count(), 1);
   await reset();
+});
+
+Deno.test('stock bridge refuses extensions and reports missing command bridge before business work', async () => {
+  let calls = 0;
+  const extended = root.$extends({ client: { escape() { return root; } } });
+  assertThrows(() => prismaTransactions(extended), TypeError, 'without extensions');
+  await root.$transaction(async tx => {
+    assertThrows(() => prismaTransactions(tx), TypeError, 'nested transaction');
+    await Promise.resolve();
+  });
+  const unguarded = createPostgresCommandStore(root, { transactionTimeoutMs: 5000 });
+  await assertRejects(() => unguarded.transaction(request, () => {
+    calls++;
+    return Promise.resolve();
+  }), TypeError, 'prismaTransactions(prisma) from @netscript/database/commands/prisma');
+  assertEquals(calls, 0);
+});
+
+Deno.test('late generated writes and fluent relations issue no SQL after commit or rollback', async () => {
+  const queries: string[] = [];
+  const observed = new PrismaClient({
+    adapter: new PrismaPg({ host: socket, database: 'postgres', user: Deno.env.get('PGUSER'), port: Number(Deno.env.get('PGPORT')) }),
+    log: [{ emit: 'event', level: 'query' }],
+  });
+  observed.$on('query', event => queries.push(event.query));
+  try {
+    const transactions = prismaTransactions(observed);
+    for (const rollback of [false, true]) {
+      const late: (() => Promise<unknown>)[] = [];
+      const fail = new Error('rollback');
+      const pending = transactions.$transaction(async tx => {
+        await tx.$executeRawUnsafe('CREATE TABLE bridge_parent(id text PRIMARY KEY)');
+        await tx.$executeRawUnsafe('CREATE TABLE bridge_child(id text PRIMARY KEY, owner text REFERENCES bridge_parent(id))');
+        await tx.bridgeParent.create({ data: { id: 'p', children: { create: { id: 'c' } } } });
+        const parent = () => tx.bridgeParent.findUniqueOrThrow({ where: { id: 'p' } });
+        assertEquals(await parent().children({select:{id:true}}), [{id:'c'}]);
+        const lazyParent = parent();
+        const children = parent().children();
+        const write = tx.project.create({data:{id:'late-write',name:'late-write'}});
+        late.push(() => Promise.resolve(write), () => Promise.resolve(children),
+          () => Promise.resolve(lazyParent.children()));
+        if (rollback) throw fail;
+        await tx.$executeRawUnsafe('DROP TABLE bridge_child, bridge_parent');
+      });
+      if (rollback) assertStrictEquals(await assertRejects(() => pending), fail);
+      else await pending;
+      assert(queries.some(query => query.includes('SELECT') && query.includes('bridge_child')));
+      queries.length = 0;
+      for (const evaluate of late) {
+        const error = await assertRejects(evaluate);
+        assert(error instanceof Error && 'code' in error && error.code === 'P2028');
+      }
+      assertEquals(queries, []);
+      assertEquals(await observed.project.count({where:{id:'late-write'}}),0);
+    }
+  } finally {
+    await observed.$disconnect();
+  }
 });
 
 Deno.test('PostgreSQL leader commit replays one winner and follower remains usable', async () => {
