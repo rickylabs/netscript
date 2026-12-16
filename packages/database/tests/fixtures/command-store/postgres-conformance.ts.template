@@ -126,6 +126,68 @@ Deno.test('PostgreSQL all command rows share commit and rollback and incomplete 
   assertEquals(await Promise.all([root.project.count(),root.netScriptCommandReceipt.count(),root.netScriptCommandAudit.count(),root.netScriptCommandOutbox.count()]),[1,1,1,1]);
 });
 
+Deno.test('PostgreSQL combined completion checks ownership, commits every row and replays only once', async () => {
+  await reset();
+  const input = claim('7');
+  const completion = { receiptId: input.id, responseJson: '{"value":"✓"}', completedAt: new Date(23) };
+  const shared = { executionId: input.id, commandName: input.commandName, commandVersion: 1, correlationId: 'original' };
+  const audit = { ...shared, id: 'audit', actorKind: 'system' as const, actorSubject: 'worker',
+    action: 'create', subjectType: 'project', subjectId: 'p', occurredAt: new Date(17) };
+  const event = { ...shared, id: 'event', destination: 'worker', topic: 'created', payloadJson: '{"q":"$1"}',
+    dedupeKey: 'key', availableAt: new Date(19) };
+  const records = { audit: [audit, { ...audit, id: 'extra', actorScheme: 'test', dataJson: '{}' }],
+    outbox: [event, { ...event, id: 'extra', dedupeKey: 'other', traceparent: 'test' }] };
+  const counts = () => Promise.all([root.project.count(), root.netScriptCommandReceipt.count(),
+    root.netScriptCommandAudit.count(), root.netScriptCommandOutbox.count()]);
+  for (const fault of ['foreign', 'missing', 'audit', 'outbox', 'rollback', 'commit']) {
+    const error = await assertRejects(() => store.transaction(request, async tx => {
+      assert(tx.completeReceiptWithRecords);
+      assertEquals((await tx.claimReceipt(input)).kind, 'execute');
+      await tx.business.project.create({ data: { id: 'p', name: 'one' } });
+      if (fault === 'commit') await tx.business.project.create({ data: { id: 'q', name: 'one' } });
+      if (fault === 'missing') await tx.business.netScriptCommandReceipt.delete({ where: { id: input.id } });
+      await tx.completeReceiptWithRecords(fault === 'foreign' ? { ...completion, receiptId: 'foreign' } : completion, {
+        audit: fault === 'audit' ? [audit, audit] : records.audit,
+        outbox: fault === 'outbox' ? [event, event] : records.outbox,
+      });
+      if (fault === 'rollback') throw new Error('after completion');
+    }));
+    assert(error instanceof Error);
+    if (fault === 'rollback') assertEquals(error.message, 'after completion');
+    else {
+      assert(error instanceof CommandStoreError);
+      assertEquals(error.failure, fault === 'foreign' || fault === 'missing'
+        ? {kind:'receipt_corrupt', retryable:false}
+        : {kind:'store_failure', retryable:false, phase: fault === 'commit' ? 'commit' : 'flush'});
+    }
+    assertEquals(await counts(), [0, 0, 0, 0]);
+  }
+  await store.transaction(request, async tx => {
+    assert(tx.completeReceiptWithRecords);
+    await tx.claimReceipt(input);
+    await tx.business.project.create({ data: { id: 'p', name: 'one' } });
+    await tx.completeReceiptWithRecords(completion, records);
+    await assertRejects(() => tx.completeReceipt(completion), CommandStoreError);
+  });
+  assertEquals(await counts(), [1, 1, 2, 2]);
+  assertEquals(await root.netScriptCommandAudit.findMany({orderBy:{id:'asc'}}),
+    [{...audit, actorScheme:null, dataJson:null}, {...audit, id:'extra', actorScheme:'test', dataJson:'{}'}]);
+  assertEquals(await root.netScriptCommandOutbox.findMany({orderBy:{id:'asc'},
+    select:{id:true, traceparent:true, availableAt:true, payloadJson:true, executionId:true}}),
+    records.outbox.map(({id, availableAt, payloadJson, executionId}) =>
+      ({id, availableAt, payloadJson, executionId, traceparent:id === 'event' ? null : 'test'})));
+  await store.transaction(request, async tx => {
+    await tx.business.$queryRawUnsafe("SELECT set_config('lock_timeout', '321ms', true)");
+    const replay = await tx.claimReceipt({ ...input, id: 'retry' });
+    assert(replay.kind === 'replay');
+    assertEquals(replay.receipt, { id: input.id, responseJson: completion.responseJson, completedAt: completion.completedAt,
+      commandVersion: input.commandVersion, requestHash: input.requestHash, correlationId: input.correlationId });
+    assertEquals((await tx.claimReceipt({ ...input, id: 'other', commandVersion: 2 })).kind, 'mismatch');
+    assertEquals(await tx.business.$queryRawUnsafe("SELECT current_setting('lock_timeout') AS value"), [{ value: '321ms' }]);
+  });
+  assertEquals(await counts(), [1, 1, 2, 2]);
+});
+
 Deno.test('PostgreSQL serialization and deadlock surface retryable failures with one callback',async()=>{
   await reset();
   await root.project.createMany({data:[{id:'a',name:'start-a'},{id:'b',name:'start-b'}]});

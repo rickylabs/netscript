@@ -48,24 +48,28 @@ export async function postgresCommandClaim(
     // winner and restore the timeout before returning to the business callback.
     const [winner] = await tx.$queryRawUnsafe<Winner[]>(
       `SELECT id, request_hash AS "requestHash", command_version AS "commandVersion",
-        response_json AS "responseJson", correlation_id AS "correlationId", completed_at AS "completedAt"
+        response_json AS "responseJson", correlation_id AS "correlationId", completed_at AS "completedAt",
+        set_config('lock_timeout', $4, true)
         FROM netscript_command_receipt WHERE scope=$1 AND command_name=$2 AND key_hash=$3`,
       input.scope,
       input.commandName,
       input.keyHash,
+      setting.value,
     );
     if (
       !winner || typeof winner.responseJson !== 'string' || !(winner.completedAt instanceof Date)
     ) {
       throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
     }
-    await tx.$queryRawUnsafe("SELECT set_config('lock_timeout', $1, true)", setting.value);
     return winner.requestHash === input.requestHash &&
         winner.commandVersion === input.commandVersion
       ? {
         kind: 'replay',
         receipt: {
-          ...winner,
+          id: winner.id,
+          requestHash: winner.requestHash,
+          commandVersion: winner.commandVersion,
+          correlationId: winner.correlationId,
           responseJson: winner.responseJson,
           completedAt: winner.completedAt,
         },

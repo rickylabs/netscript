@@ -375,20 +375,29 @@ export function constructCommandExecutor<TTx>(
               }
               const completedAt = now();
               checkpoint(signal);
-              await raw('flush', () => transaction.appendAudit(rows.audit, signal));
-              boundary?.('after_audit');
-              checkpoint(signal);
-              await raw('flush', () => transaction.appendOutbox(rows.outbox, signal));
-              boundary?.('after_outbox');
-              checkpoint(signal);
-              if (identity.keyHash !== undefined) {
-                await raw('complete', () =>
-                  transaction.completeReceipt(
-                    { receiptId: executionId, responseJson, completedAt },
-                    signal,
-                  ));
-                boundary?.('after_receipt_complete');
+              const completion = identity.keyHash === undefined
+                ? undefined
+                : { receiptId: executionId, responseJson, completedAt };
+              // Fault injection observes each physical boundary. Keep that path and
+              // stores without a combined write on the original ordered operations.
+              if (
+                completion && !boundary && transaction.completeReceiptWithRecords &&
+                (rows.audit.length || rows.outbox.length)
+              ) {
+                const finish = transaction.completeReceiptWithRecords;
+                await raw('flush', () => finish.call(transaction, completion, rows, signal));
+              } else {
+                await raw('flush', () => transaction.appendAudit(rows.audit, signal));
+                boundary?.('after_audit');
+                checkpoint(signal);
+                await raw('flush', () => transaction.appendOutbox(rows.outbox, signal));
+                boundary?.('after_outbox');
+                checkpoint(signal);
+                if (completion) {
+                  await raw('complete', () => transaction.completeReceipt(completion, signal));
+                }
               }
+              if (completion) boundary?.('after_receipt_complete');
               checkpoint(signal);
               counts = { auditCount: rows.audit.length, outboxCount: rows.outbox.length };
               return Object.freeze({
