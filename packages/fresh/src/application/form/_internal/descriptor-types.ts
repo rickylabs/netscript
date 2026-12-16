@@ -43,7 +43,7 @@ export interface FieldDescriptor<TValue = unknown> {
   /** DOM id for the description element. */
   readonly descriptionId: string;
   /** Build control props with optional overrides. */
-  controlProps<TOverrides extends Record<string, unknown> = Record<string, never>>(
+  controlProps<const TOverrides extends Record<string, unknown> = Record<never, never>>(
     overrides?: TOverrides,
   ): ControlProps & TOverrides;
   /** Props for the field label. */

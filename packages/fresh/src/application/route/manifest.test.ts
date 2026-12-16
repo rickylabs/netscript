@@ -431,3 +431,35 @@ Deno.test('page binding disk pass preserves authored bindings and still binds un
     Deno.removeSync(appRoot, { recursive: true });
   }
 });
+
+Deno.test('route discovery, binding and watchers skip generated directories at every depth', () => {
+  const root = Deno.makeTempDirSync();
+  try {
+    const options = resolveNetScriptRouteManifestOptions(root, {});
+    for (const dir of ['.output', 'nested/.output', '_fresh', 'nested/_fresh', '.output-preview']) {
+      const page = resolve(options.routesDir, dir, 'page.tsx');
+      Deno.mkdirSync(resolve(options.routesDir, dir), { recursive: true });
+      Deno.writeTextFileSync(page, 'export default definePage().build();');
+      const authored = dir === '.output-preview';
+      for (const file of [page, page.replace('.tsx', '.route.ts')]) {
+        assert(isRouteManifestRelevantPath(file, options) === authored, file);
+        assert(isRouteManifestWatchPath(file, options) === authored, file);
+      }
+    }
+    const routes = discoverNetScriptRoutes(options);
+    assert(
+      routes.length === 1 && routes[0].routePattern === '/.output-preview/page',
+      'Only the authored route belongs in the manifest',
+    );
+    writeNetScriptPageModuleBindingsSync(options, {
+      manifestImportSpecifier: './manifest.ts',
+      routesImportSpecifier: './routes.ts',
+    });
+    for (const dir of ['.output', 'nested/.output', '_fresh', 'nested/_fresh']) {
+      const page = resolve(options.routesDir, dir, 'page.tsx');
+      assert(Deno.readTextFileSync(page) === 'export default definePage().build();', page);
+    }
+  } finally {
+    Deno.removeSync(root, { recursive: true });
+  }
+});

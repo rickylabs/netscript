@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { AnchorHTMLAttributes, ComponentChildren, JSX } from 'preact';
 import { useNavigationContext } from './context.ts';
 import type { DefinePageNavigationContextValue } from './context.ts';
 import type {
@@ -45,7 +45,28 @@ export interface CurrentRouteState<TTarget extends TypedRouteTarget<object, obje
   readonly search: TypedRouteSearchOf<TTarget>;
 }
 
-export interface FreshLinkAttributes extends JSX.HTMLAttributes<HTMLAnchorElement> {
+/**
+ * Roles permitted on a navigation anchor across supported Preact versions.
+ */
+export type FreshLinkAriaRole =
+  | 'link'
+  | 'button'
+  | 'checkbox'
+  | 'menuitem'
+  | 'menuitemcheckbox'
+  | 'menuitemradio'
+  | 'option'
+  | 'radio'
+  | 'switch'
+  | 'tab'
+  | 'treeitem'
+  | 'doc-backlink'
+  | 'doc-biblioref'
+  | 'doc-glossref'
+  | 'doc-noteref';
+
+export interface FreshLinkAttributes extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'role'> {
+  role?: FreshLinkAriaRole;
   'f-client-nav'?: boolean;
 }
 
