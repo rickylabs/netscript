@@ -105,6 +105,19 @@ export interface CommandTransaction<TTx> {
   claimReceipt(claim: ReceiptClaim, signal?: AbortSignal): Promise<ReceiptClaimResult>;
   /** Complete a locally owned claim before commit. */
   completeReceipt(completion: ReceiptCompletion, signal?: AbortSignal): Promise<void>;
+  /**
+   * Optional single operation for a locally owned claim and its validated side records.
+   * Writes all rows in the callback transaction or fails it. Existing providers can
+   * continue to implement only the separate append and completion methods.
+   */
+  completeReceiptWithRecords?(
+    completion: ReceiptCompletion,
+    records: Readonly<{
+      audit: readonly StoredCommandAudit[];
+      outbox: readonly StoredCommandOutbox[];
+    }>,
+    signal?: AbortSignal,
+  ): Promise<void>;
   /** Append validated audit records in the business transaction. */
   appendAudit(records: readonly StoredCommandAudit[], signal?: AbortSignal): Promise<void>;
   /** Append validated delivery intents in the business transaction. */

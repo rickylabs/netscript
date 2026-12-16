@@ -220,12 +220,29 @@ PostgreSQL ReadCommitted, ReadUncommitted (PostgreSQL treats it as ReadCommitted
 and Serializable. Receipt wait is an integer from 1 to 60,000 milliseconds; zero would disable
 PostgreSQL lock_timeout and is refused. The timeout is finite and cancellation is cooperative.
 
-Claims use the reviewed unique key with `INSERT ... ON CONFLICT DO NOTHING RETURNING`, then one
-indexed winner select. Successful claims restore the previous transaction-local lock timeout. A lock
-timeout produces terminal busy, rolls back the complete callback, and forbids subsequent side-record
-calls. Serialization/deadlock errors are retryable provider failures; the callback is never retried
-automatically. Each owned receipt must complete before commit. All audit/outbox SQL derives from the
-callback client; root business/lifecycle operations are refused.
+The store sets a bounded lock wait before `INSERT ... ON CONFLICT DO NOTHING RETURNING`.
+Only a conflict needs an indexed winner lookup in a fresh statement snapshot. Successful claims
+restore the previous transaction-local lock timeout. A lock timeout produces terminal busy, rolls
+back the complete callback, and forbids subsequent side-record calls. Serialization and deadlock
+errors are retryable provider failures. The callback is never retried automatically. Each owned
+receipt must complete before commit. All audit and outbox SQL derives from the callback client.
+The store refuses root business and lifecycle operations.
+
+Pass an optional `notifyCommitted(signal)` to `createPostgresCommandStore` to wake a relay.
+The store calls it once after PostgreSQL acknowledges a transaction that inserted outbox rows.
+The append fails inside the transaction if the affected row count differs from the batch
+size, including when a trigger suppresses an insert.
+A replay, empty write, rollback or uncertain commit sends no hint. The signal has its own 100 ms
+deadline, independent of request cancellation. The timer clears when the hint settles.
+The store never waits for a hint or retries a write because a hint failed. Use a bounded
+notifier on the existing root pool, retain periodic relay scans and drain the notifier
+after writes finish and before disconnecting the pool.
+
+For a new keyed command the executor can use `completeReceiptWithRecords` to write the owned
+receipt, audit and outbox together. This takes one statement after the business SQL. The two
+claim statements plus this write, `BEGIN`, Prisma's explicit isolation setting and `COMMIT`
+total six statements outside business SQL. Separate appends still execute immediately. Providers
+without the optional method keep the ordered calls.
 
 The Prisma bridge preserves generated delegates and bound SQL methods. It hides nested
 transactions, lifecycle methods and parent references. Await queries inside the callback.
