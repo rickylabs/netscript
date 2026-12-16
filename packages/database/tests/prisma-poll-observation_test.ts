@@ -10,8 +10,16 @@ import {
 import { disablePrismaTracing, enablePrismaTracing } from '../prisma-tracing.ts';
 import type { observeNextDue } from '../src/adapters/prisma-poll-observation.ts';
 
-const sql = 'SELECT sensitive';
-const query = { name: 'db_query', attributes: { 'db.query.text': sql } };
+const sql = 'WITH sensitive AS (SELECT 1) SELECT * FROM sensitive';
+const safe = { 'db.system.name': 'postgresql', 'db.operation.name': 'WITH' };
+const query = {
+  name: 'db_query',
+  attributes: {
+    'db.query.text': sql,
+    'db.system.name': 'postgresql',
+    'db.query.parameter.0': 'secret',
+  },
+};
 function parent(id: string, traceFlags = 1) {
   return trace.setSpanContext(ROOT_CONTEXT, {
     traceId: 'a'.repeat(32),
@@ -95,7 +103,7 @@ Deno.test('overlapping polls preserve the SQL interval, sibling parent and sampl
   assertEquals(retained.name, 'prisma:client:db_query');
   assertEquals(retained.kind, SpanKind.CLIENT);
   assertEquals(retained.status.code, SpanStatusCode.UNSET);
-  assertEquals(retained.attributes, {});
+  assertEquals(retained.attributes, safe);
   const millis = ([s, ns]: [number, number]) => s * 1000 + ns / 1e6;
   assert(
     millis(retained.startTime) >= before - 0.001 && millis(retained.startTime) <= started + 0.001,
@@ -122,7 +130,7 @@ Deno.test('query failures retain one redacted ERROR and preserve the original ex
   assertEquals(spans().length, 2);
   for (const span of spans()) {
     assertEquals(span.status, { code: SpanStatusCode.ERROR });
-    assertEquals(span.attributes, {});
+    assertEquals(span.attributes, safe);
     assertEquals(span.events, []);
   }
 });
