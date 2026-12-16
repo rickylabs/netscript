@@ -1,5 +1,8 @@
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
-import { ORPCError } from '@orpc/server';
+import { call, implement, ORPCError, os } from '@orpc/server';
+import { commandBaseContract } from '@netscript/contracts/commands';
+import type { ServiceHandlerContext } from '@netscript/service';
+import { z } from 'zod';
 import {
   bindCommand,
   CommandError,
@@ -157,6 +160,40 @@ Deno.test('key policies reject invalid optional keys before transactions and dig
     ),
   );
   assertEquals(seen, [undefined, context.idempotencyKey, ...digests]);
+});
+
+Deno.test('bound commands expose only contract-declared auth and store errors', async () => {
+  const executor = createCommandExecutor({ store: createMemoryCommandStore() });
+  const bound = bindCommand(
+    executor,
+    command(() => {
+      throw new CommandError({ kind: 'store_failure', phase: 'begin', retryable: true });
+    }, 'optional'),
+    policy,
+  );
+  const schema = z.object({ value: z.string() });
+  const api = implement(commandBaseContract.input(schema).output(z.string()))
+    .$context<ServiceHandlerContext>();
+  const write = api.handler(bound);
+  const missing = await assertRejects(
+    () => call(write, invocation.input, { context: {} }),
+    ORPCError,
+  );
+  const unavailable = await assertRejects(
+    () => call(write, invocation.input, { context }),
+    ORPCError,
+  );
+  assertEquals([missing.code, missing.defined, missing.data], ['UNAUTHORIZED', true, {}]);
+  assertEquals([unavailable.code, unavailable.defined, unavailable.data], [
+    'SERVICE_UNAVAILABLE',
+    true,
+    {},
+  ]);
+  const raw = os.$context<ServiceHandlerContext>().input(schema).handler((args) =>
+    bound({ ...args, errors })
+  );
+  const other = await assertRejects(() => call(raw, invocation.input, { context }), ORPCError);
+  assertEquals([other.code, other.defined, other.data], ['SERVICE_UNAVAILABLE', false, undefined]);
 });
 
 Deno.test('only three recognized conflicts reach the contract mapper, other errors are redacted', async () => {
