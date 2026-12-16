@@ -1092,3 +1092,75 @@ The standard RPC stack emits one correlated procedure failure through LogTape. A
 and authorization denials remain warnings. Successful decisions are debug records on HTTP and
 in-process calls. Set `NETSCRIPT_LOG_LEVEL=debug` to retain those records when auditing access.
 Standalone error handling still reports failures when the RPC logging plugin is disabled.
+
+### Run the recovery relay
+
+`runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a migrated
+recovery store and a host shutdown signal. Legacy stores continue to use
+`createCommandOutboxRelay` and `drainOnce`.
+
+```ts
+import {
+  type CommandOutboxRecoveryStore,
+  type CommandRelaySink,
+  type CommandTerminalEvent,
+  runCommandRelay,
+} from '@netscript/service/commands/relay';
+
+declare const store: CommandOutboxRecoveryStore;
+declare const sink: CommandRelaySink;
+declare function saveDeadLetter(event: CommandTerminalEvent, signal: AbortSignal): Promise<void>;
+const shutdown = new AbortController();
+const stop = () => shutdown.abort();
+Deno.addSignalListener('SIGTERM', stop);
+try {
+  await runCommandRelay({
+    store,
+    sinks: new Map([[sink.id, sink]]),
+    terminalPolicy: 'dead-letter-v1',
+    onTerminal: saveDeadLetter,
+    signal: shutdown.signal,
+  });
+} finally {
+  Deno.removeSignalListener('SIGTERM', stop);
+}
+```
+
+Delivery and terminal callbacks are at least once. Deduplicate each effect on the stable event ID.
+A sink receives the frozen canonical payload, dedupe key, correlation, trace context and
+`attempt` including replacements. A failed decode goes straight to terminal. The callback receives
+`decoded: false` and the stable ID for quarantine. On successful decoding it also receives the
+topic and payload. The callback's attempt field always refers to the original delivery.
+Omit both callback options to retain terminal reasons without scheduling a callback.
+
+`batchSize` sets an upper bound on `concurrency`. Both accept 1 through 64 and default to
+32 and 4 respectively. Each wave claims at most `concurrency` rows, with no prefetch. Raising
+`batchSize` alone leaves the wave size unchanged. A delivery wave uses one batch settlement.
+Pending callbacks settle independently and can request up to `concurrency` transactions at once
+from the relay pool. Budget for pool waits within the lease and reserve a separate listener session.
+
+Leases default to 30 seconds with 500 ms reserved for settlement. Three verified failures
+exhaust the default retry budget. Delays use jittered exponential backoff
+with a 30 second ceiling. Expired, ambiguous deliveries have an independent budget of three
+replacements before parking for operator reconciliation. Never assume a timeout means the
+effect failed. Inspect `onAlert` for a parked ID, notification problems or a lost lease.
+Set `retentionConfigured` only when a separate host job is pruning settled rows.
+
+Callback claims are provisional. Returning a never-started callback under a live lease refunds
+only that claim. Previous callback errors and expired leases still count toward backoff.
+The runner alerts on the third committed retry or when it first replaces a third expired lease,
+counting errors and expiries together. Pending work continues until acknowledged.
+
+Optional `wakeup` subscriptions complement the one-second idle scan. Known due times can wake
+the loop sooner. When both queues are due, an empty claim immediately tries the other queue.
+Parking counts as progress. The runner waits 50 ms after losing all due claims to other replicas.
+Transient database errors back off and rescan. Missing schema and incompatible pending policies
+reject startup.
+
+Shutdown cancels acquisition. Active work and fenced returns get a separate drain signal and
+ten seconds by default. The runner awaits registered listener cleanup even on incomplete drain.
+`drainMs` bounds the work drain only. A subscription that ignores cancellation and finishes
+after the runner rejects must still close when it resolves. Use finite driver timeouts and
+supervise handlers that ignore cancellation. An incomplete stop rejects and leaves uncertain
+effects for lease recovery. Join the runner before exiting a shared process or disconnecting
+the database. The PostgreSQL adapter README describes upgrade, rollback and producer duties.
