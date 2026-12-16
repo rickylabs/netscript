@@ -9,9 +9,14 @@ export const partialVary: readonly string[] = [
   'Sec-Fetch-Mode',
 ];
 
-function isPartial(headers: Headers): boolean {
+function isPartial(headers: Headers, url: URL): boolean {
   const mode = headers.get('Sec-Fetch-Mode');
-  return headers.has('Fresh-Partial') &&
+  // A URL alone also occurs on top-level navigations. Require positive fetch
+  // metadata before accepting the query form without the explicit header.
+  const query = url.searchParams.get('fresh-partial') === 'true' &&
+    headers.get('Sec-Fetch-Site') === 'same-origin' &&
+    headers.get('Sec-Fetch-Dest') === 'empty' && mode !== null;
+  return (query || headers.has('Fresh-Partial')) &&
     (headers.get('Sec-Fetch-Dest') ?? 'empty') === 'empty' &&
     (headers.get('Sec-Fetch-Site') ?? 'same-origin') === 'same-origin' &&
     (mode === null || mode === 'cors' || mode === 'same-origin');
@@ -44,7 +49,7 @@ export function requestContext<State>(
     runtime: req.runtime,
     state,
     params: decodeParams(params),
-    isPartial: isPartial(req.headers),
+    isPartial: isPartial(req.headers, url),
     waitUntil: (work) => req.waitUntil?.(work),
     redirect,
     next: () => Promise.reject(new Error('No remaining middleware')),

@@ -1,4 +1,5 @@
 // Marker protocol adapted from @frsh/fresh dist/client/islands.js. See THIRD_PARTY_NOTICES.md.
+import { reconcileHead } from './head.ts';
 import { type IslandStateEntry, mountIsland } from './islands.ts';
 import { bindProperty, type Signal } from './signals.ts';
 
@@ -14,6 +15,7 @@ export interface BootState {
 
 /** Mount islands and connect server-rendered bindings. Return a disposer for DOM subscriptions. */
 export function boot(data: BootState, root: ParentNode = document): () => void {
+  reconcileHead(root);
   const dispose: (() => void)[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
   const markers: Comment[] = [];

@@ -1,0 +1,142 @@
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+import { h, options } from 'preact';
+import { App, Head, Partial } from '@netscript/fresh-runtime';
+import { browserFixture } from '../scripts/browser-fixture.ts';
+
+for (const shell of ['children', 'Component']) {
+  Deno.test(
+    'one Preact renderer pass with a nonempty ' + shell + ' shell and a synchronous head',
+    async () => {
+      // Preact's root hook runs once per renderToString, including metadata-only calls.
+      const hooks: typeof options & { __?: (...args: unknown[]) => void } = options;
+      const previous = hooks.__;
+      let renderToStringCalls = 0;
+      let pages = 0;
+      hooks.__ = (...args) => {
+        renderToStringCalls++;
+        previous?.(...args);
+      };
+      try {
+        const app = new App({
+          app: ({ Component, children }) =>
+            h(
+              'html',
+              null,
+              h('head', null, h('title', null, 'shell')),
+              h('body', null, shell === 'children' ? children : h(Component, null)),
+            ),
+        }).route('/', {
+          default: () => {
+            pages++;
+            return h(
+              'main',
+              null,
+              h(
+                Head,
+                null,
+                h('title', null, 'A & B'),
+                h('meta', { name: 'description', content: 'before' }),
+              ),
+              h(Head, null, h('meta', { name: 'description', content: 'after' })),
+              'nonempty',
+            );
+          },
+        });
+        const html = await (await app.fetch(new Request('https://example.org/'))).text();
+        assertEquals(renderToStringCalls, 1);
+        assertEquals(pages, 1);
+        assertStringIncludes(
+          html,
+          '<head><title>A &amp; B</title><meta name="description" content="after"/></head>',
+        );
+        assertStringIncludes(html, '<body><main>nonempty</main></body>');
+      } finally {
+        hooks.__ = previous;
+      }
+    },
+  );
+}
+
+Deno.test('query fallback requires positive same-origin fetch metadata and varies with the header', async () => {
+  const app = new App({ stream: true }).route('/', {
+    default: () => h(Partial, { name: 'detail' }, 'ok'),
+  });
+  for (const site of ['same-origin', 'cross-site']) {
+    const response = await app.fetch(
+      new Request('https://example.org/?fresh-partial=true', {
+        headers: {
+          'Sec-Fetch-Site': site,
+          'Sec-Fetch-Mode': 'cors',
+          'Sec-Fetch-Dest': 'empty',
+        },
+      }),
+    );
+    assertStringIncludes(response.headers.get('vary')!, 'Fresh-Partial');
+    assertEquals((await response.text()).startsWith('<!--fresh-head-->'), site === 'same-origin');
+  }
+});
+
+Deno.test('withMeta renderer reaches the first head and late Suspense metadata reconciles once in Chromium', async () => {
+  // Until S4, run the builder under its own Fresh 2 peer, then pass its resolved
+  // descriptor to the same production renderHead module compiled against the new runtime.
+  const builder = await new Deno.Command(Deno.execPath(), {
+    cwd: new URL('../', import.meta.url),
+    args: [
+      'eval',
+      '--frozen',
+      `
+      import {definePage} from '../fresh/src/application/builders/define-page/mod.ts';
+      const route=definePage().withLayout(()=>'body').withMeta(ctx=>{
+        const meta={title:ctx.url.pathname, description:'initial'};
+        console.log(JSON.stringify(meta));
+        return meta;
+      }).build();
+      const req=new Request('https://example.org/initial');
+      await route.page({url:new URL(req.url),req,state:{},params:{},isPartial:false});
+    `,
+    ],
+  }).output();
+  assert(builder.success, new TextDecoder().decode(builder.stderr));
+  const meta = JSON.parse(new TextDecoder().decode(builder.stdout));
+  assertEquals(meta, { title: '/initial', description: 'initial' });
+  await browserFixture(
+    {
+      'deno.json': JSON.stringify({
+        imports: {
+          '@meta': new URL(
+            '../../fresh/src/application/builders/define-page/runtime/render.tsx',
+            import.meta.url,
+          ).href,
+          'fresh/runtime': new URL('../src/entrypoints/runtime.ts', import.meta.url).href,
+        },
+      }),
+      'entry.server.tsx': `
+      import { App,Head } from '@netscript/fresh-runtime';
+      import {assets} from 'fresh:internal/islands';
+      import {renderHead} from '@meta';
+      import {Suspense} from 'preact/compat';
+      export default new App({stream:true,assets}).route('/',{default:()=>{
+        let ready=false;
+        const gate=Promise.resolve().then(()=>{ready=true});
+        function Later(){
+          if(!ready)throw gate;
+          return <><Head><title>final</title><meta name="description" content="late"/></Head><p>ready</p></>;
+        }
+        return <main>{renderHead(${
+        JSON.stringify(meta)
+      })}<Suspense fallback="waiting"><Later/></Suspense></main>;
+      }});`,
+    },
+    `
+    const response=await page.goto(url);
+    const html=await response.text();
+    assert.match(html,/<head><title>\\/initial<\\/title><meta name="description" content="initial"\\s*\\/?><\\/head>/);
+    assert.ok(html.includes('<template data-fresh-head><title>final</title>'));
+    assert.equal(await page.title(),'final');
+    assert.equal(await page.locator('head title').count(),1);
+    assert.deepEqual(await page.locator('head meta[name="description"]').evaluateAll(els=>els.map(e=>e.content)),['late']);
+    assert.equal(await page.locator('template[data-fresh-head]').count(),0);
+    await page.waitForSelector('main p');
+  `,
+  );
+});

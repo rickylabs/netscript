@@ -1,8 +1,8 @@
 // Adapted from @frsh/fresh dist/server/render.js. See THIRD_PARTY_NOTICES.md.
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { Fragment, h, options, type VNode } from 'preact';
+import { Fragment, h, isValidElement, options, toChildArray, type VNode } from 'preact';
 import type { PageContent } from '../domain/types.ts';
-import { comment, Partial } from '../runtime/components.ts';
+import { comment, Head, Partial } from '../runtime/components.ts';
 import { type BootData, isExport, isSignal } from './serialization.ts';
 
 function emptyData(): BootData {
@@ -14,6 +14,40 @@ export class ServerRenderContext {
   readonly page: BootData = emptyData();
   readonly fragments: BootData = emptyData();
   readonly originals: WeakMap<VNode, () => void> = new WeakMap<VNode, () => void>();
+  clientNav = false;
+  #headKeys: string[] = [];
+
+  // Render each contribution in its original provider tree. Extract the already
+  // escaped HTML from the shell or Suspense chunk instead of rendering it again.
+  markHead(children: PageContent): PageContent {
+    return toChildArray(children).map((node): PageContent => {
+      if (!isValidElement(node)) return null;
+      if (node.type === Fragment) return this.markHead(node.props.children);
+      const { id, name, property, rel } = node.props as Record<string, unknown>;
+      const index = this.#headKeys.length;
+      let key = 'item:' + index;
+      if (node.type === 'title' || node.type === 'base') key = node.type;
+      else if (id) key = 'id:' + id;
+      else if (node.type === 'meta' && (name || property)) key = 'meta:' + (name || property);
+      else if (node.type === 'link' && (rel === 'canonical' || rel === 'manifest')) key = rel;
+      else if (node.key != null) key = 'key:' + node.key;
+      this.#headKeys.push(key);
+      return h(Fragment, null, comment('fresh-meta:' + index), node, comment('/fresh-meta'));
+    });
+  }
+
+  extract(html: string): { html: string; head: string } {
+    const entries = new Map<string, string>();
+    html = html.replace(
+      /<!--fresh-meta:(\d+)-->([\s\S]*?)<!--\/fresh-meta-->/g,
+      (_, id, content) => {
+        entries.set(this.#headKeys[Number(id)], content);
+        return '';
+      },
+    );
+    return { html, head: [...entries.values()].join('') };
+  }
+
   partialDepth = 0;
   inIsland = false;
 
@@ -47,8 +81,9 @@ function bindProps(context: ServerRenderContext, vnode: VNode): void {
   for (const [key, value] of Object.entries(props)) {
     if (key === 'children') {
       props.children = signalChild(context, vnode.props.children);
-    } else if (key === 'f-client-nav' && typeof value === 'boolean') {
-      props[key] = String(value);
+    } else if (key === 'f-client-nav') {
+      if (value != null && String(value) !== 'false') context.clientNav = true;
+      if (typeof value === 'boolean') props[key] = String(value);
     } else if (isSignal(value)) {
       props[key] = value.peek();
       signals[key] = context.data.signals.push(value) - 1;
@@ -71,7 +106,12 @@ function bindProps(context: ServerRenderContext, vnode: VNode): void {
 
 function before(context: ServerRenderContext, vnode: VNode): void {
   const Component = vnode.type;
-  if (Component === Partial) {
+  if (Component === Head) {
+    context.originals.set(vnode, () => {
+      vnode.type = Component;
+    });
+    vnode.type = (props) => context.markHead(props.children);
+  } else if (Component === Partial) {
     if (context.inIsland) throw new TypeError('A partial cannot be nested inside an island');
     const { name } = vnode.props as { name?: string };
     if (name && context.regions.has(name)) throw new TypeError(`Duplicate partial: ${name}`);

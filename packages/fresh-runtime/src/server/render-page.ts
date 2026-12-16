@@ -1,5 +1,5 @@
 // Adapted from @frsh/fresh dist/server/render.js. See THIRD_PARTY_NOTICES.md.
-import { Fragment, h, isValidElement, toChildArray, type VNode } from 'preact';
+import { Fragment, h, type VNode } from 'preact';
 // Deno only resolves Preact's optional SSR peer when it is part of the module graph.
 // Render via compat so this package uses Preact 11 even in Fresh 2 workspaces.
 import 'preact-render-to-string';
@@ -11,37 +11,9 @@ import type {
   PageContent,
   PageProps,
 } from '../domain/types.ts';
-import { HeadCollector } from '../runtime/components.ts';
 import { ServerRenderContext, withRenderContext } from './render-hooks.ts';
 import { renderPartial } from './render-partial.ts';
 import { bootScript } from './serialization.ts';
-
-class HeadBuffer {
-  #entries = new Map<string | number, PageContent>();
-
-  collect = (children: PageContent): void => {
-    for (const item of toChildArray(children)) {
-      if (!isValidElement(item)) continue;
-      if (item.type === Fragment) {
-        this.collect(item.props.children);
-        continue;
-      }
-      const { id, name, rel } = item.props as Record<string, unknown>;
-      let key: string | number = this.#entries.size;
-      if (item.type === 'title' || item.type === 'base') key = item.type;
-      else if (item.key != null) key = 'key:' + item.key;
-      else if (id) key = 'id:' + id;
-      else if (item.type === 'meta' && name) key = 'name:' + name;
-      else if (item.type === 'link' && (rel === 'canonical' || rel === 'manifest')) key = rel;
-      this.#entries.set(key, item);
-    }
-  };
-
-  render(): string {
-    if (!this.#entries.size) return '';
-    return renderToString(h(Fragment, null, ...this.#entries.values()));
-  }
-}
 
 function opening(html: string, head: string): string {
   if (html.startsWith('<html')) html = '<!DOCTYPE html>' + html;
@@ -57,40 +29,72 @@ function closing(html: string, script: string): string {
   return end === -1 ? html + script : html.slice(0, end) + script + html.slice(end);
 }
 
-// Keep the opening head and the closing body tag available for server contributions.
-// A shell without a head falls back to buffering. Late Suspense metadata belongs to S2.
-function streamDocument<Props>(
+// Preact emits a complete shell first and a complete subtree per Suspense
+// resolution. Hold only the closing tags while it delivers the deferred chunks.
+function renderPageStream<Props>(
   tree: VNode<Props>,
   signal: AbortSignal,
-  head: HeadBuffer,
+  context: ServerRenderContext,
   script: () => string,
 ): ReadableStream<Uint8Array> {
-  const source = renderToReadableStream(tree, { signal });
-  let pending = '';
-  let opened = false;
+  const producer = new AbortController();
+  const stop = () => producer.abort(signal.reason);
+  signal.addEventListener('abort', stop, { once: true });
+  let failure: unknown;
+  const source = renderToReadableStream(tree, {
+    signal: producer.signal,
+    onError(error: unknown) {
+      if (!producer.signal.aborted) failure = error;
+    },
+  });
+  const detach = () => signal.removeEventListener('abort', stop);
+  source.allReady.then(detach, detach);
+  const reader = source.getReader();
   const decoder = new TextDecoder();
-  return source.pipeThrough(
-    new TransformStream<Uint8Array, string>({
-      transform(chunk, controller) {
-        pending += decoder.decode(chunk, { stream: true });
-        if (!opened) {
-          if (!pending.includes('</head>')) return;
-          pending = opening(pending, head.render());
-          opened = true;
+  const encoder = new TextEncoder();
+  let first = true;
+  let suffix = '';
+  let delta = '';
+  return new ReadableStream({
+    async pull(controller) {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) {
+          await source.allReady;
+          reader.releaseLock();
+          signal.throwIfAborted();
+          if (failure) throw failure;
+          controller.enqueue(encoder.encode(closing(suffix, delta + script())));
+          controller.close();
+          return;
         }
-        const end = pending.lastIndexOf('</body>');
-        const cut = end < 0 ? pending.length - 7 : end;
-        if (cut > 0) {
-          controller.enqueue(pending.slice(0, cut));
-          pending = pending.slice(cut);
+        const chunk = context.extract(decoder.decode(value));
+        let html = chunk.html;
+        if (first) {
+          html = opening(html, chunk.head);
+          first = false;
+        } else if (chunk.head) {
+          context.clientNav = true;
+          delta += '<template data-fresh-head>' + chunk.head + '</template>';
         }
-      },
-      flush(controller) {
-        pending += decoder.decode();
-        controller.enqueue(closing(opened ? pending : opening(pending, head.render()), script()));
-      },
-    }),
-  ).pipeThrough(new TextEncoderStream());
+        const end = html.lastIndexOf('</body>');
+        if (end !== -1) {
+          suffix = html.slice(end);
+          html = html.slice(0, end);
+        }
+        if (html) {
+          controller.enqueue(encoder.encode(html));
+          return;
+        }
+      }
+    },
+    async cancel(reason) {
+      detach();
+      producer.abort(reason);
+      await reader.cancel(reason);
+      reader.releaseLock();
+    },
+  });
 }
 
 // Native async server components and legacy page(ctx) callbacks produce a tree before
@@ -122,7 +126,6 @@ export function renderPage<State, Data>(
 ): Promise<string | ReadableStream<Uint8Array>> {
   const context = new ServerRenderContext(ctx.isPartial);
   return withRenderContext(context, async () => {
-    const head = new HeadBuffer();
     const props = { ...ctx, data };
     let inner = await component(page, { ...props, Component: () => null }, legacyPage);
     for (const wrap of [...layouts].reverse().concat(config.app ?? [])) {
@@ -132,11 +135,18 @@ export function renderPage<State, Data>(
     }
     ctx.req.signal.throwIfAborted();
     if (!config.app) inner = h('html', null, h('head', null), h('body', null, inner));
-    const tree = h(HeadCollector.Provider, { value: head.collect }, inner);
-    const script = () => bootScript(context.page, config.assets);
-    if (config.stream && !ctx.isPartial) return streamDocument(tree, ctx.req.signal, head, script);
-    const html = renderToString(tree);
-    const metadata = head.render();
+    const tree = h(Fragment, null, inner);
+    const script = () =>
+      bootScript(
+        context.page,
+        config.assets,
+        false,
+        context.clientNav && !!config.assets?.['fresh/internal/client'],
+      );
+    if (config.stream && !ctx.isPartial) {
+      return renderPageStream(tree, ctx.req.signal, context, script);
+    }
+    const { html, head: metadata } = context.extract(renderToString(tree));
     if (ctx.isPartial && context.regions.size) {
       return renderPartial(html, metadata, context, config.assets);
     }

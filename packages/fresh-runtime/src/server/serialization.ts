@@ -24,8 +24,9 @@ export function bootScript(
   data: BootData,
   assets: Readonly<Record<string, string>> = {},
   partial = false,
+  force = false,
 ): string {
-  if (!data.islands.length && !data.signals.length && !data.events.length) return '';
+  if (!force && !data.islands.length && !data.signals.length && !data.events.length) return '';
   const imports = new Map<string, Map<string, string>>();
   const runtime = 'fresh/internal/client';
   let nextAlias = 0;
