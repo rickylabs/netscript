@@ -56,22 +56,39 @@ type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 // Keep values edited even after submit, without replacing server-owned hidden fields.
 function retainInputs(form: HTMLFormElement, fragment: DocumentFragment) {
-  const candidates = Array.from(fragment.querySelectorAll('form'));
-  const next = candidates.find((f) => form.id ? f.id === form.id : f.action === form.action);
-  if (!next) return;
+  // Inert documents resolve relative actions against about:blank. Use the
+  // live base for both sides and never guess between ambiguous id-less forms.
+  const action = (el: Element) =>
+    URL.parse(el.getAttribute('action') || location.href, document.baseURI)?.href;
+  const id = form.getAttribute('id');
+  const path = action(form);
+  const candidates = Array.from(fragment.querySelectorAll('form')).filter((el) =>
+    id ? el.getAttribute('id') === id : path && action(el) === path
+  );
+  if (candidates.length !== 1) return;
+  const [next] = candidates;
   const fields = (scope: Element) =>
     Array.from(scope.querySelectorAll<Field>('input[name],textarea[name],select[name]'));
   const incoming = fields(next);
   for (const field of fields(form)) {
     if (['hidden', 'file', 'submit', 'password'].includes(field.type)) continue;
-    const i = incoming.findIndex((el) => el.name === field.name && el.type === field.type);
+    const choice = field.type === 'checkbox' || field.type === 'radio';
+    const i = incoming.findIndex((el) =>
+      el.name === field.name && el.type === field.type &&
+      (!choice || el.value === field.value)
+    );
     if (i === -1) continue;
     const [match] = incoming.splice(i, 1);
     if (
       field instanceof HTMLInputElement && match instanceof HTMLInputElement &&
-      ['checkbox', 'radio'].includes(field.type)
+      choice
     ) {
       match.checked = field.checked;
+    } else if (
+      field instanceof HTMLSelectElement && match instanceof HTMLSelectElement && field.multiple
+    ) {
+      const selected = new Set(Array.from(field.selectedOptions, (option) => option.value));
+      for (const option of match.options) option.selected = selected.has(option.value);
     } else match.value = field.value;
   }
 }

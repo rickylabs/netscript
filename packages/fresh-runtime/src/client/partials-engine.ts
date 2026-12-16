@@ -119,10 +119,11 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     const method = (source.getAttribute('formmethod') ?? form.getAttribute('method') ?? 'GET')
       .toUpperCase();
     const override = source.getAttribute('f-partial') ?? form.getAttribute('f-partial');
-    const target = source.getAttribute('formtarget') ?? form.target;
+    const target = source.getAttribute('formtarget') ?? form.getAttribute('target');
     if (target && target !== '_self' || !override && method === 'GET') return;
     if (!['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return;
-    const action = local(source.getAttribute('formaction') ?? form.action);
+    const path = source.getAttribute('formaction') ?? form.getAttribute('action');
+    const action = local(path || location.href);
     if (!action) return;
     const url = override ? local(override) : action;
     if (!url) return;
@@ -130,10 +131,10 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     if (submitting.has(form)) return;
     const body = new FormData(form, event.submitter);
     if (method === 'GET') {
+      // Replace only submitted keys, then append every successful control in order.
+      for (const key of new Set(body.keys())) url.searchParams.delete(key);
       for (const [name, value] of body) {
-        if (typeof value === 'string' && !url.searchParams.has(name)) {
-          url.searchParams.append(name, value);
-        }
+        url.searchParams.append(name, typeof value === 'string' ? value : value.name);
       }
       void run({ url: url.href, region: true });
     } else {
