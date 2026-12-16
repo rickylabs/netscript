@@ -137,3 +137,108 @@ contract tests on S1a and the later local S2 commit `2584589c4`. The S1a selecti
 runtime, Fresh, doctrine, root coverage and scaffolding passed 38 tests. These are local
 results. The original evaluation applies to the original draft. Independent acceptance
 of the corrected commit and full CLI E2E remain open.
+
+## Cold installs in local scaffolds
+
+The [second implementation review](review-86b6b59d/evaluate.md) accepted `86b6b59d0` after the
+stream fixture correction. A full CLI run on the same commit failed the clean check at the end
+of `generated.quality-negative`. Removing every deliberate type error still left TS2769 at
+`apps/*/vite.config.ts:12`. The command stopped after 43 passes including cleanup and one
+failure. The remaining 80 steps did not run.
+
+### Reproduction
+
+A maintainer scaffold points local plugin imports into the framework checkout. With Deno
+2.9.8, a clean install follows these paths and links all 49 members, including the new
+Fresh runtime. Tailwind and Prefresh accept several Vite versions. The resolver selected
+Vite 8 for both while the Fresh 2 app called Vite 7's `defineConfig`.
+
+I kept the same generated project sources in separate, initially unlocked copies under
+each archive. Running `deno install --lockfile-only` before
+`deno check --unstable-kv apps/*/vite.config.ts` reproduced the regression. Starting with
+the direct type check passed on both commits. A warm check alone misses this case.
+
+| Framework source | Vite for Tailwind | Preact for Prefresh 2 | App config |
+| --- | --- | --- | --- |
+| `e39d5eb60` | 7.3.8 | 10.29.8 | Pass |
+| `86b6b59d0` | 8.4.1 | 11.3.0 | TS2769 |
+| Same sources with the local manifest from `e8b71f67f` | 7.3.8 | 10.29.8 | Pass with `--frozen` |
+
+### Scope and retirement
+
+Commit `e8b71f67f` changes three CLI files in Archetype 6. The evaluated range grew from
+32 to 35 paths. The root planner passes its source mode to the existing manifest generator.
+Only a new local scaffold sets Vite and Preact overrides in its private root `package.json`.
+Both come from the app catalog. The public JSR manifest is byte-identical, and no repository
+lock, catalog, CLI export or release version changed.
+
+The overrides cover the entire generated workspace, including the unused linked runtime.
+They do not retrofit older local scaffolds or a JSR app that later links a checkout.
+**S4c-2 must remove these overrides and rerun the cold install when the app switches to
+Fresh 3.** Until that switch, reverting this fix alone would reintroduce the cold-install
+failure. Roll it back with the isolated runtime if the migration is withdrawn.
+
+The new planner test failed on the previous implementation and passed with the fix.
+All 34 focused tests passed. The [independent review](review-e8b71f67f/evaluate.md)
+reran 65 tests, checked the cold-install evidence and accepted the implementation.
+The scaffold version, asset, MCP corpus and repository quality gates passed on `e8b71f67f`.
+
+## Frozen startup of the local worker
+
+The next full CLI run passed the clean app check and failed in `runtime.flow-b-fixture`
+after 50 passes including cleanup. Deno installed the generated probe using `deno.json`.
+The worker then used a byte-identical copy named `.netscript-flow-b-deno.json`.
+With that filename Deno 2.9.8 omitted the package overrides and requested their removal
+from the lock. Keeping `--frozen` caught the discrepancy.
+
+With the same entrypoint and lock, `deno cache --frozen` failed using the renamed file and
+passed with either `--config deno.json` or default discovery. The lock SHA-256 remained
+`3c3fd1c8493fc34ee665880aa8aaf4d41f8f4582c3fdc5991133c52da2dce104`.
+
+Commit `fca2efd94` keeps local installation, cache warm-up and Aspire launch on the root
+config. The generated plugin imports and frozen check stay in place. The published path keeps
+its existing config. Recheck that choice if the published app ever adds npm dependencies or
+overrides to its root package manifest. These three CLI E2E files bring the evaluated range
+to 38 paths. Revert the worker and scaffold corrections together before reverting S1a.
+
+Four worker assertions failed before the change. All 16 focused tests passed afterward.
+The CLI gate test directory passed 381 tests with `NETSCRIPT_E2E_BROWSER_EXECUTABLE` pointing
+to Chrome for Testing 159. The [final independent review](review-fca2efd94/evaluate.md)
+confirmed both local and published controls and passed 66 tests. These counts overlap.
+
+The four gate requests below exited 0 on `fca2efd94`. The requested and executed
+commits matched. I recomputed each request hash using the gate contract.
+
+| Task | SHA-256 of canonical request |
+| --- | --- |
+| `check:assets-barrel` | `84d68e9fce8f2f9131feadab0bf4c549722c9a977290f7b6567179af40535d76` |
+| `quality:gate` | `19e107fa8c02901ff89f2bed25811a5dda22f76bff366de03168d119e19db969` |
+| `check:scaffold-versions` | `6c6851a5fbfe579c9d46c58b635d24388e092c2aa4c18630c2cf2e96ed6fc1b2` |
+| `check:mcp-export-corpus` | `0c007ea808b70f8bb2e850aa47ca21a2b96cb7be2ae7c9eddcc1da0b9eda772d` |
+
+## Generated application at `fca2efd94`
+
+I ran `deno task e2e:cli run scaffold.runtime --cleanup --format pretty` with JSON
+reporting and an event log. On this host, the Docker wrapper put Aspire 17.0.1 first
+in PATH. That run stopped at the Aspire MCP version check. Pinning the CLI to the
+repository's 17.0.0 fixed the version mismatch. Prisma Studio then exited when it
+tried to open a desktop browser. The headless run used `BROWSER=none` for Studio
+with an available `xdg-open` executable on PATH. The browser probes used the
+explicit Chromium headless shell. No gate, timeout or frozen lock check changed.
+
+The complete run passed **124 of 124 steps** in 26 min 52 s.
+The [per-step results](runtime-fca2efd94.tsv) match the declared gate IDs in order,
+including the final Aspire cleanup. No step needed a retry.
+The resource reporter found no run-owned survivors. No AppHost from this checkout
+remained. I left other workloads untouched.
+
+- Tested commit `fca2efd9483f04d9b1cdae983c8d5a4655191240`
+- Start 2026-12-16T17:53:27Z, finish 2026-12-16T18:20:19Z
+- Full report SHA-256 `d78d0c86e682f4afa41340b993594c68a3645adb5ec06a77122991b1d9f0e571`
+- Step list SHA-256 `94b4eef374e1b4da86609acd3e027f014531f2baf18b8e91060f58169c8b8f0a`
+- Declared gates SHA-256 `aa6cbf7321fe00400cb999ba958b705fc4a0f782b2d5fa365083b8d4b3ff6eac`
+- Resource report SHA-256 `f450be19154d9ace5e64988c7fa3b0d857905eff40fe1fef9cac63b882605842`
+
+The independent reviews cover the S1a implementation. The full CLI run above is separate
+coordinator evidence. The later local S1b through S3d work is outside this PR. Keep the
+draft open while branch protection and required CI coverage for `next` are pending.
