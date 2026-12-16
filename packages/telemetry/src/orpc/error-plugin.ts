@@ -17,7 +17,12 @@
 import { ORPCError } from '@orpc/client';
 import type { ValidationError } from '@orpc/contract';
 import type { GenericHandlerOptions } from './_types.ts';
-import { extractInputKeys, isValidErrorHttpStatus, resolveErrorHttpStatus } from './_utils.ts';
+import {
+  DEFAULT_ORPC_ERROR_STATUS_MAP,
+  extractInputKeys,
+  isValidErrorHttpStatus,
+  resolveErrorHttpStatus,
+} from './_utils.ts';
 
 // ============================================================================
 // TYPES
@@ -69,33 +74,34 @@ export interface ErrorLogger {
 /**
  * Default console logger implementation
  */
-const defaultLogger: ErrorLogger = {
-  error(ctx: ErrorContext) {
-    console.error(JSON.stringify({
-      level: 'error',
-      service: ctx.service,
-      procedure: ctx.procedure,
-      code: ctx.code,
-      message: ctx.message,
-      status: ctx.status,
-      inputKeys: ctx.inputKeys,
-      timestamp: ctx.timestamp,
-      ...(ctx.stack ? { stack: ctx.stack } : {}),
-      ...(ctx.meta ? { meta: ctx.meta } : {}),
-      ...(ctx.validationIssues ? { validationIssues: ctx.validationIssues } : {}),
-    }));
-  },
-  warn(ctx: ErrorContext) {
-    console.warn(JSON.stringify({
-      level: 'warn',
-      service: ctx.service,
-      procedure: ctx.procedure,
-      code: ctx.code,
-      message: ctx.message,
-      timestamp: ctx.timestamp,
-    }));
-  },
-};
+function defaultLogger(errorStatusMap?: Readonly<Record<string, number>>): ErrorLogger {
+  return {
+    error: (ctx) => console.error(JSON.stringify(safeRecord(ctx, 'error', errorStatusMap))),
+    warn: (ctx) => console.warn(JSON.stringify(safeRecord(ctx, 'warn', errorStatusMap))),
+  };
+}
+
+function safeRecord(
+  ctx: ErrorContext,
+  level: 'error' | 'warn',
+  errorStatusMap?: Readonly<Record<string, number>>,
+) {
+  const { service, procedure, status, timestamp } = ctx;
+  const code = Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, ctx.code) ||
+      (errorStatusMap && Object.hasOwn(errorStatusMap, ctx.code) &&
+        isValidErrorHttpStatus(errorStatusMap[ctx.code]))
+    ? ctx.code
+    : 'UNKNOWN';
+  return {
+    level,
+    service,
+    procedure,
+    status,
+    timestamp,
+    code,
+    ...(Array.isArray(ctx.validationIssues) ? { issueCount: ctx.validationIssues.length } : {}),
+  };
+}
 
 /**
  * Error classification for different handling strategies
@@ -172,6 +178,9 @@ function classifyErrorWithStatus(
 ): ErrorClassification {
   const err = error as Error & { code?: string; status?: number };
 
+  const provider = prismaFailure(err);
+  if (provider) return provider.status < 500 ? 'client' : 'server';
+
   // Known client errors
   const clientCodes = [
     'BAD_REQUEST',
@@ -214,85 +223,53 @@ function classifyErrorWithStatus(
  * Determine if we're in development mode
  */
 function isDevelopment(): boolean {
-  const env = Deno.env.get('DENO_ENV') || Deno.env.get('NODE_ENV');
-  return env !== 'production';
+  return Deno.env.get('DENO_ENV') !== 'production' &&
+    Deno.env.get('NODE_ENV') !== 'production' &&
+    !Deno.env.get('DENO_DEPLOYMENT_ID');
 }
 
-/**
- * Transform any error into an ORPCError
- */
-function toORPCError(
-  error: Error,
-  exposeInternal: boolean,
+// Keep response conversion and diagnostics on the same provider mapping.
+function prismaFailure(error: Error & { code?: string }) {
+  if (error.name !== 'PrismaClientKnownRequestError' || error instanceof ORPCError) return;
+  switch (error.code) {
+    case 'P2002':
+      return { code: 'CONFLICT', status: 409, message: 'A record with this value already exists' };
+    case 'P2025':
+      return { code: 'NOT_FOUND', status: 404, message: 'Record not found' };
+    case 'P2003':
+      return {
+        code: 'BAD_REQUEST',
+        status: 400,
+        message: 'Invalid reference - related record does not exist',
+      };
+    default:
+      return { code: 'INTERNAL_SERVER_ERROR', status: 500, message: undefined };
+  }
+}
+
+function resolveFailure(
+  error: Error & { code?: string; status?: number },
   errorStatusMap?: Readonly<Record<string, number>>,
-): ORPCError<string, unknown> {
-  // Already an ORPCError with a valid HTTP error status — return as is.
-  // If an ORPCError carries an out-of-range status (e.g. 0 or 700), sanitize it so
-  // fetch Response construction never rejects with RangeError.
-  if (error instanceof ORPCError) {
-    if (isValidErrorHttpStatus(error.status)) {
-      return error;
-    }
-    const sanitizedStatus = resolveErrorHttpStatus(error, errorStatusMap) ?? 500;
-    return new ORPCError(error.code, {
-      defined: error.defined,
-      status: sanitizedStatus,
-      message: !exposeInternal && sanitizedStatus >= 500 ? 'Internal server error' : error.message,
-      data: error.data,
-      cause: error.cause,
-    });
-  }
-
-  // Check if it's an error-like object with code/status
-  const err = error as Error & {
-    code?: string;
-    status?: number;
-    data?: unknown;
-    meta?: Record<string, unknown>;
+) {
+  return prismaFailure(error) ?? {
+    code: error.code || 'INTERNAL_SERVER_ERROR',
+    status: resolveErrorHttpStatus(error, errorStatusMap) ?? 500,
+    message: undefined,
   };
+}
 
-  // Determine error code
-  let code = err.code || 'INTERNAL_SERVER_ERROR';
-  let status = resolveErrorHttpStatus(err, errorStatusMap) ?? 500;
-  let message = error.message;
-
-  // Handle Prisma errors
-  if (error.name === 'PrismaClientKnownRequestError') {
-    const prismaErr = error as Error & { code: string; meta?: Record<string, unknown> };
-
-    switch (prismaErr.code) {
-      case 'P2002':
-        code = 'CONFLICT';
-        status = 409;
-        message = 'A record with this value already exists';
-        break;
-      case 'P2025':
-        code = 'NOT_FOUND';
-        status = 404;
-        message = 'Record not found';
-        break;
-      case 'P2003':
-        code = 'BAD_REQUEST';
-        status = 400;
-        message = 'Invalid reference - related record does not exist';
-        break;
-      default:
-        code = 'INTERNAL_SERVER_ERROR';
-        status = 500;
-        message = exposeInternal ? error.message : 'Database operation failed';
-    }
-  }
-
-  // Don't expose internal error details in production
-  if (!exposeInternal && status >= 500) {
-    message = 'Internal server error';
-  }
-
+function toORPCError(
+  error: Error & { data?: unknown },
+  exposeInternal: boolean,
+  { code, status, message }: ReturnType<typeof resolveFailure>,
+): ORPCError<string, unknown> {
+  if (error instanceof ORPCError && isValidErrorHttpStatus(error.status)) return error;
   return new ORPCError(code, {
+    ...(error instanceof ORPCError ? { defined: error.defined } : {}),
     status,
-    message,
-    data: err.data,
-    cause: err.cause,
+    message: !exposeInternal && status >= 500 ? 'Internal server error' : message ?? error.message,
+    data: error.data,
+    cause: error.cause,
   });
 }
 
@@ -331,10 +308,14 @@ function toORPCError(
 export class ErrorHandlingPlugin {
   private readonly options:
     & Required<
-      Omit<ErrorHandlingPluginOptions, 'onError' | 'errorClassifier' | 'errorStatusMap'>
+      Omit<
+        ErrorHandlingPluginOptions,
+        'onError' | 'errorClassifier' | 'errorStatusMap' | 'warnOnlyCodes'
+      >
     >
     & {
       onError?: ErrorHandlingPluginOptions['onError'];
+      warnOnlyCodes?: readonly string[];
       errorClassifier: ErrorClassifier;
       errorStatusMap?: Readonly<Record<string, number>>;
     };
@@ -345,9 +326,9 @@ export class ErrorHandlingPlugin {
   readonly name: string = 'netscript-error-handling';
 
   /**
-   * Plugin order - run after tracing plugin to have span context
+   * Initialize before LoggingPlugin (900) even if callers register the logger first.
    */
-  order = 900;
+  order = 890;
 
   /**
    * Create an oRPC error handling plugin.
@@ -356,12 +337,12 @@ export class ErrorHandlingPlugin {
     const errorStatusMap = options.errorStatusMap;
     this.options = {
       serviceName: options.serviceName ?? 'unknown',
-      logger: options.logger ?? defaultLogger,
+      logger: options.logger ?? defaultLogger(errorStatusMap),
       includeStack: options.includeStack ?? isDevelopment(),
       exposeInternalErrors: options.exposeInternalErrors ?? isDevelopment(),
       errorClassifier: options.errorClassifier ??
         ((error: Error) => classifyErrorWithStatus(error, errorStatusMap)),
-      warnOnlyCodes: options.warnOnlyCodes ?? ['NOT_FOUND'],
+      warnOnlyCodes: options.warnOnlyCodes?.slice(),
       onError: options.onError,
       errorStatusMap,
     };
@@ -382,6 +363,18 @@ export class ErrorHandlingPlugin {
       errorStatusMap,
     } = this.options;
 
+    // The paired logger runs inside this interceptor and sees the original error.
+    // Share only a pure projection, never mutable per-request state or error data.
+    function project(error: Error & { code?: string; status?: number }) {
+      const { code, status } = resolveFailure(error, errorStatusMap);
+      const warn = status < 500 && (warnOnlyCodes?.includes(code) ?? true);
+      return { code, status, warn };
+    }
+    Reflect.defineProperty(handlerOptions, Symbol.for('netscript.orpc.failure-projection'), {
+      value: project,
+      configurable: true,
+    });
+
     // Add client interceptor for procedure-level error handling
     handlerOptions.clientInterceptors ??= [];
     handlerOptions.clientInterceptors.push(async (options) => {
@@ -390,22 +383,25 @@ export class ErrorHandlingPlugin {
       try {
         return await options.next();
       } catch (error) {
-        const err = error as Error & { code?: string; status?: number; meta?: unknown };
-        const resolvedStatus = resolveErrorHttpStatus(err, errorStatusMap);
+        const err = (error ?? new Error()) as Error & {
+          code?: string;
+          status?: number;
+          meta?: unknown;
+        };
+        const resolved = resolveFailure(err, errorStatusMap);
 
         // Extract validation error details
-        const validationIssues = (err.cause as ValidationError)?.issues
-          ? [...(err.cause as ValidationError).issues]
-          : undefined;
+        const issues = (err.cause as ValidationError)?.issues;
+        const validationIssues = Array.isArray(issues) ? [...issues] : undefined;
 
         // Build error context
         const context: ErrorContext = {
           procedure: procedurePath,
           service: serviceName,
           inputKeys: extractInputKeys(options.input, 20),
-          code: err.code ?? 'UNKNOWN',
+          code: resolved.code,
           cause: err.cause as string ?? 'UNKNOWN',
-          status: resolvedStatus,
+          status: resolved.status,
           message: err.message,
           timestamp: new Date().toISOString(),
           ...(includeStack && err.stack ? { stack: err.stack } : {}),
@@ -418,7 +414,7 @@ export class ErrorHandlingPlugin {
         const classification = errorClassifier(err);
 
         // Log based on classification and warn-only codes
-        const isWarnOnly = warnOnlyCodes.includes(context.code);
+        const isWarnOnly = warnOnlyCodes?.includes(context.code) ?? context.code === 'NOT_FOUND';
 
         if (classification === 'client' && isWarnOnly) {
           logger.warn?.(context);
@@ -430,13 +426,13 @@ export class ErrorHandlingPlugin {
         if (onError) {
           try {
             await onError(err, context);
-          } catch (handlerError) {
-            console.error('Error in onError handler:', handlerError);
+          } catch {
+            console.error('RPC onError handler failed');
           }
         }
 
         // Transform and rethrow as ORPCError
-        throw toORPCError(err, exposeInternalErrors, errorStatusMap);
+        throw toORPCError(err, exposeInternalErrors, resolved);
       }
     });
 
