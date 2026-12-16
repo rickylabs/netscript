@@ -12,7 +12,7 @@
 import { type Context, Hono } from 'hono';
 import { ensureLogging } from '@netscript/logger';
 import { loggerMiddleware, type LoggerMiddlewareOptions } from '@netscript/logger/middleware';
-import { createHonoTracingMiddleware } from '@netscript/telemetry/hono';
+import { captureDenoServerSpan, createHonoTracingMiddleware } from '@netscript/telemetry/hono';
 import { createAuthnMiddleware, createAuthzMiddleware } from '../auth/auth-middleware.ts';
 import {
   createProcedurePipelineCache,
@@ -810,6 +810,7 @@ export class ServiceBuilderImpl<
       options?.disposeDatabaseOnSignal === false
         ? []
         : [() => disconnectServiceDatabases(this.databaseResources)],
+      this.rpcOptions?.traceDetail === 'compact' ? captureDenoServerSpan : undefined,
     );
   }
 }

@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals } from '@std/assert';
-import { context, ROOT_CONTEXT, trace } from '@opentelemetry/api';
+import { context, INVALID_SPAN_CONTEXT, ROOT_CONTEXT, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from 'npm:@opentelemetry/context-async-hooks@^2.9.0';
 import { getGlobalOtelConfig, setGlobalOtelConfig } from '@orpc/shared';
 import { TracingPlugin } from '../../orpc.ts';
@@ -37,6 +37,15 @@ Deno.test('mixed-mode oRPC bypass preserves explicit parents and never ends the 
             assertStrictEquals(trace.getActiveSpan(), explicit);
             assertEquals(s.spanContext(), explicit.spanContext());
             assertStrictEquals(getGlobalOtelConfig()!.tracer, bypass);
+          });
+          assertStrictEquals(trace.getActiveSpan(), active);
+          assertEquals(
+            bypass.startSpan('root', { root: true }, other).spanContext(),
+            INVALID_SPAN_CONTEXT,
+          );
+          bypass.startActiveSpan('root', { root: true }, other, (s) => {
+            assertEquals(s.spanContext(), INVALID_SPAN_CONTEXT);
+            assertEquals(trace.getActiveSpan(), undefined);
           });
           assertStrictEquals(trace.getActiveSpan(), active);
           bypass.startActiveSpan('x', (s) => assertEquals(s.spanContext(), active.spanContext()));

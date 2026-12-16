@@ -191,3 +191,46 @@ Deno.test('compact iterator work stays under its procedure across pulls, error a
     assertEquals(finished().filter((s) => !s.parentSpanContext).length, 0);
   });
 });
+
+Deno.test('delayed stream pulls retain the callee detail under the opposite reader', async () => {
+  await record(async (finished) => {
+    const feed = {
+      events: os.output(eventIterator(z.string())).handler(async function* () {
+        yield 'ready';
+        await Promise.resolve();
+        trace.getTracer('user').startSpan('later').end();
+        yield 'done';
+      }),
+    };
+    const compact = createService(feed, { name: 'compact' }).withRPC({ traceDetail: 'compact' })
+      .build();
+    const verbose = createService(feed, { name: 'verbose' }).withRPC().build();
+    function reader(inner: ServiceApp, detail: 'compact' | 'verbose') {
+      return createService({
+        drain: os.handler(async () => {
+          const active = trace.getActiveSpan();
+          const response = await call(inner, 'events');
+          const text = await response.text();
+          assert(text.includes('ready') && text.indexOf('ready') < text.indexOf('done'));
+          assert(trace.getActiveSpan() === active);
+          return true;
+        }),
+      }, { name: 'reader' }).withRPC({ traceDetail: detail }).build();
+    }
+    const replies = await Promise.all([
+      call(reader(verbose, 'compact'), 'drain', remote('8')),
+      call(reader(compact, 'verbose'), 'drain', remote('9')),
+    ]);
+    assertEquals(replies.map((r) => r.status), [200, 200]);
+    const group = (id: string) =>
+      finished().filter((s) => s.spanContext().traceId === id.repeat(32));
+    for (const name of ['consume_event_iterator_output', 'stream_event_iterator']) {
+      assertEquals(group('8').filter((s) => s.name === name).length, 1, name);
+      assertEquals(group('9').filter((s) => s.name === name).length, 0, name);
+    }
+    const later = group('9').find((s) => s.name === 'later')!;
+    const procedure = group('9').find((s) => s.name === 'orpc.events')!;
+    assertEquals(later.parentSpanContext?.spanId, procedure.spanContext().spanId);
+    assertEquals(finished().filter((s) => !s.parentSpanContext).map((s) => s.name), []);
+  });
+});

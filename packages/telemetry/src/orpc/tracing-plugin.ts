@@ -14,7 +14,12 @@ import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/otel'
 import type { Attributes, AttributeValue } from '../application/mod.ts';
 import { hasActiveGlobalTracerProvider } from '../adapters/otel/tracer-state.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
-import { installCompactTracing, scopeOrpcTracing } from './compact-tracing.ts';
+import {
+  installCompactTracing,
+  installFetchScope,
+  scopeOrpcTracing,
+  withVerboseDetail,
+} from './compact-tracing.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   attachRootHandlerInterceptor,
@@ -226,6 +231,15 @@ export class TracingPlugin {
       hasActiveGlobalTracerProvider();
   }
 
+  /** Bind the request's trace detail through Fetch response construction. */
+  initRuntimeAdapter(options: unknown): void {
+    installFetchScope(
+      options,
+      this.options.traceDetail === 'compact',
+      () => this.#isTracingActive(),
+    );
+  }
+
   /**
    * Initialize the plugin by registering upstream instrumentation and adding
    * NetScript attribute interceptors to the handler options.
@@ -263,7 +277,7 @@ export class TracingPlugin {
         return options.next();
       }
       ensureInstrumentationEnabled();
-      return (async () => {
+      return withVerboseDetail(async () => {
         const span = this.activeSpanProvider();
         span?.setAttributes(prefixedAttributes(attributePrefix, {
           'rpc.system': 'orpc',
@@ -289,7 +303,7 @@ export class TracingPlugin {
           }
           throw error;
         }
-      })();
+      });
     });
 
     handlerOptions.clientInterceptors ??= [];

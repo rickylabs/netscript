@@ -44,10 +44,32 @@ Use `traceDetail: 'compact'` with the service builder's `withRPC`. It coordinate
 `createHonoTracingMiddleware` with `TracingPlugin`. Compact skips oRPC's global
 instrumentation setup and creates a procedure span around validation and execution.
 When a verbose service has enabled oRPC instrumentation, the adapter selects a
-non-recording tracer for oRPC steps inside compact requests. Application spans keep
-their real active parent. Use a single version of oRPC across the application and
-register the context manager before serving. Deno's native HTTP span may already
-contain URL fields. Redact those at the collector. The default remains verbose.
+non-recording tracer for oRPC steps inside compact requests. Each nested service
+chooses its own detail. For event iterators the procedure span covers deferred work
+until completion, cancellation or error. Consume or cancel the response body to release
+the iterator. Use one version of oRPC across the application and register a context
+manager before serving. The default remains verbose.
+
+The compact NetScript listener captures the native server span at entry. In-memory
+requests get their own Hono server span, including when they share the caller's trace.
+Compact Hono spans keep ERROR status without recording exception messages or stacks.
+Deno can record URL fields before middleware runs. Redact those at the collector.
+
+If you host the app in a custom `Deno.serve` callback, call `captureDenoServerSpan`
+from `@netscript/telemetry/hono` at entry, before starting any local spans. This lets
+NetScript add service attributes and flag 4xx responses on the native server span.
+Without a capture, NetScript recognizes the original Deno 2.9 request and leaves its
+attributes and status to Deno. If the runtime's request representation changes,
+that fallback may create an additional Hono server span.
+
+```ts
+import { captureDenoServerSpan } from '@netscript/telemetry/hono';
+
+Deno.serve((request) => {
+  captureDenoServerSpan(request);
+  return app.fetch(request);
+});
+```
 
 ## Architecture
 

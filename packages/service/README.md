@@ -911,8 +911,10 @@ void app;
 ```
 
 Select `.withRPC({ traceDetail: 'compact' })` for one HTTP server span and one span per
-invoked procedure on both RPC and OpenAPI. With native Deno tracing enabled the existing
-inbound span owns the request. With an SDK, register a provider, context manager and W3C
+invoked procedure on both RPC and OpenAPI. The built-in listener captures Deno's native
+server span at entry. In-memory requests have their own Hono server span and choose
+their own detail. A streamed procedure stays open until the iterator completes, fails
+or is cancelled. With an SDK, register a provider, context manager and W3C
 propagator before serving. Compact procedure spans use the declared procedure name, omit
 input and exception details, and report failures with ERROR. Deno's native server span
 can include the original URL before middleware runs. Keep credentials out of URLs and
