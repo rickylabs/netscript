@@ -58,6 +58,14 @@ function sample(): Matrix {
 }
 const mode = (i: Matrix) => i.targets[0].variants[0].modes.batteries;
 
+function addRepeat(index: Matrix) {
+  const cpu = mode(index).vcpu![1];
+  cpu.receipts.push({ ...cpu.receipts[0], path: 'private/b' });
+  cpu.conditions = cpu.receipts.map((r) => ({ receipt: r.path }));
+  const metric = { median: 110, min: 90, max: 130, trials: 2, failedTrials: 0, invalidTrials: 0 };
+  cpu.metrics = { throughput64Rps: metric, p99MsAt64Connections: metric };
+}
+
 Deno.test('Reject withdrawn protocols even when workload names have stayed the same', () => {
   for (const bad of ['1.0.0', '2.0.0', '2.1.0', '']) {
     assertThrows(() => measurements({ ...sample(), protocol: bad }));
@@ -94,7 +102,7 @@ Deno.test('Preserve screening status, nested deployment costs and range, without
   assert(!JSON.stringify(result).includes('private/'));
 });
 Deno.test('Faults withhold all load measurements in released and preview exports', () => {
-  for (const marker of ['cell', 'receipt', 'legacy']) {
+  for (const marker of ['cell', 'receipt']) {
     const input = sample();
     const app = input.targets[0].variants[0];
     const cpu = mode(input).vcpu![1];
@@ -115,10 +123,6 @@ Deno.test('Faults withhold all load measurements in released and preview exports
       receipt.fault = 'Private note';
       app.variant = 'preview';
       app.id = 'netscript-preview';
-    }
-    if (marker === 'legacy') {
-      app.id = 'spring';
-      cpu.cohort = input.cohorts[0].id = 'cohort-20261215T2003';
     }
     const read = () => measurements(input, marker === 'receipt' ? 'preview' : 'released')[0];
     const held = read();
@@ -215,6 +219,8 @@ Deno.test('Data access and startup conditions follow the measured implementation
   app.dataLayer = { name: 'Spring Data JPA (Hibernate)', kind: 'full-orm' };
   assertEquals(measurements(data)[0].startupNote, undefined);
   mode(data).vcpu![1].cohort = data.cohorts[0].id = 'cohort-20261215T2003';
+  mode(data).vcpu![1].receipts[0].warmupSec = 300;
+  addRepeat(data);
   const [spring] = measurements(data);
   assert(!spring.driverOnly);
   assert(spring.startupNote?.includes('JAR'));
@@ -330,28 +336,50 @@ Deno.test('Only explicitly counted receipts can contribute a screening measureme
     cpu.conditions = paths.map((receipt) => ({ receipt }));
     assertEquals(measurements(i), []);
   }
-  cpu.conditions = [{ receipt: counted.path }];
+});
+
+Deno.test('Spring waits for two counted warm runs per workload and CPU budget', () => {
+  const i = sample(), app = i.targets[0].variants[0];
   app.id = 'spring';
-  cpu.receipts[0] = { ...counted, path: 'withdrawn', fault: 'warm-up', warmupSec: 60 };
-  cpu.faults = [{ receipt: 'withdrawn', reason: 'warm-up' }];
-  counted.warmupSec = 60;
+  const cpu = mode(i).vcpu![1];
+  cpu.cohort = i.cohorts[0].id = 'cohort-20261215T2003';
+  const first = cpu.receipts[0];
+  first.warmupSec = 300;
+  cpu.conditions = [{ receipt: first.path }];
+  mode(i).vcpu![2] = structuredClone(cpu);
+  app.modes.raw = { ...structuredClone(mode(i)), workload: i.workloads.raw };
   assertEquals(measurements(i), []);
-  counted.warmupSec = 300;
-  assertEquals(measurements(i)[0].values.throughput64Rps, [110, 110, 110]);
-  counted.fault = 'new failure';
+  assertEquals(pendingRuns(i, []).length, 4);
+
+  addRepeat(i);
+  const second = cpu.receipts[1];
+  // Even an older index without fault annotations must exclude short warm-ups.
+  for (const duration of [60, 299, undefined]) {
+    second.warmupSec = duration;
+    assertEquals(measurements(i), []);
+  }
+  second.warmupSec = 300;
+  const selected = cpu.conditions;
+  delete cpu.conditions;
+  assertEquals(measurements(i), []);
+  cpu.conditions = selected;
+  cpu.receipts.unshift({ ...first, path: 'withdrawn', fault: 'warm-up', warmupSec: 60 });
+  cpu.faults = [{ receipt: 'withdrawn', reason: 'warm-up' }];
+  const cells = measurements(i);
+  assertEquals(cells.map((c) => [c.mode, c.cpu, c.count]), [['batteries', '1', 2]]);
+  assertEquals(cells[0].values.throughput64Rps, [110, 90, 130]);
+  assertEquals(pendingRuns(i, cells).length, 3);
+  second.fault = 'new failure';
   assertEquals(measurements(i), []);
 });
 
 Deno.test('The Express and Gin ORM rows wait for both counted runs at each CPU budget', () => {
   for (const id of ['go-gin-gorm', 'express-prisma']) {
-    const i = sample(), cpu = mode(i).vcpu![1];
+    const i = sample();
     i.targets[0].variants[0].id = id;
     assertEquals(measurements(i), []);
     assertEquals(pendingRuns(i, []).map((c) => c.id), [id]);
-    cpu.receipts.push({ ...cpu.receipts[0], path: 'private/b' });
-    cpu.conditions = cpu.receipts.map((r) => ({ receipt: r.path }));
-    const metric = { median: 110, min: 90, max: 130, trials: 2, failedTrials: 0, invalidTrials: 0 };
-    cpu.metrics = { throughput64Rps: metric, p99MsAt64Connections: metric };
+    addRepeat(i);
     const cells = measurements(i);
     assertEquals(cells[0].values.throughput64Rps, [110, 90, 130]);
     assertEquals(pendingRuns(i, cells), []);

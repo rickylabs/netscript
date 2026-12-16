@@ -135,7 +135,9 @@ At 50 and 200 requests per second, at most 1% of responses may take over 100 ms.
 Open a row to see which steps exceeded that limit. The 64-connection test has no
 latency cutoff. The importer follows the receipts listed for each result. It
 excludes smoke tests and withholds load results with measurement faults.
-Spring Boot load measurements require at least five minutes of warm-up.
+For the December screening, each Spring Boot workload and CPU budget needs
+two counted runs. Both must warm up for at least five minutes. The original
+one-minute runs stay in the benchmark archive and never enter the charts.
 
 The [2 December recovery study](../site/comparisons/enterprise-recovery.page.ts)
 covers queue restarts, stream replay and saga compensation. Its HTTP probes and

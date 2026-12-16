@@ -139,6 +139,7 @@ const chartApps = new Set([
 ]);
 const mainstream = ({ id }: { id: string }) => chartApps.has(id);
 const paired = new Set(['express-prisma', 'go-gin-gorm']);
+const decemberCohort = 'cohort-20261215T2003';
 const jsRuntime = (runtime: string) => runtime.match(/^(Deno|Node\.js|Bun)\b/)?.[1];
 function cellValues(cpu: Cpu, app: string) {
   const confirmed = cpu.status === 'accepted';
@@ -155,23 +156,26 @@ function cellValues(cpu: Cpu, app: string) {
       receipts.some((r) => r.smokeTest))
   ) return;
   if (
-    !confirmed && cpu.cohort === 'cohort-20261215T2003' &&
+    !confirmed && cpu.cohort === decemberCohort &&
     (app === 'netscript' || app === 'netscript-preview') &&
     !history.some((r) => r.smokeTest)
+  ) return;
+  // The original Spring runs warmed up for only a minute. Require the index
+  // to identify the replacements explicitly, even in exports without faults.
+  const springRepeat = app === 'spring' && cpu.cohort === decemberCohort;
+  if (
+    springRepeat && (!selected ||
+      receipts.some(({ warmupSec = 0 }) => !Number.isFinite(warmupSec) || warmupSec < 300))
   ) return;
   const count = confirmed ? cpu.plans?.[0]?.blocks : receipts.length;
   if (
     !count || confirmed && (count < 8 || !cpu.plans?.[0].planSha256) ||
-    !confirmed && paired.has(app) && count !== 2 ||
+    !confirmed && (paired.has(app) || springRepeat) && count !== 2 ||
     new Set(receipts.filter((r) => r.path && r.status === 'complete').map((r) => r.path)).size <
       count
   ) return;
-  // The first 2.2.0 exports predate fault annotations. Do not reintroduce the
-  // withdrawn Spring measurements if an older snapshot is imported again.
-  const shortWarmup = app === 'spring' && cpu.cohort === 'cohort-20261215T2003' &&
-    receipts.some((r) => (r.warmupSec ?? 0) < 300);
   const faulty = cpu.faults?.some((f) => !selected || selected.has(f.receipt));
-  const retesting = shortWarmup || !!faulty || receipts.some((r) => !!r.fault);
+  const retesting = !!faulty || receipts.some((r) => !!r.fault);
   if (selected && retesting) return;
   const values: Record<string, number[]> = {};
   function keep(key: string, s?: Stat | null) {
@@ -315,7 +319,7 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
             runtime: jsRuntime(v.runtime),
             driverOnly: v.dataLayer.kind === 'driver',
             // This launch configuration was confirmed for this cohort only.
-            startupNote: v.id === 'spring' && cpu.cohort === 'cohort-20261215T2003'
+            startupNote: v.id === 'spring' && cpu.cohort === decemberCohort
               ? 'Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.'
               : undefined,
             variant: v.variant,
