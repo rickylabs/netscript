@@ -13,6 +13,12 @@ import type {
 } from '../ports/database-client.ts';
 import { createPostgresDriverAdapter } from '../src/adapters/postgres-driver-factory.ts';
 
+export {
+  allocateConnections,
+  type Allocation,
+  type ConnectionPlan,
+} from '../src/adapters/postgres-connection-allocation.ts';
+
 /**
  * PostgreSQL-specific connection options
  */
