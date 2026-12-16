@@ -67,8 +67,31 @@ export function createKvRateLimitStore(
   const policy = normalizeRateLimitPolicy(options.policy);
   const atomic = kv.atomic.bind(kv);
 
-  if (policy.kind === 'fixed-window') {
+  // Queue only local contenders for the same bucket. The CAS remains authoritative
+  // across store instances and processes. A failed or cancelled call unblocks the next.
+  const pending = new Map<string, Promise<void>>();
+  function serialize(store: RateLimitStore): RateLimitStore {
     return {
+      ...store,
+      async consume(request) {
+        const { key, signal } = request;
+        signal?.throwIfAborted();
+        const previous = pending.get(key);
+        const { promise, resolve } = Promise.withResolvers<void>();
+        pending.set(key, promise);
+        try {
+          if (previous) await previous;
+          return await store.consume(request);
+        } finally {
+          if (pending.get(key) === promise) pending.delete(key);
+          resolve();
+        }
+      },
+    };
+  }
+
+  if (policy.kind === 'fixed-window') {
+    return serialize({
       validate(config: RateLimitPolicyConfig): void {
         validateRateLimitBounds(config.limit, config.windowMs);
       },
@@ -92,10 +115,10 @@ export function createKvRateLimitStore(
         }
         return { allowed: false, resetAt };
       },
-    };
+    });
   }
 
-  return {
+  return serialize({
     validate(config: RateLimitPolicyConfig): void {
       validateGcraPolicy(config.limit, config.windowMs, policy.burst);
     },
@@ -129,5 +152,5 @@ export function createKvRateLimitStore(
       }
       return gcraContentionFallback(prepared, lastObservedResetAt);
     },
-  };
+  });
 }
