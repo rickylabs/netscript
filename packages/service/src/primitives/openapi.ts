@@ -29,12 +29,15 @@
 import { createServiceLogger } from '@netscript/logger';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { type ConditionalSchemaConverter, type OpenAPI, OpenAPIGenerator } from '@orpc/openapi';
-import { getEventIteratorSchemaDetails } from '@orpc/contract';
-import { traverseContractProcedures } from '@orpc/server';
+import { type ErrorMap, getEventIteratorSchemaDetails } from '@orpc/contract';
+import {
+  type TraverseContractProcedureCallbackOptions,
+  traverseContractProcedures,
+} from '@orpc/server';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import type { TypeBoxContractSchema } from '@netscript/contracts/typebox';
 import type { ServiceHandler, ServiceRouter } from '../types.ts';
-import { isOrpcRouter, type OrpcRouter } from './orpc-router.ts';
+import { isOrpcRouter } from './orpc-router.ts';
 import { SCALAR_MIN_JS } from './scalar.generated.ts';
 
 const DEFAULT_OPENAPI_SERVER_URL = '/api';
@@ -112,14 +115,17 @@ function routeKey(method: string, path: string): string {
   return `${method.toLowerCase()} ${path}`;
 }
 
-function inspectProcedures(router: OrpcRouter, title: string): ProcedureAccessIndex {
-  const byOperationId = new Map<string, ProcedureAccess>();
-  const byRoute = new Map<string, ProcedureAccess>();
-
-  traverseContractProcedures({ router, path: [] }, ({ contract, path }) => {
-    const { inputSchema, outputSchema, route } = contract['~orpc'];
-    for (const strategy of ['input', 'output'] as const) {
-      const schema = strategy === 'input' ? inputSchema : outputSchema;
+// Inspect eager contracts at registration. The generator visits any lazy
+// contracts as they resolve. A handler keeps one warning pass per path even
+// when multiple document requests resolve the same router concurrently.
+function schemaInspector(title: string) {
+  const inspected = new Set<string>();
+  return ({ contract, path }: TraverseContractProcedureCallbackOptions) => {
+    const key = JSON.stringify(path);
+    if (inspected.has(key)) return;
+    inspected.add(key);
+    const { inputSchema, outputSchema, route, errorMap } = contract['~orpc'];
+    function check(schema: typeof inputSchema, strategy: 'input' | 'output') {
       // oRPC converts the yielded and returned data separately, never the iterator itself.
       const stream = getEventIteratorSchemaDetails(schema);
       for (const item of stream ? [stream.yields, stream.returns] : [schema]) {
@@ -135,21 +141,11 @@ function inspectProcedures(router: OrpcRouter, title: string): ProcedureAccessIn
         );
       }
     }
-    const meta: NetScriptProcedureMeta = contract['~orpc'].meta;
-    const access = meta.access;
-    if (!access?.authentication) {
-      return;
-    }
-
-    const operationId = route.operationId ?? path.join('.');
-    const operationPath = route.path ?? `/${path.join('/')}`;
-    const operationMethod = route.method ?? 'POST';
-
-    byOperationId.set(operationId, access);
-    byRoute.set(routeKey(operationMethod, operationPath), access);
-  });
-
-  return { byOperationId, byRoute };
+    check(inputSchema, 'input');
+    check(outputSchema, 'output');
+    const errors: ErrorMap = errorMap;
+    for (const error of Object.values(errors)) check(error?.data, 'output');
+  };
 }
 
 function projectProcedureAccess(
@@ -233,13 +229,27 @@ export function createOpenAPISpec<T extends ServiceRouter>(
   router: T,
   config: OpenAPIConfig,
 ): ServiceHandler {
-  const index = isOrpcRouter(router) ? inspectProcedures(router, config.title) : undefined;
+  const inspect = schemaInspector(config.title);
+  if (isOrpcRouter(router)) traverseContractProcedures({ router, path: [] }, inspect);
   return async (c): Promise<Response> => {
-    if (!index || !isOrpcRouter(router)) {
+    if (!isOrpcRouter(router)) {
       return c.json({ error: 'INVALID_ROUTER', message: 'Service router is not an object' }, 500);
     }
 
+    const byOperationId = new Map<string, ProcedureAccess>();
+    const byRoute = new Map<string, ProcedureAccess>();
     const spec = await openApiGenerator.generate(router, {
+      filter(options) {
+        inspect(options);
+        const { contract, path } = options;
+        const { route, meta } = contract['~orpc'];
+        const access: NetScriptProcedureMeta['access'] = meta.access;
+        if (access?.authentication) {
+          byOperationId.set(route.operationId ?? path.join('.'), access);
+          byRoute.set(routeKey(route.method ?? 'POST', route.path ?? '/' + path.join('/')), access);
+        }
+        return true;
+      },
       info: {
         title: config.title,
         version: config.version,
@@ -247,7 +257,7 @@ export function createOpenAPISpec<T extends ServiceRouter>(
       },
       servers: config.servers ?? [{ url: DEFAULT_OPENAPI_SERVER_URL }],
     });
-    projectProcedureAccess(spec, index);
+    projectProcedureAccess(spec, { byOperationId, byRoute });
     return c.json(spec);
   };
 }

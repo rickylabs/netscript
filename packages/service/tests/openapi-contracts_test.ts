@@ -1,3 +1,4 @@
+import { Hono } from 'hono';
 import { assertEquals, assertStringIncludes } from '@std/assert';
 import { eventIterator, os } from '@orpc/server';
 import { typeboxSchema } from '@netscript/contracts/typebox';
@@ -109,6 +110,76 @@ Deno.test('service warns at registration with the route and missing converter di
         assertStringIncludes(record.message.join(''), String(record.properties[key]));
       }
     }
+  } finally {
+    await resetLogging();
+  }
+});
+
+Deno.test('lazy OpenAPI routes retain access and warn once per handler including output error data', async () => {
+  const records: LogRecord[] = [];
+  await configure({
+    reset: true,
+    sinks: { memory: (record: LogRecord) => records.push(record) },
+    loggers: [
+      { category: ['netscript'], sinks: ['memory'], lowestLevel: 'warning' },
+      { category: ['logtape', 'meta'], sinks: [], lowestLevel: 'warning' },
+    ],
+  });
+  try {
+    const unsupported = {
+      '~standard': {
+        version: 1 as const,
+        vendor: 'custom',
+        validate: (value: unknown) => ({ value }),
+      },
+    };
+    const op = (path: '/eager' | '/deferred') =>
+      os.route({ method: 'POST', path })
+        .input(unsupported)
+        .errors({ BAD_REQUEST: { data: unsupported }, CONFLICT: { data: z.string() } })
+        .meta({
+          access: {
+            authentication: 'required',
+            authorization: { scopes: ['items:read'], roles: ['operator'] },
+          },
+        })
+        .handler(() => true);
+    let imported = false;
+    const router = os.router({
+      now: op('/eager'),
+      later: os.lazy(async () => {
+        await Promise.resolve();
+        imported = true;
+        return { default: { entry: op('/deferred') } };
+      }),
+    });
+    const app = new Hono().get(
+      '/doc',
+      createOpenAPISpec(router, { title: 'deferred', version: '1' }),
+    );
+    const warnings = () =>
+      records.map((r) => [r.properties.route, r.properties.strategy, r.properties.vendor]);
+    assertEquals(imported, false);
+    assertEquals(warnings(), [['/eager', 'input', 'custom'], ['/eager', 'output', 'custom']]);
+    const request = async () => {
+      const response = await app.request('/doc');
+      assertEquals(response.status, 200);
+      const doc = await response.json();
+      for (const path of ['/eager', '/deferred']) {
+        const route = doc.paths[path].post;
+        assertEquals(route.security, [{ bearerAuth: ['items:read'] }]);
+        assertEquals(route['x-netscript-roles'], ['operator']);
+        assertEquals(route.responses['400'] !== undefined, true);
+      }
+    };
+    await Promise.all([request(), request()]);
+    await request();
+    assertEquals(imported, true);
+    assertEquals(warnings(), [['/eager', 'input', 'custom'], ['/eager', 'output', 'custom'], [
+      '/deferred',
+      'input',
+      'custom',
+    ], ['/deferred', 'output', 'custom']]);
   } finally {
     await resetLogging();
   }
