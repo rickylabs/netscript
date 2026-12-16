@@ -46,7 +46,7 @@ const step = z.object({
     connectionsOpened: rate,
     throughputRps: z.number().positive(),
     latencyMs: z.object({ P99: z.number().positive() }),
-    perOperation: z.object({
+    perOperation: z.strictObject({
       list: operation,
       detail: operation,
       create: operation,

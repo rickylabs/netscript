@@ -287,3 +287,18 @@ Deno.test('PG18 verifies actual load windows, placement, warmup and generator fl
     assertEquals((await checkPg18Slo(receipts, limits)).passed, true);
   }
 });
+
+Deno.test('the PG18 operation set is closed while operation metrics remain extensible', async () => {
+  const receipts = [fixture(1), fixture(2)];
+  for (const trial of receipts) {
+    Object.assign(trial.closed64.load.perOperation.create, { latencyMs: { P99: 20 } });
+  }
+  const texts = () => receipts.map((trial) => JSON.stringify(trial));
+  assertEquals((await checkPg18Slo(texts(), limits)).passed, true);
+  for (const trial of receipts) {
+    Object.assign(trial.closed64.load.perOperation, {
+      extra: { requests: 1000, ok: 0, networkErrors: 500 },
+    });
+  }
+  await assertRejects(() => checkPg18Slo(texts(), limits), Error, 'extra');
+});
