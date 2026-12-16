@@ -46,3 +46,34 @@ export class Budget {
     this.#clear();
   }
 }
+
+/**
+ * Physical admission is independent of the logical waiter budget. A stalled
+ * promise retains only this small counter and (for repairs) its charged key.
+ * Never attach the scheduler, store, observer or cache to its settlement.
+ */
+export class DispatchLimit {
+  #outstanding = 0;
+  readonly #perKey = new Map<string, number>();
+
+  constructor(private readonly capacity: number) {}
+
+  run<T>(start: () => Promise<T>, repairKey?: string): Promise<T> {
+    // A few uncooperative keys must not consume the entire retry reserve.
+    const count = repairKey === undefined ? 0 : this.#perKey.get(repairKey) ?? 0;
+    if (this.#outstanding >= this.capacity || count >= 2) {
+      throw new ReadCacheUnavailable('capacity');
+    }
+    this.#outstanding++;
+    if (repairKey !== undefined) this.#perKey.set(repairKey, count + 1);
+    return Promise.try(start).finally(this.#release.bind(this, repairKey));
+  }
+
+  #release(key: string | undefined): void {
+    this.#outstanding--;
+    if (key === undefined) return;
+    const count = this.#perKey.get(key)!;
+    if (count === 1) this.#perKey.delete(key);
+    else this.#perKey.set(key, count - 1);
+  }
+}

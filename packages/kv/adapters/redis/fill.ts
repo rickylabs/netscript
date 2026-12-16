@@ -1,6 +1,8 @@
 /** Single-register Redis implementation of the optional store-clock fill port. @module */
+import { Buffer } from 'node:buffer';
 import type { Redis } from 'ioredis';
 import { KvConnectionError } from '../../application/errors.ts';
+import { ReadCacheUnavailable } from '../../src/read-cache/contract.ts';
 import type { KvKey } from '../../types/common.ts';
 import type { FillLimits, FillStore, OpenFill } from '../../types/fill.ts';
 import { decodeEnvelope, encodeEnvelope } from './codec.ts';
@@ -32,19 +34,24 @@ redis.call('SET', KEYS[1], ARGV[2], 'PXAT', expires)
 return 1
 `;
 
+// A UTF-8 namespace cannot encode a leading 0xff byte, even if the ordinary
+// key has the same textual prefix and serialized tuple as a register.
+const PREFIX = Buffer.from('\xffnetscript-fill-v1:', 'latin1');
+
 // The cache has its own keyspace. Ordinary list/watch and legacy colon
 // serialization must never see a marker or alias two distinct portable keys.
-function register(namespace: string, key: KvKey): string {
+function register(namespace: string, key: KvKey): Buffer {
   const parts = key.map((part) => {
     if (part instanceof Uint8Array) return 'bytes:' + part.toHex();
     return typeof part + ':' + (Object.is(part, -0) ? '-0' : String(part));
   });
-  return 'netscript-fill-v1:' + JSON.stringify([namespace, ...parts]);
+  return Buffer.concat([PREFIX, Buffer.from(JSON.stringify([namespace, ...parts]))]);
 }
 
 const MAX_OUTSTANDING = 4096;
+const CACHE_COMMAND_MS = 1000;
 
-/** The cache shares the adapter's primary connection. No driver offline queue. */
+/** Cache commands share a dedicated, lazy, non-replaying adapter connection. */
 export class RedisFills implements FillStore {
   #outstanding = 0;
   readonly #waiting = new Set<PromiseWithResolvers<Redis>>();
@@ -109,15 +116,23 @@ export class RedisFills implements FillStore {
   ): Promise<unknown> {
     signal.throwIfAborted();
     if (this.#outstanding >= MAX_OUTSTANDING) {
-      throw new KvConnectionError('Redis cache at capacity');
+      throw new ReadCacheUnavailable('capacity');
     }
     this.#outstanding++;
     try {
       const client = await this.#acquire(signal);
       signal.throwIfAborted();
-      // Timeouts after dispatch are ambiguous. Keep accounting for the command
-      // even when the cache caller has already detached and scheduled a repair.
-      return await dispatch(client);
+      // A waiter abort cannot invalidate its peers. Retire the cache-only
+      // socket at its independent transport deadline, then wait for the driver
+      // to settle the actual command before releasing capacity.
+      const timer = setTimeout(() => {
+        if (client.status === 'ready') client.stream.destroy();
+      }, CACHE_COMMAND_MS);
+      try {
+        return await dispatch(client);
+      } finally {
+        clearTimeout(timer);
+      }
     } finally {
       this.#outstanding--;
     }

@@ -11,6 +11,7 @@ function setup(evict: FillStore['evict'], options = {}) {
   };
   const events: ReadCacheEvent[] = [];
   const repaired = Promise.withResolvers<void>();
+  const saturated = Promise.withResolvers<void>();
   const cache = createReadCache(Object.assign(new MemoryKvAdapter(), fills), {
     namespace: 'repair-v1',
     ttlMs: 3000,
@@ -19,9 +20,10 @@ function setup(evict: FillStore['evict'], options = {}) {
     onEvent(event) {
       events.push(event);
       if (event === 'repaired') repaired.resolve();
+      if (event === 'evictionCapacity') saturated.resolve();
     },
   });
-  return { cache, events, repaired: repaired.promise };
+  return { cache, events, repaired: repaired.promise, saturated: saturated.promise };
 }
 
 Deno.test('read cache: a successful old retry cannot erase a later failed eviction', async () => {
@@ -100,5 +102,141 @@ Deno.test('read cache: one inline budget bounds all keys and queued work expires
     assertEquals(dispatched, 16);
   } finally {
     await cache.close();
+  }
+});
+
+Deno.test('read cache: stalled retries leave capacity for unrelated repairs', async () => {
+  const stalled = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  let calls = 0;
+  const { cache, repaired } = setup((_key, signal) => {
+    if (++calls <= 5) throw new Error('offline');
+    if (signals.length === 4) return Promise.resolve();
+    signals.push(signal);
+    return stalled.promise;
+  }, { evictionMs: 50 });
+  try {
+    await cache.evict(Array.from({ length: 5 }, (_, i) => cache.key(String(i))));
+    await deadline(repaired, 900);
+    assert(signals.some((signal) => signal.aborted));
+    assertEquals(signals.length, 4);
+  } finally {
+    await cache.close();
+    stalled.resolve();
+  }
+});
+
+Deno.test('read cache: one stalled key can occupy at most two physical retry slots', async () => {
+  const stalled = Promise.withResolvers<void>();
+  let calls = 0;
+  const { cache, saturated, events } = setup(() => {
+    if (++calls === 1) throw new Error('offline');
+    return stalled.promise;
+  }, { evictionMs: 35 });
+  try {
+    assertEquals(await cache.evict([cache.key('hot')]), 'queued');
+    await deadline(saturated, 2000);
+    assertEquals(calls, 3, 'one inline failure and two unresolved retries');
+    stalled.resolve();
+    await delay(0);
+    assert(!events.includes('repaired'), 'an expired attempt cannot acknowledge the repair');
+  } finally {
+    await cache.close();
+    stalled.resolve();
+  }
+});
+
+Deno.test('read cache: shutdown reports drops without storage errors before and during eviction', async () => {
+  const pending = Promise.withResolvers<void>();
+  let calls = 0;
+  const { cache, events } = setup(() => {
+    calls++;
+    return pending.promise;
+  });
+  const key = cache.key('a');
+  const inline = cache.evict([key]);
+  await cache.close();
+  assertEquals(await inline, 'dropped');
+  assertEquals(await cache.evict([key]), 'dropped');
+  pending.reject(new Error('late failure'));
+  await delay(0);
+  assertEquals(calls, 1);
+  assertEquals(events, ['dropped', 'dropped']);
+});
+
+Deno.test('read cache: synchronous store throws do not count as simultaneous retries', async () => {
+  let active = 0;
+  let peak = 0;
+  let attempts = 0;
+  const retried = Promise.withResolvers<void>();
+  const { cache } = setup(() => {
+    try {
+      peak = Math.max(peak, ++active);
+      if (++attempts === 12) retried.resolve();
+      throw new Error('offline');
+    } finally {
+      active--;
+    }
+  });
+  try {
+    await cache.evict(Array.from({ length: 6 }, (_, i) => cache.key(String(i))));
+    await deadline(retried.promise, 1000);
+    assertEquals(peak, 1);
+  } finally {
+    await cache.close();
+  }
+});
+
+Deno.test('read cache: timed-out repairs remain charged until settlement, with bounded overflow', async () => {
+  const gates = Array.from({ length: 16 }, () => Promise.withResolvers<void>());
+  const full = Promise.withResolvers<void>();
+  const attempted = new Set<string>();
+  let dispatched = 0;
+  let outstanding = 0;
+  let peak = 0;
+  const { cache, events, repaired } = setup(([key]) => {
+    const id = String(key);
+    if (!attempted.has(id)) {
+      attempted.add(id);
+      throw new Error('inline failed');
+    }
+    const gate = gates[dispatched++];
+    if (!gate) return Promise.resolve();
+    peak = Math.max(peak, ++outstanding);
+    if (outstanding === 16) full.resolve();
+    return gate.promise.finally(() => outstanding--);
+  }, { evictionMs: 35, ttlMs: 5000 });
+  try {
+    await cache.evict(gates.map((_, i) => cache.key(String(i))));
+    await deadline(full.promise, 1500);
+    await cache.evict([cache.key('overflow')]);
+    await delay(300);
+    assertEquals(dispatched, 16);
+    assertEquals(peak, 16);
+    assert(events.includes('evictionCapacity'));
+    gates[0].reject(new Error('late'));
+    await deadline(repaired, 1800);
+    assertEquals(outstanding, 15);
+  } finally {
+    await cache.close();
+    for (const gate of gates) gate.resolve();
+  }
+});
+
+Deno.test('read cache: uncooperative inline attempts have a hard bound and leave retry capacity', async () => {
+  const stalled = Promise.withResolvers<void>();
+  let calls = 0;
+  const { cache, events, repaired } = setup(() => {
+    calls++;
+    return calls <= 256 ? stalled.promise : Promise.resolve();
+  }, { evictionMs: 30 });
+  try {
+    await Promise.all(Array.from({ length: 257 }, (_, i) => cache.evict([cache.key(String(i))])));
+    assertEquals(calls, 256);
+    assert(events.includes('evictionCapacity'));
+    await deadline(repaired, 1000);
+  } finally {
+    await cache.close();
+    stalled.resolve();
   }
 });

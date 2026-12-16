@@ -1,7 +1,7 @@
 /** One bounded, process-local repair scheduler per cache. @module */
 import type { FillStore } from '../../types/fill.ts';
-import type { CacheEviction, ReadCacheEvent } from './contract.ts';
-import { Budget } from './budget.ts';
+import { type CacheEviction, type ReadCacheEvent, ReadCacheUnavailable } from './contract.ts';
+import { Budget, DispatchLimit } from './budget.ts';
 
 interface Repair {
   revision: number;
@@ -20,6 +20,8 @@ export class Repairs {
   readonly #pending = new Map<string, Repair>();
   #timer?: ReturnType<typeof setTimeout>;
   #running = 0;
+  readonly #inline = new DispatchLimit(256);
+  readonly #retries = new DispatchLimit(16);
 
   constructor(
     private readonly kv: FillStore,
@@ -40,13 +42,13 @@ export class Repairs {
         const previous = this.#pending.get(id);
         const revision = previous?.revision;
         try {
-          await budget.wait(() => this.kv.evict([id], budget.signal));
+          await budget.wait(() => this.#inline.run(() => this.kv.evict([id], budget.signal)));
           if (previous && this.#pending.get(id) === previous && previous.revision === revision) {
             this.#pending.delete(id);
           }
           return 'evicted';
-        } catch {
-          this.report('evictionError');
+        } catch (error) {
+          this.#failure(error);
           return this.#enqueue(id, expires);
         }
       }));
@@ -59,6 +61,15 @@ export class Repairs {
       budget.stop();
       this.#schedule();
     }
+  }
+
+  #failure(error: unknown): void {
+    if (this.closing.aborted) return;
+    this.report(
+      error instanceof ReadCacheUnavailable && error.reason === 'capacity'
+        ? 'evictionCapacity'
+        : 'evictionError',
+    );
   }
 
   #enqueue(id: string, expires: number): CacheEviction {
@@ -129,19 +140,18 @@ export class Repairs {
     );
     try {
       this.forget(id);
-      budget.check();
-      // Unlike the inline caller, keep the slot until the actual operation settles.
-      await this.kv.evict([id], budget.signal);
-      budget.check();
+      // Stop waiting at the deadline. The physical charge survives until
+      // settlement, and a late success cannot acknowledge a newer revision.
+      await budget.wait(() => this.#retries.run(() => this.kv.evict([id], budget.signal), id));
       if (this.#pending.get(id) === repair && repair.revision === revision) {
         this.#pending.delete(id);
         this.report('repaired');
       }
-    } catch {
+    } catch (error) {
       if (this.#pending.get(id) === repair && repair.revision === revision) {
         repair.backoff = Math.min(1000, repair.backoff * 2);
         repair.due = performance.now() + jitter(repair.backoff);
-        this.report('evictionError');
+        this.#failure(error);
       }
     } finally {
       budget.stop();

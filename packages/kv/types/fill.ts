@@ -15,7 +15,11 @@ export type OpenFill<T> =
   | { hit: true; value: T }
   | { hit: false; generation: string };
 
-/** Optional atomic register operations. Stores must implement all three to host a read cache. */
+/**
+ * Optional atomic register operations. Implement all three to host a read cache.
+ * Check cancellation before dispatch. Bound outstanding work and settle dispatched
+ * operations even after cancellation. Reject ambiguous outcomes without replay.
+ */
 export interface FillStore {
   /** Read or create a random generation without extending an existing deadline. */
   openFill<T>(key: KvKey, limits: FillLimits, signal: AbortSignal): Promise<OpenFill<T>>;

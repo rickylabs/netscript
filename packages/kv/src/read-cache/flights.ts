@@ -1,7 +1,7 @@
 /** Locally coalesce only callers holding the same store generation. @module */
 import type { FillStore } from '../../types/fill.ts';
-import { Budget } from './budget.ts';
-import { type ReadCacheEvent, type ReadCacheResult, ReadCacheUnavailable } from './contract.ts';
+import { Budget, DispatchLimit } from './budget.ts';
+import type { ReadCacheEvent, ReadCacheResult } from './contract.ts';
 
 interface Flight<T> {
   settled: boolean;
@@ -12,15 +12,18 @@ interface Flight<T> {
 /** A detached or timed-out loader still consumes capacity until the origin settles. */
 export class Flights<T> {
   readonly #byKey = new Map<string, Map<string, Flight<T>>>();
-  #active = 0;
+  readonly #loaders: DispatchLimit;
 
   constructor(
     private readonly kv: FillStore,
-    private readonly limit: number,
+    limit: number,
+    private readonly storage: DispatchLimit,
     private readonly loadMs: number,
     private readonly closing: AbortSignal,
     private readonly report: (event: ReadCacheEvent) => void,
-  ) {}
+  ) {
+    this.#loaders = new DispatchLimit(limit);
+  }
 
   forget(id: string): void {
     // Existing callers keep their snapshot. Their conditional fills still require
@@ -39,7 +42,6 @@ export class Flights<T> {
     // request when a remote eviction may have occurred in the meantime.
     const entries = this.#byKey.get(id) ?? new Map<string, Flight<T>>();
     const existing = generation === undefined ? undefined : entries.get(generation);
-    if (!existing && this.#active >= this.limit) throw new ReadCacheUnavailable('capacity');
     const flight: Flight<T> = existing ??
       { settled: false, cancel: new AbortController(), waiters: new Set() };
     const waiter = Promise.withResolvers<T | null>();
@@ -89,17 +91,12 @@ export class Flights<T> {
   ): Promise<T | null> {
     const budget = new Budget(this.loadMs, this.closing, unused);
     try {
-      const value = await budget.wait(async () => {
-        this.#active++;
-        try {
-          return await load(budget.signal);
-        } finally {
-          this.#active--;
-        }
-      });
+      const value = await budget.wait(() => this.#loaders.run(() => load(budget.signal)));
       if (value != null && generation !== undefined) {
         try {
-          await budget.wait(() => this.kv.fill([id], generation, value, budget.signal));
+          await budget.wait(() =>
+            this.storage.run(() => this.kv.fill([id], generation, value, budget.signal))
+          );
         } catch {
           budget.check();
           // The authoritative read has already succeeded. Never repeat it.

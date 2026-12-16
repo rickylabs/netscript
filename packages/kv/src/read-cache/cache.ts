@@ -1,6 +1,6 @@
 /** Read-through cache composition and admission. @module */
 import type { FencedKv, FillLimits, OpenFill } from '../../types/fill.ts';
-import { Budget } from './budget.ts';
+import { Budget, DispatchLimit } from './budget.ts';
 import {
   type ReadCache,
   type ReadCacheEvent,
@@ -65,11 +65,15 @@ export function createReadCache<T>(kv: FencedKv, options: ReadCacheOptions): Rea
   limit('evictionMs', evictionMs, 1000);
   limit('repairKeys', repairKeys, 16_384);
 
+  // A reason constructed inside close() can retain its receiver via V8's
+  // captured stack when an uncooperative store holds the aborted signal.
+  const closed = new DOMException('Read cache closed', 'AbortError');
   const closing = new AbortController();
   const report = (event: ReadCacheEvent) => {
     if (onEvent) void Promise.try(onEvent, event).catch(() => {});
   };
-  const flights = new Flights<T>(kv, loaders, loadMs, closing.signal, report);
+  const storage = new DispatchLimit(4096);
+  const flights = new Flights<T>(kv, loaders, storage, loadMs, closing.signal, report);
   const repairs = new Repairs(
     kv,
     ttlMs,
@@ -98,9 +102,12 @@ export function createReadCache<T>(kv: FencedKv, options: ReadCacheOptions): Rea
       try {
         let opened: OpenFill<T> | undefined;
         try {
-          opened = await caller.wait(() => kv.openFill<T>([id], limits, caller.signal));
-        } catch {
+          opened = await caller.wait(() =>
+            storage.run(() => kv.openFill<T>([id], limits, caller.signal))
+          );
+        } catch (error) {
           caller.check();
+          if (error instanceof ReadCacheUnavailable && error.reason === 'capacity') throw error;
           report('lookupError');
           if (!fallbackOnStorageError) throw new ReadCacheUnavailable('storage');
         }
@@ -114,7 +121,7 @@ export function createReadCache<T>(kv: FencedKv, options: ReadCacheOptions): Rea
       }
     },
     close() {
-      closing.abort();
+      closing.abort(closed);
       repairs.close();
       return Promise.resolve();
     },

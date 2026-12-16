@@ -100,6 +100,7 @@ function isCombineMutation(mutation: AtomicMutation): mutation is CombineMutatio
  */
 export class RedisKvAdapter implements WatchableKv {
   private readonly connection: RedisConnectionManager;
+  private readonly cacheConnection: RedisConnectionManager;
   private readonly namespace: string;
   private readonly subscriptions: WatchSubscriptions<WatchMessage>;
   /** Open a store-clock cache generation or read its value. */
@@ -129,7 +130,8 @@ export class RedisKvAdapter implements WatchableKv {
     this.namespace = config.namespace ?? DEFAULT_REDIS_NAMESPACE;
     const options = (config.options as import('ioredis').RedisOptions | undefined) ?? {};
     this.connection = new RedisConnectionManager(url, options);
-    const fills = new RedisFills(this.connection, this.namespace);
+    this.cacheConnection = new RedisConnectionManager(url, options, 'cache');
+    const fills = new RedisFills(this.cacheConnection, this.namespace);
     this.openFill = fills.openFill.bind(fills);
     this.fill = fills.fill.bind(fills);
     this.evict = fills.evict.bind(fills);
@@ -458,7 +460,7 @@ export class RedisKvAdapter implements WatchableKv {
    */
   async close(): Promise<void> {
     this.subscriptions.close();
-    await this.connection.close();
+    await Promise.all([this.cacheConnection.close(), this.connection.close()]);
   }
 
   /**
