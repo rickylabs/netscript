@@ -648,6 +648,42 @@ test('benchmark overview keeps a shared scale and fits a narrow manual column', 
   await expect.poll(() => matrix.evaluate((m) => m.scrollWidth - m.clientWidth)).toBe(0);
 });
 
+test('benchmark displays only eligible readings at each CPU budget', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const { cells } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}') as {
+    cells: {
+      cpu: string;
+      mode: string;
+      variant: string;
+      label: string;
+      retesting?: boolean;
+      values: Record<string, number[]>;
+    }[];
+  };
+  for (const cpu of ['1', '2', '4']) {
+    await matrix.locator('[data-control="cpu"] button[value="' + cpu + '"]').click();
+    const eligible = cells.filter((c) =>
+      c.mode === 'batteries' && c.cpu === cpu && c.variant === 'default'
+    );
+    const count = eligible.filter((c) => c.values.throughput64Rps).length;
+    await expect(matrix.locator('.pg-dot')).toHaveCount(count);
+    const held = eligible.filter((c) => c.retesting);
+    await expect(matrix.locator('.pg-retest')).toHaveCount(held.length);
+    for (const c of held) {
+      await expect(matrix.locator('.pg-retest').filter({ hasText: c.label })).toContainText(
+        'Being re-measured',
+      );
+    }
+  }
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  await expect(matrix.locator('[data-build="preview"] .pg-track')).toHaveCount(0);
+  const released = await matrix.locator('.pg-row:not([data-build="preview"]) .pg-build strong')
+    .allTextContents();
+  expect(released.length).toBeGreaterThan(1);
+  expect(released).toEqual([...released].sort((a, b) => a.localeCompare(b, 'en')));
+});
+
 test('benchmark charts and run details follow the manual scheme', async ({ page }) => {
   await visit(page, 'comparisons/benchmarks/');
   const matrix = page.locator('#ns-matrix');

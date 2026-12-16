@@ -25,7 +25,7 @@
   const shortName = (c) =>
     ({
       'netscript-preview': 'NetScript 0.1.0 preview',
-      'laravel-fpm': 'Laravel FPM',
+      'laravel-fpm': 'Laravel PHP-FPM',
       'laravel-octane': 'Laravel Octane',
       'dotnet-minimal': 'ASP.NET Core',
       'django-drf': 'Django REST',
@@ -71,6 +71,15 @@
         [x - gap - width, y - height / 2],
         [x - width / 2, y + gap],
         [x - width / 2, y - gap - height],
+        // In a cluster, try a diagonal for the selected point before hiding its label.
+        ...(priority === 2
+          ? [
+            [x + gap, y + gap],
+            [x - width - gap, y + gap],
+            [x + gap, y - height - gap],
+            [x - width - gap, y - height - gap],
+          ]
+          : []),
       ].find(([l, b]) =>
         l >= 0 && b >= 0 && l + width <= w && b + height <= h &&
         !used.some(([left, bottom, right, top]) =>
@@ -165,16 +174,16 @@
         return 4 * order * [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 7.5, 8, 10]
           .find((s) => 4 * s * order >= n);
       }
-      function pairedChart(items, cohortRows) {
+      function pairedChart(items) {
         if (!items.length) return '';
         const unit = pair[0][2];
         const sizes = view === '4';
         const titles = view === '3' ? ['Cold', 'Warm'] : ['Application', 'Total'];
-        // Use one origin and one scale, including the separately labelled preview.
+        // Released and experimental builds have independent scales.
         // Only startup draws the observed ranges, so only it needs the maximum endpoint.
         const max = Math.max(
           0,
-          ...cohortRows.flatMap((c) =>
+          ...items.flatMap((c) =>
             pair.map(([k, , , d]) => (statFor(c, k)?.[view === '3' ? 2 : 0] ?? 0) / d)
           ),
         );
@@ -302,9 +311,9 @@
           '</div><div class="pg-axis-title">Correct responses per second</div></div>';
       }
       // Use separate scales for each measure. Split a series at every missing cell.
-      function graphics(items, cohortRows) {
+      function graphics(items) {
         if (!items.length) return '';
-        if (view !== '0') return pairedChart(items, cohortRows);
+        if (view !== '0') return pairedChart(items);
         const { cohort, stage, variant: track } = items[0];
         const uid = 'ns-fill-' + (++nextId);
         const preview = track === 'preview';
@@ -455,7 +464,20 @@
             '</dd></div>';
         };
         const block = (name, lines) => '<div><h4>' + name + '</h4><dl>' + lines + '</dl></div>';
-        const rates = [50, 200];
+        function fixedLoads(readings) {
+          const explanations = {
+            'latency-limit': 'Over the limit. More than 1% of responses took over 100 ms.',
+            failed: 'The run failed the checks at this rate.',
+            invalid: 'The measurement at this rate was invalid.',
+          };
+          return [50, 200].map((n) => {
+            const reason = explanations[c.issues?.[n]];
+            const title = n + ' requests/s';
+            return reason
+              ? '<div><h4>' + title + '</h4><p class="pg-caution">' + reason + '</p></div>'
+              : block(title, readings(n));
+          }).join('');
+        }
         const footprint = (key) =>
           [['deployment', 'App and workers'], ['withRedis', 'With Redis'], [
             'total',
@@ -469,33 +491,27 @@
                 read('p50MsAt64Connections', 'Median latency') +
                 read('p99MsAt64Connections', 'p99 latency'),
             ) +
-              rates.map((n) =>
-                block(
-                  n + ' requests/s',
-                  read('p50MsAt' + n + 'Rps', 'Median latency') +
-                    read('p99MsAt' + n + 'Rps', 'p99 latency') +
-                    (n === 200 && mode === 'batteries'
-                      ? read('cacheHitRatioAt200Rps', 'Cache hits', '%', .01, 1)
-                      : ''),
-                )
-              ).join('');
+              fixedLoads((n) =>
+                read('p50MsAt' + n + 'Rps', 'Median latency') +
+                read('p99MsAt' + n + 'Rps', 'p99 latency') +
+                (n === 200 && mode === 'batteries'
+                  ? read('cacheHitRatioAt200Rps', 'Cache hits', '%', .01, 1)
+                  : '')
+              );
           case '1':
-            return rates.map((n) =>
-              block(
-                n + ' requests/s',
-                [
-                  ['deployment', 'App and workers'],
-                  ['window', 'During requests'],
-                  ['tail', 'After requests'],
-                  ['db', 'PostgreSQL'],
-                  ['redis', 'Redis'],
-                  ['otel', 'Telemetry collector'],
-                  ['total', 'Total CPU'],
-                ].filter(([k]) => mode !== 'raw' || !['tail', 'redis', 'otel'].includes(k)).map((
-                  [k, t],
-                ) => read('cpuMsPerRequestAt' + n + 'Rps.' + k, t, 'ms/req', 1, 3)).join(''),
-              )
-            ).join('') +
+            return fixedLoads((n) =>
+              [
+                ['deployment', 'App and workers'],
+                ['window', 'During requests'],
+                ['tail', 'After requests'],
+                ['db', 'PostgreSQL'],
+                ['redis', 'Redis'],
+                ['otel', 'Telemetry collector'],
+                ['total', 'Total CPU'],
+              ].filter(([k]) => mode !== 'raw' || !['tail', 'redis', 'otel'].includes(k)).map((
+                [k, t],
+              ) => read('cpuMsPerRequestAt' + n + 'Rps.' + k, t, 'ms/req', 1, 3)).join('')
+            ) +
               block('No requests', read('idleCpuPctOfOneCore', 'Idle CPU', '% of one core'));
           case '2':
             return block('Idle', footprint('idleMemoryBytes')) +
@@ -519,7 +535,9 @@
         const all = [...stacks.values()];
         const rows = all.filter((c) => c.variant !== 'preview');
         const upcoming = all.filter((c) => c.variant === 'preview');
-        const bounds = pair.map(([id]) => Math.max(0, ...all.map((c) => statFor(c, id)?.[2] ?? 0)));
+        const bounds = pair.map(([id]) =>
+          Math.max(0, ...rows.map((c) => statFor(c, id)?.[2] ?? 0))
+        );
         const values = (c, i) => {
           const [id, title, unit, d, p] = pair[i];
           const stat = statFor(c, id);
@@ -530,9 +548,10 @@
             ? ['bar', 'point', 'pin'][i]
             : ['', 'point', 'bar', 'point', 'bar', 'point'][view];
           return '<div class="pg-reading" aria-label="' + title + '"><strong>' + fmt(med / d, p) +
-            '</strong> <small>' + unit + '</small><div aria-hidden="true" class="pg-track ' +
-            shape + '" style="--at:' + rate(med) + '%;--lo:' + rate(lo) + '%;--span:' +
-            (rate(hi) - rate(lo)) + '%"><i></i><b></b></div>' +
+            '</strong> <small>' + unit + '</small>' +
+            (c.variant === 'preview' ? '' : '<div aria-hidden="true" class="pg-track ' +
+              shape + '" style="--at:' + rate(med) + '%;--lo:' + rate(lo) + '%;--span:' +
+              (rate(hi) - rate(lo)) + '%"><i></i><b></b></div>') +
             ((repeated(c) || c.count > 1)
               ? '<span>' + fmt(lo / d, p) + ' – ' + fmt(hi / d, p) + '</span>'
               : '') +
@@ -553,7 +572,17 @@
           pair.map(([, t], i) =>
             '<span>' + (view === '0' ? ['Responses/s', 'p99, ms', 'Peak MiB'][i] : t) + '</span>'
           ).join('') + '</div>';
-        function track(items) {
+        const held = (c) => c.count && c.retesting && view !== '3' && view !== '4';
+        function track(entries) {
+          const items = entries.filter((c) => !held(c));
+          const retesting = entries.filter(held).map((c) =>
+            '<div class="pg-retest"><strong>' + escape(c.label) + '</strong>' + layer(c) +
+            '<span>Being re-measured' +
+            (c.id === 'spring' && c.cohort === 'cohort-20261215T2003'
+              ? '. The JVM was still warming up after 60 seconds.'
+              : '.') +
+            '</span></div>'
+          ).join('');
           const pending = items.filter((c) => !c.count);
           const observed = items.filter((c) => c.count);
           const missing = pending.length
@@ -563,21 +592,24 @@
               ) +
               '</div></div>'
             : '';
-          return (grid ? graphics(items, all) : observed.map(row).join('')) + missing;
+          return (grid ? graphics(items) : observed.map(row).join('')) + retesting + missing;
         }
-        const runs = all.filter((c) => c.count);
+        const runs = all.filter((c) => c.count && !held(c));
         const extra = runs.filter((c) => c.count > 1);
-        const note = extra.length === 0
-          ? 'One trial per implementation.'
+        const note = runs.some(repeated)
+          ? 'Repeated startup tests show the median and range of 30 starts. Other rows show the run count.'
+          : extra.length === 0
+          ? 'Single runs at ' + cpu + ' vCPU.'
           : extra.length === 1 && runs.length > 1
-          ? escape(extra[0].label) + ' had ' + extra[0].count + ' trials. All others had one.'
+          ? 'Single runs except for ' + escape(extra[0].label) + ' (' + extra[0].count + ' runs).'
           : 'Ranges show the minimum and maximum across trials.';
         return '<section class="pg-cohort"><div class="pg-sub"><strong>' + views[view][1] +
           '</strong><span>' +
-          escape(all[0].stage === 'screening' ? 'Screening' : 'Confirmation') + ' / ' +
+          escape(all[0].stage === 'screening' ? 'Exploratory' : 'Confirmation') + ' / ' +
           escape(variant) + '</span></div>' +
           (all[0].stage === 'screening'
-            ? '<p class="pg-caution">' + note + ' Treat small differences as ties.</p>'
+            ? '<p class="pg-caution">' + note + ' Results include the data layer shown.' +
+              (cpu === '4' ? ' Four vCPUs share two physical cores.' : '') + '</p>'
             : '') +
           (grid ? '' : top) + track(rows) +
           (upcoming.length

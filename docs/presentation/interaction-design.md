@@ -56,8 +56,9 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 
 Start with the full application at one vCPU. Select a framework and note its database layer.
 Switch to the database routes. The axes stay fixed, so follow the same point to compare
-responses per second and p99. Choose **req/s** and move from one to four vCPUs. A framework
-with only one measurement keeps a single point. Its value at four vCPUs remains unknown.
+responses per second and p99. Choose **req/s** and move from one to four vCPUs.
+Switch to **List** at two vCPUs and open Laravel PHP-FPM. Its 64-connection run
+has a result even though it missed the latency limit at 200 requests per second.
 
 | Measure | Chart | Expanded list row |
 | --- | --- | --- |

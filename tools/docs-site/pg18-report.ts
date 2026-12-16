@@ -29,7 +29,14 @@ type Cpu = {
     receipts: string[];
   } | null;
   status: string;
-  receipts: { path: string; status: string; evidence: string }[];
+  faults?: { receipt: string; reason: string }[];
+  receipts: {
+    path: string;
+    status: string;
+    evidence: string;
+    fault?: string | null;
+    warmupSec?: number;
+  }[];
   plans?: { blocks: number; planSha256: string }[];
   metrics: (Metrics & { capacityBounds?: { resolved: boolean }[] }) | null;
 };
@@ -100,7 +107,8 @@ export function validateStat(s: Stat | null | undefined, count: number): number[
     ? [s.median, s.min, s.max]
     : null;
 }
-function cellValues(cpu: Cpu) {
+type StepIssues = Partial<Record<50 | 200, 'latency-limit' | 'failed' | 'invalid'>>;
+function cellValues(cpu: Cpu, app: string) {
   const confirmed = cpu.status === 'accepted';
   if (!confirmed && cpu.status !== 'measured' || !cpu.metrics) return;
   const receipts = cpu.receipts.filter((r) =>
@@ -112,10 +120,31 @@ function cellValues(cpu: Cpu) {
     new Set(receipts.filter((r) => r.path && r.status === 'complete').map((r) => r.path)).size <
       count
   ) return;
+  // The first 2.2.0 exports predate fault annotations. Do not reintroduce the
+  // withdrawn Spring measurements if an older snapshot is imported again.
+  const shortWarmup = app === 'spring' && cpu.cohort === 'cohort-20261215T2003' &&
+    receipts.some((r) => (r.warmupSec ?? 0) < 300);
+  const retesting = shortWarmup || !!cpu.faults?.length || receipts.some((r) => !!r.fault);
   const values: Record<string, number[]> = {};
   function keep(key: string, s?: Stat | null) {
+    if (retesting && !/^(coldReadyMs$|warmReadyMs$|starts\.|imageBytes\.)/.test(key)) return;
     const value = validateStat(s, count!);
     if (value) values[key] = value;
+  }
+  const issues: StepIssues = {};
+  if (!retesting) {
+    for (const rate of [50, 200] as const) {
+      const latency = cpu.metrics['p99MsAt' + rate + 'Rps'] as Stat | null;
+      if (!latency) continue;
+      if (latency.invalidTrials) issues[rate] = 'invalid';
+      else if (latency.failedTrials) {
+        // The protocol retains latency only when every answer was correct.
+        // The limit is based on the exact count, not a rounded p99 reading.
+        issues[rate] = latency.trials === count && latency.median !== null
+          ? 'latency-limit'
+          : 'failed';
+      }
+    }
   }
   for (
     const key of [
@@ -170,8 +199,14 @@ function cellValues(cpu: Cpu) {
       keep(key + '.' + scope, group?.[scope]);
     }
   }
-  if (Object.keys(values).length) {
-    return { stage: confirmed ? 'confirmation' : 'screening', count, values };
+  if (retesting || Object.keys(values).length) {
+    return {
+      stage: confirmed ? 'confirmation' : 'screening',
+      count,
+      values,
+      retesting: retesting || undefined,
+      issues: Object.keys(issues).length ? issues : undefined,
+    };
   }
   return undefined;
 }
@@ -181,6 +216,8 @@ type Cell = {
   dataLayer: string;
   driverOnly: boolean;
   startupNote?: string;
+  retesting?: boolean;
+  issues?: StepIssues;
   variant: string;
   mode: Mode;
   cpu: string;
@@ -217,7 +254,7 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
       for (const n of ['1', '2', '4']) {
         const cpu = m.vcpu?.[n];
         if (!cpu?.cohort || !cohorts.has(cpu.cohort)) continue;
-        const data = cellValues(cpu);
+        const data = cellValues(cpu, v.id);
         if (data) {
           if (!v.dataLayer?.name?.trim() || !v.dataLayer.kind) {
             throw Error('Missing data layer for ' + v.id);
@@ -236,7 +273,7 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
             cpu: n,
             cohort: cpu.cohort,
             ...data,
-            sql: Number.isFinite(c.sqlStatementsPerRequestAt50Rps)
+            sql: !data.retesting && Number.isFinite(c.sqlStatementsPerRequestAt50Rps)
               ? c.sqlStatementsPerRequestAt50Rps
               : undefined,
           });
@@ -244,7 +281,7 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
       }
     }
   }
-  return cells;
+  return cells.sort((a, b) => a.label.localeCompare(b.label, 'en'));
 }
 
 function implementations(index: Matrix) {

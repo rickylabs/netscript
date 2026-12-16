@@ -91,6 +91,60 @@ Deno.test('Preserve screening status, nested deployment costs and range, without
   assertEquals(result[0].values['peakMemoryBytes.total'], [110, 110, 110]);
   assert(!JSON.stringify(result).includes('private/'));
 });
+Deno.test('Faults withhold all load measurements in released and preview exports', () => {
+  for (const marker of ['cell', 'receipt', 'legacy']) {
+    const input = sample();
+    const app = input.targets[0].variants[0];
+    const cpu = mode(input).vcpu![1];
+    const receipt = cpu.receipts[0];
+    const stat = { median: 2, min: 2, max: 2, trials: 1, failedTrials: 0, invalidTrials: 0 };
+    Object.assign(cpu.metrics!, {
+      coldReadyMs: stat,
+      imageBytes: { deployment: stat },
+      p50MsAt50Rps: stat,
+      cpuMsPerRequestAt200Rps: { deployment: stat },
+      idleCpuPctOfOneCore: stat,
+      answersInWindowAt64Connections: stat,
+      capacityBounds: [{ resolved: true }],
+      capacityRps: stat,
+    });
+    if (marker === 'cell') cpu.faults = [{ receipt: receipt.path, reason: 'Private note' }];
+    if (marker === 'receipt') {
+      receipt.fault = 'Private note';
+      app.variant = 'preview';
+      app.id = 'netscript-preview';
+    }
+    if (marker === 'legacy') {
+      app.id = 'spring';
+      cpu.cohort = input.cohorts[0].id = 'cohort-20261215T2003';
+    }
+    const read = () => measurements(input, marker === 'receipt' ? 'preview' : 'released')[0];
+    const held = read();
+    assert(held.retesting);
+    assertEquals(held.values, { coldReadyMs: [2, 2, 2], 'imageBytes.deployment': [2, 2, 2] });
+    assert(!JSON.stringify(held).includes('Private note'));
+    cpu.faults = [];
+    receipt.fault = null;
+    receipt.warmupSec = 300;
+    assert(!read().retesting);
+    assertEquals(read().values.throughput64Rps, [110, 110, 110]);
+  }
+});
+
+Deno.test('A failed fixed rate has a reason and does not invalidate the closed load', () => {
+  const input = sample();
+  const metrics = mode(input).vcpu![1].metrics!;
+  const failed = { median: 101, min: 101, max: 101, trials: 1, failedTrials: 1, invalidTrials: 0 };
+  metrics.p99MsAt200Rps = failed;
+  const [cell] = measurements(input);
+  assertEquals(cell.issues, { 200: 'latency-limit' });
+  assert(!('p99MsAt200Rps' in cell.values));
+  assertEquals(cell.values.throughput64Rps, [110, 110, 110]);
+  metrics.p99MsAt200Rps = { ...failed, median: null, trials: 0 };
+  assertEquals(measurements(input)[0].issues, { 200: 'failed' });
+  metrics.p99MsAt200Rps = { ...failed, invalidTrials: 1 };
+  assertEquals(measurements(input)[0].issues, { 200: 'invalid' });
+});
 Deno.test('Exclude incomplete, non-finite or ill-ordered samples and unresolved capacity', () => {
   for (
     const s of [

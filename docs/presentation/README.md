@@ -101,21 +101,29 @@ Choose a point, a row or a framework from the menu. Farther right means more
 correct responses per second. Lower means a shorter wait at the 99th percentile.
 Both axes are logarithmic. Switch workloads to see each point move on the same
 scale. The [Figma study](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3147)
-shows the 1 vCPU measurements from 16 December on desktop and mobile.
+lets you switch between 1, 2 and 4 vCPUs on [desktop](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3160)
+and [mobile](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3518).
 
 Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
 A missing observation breaks the line. The preview has a separate readout.
 
 Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
-to read its values and trial ranges. Within each of these charts, the release
-and preview plots use the same scale. In **Images**, the area of a square
+to read its values and trial ranges. Preview builds have separate scales
+and never set the limits of a released chart. In **Images**, the area of a square
 represents the size in MiB. The outer square includes shared services.
 
 In **List**, expand an implementation to inspect its latency distribution,
 CPU use during and after the request window, idle and peak memory, cold and warm
 starts or image footprint. Keep the same CPU budget when switching views.
-A screening run does not establish a ranking.
+The entries appear alphabetically. These exploratory runs measure each application
+with its listed data layer. A single run cannot establish a ranking.
+
+At 50 and 200 requests per second, at most 1% of responses may take over 100 ms.
+Open a row to see which steps exceeded that limit. The 64-connection test has no
+latency cutoff. When the index flags a measurement fault, the importer withholds
+load results from both the charts and the downloadable data. Startup and image
+measurements remain available separately.
 
 [Capacity](tour/benchmarks.html#tests), [joined reads](tour/benchmarks.html#join)
 and [deployment](tour/benchmarks.html#build) use separate historical workloads.
@@ -153,8 +161,8 @@ Keep [the dependency notices](tour/editor-notices.txt) with the tour.
 ### Design references
 
 The [current website](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=40-1561)
-and [interactive benchmarks](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=54-3148)
-share the NetScript brand file. The 1 vCPU example includes
+and [interactive benchmarks](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3147)
+share the NetScript brand file. The earlier 1 vCPU study includes
 [application costs](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=66-3147)
 and [run details](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=58-3274).
 See the [review tasks](interaction-design.md) for

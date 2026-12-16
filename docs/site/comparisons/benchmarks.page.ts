@@ -21,7 +21,7 @@ export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'Compare NetScript, Next.js and Laravel on PostgreSQL with and without application middleware. Inspect throughput, latency, CPU, memory and startup.';
+  'Explore NetScript and other PostgreSQL applications at 1, 2 and 4 vCPUs. Switch workloads to inspect throughput, p99 latency, CPU time, memory and startup.';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -991,7 +991,9 @@ export default function () {
     <h1>NetScript benchmarks</h1>
     <link rel="stylesheet" href="/assets/docs/pg18.css">
     <div id="ns-matrix"></div>
-    <script id="pg18-data" type="application/json">${JSON.stringify(snapshot).replaceAll('<', '\\u003c')}</script>
+    <script id="pg18-data" type="application/json">${
+    JSON.stringify(snapshot).replaceAll('<', '\\u003c')
+  }</script>
     <script defer src="/assets/docs/pg18.js"></script>
     <h2>Earlier tests with 0.0.11-canary.2</h2>
     <p class="ns-lede">This earlier workload used two replicas and a gateway. It measured the highest passing load under a latency limit. Its rates use a different method from the 64-connection test above.</p>
