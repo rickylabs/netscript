@@ -14,6 +14,7 @@ import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/otel'
 import type { Attributes, AttributeValue } from '../application/mod.ts';
 import { hasActiveGlobalTracerProvider } from '../adapters/otel/tracer-state.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
+import { installCompactTracing, scopeOrpcTracing } from './compact-tracing.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {
   attachRootHandlerInterceptor,
@@ -32,6 +33,9 @@ export interface TracingPluginOptions {
    * If not provided, defaults to 'unknown'.
    */
   serviceName?: string;
+
+  /** Select a single procedure span or the default detailed oRPC instrumentation. */
+  traceDetail?: 'compact' | 'verbose';
 
   /**
    * Whether to record input keys (not values) in span attributes.
@@ -145,6 +149,7 @@ export function registerORPCInstrumentation(
 ): ORPCInstrumentation {
   const instrumentation = getOrCreateInstrumentation(config);
   instrumentation.enable();
+  scopeOrpcTracing();
   return instrumentation;
 }
 
@@ -209,6 +214,7 @@ export class TracingPlugin {
     this.errorStatusMap = options.errorStatusMap;
     this.options = {
       serviceName: options.serviceName ?? 'unknown',
+      traceDetail: options.traceDetail ?? 'verbose',
       recordInputKeys: options.recordInputKeys ?? true,
       maxInputKeys: options.maxInputKeys ?? 20,
       attributePrefix: options.attributePrefix ?? '',
@@ -225,6 +231,14 @@ export class TracingPlugin {
    * NetScript attribute interceptors to the handler options.
    */
   init(handlerOptions: GenericHandlerOptions, _router?: unknown): GenericHandlerOptions {
+    if (this.options.traceDetail === 'compact') {
+      return installCompactTracing(
+        handlerOptions,
+        this.options.serviceName,
+        this.options.attributePrefix,
+        () => this.#isTracingActive(),
+      );
+    }
     let instrumentationEnabled = false;
     const ensureInstrumentationEnabled = (): void => {
       if (instrumentationEnabled) {
@@ -234,6 +248,7 @@ export class TracingPlugin {
       const instrumentation = this.explicitInstrumentation ??
         getOrCreateInstrumentation(this.instrumentationConfig);
       instrumentation.enable();
+      scopeOrpcTracing();
     };
 
     if (this.#isTracingActive()) {

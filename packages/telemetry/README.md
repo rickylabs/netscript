@@ -38,6 +38,17 @@ for diagnostics and agent tooling.
 - **Testable by construction** — `./testing` ships `InMemorySpanRecorder`, a `Tracer` that records
   spans in memory for unit assertions.
 
+## Compact service tracing
+
+Use `traceDetail: 'compact'` with the service builder's `withRPC`. It coordinates
+`createHonoTracingMiddleware` with `TracingPlugin`. Compact skips oRPC's global
+instrumentation setup and creates a procedure span around validation and execution.
+When a verbose service has enabled oRPC instrumentation, the adapter selects a
+non-recording tracer for oRPC steps inside compact requests. Application spans keep
+their real active parent. Use a single version of oRPC across the application and
+register the context manager before serving. Deno's native HTTP span may already
+contain URL fields. Redact those at the collector. The default remains verbose.
+
 ## Architecture
 
 ```mermaid

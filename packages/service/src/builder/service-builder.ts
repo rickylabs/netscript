@@ -113,6 +113,8 @@ export interface ServiceBuilder<
       debug?: boolean;
       redactFields?: readonly string[];
       traceContext?: boolean;
+      /** Keep the HTTP and procedure spans only, or preserve verbose oRPC steps (default). */
+      traceDetail?: 'compact' | 'verbose';
       rpcAliases?: readonly string[];
       deprecatedRpcRoutes?: readonly {
         readonly pathPrefix: string;

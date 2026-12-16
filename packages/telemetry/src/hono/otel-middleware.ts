@@ -9,12 +9,12 @@
  */
 
 import { httpInstrumentationMiddleware } from '@hono/otel';
-import { type AttributeValue, trace } from '@opentelemetry/api';
+import { type AttributeValue, isSpanContextValid, SpanStatusCode, trace } from '@opentelemetry/api';
 import {
   hasActiveGlobalMeterProvider,
   hasActiveGlobalTracerProvider,
 } from '../adapters/otel/tracer-state.ts';
-import { isTelemetryEnabled } from '../config/mod.ts';
+import { getOtelEnvVars, isTelemetryEnabled } from '../config/mod.ts';
 
 type UpstreamHonoOtelConfig = NonNullable<Parameters<typeof httpInstrumentationMiddleware>[0]>;
 
@@ -27,6 +27,8 @@ export type HonoTracingMiddleware = ReturnType<typeof httpInstrumentationMiddlew
 export interface HonoTracingMiddlewareOptions extends Omit<UpstreamHonoOtelConfig, 'serviceName'> {
   /** Service name forwarded to `@hono/otel` and recorded as `rpc.service`. */
   readonly serviceName: string;
+  /** Compact mode reuses Deno's native inbound span when available. */
+  readonly traceDetail?: 'compact' | 'verbose';
 
   /**
    * Optional prefix for NetScript-owned attributes.
@@ -55,14 +57,18 @@ export interface HonoTracingMiddlewareOptions extends Omit<UpstreamHonoOtelConfi
 export function createHonoTracingMiddleware(
   options: HonoTracingMiddlewareOptions,
 ): HonoTracingMiddleware {
-  const { attributePrefix = '', serviceName, ...upstreamConfig } = options;
+  const { attributePrefix = '', serviceName, traceDetail, ...upstreamConfig } = options;
+  const compact = traceDetail === 'compact';
+  const native = compact && getOtelEnvVars().OTEL_DENO === 'true';
   const hasExplicitTracer = upstreamConfig.tracerProvider !== undefined ||
     upstreamConfig.tracer !== undefined;
   const hasExplicitMeter = upstreamConfig.meterProvider !== undefined;
+  let metricsOnly: HonoTracingMiddleware | undefined;
   let middleware: HonoTracingMiddleware | undefined;
   const ensureMiddleware = (): HonoTracingMiddleware => {
     middleware ??= httpInstrumentationMiddleware({
       ...upstreamConfig,
+      ...(compact && { getUrlFull: () => '[redacted]' }),
       serviceName,
     });
     return middleware;
@@ -77,7 +83,22 @@ export function createHonoTracingMiddleware(
       return next();
     }
 
-    const activeMiddleware = ensureMiddleware();
+    // Deno.serve already owns the incoming server span. Keep Hono metrics
+    // without creating a second SERVER. An unrelated ambient span must not
+    // override the parent supplied by a different incoming trace.
+    const inbound = native && tracingActive && !hasExplicitTracer
+      ? trace.getActiveSpan()?.spanContext()
+      : undefined;
+    const incoming = inbound && context.req.header('traceparent');
+    const reuse = inbound && !inbound.isRemote && isSpanContextValid(inbound) &&
+      (!incoming || incoming.slice(3, 35) === inbound.traceId);
+    const activeMiddleware = reuse
+      ? metricsOnly ??= httpInstrumentationMiddleware({
+        ...upstreamConfig,
+        serviceName,
+        disableTracing: true,
+      })
+      : ensureMiddleware();
     return activeMiddleware(context, async () => {
       if (tracingActive) {
         setActiveHonoAttributes({
@@ -91,7 +112,15 @@ export function createHonoTracingMiddleware(
 
       try {
         await next();
+      } catch (error) {
+        if (compact && tracingActive) {
+          trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR });
+        }
+        throw error;
       } finally {
+        if (compact && tracingActive && context.res.status >= 400) {
+          trace.getActiveSpan()?.setStatus({ code: SpanStatusCode.ERROR });
+        }
         if (tracingActive) {
           setActiveHonoAttributes({
             attributes: {

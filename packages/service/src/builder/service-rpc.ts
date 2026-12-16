@@ -25,6 +25,8 @@ export interface RpcWiringOptions {
   apiPath?: string;
   /** Enables verbose oRPC logging. */
   debug?: boolean;
+  /** Span detail for both transports. Defaults to verbose. */
+  traceDetail?: 'compact' | 'verbose';
   /** Extra field-name fragments redacted from debug-mode RPC input logs. */
   redactFields?: readonly string[];
   /** Deprecated RPC prefixes that continue to serve the same router. */
@@ -76,6 +78,7 @@ export function wireRpc(
   const handlerConfig: RPCHandlerConfig = {
     serviceName,
     debug: options?.debug,
+    traceDetail: options?.traceDetail,
     redactFields: options?.redactFields,
     ...(options?.responseHeaders ? { responseHeaders: true } : {}),
     ...(options?.cors !== undefined ? { cors: options.cors } : {}),
