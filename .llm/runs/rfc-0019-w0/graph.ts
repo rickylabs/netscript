@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert';
 import { base, checked, sha } from './evidence.ts';
 import { pathToFileURL } from 'node:url';
 
+import { cover, inventory, type Member, publicPaths } from './inventory.ts';
 type Graph = {
   modules: {
     specifier: string;
@@ -81,33 +82,20 @@ export function order(edges: Record<string, string[]>): string[] {
 function source() {
   const index = new Map<string, string>();
   const entrypoints: string[] = [];
-  for (const parent of ['packages', 'plugins']) {
-    for (const d of Deno.readDirSync(parent)) {
-      if (!d.isDirectory) continue;
-      const path = parent + '/' + d.name;
-      let cfg;
-      try {
-        cfg = JSON.parse(Deno.readTextFileSync(path + '/deno.json'));
-      } catch (e) {
-        if (e instanceof Deno.errors.NotFound) continue;
-        throw e;
-      }
-      if (cfg.publish === false || !cfg.name) continue;
-      index.set(pathToFileURL(Deno.cwd() + '/' + path + '/').href, cfg.name);
-      for (
-        const value of typeof cfg.exports === 'string' ? [cfg.exports] : Object.values(cfg.exports)
-      ) {
-        entrypoints.push(pathToFileURL(Deno.cwd() + '/' + path + '/' + value).href);
-      }
+  const members = inventory();
+  const paths = publicPaths(members);
+  for (const member of members) {
+    index.set(pathToFileURL(member.path + '/').href, member.name);
+    for (const value of Object.values(member.exports)) {
+      entrypoints.push(pathToFileURL(member.path + '/' + value).href);
     }
   }
-  assert.equal(index.size, 46);
   const root = Deno.makeTempFileSync({ suffix: '.ts' });
   try {
     Deno.writeTextFileSync(
       root,
-      entrypoints.filter((x) => !x.endsWith('.json')).sort().map((x) =>
-        'import ' + JSON.stringify(x) + ';'
+      entrypoints.sort().map((x) =>
+        'import ' + JSON.stringify(x) + (x.endsWith('.json') ? ' with {type:"json"};' : ';')
       ).join('\n'),
     );
     const graph: Graph = JSON.parse(
@@ -146,8 +134,8 @@ function source() {
     );
     const currentOrder = order(edges);
     // The following edges describe the RFC overlay only. These packages don't exist at the base.
-    edges['@netscript/database-drizzle'] = ['@netscript/database'];
-    for (const name of adapters) edges[name] = ['@netscript/database-drizzle'];
+    (edges['@netscript/database-drizzle'] ??= []).push('@netscript/database');
+    for (const name of adapters) (edges[name] ??= []).push('@netscript/database-drizzle');
     for (const plugin of ['auth', 'sagas', 'streams', 'workers', 'triggers']) {
       edges['@netscript/plugin-' + plugin].push(...adapters);
     }
@@ -156,16 +144,67 @@ function source() {
     const pins = Object.fromEntries(
       candidates.map((pin) => [pin, candidateOrder.map((pkg) => 'jsr:' + pkg + '@' + pin)]),
     );
-    return { imports, currentOrder, candidateOrder, candidates, pins, projected: adapters };
+    return {
+      paths,
+      imports,
+      currentOrder,
+      candidateOrder,
+      candidates,
+      pins,
+      projected: adapters.filter((x) => !currentOrder.includes(x)),
+    };
   } finally {
     Deno.removeSync(root);
   }
 }
-function consumer(pin: string) {
+export function published(graph: Graph, pin: string, members: Member[]): string[] {
+  const root = graph.modules.find((m) => m.specifier.endsWith('/candidate.ts'));
+  assert(root?.dependencies);
+  const paths = root.dependencies.map((d) => {
+    const m = packageName.exec(d.specifier);
+    assert(m && m[2] === pin && d.specifier.startsWith('jsr:'), d.specifier);
+    return m[1] + (m[3] ?? '');
+  });
+  cover(members, paths);
+  const edges: Record<string, string[]> = {};
+  for (const m of graph.modules) {
+    const match = /^https:\/\/jsr.io\/(@netscript\/[\w-]+)\/([^/]+)\//.exec(m.specifier);
+    if (!match) continue;
+    const [, name, v] = match;
+    assert.equal(v, pin);
+    const row = edges[name] ??= [];
+    for (const d of m.dependencies ?? []) {
+      const req = packageName.exec(d.specifier);
+      if (!req) continue;
+      assert.equal(req[2], pin, d.specifier);
+      assert(paths.includes(req[1] + (req[3] ?? '')), d.specifier);
+      if (req[1] !== name) row.push(req[1]);
+    }
+  }
+  assert.deepEqual(Object.keys(edges).sort(), members.map((x) => x.name).sort());
+  const result = order(edges);
+  assert(
+    result.includes('@netscript/mcp') &&
+      result.indexOf('@netscript/mcp') < result.indexOf('@netscript/cli'),
+  );
+  return result;
+}
+function consumer(pin: string, members?: Member[]) {
   const cwd = Deno.makeTempDirSync();
   try {
     Deno.writeTextFileSync(cwd + '/deno.json', '{}\n');
-    const cli = 'jsr:@netscript/cli@' + pin;
+    const cli = members ? 'candidate.ts' : 'jsr:@netscript/cli@' + pin;
+    if (members) {
+      Deno.writeTextFileSync(
+        cwd + '/candidate.ts',
+        members.flatMap((m) =>
+          Object.entries(m.exports).map(([key, file]) =>
+            'import ' + JSON.stringify('jsr:' + m.name + '@' + pin + key.slice(1)) +
+            (file.endsWith('.json') ? ' with {type:"json"};' : ';')
+          )
+        ).join('\n'),
+      );
+    }
     const graphs = [];
     for (const mode of ['--no-lock', '--frozen']) {
       if (mode === '--frozen') {
@@ -173,7 +212,14 @@ function consumer(pin: string) {
       }
       const args = ['info', '--json', mode, '--config', 'deno.json', cli];
       const raw = checked('deno', args, cwd);
-      graphs.push({ args, exit: 0, digest: sha(raw), ...audit(JSON.parse(raw), pin) });
+      const graph: Graph = JSON.parse(raw);
+      graphs.push({
+        args,
+        exit: 0,
+        digest: sha(raw),
+        ...audit(graph, pin),
+        order: members ? published(graph, pin, members) : undefined,
+      });
     }
     return graphs;
   } finally {
@@ -184,9 +230,10 @@ if (import.meta.main) {
   const pin = Deno.args[0];
   if (pin) {
     assert(candidates.includes(pin));
-    const results = consumer(pin);
+    const results = consumer(pin, inventory());
     console.log(JSON.stringify(results));
     assert(results.every((x) => x.accepted));
+    assert.deepEqual(results[0].order, results[1].order);
   } else {
     checked('git', [
       'diff',

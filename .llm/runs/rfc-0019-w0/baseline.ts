@@ -17,7 +17,7 @@ export function revision(value: unknown): asserts value is string {
 function file(store: string, hash: unknown) {
   digest(hash);
   const path = join(store, hash);
-  assert(Deno.lstatSync(path).isFile());
+  assert(Deno.lstatSync(path).isFile);
   assert.equal(hashFile(path), hash);
   return path;
 }
