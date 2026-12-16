@@ -87,9 +87,14 @@ export function createCommandOutboxRelay(
     } catch { /* Invalid classifier is finite configuration failure. */ }
     return 'misconfigured';
   }
+  // Until the store distinguishes interruptions from failures, cap total claims.
+  // Always allow at least one recovery after the last configured attempt.
+  const claimCeiling = Math.max(1024, maxAttempts + 1);
   async function release(
     row: ClaimedCommandOutboxRow,
     classification: CommandRelayFailureClass,
+    signal: AbortSignal,
+    unstarted: Set<ClaimedCommandOutboxRow>,
   ): Promise<void> {
     const current = now();
     let request: CommandOutboxRelease = {
@@ -119,6 +124,8 @@ export function createCommandOutboxRelay(
         request = { ...request, failure: 'misconfigured' };
       }
     }
+    if (signal.aborted) return;
+    unstarted.delete(row);
     await store.release(request);
   }
   const stopping = new AbortController(), active = new Set<Promise<number>>();
@@ -139,22 +146,42 @@ export function createCommandOutboxRelay(
       throw new CommandRelayError('invalid_response');
     }
     let cursor = 0, published = 0;
+    // A publisher may ignore cancellation indefinitely. Return the unstarted
+    // part of this bounded batch without waiting for that publisher. Each row
+    // gets one fenced attempt, even when another release throws or loses its lease.
+    const unstarted = new Set(rows);
+    let returns: Promise<PromiseSettledResult<void>[]> | undefined;
+    function onAbort() {
+      returns = Promise.allSettled(Array.from(unstarted, async (row) => {
+        const current = now();
+        if (row.claimUntil <= current) return;
+        await store.release({
+          id: row.id,
+          claimToken: row.claimToken,
+          now: current,
+          failure: 'unavailable',
+          disposition: 'retry',
+          retryAt: new Date(current.getTime() + 1),
+        });
+      }));
+    }
+
     async function deliver(row: ClaimedCommandOutboxRow): Promise<boolean> {
-      // Cancellation leaves ownership to expire, just like an interrupted process.
-      // A retry policy can itself fail and must never terminalize cancelled work.
       if (signal.aborted) return false;
+      if (!Number.isSafeInteger(row.attemptCount) || row.attemptCount < 1) {
+        await release(row, 'misconfigured', signal, unstarted);
+        return false;
+      }
+      if (row.attemptCount > claimCeiling) {
+        await release(row, 'timeout', signal, unstarted);
+        return false;
+      }
       let delivery;
       try {
         delivery = relayDelivery(row);
         if (!sinks.has(delivery.destination)) throw new CommandRelayError('misconfigured');
       } catch (error) {
-        await release(row, failure(error));
-        return false;
-      }
-      // Stores count claims. An expired lease can push the count past the
-      // failure budget without a settled failure. Only release enforces that budget.
-      if (!Number.isSafeInteger(row.attemptCount) || row.attemptCount < 1) {
-        await release(row, 'misconfigured');
+        await release(row, failure(error), signal, unstarted);
         return false;
       }
       const sink = sinks.get(delivery.destination);
@@ -174,14 +201,14 @@ export function createCommandOutboxRelay(
             let acceptance;
             try {
               acceptance = await observeRelay(telemetry, 'tracePublish', start, async () => {
+                const message = relayPublicationContext(delivery, Boolean(telemetry));
                 signal.throwIfAborted();
-                return relayAcceptance(
-                  await sink.publish(relayPublicationContext(delivery, Boolean(telemetry)), signal),
-                );
+                unstarted.delete(row);
+                return relayAcceptance(await sink.publish(message, signal));
               }, () => true);
             } catch (error) {
               if (!signal.aborted) {
-                await release(row, failure(error));
+                await release(row, failure(error), signal, unstarted);
               }
               return false;
             }
@@ -199,15 +226,21 @@ export function createCommandOutboxRelay(
       );
     }
     async function worker(): Promise<void> {
-      while (cursor < rows.length) {
+      while (!signal.aborted && cursor < rows.length) {
         const row = rows[cursor++];
         if (await deliver(row)) published++;
       }
     }
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
     const outcomes = await Promise.allSettled(
       Array.from({ length: Math.min(concurrency, rows.length) }, () => worker()),
     );
-    for (const outcome of outcomes) if (outcome.status === 'rejected') throw outcome.reason;
+    signal.removeEventListener('abort', onAbort);
+    const returned = returns ? await returns : [];
+    for (const outcome of [...outcomes, ...returned]) {
+      if (outcome.status === 'rejected') throw outcome.reason;
+    }
     return published;
   }
   return Object.freeze<RunningCommandOutboxRelay>({

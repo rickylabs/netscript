@@ -253,13 +253,14 @@ Deno.test('relay stop aborts publishers and awaits all overlapping drains under 
   await Promise.resolve();
   assertEquals(stopped, false);
   assert(signals.every((s) => s.aborted));
+  assertEquals(f.releases.map((r) => r.id), ['three', 'four']);
   finish.resolve();
   await Promise.all([first, second, stopping]);
   assertEquals(stopped, true);
   assertEquals(maximum, 2);
   assertEquals(published, 2);
   assertEquals(f.claims.length, 1);
-  assertEquals(f.releases, []);
+  assertEquals(f.releases.length, 2);
   assertEquals(await relay.drainOnce(), 0);
   assertEquals(f.publications.length, 0);
 });
@@ -377,4 +378,102 @@ Deno.test('a failed redelivery after lease loss retains the actual failure', asy
   assertEquals(f.releases[0]?.disposition, 'terminal');
   assertEquals(f.releases[0]?.failure, 'rejected');
   await relay.stop();
+});
+
+Deno.test('live drains allow the final recovery and stop beyond the total claim ceiling', async () => {
+  for (const maxAttempts of [3, 10_000]) {
+    const last = Math.max(1024, maxAttempts + 1);
+    const f = fixture([
+      { ...row('last'), attemptCount: last },
+      { ...row('over'), attemptCount: last + 1 },
+      { ...row('many'), attemptCount: last + 5000 },
+    ]);
+    const relay = createCommandOutboxRelay({ ...f.options, maxAttempts });
+    assertEquals(await relay.drainOnce(), 1);
+    assertEquals(f.publications.map((r) => r.id), ['last']);
+    assertEquals(f.events.filter((e) => e === 'publish').length, 1);
+    assertEquals(f.releases.map((r) => [r.id, r.disposition, r.failure]).sort(), [
+      ['many', 'terminal', 'timeout'],
+      ['over', 'terminal', 'timeout'],
+    ]);
+    await relay.stop();
+  }
+});
+
+Deno.test('shutdown while claiming retries even at or above the safety ceiling', async () => {
+  const f = fixture(
+    [3, 1024, 1025, 5000].map((attemptCount) => ({ ...row(String(attemptCount)), attemptCount })),
+  );
+  const claimed = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+  const original = f.store.claim;
+  f.store.claim = async (request) => {
+    const result = await original(request);
+    claimed.resolve();
+    await resume.promise;
+    return result;
+  };
+  const relay = createCommandOutboxRelay({
+    ...f.options,
+    retryAt() {
+      throw new Error('no backoff on stop');
+    },
+  });
+  const draining = relay.drainOnce();
+  await claimed.promise;
+  const stop = relay.stop();
+  resume.resolve();
+  await stop;
+  assertEquals(await draining, 0);
+  assertEquals(f.events, ['claim']);
+  assertEquals(
+    f.releases,
+    ['3', '1024', '1025', '5000'].map((id) => ({
+      id,
+      claimToken: 'generation-0',
+      now: new Date(1000),
+      failure: 'unavailable',
+      disposition: 'retry',
+      retryAt: new Date(1001),
+    })),
+  );
+});
+
+Deno.test('one failed return cannot strand the batch or overwrite stale and expired claims', async () => {
+  const f = fixture([row('uncertain'), row('fails'), row('taken'), row('live'), {
+    ...row('expired'),
+    claimUntil: new Date(1000),
+  }]);
+  const started = Promise.withResolvers<void>(), finish = Promise.withResolvers<void>();
+  const owners = new Map([['taken', 'other'], ['live', 'generation-0']]);
+  const calls: string[] = [];
+  f.store.release = (r, signal) => {
+    assertEquals(signal, undefined);
+    calls.push(r.id);
+    if (r.id === 'fails') throw new Error('return failed');
+    if (owners.get(r.id) !== r.claimToken) return Promise.resolve(false);
+    owners.delete(r.id);
+    return Promise.resolve(true);
+  };
+  const relay = createCommandOutboxRelay({
+    ...f.options,
+    batchSize: 5,
+    concurrency: 1,
+    sinks: new Map([['sink', {
+      id: 'sink',
+      publish() {
+        started.resolve();
+        return finish.promise;
+      },
+    }]]),
+  });
+  const drain = relay.drainOnce();
+  await started.promise;
+  const stop = relay.stop();
+  assertEquals(calls, ['fails', 'taken', 'live']);
+  assertEquals([...owners], [['taken', 'other']]);
+  finish.resolve();
+  await assertRejects(() => drain, Error, 'return failed');
+  await stop;
+  assertEquals(f.publications, []);
+  assertEquals(calls, ['fails', 'taken', 'live']);
 });

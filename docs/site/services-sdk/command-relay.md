@@ -100,11 +100,19 @@ the number of completed jobs. Overlapping calls queue and share the relay's conc
 `stop` prevents new work, signals publishers and awaits every queued/active drain, including a
 publisher that ignores cancellation. Await it during shutdown; supply bounded publisher deadlines.
 
-An interrupted drain leaves unconfirmed rows leased until expiry. Shutdown can therefore delay
-redelivery by up to the remaining lease. Each new claim increments the attempt count. Even when
-an expired lease consumed the final attempt, the replacement worker still calls the sink. A real
-delivery failure at or above the configured limit ends retries. Keep the sink idempotent across
-all attempts, including when a worker stops after the external effect.
+On shutdown the relay returns rows whose publication has not started. It requests a retry
+one millisecond later under the live claim token, bypassing the normal backoff policy.
+Here `unavailable` means the relay stopped before dispatch. The sink was never called.
+Once dispatch starts, cancellation leaves uncertain work leased until expiry. Keep the sink
+idempotent across all attempts, including when a worker stops after the external effect.
+
+Each claim increments the stored count, including a claim returned during clean shutdown.
+After an interruption on the last configured attempt, a replacement can still publish.
+To bound repeated recovery, the last claim eligible to publish is the greater of 1,024
+and `maxAttempts + 1`. On a later active drain, a count above that ceiling becomes terminal
+with `timeout`. This is a total claim limit. It cannot tell you how often a worker crashed
+or how many calls the sink rejected. Inspect retained rows when diagnosing recovery.
+Shutdown itself never applies this ceiling.
 
 ## Bound retries and retain failures
 
