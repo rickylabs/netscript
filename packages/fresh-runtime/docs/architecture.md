@@ -5,6 +5,16 @@ contracts in `./types` and three HTTP error classes in `./errors`. The package h
 on the upstream Fresh npm package. Its comparison point and license obligations live in the
 [upstream ledger](../UPSTREAM.md).
 
+## Public type references
+
+Route modules import types from `@netscript/fresh-runtime/types`. From the repository root,
+run `deno task doc:lint --root packages/fresh-runtime --public-siblings --pretty`.
+This checks all eleven manifest entrypoints together and reports the results for each one
+in isolation. A standalone check can flag a type exported by another entrypoint. The package
+check rejects references to types missing from the public graph. Missing documentation and
+other errors still fail the check. The runtime tests also verify the seven root names and
+sixteen route contracts.
+
 ## Request lifecycle
 
 1. Register routes and middleware before serving requests. A mount through `app.use('/api', child)`

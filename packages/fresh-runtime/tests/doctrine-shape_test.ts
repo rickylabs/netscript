@@ -114,6 +114,43 @@ Deno.test('runtime root stays below fifteen exports, including type-only symbols
   ]);
 });
 
+Deno.test('the full public graph documents all references and publishes the route contracts under /types', async () => {
+  const manifest = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
+  const entries = Object.values<string>(manifest.exports);
+  const lint = await new Deno.Command(Deno.execPath(), {
+    cwd: root,
+    args: ['doc', '--lint', '--frozen', ...entries],
+  }).output();
+  const decoder = new TextDecoder();
+  assertEquals(lint.code, 0, decoder.decode(lint.stderr));
+
+  const types = new URL(manifest.exports['./types'], root);
+  const result = await new Deno.Command(Deno.execPath(), {
+    args: ['doc', '--json', '--frozen', types.href],
+  }).output();
+  assertEquals(result.code, 0, decoder.decode(result.stderr));
+  const symbols: { name: string }[] =
+    JSON.parse(decoder.decode(result.stdout)).nodes[types.href].symbols;
+  assertEquals(symbols.map(({ name }) => name).sort(), [
+    'AppConfig',
+    'Define',
+    'Handler',
+    'HandlerContext',
+    'HandlerResult',
+    'HandlerReturn',
+    'HttpMethod',
+    'Middleware',
+    'PageComponent',
+    'PageContent',
+    'PageData',
+    'PageProps',
+    'PartialProps',
+    'RequestHandler',
+    'RouteConfig',
+    'RouteModule',
+  ]);
+});
+
 Deno.test('runtime enforces file, directory, depth and barrel limits', async () => {
   async function inspect(dir: URL, depth: number) {
     assert(depth <= 4, dir.pathname);
