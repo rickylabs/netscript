@@ -15,6 +15,8 @@ export interface RouteConfig {
 export interface HandlerContext<State> {
   /** Original request, including the host's cancellation signal. */
   readonly req: Request;
+  /** Host-specific request metadata when provided by the Fetch adapter. */
+  readonly runtime?: unknown;
   /** Parsed request URL. */
   readonly url: URL;
   /** Dynamic route segments keyed by parameter name. */
@@ -24,7 +26,7 @@ export interface HandlerContext<State> {
   /** Whether the server accepted a partial navigation request. */
   readonly isPartial: boolean;
   /** Continue through the remaining middleware and handler. */
-  next(): Promise<Response>;
+  next(state?: State): Promise<Response>;
   /** Ask the host to track work beyond response delivery. */
   waitUntil(work: Promise<unknown>): void;
   /** Create a redirect response, defaulting to HTTP 302. */
@@ -66,6 +68,8 @@ export interface PageProps<Data, State> extends HandlerContext<State> {
   readonly data: Data;
   /** Render the nested layout or page. */
   readonly Component: () => PageContent;
+  /** The same child tree for shells using the children convention. */
+  readonly children?: PageContent;
 }
 
 /** Render a page synchronously or asynchronously. */
@@ -113,4 +117,44 @@ export function createDefine<State>(): Define<State> {
     middleware: (middleware) => middleware,
     layout: (render) => render,
   };
+}
+
+/** A validated file route or a route registered directly with the application. */
+export interface RouteModule<State, Data = unknown> {
+  /** A method table or a handler shared by every method. */
+  handlers?: Handler<State, Data>;
+  /** @deprecated Use handlers instead. */
+  handler?: Handler<State, Data>;
+  /** Render the page with the selected handler's data. */
+  default?: PageComponent<Data, State>;
+  /** @deprecated Use a default page export instead. */
+  page?: PageComponent<Data, State>;
+  /** Run inside application middleware, before selecting the route handler. */
+  middleware?: Middleware<State> | readonly Middleware<State>[];
+  /** Layouts in outermost-first order. */
+  layouts?: readonly PageComponent<unknown, State>[];
+  /** Override the inherited shell and layout policy. */
+  config?: RouteConfig;
+}
+
+/** Server configuration shared by all routes in an application. */
+export interface AppConfig<State> {
+  /** Allocate request state. The default is a new empty object per request. */
+  createState?: (request: Request) => State;
+  /** Root document shell. Defaults to a minimal HTML document. */
+  app?: PageComponent<unknown, State>;
+  /** Stream full documents through Preact. Partial responses are buffered. */
+  stream?: boolean;
+  /** Map logical island modules and fresh/internal/client to client entry URLs. */
+  assets?: Readonly<Record<string, string>>;
+}
+
+/** Name a region that a partial response can update. */
+export interface PartialProps {
+  /** Unique marker-safe name within the page. */
+  name: string;
+  /** How the client should apply the new content. Defaults to replace. */
+  mode?: 'replace' | 'append' | 'prepend';
+  /** Server-rendered region content. */
+  children?: PageContent;
 }

@@ -3,9 +3,11 @@ import {
   assertEquals,
   assertInstanceOf,
   assertMatch,
+  assertRejects,
   assertStrictEquals,
 } from '@std/assert';
 import { createDefine } from '../mod.ts';
+import { verifyArchive } from '../scripts/check-upstream-delta.ts';
 import { HttpError, MethodNotAllowedError, NotFoundError } from '../src/entrypoints/errors.ts';
 import type { HandlerContext, RouteConfig } from '../src/entrypoints/types.ts';
 
@@ -90,6 +92,15 @@ Deno.test('runtime root stays below fifteen exports, including type-only symbols
   const symbols: { name: string }[] = doc.nodes[entry.href].symbols;
   assert(symbols.length < 15, symbols.map(({ name }) => name).join(', '));
   assert(symbols.some(({ name }) => name === 'createDefine'));
+  assertEquals(symbols.map(({ name }) => name).sort(), [
+    'App',
+    'Head',
+    'IS_BROWSER',
+    'Partial',
+    'createDefine',
+    'defineConfig',
+    'navigating',
+  ]);
 });
 
 Deno.test('runtime enforces file, directory, depth and barrel limits', async () => {
@@ -103,7 +114,7 @@ Deno.test('runtime enforces file, directory, depth and barrel limits', async () 
       if (entry.isDirectory) {
         assert(!['utils', 'helpers', 'common', 'interfaces'].includes(entry.name), url.pathname);
         await inspect(url, depth + 1);
-      } else if (/\.tsx?$/.test(entry.name)) {
+      } else if (/\.[jt]sx?$/.test(entry.name)) {
         assert(!(depth > 0 && entry.name === 'mod.ts'), url.pathname);
         const lines = (await Deno.readTextFile(url)).split(/\r?\n/).length;
         const limit = /\/domain\/|(?:types|schemas)\.tsx?$/.test(url.pathname) ? 300 : 500;
@@ -188,4 +199,12 @@ Deno.test('HTTP errors expose status and allowed methods', () => {
   assertEquals([unsupported.status, unsupported.message, unsupported.allowed], [405, 'Read only', [
     'GET',
   ]]);
+});
+
+Deno.test('upstream comparison rejects unverified bytes before invoking tar', async () => {
+  await assertRejects(
+    () => verifyArchive(new Uint8Array([31, 139, 8])),
+    Error,
+    'integrity mismatch',
+  );
 });

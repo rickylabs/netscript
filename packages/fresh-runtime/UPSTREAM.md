@@ -30,6 +30,23 @@ the Nitro preset ships.
 | Slice | Upstream reference | NetScript change |
 | --- | --- | --- |
 | S1a | `dist/server/types.d.ts`, `dist/server/errors.js` | Define request, handler and page contracts, add typed `createDefine` helpers and layout switches, and expose status-bearing errors. |
+| S1b | `dist/server/{app,context,handler,modules}.js` | Compile route modules into one rou3 1.x trie, scope middleware to mounted routes and keep state on the request. Covered by `router-specificity_test.ts`. |
+| S1b | `dist/runtime/{head,partial,navigation}.js`, `dist/server/render.js` | Share concrete components, isolate hooks using AsyncLocalStorage, buffer the head and select fragment-local bindings. Covered by `rendering_test.ts`. |
+| S1b | `dist/server/serialization.js`, `dist/vendor/devalue/` | Separate graph traversal from expression generation to satisfy the file cap. Inline the two array limits, scope switch declarations and use block-scoped iteration. Initialize shared factory expressions inside the generated function so references to shared signals are in scope. Covered by `rendering_test.ts`. |
+
+## Compare the port
+
+From the package directory, run the comparison online or supply a previously downloaded archive
+as the final argument and omit the network permission.
+
+```sh
+deno run --frozen --allow-read --allow-write --allow-run=tar,git --allow-net=registry.npmjs.org scripts/check-upstream-delta.ts
+```
+
+The checker authenticates the archive before extraction, verifies its identity and compares
+both included licenses against the notices. It reports added and removed lines per mapped
+group in JSON. Review the ledger and the associated tests when interpreting those differences.
+The packed-notice test verifies the separate Preact license too.
 
 ## Updating the baseline
 

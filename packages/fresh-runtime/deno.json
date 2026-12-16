@@ -1,7 +1,7 @@
 {
   "name": "@netscript/fresh-runtime",
   "version": "0.0.11",
-  "description": "NetScript's experimental Fresh 3 web runtime. Typed route definitions, request contracts and HTTP errors.",
+  "description": "NetScript's experimental Fresh 3 web runtime for typed routing, middleware and Preact server rendering.",
   "license": "Apache-2.0",
   "exports": {
     ".": "./mod.ts",
@@ -9,10 +9,10 @@
     "./errors": "./src/entrypoints/errors.ts"
   },
   "tasks": {
-    "check": "deno check --unstable-kv --frozen mod.ts src tests",
+    "check": "deno check --unstable-kv --frozen mod.ts src scripts tests",
     "test": "deno test --allow-all --frozen tests",
-    "lint": "deno lint mod.ts src tests",
-    "fmt:check": "deno fmt --check mod.ts src tests",
+    "lint": "deno lint mod.ts src scripts tests",
+    "fmt:check": "deno fmt --check mod.ts src scripts tests",
     "doc-lint": "deno doc --lint mod.ts src/entrypoints/types.ts src/entrypoints/errors.ts",
     "publish:dry-run": "deno publish --dry-run --allow-dirty"
   },
@@ -33,10 +33,12 @@
     "include": [
       "deno.json",
       "README.md",
+      "docs/architecture.md",
       "THIRD_PARTY_NOTICES.md",
       "UPSTREAM.md",
       "mod.ts",
-      "src/**/*.ts"
+      "src/**/*.ts",
+      "src/vendor/devalue/*.js"
     ],
     "exclude": ["tests/", "scripts/", "**/*_test.ts"]
   },

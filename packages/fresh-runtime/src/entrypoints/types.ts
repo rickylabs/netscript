@@ -4,6 +4,7 @@
  * @module
  */
 export type {
+  AppConfig,
   Define,
   Handler,
   HandlerContext,
@@ -15,6 +16,8 @@ export type {
   PageContent,
   PageData,
   PageProps,
+  PartialProps,
   RequestHandler,
   RouteConfig,
+  RouteModule,
 } from '../domain/types.ts';

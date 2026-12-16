@@ -1,0 +1,240 @@
+import { assertEquals, assertRejects, assertStrictEquals, assertThrows } from '@std/assert';
+import { App, createDefine, defineConfig } from '../mod.ts';
+import { HttpError, NotFoundError } from '../src/entrypoints/errors.ts';
+
+function request(path: string, method = 'GET'): Request {
+  return new Request('https://example.org' + path, { method });
+}
+
+Deno.test('both owners use the current Service rou3 range and resolve 1.0.0', async () => {
+  for (const path of ['../deno.json', '../../service/deno.json']) {
+    const member = JSON.parse(await Deno.readTextFile(new URL(path, import.meta.url)));
+    assertEquals(member.imports.rou3, 'npm:rou3@^1.0.0');
+  }
+  const resolved = JSON.parse(
+    await Deno.readTextFile(new URL('../package.json', import.meta.resolve('rou3'))),
+  );
+  assertEquals([resolved.name, resolved.version], ['rou3', '1.0.0']);
+  const lock = JSON.parse(await Deno.readTextFile(new URL('../../../deno.lock', import.meta.url)));
+  assertEquals(lock.specifiers['npm:rou3@1'], '1.0.0');
+});
+
+for (const reverse of [false, true]) {
+  Deno.test(`rou3 resolves static, constrained, nested, optional and catch-all paths (reverse=${reverse})`, async () => {
+    const patterns = [
+      '/**:all',
+      '/items/**:tail',
+      '/items/:id',
+      '/items/:id(\\d+)',
+      '/items/admin',
+      '/items/:id/parts/:part',
+      '/items/:id/parts/main',
+      '/items/:id?/info',
+    ];
+    const app = new App();
+    for (const pattern of reverse ? patterns.toReversed() : patterns) {
+      app.get(pattern, (ctx) => new Response(pattern + ' ' + JSON.stringify(ctx.params)));
+    }
+    const cases: [string, number, Record<string, string>][] = [
+      ['/items/admin?debug=1', 4, {}],
+      ['/items/admin/', 4, {}],
+      ['/items/42', 3, { id: '42' }],
+      ['/items/4a', 2, { id: '4a' }],
+      ['/items/A%2FB%2520+C', 2, { id: 'A/B%20+C' }],
+      ['/items/admin/parts/main', 6, { id: 'admin' }],
+      ['/items/admin/parts/42', 5, { id: 'admin', part: '42' }],
+      ['/items/info', 7, {}],
+      ['/items/lab/info', 7, { id: 'lab' }],
+      ['/items/42/details', 1, { tail: '42/details' }],
+      ['/other/42', 0, { all: 'other/42' }],
+    ];
+    for (const [path, index, params] of cases) {
+      const response = await app.fetch(request(path));
+      assertEquals(await response.text(), patterns[index] + ' ' + JSON.stringify(params), path);
+    }
+    assertEquals((await app.fetch(request('/items/%FF'))).status, 400);
+  });
+}
+
+Deno.test('path selection precedes methods, explicit HEAD beats GET, GET beats all', async () => {
+  const app = new App()
+    .all('/**:rest', () => new Response('fallback'))
+    .post('/items/:id', () => new Response('write'))
+    .get('/items/new', () => new Response('create', { headers: { 'x-source': 'GET' } }))
+    .all('/same', () => new Response('any'))
+    .get('/same', () => new Response('read'))
+    .post('/same', () => new Response('write'))
+    .route('/same', { handlers: { HEAD: () => new Response('hidden', { status: 202 }) } });
+  const unsupported = await app.fetch(request('/items/new', 'POST'));
+  assertEquals(unsupported.status, 405);
+  assertEquals(unsupported.headers.get('Allow'), 'GET, HEAD');
+  const head = await app.fetch(request('/items/new', 'HEAD'));
+  assertEquals(head.headers.get('x-source'), 'GET');
+  assertEquals(head.body, null);
+  const explicit = await app.fetch(request('/same', 'HEAD'));
+  assertEquals([explicit.status, explicit.body], [202, null]);
+  for (const [method, result] of [['GET', 'read'], ['POST', 'write'], ['PATCH', 'any']]) {
+    assertEquals(await (await app.handler()(request('/same', method))).text(), result);
+  }
+  assertThrows(() => app.get('/same/', () => new Response()), TypeError, 'Duplicate');
+  assertEquals((await new App().fetch(request('/missing'))).status, 404);
+});
+
+Deno.test('mounted routes share root state and a trie, while middleware stays inside its prefix', async () => {
+  type State = { steps: string[] };
+  const child = new App<State>().use((ctx) => {
+    ctx.state.steps.push('child');
+    return ctx.next();
+  }).get('/', () => new Response('index')).get(
+    '/:id',
+    ({ state, params }) => new Response([...state.steps, params.id].join('/')),
+  );
+  const app = new App(defineConfig<State>({ createState: () => ({ steps: [] }) }))
+    .use((ctx) => {
+      ctx.state.steps.push('root');
+      return ctx.next();
+    })
+    .use('/api', (ctx) => {
+      ctx.state.steps.push('prefix');
+      return ctx.next();
+    })
+    .all('/**:any', ({ state }) => new Response(state.steps.join('/')))
+    .use('/api', child)
+    .get('/api/admin', ({ state }) => new Response(state.steps.join('/')));
+  for (
+    const [path, expected] of [
+      ['/api', 'index'],
+      ['/api/a', 'root/prefix/child/a'],
+      ['/api/admin', 'root/prefix'],
+      ['/api/a/b', 'root/prefix'],
+      ['/apix/a', 'root'],
+    ]
+  ) assertEquals(await (await app.fetch(request(path))).text(), expected, path);
+});
+
+Deno.test('overlapping requests isolate state, params and next(state) across awaits and unwind', async () => {
+  type State = { original?: string; replaced?: string };
+  const enter = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const states = new Set<State>();
+  const app = new App<State>().use(async (ctx) => {
+    states.add(ctx.state);
+    assertEquals(ctx.state, {});
+    ctx.state.original = ctx.params.id;
+    const result = await ctx.next();
+    assertEquals(ctx.state, { replaced: ctx.params.id });
+    return result;
+  }).use(async (ctx) => {
+    if (ctx.params.id === 'a') {
+      enter.resolve();
+      await release.promise;
+    }
+    return ctx.next({ replaced: ctx.state.original });
+  }).get('/:id', (ctx) => new Response(ctx.state.replaced));
+  const first = app.fetch(request('/a'));
+  await enter.promise;
+  try {
+    assertEquals(await (await app.fetch(request('/b'))).text(), 'b');
+  } finally {
+    release.resolve();
+  }
+  assertEquals(await (await first).text(), 'a');
+  assertEquals(states.size, 2);
+});
+
+Deno.test('middleware short-circuits, intercepts errors and cannot dispatch twice', async () => {
+  let hits = 0;
+  const app = new App().use(async (ctx) => {
+    if (ctx.url.pathname === '/stop') return new Response(null, { status: 204 });
+    try {
+      const result = await ctx.next();
+      await assertRejects(() => ctx.next(), Error, 'already called');
+      return result;
+    } catch (error) {
+      if (error instanceof NotFoundError) return new Response('custom', { status: 404 });
+      throw error;
+    }
+  }).get('/stop', () => {
+    throw new Error('unreachable');
+  })
+    .get('/once', () => new Response(String(++hits)))
+    .get('/denied', () => {
+      throw new HttpError(403);
+    });
+  assertEquals((await app.fetch(request('/stop'))).status, 204);
+  assertEquals(await (await app.fetch(request('/once'))).text(), '1');
+  assertEquals(hits, 1);
+  assertEquals(await (await app.fetch(request('/no'))).text(), 'custom');
+  assertEquals((await app.fetch(request('/denied'))).status, 403);
+});
+
+Deno.test('request preserves the host receiver, abort signal and safe redirect location', async () => {
+  const work = Promise.resolve();
+  let tracked = false;
+  const req = Object.assign(request('/'), {
+    runtime: { region: 'local' },
+    waitUntil(promise: Promise<unknown>) {
+      assertStrictEquals(this, req);
+      assertStrictEquals(work, promise);
+      tracked = true;
+    },
+  });
+  const app = new App().get('/', (ctx) => {
+    assertStrictEquals(ctx.req.signal, req.signal);
+    assertStrictEquals(ctx.runtime, req.runtime);
+    ctx.waitUntil(work);
+    return ctx.redirect(' /\\/example.org/path?x=//a#f', 307);
+  });
+  const response = await app.fetch(req);
+  assertEquals(tracked, true);
+  assertEquals([response.status, response.headers.get('location')], [
+    307,
+    '/example.org/path?x=//a#f',
+  ]);
+  const cancelled = new Request(req, { signal: AbortSignal.abort(new Error('cancelled')) });
+  await assertRejects(() => app.fetch(cancelled), Error, 'cancelled');
+});
+
+Deno.test('module validation rejects ambiguous exports and invalid middleware before dispatch', () => {
+  const app = new App();
+  const fn = () => new Response();
+  assertThrows(() => app.route('/', { handlers: fn, handler: fn }), TypeError, 'Choose');
+  assertThrows(() => app.route('/', { default: () => '', page: () => '' }), TypeError, 'Choose');
+  assertThrows(() => app.route('/', { handlers: {} }), TypeError, 'method table');
+  assertThrows(() => app.route('/', {}), TypeError, 'handler or page');
+  for (
+    const input of [{ layouts: [null] }, { middleware: 42 }, { handlers: { get: fn } }, {
+      config: { skipAppWrapper: 1 },
+    }, { default: true }]
+  ) {
+    assertThrows(() => app.route('/', Object.assign({ handlers: fn }, input)), TypeError);
+  }
+});
+
+Deno.test('handler data without a page is JSON, direct responses bypass rendering', async () => {
+  const define = createDefine<{ name: string }>();
+  const handlers = define.handlers({
+    GET: (ctx) => ({ data: { name: ctx.state.name }, status: 201, headers: { 'x-route': 'json' } }),
+    POST: () => new Response(null, { status: 204 }),
+  });
+  const app = new App({ createState: () => ({ name: 'Ada' }) })
+    .route('/json', { handlers })
+    .route('/page', { handlers, default: define.page<typeof handlers>(({ data }) => data.name) });
+  const json = await app.fetch(request('/json'));
+  assertEquals([json.status, json.headers.get('x-route'), await json.json()], [201, 'json', {
+    name: 'Ada',
+  }]);
+  assertEquals((await app.fetch(request('/page', 'POST'))).status, 204);
+  assertEquals(
+    await (await app.fetch(request('/page'))).text(),
+    '<!DOCTYPE html><html><head></head><body>Ada</body></html>',
+  );
+});
+
+Deno.test('nested mounts rebase the child guard and preserve the original request URL', async () => {
+  const child = new App().use('/private', () => new Response('denied', { status: 403 }))
+    .get('/:id', (ctx) => new Response(ctx.url.pathname));
+  const app = new App().use('/api', new App().use('/v1', child));
+  assertEquals((await app.fetch(request('/api/v1/private'))).status, 403);
+  assertEquals(await (await app.fetch(request('/api/v1/privateer'))).text(), '/api/v1/privateer');
+});

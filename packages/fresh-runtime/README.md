@@ -1,7 +1,7 @@
 # @netscript/fresh-runtime
 
-Experimental Fresh 3 runtime contracts for NetScript. This first slice provides definitions for
-route modules and HTTP errors. Existing applications continue to use `@netscript/fresh`.
+Experimental Fresh 3 runtime for NetScript. Register routes, run middleware and render Preact
+pages through the Fetch API. Existing applications continue to use `@netscript/fresh`.
 
 ## Install
 
@@ -26,6 +26,27 @@ export const handlers = define.handlers({
 export default define.page<typeof handlers>(({ data }) => data.greeting);
 ```
 
+## Handle a request
+
+The application owns its route table. The host supplies a request and controls the listener.
+
+```ts
+import { App } from '@netscript/fresh-runtime';
+
+const app = new App({ createState: () => ({ trace: [] as string[] }) });
+app.use((ctx) => {
+  ctx.state.trace.push(ctx.req.method);
+  return ctx.next();
+});
+app.get('/hello/:name', (ctx) => new Response(`Hello, ${ctx.params.name}`));
+const response = await app.fetch(new Request('https://example.org/hello/Ada'));
+```
+
+Use `app.route(path, { handlers, default: Page })` to render a page. A handler returning a
+`Response` bypasses rendering. A handler returning `{ data, status?, headers? }` feeds the page
+or produces JSON if there is no page. Declare promise-returning pages and layouts as `async`.
+Use synchronous components for Preact hooks.
+
 ## Guard a route
 
 The middleware below lets authenticated requests continue and stops other requests with a
@@ -48,22 +69,25 @@ export const guard = define.middleware((ctx) => {
 
 | Import | Use |
 | --- | --- |
-| [Root](./mod.ts) | Call `createDefine<State>()` to type handlers, pages, middleware and layouts. |
+| [Root](./mod.ts) | Register an `App`, call `createDefine` or `defineConfig`, and render `Head` and `Partial`. |
 | [Types](./src/entrypoints/types.ts) | Describe route configuration, request context and page data. |
 | [Errors](./src/entrypoints/errors.ts) | Throw an HTTP error with a status and an optional message. |
 
 ## Lifecycle and permissions
 
-Definitions are synchronous and stateless. Importing the package starts no server, schedules no
-work and requires no Deno permissions. Applications can share definitions across requests. Keep
+Importing the package starts no server, schedules no work and requires no Deno permissions.
+Applications can share definitions across requests. Keep
 mutable state on the request context and use `ctx.req.signal` for cancellable work. A middleware
 can return a response immediately or await `ctx.next()`.
 
-Server startup, graceful shutdown, rendering and standalone `.output/` generation are planned
-separately. This package currently provides no listener, delivery guarantee or retry policy.
+`app.fetch` and `app.handler()` are bound Fetch handlers. Use `ctx.waitUntil(promise)` when
+the host supports extending a request's lifetime. The host owns startup and shutdown. Client
+boot, browser navigation and standalone output generation are separate work. The server
+implementation of `navigating().value` is always false.
 
 ## Docs
 
 - `@netscript/fresh` provides the application builders and integrations.
+- [Routing, rendering and host responsibilities](./docs/architecture.md)
 - [Upstream baseline and maintenance](./UPSTREAM.md)
 - [Third-party notices](./THIRD_PARTY_NOTICES.md)
