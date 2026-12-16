@@ -112,11 +112,26 @@ try {
   );
   flags.push('--import-map=' + map);
   const all = [...sources(join(ui, 'src')), ...sources(join(ui, 'registry'))];
-  const tests = [
+  const probes = [
     'a2ui_surface_renderer_test.tsx',
     'mcp_apps_frame_and_policy_test.tsx',
     'registry/components/ui/native-status.test.tsx',
   ].map((file) => join(ui, 'tests', file));
+  const tests = new Set([
+    ...probes,
+    ...[
+      'a2ui_catalog_compiler_test.ts',
+      'consumer-render.test.tsx',
+      'data-grid.test.tsx',
+      'contracts/docs-navigation.test.tsx',
+      'contracts/resizable.test.tsx',
+      'registry/chart-data.test.tsx',
+      'registry/docs-primitives.test.tsx',
+    ].map((file) => join(ui, 'tests', file)),
+    ...['runtime', 'registry/components/ui'].flatMap((dir) =>
+      sources(join(ui, 'tests', dir)).filter((file) => /(?:_test|\.test)\.tsx?$/.test(file))
+    ),
+  ]);
   await deno([
     'check',
     '--unstable-kv',
@@ -129,7 +144,7 @@ try {
     'fixture/vite.config.ts',
     'preact11-stack_browser.ts',
   ]);
-  for (const target of [button, island, ...tests]) await checkGraph(target);
+  for (const target of [button, island, ...probes]) await checkGraph(target);
   console.log(
     'Preact 11.2.0 checked',
     all.length,
@@ -139,6 +154,7 @@ try {
     copied.length,
     'ui:add files and the production fixture',
   );
+  console.log('Running', tests.size, 'Fresh UI suites under Preact 11.2.0');
   console.log(
     await deno(['test', '--unstable-kv', '--allow-read', '--allow-env', ...flags, ...tests]),
   );
