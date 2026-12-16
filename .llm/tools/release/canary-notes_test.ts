@@ -510,7 +510,7 @@ Deno.test('revision: metadata events are isolated from the original CI triggers 
   const trigger = ci.slice(ci.indexOf('on:'), ci.indexOf('permissions:'));
   assertStringIncludes(trigger, "branches: [main, 'feat/package-quality']");
   assertStringIncludes(trigger, "tags: ['v*']");
-  assertStringIncludes(trigger, "branches: [main, 'feat/**', 'epic/**', 'canary/**']");
+  assertStringIncludes(trigger, "branches: [main, next, 'feat/**', 'epic/**', 'canary/**']");
   assertStringIncludes(trigger, 'types: [opened, synchronize, reopened, ready_for_review]');
   for (const event of ['edited', 'labeled', 'unlabeled']) {
     assertEquals(trigger.includes(event), false);
