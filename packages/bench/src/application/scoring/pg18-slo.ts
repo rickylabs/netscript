@@ -12,6 +12,21 @@ const budgets = z.object({
 
 function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed: number) {
   const { load, ledger, rate } = step;
+  // Go's last response timestamp excludes worker teardown. In open loop the
+  // last scheduled send is one interval before the nominal end. UnixMicro
+  // conversion plus floating-point subtraction can cost up to two microseconds.
+  const toleranceMs = 0.002;
+  const elapsed = load.endedUnixMs - load.startedUnixMs;
+  const minimum = load.durationSec * 1000 - (rate ? 1000 / rate + toleranceMs : 0);
+  const busy = step.foreign.loadBusyPct;
+  if (
+    step.window.from !== load.startedUnixMs || step.window.to !== load.endedUnixMs ||
+    elapsed < minimum || elapsed > load.elapsedSec * 1000 + toleranceMs ||
+    load.peakConnections > load.connectionCap || load.peakConnections > load.connectionsOpened ||
+    Math.abs(step.foreign.loadCpuPct - Math.max(0, busy - load.generatorCpuPct)) > 1e-6 ||
+    (step.verdict === 'pass' ? step.reasons.length !== 0 : step.reasons.length !== 1 ||
+      !step.reasons[0].endsWith('% of requests over 100 ms'))
+  ) throw new Error('Contradictory ' + kind + ' window, connections, flags or load CPU');
   const writes = load.perOperation;
   if (
     Object.values(writes).some((op) => op.requests !== op.ok) ||
@@ -45,6 +60,8 @@ function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed:
 }
 
 function measure(trial: Pg18Trial) {
+  const cpus = { 1: '2', 2: '2,3', 4: '2,3,10,11' };
+  if (trial.appCpus !== cpus[trial.vcpu]) throw new Error('Incorrect PG18 app CPU set');
   if (new Set(trial.profileOrder).size !== 4) throw new Error('Duplicate profile');
   let previous = Date.parse(trial.startedAt);
   const end = Date.parse(trial.finishedAt);
@@ -57,7 +74,8 @@ function measure(trial: Pg18Trial) {
       ) {
         throw new Error('Overlapping or out-of-block load windows');
       }
-      previous = load.endedUnixMs;
+      previous = Math.max(load.endedUnixMs, load.startedUnixMs + load.elapsedSec * 1000);
+      if (previous > end) throw new Error('Generator ran beyond the trial');
     }
   }
   const seed = trial.equal200.load.seed;

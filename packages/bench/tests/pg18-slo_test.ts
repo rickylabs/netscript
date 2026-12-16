@@ -17,6 +17,9 @@ function fixture(block: number, confirmation = false) {
       seed: 20261215,
       durationSec: 20,
       targetRps: rate,
+      elapsedSec: 20.001,
+      peakConnections: 64,
+      connectionsOpened: 64,
       connectionCap: rate ? 512 : 64,
       startedUnixMs: cursor,
       endedUnixMs: cursor + 20000,
@@ -45,9 +48,12 @@ function fixture(block: number, confirmation = false) {
       kind,
       rate,
       correct: true,
+      window: { from: load.startedUnixMs, to: load.endedUnixMs },
+      foreign: { loadBusyPct: 32, loadCpuPct: 2 },
+      reasons: pass ? [] : ['1.0% of requests over 100 ms'],
       flags: [] as string[],
       verdict: pass ? 'pass' : 'fail',
-      connections: { max: 32, samples: 20 },
+      connections: { max: 32, samples: 20, longestOver: 0 },
       drainMs: 200,
       infraCpuPct: 20,
       load,
@@ -92,12 +98,16 @@ function fixture(block: number, confirmation = false) {
       loadgenImageId: image,
       infraImages: { db: { id: image }, redis: { id: image }, otel: { id: image } },
       cpu: 'fixture',
+      governor: 'performance',
       kernel: 'fixture',
       docker: 'fixture',
       denoHarness: 'fixture',
     },
     profileOrder: ['closed64', 'equal50', 'equal200', 'capacity'],
-    warmup: Array.from({ length: confirmation ? 12 : 4 }, () => ({ verdict: 'pass', bad: 0 })),
+    warmup: Array.from(
+      { length: confirmation ? 12 : 4 },
+      () => ({ verdict: 'pass', bad: 0, flags: [] as string[], reasons: [] as string[] }),
+    ),
     closed64: step('closed64', null),
     equal50: step('equal50', 50),
     equal200: step('equal200', 200),
@@ -231,5 +241,49 @@ Deno.test('PG18 CLI exit codes distinguish a miss from invalid evidence', async 
     }
   } finally {
     await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test('PG18 verifies actual load windows, placement, warmup and generator flags', async () => {
+  const invalid: ((r: ReturnType<typeof fixture>) => void)[] = [
+    (r) => r.appCpus = '6,7,14,15',
+    (r) => r.warmup[0].flags.push('load-cores-busy'),
+    (r) => r.warmup[0].reasons.push('bad response'),
+    (r) => r.closed64.load.peakConnections = 120,
+    (r) => r.closed64.load.connectionsOpened = 63,
+    (r) => r.closed64.connections.longestOver = 1,
+    (r) => r.equal50.foreign.loadBusyPct = 99,
+    (r) => r.equal200.foreign.loadCpuPct = 0,
+    (r) => r.equal50.window.from++,
+    (r) => r.equal50.window.to--,
+    (r) => r.equal200.load.elapsedSec = .001,
+    (r) => r.equal200.load.elapsedSec = 45,
+    (r) => r.equal50.load.endedUnixMs = r.equal50.window.to -= 21,
+    (r) => r.closed64.load.endedUnixMs = --r.closed64.window.to,
+    (r) => {
+      const s = r.equal200;
+      s.window.to = s.load.endedUnixMs = s.window.from + 1;
+      s.load.elapsedSec = .001;
+    },
+  ];
+  for (const change of invalid) {
+    const receipts = [fixture(1), fixture(2)];
+    for (const trial of receipts) change(trial);
+    await assertRejects(() => checkPg18Slo(receipts.map((t) => JSON.stringify(t)), limits), Error);
+  }
+  const changed = fixture(2);
+  changed.provenance.governor = 'powersave';
+  await assertRejects(() => checkPg18Slo([raw(1), JSON.stringify(changed)], limits), Error, 'pins');
+  for (const [vcpu, appCpus] of [[1, '2'], [2, '2,3'], [4, '2,3,10,11']] as const) {
+    const receipts = [fixture(1), fixture(2)].map((r) => {
+      r.vcpu = vcpu;
+      r.appCpus = appCpus;
+      r.equal50.load.endedUnixMs = r.equal50.window.to -= 20;
+      r.equal50.load.elapsedSec = 19.98;
+      r.closed64.load.endedUnixMs = r.closed64.window.to += 400;
+      r.closed64.load.elapsedSec = 20.41;
+      return JSON.stringify(r);
+    });
+    assertEquals((await checkPg18Slo(receipts, limits)).passed, true);
   }
 });
