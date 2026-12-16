@@ -1,4 +1,4 @@
-import { Head } from 'fresh/runtime';
+import { Head } from '@netscript/fresh-runtime/runtime';
 import { define } from '../utils.ts';
 import { readShowcaseChat } from '../lib/showcase-ai.ts';
 import NorthwindChat from '../islands/NorthwindChat.tsx';

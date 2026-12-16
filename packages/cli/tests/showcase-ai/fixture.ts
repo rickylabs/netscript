@@ -156,7 +156,7 @@ export const OrdersContractV1 = createCrudContract({ resource: 'orders', entityS
   );
   await write(
     'apps/portal/utils.ts',
-    "import { createDefine } from 'fresh';\nexport const define = createDefine();\n",
+    "import { createDefine } from '@netscript/fresh-runtime';\nexport const define = createDefine();\n",
   );
   return { root, write, close: () => Deno.remove(root, { recursive: true }) };
 }

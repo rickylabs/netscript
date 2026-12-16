@@ -110,7 +110,7 @@ export default function %%ISLAND_EXPORT%%() {
 /** Type-checked Fresh 2.x seed-route template. */
 export const streamConsumerSeedStub: StubSource<ConsumerToken> = defineStub({
   source: `/** Generated Fresh 2.x seed loader for %%STREAM_PATH%%. */
-import { createDefine } from 'fresh';
+import { createDefine } from '@netscript/fresh-runtime';
 import { createDurableStream } from '@netscript/plugin-streams-core';
 import { %%SCHEMA_EXPORT%% } from '../../../../streams/%%FACTORY_FILE%%.ts';
 

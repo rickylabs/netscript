@@ -49,10 +49,10 @@ function TranscriptPart({ part }: { part: RenderPart }) {
 
 /** One connection belongs to one mounted conversation, never to a module-global user. */
 function Conversation({ thread, onSent }: { thread: ChatThread; onSent: () => void }) {
-  const connection = useRef<NetScriptChatConnection>();
+  const connection = useRef<NetScriptChatConnection | undefined>(undefined);
   const sending = useRef(false);
   const active = useRef(true);
-  const sendAbort = useRef<AbortController>();
+  const sendAbort = useRef<AbortController | undefined>(undefined);
   const [parts, setParts] = useState<readonly RenderPart[]>([]);
   const [busy, setBusy] = useState(false);
   const [hydrating, setHydrating] = useState(true);
