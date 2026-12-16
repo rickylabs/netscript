@@ -12,7 +12,7 @@ import '@opentelemetry/instrumentation';
 import { type Span, SpanStatusCode, trace } from '@opentelemetry/api';
 import { ORPCInstrumentation, type ORPCInstrumentationConfig } from '@orpc/otel';
 import type { Attributes, AttributeValue } from '../application/mod.ts';
-import { hasActiveGlobalTracerProvider } from '../application/tracer-state.ts';
+import { hasActiveGlobalTracerProvider } from '../adapters/otel/tracer-state.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
 import type { GenericHandlerOptions } from './_types.ts';
 import {

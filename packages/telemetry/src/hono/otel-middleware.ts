@@ -13,7 +13,7 @@ import { type AttributeValue, trace } from '@opentelemetry/api';
 import {
   hasActiveGlobalMeterProvider,
   hasActiveGlobalTracerProvider,
-} from '../application/tracer-state.ts';
+} from '../adapters/otel/tracer-state.ts';
 import { isTelemetryEnabled } from '../config/mod.ts';
 
 type UpstreamHonoOtelConfig = NonNullable<Parameters<typeof httpInstrumentationMiddleware>[0]>;
