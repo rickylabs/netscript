@@ -112,7 +112,8 @@ Deno.test({
   async fn() {
     const server = await startColdPostgres18();
     try {
-      for (const web of [1, 2, 4]) {
+      for (const expected of [[29], [15, 14], [8, 7, 7, 7]]) {
+        const web = expected.length;
         const plan = { total: 32, web, relays: 1, relayTotal: 2, reserve: 1 };
         const limits = allocateConnections(plan);
         await using cleanup = new AsyncDisposableStack();
@@ -137,7 +138,7 @@ Deno.test({
         await listener.executeScript('LISTEN allocation_probe');
         for (let i = 0; i < web; i++) {
           const size = limits.limitFor('web', i);
-          const pool = await open('web', size);
+          const pool = await open(`web_${i}`, size);
           for (let slot = 0; slot < size; slot++) {
             const tx = await pool.startTransaction();
             cleanup.defer(() => tx.rollback());
@@ -158,7 +159,11 @@ Deno.test({
           args: [],
           argTypes: [],
         });
-        assertEquals(result.rows, [['listener', 1], ['relay', 2], ['web', 29]]);
+        assertEquals(result.rows, [
+          ['listener', 1],
+          ['relay', 2],
+          ...expected.map((slots, i) => [`web_${i}`, slots]),
+        ]);
       }
     } finally {
       await server.close();

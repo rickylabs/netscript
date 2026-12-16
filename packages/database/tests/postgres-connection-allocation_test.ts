@@ -18,6 +18,11 @@ Deno.test('listener and relay slots come out of one shared budget before splitti
     limits.limitFor = () => 100;
   }, TypeError);
   const { limitFor } = limits;
+  assertThrows(() => {
+    // @ts-expect-error A consumer cannot overwrite a frozen web limit.
+    limits.web[0] = 99;
+  }, TypeError);
+  assertEquals(limitFor.call({ web: [99] }, 'web', 0), 8);
   for (const [role, slots] of [['web', limits.web], ['relay', limits.relays]] as const) {
     slots.forEach((expected, index) => {
       const config = buildPostgresPoolConfig('postgresql://localhost/app', {
@@ -29,6 +34,11 @@ Deno.test('listener and relay slots come out of one shared budget before splitti
 });
 
 Deno.test('single-owner, relay-only and mixed plans use deterministic role defaults', () => {
+  assertEquals(allocateConnections({ total: 1, web: 1, relays: 0, relayTotal: 0 }).web, [1]);
+  assertEquals(
+    allocateConnections({ total: 3, reserve: 1, web: 0, relays: 1, relayTotal: 2 }).relays,
+    [2],
+  );
   const single = allocateConnections({ total: 12, web: 1, relays: 0 });
   assertEquals(single.web, [12]);
   assertEquals(single.relays, []);
@@ -63,6 +73,13 @@ Deno.test('every feasible two-role split preserves the total and favors lower in
 });
 
 Deno.test('bounds are checked before allocating arrays or falling through to driver defaults', () => {
+  // @ts-expect-error A malformed plan can reach the public API from JavaScript.
+  assertThrows(() => allocateConnections(null), RangeError);
+  assertThrows(
+    () => allocateConnections({ total: 10, web: 2, relays: 0, relayTotal: 9 }),
+    RangeError,
+    'absent role',
+  );
   const max = Number.MAX_SAFE_INTEGER;
   const plan = { total: 32, web: 4, relays: 2, relayTotal: 4, reserve: 1 };
   for (const field of Object.keys(plan)) {
@@ -82,6 +99,7 @@ Deno.test('bounds are checked before allocating arrays or falling through to dri
     { ...plan, reserve: max, relayTotal: max },
     { total: max, web: max, relays: 1 },
     { total: 2048, web: 1024, relays: 1 },
+    { total: 2048, web: 0, relays: 1025 },
   ];
   for (const request of invalid) assertThrows(() => allocateConnections(request), RangeError);
   const limits = allocateConnections({ total: max, web: 1023, relays: 1 });

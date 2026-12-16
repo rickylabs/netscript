@@ -47,6 +47,7 @@ function split(slots: number, owners: number): readonly number[] {
  * ```
  */
 export function allocateConnections(plan: ConnectionPlan): Allocation {
+  if (plan === null || typeof plan !== 'object') throw new RangeError('Expected a connection plan');
   const { total, web, relays, reserve = 0 } = plan;
   for (const [name, value] of Object.entries({ total, web, relays, reserve })) {
     if (!Number.isSafeInteger(value) || value < 0) {
@@ -65,11 +66,11 @@ export function allocateConnections(plan: ConnectionPlan): Allocation {
   if (!Number.isSafeInteger(relayTotal) || relayTotal < 0) {
     throw new RangeError('relayTotal must be a nonnegative safe integer');
   }
-  if (relayTotal < relays || relayTotal > available - web) {
-    throw new RangeError('relayTotal must leave at least one slot for each web and relay pool');
-  }
   if ((relays === 0 && relayTotal !== 0) || (web === 0 && relayTotal !== available)) {
     throw new RangeError('Cannot assign slots to an absent role. Use reserve for unused slots.');
+  }
+  if (relayTotal < relays || relayTotal > available - web) {
+    throw new RangeError('relayTotal must leave at least one slot for each web and relay pool');
   }
 
   const webLimits = split(available - relayTotal, web);
