@@ -224,9 +224,10 @@ The store sets a bounded lock wait before `INSERT ... ON CONFLICT DO NOTHING RET
 Only a conflict needs an indexed winner lookup in a fresh statement snapshot. Successful claims
 restore the previous transaction-local lock timeout. A lock timeout produces terminal busy, rolls
 back the complete callback, and forbids subsequent side-record calls. Serialization and deadlock
-errors are retryable provider failures. The callback is never retried automatically. Each owned
-receipt must complete before commit. All audit and outbox SQL derives from the callback client.
-The store refuses root business and lifecycle operations.
+errors are retryable provider failures. A Prisma `P2028` without a specific SQLSTATE is also
+retryable before callback entry, including a pool admission timeout. The callback is never retried
+automatically. Each owned receipt must complete before commit. All audit and outbox SQL derives
+from the callback client. The store refuses root business and lifecycle operations.
 
 Pass an optional `notifyCommitted(signal)` to `createPostgresCommandStore` to wake a relay.
 The store calls it once after PostgreSQL acknowledges a transaction that inserted outbox rows.

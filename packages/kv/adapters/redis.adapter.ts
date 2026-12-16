@@ -43,6 +43,8 @@ import {
 } from './redis/codec.ts';
 import type { WindowKv } from '../quota.ts';
 import { openReservation } from './redis/fixed-window.ts';
+import { RedisFills } from './redis/fill.ts';
+import type { FillStore } from '../types/fill.ts';
 import { RedisConnectionManager } from './redis/connection.ts';
 import { execRedisAtomic, unwatchRedisSafely } from './redis/atomic-result.ts';
 import { listEntries, scanEntries } from './redis/list-entries.ts';
@@ -99,8 +101,16 @@ function isCombineMutation(mutation: AtomicMutation): mutation is CombineMutatio
  */
 export class RedisKvAdapter implements WatchableKv {
   private readonly connection: RedisConnectionManager;
+  private readonly cacheConnection: RedisConnectionManager;
   private readonly namespace: string;
   private readonly subscriptions: WatchSubscriptions<WatchMessage>;
+  /** Open a store-clock cache generation or read its value. */
+  readonly openFill: FillStore['openFill'];
+  /** Publish only into a matching live cache generation. */
+  readonly fill: FillStore['fill'];
+  /** Remove a cache register, including an unfilled marker. */
+  readonly evict: FillStore['evict'];
+
   private atomicTail: Promise<void> = Promise.resolve();
 
   /**
@@ -157,6 +167,11 @@ export class RedisKvAdapter implements WatchableKv {
     this.namespace = config.namespace ?? DEFAULT_REDIS_NAMESPACE;
     const options = (config.options as import('ioredis').RedisOptions | undefined) ?? {};
     this.connection = new RedisConnectionManager(url, options);
+    this.cacheConnection = new RedisConnectionManager(url, options, 'cache');
+    const fills = new RedisFills(this.cacheConnection, this.namespace);
+    this.openFill = fills.openFill.bind(fills);
+    this.fill = fills.fill.bind(fills);
+    this.evict = fills.evict.bind(fills);
     this.subscriptions = new WatchSubscriptions(
       (signal) => this.connection.ensureSubscriber(signal),
       (message) => this.parseWatchMessage(message),
@@ -482,7 +497,7 @@ export class RedisKvAdapter implements WatchableKv {
    */
   async close(): Promise<void> {
     this.subscriptions.close();
-    await this.connection.close();
+    await Promise.all([this.cacheConnection.close(), this.connection.close()]);
   }
 
   /**

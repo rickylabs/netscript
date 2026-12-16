@@ -397,3 +397,35 @@ Deno.test('a partial legacy append aborts the transaction even after an earlier 
   assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
   assertEquals(hints, 0);
 });
+
+Deno.test('Prisma P2028 is retryable only at admission with no specific SQLSTATE', async () => {
+  const exhausted = new PrismaClientKnownRequestError('P2028');
+  let entered = false;
+  const work = () => {
+    entered = true;
+    return Promise.resolve(1);
+  };
+  for (
+    const [cause, retryable] of [
+      [exhausted, true],
+      [new PrismaClientKnownRequestError('P2028', { code: '23505' }), false],
+      [Object.assign(new Error('unrelated'), { code: 'P2028' }), false],
+    ] as const
+  ) {
+    const unavailable = createPostgresCommandStore<PostgresCommandClient>({
+      $transaction: () => Promise.reject(cause),
+    }, { transactionTimeoutMs: 5000 });
+    const error = await assertRejects(
+      () => unavailable.transaction({ receiptClaimWaitMs: 25 }, work),
+      CommandStoreError,
+    );
+    assertEquals(error.failure, { kind: 'store_failure', retryable, phase: 'begin' });
+    assertEquals(entered, false);
+  }
+  const commit = await assertRejects(
+    () => store({ commitError: exhausted }).transaction({ receiptClaimWaitMs: 25 }, work),
+    CommandStoreError,
+  );
+  assertEquals(entered, true);
+  assertEquals(commit.failure, { kind: 'store_failure', phase: 'commit', retryable: false });
+});

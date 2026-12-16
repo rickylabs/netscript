@@ -44,6 +44,8 @@ export type CommandExecutorOptions<TTx> = Readonly<{
   telemetry?: CommandTelemetryPort;
   /** Store-advertised bounded wait; defaults to its minimum. */
   receiptClaimWaitMs?: number;
-  /** Record buffer bounds; the transaction additionally has a finite five-second timeout. */
+  /** Transaction budget in ms (1–60,000, default 5,000). Leave over 500 ms after the claim wait. */
+  transactionTimeoutMs?: number;
+  /** Record buffer bounds. */
   limits?: CommandRecordLimits;
 }>;

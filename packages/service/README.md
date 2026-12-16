@@ -633,7 +633,7 @@ HTAB, SP and opaque obs-text in unknown future fields.
 
 Defaults are 64 audit intents, 64 delivery intents and 64 KiB **aggregate** canonical side-row
 bytes, including persisted metadata. Configuration only tightens those ceilings. Each transaction
-receives a finite five-second timeout and validated provider claim-wait policy. Recorders perform no
+receives a finite timeout (default five seconds) and validated provider claim-wait policy. Recorders perform no
 IO and detach canonical JSON immediately. Required/forbidden/count/byte policy and response codec
 validation all precede flush. Audit, outbox and receipt completion flush in that order using one
 bound handle; their execution ID is the winning receipt ID. Optional unkeyed attempts still have an
@@ -646,6 +646,74 @@ Application errors preserve identity; typed database `CommandStoreError` classif
 to bounded service failures without reading driver text. Successful values and optional finite
 telemetry completion are reported only after commit. `CommandTelemetryPort` is an extension seam;
 this package supplies no OpenTelemetry implementation or production fault controls.
+
+### Bind a command to an authenticated procedure
+
+Pass the existing executor and definition to `bindCommand` from `@netscript/service/commands`.
+The route declares the three command conflicts. The service verifies identity before any projection.
+Direct local calls are a trusted boundary and supply the authenticated principal, request ID and key.
+When calling another service locally, construct a fresh context with the intended identity and key.
+Forwarding the entire HTTP handler context also carries the original request's private metadata.
+
+For HTTP calls, the command uses the resolved request ID when it fits in 1–256 UTF-8 bytes.
+Otherwise it generates a UUID for correlation. A same-key replay keeps the original receipt's
+correlation ID even if the retry sends a different header.
+
+```ts
+import { bindCommand, type CommandDefinition, type CommandExecutor } from '@netscript/service/commands';
+import { throwCommandContractError } from '@netscript/contracts/commands';
+
+type Change = { id: number; text: string };
+declare const executor: CommandExecutor<object>;
+declare const change: CommandDefinition<'note.edit', Change, Change, object>;
+const edit = bindCommand(executor, change, {
+  mapConflict: throwCommandContractError,
+  keyMode: 'sha256-hex',
+});
+```
+
+Use `actor` for tenant-local subjects and include the tenant in receipt scope and fingerprint.
+The default literal mode requires 16–256 UTF-8 bytes. SHA-256 mode digests every supplied key
+(1–256 bytes) to lowercase hex before the executor hashes it for storage. Never switch modes on
+a live receipt namespace. HTTP accepts one visible ASCII token without commas. Missing optional
+keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTimeoutMs` and
+every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
+commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
+
+### Validate OpenAPI mutations
+
+Set `withRPC({ validationStatus: 422, smartCoercion: false })` to return only
+`{"code":"VALIDATION_ERROR"}` for malformed JSON, invalid procedure inputs and bad command keys
+on the OpenAPI endpoint. Select 400 for the same body with status 400. Omitting the option keeps
+the existing oRPC encoding. Business errors, output failures, 413 limits and native RPC retain
+their own responses.
+
+Use `inputStructure: 'detailed'` on mutations with path parameters. Coerce only individual path
+or query fields. Require `params: z.object({ id: z.coerce.number().int().positive() })` alongside
+a strict body such as `body: z.strictObject({ text: z.string() })`. Project the two fields into
+the command after validation. Compact decoding can discard a conflicting body ID or scalar
+before validation. For a bodyless DELETE require `body: z.undefined()`, store the deleted ID
+and use `output: () => undefined` with a void response schema and success status 204.
+
+### Invalidate cached reads
+
+Set `withRPC({ responseHeaders: true })` for reads without rate limiting. A quota stage already
+enables the same plugin. Authorize reads before calling `cache.read`. Map `null` to the route's
+404 and set `context.resHeaders?.set('X-Cache', hit ? 'HIT' : 'MISS')` on success. Cache capacity,
+deadline and storage failures return a redacted 503. Origin errors retain their own meaning.
+
+Add a pure `invalidate: ({ value, principal }) => [notes.key(tenantOf(principal), String(value.id))]`
+to the shared write policy. Use the same normalized ID and every visibility dimension on reads.
+The mapper sees the command input and decoded result, including the stored ID for DELETE. Each
+confirmed commit and replay awaits a bounded attempt for up to 16 keys before output projection.
+A rollback, refused claim or conflict does nothing to the cache. Resolve a lost reply by replay.
+
+Mapping and eviction failures leave the successful result intact. Mapping failures increment
+`netscript.command.cache.mapping_errors`. Observe queued repairs, retries, drops and expiry through
+the cache's `onEvent` callback. Eviction fences delayed fills. An already running reader can still
+receive its own snapshot. With an authoritative origin, later reads after successful eviction
+cannot refill from a pre-write generation. Process loss, invalid mappings or unavailable storage
+can leave stale data until the original finite TTL expires. Close the cache before its KV owner.
 
 ## Command store testing
 

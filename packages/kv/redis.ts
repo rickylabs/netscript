@@ -53,3 +53,4 @@ export type {
 export { KvClosedError, KvConnectionError, KvError } from './application/errors.ts';
 export { RedisKvAdapter, type RedisKvOptions } from './adapters/redis.adapter.ts';
 export type { Reservation, WindowKv } from './quota.ts';
+export type { FencedKv, FillLimits, FillStore, OpenFill } from './types/fill.ts';

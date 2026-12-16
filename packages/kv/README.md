@@ -202,6 +202,83 @@ can start a fresh recovery after failed watches have ended.
 Prefix watches share subscription restoration and typed failure/close handling. Their existing
 `pollInterval` still controls discovery of keys changed without a delivered publication.
 
+## Read-through caching with fenced fills
+
+Use a Redis adapter or another `FencedKv` with atomic `openFill`, `fill` and `evict`.
+Ordinary KV adapters remain usable without these operations. Redis requires Lua scripting,
+`TIME` and absolute millisecond expiry (`SET PXAT`). Cache registers use a binary prefix
+(`0xff` followed by `netscript-fill-v1:`) and include the adapter namespace. Ordinary UTF-8
+keys cannot alias them, even under the same textual prefix. CRUD, list and watch operate
+on ordinary keys. Use one authoritative store and an authoritative origin for misses.
+
+Each Redis adapter opens at most one additional connection on demand for cache commands.
+A caller can leave without disconnecting other callers. The driver never queues these commands
+offline or replays them after losing a reply. A separate one-second transport deadline retires
+a stalled cache socket and fails its outstanding commands. The next acquisition reconnects.
+Ordinary KV and subscriber connections retain their own policies. Close the adapter after
+closing all caches that use it.
+
+```ts
+import { RedisKvAdapter } from '@netscript/kv/redis';
+import { createReadCache, evictCacheKeys } from '@netscript/kv/singleflight';
+
+await using kv = new RedisKvAdapter({ url: 'redis://127.0.0.1:6379' });
+const notes = createReadCache<{ text: string }>(kv, {
+  namespace: 'notes-v1',
+  ttlMs: 30_000,
+  onEvent: (event) => console.log(event),
+});
+try {
+  // Authorize first. Include every visibility dimension and the normalized ID.
+  const key = notes.key('tenant-a', 'editors', String(1));
+  const result = await notes.read(key, (_signal) => Promise.resolve({ text: 'example' }));
+  console.log(result.value, result.hit);
+  // Only after a confirmed commit or replay, before projecting the command result.
+  await evictCacheKeys([key]);
+} finally {
+  await notes.close();
+}
+```
+
+Use a new namespace when visibility, representation or lifetime changes. Tuple fields must
+be nonempty well-formed strings up to 256 UTF-8 bytes, with 1,024 bytes total including framing.
+Keys belong to one cache instance. `evictCacheKeys` validates up to 16 keys, deduplicates
+per owner and returns the worst outcome (`dropped`, `queued` or `evicted`). Keep mapping and
+eviction failures separate from the committed business result. Rollbacks never invalidate.
+
+Every admitted read checks the store. Readers in one cache share an active loader only for
+the same key and generation. Storage hits and successful joiners report `hit: true`. The
+origin caller reports `hit: false`. Nulls, errors and cancelled loads are never filled. An
+old loader can return its snapshot to its own readers after eviction but cannot repopulate the
+key. Marker and value expiry start together when Redis opens a generation. Hits do not renew
+either deadline. The default limits are 64 loaders, 512 readers per key including the leader,
+and 2 seconds per caller and loader. Observe the loader signal and pass it to origin I/O.
+
+`ReadCacheUnavailable` has code `READ_CACHE_UNAVAILABLE` and reason `capacity`, `deadline` or
+`storage`. Caller cancellation and origin exceptions pass through. A failed lookup only uses
+the bounded origin path when `fallbackOnStorageError` is true. It cannot fill. A failed fill
+reports `fillError` and returns the successful origin snapshot. The optional `onEvent` receives
+only event names. No keys, values or raw failures are included.
+
+Eviction has one 100 ms budget per owner, including connection acquisition. A timeout after
+dispatch is ambiguous. The scheduler waits on at most four retries at once, with jittered
+backoff until the TTL from acknowledgement. The default queue holds 1,024 keys. Later failures
+supersede older retries. A retry can remove a fresh value. Process loss, failed mapping, queue
+saturation or an extended outage can leave stale reads until the original TTL expires.
+
+Timed-out operations still occupy physical capacity until their promises settle. Each cache
+allows up to 256 unresolved inline evictions, 16 unresolved retries (at most two per key)
+and 4,096 unresolved lookups and fills combined. Redis also caps all cache commands at 4,096
+per adapter. A saturated eviction reports `evictionCapacity` and uses the bounded queue and
+backoff. When the queue is full, new keys are dropped. Closing reports queued keys as
+`abandoned` and interrupted or post-close inline evictions as `dropped`.
+
+Custom stores must observe cancellation before dispatch, bound their own transport queues and
+settle dispatched operations within a finite time even after an abort. A lost acknowledgement
+must reject without automatic replay. A store that leaves all physical slots unresolved
+prevents further work in that pool until a slot settles. Local repair is best effort. The
+caller still owns the KV adapter.
+
 ## Public surface
 
 | Entry       | What it gives you                                                                                |
@@ -209,6 +286,7 @@ Prefix watches share subscription restoration and typed failure/close handling. 
 | `.`         | Shared lifecycle (`getKv`, `resetKv`, `closeKv`), contract types, Deno KV and in-memory adapters |
 | `./redis`   | `RedisKvAdapter`; importing it registers the `'redis'` provider                                  |
 | `./kvdex`   | `createNetscriptDb` — typed kvdex database over the active provider                              |
+| `./singleflight` | `createSingleflight`, `createReadCache`, owned keys, eviction and store contracts |
 | `./testing` | Test helpers for KV-backed code                                                                  |
 
 The always-current symbol list is
