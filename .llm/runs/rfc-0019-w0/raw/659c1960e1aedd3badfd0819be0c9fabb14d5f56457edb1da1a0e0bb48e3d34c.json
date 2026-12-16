@@ -1,0 +1,19 @@
+{
+  "revision": "93645b474119be25c182a2906994afaf607552df",
+  "tree": "5f3c436afadbdd76e79f47a8bccb15c0cb198254",
+  "originMain": "e39d5eb60b90d7bbd59422ff5204988584f60179",
+  "dependencyDigest": "48b4881d765e81740b3a4c93d5c7624402563c48fd5d98094af972dc466ac82b",
+  "time": "2026-12-16T15:33:23.575Z",
+  "deno": "2.9.8",
+  "argv": [
+    "deno",
+    "run",
+    "--allow-all",
+    ".llm/runs/rfc-0019-w0/probe-mssql-rqb.ts",
+    "--orm",
+    "1.0.0"
+  ],
+  "exit": 0,
+  "stdout": "{\"mode\":\"compile-only\",\"statements\":[{\"sql\":\"select [w0_authors].[id], [w0_posts].[id] from [w0_authors] inner join [w0_posts] on [w0_authors].[id] = [w0_posts].[author] where [w0_authors].[id] > @par0 order by [w0_authors].[id], [w0_posts].[id]\",\"params\":[1]},{\"sql\":\"select [d0].[id] as [id], coalesce([r0_0].[j], '[]') as [posts] from (select [d0].* from [w0_authors] as [d0] where [d0].[id] > @par0 order by [d0].[id] asc offset @par1 rows fetch next @par2 rows only) as [d0] outer apply (select [d1].[id] as [id], [d1].[author] as [author] from [w0_posts] as [d1] where [d0].[id] = [d1].[author] order by [d1].[id] asc for json path, include_null_values) [r0_0]([j]) order by [d0].[id] asc\",\"params\":[1,1,1]},{\"sql\":\"select top(@par0) [d0].[id] as [id], coalesce([r0_0].[j], '[]') as [posts] from [w0_authors] as [d0] outer apply (select [d1].[id] as [id], [d1].[author] as [author] from [w0_posts] as [d1] where [d0].[id] = [d1].[author] order by [d1].[id] asc for json path, include_null_values) [r0_0]([j]) where [d0].[id] > @par1 order by [d0].[id] asc\",\"params\":[1,1]}]}\n{\"orm\":\"1.0.0\",\"resolverExit\":1,\"stderr\":\"Download https://registry.npmjs.org/drizzle-orm\\nerror: Could not find npm package 'drizzle-orm' matching '1.0.0'.\\n\",\"rc\":\"1.0.0-rc.6\",\"enabled\":false,\"code\":\"db.capability.unsupported\",\"fallback\":\"QB/joins\"}",
+  "stderr": ""
+}
