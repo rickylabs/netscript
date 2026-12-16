@@ -26,6 +26,18 @@ export type PostgresCommandStoreOptions = Readonly<{
 
 class BusyRollback extends Error {}
 
+async function hintAfterCommit(notify: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException('Outbox hint timed out', 'TimeoutError'));
+  }, 100);
+  try {
+    await notify(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Bind a PostgreSQL command store to the consumer's actual generated transaction callback.
  *
@@ -184,9 +196,7 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
       }
       if (wroteOutbox && notifyCommitted) {
         // The commit is final. A cancelled request or failed hint must not change its outcome.
-        try {
-          void notifyCommitted(AbortSignal.timeout(100)).catch(() => {});
-        } catch { /* A synchronous hook failure also falls back to periodic scans. */ }
+        void hintAfterCommit(notifyCommitted).catch(() => {});
       }
       return result;
     },

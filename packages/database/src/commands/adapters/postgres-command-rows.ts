@@ -131,14 +131,21 @@ export async function appendPostgresCommandOutbox(
   tx: PostgresCommandClient,
   records: readonly StoredCommandOutbox[],
 ): Promise<number> {
-  if (records.length === 0) return 0;
+  const expected = records.length;
+  if (expected === 0) return 0;
 
   const values: unknown[] = [];
+  let inserted: number;
   try {
-    return await tx.$executeRawUnsafe(outboxInsert(records, values), ...values);
+    inserted = await tx.$executeRawUnsafe(outboxInsert(records, values), ...values);
   } catch (cause) {
     throw postgresCommandFailure(cause, 'flush');
   }
+  // A trigger can suppress individual rows without raising a PostgreSQL error.
+  if (inserted !== expected) {
+    throw new CommandStoreError({ kind: 'store_failure', phase: 'flush', retryable: false });
+  }
+  return inserted;
 }
 
 function outboxInsert(records: readonly StoredCommandOutbox[], values: unknown[]): string {

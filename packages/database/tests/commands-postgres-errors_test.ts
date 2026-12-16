@@ -1,4 +1,5 @@
 import { assertEquals, assertInstanceOf, assertRejects, assertStrictEquals } from '@std/assert';
+import { FakeTime } from 'jsr:@std/testing@1/time';
 import { CommandStoreError } from '../commands.ts';
 import {
   createPostgresCommandStore,
@@ -283,6 +284,28 @@ Deno.test('legacy appends hint once per transaction without waiting for or surfa
   assertEquals([hints, executions], [3, 3]);
 });
 
+Deno.test('only outstanding hints receive a timeout after 100 ms', async () => {
+  using time = new FakeTime();
+  const pending = Promise.withResolvers<void>();
+  const signals: AbortSignal[] = [];
+  const commands = createPostgresCommandStore(root({}), {
+    transactionTimeoutMs: 1000,
+    notifyCommitted(signal) {
+      signals.push(signal);
+      return signals.length === 1 ? Promise.resolve() : pending.promise;
+    },
+  });
+  for (let i = 0; i < 2; i++) {
+    await commands.transaction(request, (tx) => tx.appendOutbox([message]));
+  }
+  time.tick(99);
+  assertEquals(signals.map((signal) => signal.aborted), [false, false]);
+  time.tick(1);
+  assertEquals(signals.map((signal) => signal.aborted), [false, true]);
+  assertEquals(signals[1].reason.name, 'TimeoutError');
+  pending.resolve();
+});
+
 Deno.test('no hint for empty, refused, rolled back, busy or uncertain writes', async () => {
   let hints = 0;
   const options = {
@@ -326,7 +349,7 @@ Deno.test('no hint for empty, refused, rolled back, busy or uncertain writes', a
   assertEquals(hints, 0);
 });
 
-Deno.test('receipt replay and a suppressed standalone insert produce no wake', async () => {
+Deno.test('receipt replay sends no hint and a suppressed standalone insert fails closed', async () => {
   let hints = 0;
   const business: PostgresCommandClient = {
     $queryRawUnsafe<T>(sql: string): Promise<T> {
@@ -345,6 +368,32 @@ Deno.test('receipt replay and a suppressed standalone insert produce no wake', a
   });
   const decision = await commands.transaction(request, (tx) => tx.claimReceipt(claim));
   assertEquals(decision.kind, 'replay');
-  await commands.transaction(request, (tx) => tx.appendOutbox([message]));
+  const error = await assertRejects(
+    () => commands.transaction(request, (tx) => tx.appendOutbox([message])),
+    CommandStoreError,
+  );
+  assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
+  assertEquals(hints, 0);
+});
+
+Deno.test('a partial legacy append aborts the transaction even after an earlier insert', async () => {
+  let hints = 0;
+  const commands = createPostgresCommandStore(root({}), {
+    transactionTimeoutMs: 1000,
+    notifyCommitted() {
+      hints++;
+      return Promise.resolve();
+    },
+  });
+  const error = await assertRejects(
+    () =>
+      commands.transaction(request, async (tx) => {
+        await tx.appendOutbox([message]);
+        // The provider acknowledges just one of the next two rows.
+        await tx.appendOutbox([{ ...message, id: 'second' }, { ...message, id: 'third' }]);
+      }),
+    CommandStoreError,
+  );
+  assertEquals(error.failure, { kind: 'store_failure', phase: 'flush', retryable: false });
   assertEquals(hints, 0);
 });
