@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef } from 'preact/hooks';
-import { IS_BROWSER } from 'fresh/runtime';
+import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import {
   decideDeferClientAction,
   type DeferPolicyInput,

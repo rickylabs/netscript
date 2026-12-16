@@ -394,5 +394,12 @@ Deno.test(
       .filter((specifier) => specifier.startsWith('node:'));
 
     assertEquals(nodeModules, []);
+    const serverEntries = graph.modules
+      .map((module) => module.specifier)
+      .filter((id) =>
+        id.includes('/fresh-runtime/') ||
+        (id.includes('/@fresh/core/') && id.endsWith('/src/app.ts'))
+      );
+    assertEquals(serverEntries, [], 'QueryIsland must not load the server application graph');
   },
 );

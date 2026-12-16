@@ -34,7 +34,7 @@ export interface ComponentLike<TProps extends object> {
 }
 
 /** Fresh route config emitted by framework partial routes. */
-export type PartialRouteConfig = import('fresh').RouteConfig;
+export type PartialRouteConfig = import('../../../../runtime/server/fresh-compat.ts').RouteConfig;
 
 /** Minimal cache-entry shape accepted by page layer loaders. */
 export interface PageCacheEntry<T> {

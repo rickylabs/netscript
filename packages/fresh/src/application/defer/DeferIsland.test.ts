@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { h } from 'preact';
 import { render as renderToString } from 'preact-render-to-string';
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../internal/fresh-compat.ts';
 import {
   buildDeferFormState,
   type DeferComponentProps,

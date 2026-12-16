@@ -4,7 +4,7 @@
  * @module
  */
 
-import type { App } from 'fresh';
+import type { App } from './fresh-compat.ts';
 import { getCacheProvider } from '@netscript/sdk/cache';
 import {
   DEFAULT_QUERY_CACHE_INVALIDATION_PATH,

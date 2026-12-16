@@ -1,4 +1,4 @@
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../internal/fresh-compat.ts';
 import type { ComponentChild, KeyedPartialProps } from './types.ts';
 
 /**

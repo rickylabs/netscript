@@ -1,4 +1,4 @@
-import { Partial } from 'fresh/runtime';
+import { Partial } from '../../internal/fresh-compat.ts';
 import type { ErrorPrimitives } from '../../diagnostics/error/ErrorDisplay.tsx';
 import { ErrorDisplay } from '../../diagnostics/error/ErrorDisplay.tsx';
 import { PARTIAL_ROUTE_CONFIG } from './define-partial.tsx';

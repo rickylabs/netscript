@@ -7,7 +7,8 @@
  * @module
  */
 
-export type { App, FreshConfig, Middleware } from 'fresh';
+export { createDefine } from '@netscript/fresh-runtime';
+export type { App, FreshConfig, Middleware } from './fresh-compat.ts';
 export {
   defineFreshApp,
   type DefineFreshAppOptions,

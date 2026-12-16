@@ -13,7 +13,7 @@
 
 import { QueryClientContext, QueryClientProvider } from '@tanstack/preact-query';
 import { useContext, useRef } from 'preact/hooks';
-import { IS_BROWSER } from 'fresh/runtime';
+import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import { createIslandQueryClient, getIslandQueryClient } from './query-client.ts';
 import type { IslandQueryClient, QueryIslandChildren } from './query-types.ts';
 

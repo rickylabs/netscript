@@ -10,7 +10,7 @@
 
 import { QueryClientContext } from '@tanstack/preact-query';
 import { useContext, useEffect } from 'preact/hooks';
-import { IS_BROWSER } from 'fresh/runtime';
+import { IS_BROWSER } from '../../internal/fresh-compat.ts';
 import { getIslandQueryClient } from './query-client.ts';
 import { hydrateFromDehydrated } from './hydration.ts';
 import type { DehydratedState, IslandQueryClient, QueryIslandChildren } from './query-types.ts';
