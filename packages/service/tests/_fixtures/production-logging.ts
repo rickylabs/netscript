@@ -1,4 +1,6 @@
 import { configureLogging, getLogger, resetLogging } from '@netscript/logger';
+import { LoggingPlugin } from '@netscript/logger/orpc';
+import { ErrorHandlingPlugin } from '@netscript/telemetry/orpc';
 import { ORPCError, os } from '@orpc/server';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -33,6 +35,9 @@ try {
       throw new TypeError(marker, { cause: { data: { detail: marker } } });
     }),
     invalid: os.input(z.object({ n: z.number() })).handler(() => true),
+    locked: os.handler(() => {
+      throw Object.assign(new Error(marker), { code: 'ORDER_LOCKED' });
+    }),
     plain: os.handler(() => {
       throw { code: 'CONFLICT', status: 409, message: marker, data: { nested: marker } };
     }),
@@ -56,7 +61,23 @@ try {
   });
   const strict = createRPCHandler(router, { serviceName: 'strict', warnOnlyCodes: [] });
   const loggerOnly = createRPCHandler(router, { serviceName: 'loggerOnly', errorHandling: false });
-  const standalone = createRPCHandler(router, { serviceName: 'standalone', logging: false });
+  const standalone = createRPCHandler(router, {
+    serviceName: 'standalone',
+    logging: false,
+    errorStatusMap: { ORDER_LOCKED: 409 },
+  });
+  const reversed = createRPCHandler(router, {
+    logging: false,
+    errorHandling: false,
+    plugins: [
+      new LoggingPlugin({ serviceName: 'reversed' }),
+      new ErrorHandlingPlugin({
+        serviceName: 'reversed',
+        warnOnlyCodes: [],
+        logger: { error() {} },
+      }),
+    ],
+  });
   const call = async (
     h: typeof handler,
     path: string,
@@ -72,7 +93,13 @@ try {
       { prefix: '/', context: { requestId } },
     );
     if (result.response?.status !== status) throw new Error('unexpected status for ' + path);
-    await result.response.body?.cancel();
+    if (path === 'broken' && Deno.args.includes('--expect-redacted')) {
+      if ((await result.response.text()).includes(marker)) {
+        throw new Error('internal response leaked');
+      }
+    } else {
+      await result.response.body?.cancel();
+    }
   };
   for (
     const [path, status] of Object.entries({
@@ -98,6 +125,8 @@ try {
   ]);
   await call(standalone, 'invalid', 400);
   await call(standalone, 'unknown', 500);
+  await call(standalone, 'locked', 409);
+  await call(reversed, 'missing', 404, 'reversed-missing');
 } finally {
   await resetLogging();
 }

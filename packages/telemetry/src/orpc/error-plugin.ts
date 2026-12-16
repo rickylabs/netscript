@@ -74,14 +74,24 @@ export interface ErrorLogger {
 /**
  * Default console logger implementation
  */
-const defaultLogger: ErrorLogger = {
-  error: (ctx) => console.error(JSON.stringify(safeRecord(ctx, 'error'))),
-  warn: (ctx) => console.warn(JSON.stringify(safeRecord(ctx, 'warn'))),
-};
+function defaultLogger(errorStatusMap?: Readonly<Record<string, number>>): ErrorLogger {
+  return {
+    error: (ctx) => console.error(JSON.stringify(safeRecord(ctx, 'error', errorStatusMap))),
+    warn: (ctx) => console.warn(JSON.stringify(safeRecord(ctx, 'warn', errorStatusMap))),
+  };
+}
 
-function safeRecord(ctx: ErrorContext, level: 'error' | 'warn') {
+function safeRecord(
+  ctx: ErrorContext,
+  level: 'error' | 'warn',
+  errorStatusMap?: Readonly<Record<string, number>>,
+) {
   const { service, procedure, status, timestamp } = ctx;
-  const code = Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, ctx.code) ? ctx.code : 'UNKNOWN';
+  const code = Object.hasOwn(DEFAULT_ORPC_ERROR_STATUS_MAP, ctx.code) ||
+      (errorStatusMap && Object.hasOwn(errorStatusMap, ctx.code) &&
+        isValidErrorHttpStatus(errorStatusMap[ctx.code]))
+    ? ctx.code
+    : 'UNKNOWN';
   return {
     level,
     service,
@@ -213,8 +223,9 @@ function classifyErrorWithStatus(
  * Determine if we're in development mode
  */
 function isDevelopment(): boolean {
-  const env = Deno.env.get('DENO_ENV') || Deno.env.get('NODE_ENV');
-  return env !== 'production';
+  return Deno.env.get('DENO_ENV') !== 'production' &&
+    Deno.env.get('NODE_ENV') !== 'production' &&
+    !Deno.env.get('DENO_DEPLOYMENT_ID');
 }
 
 // Keep response conversion and diagnostics on the same provider mapping.
@@ -315,9 +326,9 @@ export class ErrorHandlingPlugin {
   readonly name: string = 'netscript-error-handling';
 
   /**
-   * Plugin order - run after tracing plugin to have span context
+   * Initialize before LoggingPlugin (900) even if callers register the logger first.
    */
-  order = 900;
+  order = 890;
 
   /**
    * Create an oRPC error handling plugin.
@@ -326,7 +337,7 @@ export class ErrorHandlingPlugin {
     const errorStatusMap = options.errorStatusMap;
     this.options = {
       serviceName: options.serviceName ?? 'unknown',
-      logger: options.logger ?? defaultLogger,
+      logger: options.logger ?? defaultLogger(errorStatusMap),
       includeStack: options.includeStack ?? isDevelopment(),
       exposeInternalErrors: options.exposeInternalErrors ?? isDevelopment(),
       errorClassifier: options.errorClassifier ??

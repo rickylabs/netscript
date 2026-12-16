@@ -15,6 +15,7 @@ import {
   type Sink,
 } from '@logtape/logtape';
 import type { LoggingConfig } from './types.ts';
+import { isProduction } from './production.ts';
 
 let isConfigured = false;
 const contextLocalStorage = new AsyncLocalStorage<Record<string, unknown>>();
@@ -45,14 +46,13 @@ registerLoggerActiveStoreProbe();
  * Default logging configuration based on environment.
  */
 function getDefaultConfig(): LoggingConfig {
-  const isProduction = Deno.env.get('DENO_ENV') === 'production';
-  const isDeployment = Boolean(Deno.env.get('DENO_DEPLOYMENT_ID'));
+  const production = isProduction();
 
   return {
-    level: (Deno.env.get('NETSCRIPT_LOG_LEVEL') as LogLevel) ?? (isProduction ? 'info' : 'debug'),
-    format: isProduction || isDeployment ? 'json' : 'text',
+    level: (Deno.env.get('NETSCRIPT_LOG_LEVEL') as LogLevel) ?? (production ? 'info' : 'debug'),
+    format: production ? 'json' : 'text',
     timestamps: true,
-    colors: !isProduction && !Deno.env.get('NO_COLOR'),
+    colors: !production && !Deno.env.get('NO_COLOR'),
   };
 }
 

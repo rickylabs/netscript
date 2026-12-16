@@ -6,6 +6,7 @@
 
 import { getLogger, type Logger } from '@logtape/logtape';
 import { DEFAULT_RPC_SKIP_PATHS } from './constants.ts';
+import { isProduction } from './production.ts';
 import { createFieldRedactor, type FieldRedactor, REDACTED_VALUE } from './redaction.ts';
 
 /**
@@ -201,7 +202,7 @@ export class LoggingPlugin {
   readonly name: string = 'netscript-logging';
 
   /**
-   * Plugin order. Runs after tracing and before error handling.
+   * Initialize after the error handler so failure records use its status and warning policy.
    */
   order = 900;
 
@@ -244,8 +245,7 @@ export class LoggingPlugin {
       this.options;
     const logger = this.logger;
     const redactor = this.redactor;
-    const production = (Deno.env.get('DENO_ENV') || Deno.env.get('NODE_ENV')) === 'production' ||
-      Boolean(Deno.env.get('DENO_DEPLOYMENT_ID'));
+    const production = isProduction();
     const project = Reflect.get(handlerOptions, Symbol.for('netscript.orpc.failure-projection'));
     function fields(error: unknown) {
       const err = toLoggableError(error);

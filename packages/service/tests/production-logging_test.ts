@@ -1,11 +1,20 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 
-async function capture(environment: string, debug = '') {
+async function capture(environment: string, debug = '', extra: Record<string, string> = {}) {
   const fixture = new URL('./_fixtures/production-logging.ts', import.meta.url);
   const output = await new Deno.Command(Deno.execPath(), {
-    args: ['run', '--frozen', '--allow-env', fixture.href],
+    args: [
+      'run',
+      '--frozen',
+      '--allow-env',
+      fixture.href,
+      ...(environment === 'development' ? [] : ['--expect-redacted']),
+    ],
     env: {
       DENO_ENV: environment,
+      NODE_ENV: '',
+      DENO_DEPLOYMENT_ID: '',
+      ...extra,
       NETSCRIPT_DEBUG: debug,
       NETSCRIPT_LOG_LEVEL: 'info',
       OTEL_DENO: 'false',
@@ -19,6 +28,16 @@ async function capture(environment: string, debug = '') {
   return text.split(/\r?\n/);
 }
 
+for (const [name, value] of [['NODE_ENV', 'production'], ['DENO_DEPLOYMENT_ID', 'fixture']]) {
+  Deno.test(name + ' alone protects internal failures and selects structured logging', async () => {
+    const lines = await capture('', '', { [name]: value });
+    const records = lines.filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+    const broken = records.find((r) => r.properties?.procedure === 'broken');
+    assertEquals(broken?.properties?.status, 500);
+    assertEquals(broken.properties.failureKind, undefined);
+  });
+}
+
 Deno.test('production emits one safe correlated failure per procedure and keeps denial and external warnings', async () => {
   const records = (await capture('production')).filter((line) => line.startsWith('{')).map((line) =>
     JSON.parse(line)
@@ -28,8 +47,9 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
   assertEquals(denials.length, 1);
   assertEquals(denials[0].level, 'WARN');
   const standalone = records.filter((r) => r.service === 'standalone');
-  assertEquals(standalone.length, 2);
-  assertEquals(standalone.map((r) => r.status).sort(), [400, 500]);
+  assertEquals(standalone.length, 3);
+  assertEquals(standalone.map((r) => r.status).sort(), [400, 409, 500]);
+  assertEquals(standalone.find((r) => r.status === 409)?.code, 'ORDER_LOCKED');
   for (const r of standalone) {
     assertEquals(Object.keys(r).filter((k) => k !== 'issueCount').sort(), [
       'code',
@@ -41,8 +61,8 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
     ]);
   }
   const failures = records.filter((r) => r.message === 'RPC procedure failed');
-  assertEquals(failures.length, 13);
-  assertEquals(records.length, 17);
+  assertEquals(failures.length, 14);
+  assertEquals(records.length, 19);
   for (
     const [service, procedure, code, status, level] of [
       ['orders', 'missing', 'NOT_FOUND', 404, 'WARN'],
@@ -58,6 +78,7 @@ Deno.test('production emits one safe correlated failure per procedure and keeps 
       ['selective', 'conflict', 'CONFLICT', 409, 'WARN'],
       ['strict', 'conflict', 'CONFLICT', 409, 'ERROR'],
       ['loggerOnly', 'missing', 'NOT_FOUND', 404, 'WARN'],
+      ['reversed', 'missing', 'NOT_FOUND', 404, 'ERROR'],
     ] as const
   ) {
     const record = failures.find((r) =>
