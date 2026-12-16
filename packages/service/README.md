@@ -633,7 +633,7 @@ HTAB, SP and opaque obs-text in unknown future fields.
 
 Defaults are 64 audit intents, 64 delivery intents and 64 KiB **aggregate** canonical side-row
 bytes, including persisted metadata. Configuration only tightens those ceilings. Each transaction
-receives a finite five-second timeout and validated provider claim-wait policy. Recorders perform no
+receives a finite timeout (default five seconds) and validated provider claim-wait policy. Recorders perform no
 IO and detach canonical JSON immediately. Required/forbidden/count/byte policy and response codec
 validation all precede flush. Audit, outbox and receipt completion flush in that order using one
 bound handle; their execution ID is the winning receipt ID. Optional unkeyed attempts still have an
@@ -674,6 +674,20 @@ keys stay absent. The executor defaults to 5,000 ms. An explicit `transactionTim
 every binding require a store-valid claim wait plus 500 ms strictly below the timeout. A lost
 commit reply requires a same-key retry. Cancellation alone says nothing about rollback.
 
+### Validate OpenAPI mutations
+
+Set `withRPC({ validationStatus: 422, smartCoercion: false })` to return only
+`{"code":"VALIDATION_ERROR"}` for malformed JSON, invalid procedure inputs and bad command keys
+on the OpenAPI endpoint. Select 400 for the same body with status 400. Omitting the option keeps
+the existing oRPC encoding. Business errors, output failures, 413 limits and native RPC retain
+their own responses.
+
+Use `inputStructure: 'detailed'` on mutations with path parameters. Coerce only individual path
+or query fields. Require `params: z.object({ id: z.coerce.number().int().positive() })` alongside
+a strict body such as `body: z.strictObject({ text: z.string() })`. Project the two fields into
+the command after validation. Compact decoding can discard a conflicting body ID or scalar
+before validation. For a bodyless DELETE require `body: z.undefined()`, store the deleted ID
+and use `output: () => undefined` with a void response schema and success status 204.
 
 ## Command store testing
 

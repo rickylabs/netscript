@@ -38,6 +38,7 @@ import type {
   ServiceNotFoundHandler,
   ServiceRouter,
 } from '../types.ts';
+import { openApiValidation } from './openapi-validation.ts';
 import { isOrpcRouter } from './orpc-router.ts';
 import { type RawRequestContext, readJsonFast } from './request-json.ts';
 import { ProtocolGuardPluginV1 } from './rpc-protocol-guard.ts';
@@ -88,6 +89,8 @@ export interface RPCHandlerConfig {
    * match schema types directly.
    */
   smartCoercion?: boolean;
+  /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
+  validationStatus?: 400 | 422;
 }
 
 /**
@@ -232,7 +235,13 @@ export function createOpenAPIHandler<T extends ServiceRouter>(
   if (config?.smartCoercion !== false) {
     plugins.push(new ZodSmartCoercionPlugin());
   }
-  return new OpenAPIHandler(router, { plugins });
+  const validation = config?.validationStatus === undefined
+    ? undefined
+    : openApiValidation(config.validationStatus);
+  return new OpenAPIHandler(router, {
+    ...validation,
+    plugins: [...plugins, ...validation?.plugins ?? []],
+  });
 }
 
 /**

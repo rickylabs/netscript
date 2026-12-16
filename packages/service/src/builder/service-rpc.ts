@@ -42,6 +42,8 @@ export interface RpcWiringOptions {
   cors?: boolean;
   /** Enable oRPC `ZodSmartCoercionPlugin` on the OpenAPI handler (default: `true`). Pass `false` to opt out. */
   smartCoercion?: boolean;
+  /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
+  validationStatus?: 400 | 422;
 }
 
 const warnedLegacyRpcPaths = new Set<string>();
@@ -75,6 +77,7 @@ export function wireRpc(
   const { rpcPath, apiPath } = resolveRpcWiringPaths(options);
   const handlerConfig: RPCHandlerConfig = {
     serviceName,
+    validationStatus: options?.validationStatus,
     debug: options?.debug,
     redactFields: options?.redactFields,
     ...(options?.responseHeaders ? { responseHeaders: true } : {}),

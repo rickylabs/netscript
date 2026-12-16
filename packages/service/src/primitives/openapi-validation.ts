@@ -1,0 +1,62 @@
+import { ORPCError, ValidationError } from '@orpc/server';
+import type { OpenAPIHandlerOptions } from '@orpc/openapi/fetch';
+import { InvalidCommandKey } from '../middleware/command-ingress.ts';
+
+/** Mark only input errors before the general plugins and oRPC contract error encoder run. */
+export function openApiValidation(status: 400 | 422): OpenAPIHandlerOptions<object> {
+  if (status !== 400 && status !== 422) {
+    throw new TypeError('OpenAPI validationStatus must be 400 or 422');
+  }
+
+  // oRPC can reconstruct a declared error during contract validation, retaining its cause.
+  const marker = Symbol('netscript.openapi.validation');
+  const invalid = () => new ORPCError('VALIDATION_ERROR', { status, cause: marker });
+
+  return {
+    interceptors: [async (options) => {
+      const { request } = options;
+      const contentType = request.headers['content-type'];
+      if (
+        contentType &&
+        (typeof contentType !== 'string' || !contentType.startsWith('application/json'))
+      ) {
+        return await options.next();
+      }
+      // Keep the adapter's lazy, single body read. A SyntaxError from business code never enters here.
+      return await options.next({
+        ...options,
+        request: {
+          ...request,
+          async body() {
+            try {
+              return await request.body();
+            } catch (error) {
+              if (error instanceof SyntaxError && !request.signal?.aborted) throw invalid();
+              throw error;
+            }
+          },
+        },
+      });
+    }],
+    plugins: [{
+      order: 2000,
+      init(options) {
+        options.clientInterceptors ??= [];
+        options.clientInterceptors.push(async ({ next, signal }) => {
+          try {
+            return await next();
+          } catch (error) {
+            if (
+              !signal?.aborted && (error instanceof InvalidCommandKey ||
+                (error instanceof ORPCError && !error.defined && error.code === 'BAD_REQUEST' &&
+                  error.cause instanceof ValidationError))
+            ) throw invalid();
+            throw error;
+          }
+        });
+      },
+    }],
+    customErrorResponseBodyEncoder: (error) =>
+      error.cause === marker ? { code: 'VALIDATION_ERROR' } : undefined,
+  };
+}

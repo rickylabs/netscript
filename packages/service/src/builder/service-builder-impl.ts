@@ -322,6 +322,10 @@ export class ServiceBuilderImpl<
       rpcRouter?: ServiceRouter;
       cors?: boolean;
       smartCoercion?: boolean;
+      /** Opt into a minimal error body and status for invalid OpenAPI inputs only. */
+      validationStatus?: 400 | 422;
+      /** Emit response headers set by procedures even without a quota stage. */
+      responseHeaders?: boolean;
     },
   ): ServiceBuilder<TRouter, TCustom> {
     if (this.rpcConfigured) return this;
