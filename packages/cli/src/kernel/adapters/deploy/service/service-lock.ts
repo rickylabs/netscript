@@ -1,0 +1,155 @@
+import { fromFileUrl, join } from '@std/path';
+import { parse } from '@std/semver';
+import { DEFAULT_BUNDLE_EXTERNAL } from '../../../constants/windows.ts';
+import {
+  denoGraphCommand,
+  inspectGraph,
+  localPath,
+  type ServiceGraph,
+  stageImports,
+} from './service-graph.ts';
+
+interface LockedGraph {
+  version: string;
+  specifiers?: Record<string, string>;
+  npm?: Record<string, { integrity: string }>;
+  jsr?: Record<string, { integrity: string }>;
+  remote?: Record<string, string>;
+}
+
+export interface ServiceConfig {
+  minimumDependencyAge?: unknown;
+  compilerOptions?: Record<string, unknown>;
+  unstable?: string[];
+  lock?: boolean | string | { path?: string };
+}
+
+function exactPackages(graph: ServiceGraph): {
+  overrides: Record<string, string>;
+  externals: Record<string, string>;
+} {
+  const versions = new Map<string, Set<string>>();
+  for (const { name, version } of graph.npm.values()) {
+    const entries = versions.get(name) ?? new Set<string>();
+    entries.add(version);
+    versions.set(name, entries);
+  }
+  const overrides: Record<string, string> = Object.create(null);
+  const externals: Record<string, string> = Object.create(null);
+  for (const [name, entries] of versions) {
+    for (const version of entries) {
+      const { major, minor } = parse(version);
+      const range = major === 0 ? `~0.${minor}.0` : `^${major}.0.0`;
+      const key = entries.size === 1 ? name : `${name}@${range}`;
+      if (overrides[key] && overrides[key] !== version) {
+        throw new Error(`Ambiguous npm override for ${key}: ${overrides[key]} and ${version}`);
+      }
+      overrides[key] = version;
+      if (DEFAULT_BUNDLE_EXTERNAL.some((pkg) => pkg === name)) {
+        if (entries.size !== 1) throw new Error(`Ambiguous external resolution for ${name}`);
+        externals[name] = `npm:${name}@${version}`;
+      }
+    }
+  }
+  return { overrides, externals };
+}
+
+function checkIntegrity(source: LockedGraph, staged: LockedGraph, graph: ServiceGraph): void {
+  for (const kind of ['npm', 'jsr'] as const) {
+    for (const [id, pkg] of Object.entries(staged[kind] ?? {})) {
+      if (!pkg.integrity || pkg.integrity !== source[kind]?.[id]?.integrity) {
+        throw new Error(`Changed or missing locked integrity for ${kind}:${id}`);
+      }
+      if (kind === 'npm' && !graph.npm.has(id)) throw new Error(`Unexpected npm resolution: ${id}`);
+    }
+  }
+  for (const id of graph.npm.keys()) {
+    if (!staged.npm?.[id]) throw new Error(`Missing locked npm resolution: ${id}`);
+  }
+  for (const [url, integrity] of Object.entries(staged.remote ?? {})) {
+    if (!integrity || source.remote?.[url] !== integrity) {
+      throw new Error('Remote integrity changed');
+    }
+  }
+  for (const [key, version] of Object.entries(staged.specifiers ?? {})) {
+    const locked = source.specifiers?.[key];
+    if (locked && locked !== version) throw new Error(`Changed resolution for ${key}`);
+  }
+}
+
+/** Let Deno encode the reachable lock. Only this disposable metadata pass may write a lock. */
+export async function prepareServiceLock(
+  dir: string,
+  entry: string,
+  config: ServiceConfig,
+  sourceLock: string,
+  graph: ServiceGraph,
+): Promise<Record<string, string>> {
+  const source: LockedGraph = JSON.parse(sourceLock);
+  if (source.version !== '5') throw new Error('Use Deno 2.9 to generate a version 5 lockfile');
+  const { overrides, externals } = exactPackages(graph);
+  const lock = join(dir, 'deno.lock');
+  const entries = [entry, ...graph.workers];
+  // Local-only graphs produce no install delta. Keep an explicit empty frozen lock.
+  await Deno.writeTextFile(lock, JSON.stringify({ version: source.version }));
+  const buildConfig = {
+    nodeModulesDir: 'none',
+    minimumDependencyAge: config.minimumDependencyAge,
+    compilerOptions: config.compilerOptions,
+    unstable: config.unstable?.filter((name) => name !== 'net'),
+    lock: { path: 'deno.lock', frozen: true },
+    scopes: graph.scopes,
+    imports: externals,
+  };
+  await Deno.writeTextFile(join(dir, 'deno.json'), JSON.stringify(buildConfig));
+  await Deno.writeTextFile(join(dir, 'package.json'), JSON.stringify({ private: true, overrides }));
+  await denoGraphCommand(dir, [
+    'install',
+    '--lockfile-only',
+    '--cached-only',
+    '--no-check',
+    '--unstable-raw-imports',
+    '--frozen=false',
+    '--lock=deno.lock',
+    '--entrypoint',
+    ...entries.map((file) => './' + file),
+  ]);
+  const staged: LockedGraph = JSON.parse(await Deno.readTextFile(lock));
+  checkIntegrity(source, staged, graph);
+  const files = new Set<string>();
+  const remotes = new Set<string>();
+  for (const file of entries) {
+    const info = await inspectGraph(dir, file, 'deno.json', lock);
+    for (const mod of info.modules) {
+      if (mod.error) throw new Error(mod.error);
+      if (mod.specifier.startsWith('file:')) {
+        const path = localPath(dir, fromFileUrl(mod.specifier));
+        const expected = graph.scopes['./' + path] ?? {};
+        const actual = stageImports(dir, mod, info);
+        if (
+          Object.keys(actual).length !== Object.keys(expected).length ||
+          Object.entries(actual).some(([key, url]) => expected[key] !== url)
+        ) {
+          throw new Error(`Changed import resolution in ${path}`);
+        }
+        files.add(path);
+      }
+      if (/^https?:/.test(mod.specifier)) remotes.add(mod.specifier);
+    }
+    for (const [id, original] of graph.npm) {
+      const actual = info.npmPackages?.[id];
+      if (
+        !actual || actual.dependencies.toSorted().join() !== original.dependencies.toSorted().join()
+      ) {
+        throw new Error(`Changed npm peer or transitive resolution for ${id}`);
+      }
+    }
+  }
+  if (files.size !== graph.files.size || !files.isSubsetOf(graph.files)) {
+    throw new Error('The isolated graph changed a local module resolution');
+  }
+  if (remotes.size !== graph.remotes.size || !remotes.isSubsetOf(graph.remotes)) {
+    throw new Error('The isolated graph changed a JSR or remote resolution');
+  }
+  return externals;
+}

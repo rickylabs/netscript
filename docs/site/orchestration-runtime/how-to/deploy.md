@@ -78,9 +78,66 @@ The <code>Permissions</code> array on each resource is the exact Deno permission
 
 ## Step 2 — Build and validate a release artifact
 
-Each Deno process runs from source; there is no build step that produces a single bundle. Your
-build is: validate, cache dependencies and, optionally, pre-generate the database client and
-plugin registries so the container does no generation at boot.
+### Compile one service for a container
+
+Run `netscript compile` from the directory containing `deno.json` or `deno.jsonc`. The command
+needs a Deno 2.9 lockfile covering the entrypoint and its workers. Generate the Prisma client
+first if needed. A NetScript workspace is optional.
+
+```sh
+netscript compile src/main.ts --out dist/app --otel --allow-net --allow-env=PORT --allow-read=/proc/self/limits
+dist/app
+```
+
+The compiler builds the reachable modules in a temporary directory with `nodeModulesDir: "none"`.
+It verifies locked versions, npm dependency edges and integrity metadata before bundling. If the
+lock is stale, run `deno install --entrypoint src/main.ts` with the worker paths appended, review
+the resulting lock and commit it. If the compiler reports an ambiguous override, align the
+conflicting dependency versions. A failed bundle leaves the previous binary in place. Use
+`--no-bundle` to compile the original module graph directly. This usually increases binary size.
+
+- Use repeatable `--allow-*` options for the deployed process. Narrow network, environment and file
+  grants to what it needs. On Linux, reading `/proc/self/limits` supports descriptor-based load
+  shedding. Keep secrets out of source and assets. Supply credentials to the running process.
+- Use `--include assets/message.txt` for each asset file. The compiler discovers literal worker URLs
+  such as `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. Declare each
+  dynamically selected worker with `--worker src/worker.ts`. Cluster listeners require
+  `--unstable-net` and a supported POSIX target.
+- Pass `--otel` to compile in Deno tracing. The build ignores the ambient `OTEL_DENO` value. Runtime
+  sampling and exporter settings cannot add tracing to a binary built without it.
+- The target defaults to the host. Use `--target x86_64-unknown-linux-gnu` to select it explicitly.
+  `--profile auto` chooses target defaults independently of the build host's memory limit.
+  `linux-container` and `windows-service` require matching targets. Set `--max-old-space-size 512`
+  to cap V8 old space at 512 MiB **per isolate**. Other V8 spaces and native memory are additional.
+
+This Dockerfile assumes a Linux HTTP service in `src/` that reads `PORT` and listens on
+`0.0.0.0:8080`. Pass an exact CLI release containing `compile` as the
+`NETSCRIPT_CLI_VERSION` build argument. Copy any additional workspace members and generated
+clients the entrypoint imports into the build stage. Keep credentials outside the build context.
+
+```dockerfile
+FROM denoland/deno:2.9.8 AS build
+ARG NETSCRIPT_CLI_VERSION
+RUN deno install --global --root /opt/cli --name netscript --allow-all "jsr:@netscript/cli@${NETSCRIPT_CLI_VERSION}"
+WORKDIR /app
+COPY deno.json deno.lock ./
+COPY src/ ./src/
+RUN deno install --frozen --entrypoint src/main.ts
+RUN /opt/cli/bin/netscript compile src/main.ts --out /out/app --otel \
+    --allow-net=0.0.0.0:8080 --allow-env=PORT --allow-read=/proc/self/limits
+
+FROM debian:bookworm-slim
+COPY --from=build /out/app /usr/local/bin/app
+ENV PORT=8080
+USER 65532:65532
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/app"]
+```
+
+### Run the workspace from source
+
+Validate, cache dependencies and optionally pre-generate the database client and plugin registries
+so the container does no generation at boot.
 
 1. Validate the workspace:
 

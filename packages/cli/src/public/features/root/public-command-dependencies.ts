@@ -1,3 +1,5 @@
+import { compileService } from '../../../kernel/adapters/deploy/service/compile-service.ts';
+import type { ServiceCompilerPort } from '../../../kernel/ports/service-compiler-port.ts';
 import { prepareInitPreset } from '../../../kernel/application/ui/v2/presets/apply-init-preset.ts';
 import { FetchUiRegistry } from '../../../kernel/adapters/ui/fetch-ui-registry.ts';
 import type { UiRegistryDependencies } from '../../../kernel/application/ui/v2/registry-client.ts';
@@ -117,6 +119,8 @@ import type {
 
 /** Dependencies shared by public command groups. */
 export interface PublicCommandDependencies {
+  /** Single-entrypoint build with a frozen dependency graph. */
+  readonly compileService: ServiceCompilerPort;
   /** Physical containment guard for registry source and destination paths. */
   readonly uiRegistryPaths: UiRegistryPathPort;
   /** Isolated project staging for validated plugin updates. */
@@ -544,6 +548,7 @@ export function createPublicCommandDependencies(
       },
     },
     osServices: createOsServicePort(detectServiceOs(), { process }),
+    compileService,
     deployTargets: new DeployTargetRegistry(),
   };
 }
