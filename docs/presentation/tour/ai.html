@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI tools, durable chat and generative UI | NetScript</title>
+    <meta
+      name="description"
+      content="Run typed AI tools inside your application. See how an order lookup uses the customer session, then explore durable chat, A2UI and MCP."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section class="hero">
+        <div>
+          <small>Application AI</small>
+          <h1>
+            Server-side
+            <br />
+            AI tools
+          </h1>
+          <p>
+            In a support chat, the model supplies an order number. Your handler
+            takes the customer ID from the signed-in session and looks up the
+            order with both values.
+          </p>
+          <div class="actions">
+            <a class="cta" href="#code">View handler ↓</a>
+            <a href="https://rickylabs.github.io/netscript/ai/">AI docs ↗</a>
+          </div>
+        </div>
+        <div class="lookup" data-lookup>
+          <header>
+            <code>order-status</code>
+            <span>Example call</span>
+          </header>
+          <div class="identities" role="group" aria-label="Signed-in customer">
+            <button data-customer="C-17" aria-pressed="true">
+              Order owner
+            </button>
+            <button data-customer="C-42" aria-pressed="false">
+              Other customer
+            </button>
+          </div>
+          <dl>
+            <dt>Model input</dt>
+            <dd>
+              orderId
+              <em>SO-10480</em>
+            </dd>
+            <dt>Session</dt>
+            <dd>
+              customerId
+              <em data-session>C-17</em>
+            </dd>
+            <dt>Query</dt>
+            <dd data-count>1 matching order</dd>
+          </dl>
+          <div class="return" aria-live="polite">
+            <span>Tool result</span>
+            <strong data-output>Confirmed</strong>
+            <code data-payload>{ "status": "Confirmed" }</code>
+          </div>
+        </div>
+      </section>
+      <section class="light" id="code">
+        <small>Tool definition</small>
+        <h2>Access to a single order</h2>
+        <p>
+          NetScript validates the arguments before it calls your handler. The
+          application checks ownership. An order that belongs to someone else
+          returns the same result as an unknown order.
+        </p>
+        <div class="demo">
+          <div class="editor">
+            <div class="row">
+              <code>order-status.ts</code>
+              <button id="replay">Replay ↻</button>
+            </div>
+            <pre data-demo="ai">
+const input = z.strictObject({ orderId: z.string().min(1) })
+const lookup = defineAiTool('order-status')
+  .parameters({
+    type: 'object',
+    properties: { orderId: { type: 'string' } },
+    required: ['orderId']
+  })
+  .input(input)
+  .server(({ orderId }) =&gt; {
+    const order = orders.find((row) =&gt;
+      row.orderId === orderId &amp;&amp;
+      row.customerId === session.customerId
+    )
+    return order ? { status: order.status } : null
+  })</pre>
+          </div>
+          <div class="receipt">
+            <small>Request scope</small>
+            <h3>SO-10480</h3>
+            <p id="result" aria-live="polite">Confirmed</p>
+            <code data-caller>Customer C-17</code>
+          </div>
+        </div>
+        <p class="note">
+          The browser replays a sample call. The
+          <a href="order-status.ts">complete handler</a>
+          and
+          <a href="order-status_test.ts">three tests</a>
+          use the NetScript tool registry.
+        </p>
+      </section>
+      <section>
+        <small>Application AI</small>
+        <h2>Running a chat session</h2>
+        <div class="story">
+          <h3>Model providers</h3>
+          <p>
+            Import the adapter for your provider. The core package leaves other
+            provider SDKs out of the application. You can exercise a tool with a
+            fake provider in tests.
+            <a href="https://rickylabs.github.io/netscript/ai/engine/">
+              Provider adapters ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h3>Execution limits</h3>
+          <p>
+            The agent loop allows eight tool steps by default. Set
+            <code>defaultMaxSteps</code>
+            when you create the loop to change that limit. With telemetry
+            configured, each model turn has a span and each tool call records an
+            event.
+            <a href="https://rickylabs.github.io/netscript/ai/engine/">
+              Agent loop ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h3>Durable chat</h3>
+          <p>
+            A customer can reload the page during a lookup. The chat session
+            keeps the message history and pending tool calls in a durable
+            stream. This feature is in alpha.
+            <a href="https://rickylabs.github.io/netscript/ai/durable-chat/">
+              Durable chat ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h3>Generative UI</h3>
+          <p>
+            An assistant can describe an order summary in A2UI. The host renders
+            it with components from your catalog and controls which actions the
+            customer can take.
+            <a href="https://rickylabs.github.io/netscript/ai/a2ui/">
+              A2UI components ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h3>External tools</h3>
+          <p>
+            Register tools from an MCP server alongside local handlers. For an
+            embedded MCP App, the host can set separate content security
+            policies for the proxy and the guest.
+            <a href="https://rickylabs.github.io/netscript/ai/mcp/">
+              MCP client ↗
+            </a>
+          </p>
+        </div>
+        <div class="actions">
+          <a href="agents.html">Coding agents in the workspace →</a>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

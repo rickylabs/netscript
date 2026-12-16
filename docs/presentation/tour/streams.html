@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Durable streams | NetScript</title>
+    <meta
+      name="description"
+      content="A customer loses their connection while a parcel is in transit. The app can resume the stream from the last update it processed."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Durable streams</small>
+        <h1>Resuming a delivery feed</h1>
+        <p>
+          A customer loses their connection while a parcel is in transit. The
+          app can resume the stream from the last update it processed.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/durable-workflows/streams/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Replay position</h2>
+          <p>
+            Apply each update before saving the next offset. If the connection
+            drops between those operations, the app must handle a repeated
+            update.
+            <a
+              href="https://rickylabs.github.io/netscript/durable-workflows/streams/"
+            >
+              Durable streams ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Access on reconnect</h2>
+          <p>
+            The saved offset says where to resume. A stream proxy checks whether
+            the caller still has access to the order.
+            <a
+              href="https://rickylabs.github.io/netscript/durable-workflows/expo-streams/"
+            >
+              Mobile stream clients ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>
