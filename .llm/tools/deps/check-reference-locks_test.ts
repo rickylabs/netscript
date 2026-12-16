@@ -1,5 +1,6 @@
 import { assertEquals, assertStringIncludes } from '@std/assert';
-import { fromFileUrl, join } from '@std/path';
+import { fromFileUrl, join, toFileUrl } from '@std/path';
+import { generateCliAssets } from '../generate-publish-assets.ts';
 import {
   checkDesktopReferenceLock,
   checkReferenceLock,
@@ -149,6 +150,8 @@ Deno.test('dry-run coordinated bump preserves all frozen reference installs in a
     const manifest = JSON.parse(await Deno.readTextFile(join(copy, 'deno.json')));
     const current = parseSemver(manifest.version);
     await coordinateVersionBump(copy, `${current.major}.${current.minor}.${current.patch + 1}`);
+    // Release preparation regenerates the CLI version before scaffolding consumers.
+    await generateCliAssets(toFileUrl(copy + '/'));
     const result = await new Deno.Command(Deno.execPath(), {
       cwd: copy,
       args: [
