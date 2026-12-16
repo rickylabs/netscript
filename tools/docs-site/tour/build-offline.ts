@@ -1,4 +1,9 @@
 // Package the same scripts, styles and fixtures for a single-file review.
+import {
+  recoveryStudy,
+  title as studyTitle,
+} from '../../../docs/site/comparisons/enterprise-recovery.page.ts';
+
 const [out, benchmark] = Deno.args;
 if (!out) throw Error('Supply an output HTML path');
 const base = new URL('../../../docs/presentation/', import.meta.url);
@@ -36,7 +41,10 @@ const html = read('index.html').replace(
 await Deno.writeTextFile(out, html);
 if (benchmark) {
   const fonts = style('brand/style.css').match(/@font-face\s*\{[^}]+\}/g)?.join('\n') ?? '';
-  const snapshot = read('../site/comparisons/_pg18.json').replaceAll('<', '\\u003c');
+  const snapshot = JSON.stringify({
+    ...JSON.parse(read('../site/comparisons/_pg18.json')),
+    study: { title: studyTitle, content: recoveryStudy() },
+  }).replaceAll('<', '\\u003c');
   const script = read('../site/assets/docs/pg18.js').replace(/<\/script/gi, '<\\/script');
   await Deno.writeTextFile(
     benchmark,

@@ -1,6 +1,6 @@
 {
   "protocol": "2.2.0",
-  "generatedAt": "2026-12-16T05:05:34.449Z",
+  "generatedAt": "2026-12-16T06:09:11.461Z",
   "cells": [
     {
       "id": "dotnet-minimal",
@@ -2436,6 +2436,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "raw",
@@ -2636,6 +2637,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "raw",
@@ -2836,6 +2838,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "raw",
@@ -3036,6 +3039,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "batteries",
@@ -3241,6 +3245,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "batteries",
@@ -3446,6 +3451,7 @@
       "id": "express",
       "label": "Express 5",
       "dataLayer": "node-postgres 8.23",
+      "runtime": "Node.js",
       "driverOnly": true,
       "variant": "default",
       "mode": "batteries",
@@ -8209,6 +8215,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -8409,6 +8416,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -8609,6 +8617,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -8809,6 +8818,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -9014,6 +9024,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -9219,6 +9230,7 @@
       "id": "nestjs",
       "label": "NestJS 12",
       "dataLayer": "TypeORM 1.1 on node-postgres",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -9424,68 +9436,69 @@
       "id": "netscript",
       "label": "NetScript 0.0.11",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Deno",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
       "cpu": "1",
       "cohort": "cohort-20261215T2003",
       "stage": "screening",
-      "count": 2,
+      "count": 1,
       "values": {
         "throughput64Rps": [
-          2373.3,
-          2372.5,
+          2374,
+          2374,
           2374
         ],
         "answersInWindowAt64Connections": [
-          47465,
-          47450,
+          47480,
+          47480,
           47480
         ],
         "idleCpuPctOfOneCore": [
-          0.024512,
           0.023882,
-          0.025142
+          0.023882,
+          0.023882
         ],
         "p50MsAt64Connections": [
-          22.767,
-          22.751,
+          22.783,
+          22.783,
           22.783
         ],
         "p99MsAt64Connections": [
-          80.255,
-          78.655,
+          81.855,
+          81.855,
           81.855
         ],
         "p50MsAt50Rps": [
-          2.302,
-          2.289,
+          2.315,
+          2.315,
           2.315
         ],
         "p99MsAt50Rps": [
-          4.777,
-          4.291,
+          5.263,
+          5.263,
           5.263
         ],
         "p50MsAt200Rps": [
-          2.083,
           2.079,
-          2.087
+          2.079,
+          2.079
         ],
         "p99MsAt200Rps": [
-          5.971,
-          5.687,
+          6.255,
+          6.255,
           6.255
         ],
         "coldReadyMs": [
-          482.5,
-          450,
+          515,
+          515,
           515
         ],
         "warmReadyMs": [
-          368.5,
           365,
-          372
+          365,
+          365
         ],
         "starts.coldMs": [
           414,
@@ -9498,29 +9511,29 @@
           793
         ],
         "capacityRps": [
-          1893,
-          1707,
+          2079,
+          2079,
           2079
         ],
         "cpuMsPerRequestAt50Rps.deployment": [
-          1.1538,
-          1.1267,
+          1.1809,
+          1.1809,
           1.1809
         ],
         "cpuMsPerRequestAt50Rps.withRedis": [
-          1.1538,
-          1.1267,
+          1.1809,
+          1.1809,
           1.1809
         ],
         "cpuMsPerRequestAt50Rps.total": [
-          1.7497,
           1.7405,
-          1.7589
+          1.7405,
+          1.7405
         ],
         "cpuMsPerRequestAt50Rps.db": [
-          0.59593,
           0.55961,
-          0.63224
+          0.55961,
+          0.55961
         ],
         "cpuMsPerRequestAt50Rps.redis": [
           0,
@@ -9533,8 +9546,8 @@
           0
         ],
         "cpuMsPerRequestAt50Rps.window": [
-          1.1538,
-          1.1267,
+          1.1809,
+          1.1809,
           1.1809
         ],
         "cpuMsPerRequestAt50Rps.tail": [
@@ -9543,24 +9556,24 @@
           0
         ],
         "cpuMsPerRequestAt200Rps.deployment": [
-          1.0619,
-          1.0589,
+          1.065,
+          1.065,
           1.065
         ],
         "cpuMsPerRequestAt200Rps.withRedis": [
-          1.0619,
-          1.0589,
+          1.065,
+          1.065,
           1.065
         ],
         "cpuMsPerRequestAt200Rps.total": [
-          1.5696,
-          1.5668,
+          1.5723,
+          1.5723,
           1.5723
         ],
         "cpuMsPerRequestAt200Rps.db": [
-          0.50763,
           0.5073,
-          0.50795
+          0.5073,
+          0.5073
         ],
         "cpuMsPerRequestAt200Rps.redis": [
           0,
@@ -9573,8 +9586,8 @@
           0
         ],
         "cpuMsPerRequestAt200Rps.window": [
-          1.0619,
-          1.0589,
+          1.065,
+          1.065,
           1.065
         ],
         "cpuMsPerRequestAt200Rps.tail": [
@@ -9583,33 +9596,33 @@
           0
         ],
         "idleMemoryBytes.deployment": [
-          88365000,
-          87142000,
+          89588000,
+          89588000,
           89588000
         ],
         "idleMemoryBytes.withRedis": [
-          88365000,
-          87142000,
+          89588000,
+          89588000,
           89588000
         ],
         "idleMemoryBytes.total": [
-          265830000,
-          264470000,
+          267190000,
+          267190000,
           267190000
         ],
         "peakMemoryBytes.deployment": [
-          254370000,
-          230590000,
+          278150000,
+          278150000,
           278150000
         ],
         "peakMemoryBytes.withRedis": [
-          254370000,
-          230590000,
+          278150000,
+          278150000,
           278150000
         ],
         "peakMemoryBytes.total": [
-          510850000,
-          486920000,
+          534790000,
+          534790000,
           534790000
         ],
         "imageBytes.deployment": [
@@ -9634,473 +9647,74 @@
       "id": "netscript",
       "label": "NetScript 0.0.11",
       "dataLayer": "Prisma 7.10.1 (relation join)",
-      "driverOnly": false,
-      "variant": "default",
-      "mode": "raw",
-      "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          4498.9,
-          4498.9,
-          4498.9
-        ],
-        "answersInWindowAt64Connections": [
-          89977,
-          89977,
-          89977
-        ],
-        "idleCpuPctOfOneCore": [
-          0.026691,
-          0.026691,
-          0.026691
-        ],
-        "p50MsAt64Connections": [
-          12.127,
-          12.127,
-          12.127
-        ],
-        "p99MsAt64Connections": [
-          44.831,
-          44.831,
-          44.831
-        ],
-        "p50MsAt50Rps": [
-          2.237,
-          2.237,
-          2.237
-        ],
-        "p99MsAt50Rps": [
-          4.843,
-          4.843,
-          4.843
-        ],
-        "p50MsAt200Rps": [
-          2.187,
-          2.187,
-          2.187
-        ],
-        "p99MsAt200Rps": [
-          4.675,
-          4.675,
-          4.675
-        ],
-        "coldReadyMs": [
-          630,
-          630,
-          630
-        ],
-        "warmReadyMs": [
-          380,
-          380,
-          380
-        ],
-        "capacityRps": [
-          3236,
-          3236,
-          3236
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          1.204,
-          1.204,
-          1.204
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          1.204,
-          1.204,
-          1.204
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          1.9226,
-          1.9226,
-          1.9226
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.71865,
-          0.71865,
-          0.71865
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          1.204,
-          1.204,
-          1.204
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          1.1769,
-          1.1769,
-          1.1769
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          1.1769,
-          1.1769,
-          1.1769
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          1.7083,
-          1.7083,
-          1.7083
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.53139,
-          0.53139,
-          0.53139
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          1.1769,
-          1.1769,
-          1.1769
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "idleMemoryBytes.deployment": [
-          198990000,
-          198990000,
-          198990000
-        ],
-        "idleMemoryBytes.withRedis": [
-          198990000,
-          198990000,
-          198990000
-        ],
-        "idleMemoryBytes.total": [
-          376140000,
-          376140000,
-          376140000
-        ],
-        "peakMemoryBytes.deployment": [
-          471530000,
-          471530000,
-          471530000
-        ],
-        "peakMemoryBytes.withRedis": [
-          471530000,
-          471530000,
-          471530000
-        ],
-        "peakMemoryBytes.total": [
-          730080000,
-          730080000,
-          730080000
-        ],
-        "imageBytes.deployment": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.withRedis": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.total": [
-          664320000,
-          664320000,
-          664320000
-        ]
-      },
-      "sql": 1.58
-    },
-    {
-      "id": "netscript",
-      "label": "NetScript 0.0.11",
-      "dataLayer": "Prisma 7.10.1 (relation join)",
-      "driverOnly": false,
-      "variant": "default",
-      "mode": "raw",
-      "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          4692.6,
-          4692.6,
-          4692.6
-        ],
-        "answersInWindowAt64Connections": [
-          93852,
-          93852,
-          93852
-        ],
-        "idleCpuPctOfOneCore": [
-          0.018462,
-          0.018462,
-          0.018462
-        ],
-        "p50MsAt64Connections": [
-          11.615,
-          11.615,
-          11.615
-        ],
-        "p99MsAt64Connections": [
-          39.807,
-          39.807,
-          39.807
-        ],
-        "p50MsAt50Rps": [
-          2.305,
-          2.305,
-          2.305
-        ],
-        "p99MsAt50Rps": [
-          4.283,
-          4.283,
-          4.283
-        ],
-        "p50MsAt200Rps": [
-          2.121,
-          2.121,
-          2.121
-        ],
-        "p99MsAt200Rps": [
-          3.735,
-          3.735,
-          3.735
-        ],
-        "coldReadyMs": [
-          666,
-          666,
-          666
-        ],
-        "warmReadyMs": [
-          479,
-          479,
-          479
-        ],
-        "capacityRps": [
-          4617,
-          4617,
-          4617
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          1.4921,
-          1.4921,
-          1.4921
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          1.4921,
-          1.4921,
-          1.4921
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          2.1288,
-          2.1288,
-          2.1288
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.63673,
-          0.63673,
-          0.63673
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          1.4921,
-          1.4921,
-          1.4921
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          1.1685,
-          1.1685,
-          1.1685
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          1.1685,
-          1.1685,
-          1.1685
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          1.6815,
-          1.6815,
-          1.6815
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.51304,
-          0.51304,
-          0.51304
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          1.1685,
-          1.1685,
-          1.1685
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "idleMemoryBytes.deployment": [
-          320670000,
-          320670000,
-          320670000
-        ],
-        "idleMemoryBytes.withRedis": [
-          320670000,
-          320670000,
-          320670000
-        ],
-        "idleMemoryBytes.total": [
-          498050000,
-          498050000,
-          498050000
-        ],
-        "peakMemoryBytes.deployment": [
-          885920000,
-          885920000,
-          885920000
-        ],
-        "peakMemoryBytes.withRedis": [
-          885920000,
-          885920000,
-          885920000
-        ],
-        "peakMemoryBytes.total": [
-          1143300000,
-          1143300000,
-          1143300000
-        ],
-        "imageBytes.deployment": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.withRedis": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.total": [
-          664320000,
-          664320000,
-          664320000
-        ]
-      },
-      "sql": 1.58
-    },
-    {
-      "id": "netscript",
-      "label": "NetScript 0.0.11",
-      "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Deno",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
       "cpu": "1",
       "cohort": "cohort-20261215T2003",
       "stage": "screening",
-      "count": 2,
+      "count": 1,
       "values": {
         "throughput64Rps": [
-          718,
           693.5,
-          742.5
+          693.5,
+          693.5
         ],
         "answersInWindowAt64Connections": [
-          14360,
           13870,
-          14850
+          13870,
+          13870
         ],
         "idleCpuPctOfOneCore": [
-          3.9448,
-          3.8824,
+          4.0071,
+          4.0071,
           4.0071
         ],
         "p50MsAt64Connections": [
-          69.567,
-          67.775,
+          71.359,
+          71.359,
           71.359
         ],
         "p99MsAt64Connections": [
-          236.86,
-          222.46,
+          251.26,
+          251.26,
           251.26
         ],
         "p50MsAt50Rps": [
-          3.388,
-          3.365,
+          3.411,
+          3.411,
           3.411
         ],
         "p99MsAt50Rps": [
-          10.251,
           9.511,
-          10.991
+          9.511,
+          9.511
         ],
         "p50MsAt200Rps": [
-          2.951,
-          2.709,
+          3.193,
+          3.193,
           3.193
         ],
         "p99MsAt200Rps": [
-          35.975,
-          27.215,
+          44.735,
+          44.735,
           44.735
         ],
         "coldReadyMs": [
-          756.5,
-          725,
+          788,
+          788,
           788
         ],
         "warmReadyMs": [
-          709.5,
           691,
-          728
+          691,
+          691
         ],
         "cacheHitRatioAt200Rps": [
-          0.65458,
           0.65441,
-          0.65475
+          0.65441,
+          0.65441
         ],
         "starts.coldMs": [
           697,
@@ -10113,529 +9727,119 @@
           1141
         ],
         "capacityRps": [
-          371.5,
           234,
-          509
+          234,
+          234
         ],
         "cpuMsPerRequestAt50Rps.deployment": [
-          3.3538,
-          3.3365,
+          3.3711,
+          3.3711,
           3.3711
         ],
         "cpuMsPerRequestAt50Rps.withRedis": [
-          3.5726,
-          3.5567,
+          3.5886,
+          3.5886,
           3.5886
         ],
         "cpuMsPerRequestAt50Rps.total": [
-          4.8749,
-          4.8736,
+          4.8762,
+          4.8762,
           4.8762
         ],
         "cpuMsPerRequestAt50Rps.db": [
-          1.2797,
           1.265,
-          1.2943
+          1.265,
+          1.265
         ],
         "cpuMsPerRequestAt50Rps.redis": [
-          0.2188,
           0.21745,
-          0.22015
+          0.21745,
+          0.21745
         ],
         "cpuMsPerRequestAt50Rps.otel": [
-          0.022593,
           0.022543,
-          0.022643
+          0.022543,
+          0.022543
         ],
         "cpuMsPerRequestAt50Rps.window": [
-          3.1372,
           3.129,
-          3.1453
+          3.129,
+          3.129
         ],
         "cpuMsPerRequestAt50Rps.tail": [
-          0.21663,
-          0.19116,
+          0.24211,
+          0.24211,
           0.24211
         ],
         "cpuMsPerRequestAt200Rps.deployment": [
-          2.4566,
-          2.2259,
+          2.6873,
+          2.6873,
           2.6873
         ],
         "cpuMsPerRequestAt200Rps.withRedis": [
-          2.5825,
-          2.3482,
+          2.8169,
+          2.8169,
           2.8169
         ],
         "cpuMsPerRequestAt200Rps.total": [
-          3.3275,
-          3.0656,
+          3.5895,
+          3.5895,
           3.5895
         ],
         "cpuMsPerRequestAt200Rps.db": [
-          0.73334,
-          0.70568,
+          0.76099,
+          0.76099,
           0.76099
         ],
         "cpuMsPerRequestAt200Rps.redis": [
-          0.12594,
-          0.12227,
+          0.12961,
+          0.12961,
           0.12961
         ],
         "cpuMsPerRequestAt200Rps.otel": [
-          0.011645,
           0.011576,
-          0.011713
+          0.011576,
+          0.011576
         ],
         "cpuMsPerRequestAt200Rps.window": [
-          2.4132,
-          2.1831,
+          2.6434,
+          2.6434,
           2.6434
         ],
         "cpuMsPerRequestAt200Rps.tail": [
-          0.043379,
-          0.042825,
+          0.043932,
+          0.043932,
           0.043932
         ],
         "idleMemoryBytes.deployment": [
-          215090000,
-          214680000,
+          215500000,
+          215500000,
           215500000
         ],
         "idleMemoryBytes.withRedis": [
-          224100000,
-          223700000,
+          224500000,
+          224500000,
           224500000
         ],
         "idleMemoryBytes.total": [
-          451490000,
-          449990000,
+          452980000,
+          452980000,
           452980000
         ],
         "peakMemoryBytes.deployment": [
-          386300000,
-          382260000,
+          390340000,
+          390340000,
           390340000
         ],
         "peakMemoryBytes.withRedis": [
-          396460000,
-          392250000,
+          400660000,
+          400660000,
           400660000
         ],
         "peakMemoryBytes.total": [
-          741690000,
-          736590000,
+          746790000,
+          746790000,
           746790000
-        ],
-        "imageBytes.deployment": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.withRedis": [
-          230040000,
-          230040000,
-          230040000
-        ],
-        "imageBytes.total": [
-          1116900000,
-          1116900000,
-          1116900000
-        ]
-      },
-      "sql": 7.36
-    },
-    {
-      "id": "netscript",
-      "label": "NetScript 0.0.11",
-      "dataLayer": "Prisma 7.10.1 (relation join)",
-      "driverOnly": false,
-      "variant": "default",
-      "mode": "batteries",
-      "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          1504.8,
-          1504.8,
-          1504.8
-        ],
-        "answersInWindowAt64Connections": [
-          30097,
-          30097,
-          30097
-        ],
-        "idleCpuPctOfOneCore": [
-          3.9389,
-          3.9389,
-          3.9389
-        ],
-        "p50MsAt64Connections": [
-          30.847,
-          30.847,
-          30.847
-        ],
-        "p99MsAt64Connections": [
-          168.45,
-          168.45,
-          168.45
-        ],
-        "p50MsAt50Rps": [
-          3.821,
-          3.821,
-          3.821
-        ],
-        "p99MsAt50Rps": [
-          12.535,
-          12.535,
-          12.535
-        ],
-        "p50MsAt200Rps": [
-          3.113,
-          3.113,
-          3.113
-        ],
-        "p99MsAt200Rps": [
-          14.735,
-          14.735,
-          14.735
-        ],
-        "coldReadyMs": [
-          686,
-          686,
-          686
-        ],
-        "warmReadyMs": [
-          630,
-          630,
-          630
-        ],
-        "cacheHitRatioAt200Rps": [
-          0.65475,
-          0.65475,
-          0.65475
-        ],
-        "capacityRps": [
-          583,
-          583,
-          583
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          4.3237,
-          4.3237,
-          4.3237
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          4.5437,
-          4.5437,
-          4.5437
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          5.8228,
-          5.8228,
-          5.8228
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          1.2551,
-          1.2551,
-          1.2551
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0.22002,
-          0.22002,
-          0.22002
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0.023985,
-          0.023985,
-          0.023985
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          4.1376,
-          4.1376,
-          4.1376
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0.18614,
-          0.18614,
-          0.18614
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          2.9219,
-          2.9219,
-          2.9219
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          3.05,
-          3.05,
-          3.05
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          3.8121,
-          3.8121,
-          3.8121
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.75047,
-          0.75047,
-          0.75047
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0.12809,
-          0.12809,
-          0.12809
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0.011585,
-          0.011585,
-          0.011585
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          2.8613,
-          2.8613,
-          2.8613
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0.060609,
-          0.060609,
-          0.060609
-        ],
-        "idleMemoryBytes.deployment": [
-          396040000,
-          396040000,
-          396040000
-        ],
-        "idleMemoryBytes.withRedis": [
-          407060000,
-          407060000,
-          407060000
-        ],
-        "idleMemoryBytes.total": [
-          635450000,
-          635450000,
-          635450000
-        ],
-        "peakMemoryBytes.deployment": [
-          681740000,
-          681740000,
-          681740000
-        ],
-        "peakMemoryBytes.withRedis": [
-          694510000,
-          694510000,
-          694510000
-        ],
-        "peakMemoryBytes.total": [
-          1070600000,
-          1070600000,
-          1070600000
-        ],
-        "imageBytes.deployment": [
-          190480000,
-          190480000,
-          190480000
-        ],
-        "imageBytes.withRedis": [
-          230040000,
-          230040000,
-          230040000
-        ],
-        "imageBytes.total": [
-          1116900000,
-          1116900000,
-          1116900000
-        ]
-      },
-      "sql": 7.36
-    },
-    {
-      "id": "netscript",
-      "label": "NetScript 0.0.11",
-      "dataLayer": "Prisma 7.10.1 (relation join)",
-      "driverOnly": false,
-      "variant": "default",
-      "mode": "batteries",
-      "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          1685.1,
-          1685.1,
-          1685.1
-        ],
-        "answersInWindowAt64Connections": [
-          33702,
-          33702,
-          33702
-        ],
-        "idleCpuPctOfOneCore": [
-          3.9774,
-          3.9774,
-          3.9774
-        ],
-        "p50MsAt64Connections": [
-          27.855,
-          27.855,
-          27.855
-        ],
-        "p99MsAt64Connections": [
-          132.35,
-          132.35,
-          132.35
-        ],
-        "p50MsAt50Rps": [
-          3.477,
-          3.477,
-          3.477
-        ],
-        "p99MsAt50Rps": [
-          8.599,
-          8.599,
-          8.599
-        ],
-        "p50MsAt200Rps": [
-          3.109,
-          3.109,
-          3.109
-        ],
-        "p99MsAt200Rps": [
-          10.023,
-          10.023,
-          10.023
-        ],
-        "coldReadyMs": [
-          791,
-          791,
-          791
-        ],
-        "warmReadyMs": [
-          783,
-          783,
-          783
-        ],
-        "cacheHitRatioAt200Rps": [
-          0.65475,
-          0.65475,
-          0.65475
-        ],
-        "capacityRps": [
-          911,
-          911,
-          911
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          3.8737,
-          3.8737,
-          3.8737
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          4.0949,
-          4.0949,
-          4.0949
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          5.4254,
-          5.4254,
-          5.4254
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          1.2958,
-          1.2958,
-          1.2958
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0.22115,
-          0.22115,
-          0.22115
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0.034634,
-          0.034634,
-          0.034634
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          3.6808,
-          3.6808,
-          3.6808
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0.19299,
-          0.19299,
-          0.19299
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          3.1382,
-          3.1382,
-          3.1382
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          3.2719,
-          3.2719,
-          3.2719
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          4.0753,
-          4.0753,
-          4.0753
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.79188,
-          0.79188,
-          0.79188
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0.13369,
-          0.13369,
-          0.13369
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0.011506,
-          0.011506,
-          0.011506
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          3.0591,
-          3.0591,
-          3.0591
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0.079068,
-          0.079068,
-          0.079068
-        ],
-        "idleMemoryBytes.deployment": [
-          560480000,
-          560480000,
-          560480000
-        ],
-        "idleMemoryBytes.withRedis": [
-          569510000,
-          569510000,
-          569510000
-        ],
-        "idleMemoryBytes.total": [
-          798450000,
-          798450000,
-          798450000
-        ],
-        "peakMemoryBytes.deployment": [
-          1098800000,
-          1098800000,
-          1098800000
-        ],
-        "peakMemoryBytes.withRedis": [
-          1109800000,
-          1109800000,
-          1109800000
-        ],
-        "peakMemoryBytes.total": [
-          1487200000,
-          1487200000,
-          1487200000
         ],
         "imageBytes.deployment": [
           190480000,
@@ -10659,6 +9863,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -10859,6 +10064,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -11059,6 +10265,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "raw",
@@ -11259,6 +10466,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -11412,6 +10620,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -11617,6 +10826,7 @@
       "id": "nextjs",
       "label": "Next.js 16",
       "dataLayer": "Prisma 7.10.1 (relation join)",
+      "runtime": "Node.js",
       "driverOnly": false,
       "variant": "default",
       "mode": "batteries",
@@ -13032,1489 +12242,453 @@
         ]
       },
       "sql": 8.56
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "raw",
-      "cpu": "1",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          7428,
-          7428,
-          7428
-        ],
-        "warmReadyMs": [
-          6991,
-          6991,
-          6991
-        ],
-        "imageBytes.deployment": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.withRedis": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.total": [
-          862890000,
-          862890000,
-          862890000
-        ]
-      },
-      "retesting": true
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "raw",
-      "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          4080,
-          4080,
-          4080
-        ],
-        "warmReadyMs": [
-          3932,
-          3932,
-          3932
-        ],
-        "imageBytes.deployment": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.withRedis": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.total": [
-          862890000,
-          862890000,
-          862890000
-        ]
-      },
-      "retesting": true
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "raw",
-      "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          4136,
-          4136,
-          4136
-        ],
-        "warmReadyMs": [
-          4108,
-          4108,
-          4108
-        ],
-        "imageBytes.deployment": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.withRedis": [
-          389040000,
-          389040000,
-          389040000
-        ],
-        "imageBytes.total": [
-          862890000,
-          862890000,
-          862890000
-        ]
-      },
-      "retesting": true
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "batteries",
-      "cpu": "1",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          22600,
-          22600,
-          22600
-        ],
-        "warmReadyMs": [
-          22560,
-          22560,
-          22560
-        ],
-        "imageBytes.deployment": [
-          415700000,
-          415700000,
-          415700000
-        ],
-        "imageBytes.withRedis": [
-          455260000,
-          455260000,
-          455260000
-        ],
-        "imageBytes.total": [
-          1342100000,
-          1342100000,
-          1342100000
-        ]
-      },
-      "retesting": true
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "batteries",
-      "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          11098,
-          11098,
-          11098
-        ],
-        "warmReadyMs": [
-          9713,
-          9713,
-          9713
-        ],
-        "imageBytes.deployment": [
-          415700000,
-          415700000,
-          415700000
-        ],
-        "imageBytes.withRedis": [
-          455260000,
-          455260000,
-          455260000
-        ],
-        "imageBytes.total": [
-          1342100000,
-          1342100000,
-          1342100000
-        ]
-      },
-      "retesting": true
-    },
-    {
-      "id": "spring",
-      "label": "Spring Boot 4.2 MVC",
-      "dataLayer": "Spring Data JPA (Hibernate)",
-      "driverOnly": false,
-      "startupNote": "Spring Boot used an extracted JAR on a standard JRE. Class data sharing or an AOT cache could shorten startup. Neither was enabled.",
-      "variant": "default",
-      "mode": "batteries",
-      "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "coldReadyMs": [
-          9222,
-          9222,
-          9222
-        ],
-        "warmReadyMs": [
-          8913,
-          8913,
-          8913
-        ],
-        "imageBytes.deployment": [
-          415700000,
-          415700000,
-          415700000
-        ],
-        "imageBytes.withRedis": [
-          455260000,
-          455260000,
-          455260000
-        ],
-        "imageBytes.total": [
-          1342100000,
-          1342100000,
-          1342100000
-        ]
-      },
-      "retesting": true
     }
   ],
-  "preview": [
+  "preview": [],
+  "pending": [
     {
-      "id": "netscript-preview",
-      "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
-      "variant": "preview",
-      "mode": "raw",
-      "cpu": "1",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          4236.6,
-          4236.6,
-          4236.6
-        ],
-        "answersInWindowAt64Connections": [
-          84732,
-          84732,
-          84732
-        ],
-        "idleCpuPctOfOneCore": [
-          0.00076975,
-          0.00076975,
-          0.00076975
-        ],
-        "p50MsAt64Connections": [
-          13.167,
-          13.167,
-          13.167
-        ],
-        "p99MsAt64Connections": [
-          44.415,
-          44.415,
-          44.415
-        ],
-        "p50MsAt50Rps": [
-          1.878,
-          1.878,
-          1.878
-        ],
-        "p99MsAt50Rps": [
-          4.543,
-          4.543,
-          4.543
-        ],
-        "p50MsAt200Rps": [
-          1.677,
-          1.677,
-          1.677
-        ],
-        "p99MsAt200Rps": [
-          7.535,
-          7.535,
-          7.535
-        ],
-        "coldReadyMs": [
-          390,
-          390,
-          390
-        ],
-        "warmReadyMs": [
-          251,
-          251,
-          251
-        ],
-        "starts.coldMs": [
-          344.5,
-          312,
-          782
-        ],
-        "starts.warmMs": [
-          270,
-          243,
-          436
-        ],
-        "capacityRps": [
-          2531,
-          2531,
-          2531
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          0.88568,
-          0.88568,
-          0.88568
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          0.88568,
-          0.88568,
-          0.88568
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          1.3996,
-          1.3996,
-          1.3996
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.5139,
-          0.5139,
-          0.5139
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          0.88568,
-          0.88568,
-          0.88568
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          0.79412,
-          0.79412,
-          0.79412
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          0.79412,
-          0.79412,
-          0.79412
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          1.1371,
-          1.1371,
-          1.1371
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.34295,
-          0.34295,
-          0.34295
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          0.79412,
-          0.79412,
-          0.79412
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "idleMemoryBytes.deployment": [
-          53228000,
-          53228000,
-          53228000
-        ],
-        "idleMemoryBytes.withRedis": [
-          53228000,
-          53228000,
-          53228000
-        ],
-        "idleMemoryBytes.total": [
-          232400000,
-          232400000,
-          232400000
-        ],
-        "peakMemoryBytes.deployment": [
-          172680000,
-          172680000,
-          172680000
-        ],
-        "peakMemoryBytes.withRedis": [
-          172680000,
-          172680000,
-          172680000
-        ],
-        "peakMemoryBytes.total": [
-          437110000,
-          437110000,
-          437110000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.total": [
-          659750000,
-          659750000,
-          659750000
-        ]
-      },
-      "sql": 1.19
-    },
-    {
-      "id": "netscript-preview",
-      "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
-      "variant": "preview",
+      "id": "netscript",
+      "label": "NetScript 0.0.11",
       "mode": "raw",
       "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          7323.6,
-          7323.6,
-          7323.6
-        ],
-        "answersInWindowAt64Connections": [
-          146470,
-          146470,
-          146470
-        ],
-        "idleCpuPctOfOneCore": [
-          0.00079969,
-          0.00079969,
-          0.00079969
-        ],
-        "p50MsAt64Connections": [
-          7.623,
-          7.623,
-          7.623
-        ],
-        "p99MsAt64Connections": [
-          36.351,
-          36.351,
-          36.351
-        ],
-        "p50MsAt50Rps": [
-          1.855,
-          1.855,
-          1.855
-        ],
-        "p99MsAt50Rps": [
-          3.183,
-          3.183,
-          3.183
-        ],
-        "p50MsAt200Rps": [
-          1.867,
-          1.867,
-          1.867
-        ],
-        "p99MsAt200Rps": [
-          4.351,
-          4.351,
-          4.351
-        ],
-        "coldReadyMs": [
-          424,
-          424,
-          424
-        ],
-        "warmReadyMs": [
-          321,
-          321,
-          321
-        ],
-        "capacityRps": [
-          7047,
-          7047,
-          7047
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          1.0393,
-          1.0393,
-          1.0393
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          1.0393,
-          1.0393,
-          1.0393
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          1.4466,
-          1.4466,
-          1.4466
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.4073,
-          0.4073,
-          0.4073
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          1.0393,
-          1.0393,
-          1.0393
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          1.0476,
-          1.0476,
-          1.0476
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          1.0476,
-          1.0476,
-          1.0476
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          1.4285,
-          1.4285,
-          1.4285
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.38085,
-          0.38085,
-          0.38085
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          1.0476,
-          1.0476,
-          1.0476
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "idleMemoryBytes.deployment": [
-          142980000,
-          142980000,
-          142980000
-        ],
-        "idleMemoryBytes.withRedis": [
-          142980000,
-          142980000,
-          142980000
-        ],
-        "idleMemoryBytes.total": [
-          322160000,
-          322160000,
-          322160000
-        ],
-        "peakMemoryBytes.deployment": [
-          321840000,
-          321840000,
-          321840000
-        ],
-        "peakMemoryBytes.withRedis": [
-          321840000,
-          321840000,
-          321840000
-        ],
-        "peakMemoryBytes.total": [
-          584750000,
-          584750000,
-          584750000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.total": [
-          659750000,
-          659750000,
-          659750000
-        ]
-      },
-      "sql": 1.19
+      "variant": "default",
+      "runtime": "Deno",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
     },
     {
-      "id": "netscript-preview",
-      "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
-      "variant": "preview",
+      "id": "netscript",
+      "label": "NetScript 0.0.11",
       "mode": "raw",
       "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          9513.8,
-          9513.8,
-          9513.8
-        ],
-        "answersInWindowAt64Connections": [
-          190280,
-          190280,
-          190280
-        ],
-        "idleCpuPctOfOneCore": [
-          0.00081979,
-          0.00081979,
-          0.00081979
-        ],
-        "p50MsAt64Connections": [
-          5.943,
-          5.943,
-          5.943
-        ],
-        "p99MsAt64Connections": [
-          20.463,
-          20.463,
-          20.463
-        ],
-        "p50MsAt50Rps": [
-          1.854,
-          1.854,
-          1.854
-        ],
-        "p99MsAt50Rps": [
-          3.093,
-          3.093,
-          3.093
-        ],
-        "p50MsAt200Rps": [
-          1.601,
-          1.601,
-          1.601
-        ],
-        "p99MsAt200Rps": [
-          3.057,
-          3.057,
-          3.057
-        ],
-        "coldReadyMs": [
-          573,
-          573,
-          573
-        ],
-        "warmReadyMs": [
-          733,
-          733,
-          733
-        ],
-        "capacityRps": [
-          7233,
-          7233,
-          7233
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          1.1727,
-          1.1727,
-          1.1727
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          1.1727,
-          1.1727,
-          1.1727
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          1.5836,
-          1.5836,
-          1.5836
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.41089,
-          0.41089,
-          0.41089
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          1.1727,
-          1.1727,
-          1.1727
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          0.91006,
-          0.91006,
-          0.91006
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          0.91006,
-          0.91006,
-          0.91006
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          1.2641,
-          1.2641,
-          1.2641
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.35402,
-          0.35402,
-          0.35402
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0,
-          0,
-          0
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          0.91006,
-          0.91006,
-          0.91006
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0,
-          0,
-          0
-        ],
-        "idleMemoryBytes.deployment": [
-          248210000,
-          248210000,
-          248210000
-        ],
-        "idleMemoryBytes.withRedis": [
-          248210000,
-          248210000,
-          248210000
-        ],
-        "idleMemoryBytes.total": [
-          427220000,
-          427220000,
-          427220000
-        ],
-        "peakMemoryBytes.deployment": [
-          620360000,
-          620360000,
-          620360000
-        ],
-        "peakMemoryBytes.withRedis": [
-          620360000,
-          620360000,
-          620360000
-        ],
-        "peakMemoryBytes.total": [
-          884310000,
-          884310000,
-          884310000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.total": [
-          659750000,
-          659750000,
-          659750000
-        ]
-      },
-      "sql": 1.19
+      "variant": "default",
+      "runtime": "Deno",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
     },
     {
-      "id": "netscript-preview",
-      "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
-      "variant": "preview",
-      "mode": "batteries",
-      "cpu": "1",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          1131.3,
-          1131.3,
-          1131.3
-        ],
-        "answersInWindowAt64Connections": [
-          22626,
-          22626,
-          22626
-        ],
-        "idleCpuPctOfOneCore": [
-          2.3282,
-          2.3282,
-          2.3282
-        ],
-        "p50MsAt64Connections": [
-          43.839,
-          43.839,
-          43.839
-        ],
-        "p99MsAt64Connections": [
-          170.24,
-          170.24,
-          170.24
-        ],
-        "p50MsAt50Rps": [
-          3.423,
-          3.423,
-          3.423
-        ],
-        "p99MsAt50Rps": [
-          15.127,
-          15.127,
-          15.127
-        ],
-        "p50MsAt200Rps": [
-          2.605,
-          2.605,
-          2.605
-        ],
-        "p99MsAt200Rps": [
-          20.543,
-          20.543,
-          20.543
-        ],
-        "coldReadyMs": [
-          580,
-          580,
-          580
-        ],
-        "warmReadyMs": [
-          533,
-          533,
-          533
-        ],
-        "cacheHitRatioAt200Rps": [
-          0.65441,
-          0.65441,
-          0.65441
-        ],
-        "starts.coldMs": [
-          555,
-          428,
-          663
-        ],
-        "starts.warmMs": [
-          559.5,
-          367,
-          618
-        ],
-        "capacityRps": [
-          589,
-          589,
-          589
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          3.2283,
-          3.2283,
-          3.2283
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          3.4557,
-          3.4557,
-          3.4557
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          4.5222,
-          4.5222,
-          4.5222
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          1.051,
-          1.051,
-          1.051
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0.22746,
-          0.22746,
-          0.22746
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0.015537,
-          0.015537,
-          0.015537
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          3.1307,
-          3.1307,
-          3.1307
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0.097566,
-          0.097566,
-          0.097566
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          2.0407,
-          2.0407,
-          2.0407
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          2.1718,
-          2.1718,
-          2.1718
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          2.8106,
-          2.8106,
-          2.8106
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.63328,
-          0.63328,
-          0.63328
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0.13115,
-          0.13115,
-          0.13115
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0.0055505,
-          0.0055505,
-          0.0055505
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          2.0074,
-          2.0074,
-          2.0074
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0.033292,
-          0.033292,
-          0.033292
-        ],
-        "idleMemoryBytes.deployment": [
-          160630000,
-          160630000,
-          160630000
-        ],
-        "idleMemoryBytes.withRedis": [
-          169640000,
-          169640000,
-          169640000
-        ],
-        "idleMemoryBytes.total": [
-          397550000,
-          397550000,
-          397550000
-        ],
-        "peakMemoryBytes.deployment": [
-          334700000,
-          334700000,
-          334700000
-        ],
-        "peakMemoryBytes.withRedis": [
-          345030000,
-          345030000,
-          345030000
-        ],
-        "peakMemoryBytes.total": [
-          696480000,
-          696480000,
-          696480000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          225470000,
-          225470000,
-          225470000
-        ],
-        "imageBytes.total": [
-          1112300000,
-          1112300000,
-          1112300000
-        ]
-      },
-      "sql": 6.13
-    },
-    {
-      "id": "netscript-preview",
-      "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
-      "variant": "preview",
+      "id": "netscript",
+      "label": "NetScript 0.0.11",
       "mode": "batteries",
       "cpu": "2",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          2225.2,
-          2225.2,
-          2225.2
-        ],
-        "answersInWindowAt64Connections": [
-          44504,
-          44504,
-          44504
-        ],
-        "idleCpuPctOfOneCore": [
-          2.4214,
-          2.4214,
-          2.4214
-        ],
-        "p50MsAt64Connections": [
-          20.895,
-          20.895,
-          20.895
-        ],
-        "p99MsAt64Connections": [
-          108.99,
-          108.99,
-          108.99
-        ],
-        "p50MsAt50Rps": [
-          3.165,
-          3.165,
-          3.165
-        ],
-        "p99MsAt50Rps": [
-          9.087,
-          9.087,
-          9.087
-        ],
-        "p50MsAt200Rps": [
-          2.675,
-          2.675,
-          2.675
-        ],
-        "p99MsAt200Rps": [
-          12.455,
-          12.455,
-          12.455
-        ],
-        "coldReadyMs": [
-          619,
-          619,
-          619
-        ],
-        "warmReadyMs": [
-          512,
-          512,
-          512
-        ],
-        "cacheHitRatioAt200Rps": [
-          0.65475,
-          0.65475,
-          0.65475
-        ],
-        "capacityRps": [
-          917,
-          917,
-          917
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          3.2777,
-          3.2777,
-          3.2777
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          3.4984,
-          3.4984,
-          3.4984
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          4.6936,
-          4.6936,
-          4.6936
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          1.1777,
-          1.1777,
-          1.1777
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0.22076,
-          0.22076,
-          0.22076
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0.017454,
-          0.017454,
-          0.017454
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          3.1614,
-          3.1614,
-          3.1614
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0.11626,
-          0.11626,
-          0.11626
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          2.3536,
-          2.3536,
-          2.3536
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          2.4881,
-          2.4881,
-          2.4881
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          3.1507,
-          3.1507,
-          3.1507
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.65693,
-          0.65693,
-          0.65693
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0.13451,
-          0.13451,
-          0.13451
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0.0056425,
-          0.0056425,
-          0.0056425
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          2.2982,
-          2.2982,
-          2.2982
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0.055345,
-          0.055345,
-          0.055345
-        ],
-        "idleMemoryBytes.deployment": [
-          298030000,
-          298030000,
-          298030000
-        ],
-        "idleMemoryBytes.withRedis": [
-          307050000,
-          307050000,
-          307050000
-        ],
-        "idleMemoryBytes.total": [
-          535290000,
-          535290000,
-          535290000
-        ],
-        "peakMemoryBytes.deployment": [
-          622860000,
-          622860000,
-          622860000
-        ],
-        "peakMemoryBytes.withRedis": [
-          633790000,
-          633790000,
-          633790000
-        ],
-        "peakMemoryBytes.total": [
-          1024900000,
-          1024900000,
-          1024900000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          225470000,
-          225470000,
-          225470000
-        ],
-        "imageBytes.total": [
-          1112300000,
-          1112300000,
-          1112300000
-        ]
-      },
-      "sql": 6.13
+      "variant": "default",
+      "runtime": "Deno",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "netscript",
+      "label": "NetScript 0.0.11",
+      "mode": "batteries",
+      "cpu": "4",
+      "variant": "default",
+      "runtime": "Deno",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
     },
     {
       "id": "netscript-preview",
       "label": "NetScript 0.1.0 preview",
-      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)",
-      "driverOnly": false,
+      "mode": "raw",
+      "cpu": "1",
       "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
+      "mode": "raw",
+      "cpu": "2",
+      "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
+      "mode": "raw",
+      "cpu": "4",
+      "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
+      "mode": "batteries",
+      "cpu": "1",
+      "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
+      "mode": "batteries",
+      "cpu": "2",
+      "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
       "mode": "batteries",
       "cpu": "4",
-      "cohort": "cohort-20261215T2003",
-      "stage": "screening",
-      "count": 1,
-      "values": {
-        "throughput64Rps": [
-          2903.4,
-          2903.4,
-          2903.4
-        ],
-        "answersInWindowAt64Connections": [
-          58069,
-          58069,
-          58069
-        ],
-        "idleCpuPctOfOneCore": [
-          2.4606,
-          2.4606,
-          2.4606
-        ],
-        "p50MsAt64Connections": [
-          15.991,
-          15.991,
-          15.991
-        ],
-        "p99MsAt64Connections": [
-          77.823,
-          77.823,
-          77.823
-        ],
-        "p50MsAt50Rps": [
-          3.079,
-          3.079,
-          3.079
-        ],
-        "p99MsAt50Rps": [
-          7.091,
-          7.091,
-          7.091
-        ],
-        "p50MsAt200Rps": [
-          2.677,
-          2.677,
-          2.677
-        ],
-        "p99MsAt200Rps": [
-          8.767,
-          8.767,
-          8.767
-        ],
-        "coldReadyMs": [
-          639,
-          639,
-          639
-        ],
-        "warmReadyMs": [
-          708,
-          708,
-          708
-        ],
-        "cacheHitRatioAt200Rps": [
-          0.65475,
-          0.65475,
-          0.65475
-        ],
-        "capacityRps": [
-          1418,
-          1418,
-          1418
-        ],
-        "cpuMsPerRequestAt50Rps.deployment": [
-          3.2002,
-          3.2002,
-          3.2002
-        ],
-        "cpuMsPerRequestAt50Rps.withRedis": [
-          3.4228,
-          3.4228,
-          3.4228
-        ],
-        "cpuMsPerRequestAt50Rps.total": [
-          4.4287,
-          4.4287,
-          4.4287
-        ],
-        "cpuMsPerRequestAt50Rps.db": [
-          0.98855,
-          0.98855,
-          0.98855
-        ],
-        "cpuMsPerRequestAt50Rps.redis": [
-          0.22262,
-          0.22262,
-          0.22262
-        ],
-        "cpuMsPerRequestAt50Rps.otel": [
-          0.017316,
-          0.017316,
-          0.017316
-        ],
-        "cpuMsPerRequestAt50Rps.window": [
-          3.0662,
-          3.0662,
-          3.0662
-        ],
-        "cpuMsPerRequestAt50Rps.tail": [
-          0.13395,
-          0.13395,
-          0.13395
-        ],
-        "cpuMsPerRequestAt200Rps.deployment": [
-          2.608,
-          2.608,
-          2.608
-        ],
-        "cpuMsPerRequestAt200Rps.withRedis": [
-          2.7367,
-          2.7367,
-          2.7367
-        ],
-        "cpuMsPerRequestAt200Rps.total": [
-          3.374,
-          3.374,
-          3.374
-        ],
-        "cpuMsPerRequestAt200Rps.db": [
-          0.63138,
-          0.63138,
-          0.63138
-        ],
-        "cpuMsPerRequestAt200Rps.redis": [
-          0.12864,
-          0.12864,
-          0.12864
-        ],
-        "cpuMsPerRequestAt200Rps.otel": [
-          0.0059745,
-          0.0059745,
-          0.0059745
-        ],
-        "cpuMsPerRequestAt200Rps.window": [
-          2.5622,
-          2.5622,
-          2.5622
-        ],
-        "cpuMsPerRequestAt200Rps.tail": [
-          0.045796,
-          0.045796,
-          0.045796
-        ],
-        "idleMemoryBytes.deployment": [
-          438870000,
-          438870000,
-          438870000
-        ],
-        "idleMemoryBytes.withRedis": [
-          447910000,
-          447910000,
-          447910000
-        ],
-        "idleMemoryBytes.total": [
-          674680000,
-          674680000,
-          674680000
-        ],
-        "peakMemoryBytes.deployment": [
-          1065300000,
-          1065300000,
-          1065300000
-        ],
-        "peakMemoryBytes.withRedis": [
-          1077200000,
-          1077200000,
-          1077200000
-        ],
-        "peakMemoryBytes.total": [
-          1472600000,
-          1472600000,
-          1472600000
-        ],
-        "imageBytes.deployment": [
-          185900000,
-          185900000,
-          185900000
-        ],
-        "imageBytes.withRedis": [
-          225470000,
-          225470000,
-          225470000
-        ],
-        "imageBytes.total": [
-          1112300000,
-          1112300000,
-          1112300000
-        ]
-      },
-      "sql": 6.13
+      "variant": "preview",
+      "runtime": "Deno",
+      "dataLayer": "Drizzle ORM 1.0.0-rc.6 (native PostgreSQL driver)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "raw",
+      "cpu": "1",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "raw",
+      "cpu": "2",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "raw",
+      "cpu": "4",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "batteries",
+      "cpu": "1",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "batteries",
+      "cpu": "2",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express 5 + Prisma 7",
+      "mode": "batteries",
+      "cpu": "4",
+      "variant": "default",
+      "runtime": "Node.js",
+      "dataLayer": "Prisma 7.10.1 (relation join)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "raw",
+      "cpu": "1",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "raw",
+      "cpu": "2",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "raw",
+      "cpu": "4",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "batteries",
+      "cpu": "1",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "batteries",
+      "cpu": "2",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot 4.2 MVC",
+      "mode": "batteries",
+      "cpu": "4",
+      "variant": "default",
+      "dataLayer": "Spring Data JPA (Hibernate)"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "raw",
+      "cpu": "1",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "raw",
+      "cpu": "2",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "raw",
+      "cpu": "4",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "batteries",
+      "cpu": "1",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "batteries",
+      "cpu": "2",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin 1.12 + GORM 1.31",
+      "mode": "batteries",
+      "cpu": "4",
+      "variant": "default",
+      "dataLayer": "GORM 1.31 on pgx 5.13"
+    }
+  ],
+  "source": [
+    {
+      "id": "dotnet-minimal",
+      "label": "ASP.NET Core",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        490,
+        19,
+        0,
+        0
+      ],
+      "tokens": 4878,
+      "prisma": false
+    },
+    {
+      "id": "django-drf",
+      "label": "Django REST Framework",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        341,
+        65,
+        0,
+        9
+      ],
+      "tokens": 2997,
+      "prisma": false
+    },
+    {
+      "id": "express-prisma",
+      "label": "Express + Prisma",
+      "runtime": "Node.js",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        294,
+        28,
+        0,
+        0
+      ],
+      "tokens": 3355,
+      "prisma": true
+    },
+    {
+      "id": "express",
+      "label": "Express, plain SQL",
+      "runtime": "Node.js",
+      "variant": "default",
+      "driverOnly": true,
+      "lines": [
+        256,
+        16,
+        0,
+        0
+      ],
+      "tokens": 3098,
+      "prisma": false
+    },
+    {
+      "id": "fastapi",
+      "label": "FastAPI",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        310,
+        10,
+        0,
+        0
+      ],
+      "tokens": 3009,
+      "prisma": false
+    },
+    {
+      "id": "go-gin-gorm",
+      "label": "Gin + GORM",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        535,
+        15,
+        0,
+        0
+      ],
+      "tokens": 4333,
+      "prisma": false
+    },
+    {
+      "id": "go-gin",
+      "label": "Gin, plain SQL",
+      "variant": "default",
+      "driverOnly": true,
+      "lines": [
+        524,
+        19,
+        0,
+        0
+      ],
+      "tokens": 4080,
+      "prisma": false
+    },
+    {
+      "id": "laravel",
+      "label": "Laravel",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        240,
+        165,
+        0,
+        43
+      ],
+      "tokens": 2016,
+      "prisma": false
+    },
+    {
+      "id": "nestjs",
+      "label": "NestJS",
+      "runtime": "Node.js",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        410,
+        40,
+        0,
+        0
+      ],
+      "tokens": 4403,
+      "prisma": false
+    },
+    {
+      "id": "netscript",
+      "label": "NetScript 0.0.11",
+      "runtime": "Deno",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        413,
+        63,
+        202,
+        0
+      ],
+      "tokens": 4509,
+      "prisma": true
+    },
+    {
+      "id": "netscript-preview",
+      "label": "NetScript 0.1.0 preview",
+      "runtime": "Deno",
+      "variant": "preview",
+      "driverOnly": false,
+      "lines": [
+        450,
+        90,
+        202,
+        0
+      ],
+      "tokens": 5360,
+      "prisma": false
+    },
+    {
+      "id": "nextjs",
+      "label": "Next.js",
+      "runtime": "Node.js",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        353,
+        52,
+        0,
+        3
+      ],
+      "tokens": 3868,
+      "prisma": true
+    },
+    {
+      "id": "rails",
+      "label": "Rails",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        165,
+        82,
+        0,
+        16
+      ],
+      "tokens": 1392,
+      "prisma": false
+    },
+    {
+      "id": "spring",
+      "label": "Spring Boot",
+      "variant": "default",
+      "driverOnly": false,
+      "lines": [
+        577,
+        73,
+        0,
+        0
+      ],
+      "tokens": 5122,
+      "prisma": false
     }
   ],
   "comparison": {

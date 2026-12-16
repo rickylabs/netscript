@@ -995,6 +995,7 @@ export default function () {
     JSON.stringify(snapshot).replaceAll('<', '\\u003c')
   }</script>
     <script defer src="/assets/docs/pg18.js"></script>
+    <p><a href="/comparisons/enterprise-recovery/">What happens when a worker dies?</a> · Enterprise case study, 2 December 2026</p>
     <h2>Earlier tests with 0.0.11-canary.2</h2>
     <p class="ns-lede">This earlier workload used two replicas and a gateway. It measured the highest passing load under a latency limit. Its rates use a different method from the 64-connection test above.</p>
 

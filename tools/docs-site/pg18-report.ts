@@ -1,3 +1,7 @@
+import {
+  recoveryStudy,
+  title as studyTitle,
+} from '../../docs/site/comparisons/enterprise-recovery.page.ts';
 import { capabilities } from './capabilities.ts';
 // Build the offline dashboard. Application manifests describe design choices.
 // Only the protocol-specific results index can supply comparative measurements.
@@ -10,7 +14,10 @@ import {
 const profiles = { raw: 'crud/1.0.0', batteries: 'batteries/1.0.0' } as const;
 export const protocol = '2.2.0';
 type Mode = keyof typeof profiles;
-type Feature = { by: 'first-party' | 'third-party' | 'mixed' | 'custom'; what: string };
+type Feature = {
+  by: 'framework' | 'first-party' | 'third-party' | 'mixed' | 'custom';
+  what: string;
+};
 type Stat = {
   median: number | null;
   min: number | null;
@@ -30,11 +37,13 @@ type Cpu = {
   } | null;
   status: string;
   faults?: { receipt: string; reason: string }[];
+  conditions?: { receipt: string }[];
   receipts: {
     path: string;
     status: string;
     evidence: string;
     fault?: string | null;
+    smokeTest?: boolean;
     warmupSec?: number;
   }[];
   plans?: { blocks: number; planSha256: string }[];
@@ -108,15 +117,52 @@ export function validateStat(s: Stat | null | undefined, count: number): number[
     : null;
 }
 type StepIssues = Partial<Record<50 | 200, 'latency-limit' | 'failed' | 'invalid'>>;
+// Public charts follow the 11-framework review. One Laravel application has
+// two server configurations. The plain SQL drivers are separate references.
+const chartApps = new Set([
+  'netscript',
+  'netscript-preview',
+  'laravel',
+  'laravel-fpm',
+  'laravel-octane',
+  'nextjs',
+  'nestjs',
+  'express-prisma',
+  'express',
+  'go-gin-gorm',
+  'go-gin',
+  'dotnet-minimal',
+  'spring',
+  'django-drf',
+  'rails',
+  'fastapi',
+]);
+const mainstream = ({ id }: { id: string }) => chartApps.has(id);
+const paired = new Set(['express-prisma', 'go-gin-gorm']);
+const jsRuntime = (runtime: string) => runtime.match(/^(Deno|Node\.js|Bun)\b/)?.[1];
 function cellValues(cpu: Cpu, app: string) {
   const confirmed = cpu.status === 'accepted';
   if (!confirmed && cpu.status !== 'measured' || !cpu.metrics) return;
-  const receipts = cpu.receipts.filter((r) =>
+  // The receipt history can include earlier cohorts, withdrawn trials and smoke
+  // tests. The conditions array identifies the exact inputs to these aggregates.
+  const history = cpu.receipts.filter((r) =>
     r.evidence === (confirmed ? 'confirmation' : 'screening')
   );
+  const selected = cpu.conditions && new Set(cpu.conditions.map((c) => c.receipt));
+  const receipts = history.filter((r) => selected ? selected.has(r.path) : !r.smokeTest);
+  if (
+    selected && (selected.size !== cpu.conditions!.length || selected.size !== receipts.length ||
+      receipts.some((r) => r.smokeTest))
+  ) return;
+  if (
+    !confirmed && cpu.cohort === 'cohort-20261215T2003' &&
+    (app === 'netscript' || app === 'netscript-preview') &&
+    !history.some((r) => r.smokeTest)
+  ) return;
   const count = confirmed ? cpu.plans?.[0]?.blocks : receipts.length;
   if (
     !count || confirmed && (count < 8 || !cpu.plans?.[0].planSha256) ||
+    !confirmed && paired.has(app) && count !== 2 ||
     new Set(receipts.filter((r) => r.path && r.status === 'complete').map((r) => r.path)).size <
       count
   ) return;
@@ -124,7 +170,9 @@ function cellValues(cpu: Cpu, app: string) {
   // withdrawn Spring measurements if an older snapshot is imported again.
   const shortWarmup = app === 'spring' && cpu.cohort === 'cohort-20261215T2003' &&
     receipts.some((r) => (r.warmupSec ?? 0) < 300);
-  const retesting = shortWarmup || !!cpu.faults?.length || receipts.some((r) => !!r.fault);
+  const faulty = cpu.faults?.some((f) => !selected || selected.has(f.receipt));
+  const retesting = shortWarmup || !!faulty || receipts.some((r) => !!r.fault);
+  if (selected && retesting) return;
   const values: Record<string, number[]> = {};
   function keep(key: string, s?: Stat | null) {
     if (retesting && !/^(coldReadyMs$|warmReadyMs$|starts\.|imageBytes\.)/.test(key)) return;
@@ -215,6 +263,7 @@ type Cell = {
   label: string;
   dataLayer: string;
   driverOnly: boolean;
+  runtime?: string;
   startupNote?: string;
   retesting?: boolean;
   issues?: StepIssues;
@@ -263,6 +312,7 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
             id: v.id,
             label: v.label,
             dataLayer: v.dataLayer.name,
+            runtime: jsRuntime(v.runtime),
             driverOnly: v.dataLayer.kind === 'driver',
             // This launch configuration was confirmed for this cohort only.
             startupNote: v.id === 'spring' && cpu.cohort === 'cohort-20261215T2003'
@@ -284,6 +334,83 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
   return cells.sort((a, b) => a.label.localeCompare(b.label, 'en'));
 }
 
+// Pending rows carry no statistics. Never infer a cohort for a cell without a run.
+type Pending = Pick<Cell, 'id' | 'label' | 'mode' | 'cpu' | 'variant' | 'runtime' | 'dataLayer'>;
+export function pendingRuns(index: Matrix, published: Cell[]): Pending[] {
+  const pending = [];
+  const seen = new Set<string>();
+  for (const v of index.targets.flatMap((t) => t.variants)) {
+    if (seen.has(v.id) || !['default', 'preview'].includes(v.variant)) continue;
+    if (!['netscript', 'netscript-preview', 'spring'].includes(v.id) && !paired.has(v.id)) continue;
+    seen.add(v.id);
+    for (const mode of Object.keys(profiles) as Mode[]) {
+      const m = v.modes[mode];
+      if (m?.workload !== profiles[mode] || !m.conformance?.passed || !m.conformance.current) {
+        continue;
+      }
+      for (const cpu of ['1', '2', '4']) {
+        if (
+          !m.vcpu?.[cpu] || published.some((c) => c.id === v.id && c.mode === mode && c.cpu === cpu)
+        ) continue;
+        pending.push({
+          id: v.id,
+          label: v.label,
+          mode,
+          cpu,
+          variant: v.variant,
+          runtime: jsRuntime(v.runtime),
+          dataLayer: v.dataLayer.name,
+        });
+      }
+    }
+  }
+  return pending;
+}
+
+type FileCount = { lines: number; tokens: number };
+type SourceReport = {
+  apps: {
+    id: string;
+    label: string;
+    generated: string | null;
+    code: FileCount;
+    build: FileCount;
+    config: FileCount;
+    scaffold: FileCount;
+  }[];
+};
+type SourceCount = Pick<Cell, 'id' | 'label' | 'variant' | 'runtime' | 'driverOnly'> & {
+  lines: number[];
+  tokens: number;
+  prisma: boolean;
+};
+export function sourceCounts(input: SourceReport, index: Matrix): SourceCount[] {
+  const variants = new Map(index.targets.flatMap((t) => t.variants.map((v) => [v.id, v] as const)));
+  const seen = new Set<string>();
+  return input.apps.map((app) => {
+    const { id, label, generated } = app;
+    const variant = variants.get(id === 'laravel' ? 'laravel-fpm' : id);
+    if (!variant || !label?.trim() || seen.has(id)) {
+      throw Error('Unknown or duplicate source entry ' + id);
+    }
+    seen.add(id);
+    const lines = (['code', 'config', 'build', 'scaffold'] as const).map((k) => app[k].lines);
+    if (![...lines, app.code.tokens].every((n) => Number.isSafeInteger(n) && n >= 0) || !lines[0]) {
+      throw Error('Invalid source count for ' + id);
+    }
+    return {
+      id,
+      label,
+      runtime: jsRuntime(variant.runtime),
+      variant: variant.variant,
+      driverOnly: variant.dataLayer.kind === 'driver',
+      lines,
+      tokens: app.code.tokens,
+      prisma: generated === 'prisma',
+    };
+  }).sort((a, b) => a.label.localeCompare(b.label, 'en'));
+}
+
 function implementations(index: Matrix) {
   const seen = new Set<string>();
   const apps = [];
@@ -296,18 +423,21 @@ function implementations(index: Matrix) {
       if (
         !features.every((key) =>
           batteries[key]?.what &&
-          ['first-party', 'third-party', 'mixed', 'custom'].includes(batteries[key].by)
+          ['framework', 'first-party', 'third-party', 'mixed', 'custom'].includes(batteries[key].by)
         )
       ) throw Error('Check ' + id);
       apps.push({
         id,
-        label,
+        label: jsRuntime(runtime) ? label + ' (' + jsRuntime(runtime) + ')' : label,
         language,
         variant,
         runtime,
         dataLayerName: dataLayer.name,
         tuning,
-        features: features.map((k) => [batteries[k].by, batteries[k].what]),
+        features: features.map((k) => {
+          const { by, what } = batteries[k];
+          return [by === 'framework' ? 'first-party' : by, what];
+        }),
       });
       seen.add(id);
     }
@@ -332,7 +462,7 @@ if (import.meta.main) {
   const dest = 'docs/presentation/tour/benchmarks.html';
   const page = await Deno.readTextFile(dest);
   const index: Matrix = JSON.parse(await Deno.readTextFile(path));
-  const cells = measurements(index);
+  const cells = measurements(index).filter(mainstream);
   const preview = measurements(index, 'preview');
   if (!index.generatedAt || !Number.isFinite(Date.parse(index.generatedAt))) {
     throw Error('Missing snapshot timestamp');
@@ -343,13 +473,29 @@ if (import.meta.main) {
   const comparison = matrixPath
     ? capabilities(JSON.parse(await Deno.readTextFile(matrixPath)))
     : JSON.parse(await Deno.readTextFile('docs/site/comparisons/_pg18.json')).comparison;
-  const snapshot = { protocol, generatedAt: index.generatedAt, cells, preview, comparison };
   const pathData = 'docs/site/comparisons/_pg18.json';
+  const sourcePath = Deno.args.find((s) => s.startsWith('--code-size='))?.slice(
+    '--code-size='.length,
+  );
+  const source: SourceCount[] = sourcePath
+    ? sourceCounts(JSON.parse(await Deno.readTextFile(sourcePath)), index)
+    : JSON.parse(await Deno.readTextFile(pathData)).source;
+  const pending = pendingRuns(index, [...cells, ...preview]);
+  const snapshot = {
+    protocol,
+    generatedAt: index.generatedAt,
+    cells,
+    preview,
+    pending,
+    source: source.filter(mainstream),
+    comparison,
+  };
   const serialized = JSON.stringify(snapshot, null, 2) + '\n';
   const apps = implementations(index);
-  const report = { ...archive(), apps, ...snapshot };
+  const study = { title: studyTitle, content: recoveryStudy() };
+  const report = { ...archive(), apps, ...snapshot, study };
   const dataPath = 'docs/presentation/brand/results.js';
-  const tour = { ...snapshot, apps: apps.filter((a) => a.variant === 'default') };
+  const tour = { ...snapshot, study, apps: apps.filter((a) => a.variant === 'default') };
   const browser = '// Generated by pg18-report.ts\nglobalThis.presentationReport=' +
     JSON.stringify(tour).replaceAll('<', '\\u003c') + ';\n';
   const next = embed(page, report);

@@ -107,8 +107,18 @@ and [mobile](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-351
 Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
 A missing observation breaks the line. The orange square marks NetScript 0.0.11.
-The violet diamond and dashed line mark **NetScript Next**, the 0.1.0 preview.
-Select either build to see its data layer and measurements.
+When a counted run is available, the violet diamond and dashed line mark
+**NetScript Next**, the 0.1.0 preview. Pending runs have no point on the chart.
+The **ORM** view includes Express with Prisma and Gin with GORM once each has
+two counted runs for the selected workload and CPU budget. **Plain SQL** shows
+the driver implementations separately.
+
+Select **Full application** and **Code** to compare the source for the 11
+frameworks and the NetScript preview. **Application** counts application lines
+including ORM schemas. **Breakdown** adds configuration, build scripts and
+scaffold files. The label always counts the visible segments. Both views keep
+the same scale. The [Figma prototype](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=131-3987)
+shows the switch on desktop and mobile.
 
 Select a framework in **CPU time**, **Memory**, **Startup** or **Images**
 to read its values and trial ranges. Each chart uses one scale for every build
@@ -123,9 +133,13 @@ with its listed data layer. A single run cannot establish a ranking.
 
 At 50 and 200 requests per second, at most 1% of responses may take over 100 ms.
 Open a row to see which steps exceeded that limit. The 64-connection test has no
-latency cutoff. When the index flags a measurement fault, the importer withholds
-load results from both the charts and the downloadable data. Startup and image
-measurements remain available separately.
+latency cutoff. The importer follows the receipts listed for each result. It
+excludes smoke tests and withholds load results with measurement faults.
+Spring Boot load measurements require at least five minutes of warm-up.
+
+The [2 December recovery study](../site/comparisons/enterprise-recovery.page.ts)
+covers queue restarts, stream replay and saga compensation. Its HTTP probes and
+deployment footprints used different builds and stay separate from the charts.
 
 [Capacity](tour/benchmarks.html#tests), [joined reads](tour/benchmarks.html#join)
 and [deployment](tour/benchmarks.html#build) use separate historical workloads.
@@ -142,12 +156,13 @@ overlay Next on default builds from the same cohort and evidence stage.
 Run from the repository root. Pass the generated benchmark index as the final
 positional argument to the importer. The optional `--capabilities` file refreshes the
 [capability review](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=79-3147).
-Omit it to keep the last review when refreshing timings alone. Append `--check` to any generator to verify its output without writing it.
+Use `--code-size` to refresh the source counts. Omit either file to keep its
+checked-in data. Append `--check` to verify the output without writing it.
 
 ```sh
 deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
-deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --capabilities=/path/to/capabilities/matrix.json
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
 deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
 deno run --frozen --allow-read=docs --allow-write=NetScript-review.html,Benchmark.html tools/docs-site/tour/build-offline.ts NetScript-review.html Benchmark.html
 ```

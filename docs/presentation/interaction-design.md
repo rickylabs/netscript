@@ -54,8 +54,8 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 
 ## Reading a benchmark
 
-Start with the full application at one vCPU. Select the violet diamond for NetScript Next.
-Check that the readout identifies the preview and its Drizzle data layer.
+Start with the full application at one vCPU. Select the orange square for NetScript.
+When Next has a measurement, select the violet diamond to inspect the preview and its Drizzle data layer.
 Switch to the database routes. The axes stay fixed, so follow the same point to compare
 responses per second and p99. Choose **req/s** and move from one to four vCPUs.
 Switch to **List** at two vCPUs and open Laravel PHP-FPM. Its 64-connection run
@@ -68,6 +68,7 @@ has a result even though it missed the latency limit at 200 requests per second.
 | Memory | Compare the application and whole-deployment peak on a shared axis. | Inspect idle and peak memory with each infrastructure scope. |
 | Startup | Compare cold and warm observations and their ranges. | Distinguish the load trial from a repeated-start experiment. |
 | Images | Compare footprints by square area, including shared services. | Read each scope in MiB. |
+| Code | Switch from application lines to the total. The bar grows by the configuration, build and scaffold counts on the same scale. | Read the four counts and the number of source tokens. |
 
 Switch between Laravel and Next.js in the capability comparison. Find a hosted requirement
 and a paid package. Check which option the benchmark app used. The evidence label distinguishes

@@ -79,10 +79,30 @@ Deno.test('The manual and both tour entry points share the same measured cells',
     (await file('../brand/results.js')).split('presentationReport=')[1].trim().slice(0, -1),
   );
   for (const data of [brand, report]) {
-    for (const key of ['generatedAt', 'protocol', 'cells', 'preview']) {
+    for (const key of ['generatedAt', 'protocol', 'cells', 'preview', 'pending', 'source']) {
       assertEquals(data[key], manual[key]);
     }
   }
   assert(manual.cells.every((c: { variant: string }) => c.variant !== 'preview'));
   assert(manual.preview.every((c: { id: string }) => c.id === 'netscript-preview'));
+  assertEquals(report.study, brand.study);
+  assert(!('study' in manual));
+});
+
+Deno.test('The dated recovery study keeps its own versions, scope and probe limits', () => {
+  const { content } = report.study;
+  for (
+    const phrase of [
+      '2026-12-02',
+      'one 60-second probe per rate',
+      'NetScript 0.0.10',
+      'Encore.ts 1.58.10',
+      'Laravel for Rust 0.1.4',
+      'Deployment footprint including sidecars',
+      'dead-letter queue',
+      'replay missed events',
+      'Saga compensation',
+    ]
+  ) assert(content.includes(phrase), phrase);
+  assert(!/0\.0\.11|NetScript Next|\/home\//.test(content));
 });

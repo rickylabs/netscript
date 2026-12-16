@@ -32,18 +32,22 @@
       spring: 'Spring Boot',
     })[c.id] || c.label;
   const buildName = (c) => c.variant === 'preview' ? 'NetScript Next (preview)' : c.label;
+  const withRuntime = (c, label) => label + (c.runtime ? ' (' + c.runtime + ')' : '');
+  const previewKey =
+    '<div class="pg-preview"><strong>NetScript Next</strong> <span>Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</span></div>';
   const escape = (s) =>
     String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll(
       '"',
       '&quot;',
     );
-  function layer(c, compact = false) {
+  function layer(c, compact = false, showRuntime = true) {
     const label = compact ? c.dataLayer.split(/ \d|,| \(/)[0] : c.dataLayer;
     return '<span class="pg-layer" title="' + escape(c.dataLayer) + '">' + escape(label) +
-      (c.driverOnly ? ' · No ORM' : '') +
+      (showRuntime && c.runtime ? ' · ' + escape(c.runtime) : '') +
+      (c.driverOnly ? ' · Plain SQL' : '') +
       (compact && c.variant === 'preview' ? ' · Preview' : '') + '</span>';
   }
-  const trials = (c) => c.count + (c.count === 1 ? ' trial' : ' trials');
+  const trials = (c) => c.count + (c.count === 1 ? ' run' : ' runs');
   const startup = (c) =>
     c.startupNote ? '<div class="pg-startup-note">' + escape(c.startupNote) + '</div>' : '';
   // Try labels against the actual typeface and container, with the selected stack
@@ -100,6 +104,59 @@
       used.push([l - 6, b - 5, l + width + 6, b + height + 5]);
     }
   }
+  function sourcePanel(apps, chart, breakdown, control) {
+    if (!apps.length) return '<p>No source counts for this data layer.</p>';
+    const categories = ['Application', 'Config', 'Build', 'Scaffold'];
+    const legend = categories.map((name, i) =>
+      '<span class="pg-kind pg-k' + i + '"' +
+      (i && !breakdown ? ' hidden' : '') + '>' + name + '</span>'
+    ).join('');
+    // All rows and both views keep the same zero and ceiling. The label
+    // and the length are derived from exactly the same visible segments.
+    const sum = (values) => values.reduce((a, b) => a + b, 0);
+    const max = 100 * Math.ceil(Math.max(...apps.map((c) => sum(c.lines))) / 100);
+    const ticks = [0, .25, .5, .75, 1].map((fraction) => '<span>' + fmt(max * fraction) + '</span>')
+      .join('');
+    const rows = apps.map((c) => {
+      const title = escape(
+        withRuntime(c, c.variant === 'preview' ? 'NetScript Next' : buildName(c)),
+      );
+      const key = c.variant === 'preview' ? 'preview' : c.id === 'netscript' ? 'current' : 'peer';
+      const identity = '<span class="pg-project">' + title + '</span>';
+      const stats = categories.map((name, i) =>
+        '<div><dt class="pg-kind pg-k' + i + '">' + name + '</dt><dd>' + fmt(c.lines[i]) +
+        '</dd></div>'
+      ).join('');
+      const detail = '<dl>' + stats + '<div><dt>Source tokens</dt><dd>' + fmt(c.tokens) +
+        '</dd></div></dl>';
+      const visible = breakdown ? c.lines : c.lines.slice(0, 1);
+      const segments = visible.map((n, i) =>
+        '<i class="pg-k' + i + '" style="width:' + (100 * n / max) + '%"></i>'
+      ).join('');
+      const bars = '<span class="pg-strip" aria-hidden="true">' + segments + '</span>';
+      const count = '<span class="pg-lines">' + fmt(sum(visible)) +
+        (breakdown ? ' <small>total lines</small></span>' : ' <small>app lines</small></span>');
+      return chart
+        ? '<details data-source="' + key + '" data-app="' + escape(c.id) + '"><summary>' +
+          identity + bars + count + '</summary>' +
+          detail +
+          (c.prisma ? '<small>Prisma schema included. Generated client excluded.</small>' : '') +
+          '</details>'
+        : '<div data-source="' + key + '">' + identity + detail + '</div>';
+    }).join('');
+    return '<section class="pg-source"><div class="pg-sub"><strong>Full application source</strong><span>Lines of code</span></div>' +
+      '<p>Application lines include any ORM schema. We count configuration, build scripts and scaffold files separately.</p>' +
+      (apps.some((c) => c.variant === 'preview') ? previewKey : '') +
+      (chart
+        ? '<div class="pg-controls">' + control + '<small>0 – ' + fmt(max) + ' lines</small></div>'
+        : '') +
+      (chart
+        ? '<div class="pg-source-key">' + legend + '</div>' +
+          '<div class="pg-source-axis" aria-hidden="true"><div>' + ticks + '</div></div>'
+        : '') +
+      '<div class="' + (chart ? 'pg-source-chart' : 'pg-source-list') + '">' + rows + '</div>' +
+      '<p class="pg-caution">One author wrote the apps. Counts exclude blank lines, comments, generated code and tuning. Lines wrap at 100 columns. The token count measures source code.</p></section>';
+  }
   function mount(root, report) {
     const state = {
       layout: 'graph',
@@ -109,7 +166,12 @@
       cpu: '1',
       view: '0',
       variant: 'default',
+      access: 'orm',
+      scope: 'app',
     };
+    const hasSource = !!report.source?.length;
+    const dataAccess = report.cells.some((c) => c.driverOnly) ||
+      report.source?.some((c) => c.driverOnly);
     const variants = [...new Set(report.cells.map((c) => c.variant))];
     function choices(key, name, options) {
       return '<div class="pg-options" data-control="' + key + '" role="group" aria-label="' + name +
@@ -129,9 +191,14 @@
           variants.map((v) => [v, v === 'default' ? 'Default' : 'Tuned']),
         )
         : '') +
+      (dataAccess ? choices('access', 'Data access', [['orm', 'ORM'], ['sql', 'Plain SQL']]) : '') +
       '</div><p class="pg-description"></p>' +
       '<div class="pg-controls">' +
-      choices('view', 'Metric', views.map(([title], i) => [i, title])) +
+      choices(
+        'view',
+        'Metric',
+        views.map(([title], i) => [i, title]).concat(hasSource ? [['code', 'Code']] : []),
+      ) +
       choices('cpu', 'CPU budget', [1, 2, 4].map((n) => [n, n + ' vCPU'])) + '</div>' +
       '<div class="pg-result" aria-live="polite"></div><details><summary>Test conditions</summary><p>The NetScript project wrote and ran these tests on one shared AMD Ryzen 7 255 with PostgreSQL 18. Four vCPUs share two physical cores. Application figures include workers. Totals include Redis, PostgreSQL and the telemetry collector where used.</p><p>Each value is the median. Ranges show the smallest and largest observations. A missing value means the step was unavailable or failed its checks. The 30-start experiment has its own samples.</p><p>Protocol ' +
       escape(report.protocol) + ' / <time>' + escape(report.generatedAt) + '</time></p></details>';
@@ -142,9 +209,36 @@
     function refresh() {
       const { view, mode, cpu, variant } = state;
       const groups = new Map();
+      const sql = state.access === 'sql';
+      const code = view === 'code';
+      root.dataset.code = String(code);
+      root.dataset.mode = mode;
+      root.querySelectorAll('[data-pg]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(state[b.dataset.pg] === b.value))
+      );
+      root.querySelector('.pg-description').textContent = mode === 'raw'
+        ? 'List, read, create, edit and delete posts in PostgreSQL.'
+        : 'The same routes with validation, role checks, rate limits, caching, durable writes and tracing.';
+      if (code) {
+        const expanded = new Set(
+          [...root.querySelectorAll('[data-app][open]')].map((item) => item.dataset.app),
+        );
+        root.querySelector('.pg-result').innerHTML = sourcePanel(
+          report.source.filter((c) => c.driverOnly === sql),
+          state.layout === 'graph',
+          state.scope === 'all',
+          choices('scope', 'Line count', [['app', 'Application'], ['all', 'Breakdown']]),
+        );
+        for (const item of root.querySelectorAll('[data-app]')) {
+          if (expanded.has(item.dataset.app)) item.open = true;
+        }
+        return;
+      }
       // Next has its own source and identity. Only overlay it on default builds.
-      const observations = report.cells.filter((c) => c.variant === variant);
-      if (variant === 'default') observations.push(...report.preview);
+      const observations = report.cells.filter((c) =>
+        c.variant === variant && c.driverOnly === sql
+      );
+      if (!sql && variant === 'default') observations.push(...report.preview);
       for (const c of observations) {
         if (c.mode !== mode) continue;
         const key = c.cohort + ' / ' + c.stage;
@@ -153,12 +247,6 @@
         if (!stacks.has(c.id)) stacks.set(c.id, { ...c, cpu, count: 0, values: {} });
         if (c.cpu === cpu) stacks.set(c.id, c);
       }
-      root.querySelector('.pg-description').textContent = mode === 'raw'
-        ? 'List, read, create, edit and delete posts in PostgreSQL.'
-        : 'The same routes with validation, role checks, rate limits, caching, durable writes and tracing.';
-      root.querySelectorAll('[data-pg]').forEach((b) =>
-        b.setAttribute('aria-pressed', String(state[b.dataset.pg] === b.value))
-      );
       const statFor = (c, id) =>
         view === '3' && c.values['starts.coldMs'] && c.values['starts.warmMs']
           ? c.values[id === 'coldReadyMs' ? 'starts.coldMs' : 'starts.warmMs']
@@ -304,7 +392,8 @@
             (selected ? ' pinned' : '') + (c.id === 'netscript' ? ' release' : '') +
             (c.variant === 'preview' ? ' preview' : '') +
             '" style="' + style + '"></span><span class="pg-annotation" data-for="' +
-            escape(c.id) + '">' + escape(shortName(c).replace(/ \d.*$/, '')) + '</span>';
+            escape(c.id) + '">' + escape(withRuntime(c, shortName(c).replace(/ \d.*$/, ''))) +
+            '</span>';
         });
         // The same choices are available by keyboard and on touch via the rows below.
         return '<div class="pg-scatter" aria-hidden="true">' +
@@ -359,14 +448,14 @@
           items.map((c) =>
             '<option value="' + escape(c.id) + '"' + (chosen.id === c.id ? ' selected' : '') +
             '>' +
-            escape(buildName(c)) + (c.count ? '' : ' (not measured yet)') + '</option>'
+            escape(withRuntime(c, buildName(c))) + '</option>'
           ).join('') + '</select>';
         const p99 = (c) => c?.values.p99MsAt64Connections;
         const unitValue = (n, u) => valid(n) ? '<b>' + fmt(n) + '</b> ' + u : 'Not measured';
-        const heading = '<div class="pg-owner"><div>' + picker + layer(chosen) +
+        const heading = '<div class="pg-owner"><div>' + picker + layer(chosen, false, false) +
           '</div><span>' + (chosen.count ? trials(chosen) : '') + '</span></div>' +
           '<div class="pg-head"><div><span>' + title + '</span>' +
-          '<div>' + (chosen.count ? unitValue(point, unit) : 'Not measured yet') + '</div></div>' +
+          '<div>' + (chosen.count ? unitValue(point, unit) : 'Pending') + '</div></div>' +
           (key === 'throughput64Rps' && p99(chosen)
             ? '<div class="pg-latency"><span>p99 latency</span><div>' +
               unitValue(p99(chosen)[0], 'ms') + '</div></div>'
@@ -580,7 +669,7 @@
               : '.') +
             '</span></div>'
           ).join('');
-          const pending = items.filter((c) => !c.count);
+          const pending = items.filter((c) => !c.count && !waiting.some((w) => w.id === c.id));
           const observed = items.filter((c) => c.count);
           const missing = pending.length
             ? '<div class="pg-pending"><strong>Not measured yet at ' + cpu + ' vCPU</strong><div>' +
@@ -592,32 +681,41 @@
           return (grid ? graphics(items) : observed.map(row).join('')) + retesting + missing;
         }
         const runs = all.filter((c) => c.count && !held(c));
-        const extra = runs.filter((c) => c.count > 1);
+        const counts = new Set(runs.map((c) => c.count));
         const note = runs.some(repeated)
-          ? 'Repeated startup tests show the median and range of 30 starts. Other rows show the run count.'
-          : extra.length === 0
-          ? 'Single runs at ' + cpu + ' vCPU.'
-          : extra.length === 1 && runs.length > 1
-          ? 'Single runs except for ' + escape(extra[0].label) + ' (' + extra[0].count + ' runs).'
-          : 'Ranges show the minimum and maximum across trials.';
+          ? 'Cold and warm starts show the median and range of 30 starts where available.'
+          : counts.size === 1 && counts.has(2)
+          ? 'Two runs per app. Values show the median and range.'
+          : counts.size === 1 && counts.has(1)
+          ? 'One run per app.'
+          : 'Each row shows the run count, median and range.';
         return '<section class="pg-cohort"><div class="pg-sub"><strong>' + views[view][1] +
           '</strong><span>' +
           escape(all[0].stage === 'screening' ? 'Exploratory' : 'Confirmation') + ' / ' +
-          escape(variant) + '</span></div>' +
+          (sql ? 'Plain SQL reference' : escape(variant)) + '</span></div>' +
           (all[0].stage === 'screening'
             ? '<p class="pg-caution">' + note + ' Results include the data layer shown.' +
               (cpu === '4' ? ' Four vCPUs share two physical cores.' : '') + '</p>'
             : '') +
-          (all.some((c) => c.variant === 'preview')
-            ? '<div class="pg-preview"><strong>NetScript Next</strong> <span>Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</span></div>'
-            : '') +
+          (all.some((c) => c.variant === 'preview') ? previewKey : '') +
           (grid ? '' : top) + track(all) +
           '<div class="pg-foot">' + escape(key.split(' / ')[0]) + ' · ' +
           escape(report.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC</div></section>';
       }
+      const waiting = sql || variant !== 'default' ? [] : (report.pending || []).filter(
+        (c) => c.mode === mode && c.cpu === cpu,
+      );
+      waiting.sort((a, b) => buildName(a).localeCompare(buildName(b), 'en'));
+      const results = [...groups].map(([key, rows]) => group(key, rows)).join('');
       root.querySelector('.pg-result').innerHTML =
-        [...groups].map(([key, rows]) => group(key, rows)).join('') ||
-        '<p>Not measured for this configuration.</p>';
+        (results || '<p>Not measured for this configuration.</p>') +
+        (waiting.length
+          ? '<div class="pg-pending"><strong>Pending at ' + cpu + ' vCPU</strong><div>' +
+            waiting.map((c) => '<span>' + escape(shortName(c)) + layer(c, true) + '</span>').join(
+              '',
+            ) +
+            '</div></div>'
+          : '');
       annotatePlots();
     }
     root.addEventListener('change', (e) => {
@@ -655,6 +753,7 @@
         matchMedia('(prefers-reduced-motion: no-preference)').matches;
       const previous = animate ? [...root.querySelectorAll('.pg-plane')] : [];
       state[pg] = b.value;
+      if (pg === 'mode' && b.value === 'raw' && state.view === 'code') state.view = '0';
       const restore = root.querySelector('.pg-result').contains(b);
       const nextFocus = [...root.querySelectorAll('[data-pg="' + pg + '"]')].indexOf(b);
       refresh();
@@ -698,6 +797,14 @@
     }
     root.addEventListener('pointermove', scrub);
     root.addEventListener('pointerdown', scrub);
+    // The offline study is authored with the manual and bundled at build time.
+    if (report.study) {
+      const study = document.createElement('details');
+      study.className = 'pg-history';
+      study.innerHTML = '<summary>' + escape(report.study.title) + ' · 2 Dec 2026</summary>' +
+        report.study.content;
+      root.append(study);
+    }
     if (report.comparison) showCapabilities(root, report.comparison);
     refresh();
   }

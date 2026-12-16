@@ -4,6 +4,8 @@ import {
   embed,
   type Matrix,
   measurements,
+  pendingRuns,
+  sourceCounts,
   validateStat,
 } from '../../../tools/docs-site/pg18-report.ts';
 
@@ -311,4 +313,67 @@ Deno.test('Unreviewed peers and failed conformance are excluded from capability 
   assertEquals(result.frameworks[1].cells[0].timed, undefined);
   cell.evidence[0].url = 'file:///private/local-report';
   assertThrows(() => capabilities(report), Error, 'Invalid evidence link');
+});
+
+Deno.test('Only explicitly counted receipts can contribute a screening measurement', () => {
+  const i = sample(), app = i.targets[0].variants[0];
+  const cpu = mode(i).vcpu![1];
+  cpu.cohort = i.cohorts[0].id = 'cohort-20261215T2003';
+  app.id = 'netscript';
+  const counted = cpu.receipts[0];
+  cpu.conditions = [{ receipt: counted.path }];
+  assertEquals(measurements(i), []);
+  cpu.receipts.unshift({ ...counted, path: 'smoke', smokeTest: true });
+  assertEquals(measurements(i)[0].count, 1);
+  assertEquals(measurements(i)[0].runtime, 'Deno');
+  for (const paths of [['smoke'], ['unknown'], [counted.path, counted.path], []]) {
+    cpu.conditions = paths.map((receipt) => ({ receipt }));
+    assertEquals(measurements(i), []);
+  }
+  cpu.conditions = [{ receipt: counted.path }];
+  app.id = 'spring';
+  cpu.receipts[0] = { ...counted, path: 'withdrawn', fault: 'warm-up', warmupSec: 60 };
+  cpu.faults = [{ receipt: 'withdrawn', reason: 'warm-up' }];
+  counted.warmupSec = 60;
+  assertEquals(measurements(i), []);
+  counted.warmupSec = 300;
+  assertEquals(measurements(i)[0].values.throughput64Rps, [110, 110, 110]);
+  counted.fault = 'new failure';
+  assertEquals(measurements(i), []);
+});
+
+Deno.test('The Express and Gin ORM rows wait for both counted runs at each CPU budget', () => {
+  for (const id of ['go-gin-gorm', 'express-prisma']) {
+    const i = sample(), cpu = mode(i).vcpu![1];
+    i.targets[0].variants[0].id = id;
+    assertEquals(measurements(i), []);
+    assertEquals(pendingRuns(i, []).map((c) => c.id), [id]);
+    cpu.receipts.push({ ...cpu.receipts[0], path: 'private/b' });
+    cpu.conditions = cpu.receipts.map((r) => ({ receipt: r.path }));
+    const metric = { median: 110, min: 90, max: 130, trials: 2, failedTrials: 0, invalidTrials: 0 };
+    cpu.metrics = { throughput64Rps: metric, p99MsAt64Connections: metric };
+    const cells = measurements(i);
+    assertEquals(cells[0].values.throughput64Rps, [110, 90, 130]);
+    assertEquals(pendingRuns(i, cells), []);
+  }
+});
+
+Deno.test('Source counts preserve separate line categories and omit source paths', () => {
+  const file = { lines: 2, tokens: 7, files: ['private/path'] };
+  const app = {
+    id: 'sample',
+    label: 'Example',
+    generated: 'prisma',
+    code: file,
+    config: { ...file, lines: 3 },
+    build: { ...file, lines: 4 },
+    scaffold: { ...file, lines: 0 },
+  };
+  const [row] = sourceCounts({ apps: [app] }, sample());
+  assertEquals(row.lines, [2, 3, 4, 0]);
+  assertEquals(row.tokens, 7);
+  assert(!JSON.stringify(row).includes('private'));
+  assertThrows(() => sourceCounts({ apps: [app, app] }, sample()));
+  file.lines = -1;
+  assertThrows(() => sourceCounts({ apps: [app] }, sample()));
 });
