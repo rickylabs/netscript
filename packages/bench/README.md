@@ -14,6 +14,40 @@ NetScript repository.
 > over HTTP. Only the live paid agent run (`bench self` without `--fake`) remains gated pending a
 > cost/key/cadence decision.
 
+## Check repeated PG18 Batteries trials
+
+The independent `pg18-slo` command reads existing PG18 matrix 2.2.0 receipts. It never
+starts a service or schedules load. Supply one app, CPU allocation and build per invocation.
+Choose your floors and ceiling before running the workload. The numbers below illustrate
+the syntax and have no release significance.
+
+```sh
+deno run --allow-read --allow-env packages/bench/cli.ts pg18-slo \
+  --screening --blocks 2 --min-capacity 500 --min-throughput 600 --max-p99 60 \
+  receipts/block-1.json receipts/block-2.json
+```
+
+For confirmation, replace `--screening` with `--analysis path/to/analysis.json`, supply the
+planned block count (at least eight) and pass every selected receipt for the cell. The
+matrix harness owns the plan, fault adjudication and choice of trials. Use its completed
+analysis from a trusted run. The command verifies the run and plan digest and hashes the
+exact contents of every receipt against the selected cell and block. Run it separately
+for each CPU allocation. Screening is exploratory and requires at least two blocks here.
+
+Each block must meet all three budgets. Capacity uses the passing end of a resolved
+open-loop bracket. Throughput counts correct responses within the 20-second closed-loop
+window at 64 connections. The latency ceiling is in milliseconds at 200 requests per
+second. The separate protocol test counts requests over 100 ms at each open-loop rate.
+This gate is strict about clean evidence. It rejects flagged steps, inconsistent timings
+or workload pins, send gaps, CPU saturation in the load generator or infrastructure,
+connection peaks above 32, and unreconciled writes. It accepts only the default full-ORM,
+non-preview Batteries variant. Check the build revision and framework version in its JSON
+output against the candidate you intended to measure.
+
+Exit zero means all blocks passed. A budget miss exits 1 and prints each block's result.
+Invalid evidence exits 2. The report makes no cross-framework comparison and does not
+certify a release or replace the matrix's analysis.
+
 ## Why it exists
 
 - **Black-box scoring** — the agent never sees the frozen suite or the golden reference; only the

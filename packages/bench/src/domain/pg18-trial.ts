@@ -6,9 +6,10 @@ const image = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const nonempty = z.string().min(1);
 const rate = z.int().positive();
 const zero = z.literal(0);
-const operation = z.object({ ok: rate, networkErrors: zero });
+const operation = z.object({ requests: rate, ok: rate, networkErrors: zero });
+const profile = z.enum(['closed64', 'equal50', 'equal200', 'capacity']);
 const step = z.object({
-  kind: z.enum(['closed64', 'equal50', 'equal200', 'capacity']),
+  kind: profile,
   rate: rate.nullable(),
   verdict: z.enum(['pass', 'fail']),
   correct: z.literal(true),
@@ -18,6 +19,8 @@ const step = z.object({
   infraCpuPct: z.number().min(0).max(85),
   load: z.object({
     mode: z.enum(['open', 'closed']),
+    startedUnixMs: z.number().positive(),
+    endedUnixMs: z.number().positive(),
     seed: z.int(),
     durationSec: z.literal(20),
     targetRps: rate.nullable(),
@@ -34,7 +37,13 @@ const step = z.object({
     connectionCap: rate,
     throughputRps: z.number().positive(),
     latencyMs: z.object({ P99: z.number().positive() }),
-    perOperation: z.object({ create: operation, update: operation, delete: operation }),
+    perOperation: z.object({
+      list: operation,
+      detail: operation,
+      create: operation,
+      update: operation,
+      delete: operation,
+    }),
   }),
   ledger: z.object({
     created: rate,
@@ -86,6 +95,8 @@ export const pg18Trial = z.object({
     docker: nonempty,
     denoHarness: nonempty,
   }),
+  profileOrder: z.array(profile).length(4),
+  warmup: z.array(z.object({ verdict: z.literal('pass'), bad: zero })),
   closed64: step,
   equal50: step,
   equal200: step,
@@ -96,9 +107,18 @@ export const pg18Trial = z.object({
     passingRps: rate,
     failingRps: rate,
     capacityRps: rate,
-    steps: z.array(step).min(2),
+    steps: z.array(step).min(2).max(12),
   }),
 });
 
 /** Validated trial with the matrix's build, hardware and workload pins. */
 export type Pg18Trial = z.infer<typeof pg18Trial>;
+
+/** Confirmation runs are selected by the matrix harness after fault adjudication. */
+export const pg18Analysis = z.object({
+  run: nonempty,
+  planSha256: digest,
+  complete: z.literal(true),
+  problems: z.array(z.string()).length(0),
+  selected: z.array(z.object({ cell: nonempty, block: rate, sha256: digest })),
+});

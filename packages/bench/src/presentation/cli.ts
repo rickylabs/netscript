@@ -1,6 +1,7 @@
 /**
  * Bench CLI. Run modes:
  *
+ *   - `pg18-slo`    — read completed PG18 Batteries receipts and check explicit budgets.
  *   - `self`        — live agent run against the pinned model. Requires an API
  *                     key and is gated pending the cost/cadence decision (OQ2);
  *                     without `--fake` it exits with a clear, actionable error.

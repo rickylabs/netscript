@@ -1,6 +1,6 @@
 /** Compare complete, consecutive PG18 blocks with explicit performance budgets. */
 import { z } from 'zod';
-import { type Pg18Trial, pg18Trial } from '../../domain/pg18-trial.ts';
+import { pg18Analysis, type Pg18Trial, pg18Trial } from '../../domain/pg18-trial.ts';
 
 const budgets = z.object({
   blocks: z.int().min(2),
@@ -14,6 +14,8 @@ function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed:
   const { load, ledger, rate } = step;
   const writes = load.perOperation;
   if (
+    Object.values(writes).some((op) => op.requests !== op.ok) ||
+    Object.values(writes).reduce((n, op) => n + op.ok, 0) !== load.ok ||
     step.kind !== kind || load.seed !== seed || load.requests !== load.ok ||
     load.okInWindow > load.ok || load.over100Ms > load.ok ||
     load.throughputRps !== load.okInWindow / load.durationSec ||
@@ -32,7 +34,8 @@ function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed:
   }
   const passed = load.over100Ms * 100 <= load.requests;
   if (
-    !rate || load.mode !== 'open' || load.targetRps !== rate || load.unsent !== 0 ||
+    !rate || load.connectionCap !== 512 || load.mode !== 'open' || load.targetRps !== rate ||
+    load.unsent !== 0 ||
     load.scheduled !== rate * load.durationSec || load.requests !== load.scheduled ||
     (kind === 'equal200' && rate !== 200) || (kind === 'equal50' && rate !== 50) ||
     (step.verdict === 'pass') !== passed || (kind !== 'capacity' && !passed)
@@ -42,6 +45,21 @@ function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed:
 }
 
 function measure(trial: Pg18Trial) {
+  if (new Set(trial.profileOrder).size !== 4) throw new Error('Duplicate profile');
+  let previous = Date.parse(trial.startedAt);
+  const end = Date.parse(trial.finishedAt);
+  for (const profile of trial.profileOrder) {
+    const steps = profile === 'capacity' ? trial.capacity.steps : [trial[profile]];
+    for (const { load } of steps) {
+      if (
+        load.startedUnixMs < previous || load.endedUnixMs <= load.startedUnixMs ||
+        load.endedUnixMs > end
+      ) {
+        throw new Error('Overlapping or out-of-block load windows');
+      }
+      previous = load.endedUnixMs;
+    }
+  }
   const seed = trial.equal200.load.seed;
   for (const kind of ['closed64', 'equal50', 'equal200'] as const) {
     validateStep(trial[kind], kind, seed);
@@ -73,15 +91,47 @@ function measure(trial: Pg18Trial) {
 }
 
 /** Every block must pass. Malformed, mismatched or missing evidence is an error. */
-export function checkPg18Slo(receipts: readonly unknown[], options: z.input<typeof budgets>) {
+export async function checkPg18Slo(
+  receipts: readonly string[],
+  options: z.input<typeof budgets>,
+  analysis?: unknown,
+) {
   const limits = budgets.parse(options);
   if (receipts.length !== limits.blocks) {
     throw new Error('Expected one receipt for each planned block');
   }
-  const trials = receipts.map((r) => pg18Trial.parse(r)).sort((a, b) => a.block - b.block);
+  if (!limits.screening && limits.blocks < 8) {
+    throw new Error('Confirmation requires at least eight blocks');
+  }
+  if (limits.screening && analysis !== undefined) {
+    throw new Error('Screening cannot use confirmation analysis');
+  }
+  const verified = limits.screening ? undefined : pg18Analysis.parse(analysis);
+  const trials = receipts.map((raw) => ({ raw, trial: pg18Trial.parse(JSON.parse(raw)) })).sort((
+    a,
+    b,
+  ) => a.trial.block - b.trial.block);
+  if (verified) {
+    const first = trials[0].trial;
+    const selected = verified.selected.filter((s) =>
+      s.cell === first.app + '/batteries/' + first.vcpu
+    );
+    if (
+      verified.run !== first.run || verified.planSha256 !== first.planSha256 ||
+      selected.length !== limits.blocks
+    ) throw new Error('Mismatched confirmation analysis');
+    for (const { trial, raw } of trials) {
+      const digest = new Uint8Array(
+        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)),
+      ).toHex();
+      if (!selected.some((s) => s.block === trial.block && s.sha256 === digest)) {
+        throw new Error('Receipt absent from confirmed selection');
+      }
+    }
+  }
   let previousEnd = 0;
   let identity: string | undefined;
-  const blocks = trials.map((trial, index) => {
+  const blocks = trials.map(({ trial }, index) => {
     const {
       run,
       app,
@@ -100,8 +150,10 @@ export function checkPg18Slo(receipts: readonly unknown[], options: z.input<type
     previousEnd = end;
     if (
       limits.screening
-        ? evidence !== 'screening' || planSha256 !== null
-        : evidence !== 'confirmation' || !planSha256 || capacity.resolution > 1.05
+        ? evidence !== 'screening' || planSha256 !== null || trial.warmup.length !== 4 ||
+          capacity.resolution !== 1.10
+        : evidence !== 'confirmation' || !planSha256 || capacity.resolution !== 1.05 ||
+          trial.warmup.length !== 12
     ) {
       throw new Error('Unexpected evidence tier, plan or resolution');
     }
@@ -123,7 +175,7 @@ export function checkPg18Slo(receipts: readonly unknown[], options: z.input<type
       sample.throughput >= limits.minThroughput && sample.p99Ms <= limits.maxP99;
     return { ...sample, passed };
   });
-  const { run, app, frameworkVersion, vcpu, evidence, planSha256, provenance } = trials[0];
+  const { run, app, frameworkVersion, vcpu, evidence, planSha256, provenance } = trials[0].trial;
   return {
     run,
     app,

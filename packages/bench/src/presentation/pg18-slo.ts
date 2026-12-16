@@ -14,12 +14,27 @@ export function createPg18SloCommand() {
       required: true,
     })
     .option('--max-p99 <ms:number>', 'Maximum p99 at 200 requests per second.', { required: true })
+    .option('--analysis <file:string>', 'Completed PG18 analysis.json. Required for confirmation.')
     .option('--screening', 'Accept screening receipts only. Defaults to confirmation.')
     .action(async (options, ...paths) => {
-      const receipts: unknown[] = [];
-      for (const path of paths) receipts.push(JSON.parse(await Deno.readTextFile(path)));
-      const result = checkPg18Slo(receipts, options);
-      console.log(JSON.stringify(result, null, 2));
-      if (!result.passed) Deno.exitCode = 1;
+      try {
+        if (!options.screening && !options.analysis) {
+          throw new Error('Confirmation requires --analysis');
+        }
+        const receipts: string[] = [];
+        for (const path of paths) receipts.push(await Deno.readTextFile(path));
+        const analysis = options.analysis
+          ? JSON.parse(await Deno.readTextFile(options.analysis))
+          : undefined;
+        const result = await checkPg18Slo(receipts, options, analysis);
+        console.log(JSON.stringify(result, null, 2));
+        if (!result.passed) Deno.exitCode = 1;
+      } catch (error) {
+        console.error(
+          'Invalid PG18 evidence',
+          error instanceof Error ? error.message : 'unreadable inputs',
+        );
+        Deno.exitCode = 2;
+      }
     });
 }
