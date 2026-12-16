@@ -10,13 +10,14 @@ order: 1
 
 Choose by the application you need to operate. NetScript is most useful when services, background
 work and the browser need shared contracts and resource wiring. The two scenario guides examine those
-boundaries directly, and [production benchmarks](/comparisons/benchmarks/) measure verified
-throughput, tail latency, memory, cold start, and sidecar footprint across 12 frameworks.
+boundaries directly. The [PostgreSQL 18 benchmarks](/comparisons/benchmarks/) pair throughput
+with tail latency at 64 connections. A separate [recovery study](/comparisons/enterprise-recovery/)
+follows a worker restart, event replay and saga compensation.
 
 {{ comp.cardsGrid({ columns: 3, cards: [
   { eyebrow: "Web apps", title: "Live dashboard, versioned SaaS, admin form", body: "Three service-backed web cases, with checked NetScript code and the usual alternatives.", href: "/comparisons/frontend/" },
   { eyebrow: "Backend work", title: "Order lifecycle, ERP sync, agent operations", body: "Three cases that cross durable runtimes and operational boundaries.", href: "/comparisons/backend/" },
-  { eyebrow: "Benchmarks", title: "Production & subsystem benchmarks (v0.0.11)", body: "Verified 1/2/4 vCPU PG 18 SLO scaling, 12-framework MySQL/PG baselines, and S1–S11 telemetry.", href: "/comparisons/benchmarks/" }
+  { eyebrow: "Benchmarks", title: "PostgreSQL 18 at 1, 2 and 4 vCPUs", body: "Compare database routes and full applications. Inspect both trials, fixed-rate checks, CPU time, startup and image size.", href: "/comparisons/benchmarks/" }
 ] }) }}
 
 ## Capability table

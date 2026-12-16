@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Observability and deployment | NetScript</title>
+    <meta
+      name="description"
+      content="The customer has an order confirmation but no invoice. A trace can show whether the job spent its time waiting for a worker or rendering the PDF."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Observability and deployment</small>
+        <h1>Tracing a delayed invoice</h1>
+        <p>
+          The customer has an order confirmation but no invoice. A trace can
+          show whether the job spent its time waiting for a worker or rendering
+          the PDF.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/observability/telemetry/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Across processes</h2>
+          <p>
+            NetScript propagates W3C trace context through the service and
+            worker. Open the trace in Aspire to inspect individual spans,
+            including time spent in a subprocess.
+            <a
+              href="https://rickylabs.github.io/netscript/observability/telemetry/"
+            >
+              Telemetry guide ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Worker readiness</h2>
+          <p>
+            A worker process can be alive while it waits for its registry or a
+            dependency. Check readiness before sending work to a new deployment.
+            <a
+              href="https://rickylabs.github.io/netscript/orchestration-runtime/child-health/"
+            >
+              Readiness checks ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

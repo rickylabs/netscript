@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Identity and access | NetScript</title>
+    <meta
+      name="description"
+      content="A warehouse clerk needs the shipping address. A customer can cancel an order before dispatch. Those permissions belong on the server."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Identity and access</small>
+        <h1>Who can cancel an order?</h1>
+        <p>
+          A warehouse clerk needs the shipping address. A customer can cancel an
+          order before dispatch. Those permissions belong on the server.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/identity-access/auth/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Access to the operation</h2>
+          <p>
+            NetScript resolves a session or bearer token to a principal. The
+            service checks the contract’s access policy before it calls the
+            handler.
+            <a
+              href="https://rickylabs.github.io/netscript/explanation/auth-model/"
+            >
+              Authentication model ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Access to the order</h2>
+          <p>
+            In the handler, check that the order belongs to the customer and has
+            yet to ship. Apply the same rule when an assistant calls the
+            service.
+            <a
+              href="https://rickylabs.github.io/netscript/identity-access/auth/"
+            >
+              Service authorization ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Active Directory</h2>
+          <p>
+            The LDAP adapter looks up users and groups. You decide which groups
+            can cancel orders on a customer’s behalf.
+            <a
+              href="https://rickylabs.github.io/netscript/reference/directory-ldap/"
+            >
+              LDAP adapter ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

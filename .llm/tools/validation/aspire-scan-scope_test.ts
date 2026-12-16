@@ -8,6 +8,8 @@ Deno.test('live manifest excludes every harness run and transient copy, includin
   assertEquals(paths.some(isTransientAspireScanPath), false);
   assertEquals(paths.includes('packages/aspire/src/domain/aspire-resource-name.ts'), true);
   assertEquals(paths.includes('docs/site/explanation/aspire.md'), true);
+  assertEquals(paths.includes('docs/presentation/brand/scaffold.json'), true);
+  assertEquals(paths.includes('tools/docs-site/tour/catalog.mjs'), true);
   assertEquals(manifest.unmatched, []);
 });
 
