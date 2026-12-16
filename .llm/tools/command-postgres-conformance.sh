@@ -20,7 +20,20 @@ PGPORT=$("$provider_bin/postgres" -D "$provider_run/data" -C port)
 export PGPORT
 # Install the contributed schema and deploy its generated migration in an isolated database.
 deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-all packages/database/tests/saga-command-postgres_test.ts
-"$provider_bin/psql" -h "$COMMAND_POSTGRES_SOCKET" -d postgres -v ON_ERROR_STOP=1 -f "$repo_root/packages/database/tests/fixtures/command-store/migration.sql" > "$provider_run/migrate.log" 2>&1
+fixture="$repo_root/packages/database/tests/fixtures/command-store"
+psql_cmd=("$provider_bin/psql" -X -h "$COMMAND_POSTGRES_SOCKET" -d postgres -v ON_ERROR_STOP=1)
+"${psql_cmd[@]}" -f "$fixture/migration.sql" > "$provider_run/migrate.log"
+
+# Exercise the opt-in recovery schema. The outer Deno suite counts the generated
+# client as one test, so also expose its individual cases in successful CI logs.
+"${psql_cmd[@]}" -f "$fixture/relay-recovery-migration.sql"
+COMMAND_POSTGRES_RECOVERY=1 COMMAND_POSTGRES_EVIDENCE="$provider_run/recovery.log" \
+  deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- \
+  --allow-all packages/database/tests/commands-relay-postgres_test.ts
+cat "$provider_run/recovery.log"
+
+# Verify rollback with the original command and relay clients on the same database.
+"${psql_cmd[@]}" -f "$fixture/relay-recovery-rollback.sql"
 deno run --allow-read --allow-write --allow-run .llm/tools/run-deno-test.ts -- --allow-all packages/database/tests/commands-postgres_test.ts packages/database/tests/commands-relay-postgres_test.ts
 
 "$provider_bin/psql" -h "$COMMAND_POSTGRES_SOCKET" -d postgres -v ON_ERROR_STOP=1 -f "$repo_root/packages/plugin-sagas-core/tests/fixtures/transition-store/runtime-migration.sql" > "$provider_run/saga-migrate.log" 2>&1
