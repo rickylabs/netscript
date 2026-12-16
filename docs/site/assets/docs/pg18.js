@@ -168,6 +168,7 @@
       variant: 'default',
       access: 'orm',
       scope: 'app',
+      sample: 'selected',
     };
     const hasSource = !!report.source?.length;
     const dataAccess = report.cells.some((c) => c.driverOnly) ||
@@ -200,7 +201,7 @@
         views.map(([title], i) => [i, title]).concat(hasSource ? [['code', 'Code']] : []),
       ) +
       choices('cpu', 'CPU budget', [1, 2, 4].map((n) => [n, n + ' vCPU'])) + '</div>' +
-      '<div class="pg-result" aria-live="polite"></div><details><summary>Test conditions</summary><p>The NetScript project wrote and ran these tests on one shared AMD Ryzen 7 255 with PostgreSQL 18. Four vCPUs share two physical cores. Application figures include workers. Totals include Redis, PostgreSQL and the telemetry collector where used.</p><p>Each value is the median. Ranges show the smallest and largest observations. A missing value means the step was unavailable or failed its checks. The 30-start experiment has its own samples.</p><p>Protocol ' +
+      '<div class="pg-result" aria-live="polite"></div><details><summary>Test conditions</summary><p>The NetScript project wrote and ran these tests on one shared AMD Ryzen 7 255 with PostgreSQL 18. Four vCPUs share two physical cores. Application figures include workers. Totals include Redis, PostgreSQL and the telemetry collector where used.</p><p>Higher throughput takes every measurement from the run with more correct responses per second at 64 connections. Median uses the midpoint of the two runs for each metric. Ranges span both runs. A missing value means the step was unavailable or failed its checks. The separate 30-start experiment always shows the median and range.</p><p>Spring Boot warmed up for five minutes before each run. In both workloads at every CPU budget, its second run handled fewer requests per second at 64 connections.</p><p>The test at 64 connections has no latency limit. Capacity is the highest passing scheduled rate with at most 1% of responses over 100 ms. The latency limit also applies to the 50 and 200 requests/s tests.</p><p>Protocol ' +
       escape(report.protocol) + ' / <time>' + escape(report.generatedAt) + '</time></p></details>';
     const annotatePlots = () => root.querySelectorAll('.pg-plane').forEach(annotate);
     const observer = new ResizeObserver(annotatePlots);
@@ -239,6 +240,17 @@
         c.variant === variant && c.driverOnly === sql
       );
       if (!sql && variant === 'default') observations.push(...report.preview);
+      if (state.sample === 'selected') {
+        for (const [i, cell] of observations.entries()) {
+          if (!cell.selected) continue;
+          const values = { ...cell.values };
+          for (const [key, value] of Object.entries(cell.selected)) {
+            const [, lo, hi] = values[key];
+            values[key] = [value, lo, hi];
+          }
+          observations[i] = { ...cell, values };
+        }
+      }
       for (const c of observations) {
         if (c.mode !== mode) continue;
         const key = c.cohort + ' / ' + c.stage;
@@ -258,7 +270,7 @@
         : metrics.slice(2 * Number(view), 2 * Number(view) + 2);
       root.dataset.traffic = String(view === '0');
       root.dataset.layout = state.layout;
-      // The endpoints are observed medians, including total simultaneous memory.
+      // Peak memory covers the deployment at a single point in time.
       // Do not sum independent percentiles or per-container peaks.
       function axisMax(n) {
         const order = 10 ** Math.floor(Math.log10(Math.max(1e-6, n) / 4));
@@ -270,16 +282,14 @@
         const unit = pair[0][2];
         const sizes = view === '4';
         const titles = view === '3' ? ['Cold', 'Warm'] : ['Application', 'Total'];
-        // Only startup draws the observed ranges, so only it needs the maximum endpoint.
+        // Keep the same scale when switching between the selected run and median.
         const max = Math.max(
           0,
-          ...items.flatMap((c) =>
-            pair.map(([k, , , d]) => (statFor(c, k)?.[view === '3' ? 2 : 0] ?? 0) / d)
-          ),
+          ...items.flatMap((c) => pair.map(([k, , , d]) => (statFor(c, k)?.[2] ?? 0) / d)),
         );
         const bound = axisMax(max);
         const scale = (n) => 100 * n / bound;
-        const active = items.find((c) => c.id === state.focus) ||
+        const active = items.find((c) => c.id === state.focus && c.count) ||
           items.find((c) => c.count);
         if (!active) return '';
         const trialCount = (c) =>
@@ -358,7 +368,7 @@
         const samples = pool.filter(complete);
         if (!samples.length) return '';
         const axes = fields.map((key, i) => {
-          const values = samples.map((c) => Math.log10(c.values[key][0]));
+          const values = samples.flatMap((c) => c.values[key].filter((v) => v > 0).map(Math.log10));
           const low = Math.floor(Math.min(...values) * 2) / 2;
           const high = Math.max(low + 1, Math.ceil(Math.max(...values) * 2) / 2);
           const at = (power) => 5 + 90 * (power - low) / (high - low);
@@ -436,31 +446,43 @@
         const [key, title, unit, d] = m;
         const value = (c) => c && statFor(c, key)?.[0] / d;
         const valid = (x) => Number.isFinite(x);
-        const cap = Math.max(1e-6, ...domain.map(value).filter(valid));
+        const cap = Math.max(1e-6, ...domain.map((c) => statFor(c, key)?.[2] / d).filter(valid));
         const ceiling = axisMax(cap);
         const x = [0, 100 / 3, 100], y = (n) => 100 - 100 * n / ceiling;
         const sel = budgets.indexOf(cpu);
-        const active = series.find((s) => s.id === state.focus) ||
+        const active = series.find((s) => s.id === state.focus && (s.rows[sel] || !overview)) ||
           series.find((s) => s.rows[sel]) || series[0];
         const point = value(active.rows[sel]);
         const chosen = active.rows[sel] || items.find((c) => c.id === active.id);
         const picker = '<select class="pg-picker" aria-label="Inspect a framework">' +
-          items.map((c) =>
+          items.filter((c) => !overview || c.count).map((c) =>
             '<option value="' + escape(c.id) + '"' + (chosen.id === c.id ? ' selected' : '') +
             '>' +
             escape(withRuntime(c, buildName(c))) + '</option>'
           ).join('') + '</select>';
         const p99 = (c) => c?.values.p99MsAt64Connections;
         const unitValue = (n, u) => valid(n) ? '<b>' + fmt(n) + '</b> ' + u : 'Not measured';
+        const range = (stat, divisor = 1) =>
+          stat && chosen.count > 1
+            ? '<small class="pg-interval">' + fmt(stat[1] / divisor) + ' – ' +
+              fmt(stat[2] / divisor) + '</small>'
+            : '';
         const heading = '<div class="pg-owner"><div>' + picker + layer(chosen, false, false) +
           '</div><span>' + (chosen.count ? trials(chosen) : '') + '</span></div>' +
           '<div class="pg-head"><div><span>' + title + '</span>' +
-          '<div>' + (chosen.count ? unitValue(point, unit) : 'Pending') + '</div></div>' +
+          '<div>' + (chosen.count ? unitValue(point, unit) : 'Pending') + '</div>' +
+          range(chosen.values[key], d) + '</div>' +
           (key === 'throughput64Rps' && p99(chosen)
             ? '<div class="pg-latency"><span>p99 latency</span><div>' +
-              unitValue(p99(chosen)[0], 'ms') + '</div></div>'
+              unitValue(p99(chosen)[0], 'ms') + '</div>' + range(p99(chosen)) + '</div>'
             : '<span>' + cpu + ' vCPU</span>') +
           '</div>';
+        const capacity = chosen.values.capacityRps;
+        const limit = overview && chosen.count && capacity
+          ? '<div class="pg-limit"><span>Capacity at p99 ≤ 100 ms</span><span>' + fmt(capacity[0]) +
+            ' req/s' +
+            range(capacity) + '</span></div>'
+          : '';
         const badge = [['pair', 'Overview'], [0, 'req/s'], [1, 'p99'], [2, 'Peak RAM']];
         const summary = items.filter((c) => c.count).map((c) => {
           const a = series.find((s) => s.id === c.id);
@@ -489,7 +511,7 @@
         const panel = (plot) =>
           '<div class="pg-graph" style="--series:' + active.color + '">' +
           choicesBar + '<div class="pg-visual"><div class="pg-figure">' + heading +
-          plot + '</div><div class="pg-keys">' + summary + '</div></div></div>';
+          plot + limit + '</div><div class="pg-keys">' + summary + '</div></div></div>';
         if (overview) return panel(scatter(items, domain, chosen, uid));
         const ticks = Array.from(
           { length: 5 },
@@ -555,11 +577,13 @@
         function fixedLoads(readings) {
           const explanations = {
             'latency-limit': 'Over the limit. More than 1% of responses took over 100 ms.',
-            failed: 'The run failed the checks at this rate.',
+            failed: 'The checks for correct responses failed.',
             invalid: 'The measurement at this rate was invalid.',
           };
           return [50, 200].map((n) => {
-            const reason = explanations[c.issues?.[n]];
+            const failed = c.failures?.[n];
+            const reason = (failed ? failed + ' of ' + c.count + ' runs missed the target. ' : '') +
+              (explanations[c.issues?.[n]] || '');
             const title = n + ' requests/s';
             return reason
               ? '<div><h4>' + title + '</h4><p class="pg-caution">' + reason + '</p></div>'
@@ -579,6 +603,10 @@
                 read('p50MsAt64Connections', 'Median latency') +
                 read('p99MsAt64Connections', 'p99 latency'),
             ) +
+              block(
+                'Capacity at p99 ≤ 100 ms',
+                read('capacityRps', 'Passing rate', 'req/s', 1, 1),
+              ) +
               fixedLoads((n) =>
                 read('p50MsAt' + n + 'Rps', 'Median latency') +
                 read('p99MsAt' + n + 'Rps', 'p99 latency') +
@@ -682,10 +710,41 @@
         }
         const runs = all.filter((c) => c.count && !held(c));
         const counts = new Set(runs.map((c) => c.count));
+        const paired = runs.some((c) => c.selected);
+        const summary = paired
+          ? '<div class="pg-sample">' +
+            choices('sample', 'Run selection', [['selected', 'Higher throughput'], [
+              'median',
+              'Median',
+            ]]) +
+            '<span>' + (state.sample === 'selected'
+              ? 'Higher of two runs at 64 connections. All metrics come from that run.'
+              : 'Midpoint of each metric across two runs.') +
+            '</span></div>'
+          : '';
+        const notes = view === '0'
+          ? runs.map((c) => {
+            const name = escape(shortName(c));
+            if (c.warmupGainPct) {
+              return '<div class="pg-run-note"><strong>' + name +
+                '</strong> Throughput still rose ' + c.warmupGainPct.map((n) =>
+                  fmt(n, 2) + '%'
+                ).join(' and ') +
+                ' from minute four to minute five of warm-up.</div>';
+            }
+            if (c.infrastructureLimited) {
+              return '<div class="pg-run-note"><strong>' + name +
+                '</strong> Infrastructure limit. The database and supporting services used over 85% of their shared CPU budget in ' +
+                (c.infrastructureLimited === 2 ? 'both runs' : 'one run') +
+                ' at 64 connections.</div>';
+            }
+            return '';
+          }).join('')
+          : '';
         const note = runs.some(repeated)
           ? 'Cold and warm starts show the median and range of 30 starts where available.'
           : counts.size === 1 && counts.has(2)
-          ? 'Two runs per app. Values show the median and range.'
+          ? (paired ? '' : 'Two runs per app. Values show the median and range.')
           : counts.size === 1 && counts.has(1)
           ? 'One run per app.'
           : 'Each row shows the run count, median and range.';
@@ -693,22 +752,26 @@
           '</strong><span>' +
           escape(all[0].stage === 'screening' ? 'Exploratory' : 'Confirmation') + ' / ' +
           (sql ? 'Plain SQL reference' : escape(variant)) + '</span></div>' +
-          (all[0].stage === 'screening'
-            ? '<p class="pg-caution">' + note + ' Results include the data layer shown.' +
+          summary +
+          (all[0].stage === 'screening' && (note || cpu === '4')
+            ? '<p class="pg-caution">' + note +
               (cpu === '4' ? ' Four vCPUs share two physical cores.' : '') + '</p>'
             : '') +
+          notes +
           (all.some((c) => c.variant === 'preview') ? previewKey : '') +
           (grid ? '' : top) + track(all) +
           '<div class="pg-foot">' + escape(key.split(' / ')[0]) + ' · ' +
           escape(report.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC</div></section>';
       }
-      const waiting = sql || variant !== 'default' ? [] : (report.pending || []).filter(
-        (c) => c.mode === mode && c.cpu === cpu,
+      const waiting = variant !== 'default' ? [] : (report.pending || []).filter(
+        (c) => c.mode === mode && c.cpu === cpu && c.driverOnly === sql,
       );
       waiting.sort((a, b) => buildName(a).localeCompare(buildName(b), 'en'));
-      const results = [...groups].map(([key, rows]) => group(key, rows)).join('');
+      const results = [...groups].filter(([, rows]) => [...rows.values()].some((c) => c.count)).map(
+        ([key, rows]) => group(key, rows),
+      ).join('');
       root.querySelector('.pg-result').innerHTML =
-        (results || '<p>Not measured for this configuration.</p>') +
+        (results || '<p>Waiting for two runs at this CPU budget.</p>') +
         (waiting.length
           ? '<div class="pg-pending"><strong>Pending at ' + cpu + ' vCPU</strong><div>' +
             waiting.map((c) => '<span>' + escape(shortName(c)) + layer(c, true) + '</span>').join(
@@ -749,7 +812,7 @@
       const b = e.target.closest('button[data-pg]');
       if (!b) return;
       const { pg } = b.dataset;
-      const animate = pg === 'mode' && state.mode !== b.value &&
+      const animate = (pg === 'mode' || pg === 'sample') && state[pg] !== b.value &&
         matchMedia('(prefers-reduced-motion: no-preference)').matches;
       const previous = animate ? [...root.querySelectorAll('.pg-plane')] : [];
       state[pg] = b.value;

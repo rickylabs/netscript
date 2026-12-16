@@ -104,10 +104,15 @@ scale. The [Figma study](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?nod
 lets you switch between 1, 2 and 4 vCPUs on [desktop](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3160)
 and [mobile](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=102-3518).
 
+**Higher throughput** selects the run with more correct responses per second
+at 64 connections. All other measurements come from that run. **Median** shows
+the midpoint of each pair instead. The ranges cover both runs. Where available,
+the separate startup experiment reports 30 cold and 30 warm starts.
+
 Select **req/s**, **p99** or **Peak RAM** to see how a stack scales. Move across
 the plot or select a CPU label. Each series uses its own measured points.
 A missing observation breaks the line. The orange square marks NetScript 0.0.11.
-When a counted run is available, the violet diamond and dashed line mark
+With two counted runs, the violet diamond and dashed line mark
 **NetScript Next**, the 0.1.0 preview. Pending runs have no point on the chart.
 The **ORM** view includes Express with Prisma and Gin with GORM once each has
 two counted runs for the selected workload and CPU budget. **Plain SQL** shows
@@ -129,15 +134,18 @@ In **List**, expand an implementation to inspect its latency distribution,
 CPU use during and after the request window, idle and peak memory, cold and warm
 starts or image footprint. Keep the same CPU budget when switching views.
 The entries appear alphabetically. These exploratory runs measure each application
-with its listed data layer. A single run cannot establish a ranking.
+with its listed data layer. Two runs do not establish a ranking.
 
 At 50 and 200 requests per second, at most 1% of responses may take over 100 ms.
 Open a row to see which steps exceeded that limit. The 64-connection test has no
-latency cutoff. The importer follows the receipts listed for each result. It
-excludes smoke tests and withholds load results with measurement faults.
-For the December screening, each Spring Boot workload and CPU budget needs
-two counted runs. Both must warm up for at least five minutes. The original
-one-minute runs stay in the benchmark archive and never enter the charts.
+latency cutoff. **Capacity** is the highest scheduled rate that passed the
+latency and correctness checks.
+
+Each December result requires two counted runs at the same CPU budget and
+workload. The importer checks the selected receipts and excludes smoke tests
+and faulty runs. Both Spring Boot runs must warm up for at least five minutes.
+The chart flags continued warm-up at one vCPU and the infrastructure limit
+at four vCPUs on the database routes.
 
 The [2 December recovery study](../site/comparisons/enterprise-recovery.page.ts)
 covers queue restarts, stream replay and saga compensation. Its HTTP probes and
@@ -149,14 +157,17 @@ The [comparison](tour/benchmarks.html#paired) shows the provider of each feature
 in each test implementation. Choose a row in the matrix to inspect it beside NetScript.
 
 The importer accepts only protocol 2.2.0 and the specified PostgreSQL workloads.
-It groups results by workload, cohort, CPU budget, variant and evidence stage. Screening shows medians and
-ranges without rankings. The report stores preview results separately. Charts
+It groups results by workload, cohort, CPU budget, variant and evidence stage.
+The report stores preview results separately. Charts
 overlay Next on default builds from the same cohort and evidence stage.
 
 ### Rebuild and verify
 
 Run from the repository root. Pass the generated benchmark index as the final
-positional argument to the importer. The optional `--capabilities` file refreshes the
+positional argument to the importer. Use the matching `--checkpoint` file to verify
+the index hash, selected receipts, throughput and p99 before writing the report.
+The checkpoint also supplies the warm-up and infrastructure notes.
+The optional `--capabilities` file refreshes the
 [capability review](https://www.figma.com/design/2EezdibaxSmfcVh5bXvL26?node-id=79-3147).
 Use `--code-size` to refresh the source counts. Omit either file to keep its
 checked-in data. Append `--check` to verify the output without writing it.
@@ -164,7 +175,7 @@ checked-in data. Append `--check` to verify the output without writing it.
 ```sh
 deno run --no-config --no-lock -A tools/docs-site/tour/build-editor.mjs
 deno run --frozen --allow-env --allow-write=docs/presentation/tour/orders.openapi.json tools/docs-site/tour/order-spec.ts
-deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
+deno run --frozen --allow-read --allow-write=docs/presentation/tour/benchmarks.html,docs/site/comparisons/_pg18.json,docs/presentation/brand/results.js tools/docs-site/pg18-report.ts /path/to/pg18-matrix/index.json --checkpoint=/path/to/pg18-matrix/major-1cpu-checkpoint.json --capabilities=/path/to/capabilities/matrix.json --code-size=/path/to/code-size/code-size.json
 deno test --frozen --unstable-kv --allow-read=docs/presentation,docs/site/comparisons docs/presentation/tour
 deno run --frozen --allow-read=docs --allow-write=NetScript-review.html,Benchmark.html tools/docs-site/tour/build-offline.ts NetScript-review.html Benchmark.html
 ```

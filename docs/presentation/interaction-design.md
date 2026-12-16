@@ -55,11 +55,12 @@ In **AI tools**, switch customers. Only the session input should change. Now try
 ## Reading a benchmark
 
 Start with the full application at one vCPU. Select the orange square for NetScript.
-When Next has a measurement, select the violet diamond to inspect the preview and its Drizzle data layer.
+Toggle **Higher throughput** and **Median**. Check that the range stays put.
+When Next has two runs, select the violet diamond to inspect the preview and its Drizzle data layer.
 Switch to the database routes. The axes stay fixed, so follow the same point to compare
 responses per second and p99. Choose **req/s** and move from one to four vCPUs.
-Switch to **List** at two vCPUs and open Laravel PHP-FPM. Its 64-connection run
-has a result even though it missed the latency limit at 200 requests per second.
+Return to one vCPU. Switch to **List** and open Laravel PHP-FPM. Check which
+runs missed the 200 requests/s target. The 64-connection test has no latency cutoff.
 
 | Measure | Chart | Expanded list row |
 | --- | --- | --- |

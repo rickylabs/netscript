@@ -1,5 +1,5 @@
 import { capabilities, type CapabilityReport } from '../../../tools/docs-site/capabilities.ts';
-import { assert, assertEquals, assertThrows } from '@std/assert';
+import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import {
   embed,
   type Matrix,
@@ -7,6 +7,7 @@ import {
   pendingRuns,
   sourceCounts,
   validateStat,
+  verifyCheckpoint,
 } from '../../../tools/docs-site/pg18-report.ts';
 
 function sample(): Matrix {
@@ -64,6 +65,13 @@ function addRepeat(index: Matrix) {
   cpu.conditions = cpu.receipts.map((r) => ({ receipt: r.path }));
   const metric = { median: 110, min: 90, max: 130, trials: 2, failedTrials: 0, invalidTrials: 0 };
   cpu.metrics = { throughput64Rps: metric, p99MsAt64Connections: metric };
+  const top = { ...metric, median: 130, min: 130, trials: 1 };
+  cpu.bestRun = {
+    of: 2,
+    runs: 2,
+    receipt: 'private/b',
+    metrics: { throughput64Rps: top, p99MsAt64Connections: top },
+  };
 }
 
 Deno.test('Reject withdrawn protocols even when workload names have stayed the same', () => {
@@ -329,13 +337,104 @@ Deno.test('Only explicitly counted receipts can contribute a screening measureme
   const counted = cpu.receipts[0];
   cpu.conditions = [{ receipt: counted.path }];
   assertEquals(measurements(i), []);
+  addRepeat(i);
+  assertEquals(measurements(i), []);
   cpu.receipts.unshift({ ...counted, path: 'smoke', smokeTest: true });
-  assertEquals(measurements(i)[0].count, 1);
+  assertEquals(measurements(i)[0].count, 2);
   assertEquals(measurements(i)[0].runtime, 'Deno');
-  for (const paths of [['smoke'], ['unknown'], [counted.path, counted.path], []]) {
+  for (
+    const paths of [
+      ['smoke', 'private/b'],
+      ['unknown', 'private/b'],
+      [counted.path, counted.path],
+      [],
+    ]
+  ) {
     cpu.conditions = paths.map((receipt) => ({ receipt }));
     assertEquals(measurements(i), []);
   }
+});
+
+Deno.test('December screening pairs throughput with latency from the same counted run', () => {
+  for (
+    const id of ['nextjs', 'netscript-preview', 'spring', 'dotnet-minimal', 'express', 'go-gin']
+  ) {
+    const i = sample(), app = i.targets[0].variants[0], c = mode(i).vcpu![1];
+    app.id = id;
+    c.cohort = i.cohorts[0].id = 'cohort-20261215T2003';
+    c.receipts[0].warmupSec = 300;
+    const preview = id === 'netscript-preview';
+    if (preview) app.variant = 'preview';
+    const read = () => measurements(i, preview ? 'preview' : 'released');
+    c.conditions = [{ receipt: c.receipts[0].path }];
+    const first = structuredClone(c);
+    addRepeat(i);
+    if (preview) {
+      const smoke = { ...c.receipts[0], path: 'smoke', smokeTest: true };
+      first.receipts.unshift(smoke);
+      c.receipts.unshift(smoke);
+    }
+    const best = c.bestRun!;
+    first.bestRun = { ...best, receipt: 'private/a', of: 1, runs: 1 };
+    mode(i).vcpu![1] = first;
+    assertEquals(read(), []);
+    mode(i).vcpu![1] = c;
+    const [result] = read();
+    assertEquals(result.selected, { throughput64Rps: 130, p99MsAt64Connections: 130 });
+    assertEquals(result.values.p99MsAt64Connections, [110, 90, 130]);
+    assert(!JSON.stringify(result).includes('private/'));
+    best.receipt = 'smoke';
+    assertEquals(read(), []);
+    best.receipt = 'private/b';
+    best.metrics.throughput64Rps = {
+      min: 90,
+      max: 90,
+      median: 90,
+      trials: 1,
+      failedTrials: 0,
+      invalidTrials: 0,
+    };
+    assertEquals(read(), []);
+  }
+});
+
+Deno.test('Checkpoint rejects stale data and mismatched selected receipts', async () => {
+  const i = sample(), app = i.targets[0].variants[0];
+  const cpu = mode(i).vcpu![1];
+  app.id = 'nextjs';
+  cpu.cohort = i.cohorts[0].id = 'cohort-20261215T2003';
+  i.generatedAt = '2026-12-16T12:13:38.297Z';
+  addRepeat(i);
+  const source = JSON.stringify(i);
+  const sha = new Uint8Array(
+    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source)),
+  ).toHex();
+  const row = {
+    app: app.id,
+    mode: 'batteries' as const,
+    vcpu: 1,
+    counted: [{ receipt: 'private/a', flags: ['infra-limited'] }, {
+      receipt: 'private/b',
+      flags: [],
+    }],
+    bestRun: { receipt: 'private/b', indexThroughput64Rps: 130, indexP99Ms: 130 },
+  };
+  const checkpoint = {
+    protocol: i.protocol,
+    indexGeneratedAt: i.generatedAt,
+    indexSha256: sha,
+    rows: [row],
+    supplementalWithoutOrm: [],
+  };
+  const cells = measurements(i);
+  await verifyCheckpoint(source, checkpoint, cells);
+  assertEquals(cells[0].infrastructureLimited, 1);
+  await assertRejects(() => verifyCheckpoint(source + ' ', checkpoint, cells));
+  row.counted[0].receipt = 'b';
+  await assertRejects(() => verifyCheckpoint(source, checkpoint, cells));
+  row.counted[0].receipt = 'private/a';
+  row.bestRun.receipt = 'private/a';
+  await assertRejects(() => verifyCheckpoint(source, checkpoint, cells));
 });
 
 Deno.test('Spring waits for two counted warm runs per workload and CPU budget', () => {
@@ -377,6 +476,7 @@ Deno.test('The Express and Gin ORM rows wait for both counted runs at each CPU b
   for (const id of ['go-gin-gorm', 'express-prisma']) {
     const i = sample();
     i.targets[0].variants[0].id = id;
+    mode(i).vcpu![1].cohort = i.cohorts[0].id = 'cohort-20261215T2003';
     assertEquals(measurements(i), []);
     assertEquals(pendingRuns(i, []).map((c) => c.id), [id]);
     addRepeat(i);

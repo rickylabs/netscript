@@ -656,15 +656,18 @@ test('NetScript Next shares each chart and keeps its preview identity', async ({
     const { cells, protocol, generatedAt } = JSON.parse(
       document.querySelector('#pg18-data')!.textContent!,
     );
-    const preview = cells.filter((c: { id: string }) => c.id === 'nextjs').map((
-      c: Record<string, unknown>,
-    ) => ({
-      ...c,
-      id: 'netscript-preview',
-      variant: 'preview',
-      runtime: 'Deno',
-      dataLayer: 'Drizzle fixture',
-    }));
+    const preview = cells.filter((c: { id: string; cpu: string }) =>
+      c.id === 'nextjs' && c.cpu === '1'
+    ).flatMap((c: Record<string, unknown>) =>
+      ['1', '2', '4'].map((cpu) => ({
+        ...c,
+        cpu,
+        id: 'netscript-preview',
+        variant: 'preview',
+        runtime: 'Deno',
+        dataLayer: 'Drizzle fixture',
+      }))
+    );
     const root = document.createElement('div');
     root.id = original.id;
     original.replaceWith(root);
@@ -701,7 +704,7 @@ test('NetScript Next shares each chart and keeps its preview identity', async ({
   for (const view of ['1', '2', '3', '4']) {
     await matrix.locator(`[data-pg="view"][value="${view}"]`).click();
     await expect(matrix.locator('.pg-board')).toHaveCount(1);
-    await expect(matrix.locator('.pg-board [value="nestjs"]')).toBeVisible();
+    await expect(matrix.locator('.pg-board [value="spring"]')).toBeVisible();
     await expect(next).toHaveAttribute('aria-pressed', 'true');
     await expect(matrix.locator('.pg-pairs > .pg-label')).toContainText('NetScript Next (preview)');
   }
@@ -745,8 +748,44 @@ test('benchmark displays only eligible readings at each CPU budget', async ({ pa
   if (measured) await expect(next).toContainText('NetScript Next (preview)');
   else await expect(matrix.locator('.pg-pending')).toContainText('NetScript Next');
   const labels = await matrix.locator('.pg-build strong').allTextContents();
-  expect(labels.length).toBeGreaterThan(1);
+  const available = cells.filter((c) =>
+    c.mode === 'batteries' && c.cpu === '4' && c.variant === 'default' && !c.driverOnly
+  );
+  expect(labels.length).toBe(available.length + Number(!!measured));
   expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en')));
+});
+
+test('benchmark keeps throughput and latency paired and shows failed rate checks', async ({ page }) => {
+  await visit(page, 'comparisons/benchmarks/');
+  const matrix = page.locator('#ns-matrix');
+  const { cells } = JSON.parse(await page.locator('#pg18-data').textContent() ?? '{}');
+  const current = cells.find((c: { id: string; mode: string; cpu: string }) =>
+    c.id === 'netscript' && c.mode === 'batteries' && c.cpu === '1'
+  );
+  const format = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const keys = ['throughput64Rps', 'p99MsAt64Connections'];
+  const results = matrix.locator('.pg-head b');
+  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
+  const ranges = matrix.locator('.pg-head .pg-interval');
+  const spans = keys.map((k) => current.values[k].slice(1).map(format).join(' – '));
+  await expect(ranges).toHaveText(spans);
+  await expect(matrix.locator('.pg-limit')).toContainText('Capacity at p99');
+  await expect(matrix.locator('.pg-run-note')).toContainText('minute five');
+  await matrix.getByRole('button', { name: 'Median', exact: true }).click();
+  await expect(results).toHaveText(keys.map((k) => format(current.values[k][0])));
+  await expect(ranges).toHaveText(spans);
+  await matrix.getByRole('button', { name: 'Higher throughput', exact: true }).click();
+  await expect(results).toHaveText(keys.map((k) => format(current.selected[k])));
+  await matrix.getByRole('button', { name: 'List', exact: true }).click();
+  for (const c of cells) {
+    if (c.cpu !== '1' || c.mode !== 'batteries' || c.driverOnly || !c.failures?.['200']) continue;
+    const row = matrix.locator('.pg-detail').filter({ hasText: c.label });
+    await row.locator('summary').click();
+    await expect(row.locator('.pg-notes')).toContainText(c.failures['200'] + ' of 2 runs missed');
+  }
+  await matrix.locator('[data-control="cpu"] button[value="4"]').click();
+  await matrix.locator('[data-pg="mode"][value="raw"]').click();
+  await expect(matrix.locator('.pg-run-note')).toContainText('Infrastructure limit');
 });
 
 test('benchmark separates plain SQL and uses one scale for labels and bars', async ({ page }) => {

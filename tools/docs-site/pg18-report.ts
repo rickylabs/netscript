@@ -47,6 +47,7 @@ type Cpu = {
     warmupSec?: number;
   }[];
   plans?: { blocks: number; planSha256: string }[];
+  bestRun?: { of: number; runs: number; receipt: string; metrics: Metrics } | null;
   metrics: (Metrics & { capacityBounds?: { resolved: boolean }[] }) | null;
 };
 type ModeResult = {
@@ -138,7 +139,6 @@ const chartApps = new Set([
   'fastapi',
 ]);
 const mainstream = ({ id }: { id: string }) => chartApps.has(id);
-const paired = new Set(['express-prisma', 'go-gin-gorm']);
 const decemberCohort = 'cohort-20261215T2003';
 const jsRuntime = (runtime: string) => runtime.match(/^(Deno|Node\.js|Bun)\b/)?.[1];
 function cellValues(cpu: Cpu, app: string) {
@@ -167,10 +167,12 @@ function cellValues(cpu: Cpu, app: string) {
     springRepeat && (!selected ||
       receipts.some(({ warmupSec = 0 }) => !Number.isFinite(warmupSec) || warmupSec < 300))
   ) return;
+  const paired = !confirmed && cpu.cohort === decemberCohort;
+  const best = paired ? cpu.bestRun : undefined;
   const count = confirmed ? cpu.plans?.[0]?.blocks : receipts.length;
   if (
     !count || confirmed && (count < 8 || !cpu.plans?.[0].planSha256) ||
-    !confirmed && (paired.has(app) || springRepeat) && count !== 2 ||
+    paired && (count !== 2 || best?.of !== 2 || best.runs !== 2 || !selected?.has(best.receipt)) ||
     new Set(receipts.filter((r) => r.path && r.status === 'complete').map((r) => r.path)).size <
       count
   ) return;
@@ -178,16 +180,33 @@ function cellValues(cpu: Cpu, app: string) {
   const retesting = !!faulty || receipts.some((r) => !!r.fault);
   if (selected && retesting) return;
   const values: Record<string, number[]> = {};
+  // Keep the two-run range separate from the selected observation. All
+  // selected values must come from the same passing 64-connection trial.
+  const picked: Record<string, number> = {};
   function keep(key: string, s?: Stat | null) {
     if (retesting && !/^(coldReadyMs$|warmReadyMs$|starts\.|imageBytes\.)/.test(key)) return;
     const value = validateStat(s, count!);
-    if (value) values[key] = value;
+    if (!value) return;
+    values[key] = value;
+    if (!best) return;
+    const [metric, scope] = key.split('.');
+    const entry = best.metrics[metric];
+    const observation = validateStat(
+      scope ? (entry as Record<string, Stat>)?.[scope] : entry as Stat,
+      1,
+    );
+    if (!observation || observation[0] < value[1] || observation[0] > value[2]) {
+      throw Error('Selected run disagrees with the range for ' + app + ' ' + key);
+    }
+    picked[key] = observation[0];
   }
   const issues: StepIssues = {};
+  const failures: Record<string, number> = {};
   if (!retesting) {
     for (const rate of [50, 200] as const) {
       const latency = cpu.metrics['p99MsAt' + rate + 'Rps'] as Stat | null;
       if (!latency) continue;
+      if (latency.failedTrials) failures[rate] = latency.failedTrials;
       if (latency.invalidTrials) issues[rate] = 'invalid';
       else if (latency.failedTrials) {
         // The protocol retains latency only when every answer was correct.
@@ -218,6 +237,9 @@ function cellValues(cpu: Cpu, app: string) {
   }
   // The 64-connection test has no latency ceiling. A rate alone is misleading.
   if (!values.p99MsAt64Connections) delete values.throughput64Rps;
+  if (paired && (!values.throughput64Rps || picked.throughput64Rps !== values.throughput64Rps[2])) {
+    return;
+  }
   // Repeated cold and warm starts are a separate experiment from the load trials.
   const starts = cpu.repeatedStarts;
   if (
@@ -256,6 +278,8 @@ function cellValues(cpu: Cpu, app: string) {
       stage: confirmed ? 'confirmation' : 'screening',
       count,
       values,
+      selected: best ? picked : undefined,
+      failures: Object.keys(failures).length ? failures : undefined,
       retesting: retesting || undefined,
       issues: Object.keys(issues).length ? issues : undefined,
     };
@@ -278,6 +302,10 @@ type Cell = {
   cohort: string;
   count: number;
   values: Record<string, number[]>;
+  selected?: Record<string, number>;
+  failures?: Record<string, number>;
+  warmupGainPct?: number[];
+  infrastructureLimited?: number;
   sql?: number;
 };
 export function measurements(index: Matrix, track: 'released' | 'preview' = 'released'): Cell[] {
@@ -338,14 +366,87 @@ export function measurements(index: Matrix, track: 'released' | 'preview' = 'rel
   return cells.sort((a, b) => a.label.localeCompare(b.label, 'en'));
 }
 
+type VerifiedRow = {
+  app: string;
+  mode: Mode;
+  vcpu: number;
+  counted: { receipt: string; flags: string[]; lastMinuteVsPreviousPct?: number }[];
+  bestRun: { receipt: string; indexThroughput64Rps: number; indexP99Ms: number };
+};
+type Checkpoint = {
+  protocol: string;
+  indexSha256: string;
+  indexGeneratedAt: string;
+  rows: VerifiedRow[];
+  supplementalWithoutOrm: VerifiedRow[];
+};
+
+// Qualification notes belong to the exact run pair. Keep private receipt
+// paths and the conformance manifests out of the public report.
+export async function verifyCheckpoint(
+  source: string,
+  checkpoint: Checkpoint,
+  cells: Cell[],
+): Promise<void> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+  const index: Matrix = JSON.parse(source);
+  if (
+    checkpoint.protocol !== protocol || checkpoint.indexGeneratedAt !== index.generatedAt ||
+    new Uint8Array(digest).toHex() !== checkpoint.indexSha256
+  ) throw Error('Checkpoint does not match index');
+  const variants = new Map(index.targets.flatMap((t) => t.variants.map((v) => [v.id, v] as const)));
+  const seen = new Set<Cell>();
+  for (const row of [...checkpoint.rows, ...checkpoint.supplementalWithoutOrm]) {
+    if (!mainstream({ id: row.app })) continue;
+    const cell = cells.find((c) =>
+      c.id === row.app && c.mode === row.mode && c.cpu === String(row.vcpu)
+    );
+    const cpu = variants.get(row.app)?.modes[row.mode]?.vcpu?.[row.vcpu];
+    // The checkpoint uses paths relative to the matrix directory. Match
+    // the entire relative name so two suffixes cannot identify one trial.
+    const relative = (path: string) => path.split('/pg18-matrix/').at(-1)!;
+    const counted = new Set(cpu?.conditions?.map((c) => relative(c.receipt)));
+    if (
+      !cell?.selected || seen.has(cell) || !cpu?.bestRun ||
+      cell.driverOnly !== checkpoint.supplementalWithoutOrm.includes(row) ||
+      row.counted.length !== 2 || new Set(row.counted.map((t) => t.receipt)).size !== 2 ||
+      counted.size !== 2 || !row.counted.every((t) => counted.has(t.receipt)) ||
+      relative(cpu.bestRun.receipt) !== row.bestRun.receipt ||
+      cell.selected.throughput64Rps !== row.bestRun.indexThroughput64Rps ||
+      cell.selected.p99MsAt64Connections !== row.bestRun.indexP99Ms
+    ) {
+      throw Error(
+        'Checkpoint disagrees with selected trials for ' + row.app + ' ' + row.mode + ' ' +
+          row.vcpu,
+      );
+    }
+    seen.add(cell);
+    const limited = row.counted.filter((t) => t.flags.includes('infra-limited')).length;
+    if (limited) cell.infrastructureLimited = limited;
+    if (cell.id === 'spring' && cell.mode === 'batteries' && cell.cpu === '1') {
+      cell.warmupGainPct = row.counted.map((t) => {
+        if (
+          typeof t.lastMinuteVsPreviousPct !== 'number' ||
+          !Number.isFinite(t.lastMinuteVsPreviousPct)
+        ) throw Error('Missing JVM warm-up data');
+        return t.lastMinuteVsPreviousPct;
+      });
+    }
+  }
+  if (seen.size !== cells.length) throw Error('Missing checkpoint row');
+}
+
 // Pending rows carry no statistics. Never infer a cohort for a cell without a run.
-type Pending = Pick<Cell, 'id' | 'label' | 'mode' | 'cpu' | 'variant' | 'runtime' | 'dataLayer'>;
+type Pending = Pick<
+  Cell,
+  'id' | 'label' | 'mode' | 'cpu' | 'variant' | 'runtime' | 'dataLayer' | 'driverOnly'
+>;
 export function pendingRuns(index: Matrix, published: Cell[]): Pending[] {
   const pending = [];
   const seen = new Set<string>();
   for (const v of index.targets.flatMap((t) => t.variants)) {
     if (seen.has(v.id) || !['default', 'preview'].includes(v.variant)) continue;
-    if (!['netscript', 'netscript-preview', 'spring'].includes(v.id) && !paired.has(v.id)) continue;
+    if (!mainstream(v)) continue;
     seen.add(v.id);
     for (const mode of Object.keys(profiles) as Mode[]) {
       const m = v.modes[mode];
@@ -364,6 +465,7 @@ export function pendingRuns(index: Matrix, published: Cell[]): Pending[] {
           variant: v.variant,
           runtime: jsRuntime(v.runtime),
           dataLayer: v.dataLayer.name,
+          driverOnly: v.dataLayer.kind === 'driver',
         });
       }
     }
@@ -465,7 +567,8 @@ if (import.meta.main) {
   if (!path) throw Error('Supply the protocol 2.2.0 results index');
   const dest = 'docs/presentation/tour/benchmarks.html';
   const page = await Deno.readTextFile(dest);
-  const index: Matrix = JSON.parse(await Deno.readTextFile(path));
+  const input = await Deno.readTextFile(path);
+  const index: Matrix = JSON.parse(input);
   const cells = measurements(index).filter(mainstream);
   const preview = measurements(index, 'preview');
   if (!index.generatedAt || !Number.isFinite(Date.parse(index.generatedAt))) {
@@ -477,6 +580,17 @@ if (import.meta.main) {
   const comparison = matrixPath
     ? capabilities(JSON.parse(await Deno.readTextFile(matrixPath)))
     : JSON.parse(await Deno.readTextFile('docs/site/comparisons/_pg18.json')).comparison;
+  const verification = Deno.args.find((s) => s.startsWith('--checkpoint='))?.slice(
+    '--checkpoint='.length,
+  );
+  if (verification) {
+    await verifyCheckpoint(input, JSON.parse(await Deno.readTextFile(verification)), [
+      ...cells,
+      ...preview,
+    ]);
+  } else if (cells.some((c) => c.id === 'spring' && c.selected)) {
+    throw Error('Supply --checkpoint to retain the Spring Boot warm-up and infrastructure notes');
+  }
   const pathData = 'docs/site/comparisons/_pg18.json';
   const sourcePath = Deno.args.find((s) => s.startsWith('--code-size='))?.slice(
     '--code-size='.length,

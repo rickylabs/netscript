@@ -1402,3 +1402,50 @@
 @container (max-width: 500px) {
   .pg-study table :is(td,th) { font-size: 14px; padding: 10px 3px; }
 }
+
+/* The selection applies to the whole trial, including the adjacent p99. */
+#ns-matrix .pg-sample {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: center;
+  margin: -10px 0 20px;
+  color: var(--pg-caption);
+  font-size: 14px;
+  line-height: 1.5;
+}
+#ns-matrix .pg-sample > span { flex: 1 1 240px; }
+#ns-matrix .pg-sample button { font-size: 15px; }
+#ns-matrix .pg-run-note {
+  border-inline-start: 2px solid var(--pg-peer);
+  padding-left: 12px;
+  color: var(--pg-caption);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 16px;
+  max-width: 85ch;
+}
+#ns-matrix .pg-run-note strong { color: var(--pg-type); margin-right: 6px; }
+#ns-matrix .pg-interval {
+  display: block;
+  color: var(--pg-caption);
+  font: 400 clamp(11px,3.25cqw,14px)/1.5 var(--numeric);
+  margin-top: 4px;
+}
+#ns-matrix .pg-limit {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 14px 0;
+  margin-top: 14px;
+  border-block: 1px solid var(--pg-hair);
+  font-size: 14px;
+  color: var(--pg-caption);
+}
+#ns-matrix .pg-limit > span:last-child {
+  margin-left: auto;
+  color: var(--pg-type);
+  text-align: right;
+  font: 15px/1.45 var(--numeric);
+}
