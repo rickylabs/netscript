@@ -6,7 +6,7 @@ import { assert, assertEquals, assertThrows } from 'jsr:@std/assert@^1';
 import { fromFileUrl, join } from '@std/path';
 import { JSR_SPECIFIERS } from '../../constants/jsr-specifiers.ts';
 import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 import { generateAppHostDenoJson, reconcileAppHostDenoJson } from './generate-apphost-deno-json.ts';
 
 const REPO_ROOT = fromFileUrl(new URL('../../../../../../', import.meta.url));
@@ -158,7 +158,7 @@ export function verify(config: NetScriptConfig): string {
       join(externalRoot, 'deno.json'),
       JSON.stringify({
         workspace: ['./aspire'],
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         unstable: ['raw-imports', 'kv', 'sloppy-imports'],
       }),
     );
@@ -202,7 +202,7 @@ export function verify(config: NetScriptConfig): string {
       join(memberRoot, 'deno.json'),
       JSON.stringify({
         workspace: ['./aspire', './packages/aspire'],
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         unstable: ['raw-imports', 'kv', 'sloppy-imports'],
       }),
     );

@@ -23,7 +23,7 @@ import {
 import { SCAFFOLD_VERSIONS } from '../../constants/scaffold/scaffold-versions.ts';
 import { ScaffoldValidationError } from '../../domain/errors.ts';
 import { MemoryFileSystemAdapter } from '../scaffold/memory-fs.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../deno.json' with { type: 'json' };
 
 function appsettings(databases: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -180,7 +180,7 @@ Deno.test('plugin-add helper regeneration degrades on probe timeout; inspection 
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config':
             new URL('../../../../../../packages/config/mod.ts', import.meta.url).href,
@@ -366,7 +366,7 @@ Deno.test('Aspire regeneration formats all 17 outputs with two bounded subproces
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config':
             new URL('../../../../../../packages/config/mod.ts', import.meta.url).href,
@@ -429,7 +429,7 @@ async function writeProject(fs: DenoFileSystem, root: string): Promise<void> {
   await fs.writeFile(
     join(root, 'deno.json'),
     JSON.stringify({
-      catalog: SCAFFOLD_WORKSPACE_CATALOG,
+      catalog: sourceWorkspace.catalog,
       imports: {
         '@netscript/config': new URL('packages/config/mod.ts', repoRoot).href,
       },

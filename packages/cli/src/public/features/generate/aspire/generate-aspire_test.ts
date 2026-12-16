@@ -10,7 +10,7 @@ import type { GeneratedSourceFormatterPort } from '../../../../kernel/ports/gene
 import { DenoFileSystem } from '../../../../kernel/adapters/runtime/file-system/deno-file-system.ts';
 import { Scaffolder } from '../../../../kernel/adapters/scaffold/scaffolder.ts';
 import { StringTemplateAdapter } from '../../../../kernel/adapters/scaffold/template-adapter.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../kernel/constants/scaffold/scaffold-app-catalog.ts';
+import sourceWorkspace from '../../../../../../../deno.json' with { type: 'json' };
 import { ConfigError } from '../../../../kernel/domain/errors/cli-exit-error.ts';
 import { netscriptJsrSpecifier } from '../../../../kernel/constants/jsr-specifiers.ts';
 import { PLUGIN_COMPOSITION_INVALID_EXIT_CODE } from '../../../../kernel/application/plugin/plugin-composition.ts';
@@ -61,7 +61,7 @@ Deno.test('generateAspire rejects an invalid configured plugin composition befor
     await fs.writeFile(
       join(root, 'deno.json'),
       JSON.stringify({
-        catalog: SCAFFOLD_WORKSPACE_CATALOG,
+        catalog: sourceWorkspace.catalog,
         imports: {
           '@netscript/config': new URL('packages/config/mod.ts', repoRoot).href,
         },

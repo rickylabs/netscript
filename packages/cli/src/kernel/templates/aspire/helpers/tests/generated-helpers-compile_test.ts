@@ -10,7 +10,6 @@ import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { join, resolve } from '@std/path';
 import { checkGeneratedFiles } from '../../../../../../../../.llm/tools/testing/check-generated-files.ts';
 import { DEFAULT_TEMPLATE_REGISTRY } from '../../../../application/registries/template-registry.ts';
-import { SCAFFOLD_WORKSPACE_CATALOG } from '../../../../constants/scaffold/scaffold-app-catalog.ts';
 import { writeGeneratedHelperFixture } from './generated-helper-fixture.ts';
 import {
   APP_WITH_REFS,
@@ -152,7 +151,7 @@ Deno.test('all emitted AppHost helpers compile cleanly against the real recorded
         {
           lock: false,
           unstable: ['sloppy-imports'],
-          catalog: { ...SCAFFOLD_WORKSPACE_CATALOG, pg: workspaceConfig.catalog.pg },
+          catalog: workspaceConfig.catalog,
           imports: {
             zod: 'catalog:',
             pg: 'catalog:',
