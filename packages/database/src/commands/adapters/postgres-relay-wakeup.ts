@@ -42,7 +42,7 @@ export function createPostgresRelayListener(
   return Object.freeze<PostgresRelayListener>({
     async listen(wake, signal) {
       signal.throwIfAborted();
-      const { default: postgres } = await import('npm:postgres@4.2.0');
+      const { default: postgres } = await import('postgres');
       signal.throwIfAborted();
       const sql = postgres(connectionString, { max: 1, connect_timeout: 2, fetch_types: false });
       const cancelled = Promise.withResolvers<never>();
