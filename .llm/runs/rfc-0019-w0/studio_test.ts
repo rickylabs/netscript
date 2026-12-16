@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { matrix } from './verify-studio-offline.ts';
-import { studioAssets } from './fixtures/studio/assets.mjs';
+import { contentType, studioAssets } from './fixtures/studio/assets.mjs';
 import { networkEvidence, offline, ready, ui } from './fixtures/studio/policy.mjs';
 import { studio } from './thresholds.ts';
 import { dir, hashFile } from './evidence.ts';
@@ -84,6 +84,39 @@ Deno.test('SQLite listener evidence distinguishes a bind from an outbound call',
       { call: 'connect', blocked: true },
     ],
   });
+});
+Deno.test('Studio pairs split listener calls by thread and keeps outbound evidence', () => {
+  const pending =
+    '41 bind(3, {sa_family=AF_INET, sin_port=htons(4983), sin_addr=inet_addr("127.0.0.1")}, 16 <unfinished ...>';
+  const other = pending.replace('41 bind', '42 bind').replace('4983', '0');
+  const ok = '41 <... bind resumed>)             = 0';
+  const peer = ok.replace('41 ', '42 ');
+  const failed = ok.replace('= 0', '= -1 EADDRINUSE');
+  const remote =
+    '43 connect(9, {sa_family=AF_INET, sin_port=htons(80), sin_addr=inet_addr("192.0.2.1")}, 16) = -1 ENETUNREACH';
+  assert.deepEqual(networkEvidence([other, pending, peer, remote, ok].join('\n')), {
+    bound: true,
+    server: [{ call: 'connect', blocked: true }],
+  });
+  for (
+    const input of [
+      [pending],
+      [ok],
+      [pending, peer],
+      [pending, failed],
+      [pending, failed, ok],
+      [pending, other, peer, failed],
+      [other, peer],
+      [pending.replace('127.0.0.1', '0.0.0.0'), ok],
+    ]
+  ) assert.equal(networkEvidence(input.join('\n')).bound, false);
+});
+Deno.test('Studio serves typed browser assets with a binary fallback', () => {
+  assert.equal(contentType('/font.woff2'), 'font/woff2');
+  assert.equal(contentType('/images/logo.PNG'), 'image/png');
+  assert.equal(contentType('/assets/app.mjs'), 'text/javascript');
+  assert.equal(contentType('/assets/lib.wasm'), 'application/wasm');
+  assert.equal(contentType('/assets/unknown'), 'application/octet-stream');
 });
 Deno.test('Studio digest covers the complete asset tree and rejects links', () => {
   const root = Deno.makeTempDirSync();

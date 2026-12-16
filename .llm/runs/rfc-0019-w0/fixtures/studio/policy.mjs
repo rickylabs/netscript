@@ -30,14 +30,33 @@ export async function ready(pgweb, elapsed, navigate, retry) {
   } while (elapsed() < 5000 && await retry());
   return { status, readyMs: null };
 }
+// strace -f can print the address and the result on separate lines. Only
+// the thread that started this loopback bind can confirm that it succeeded.
+function listenerBound(lines) {
+  const pending = new Set();
+  for (const line of lines) {
+    const tid = /^\s*(\d+)\s+/.exec(line)?.[1];
+    if (line.includes("<... bind resumed>")) {
+      if (pending.delete(tid) && /\)\s+= 0$/.test(line)) return true;
+      continue;
+    }
+    if (!line.includes("bind(")) continue;
+    pending.delete(tid);
+    if (
+      !line.includes("AF_INET") || !line.includes("sin_port=htons(4983)") ||
+      !line.includes('"127.0.0.1"')
+    ) continue;
+    if (/\)\s+= 0$/.test(line)) return true;
+    if (tid && line.endsWith("<unfinished ...>")) pending.add(tid);
+  }
+  return false;
+}
+
 // A local SQLite read needs a listener, but it need not open a database socket.
 export function networkEvidence(trace) {
-  const network = trace.split("\n").filter((l) => l.includes("AF_INET"));
-  const binds = network.filter((line) => line.includes("bind("));
-  const bound = binds.some((line) =>
-    /sin_port=htons\(4983\)/.test(line) &&
-    line.includes('"127.0.0.1"') && /= 0$/.test(line)
-  );
+  const lines = trace.split("\n");
+  const bound = listenerBound(lines);
+  const network = lines.filter((l) => l.includes("AF_INET"));
   const server = network.filter((line) => !line.includes("bind(")).map((
     line,
   ) => ({

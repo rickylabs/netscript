@@ -1,6 +1,6 @@
 import { networkEvidence, offline, ready, ui } from "./policy.mjs";
 import { chromium } from "playwright";
-import { hash, studioAssets } from "./assets.mjs";
+import { contentType, hash, studioAssets } from "./assets.mjs";
 import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
@@ -30,19 +30,7 @@ await page.route("**/*", (route) => {
     if (!body) return route.abort();
     return route.fulfill({
       body,
-      contentType: name.endsWith(".js") || name.endsWith(".mjs")
-        ? "text/javascript"
-        : name.endsWith(".css")
-        ? "text/css"
-        : name.endsWith(".html")
-        ? "text/html"
-        : name.endsWith(".wasm")
-        ? "application/wasm"
-        : name.endsWith(".json")
-        ? "application/json"
-        : name.endsWith(".svg")
-        ? "image/svg+xml"
-        : undefined,
+      contentType: contentType(name),
     }).catch(() => route.abort());
   }
   return route.continue();

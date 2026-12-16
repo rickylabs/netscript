@@ -1,6 +1,22 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { extname, join } from "node:path";
+
+const types = new Map([
+  [".js", "text/javascript"],
+  [".mjs", "text/javascript"],
+  [".css", "text/css"],
+  [".html", "text/html"],
+  [".wasm", "application/wasm"],
+  [".json", "application/json"],
+  [".svg", "image/svg+xml"],
+  [".png", "image/png"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
+]);
+export function contentType(name) {
+  return types.get(extname(name).toLowerCase()) ?? "application/octet-stream";
+}
 
 export const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
