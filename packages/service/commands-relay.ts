@@ -37,3 +37,24 @@ export type {
 } from './src/commands/domain/execution.ts';
 export type { CommandFailure } from './src/commands/domain/failure.ts';
 export type { CommandJson, CommandTraceContext } from './src/commands/domain/values.ts';
+
+export type {
+  CommandRelayAlert,
+  CommandRelayDelivery,
+  CommandRelaySink,
+  CommandRelayWakeup,
+  CommandTerminalEvent,
+  RunCommandRelayOptions,
+} from './src/commands/relay/runner-ports.ts';
+export type {
+  CommandOutboxLease,
+  CommandOutboxRecoveryStore,
+  CommandOutboxRetentionRequest,
+  CommandOutboxRetentionResult,
+  CommandOutboxRetentionStore,
+  CommandOutboxSettlement,
+  CommandPendingRow,
+  CommandRecoveryClaim,
+  CommandRecoveryRow,
+} from '@netscript/database/commands';
+export { runCommandRelay } from './src/commands/relay/run-command-relay.ts';

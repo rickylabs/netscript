@@ -956,3 +956,58 @@ objects implementing both `authorizeMatch` and `authorizeProcedure` are rejected
 Authenticated HTTP requests brand principals with a request-scoped `VerifiedPrincipalRecord` so
 `AuthenticatorPort` runs once per HTTP request while closing cross-service, expired/`NaN` `exp`,
 internal-audience, and post-request replay hazards.
+
+### Run the recovery relay
+
+`runCommandRelay` from `@netscript/service/commands/relay` owns the loop. Supply a migrated
+recovery store and a host shutdown signal. Legacy stores continue to use
+`createCommandOutboxRelay` and `drainOnce`.
+
+```ts
+import {
+  type CommandOutboxRecoveryStore,
+  type CommandRelaySink,
+  type CommandTerminalEvent,
+  runCommandRelay,
+} from '@netscript/service/commands/relay';
+
+declare const store: CommandOutboxRecoveryStore;
+declare const sink: CommandRelaySink;
+declare function saveDeadLetter(event: CommandTerminalEvent, signal: AbortSignal): Promise<void>;
+const shutdown = new AbortController();
+const stop = () => shutdown.abort();
+Deno.addSignalListener('SIGTERM', stop);
+try {
+  await runCommandRelay({
+    store,
+    sinks: new Map([[sink.id, sink]]),
+    terminalPolicy: 'dead-letter-v1',
+    onTerminal: saveDeadLetter,
+    signal: shutdown.signal,
+  });
+} finally {
+  Deno.removeSignalListener('SIGTERM', stop);
+}
+```
+
+Delivery and terminal callbacks are at least once. Deduplicate each effect on the stable event ID.
+A sink receives the frozen canonical payload, dedupe key, correlation, trace context and
+`attempt` including replacements. A failed decode goes straight to terminal. The callback receives
+`decoded: false` and the stable ID for quarantine. On successful decoding it also receives the
+topic and payload. The callback's attempt field always refers to the original delivery.
+Omit both callback options to retain terminal reasons without scheduling a callback.
+
+The defaults allow four concurrent publishers, a batch ceiling of 32, a 30 second lease with
+500 ms reserved for settlement and a ten second drain. Each claim fits the available slots.
+Three verified failures exhaust the default retry budget. Delays use jittered exponential backoff
+with a 30 second ceiling. Expired, ambiguous deliveries have an independent budget of three
+replacements before parking for operator reconciliation. Never assume a timeout means the
+effect failed. Inspect `onAlert` for a parked ID, notification problems or a lost lease.
+Set `retentionConfigured` only when a separate host job is pruning settled rows.
+
+Optional `wakeup` subscriptions complement the one-second idle scan. Known due times can wake
+the loop sooner. Database errors back off and rescan. Missing schema and incompatible pending
+policies reject startup. Shutdown stops claims immediately and allows active work to finish.
+An incomplete drain rejects and requires supervision. Join this promise before exiting a shared
+service process or disconnecting the database. The PostgreSQL adapter README describes the
+upgrade, rollback, listener connection and producer responsibilities.
