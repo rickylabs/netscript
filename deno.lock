@@ -5774,6 +5774,7 @@
           "npm:@prefresh/vite@^4.0.1",
           "npm:magic-string@^1.4.2",
           "npm:nitro@3.0.261103-rc",
+          "npm:preact-render-to-string@^6.8.3",
           "npm:preact@^11.2.0",
           "npm:rolldown@^1.2.12",
           "npm:rou3@1",

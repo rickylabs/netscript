@@ -1,5 +1,8 @@
 // Adapted from @frsh/fresh dist/server/render.js. See THIRD_PARTY_NOTICES.md.
 import { Fragment, h, isValidElement, toChildArray, type VNode } from 'preact';
+// Deno only resolves Preact's optional SSR peer when it is part of the module graph.
+// Render via compat so this package uses Preact 11 even in Fresh 2 workspaces.
+import 'preact-render-to-string';
 import { renderToReadableStream, renderToString } from 'preact/compat/server';
 import type {
   AppConfig,

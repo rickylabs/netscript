@@ -21,6 +21,7 @@
     "magic-string": "catalog:",
     "nitro": "catalog:",
     "preact": "npm:preact@^11.2.0",
+    "preact-render-to-string": "npm:preact-render-to-string@^6.8.3",
     "preact/hooks": "npm:preact@^11.2.0/hooks",
     "preact/jsx-runtime": "npm:preact@^11.2.0/jsx-runtime",
     "preact/jsx-dev-runtime": "npm:preact@^11.2.0/jsx-dev-runtime",

@@ -126,7 +126,7 @@ Deno.test('runtime enforces file, directory, depth and barrel limits', async () 
   await inspect(root, 0);
 });
 
-Deno.test('packed notices reproduce all three upstream licenses byte for byte', async () => {
+Deno.test('packed runtime includes its SSR dependency and all three verbatim notices', async () => {
   const tmp = await Deno.makeTempDir();
   try {
     const archive = `${tmp}/fresh-runtime.tgz`;
@@ -136,6 +136,13 @@ Deno.test('packed notices reproduce all three upstream licenses byte for byte', 
       args: ['pack', '--allow-dirty', '--output', archive],
     }).output();
     assertEquals(pack.code, 0, decoder.decode(pack.stderr));
+    const metadata = await new Deno.Command('tar', {
+      args: ['-xOzf', archive, 'package/package.json'],
+    }).output();
+    assertEquals(metadata.code, 0, decoder.decode(metadata.stderr));
+    const { dependencies } = JSON.parse(decoder.decode(metadata.stdout));
+    assert(dependencies['preact-render-to-string'], 'SSR must install the optional Preact peer');
+
     const tar = await new Deno.Command('tar', {
       args: ['-xOzf', archive, 'package/THIRD_PARTY_NOTICES.md'],
     }).output();
