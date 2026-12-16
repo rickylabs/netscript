@@ -4,7 +4,7 @@
  * @depends theme-seed toggle
  * @description Roving toolbar of single- or multiple-selection pressed buttons.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useState } from 'preact/hooks';
 import { cn } from '../../lib/cn.ts';
 import { Toggle } from './toggle.tsx';
@@ -17,7 +17,7 @@ export interface ToggleGroupItem {
 }
 
 /** Controlled selection can be supplied without changing focus navigation. */
-export interface ToggleGroupProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class'> {
+export interface ToggleGroupProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class'> {
   class?: string;
   label: string;
   items: readonly ToggleGroupItem[];

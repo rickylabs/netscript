@@ -6,10 +6,10 @@
  */
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { type RegistryToast, type RegistryToastType, stripToastFromUrl } from '../lib/toast.ts';
 
-interface ToastSurfaceProps extends JSX.HTMLAttributes<HTMLDivElement> {
+interface ToastSurfaceProps extends HTMLAttributes<HTMLDivElement> {
   type: RegistryToastType;
   children: ComponentChildren;
   class?: string;
@@ -72,9 +72,9 @@ export default function Toast(
   { message, title, type = 'info', duration = 4200, cleanUrl }: ToastIslandProps,
 ): VNode | null {
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const exitTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const exitTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const exitingRef = useRef(false);
-  const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const urlCleanupTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const countdownStartedAtRef = useRef<number>(0);
   const remainingTimeRef = useRef<number>(duration);
   const [visible, setVisible] = useState(Boolean(message));

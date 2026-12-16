@@ -1,4 +1,4 @@
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import { Card } from './card.tsx';
 import { cn } from '../../lib/cn.ts';
 import type { Renderable } from '../../lib/public-types.ts';
@@ -7,8 +7,7 @@ import type { Renderable } from '../../lib/public-types.ts';
 export type StatsGridColumns = 2 | 3 | 4;
 
 /** Container-adaptive metric layout; unset columns preserves automatic fitting. */
-export interface StatsGridProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+export interface StatsGridProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   children: Renderable;
   columns?: StatsGridColumns;
   joined?: boolean;
@@ -18,8 +17,7 @@ export interface StatsGridProps
 /**
  * Summary metric card content.
  */
-export interface StatsCardProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
+export interface StatsCardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'children'> {
   /** Small uppercase label above the metric value. */
   label: Renderable;
   /** Primary metric value. */

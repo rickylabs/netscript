@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Caller-owned run status with native ordered step disclosures.
  */
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type { ComponentChildren, HTMLAttributes, VNode } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '@netscript/fresh-ui/primitives';
 import { cn } from '../../lib/cn.ts';
@@ -21,7 +21,7 @@ const STATUS_LABELS: Readonly<Record<TraceLineStatus, string>> = {
 };
 
 /** Trace groups LI children without owning an agent or asynchronous work. */
-export interface TraceProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'title' | 'class'> {
+export interface TraceProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'class'> {
   status?: TraceStatus;
   statusLabel?: string;
   title?: ComponentChildren;
@@ -30,7 +30,7 @@ export interface TraceProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'ti
 }
 
 /** Line is an LI: place it in Trace or a native list, with presentation-only title content. */
-export interface TraceLineProps extends Omit<JSX.HTMLAttributes<HTMLLIElement>, 'title' | 'class'> {
+export interface TraceLineProps extends Omit<HTMLAttributes<HTMLLIElement>, 'title' | 'class'> {
   title: ComponentChildren;
   description?: ComponentChildren;
   duration?: ComponentChildren;
