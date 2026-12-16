@@ -144,3 +144,40 @@ Local receipts in `.llm/tmp/gate-receipts/fresh3-s2-866697931/` report PASS with
   #2625 and #2647 remain in S4d. No client activity provider was added to the existing
   idle navigation accessor. No S3 peer migration, S4 catalog switch, S7 host integration,
   CLI runtime E2E, Docker, shared benchmark, release work or merge-readiness verdict.
+
+## Follow-up on native browser history
+
+I tested a packed island on a static document without `f-client-nav`. The page selected
+the HTTP example, then added a tab with `history.pushState()`. At `0ea6b2b03`, Back
+requested a partial, followed by a full page reload. The island lost its state at
+both 390 and 1440 CSS pixels. The original five receipts still refer only to
+`86669793101d4b2ff1ce6b7fec2d0b925f20d638`.
+
+The extra case in `nav-scroll_browser.ts` tests both directions before and after
+a Fresh swap in a document that has client navigation enabled. Before the fix the
+new test observed two spurious fetches and the original scroll test passed.
+Commit `3c603a8b93e7f2b48a418d1d1f7c1ebcd56f394c` requires recorded positions
+for both ends of the traversal. The same test now passes without a request.
+The original region, page, override URL and two-axis scroll checks still pass.
+
+On that commit the scoped check, lint and format wrappers covered 51 files.
+The structured frozen test wrapper passed 49 member tests and all 10 tests
+in the five explicitly named Chromium files with no skips. Combined doc lint
+checked 11 entries with 88 upstream warnings. The package publish dry run passed.
+The additional per-entry diagnostics documented above remain open.
+
+The local receipts in `.llm/tmp/gate-receipts/fresh3-s2-history-3c603a8b9/`
+have the following verified request hashes and exit codes.
+
+| Command | Exit | Request SHA-256 |
+| --- | ---: | --- |
+| `deno task quality:gate` | 0 | `2567ed9ca073b2f87200388cd28cae660bcea7966d1f7367abf70f91558e9a03` |
+| `deno task deps:check` | 0 | `754ea67e75af8cf9914a67afd9c5ca2b91ffa73af03539dde7ce1e8ae38f0e69` |
+
+The website study at `1c19ce01f4cb1bf265b39218c69d33e0ed1765fb` passed all eight
+loads on the corrected package. The homepage still requests no scripts. The SDK
+example retains its selected tab and DOM node across Back and Forward with zero
+new requests. External client JavaScript on that example grew from 10,559 bytes
+gzipped on S1c to 14,609 on this build. The client entry includes the navigation
+engine even when the page has no managed links. These are fixture measurements.
+No lockfiles, entrypoints, dependency pins or branch protections changed.
