@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "test": "deno run -A --check --conditions=browser --frozen test.ts"
+    "test": "deno run -A --check --frozen test.ts"
   },
   "imports": {
     "@modelcontextprotocol/ext-apps": "npm:@modelcontextprotocol/ext-apps@2.0.4",
@@ -22,7 +22,6 @@
     "magic-string": "npm:magic-string@1.5.0",
     "nitro": "npm:nitro@3.0.261103-rc",
     "nitro/vite": "npm:nitro@3.0.261103-rc/vite",
-    "pkce-challenge": "npm:pkce-challenge@5.0.2",
     "playwright-core": "npm:playwright-core@1.63.0",
     "preact": "npm:preact@11.2.0",
     "preact-render-to-string": "npm:preact-render-to-string@6.8.3",

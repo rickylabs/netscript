@@ -1,16 +1,11 @@
-// Only this launcher resolves browser exports. The SSR builder and browser driver
-// run in separate processes with normal Deno resolution and one isolated lock.
 import assert from 'node:assert/strict';
 import { readdirSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import 'pkce-challenge';
+import { pathToFileURL } from 'node:url';
 import config from './deno.json' with { type: 'json' };
 
 const root = resolve('../../..');
 const ui = join(root, 'packages/fresh-ui');
-const pkce = fileURLToPath(import.meta.resolve('pkce-challenge'));
-assert(pkce.endsWith('.browser.js'), 'Expected the browser export for MCP Apps');
 const flags = ['--config=deno.json', '--lock=deno.lock', '--frozen'];
 
 async function deno(args: string[], cwd = Deno.cwd()) {
@@ -90,12 +85,11 @@ try {
   const exports = Object.entries(entries).filter(([name]) =>
     name === '@netscript/fresh-ui' || name.startsWith('@netscript/fresh-ui/')
   ).map(([, file]) => file);
-  const { 'pkce-challenge': _browserExport, ...dependencies } = config.imports;
   const imports = {
-    ...dependencies,
+    ...config.imports,
     ...entries,
-    react: dependencies['preact/compat'],
-    'react/jsx-runtime': dependencies['preact/jsx-runtime'],
+    react: config.imports['preact/compat'],
+    'react/jsx-runtime': config.imports['preact/jsx-runtime'],
     'fixture/modal': join(root, 'packages/fresh/tests/fixtures/fresh-ui-modal-browser/app.tsx'),
     'fixture/button': button,
     'fixture/app': island,
@@ -158,7 +152,7 @@ try {
   console.log(
     await deno(['test', '--unstable-kv', '--allow-read', '--allow-env', ...flags, ...tests]),
   );
-  console.log(await deno(['run', '-A', ...flags, 'fixture/vite.config.ts', app, pkce]));
+  console.log(await deno(['run', '-A', ...flags, 'fixture/vite.config.ts', app]));
   console.log(
     await deno([
       'run',
