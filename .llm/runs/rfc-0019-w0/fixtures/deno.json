@@ -1,0 +1,31 @@
+{
+  "nodeModulesDir": "auto",
+  "compilerOptions": {
+    "jsx": "precompile",
+    "jsxImportSource": "preact",
+    "lib": ["deno.window", "dom", "dom.iterable", "esnext"]
+  },
+  "imports": {
+    "@database/dto": "./dto-browser/pure.ts",
+    "@effect/sql-pg": "npm:@effect/sql-pg@4.2.0",
+    "@drizzle-team/minipg": "npm:@drizzle-team/minipg@0.4.4",
+    "@embedded-postgres/linux-x64": "npm:@embedded-postgres/linux-x64@18.6.0-beta.19",
+    "@opentelemetry/sdk-trace-base": "npm:@opentelemetry/sdk-trace-base@2.12.0",
+    "@opentelemetry/api": "npm:@opentelemetry/api@1.9.0",
+    "drizzle-orm": "npm:drizzle-orm@1.0.0-rc.6",
+    "drizzle-kit": "npm:drizzle-kit@1.0.0-rc.6",
+    "drizzle-pulse": "npm:drizzle-pulse@0.5.0",
+    "effect": "npm:effect@4.2.0",
+    "hono": "npm:hono@4.13.23",
+    "mssql": "npm:mssql@12.8.4",
+    "@fresh/core": "jsr:@fresh/core@2.3.3",
+    "fresh": "jsr:@fresh/core@2.3.3",
+    "@fresh/plugin-vite": "jsr:@fresh/plugin-vite@1.1.2",
+    "@preact/signals": "npm:@preact/signals@2.11.4",
+    "preact": "npm:preact@10.29.8",
+    "preact-render-to-string": "npm:preact-render-to-string@6.8.3",
+    "vite": "npm:vite@7.3.8",
+    "zod": "npm:zod@4.6.7",
+    "playwright": "npm:playwright@1.63.0"
+  }
+}
