@@ -12,6 +12,17 @@ export function fetchPartial(url: string, init: RequestInit = {}): Promise<Respo
   return fetch(url, { ...init, headers, mode: 'same-origin', cache: 'no-store' });
 }
 
+export function local(path: string, base = document.baseURI): URL | undefined {
+  const url = URL.parse(path, base);
+  if (!url || !['http:', 'https:'].includes(url.protocol)) return;
+  if (url.origin === location.origin && !url.username && !url.password) return url;
+  return undefined;
+}
+
+export function partialPath(source?: Element): string | null | undefined {
+  return source?.closest('[f-partial]')?.getAttribute('f-partial');
+}
+
 export function enabled(source: Element): boolean {
   const owner = source.closest('[f-client-nav]');
   return !!owner && owner.getAttribute('f-client-nav') !== 'false';
@@ -55,13 +66,15 @@ export function prefetch(signal: AbortSignal, generation: () => number, claimWin
     const link = event.target.closest<HTMLAnchorElement>('a[href][f-intent="prefetch"]');
     if (
       !link || !enabled(link) || link.hasAttribute('download') ||
-      link.target && link.target !== '_self' || link.origin !== location.origin
+      link.target && link.target !== '_self' || !local(link.href) ||
+      (link.href.includes('#') || location.hash) &&
+        link.href.split('#')[0] === location.href.split('#')[0]
     ) return;
     const connection =
       (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
     if (connection?.saveData || matchMedia('(prefers-reduced-data: reduce)').matches) return;
-    const url = new URL(link.getAttribute('f-partial') || link.href, document.baseURI);
-    if (url.origin !== location.origin || url.username || url.password) return;
+    const url = local(partialPath(link) || link.href);
+    if (!url) return;
     if (pending?.url === url.href && pending.generation === generation()) return;
     clear();
     pending = {

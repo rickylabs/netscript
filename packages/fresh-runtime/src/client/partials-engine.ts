@@ -1,6 +1,6 @@
 // Adapted from @frsh/fresh dist/client/partials.js. See THIRD_PARTY_NOTICES.md.
 import { applyPartial } from './partials-dom.ts';
-import { enabled, fetchPartial, prefetch } from './partials-prefetch.ts';
+import { enabled, fetchPartial, local, partialPath, prefetch } from './partials-prefetch.ts';
 import type { Slots } from './slot.ts';
 
 interface Intent {
@@ -14,13 +14,6 @@ type Position = { left: number; top: number };
 function submission(form: HTMLFormElement, state: string) {
   form.dataset.freshState = state;
   form.dispatchEvent(new CustomEvent('fresh:submission', { bubbles: true, detail: { state } }));
-}
-
-function local(path: string, base = document.baseURI): URL | undefined {
-  const url = URL.parse(path, base);
-  if (!url || !['http:', 'https:'].includes(url.protocol)) return;
-  if (url.origin === location.origin && !url.username && !url.password) return url;
-  return undefined;
 }
 
 /** One document owns the requests, scroll positions, speculative read and listeners. */
@@ -176,7 +169,7 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     // An island may use pushState for its own tabs. Leave either direction of
     // that traversal to the browser, even when the other entry is a Fresh page.
     if (traverse && (!saved || !positions.has(previous.key))) return;
-    const override = source?.closest('[f-partial]')?.getAttribute('f-partial');
+    const override = partialPath(source);
     const url = override ? local(override)?.href : saved?.url ?? dest.href;
     if (!url) return;
     const region = !!override || !!saved?.region;

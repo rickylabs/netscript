@@ -93,3 +93,33 @@ Deno.test('direct-only intent is private, generation and URL bound, one-shot and
   `,
   );
 });
+
+Deno.test('prefetch skips fragment-only URLs and claims the same inherited partial as navigation', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export default ({url})=><main f-client-nav>
+        <a id="hash" f-intent="prefetch" href="#part">hash</a>
+        <section f-partial="/?actual"><a id="read" f-intent="prefetch" href="/?visible">go</a></section>
+        <section f-partial="https://foreign.invalid/"><a id="foreign" f-intent="prefetch" href="/?wrong">other</a></section>
+        <Partial name="box"><output>{url.search||'start'}</output></Partial>
+      </main>`,
+    },
+    `
+    await page.goto(url);
+    const requests=[];
+    page.on('request',r=>{if(r.headers()['fresh-partial'])requests.push(r.url())});
+    await page.evaluate(()=>{
+      window.intents=[];
+      for(const action of ['started','claimed'])document.addEventListener('intent.prefetch.'+action,e=>window.intents.push(action+':'+e.detail.url));
+    });
+    for(const id of ['#hash','#foreign','#read'])await page.dispatchEvent(id,'pointerdown');
+    await page.locator('#read').evaluate(link=>link.click());
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='?actual');
+    assert.deepEqual(requests,[url+'/?actual']);
+    assert.deepEqual(await page.evaluate(()=>window.intents),['started:'+url+'/?actual','claimed:'+url+'/?actual']);
+    assert.equal(page.url(),url+'/?visible');
+  `,
+  );
+});
