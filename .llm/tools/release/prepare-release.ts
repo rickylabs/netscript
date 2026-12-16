@@ -74,15 +74,6 @@ export async function prepareRelease(
 
   await runGate(
     label,
-    'deps:check:reference-locks',
-    'deno',
-    ['task', 'deps:check:reference-locks'],
-    root,
-    dependencies,
-  );
-
-  await runGate(
-    label,
     'gen:agent-docs-prose',
     'deno',
     ['task', 'gen:agent-docs-prose'],
@@ -94,6 +85,16 @@ export async function prepareRelease(
     'gen:publish-assets',
     'deno',
     ['task', 'gen:publish-assets'],
+    root,
+    dependencies,
+  );
+  // The README fixture scaffolds a real consumer with the generated CLI version.
+  // It must match the new contracts pin already written by the coordinated bump.
+  await runGate(
+    label,
+    'deps:check:reference-locks',
+    'deno',
+    ['task', 'deps:check:reference-locks'],
     root,
     dependencies,
   );

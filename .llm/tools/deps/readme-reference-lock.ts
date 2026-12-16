@@ -46,5 +46,9 @@ export async function checkReadmeReferenceLock(
 
 if (import.meta.main) {
   const refresh = Deno.args.length === 1 && Deno.args[0] === '--refresh';
+  if (Deno.args.length && !refresh) {
+    console.error('Usage: readme-reference-lock.ts [--refresh]');
+    Deno.exit(2);
+  }
   if (!await checkReadmeReferenceLock(Deno.cwd(), refresh ? 'refresh' : 'check')) Deno.exit(1);
 }

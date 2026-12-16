@@ -395,7 +395,7 @@ function copiedBuffer(bytes: Uint8Array): ArrayBuffer {
 }
 
 /** Regenerate the CLI identity and schema in the selected release workspace. */
-export async function generateCliAssets(root: URL = ROOT): Promise<void> {
+export async function generateCliAssets(root: URL = ROOT, check: boolean = CHECK): Promise<void> {
   const version = await readVersion('packages/cli/deno.json', root);
   const schema = await Deno.readTextFile(
     new URL('packages/cli/assets/schema/config-file.v1.json', root),
@@ -409,6 +409,7 @@ export const CLI_PACKAGE_VERSION: string = ${JSON.stringify(version)};
 export const DENO_CONFIG_SCHEMA_JSON: string = ${JSON.stringify(schema)};
 `,
     root,
+    check,
   );
 }
 
