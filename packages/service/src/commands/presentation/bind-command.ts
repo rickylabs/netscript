@@ -151,8 +151,9 @@ export function bindCommand<
         ? actor(principal)
         : { kind: 'principal' as const, subject: principal.subject };
       if (origin.kind !== 'principal') throw new TypeError();
+      // An untrusted HTTP request ID must fit the persisted command envelope.
       const correlationId = http
-        ? http.requestId ?? crypto.randomUUID()
+        ? (commandString(http.requestId) ? http.requestId : crypto.randomUUID())
         : Reflect.get(context, CORRELATION_REQUEST_ID_SYMBOL) ?? context.requestId ??
           crypto.randomUUID();
       const headers = injectContext();
