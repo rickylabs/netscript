@@ -1,3 +1,4 @@
+import { resolveCommandFixtureImports } from './command-fixture-imports.ts';
 import { prepareLockedFixture } from '../../../.llm/tools/testing/locked-fixture.ts';
 import { assertEquals } from '@std/assert';
 
@@ -45,15 +46,7 @@ Deno.test({
         const source = await Deno.readTextFile(fixture + name + '.ts.template');
         await Deno.writeTextFile(
           temp + '/' + name + (name === 'postgres-conformance' ? '_test' : '') + '.ts',
-          source.replaceAll(
-            '@netscript/database/commands/prisma',
-            import.meta.resolve('@netscript/database/commands/prisma'),
-          )
-            .replaceAll('../../../commands.ts', new URL('../commands.ts', import.meta.url).href)
-            .replaceAll(
-              '../../../commands-postgres.ts',
-              new URL('../commands-postgres.ts', import.meta.url).href,
-            ),
+          resolveCommandFixtureImports(source),
         );
       }
 

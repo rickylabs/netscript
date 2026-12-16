@@ -3,7 +3,6 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { assert, assertEquals, assertRejects, assertStrictEquals, assertThrows } from 'jsr:@std/assert@1';
 import { createPostgresCommandStore } from '../../../commands-postgres.ts';
 import { prismaTransactions } from '@netscript/database/commands/prisma';
-import type { TransactionClientPort } from '../../../commands.ts';
 import { type CommandTransactionClient, transactionClient } from './command-store.ts';
 import { CommandStoreError } from '../../../commands.ts';
 import type { ReceiptClaim } from '../../../commands.ts';
@@ -130,9 +129,8 @@ Deno.test('generated bridge protects live and expired handles from mutation', as
 Deno.test('generated bridge returns expired handles without rejecting a commit', async () => {
   await reset();
   const bridge = transactionClient(root);
-  const legacy: TransactionClientPort<CommandTransactionClient> = bridge;
   assertThrows(
-    () => legacy.$transaction(() => Promise.resolve(), { isolationLevel: 'Snapshot' }),
+    () => bridge.$transaction(() => Promise.resolve(), { isolationLevel: 'Snapshot' }),
     TypeError, 'isolation unsupported',
   );
   const expired = await bridge.$transaction(async (tx) => {
@@ -164,7 +162,7 @@ Deno.test('stock bridge refuses extensions and reports missing command bridge be
   await assertRejects(() => unguarded.transaction(request, () => {
     calls++;
     return Promise.resolve();
-  }), TypeError, 'prismaTransactions');
+  }), TypeError, 'prismaTransactions(prisma) from @netscript/database/commands/prisma');
   assertEquals(calls, 0);
 });
 

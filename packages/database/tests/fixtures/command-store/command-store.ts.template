@@ -1,10 +1,12 @@
-// Keep the application's original transactionClient(root) entry point as a compatibility probe.
-import type { PrismaClient } from './.generated/client.ts';
-import { prismaTransactions } from '@netscript/database/commands/prisma';
+import type { Prisma, PrismaClient } from './.generated/client.ts';
+import type { TransactionClientPort } from '@netscript/database/commands';
+import { type PrismaTransactionClient, prismaTransactions } from '@netscript/database/commands/prisma';
 
-export function transactionClient(root: PrismaClient) {
+export type CommandTransactionClient = PrismaTransactionClient<Prisma.TransactionClient>;
+
+// Keep the legacy consumer port. The public bridge also rejects Snapshot at runtime.
+export function transactionClient(
+  root: PrismaClient,
+): TransactionClientPort<CommandTransactionClient> {
   return prismaTransactions(root);
 }
-
-export type CommandTransactionClient =
-  Parameters<Parameters<ReturnType<typeof transactionClient>['$transaction']>[0]>[0];
