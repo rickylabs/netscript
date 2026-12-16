@@ -12,7 +12,7 @@ export function fetchPartial(url: string, init: RequestInit = {}): Promise<Respo
   return fetch(url, { ...init, headers, mode: 'same-origin', cache: 'no-store' });
 }
 
-export function local(path: string, base = document.baseURI): URL | undefined {
+export function local(path: string, base: string = document.baseURI): URL | undefined {
   const url = URL.parse(path, base);
   if (!url || !['http:', 'https:'].includes(url.protocol)) return;
   if (url.origin === location.origin && !url.username && !url.password) return url;

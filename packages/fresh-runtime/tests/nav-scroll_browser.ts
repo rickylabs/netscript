@@ -87,3 +87,113 @@ Deno.test('Back and Forward across a native pushState leave islands and managed 
   `,
   );
 });
+
+const pages = {
+  'routes/index.tsx': `
+    import {Partial} from '@netscript/fresh-runtime/runtime';
+    export default ({url})=>{
+      const q=url.searchParams;
+      if(q.has('region'))return <Partial name="logs"><i>loaded</i></Partial>;
+      const page=q.get('page')||'home';
+      return <main f-client-nav style="height:4000px;width:4000px">
+        <nav style="position:fixed;top:0;left:0">
+          <a id="logs" f-partial="/?region" href="/?tab=logs">Logs</a>
+          <a id="next" href="/?page=two">Next</a>
+          <a id="keep" f-no-scroll href="/?page=kept">Keep</a>
+          <a id="error" href="/?page=recovered">Error</a>
+        </nav>
+        <Partial name="page"><output>{page}</output>
+          {page!=='two'&&<Partial name="logs"><i>{q.has('tab')?'loaded':'empty'}</i></Partial>}
+        </Partial>
+      </main>
+    }`,
+};
+
+Deno.test('traversing to a removed nested region restores the visible document', async () => {
+  await browserFixture(
+    pages,
+    `
+    await page.goto(url);
+    await page.click('#logs');
+    await page.waitForFunction(()=>document.querySelector('i').textContent==='loaded');
+    await page.click('#next');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='two');
+    assert.equal(await page.locator('i').count(),0);
+    await page.evaluate(()=>history.back());
+    await page.waitForURL(url+'/?tab=logs');
+    await page.waitForFunction(()=>document.querySelector('i')?.textContent==='loaded');
+    assert.equal(await page.textContent('output'),'home');
+    assert.equal(page.url(),url+'/?tab=logs');
+  `,
+  );
+});
+
+Deno.test('native pushState views support multi-step traversal and replaceState updates the fetch target', async () => {
+  await browserFixture(
+    pages,
+    `
+    await page.goto(url);
+    const requests=[];
+    page.on('request',r=>{if(r.isNavigationRequest()||r.headers()['fresh-partial'])requests.push(new URL(r.url()).search)});
+    await page.click('#next');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='two');
+    await page.evaluate(()=>{history.pushState({tab:1},'', '?tab=1');history.go(-2)});
+    await page.waitForURL(url+'/');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='home');
+    await page.evaluate(()=>history.go(2));
+    await page.waitForURL(url+'/?tab=1');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='two');
+    assert.equal(await page.evaluate(()=>history.state.tab),1);
+    await page.evaluate(async()=>{await navigation.back().finished});
+    assert.deepEqual(requests,['?page=two','','?page=two']);
+    await page.evaluate(()=>history.replaceState({view:'new'},'', '?page=replaced'));
+    await page.click('#keep');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='kept');
+    await page.evaluate(()=>history.back());
+    await page.waitForURL(url+'/?page=replaced');
+    await page.waitForFunction(()=>document.querySelector('output').textContent==='replaced');
+    assert.equal(requests.at(-1),'?page=replaced');
+    assert.equal(await page.evaluate(()=>history.state.view),'new');
+  `,
+  );
+});
+
+Deno.test('slow region and no-scroll swaps leave user scrolling during the request untouched', async () => {
+  await browserFixture(
+    pages,
+    `
+    await page.goto(url);
+    for(const [id,path,x,y] of [['logs','/?region',219,703],['keep','/?page=kept',1024,1988]]){
+      const hold=Promise.withResolvers();
+      await page.route(url+path,async route=>{await hold.promise;await route.continue()},{times:1});
+      try{
+        await Promise.all([page.waitForRequest(url+path),page.locator('#'+id).click({noWaitAfter:true})]);
+        await page.evaluate(([x,y])=>scrollTo(x,y),[x,y]);
+      }finally{hold.resolve()}
+      await page.waitForFunction(id=>id==='logs'?document.querySelector('i').textContent==='loaded':document.querySelector('output').textContent==='kept',id);
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      assert.deepEqual(await page.evaluate(()=>[scrollX,scrollY]),[x,y]);
+    }
+  `,
+  );
+});
+
+Deno.test('a failed managed page GET recovers at the visible URL without retaining stale DOM', async () => {
+  await browserFixture(
+    pages,
+    `
+    await page.goto(url);
+    const calls=[];
+    await page.route(url+'/?page=recovered',async route=>{
+      const req=route.request();
+      calls.push([req.method(),req.isNavigationRequest()]);
+      if(!req.isNavigationRequest())return route.abort('failed');
+      await route.continue();
+    });
+    await page.click('#error');
+    await page.waitForFunction(()=>document.querySelector('output')?.textContent==='recovered');
+    assert.deepEqual(calls,[['GET',false],['GET',true]]);
+    assert.equal(page.url(),url+'/?page=recovered');
+  `,
+  );
+});
