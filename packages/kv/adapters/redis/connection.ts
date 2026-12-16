@@ -215,8 +215,12 @@ export class RedisConnectionManager {
    */
   private async connect(): Promise<Redis> {
     try {
-      return await retry(() => this.connectOnce(), RETRY_OPTIONS);
+      return await retry(() => this.connectOnce(), {
+        ...RETRY_OPTIONS,
+        signal: this.closing.signal,
+      });
     } catch (error) {
+      if (this.closed) throw this.closing.signal.reason;
       const connectionError = new KvConnectionError(
         `RedisKvAdapter could not connect to ${
           maskRedisUrl(this.url)
@@ -238,10 +242,18 @@ export class RedisConnectionManager {
    * @throws {KvConnectionError} When the connection attempt fails.
    */
   private async connectOnce(): Promise<Redis> {
+    const { signal } = this.closing;
+    signal.throwIfAborted();
     const client = new Redis(this.url, this.createRedisOptions());
+    // A ready client awaiting acknowledgement is quit by ensureClient exactly once.
+    const abort = () => {
+      if (client.status !== 'ready') client.disconnect();
+    };
 
     try {
       await new Promise<void>((resolve, reject) => {
+        signal.addEventListener('abort', abort, { once: true });
+        client.once('end', () => reject(new KvClosedError('Redis connection ended.')));
         client.once('ready', () => resolve());
         client.once('error', (error: Error) => reject(error));
       });
@@ -251,6 +263,8 @@ export class RedisConnectionManager {
         `Failed to connect RedisKvAdapter to ${maskRedisUrl(this.url)}: ${toErrorMessage(error)}`,
         { cause: error },
       );
+    } finally {
+      signal.removeEventListener('abort', abort);
     }
 
     logger.info('Connected Redis KV adapter', { url: maskRedisUrl(this.url) });

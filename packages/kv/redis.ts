@@ -52,3 +52,4 @@ export type {
 } from './types/mod.ts';
 export { KvClosedError, KvConnectionError, KvError } from './application/errors.ts';
 export { RedisKvAdapter, type RedisKvOptions } from './adapters/redis.adapter.ts';
+export type { FencedKv, FillLimits, FillStore, OpenFill } from './types/fill.ts';
