@@ -100,6 +100,7 @@ Deno.test('#2912: store-only service app, startNotificationsService, and process
 
   // Processor WITHOUT `kv` (email-only host with recipientAuthorityVerifier + channelAddressResolver)
   const emailTransport = createCapturingEmailTransport({
+    clock,
     provider: 'bird',
     routeIdentity: 'bird:eu1:ws-acme',
   });
@@ -443,6 +444,7 @@ Deno.test('#2917 point 4: public signed webhook route verifies Bird HMAC, suppre
     },
   });
   const transport = createCapturingEmailTransport({
+    clock,
     provider: 'bird',
     routeIdentity,
   });
