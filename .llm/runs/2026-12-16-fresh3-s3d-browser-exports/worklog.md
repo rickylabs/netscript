@@ -130,3 +130,32 @@ The local JSON directory is `.llm/tmp/gate-receipts/fresh3-s3d-exports-c3fd5ebeb
 | `deno task quality:gate` | 0 | `4a97ec9fa890afb649959775fe5de8007c55215834ff854de66831ab46675867` |
 | `deno task check:publish-assets` | 0 | `5d5ea0e8c212c6b7ee8a93141ae8ed3a2d69956c1325a57d8014286451800d3d` |
 | `deno task publish:dry-run` | 0 | `d471b12600f7e5ca6c0a568470d4edc0a7f347bb879bf3e1fa5b727be5a29d35` |
+
+## Integrated S3 on the corrected runtime
+
+The 20 local commits from `bcc769980` through `c3f12ccbb85a743833589214696fe4aef02e23e9`
+retain the topic boundaries of S3a, S3b-1/2, navigation, S3c-1/2 and S3d-1/2.
+This log update is separate. The existing S1a fixes are ancestors, so the two
+temporary merge commits in the initial stack were unnecessary. The runtime part
+of the conditional export repair already runs in S1c. Only the fixture part was
+needed here. I checked the resulting Fresh UI and compatibility fixture trees
+against `01e626641` with git diff. Both comparisons were empty. The shared CLI,
+runtime, root manifest and primary locks are unchanged from integrated S2.
+
+The frozen Fresh UI suite passed 1,101 tests with no failures or skips.
+The same 48 suites passed 232 tests each on Preact 10 and 11. The Preact 11
+check covered 324 sources, 13 exports and four files installed by ui:add.
+The production browser fixture passed hydration, query updates, keyboard
+and modal interaction and the two-origin MCP sandbox. The client resolved
+the browser challenge module and SSR resolved the Node module.
+Member check, lint and registry embedding passed. The following receipts
+were verified against the implementation SHA and canonical request hashes.
+
+- `quality-gate`  `256a65f3cb3c058195fde975e5962e360bf392277ae6a86cbb1327e2f27ddec5`
+- `assets-barrel`  `e29631a902e17e577e9c6f56fca127ffd614fe0b751d132fb21be41096d6bf50`
+- `deps-check`  `d045a7af427b1daa56090b610fdda4c4980bc7a5721886c5a86770103dd2bc2a`
+- `mcp-export-corpus`  `faf84c38997ccf3f030451784f935bcfcf519fafbf8eb8bbea01e9b4b489ae5a`
+- `fresh-ui-tokens`  `5811802556f58316e54ee9fd04009ff2da3135cb96fb960d1a3eba8e0f1d814d`
+- `fresh-ui-lock-regression`  `c2569369a2fb05591ef2d1c4cf3d5fa694bd4c265711222791f7c579878ffb60`
+- `publish-assets`  `510a0ae065b63958a969a2e85ff2244f747dc1082d91d0553dbacfb768951d26`
+- `publish-dry-run`  `49acb7698654b95d66cb4102b8ce0649e1c7eec55fcb503f93a69276dafb3935`
