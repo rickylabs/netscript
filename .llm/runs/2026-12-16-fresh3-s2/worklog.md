@@ -181,3 +181,41 @@ new requests. External client JavaScript on that example grew from 10,559 bytes
 gzipped on S1c to 14,609 on this build. The client entry includes the navigation
 engine even when the page has no managed links. These are fixture measurements.
 No lockfiles, entrypoints, dependency pins or branch protections changed.
+
+## Integration after independent evaluation
+
+On corrected S1c `382c51379`, I replayed S2 through `2584589c4`, the
+[server corrections](../2026-12-16-fresh3-s2-server/worklog.md) and the
+[client corrections](../2026-12-16-fresh3-s2-client/worklog.md).
+These original receipts apply to their recorded commits. The integrated
+implementation is `7a7710c25e9c31d68437c16d746501fcef3eafd6`.
+
+The server-only combination passed 62 frozen tests and the original 10 browser tests.
+On the combined client and server at `13d9f0d66`, two new controls reproduced the missing
+redirect handoff. An explicit partial POST returned 302 where the client needed a 204,
+and the browser never saw a successful command response. Native fetch redirect handling
+could replay the POST on a 307 or 308. A manual redirect hides the destination.
+
+The final app handles eligible 302 and 303 responses after middleware. It validates the
+destination against the original request, removes representation headers, cancels the
+discarded body and retains both cookies. The client follows the same-origin destination
+with one new GET. Tests check the exact method and key sequence, including the absence of
+a submission key on the GET and the cookie read on the receipt page. Native submissions
+retain their HTTP redirects. The server leaves other methods, nonlocal destinations and
+307/308 untouched. Managed fetch still rejects raw redirects.
+
+- `deno task --cwd packages/fresh-runtime test` passed 63 tests. Member check, lint,
+  fmt:check, doc-lint and publish:dry-run passed on the same implementation.
+- `deno test --allow-all --frozen packages/fresh-runtime/tests/*_browser.ts` passed
+  all 24 cases using the generated application. This includes the original hydration
+  negative control, nested regions, form validation, both redirect paths, scroll and history.
+- Eleven public entrypoints pass documentation lint together. Both report modes retain
+  23 isolated references. No change to the approved S1c public API contract.
+- The following passing request hashes were recomputed from the recorded commands.
+  Both SHA fields were checked against the implementation above.
+
+- `quality-gate`  `40c73382ed38f0b78d65f20b2f0e2ad8fb95ee95dc86e75f3e2a10a0558e2f86`
+- `assets-barrel`  `bb2e0bd8a2368cecf6cc168fbccb881421ba2286a9025871619978df232da668`
+- `deps-check`  `b5dc830c781f9f869024b3c632f5b69dbd5fc8234430acaf0251c180d623e9f5`
+- `mcp-export-corpus`  `7dced5df3901db1b4b75f70ebe99960345b88dfe73c024b538af765793d01289`
+- `doc-lint`  `64a9fbe99ce7bf0383c02ccb6de1c1c7048969fe92999e274858cd3ff8d03362`
