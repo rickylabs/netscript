@@ -42,10 +42,11 @@ Deno.test('IconButton keeps native form and accessible link attributes separate'
 Deno.test('pagination preserves enabled clicks and cancels disabled keys with or without href', () => {
   let calls = 0;
   const onClick = () => calls++;
-  const current = Pagination.Link({ href: '/two', current: true, onClick });
+  const current = Pagination.Link({ href: '/two', current: true, tabIndex: 1, onClick });
   const html = render(current);
   assertStringIncludes(html, 'aria-current="page"');
   assertStringIncludes(html, 'href="/two"');
+  assertEquals(html.match(/ tabindex="[^"]*"/gi), [' tabindex="1"']);
   function click(props: object): Event {
     const handler: unknown = Reflect.get(props, 'onclick') ?? Reflect.get(props, 'onClick');
     assert(typeof handler === 'function');
@@ -58,13 +59,14 @@ Deno.test('pagination preserves enabled clicks and cancels disabled keys with or
   for (
     const link of [
       Pagination.Link({ disabled: true, onClick }),
+      Pagination.Link({ disabled: true, tabindex: 1, onClick }),
       Pagination.Link({ state: 'disabled', href: '/secret', tabIndex: 0, onClick }),
     ]
   ) {
     const markup = render(link);
     assert(!markup.includes('href='));
     assertStringIncludes(markup, 'role="link"');
-    assertStringIncludes(markup, 'tabindex="-1"');
+    assertEquals(markup.match(/ tabindex="[^"]*"/gi), [' tabindex="-1"']);
     assertStringIncludes(markup, 'aria-disabled="true"');
     const event = click(link.props);
     assert(event.defaultPrevented && event.cancelBubble);

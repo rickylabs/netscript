@@ -9,7 +9,13 @@
  * enhancement.
  */
 
-import type { ComponentChildren, JSX, VNode } from 'preact';
+import type {
+  ComponentChildren,
+  FormHTMLAttributes,
+  TargetedEvent,
+  TargetedKeyboardEvent,
+  VNode,
+} from 'preact';
 import { cn } from '../../lib/cn.ts';
 import { type ModelOption, ModelSelector } from './model-selector.tsx';
 
@@ -78,7 +84,7 @@ function IconGlyph({ d }: { d: string }): VNode {
 }
 
 export interface PromptInputProps
-  extends Omit<JSX.HTMLAttributes<HTMLFormElement>, 'class' | 'onSubmit'> {
+  extends Omit<FormHTMLAttributes<HTMLFormElement>, 'class' | 'role' | 'onSubmit'> {
   placeholder?: string;
   onSubmit?: (text: string, meta: PromptSubmitMeta) => void;
   models?: ModelOption[];
@@ -132,14 +138,14 @@ export function PromptInput(
     ...props
   }: PromptInputProps,
 ): VNode {
-  function handleSubmit(event: JSX.TargetedEvent<HTMLFormElement, Event>) {
+  function handleSubmit(event: TargetedEvent<HTMLFormElement, Event>) {
     event.preventDefault();
     const field = event.currentTarget.elements.namedItem('prompt') as HTMLTextAreaElement | null;
     const text = field?.value.trim() ?? '';
     if (!busy && !sendDisabled && text) onSubmit?.(text, { grounding, research, model });
   }
 
-  function handleKeyDown(event: JSX.TargetedKeyboardEvent<HTMLTextAreaElement>): void {
+  function handleKeyDown(event: TargetedKeyboardEvent<HTMLTextAreaElement>): void {
     if (busy || sendDisabled || !shouldSubmitPromptKey(event, submitKey)) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();

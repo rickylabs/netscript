@@ -8,10 +8,11 @@
  * (and any global ⌘K listener lives in an app island).
  */
 
-import type { JSX, VNode } from 'preact';
+import type { ButtonHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-interface SearchProps extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, 'class' | 'onClick'> {
+interface SearchProps
+  extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'class' | 'role' | 'type' | 'onClick'> {
   /** Placeholder/label copy shown inside the field. */
   placeholder?: string;
   /** Keyboard hint glyphs, e.g. `⌘K`. Hidden when empty. */

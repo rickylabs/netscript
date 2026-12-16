@@ -4,7 +4,7 @@
  * @depends theme-seed
  * @description Write-only credential input with no reveal control and safe keep, replace, and clear form semantics.
  */
-import type { JSX, VNode } from 'preact';
+import type { HTMLAttributes, VNode } from 'preact';
 import {
   SECRET_FIELD_CLEAR_TOKEN,
   SECRET_FIELD_UNCHANGED_TOKEN,
@@ -25,7 +25,7 @@ export type SecretFieldStatusLabels = Partial<Record<SecretFieldState, string>>;
  * pass `hasValue` to indicate that a credential is already stored on the server.
  */
 export interface SecretFieldProps
-  extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'class' | 'id' | 'value' | 'defaultValue'> {
+  extends Omit<HTMLAttributes<HTMLDivElement>, 'class' | 'id' | 'value' | 'defaultValue'> {
   /** Optional base identifier for label, input, status, and error association. */
   id?: string;
   /** Visible accessible label associated with the secret control. */
@@ -285,6 +285,7 @@ export function SecretField({
                   'data-scope': 'secret-field',
                   'data-part': 'input',
                 })}
+                type='password'
               />
             )
             : field.hasStoredValue && !field.isCleared

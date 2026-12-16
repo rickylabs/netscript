@@ -5,26 +5,28 @@
  * @description Generic text input with semantic token-driven states.
  */
 
-import type { JSX, VNode } from 'preact';
+import type { HTMLInputTypeAttribute, InputHTMLAttributes, VNode } from 'preact';
 import { cn } from '../../lib/cn.ts';
 
-interface InputProps extends Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type' | 'class'> {
-  type?: JSX.HTMLInputTypeAttribute;
+type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+  type?: HTMLInputTypeAttribute;
   class?: string;
   error?: boolean;
   readonly [key: `data-${string}`]: string | number | boolean | undefined;
-}
+};
 
 /**
  * Renders a token-aware text input.
  */
 export function Input(
-  { type = 'text', class: className, error = false, ...props }: InputProps,
+  { class: className, error = false, ...props }: InputProps,
 ): VNode {
+  const attributes: InputHTMLAttributes<HTMLInputElement> = props.type === undefined
+    ? { ...props, type: 'text' }
+    : props;
   return (
     <input
-      {...props}
-      type={type}
+      {...attributes}
       class={cn('ns-input', className)}
       data-invalid={error ? 'true' : undefined}
       data-state={error ? 'invalid' : props.disabled ? 'disabled' : 'rest'}

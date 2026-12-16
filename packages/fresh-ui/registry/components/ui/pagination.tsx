@@ -75,6 +75,9 @@ function PaginationDestination(
     disabled = false,
     state = 'rest',
     tile = false,
+    tabIndex,
+    tabindex,
+    onClick,
     ...props
   }: PaginationLinkProps & { tile?: boolean },
 ): VNode {
@@ -96,6 +99,7 @@ function PaginationDestination(
       </span>
     )
     : null;
+  // Consume both native spellings before spreading so SSR emits only one tabindex.
   const attributes = {
     ...props,
     class: cn(tile ? 'ns-pagination__tile' : 'ns-pagination__key', className),
@@ -137,7 +141,9 @@ function PaginationDestination(
     );
   }
   if (href === undefined) throw new RangeError('Enabled pagination links require href.');
-  return <a {...attributes} href={href}>{content}</a>;
+  return (
+    <a {...attributes} href={href} tabIndex={tabIndex ?? tabindex} onClick={onClick}>{content}</a>
+  );
 }
 
 function PaginationPrevious(props: PaginationTileProps): VNode {
