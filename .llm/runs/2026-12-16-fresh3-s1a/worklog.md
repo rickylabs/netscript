@@ -109,3 +109,31 @@ not a merge-readiness verdict.
 - CI and metadata branch filters omit `next`. Independent implementation evaluation, full CLI
   runtime E2E and merge readiness remain pending. Roll back S1a as a unit before dependent slices
   land. No application migration is required.
+
+## S1a review follow-up for #2804
+
+[Independent evaluation](evaluate.md) returned `FAIL_FIX` on `78791d87f`. F1 affected two
+isolated stream consumers that import workspace source. Deno 2.9.8 resolved the runtime's
+catalog imports against each consumer's own catalog. Both consumers passed at the base
+`e39d5eb60` and failed before type checking on the draft.
+
+Both fixtures now mirror the five runtime requirements already present in the Expo example.
+This adds two fixture files to the RFC scope. The runtime manifest test checks all three
+catalogs against workspace requirements. The root task, public imports, release pins and
+locks stay unchanged. Revert these fixture additions together with the S1a package.
+
+### Reproduction and controls
+
+- Run `deno task check:streams-types` and `deno task --cwd packages/fresh check`.
+- Run `deno check --no-lock --config packages/plugin-streams-core/tests/type-fixtures/producer-consumer-deno.json --unstable-kv packages/plugin-streams-core/tests/type-fixtures/producer-consumer_type.ts`.
+- Run the frozen test wrapper for the runtime's `doctrine-shape_test.ts` and Fresh's
+  `streamdb-headers-contract_test.ts`. The latter also checks three invalid header types.
+- Leaving out only `srvx` made both fixture checks fail. Restoring the original producer
+  catalog alone failed the new test on `@prefresh/vite` with the producer config path.
+  The standalone PostgreSQL normalizer probe passed unchanged on the base and draft.
+
+The corrected snapshots passed both type checks, the Fresh package check and the header
+contract tests on S1a and the later local S2 commit `2584589c4`. The S1a selection across
+runtime, Fresh, doctrine, root coverage and scaffolding passed 38 tests. These are local
+results. The original evaluation applies to the original draft. Independent acceptance
+of the corrected commit and full CLI E2E remain open.

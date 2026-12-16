@@ -38,6 +38,27 @@ Deno.test('runtime stays lockstep, explicitly exported and fast-checkable', asyn
   }
 });
 
+Deno.test('isolated stream consumers resolve the runtime catalog', async () => {
+  // Deno resolves workspace member imports against the consumer's own catalog
+  // when a fixture points at local source, even with an empty workspace.
+  const repo = new URL('../../', root);
+  const workspace = JSON.parse(await Deno.readTextFile(new URL('deno.json', repo)));
+  const runtime = JSON.parse(await Deno.readTextFile(new URL('deno.json', root)));
+  const fixtures = [
+    'packages/fresh/tests/type-fixtures/streamdb-consumer-deno.json',
+    'packages/plugin-streams-core/tests/type-fixtures/producer-consumer-deno.json',
+    'resources/examples/expo-streams/deno.json',
+  ];
+  for (const path of fixtures) {
+    const fixture = JSON.parse(await Deno.readTextFile(new URL(path, repo)));
+    for (const [name, specifier] of Object.entries(runtime.imports)) {
+      if (specifier === 'catalog:') {
+        assertEquals(fixture.catalog[name], workspace.catalog[name], `${path} → ${name}`);
+      }
+    }
+  }
+});
+
 Deno.test('Fresh 2 peers stay isolated until the S4 catalog cutover', async () => {
   // A fresh resolution can silently bind existing npm peers to the highest workspace major.
   for (const path of ['../../deno.lock', '../fresh-ui/deno.lock']) {
