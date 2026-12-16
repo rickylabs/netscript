@@ -2,6 +2,9 @@ import type {
   CommandStorePort,
   CommandTransaction,
   CommandTransactionRequest,
+  ReceiptCompletion,
+  StoredCommandAudit,
+  StoredCommandOutbox,
 } from '../../../ports/command-store.ts';
 import type { TransactionClientPort } from '../../../ports/transaction-client.ts';
 import { createCommandStoreCapabilities } from '../../../ports/command-store-capabilities.ts';
@@ -103,6 +106,20 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               throw new CommandStoreError({ kind: 'aborted', retryable: true });
             }
           }
+          async function complete(
+            completion: ReceiptCompletion,
+            stepSignal?: AbortSignal,
+            rows?: Readonly<
+              { audit: readonly StoredCommandAudit[]; outbox: readonly StoredCommandOutbox[] }
+            >,
+          ): Promise<void> {
+            checkpoint(stepSignal);
+            if (!pending.has(completion.receiptId)) {
+              throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
+            }
+            await completePostgresCommandReceipt(business, completion, rows);
+            pending.delete(completion.receiptId);
+          }
           const tx: CommandTransaction<TTx> = {
             business,
             async claimReceipt(claim, stepSignal) {
@@ -112,13 +129,9 @@ export function createPostgresCommandStore<TTx extends PostgresCommandClient>(
               else if (result.kind === 'execute') pending.add(result.receiptId);
               return result;
             },
-            async completeReceipt(completion, stepSignal) {
-              checkpoint(stepSignal);
-              if (!pending.has(completion.receiptId)) {
-                throw new CommandStoreError({ kind: 'receipt_corrupt', retryable: false });
-              }
-              await completePostgresCommandReceipt(business, completion);
-              pending.delete(completion.receiptId);
+            completeReceipt: complete,
+            completeReceiptWithRecords(completion, rows, stepSignal) {
+              return complete(completion, stepSignal, rows);
             },
             async appendAudit(rows, stepSignal) {
               checkpoint(stepSignal);

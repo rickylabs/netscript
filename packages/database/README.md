@@ -193,12 +193,19 @@ PostgreSQL ReadCommitted, ReadUncommitted (PostgreSQL treats it as ReadCommitted
 and Serializable. Receipt wait is an integer from 1 to 60,000 milliseconds; zero would disable
 PostgreSQL lock_timeout and is refused. The timeout is finite and cancellation is cooperative.
 
-Claims use the reviewed unique key with `INSERT ... ON CONFLICT DO NOTHING RETURNING`, then one
-indexed winner select. Successful claims restore the previous transaction-local lock timeout. A lock
-timeout produces terminal busy, rolls back the complete callback, and forbids subsequent side-record
-calls. Serialization/deadlock errors are retryable provider failures; the callback is never retried
-automatically. Each owned receipt must complete before commit. All audit/outbox SQL derives from the
-callback client; root business/lifecycle operations are refused.
+The store sets a bounded lock wait before `INSERT ... ON CONFLICT DO NOTHING RETURNING`.
+Only a conflict needs an indexed winner lookup in a fresh statement snapshot. Successful claims
+restore the previous transaction-local lock timeout. A lock timeout produces terminal busy, rolls
+back the complete callback, and forbids subsequent side-record calls. Serialization and deadlock
+errors are retryable provider failures. The callback is never retried automatically. Each owned
+receipt must complete before commit. All audit and outbox SQL derives from the callback client.
+The store refuses root business and lifecycle operations.
+
+For a new keyed command the executor can use `completeReceiptWithRecords` to write the owned
+receipt, audit and outbox together. This takes one statement after the business SQL. The two
+claim statements plus this write, `BEGIN`, Prisma's explicit isolation setting and `COMMIT`
+total six statements outside business SQL. Separate appends still execute immediately. Providers
+without the optional method keep the ordered calls.
 
 Prisma currently exposes nested transactions on its callback proxy. The consumer bridge sample hides
 root operations at runtime as well as in the generated alias. It preserves model delegates and uses
