@@ -13,6 +13,7 @@ async function hydration(page: Page, url: string) {
     const response = await page.goto(url, { waitUntil: 'commit' });
     assert.equal(response?.status(), 200);
     await page.locator('header[data-hydrated=false]').waitFor();
+    assert.equal(await page.evaluate(() => document.compatMode), 'CSS1Compat');
     assert.equal(await page.locator('#db').textContent(), 'First');
     assert.equal(await page.locator('#query').textContent(), 'Server data');
     assert.match(await page.locator('#surface').innerText(), /Initial/);

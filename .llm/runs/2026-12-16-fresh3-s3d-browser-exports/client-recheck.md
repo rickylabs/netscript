@@ -65,3 +65,12 @@ Under `.llm/tmp/fresh3-s3-client-fixes/`
 - `primitives.log`  `85924d7d57c2181349fe5c0aacd38770c1dc7ba60e89db7faa255c5101908ad0`
 
 This is a local compatibility check. Production deployment and the coordinated catalog change remain separate.
+
+## Standards mode check
+
+The independent recheck accepted the S3 fixes. It suggested that rendering the
+page fragment might put Chromium in quirks mode. A direct assertion after the
+initial document loaded found `document.compatMode === 'CSS1Compat'` with the
+existing shell. The isolated production browser build and all 233 tests passed
+with this assertion. The fixture needs no additional HTML wrapper. This result
+does not change the outstanding S4c-1 integration failure.
