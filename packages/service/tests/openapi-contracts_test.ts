@@ -1,10 +1,10 @@
-import { assertEquals } from '@std/assert';
-import { os } from '@orpc/server';
+import { assertEquals, assertStringIncludes } from '@std/assert';
+import { eventIterator, os } from '@orpc/server';
 import { typeboxSchema } from '@netscript/contracts/typebox';
 import { configure, type LogRecord, resetLogging } from '@netscript/logger';
 import Type from 'npm:typebox@^1.4.7';
 import { z } from 'zod';
-import { createService } from '../mod.ts';
+import { createOpenAPISpec, createService } from '../mod.ts';
 import { createOpenAPIGenerator } from '@netscript/sdk';
 
 Deno.test('service and SDK preserve equivalent Zod and TypeBox request and response bodies', async () => {
@@ -49,14 +49,66 @@ Deno.test('service warns at registration with the route and missing converter di
         validate: (value: unknown) => ({ value }),
       },
     };
+    const box = typeboxSchema(Type.String());
+    const supported = os.router({
+      mixed: os.route({ method: 'POST', path: '/mixed' }).input(eventIterator(box, z.string()))
+        .output(eventIterator(z.string(), box)).handler(async function* () {
+          yield 'ok';
+          return 'done';
+        }),
+      box: os.route({ method: 'GET', path: '/box' }).output(eventIterator(box)).handler(
+        async function* () {
+          yield 'ok';
+        },
+      ),
+    });
+    const app = createService(supported, { name: 'streams' }).withOpenAPI().build();
+    const response = await app.request('/api/openapi.json');
+    assertEquals(response.status, 200);
+    const doc = await response.json();
+    const operation = doc.paths['/mixed'].post;
+    for (const body of [operation.requestBody, operation.responses['200']]) {
+      const variants = body.content['text/event-stream'].schema.oneOf;
+      assertEquals(variants[0].properties.data.type, 'string');
+      assertEquals(variants[1].properties.data.type, 'string');
+    }
+    assertEquals(records, []);
     const router = os.router({
       custom: os.route({ method: 'POST', path: '/items' }).input(schema).handler(() => true),
     });
     createService(router, { name: 'mixed' }).withOpenAPI().build();
+    createOpenAPISpec(
+      os.router({
+        stream: os.route({ method: 'GET', path: '/events' }).output(eventIterator(schema)).handler(
+          async function* () {
+            yield 'ok';
+          },
+        ),
+        done: os.route({ method: 'POST', path: '/done' }).output(eventIterator(box, schema))
+          .handler(async function* () {
+            yield 'ok';
+            return true;
+          }),
+        upload: os.route({ method: 'POST', path: '/upload' }).input(eventIterator(schema)).handler(
+          () => true,
+        ),
+      }),
+      { title: 'standalone', version: '1' },
+    );
     assertEquals(
       records.map((r) => [r.level, r.properties.route, r.properties.strategy, r.properties.vendor]),
-      [['warning', '/items', 'input', 'custom']],
+      [['warning', '/items', 'input', 'custom'], ['warning', '/events', 'output', 'custom'], [
+        'warning',
+        '/done',
+        'output',
+        'custom',
+      ], ['warning', '/upload', 'input', 'custom']],
     );
+    for (const record of records) {
+      for (const key of ['route', 'strategy', 'vendor']) {
+        assertStringIncludes(record.message.join(''), String(record.properties[key]));
+      }
+    }
   } finally {
     await resetLogging();
   }

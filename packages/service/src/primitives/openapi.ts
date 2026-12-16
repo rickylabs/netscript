@@ -29,6 +29,7 @@
 import { createServiceLogger } from '@netscript/logger';
 import type { NetScriptProcedureMeta } from '@netscript/contracts';
 import { type ConditionalSchemaConverter, type OpenAPI, OpenAPIGenerator } from '@orpc/openapi';
+import { getEventIteratorSchemaDetails } from '@orpc/contract';
 import { traverseContractProcedures } from '@orpc/server';
 import { ZodToJsonSchemaConverter } from '@orpc/zod/zod4';
 import type { TypeBoxContractSchema } from '@netscript/contracts/typebox';
@@ -119,13 +120,19 @@ function inspectProcedures(router: OrpcRouter, title: string): ProcedureAccessIn
     const { inputSchema, outputSchema, route } = contract['~orpc'];
     for (const strategy of ['input', 'output'] as const) {
       const schema = strategy === 'input' ? inputSchema : outputSchema;
-      if (schema && !zod.condition(schema) && !typeBox.condition(schema, { strategy })) {
-        createServiceLogger(title).warn('Missing OpenAPI schema converter', {
-          procedure: path.join('.'),
-          route: route.path ?? '/' + path.join('/'),
-          strategy,
-          vendor: schema['~standard'].vendor,
-        });
+      // oRPC converts the yielded and returned data separately, never the iterator itself.
+      const stream = getEventIteratorSchemaDetails(schema);
+      for (const item of stream ? [stream.yields, stream.returns] : [schema]) {
+        if (!item || zod.condition(item) || typeBox.condition(item, { strategy })) continue;
+        createServiceLogger(title).warn(
+          'Missing OpenAPI schema converter for {route} ({strategy}, {vendor})',
+          {
+            procedure: path.join('.'),
+            route: route.path ?? '/' + path.join('/'),
+            strategy,
+            vendor: item['~standard'].vendor,
+          },
+        );
       }
     }
     const meta: NetScriptProcedureMeta = contract['~orpc'].meta;
