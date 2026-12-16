@@ -13,7 +13,11 @@ interface Intent {
 
 function submission(form: HTMLFormElement, state: string) {
   form.dataset.freshState = state;
-  form.dispatchEvent(new CustomEvent('fresh:submission', { bubbles: true, detail: { state } }));
+  const notify = () => new CustomEvent('fresh:submission', { bubbles: true, detail: { state } });
+  const detached = !form.isConnected;
+  form.dispatchEvent(notify());
+  // Swapping the form removes its propagation path before the terminal event.
+  if (detached) document.dispatchEvent(notify());
 }
 
 /** One document owns the requests, scroll positions, speculative read and listeners. */
@@ -82,7 +86,17 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
           terminal = 'superseded';
           return 'stale';
         }
-        location.assign(destination.href);
+        // A hash-only assign scrolls the old DOM without fetching the result.
+        // Create a GET history entry at the target, then load it once.
+        if (
+          destination.href.includes('#') &&
+          destination.href.split('#')[0] === location.href.split('#')[0]
+        ) {
+          history.pushState(null, '', destination.href);
+          location.reload();
+        } else {
+          location.assign(destination.href);
+        }
         terminal = 'complete';
         return 'applied';
       }

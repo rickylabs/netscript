@@ -100,7 +100,9 @@ export function installHistory(
         if (result === 'missing' && (traverse || !region)) {
           // A partial endpoint may only exist in the previous page shell.
           // Restore the visible document by GET, never the partial URL.
-          location.replace(dest.href);
+          // The intercepted entry already owns the visible URL. Replacing
+          // that URL with its own fragment would only scroll the old DOM.
+          location.reload();
         } else if (result === 'applied' && restore) {
           scrollTo({ ...restore, behavior: 'instant' });
         }

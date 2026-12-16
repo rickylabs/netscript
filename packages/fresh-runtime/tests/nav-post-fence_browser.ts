@@ -325,3 +325,58 @@ Deno.test('managed POST gets a receipt through the real server redirect without 
   `,
   );
 });
+
+Deno.test('a same-page fragment redirect gets fresh content once without forwarding the POST key', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      let count=0;
+      export const handlers={
+        GET:()=>({data:count}),
+        POST:ctx=>{count++;return ctx.redirect('/#comment-'+count,303)}
+      };
+      export default ({data})=><main f-client-nav>
+        <form method="post" action="/">
+          <input type="hidden" name="__submission_id__" value="comment"/>
+          <button>Send</button>
+        </form>
+        <article id={'comment-'+data}>{data}</article>
+      </main>`,
+    },
+    `
+    await page.goto(url);
+    const calls=[];
+    page.on('request',r=>{
+      if(r.method()==='POST'||r.isNavigationRequest())calls.push([r.method(),r.headers()['idempotency-key']??null]);
+    });
+    await page.click('button');
+    await page.waitForURL(url+'/#comment-1');
+    await page.waitForSelector('#comment-1');
+    assert.equal(await page.textContent('article'),'1');
+    assert.deepEqual(calls,[['POST','comment'],['GET',null]]);
+  `,
+  );
+});
+
+Deno.test('terminal submission events still reach the document after replacing the form', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export const handlers={GET:()=>({data:false}),POST:()=>({data:true})};
+      export default ({data})=><main f-client-nav><Partial name="form">
+        {data?<output>done</output>:<form method="post"><button>Send</button></form>}
+      </Partial></main>`,
+    },
+    `
+    await page.goto(url);
+    await page.evaluate(()=>{
+      window.states=[];
+      document.addEventListener('fresh:submission',e=>window.states.push(e.detail.state));
+    });
+    await page.click('button');
+    await page.waitForSelector('output');
+    assert.deepEqual(await page.evaluate(()=>window.states),['pending','complete']);
+  `,
+  );
+});

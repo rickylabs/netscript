@@ -197,3 +197,36 @@ Deno.test('a failed managed page GET recovers at the visible URL without retaini
   `,
   );
 });
+
+Deno.test('fragment recovery requests a document on a missing page or a removed region', async () => {
+  await browserFixture(
+    {
+      ...pages,
+      'routes/plain.tsx': `export default ()=><main id="sec">plain</main>`,
+    },
+    `
+    for(const region of [false,true]){
+      await page.goto(url);
+      const path=region?'/?tab=logs#top':'/plain#sec';
+      const target=region?'#logs':'#next';
+      const navigations=[];
+      const observe=r=>{if(r.isNavigationRequest())navigations.push(r.method())};
+      page.on('request',observe);
+      await page.locator(target).evaluate((a,href)=>a.href=href,path);
+      await page.click(target);
+      if(region){
+        await page.waitForFunction(()=>document.querySelector('i')?.textContent==='loaded');
+        await page.click('#next');
+        await page.waitForFunction(()=>document.querySelector('output')?.textContent==='two');
+        await page.evaluate(()=>history.back());
+      }
+      await page.waitForURL(url+path);
+      if(region)await page.waitForFunction(()=>document.querySelector('i')?.textContent==='loaded');
+      else await page.waitForSelector('#sec');
+      assert.equal(page.url(),url+path);
+      assert.deepEqual(navigations,['GET']);
+      page.off('request',observe);
+    }
+  `,
+  );
+});
