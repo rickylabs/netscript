@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "test": "deno run -A --check --frozen test.ts"
+    "test": "deno run -A --check --frozen certify.ts"
   },
   "imports": {
     "@modelcontextprotocol/ext-apps": "npm:@modelcontextprotocol/ext-apps@2.0.4",
