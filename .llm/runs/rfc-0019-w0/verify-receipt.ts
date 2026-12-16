@@ -1,12 +1,13 @@
 // Read-only. Raw observations, candidate review and private evidence are distinct gates.
 import { strict as assert } from 'node:assert';
 import { digest, revision } from './baseline.ts';
-import { commands } from './commands.ts';
+import { commands, deferredCommands, transactionCommands } from './commands.ts';
 import { base, companion, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 import * as check from './thresholds.ts';
 
 import {
   ancestor,
+  beforeScoped,
   checkHistory,
   clean,
   committed,
@@ -16,6 +17,8 @@ import {
   git,
   inputs,
   original,
+  previous,
+  tree,
 } from './provenance.ts';
 export const policy: Record<string, unknown> = {
   branch: 'next-drizzle-v1',
@@ -58,6 +61,54 @@ export function raw(
   assert.equal(hashFile(path), hash, 'raw artifact hash mismatch');
   return JSON.parse(Deno.readTextFileSync(path));
 }
+// This predecessor is immutable evidence of open work. Its results never satisfy a
+// current command. A transaction-only capture can neither be measured nor approved.
+function previousBlockers(head?: string): string[] {
+  const path = dir + '/reruns/' + previous + '.json';
+  assert.equal(hashFile(path), previous);
+  const old = JSON.parse(Deno.readTextFileSync(path));
+  assert.equal(old.status, 'blocked');
+  assert.equal(old.commands.studio, null);
+  if (head) {
+    ancestor(beforeScoped, head);
+    ancestor(old.revision, beforeScoped);
+    committed(beforeScoped, path, previous);
+    assert.equal(tree(old.revision), old.tree);
+  }
+  for (const [id, key] of Object.entries<string | null>(old.commands)) {
+    if (!key) continue;
+    const run = raw(key);
+    if (head) {
+      committed(beforeScoped, dir + '/raw/' + key + '.json', key);
+      committed(head, dir + '/raw/' + key + '.json', key);
+    }
+    assert.equal(run.revision, old.revision);
+    assert.equal(run.tree, old.tree);
+    assert.equal(run.dependencyDigest, dependencies(id, old.inputs));
+  }
+  const upstream = raw(old.commands.upstreams);
+  assert.equal(upstream.exit, 1);
+  return [
+    ...check.upstreams(upstream.stdout, old.revision, old.tree, undefined, old.originMain),
+    'Studio offline matrix and PostgreSQL fallback',
+  ];
+}
+
+export function coverage(
+  mode: unknown,
+  pending: unknown,
+  captured: Record<string, string | null>,
+): void {
+  assert(mode === 'transactions-only' || mode === 'full');
+  assert.deepEqual(pending, mode === 'transactions-only' ? deferredCommands : []);
+  assert.deepEqual(Object.keys(captured).sort(), Object.keys(commands).sort());
+  for (const [id, hash] of Object.entries(captured)) {
+    if (mode === 'transactions-only' && !transactionCommands.includes(id)) {
+      assert.equal(hash, null, id);
+    } else if (id !== 'studio' || hash !== null) digest(hash);
+  }
+}
+
 export function verify(
   text: string,
   store?: string,
@@ -76,7 +127,17 @@ export function verify(
       ...(!head ? ['Git verification requires --allow-run=git'] : []),
     ];
   }
-  assert.equal(r.schema, 'rfc0019.w0.v2');
+  assert.equal(r.schema, 'rfc0019.w0.v3');
+  assert.equal(r.previous, previous);
+  const pending = previousBlockers(head);
+  const partial = r.scope === 'transactions-only';
+  coverage(r.scope, r.pending, r.commands);
+  if (partial) {
+    assert.equal(r.status, 'blocked');
+    assert.equal(r.dto, 'pending');
+    assert.equal(r.studio, 'pending');
+    assert(!reviewText, 'a transaction-only receipt cannot be approved');
+  }
   assert.equal(r.original, original);
   const filename = dir + '/reruns/' + sha(text) + '.json';
 
@@ -101,10 +162,11 @@ export function verify(
   assert.equal(r.companion, companion);
 
   assert.deepEqual(r.policy, policy, 'missing or changed W0 decision');
-  assert.deepEqual(Object.keys(r.commands).sort(), Object.keys(commands).sort());
+
   const issues: string[] = [];
   for (const [id, args] of Object.entries(commands)) {
     const hash = r.commands[id];
+    if (partial && !transactionCommands.includes(id)) continue;
     if (id === 'studio' && hash === null) {
       issues.push('Studio offline matrix and PostgreSQL fallback');
       continue;
@@ -145,6 +207,10 @@ export function verify(
       case 'effect':
         issues.push(...check.effect(run.stdout));
         break;
+      case 'scoped':
+        assert.equal(run.stderr, '');
+        assert.equal(check.scoped(run.stdout), 646);
+        break;
       case 'transactions':
         check.transactions(run.stdout);
         break;
@@ -162,6 +228,12 @@ export function verify(
         throw new Error('unhandled gate ' + id);
     }
   }
+  // Scoped coverage cannot override the stock driver's escape behavior.
+  assert.deepEqual(check.effect(raw(r.commands.effect).stdout), [
+    'native raw transaction handle remains usable after exit',
+    'effect raw transaction handle remains usable after exit',
+  ]);
+  if (partial) issues.push(...pending);
   if (r.commands.studio === null) assert.equal(r.studio, 'pending');
   assert.equal(r.status, issues.length ? 'blocked' : 'measured');
   if (!head) issues.push('Git verification requires --allow-run=git');
@@ -230,7 +302,15 @@ if (import.meta.main) {
       review && review !== '-' ? Deno.readTextFileSync(review) : undefined,
       companionRoot,
     );
-    console.log(JSON.stringify({ receipt: sha(text), blockers }));
+    const record = JSON.parse(text);
+    console.log(
+      JSON.stringify({
+        receipt: sha(text),
+        blockers,
+        scope: record.scope,
+        pending: record.pending,
+      }),
+    );
     if (blockers.length) Deno.exitCode = 1;
   } catch (e) {
     console.error('W0 rejected:', e instanceof Error ? e.message : String(e));

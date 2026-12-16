@@ -180,6 +180,73 @@ an approved candidate exists. Conditional and wildcard exports fail closed pendi
 expansion. A future candidate, its reviewed source SHA, independent acceptance and a matching
 published graph remain unverified.
 
+## Scoped execution and transaction-only recapture
+
+The W0 command set now requires [scoped execution](verify-scoped.ts) alongside stock parity and
+protocol observations. The [new working fixture](fixtures/scoped/port.ts) derives from the sealed
+executor on `8d6d6d0f092ecc69d8fe00a2507341459b2775b6`. It reuses its real builder dispatch,
+original server-log checks and full transcript oracle. The snapshot binds those imports and the
+earlier loopback relay and raw controls. Keep all sealed experiments and raw observations intact.
+
+A private binding ties each handle to a transaction, port, driver, tenant and active savepoint.
+Drizzle dispatch checks the binding at execution. The fixture reruns all 626 retained refusal
+cases, then 20 additional cases covering mixed drivers, foreign handles and ports, concurrent work,
+competing savepoints, caught constraint errors and deferred or detached work. No refused call may
+issue SQL. A caught unique violation must still roll back its savepoint. Both stock transactions
+and escaped builders can still execute after exit. The scoped experiment cannot clear either
+raw-handle blocker without separate design acceptance.
+
+The native reservation cannot cancel an individual pending connect. Cancel the caller promptly,
+return an eventual clean lease unused, and classify actual pool expiry as retryable
+`db.connection.timeout`. Both drivers must preserve the clean PID and skip the queued callback.
+For native retirement failure, the probe injects a rejection before client close on an actual
+max-one pool with a waiting borrower. Quarantine the entire generation, close it with a deadline
+and retry only the unfulfilled checkout after confirmed shutdown. A failed shutdown leaves that
+pool unavailable. No application callback is replayed. General multi-connection pool replacement
+and simultaneous driver and pool close failures still require a design decision.
+
+A disposable deferred trigger holds COMMIT on an advisory lock. The observer requires the exact
+runtime PID and active COMMIT wait before caller abort. In one case the disposable administrator
+also sends PostgreSQL cancellation to that backend. Only a confirmed user-request 57014 with no
+persisted row establishes that cancellation. Acknowledgement preserves success. A relay that
+withholds the successful reply leaves a nonretryable unknown outcome and one durable row. The
+separate deferred 23505 proves a known rejection. Caller abort alone cannot decide the outcome of
+a sent COMMIT. The administrator is test instrumentation. No production cancellation privilege is
+assumed.
+
+This uses the Drizzle pg-proxy callback over a reserved native client and an EffectPgDatabase
+with a custom PgEffectSession over PgPool.reserve/invalidate. The repository authorizes fixed
+statement shapes. Accepting those hooks, error mapping beyond the tested SQLSTATEs, generic SQL,
+raw metadata, concurrent fibers, streams, batches, parallel dispatch and other dialects remain
+outside this evidence. Logs count statements and observed failures. No performance inference follows.
+
+The v3 transaction-only receipt is always blocked. It verifies fresh `effect`, `transactions` and
+`scoped` outputs from one clean revision and records null plus explicit pending IDs for every
+other command. The prior full snapshot
+`00283c4decf1c6ffcabf25881e787c73da675ec65cf7fb446a5c36389ca8b084` supplies historical blockers
+only. It cannot supply current passes. The full command set needs a new capture on one reviewed
+revision before any independent acceptance. A transaction-only receipt rejects approval outright.
+
+From the clean fixture source revision, when private correctness probes are permitted, use CPU 0,
+Linux x64, Deno 2.9.8, a populated frozen fixture cache and tmpfs. No Docker or build is implicit
+in these three commands. Commit only the newly created raw records, receipt and selector afterward.
+
+```bash
+set -e
+export TMPDIR=/ephemeral/tmp
+w=.llm/runs/rfc-0019-w0
+records=$(mktemp)
+for id in effect transactions scoped; do
+  taskset -c 0 deno run --frozen -A "$w/capture.ts" "$id" >>"$records"
+done
+taskset -c 0 deno run --frozen -A "$w/assemble.ts" "$records" --transactions-only
+```
+
+On the resulting clean evidence revision, run
+`taskset -c 0 deno run --frozen -A .llm/runs/rfc-0019-w0/replay-scoped.ts` with the same tmpfs.
+It verifies the selected receipt and compares the complete new scoped output. The main verifier
+must still exit 1 with six blockers when Git verification is enabled.
+
 ## Reproduction and immutable handoff
 
 From the repo root on CPU 0, set W0_COMPANION to the read-only companion checkout. Use the
@@ -187,7 +254,7 @@ From the repo root on CPU 0, set W0_COMPANION to the read-only companion checkou
 one authorized case. The isolated Deno lock and matching Playwright browser are required. Each
 capture checks the entire checkout before and after execution. Only new hash-matching raw JSON files
 may be untracked. Every command digest covers argv, workspace Git trees, tools, manifests, locks,
-doctrine, research and all fixture bytes. Any change invalidates all seven captures and the deferred
+doctrine, research and all fixture bytes. Any change invalidates all eight captures and the deferred
 Studio run. Each Deno driver probe runs in a fresh copy of tracked fixture files with its own
 frozen install. Accumulate stdout in a private NDJSON file outside the checkout. Run
 `deno run --frozen -A .llm/runs/rfc-0019-w0/assemble.ts <ndjson>` and commit the new raw files,

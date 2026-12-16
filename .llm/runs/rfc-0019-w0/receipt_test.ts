@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { dir, hashFile } from './evidence.ts';
+import { previous } from './provenance.ts';
 import { raw, verify } from './verify-receipt.ts';
 import * as check from './thresholds.ts';
 const text = Deno.readTextFileSync(
@@ -7,6 +8,9 @@ const text = Deno.readTextFileSync(
 );
 const receipt = JSON.parse(text);
 const output = (id: string) => raw(receipt.commands[id]).stdout;
+// DTO and MSSQL mutations exercise their original full-capture fixtures, never pending results.
+const archived = JSON.parse(Deno.readTextFileSync(dir + '/reruns/' + previous + '.json'));
+const historicalOutput = (id: string) => raw(archived.commands[id]).stdout;
 Deno.test('a partial snapshot is readable but cannot authorize W1', () => {
   assert.deepEqual(verify(text), [
     'native raw transaction handle remains usable after exit',
@@ -39,7 +43,7 @@ Deno.test('missing provenance, swapped commands, inexact policy and invented suc
   assert.throws(() => verify(text, undefined, '{"verdict":"APPROVED"}'));
 });
 Deno.test('DTO checks walk lazy edges, recalculate gzip and reject a hidden driver', () => {
-  const x = JSON.parse(output('dto'));
+  const x = JSON.parse(historicalOutput('dto'));
   for (const problem of ['lazy', 'size', 'driver', 'hydrate']) {
     const test = structuredClone(x), s = test.selected;
     const entry = s.manifest['Form.tsx'];
@@ -66,7 +70,7 @@ Deno.test('Effect cycles, leakage and borrower deadline are mandatory on each dr
   }
 });
 Deno.test('MSSQL network errors cannot impersonate missing GA and RC cannot promote', () => {
-  const sql = output('mssql');
+  const sql = historicalOutput('mssql');
   assert.throws(() => check.mssql(sql.replace('Could not find', 'Timeout')));
   assert.throws(() => check.mssql(sql.replace('"enabled":false', '"enabled":true')));
 });

@@ -5,6 +5,7 @@ import {
   evaluated,
   git,
   historical,
+  previous,
   tree,
 } from './provenance.ts';
 import { strict as assert } from 'node:assert';
@@ -244,7 +245,7 @@ Deno.test('probe workspaces only copy tracked inputs and discard private install
 Deno.test('supplementary file drift cannot enter a rerun unnoticed', () => {
   const original = JSON.parse(
     Deno.readTextFileSync(
-      dir + '/reruns/' + Deno.readTextFileSync(dir + '/current.sha256').trim() + '.json',
+      dir + '/reruns/' + previous + '.json',
     ),
   );
   const u = JSON.parse(gate.raw(original.commands.upstreams).stdout);

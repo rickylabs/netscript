@@ -1,9 +1,11 @@
 // A receipt is evidence about Git objects, never an authority for the identity of those objects.
 import { strict as assert } from 'node:assert';
 import { revision } from './baseline.ts';
-import { commands } from './commands.ts';
+import { commands, sealedSources } from './commands.ts';
 import { base, checked, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 
+export const beforeScoped = '8d6d6d0f092ecc69d8fe00a2507341459b2775b6';
+export const previous = '00283c4decf1c6ffcabf25881e787c73da675ec65cf7fb446a5c36389ca8b084';
 export const historical = '258b23c8c149250a85c3b3a4499434d525908923';
 export const original = 'ce8f3c552e8620c5a55414505894536574ee253d6bf1720dcc26d0db3a68dd4c';
 export const git = (...args: string[]): string => checked('git', ['--no-replace-objects', ...args]);
@@ -70,6 +72,7 @@ export function inputs(commit: string): Record<string, string> {
   );
   const tracked = [
     ...files,
+    ...sealedSources.map((name) => dir + '/reruns/' + name),
     'deno.json',
     'deno.lock',
     'rfcs/0019-drizzle-v1-database-architecture.md',
@@ -77,6 +80,17 @@ export function inputs(commit: string): Record<string, string> {
     'docs/architecture/doctrine/10-codebase-verdict-and-handoff.md',
     '.llm/harness/debt/arch-debt.md',
   ];
+  ancestor(beforeScoped, commit);
+  git(
+    'diff',
+    '--exit-code',
+    '--no-ext-diff',
+    '--no-textconv',
+    beforeScoped,
+    commit,
+    '--',
+    ...['executor', 'containment', 'lifetime'].map((name) => dir + '/reruns/' + name),
+  );
   const snapshot = {
     workspace,
     ...Object.fromEntries(tracked.sort().map((p) => [p, hashFile(p)])),

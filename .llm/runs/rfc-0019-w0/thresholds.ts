@@ -1,3 +1,4 @@
+export { scoped } from './scoped-thresholds.ts';
 import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
