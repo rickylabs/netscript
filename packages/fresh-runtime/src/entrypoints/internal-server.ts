@@ -6,7 +6,7 @@
 import { Fragment, h } from 'preact';
 import type { PageComponent } from '../domain/types.ts';
 import { Head } from '../runtime/components.ts';
-import { App, renderingDefaults } from '../server/app.ts';
+import { App } from '../server/app.ts';
 import { component } from '../server/render-page.ts';
 
 export { App };
@@ -18,7 +18,7 @@ export function fileApp<State extends object = Record<string, unknown>>(
   shell?: PageComponent<unknown, State>,
   root?: App<State>,
 ): App<State> {
-  const { app, stream, assets: configured } = root ? renderingDefaults(root) : {};
+  const { app, stream, assets: configured } = root ? root.renderingDefaults() : {};
   const render = shell ?? app;
   const entries = { ...configured, ...assets };
   const client = entries['entry.client'];
