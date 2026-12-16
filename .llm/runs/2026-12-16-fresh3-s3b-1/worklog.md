@@ -58,8 +58,9 @@ declared exports pass on both versions.
 Checked active `deno info --json` modules for button-contract and alert-dialog.
 Each graph uses one Preact including JSX runtime and hooks, 10.29.8 or 11.2.0.
 The renderer 6.8.3 and signals 2.11.4 point at that same Preact. Signals core
-resolves to 1.14.5 and 1.15.0 respectively. Both use clsx 2.1.1 and
-tailwind-merge 3.7.3. No dependency edits in the checkout.
+resolves to 1.14.5 and 1.15.0 respectively. Both use clsx 2.1.1. The frozen member
+uses tailwind-merge 3.7.1 and the isolated graph uses 3.7.3, verified in the
+S3b-2 evidence pass. No dependency edits in the checkout.
 
 Ran `deno test --unstable-kv --cached-only --allow-env --allow-read --allow-write
 --allow-run` with the same lock options on button-contract, desktop,
