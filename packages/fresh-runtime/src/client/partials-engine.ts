@@ -16,8 +16,9 @@ function submission(form: HTMLFormElement, state: string) {
   form.dispatchEvent(new CustomEvent('fresh:submission', { bubbles: true, detail: { state } }));
 }
 
-function local(path: string): URL | undefined {
-  const url = new URL(path, document.baseURI);
+function local(path: string, base = document.baseURI): URL | undefined {
+  const url = URL.parse(path, base);
+  if (!url || !['http:', 'https:'].includes(url.protocol)) return;
   if (url.origin === location.origin && !url.username && !url.password) return url;
   return undefined;
 }
@@ -51,8 +52,9 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     const lifetime = AbortSignal.any([read.signal, signal]);
     const current = (names: string[]) =>
       !lifetime.aborted && id >= pageGeneration &&
-      (!command || generation === id) && names.every((name) => (latest.get(name) ?? 0) <= id);
+      names.every((name) => (latest.get(name) ?? 0) <= id);
     const headers = new Headers();
+    let terminal = 'uncertain';
     try {
       if (command) {
         const key = command.body.get('__submission_id__') ?? command.body.get('submissionId');
@@ -72,9 +74,27 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
       // A write may already have committed. Consume even an obsolete reply to EOF,
       // then fence it again after loading any island modules.
       const html = await response.text();
-      if (!current([])) return 'stale';
+      if (!current([])) {
+        if (!signal.aborted) terminal = 'superseded';
+        return 'stale';
+      }
+      // Browser Fetch hides Location on manual redirects. Following them would
+      // replay unsafe methods on 307/308. Only a successful explicit handoff
+      // from the partial endpoint can initiate a separate document GET.
+      const redirect = response.headers.get('Fresh-Redirect');
+      if (command && response.status === 204 && redirect) {
+        const destination = local(redirect, response.url);
+        if (!destination) return 'missing';
+        // A document redirect conflicts with every intervening navigation.
+        if (id !== generation || !command.form.isConnected) {
+          terminal = 'superseded';
+          return 'stale';
+        }
+        location.assign(destination.href);
+        terminal = 'complete';
+        return 'applied';
+      }
       if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/html')) {
-        if (command) submission(command.form, 'uncertain');
         return 'missing';
       }
       const result = await applyPartial(html, slots, lifetime, (names) => {
@@ -90,24 +110,21 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
         }
         return true;
       }, response.ok ? undefined : command?.form);
-      if (command && result !== 'stale') {
-        submission(
-          command.form,
-          result === 'missing' ? 'uncertain' : response.ok ? 'complete' : 'invalid',
-        );
-      }
+      if (result === 'applied') terminal = response.ok ? 'complete' : 'invalid';
+      else if (result === 'stale' && !signal.aborted) terminal = 'superseded';
       return result;
     } catch (error) {
-      if (command) {
-        submission(command.form, 'uncertain');
-      } else if (!lifetime.aborted) {
+      if (!command && !lifetime.aborted) {
         document.dispatchEvent(new CustomEvent('fresh:navigation-error', { detail: error }));
       }
       return 'stale';
     } finally {
       reads.delete(read);
       for (const name of targets) if (regions.get(name) === read) regions.delete(name);
-      if (command) submitting.delete(command.form);
+      if (command) {
+        submitting.delete(command.form);
+        submission(command.form, terminal);
+      }
     }
   }
 

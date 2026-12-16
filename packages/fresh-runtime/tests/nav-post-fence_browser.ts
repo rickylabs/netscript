@@ -202,3 +202,84 @@ Deno.test('GET overrides preserve duplicate entries and ordinary action and targ
   `,
   );
 });
+
+Deno.test('only overlapping reads fence a command and a connected form always reaches a terminal state', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export const handlers={GET:({url})=>({data:url.searchParams.get('read')}),POST:()=>({data:'result'})};
+      export default ({data,url})=>data?<Partial name={data}><span data-read={url.search?'yes':undefined} id={data}>{data}</span></Partial>:<main f-client-nav>
+        <form id="write" action="/" method="post"><button>Write</button></form>
+        {['result','sibling'].map(name=><form id={name+'-read'} f-partial={'/?read='+name}><button>{name}</button></form>)}
+        <Partial name="result"><b>initial</b></Partial><Partial name="sibling"/>
+      </main>`,
+    },
+    `
+    await page.goto(url);
+    const key=await page.evaluate(()=>navigation.currentEntry.key);
+    await page.evaluate(()=>{
+      window.states=[];
+      document.addEventListener('fresh:submission',e=>window.states.push(e.detail.state));
+    });
+    let calls=0;
+    for(const target of ['sibling','result']){
+      const hold=Promise.withResolvers();
+      await page.route(url+'/',async route=>{
+        calls++;
+        const response=await route.fetch();
+        await hold.promise;
+        return route.fulfill({response});
+      },{times:1});
+      try{
+        await Promise.all([page.waitForRequest(r=>r.method()==='POST'),page.click('#write button')]);
+        await page.click('#'+target+'-read button');
+        await page.waitForSelector('#'+target+'[data-read=yes]');
+      }finally{hold.resolve()}
+      await page.waitForFunction(count=>window.states.length===2*count,calls);
+      assert.equal(await page.getAttribute('#write','data-fresh-state'),target==='result'?'superseded':'complete');
+      assert.equal(await page.getAttribute('#result','data-read'),target==='result'?'yes':null);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.states),['pending','complete','pending','superseded']);
+    assert.equal(await page.evaluate(()=>navigation.currentEntry.key),key);
+    assert.equal(calls,2);
+  `,
+  );
+});
+
+Deno.test('raw redirects never replay a command and only a trusted partial redirect can start a GET', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      export const handlers={GET:()=>({data:null}),POST:({url})=>{
+        const value=url.searchParams.get('code');
+        if(value==='partial')return new Response(null,{status:204,headers:{'Fresh-Redirect':'/done'}});
+        if(value==='foreign')return new Response(null,{status:204,headers:{'Fresh-Redirect':'https://foreign.invalid/done'}});
+        if(value==='credentials')return new Response(null,{status:204,headers:{'Fresh-Redirect':'http://user@'+url.host+'/done'}});
+        return new Response(null,{status:Number(value),headers:{Location:'/done'}});
+      }};
+      export default ()=><main f-client-nav><form method="post" action="/">
+        <input type="hidden" name="__submission_id__" value="unique"/><button>Go</button>
+      </form><Partial name="page">here</Partial></main>`,
+      'routes/done.tsx': `export default ()=><h1>done</h1>`,
+    },
+    `
+    await page.goto(url);
+    const calls=[];
+    page.on('request',r=>{if(r.method()!=='GET'||r.url().endsWith('/done'))calls.push([r.method(),r.url(),r.headers()['idempotency-key']??null])});
+    const blocked=['307','308','foreign','credentials'];
+    for(const code of blocked){
+      await page.evaluate(code=>{const form=document.querySelector('form');form.removeAttribute('data-fresh-state');form.action='/?code='+code;form.requestSubmit()},code);
+      await page.waitForSelector('form[data-fresh-state=uncertain]');
+      assert.equal(page.url(),url+'/');
+    }
+    assert.deepEqual(calls,blocked.map(code=>['POST',url+'/?code='+code,'unique']));
+    await page.evaluate(()=>document.querySelector('form').action='/?code=partial');
+    await page.click('button');
+    await page.waitForURL(url+'/done');
+    assert.equal(await page.textContent('h1'),'done');
+    assert.deepEqual(calls.slice(blocked.length),[['POST',url+'/?code=partial','unique'],['GET',url+'/done',null]]);
+  `,
+  );
+});
