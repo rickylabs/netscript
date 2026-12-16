@@ -1,5 +1,5 @@
 // Adapted from @frsh/fresh dist/client/islands.js. See THIRD_PARTY_NOTICES.md.
-import { type ContainerNode, h, render } from 'preact';
+import { type ContainerNode, h, hydrate } from 'preact';
 import type { PageContent } from '../domain/types.ts';
 
 /** A single server-rendered island in document order. */
@@ -37,5 +37,5 @@ export function mountIsland(start: Comment, end: Comment, entry: IslandStateEntr
       return parent.removeChild(node);
     },
   };
-  render(h(entry.Component, entry.props), fragment);
+  hydrate(h(entry.Component, entry.props), fragment);
 }
