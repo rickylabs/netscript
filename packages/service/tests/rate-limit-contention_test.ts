@@ -131,14 +131,8 @@ Deno.test('a stalled read times out and cannot submit a late write', async () =>
   assertEquals((await store.consume(req)).allowed, true);
 });
 
-Deno.test('staggered same-key calls share a successor while KV is busy', async () => {
+Deno.test('staggered same-key calls reserve the exact quota on Deno KV', async () => {
   await using kv = new DenoKvAdapter(await Deno.openKv(':memory:'));
-  const read = kv.get.bind(kv);
-  let reads = 0;
-  kv.get = (key) => {
-    reads++;
-    return read(key);
-  };
   for (const kind of ['fixed-window', 'gcra'] as const) {
     for (const every of [1, 8]) {
       for (const limit of [1_000_000, 100]) {
@@ -147,19 +141,42 @@ Deno.test('staggered same-key calls share a successor while KV is busy', async (
           policy: { kind },
         });
         const calls = [];
-        reads = 0;
         for (let i = 1; i <= 256; i++) {
           calls.push(store.consume({ key: 'one', windowMs: 60000, now: 1000, limit }));
           if (i % every === 0) await Promise.resolve();
         }
         const results = await Promise.all(calls);
         assertEquals(results.filter((r) => r.allowed).length, Math.min(limit, 256), kind);
-        assertEquals(reads, 2);
       }
     }
   }
 });
 
+Deno.test('staggered same-key arrivals during one blocked read share exactly one successor', async () => {
+  for (const kind of ['fixed-window', 'gcra'] as const) {
+    for (const every of [1, 8]) {
+      await using kv = new MemoryKvAdapter();
+      const barrier = Promise.withResolvers<void>();
+      const read = kv.get.bind(kv);
+      let reads = 0;
+      kv.get = async <T>(key: Parameters<typeof read>[0]) => {
+        if (++reads === 1) await barrier.promise;
+        return await read<T>(key);
+      };
+      const store = createKvRateLimitStore(kv, { prefix: ['barrier'], policy: { kind } });
+      const calls = [];
+      for (let i = 1; i <= 256; i++) {
+        calls.push(store.consume({ key: 'one', windowMs: 60000, now: 1000, limit: 100 }));
+        if (i % every === 0) await Promise.resolve();
+      }
+      assertEquals(reads, 1);
+      barrier.resolve();
+      const results = await Promise.all(calls);
+      assertEquals(results.filter((r) => r.allowed).length, 100, kind);
+      assertEquals(reads, 2);
+    }
+  }
+});
 Deno.test('a full stalled lane bounds work and lets queued callers abort promptly', async () => {
   await using kv = new MemoryKvAdapter();
   const head = Promise.withResolvers<null>();

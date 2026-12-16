@@ -1,5 +1,5 @@
 /** KV-backed quota reservations. @module */
-import type { KvKey, KvStore } from '@netscript/kv';
+import type { KvEntry, KvKey, KvStore } from '@netscript/kv';
 import {
   evaluateGcra,
   gcraContentionFallback,
@@ -38,8 +38,9 @@ export interface KvRateLimitStoreOptions {
  * retention. The caller owns the KV connection. Failed CAS attempts are retried within a
  * fixed budget, then rejected conservatively. Up to 256 reservations share one
  * CAS. Each key has one waiting group and up to two in flight. Excess work is
- * denied conservatively. Unconfirmed IO rejects after one second. A
- * timed-out write may have committed and is never automatically retried.
+ * denied with the same fallback as an exhausted CAS retry budget. The group
+ * shares a one-second deadline starting with its first request, including wait
+ * time. A timed-out write may have committed and is never automatically retried.
  * Missing atomic support fails at construction.
  *
  * @param kv - KV store with atomic compare-and-set support.
@@ -76,6 +77,7 @@ export function createKvRateLimitStore(
     request: RateLimitRequest;
     prepared?: PreparedGcraRequest;
     resetAt: number;
+    decision?: RateLimitDecision;
     resolve: (result: RateLimitDecision) => void;
     reject: (error: unknown) => void;
   };
@@ -88,39 +90,45 @@ export function createKvRateLimitStore(
     group.clear();
   }
 
+  // Retain only live waiters across an atomic write. Detachment and timeout
+  // also drop each provisional decision, even when the write never returns.
+  function fold(entry: KvEntry<unknown> | null, group: Set<Waiter>) {
+    let state = entry?.value;
+    let expireIn = 0;
+    for (const waiter of group) {
+      const { request, prepared } = waiter;
+      if (prepared) {
+        const stored = state === undefined && entry === null
+          ? undefined
+          : parseStoredGcraState(state, request.limit);
+        const result = evaluateGcra(prepared, stored);
+        if (result.allowed) {
+          state = result.nextState;
+          expireIn = result.expireIn;
+        }
+        waiter.decision = result.decision;
+      } else {
+        const count = state ?? 0;
+        if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+          throw new TypeError('Invalid rate-limit counter in KV');
+        }
+        const allowed = count < request.limit;
+        if (allowed) {
+          state = count + 1;
+          expireIn = Math.max(expireIn, waiter.resetAt - request.now);
+        }
+        waiter.decision = { allowed, resetAt: waiter.resetAt };
+      }
+    }
+    return { state, expireIn };
+  }
+
   async function reserve(key: KvKey, group: Set<Waiter>) {
     try {
       for (let attempt = 0; attempt < maxAttempts && group.size; attempt++) {
         const entry = await kv.get<unknown>(key);
         if (!group.size) return;
-        let state = entry?.value;
-        let expireIn = 0;
-        const decisions = new Map<Waiter, RateLimitDecision>();
-        for (const waiter of group) {
-          const { request, prepared } = waiter;
-          if (prepared) {
-            const stored = state === undefined && entry === null
-              ? undefined
-              : parseStoredGcraState(state, request.limit);
-            const result = evaluateGcra(prepared, stored);
-            if (result.allowed) {
-              state = result.nextState;
-              expireIn = result.expireIn;
-            }
-            decisions.set(waiter, result.decision);
-          } else {
-            const count = state ?? 0;
-            if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
-              throw new TypeError('Invalid rate-limit counter in KV');
-            }
-            const allowed = count < request.limit;
-            if (allowed) {
-              state = count + 1;
-              expireIn = Math.max(expireIn, waiter.resetAt - request.now);
-            }
-            decisions.set(waiter, { allowed, resetAt: waiter.resetAt });
-          }
-        }
+        const { state, expireIn } = fold(entry, group);
         // Only a confirmed comparison conflict allows retry. A lost write reply
         // rejects the whole group and must never initiate a second reservation.
         if (expireIn > 0) {
@@ -144,7 +152,10 @@ export function createKvRateLimitStore(
             continue;
           }
         }
-        for (const [waiter, decision] of decisions) waiter.resolve(decision);
+        for (const waiter of group) {
+          if (!waiter.decision) throw new Error('Missing rate-limit decision');
+          waiter.resolve(waiter.decision);
+        }
         return;
       }
       for (const waiter of group) {
