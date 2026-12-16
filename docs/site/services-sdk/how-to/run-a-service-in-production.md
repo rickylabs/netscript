@@ -51,13 +51,35 @@ during load and restart. Confirm that the relay can still write while HTTP is sa
 
 ## Compile for the container
 
-From a configured workspace, use the Linux container profile and the memory ceiling of the
-target container in MiB.
+The current `netscript deploy build` command reads its binary target from
+`deploy.targets.windows.compileTarget` in `netscript.config.ts`, even for a Linux container.
+The default is `x86_64-pc-windows-msvc`. Selecting the Linux V8 profile alone can still produce
+a Windows `.exe`. For an x86-64 Linux container with glibc, merge this setting into your
+existing deploy configuration.
+
+```ts
+import type { DeployConfig } from '@netscript/config';
+
+export const deploy = {
+  targets: {
+    windows: { compileTarget: 'x86_64-unknown-linux-gnu' },
+  },
+} satisfies DeployConfig;
+```
+
+For compiled listeners sharing a port, add `"net"` to the root `deno.json` file's `unstable`
+array before building. Preserve the other entries. The compiler reads this array when creating
+each target's Deno config. The binary also needs network permissions for the listener.
+A binary built without unstable net exits when it tries to enable `reusePort`.
+
+Use the Linux V8 profile and supply the container memory ceiling in MiB.
 
 ```sh
 netscript deploy build --profile linux-container --container-memory-mb 1024 --no-cli --output-dir ./dist
 ```
 
+Inspect the executable with `file` and confirm it is an x86-64 ELF. Start two listeners in
+the target image and verify that both receive traffic over fresh connections.
 Check the build log for bundle failures and compare the resulting binary size and startup time
 with the previous build. The profile sizes V8 old space at compile time. Allow headroom for
 native memory, buffers and other isolates. A lower heap limit can increase garbage collection
