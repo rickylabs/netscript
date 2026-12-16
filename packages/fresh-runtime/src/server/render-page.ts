@@ -1,4 +1,5 @@
 // Adapted from @frsh/fresh dist/server/render.js. See THIRD_PARTY_NOTICES.md.
+import { channel } from 'node:diagnostics_channel';
 import { Fragment, h, type VNode } from 'preact';
 // Deno only resolves Preact's optional SSR peer when it is part of the module graph.
 // Render via compat so this package uses Preact 11 even in Fresh 2 workspaces.
@@ -19,9 +20,7 @@ function opening(html: string, head: string): string {
   if (html.startsWith('<html')) html = '<!DOCTYPE html>' + html;
   const end = html.indexOf('</head>');
   if (end === -1) return head + html;
-  let start = html.slice(0, end);
-  if (head.includes('<title')) start = start.replace(/<title\b[^>]*>[\s\S]*?<\/title>/gi, '');
-  return start + head + html.slice(end);
+  return html.slice(0, end) + head + html.slice(end);
 }
 
 function closing(html: string, script: string): string {
@@ -40,11 +39,12 @@ function renderPageStream<Props>(
   const producer = new AbortController();
   const stop = () => producer.abort(signal.reason);
   signal.addEventListener('abort', stop, { once: true });
-  let failure: unknown;
   const source = renderToReadableStream(tree, {
     signal: producer.signal,
+    // Preact recovers individual boundaries and reports them through onError.
+    // Fatal shell errors still reject both the reader and allReady.
     onError(error: unknown) {
-      if (!producer.signal.aborted) failure = error;
+      if (!producer.signal.aborted) channel('netscript.fresh.render.error').publish(error);
     },
   });
   const detach = () => signal.removeEventListener('abort', stop);
@@ -63,12 +63,21 @@ function renderPageStream<Props>(
           await source.allReady;
           reader.releaseLock();
           signal.throwIfAborted();
-          if (failure) throw failure;
+          suffix = decoder.decode() + suffix;
           controller.enqueue(encoder.encode(closing(suffix, delta + script())));
           controller.close();
           return;
         }
-        const chunk = context.extract(decoder.decode(value));
+        let chunk;
+        try {
+          chunk = context.extract(decoder.decode(value, { stream: true }));
+        } catch (error) {
+          // A protocol failure can happen while other boundaries are pending.
+          producer.abort(error);
+          await reader.cancel(error);
+          reader.releaseLock();
+          throw error;
+        }
         let html = chunk.html;
         if (first) {
           html = opening(html, chunk.head);
@@ -77,7 +86,7 @@ function renderPageStream<Props>(
           context.clientNav = true;
           delta += '<template data-fresh-head>' + chunk.head + '</template>';
         }
-        const end = html.lastIndexOf('</body>');
+        const end = html.search(/<\/body>\s*(?:<\/html>)?\s*$/i);
         if (end !== -1) {
           suffix = html.slice(end);
           html = html.slice(0, end);
@@ -124,7 +133,7 @@ export function renderPage<State, Data>(
   config: AppConfig<State>,
   legacyPage = false,
 ): Promise<string | ReadableStream<Uint8Array>> {
-  const context = new ServerRenderContext(ctx.isPartial);
+  const context = new ServerRenderContext(ctx.isPartial, config.stream && !ctx.isPartial);
   return withRenderContext(context, async () => {
     const props = { ...ctx, data };
     let inner = await component(page, { ...props, Component: () => null }, legacyPage);

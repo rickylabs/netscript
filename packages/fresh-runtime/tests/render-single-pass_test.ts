@@ -110,8 +110,15 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
           'fresh/runtime': new URL('../src/entrypoints/runtime.ts', import.meta.url).href,
         },
       }),
+      'routes/(_islands)/Count.tsx': `
+      import { useState } from 'preact/hooks';
+      export default function Count({id}) {
+        const [n, set] = useState(0);
+        return <button id={id} onClick={() => set(n + 1)}>{n}</button>;
+      }`,
       'entry.server.tsx': `
-      import { App,Head } from '@netscript/fresh-runtime';
+      import Count from './routes/(_islands)/Count.tsx';
+      import { App,Head,Partial } from '@netscript/fresh-runtime';
       import {assets} from 'fresh:internal/islands';
       import {renderHead} from '@meta';
       import {Suspense} from 'preact/compat';
@@ -122,9 +129,11 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
           if(!ready)throw gate;
           return <><Head><title>final</title><meta name="description" content="late"/></Head><p>ready</p></>;
         }
+        function Section(){return <section><Later/></section>}
         return <main>{renderHead(${
         JSON.stringify(meta)
-      })}<Suspense fallback="waiting"><Later/></Suspense></main>;
+      })}<Suspense fallback="waiting"><Partial name="feed"><Count id="inside"/><Section/></Partial></Suspense>
+        <Count id="outside"/></main>;
       }});`,
     },
     `
@@ -137,6 +146,12 @@ Deno.test('withMeta renderer reaches the first head and late Suspense metadata r
     assert.deepEqual(await page.locator('head meta[name="description"]').evaluateAll(els=>els.map(e=>e.content)),['late']);
     assert.equal(await page.locator('template[data-fresh-head]').count(),0);
     await page.waitForSelector('main p');
+    assert.equal(await page.locator('main button').count(),2);
+    for (const id of ['inside','outside']) {
+      const counter = page.locator('#'+id);
+      await counter.click();
+      assert.equal(await counter.textContent(),'1');
+    }
   `,
   );
 });

@@ -1,7 +1,8 @@
+import { channel } from 'node:diagnostics_channel';
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
-import { Fragment, h } from 'preact';
+import { Fragment, h, type VNode } from 'preact';
 import { Suspense } from 'preact/compat';
-import { App, Head } from '@netscript/fresh-runtime';
+import { App, Head, Partial } from '@netscript/fresh-runtime';
 import { signal } from '@netscript/fresh-runtime/signals';
 
 async function suspend(id: string, controller = new AbortController()) {
@@ -106,4 +107,215 @@ Deno.test('request abort and locked reader cancellation both abandon suspended w
     await Promise.resolve();
     assertEquals(job.retries(), 0);
   }
+});
+
+const assets = { 'fresh/internal/client': '/boot.js', counter: '/counter.js' };
+const Counter = Object.assign(({ id }: { id: string }) => h('b', null, id), {
+  __FRESH_SERIALIZABLE_FUNCTION: { specifier: 'counter', export: 'Counter' },
+});
+
+function stream<P>(tree: VNode<P>) {
+  return new App({ stream: true, assets }).route('/', { default: () => tree })
+    .fetch(new Request('https://example.org/'));
+}
+
+Deno.test('suspending an island keeps later sibling islands, signals and partials independent', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  const Async = Object.assign(({ id }: { id: string }) => {
+    if (!ready) throw gate.promise;
+    return h('span', null, id);
+  }, { __FRESH_SERIALIZABLE_FUNCTION: { specifier: 'counter', export: 'Async' } });
+  const island = h(Async, { id: 'deferred' });
+  const response = await stream(
+    h(
+      'main',
+      null,
+      h(Suspense, { fallback: 'loading' }, island),
+      h(Counter, { id: 'footer' }),
+      h('input', { value: signal('outside') }),
+      h(Partial, { name: 'news' }, 'news'),
+    ),
+  );
+  ready = true;
+  gate.resolve();
+  const html = await response.text();
+  assertStringIncludes(html, 'fresh-partial:replace:news');
+  assertStringIncludes(html, 'f-s="{&quot;value&quot;:0}"');
+  assertEquals(html.match(/<!--fresh-island:\d+-->/g)?.length, 2);
+  assertEquals(html.match(/props:\{id:"deferred"\}/g)?.length, 1);
+  assertStringIncludes(html, 'props:{id:"footer"}');
+  assertEquals(html.split('<!--/fresh-island-->').length, 3);
+  assertEquals(island.type, Async);
+});
+
+Deno.test('retrying a partial restores the region once and keeps duplicate detection', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  function Content() {
+    if (!ready) throw gate.promise;
+    return h(Counter, { id: 'recovered' });
+  }
+  const response = await stream(
+    h(Suspense, { fallback: 'loading' }, h(Partial, { name: 'feed' }, h(Content, null))),
+  );
+  ready = true;
+  gate.resolve();
+  const html = await response.text();
+  assertEquals(html.match(/<!--fresh-partial:replace:feed-->/g)?.length, 1);
+  assertStringIncludes(html, 'props:{id:"recovered"}');
+  const duplicate = await stream(
+    h('div', null, h(Partial, { name: 'feed' }), h(Partial, { name: 'feed' })),
+  );
+  await assertRejects(() => duplicate.text(), TypeError, 'Duplicate partial');
+});
+
+Deno.test('a rejected boundary leaves healthy siblings able to boot', async () => {
+  const gate = Promise.withResolvers<void>();
+  const response = await stream(h(
+    'main',
+    null,
+    h(
+      Suspense,
+      { fallback: 'unavailable' },
+      h(() => {
+        throw gate.promise;
+      }, null),
+    ),
+    h(Counter, { id: 'sibling' }),
+  ));
+  const errors: unknown[] = [];
+  const error = new Error('failed boundary');
+  const reports = channel('netscript.fresh.render.error');
+  const capture = (value: unknown) => errors.push(value);
+  reports.subscribe(capture);
+  let html: string;
+  try {
+    gate.reject(error);
+    html = await response.text();
+    assertEquals(errors, [error]);
+  } finally {
+    reports.unsubscribe(capture);
+  }
+  assertStringIncludes(html, 'unavailable');
+  assertStringIncludes(html, 'props:{id:"sibling"}');
+  assert(html.endsWith('</script></body></html>'));
+});
+
+Deno.test('a deferred script containing a closing body literal stays intact', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  function Content() {
+    if (!ready) throw gate.promise;
+    return h('script', { dangerouslySetInnerHTML: { __html: 'const text="</body>✓";' } });
+  }
+  const response = await stream(h(Suspense, { fallback: 'waiting' }, h(Content, null)));
+  ready = true;
+  gate.resolve();
+  const html = await response.text();
+  assertStringIncludes(html, 'const text="</body>✓";</script>');
+  assert(html.endsWith('</body></html>'));
+});
+
+Deno.test('shell and Head use the same metadata identities, including custom components', async () => {
+  const Description = () => h('meta', { name: 'description', content: 'final' });
+  const response = await new App({
+    app: ({ children }) =>
+      h(
+        'html',
+        null,
+        h(
+          'head',
+          null,
+          h('meta', { name: 'description', content: 'default' }),
+          h('link', { rel: 'canonical', href: '/old' }),
+          h('meta', { id: 'keep', content: 'stable' }),
+        ),
+        h('body', null, children),
+      ),
+  }).route('/', {
+    default: () =>
+      h(
+        'main',
+        null,
+        h(
+          Head,
+          null,
+          h('meta', { name: 'description', content: 'first' }),
+          h(Description, null),
+          h('link', { rel: 'canonical', href: '/next' }),
+          h('meta', { 'http-equiv': 'refresh', content: '30' }),
+          h('meta', { 'http-equiv': 'refresh', content: '60' }),
+        ),
+      ),
+  })
+    .fetch(new Request('https://example.org/'));
+  const html = await response.text();
+  assertStringIncludes(html, 'content="stable"');
+  assertStringIncludes(html, 'content="final"');
+  assertStringIncludes(html, 'href="/next"');
+  assertStringIncludes(html, 'content="60"');
+  assert(!/content="(first|default|30)"|href="\/old"/.test(html));
+});
+
+Deno.test('a deep suspension replaces the entire attempted region, including sibling bindings', async () => {
+  const gate = Promise.withResolvers<void>();
+  let ready = false;
+  function Child() {
+    if (!ready) throw gate.promise;
+    return 'recovered';
+  }
+  function Wrapper() {
+    return h('section', null, h(Child, null));
+  }
+  const response = await stream(
+    h(
+      'main',
+      null,
+      h(
+        Suspense,
+        { fallback: h(Counter, { id: 'loading' }) },
+        h(
+          Partial,
+          { name: 'deep' },
+          h(Counter, { id: 'before' }),
+          h(Wrapper, null),
+          h(Counter, { id: 'after' }),
+        ),
+      ),
+      h(Counter, { id: 'outside' }),
+    ),
+  );
+  ready = true;
+  gate.resolve();
+  const html = await response.text();
+  assertEquals(html.match(/<!--fresh-partial:replace:deep-->/g)?.length, 1);
+  assertStringIncludes(html, '<section>recovered</section>');
+  for (const id of ['before', 'after', 'loading', 'outside']) {
+    assertEquals(html.split('props:{id:"' + id + '"}').length, 2, id);
+    assertEquals(html.split('<b>' + id + '</b>').length, 2, id);
+  }
+  assert(!html.includes('fresh-boundary'));
+});
+
+Deno.test('errors outside a boundary still fail the stream', async () => {
+  const response = await stream(h(() => {
+    throw new Error('shell failed');
+  }, null));
+  await assertRejects(() => response.text(), Error, 'shell failed');
+});
+
+Deno.test('a second suspension preserves the first fallback and never re-registers it', async () => {
+  let attempt = 0;
+  const fallback = h(Counter, { id: 'wait' });
+  function Later() {
+    if (++attempt < 3) throw Promise.resolve();
+    return h(Counter, { id: 'done' });
+  }
+  const response = await stream(h(Suspense, { fallback }, h(Later, null)));
+  const html = await response.text();
+  assertEquals(attempt, 3);
+  assertEquals(html.split('props:{id:"wait"}').length, 2);
+  assertEquals(html.split('props:{id:"done"}').length, 2);
+  assertStringIncludes(html, '<!--fresh-island:1--><b>done</b><!--/fresh-island-->');
 });

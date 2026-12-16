@@ -48,13 +48,20 @@ The renderer holds the closing tags until `allReady`, then emits late Suspense m
 `data-fresh-head` templates and one boot trailer. The host signal and downstream reader
 cancellation reach the Preact producer. Deno hosts use `--unstable-no-legacy-abort`.
 
+A suspended subtree commits only the fallback until its retry succeeds. The server tracks
+island ownership by VNode ancestry and commits region names from emitted markup. It discards
+bindings from interrupted attempts. A failed boundary keeps its fallback and lets healthy
+islands boot. Shell failures still reject the stream. Hosts can subscribe to the
+`netscript.fresh.render.error` diagnostics channel to observe renderer errors.
+
 A same-origin partial fetch receives a head delta and outermost named regions. Each region
 keeps its nested markers. Only bindings inside those regions enter the partial payload. If the
 page has no regions, the original document and full bindings are reused. A marked export must
 resolve through the configured asset map. The serializer accepts explicit island props, event
 factories and signals. It never automatically includes request state or handler data. The build
 transform generates the asset map at startup. Only a same-origin fetch with explicit browser
-fetch metadata can use the query flag alone.
+fetch metadata can use the query flag alone. An explicit `Fresh-Partial` header takes precedence
+and only the value `true` requests a partial response.
 
 ## Browser ownership
 

@@ -16,7 +16,7 @@ function isPartial(headers: Headers, url: URL): boolean {
   const query = url.searchParams.get('fresh-partial') === 'true' &&
     headers.get('Sec-Fetch-Site') === 'same-origin' &&
     headers.get('Sec-Fetch-Dest') === 'empty' && mode !== null;
-  return (query || headers.has('Fresh-Partial')) &&
+  return (headers.has('Fresh-Partial') ? headers.get('Fresh-Partial') === 'true' : query) &&
     (headers.get('Sec-Fetch-Dest') ?? 'empty') === 'empty' &&
     (headers.get('Sec-Fetch-Site') ?? 'same-origin') === 'same-origin' &&
     (mode === null || mode === 'cors' || mode === 'same-origin');

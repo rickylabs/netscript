@@ -121,6 +121,13 @@ Deno.test('partial metadata must be consistent with same-origin fetch, and query
     const [headers, expected] of [
       [{}, false],
       [partial, true],
+      [{ 'Fresh-Partial': 'false' }, false],
+      [{
+        'Fresh-Partial': 'false',
+        'Sec-Fetch-Mode': 'cors',
+        'Sec-Fetch-Site': 'same-origin',
+        'Sec-Fetch-Dest': 'empty',
+      }, false],
       [{
         ...partial,
         'Sec-Fetch-Dest': 'empty',
