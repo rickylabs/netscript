@@ -45,12 +45,88 @@ Deno.test('independent buckets progress and rejected or cancelled waiters do not
     () => store.consume({ ...request, signal: abort.signal }),
     DOMException,
   );
-  const third = store.consume(request);
+  await Promise.resolve();
   abort.abort();
+  await second;
   assertEquals((await store.consume({ ...request, key: 'other' })).allowed, true);
   assertEquals(reads, 2);
+  const third = await store.consume(request);
   blocked.reject(new Error('unavailable'));
   await Promise.all([first, second]);
-  assertEquals((await third).allowed, true);
+  assertEquals(third.allowed, true);
   assertEquals(reads, 3);
+});
+
+for (const kind of ['fixed-window', 'gcra'] as const) {
+  Deno.test(
+    kind + ' shares an exhausted read across a bounded burst and never caches denials',
+    async () => {
+      await using kv = new MemoryKvAdapter();
+      const store = createKvRateLimitStore(kv, { prefix: ['burst'], policy: { kind } });
+      const req = { key: 'same', limit: 1, now: 100, windowMs: 60000 };
+      assertEquals((await store.consume(req)).allowed, true);
+      const read = kv.get.bind(kv);
+      let calls = 0;
+      kv.get = async (key) => {
+        calls++;
+        await new Promise((r) => setTimeout(r, 3));
+        return await read(key);
+      };
+      const results = await Promise.all(Array.from({ length: 500 }, () => store.consume(req)));
+      assertEquals(results.filter((r) => r.allowed).length, 0);
+      assertEquals(calls, 2);
+      assertEquals((await store.consume({ ...req, limit: 2 })).allowed, true);
+      assertEquals((await store.consume({ ...req, key: 'other' })).allowed, true);
+    },
+  );
+
+  Deno.test(
+    kind + ' never retries a lost write reply or grants an unconfirmed admission',
+    async () => {
+      await using kv = new MemoryKvAdapter();
+      const storeRequest = { key: 'client', limit: 3, now: 10, windowMs: 60000 };
+      const commit = kv.atomic.bind(kv);
+      let calls = 0;
+      kv.atomic = async (checks, mutations) => {
+        calls++;
+        await commit(checks, mutations);
+        throw new Error('reply lost');
+      };
+      const store = createKvRateLimitStore(kv, { prefix: ['lost'], policy: { kind } });
+      await Promise.all(Array.from({ length: 3 }, () =>
+        assertRejects(
+          () => store.consume(storeRequest),
+          Error,
+          'reply lost',
+        )));
+      assertEquals(calls, 1);
+      assertEquals((await store.consume(storeRequest)).allowed, false);
+    },
+  );
+}
+
+Deno.test('one fixed window uses the limit of each caller in order and keeps windows separate', async () => {
+  await using kv = new MemoryKvAdapter();
+  const store = createKvRateLimitStore(kv, { prefix: ['vary'] });
+  const req = { key: 'same', now: 100, windowMs: 1000 };
+  const results = await Promise.all(
+    [3, 1, 2, 2, 3].map((limit) => store.consume({ ...req, limit })),
+  );
+  assertEquals(results.map((x) => x.allowed), [true, false, true, false, true]);
+  assertEquals((await store.consume({ ...req, limit: 1, now: 1000 })).allowed, true);
+});
+
+Deno.test('a stalled read times out and cannot submit a late write', async () => {
+  await using kv = new MemoryKvAdapter();
+  const blocked = Promise.withResolvers<null>();
+  const read = kv.get.bind(kv);
+  let calls = 0;
+  kv.get = (key) => ++calls === 1 ? blocked.promise : read(key);
+  const store = createKvRateLimitStore(kv, { prefix: ['stalled'] });
+  const req = { key: 'same', limit: 1, now: 1, windowMs: 60000 };
+  const error = await assertRejects(() => store.consume(req), DOMException);
+  assertEquals(error.name, 'TimeoutError');
+  blocked.resolve(null);
+  await Promise.resolve();
+  assertEquals((await store.consume(req)).allowed, true);
 });
