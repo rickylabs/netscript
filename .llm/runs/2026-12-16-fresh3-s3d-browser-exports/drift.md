@@ -53,3 +53,16 @@ one with 346 diagnostics. Its transcript exactly matches S3d-2 at SHA-256
 The isolated Deno config reports that the parent workspace is ignored. The
 quality gate retains existing warnings. No test skips, waivers, CI edits,
 shared pins or publishing changes were introduced.
+
+## Client correction after integration
+
+The [client reproduction](./client-recheck.md) confirmed the duplicate callbacks.
+The declared native Preact types do not directly expose lowercase `onclick` on
+either graph. A props spread or a JavaScript caller can still supply it.
+The hydrated build also passed the hidden-label geometry check before the fix.
+Chromium measured 1 px by 1 px with a −1 px margin. The primitives now set
+explicit CSS lengths and the browser checks both client-only labels. The
+layout failure predicted from the numeric assignments was not reproduced.
+
+Revert the entire 11-file implementation together to roll back. This would
+restore the extra calls from disabled and busy controls.
