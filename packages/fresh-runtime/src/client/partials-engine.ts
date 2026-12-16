@@ -155,6 +155,9 @@ export function installPartials(slots: Slots, signal: AbortSignal): void {
     const dest = local(event.destination.url);
     if (!dest || !previous) return;
     const saved = traverse ? positions.get(event.destination.key) : undefined;
+    // An island may use pushState for its own tabs. Leave either direction of
+    // that traversal to the browser, even when the other entry is a Fresh page.
+    if (traverse && (!saved || !positions.has(previous.key))) return;
     const override = source?.closest('[f-partial]')?.getAttribute('f-partial');
     const url = override ? local(override)?.href : saved?.url ?? dest.href;
     if (!url) return;

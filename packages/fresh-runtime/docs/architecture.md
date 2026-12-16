@@ -66,7 +66,9 @@ A non-persisted page exit releases its navigation listeners and active reads.
 Links inside `f-client-nav` use the Navigation API when available. The fetched URL can differ
 from the history URL through `f-partial`. Returned boundary names determine request conflicts.
 A region or `f-no-scroll` preserves both scroll coordinates. A page swap resets them and
-traversal restores the saved entry. One same-origin `f-intent="prefetch"` response can be
+traversal between managed entries restores the saved position. Back and Forward across
+an island's own `history.pushState()` entry stay local to the browser.
+One same-origin `f-intent="prefetch"` response can be
 claimed by the matching navigation during a 750 ms window. Reduced-data preferences disable
 speculation. Unclaimed reads drain without populating a response cache.
 

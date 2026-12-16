@@ -43,3 +43,47 @@ Deno.test('region and f-no-scroll keep both axes, page resets, traversal restore
   `,
   );
 });
+Deno.test('Back and Forward across a native pushState leave islands and managed regions in place', async () => {
+  await browserFixture(
+    {
+      'routes/index.tsx': `
+      import {Partial} from '@netscript/fresh-runtime/runtime';
+      import Counter from './(_islands)/Counter.tsx';
+      export default ({url})=><main>
+        <Counter />
+        <a id="next" f-client-nav href="/?content=next">Next</a>
+        <Partial name="page"><p>{url.searchParams.get('content')||'original'}</p></Partial>
+      </main>`,
+      'routes/(_islands)/Counter.tsx': `
+      import {useState} from 'preact/hooks';
+      export default function Counter() {
+        const [n, set] = useState(0);
+        return <button onClick={() => set(n + 1)}>{n}</button>;
+      }`,
+    },
+    `
+    await page.goto(url);
+    await page.click('button');
+    await page.waitForFunction(()=>document.querySelector('button').textContent==='1');
+    const fetches=[];
+    page.on('request',r=>{
+      if (r.isNavigationRequest() || r.headers()['fresh-partial']) fetches.push(r.url());
+    });
+    async function nativeEntry(label){
+      const before=fetches.length;
+      await page.evaluate(()=>history.pushState({tab:1},'', '?tab=1'));
+      await page.evaluate(async()=>{await navigation.back().finished});
+      await page.evaluate(async()=>{await navigation.forward().finished});
+      assert.equal(await page.evaluate(()=>history.state.tab),1);
+      assert.equal(await page.textContent('p'),label);
+      assert.equal(await page.textContent('button'),'1');
+      assert.deepEqual(fetches.slice(before),[]);
+    }
+    await nativeEntry('original');
+    await page.click('#next');
+    await page.waitForFunction(()=>document.querySelector('p').textContent==='next');
+    assert.equal(fetches.length,1);
+    await nativeEntry('next');
+  `,
+  );
+});
