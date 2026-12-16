@@ -248,6 +248,8 @@ See the [outbox reference](https://rickylabs.github.io/netscript/reference/datab
 ### Opt into PostgreSQL relay recovery
 
 Use the same consumer-owned pool for the root query and the transaction bridge.
+With stock Prisma, pass `prismaTransactions(prisma)` as the first argument and `prisma`
+as `root`. The recovery store rejects an unbridged Prisma root before the first idle poll.
 The recovery protocol needs a separate migration. It never installs schema at startup.
 
 ```ts

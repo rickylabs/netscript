@@ -1,6 +1,7 @@
 import { PrismaClient } from './.generated/client.ts';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { assert, assertEquals, assertRejects } from 'jsr:@std/assert@1';
+import { assert, assertEquals, assertRejects, assertThrows } from 'jsr:@std/assert@1';
+import { CommandRecoveryConfigurationError } from '../../../commands.ts';
 import { createPostgresCommandOutboxRelayStore, createPostgresOutboxNotifier, createPostgresRelayListener } from '../../../commands-postgres.ts';
 import { transactionClient } from './command-store.ts';
 const socket = Deno.env.get('COMMAND_POSTGRES_SOCKET');
@@ -77,6 +78,17 @@ if (Deno.env.get('COMMAND_POSTGRES_RECOVERY') === '1') {
       recovery: true,
     });
   const recovery = connect();
+  Deno.test('Recovery refuses an unbridged Prisma root before the first idle poll', () => {
+    assertThrows(
+      () => createPostgresCommandOutboxRelayStore(root, {
+        transactionTimeoutMs: 5000,
+        recovery: true,
+        root,
+      }),
+      CommandRecoveryConfigurationError,
+      'prismaTransactions(prisma) from @netscript/database/commands/prisma',
+    );
+  });
   const policy = { maxFailures: 2, terminalPolicy: 'dead-letter' };
   const generation = (claimToken: string) => ({
     limit: 64,

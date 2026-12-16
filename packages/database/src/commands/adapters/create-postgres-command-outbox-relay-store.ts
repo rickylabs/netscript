@@ -66,6 +66,18 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 60000) {
     throw new TypeError('[netscript.command.relay.store] finite transaction timeout required');
   }
+  const bridgeHint =
+    '[netscript.command.relay.store] root client refused. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.';
+  // An idle recovery poll only uses options.root, so the callback guard may never run.
+  // A custom transaction port can share the query client without being a Prisma root.
+  if (
+    options.recovery &&
+    ['$extends', '$connect', '$disconnect', '$queryRawUnsafe'].every((key) =>
+      typeof Reflect.get(root, key) === 'function'
+    )
+  ) {
+    throw new CommandRecoveryConfigurationError(bridgeHint);
+  }
   function checkpoint(signal?: AbortSignal): void {
     signal?.throwIfAborted();
   }
@@ -75,12 +87,10 @@ export function createPostgresCommandOutboxRelayStore<TTx extends PostgresComman
     return await root.$transaction(async (tx) => {
       if (entered) throw new TypeError('[netscript.command.relay.store] callback reentry refused');
       entered = true;
+      if (Object.is(tx, root)) throw new BoundaryError(bridgeHint);
       for (const key of ['$transaction', '$connect', '$disconnect', '$on', '$use', '$extends']) {
         if (typeof Reflect.get(tx, key) === 'function') {
-          // A missing bridge cannot recover through the runner's database retry loop.
-          throw new BoundaryError(
-            '[netscript.command.relay.store] root client refused. Use prismaTransactions(prisma) from @netscript/database/commands/prisma with stock Prisma.',
-          );
+          throw new BoundaryError(bridgeHint);
         }
       }
       checkpoint(signal);
