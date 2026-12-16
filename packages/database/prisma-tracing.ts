@@ -19,6 +19,11 @@
 export { attachPrismaTracing } from './src/adapters/prisma-tracing-attachment.ts';
 
 import {
+  observeNextDue,
+  pollObservation,
+  runPollQuery,
+} from './src/adapters/prisma-poll-observation.ts';
+import {
   clearGlobalTracingHelper,
   getGlobalTracingHelper,
   setGlobalTracingHelper,
@@ -170,7 +175,7 @@ function isPromiseLike<T>(value: unknown): value is PromiseLike<T> {
   return value != null && typeof (value as PromiseLike<T>)['then'] === 'function';
 }
 
-function failSpan(span: PrismaTracingSpan, reason: unknown): never {
+function markFailed(span: PrismaTracingSpan): void {
   try {
     // The minimum provider contract predates status reporting. Never copy
     // database diagnostics, parameters or exception messages into telemetry.
@@ -180,6 +185,10 @@ function failSpan(span: PrismaTracingSpan, reason: unknown): never {
   } catch {
     // A broken status hook must not replace the query failure or prevent end().
   }
+}
+
+function failSpan(span: PrismaTracingSpan, reason: unknown): never {
+  markFailed(span);
   try {
     span.end();
   } catch {
@@ -274,6 +283,7 @@ function dispatchEngineSpan(
 }
 
 class ActiveTracingHelper implements PrismaTracingHelper {
+  readonly netscriptObserveNextDue?: typeof observeNextDue;
   private readonly compact: boolean;
   private tracerProvider: PrismaTracingProvider;
   private ignoreSpanTypes: (string | RegExp)[];
@@ -284,6 +294,7 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     ignoreSpanTypes: (string | RegExp)[];
   }) {
     this.compact = options.compact;
+    if (this.compact) this.netscriptObserveNextDue = observeNextDue;
     this.tracerProvider = options.tracerProvider;
     this.ignoreSpanTypes = options.ignoreSpanTypes;
   }
@@ -333,9 +344,11 @@ class ActiveTracingHelper implements PrismaTracingHelper {
     options: string | PrismaExtendedSpanOptions,
     callback: PrismaSpanCallback<R>,
   ): R {
+    let sql: unknown;
     if (this.compact) {
       const name = typeof options === 'string' ? options : options.name;
       if (name !== 'db_query') return callback();
+      if (typeof options !== 'string') sql = options.attributes?.['db.query.text'];
       // SQL may contain literals. Keep timing and status, never text or parameters.
       options = typeof options === 'string' ? { name, kind: SpanKind.CLIENT } : {
         name,
@@ -357,6 +370,16 @@ class ActiveTracingHelper implements PrismaTracingHelper {
 
     if (shouldIgnoreSpan(name, this.ignoreSpanTypes)) {
       return callback();
+    }
+
+    const poll = typeof sql === 'string' && pollObservation(context, sql);
+    if (poll) {
+      // Never activate a span that might be omitted. Sample with the actual SQL parent.
+      return runPollQuery(poll, callback, (startTime, endTime, failed) => {
+        const span = tracer.startSpan(name, { kind: SpanKind.CLIENT, startTime }, context);
+        if (failed) markFailed(span);
+        span.end(endTime);
+      });
     }
 
     if (options.active === false) {
