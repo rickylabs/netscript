@@ -1,0 +1,104 @@
+/** Fields read from a PG18 matrix 2.2.0 Batteries receipt. */
+import { z } from 'zod';
+
+const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const image = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const nonempty = z.string().min(1);
+const rate = z.int().positive();
+const zero = z.literal(0);
+const operation = z.object({ ok: rate, networkErrors: zero });
+const step = z.object({
+  kind: z.enum(['closed64', 'equal50', 'equal200', 'capacity']),
+  rate: rate.nullable(),
+  verdict: z.enum(['pass', 'fail']),
+  correct: z.literal(true),
+  flags: z.array(z.string()).length(0),
+  drainMs: z.number().min(0).max(15000),
+  connections: z.object({ max: rate.max(32), samples: rate.min(10) }),
+  infraCpuPct: z.number().min(0).max(85),
+  load: z.object({
+    mode: z.enum(['open', 'closed']),
+    seed: z.int(),
+    durationSec: z.literal(20),
+    targetRps: rate.nullable(),
+    scheduled: rate.optional(),
+    requests: rate,
+    ok: rate,
+    okInWindow: rate,
+    networkErrors: zero,
+    bad: zero,
+    unsent: zero.optional(),
+    over100Ms: z.int().nonnegative(),
+    disposableExhausted: z.literal(false),
+    generatorCpuPct: z.number().min(0).max(85),
+    connectionCap: rate,
+    throughputRps: z.number().positive(),
+    latencyMs: z.object({ P99: z.number().positive() }),
+    perOperation: z.object({ create: operation, update: operation, delete: operation }),
+  }),
+  ledger: z.object({
+    created: rate,
+    deleted: rate,
+    audited: z.object({ created: rate, updated: rate, deleted: rate }),
+    missing: zero,
+    extra: zero,
+    duplicates: zero,
+    untraced: zero,
+    sharedTraces: zero,
+    dead: zero,
+    pending: zero,
+  }),
+});
+
+/** Parse the consumed fields only. Keep all thresholds explicit at the CLI boundary. */
+export const pg18Trial = z.object({
+  schemaVersion: z.literal('2.2.0'),
+  run: nonempty,
+  block: rate,
+  startedAt: z.iso.datetime(),
+  finishedAt: z.iso.datetime(),
+  status: z.literal('complete'),
+  evidence: z.enum(['screening', 'confirmation']),
+  planSha256: digest.nullable(),
+  app: nonempty,
+  mode: z.literal('batteries'),
+  workload: z.literal('batteries/1.0.0'),
+  preview: z.literal(false),
+  variant: z.literal('default'),
+  dataLayer: z.literal('full-orm'),
+  frameworkVersion: nonempty,
+  vcpu: z.union([z.literal(1), z.literal(2), z.literal(4)]),
+  appCpus: nonempty,
+  provenance: z.object({
+    revision: nonempty,
+    dirty: z.boolean(),
+    sourceSha256: digest,
+    suiteSha256: digest,
+    imageId: image,
+    loadgenImageId: image,
+    infraImages: z.object({
+      db: z.object({ id: image }),
+      redis: z.object({ id: image }),
+      otel: z.object({ id: image }),
+    }),
+    cpu: nonempty,
+    kernel: nonempty,
+    docker: nonempty,
+    denoHarness: nonempty,
+  }),
+  closed64: step,
+  equal50: step,
+  equal200: step,
+  capacity: z.object({
+    resolved: z.literal(true),
+    limitedBy: z.literal('app'),
+    resolution: z.number().gt(1).max(1.1),
+    passingRps: rate,
+    failingRps: rate,
+    capacityRps: rate,
+    steps: z.array(step).min(2),
+  }),
+});
+
+/** Validated trial with the matrix's build, hardware and workload pins. */
+export type Pg18Trial = z.infer<typeof pg18Trial>;

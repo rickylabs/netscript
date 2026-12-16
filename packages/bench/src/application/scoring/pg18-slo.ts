@@ -1,0 +1,139 @@
+/** Compare complete, consecutive PG18 blocks with explicit performance budgets. */
+import { z } from 'zod';
+import { type Pg18Trial, pg18Trial } from '../../domain/pg18-trial.ts';
+
+const budgets = z.object({
+  blocks: z.int().min(2),
+  minCapacity: z.number().positive(),
+  minThroughput: z.number().positive(),
+  maxP99: z.number().positive(),
+  screening: z.boolean().default(false),
+});
+
+function validateStep(step: Pg18Trial['closed64'], kind: typeof step.kind, seed: number) {
+  const { load, ledger, rate } = step;
+  const writes = load.perOperation;
+  if (
+    step.kind !== kind || load.seed !== seed || load.requests !== load.ok ||
+    load.okInWindow > load.ok || load.over100Ms > load.ok ||
+    load.throughputRps !== load.okInWindow / load.durationSec ||
+    ledger.created !== writes.create.ok || ledger.deleted !== writes.delete.ok ||
+    ledger.audited.created !== writes.create.ok || ledger.audited.updated !== writes.update.ok ||
+    ledger.audited.deleted !== writes.delete.ok
+  ) throw new Error(`Inconsistent ${kind} counts`);
+  if (kind === 'closed64') {
+    if (
+      step.verdict !== 'pass' || load.mode !== 'closed' || load.connectionCap !== 64 ||
+      rate !== null || load.targetRps !== null
+    ) {
+      throw new Error('Invalid closed64 step');
+    }
+    return;
+  }
+  const passed = load.over100Ms * 100 <= load.requests;
+  if (
+    !rate || load.mode !== 'open' || load.targetRps !== rate || load.unsent !== 0 ||
+    load.scheduled !== rate * load.durationSec || load.requests !== load.scheduled ||
+    (kind === 'equal200' && rate !== 200) || (kind === 'equal50' && rate !== 50) ||
+    (step.verdict === 'pass') !== passed || (kind !== 'capacity' && !passed)
+  ) {
+    throw new Error(`Invalid ${kind} open-loop rate or SLO`);
+  }
+}
+
+function measure(trial: Pg18Trial) {
+  const seed = trial.equal200.load.seed;
+  for (const kind of ['closed64', 'equal50', 'equal200'] as const) {
+    validateStep(trial[kind], kind, seed);
+  }
+  const c = trial.capacity;
+  let lower = 0, upper = Infinity;
+  for (const step of c.steps) {
+    validateStep(step, 'capacity', seed);
+    const rate = step.rate!;
+    if (rate <= lower || rate >= upper) {
+      throw new Error('Capacity search did not narrow the bracket');
+    }
+    if (step.verdict === 'pass') lower = rate;
+    else upper = rate;
+  }
+  if (
+    lower !== c.passingRps || upper !== c.failingRps || lower !== c.capacityRps ||
+    upper / lower > c.resolution * 1.001
+  ) {
+    throw new Error('Unproven capacity bracket');
+  }
+  return {
+    block: trial.block,
+    capacity: lower,
+    failing: upper,
+    throughput: trial.closed64.load.throughputRps,
+    p99Ms: trial.equal200.load.latencyMs.P99,
+  };
+}
+
+/** Every block must pass. Malformed, mismatched or missing evidence is an error. */
+export function checkPg18Slo(receipts: readonly unknown[], options: z.input<typeof budgets>) {
+  const limits = budgets.parse(options);
+  if (receipts.length !== limits.blocks) {
+    throw new Error('Expected one receipt for each planned block');
+  }
+  const trials = receipts.map((r) => pg18Trial.parse(r)).sort((a, b) => a.block - b.block);
+  let previousEnd = 0;
+  let identity: string | undefined;
+  const blocks = trials.map((trial, index) => {
+    const {
+      run,
+      app,
+      frameworkVersion,
+      vcpu,
+      appCpus,
+      provenance,
+      evidence,
+      planSha256,
+      capacity,
+    } = trial;
+    const start = Date.parse(trial.startedAt), end = Date.parse(trial.finishedAt);
+    if (trial.block !== index + 1 || start < previousEnd || end <= start) {
+      throw new Error('Missing, duplicate or overlapping blocks');
+    }
+    previousEnd = end;
+    if (
+      limits.screening
+        ? evidence !== 'screening' || planSha256 !== null
+        : evidence !== 'confirmation' || !planSha256 || capacity.resolution > 1.05
+    ) {
+      throw new Error('Unexpected evidence tier, plan or resolution');
+    }
+    const pins = JSON.stringify({
+      run,
+      app,
+      frameworkVersion,
+      vcpu,
+      appCpus,
+      provenance,
+      planSha256,
+      seed: trial.equal200.load.seed,
+      resolution: capacity.resolution,
+    });
+    if (identity !== undefined && pins !== identity) throw new Error('Mismatched trial pins');
+    identity = pins;
+    const sample = measure(trial);
+    const passed = sample.capacity >= limits.minCapacity &&
+      sample.throughput >= limits.minThroughput && sample.p99Ms <= limits.maxP99;
+    return { ...sample, passed };
+  });
+  const { run, app, frameworkVersion, vcpu, evidence, planSha256, provenance } = trials[0];
+  return {
+    run,
+    app,
+    frameworkVersion,
+    vcpu,
+    evidence,
+    planSha256,
+    provenance,
+    limits,
+    blocks,
+    passed: blocks.every((b) => b.passed),
+  };
+}
