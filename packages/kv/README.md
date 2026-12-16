@@ -202,6 +202,17 @@ can start a fresh recovery after failed watches have ended.
 Prefix watches share subscription restoration and typed failure/close handling. Their existing
 `pollInterval` still controls discovery of keys changed without a delivered publication.
 
+For a cache or counter that nobody watches, use
+`new RedisKvAdapter({ namespace: 'feed-cache', watch: false })`. Reserve the namespace and
+its key prefix for cache-only writers across all processes. The adapter rejects empty namespaces,
+the default `kv` namespace and prefixes under `kv:`. It cannot detect other clients using a
+custom namespace. Never share these keys with watched data.
+
+This skips publication after ordinary writes and atomic commits. A single set or delete sends
+one Redis command. Transactions still use Redis `WATCH` for conflict detection. The adapter
+reports `supportsWatch === false`, and both watch APIs reject subscriptions with `KvError`.
+Omit `watch` to keep the default delivery of committed snapshots.
+
 ## Read-through caching with fenced fills
 
 Use a Redis adapter or another `FencedKv` with atomic `openFill`, `fill` and `evict`.

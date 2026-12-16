@@ -114,9 +114,9 @@ export class RedisKvAdapter implements WatchableKv {
   private atomicTail: Promise<void> = Promise.resolve();
 
   /**
-   * Redis supports watch operations through pub/sub and polling.
+   * Whether this adapter publishes changes and accepts watch subscriptions.
    */
-  readonly supportsWatch: boolean = true;
+  readonly supportsWatch: boolean;
 
   /**
    * Open a Redis 7 adapter with store-clock quota reservations. Probe expiry
@@ -165,6 +165,15 @@ export class RedisKvAdapter implements WatchableKv {
       Deno.env.get('GARNET_URI') ??
       DEFAULT_REDIS_URL;
     this.namespace = config.namespace ?? DEFAULT_REDIS_NAMESPACE;
+    this.supportsWatch = config.watch !== false;
+    if (
+      !this.supportsWatch && (
+        !this.namespace.trim() || this.namespace === DEFAULT_REDIS_NAMESPACE ||
+        this.namespace.startsWith(`${DEFAULT_REDIS_NAMESPACE}:`)
+      )
+    ) {
+      throw new TypeError('Redis watch: false requires a dedicated non-default namespace');
+    }
     const options = (config.options as import('ioredis').RedisOptions | undefined) ?? {};
     this.connection = new RedisConnectionManager(url, options);
     this.cacheConnection = new RedisConnectionManager(url, options, 'cache');
@@ -219,7 +228,7 @@ export class RedisKvAdapter implements WatchableKv {
       await client.set(redisKey, stored);
     }
 
-    await this.publishChanges([{ key, type: 'set', stored }], versionstamp);
+    if (this.supportsWatch) await this.publishChanges([{ key, type: 'set', stored }], versionstamp);
   }
 
   /**
@@ -230,7 +239,9 @@ export class RedisKvAdapter implements WatchableKv {
   async delete(key: KvKey): Promise<void> {
     const client = await this.connection.ensureClient();
     await client.del(keyToRedisKey(key, this.namespace));
-    await this.publishChanges([{ key, type: 'delete', value: null }], generateVersionstamp());
+    if (this.supportsWatch) {
+      await this.publishChanges([{ key, type: 'delete', value: null }], generateVersionstamp());
+    }
   }
 
   /**
@@ -408,7 +419,7 @@ export class RedisKvAdapter implements WatchableKv {
 
       if (await execRedisAtomic(multi, mutations.length) === 'conflict') return 'conflict';
 
-      await this.publishChanges(changes, versionstamp);
+      if (changes) await this.publishChanges(changes, versionstamp);
       return { ok: true, versionstamp };
     } catch (error: unknown) {
       await unwatchRedisSafely(
@@ -456,9 +467,9 @@ export class RedisKvAdapter implements WatchableKv {
     mutations: AtomicMutation[],
     current: ReadonlyMap<string, StoredValue | null>,
     versionstamp: string,
-  ): WatchChange[] {
+  ): WatchChange[] | undefined {
     const written = new Map<string, unknown>();
-    const changes: WatchChange[] = [];
+    const changes: WatchChange[] | undefined = this.supportsWatch ? [] : undefined;
 
     for (const mutation of mutations) {
       const redisKey = keyToRedisKey(mutation.key, this.namespace);
@@ -466,7 +477,7 @@ export class RedisKvAdapter implements WatchableKv {
       if (mutation.type === 'delete') {
         multi.del(redisKey);
         written.set(redisKey, undefined);
-        changes.push({ key: mutation.key, type: 'delete', value: null });
+        changes?.push({ key: mutation.key, type: 'delete', value: null });
         continue;
       }
 
@@ -482,7 +493,7 @@ export class RedisKvAdapter implements WatchableKv {
         multi.set(redisKey, stored);
       }
       written.set(redisKey, value);
-      changes.push({ key: mutation.key, type: 'set', stored });
+      changes?.push({ key: mutation.key, type: 'set', stored });
     }
 
     return changes;
@@ -524,6 +535,7 @@ export class RedisKvAdapter implements WatchableKv {
     keys: KvKey[],
     options?: WatchOptions,
   ): WatchStream<T> {
+    this.requireWatch();
     return createWatchHandle((ready) =>
       watchFixedKeys<T>(keys, options, ready, {
         channel: this.getWatchChannel(),
@@ -548,6 +560,7 @@ export class RedisKvAdapter implements WatchableKv {
     prefix: KvKey,
     options?: WatchPrefixOptions,
   ): AsyncIterable<WatchEvent<T>> {
+    this.requireWatch();
     if (options?.signal?.aborted) return;
     const channel = this.getWatchChannel();
     const pollInterval = options?.pollInterval ?? 1000;
@@ -687,6 +700,10 @@ export class RedisKvAdapter implements WatchableKv {
   // ---------------------------------------------------------------------------
   // Private Helpers
   // ---------------------------------------------------------------------------
+
+  private requireWatch(): void {
+    if (!this.supportsWatch) throw new KvError('Redis watch is disabled for this cache namespace');
+  }
 
   /**
    * Get the pub/sub channel used for watch notifications.
