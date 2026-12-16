@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Workers and jobs | NetScript</title>
+    <meta
+      name="description"
+      content="The order service queues a job and returns the confirmation. The worker renders the PDF after checkout."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Workers and jobs</small>
+        <h1>Generating invoices in a worker</h1>
+        <p>
+          The order service queues a job and returns the confirmation. The
+          worker renders the PDF after checkout.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/background-processing/workers/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Failed jobs</h2>
+          <p>
+            If a worker stops after writing the PDF, a retry may find an
+            existing file. Use a stable invoice key and inspect jobs that
+            exhaust their retries in the dead letter queue.
+            <a
+              href="https://rickylabs.github.io/netscript/background-processing/workers/"
+            >
+              Worker retries ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Python and .NET tasks</h2>
+          <p>
+            Keep an existing PDF renderer in its own runtime. A polyglot task
+            runs it as a subprocess with the same queue, retry policy and
+            tracing as a TypeScript job.
+            <a
+              href="https://rickylabs.github.io/netscript/background-processing/polyglot-tasks/"
+            >
+              Polyglot tasks ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

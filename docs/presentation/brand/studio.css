@@ -1,0 +1,112 @@
+.family,.choicesLab,.runKeys,.labLog>div,.orderRead,.wireRead,.gauges,.method {
+ display:flex;align-items:center;gap:16px;
+}
+.family,.choicesLab{border-bottom:1px solid var(--wire);gap:clamp(15px,2.5vw,36px);overflow-x:auto;scrollbar-width:thin;scrollbar-color:var(--wire) transparent}
+.family{margin:clamp(-44px,-3vw,-22px) 0 clamp(36px,4vw,66px)}
+.family a,.choicesLab button,.lab button,.shop button{min-height:46px;min-width:44px;font-size:16px;line-height:1.25;font-weight:500}
+.family a,.choicesLab button{flex:none;display:inline-flex;align-items:center;color:var(--sub);border-bottom:2px solid transparent}
+.family a[aria-current],.choicesLab button[aria-pressed=true]{color:var(--fg);border-color:var(--s)}
+.lab .plate{margin:22px auto;max-width:550px}
+.labLog,.gauges,.wireRead,.orderRead,.method{border-block:1px solid var(--wire)}
+.labLog>div,.orderRead,.wireRead,.method{justify-content:space-between;padding:14px 0}
+.method {justify-content:start;flex-wrap:wrap;gap:8px}
+.labLog>div+div{border-top:1px solid var(--wire)}
+.labLog span,.gauge span,.orderRead span,.wireRead span{color:var(--muted);font-size:15px}
+.labLog b,.wireRead code,.orderRead span,.method code,.instructions code{font:14px/1.55 var(--mono);text-align:right;overflow-wrap:anywhere}
+.orderRead strong{font-size:clamp(18px,2vw,23px);line-height:1.2;font-weight:510;letter-spacing:-.03em;text-align:right}
+.orderRead span{flex:none}
+.labLog>div:last-child b,.method b,.instructions code,.captureRef span{color:var(--hot)}
+.labLog>div:last-child{animation:arrive .35s ease-out}
+.runKeys {gap:8px 20px;flex-wrap:wrap;margin:22px 0}
+.runKeys button:first-child,.shop button.primaryAction{background:var(--fg);color:var(--base);padding:0 18px}
+.runKeys button:last-child:not(:first-child){margin-left:auto;color:var(--sub)}
+.lab button:hover,.shop button:hover,.family a:hover,.choicesLab button:hover,.lab button[data-act=share][aria-pressed=true]{color:var(--hot)}
+.runKeys button:first-child:hover,.shop button.primaryAction:hover{background:#dcdedf;color:var(--base)}
+.lab button[data-act=share]:before{content:"";display:inline-block;vertical-align:-1px;width:12px;height:12px;border:1px solid var(--light);margin-right:10px}
+.lab button[data-act=share][aria-pressed=true]:before{background:var(--s);border-color:var(--s)}
+.labResponse,.instructions p,.shop p{margin:16px 0;color:var(--sub);font-size:17px;line-height:1.5;overflow-wrap:anywhere;text-wrap:pretty}
+.labResponse{min-height:3em}
+.lab .evidence{margin:0;border-top:1px solid var(--wire)}
+.gauges{gap:0}
+.gauge{flex:1;display:flex;justify-content:space-between;align-items:center;margin:16px 0;gap:8px}
+.gauge+.gauge{border-left:1px solid var(--wire);margin-left:18px;padding-left:18px}
+.gauge strong{font:23px var(--mono)}
+.instructions{padding:22px 0;border-bottom:1px solid var(--wire);min-height:172px}
+.captureRef{margin:22px 0 10px;text-align:left}
+.captureRef img{display:block;width:100%;margin-bottom:8px}
+.travel{animation:send 1.3s cubic-bezier(.4,0,.18,1) infinite}
+.dispense{animation:print .5s ease-out both;transform-origin:50% 60%}
+@keyframes send{from{stroke-dashoffset:15}to{stroke-dashoffset:-85}}
+@keyframes print{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+@keyframes arrive{from{opacity:.15;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(max-width:520px){
+.family{margin-top:-29px;margin-bottom:28px;gap:22px}
+.choicesLab{justify-content:flex-start;gap:20px}
+.runKeys{gap:8px 14px}
+.lab .plate{margin:18px auto}
+.labLog b,.method code,.wireRead code,.orderRead span{font-size:13px}
+.labLog>div,.wireRead,.orderRead{gap:9px}
+.labResponse{font-size:16px}
+}
+@media(max-width:370px){
+.runKeys button:first-child{padding-inline:11px}
+.lab button,.choicesLab button{font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){.lab *{animation:none!important;transition:none!important}}
+.captureRef{display:block;width:100%;max-width:100%}
+.captureRef span{display:block}
+.shop .intro {max-width:780px}
+.toolsLayout,.pkgGroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:42px clamp(30px,6vw,96px);margin:44px 0}
+.shop fieldset{padding:0;border:none;margin:0 0 32px;min-width:0}
+.shop legend,.browse,.itemList span,.tree code,.pkgGroups summary{color:var(--sub)}
+.shop .manual,.pkgGroups a:hover,.shop summary:hover{color:var(--hot)}
+.shop .source-panel pre{padding:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.shop .source-panel{margin-bottom:22px}
+.shop .files{justify-content:space-between}
+.shop .files .filename{margin-left:16px}
+.browse {display:block;margin:26px 0 16px;max-width:650px}
+.browse input,.browse select{display:block;width:100%;padding:14px;color:var(--fg);background:var(--base);font:16px 'Host Grotesk',sans-serif;border:1px solid var(--wire);margin-top:10px}
+.toolsLayout .browse:first-child{margin-top:0}
+.tree{margin:28px 0;overflow-wrap:anywhere}
+.tree strong{font:16px var(--mono)}
+.tree code{font:14px/1.6 var(--mono);position:relative;display:block;padding:14px 0 0 24px;margin:0 0 0 9px;border-left:1px solid var(--wire)}
+.tree code:before{content:"";position:absolute;top:25px;left:0;background:var(--wire);width:16px;height:1px}
+.tree code:last-child{border-image:linear-gradient(to bottom,var(--wire) 25px,transparent 25px) 1}
+.itemList{max-height:435px;overflow:auto;position:relative}
+.itemList button{width:100%;padding:8px 14px;justify-content:space-between;border-bottom:1px solid var(--wire);text-align:left}
+.itemList span{font-size:14px}
+.itemList button[aria-pressed=true]{color:var(--hot);background:var(--mid);box-shadow:inset 3px 0 var(--s)}
+.pkgGroups h2{margin:0 0 16px;font:530 26px/1.1 'Host Grotesk',sans-serif;letter-spacing:-.035em}
+.pkgGroups section>div{border-top:1px solid var(--wire);padding:6px 0}
+.pkgGroups a,.pkgGroups code,.shop code{font:14px/1.55 var(--mono);overflow-wrap:anywhere}
+.pkgGroups code{display:block;color:var(--sub);padding:5px 0}
+.pkgGroups summary{min-height:44px;cursor:pointer;padding:8px 0}
+@media(max-width:940px){.toolsLayout,.pkgGroups{grid-template-columns:100%;gap:24px;margin-top:30px}.itemList{max-height:210px}}
+
+.studioHome .story {border-top:none;padding-top:38px}
+#aiPicker .choicesLab{gap:clamp(16px,3vw,42px)}
+.inventoryHeader{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin:18px 0 24px}
+.inventoryHeader h2{margin:0;font-size:clamp(32px,4vw,54px);letter-spacing:-.04em;font-weight:530}
+.inventoryHeader a{color:var(--sub)}
+@media(min-width:941px){.routes{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.routes{grid-template-columns:1fr}}
+.family{position:relative}
+
+.related{display:none}
+.pagePlan{border-top:1px solid var(--wire);padding-top:40px}
+.pagePlan h2{font-weight:520;font-size:32px;line-height:1.15;letter-spacing:-.035em}
+#pageArgs{margin-top:20px}
+.instructions code{overflow-wrap:anywhere}
+@media(max-width:940px){
+ .family{display:none}
+ .related{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:14px;color:var(--muted);border-bottom:1px solid var(--wire);margin:-34px 0 28px}
+ .related select{background:var(--page);border:0;color:var(--fg);font:500 16px 'Host Grotesk',sans-serif;min-height:48px;max-width:64%;text-align:right}
+ #aiPicker .choicesLab{flex-wrap:wrap;column-gap:18px;row-gap:0}
+}
+.consoleLog>code{display:block;padding:20px 0;font:14px/1.6 var(--mono);overflow-wrap:anywhere}
+.consoleLog .runItem{display:grid;grid-template-columns:auto 1fr auto;gap:16px;width:100%;padding-block:14px;text-align:left;border-block-end:1px solid var(--wire)}
+.consoleLog .runItem[aria-pressed=true]{color:var(--hot)}
+.consoleLog .runItem code,.consoleLog p code{font:14px var(--mono)}
+.consoleLog p{padding:16px 0;color:var(--sub)}
+.consoleLog p code{color:var(--hot);padding-right:10px}
+@media(max-width:390px){.consoleLog .runItem{gap:10px;font-size:14px}.consoleLog>code{font-size:13px}}

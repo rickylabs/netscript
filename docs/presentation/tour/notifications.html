@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Triggers and notifications | NetScript</title>
+    <meta
+      name="description"
+      content="A carrier sends a webhook when a parcel leaves the warehouse. The application records the dispatch and schedules a message for the customer."
+    />
+    <link rel="stylesheet" href="tour.css" />
+    <script defer src="tour.js"></script>
+    <noscript>
+      <style>
+        button,
+        .tabs,
+        .identities {
+          display: none !important;
+        }
+      </style>
+    </noscript>
+  </head>
+  <body>
+    <nav>
+      <a class="brand" href="index.html">NetScript</a>
+      <a class="extra" href="index.html#features">Framework</a>
+      <a href="ai.html">AI</a>
+      <a href="benchmarks.html">Benchmarks</a>
+      <a href="https://rickylabs.github.io/netscript/">Docs ↗</a>
+    </nav>
+    <main>
+      <section>
+        <small>Triggers and notifications</small>
+        <h1>Delivery notifications</h1>
+        <p>
+          A carrier sends a webhook when a parcel leaves the warehouse. The
+          application records the dispatch and schedules a message for the
+          customer.
+        </p>
+        <div class="actions">
+          <a
+            class="cta"
+            href="https://rickylabs.github.io/netscript/durable-workflows/triggers/"
+          >
+            Documentation ↗
+          </a>
+          <a href="index.html#features">All features →</a>
+        </div>
+      </section>
+      <section class="light">
+        <div class="story">
+          <h2>Carrier updates</h2>
+          <p>
+            Verify the webhook signature and use the carrier’s event ID to
+            detect a repeat delivery. A scheduled trigger can reconcile missing
+            updates.
+            <a
+              href="https://rickylabs.github.io/netscript/tutorials/storefront/05-shipping-webhook/"
+            >
+              Shipping webhook ↗
+            </a>
+          </p>
+        </div>
+        <div class="story">
+          <h2>Delivery preferences</h2>
+          <p>
+            The notifications plugin supports an in-app inbox and push delivery.
+            Use the customer’s time zone to apply quiet hours before sending a
+            push.
+            <a
+              href="https://rickylabs.github.io/netscript/reference/plugin-notifications/"
+            >
+              Notifications plugin ↗
+            </a>
+          </p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="index.html">NetScript</a>
+      <a href="index.html#features">All features</a>
+      <a href="../netscript-keynote.pdf">Keynote ↗</a>
+      <a href="https://github.com/rickylabs/netscript">GitHub ↗</a>
+    </footer>
+  </body>
+</html>

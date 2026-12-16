@@ -7,6 +7,7 @@
  * tracked repository surface.
  */
 import { SCAFFOLD_VERSIONS } from '../../../packages/cli/src/kernel/constants/scaffold/scaffold-versions.ts';
+import type { capabilities } from '../../../tools/docs-site/capabilities.ts';
 import { buildAspireSurfaceManifest } from './aspire-surface-manifest.ts';
 import { isTransientAspireScanPath } from './aspire-scan-scope.ts';
 
@@ -116,6 +117,45 @@ export const PHASE_ONE_EXACT_VERSIONS: Readonly<Record<string, PhaseOnePinPolicy
     required: ['17.0.0', '17.0.0-v1'],
   },
 };
+
+/**
+ * The three pg18-report.ts outputs record other frameworks' versioned sources
+ * and packages alongside our own. Only those structured citations belong to
+ * the other projects. Keep every description, NetScript cell and outer page.
+ */
+function scaffoldPinSource(path: string, source: string): string {
+  const manual = path === 'docs/site/comparisons/_pg18.json';
+  const json = manual
+    ? source.trim()
+    : path === 'docs/presentation/brand/results.js'
+    ? /^globalThis\.presentationReport=(\{.*\});$/m.exec(source)?.[1]
+    : path === 'docs/presentation/tour/benchmarks.html'
+    ? /<script id="report" type="application\/json">(\{.*?\})<\/script>/.exec(source)?.[1]
+    : undefined;
+  if (!json) return source;
+
+  // Require a lossless round trip before projecting fields. Unknown formats
+  // and duplicate keys must still go through the original text scan.
+  try {
+    const report: { comparison: ReturnType<typeof capabilities> } = JSON.parse(json);
+    const encode = () =>
+      manual ? JSON.stringify(report, null, 2) : JSON.stringify(report).replaceAll('<', '\\u003c');
+    if (encode() !== json) return source;
+    const [local, ...others] = report.comparison.frameworks;
+    if (local?.id !== 'netscript') return source;
+    for (const framework of others) {
+      if (!framework.id || framework.id.startsWith('netscript')) continue;
+      if (/^\d+(?:\.\d+)+$/.test(framework.version)) framework.version = '';
+      for (const cell of framework.cells) {
+        cell.packages = cell.packages.filter((p) => !/^\S+@\d+(?:\.\d+)+$/.test(p));
+        cell.sources = cell.sources.filter((s) => !/^https:\/\/\S+$/.test(s));
+      }
+    }
+    return source.replace(json, encode);
+  } catch {
+    return source;
+  }
+}
 
 /** Remove only syntax explicitly permitted by the manifest-owned context. */
 function pinSource(source: string, className: string): string {
@@ -256,8 +296,8 @@ export async function evaluateAspireVersionParity(
       continue;
     }
     checked++;
-    const source = await options.readText(row.path);
-    if (source === null) {
+    const text = await options.readText(row.path);
+    if (text === null) {
       missing.push(row.path);
       if (row.owner !== 'archival') {
         findings.push(parityFinding(
@@ -270,6 +310,7 @@ export async function evaluateAspireVersionParity(
       continue;
     }
 
+    const source = scaffoldPinSource(row.path, text);
     if (row.owner === 'archival' || row.class.startsWith('archival:')) {
       const archivalMatches = staleMatches(source, row.class);
       if (archivalMatches.length > 0) {

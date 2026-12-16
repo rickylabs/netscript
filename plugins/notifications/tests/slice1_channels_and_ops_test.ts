@@ -488,6 +488,7 @@ Deno.test('#2917 point 4: public signed webhook route verifies Bird HMAC, suppre
   await processor.processor.deliverDueBatch(10);
   const captured = transport.listCaptured();
   assertEquals(captured.length, 1);
+  assertEquals(captured[0]!.capturedAt.epochMilliseconds, clock.now().epochMilliseconds);
   const providerMessageId = captured[0]!.id;
   assertEquals(providerMessageId.length > 0, true);
 

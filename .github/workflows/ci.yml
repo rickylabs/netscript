@@ -39,7 +39,7 @@ on:
     branches: [main, 'feat/package-quality']
     tags: ['v*']
   pull_request:
-    branches: [main, 'feat/**', 'epic/**', 'canary/**']
+    branches: [main, next, 'feat/**', 'epic/**', 'canary/**']
     types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:

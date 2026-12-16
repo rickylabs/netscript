@@ -171,6 +171,14 @@
     "@std/path": "jsr:@std/path@1",
     "zod": "catalog:"
   },
+  "scopes": {
+    "./tools/docs-site/tour/": {
+      "@orpc/contract": "catalog:",
+      "@orpc/server": "catalog:",
+      "hono": "jsr:@hono/hono@4.13.23",
+      "preact": "catalog:"
+    }
+  },
   "compilerOptions": {
     "strict": true,
     "noImplicitAny": true,

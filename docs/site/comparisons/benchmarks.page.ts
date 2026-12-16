@@ -1,3 +1,4 @@
+import snapshot from './_pg18.json' with { type: 'json' };
 import {
   BENCHMARK_METHODOLOGY,
   CORE_MYSQL_AND_PG_FRAMEWORKS,
@@ -14,13 +15,13 @@ import {
 } from './_benchmarks-data.ts';
 
 export const layout = 'layouts/base.vto';
-export const title = 'Production & Subsystem Benchmarks';
-export const nav_title = 'Benchmarks (v0.0.11)';
+export const title = 'NetScript benchmarks';
+export const nav_title = 'Benchmarks';
 export const url = '/comparisons/benchmarks/';
 export const order = 4;
 export const edit_source = '/comparisons/benchmarks.page.ts';
 export const description =
-  'Empirical 1/2/4 vCPU PG 18 enterprise SLO scaling, 12-framework MySQL/PG baselines, and S1–S11 subsystem telemetry for NetScript v0.0.11-canary.2.';
+  'Explore NetScript and other PostgreSQL applications at 1, 2 and 4 vCPUs. Inspect throughput, p99 latency, fixed-rate checks, CPU time, startup and image size.';
 
 function esc(value: unknown): string {
   return String(value ?? '')
@@ -40,6 +41,47 @@ function fmtNum(n: number, decimals = 1): string {
 
 function fmtInt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
+}
+
+// The interactive view replaces these tables. The Markdown export also reads them.
+function screeningTables(): string {
+  const rows = [...snapshot.cells, ...(snapshot.preview ?? [])].filter((c) => !c.driverOnly)
+    .sort((a, b) => a.label.localeCompare(b.label, 'en'));
+  const tables = ['batteries', 'raw'].flatMap((mode) =>
+    ['1', '2', '4'].map((cpu) => {
+      const title = mode === 'batteries' ? 'Full application' : 'Database routes';
+      const body = rows.filter((c) => c.mode === mode && c.cpu === cpu).map((c) => {
+        const run = c.runs.find((r) => r.selected);
+        if (!run) throw Error('Missing selected PG18 trial for ' + c.id);
+        const flags: string[] = run.flags;
+        const notes = [
+          'runtime' in c && c.runtime,
+          c.dataLayer,
+          flags.includes('infra-limited') && 'Infrastructure limit',
+          flags.includes('load-cores-busy') && 'Busy load generator',
+          'warmupGainPct' in c && c.warmupGainPct &&
+          'Throughput rose ' + c.warmupGainPct.join('% and ') + '% in minute five of warm-up.',
+        ].filter(Boolean).join(' · ');
+        // Match the published index precision used in both interactive views.
+        const { throughput64Rps, p99MsAt64Connections } = c.selected;
+        return '<tr><th scope="row">' + esc(c.label) + ' <small>· ' + esc(notes) +
+          '</small></th><td>' + fmtNum(throughput64Rps) + '</td><td>' +
+          fmtNum(p99MsAt64Connections) + '</td></tr>';
+      }).join('');
+      return '<section class="pg-screening"><h3>' + title + ' · ' + cpu + ' vCPU</h3>' +
+        '<table><thead><tr><th scope="col">Application</th><th scope="col">req/s</th>' +
+        '<th scope="col">p99 (ms)</th></tr></thead><tbody>' + body + '</tbody></table></section>';
+    })
+  );
+  return '<h2>PostgreSQL 18 screening</h2><p>' +
+    esc(snapshot.generatedAt.slice(0, 16).replace('T', ' ')) + ' UTC · ' +
+    esc(rows[0].cohort) + '</p>' +
+    '<p>The NetScript project ran this exploratory screening on one shared AMD Ryzen 7 255. ' +
+    'Four vCPUs share two physical cores. Spring Boot warmed up for five minutes.</p>' +
+    '<p>Each row shows the higher throughput of two runs at 64 connections and the p99 from ' +
+    'that same run. This test has no latency cutoff. Compare rows within one workload and CPU budget.</p>' +
+    '<p>NetScript Next · Upcoming in 0.1.0 (RFC 0019 + oRPC v2 + Hono spike — preview, not shipped yet)</p>' +
+    tables.join('');
 }
 
 function fmtCompact(n: number): string {
@@ -987,8 +1029,16 @@ export default function () {
   ).join('');
 
   return `<div class="ns-bench-page">
-    <h1>Production &amp; subsystem benchmarks</h1>
-    <p class="ns-lede">NetScript <code>v0.0.11-canary.2</code> reaches a <strong>650 RPS</strong> sustained 4-vCPU PostgreSQL 18 enterprise SLO by default (<strong>3.71×</strong> 1v→4v) and <strong>750 RPS</strong> with opt-in <code>AUTH_CACHE</code> + singleflight (<strong>5.00×</strong> 1v→4v) — up <strong>+62.5% / +87.5%</strong> over <code>v0.0.10</code> and <strong>+44% / +67%</strong> over Encore.ts in one-third the stack image footprint, while documenting where native Rust/Go ceilings and lighter ORMs win.</p>
+    <h1>NetScript benchmarks</h1>
+    <link rel="stylesheet" href="/assets/docs/pg18.css">
+    <div id="ns-matrix">${screeningTables()}</div>
+    <script id="pg18-data" type="application/json">${
+    JSON.stringify(snapshot).replaceAll('<', '\\u003c')
+  }</script>
+    <script defer src="/assets/docs/pg18.js"></script>
+    <p><a href="/comparisons/enterprise-recovery/">What happens when a worker dies?</a> · Enterprise case study, 2 December 2026</p>
+    <h2>Earlier tests with 0.0.11-canary.2</h2>
+    <p class="ns-lede">This earlier workload used two replicas and a gateway. It measured the highest passing load under a latency limit. Its rates use a different method from the 64-connection test above.</p>
 
     <div class="ns-bench-meta-strip">
       <span><strong>Suite</strong> <a href="https://github.com/${
@@ -1143,7 +1193,7 @@ export default function () {
     renderScatterSvg('image')
   }</div>
       </div>
-      <div class="ns-bench-panel__foot" data-twin-ignore>Every point represents the full 1-vCPU CRUD benchmark behind Nginx + k6. Dense clusters omit overlapping static labels—hover or focus any marker for exact numbers.</div>
+      <div class="ns-bench-panel__foot" data-twin-ignore>Each point covers two GET routes on one vCPU behind Nginx. Compare points on the same database. Hover or focus a marker for exact numbers.</div>
     </div>
 
     <h2 id="leaderboard">12-framework leaderboard (MySQL 8.4 &amp; PG 18)</h2>
@@ -1432,7 +1482,7 @@ export default function () {
       </div>
       <div class="ns-bench-trade-card">
         <h3>Encore.ts v1.58.10 (MySQL &amp; Single-Trial Start)</h3>
-        <p>Encore.ts leads tested TypeScript MySQL lanes using raw <code>mysql2</code> (<code>1,475.3 RPS</code> ramp peak), boots in <code>231 ms</code> at <code>67.8 MiB</code> steady RAM, and finished first in the single-run AI starter trial (<code>317.0 s</code>)—while NetScript leads Encore by <strong>1.76×</strong> on core PG 18 CRUD, <strong>2.84×</strong> on S9 PG 18 page reads, and <strong>8.56×</strong> on S3 durable saga throughput.</p>
+        <p>Encore.ts leads tested TypeScript MySQL lanes using raw <code>mysql2</code> (<code>1,475.3 RPS</code> ramp peak), boots in <code>231 ms</code> at <code>67.8 MiB</code> steady RAM, and finished first in the single-run AI starter trial (<code>317.0 s</code>). In the separate PostgreSQL 18 read-only test at about 500 RPS, p99 was <code>12.25 ms</code> for NetScript source and <code>270.42 ms</code> for Encore.ts. The S9 page read and S3 durable saga tests measure individual subsystems.</p>
       </div>
       <div class="ns-bench-trade-card">
         <h3>.NET 9 ASP.NET Core &amp; EF Core 9</h3>
