@@ -106,9 +106,8 @@ reconnect/refresh tests.
   cancellation/interruption writes each, refused escaped wrapper reads, and returned clean borrowers
   in under 2 s with zero used slots. **The direct escape control failed on both drivers.** Bypassing
   the guard after two commits and 100 rollbacks denied every tenant-table read, yet every raw
-  transaction handle could still run `SELECT 1`. The verifier keeps each path blocked. Do not expose
-  raw handles. Require a scoped adapter that revokes all operations and a rerun proving containment.
-  The assertion about the wrapper alone cannot clear this gate.
+  transaction handle could still run `SELECT 1`. Keep these raw limitations visible on partial runs.
+  Never expose raw transaction handles. The wrapper alone cannot qualify the scoped adapter.
 - Each driver exports 102 sanitized fixture transaction spans. The native pool also uses the RC.6
   `otel` plugin with `captureText: false` and an injected tracer. A server error containing a tenant
   sentinel reaches both the exception callback and the status message. The probe checks the
@@ -144,11 +143,14 @@ reconnect/refresh tests.
   disposable run uses network none, an authenticated fixture or local file and server/browser
   request capture. Pin the path and digest of every file served from the vendored UI and reject
   off-host or opaque blob origins. Require the SQLite server's successful loopback bind even when
-  it makes no outbound calls. The other engines must show a server connection. Require HTTP 200
-  in 5 s, schema and row read and no external attempts. Use PgWeb
-  provisionally for PG, withhold Studio elsewhere. Any failed lane requires a passing PgWeb read and
-  disables failed non-PG lanes. The five-second clock covers the actual browser UI and visible
-  schema. Simulated crash and URL controls exercise the policy. No Docker command ran here.
+  it makes no outbound calls. Require a traced successful tool launch and loopback database
+  connection on the correct port for each server read (PG 5432, MySQL 3306, SQL Server 1433).
+  Each run seeds and independently reads a fresh random row. The browser harness receives its
+  challenge on file descriptor 3 and compares the visible row by digest. Require HTTP 200 and
+  visible schema in 5 s, a matching row and no external attempts. A failed instrumented Studio
+  lane requires a passing PgWeb trial for PG and disables failed non-PG lanes. Broken infrastructure,
+  missing launch evidence or an unverified seed leave the matrix inconclusive and cannot select
+  a fallback. Only simulated controls ran here. The real offline matrix remains outstanding.
 
 ## Exact Drizzle candidate order
 
@@ -194,7 +196,37 @@ cases, then 20 additional cases covering mixed drivers, foreign handles and port
 competing savepoints, caught constraint errors and deferred or detached work. No refused call may
 issue SQL. A caught unique violation must still roll back its savepoint. Both stock transactions
 and escaped builders can still execute after exit. The scoped experiment cannot clear either
-raw-handle blocker without separate design acceptance.
+raw-handle blocker on a partial receipt.
+
+The selected candidate is **transaction-port-only**. Only `transaction<T>` may begin, nest or
+finish a transaction. Application code gets an opaque frame and guarded query builders. It never
+gets a raw transaction, pool, connection or driver. Both binding creation and execution require the
+current live frame. The native RC.6 proxy already rejects direct `.transaction()` with a generic
+unsupported error before SQL. Remove the method from the query type and explicitly refuse it on
+both the database and session with `db.tx.context_mismatch`, independently of allowed SQL.
+
+The [parity command](effect-parity_test.ts) now also runs the [scoped probe](fixtures/scoped/parity.ts).
+The earlier 104 ordinary checkouts remain a separate reuse control. Each driver runs 100 new
+alternating owners on one max-one pool. Read the inserted row, role and local setting via typed
+Drizzle projections. Confirm the exact active advisory-lock wait and queue the opposite tenant
+before aborting the native signal or interrupting the Effect fiber. Require PostgreSQL's
+user-request 57014 and the failed statement, nonretryable cancellation even after the callback
+catches the error, backend retirement and zero durable writes. A thrown callback separately
+requires explicit ROLLBACK. The 2 s deadline spans queue entry through the next borrower's
+release. Check the pre-BEGIN role and empty tenant, both reads around stale work, one live
+replacement backend and zero busy or pending slots. Require zero server bytes for every refusal,
+including retained typed builders before release and during the other tenant's callback.
+
+The recording exporter observes guarded query dispatch and transaction spans on both paths.
+Validate metadata, errors, links, events and resource fields before retaining names and status
+codes. This measures fixture instrumentation only. Each admitted transaction adds one checkout
+state SELECT, BEGIN, SET LOCAL ROLE and local set_config. Normal completion adds COMMIT or
+ROLLBACK. Interrupted work discards the connection without terminal SQL. The exact transcripts
+count SQL statements, not protocol exchanges or performance. The two distinct observations per
+driver are stored once with a lossless ordered index and an elapsed time for every trial. The
+[oracle](parity-thresholds.ts) checks the entire observations, alternation, deadlines and maximum.
+The earlier ordinary-borrow receipt
+`59406a7145cd83c8888d833b02cc39c6a7dd5ca683e56b69ec35fad57d7ba1de` remains archived.
 
 The native reservation cannot cancel an individual pending connect. Cancel the caller promptly,
 return an eventual clean lease unused, and classify actual pool expiry as retryable
@@ -203,7 +235,10 @@ For native retirement failure, the probe injects a rejection before client close
 max-one pool with a waiting borrower. Quarantine the entire generation, close it with a deadline
 and retry only the unfulfilled checkout after confirmed shutdown. A failed shutdown leaves that
 pool unavailable. No application callback is replayed. General multi-connection pool replacement
-and simultaneous driver and pool close failures still require a design decision.
+and simultaneous driver and pool close failures still require a design decision. On injected
+Effect invalidation failure, quarantine the whole generation before unpinning. An existing waiter
+and a new caller must both fail before issuing SQL. Close the pool to remove the uncertain backend.
+Automatic Effect pool replacement and real transport faults during invalidation remain unproven.
 
 A disposable deferred trigger holds COMMIT on an advisory lock. The observer requires the exact
 runtime PID and active COMMIT wait before caller abort. In one case the disposable administrator
@@ -226,6 +261,10 @@ other command. The prior full snapshot
 `00283c4decf1c6ffcabf25881e787c73da675ec65cf7fb446a5c36389ca8b084` supplies historical blockers
 only. It cannot supply current passes. The full command set needs a new capture on one reviewed
 revision before any independent acceptance. A transaction-only receipt rejects approval outright.
+A full receipt must still reproduce the two stock escape controls and all scoped, parity and wire
+checks. Only the defended design can qualify for measurement. Measurement still requires all
+other gates and conveys no approval. Independent PLAN-EVAL must explicitly record
+`transactionBoundaryAccepted` as `transaction-port-only` and name that decision in its report.
 
 From the clean fixture source revision, when private correctness probes are permitted, use CPU 0,
 Linux x64, Deno 2.9.8, a populated frozen fixture cache and tmpfs. No Docker or build is implicit
@@ -244,7 +283,8 @@ taskset -c 0 deno run --frozen -A "$w/assemble.ts" "$records" --transactions-onl
 
 On the resulting clean evidence revision, run
 `taskset -c 0 deno run --frozen -A .llm/runs/rfc-0019-w0/replay-scoped.ts` with the same tmpfs.
-It verifies the selected receipt and compares the complete new scoped output. The main verifier
+It checks the complete scoped output and reruns both parity paths. The defended comparison
+excludes elapsed times only after each run independently satisfies the deadline. The main verifier
 must still exit 1 with six blockers when Git verification is enabled.
 
 ## Reproduction and immutable handoff

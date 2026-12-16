@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import { dir, hashFile } from './evidence.ts';
+import { dir, hashFile, sha } from './evidence.ts';
 import { previous } from './provenance.ts';
 import { raw, verify } from './verify-receipt.ts';
 import * as check from './thresholds.ts';
@@ -84,6 +84,9 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
     status: 200,
     exit: 0,
     readyMs: 5000,
+    launched: true,
+    challenge: sha(engine),
+    observed: sha(engine),
     bound: true,
     schema: true,
     read: true,
@@ -100,8 +103,12 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
       'rfc0019-studio-' + engine,
       dir + '/fixtures/studio',
     ],
-    requests: [{ blocked: false, ui: true }],
-    server: [{ blocked: false }],
+    requests: [{ host: '127.0.0.1', port: 4984, blocked: false, ui: true }],
+    server: [{
+      call: 'connect',
+      port: ({ postgres: 5432, mysql: 3306, mssql: 1433 } as Record<string, number>)[engine] ?? 0,
+      blocked: false,
+    }],
   });
   const rows = ['postgres', 'mysql', 'mssql', 'sqlite'].map(row);
   const test = { rows, postgres: 'studio', disabled: [] as string[] };
@@ -113,14 +120,22 @@ Deno.test('Studio needs all lanes and a verified offline PostgreSQL fallback', (
   assert.throws(() => check.studio(JSON.stringify(test)));
   rows[3].bound = true;
   const external = structuredClone(test);
-  external.rows[3].server = [{ blocked: true }];
+  external.rows[3].server = [{ call: 'connect', port: 443, blocked: true }];
   assert.throws(() => check.studio(JSON.stringify(external)));
   const missing = structuredClone(test);
   missing.rows[0].server = [];
   assert.throws(() => check.studio(JSON.stringify(missing)));
-  rows[1].server[0].blocked = true;
+  rows[1].server.push({ call: 'connect', port: 443, blocked: true });
   assert.throws(() => check.studio(JSON.stringify(test)));
-  rows.push({ ...rows[0], assets: null, tool: 'pgweb', args: [...rows[0].args, 'pgweb'] });
+  rows.push({
+    ...rows[0],
+    assets: null,
+    tool: 'pgweb',
+    args: [...rows[0].args, 'pgweb'],
+    requests: [{ ...rows[0].requests[0], port: 8081 }],
+    challenge: sha('pgweb'),
+    observed: sha('pgweb'),
+  });
   test.postgres = 'pgweb';
   test.disabled = ['mysql'];
   check.studio(JSON.stringify(test));

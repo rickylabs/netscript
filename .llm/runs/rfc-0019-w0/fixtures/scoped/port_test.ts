@@ -19,6 +19,7 @@ import {
 function script(
   control?: (text: string, signal: AbortSignal) => Promise<string>,
   failRelease = false,
+  permitted = approved,
 ) {
   const calls: string[] = [], retired: boolean[] = [];
   const session: Physical = {
@@ -50,7 +51,7 @@ function script(
     close: () => Promise.resolve(),
     occupancy: () => Promise.reject(new Error("unused")),
   };
-  const api = port(pool, approved);
+  const api = port(pool, permitted);
   const typed: TransactionPort = api;
   return { calls, retired, api, typed };
 }
@@ -189,4 +190,53 @@ Deno.test("abort in the checkout queue settles immediately and releases a late c
   await pending.promise;
   assert.deepEqual(releases, [false]);
   assert.equal(calls, 0);
+});
+
+Deno.test("an open handle cannot create a new binding outside its frame, during suspension or after abort", async () => {
+  const { api, calls, retired } = script();
+  const stop = new AbortController();
+  const entered = Promise.withResolvers<Handle>();
+  const resume = Promise.withResolvers<void>();
+  const work = api.transaction(async (tx) => {
+    entered.resolve(tx);
+    await resume.promise;
+    await api.transaction(() => {
+      assert.throws(() => api.native(tx), (e) => e === mismatch);
+      return Promise.resolve();
+    });
+    api.native(tx);
+    stop.abort();
+    assert.throws(() => api.native(tx), (e) => e === mismatch);
+  }, { ...opts, signal: stop.signal });
+  const handle = await entered.promise;
+  try {
+    assert.throws(() => api.native(handle), (e) => e === mismatch);
+  } finally {
+    resume.resolve();
+    await assert.rejects(work, (e) => e === cancelled);
+  }
+  assert.deepEqual(retired, [true]);
+  assert.equal(calls.at(-1), "RELEASE SAVEPOINT w0_1");
+});
+
+Deno.test("the transaction port alone owns native nesting even if BEGIN is admitted", async () => {
+  const { api, calls } = script(
+    undefined,
+    false,
+    new Set([...approved, "BEGIN", "COMMIT"]),
+  );
+  let called = false;
+  await api.transaction(async (tx) => {
+    const db = api.native(tx);
+    const nested = () => {
+      called = true;
+      return Promise.resolve();
+    };
+    // @ts-expect-error The builder has no public transaction capability.
+    await refused(async () => await db.transaction(nested));
+    const session = Reflect.get(db, "session");
+    await refused(async () => await session.transaction(nested));
+  }, opts);
+  assert.equal(called, false);
+  assert.equal(calls.filter((line) => line === "BEGIN").length, 1);
 });

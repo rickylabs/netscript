@@ -29,17 +29,22 @@ for (const line of records) {
   captured[id] = hash;
 }
 coverage(scope, pending, captured);
-const missing = check.effect(raw(captured.effect!).stdout);
-assert.equal(missing.length, 2);
-check.transactions(raw(captured.transactions!).stdout);
 const scoped = raw(captured.scoped!);
 assert.equal(scoped.stderr, '');
-assert.equal(check.scoped(scoped.stdout), 646);
+const missing = check.transactionIssues(scope, {
+  effect: raw(captured.effect!).stdout,
+  transactions: raw(captured.transactions!).stdout,
+  scoped: scoped.stdout,
+});
 const originMain = scoped.originMain;
 for (const hash of Object.values(captured)) {
   if (hash) assert.equal(raw(hash).originMain, originMain);
 }
 if (!partial) {
+  assert.match(raw(captured.docs!).stdout, /docs=[1-9]\d* broken-links=0 broken-anchors=0\b/);
+  check.mssql(raw(captured.mssql!).stdout);
+  check.graph(raw(captured.graph!).stdout);
+  if (captured.studio) check.studio(raw(captured.studio).stdout);
   const upstreams = raw(captured.upstreams!);
   const unresolved = check.upstreams(
     upstreams.stdout,

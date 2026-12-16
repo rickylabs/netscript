@@ -1,24 +1,26 @@
-import { dir, hashFile, run, sha } from './evidence.ts';
+import { dir, hashFile, run } from './evidence.ts';
 import { strict as assert } from 'node:assert';
 const engines = ['postgres', 'mysql', 'mssql', 'sqlite'];
+const ports: Record<string, number> = { postgres: 5432, mysql: 3306, mssql: 1433 };
 type Observation = {
+  launched: boolean;
+  challenge: string;
+  observed: string | null;
   tool: string;
   status: number;
   readyMs: number | null;
   schema: boolean;
   read: boolean;
-  requests: { blocked: boolean; ui: boolean }[];
-  server: { blocked: boolean }[];
+  requests: { host: string; port: number; blocked: boolean; ui: boolean }[];
+  server: { call: string; port: number; blocked: boolean }[];
   bound: boolean;
   assets: string | null;
   lock: string;
 };
 type Build = { runner: string; image: string; engine: string; build: string[] };
-type Row = Build & Partial<Observation> & {
-  tool: string;
+type Row = Build & Observation & {
   args: string[];
   exit: number;
-  diagnostic?: string;
 };
 type Result = { rows: Row[]; postgres: string; disabled: string[] };
 type Invoke = (args: string[]) => { exit: number; stdout: string; stderr: string };
@@ -35,12 +37,53 @@ function buildArgs(engine: string, runner: string) {
     context,
   ];
 }
+// Only a completed, instrumented trial can qualify a lane or select the fallback.
+// A failed container, missing browser, missing trace or bad seed leaves the matrix incomplete.
+function observed(x: Row) {
+  assert.equal(x.exit, 0, 'incomplete offline fixture');
+  assert.equal(x.launched, true, 'tracer did not observe tool launch');
+  assert.match(x.challenge, /^[a-f0-9]{64}$/);
+  assert.equal(typeof x.bound, 'boolean');
+  assert.equal(typeof x.read, 'boolean');
+  assert.equal(typeof x.schema, 'boolean');
+  assert(Number.isInteger(x.status) && (x.status === 0 || (x.status >= 100 && x.status <= 599)));
+  assert(x.readyMs === null || (Number.isFinite(x.readyMs) && x.readyMs > 0 && x.status === 200));
+  assert(!x.schema || x.readyMs !== null);
+  assert(!x.read || x.schema);
+  assert.equal(x.observed, x.read ? x.challenge : null, 'fixture row mismatch');
+  const uiPort = x.tool === 'pgweb' ? 8081 : 4984;
+  assert(Array.isArray(x.requests) && x.requests.some((r) => r.ui === true));
+  for (const request of x.requests) {
+    assert.equal(typeof request.ui, 'boolean');
+    assert.equal(typeof request.blocked, 'boolean');
+    assert.equal(typeof request.host, 'string');
+    assert(Number.isInteger(request.port) && request.port >= 0 && request.port <= 65535);
+    if (request.ui) {
+      assert.equal(request.host, '127.0.0.1');
+      assert.equal(request.port, uiPort);
+      assert.equal(request.blocked, false);
+    }
+    if (!request.blocked) assert(['127.0.0.1', 'localhost', '[::1]'].includes(request.host));
+  }
+  assert(Array.isArray(x.server));
+  for (const event of x.server) {
+    assert.equal(typeof event.blocked, 'boolean');
+    assert(['connect', 'sendto', 'sendmsg', 'bind'].includes(event.call));
+    assert(Number.isInteger(event.port) && event.port >= 0 && event.port <= 65535);
+  }
+  if (x.read) {
+    assert(x.bound, 'missing tool listener');
+    if (x.engine !== 'sqlite') {
+      assert(
+        x.server.some((r) => r.call === 'connect' && r.port === ports[x.engine] && !r.blocked),
+        'missing loopback database connection',
+      );
+    }
+  }
+}
 function passed(x: Row) {
-  return x.exit === 0 && x.status === 200 && typeof x.readyMs === 'number' && x.readyMs > 0 &&
-    x.readyMs <= 5000 &&
-    x.schema === true && x.read === true && x.requests?.some((r) => r.ui === true) &&
-    Array.isArray(x.server) && (x.engine === 'sqlite' ? x.bound === true : x.server.length > 0) &&
-    [...x.requests, ...x.server].every((r) => r.blocked === false);
+  return x.read && x.readyMs !== null && x.readyMs <= 5000 &&
+    [...x.requests, ...x.server].every((r) => !r.blocked);
 }
 function selection(rows: Row[]) {
   const failed = rows.slice(0, 4).filter((r) => !passed(r));
@@ -51,6 +94,9 @@ function selection(rows: Row[]) {
 }
 export function validate(result: Result): void {
   const { rows, postgres, disabled } = result;
+  assert(Array.isArray(rows));
+  for (const row of rows) observed(row);
+  assert.equal(new Set(rows.map((r) => r.challenge)).size, rows.length, 'replayed fixture row');
   assert.deepEqual({ postgres, disabled }, selection(rows));
   assert.equal(rows.length, postgres === 'pgweb' ? 5 : 4);
   for (const [i, x] of rows.entries()) {
@@ -67,18 +113,12 @@ export function validate(result: Result): void {
       assert.equal(x.runner, rows[0].runner);
       assert(passed(x), 'offline pgweb read failed');
     }
-    if (x.exit !== 0) {
-      assert(Number.isSafeInteger(x.exit) && x.exit > 0);
-      assert.match(x.diagnostic!, /^[0-9a-f]{64}$/);
-      continue;
-    }
     assert.equal(x.lock, hashFile(context + '/package-lock.json'));
     if (pg) assert.equal(x.assets, null);
     else {
       assert.match(x.assets!, /^[0-9a-f]{64}$/);
       assert(new Set(x.assets!).size > 1);
     }
-    assert(Array.isArray(x.requests) && x.requests.length && Array.isArray(x.server));
   }
 }
 export function matrix(runners: string[], invoke: Invoke): Result {
@@ -94,13 +134,15 @@ export function matrix(runners: string[], invoke: Invoke): Result {
   };
   function observe({ engine, runner, image, build }: Build, tool: string): Row {
     const args = ['run', '--rm', '--network', 'none', image, ...tool === 'pgweb' ? ['pgweb'] : []];
-    const { exit, stdout, stderr } = invoke(args);
+    const { exit, stdout } = invoke(args);
+    assert.equal(exit, 0, engine + ' ' + tool + ' offline fixture failed');
     const metadata = { engine, runner, image, build, args, exit, tool };
-    if (exit !== 0) return { ...metadata, diagnostic: sha(JSON.stringify([stdout, stderr])) };
-    const data = JSON.parse(stdout.split('\n').at(-1)!);
+    const data = JSON.parse(stdout.trimEnd().split('\n').at(-1)!);
     assert.equal(data.tool, tool);
     assert.equal(data.engine, engine);
-    return { ...data, ...metadata };
+    const row = { ...data, ...metadata };
+    observed(row);
+    return row;
   }
   const rows = engines.map((engine, i) => {
     const runner = runners[i];
@@ -112,7 +154,9 @@ export function matrix(runners: string[], invoke: Invoke): Result {
   });
   const decision = selection(rows);
   if (decision.postgres === 'pgweb') rows.push(observe(rows[0], 'pgweb'));
-  return { rows, ...decision };
+  const result = { rows, ...decision };
+  validate(result);
+  return result;
 }
 if (import.meta.main) {
   const result = matrix(
@@ -120,5 +164,4 @@ if (import.meta.main) {
     (args) => run('docker', args),
   );
   console.log(JSON.stringify(result));
-  validate(result);
 }

@@ -1,2 +1,2 @@
 CREATE TABLE w0_probe (value text);
-INSERT INTO w0_probe VALUES ('w0-authenticated-row');
+INSERT INTO w0_probe VALUES ('W0_ROW');

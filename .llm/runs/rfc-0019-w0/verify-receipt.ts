@@ -4,6 +4,7 @@ import { digest, revision } from './baseline.ts';
 import { commands, deferredCommands, transactionCommands } from './commands.ts';
 import { base, companion, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 import * as check from './thresholds.ts';
+import { boundary } from './parity-thresholds.ts';
 
 import {
   ancestor,
@@ -32,6 +33,8 @@ export const policy: Record<string, unknown> = {
   cdc: 'durable-delivery-before-ack',
   cache: 'generation-fence',
   transaction: 'sequential-bound',
+  transactionBoundary: boundary,
+  rawTransactions: 'forbidden',
   sqlite: 'node-sqlite',
   turso: 'native/serverless',
   pglite: 'gated',
@@ -205,15 +208,10 @@ export function verify(
         assert.equal(check.dto(run.stdout), r.dto);
         break;
       case 'effect':
-        issues.push(...check.effect(run.stdout));
-        break;
-      case 'scoped':
-        assert.equal(run.stderr, '');
-        assert.equal(check.scoped(run.stdout), 646);
-        break;
       case 'transactions':
-        check.transactions(run.stdout);
-        break;
+      case 'scoped':
+        if (id === 'scoped') assert.equal(run.stderr, '');
+        break; // Evaluate the three mandatory observations together below.
       case 'graph':
         check.graph(run.stdout);
         break;
@@ -228,11 +226,11 @@ export function verify(
         throw new Error('unhandled gate ' + id);
     }
   }
-  // Scoped coverage cannot override the stock driver's escape behavior.
-  assert.deepEqual(check.effect(raw(r.commands.effect).stdout), [
-    'native raw transaction handle remains usable after exit',
-    'effect raw transaction handle remains usable after exit',
-  ]);
+  issues.unshift(...check.transactionIssues(r.scope, {
+    effect: raw(r.commands.effect).stdout,
+    transactions: raw(r.commands.transactions).stdout,
+    scoped: raw(r.commands.scoped).stdout,
+  }));
   if (partial) issues.push(...pending);
   if (r.commands.studio === null) assert.equal(r.studio, 'pending');
   assert.equal(r.status, issues.length ? 'blocked' : 'measured');
@@ -254,6 +252,7 @@ export function verify(
     for (const hash of Object.values<string>(r.commands)) {
       if (hash) committed(review.reviewedCommit, dir + '/raw/' + hash + '.json', hash);
     }
+    assert.equal(review.transactionBoundaryAccepted, boundary);
     assert.equal(review.doctrineAccepted, true);
     assert.equal(review.orderAccepted, true);
     assert.equal(review.unresolved, 0);
@@ -269,6 +268,7 @@ export function verify(
         review.reviewedCommit,
         review.receipt,
         'PLAN-EVAL',
+        boundary,
         'APPROVED',
       ]
     ) assert(content.includes(marker));

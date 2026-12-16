@@ -4,6 +4,8 @@ import { revision } from './baseline.ts';
 import { commands, sealedSources } from './commands.ts';
 import { base, checked, dir, hashFile, pinnedMain, sha } from './evidence.ts';
 
+const beforeParity = '067939f501a2357795b6d78495af0734054d9528';
+const ordinary = '59406a7145cd83c8888d833b02cc39c6a7dd5ca683e56b69ec35fad57d7ba1de';
 export const beforeScoped = '8d6d6d0f092ecc69d8fe00a2507341459b2775b6';
 export const previous = '00283c4decf1c6ffcabf25881e787c73da675ec65cf7fb446a5c36389ca8b084';
 export const historical = '258b23c8c149250a85c3b3a4499434d525908923';
@@ -144,6 +146,25 @@ export function evaluated(commit: string, id: string, head: string): void {
   assert.equal(tree(commit), id, 'evaluated Git tree mismatch');
 }
 export function checkHistory(head?: string): void {
+  // Keep the ordinary-borrow snapshot and its raw evidence immutable. They
+  // cannot substitute for the new cancellation run on the defended port.
+  const archive = dir + '/reruns/' + ordinary + '.json';
+  assert.equal(hashFile(archive), ordinary);
+  const prior = JSON.parse(Deno.readTextFileSync(archive));
+  assert.equal(prior.status, 'blocked');
+  if (head) {
+    ancestor(beforeParity, head);
+    committed(beforeParity, archive, ordinary);
+    committed(head, archive, ordinary);
+  }
+  for (const key of Object.values<string>(prior.commands).filter(Boolean)) {
+    const file = dir + '/raw/' + key + '.json';
+    assert.equal(hashFile(file), key);
+    if (head) {
+      committed(beforeParity, file, key);
+      committed(head, file, key);
+    }
+  }
   const path = dir + '/verification-receipt.json';
   assert.equal(hashFile(path), original);
   const r = JSON.parse(Deno.readTextFileSync(path));

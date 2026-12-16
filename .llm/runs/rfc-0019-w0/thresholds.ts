@@ -1,4 +1,6 @@
-export { scoped } from './scoped-thresholds.ts';
+import { scoped } from './scoped-thresholds.ts';
+export { scoped };
+import { parity } from './parity-thresholds.ts';
 import { validate } from './verify-studio-offline.ts';
 import { strict as assert } from 'node:assert';
 import { digest, guarded, recovery, revision } from './baseline.ts';
@@ -64,9 +66,10 @@ export function dto(stdout: string): string {
 }
 export function effect(stdout: string): string[] {
   const blockers: string[] = [];
-  assert.match(stdout, /1 passed \| 0 failed/);
+  assert.match(stdout, /\b2 passed \| 0 failed\b/);
   const lines = stdout.split('\n').filter((x) => x.startsWith('{'));
-  assert.equal(lines.length, 1);
+  assert.equal(lines.length, 2);
+  parity(lines[1]);
   const p = JSON.parse(lines[0]);
   assert.equal(p.postgres, '18.6');
   const telemetry = p.nativeOtel;
@@ -103,11 +106,10 @@ export function effect(stdout: string): string[] {
       assert.equal(x[name], 0, name);
     }
     assert.equal(x.spans, 102);
-    assert.equal(x.raw.reads, 102);
-    assert.equal(x.raw.denied, 102);
-    for (const n of [x.raw.usable, x.raw.closed]) assert(Number.isSafeInteger(n) && n >= 0);
-    assert.equal(x.raw.usable + x.raw.closed, 102);
-    if (x.raw.usable) blockers.push(x.driver + ' raw transaction handle remains usable after exit');
+    // These pins are known to leave the raw capabilities usable. They are mandatory
+    // negative controls on both paths, never a way to earn a scoped pass.
+    assert.deepEqual(x.raw, { reads: 102, denied: 102, usable: 102, closed: 0 });
+    blockers.push(x.driver + ' raw transaction handle remains usable after exit');
     assert.deepEqual(x.wrapperStatements, [
       'BEGIN',
       'SET LOCAL ROLE',
@@ -116,6 +118,17 @@ export function effect(stdout: string): string[] {
     ]);
   }
   return blockers;
+}
+// Only a complete run may evaluate the defended port as the chosen design.
+export function transactionIssues(
+  scope: unknown,
+  runs: { effect: string; transactions: string; scoped: string },
+): string[] {
+  assert(scope === 'transactions-only' || scope === 'full');
+  const rawLimitations = effect(runs.effect);
+  transactions(runs.transactions);
+  assert.equal(scoped(runs.scoped), 646);
+  return scope === 'transactions-only' ? rawLimitations : [];
 }
 export function mssql(stdout: string): void {
   const lines = stdout.split('\n').map((x) => JSON.parse(x));

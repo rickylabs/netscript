@@ -31,6 +31,11 @@ Deno.test('partial capture refuses a substituted archive, missing command, cover
     for (
       const name of [
         'fixtures/scoped/port.ts',
+        'fixtures/scoped/parity.ts',
+        'fixtures/scoped/telemetry.ts',
+        'parity-thresholds.ts',
+        'fixtures/studio/boot.sh',
+        'fixtures/studio/policy.mjs',
         'fixtures/scoped/boundaries.ts',
         'reruns/executor/validate.ts',
         'reruns/lifetime/witness.ts',

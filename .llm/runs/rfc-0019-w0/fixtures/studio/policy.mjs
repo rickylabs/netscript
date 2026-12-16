@@ -32,7 +32,7 @@ export async function ready(pgweb, elapsed, navigate, retry) {
 }
 // strace -f can print the address and the result on separate lines. Only
 // the thread that started this loopback bind can confirm that it succeeded.
-function listenerBound(lines) {
+function listenerBound(lines, port) {
   const pending = new Set();
   for (const line of lines) {
     const tid = /^\s*(\d+)\s+/.exec(line)?.[1];
@@ -43,7 +43,8 @@ function listenerBound(lines) {
     if (!line.includes("bind(")) continue;
     pending.delete(tid);
     if (
-      !line.includes("AF_INET") || !line.includes("sin_port=htons(4983)") ||
+      !line.includes("AF_INET") ||
+      !line.includes("sin_port=htons(" + port + ")") ||
       !line.includes('"127.0.0.1"')
     ) continue;
     if (/\)\s+= 0$/.test(line)) return true;
@@ -53,15 +54,25 @@ function listenerBound(lines) {
 }
 
 // A local SQLite read needs a listener, but it need not open a database socket.
-export function networkEvidence(trace) {
+export function networkEvidence(trace, pgweb = false) {
   const lines = trace.split("\n");
-  const bound = listenerBound(lines);
-  const network = lines.filter((l) => l.includes("AF_INET"));
-  const server = network.filter((line) => !line.includes("bind(")).map((
-    line,
-  ) => ({
-    call: line.match(/(connect|sendto|sendmsg)\(/)?.[1],
-    blocked: !/"(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)"/.test(line),
-  }));
-  return { bound, server };
+  // strace logs each unsuccessful PATH candidate too. Match only the successful exec.
+  const binary = pgweb ? "pgweb" : "node";
+  const launched = lines.some((line) =>
+    line.includes("/" + binary + '",') && line.includes("execve(") &&
+    /\)\s+= 0$/.test(line)
+  );
+  const bound = listenerBound(lines, pgweb ? 8081 : 4983);
+  const server = [];
+  for (const line of lines) {
+    if (!line.includes("AF_INET")) continue;
+    const call = line.match(/\b(bind|connect|sendto|sendmsg)\(/)?.[1];
+    const port = Number(line.match(/\bsin6?_port=htons\((\d+)\)/)?.[1]);
+    if (!call || !Number.isInteger(port)) {
+      throw new Error("Unreadable network trace");
+    }
+    const blocked = !/"(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)"/.test(line);
+    if (call !== "bind" || blocked) server.push({ call, port, blocked });
+  }
+  return { launched, bound, server };
 }

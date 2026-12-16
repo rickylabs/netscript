@@ -32,18 +32,28 @@ export async function inFixture<T>(work: (cwd: string) => T | Promise<T>): Promi
     await Deno.remove(dir, { recursive: true });
   }
 }
-export async function probe(entry: string, args: string[] = []): Promise<void> {
+export async function probe(
+  entry: string,
+  args: string[] = [],
+  validate?: (stdout: string) => unknown,
+): Promise<void> {
   const offline =
-    ['effect/parity.ts', 'upstreams/transactions.ts', 'scoped/probe.ts'].includes(entry)
+    ['effect/parity.ts', 'upstreams/transactions.ts', 'scoped/probe.ts', 'scoped/parity.ts']
+        .includes(entry)
       ? ['--cached-only', '--node-modules-dir=none']
       : [];
   const child = await inFixture((cwd) =>
     new Deno.Command(Deno.execPath(), {
       cwd,
       args: ['run', '--quiet', '--frozen', ...offline, '-A', entry, ...args],
-      stdout: 'inherit',
+      stdout: validate ? 'piped' : 'inherit',
       stderr: 'inherit',
-    }).spawn().status
+    }).output()
   );
   if (!child.success) throw new Error(`${entry} failed (exit ${child.code})`);
+  if (validate) {
+    const stdout = new TextDecoder().decode(child.stdout).trim();
+    validate(stdout);
+    console.log(stdout);
+  }
 }

@@ -181,11 +181,27 @@ async function command(
 
 // Hooks are private test observers. Application callbacks never see a connection or a pool.
 export type Hooks = {
-  checkout?: (pid: number) => void;
+  checkout?: (pid: number, role: string, tenant: string) => void;
   sealed?: (depth: number) => Promise<void>;
   released?: (retired: boolean) => void;
-  progress?: (event: "dispatch" | "refusal" | "settled") => void;
+  progress?: (
+    event: "dispatch" | "refusal" | "settled",
+    failed?: boolean,
+  ) => void;
 };
+
+// Remove Drizzle nesting at the type boundary and on both runtime entry points.
+// In rc.6 native pg-proxy rejects with a generic error. Never depend on that
+// implementation or the repository SQL allowlist to enforce ownership.
+function queriesOnly<T extends object>(db: T): Omit<T, "transaction"> {
+  const deny = () => {
+    throw mismatch;
+  };
+  for (const target of [db, Reflect.get(db, "session")]) {
+    Object.defineProperty(target, "transaction", { value: deny });
+  }
+  return db;
+}
 
 export function port(
   pool: Pool,
@@ -194,7 +210,7 @@ export function port(
 ) {
   const owner = Symbol();
   const permitted = new Set(allowed);
-  const bindings = new WeakMap<Handle, Dispatch>();
+  const bindings = new WeakMap<Handle, { frame: Frame; send: Dispatch }>();
 
   function bind(frame: Frame): Dispatch {
     // Erasing the binding on exit also drops the physical connection from retained builders.
@@ -213,12 +229,14 @@ export function port(
       fiber?.addEventListener("abort", interrupt, { once: true });
       const run = async () => {
         hooks.progress?.("dispatch");
+        let failed = true;
         try {
           const result = arrays
             ? await root.connection.values(text, params, root.stop.signal)
             : (await root.connection.query(text, params, root.stop.signal))
               .rows;
           if (root.stop.signal.aborted) throw cancelled;
+          failed = false;
           return [...result];
         } catch (error) {
           if (root.stop.signal.aborted) throw cancelled;
@@ -230,7 +248,7 @@ export function port(
           throw unavailable;
         } finally {
           fiber?.removeEventListener("abort", interrupt);
-          hooks.progress?.("settled");
+          hooks.progress?.("settled", failed);
         }
       };
       const pending = run();
@@ -249,9 +267,10 @@ export function port(
   const revocations = new WeakMap<Frame, () => void>();
   function resolve(tx: Handle, driver: Pool["driver"]) {
     if (driver !== pool.driver) throw mismatch;
-    const send = bindings.get(tx);
-    if (!send) throw mismatch;
-    return send;
+    const binding = bindings.get(tx);
+    if (!binding) throw mismatch;
+    check(binding.frame);
+    return binding.send;
   }
 
   async function invoke<T>(
@@ -270,7 +289,7 @@ export function port(
     });
     const frame: Frame = { root, handle, closed: false, owner };
     root.current = frame;
-    bindings.set(handle, bind(frame));
+    bindings.set(handle, { frame, send: bind(frame) });
     let answer: { value: T } | { error: Failure };
     try {
       answer = { value: await ambient.run(frame, () => fn(handle)) };
@@ -377,7 +396,7 @@ export function port(
         row.current_user !== "tenant_runtime" || row.tenant !== "" ||
         typeof row.pid !== "number"
       ) throw unavailable;
-      hooks.checkout?.(row.pid);
+      hooks.checkout?.(row.pid, row.current_user, row.tenant);
       await command(root, "BEGIN", "BEGIN");
       await command(root, "SET LOCAL ROLE netscript_app_tenant", "SET");
       await command(
@@ -421,7 +440,7 @@ export function port(
   }
   return {
     transaction,
-    native: (tx: Handle) => promiseDatabase(resolve(tx, "native")),
-    effect: (tx: Handle) => effectDatabase(resolve(tx, "effect")),
+    native: (tx: Handle) => queriesOnly(promiseDatabase(resolve(tx, "native"))),
+    effect: (tx: Handle) => queriesOnly(effectDatabase(resolve(tx, "effect"))),
   };
 }

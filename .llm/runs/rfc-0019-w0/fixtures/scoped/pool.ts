@@ -149,6 +149,7 @@ export async function shared(
   driver: Driver,
   url: string,
   acquireTimeout = 2000,
+  invalidate: (run: () => Promise<void>) => Promise<void> = (run) => run(),
 ): Promise<Pool> {
   if (driver === "native") return native(url, undefined, acquireTimeout);
   const owner = Scope.makeUnsafe();
@@ -165,9 +166,11 @@ export async function shared(
     await close(owner);
     throw err;
   });
+  let quarantined = false;
   return {
     driver: "effect",
     async acquire() {
+      if (quarantined) throw new Error("pool quarantined");
       const lease = Scope.makeUnsafe();
       const conn = await run(Scope.provide(pool.reserve, lease)).catch(
         async (err) => {
@@ -175,6 +178,12 @@ export async function shared(
           throw err;
         },
       );
+      // An already queued reserve can wake when a failed pin closes. Never
+      // expose it to the port, even if the driver returns the same backend.
+      if (quarantined) {
+        await close(lease);
+        throw new Error("pool quarantined");
+      }
       return {
         query: (text, params, signal) =>
           run(conn.query(text, params, false), signal),
@@ -183,7 +192,14 @@ export async function shared(
         async release(retire) {
           // Invalidate before the pin's finalizer can hand the base connection to another fiber.
           try {
-            if (retire) await run(pool.invalidate(conn));
+            if (retire) {
+              await boundedClose(() =>
+                invalidate(() => run(pool.invalidate(conn)))
+              );
+            }
+          } catch (error) {
+            quarantined = true;
+            throw error;
           } finally {
             await close(lease);
           }
@@ -194,6 +210,9 @@ export async function shared(
       const stats = await run(pool.stats);
       return { waiting: stats.pending, used: stats.used, idle: stats.idle };
     },
-    close: () => close(owner),
+    close: () => {
+      quarantined = true;
+      return close(owner);
+    },
   };
 }

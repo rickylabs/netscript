@@ -9,10 +9,11 @@ import {
   type Handle,
   mismatch,
   type port,
+  type Tenant,
 } from "./port.ts";
 
 const parity = pgSchema("parity");
-const items = parity.table("items", {
+export const items = parity.table("items", {
   id: integer().primaryKey(),
   tenant: text().notNull(),
 });
@@ -61,8 +62,9 @@ export function repository(
   api: ReturnType<typeof port>,
   driver: Driver,
   tx: Handle,
+  tenant: Tenant = "tenant-sentinel-A",
 ): Work {
-  const row = (id: number) => ({ id, tenant: "tenant-sentinel-A" });
+  const row = (id: number) => ({ id, tenant });
   if (driver === "native") {
     const db = api.native(tx);
     const read = db.select({ id: items.id }).from(items).orderBy(items.id);

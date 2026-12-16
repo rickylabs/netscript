@@ -1,5 +1,5 @@
 CREATE TABLE w0_probe (value varchar(64));
-INSERT INTO w0_probe VALUES ('w0-authenticated-row');
+INSERT INTO w0_probe VALUES ('W0_ROW');
 CREATE LOGIN w0 WITH PASSWORD='W0_SECRET';
 CREATE USER w0 FOR LOGIN w0;
 GRANT SELECT ON w0_probe TO w0;
