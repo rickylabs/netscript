@@ -7,6 +7,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   configure,
+  defaultConsoleFormatter,
   getConsoleSink,
   getJsonLinesFormatter,
   type LogLevel,
@@ -90,7 +91,31 @@ export async function configureLogging(config?: LoggingConfig): Promise<void> {
         categorySeparator: '.',
       }),
     })
-    : getConsoleSink({});
+    : getConsoleSink({
+      formatter(record) {
+        const args = defaultConsoleFormatter(record);
+        const details = [];
+        for (
+          const key of [
+            'procedure',
+            'requestId',
+            'status',
+            'code',
+            'failureKind',
+            'issueCount',
+            'route',
+            'strategy',
+            'vendor',
+          ]
+        ) {
+          const value = record.properties[key];
+          if (typeof value === 'string' || typeof value === 'number') {
+            details.push(key + '=' + JSON.stringify(value).slice(0, 256));
+          }
+        }
+        return details.length ? [...args, details.join(' ')] : args;
+      },
+    });
 
   await configure(
     {

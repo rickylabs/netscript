@@ -123,7 +123,8 @@ export function createRPCPlugins(config: RPCHandlerConfig): ServiceHandlerPlugin
         // LoggingPlugin owns the correlated failure record when both are installed.
         logger: config.logging === false ? undefined : { error() {} },
         serviceName: config.serviceName,
-        warnOnlyCodes: config.warnOnlyCodes ?? ['NOT_FOUND', 'VALIDATION_ERROR'],
+        warnOnlyCodes: config.warnOnlyCodes ??
+          (config.logging === false ? ['NOT_FOUND', 'VALIDATION_ERROR'] : undefined),
         errorStatusMap: config.errorStatusMap,
       }),
     );

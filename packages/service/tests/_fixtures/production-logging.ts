@@ -1,45 +1,97 @@
 import { configureLogging, getLogger, resetLogging } from '@netscript/logger';
 import { ORPCError, os } from '@orpc/server';
 import { Hono } from 'hono';
+import { z } from 'zod';
 import { createRPCHandler } from '../../src/primitives/handlers.ts';
-import { logHttpAuthDecision } from '../../src/runtime/http-auth-edge-state.ts';
+import { createAuthnMiddleware } from '../../src/auth/auth-middleware.ts';
 
+const marker = 'fixture-only-omit-this-text';
+const failure = (code: string) =>
+  os.handler(() => {
+    throw Object.assign(new Error(marker, { cause: { data: { value: marker } } }), {
+      name: 'PrismaClientKnownRequestError',
+      code,
+      meta: { detail: marker },
+    });
+  });
 await configureLogging();
 try {
   getLogger(['external']).warn('library warning');
   const app = new Hono();
-  app.get('/auth', (c) => {
-    logHttpAuthDecision(c, { stage: 'authn', decision: 'allow' });
-    logHttpAuthDecision(c, { stage: 'authz', decision: 'allow' });
-    logHttpAuthDecision(c, { stage: 'authz', decision: 'deny' });
-    return c.text('done');
-  });
-  await app.request('/auth');
-  const handler = createRPCHandler(
-    os.router({
-      missing: os.handler(() => {
-        throw new ORPCError('NOT_FOUND');
-      }),
-      broken: os.handler(() => {
-        throw new Error('unexpected');
-      }),
+  app.use(createAuthnMiddleware({
+    authenticator: { authenticate: () => Promise.resolve({ ok: false, reason: 'unauthorized' }) },
+  }));
+  app.get('/api/guarded', (c) => c.text('unexpected'));
+  const denied = await app.request('/api/guarded');
+  if (denied.status !== 401) throw Error('expected rejection');
+  await denied.body?.cancel();
+  const router = os.router({
+    missing: os.handler(() => {
+      throw new ORPCError('NOT_FOUND', { message: marker });
     }),
-    { serviceName: 'orders' },
-  );
-  for (const name of ['missing', 'broken']) {
-    const result = await handler.handle(
-      new Request('https://example.com/' + name, {
+    broken: os.handler(() => {
+      throw new TypeError(marker, { cause: { data: { detail: marker } } });
+    }),
+    invalid: os.input(z.object({ n: z.number() })).handler(() => true),
+    conflict: failure('P2002'),
+    reference: failure('P2003'),
+    absent: failure('P2025'),
+    unknown: failure('P9999'),
+    v1: {
+      health: {
+        ready: os.handler(() => {
+          throw new Error(marker);
+        }),
+      },
+    },
+  });
+  const handler = createRPCHandler(router, { serviceName: 'orders' });
+  const selective = createRPCHandler(router, {
+    serviceName: 'selective',
+    warnOnlyCodes: ['CONFLICT'],
+  });
+  const strict = createRPCHandler(router, { serviceName: 'strict', warnOnlyCodes: [] });
+  const loggerOnly = createRPCHandler(router, { serviceName: 'loggerOnly', errorHandling: false });
+  const standalone = createRPCHandler(router, { serviceName: 'standalone', logging: false });
+  const call = async (
+    h: typeof handler,
+    path: string,
+    status: number,
+    requestId = 'orders-' + path.replaceAll('/', '-'),
+  ) => {
+    const result = await h.handle(
+      new Request('https://example.com/' + path, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: '{"json":{}}',
+        body: JSON.stringify({ json: { n: { nested: marker } } }),
       }),
-      { prefix: '/' },
+      { prefix: '/', context: { requestId } },
     );
-    if (result.response?.status !== (name === 'missing' ? 404 : 500)) {
-      throw Error('unexpected status');
-    }
+    if (result.response?.status !== status) throw new Error('unexpected status for ' + path);
     await result.response.body?.cancel();
+  };
+  for (
+    const [path, status] of Object.entries({
+      missing: 404,
+      broken: 500,
+      invalid: 400,
+      conflict: 409,
+      reference: 400,
+      absent: 404,
+      unknown: 500,
+      'v1/health/ready': 500,
+    })
+  ) {
+    await call(handler, path, status);
   }
+  await Promise.all([
+    call(selective, 'missing', 404, 'selective-missing'),
+    call(selective, 'conflict', 409, 'selective-conflict'),
+    call(strict, 'conflict', 409, 'strict-conflict'),
+    call(loggerOnly, 'missing', 404, 'loggerOnly-missing'),
+  ]);
+  await call(standalone, 'invalid', 400);
+  await call(standalone, 'unknown', 500);
 } finally {
   await resetLogging();
 }

@@ -1,35 +1,94 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 
-Deno.test('production emits one correlated failure, one auth denial and one external warning', async () => {
+async function capture(environment: string) {
   const fixture = new URL('./_fixtures/production-logging.ts', import.meta.url);
   const output = await new Deno.Command(Deno.execPath(), {
     args: ['run', '--frozen', '--allow-env', fixture.href],
     env: {
-      DENO_ENV: 'production',
+      DENO_ENV: environment,
       NETSCRIPT_DEBUG: '',
       NETSCRIPT_LOG_LEVEL: 'info',
       OTEL_DENO: 'false',
+      NO_COLOR: '1',
     },
   }).output();
   const decoder = new TextDecoder();
-  assertEquals(output.code, 0, decoder.decode(output.stderr));
-  const records = [output.stdout, output.stderr].flatMap((stream) =>
-    decoder.decode(stream).split(/\r?\n/).filter((line) => line.startsWith('{')).map((line) =>
-      JSON.parse(line)
-    )
+  const text = decoder.decode(output.stdout) + '\n' + decoder.decode(output.stderr);
+  assert(!text.includes('fixture-only-omit-this-text'));
+  assertEquals(output.code, 0, text);
+  return text.split(/\r?\n/);
+}
+
+Deno.test('production emits one safe correlated failure per procedure and keeps denial and external warnings', async () => {
+  const records = (await capture('production')).filter((line) => line.startsWith('{')).map((line) =>
+    JSON.parse(line)
   );
-  assertEquals(records.map((r) => r.message).sort(), [
-    'RPC procedure failed',
-    'RPC procedure failed',
-    'auth decision deny',
-    'library warning',
-  ]);
-  for (
-    const [procedure, code, status] of [['missing', 'NOT_FOUND', 404], ['broken', 'UNKNOWN', 500]]
-  ) {
-    const record = records.find((r) => r.properties.procedure === procedure);
-    assert(record?.properties.requestId);
-    assertEquals(record.properties.code, code);
-    assertEquals(record.properties.status, status);
+  assertEquals(records.filter((r) => r.message === 'library warning').length, 1);
+  const denials = records.filter((r) => r.message === 'auth decision deny');
+  assertEquals(denials.length, 1);
+  assertEquals(denials[0].level, 'WARN');
+  const standalone = records.filter((r) => r.service === 'standalone');
+  assertEquals(standalone.length, 2);
+  assertEquals(standalone.map((r) => r.status).sort(), [400, 500]);
+  for (const r of standalone) {
+    assertEquals(Object.keys(r).filter((k) => k !== 'issueCount').sort(), [
+      'code',
+      'level',
+      'procedure',
+      'service',
+      'status',
+      'timestamp',
+    ]);
   }
+  const failures = records.filter((r) => r.message === 'RPC procedure failed');
+  assertEquals(failures.length, 12);
+  assertEquals(records.length, 16);
+  for (
+    const [service, procedure, code, status, level] of [
+      ['orders', 'missing', 'NOT_FOUND', 404, 'WARN'],
+      ['orders', 'broken', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['orders', 'invalid', 'BAD_REQUEST', 400, 'WARN'],
+      ['orders', 'conflict', 'CONFLICT', 409, 'WARN'],
+      ['orders', 'reference', 'BAD_REQUEST', 400, 'WARN'],
+      ['orders', 'absent', 'NOT_FOUND', 404, 'WARN'],
+      ['orders', 'unknown', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['orders', 'v1.health.ready', 'INTERNAL_SERVER_ERROR', 500, 'ERROR'],
+      ['selective', 'missing', 'NOT_FOUND', 404, 'ERROR'],
+      ['selective', 'conflict', 'CONFLICT', 409, 'WARN'],
+      ['strict', 'conflict', 'CONFLICT', 409, 'ERROR'],
+      ['loggerOnly', 'missing', 'NOT_FOUND', 404, 'WARN'],
+    ] as const
+  ) {
+    const record = failures.find((r) =>
+      r.properties.service === service && r.properties.procedure === procedure
+    );
+    assert(record);
+    assertEquals(record.level, level);
+    const { duration, ...props } = record.properties;
+    assert(typeof duration === 'number');
+    assertEquals(props, {
+      service,
+      procedure,
+      code,
+      status,
+      requestId: service + '-' + procedure.replaceAll('.', '-'),
+      ...(procedure === 'invalid' ? { issueCount: 1 } : {}),
+    });
+  }
+});
+
+Deno.test('development prints procedure, request ID, status, code and bounded diagnostic context', async () => {
+  const lines = await capture('development');
+  for (const [p, kind] of [['broken', 'type'], ['unknown', 'database']]) {
+    const line = lines.find((line) => line.includes('procedure="' + p + '"')) ?? '';
+    for (
+      const field of [
+        'requestId="orders-' + p + '"',
+        'status=500',
+        'code="INTERNAL_SERVER_ERROR"',
+        'failureKind="' + kind + '"',
+      ]
+    ) assertStringIncludes(line, field);
+  }
+  assert(lines.some((line) => line.includes('issueCount=1')));
 });
